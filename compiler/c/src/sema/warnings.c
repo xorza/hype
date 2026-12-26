@@ -1,4 +1,5 @@
 #include "condition.h"
+#include "marker_kind.h"
 #include <string.h>
 
 struct Deprecation {
@@ -45,58 +46,26 @@ static Text message(Syntax *s, const Node *attr) {
     return (Text){0};
 }
 
-bool deprecated_marker(const Syntax *s, const Node *attr) {
-    return marker_of(s, attr, "deprecated");
-}
-static bool named(const Node *n, const Node *parent) {
-    if (parent->kind == N_IMPL && child(parent, R_IMPLEMENTED)) {
-        return false;
-    }
-    return n->kind == N_FN || n->kind == N_STRUCT || n->kind == N_ENUM || n->kind == N_TRAIT ||
-           n->kind == N_EFFECT || n->kind == N_FIELD_DECL || n->kind == N_VARIANT ||
-           n->kind == N_COMPTIME_LET;
-}
 void check_markers(Module *m, const Node *parent, const Node *n) {
     if (n->kind == N_TEST) {
         return;
     }
     Syntax *s = m->syntax;
-    const Node *first = NULL;
-    if (n->kind != N_FN) {
-        check_hints(s, n);
-    }
+    place_markers(s, n, parent);
+    bool deprecated = false;
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
-        if (!deprecated_marker(s, a)) {
-            if ((n->kind == N_STRUCT || n->kind == N_ENUM || n->kind == N_FIELD_DECL ||
-                 n->kind == N_VARIANT || n->kind == N_FN) &&
-                program_marker(s, a)) {
-                attach_marker(m, n, a);
-                continue;
-            }
-            if (n->kind == N_COMPTIME_LET && !lang_marker(s, a) && !speed_hint(s, a)) {
-                refuse_marker(s, a);
-            }
+        const MarkerKind kind = marker_kind(s, a);
+        if (!takes_marker(kind, n, parent)) {
             continue;
         }
-        const Span span = span_of(a);
-        if (!named(n, parent)) {
-            diagnose(s, (Problem){.span = span,
-                                  .text = "`@deprecated` stands on what the package names: a "
-                                          "function, a type, a trait, an effect, a `comptime` "
-                                          "binding of a module, a field or a variant"});
-        } else if (first) {
-            const char *mark = copy_text(s->arena, span_text(s, span));
-            diagnose(s, (Problem){.span = span,
-                                  .text = combine(s->arena, "`", mark, "` is written twice"),
-                                  .note_file = &s->file,
-                                  .note_span = span_of(first),
-                                  .note = "the first is here"});
-        } else {
-            first = a;
+        if (kind == MARK_OWN) {
+            attach_marker(m, n, a);
+        } else if (kind == MARK_DEPRECATED && !deprecated) {
+            deprecated = true;
             const Text text = message(s, a);
             if (!text.length) {
                 diagnose(s,
-                         (Problem){.span = span,
+                         (Problem){.span = span_of(a),
                                    .text = "`@deprecated` takes one text, which says what to use "
                                            "and has no `${}`: `@deprecated(\"use `push`\")`"});
             } else {
@@ -106,8 +75,21 @@ void check_markers(Module *m, const Node *parent, const Node *n) {
             }
         }
     }
+    if (n->kind == N_IMPL) {
+        const Node *wrong = NULL;
+        const ImplMark mark = impl_mark(s, n, &wrong);
+        if (wrong) {
+            malformed_lang(s, wrong);
+        }
+        if (mark == INVALID_IMPL) {
+            return;
+        }
+    }
     // A marker can make the fields or variants unreadable until their type is resolved.
     if (n->kind == N_STRUCT || n->kind == N_ENUM) {
+        for (const Node *p = child(n, R_GENERICS); p; p = p->next) {
+            place_markers(s, p, n);
+        }
         return;
     }
     for (size_t i = 0; i < n->count; ++i) {

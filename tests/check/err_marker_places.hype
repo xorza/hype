@@ -1,0 +1,75 @@
+//- package
+name = "hype.core"
+//- main
+// Each marker the compiler knows, where it says nothing, and each that is there already.
+struct Skip { }
+
+@derive(Same) @layout(c) @deprecated("x") @must_close @non_exhaustive @unsized @exact
+@intrinsic @inline @cold @default @lang(copy) @skip
+fn everything(n: i32) -> i32 { n }
+fn uses_everything() -> bool { everything(1) }
+
+// One that says nothing of it leaves it as it is.
+@must_close @unsized @exact @layout(c) @non_exhaustive
+fn known(n: i32) -> i32 { n }
+fn uses_known() -> bool { known(1) }
+
+@inline @cold @intrinsic @default @unsized @exact @non_exhaustive
+struct Marked { a: i32 }
+fn field(m: &Marked) -> bool { m.a }
+@layout(c) @layout(packed) @non_exhaustive @inline
+enum Private { A }
+@non_exhaustive @non_exhaustive @layout(c)
+export enum Open { A }
+
+struct Members {
+    @must_close @lang(copy) @lang @inline @default a: i32,
+    @unsized b: i32,
+}
+fn member(m: &Members) -> bool { m.a }
+enum Variants { @must_close @non_exhaustive A, B(@inline @derive(Same) n: i32) }
+
+struct Params[@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U] { t: T, u: U }
+fn params[@exact @must_close @lang @intrinsic T](t: T) -> T { t }
+
+@exact @layout(c) @default @Skip @inline
+trait Same {
+    @must_close @inline @Skip @lang @deprecated("x") type Out
+    @inline @unsized @default fn same(self: &Self) -> i32
+}
+@must_close @unsized @default @Skip @derive(Same)
+effect Clock { @cold @exact fn now() -> u64 }
+
+@default @inline @Skip @layout(c)
+impl Marked {
+    @must_close @deprecated("of a type") fn own() -> i32 { 1 }
+    @inline @exact comptime SIZE: i32 = 1
+}
+fn uses_own() -> bool { Marked.own() }
+@inline @deprecated("x") @must_close
+impl Same for Marked {
+    @unsized @deprecated("x") type Out = i32
+    @deprecated("x") @must_close fn same(self: &Self) -> i32 { 1 }
+}
+
+@Skip @cold @derive(Same) @unknown
+comptime LIMIT: i32 = 1
+
+// What is written with something it does not take is not known.
+@must_close(1) @inline() @derive @derive() @unsized[i32]
+struct Arguments { a: i32 }
+
+// Twice.
+@must_close @must_close
+struct Closed { }
+@layout(c) @layout(c)
+struct Laid { }
+@deprecated("a") @deprecated("b") @inline @inline @cold @cold @intrinsic @intrinsic
+fn twice() { }
+struct ParamsTwice[@exact @exact A, @must_close @must_close B, @unsized @unsized C] { a: &A }
+@must_close @must_close @unsized @unsized
+trait Wide { @unsized @unsized type Out }
+@default @default
+impl Clock for Laid { fn now() -> u64 { 1 } }
+@derive(Same) @derive(Same) @Skip @Skip
+struct Derived { }

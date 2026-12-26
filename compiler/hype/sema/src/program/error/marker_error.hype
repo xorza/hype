@@ -5,6 +5,7 @@ use core.vec.Vec
 use program.Program
 use program.adt.variants
 use program.error.{note, text_at, told}
+use program.marker.MarkerKind
 use program.names.ty_name
 use program.ty.TyId
 use source.diagnostic.Diagnostic
@@ -14,18 +15,12 @@ use syntax.node.TestKind
 /// What is wrong with a marker.
 @derive(Copy, Eq)
 pub enum MarkerError {
+    /// A marker that says nothing of what it is written on, or that the compiler does not know.
+    Misplaced(kind: MarkerKind, at: Location),
     /// `@layout` naming another layout than `c`, or none.
     LayoutMarker(at: Location),
-    /// `@layout(c)` on an enum.
-    LayoutOfEnum(at: Location),
-    /// A marker in lower case that the compiler does not know where it is written.
-    MarkerUnknown(at: Location),
     /// `@exact` on a parameter whose fields make it so.
     ExactAlready(at: Location),
-    /// `@exact` on anything but a type parameter of a struct or an enum.
-    ExactPlace(at: Location),
-    /// `@inline` or `@cold` on anything but a function with a body.
-    HintPlace(at: Location),
     /// A marker on a test other than `@cases`.
     TestMarker(kind: TestKind, at: Location),
     /// `@cases` without one number from 1 on.
@@ -36,25 +31,19 @@ pub enum MarkerError {
     TestPlace(kind: TestKind, at: Location),
     /// `@deprecated` without one text that says what to use.
     DeprecatedForm(at: Location),
-    /// `@deprecated` on what has no name of its own.
-    DeprecatedPlace(at: Location),
     /// A marker that is no value of a struct. `at` is what it is.
     MarkerForm(at: Location),
     /// Two markers of the type `ty` on one field, variant, type or function.
     MarkerTwice(ty: TyId, at: Location, first: Location),
     /// The marker of the type `ty` asked of a field or a type that has none.
     NoMarker(ty: TyId, at: Location),
-    /// `@non_exhaustive` on what is no `export enum`.
-    NonExhaustiveMarker(at: Location),
-    /// A marker of the program's own, or one of the compiler's that never stands there, on what
-    /// takes none.
-    MarkerPlace(at: Location),
 }
 
 impl MarkerError {
     pub(parent) fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
         mut notes = Vec.new(program.heap)
         let (message:, location:) = match *self {
+            .Misplaced(kind:, at:) => (message: misplaced(program, kind, at), location: at),
             .LayoutMarker(at) => (
                 message: String.from(
                     program.heap,
@@ -62,38 +51,10 @@ impl MarkerError {
                 ),
                 location: at,
             ),
-            .LayoutOfEnum(at) => (
-                message: String.from(
-                    program.heap,
-                    "an enum's layout is the compiler's: `@layout(c)` marks a struct",
-                ),
-                location: at,
-            ),
-            .MarkerUnknown(at) => (
-                message: String.from(
-                    program.heap,
-                    "the compiler has no marker `${text_at(program, at)}` here, and one of the program's own is a struct, named with a capital",
-                ),
-                location: at,
-            ),
             .ExactAlready(at) => (
                 message: String.from(
                     program.heap,
                     "the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, a bound names it, or no field uses it",
-                ),
-                location: at,
-            ),
-            .ExactPlace(at) => (
-                message: String.from(
-                    program.heap,
-                    "`@exact` stands on a type parameter of a struct or an enum",
-                ),
-                location: at,
-            ),
-            .HintPlace(at) => (
-                message: String.from(
-                    program.heap,
-                    "`${text_at(program, at)}` hints how fast a function should be, and stands on one with a body",
                 ),
                 location: at,
             ),
@@ -132,13 +93,6 @@ impl MarkerError {
                 ),
                 location: at,
             ),
-            .DeprecatedPlace(at) => (
-                message: String.from(
-                    program.heap,
-                    "`@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant",
-                ),
-                location: at,
-            ),
             .MarkerForm(at) => (
                 message: String.from(
                     program.heap,
@@ -163,21 +117,38 @@ impl MarkerError {
                 ),
                 location: at,
             ),
-            .NonExhaustiveMarker(at) => (
-                message: String.from(
-                    program.heap,
-                    "`@non_exhaustive` marks an `export enum`, whose variants other packages match",
-                ),
-                location: at,
-            ),
-            .MarkerPlace(at) => (
-                message: String.from(
-                    program.heap,
-                    "no such marker stands here: a program's own is of a field, a variant, a type or a function",
-                ),
-                location: at,
-            ),
         }
         told(message.move(), location, notes.move())
     }
+}
+
+/// Says what a marker of `kind`, written at `at` where it says nothing, stands on.
+fn misplaced(program: &Program, kind: MarkerKind, at: Location) -> String {
+    let place = match kind {
+        .Derive => "`@derive` stands on a struct or an enum",
+        .Lang => "`@lang` stands on an item, and on an `impl` block of a built-in type",
+        .Layout => "`@layout(c)` stands on a struct: an enum's layout is the compiler's",
+        .Deprecated =>
+            "`@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant",
+        .Cases => "`@cases` stands on a test",
+        .MustClose => "`@must_close` stands on a struct, an enum, a trait or a type parameter",
+        .NonExhaustive =>
+            "`@non_exhaustive` stands on an `export enum`, whose variants other packages match",
+        .Unsized => "`@unsized` stands on a trait, an associated type of one or a type parameter",
+        .Exact => "`@exact` stands on a type parameter of a struct or an enum",
+        .Intrinsic =>
+            "`@intrinsic` stands on a function of a library that the compiler has the body of",
+        .Inline => "`@inline` hints how fast a function should be, and stands on one with a body",
+        .Cold => "`@cold` hints how fast a function should be, and stands on one with a body",
+        .Default => "`@default` stands on the `impl` of an effect",
+        .Own =>
+            "no such marker stands here: a program's own is of a field, a variant, a type or a function",
+        .Unknown => {
+            return String.from(
+                program.heap,
+                "the compiler has no marker `${text_at(program, at)}`, and one of the program's own is a struct, named with a capital",
+            )
+        },
+    }
+    String.from(program.heap, place)
 }

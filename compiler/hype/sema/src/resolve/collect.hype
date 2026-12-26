@@ -7,16 +7,16 @@ use core.vec.Vec
 use program.Program
 use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind, Parent}
-use program.deprecated.{is_deprecated, read_deprecated}
+use program.deprecated.read_deprecated
 use program.error.SemaError
 use program.error.lang_error.LangError
 use program.error.marker_error.MarkerError
 use program.error.resolve_error.{Holder, ResolveError}
 use program.error.trait_error.TraitError
-use program.hint.{marker_name, misplaced_marker}
 use program.impl_block.{ImplBlock, ImplMark, ImplOf}
-use program.lang.{LangItem, LangMarker, is_name}
+use program.lang.{LangItem, LangMarker}
 use program.lazy.Lazy
+use program.marker.{Marked, MarkerKind, check_markers, is_name}
 use program.member_key.{ImplItemKey, MemberKey}
 use program.module.{Module, ModuleId}
 use program.package.PackageId
@@ -153,68 +153,42 @@ impl Collector {
         self.program.errors.push(SemaError.Resolve(ResolveError.ItemPlace(holder:, at:)))
     }
 
-    /// Reports the marker `attribute` of an `impl` block or a `comptime` binding, which takes none
-    /// such.
-    fn refuse_marker(self: &mut Self, module: ModuleId, attribute: NodeId) {
-        let file = self.program.modules[module].file
-        match misplaced_marker(self.program, file, attribute) {
-            Some(error) => self.program.errors.push(error),
-            None => {
-                let at = self.program.node_location(file, attribute)
-                self.program.errors.push(SemaError.Marker(MarkerError.MarkerPlace(at)))
-            },
-        }
-    }
-
     fn item(self: &mut Self, module: ModuleId, item: NodeId) {
         let file = self.program.modules[module].file
         match self.program.asts[file].node(item) {
             .Impl(attributes:, safety:, implemented:, items:, ..) => {
+                let is_of_trait = implemented is Some(_)
+                let marked = if is_of_trait { Marked.TraitImpl } else { Marked.Impl }
+                check_markers(self.program, file, attributes, marked)
                 // `@lang` alone marks a block of a built-in type's functions.
                 let ast = &self.program.asts[file]
                 let text = self.program.files[file].text()
-                let markers = ast.list(attributes)
-                for marker in markers {
-                    let is_known = LangMarker.read(ast, text, *marker) == LangMarker.Other ||
-                        lang_mark(ast, text, *marker) is Some(_)
-                    if !is_known {
-                        let at = self.program.node_location(file, *marker)
-                        self.program.errors.push(SemaError.Lang(LangError.LangForm(at)))
-                        return
-                    }
-                }
                 mut mark = ImplMark.Own
-                mut other: Option[NodeId] = None
-                if !markers.is_empty() {
-                    let is_alone = markers.len() == 1
-                    if is_alone && lang_mark(ast, text, markers[0]) is Some(of) {
-                        mark = of
-                    } else if !is_alone ||
-                            implemented is None ||
-                            !is_default(ast, text, markers[0]) {
-                        // One `@default` is of an effect, which its header tells.
-                        other = Some(markers[0])
+                for marker in ast.list(attributes) {
+                    match MarkerKind.read(ast, text, *marker) {
+                        .Lang => match lang_mark(ast, text, *marker) {
+                            Some(of) if !is_of_trait && mark is .Own => mark = of,
+                            _ => {
+                                let at = self.program.node_location(file, *marker)
+                                self.program.errors.push(SemaError.Lang(LangError.LangForm(at)))
+                                return
+                            },
+                        },
+                        // What its functions mean is not known under a marker that is not, so none of
+                        // them is declared.
+                        .Unknown => return,
+                        _ => { },
                     }
                 }
-                // What its functions mean is not known under another marker, so none of them is
-                // declared.
-                if other is Some(marker) {
-                    return self.refuse_marker(module, marker)
-                }
-                let of = match implemented, mark {
-                    None, _ => if safety == Safety.Unsafe {
+                let of = match implemented {
+                    None => if safety == Safety.Unsafe {
                         let at = self.program.node_location(file, item)
                         self.program.errors.push(SemaError.Trait(TraitError.ImplUnsafe(at)))
                         return
                     } else {
                         ImplOf.Ty(mark:, target: Lazy.Pending)
                     },
-                    Some(_), .Own => ImplOf.Trait(derived: None, safety:, header: Lazy.Pending),
-                    Some(_), .Lang | .Integer => {
-                        let at = self.program.node_location(file, markers[0])
-                        self.program.errors.push(SemaError.Lang(LangError.LangForm(at)))
-                        return
-                    },
+                    Some(_) => ImplOf.Trait(derived: None, safety:, header: Lazy.Pending),
                 }
                 let block = self.program.impls.push(ImplBlock(module:, node: item, of:))
                 for nth in 0..items.len() {
@@ -244,22 +218,7 @@ impl Collector {
             // Resolved once every module's items are known.
             .Use(..) => { },
             .Test(kind:, attributes:, name:, ..) => {
-                mut first = None
-                for nth in 0..attributes.len() {
-                    let attribute = self.nth(module, attributes, nth)
-                    let at = self.program.node_location(file, attribute)
-                    let is_cases = marker_name(self.program, file, attribute) == Some("cases")
-                    if !is_cases || kind == TestKind.Bench {
-                        let wrong = MarkerError.TestMarker(kind:, at:)
-                        self.program.errors.push(SemaError.Marker(wrong))
-                    } else if first is Some(first) {
-                        self.program.errors.push(
-                            SemaError.Resolve(ResolveError.WrittenTwice(at:, first:)),
-                        )
-                    } else {
-                        first = Some(at)
-                    }
-                }
+                check_markers(self.program, file, attributes, Marked.Test(kind))
                 self.test(module, item, name)
             },
             // An associated type stands in a trait or in an impl of one.
@@ -361,11 +320,11 @@ impl Collector {
                 visibility: Visibility.Exported,
                 attributes: None,
             ),
-            .AssocType(name:, ..) => (
+            .AssocType(attributes:, name:, ..) => (
                 kind: DefKind.AssocType,
                 name:,
                 visibility: Visibility.Private,
-                attributes: None,
+                attributes: Some(attributes),
             ),
             _ => panic("this is no item of a file that parses"),
         }
@@ -379,8 +338,10 @@ impl Collector {
         }
         let at = self.program.token_location(file, name)
         let lang = match attributes {
-            Some(attributes) => { self.lang(module, kind, name, attributes) },
-            None => Ok(None),
+            Some(attributes) if kind != DefKind.AssocType => {
+                self.lang(module, kind, name, attributes)
+            },
+            _ => Ok(None),
         }
         let ast = &self.program.asts[file]
         let text = self.program.files[file].text()
@@ -422,7 +383,28 @@ impl Collector {
             return
         }
         if attributes is Some(attributes) {
-            self.deprecated(module, item, parent, attributes)
+            // A function of a trait's impl has the name the trait gives it, and is deprecated there.
+            let is_of_trait = match parent {
+                .Impl(block) => self.program.impls[block].of is .Trait(..),
+                _ => false,
+            }
+            let marked = match self.program.asts[file].node(item) {
+                .Fn(..) if kind == DefKind.ExternFn => Marked.ExternFn,
+                .Fn(body:, ..) => Marked.Fn(has_body: body is Some(_), is_named: !is_of_trait),
+                .Struct(..) => Marked.Struct,
+                .Enum(..) => Marked.Enum(visibility),
+                .Trait(..) => Marked.Trait,
+                .Effect(..) => Marked.Effect,
+                .AssocType(..) => Marked.AssocType,
+                _ => Marked.Binding,
+            }
+            // What an impl states an associated type to be takes none, which is told where it is read.
+            if !(is_of_trait && marked == Marked.AssocType) {
+                check_markers(self.program, file, attributes, marked)
+            }
+            if !is_of_trait {
+                read_deprecated(self.program, file, item, attributes)
+            }
         }
         let def = self.program.push_def(
             Def(kind:, name: symbol, module:, node: item, visibility:, parent:),
@@ -472,40 +454,6 @@ impl Collector {
         }
     }
 
-    /// Reads the `@deprecated` of `item`, and refuses any other marker of a `comptime` binding but
-    /// the `@lang` read before. A function of a trait's impl has the name the trait gives it, and
-    /// is deprecated there.
-    pub(parent) fn deprecated(
-        self: &mut Self,
-        module: ModuleId,
-        item: NodeId,
-        parent: Parent,
-        attributes: NodeList,
-    ) {
-        let file = self.program.modules[module].file
-        let is_of_trait = match parent {
-            .Impl(block) => self.program.impls[block].of is .Trait(..),
-            _ => false,
-        }
-        if !is_of_trait {
-            read_deprecated(self.program, file, item, attributes)
-        }
-        let is_comptime = self.program.asts[file].node(item) is .ComptimeLet(..)
-        for nth in 0..attributes.len() {
-            let attribute = self.nth(module, attributes, nth)
-            let ast = &self.program.asts[file]
-            let is_refused = if is_deprecated(self.program, file, attribute) {
-                is_of_trait
-            } else {
-                let text = self.program.files[file].text()
-                is_comptime && LangMarker.read(ast, text, attribute) == LangMarker.Other
-            }
-            if is_refused {
-                self.refuse_marker(module, attribute)
-            }
-        }
-    }
-
     /// Declares the default of each field of the struct `def` that has one, a constant named as the
     /// field is: of two fields of one name, which is an error, the first one's.
     fn defaults(self: &mut Self, module: ModuleId, def: DefId, members: NodeList) {
@@ -545,7 +493,10 @@ impl Collector {
             let attribute = self.nth(module, attributes, nth)
             let ast = &self.program.asts[file]
             let text = self.program.files[file].text()
-            let traits = ast.derive_list(text, attribute) else { continue }
+            if MarkerKind.read(ast, text, attribute) != MarkerKind.Derive {
+                continue
+            }
+            let traits = ast.marker(text, attribute).args else { continue }
             for named in ast.list(traits) {
                 self.program.impls
                     .push(
@@ -580,8 +531,10 @@ impl Collector {
             let attribute = self.nth(module, attributes, nth)
             let ast = &self.program.asts[file]
             let text = self.program.files[file].text()
-            let error = match LangMarker.read(ast, text, attribute) {
-                .Other => continue,
+            if MarkerKind.read(ast, text, attribute) != MarkerKind.Lang {
+                continue
+            }
+            let error = match LangMarker.read(ast, ast.marker(text, attribute)) {
                 .Bare | .Malformed => SemaError.Lang(
                     LangError.LangForm(self.program.node_location(file, attribute)),
                 ),
@@ -614,22 +567,12 @@ impl Collector {
     }
 }
 
-/// Whether the marker `attribute` is `@default`, of an impl of an effect: `text` is the file's.
-/// What `attribute` marks a block of a built-in type's functions with, if it does: `@lang` or
-/// `@lang(integer)`.
+/// What the `@lang` at `attribute` marks a block of a built-in type's functions with, if it does: `@lang`
+/// or `@lang(integer)`. `text` is the file's.
 fn lang_mark(ast: &Ast, text: &Str, attribute: NodeId) -> Option[ImplMark] {
-    match LangMarker.read(ast, text, attribute) {
+    match LangMarker.read(ast, ast.marker(text, attribute)) {
         .Bare => Some(ImplMark.Lang),
         .Named(name) if is_name(ast, text, name, "integer") => Some(ImplMark.Integer),
-        .Named(..) | .Malformed | .Other => None,
+        .Named(..) | .Malformed => None,
     }
-}
-
-fn is_default(ast: &Ast, text: &Str, attribute: NodeId) -> bool {
-    let value = match ast.node(attribute) {
-        .Attribute(value) => value,
-        _ => { panic("a marker's node is its attribute") },
-    }
-    ast.node(value) == Node.Name &&
-        token_text(ast.tokens(), text, ast.first_token(value)) == "default"
 }

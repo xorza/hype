@@ -2,6 +2,7 @@
 #include "dynamic.h"
 #include "effects.h"
 #include "instance.h"
+#include "marker_kind.h"
 #include "stated_types.h"
 #include <assert.h>
 #include <string.h>
@@ -13,11 +14,6 @@ Bound goal_for(Arena *arena, Trait *trait, Type owner) {
 }
 static const char *name_at(Checker *c, const Token *at) {
     return copy_text(c->arena, spelling(c->syntax, at));
-}
-bool derive_marker(const Syntax *s, const Node *attr) {
-    const Node *value = required(attr, R_VALUE);
-    return value->kind == N_CALL && required(value, R_CALLEE)->kind == N_NAME &&
-           equals(spelling(s, value->first), "derive");
 }
 Trait *declare_trait(Arena *arena, const Item *item, Lang kind) {
     Trait *trait = NEW(arena, Trait, 1);
@@ -41,13 +37,11 @@ void define_trait(Checker *c, Item *item) {
     Parameter *self = NEW(c->arena, Parameter, 1);
     *self = (Parameter){.name = "Self", .node = n};
     for (const Node *attr = child(n, R_ATTRIBUTES); attr; attr = attr->next) {
-        if (mark_named(c->syntax, attr, "unsized")) {
+        const MarkerKind kind = marker_kind(c->syntax, attr);
+        if (n->kind == N_TRAIT && kind == MARK_UNSIZED) {
             self->unsized = true;
-        } else if (mark_named(c->syntax, attr, "must_close")) {
+        } else if (n->kind == N_TRAIT && kind == MARK_MUST_CLOSE) {
             self->must_close = true;
-        } else if ((n->kind == N_EFFECT || !lang_marker(c->syntax, attr)) &&
-                   !deprecated_marker(c->syntax, attr) && !speed_hint(c->syntax, attr)) {
-            refuse_marker(c->syntax, attr);
         }
     }
     Generics outer = {.params = (Parameter **)NEW(c->arena, Parameter *, 1),
@@ -286,7 +280,7 @@ static void inherit(Arena *arena, Parameter *p) {
 void associated_bounds(Checker *c, Parameter *p, const Node *node) {
     Type self = {.kind = TYPE_PARAM, .name = p->name, .data.parameter = p};
     for (const Node *attr = child(node, R_ATTRIBUTES); attr; attr = attr->next) {
-        if (mark_named(c->syntax, attr, "unsized")) {
+        if (marker_kind(c->syntax, attr) == MARK_UNSIZED) {
             p->unsized = true;
         }
     }
@@ -532,12 +526,6 @@ void trait_items(Checker *c, Trait *trait) {
                                    .text = combine(c->arena, "each impl states the type `",
                                                    name_at(c, at), "` is, and the trait none")});
             }
-            for (const Node *attr = child(n, R_ATTRIBUTES); attr; attr = attr->next) {
-                if (!mark_named(c->syntax, attr, "unsized") && !speed_hint(c->syntax, attr) &&
-                    !deprecated_marker(c->syntax, attr)) {
-                    refuse_marker(c->syntax, attr);
-                }
-            }
             // Its bounds are read, also where nothing asks for them.
             (void)project_type(g.params[0]->bounds, name_at(c, at), n);
             continue;
@@ -634,7 +622,7 @@ bool implement(Checker *c, const Node *block) {
 }
 void derive(Checker *c, const Item *item) {
     for (const Node *a = child(item->node, R_ATTRIBUTES); a; a = a->next) {
-        if (!derive_marker(c->syntax, a)) {
+        if (marker_kind(c->syntax, a) != MARK_DERIVE) {
             continue;
         }
         for (const Node *name = child(required(a, R_VALUE), R_ARGS); name; name = name->next) {

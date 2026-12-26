@@ -34,7 +34,7 @@ src/main.hype:28:1: error: the one layout a marker names is C's: `@layout(c)`
 src/main.hype:30:1: error: the one layout a marker names is C's: `@layout(c)`
 @layout(c, d)
 ^^^^^^^^^^^^^
-src/main.hype:32:1: error: an enum's layout is the compiler's: `@layout(c)` marks a struct
+src/main.hype:32:1: error: `@layout(c)` stands on a struct: an enum's layout is the compiler's
 @layout(c)
 ^^^^^^^^^^
 src/main.hype:43:32: error: `u16` is the language's name, and a program cannot declare it
@@ -46,9 +46,9 @@ struct AbsentFieldType { value: Plain, missing: Unknown }
 src/main.hype:45:49: error: `Unknown` is not declared
 struct AbsentFieldType { value: Plain, missing: Unknown }
                                                 ^^^^^^^
-src/main.hype:48:1: error: the compiler has no marker `@layout.c` here, and one of the program's own is a struct, named with a capital
+src/main.hype:48:1: error: the compiler has no marker `@layout.c`, and one of the program's own is a struct, named with a capital
 @layout.c
 ^^^^^^^^^
-src/main.hype:50:1: error: the compiler has no marker `@layout[c]` here, and one of the program's own is a struct, named with a capital
+src/main.hype:50:1: error: the compiler has no marker `@layout[c]`, and one of the program's own is a struct, named with a capital
 @layout[c]
 ^^^^^^^^^^

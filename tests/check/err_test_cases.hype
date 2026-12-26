@@ -74,3 +74,10 @@ test "is right" fn(a: u8, heap: Heap, list: Vec[u8]) -> Result[(), u8] {
 
 @cases(MANY)
 test "is right by its own numbers" fn() uses Random { Random.bits().drop() }
+
+// `@cases` is of a test alone.
+@cases(3)
+fn takes_a_value(a: u8) { }
+
+@cases(3) @cases(4)
+struct NoTest { }

@@ -254,7 +254,7 @@ void missing_body(Syntax *syntax, const Node *n) {
 }
 static void impl_items(Checker *c, const Node *block) {
     const bool of_trait = child(block, R_IMPLEMENTED) != NULL;
-    const ImplMark mark = impl_mark(c->syntax, block);
+    const ImplMark mark = impl_mark(c->syntax, block, &(const Node *){NULL});
     if (mark == INVALID_IMPL) {
         return;
     }

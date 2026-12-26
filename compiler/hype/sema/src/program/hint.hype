@@ -1,14 +1,8 @@
 use core.cmp.Eq
 use core.marker.Copy
-use core.panic.panic
 use program.Program
 use program.def.{DefId, DefKind}
-use program.deprecated.is_deprecated
-use program.error.SemaError
-use program.error.marker_error.MarkerError
-use source.source_file.FileId
-use syntax.node.{Node, NodeId}
-use syntax.tokens.token_text
+use program.marker.MarkerKind
 
 /// A marker that hints how fast a function should be, and changes nothing it does.
 @derive(Copy, Eq)
@@ -17,15 +11,6 @@ export enum Hint {
     Inline,
     /// `@cold`.
     Cold,
-}
-
-/// The hint the marker `attribute` of `file` is, where it is one.
-pub fn hint(program: &Program, file: FileId, attribute: NodeId) -> Option[Hint] {
-    match bare_marker(program, file, attribute)? {
-        "inline" => Some(Hint.Inline),
-        "cold" => Some(Hint.Cold),
-        _ => None,
-    }
 }
 
 /// The hint a function is marked with: `@cold` where it has both, as keeping it out of its callers
@@ -39,53 +24,11 @@ export fn hint_of(program: &Program, def: DefId) -> Option[Hint] {
     }
     mut found: Option[Hint] = None
     for attribute in ast.list(attributes) {
-        if hint(program, file, *attribute) is Some(hint) && found != Some(Hint.Cold) {
-            found = Some(hint)
+        match MarkerKind.of(program, file, *attribute) {
+            .Cold => return Some(Hint.Cold),
+            .Inline => found = Some(Hint.Inline),
+            _ => { },
         }
     }
     found
-}
-
-/// The name the marker `attribute` of `file` is, where it is a name alone.
-pub fn bare_marker(program: &Program, file: FileId, attribute: NodeId) -> Option[&Str] {
-    let ast = &program.asts[file]
-    let value = match ast.node(attribute) {
-        .Attribute(value) => value,
-        _ => { panic("a marker's node is its attribute") },
-    }
-    let text = program.files[file].text()
-    (ast.node(value) == Node.Name).then(
-        move || token_text(ast.tokens(), text, ast.first_token(value)),
-    )
-}
-
-/// The name the marker `attribute` of `file` is written by, whatever it takes.
-pub fn marker_name(program: &Program, file: FileId, attribute: NodeId) -> Option[&Str] {
-    let ast = &program.asts[file]
-    let value = match ast.node(attribute) {
-        .Attribute(value) => value,
-        _ => { panic("a marker's node is its attribute") },
-    }
-    let named = match ast.node(value) {
-        .Call(callee:, ..) => callee,
-        _ => value,
-    }
-    let text = program.files[file].text()
-    (ast.node(named) == Node.Name).then(
-        move || token_text(ast.tokens(), text, ast.first_token(named)),
-    )
-}
-
-/// The error of the marker `attribute` of `file`, one of the compiler's, on what never takes
-/// it, where the compiler knows it for something else.
-pub fn misplaced_marker(program: &Program, file: FileId, attribute: NodeId) -> Option[SemaError] {
-    let at = program.node_location(file, attribute)
-    if is_deprecated(program, file, attribute) {
-        return Some(SemaError.Marker(MarkerError.DeprecatedPlace(at)))
-    }
-    match bare_marker(program, file, attribute)? {
-        "inline" | "cold" => Some(SemaError.Marker(MarkerError.HintPlace(at))),
-        "exact" => Some(SemaError.Marker(MarkerError.ExactPlace(at))),
-        _ => None,
-    }
 }

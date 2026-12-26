@@ -591,20 +591,9 @@ pub fn is_written_alike(program: &Program, a: TyId, b: TyId, count: usize) -> bo
 @derive(Copy)
 pub struct Header { pub args: ArgsId, pub param_count: usize }
 // syntax/src/ast.hype
-/// A marker as it is written: `@name`, or `@name(args)`.
-@derive(Copy)
-export struct Marker { export name: Option[&Str], export value: NodeId, export args: Option[NodeList] }
-export fn marker(self: &Self, text: &Str, attribute: NodeId) -> Marker
 export fn declared_name(self: &Self, node: NodeId) -> TokenId
-// program/marker.hype
-/// The markers of the language, by their names. `DESIGN.md` lists them.
-@derive(Copy, Eq)
-pub enum MarkerKind { Derive, Lang, Layout, Deprecated, Cases, MustClose, NonExhaustive, Unsized, Exact, Intrinsic, Inline, Cold, Default, Own, Unknown }
-pub fn kind(marker: Marker) -> MarkerKind
-pub fn refused_marker(program: &Program, file: FileId, attribute: NodeId) -> SemaError
 ```
 - `trait_ref` is the only constructor outside `types/unify.hype`: a list of the wrong length panics where it is made.
-- Each place that takes markers is one `match` over `MarkerKind` with no wildcard, and what it does not take goes to `refused_marker`.
 
 ```
 // program/intrinsic.hype
@@ -652,10 +641,6 @@ Errors that are new, with one text in both compilers:
 /// The header of an impl, at `at`, that is nested deeper than headers are compared.
 /// A trait, `of`, with more supertraits than are looked for.
 SupertraitsTooMany(def: DefId, at: Location), // "`Wide` builds on more than 1024 traits, …"
-// program/error/marker_error.hype
-/// A marker, `name`, that stands where it says nothing.
-Misplaced(name: Symbol, at: Location),     // "`@must_close` stands on a struct or an enum", as `@exact` is told today
-WrittenTwice(name: Symbol, at: Location, first: Location),     // "`@must_close` is written twice", "the first is here"
 ```
 
 ### Ownership
@@ -813,7 +798,7 @@ No type of the data above names one that is not declared here or kept: `Def`, `I
 - **The items of a trait and of an impl are runs of one list.** The collector declares them one after another. Refused: a list a trait, which allocates for each; a table sorted by trait, which needs a search.
 - **A program has 262,144 instances of generic functions at most**, eight times the compiler's own 30,142, and under 1 GB. Refused: 1,048,576, as today, where a program of three lines has 3.6 GB in use before the error is told and a small machine ends the compiler first; a limit in bytes, by which two versions of the compiler differ on one program. Cost: the number has to rise one day. My own reasoning.
 - **`is` tells the target in a condition as `==` and `comptime match` do**: `comptime if target.os is Os.Linux`, and `is .Linux | .Macos`. It tells it in a body already. Refused: a sentence that it tells nothing there, a rule to remember with no reason. Own reasoning.
-- **A marker written twice on one item is an error for every marker but `@derive`.** A second one says nothing and is left of an edit or a merge; rustc warns of [duplicate attributes](https://doc.rust-lang.org/rustc/lints/listing/warn-by-default.html#duplicate-macro-attributes). Refused: five of them silent, as today, which has no reason.
+- **A marker written twice on one item is an error for every marker of the compiler but `@derive`.** A second one says nothing and is left of an edit or a merge; rustc warns of [duplicate attributes](https://doc.rust-lang.org/rustc/lints/listing/warn-by-default.html#duplicate-macro-attributes). Refused: five of them silent, as before, which has no reason.
 
 ## 3. Questions for the owner
 
@@ -826,18 +811,6 @@ Three things hold for all of them:
 - **"Shared case" is a case of `tests/check/` that both compilers are held to**, text, place and order. Where one of them is wrong today, both are changed in the same batch. The bootstrap writes the file: `HYPE_BLESS=1 cargo gate-test <name>` in `tests/harness`.
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
-
-#### sema-tables-9. One reader of markers
-Files: `compiler/hype/syntax/src/ast.hype`, new `program/marker.hype`, `program/{hint,lang,layout_marker,deprecated,cases}.hype`, `resolve/{collect,markers,adts,signatures,generics,traits,lang}.hype`, `tests/check/err_markers.hype`; `compiler/c/src/sema/{lang,record,methods}.c`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `program/hint.hype:50`, `program/lang.hype:290`: nine places open the node of a marker, each with its own match and panic. Target: `Ast.marker`. `derive_list`, `bare_marker`, `marker_name` and `is_default` go. The sentence over `lang_mark` (`resolve/collect.hype:617`) that is `is_default`'s goes with it.
-      Test: in `ast.hype`, `@inline` has the name `inline` and no args, `@derive(Eq, Copy)` two args, `@Own(x: 1)` the name `Own`, `@a.b` no name.
-- [ ] `resolve/adts.hype:134`, `resolve/signatures.hype:149`, `resolve/generics.hype:237`, `resolve/collect.hype:160`: each asks a chain of comparisons of its own, so `@inline` on a struct is told where it belongs and `@must_close` on a function only that there is no such marker. Target: a `match` on `MarkerKind` at each, and `refused_marker` for the rest, which says where each known marker stands, as it does for `@exact`. In C `refuse_marker` and `unknown_marker` (`compiler/c/src/sema/lang.c:119`) become one function over a table of name and place, with the same texts.
-      Test: `@must_close`, `@unsized`, `@exact`, `@layout(c)` and `@non_exhaustive` before `fn f() { }`: one error each, `Misplaced`. Shared case.
-- [ ] `resolve/collect.hype:158`, `resolve/markers.hype:19`: `refuse_marker` twice. Target: `refused_marker` in `program/marker.hype`.
-      Test: the item before.
-- [ ] `resolve/adts.hype:145`, `resolve/generics.hype:237`: a second marker is silent. Target: one `Seen` for an item, and `MarkerError.WrittenTwice` for each but `@derive`, in both compilers.
-      Test: each of the five markers twice: one error at the second, with the first as a note. Shared case.
 
 #### sema-tables-10. The modules stand in an order
 Files: `value.hype`, new `value/symbol.hype`, `resolve/types.hype`, `compiler/hype/sema/AGENTS.md`, `compiler/hype/AGENTS.md`, what is moved down
@@ -944,11 +917,9 @@ Needs: sema-tables-14      Waits for the owner: nothing
 
 #### sema-tables-21. The shape of an intrinsic and the list of lang items stand once
 Files: `program/{intrinsic,lang,lang_shapes}.hype`, `resolve/signatures.hype`, new `resolve/intrinsics.hype`, `resolve/markers.hype`
-Needs: sema-tables-9      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `resolve/signatures.hype:281`, `program/intrinsic.hype:236`: the signature of each of 55 intrinsics is written four times, in a doc comment, by name, as text and as 300 lines of checks. Target: `IntrinsicShape`, one row each, as `compiler/c/src/sema/intrinsic.c:66` has it; the check in `resolve/intrinsics.hype`, the text by `LangShapes.write_ty`. What a type cannot say stays code: `Filled` of a `Copy` type, `Panic` and `Assert`. The functions of the language (`resolve/lang.hype:112`) become rows of the same type; both effects of a call, `unsafe` and `async`, are then compared for each, which `soundness` asks for.
       Test: for every variant the text of its row equals the text of today, in a table that goes once it has passed; a `core` whose `size_of` returns `i32` gives the error of today.
-- [ ] `resolve/signatures.hype:686`: `is_marker` is there for `generics` and `adts`. Target: gone with batch 9, or in `resolve/markers.hype`.
-      Test: the suites as they are.
 - [ ] `program/lang.hype:256`: which lang item a trait is takes up to 82 comparisons, twice a goal. Target: `LangItems.of: Map[DefId, LangItem]`, filled by `set`; `has_builtin` takes the item that its caller has.
       Test: `item_of` of a set item and of another definition.
 - [ ] `program/lang.hype:109`: 82 variants are written again beside their count. Target: `impl LangItem { comptime COUNT: usize = Self.variants.len() }` as the length of the array, so one left out does not check.
@@ -1035,3 +1006,6 @@ Needs: sema-tables-11      Waits for the owner: nothing
   answer is exact. The same limit ends the overflow of the stack that a type nested 20,000 deep by names came to in both compilers. 512 and not the 1,024 of Clang's `-ftemplate-depth`, as reading names that lead on to one
   another takes half of a stack of 8 MiB there. What leads to a type as it is read has a limit of its own, 768 with the names, so no order in which types are read refuses one that is not too deep. A trait builds on 1,024 traits and not 4,096, as the bootstrap finds one among them by going through them. The supertraits are settled in one pass, `settle_supertraits`, which cuts
   what goes in a circle or is too many, so no walk of them keeps a path or a count.
+- **sema-tables-9.** What each marker stands on is one table, `Marked.takes`, and one pass, `check_markers`, tells of a marker in the wrong place and of a second one, where an item, a member or a type parameter is read. So no reader
+  refuses one, in place of a `match` with no wildcard and a call of `refused_marker` at each of nine. In C the table and the pass are `marker_kind.c`. One the compiler knows leaves what it stands on wrongly as it is, where a struct lost its fields and
+  a function its signature before; one it does not know still does that, as it may mean anything. `ResolveError.WrittenTwice`, which tells of a second name after `from` too, tells of the second marker.

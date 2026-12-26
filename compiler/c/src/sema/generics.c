@@ -1,6 +1,7 @@
 #include "comptime.h"
 #include "inference.h"
 #include "instance.h"
+#include "marker_kind.h"
 #include "stated_types.h"
 #include "traits.h"
 #include <string.h>
@@ -88,15 +89,13 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
             arg = (Argument){.symbol = p, .type = type};
         } else {
             for (const Node *attr = child(n, R_ATTRIBUTES); attr; attr = attr->next) {
-                if (mark_named(c->syntax, attr, "unsized")) {
+                const MarkerKind kind = marker_kind(c->syntax, attr);
+                if (kind == MARK_UNSIZED) {
                     p->unsized = true;
-                } else if ((owner->kind == N_STRUCT || owner->kind == N_ENUM) &&
-                           mark_named(c->syntax, attr, "exact")) {
-                    p->exact = attr;
-                } else if (mark_named(c->syntax, attr, "must_close")) {
+                } else if (kind == MARK_MUST_CLOSE) {
                     p->must_close = true;
-                } else if (!speed_hint(c->syntax, attr) && !deprecated_marker(c->syntax, attr)) {
-                    refuse_marker(c->syntax, attr);
+                } else if (kind == MARK_EXACT && !p->exact && takes_marker(kind, n, owner)) {
+                    p->exact = attr;
                 }
             }
         }

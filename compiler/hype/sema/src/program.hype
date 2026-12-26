@@ -841,7 +841,10 @@ impl Program {
             }
         }
         // Each pass starts at the first module, and a program with none has nothing in it.
-        let first = self.modules.ids().next() else { return }
+        let first = self.modules.ids().next() else {
+            self.progress = Progress.Done
+            return
+        }
         Collector(program: self).run()
         set_options(self)
         self.progress = Progress.Reading(Read.Names)

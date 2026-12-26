@@ -8,6 +8,7 @@
 #include "inference.h"
 #include "instance.h"
 #include "layout_order.h"
+#include "marker_kind.h"
 #include "names.h"
 #include "reflection.h"
 #include "regions.h"
@@ -794,7 +795,6 @@ void signature(Checked *checked, Function *f) {
         enqueue(checked, f);
     }
     Checker c = signature_context(checked, f);
-    check_hints(c.syntax, f->node);
     const size_t before = c.syntax->error_count;
     if (record_if_any(f->owner) && named_record(f->owner)->item) {
         const Item *item = named_record(f->owner)->item;
@@ -2616,14 +2616,12 @@ static void declare(Checker *c, Function *f) {
     }
     bool intrinsic = false;
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
-        if (!test && !intrinsic && mark_named(c->syntax, a, "intrinsic")) {
+        const MarkerKind kind = marker_kind(c->syntax, a);
+        if (kind == MARK_INTRINSIC && takes_marker(kind, n, n)) {
             intrinsic = true;
-        } else if (!lang_marker(c->syntax, a) && !speed_hint(c->syntax, a) &&
-                   !deprecated_marker(c->syntax, a) && !program_marker(c->syntax, a)) {
-            unknown_marker(c->syntax, a);
+        } else if (kind == MARK_UNKNOWN && !test) {
+            // What it takes and gives is not known under a marker that is not.
             f->unread_signature = true;
-            intrinsic = false;
-            break;
         }
     }
     if (main_function && child(n, R_GENERICS)) {

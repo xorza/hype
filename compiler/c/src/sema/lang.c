@@ -1,4 +1,4 @@
-#include "scope.h"
+#include "marker_kind.h"
 #include <assert.h>
 #include <string.h>
 
@@ -109,75 +109,7 @@ Lang implicit_variant(Text name) {
     }
     return LI_NONE;
 }
-bool mark_named(const Syntax *s, const Node *attr, const char *name) {
-    const Node *value = required(attr, R_VALUE);
-    return value->kind == N_NAME && equals(spelling(s, value->first), name);
-}
-void refuse_marker(Syntax *s, const Node *attr) {
-    const char *message = mark_named(s, attr, "exact")
-                              ? "`@exact` stands on a type parameter of a struct or an enum"
-                              : "no such marker stands here: a program's own is of a field, a "
-                                "variant, a type or a function";
-    diagnose(s, (Problem){.span = span_of(attr), .text = message});
-}
-void unknown_marker(Syntax *s, const Node *attr) {
-    if (mark_named(s, attr, "exact")) {
-        refuse_marker(s, attr);
-        return;
-    }
-    const Span span = span_of(attr);
-    const char *name = copy_text(s->arena, span_text(s, span));
-    diagnose(s, (Problem){
-                    .span = span,
-                    .text = combine(
-                        s->arena, "the compiler has no marker `", name,
-                        "` here, and one of the program's own is a struct, named with a capital")});
-}
-bool speed_hint(const Syntax *s, const Node *a) {
-    const Node *value = required(a, R_VALUE);
-    if (value->kind != N_NAME) {
-        return false;
-    }
-    Text name = spelling(s, value->first);
-    return equals(name, "cold") || equals(name, "inline");
-}
-void check_hints(Syntax *s, const Node *n) {
-    const Node *cold = NULL, *inlined = NULL;
-    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
-        if (n->kind == N_TEST || !speed_hint(s, a)) {
-            continue;
-        }
-        const bool is_cold = equals(spelling(s, required(a, R_VALUE)->first), "cold");
-        const Node **first = is_cold ? &cold : &inlined;
-        const char *name = is_cold ? "@cold" : "@inline";
-        if (n->kind != N_FN || !child(n, R_BODY)) {
-            diagnose(
-                s,
-                (Problem){
-                    .span = span_of(a),
-                    .text = combine(
-                        s->arena, "`", name,
-                        "` hints how fast a function should be, and stands on one with a body")});
-        } else if (*first) {
-            diagnose(s, (Problem){.span = span_of(a),
-                                  .text = combine(s->arena, "`", name, "` is written twice"),
-                                  .note_file = &s->file,
-                                  .note_span = span_of(*first),
-                                  .note = "the first is here"});
-        } else {
-            *first = a;
-        }
-    }
-}
-bool marker_of(const Syntax *s, const Node *attr, const char *name) {
-    const Node *v = required(attr, R_VALUE);
-    const Node *callee = v->kind == N_CALL ? required(v, R_CALLEE) : v;
-    return callee->kind == N_NAME && equals(spelling(s, callee->first), name);
-}
-bool lang_marker(const Syntax *s, const Node *attr) {
-    return marker_of(s, attr, "lang");
-}
-static void malformed(Syntax *s, const Node *attr) {
+void malformed_lang(Syntax *s, const Node *attr) {
     diagnose(s, (Problem){.span = span_of(attr),
                           .text = "an item takes one `@lang(name)`, and an `impl` block of "
                                   "a built-in type `@lang` alone, or `@lang(integer)`"});
@@ -186,37 +118,26 @@ static const Node *single_name(const Node *value) {
     const Node *arg = child(value, R_ARGS);
     return arg && arg->kind == N_NAME && !arg->next ? arg : NULL;
 }
-ImplMark impl_mark(Syntax *s, const Node *block) {
-    const Node *first = child(block, R_ATTRIBUTES);
-    if (!first) {
-        return UNMARKED_IMPL;
-    }
+ImplMark impl_mark(const Syntax *s, const Node *block, const Node **wrong) {
+    const bool trait = child(block, R_IMPLEMENTED) != NULL;
     ImplMark mark = UNMARKED_IMPL;
-    for (const Node *a = first; a; a = a->next) {
-        if (!lang_marker(s, a)) {
+    for (const Node *a = child(block, R_ATTRIBUTES); a; a = a->next) {
+        const MarkerKind kind = marker_kind(s, a);
+        // What its functions mean is not known under a marker that is not.
+        if (kind == MARK_UNKNOWN) {
+            return INVALID_IMPL;
+        }
+        if (kind != MARK_LANG) {
             continue;
         }
         const Node *value = required(a, R_VALUE);
         const Node *arg = single_name(value);
-        if (value->kind == N_NAME) {
-            mark = BUILTIN_IMPL;
-        } else if (arg && equals(spelling(s, arg->first), "integer")) {
-            mark = INTEGER_IMPL;
-        } else {
-            malformed(s, a);
+        const bool integer = arg && equals(spelling(s, arg->first), "integer");
+        if (trait || mark != UNMARKED_IMPL || (value->kind != N_NAME && !integer)) {
+            *wrong = a;
             return INVALID_IMPL;
         }
-    }
-    const bool trait = child(block, R_IMPLEMENTED) != NULL;
-    if (first->next || (mark == UNMARKED_IMPL && !(trait && mark_named(s, first, "default")))) {
-        if (!speed_hint(s, first) && !deprecated_marker(s, first)) {
-            refuse_marker(s, first);
-        }
-        return INVALID_IMPL;
-    }
-    if (trait && mark != UNMARKED_IMPL) {
-        malformed(s, first);
-        return INVALID_IMPL;
+        mark = integer ? INTEGER_IMPL : BUILTIN_IMPL;
     }
     return mark;
 }
@@ -256,18 +177,18 @@ Lang read_lang(Syntax *s, const Node *n) {
     const size_t before = s->error_count;
     Lang found = LI_NONE;
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
-        if (!lang_marker(s, a)) {
+        if (marker_kind(s, a) != MARK_LANG) {
             continue;
         }
         const Node *arg = single_name(required(a, R_VALUE));
         if (!arg) {
-            malformed(s, a);
+            malformed_lang(s, a);
             continue;
         }
         const Lang item = named_item(s, n, arg);
         if (item != LI_NONE) {
             if (found != LI_NONE || before != s->error_count) {
-                malformed(s, a);
+                malformed_lang(s, a);
             }
             found = item;
         }

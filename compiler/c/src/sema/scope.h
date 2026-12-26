@@ -17,9 +17,7 @@ struct Item {
 
 typedef struct Deprecation Deprecation;
 void check_markers(Module *m, const Node *parent, const Node *n);
-bool program_marker(const Syntax *s, const Node *attr);
 void attach_marker(Module *m, const Node *declaration, const Node *attribute);
-bool deprecated_marker(const Syntax *s, const Node *attr);
 void deprecated_blocks(Module *m);
 void note_use(Module *from, const Token *at, const Module *owner, const Token *name);
 void warn_unimplemented(Module *m, const Node *call);

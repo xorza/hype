@@ -1,4 +1,4 @@
-src/main.hype:2:1: error: the compiler has no marker `@fn(test)` here, and one of the program's own is a struct, named with a capital
+src/main.hype:2:1: error: the compiler has no marker `@fn(test)`, and one of the program's own is a struct, named with a capital
 @fn(test)
 ^^^^^^^^^
 src/main.hype:3:4: error: `main` takes no generic parameters

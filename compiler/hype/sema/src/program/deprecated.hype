@@ -5,9 +5,8 @@ use program.Program
 use program.def.DefId
 use program.error.SemaError
 use program.error.marker_error.MarkerError
-use program.error.resolve_error.ResolveError
-use program.hint.marker_name
 use program.impl_block.OwnerRef
+use program.marker.MarkerKind
 use program.member_key.NodeKey
 use program.package.Symbol
 use program.record.Meaning
@@ -18,48 +17,32 @@ use source.span.Location
 use syntax.node.{Node, NodeId, NodeList}
 use syntax.tokens.token_text
 
-/// Whether the marker `attribute` of `file` is `@deprecated`, whatever it takes.
-pub fn is_deprecated(program: &Program, file: FileId, attribute: NodeId) -> bool {
-    marker_name(program, file, attribute) == Some("deprecated")
-}
-
 /// Keeps what the `@deprecated` among `attributes`, the markers of the item, the field or the
-/// variant `of` in `file`, says, where there is one. One that says nothing is reported.
+/// variant `of` in `file`, says, the first where there are more. One that says nothing is reported.
 pub fn read_deprecated(program: &mut Program, file: FileId, of: NodeId, attributes: NodeList) {
-    mut first = None
     for nth in 0..attributes.len() {
         let attribute = program.asts[file].list(attributes)[nth]
-        if !is_deprecated(program, file, attribute) {
+        if MarkerKind.of(program, file, attribute) != MarkerKind.Deprecated {
             continue
         }
-        let at = program.node_location(file, attribute)
-        if first is Some(first) {
-            program.errors.push(SemaError.Resolve(ResolveError.WrittenTwice(at:, first:)))
-            continue
-        }
-        first = Some(at)
         match deprecated_text(program, file, attribute) {
             Some(text) => {
                 let text = program.symbols.intern(text.as_str())
                 program.deprecated.insert(NodeKey(file:, node: of), text).drop()
             },
-            None => program.errors.push(SemaError.Marker(MarkerError.DeprecatedForm(at))),
+            None => {
+                let at = program.node_location(file, attribute)
+                program.errors.push(SemaError.Marker(MarkerError.DeprecatedForm(at)))
+            },
         }
+        return
     }
 }
 
 /// The text `@deprecated` takes: one literal that nothing is put into and that says something.
 fn deprecated_text(program: &Program, file: FileId, attribute: NodeId) -> Option[String] {
     let ast = &program.asts[file]
-    let value = match ast.node(attribute) {
-        .Attribute(value) => value,
-        _ => { panic("a marker's node is its attribute") },
-    }
-    let args = match ast.node(value) {
-        .Call(args:, ..) => args,
-        _ => { return None },
-    }
-    let items = ast.list(args)
+    let items = ast.list(ast.marker(program.files[file].text(), attribute).args?)
     if items.len() != 1 {
         return None
     }

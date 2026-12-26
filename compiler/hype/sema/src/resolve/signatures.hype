@@ -8,18 +8,17 @@ use program.adt.option_inner
 use program.audience.audience_of_member
 use program.bodied_intrinsic.BodiedIntrinsic
 use program.def.{DefId, DefKind}
-use program.deprecated.is_deprecated
 use program.error.SemaError
 use program.error.effect_error.{EffectError, OperationWhy}
 use program.error.lang_error.LangError
 use program.error.resolve_error.ResolveError
 use program.generic_param.GenericParam
-use program.hint.{Hint, bare_marker, hint, marker_name}
 use program.intrinsic.{Intrinsic, START_WORDS}
 use program.lang.LangItem
 use program.lang_shapes.LangTy
 use program.layouts.elem
 use program.lazy.Lazy
+use program.marker.MarkerKind
 use program.named_values.signature_with_values
 use program.ownership.is_copy
 use program.reported.Reported
@@ -33,8 +32,8 @@ use resolve.borrowed_from.{
     FromOf, FromParams, Returned, declared_sources, named_sources, reports_several,
 }
 use resolve.effect_uses.{effect_params_of, operation_form}
-use resolve.lang.{bytes_ptr, is_lang, is_read_enum, word_ptr}
-use resolve.markers.{own_marker, refuse_marker}
+use resolve.lang.{bytes_ptr, is_read_enum, word_ptr}
+use resolve.markers.own_marker
 use resolve.reflection.holds
 use resolve.scope.{Scope, SelfOf}
 use resolve.types.{reference, ty}
@@ -89,12 +88,6 @@ fn variable_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, 
         let at = resolver.program.def_location(def)
         resolver.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
     }
-    for nth in 0..attributes.len() {
-        let marker = resolver.nth(attributes, nth)
-        if !is_deprecated(resolver.program, resolver.scope.file, marker) {
-            own_marker(resolver, def, node, marker)?
-        }
-    }
     let audience = audience_of_member(resolver.program, def)
     let pointee = ty(resolver, written, audience)
     if !is_c_field(resolver, pointee) {
@@ -145,42 +138,18 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         fail Reported()
     }
     mut unsupported = Ok(())
-    // `@lang` and `@deprecated` are the collector's, and `@intrinsic` marks a function of the program's
-    // own once.
     mut is_intrinsic = false
-    mut hints: Vec[(hint: Hint, node: NodeId)] = Vec.new(resolver.program.heap)
     let file = resolver.scope.file
-    for nth in 0..attributes.len() {
+    // What marks a test is read where its runs are.
+    let count = if resolver.node(function.node) is .Test(..) { 0 } else { attributes.len() }
+    for nth in 0..count {
         let marker = resolver.nth(attributes, nth)
-        if is_lang(resolver, marker) ||
-                is_deprecated(resolver.program, resolver.scope.file, marker) {
-            continue
-        }
-        // What it states is read where the runs of the tests are.
-        if resolver.node(function.node) is .Test(..) &&
-                marker_name(resolver.program, file, marker) == Some("cases") {
-            continue
-        }
-        if is_marker(resolver, marker, "intrinsic") &&
-                !is_intrinsic &&
-                function.kind == DefKind.Fn {
-            is_intrinsic = true
-            continue
-        }
-        if hint(resolver.program, file, marker) is Some(hint) {
-            if body is None {
-                refuse_marker(resolver, marker)
-            } else if hints.iter().find(|held| held.hint == hint) is Some((node: first, ..)) {
-                let at = resolver.at(marker)
-                let first = resolver.at(*first)
-                resolver.error(SemaError.Resolve(ResolveError.WrittenTwice(at:, first:))).drop()
-            }
-            hints.push((hint:, node: marker))
-            continue
-        }
-        unsupported = own_marker(resolver, def, function.node, marker)
-        if unsupported is Err(_) {
-            break
+        match MarkerKind.of(resolver.program, file, marker) {
+            .Intrinsic => is_intrinsic = function.kind == DefKind.Fn,
+            .Own => own_marker(resolver, def, function.node, marker),
+            // What it takes and gives is not known under a marker that is not.
+            .Unknown => unsupported = Err(Reported()),
+            _ => { },
         }
     }
     unsupported?
@@ -684,12 +653,6 @@ pub(parent) fn is_job(program: &Program, ty: TyId) -> bool {
         },
         _ => false,
     }
-}
-
-/// Whether a marker is the bare name `name`, as `@must_close`.
-pub(parent) fn is_marker(resolver: &Resolver, attribute: NodeId, name: &Str) -> bool {
-    let file = resolver.scope.file
-    bare_marker(resolver.program, file, attribute) == Some(name)
 }
 
 /// Whether a type is one a method's `self` has: `Self`, `self_ty`, or a reference to it.

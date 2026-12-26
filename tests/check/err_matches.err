@@ -1,7 +1,7 @@
-src/main.hype:3:1: error: `@non_exhaustive` marks an `export enum`, whose variants other packages match
+src/main.hype:3:1: error: `@non_exhaustive` stands on an `export enum`, whose variants other packages match
 @non_exhaustive
 ^^^^^^^^^^^^^^^
-src/main.hype:5:1: error: `@non_exhaustive` marks an `export enum`, whose variants other packages match
+src/main.hype:5:1: error: `@non_exhaustive` stands on an `export enum`, whose variants other packages match
 @non_exhaustive
 ^^^^^^^^^^^^^^^
 src/main.hype:13:18: error: an arm has a pattern for each value matched: 2, and this one has 1

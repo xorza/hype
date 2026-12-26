@@ -1,0 +1,194 @@
+//! The markers the compiler knows: what each stands on, and that one is written once.
+
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
+use program.Program
+use program.error.SemaError
+use program.error.marker_error.MarkerError
+use program.error.resolve_error.ResolveError
+use source.source_file.FileId
+use source.span.Location
+use syntax.ast.Ast
+use syntax.node.{Node, NodeId, NodeList, TestKind, Visibility}
+use syntax.tokens.token_text
+
+/// What a marker is, by its name.
+@derive(Copy, Eq)
+pub enum MarkerKind {
+    /// `@derive(Eq, Hash)`, of one trait or more.
+    Derive,
+    /// `@lang(option)`, and `@lang` or `@lang(integer)` of an `impl` block.
+    Lang,
+    /// `@layout(c)`.
+    Layout,
+    Deprecated,
+    Cases,
+    MustClose,
+    NonExhaustive,
+    Unsized,
+    Exact,
+    Intrinsic,
+    Inline,
+    Cold,
+    Default,
+    /// One of the program's own, a value of a struct: its name begins with a capital.
+    Own,
+    /// One in lower case that is none of those.
+    Unknown,
+}
+
+impl MarkerKind {
+    /// What the marker `attribute`, an `Attribute` node of `ast`, is: `text` is the file's.
+    pub fn read(ast: &Ast, text: &Str, attribute: NodeId) -> Self {
+        let marker = ast.marker(text, attribute)
+        match (marker.name else ""), marker.args {
+            "derive", Some(traits) if !traits.is_empty() => MarkerKind.Derive,
+            "lang", _ => MarkerKind.Lang,
+            "layout", _ => MarkerKind.Layout,
+            "deprecated", _ => MarkerKind.Deprecated,
+            "cases", _ => MarkerKind.Cases,
+            "must_close", None => MarkerKind.MustClose,
+            "non_exhaustive", None => MarkerKind.NonExhaustive,
+            "unsized", None => MarkerKind.Unsized,
+            "exact", None => MarkerKind.Exact,
+            "intrinsic", None => MarkerKind.Intrinsic,
+            "inline", None => MarkerKind.Inline,
+            "cold", None => MarkerKind.Cold,
+            "default", None => MarkerKind.Default,
+            _, _ => if is_own(ast, text, marker.path) {
+                MarkerKind.Own
+            } else {
+                MarkerKind.Unknown
+            },
+        }
+    }
+
+    /// The marker of `file` that `attribute` is.
+    pub fn of(program: &Program, file: FileId, attribute: NodeId) -> Self {
+        MarkerKind.read(&program.asts[file], program.files[file].text(), attribute)
+    }
+}
+
+/// Whether `path` names a type of the program, which begins with a capital.
+fn is_own(ast: &Ast, text: &Str, path: NodeId) -> bool {
+    if !(ast.node(path) is .Name | .Field(..)) {
+        return false
+    }
+    match token_text(ast.tokens(), text, ast.last_token(path)).chars().next() {
+        Some(first) => 'A' <= first && first <= 'Z',
+        None => false,
+    }
+}
+
+/// What a marker is written on.
+@derive(Copy, Eq)
+pub enum Marked {
+    Struct,
+    Enum(visibility: Visibility),
+    /// A function: `is_named` where its name is its own, and no trait's that the block implements.
+    Fn(has_body: bool, is_named: bool),
+    /// A function of a library, with no body here.
+    ExternFn,
+    Trait,
+    Effect,
+    /// A `comptime` binding, or a variable of a library.
+    Binding,
+    /// A field or a variant.
+    Member,
+    /// A type parameter of a struct or an enum.
+    AdtParam,
+    /// Another type parameter.
+    Param,
+    /// An associated type, where a trait declares it.
+    AssocType,
+    /// An `impl` block of a type's own functions.
+    Impl,
+    /// One of a trait or an effect.
+    TraitImpl,
+    Test(kind: TestKind),
+}
+
+impl Marked {
+    /// Whether a marker of `kind` says something of it.
+    fn takes(self: Self, kind: MarkerKind) -> bool {
+        match kind {
+            .Derive => self is .Struct | .Enum(..),
+            // The item it names is of one kind, which is asked where it is read.
+            .Lang => self is
+                .Struct |
+                    .Enum(..) |
+                    .Fn(..) |
+                    .ExternFn |
+                    .Trait |
+                    .Effect |
+                    .Binding |
+                    .Impl |
+                    .TraitImpl,
+            .Layout => self == Marked.Struct,
+            .Deprecated => self is
+                .Struct |
+                    .Enum(..) |
+                    .Fn(is_named: true, ..) |
+                    .ExternFn |
+                    .Trait |
+                    .Effect |
+                    .Binding |
+                    .Member,
+            .Cases => self == Marked.Test(TestKind.Test),
+            .MustClose => self is .Struct | .Enum(..) | .Trait | .AdtParam | .Param,
+            .NonExhaustive => self == Marked.Enum(Visibility.Exported),
+            .Unsized => self is .Trait | .AdtParam | .Param | .AssocType,
+            .Exact => self == Marked.AdtParam,
+            .Intrinsic => self is .Fn(..),
+            .Inline | .Cold => self is .Fn(has_body: true, ..),
+            // That the trait is an effect is asked once the header is read.
+            .Default => self == Marked.TraitImpl,
+            .Own => self is .Struct | .Enum(..) | .Fn(..) | .ExternFn | .Member,
+            .Unknown => false,
+        }
+    }
+}
+
+/// Reports each of `attributes`, the markers of a `marked` in `file`, that says nothing of it, and
+/// each that is there already. Two of `@derive` name traits of their own, a second `@lang` is told where
+/// what it names is read, and two of the program's own differ in their types.
+pub fn check_markers(program: &mut Program, file: FileId, attributes: NodeList, marked: Marked) {
+    // One of a kind at most.
+    mut firsts: Vec[(kind: MarkerKind, at: Location)] = Vec.new(program.heap)
+    for nth in 0..attributes.len() {
+        let attribute = program.asts[file].list(attributes)[nth]
+        let kind = MarkerKind.of(program, file, attribute)
+        let at = program.node_location(file, attribute)
+        if !marked.takes(kind) {
+            program.errors.push(
+                SemaError.Marker(match marked {
+                    .Test(of) => MarkerError.TestMarker(kind: of, at:),
+                    _ => MarkerError.Misplaced(kind:, at:),
+                }),
+            )
+        } else if !(kind is .Derive | .Lang | .Own) {
+            if firsts.iter().find(|first| first.kind == kind) is Some((at: first, ..)) {
+                let error = ResolveError.WrittenTwice(at:, first: *first)
+                program.errors.push(SemaError.Resolve(error))
+            } else {
+                firsts.push((kind:, at:))
+            }
+        }
+    }
+}
+
+/// Whether the marker `attribute` is `@layout(c)`: `text` is the file's.
+pub fn is_c_layout(ast: &Ast, text: &Str, attribute: NodeId) -> bool {
+    let marker = ast.marker(text, attribute)
+    marker.name == Some("layout") &&
+        marker.args is Some(args) &&
+        args.len() == 1 &&
+        is_name(ast, text, ast.list(args)[0], "c")
+}
+
+/// Whether a node of a marker is the one word `name`.
+pub fn is_name(ast: &Ast, text: &Str, node: NodeId, name: &Str) -> bool {
+    ast.node(node) == Node.Name && token_text(ast.tokens(), text, ast.first_token(node)) == name
+}

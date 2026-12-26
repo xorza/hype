@@ -15,6 +15,7 @@ use program.error.SemaError
 use program.error.effect_error.{EffectError, EffectFormWhy, OperationWhy}
 use program.generic_param.GenericParam
 use program.impl_block.ImplId
+use program.marker.MarkerKind
 use program.reported.Reported
 use program.signature.Signature
 use program.solve.{is_self, self_arg}
@@ -243,10 +244,13 @@ pub(parent) fn effect_default(resolver: &mut Resolver, block: ImplId, header: Tr
         .Impl(attributes:, ..) => attributes,
         _ => { panic("a written block's node is its `impl`") },
     }
-    if attributes.is_empty() {
-        return
-    }
-    let at = resolver.at(resolver.nth(attributes, 0))
+    let file = resolver.scope.file
+    let marker = resolver.program.asts[file]
+        .list(attributes)
+        .iter()
+        .find(|marker| MarkerKind.of(resolver.program, file, **marker) == MarkerKind.Default)
+    let marker = marker else { return }
+    let at = resolver.at(*marker)
     let self_ty = self_arg(resolver.program, header)
     let has_no_field = match resolver.program.types[self_ty] {
         .Adt(def:, ..) => {

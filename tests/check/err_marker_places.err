@@ -1,0 +1,399 @@
+src/main.hype:4:1: error: `@derive` stands on a struct or an enum
+@derive(Same) @layout(c) @deprecated("x") @must_close @non_exhaustive @unsized @exact
+^^^^^^^^^^^^^
+src/main.hype:4:15: error: `@layout(c)` stands on a struct: an enum's layout is the compiler's
+@derive(Same) @layout(c) @deprecated("x") @must_close @non_exhaustive @unsized @exact
+              ^^^^^^^^^^
+src/main.hype:4:43: error: `@must_close` stands on a struct, an enum, a trait or a type parameter
+@derive(Same) @layout(c) @deprecated("x") @must_close @non_exhaustive @unsized @exact
+                                          ^^^^^^^^^^^
+src/main.hype:4:55: error: `@non_exhaustive` stands on an `export enum`, whose variants other packages match
+@derive(Same) @layout(c) @deprecated("x") @must_close @non_exhaustive @unsized @exact
+                                                      ^^^^^^^^^^^^^^^
+src/main.hype:4:71: error: `@unsized` stands on a trait, an associated type of one or a type parameter
+@derive(Same) @layout(c) @deprecated("x") @must_close @non_exhaustive @unsized @exact
+                                                                      ^^^^^^^^
+src/main.hype:4:80: error: `@exact` stands on a type parameter of a struct or an enum
+@derive(Same) @layout(c) @deprecated("x") @must_close @non_exhaustive @unsized @exact
+                                                                               ^^^^^^
+src/main.hype:5:26: error: `@default` stands on the `impl` of an effect
+@intrinsic @inline @cold @default @lang(copy) @skip
+                         ^^^^^^^^
+src/main.hype:5:41: error: `@lang(copy)` marks a trait
+@intrinsic @inline @cold @default @lang(copy) @skip
+                                        ^^^^
+src/main.hype:5:47: error: the compiler has no marker `@skip`, and one of the program's own is a struct, named with a capital
+@intrinsic @inline @cold @default @lang(copy) @skip
+                                              ^^^^^
+src/main.hype:7:32: warning: `everything` is deprecated: x
+fn uses_everything() -> bool { everything(1) }
+                               ^^^^^^^^^^
+src/main.hype:10:1: error: `@must_close` stands on a struct, an enum, a trait or a type parameter
+@must_close @unsized @exact @layout(c) @non_exhaustive
+^^^^^^^^^^^
+src/main.hype:10:13: error: `@unsized` stands on a trait, an associated type of one or a type parameter
+@must_close @unsized @exact @layout(c) @non_exhaustive
+            ^^^^^^^^
+src/main.hype:10:22: error: `@exact` stands on a type parameter of a struct or an enum
+@must_close @unsized @exact @layout(c) @non_exhaustive
+                     ^^^^^^
+src/main.hype:10:29: error: `@layout(c)` stands on a struct: an enum's layout is the compiler's
+@must_close @unsized @exact @layout(c) @non_exhaustive
+                            ^^^^^^^^^^
+src/main.hype:10:40: error: `@non_exhaustive` stands on an `export enum`, whose variants other packages match
+@must_close @unsized @exact @layout(c) @non_exhaustive
+                                       ^^^^^^^^^^^^^^^
+src/main.hype:12:27: error: expected `bool`, found `i32`
+fn uses_known() -> bool { known(1) }
+                          ^^^^^^^^
+src/main.hype:14:1: error: `@inline` hints how fast a function should be, and stands on one with a body
+@inline @cold @intrinsic @default @unsized @exact @non_exhaustive
+^^^^^^^
+src/main.hype:14:9: error: `@cold` hints how fast a function should be, and stands on one with a body
+@inline @cold @intrinsic @default @unsized @exact @non_exhaustive
+        ^^^^^
+src/main.hype:14:15: error: `@intrinsic` stands on a function of a library that the compiler has the body of
+@inline @cold @intrinsic @default @unsized @exact @non_exhaustive
+              ^^^^^^^^^^
+src/main.hype:14:26: error: `@default` stands on the `impl` of an effect
+@inline @cold @intrinsic @default @unsized @exact @non_exhaustive
+                         ^^^^^^^^
+src/main.hype:14:35: error: `@unsized` stands on a trait, an associated type of one or a type parameter
+@inline @cold @intrinsic @default @unsized @exact @non_exhaustive
+                                  ^^^^^^^^
+src/main.hype:14:44: error: `@exact` stands on a type parameter of a struct or an enum
+@inline @cold @intrinsic @default @unsized @exact @non_exhaustive
+                                           ^^^^^^
+src/main.hype:14:51: error: `@non_exhaustive` stands on an `export enum`, whose variants other packages match
+@inline @cold @intrinsic @default @unsized @exact @non_exhaustive
+                                                  ^^^^^^^^^^^^^^^
+src/main.hype:16:32: error: expected `bool`, found `i32`
+fn field(m: &Marked) -> bool { m.a }
+                               ^^^
+src/main.hype:17:1: error: `@layout(c)` stands on a struct: an enum's layout is the compiler's
+@layout(c) @layout(packed) @non_exhaustive @inline
+^^^^^^^^^^
+src/main.hype:17:12: error: `@layout(c)` stands on a struct: an enum's layout is the compiler's
+@layout(c) @layout(packed) @non_exhaustive @inline
+           ^^^^^^^^^^^^^^^
+src/main.hype:17:28: error: `@non_exhaustive` stands on an `export enum`, whose variants other packages match
+@layout(c) @layout(packed) @non_exhaustive @inline
+                           ^^^^^^^^^^^^^^^
+src/main.hype:17:44: error: `@inline` hints how fast a function should be, and stands on one with a body
+@layout(c) @layout(packed) @non_exhaustive @inline
+                                           ^^^^^^^
+src/main.hype:19:17: error: `@non_exhaustive` is written twice
+@non_exhaustive @non_exhaustive @layout(c)
+                ^^^^^^^^^^^^^^^
+src/main.hype:19:1: note: the first is here
+@non_exhaustive @non_exhaustive @layout(c)
+^^^^^^^^^^^^^^^
+src/main.hype:19:33: error: `@layout(c)` stands on a struct: an enum's layout is the compiler's
+@non_exhaustive @non_exhaustive @layout(c)
+                                ^^^^^^^^^^
+src/main.hype:23:5: error: `@must_close` stands on a struct, an enum, a trait or a type parameter
+    @must_close @lang(copy) @lang @inline @default a: i32,
+    ^^^^^^^^^^^
+src/main.hype:23:17: error: `@lang` stands on an item, and on an `impl` block of a built-in type
+    @must_close @lang(copy) @lang @inline @default a: i32,
+                ^^^^^^^^^^^
+src/main.hype:23:29: error: `@lang` stands on an item, and on an `impl` block of a built-in type
+    @must_close @lang(copy) @lang @inline @default a: i32,
+                            ^^^^^
+src/main.hype:23:35: error: `@inline` hints how fast a function should be, and stands on one with a body
+    @must_close @lang(copy) @lang @inline @default a: i32,
+                                  ^^^^^^^
+src/main.hype:23:43: error: `@default` stands on the `impl` of an effect
+    @must_close @lang(copy) @lang @inline @default a: i32,
+                                          ^^^^^^^^
+src/main.hype:24:5: error: `@unsized` stands on a trait, an associated type of one or a type parameter
+    @unsized b: i32,
+    ^^^^^^^^
+src/main.hype:26:34: error: expected `bool`, found `i32`
+fn member(m: &Members) -> bool { m.a }
+                                 ^^^
+src/main.hype:27:17: error: `@must_close` stands on a struct, an enum, a trait or a type parameter
+enum Variants { @must_close @non_exhaustive A, B(@inline @derive(Same) n: i32) }
+                ^^^^^^^^^^^
+src/main.hype:27:29: error: `@non_exhaustive` stands on an `export enum`, whose variants other packages match
+enum Variants { @must_close @non_exhaustive A, B(@inline @derive(Same) n: i32) }
+                            ^^^^^^^^^^^^^^^
+src/main.hype:27:50: error: `@inline` hints how fast a function should be, and stands on one with a body
+enum Variants { @must_close @non_exhaustive A, B(@inline @derive(Same) n: i32) }
+                                                 ^^^^^^^
+src/main.hype:27:58: error: `@derive` stands on a struct or an enum
+enum Variants { @must_close @non_exhaustive A, B(@inline @derive(Same) n: i32) }
+                                                         ^^^^^^^^^^^^^
+src/main.hype:29:22: error: `@inline` hints how fast a function should be, and stands on one with a body
+struct Params[@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U] { t: T, u: U }
+                     ^^^^^^^
+src/main.hype:29:33: error: `@non_exhaustive` stands on an `export enum`, whose variants other packages match
+struct Params[@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U] { t: T, u: U }
+                                ^^^^^^^^^^^^^^^
+src/main.hype:29:49: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
+struct Params[@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U] { t: T, u: U }
+                                                ^^^^^
+src/main.hype:29:55: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant
+struct Params[@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U] { t: T, u: U }
+                                                      ^^^^^^^^^^^^^^^^
+src/main.hype:29:72: error: the compiler has no marker `@unknown`, and one of the program's own is a struct, named with a capital
+struct Params[@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U] { t: T, u: U }
+                                                                       ^^^^^^^^
+src/main.hype:30:11: error: `@exact` stands on a type parameter of a struct or an enum
+fn params[@exact @must_close @lang @intrinsic T](t: T) -> T { t }
+          ^^^^^^
+src/main.hype:30:30: error: `@lang` stands on an item, and on an `impl` block of a built-in type
+fn params[@exact @must_close @lang @intrinsic T](t: T) -> T { t }
+                             ^^^^^
+src/main.hype:30:36: error: `@intrinsic` stands on a function of a library that the compiler has the body of
+fn params[@exact @must_close @lang @intrinsic T](t: T) -> T { t }
+                                   ^^^^^^^^^^
+src/main.hype:32:1: error: `@exact` stands on a type parameter of a struct or an enum
+@exact @layout(c) @default @Skip @inline
+^^^^^^
+src/main.hype:32:8: error: `@layout(c)` stands on a struct: an enum's layout is the compiler's
+@exact @layout(c) @default @Skip @inline
+       ^^^^^^^^^^
+src/main.hype:32:19: error: `@default` stands on the `impl` of an effect
+@exact @layout(c) @default @Skip @inline
+                  ^^^^^^^^
+src/main.hype:32:28: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
+@exact @layout(c) @default @Skip @inline
+                           ^^^^^
+src/main.hype:32:34: error: `@inline` hints how fast a function should be, and stands on one with a body
+@exact @layout(c) @default @Skip @inline
+                                 ^^^^^^^
+src/main.hype:34:5: error: `@must_close` stands on a struct, an enum, a trait or a type parameter
+    @must_close @inline @Skip @lang @deprecated("x") type Out
+    ^^^^^^^^^^^
+src/main.hype:34:17: error: `@inline` hints how fast a function should be, and stands on one with a body
+    @must_close @inline @Skip @lang @deprecated("x") type Out
+                ^^^^^^^
+src/main.hype:34:25: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
+    @must_close @inline @Skip @lang @deprecated("x") type Out
+                        ^^^^^
+src/main.hype:34:31: error: `@lang` stands on an item, and on an `impl` block of a built-in type
+    @must_close @inline @Skip @lang @deprecated("x") type Out
+                              ^^^^^
+src/main.hype:34:37: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant
+    @must_close @inline @Skip @lang @deprecated("x") type Out
+                                    ^^^^^^^^^^^^^^^^
+src/main.hype:35:5: error: `@inline` hints how fast a function should be, and stands on one with a body
+    @inline @unsized @default fn same(self: &Self) -> i32
+    ^^^^^^^
+src/main.hype:35:13: error: `@unsized` stands on a trait, an associated type of one or a type parameter
+    @inline @unsized @default fn same(self: &Self) -> i32
+            ^^^^^^^^
+src/main.hype:35:22: error: `@default` stands on the `impl` of an effect
+    @inline @unsized @default fn same(self: &Self) -> i32
+                     ^^^^^^^^
+src/main.hype:37:1: error: `@must_close` stands on a struct, an enum, a trait or a type parameter
+@must_close @unsized @default @Skip @derive(Same)
+^^^^^^^^^^^
+src/main.hype:37:13: error: `@unsized` stands on a trait, an associated type of one or a type parameter
+@must_close @unsized @default @Skip @derive(Same)
+            ^^^^^^^^
+src/main.hype:37:22: error: `@default` stands on the `impl` of an effect
+@must_close @unsized @default @Skip @derive(Same)
+                     ^^^^^^^^
+src/main.hype:37:31: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
+@must_close @unsized @default @Skip @derive(Same)
+                              ^^^^^
+src/main.hype:37:37: error: `@derive` stands on a struct or an enum
+@must_close @unsized @default @Skip @derive(Same)
+                                    ^^^^^^^^^^^^^
+src/main.hype:38:16: error: `@cold` hints how fast a function should be, and stands on one with a body
+effect Clock { @cold @exact fn now() -> u64 }
+               ^^^^^
+src/main.hype:38:22: error: `@exact` stands on a type parameter of a struct or an enum
+effect Clock { @cold @exact fn now() -> u64 }
+                     ^^^^^^
+src/main.hype:38:32: error: an operation of an effect takes `self`
+effect Clock { @cold @exact fn now() -> u64 }
+                               ^^^
+src/main.hype:40:1: error: `@default` stands on the `impl` of an effect
+@default @inline @Skip @layout(c)
+^^^^^^^^
+src/main.hype:40:10: error: `@inline` hints how fast a function should be, and stands on one with a body
+@default @inline @Skip @layout(c)
+         ^^^^^^^
+src/main.hype:40:18: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
+@default @inline @Skip @layout(c)
+                 ^^^^^
+src/main.hype:40:24: error: `@layout(c)` stands on a struct: an enum's layout is the compiler's
+@default @inline @Skip @layout(c)
+                       ^^^^^^^^^^
+src/main.hype:42:5: error: `@must_close` stands on a struct, an enum, a trait or a type parameter
+    @must_close @deprecated("of a type") fn own() -> i32 { 1 }
+    ^^^^^^^^^^^
+src/main.hype:43:5: error: `@inline` hints how fast a function should be, and stands on one with a body
+    @inline @exact comptime SIZE: i32 = 1
+    ^^^^^^^
+src/main.hype:43:13: error: `@exact` stands on a type parameter of a struct or an enum
+    @inline @exact comptime SIZE: i32 = 1
+            ^^^^^^
+src/main.hype:45:25: error: expected `bool`, found `i32`
+fn uses_own() -> bool { Marked.own() }
+                        ^^^^^^^^^^^^
+src/main.hype:45:32: warning: `own` is deprecated: of a type
+fn uses_own() -> bool { Marked.own() }
+                               ^^^
+src/main.hype:46:1: error: `@inline` hints how fast a function should be, and stands on one with a body
+@inline @deprecated("x") @must_close
+^^^^^^^
+src/main.hype:46:9: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant
+@inline @deprecated("x") @must_close
+        ^^^^^^^^^^^^^^^^
+src/main.hype:46:26: error: `@must_close` stands on a struct, an enum, a trait or a type parameter
+@inline @deprecated("x") @must_close
+                         ^^^^^^^^^^^
+src/main.hype:48:36: error: `Out` is bounded and marked where its trait declares it, and an impl states its type alone: `type Out = ...`
+    @unsized @deprecated("x") type Out = i32
+                                   ^^^
+src/main.hype:49:5: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant
+    @deprecated("x") @must_close fn same(self: &Self) -> i32 { 1 }
+    ^^^^^^^^^^^^^^^^
+src/main.hype:49:22: error: `@must_close` stands on a struct, an enum, a trait or a type parameter
+    @deprecated("x") @must_close fn same(self: &Self) -> i32 { 1 }
+                     ^^^^^^^^^^^
+src/main.hype:52:1: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
+@Skip @cold @derive(Same) @unknown
+^^^^^
+src/main.hype:52:7: error: `@cold` hints how fast a function should be, and stands on one with a body
+@Skip @cold @derive(Same) @unknown
+      ^^^^^
+src/main.hype:52:13: error: `@derive` stands on a struct or an enum
+@Skip @cold @derive(Same) @unknown
+            ^^^^^^^^^^^^^
+src/main.hype:52:27: error: the compiler has no marker `@unknown`, and one of the program's own is a struct, named with a capital
+@Skip @cold @derive(Same) @unknown
+                          ^^^^^^^^
+src/main.hype:56:1: error: the compiler has no marker `@must_close(1)`, and one of the program's own is a struct, named with a capital
+@must_close(1) @inline() @derive @derive() @unsized[i32]
+^^^^^^^^^^^^^^
+src/main.hype:56:16: error: the compiler has no marker `@inline()`, and one of the program's own is a struct, named with a capital
+@must_close(1) @inline() @derive @derive() @unsized[i32]
+               ^^^^^^^^^
+src/main.hype:56:26: error: the compiler has no marker `@derive`, and one of the program's own is a struct, named with a capital
+@must_close(1) @inline() @derive @derive() @unsized[i32]
+                         ^^^^^^^
+src/main.hype:56:34: error: the compiler has no marker `@derive()`, and one of the program's own is a struct, named with a capital
+@must_close(1) @inline() @derive @derive() @unsized[i32]
+                                 ^^^^^^^^^
+src/main.hype:56:44: error: the compiler has no marker `@unsized[i32]`, and one of the program's own is a struct, named with a capital
+@must_close(1) @inline() @derive @derive() @unsized[i32]
+                                           ^^^^^^^^^^^^^
+src/main.hype:60:13: error: `@must_close` is written twice
+@must_close @must_close
+            ^^^^^^^^^^^
+src/main.hype:60:1: note: the first is here
+@must_close @must_close
+^^^^^^^^^^^
+src/main.hype:62:12: error: `@layout(c)` is written twice
+@layout(c) @layout(c)
+           ^^^^^^^^^^
+src/main.hype:62:1: note: the first is here
+@layout(c) @layout(c)
+^^^^^^^^^^
+src/main.hype:64:18: error: `@deprecated("b")` is written twice
+@deprecated("a") @deprecated("b") @inline @inline @cold @cold @intrinsic @intrinsic
+                 ^^^^^^^^^^^^^^^^
+src/main.hype:64:1: note: the first is here
+@deprecated("a") @deprecated("b") @inline @inline @cold @cold @intrinsic @intrinsic
+^^^^^^^^^^^^^^^^
+src/main.hype:64:43: error: `@inline` is written twice
+@deprecated("a") @deprecated("b") @inline @inline @cold @cold @intrinsic @intrinsic
+                                          ^^^^^^^
+src/main.hype:64:35: note: the first is here
+@deprecated("a") @deprecated("b") @inline @inline @cold @cold @intrinsic @intrinsic
+                                  ^^^^^^^
+src/main.hype:64:57: error: `@cold` is written twice
+@deprecated("a") @deprecated("b") @inline @inline @cold @cold @intrinsic @intrinsic
+                                                        ^^^^^
+src/main.hype:64:51: note: the first is here
+@deprecated("a") @deprecated("b") @inline @inline @cold @cold @intrinsic @intrinsic
+                                                  ^^^^^
+src/main.hype:64:74: error: `@intrinsic` is written twice
+@deprecated("a") @deprecated("b") @inline @inline @cold @cold @intrinsic @intrinsic
+                                                                         ^^^^^^^^^^
+src/main.hype:64:63: note: the first is here
+@deprecated("a") @deprecated("b") @inline @inline @cold @cold @intrinsic @intrinsic
+                                                              ^^^^^^^^^^
+src/main.hype:66:27: error: `@exact` is written twice
+struct ParamsTwice[@exact @exact A, @must_close @must_close B, @unsized @unsized C] { a: &A }
+                          ^^^^^^
+src/main.hype:66:20: note: the first is here
+struct ParamsTwice[@exact @exact A, @must_close @must_close B, @unsized @unsized C] { a: &A }
+                   ^^^^^^
+src/main.hype:66:49: error: `@must_close` is written twice
+struct ParamsTwice[@exact @exact A, @must_close @must_close B, @unsized @unsized C] { a: &A }
+                                                ^^^^^^^^^^^
+src/main.hype:66:37: note: the first is here
+struct ParamsTwice[@exact @exact A, @must_close @must_close B, @unsized @unsized C] { a: &A }
+                                    ^^^^^^^^^^^
+src/main.hype:66:73: error: `@unsized` is written twice
+struct ParamsTwice[@exact @exact A, @must_close @must_close B, @unsized @unsized C] { a: &A }
+                                                                        ^^^^^^^^
+src/main.hype:66:64: note: the first is here
+struct ParamsTwice[@exact @exact A, @must_close @must_close B, @unsized @unsized C] { a: &A }
+                                                               ^^^^^^^^
+src/main.hype:67:13: error: `@must_close` is written twice
+@must_close @must_close @unsized @unsized
+            ^^^^^^^^^^^
+src/main.hype:67:1: note: the first is here
+@must_close @must_close @unsized @unsized
+^^^^^^^^^^^
+src/main.hype:67:34: error: `@unsized` is written twice
+@must_close @must_close @unsized @unsized
+                                 ^^^^^^^^
+src/main.hype:67:25: note: the first is here
+@must_close @must_close @unsized @unsized
+                        ^^^^^^^^
+src/main.hype:68:23: error: `@unsized` is written twice
+trait Wide { @unsized @unsized type Out }
+                      ^^^^^^^^
+src/main.hype:68:14: note: the first is here
+trait Wide { @unsized @unsized type Out }
+             ^^^^^^^^
+src/main.hype:69:10: error: `@default` is written twice
+@default @default
+         ^^^^^^^^
+src/main.hype:69:1: note: the first is here
+@default @default
+^^^^^^^^
+src/main.hype:71:9: error: the impl lacks `Out`, which the trait declares with no default
+@derive(Same) @derive(Same) @Skip @Skip
+        ^^^^
+src/main.hype:34:59: note: declared here
+    @must_close @inline @Skip @lang @deprecated("x") type Out
+                                                          ^^^
+src/main.hype:71:9: error: the impl lacks `same`, which the trait declares with no default
+@derive(Same) @derive(Same) @Skip @Skip
+        ^^^^
+src/main.hype:35:34: note: declared here
+    @inline @unsized @default fn same(self: &Self) -> i32
+                                 ^^^^
+src/main.hype:71:23: error: this impl of `Same` overlaps another: some type fits both
+@derive(Same) @derive(Same) @Skip @Skip
+                      ^^^^
+src/main.hype:71:9: note: the other impl
+@derive(Same) @derive(Same) @Skip @Skip
+        ^^^^
+src/main.hype:71:23: error: the impl lacks `Out`, which the trait declares with no default
+@derive(Same) @derive(Same) @Skip @Skip
+                      ^^^^
+src/main.hype:34:59: note: declared here
+    @must_close @inline @Skip @lang @deprecated("x") type Out
+                                                          ^^^
+src/main.hype:71:23: error: the impl lacks `same`, which the trait declares with no default
+@derive(Same) @derive(Same) @Skip @Skip
+                      ^^^^
+src/main.hype:35:34: note: declared here
+    @inline @unsized @default fn same(self: &Self) -> i32
+                                 ^^^^
+src/main.hype:71:36: error: two markers of the type `Skip`
+@derive(Same) @derive(Same) @Skip @Skip
+                                   ^^^^
+src/main.hype:71:30: note: the first is here
+@derive(Same) @derive(Same) @Skip @Skip
+                             ^^^^

@@ -85,7 +85,6 @@ bool repeated_member(Checker *c, const Node *parent, const Node *node);
 void trait_items(Checker *c, Trait *trait);
 bool implement(Checker *c, const Node *block);
 void derive(Checker *c, const Item *item);
-bool derive_marker(const Syntax *s, const Node *attr);
 void resolve_impls(Checker *c);
 void verify_traits(Checker *c);
 // Whether the arguments hold their bounds, or are asked once each impl is read.

@@ -1,4 +1,4 @@
-src/main.hype:7:1: error: the compiler has no marker `@skip` here, and one of the program's own is a struct, named with a capital
+src/main.hype:7:1: error: the compiler has no marker `@skip`, and one of the program's own is a struct, named with a capital
 @skip
 ^^^^^
 src/main.hype:8:2: error: the field `max` is missing
@@ -7,10 +7,10 @@ src/main.hype:8:2: error: the field `max` is missing
 src/main.hype:9:2: error: `Missing` is not declared
 @Missing
  ^^^^^^^
-src/main.hype:13:5: error: the compiler has no marker `@skip` here, and one of the program's own is a struct, named with a capital
+src/main.hype:13:5: error: the compiler has no marker `@skip`, and one of the program's own is a struct, named with a capital
     @skip a: i32,
     ^^^^^
-src/main.hype:14:5: error: the compiler has no marker `@derive(Same)` here, and one of the program's own is a struct, named with a capital
+src/main.hype:14:5: error: `@derive` stands on a struct or an enum
     @derive(Same) b: i32,
     ^^^^^^^^^^^^^
 src/main.hype:15:35: error: two markers of the type `Skip`
@@ -34,7 +34,7 @@ src/main.hype:19:41: error: two markers of the type `Of[i32]`
 src/main.hype:19:6: note: the first is here
     @Of(value: 1_i32) @Of(value: true) @Of(value: 2_i32) g: i32,
      ^^
-src/main.hype:20:5: error: the compiler has no marker `@range(min: 1)` here, and one of the program's own is a struct, named with a capital
+src/main.hype:20:5: error: the compiler has no marker `@range(min: 1)`, and one of the program's own is a struct, named with a capital
     @range(min: 1) h: i32,
     ^^^^^^^^^^^^^^
 src/main.hype:24:21: error: `broken` is not declared
@@ -61,10 +61,10 @@ src/main.hype:33:29: error: two markers of the type `Skip`
 src/main.hype:33:8: note: the first is here
     B(@Skip @Range(min: 0) @Skip a: i32),
        ^^^^
-src/main.hype:34:5: error: the compiler has no marker `@skip` here, and one of the program's own is a struct, named with a capital
+src/main.hype:34:5: error: the compiler has no marker `@skip`, and one of the program's own is a struct, named with a capital
     @skip C,
     ^^^^^
-src/main.hype:35:7: error: the compiler has no marker `@skip` here, and one of the program's own is a struct, named with a capital
+src/main.hype:35:7: error: the compiler has no marker `@skip`, and one of the program's own is a struct, named with a capital
     D(@skip a: i32),
       ^^^^^
 src/main.hype:37:41: error: `Marked` has no method `B`

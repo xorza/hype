@@ -1460,14 +1460,6 @@ fn copy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     }
 }
 
-/// Whether a marker is `@derive(…)`, whose traits the collector reads as impls.
-pub(parent) fn is_derive(resolver: &Resolver, attribute: NodeId) -> bool {
-    let file = resolver.scope.file
-    let ast = &resolver.program.asts[file]
-    let text = resolver.program.files[file].text()
-    ast.derive_list(text, attribute) is Some(_)
-}
-
 /// Whether `args`, those of the header of a block, hold each parameter of the block, the run
 /// `row`: one they do not is reported.
 pub(parent) fn names_each_param(resolver: &mut Resolver, args: ArgsId, row: Run) -> bool {
