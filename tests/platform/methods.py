@@ -22,7 +22,7 @@ HAVE = {
     "DeviceMethods": ["MTLDevice"],
     "ResourceMethods": ["MTLBuffer", "MTLHeap", "MTLTexture", "MTLSamplerState", "MTLIndirectCommandBuffer"],
     "LayerMethods": ["@CAMetalLayer", "CAMetalDrawable", "MTLDrawable"],
-    "ApplicationMethods": ["@NSApplication"],
+    "ApplicationMethods": ["@NSApplication", "@NSMenu"],
     "EventMethods": ["@NSEvent"],
     "WindowMethods": ["@NSWindow", "@NSScreen"],
     "ViewMethods": ["@NSView", "@NSTrackingArea", "@NSTextInputContext", "@CADisplayLink"],

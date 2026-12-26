@@ -111,8 +111,9 @@ window, and a file stands beside them for each thing that a person has at hand.
   that is fullscreen already stays on its monitor.
 - **Quit, in the menu and in the Dock, and the end of the person's session are the close of each window**, which is up to the program. So a person who logs out is told by the
   system that the program goes on, until it ends.
-- **The program has the least menu that a Mac's program has**: Hide, Hide Others, Show All and Quit. Their keys go to the program where it has the keys first, as each
-  key does.
+- **The program has the least menu that a Mac's program has**: Hide, Hide Others, Show All and Quit, whose keys the program is not told of.
+- **Each other key is the program's, by `performKeyEquivalent:`**, which AppKit asks first. macOS 26 keeps Control and Tab to itself where only `keyDown:` is there, and 27
+  does not. Refused: a list of the keys to save so, as [Qt](https://code.qt.io/cgit/qt/qtbase.git/tree/src/plugins/platforms/cocoa/qnsview_keys.mm) has it.
 - **Keys go to a method of input only while there is a text area**, and a password goes to none. Elsewhere the library turns them into characters by
   [`UCKeyTranslate`](https://developer.apple.com/documentation/coreservices/1390584-uckeytranslate), so a held key repeats, and offers no accents, in a game. A key that
   a method of input took is not told.

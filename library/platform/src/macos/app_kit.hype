@@ -19,6 +19,7 @@ export struct ApplicationMethods {
     export setDelegate_: Method[extern fn(Id, Selector, Id)],
     export mainMenu: Method[extern fn(Id, Selector) -> Id],
     export setMainMenu_: Method[extern fn(Id, Selector, Id)],
+    export performKeyEquivalent_: Method[extern fn(Id, Selector, Id) -> bool],
     export finishLaunching: Method[extern fn(Id, Selector)],
     export nextEventMatchingMask_untilDate_inMode_dequeue_: Method[
         extern fn(Id, Selector, u64, Id, Id, bool) -> Id,
@@ -238,6 +239,7 @@ export comptime NSEventTypeLeftMouseDown = 1_usize
 export comptime NSEventTypeLeftMouseUp = 2_usize
 export comptime NSEventTypeRightMouseDown = 3_usize
 export comptime NSEventTypeRightMouseUp = 4_usize
+export comptime NSEventTypeKeyDown = 10_usize
 export comptime NSEventTypeKeyUp = 11_usize
 export comptime NSEventTypeApplicationDefined = 15_usize
 export comptime NSEventModifierFlagCapsLock = 0x1_0000_usize

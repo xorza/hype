@@ -134,7 +134,11 @@ def play_keyboard(program):
     # Those that AppKit has a use for go to the program all the same.
     key(program, 0x3B, line("Pressed", *CONTROL_KEY))
     tap(program, 0x30, ("Named(Tab)", "Named(Tab)", "Tab"), held=CONTROL)
+    tap(program, 0x35, ("Named(Escape)", "Named(Escape)", "Escape"), held=CONTROL)
     key(program, 0x3B, line("Released", *CONTROL_KEY, CONTROL), is_down=False)
+    key(program, 0x37, line("Pressed", *COMMAND_KEY))
+    tap(program, 0x2F, ("Char('.')", "Char('.')", "Period"), held=LOGO)
+    key(program, 0x37, line("Released", *COMMAND_KEY, LOGO), is_down=False)
 
     program.do("layout", "com.apple.keylayout.Russian")
     tap(program, 0x08, ("Char('с')", "Char('c')", "C"), "с")
@@ -276,8 +280,9 @@ def play_screen(program):
 
 
 def play_end(program):
-    """By the menu of the program, or as the person leaves."""
-    program.act("quit", says=["CloseAsked"], but=CHANGES)
+    """By the key of the menu, of which the program is told nothing else."""
+    key(program, 0x37, line("Pressed", *COMMAND_KEY), but=CHANGES)
+    program.act("key", 0x0C, 1, says=["CloseAsked"], but=CHANGES)
     program.wait()
 
 
