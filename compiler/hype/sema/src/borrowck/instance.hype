@@ -5,6 +5,8 @@
 
 use borrowck.{Body, Borrowck}
 use collections.id.Run
+use core.panic.panic
+use mir.{LocalId, RESULT}
 use program.Program
 use program.adt_region.DeclaredRegion
 use program.instance.Instance
@@ -28,15 +30,39 @@ pub(parent) fn declared(body: Body, program: &Program) -> Option[Instance] {
 /// What the region at a position of the result's is by the signature a caller knows, where that
 /// states no parameter for it: of a type parameter's argument or of an associated type.
 pub(parent) fn param_region(borrowck: &Borrowck, position: usize) -> Option[DeclaredRegion] {
-    let Instance(def:, ..) = declared(borrowck.body, borrowck.program)?
-    let ret = borrowck.program.signature(def).ret
+    match declared_region(borrowck, RESULT, position) {
+        .Written(..) => None,
+        region => Some(region),
+    }
+}
+
+/// What the region at a position of those of `local`, a parameter or the result, is by the signature
+/// a caller knows, or by the type itself where the body has no other.
+pub(parent) fn declared_region(
+    borrowck: &Borrowck,
+    local: LocalId,
+    position: usize,
+) -> DeclaredRegion {
+    let program = borrowck.program
+    let ty = borrowck.mir.locals[local].ty
+    let declared = match declared(borrowck.body, program) {
+        Some(Instance(def:, ..)) => {
+            let signature = program.signature(def)
+            if local == RESULT {
+                signature.ret
+            } else {
+                program.types.lists.get(signature.params)[local.index() - 1]
+            }
+        },
+        None => ty,
+    }
     mut next = 0_usize
     mut found = None
-    declared_regions(borrowck.program, ret, borrowck.body.signature.ret, |region, count| {
-        if Run.new(next, next + count).contains(position) && !(region is .Written(..)) {
+    declared_regions(program, declared, ty, |region, count| {
+        if Run.new(next, next + count).contains(position) {
             found = Some(region)
         }
         next += count
     })
-    found
+    found else { panic("a region of its type") }
 }

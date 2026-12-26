@@ -213,7 +213,10 @@ static void field_values(Loans *loans, const Instruction *i) {
 
 static Lifetime *closure_region(Loans *loans, const Instruction *i, ClosureRegion region,
                                 size_t captured, size_t given) {
-    if (!region.given) {
+    if (region.kind == PARAM_REGION) {
+        return loans->params[region.position].region;
+    }
+    if (region.kind == CAPTURED_REGION) {
         return argument_lifetime(loans, i->args[0], captured + region.position);
     }
     const Function *fn = function_inside(i->at->type);
@@ -252,10 +255,10 @@ static void erase(Loans *loans, Point *point) {
         }
     }
     for (size_t k = 0; k < loans->param_count; ++k) {
-        const ParamRegions p = loans->params[k];
-        if (p.lent && holds_parameter(arg.type, p.parameter)) {
+        const ParamRegion p = loans->params[k];
+        if (holds_parameter(arg.type, p.parameter)) {
             for (size_t j = 0; j < asked; ++j) {
-                add_constraint(loans, p.lent, dest(loans, i, j), i);
+                add_constraint(loans, p.region, dest(loans, i, j), i);
             }
         }
     }
@@ -350,18 +353,15 @@ static void prepare(Loans *loans) {
         }
     }
     const Function *root = f->enclosing ? f->enclosing : f;
-    loans->params = NEW(loans->arena, ParamRegions, root->generics.count);
+    loans->params = NEW(loans->arena, ParamRegion, root->generics.count);
     for (size_t k = 0; k < root->generics.count; ++k) {
         const Parameter *p = root->generics.params[k];
         if (!p->node || p->node->kind != N_TYPE_PARAM ||
             root->generics.args[k].type.kind != TYPE_PARAM) {
             continue;
         }
-        ParamRegions *regions = &loans->params[loans->param_count++];
-        *regions = (ParamRegions){.parameter = p, .taken = new_lifetimes(loans, 1)};
-        if (!handed_parameter(root, p)) {
-            regions->lent = new_lifetimes(loans, 1);
-        }
+        loans->params[loans->param_count++] =
+            (ParamRegion){.parameter = p, .region = new_lifetimes(loans, 1)};
     }
 }
 

@@ -14,7 +14,7 @@ use program.closure.captures
 use program.error.SemaError
 use program.error.marker_error.MarkerError
 use program.generic_param.{BY_VALUE, ExactParam, Held}
-use program.ty.{ArgsId, AssocTy, ClosureTy, DynTy, FnTy, ParamTy, TyId, TysId}
+use program.ty.{ArgsId, AssocTy, DynTy, FnTy, ParamTy, TyId, TysId}
 use syntax.node.Mutability
 
 /// Finds the own region of each struct and enum whose declaration writes a reference, once
@@ -286,10 +286,7 @@ fn params_at(program: &Program, ty: TyId, stands: Stands, each: &mut fn(usize, S
         .Ptr(pointee: inner, ..) |
         .ArrayTy(elem: inner, ..) |
         .Slice(inner) => params_at(program, inner, stands, each),
-        .Adt(args:, ..) |
-        .Assoc(AssocTy(args:, ..)) |
-        .Dyn(DynTy(args:, ..)) |
-        .Closure(ClosureTy(args:, ..)) => {
+        .Adt(args:, ..) | .Assoc(AssocTy(args:, ..)) | .Dyn(DynTy(args:, ..)) => {
             for arg in program.types.args.get(args) {
                 match *arg {
                     .Ty(arg) => { params_at(program, arg, stands, each) },
@@ -302,6 +299,8 @@ fn params_at(program: &Program, ty: TyId, stands: Stands, each: &mut fn(usize, S
                 params_at(program, field.ty, stands, each)
             }
         },
+        // Its own arguments are those of the function it is written in, whatever it captured.
+        .Closure(..) => params_at(program, captures(program, ty), stands, each),
         .Fn(FnTy(ret:, ..)) => params_at(program, ret, stands, each),
         _ => { },
     }

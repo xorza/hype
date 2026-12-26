@@ -376,15 +376,6 @@ Needs: nothing      Waits for the owner: nothing
       Test: refused, at `&short`: `let first = Late(from: &long, …)`, `mut late = first.move()`, `late.from = &short`; the same with a `struct Late[T, S: Get[T]] { source: S, to: &mut T }` whose `source` is put anew. Accepted: `late.from = &other` of one that outlives `kept`. `@exact` on such a parameter is an error, as on one behind a `&mut`.
 - [ ] `docs/DESIGN.md:146`, `:614`, `:769`: Target: the two sentences of batch 6. Test: none, a document.
 
-#### soundness-10. An impl tells what its trait tells
-Files: `borrowck.hype`, `borrowck/contract.hype`, `loan_signature.c`, `loans.c`, `docs/DESIGN.md`, `tests/check/err_dyn_args.hype`, `tests/run/dyn_args.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `borrowck.hype:258`, `borrowck.hype:1054`, `loan_signature.c:271`, `loans.c:302`: `impl[T: Shape] Sink[T] for Shelf { fn put(self: &mut Self, x: T) { self.shapes.push(Box.new(self.heap, x.move())) } }` hides an `x` in a `dyn` of `self`, and the trait's `put` says nothing of it, so a caller drops what `x` refers to and the shelf reads it. The impl's own signature is asked, and not the trait's. The same for a value given as an associated type,
-      `impl[T: Shape] Make[T] for Boxer { type Out = Box[dyn Shape] … }`. Target: every type parameter in scope has a `ParamRegion`; a universal region it reaches, the result's too, is an error unless the *declared* type writes a `dyn` or a `fn` there (`Written(hides: true)`) and the declared signature hands over a parameter with that type parameter in it. A closure keeps the rule it has.
-      Test: refused in `err_dyn_args.hype`: both impls, at the value that is hidden, with the message for a parameter stored in another; an `impl[T: Shape] Sink[T]` that keeps a `Box[fn()]` over `x`. Accepted in `dyn_args.hype`, with what each prints: `impl[T] Sink[T] for Slot[T]`; `fn put[T: Shape](shelf: &mut Shelf, x: T)`, which stays refused at the caller where `x` ends first; `fn boxed(solid: Box[dyn Solid]) -> Box[dyn Base]`.
-- [ ] `tests/check/err_dyn_args.hype`: nothing holds the form in a plain function, which both compilers refuse today: `fn f[T: Named](x: T, names: &mut Vec[&Str], heap: Heap)` that makes a `Box[dyn Named]` of `x` and pushes its `name()`. Target: the case, so that the item above does not lose it. Test: refused at the `push`, "`held` ends while a reference to it is still used".
-- [ ] `docs/DESIGN.md:607`: Target: the sentence of batch 10. Test: none, a document.
-
 #### soundness-11. Which trait has a `dyn`
 Files: `program/vtable.hype`, `program/error/trait_error.hype`, `resolve/dyn_types.hype`, `dynamic.c`, `docs/DESIGN.md`, `tests/check/err_dyn.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -444,3 +435,10 @@ Needs: soundness-18      Waits for the owner: nothing
 - [ ] `check/traits.hype:348`, `conformance.c`: Target: a call holds `I.Item` to what is stated, after the trait itself, and infers from it: with `fn first[T, I: Iterator[Item = T]](it: &mut I) -> Option[T]`, `T` is what `I` gives. An impl's function states no more than the trait's, and what its trait states is known in it. Test: `total` given an iterator of `i64` is `StatedOther` at the argument; `first` of an iterator of `u8` is an `Option[u8]`; refused: an impl whose function adds `[Item = i32]` to the trait's bound.
 - [ ] `program/solve.hype`: whether two impls overlap goes by the headers alone, so two that differ in what a bound states still do. Test: refused: `impl[I: Iterator[Item = i32]] Total for I` beside `impl[I: Iterator[Item = i64]] Total for I`, in the words of today.
 - [ ] `docs/DESIGN.md:760`: Target: the sentence of batch 19. Test: none, a document.
+
+## Changed
+
+- **soundness-2**: a closure's result is tied to its captures as the closure's body ties them (`ClosureFacts`), where the target tied it to their exact regions by type.
+- **soundness-9**: `state_contract` takes the program and a `Signed`, no `&Borrowck`, so nothing of the contract reads the check that uses it. A body follows the list from each region, with no set of pairs kept.
+- **soundness-10**: a type parameter has one region, where the target gave it two in one struct: both say what a value of it refers to, and one rule holds for them. What a closure hides is told to its maker, by which an impl
+  cannot hide a value through a closure either; the target kept the closure's rule, which let it.

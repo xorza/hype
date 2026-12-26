@@ -751,7 +751,7 @@ No change in behaviour.
 
 #### sema-bodies-18. The borrow check is split into files
 Files: `borrowck.hype`, `borrowck/constraints.hype`, `signature.hype`, `loans.hype`, `blame.hype` (new)
-Needs: sema-bodies-16, soundness-10, which change the same file      Waits for the owner: nothing
+Needs: sema-bodies-16, which change the same file      Waits for the owner: nothing
 
 - [ ] `borrowck.hype:258-1901`: one file holds what is gathered, what a signature is held to, the loans and the words of the errors. Target: the files of section 2.4, as free functions over `&Borrowck` or `&mut Borrowck`, beside `borrowck/contract.hype`, which soundness-9 made and which keeps what a signature states; `constrain` has a function for each statement and end that is over ten lines. No change in behaviour.
       Test: `err_borrows`, `err_references`, `err_moves` and each `err_effect*` of `tests/check`, unchanged.

@@ -278,11 +278,7 @@ static void through_parameters(Withs *w, const Outside *o) {
         }
     }
     for (size_t j = 0; j < loans->param_count; j++) {
-        const ParamRegions p = loans->params[j];
-        if (p.lent) {
-            trace(w, o, p.lent, param);
-        }
-        trace(w, o, p.taken, param);
+        trace(w, o, loans->params[j].region, param);
     }
     for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
         for (const Instruction *i = b->first; i; i = i->next) {
