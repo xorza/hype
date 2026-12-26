@@ -1,12 +1,12 @@
 //! A block, written the shortest of the three ways that there are.
 
+use bit_writer.BitWriter
+use code_lengths.CodeLengths
 use core.alloc.Heap
 use core.cmp.{max, min}
 use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
-use deflate.bit_writer.BitWriter
-use deflate.code_lengths.CodeLengths
 
 /// The literals and the copies of a block, and how often each symbol of theirs comes.
 pub struct Block {

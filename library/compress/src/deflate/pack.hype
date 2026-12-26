@@ -1,13 +1,13 @@
 use adler32.Adler32
+use bit_writer.BitWriter
+use code_lengths.CodeLengths
 use core.alloc.Heap
 use core.cmp.{max, min}
 use core.marker.Copy
 use core.vec.Vec
 use crc32.Crc32
 use deflate.Format
-use deflate.bit_writer.BitWriter
 use deflate.block.Block
-use deflate.code_lengths.CodeLengths
 use deflate.matches.{Matches, Prices, Search}
 use effort.Effort
 

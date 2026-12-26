@@ -1,6 +1,6 @@
 # `hype.compress`
 
-Bytes packed and unpacked, in safe code. Each algorithm is a module, `deflate.hype`, and its parts lie in the folder beside it. `Effort`, `Step`, `UnpackError` and the checksums are of them all.
+Bytes packed and unpacked, in safe code. Each algorithm is a module, `deflate.hype`, and its parts lie in the folder beside it. `Effort`, `Step`, `UnpackError` and the checksums are of them all, and so are what writes bits, what finds the shortest codes, and what copies and compares bytes.
 
 - **One package, and a module for each algorithm**, as Python has them in [`compression`](https://docs.python.org/3.14/library/compression.html) and .NET in [`System.IO.Compression`](https://learn.microsoft.com/dotnet/api/system.io.compression), so who looks for one finds all there are, and what they share stands
   once. Refused: a package for each. Cost: a program that names the package has all of it checked.
@@ -12,7 +12,7 @@ Bytes packed and unpacked, in safe code. Each algorithm is a module, `deflate.hy
 As zlib, gzip and PNG have it, from [RFC 1950](https://www.rfc-editor.org/rfc/rfc1950), [1951](https://www.rfc-editor.org/rfc/rfc1951) and [1952](https://www.rfc-editor.org/rfc/rfc1952).
 
 `deflate.hype` is what a program calls. `inflate.hype` reads what Deflate packed, by the tables of `codes.hype`, and `stream.hype` what stands around it. `unpack.hype` and `Unpacker` are the two that call it: with room for
-all, and with room that slides. `pack.hype` goes over the bytes, `matches.hype` finds what was there before, and `block.hype` writes what comes of it, by the lengths of `code_lengths.hype`.
+all, and with room that slides. `pack.hype` goes over the bytes, `matches.hype` finds what was there before, and `block.hype` writes what comes of it.
 
 - **Written from the RFCs, and how is taken from others**: tables that give two literals at once from [fdeflate](https://github.com/image-rs/fdeflate/blob/main/src/huffman.rs), 64 bits read at a time and whole steps copied from
   [libdeflate](https://github.com/ebiggers/libdeflate/blob/master/lib/deflate_decompress.c). Refused: a translation of zlib, whose speed is of another time.

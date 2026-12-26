@@ -1,5 +1,7 @@
-//! Bytes read and copied several at a time.
+//! Bytes read, copied and compared several at a time.
 
+use core.cmp.min
+use core.panic.assert
 use core.simd.Simd
 
 /// The 8 bytes there, the first one the lowest. 16 have to be there.
@@ -43,3 +45,40 @@ pub fn repeat(output: &mut [u8], at: usize, len: usize, distance: usize) {
 
 /// How many of 16 bytes are whole turns, by how many there are to a turn.
 comptime STEPS: Array[u8, 16] = [16, 16, 16, 15, 16, 15, 12, 14, 16, 9, 10, 11, 12, 13, 14, 15]
+
+pub fn four_at(bytes: &[u8], at: usize) -> u32 {
+    if bytes.len() - at >= 8 {
+        return Simd[u32, 2].from_bits(Simd[u8, 8].load(&bytes[at..])).to_array()[0]
+    }
+    let four = &bytes[at..at + 4]
+    u32.from(four[0]) | u32.from(four[1]) << 8 | u32.from(four[2]) << 16 | u32.from(four[3]) << 24
+}
+
+/// How many bytes are the same at both, up to `len_max`, which are there.
+pub fn same_len(bytes: &[u8], a: usize, b: usize, len_max: usize) -> usize {
+    mut len = 0_usize
+    while len + 32 <= len_max {
+        let same = Simd[u8, 32].load(&bytes[a + len..])
+            .eq_each(Simd.load(&bytes[b + len..]))
+            .to_bits()
+        if same != 0xffff_ffff {
+            return len + usize.from((!same).trailing_zeros())
+        }
+        len += 32
+    }
+    while len < len_max && bytes[a + len] == bytes[b + len] {
+        len += 1
+    }
+    len
+}
+
+test "the bytes that are the same are counted up to a length" {
+    mut bytes: Array[u8, 200] = Array.filled(7)
+    for differs in 0..100_usize {
+        bytes[100 + differs] = 8
+        for len_max in &[0_usize, 1, 31, 32, 33, 64, 100] {
+            assert(same_len(&bytes, 0, 100, *len_max) == min(differs, *len_max))
+        }
+        bytes[100 + differs] = 7
+    }
+}
