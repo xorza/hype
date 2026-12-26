@@ -348,7 +348,13 @@ pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
         )
         let code = last_error()
         if file == -1 {
-            fail path.error(code, Wanted.File)
+            let why = path.error(code, Wanted.File)
+            // Where a folder is, some volumes refuse a new file and others say that there is one.
+            fail if mode is .WriteNew && why == IoError.IsAFolder {
+                IoError.AlreadyExists
+            } else {
+                why
+            }
         }
         if mode is .Write | .WriteProgram && code == ERROR_ALREADY_EXISTS {
             let len = 0_u64
