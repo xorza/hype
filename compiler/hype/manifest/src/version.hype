@@ -8,8 +8,8 @@ use core.number.parse_digits
 use core.panic.{assert, panic}
 use core.string.String
 
-/// A package's version, `1.4.0`: three numbers, each of 32 bits. A later one only adds, so no part
-/// says more than its place in the order.
+/// A package's version, `1.4.0`: three numbers, each of 32 bits, which
+/// say its place in the order and nothing else.
 @derive(Copy, Eq, Hash, Ord)
 export struct Version { major: u32, minor: u32, patch: u32 }
 

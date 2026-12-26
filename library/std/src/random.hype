@@ -113,7 +113,7 @@ impl Random for SeededRandom {
     }
 }
 
-test "a seed gives the same numbers for good" fn(heap: Heap) {
+test "a seed gives the same numbers" fn(heap: Heap) {
     with Random = SeededRandom.new(1234567) {
         assert(Random.bits() == 6457827717110365317)
         assert(Random.bits() == 3203168211198807973)

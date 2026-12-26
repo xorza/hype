@@ -282,7 +282,6 @@ Needs: nothing      Waits for the owner: nothing
 #### harness-24. The documents say one thing once
 Files: `library/{http,tls,crypto}/`, `library/AGENTS.md`, `docs/DESIGN.md`, `docs/research/`
 Needs: nothing      Waits for the owner: nothing
-- [ ] `docs/DESIGN.md:458`: "A version only adds: a release that breaks takes a new name" has no word on a version before `1.0.0`. Target: "From `1.0.0` on a version only adds: a release that breaks takes a new name. One before it promises nothing, and the highest asked for is still the one that is built", with Go as the source and the two refused forms. Item 1 of `docs/release-roadmap.md` goes. Test: none, a document.
 - [ ] `library/http/AGENTS.md:36-43`: "a number in one place", and then fourteen numbers. Target: whose limits they are, which are our own and why; the numbers stay in the code.
 - [ ] `library/tls/README.md:66-68,88,120-121`, `library/crypto/README.md:50,54`: reasons and refused options that `AGENTS.md` has too. Target: a README says what a user sees, as what `SSL_CERT_FILE` does and how slow P-384 is.
 - [ ] `library/crypto/AGENTS.md:25`, `:36`, `library/AGENTS.md:108`, `:274`, `docs/DESIGN.md:807`: measurements with no source. Target: a dated file in `docs/research/` for each package, measured again, or the number goes.

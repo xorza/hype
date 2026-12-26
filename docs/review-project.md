@@ -43,7 +43,7 @@ Each stands in several areas, and most batches repair one of them. The most impo
    Areas: `harness`, `backend`, `c`, `front`, `driver`, `net-libs`.
 8. **An error loses its kind or its place on the way.** The driver turns an error of the backend or of a manifest into text, a hash that differs is told as a wrong encoding, C marks a function invalid and tells nobody, and a wait has no error for a time that is up.
    Areas: `front`, `driver`, `c`, `core-std`, `harness`.
-9. **What is exported is not built to grow.** An effect cannot gain an operation, enums that a system or a protocol extends are closed, and names differ between siblings. It is cheap now and a break after the first release.
+9. **What is exported is not built to grow.** An effect cannot gain an operation, enums that a system or a protocol extends are closed, and names differ between siblings.
    Areas: `core-std`, `net-libs`.
 10. **The order of the parts is written nowhere, so files and types grew by addition.** `Program` has 114 public fields, `Lowerer` 32 and the reader of declarations 26. A type and what acts on it share a file, which is what closes every large ring of modules: 149 files of `sema`, 39 of `std`, 25 of `link`.
     Areas: `sema-tables`, `sema-bodies`, `backend`, `core-std`, `front`, `c`.
@@ -502,9 +502,7 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
 
-### Wave 3. What must be settled before `1.0.0`, and costs least now
-
-A version before `1.0.0` promises nothing, so none of this holds back a tag. What only adds a name may follow a release, and stands here where another batch uses it.
+### Wave 3. What the library exports
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
@@ -614,7 +612,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 
 ## 5. Decisions of the owner
 
-None is open. Each answer is among the decisions of section 2 in the file of its area, and what they put off is item 9 of `docs/release-roadmap.md`.
+None is open. Each answer is among the decisions of section 2 in the file of its area.
 
 ## 6. Dropped
 
