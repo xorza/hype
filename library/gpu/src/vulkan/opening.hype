@@ -10,17 +10,17 @@ use device.ROOT_SIZE_MAX
 use gpu_error.{GpuError, check}
 use platform.vulkan
 use platform.vulkan.{
-    DeviceCommands, GlobalCommands, InstanceCommands, SurfaceCommands, SwapchainCommands,
-    VkApplicationInfo, VkDevice, VkDeviceCreateInfo, VkDeviceQueueCreateInfo, VkExtensionProperties,
-    VkInstance, VkInstanceCreateInfo, VkPhysicalDevice, VkPhysicalDeviceMemoryProperties,
-    VkPhysicalDeviceProperties2, VkPipelineLayout, VkPipelineLayoutCreateInfo, VkPushConstantRange,
-    VkQueue, VkQueueFamilyProperties, VkSemaphore, VkSemaphoreCreateInfo, VkSemaphoreTypeCreateInfo,
-    WaylandCommands, Win32Commands,
+    DeviceCommands, GlobalCommands, InstanceCommands, MeshCommands, SurfaceCommands,
+    SwapchainCommands, VkApplicationInfo, VkDevice, VkDeviceCreateInfo, VkDeviceQueueCreateInfo,
+    VkExtensionProperties, VkInstance, VkInstanceCreateInfo, VkPhysicalDevice,
+    VkPhysicalDeviceMemoryProperties, VkPhysicalDeviceProperties2, VkPipelineLayout,
+    VkPipelineLayoutCreateInfo, VkPushConstantRange, VkQueue, VkQueueFamilyProperties, VkSemaphore,
+    VkSemaphoreCreateInfo, VkSemaphoreTypeCreateInfo, WaylandCommands, Win32Commands,
 }
 use platform.vulkan_loader.{LoadError, Loader, device_commands}
 use pointer.{at, link}
 use vulkan.descriptor_table.DescriptorTable
-use vulkan.features.Features
+use vulkan.features.{Extras, Features}
 use vulkan.vulkan_driver.VulkanDriver
 
 comptime VERSION_1_4 = 0x0040_4000_u32
@@ -42,6 +42,7 @@ comptime COLORS_EXTENSION = "VK_EXT_swapchain_colorspace\0"
 comptime SWAPCHAIN_EXTENSION = "VK_KHR_swapchain\0"
 /// With it a present has a fence.
 comptime FENCES_EXTENSION = "VK_KHR_swapchain_maintenance1\0"
+comptime MESHES_EXTENSION = "VK_EXT_mesh_shader\0"
 
 /// What a device that is not whole yet is asked by.
 @derive(Copy)
@@ -192,16 +193,31 @@ unsafe fn open_on(
         let extensions = listed(heap, VkExtensionProperties(), |count, to| {
             (commands.vkEnumerateDeviceExtensionProperties)(physical, None, count, to)
         })?
+        let named = Extras(
+            has_present_fences: presents == Presents.WithFences &&
+                has(extensions.as_slice(), FENCES_EXTENSION),
+            has_meshes: has(extensions.as_slice(), MESHES_EXTENSION),
+        )
+        let extras = Features.extras(&commands, physical, named)
         let presents = if !has(extensions.as_slice(), SWAPCHAIN_EXTENSION) {
             Presents.No
-        } else if presents == Presents.WithFences && !has(extensions.as_slice(), FENCES_EXTENSION) {
+        } else if presents == Presents.WithFences && !extras.has_present_fences {
             Presents.Yes
         } else {
             presents
         }
-        let handle = open_handle(&commands, physical, family, presents)?
+        let handle = open_handle(heap, &commands, physical, family, presents, extras)?
         let device_table: DeviceCommands = load(device_commands(heap, &commands, handle))?
-        match Shared.new(heap, loader, instance, &commands, &device_table, handle, presents) {
+        match Shared.new(
+            heap,
+            loader,
+            instance,
+            &commands,
+            &device_table,
+            handle,
+            presents,
+            extras,
+        ) {
             Ok(shared) => {
                 mut queue = VkQueue()
                 (device_table.vkGetDeviceQueue)(handle, family, 0, &mut queue)
@@ -218,6 +234,7 @@ unsafe fn open_on(
                     queue:,
                     types:,
                     presenting: shared.presenting,
+                    meshes: shared.meshes,
                     layout: shared.layout,
                     timeline: shared.timeline,
                     table: shared.table,
@@ -267,10 +284,12 @@ unsafe fn drawing_family(
 
 /// The device with one queue.
 unsafe fn open_handle(
+    heap: Heap,
     commands: &InstanceCommands,
     physical: VkPhysicalDevice,
     family: u32,
     presents: Presents,
+    extras: Extras,
 ) -> Result[VkDevice, GpuError] {
     let priority = 1.0_f32
     let queue = VkDeviceQueueCreateInfo(
@@ -279,16 +298,21 @@ unsafe fn open_handle(
         pQueuePriorities: at(&priority),
     )
     mut features = Features.needed()
-    let names = [SWAPCHAIN_EXTENSION.as_bytes().as_ptr(), FENCES_EXTENSION.as_bytes().as_ptr()]
+    mut names: Vec[*u8] = Vec.new(heap)
+    if presents != Presents.No {
+        names.push(SWAPCHAIN_EXTENSION.as_bytes().as_ptr())
+    }
+    if presents == Presents.WithFences {
+        names.push(FENCES_EXTENSION.as_bytes().as_ptr())
+    }
+    if extras.has_meshes {
+        names.push(MESHES_EXTENSION.as_bytes().as_ptr())
+    }
     let info = VkDeviceCreateInfo(
-        pNext: link(features.linked(presents == Presents.WithFences)),
+        pNext: link(features.linked(extras)),
         queueCreateInfoCount: 1,
         pQueueCreateInfos: at(&queue),
-        enabledExtensionCount: match presents {
-            .No => 0,
-            .Yes => 1,
-            .WithFences => 2,
-        },
+        enabledExtensionCount: u32.from(names.len()),
         ppEnabledExtensionNames: Some(names.as_slice().as_ptr()),
     )
     mut handle = VkDevice()
@@ -303,6 +327,7 @@ struct Shared {
     layout: VkPipelineLayout,
     timeline: VkSemaphore,
     presenting: Option[Presenting],
+    meshes: Option[MeshCommands],
 }
 
 impl Shared {
@@ -314,6 +339,7 @@ impl Shared {
         commands: &DeviceCommands,
         device: VkDevice,
         presents: Presents,
+        extras: Extras,
     ) -> Result[Shared, GpuError] {
         unsafe {
             let presenting = if presents != Presents.No {
@@ -333,12 +359,18 @@ impl Shared {
             } else {
                 None
             }
+            let meshes = if extras.has_meshes {
+                Some(load(device_commands(heap, instance_commands, device))?)
+            } else {
+                None
+            }
             let table = DescriptorTable.new(Calls(commands:, device:))?
             mut shared = Shared(
                 table:,
                 layout: VkPipelineLayout(),
                 timeline: VkSemaphore(),
                 presenting:,
+                meshes:,
             )
             match shared.fill(commands, device) {
                 Ok(_) => shared,

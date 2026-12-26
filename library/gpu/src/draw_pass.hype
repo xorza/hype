@@ -1,6 +1,8 @@
 //! What a pass draws, recorded one draw after another.
 
 use buffer.Buffer
+use commands.{DispatchArguments, GROUPS_MAX}
+use core.cmp.Eq
 use core.marker.Copy
 use core.panic.panic
 use data.{Address, GpuData, Layout}
@@ -17,8 +19,12 @@ export struct DrawPass {
     commands: CommandsHandle,
     formats: Formats,
     size: Pixels,
-    has_pipeline: bool,
+    pipeline: Option[Kind],
 }
+
+/// What the pipeline that was set draws.
+@derive(Copy, Eq)
+enum Kind { Vertices, Meshes }
 
 /// What a draw takes of its vertices, of which each shader knows its own by its number.
 @derive(Copy)
@@ -55,6 +61,9 @@ export struct IndexedDrawArguments {
 
 /// How many draws a list has at most, on each device of Vulkan 1.4.
 export comptime DRAWS_MAX = 65_535_u32
+
+/// How many groups `draw_meshes` starts at most, on each device that has mesh shaders.
+export comptime MESH_GROUPS_MAX = 4_194_304_u32
 
 /// The draws of a buffer, as many as a number says that the GPU reads too.
 @derive(Copy)
@@ -98,7 +107,7 @@ impl DrawPass {
         size: Pixels,
     ) -> DrawPass from (device, recording) {
         unsafe { device.driver.set_area(commands, size) }
-        let pass = DrawPass(device:, recording:, commands:, formats:, size:, has_pipeline: false)
+        let pass = DrawPass(device:, recording:, commands:, formats:, size:, pipeline: None)
         pass.set_clip(0, 0, size)
         pass.move()
     }
@@ -114,7 +123,7 @@ impl DrawPass {
                 "the pipeline `${pipeline.label}` draws to pictures of other formats than the pass has",
             )
         }
-        self.has_pipeline = true
+        self.pipeline = Some(if pipeline.is_of_meshes { Kind.Meshes } else { Kind.Vertices })
         unsafe { self.driver().set_draw_pipeline(self.commands, pipeline.handle) }
     }
 
@@ -137,7 +146,7 @@ impl DrawPass {
 
     /// Draws by the last pipeline that was set, whose shaders read `root` as their push constants.
     export fn draw[R: GpuData](self: &mut Self, root: &R, draw: Draw) {
-        self.prepare(root)
+        self.prepare(root, Kind.Vertices)
         unsafe { self.driver().draw(self.commands, draw) }
     }
 
@@ -149,14 +158,14 @@ impl DrawPass {
         draw: IndexedDraw,
     ) {
         indices.check(usize.from(draw.first), usize.from(draw.indices))
-        self.prepare(root)
+        self.prepare(root, Kind.Vertices)
         unsafe { self.driver().draw_indexed(self.commands, indices_of(indices), draw) }
     }
 
     /// As `draw` for each of `list`, whose shaders know which it is by `gl_DrawID`.
     export fn draw_list[R: GpuData](self: &mut Self, root: &R, list: &DrawList[DrawArguments]) {
         list.check()
-        self.prepare(root)
+        self.prepare(root, Kind.Vertices)
         unsafe {
             self.device.driver.draw_list(self.commands, list.places(), self.device, self.recording)
         }
@@ -170,7 +179,7 @@ impl DrawPass {
         list: &DrawList[IndexedDrawArguments],
     ) {
         list.check()
-        self.prepare(root)
+        self.prepare(root, Kind.Vertices)
         unsafe {
             self.device.driver.draw_indexed_list(
                 self.commands,
@@ -182,13 +191,45 @@ impl DrawPass {
         }
     }
 
+    /// Draws by the last pipeline that was set, which is of `Geometry.Meshes`: `groups` along x, y and z of its task shader, or of its mesh
+    /// shader where it has no other. They read `root` as their push constants. What an earlier group gives is under what a later one does.
+    export fn draw_meshes[R: GpuData](self: &mut Self, root: &R, groups: Array[u32, 3]) {
+        mut all = 1_u64
+        for count in &groups {
+            if *count > GROUPS_MAX {
+                panic("a draw has ${GROUPS_MAX} groups along one side at most, not ${count}")
+            }
+            all *= u64.from(*count)
+        }
+        if all > u64.from(MESH_GROUPS_MAX) {
+            panic("a draw has ${MESH_GROUPS_MAX} groups at most, not ${all}")
+        }
+        self.prepare(root, Kind.Meshes)
+        unsafe { self.driver().draw_meshes(self.commands, groups) }
+    }
+
+    /// As `draw_meshes`, of as many groups as the GPU reads at `index` of `groups`.
+    export fn draw_meshes_from[R: GpuData](
+        self: &mut Self,
+        root: &R,
+        groups: &Buffer[DispatchArguments],
+        index: usize,
+    ) {
+        groups.check(index, 1)
+        self.prepare(root, Kind.Meshes)
+        unsafe { self.driver().draw_meshes_from(self.commands, groups.place_of(index)) }
+    }
+
     fn driver(self: &Self) -> &dyn Driver {
         self.device.driver
     }
 
-    fn prepare[R: GpuData](self: &mut Self, root: &R) {
-        if !self.has_pipeline {
-            panic("a draw needs a pipeline, which `set_pipeline` sets")
+    fn prepare[R: GpuData](self: &mut Self, root: &R, kind: Kind) {
+        let set = self.pipeline else { panic("a draw needs a pipeline, which `set_pipeline` sets") }
+        if set != kind {
+            panic(
+                "a pipeline of meshes is for `draw_meshes`, and one of vertices for the other draws",
+            )
         }
         self.recording.set_root(self.device, self.commands, root)
     }

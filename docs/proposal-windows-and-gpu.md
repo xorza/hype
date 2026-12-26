@@ -90,13 +90,9 @@ The numbers are those of the first plan, by which its commits and reports name t
 - **CI**: a job runs `tests/platform/layouts.py` and `tests/window/desktop.py` without the triangle. A driver for the GPU's half is
   [to be decided](ISSUES.md#decide).
 
-### 4. macOS
-
-- **The API of both packages is looked at again**, against both drivers, and may change.
-
 ### 6. What is left of `hype.gpu`
 
-Mesh shaders, ray queries, and a second queue for compute or copies. It waits for a GPU that has them.
+Ray queries, and a second queue for compute or copies.
 
 ### 7. Shaders in Hype
 
@@ -152,7 +148,10 @@ Taken as the batches were done. Each is in the `AGENTS.md` of its package with w
 - **Memory comes in blocks of 64 MiB, divided by an [offset allocator](https://github.com/sebbbi/OffsetAllocator)** in Hype, so no dependency is added.
 - **HDR is linear 16-bit floats**, which all three systems take. Refused:
   [HDR10](https://docs.vulkan.org/refpages/latest/refpages/source/VkColorSpaceKHR.html), which each shader has to encode.
-- **A device without the features that shaders may use is passed over**, and there are no capabilities to ask.
+- **A device without the features that shaders may use is passed over**, and there are no capabilities to ask but for what a common GPU of today lacks, by
+  `Device.has`: mesh shaders, of which Intel's [have them from generation 12.5 on](https://docs.mesa3d.org/features.html).
+- **A pipeline draws vertices or meshes, by one enum**, and Metal's language is stated as 3.2: `library/gpu/AGENTS.md` has the reasons.
+- **The API of both packages was looked at against both drivers, and stays**: nothing in it is of one system, and Metal's pictures of a window took no change of it.
 - **Shaders are arrays in a `.hype` file** that a script writes by `glslc`, until the language can put a file into a program.
 - **Proposed, as nothing is installed by a batch**: `vulkan-validation-layers`, `vulkan-swrast` and `weston` on a developer's machine, with which it
   runs what CI runs.

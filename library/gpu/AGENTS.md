@@ -1,8 +1,7 @@
 # `hype.gpu`
 
 The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on macOS.
-[`examples/triangle`](../../examples/triangle/src/main.hype) is a whole program. A Mac shows no pictures in a window yet, until it has its part of the
-[proposal](../../docs/proposal-windows-and-gpu.md).
+[`examples/triangle`](../../examples/triangle/src/main.hype) is a whole program.
 
 `driver.hype` is what the driver of a system is asked, a trait, and `system.hype` alone picks one. `vulkan/` has the one of Linux and Windows, and
 `metal/` that of macOS. All else is the same everywhere: what a program sees, what it may not do, which memory is free, and when a thing ends.
@@ -40,6 +39,11 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 - **A device has all that the library and its shaders may use, or is passed over** (`features.hype`): most of it is in each Vulkan 1.4, and the rest in each GPU
   of a computer. Refused: capabilities that a program asks one by one, by which it runs on some machines only and nobody learns which. A limit is the least that
   1.4 promises, a constant, and more is a panic on every machine.
+- **What a common GPU of today lacks is a `GpuFeature`, which `Device.has` tells of**, and to use it on such a device is a panic. Mesa has mesh shaders for Intel's GPUs
+  [from generation 12.5 on](https://docs.mesa3d.org/features.html), which its processors have since the end of 2023. Refused: to pass over the devices without, which leaves many a laptop with none; to
+  have mesh shaders done by a compute shader there, by which a program is slow and is not told why.
+- **A pipeline's `Geometry` is of vertices or of meshes**, an enum, as a topology is of the first alone and a task of the second. Refused: a second kind of pipeline, as
+  [wgpu](https://docs.rs/wgpu/latest/wgpu/struct.MeshPipelineDescriptor.html) has it, which repeats all that comes after the corners.
 - **The program is 64 submissions ahead at most**, and waits in `submit` past that, so what is recorded and what waits to be freed is bounded.
 - **A wrong use is a panic that names the object, and what a program cannot know is an error.** A pipeline of another format than its pass is a
   bug, and a device that is gone is none.
@@ -66,6 +70,8 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 - **The table is two buffers**, of textures and of samplers, at 1 and 2 of each shader. A shader reads at 1 what it needs, a `texture2d` or a `texturecube`, by
   a cast of the pointer. The root is at 0, and at 3 the number that GLSL has as `gl_DrawID`.
 - **Shaders compute as with Vulkan**, by `MTLMathModeSafe`. By itself Metal's compiler counts on that no number is infinite.
+- **The version of Metal's language is stated, 3.2**, as by itself it is that of the SDK that the program's manifest names. For 4.0 the compiler of macOS 27 makes
+  mesh shaders wrong with safe math, and for 3.2 and 4.1 right.
 - **Commands that failed are told to a function**, and the device is `Lost` from then on, as what they were to write is.
 
 ## Swapchain

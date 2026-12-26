@@ -11,10 +11,16 @@ use gpu.data.GpuData
 use gpu.device.Device
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
+use gpu.gpu_feature.GpuFeature
 use gpu.memory.Memory
 use gpu.texture.Texture
 
-pub struct Bench { pub heap: Heap, pub device: &Device }
+pub struct Bench {
+    pub heap: Heap,
+    pub device: &Device,
+    /// Whether the device has to have what only some have.
+    pub is_whole: bool,
+}
 
 impl Bench {
     /// Runs what `record` records, and waits for it.
@@ -24,6 +30,15 @@ impl Bench {
         record(&mut commands)
         Gpu.submit(commands.move())?
         Gpu.wait(self.device)?
+    }
+
+    /// Whether what takes `feature` is checked, which each device does that has it.
+    pub fn may(self: &Self, feature: GpuFeature) -> bool {
+        let is_there = self.device.has(feature)
+        if self.is_whole && !is_there {
+            panic("the device has no ${feature}")
+        }
+        is_there
     }
 
     pub fn buffer[T: GpuData](

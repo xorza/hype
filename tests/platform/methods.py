@@ -40,7 +40,7 @@ HAVE = {
     "DescriptorMethods": [
         "@MTL4ArgumentTableDescriptor", "@MTLHeapDescriptor", "@MTLTextureDescriptor", "@MTLSamplerDescriptor",
         "@MTLDepthStencilDescriptor", "@MTL4LibraryFunctionDescriptor", "@MTL4ComputePipelineDescriptor",
-        "@MTL4RenderPipelineDescriptor", "@MTL4RenderPipelineColorAttachmentDescriptor", "@MTL4RenderPassDescriptor",
+        "@MTL4RenderPipelineDescriptor", "@MTL4MeshRenderPipelineDescriptor", "@MTL4RenderPipelineColorAttachmentDescriptor", "@MTL4RenderPassDescriptor",
         "@MTLRenderPassColorAttachmentDescriptor", "@MTLRenderPassDepthAttachmentDescriptor",
         "@MTLIndirectCommandBufferDescriptor", "@MTLCompileOptions",
     ],

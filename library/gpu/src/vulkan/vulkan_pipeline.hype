@@ -1,7 +1,7 @@
 //! How the driver is told what a pipeline does.
 
 use gpu_error.{GpuError, check}
-use pipeline.{COLORS_MAX, Compare, Depth, DrawPipelineOptions, Formats}
+use pipeline.{COLORS_MAX, Compare, Depth, DrawPipelineOptions, Formats, Topology}
 use platform.vulkan
 use platform.vulkan.{
     VkPipeline, VkPipelineShaderStageCreateInfo, VkShaderModuleCreateInfo, VkStencilOpState,
@@ -16,12 +16,31 @@ pub unsafe fn new_draw_pipeline(
     options: &DrawPipelineOptions,
     all_formats: &Formats,
 ) -> Result[VkPipeline, GpuError] {
-    let vertex_code = code_of(options.vertex)
+    // The one that has a task runs it first. The others leave its place, the last, unused.
+    let (shader:, kind:, topology:, task:) = match options.geometry {
+        .Vertices(shader:, topology:) => (
+            shader:,
+            kind: vulkan.VK_SHADER_STAGE_VERTEX_BIT,
+            topology:,
+            task: None,
+        ),
+        // The driver reads no topology of it.
+        .Meshes(shader:, task:) => (
+            shader:,
+            kind: vulkan.VK_SHADER_STAGE_MESH_BIT_EXT,
+            topology: Topology.Triangles,
+            task:,
+        ),
+    }
+    let geometry_code = code_of(shader)
     let fragment_code = code_of(options.fragment)
+    let task_code = code_of(task else shader)
     let stages = [
-        stage(vulkan.VK_SHADER_STAGE_VERTEX_BIT, &vertex_code),
+        stage(kind, &geometry_code),
         stage(vulkan.VK_SHADER_STAGE_FRAGMENT_BIT, &fragment_code),
+        stage(vulkan.VK_SHADER_STAGE_TASK_BIT_EXT, &task_code),
     ]
+    let stage_count = if task is Some(_) { 3_u32 } else { 2 }
     let (formats: color_formats, count:) = numbers_of(all_formats)
     let rendering = vulkan.VkPipelineRenderingCreateInfo(
         viewMask: 0,
@@ -33,7 +52,7 @@ pub unsafe fn new_draw_pipeline(
     // Shaders read their vertices from buffers.
     let vertex_input = vulkan.VkPipelineVertexInputStateCreateInfo()
     let assembly = vulkan.VkPipelineInputAssemblyStateCreateInfo(
-        topology: match options.topology {
+        topology: match topology {
             .Points => vulkan.VK_PRIMITIVE_TOPOLOGY_POINT_LIST,
             .Lines => vulkan.VK_PRIMITIVE_TOPOLOGY_LINE_LIST,
             .Triangles => vulkan.VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
@@ -110,7 +129,7 @@ pub unsafe fn new_draw_pipeline(
     )
     let info = vulkan.VkGraphicsPipelineCreateInfo(
         pNext: link(&rendering),
-        stageCount: u32.from(stages.len()),
+        stageCount: stage_count,
         pStages: Some(stages.as_slice().as_ptr()),
         pVertexInputState: at(&vertex_input),
         pInputAssemblyState: at(&assembly),

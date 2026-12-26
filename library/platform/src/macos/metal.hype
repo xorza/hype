@@ -198,6 +198,12 @@ export struct PassMethods {
     export setFrontFacingWinding_: Method[extern fn(Id, Selector, usize)],
     export setViewport_: Method[extern fn(Id, Selector, MTLViewport)],
     export setScissorRect_: Method[extern fn(Id, Selector, MTLScissorRect)],
+    export drawMeshThreadgroups_threadsPerObjectThreadgroup_threadsPerMeshThreadgroup_: Method[
+        extern fn(Id, Selector, MTLSize, MTLSize, MTLSize),
+    ],
+    export drawMeshThreadgroupsWithIndirectBuffer_threadsPerObjectThreadgroup_threadsPerMeshThreadgroup_: Method[
+        extern fn(Id, Selector, u64, MTLSize, MTLSize),
+    ],
     export drawPrimitives_vertexStart_vertexCount_instanceCount_: Method[
         extern fn(Id, Selector, usize, usize, usize, usize),
     ],
@@ -255,6 +261,10 @@ export struct DescriptorMethods {
     export setLibrary_: Method[extern fn(Id, Selector, Id)],
     export setName_: Method[extern fn(Id, Selector, Id)],
     export setVertexFunctionDescriptor_: Method[extern fn(Id, Selector, Id)],
+    export setObjectFunctionDescriptor_: Method[extern fn(Id, Selector, Id)],
+    export setMeshFunctionDescriptor_: Method[extern fn(Id, Selector, Id)],
+    export setRequiredThreadsPerObjectThreadgroup_: Method[extern fn(Id, Selector, MTLSize)],
+    export setRequiredThreadsPerMeshThreadgroup_: Method[extern fn(Id, Selector, MTLSize)],
     export setFragmentFunctionDescriptor_: Method[extern fn(Id, Selector, Id)],
     export setComputeFunctionDescriptor_: Method[extern fn(Id, Selector, Id)],
     export setRequiredThreadsPerThreadgroup_: Method[extern fn(Id, Selector, MTLSize)],
@@ -283,6 +293,7 @@ export struct DescriptorMethods {
     export setInheritTriangleFillMode_: Method[extern fn(Id, Selector, bool)],
     export setMaxVertexBufferBindCount_: Method[extern fn(Id, Selector, usize)],
     export setMaxFragmentBufferBindCount_: Method[extern fn(Id, Selector, usize)],
+    export setLanguageVersion_: Method[extern fn(Id, Selector, usize)],
     export setMathMode_: Method[extern fn(Id, Selector, isize)],
 }
 
@@ -402,6 +413,8 @@ export comptime MTLStageBlit = 0x1000_0000_usize
 export comptime MTLStageAll = 0x7fff_ffff_ffff_ffff_usize
 export comptime MTLRenderStageVertex = 1_usize
 export comptime MTLRenderStageFragment = 2_usize
+export comptime MTLRenderStageObject = 8_usize
+export comptime MTLRenderStageMesh = 16_usize
 export comptime MTL4VisibilityOptionDevice = 1_usize
 export comptime MTL4RenderEncoderOptionSuspending = 1_usize
 export comptime MTL4RenderEncoderOptionResuming = 2_usize
@@ -409,4 +422,5 @@ export comptime MTL4IndirectCommandBufferSupportStateEnabled = 1_isize
 export comptime MTLIndirectCommandTypeDraw = 1_usize
 export comptime MTLIndirectCommandTypeDrawIndexed = 2_usize
 /// Which keeps to the rules for numbers that are not finite, and does each step as it is written.
+export comptime MTLLanguageVersion3_2 = 0x3_0002_usize
 export comptime MTLMathModeSafe = 0_isize

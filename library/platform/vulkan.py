@@ -62,6 +62,10 @@ TABLES = {
         " vkGetSemaphoreCounterValue vkMapMemory vkQueueSubmit2 vkResetCommandPool vkResetFences vkUpdateDescriptorSets"
         " vkWaitForFences vkWaitSemaphores",
     ),
+    "MeshCommands": (
+        "What a device with `VK_EXT_mesh_shader` is asked.",
+        "vkCmdDrawMeshTasksEXT vkCmdDrawMeshTasksIndirectEXT",
+    ),
     "SwapchainCommands": (
         "What a device with `VK_KHR_swapchain` is asked.",
         "vkAcquireNextImageKHR vkCreateSwapchainKHR vkDestroySwapchainKHR vkGetSwapchainImagesKHR"
@@ -73,7 +77,7 @@ TABLES = {
 STRUCTS = """
 VkCommandBufferInheritanceRenderingInfo
 VkDescriptorSetLayoutBindingFlagsCreateInfo VkMemoryAllocateFlagsInfo
-VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR
+VkPhysicalDeviceMeshShaderFeaturesEXT VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR
 VkPhysicalDeviceVulkan11Features VkPhysicalDeviceVulkan12Features VkPhysicalDeviceVulkan13Features
 VkPhysicalDeviceVulkan14Features VkPipelineRenderingCreateInfo VkSemaphoreTypeCreateInfo VkShaderModuleCreateInfo
 VkSwapchainPresentFenceInfoKHR
@@ -141,7 +145,8 @@ VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT VK
 VK_SAMPLER_MIPMAP_MODE_LINEAR VK_SAMPLER_MIPMAP_MODE_NEAREST
 VK_SAMPLE_COUNT_1_BIT VK_SAMPLE_COUNT_4_BIT
 VK_SEMAPHORE_TYPE_TIMELINE
-VK_SHADER_STAGE_ALL VK_SHADER_STAGE_COMPUTE_BIT VK_SHADER_STAGE_FRAGMENT_BIT VK_SHADER_STAGE_VERTEX_BIT
+VK_SHADER_STAGE_ALL VK_SHADER_STAGE_COMPUTE_BIT VK_SHADER_STAGE_FRAGMENT_BIT
+VK_SHADER_STAGE_MESH_BIT_EXT VK_SHADER_STAGE_TASK_BIT_EXT VK_SHADER_STAGE_VERTEX_BIT
 VK_SHARING_MODE_EXCLUSIVE
 VK_SUBOPTIMAL_KHR VK_SUCCESS
 VK_WHOLE_SIZE

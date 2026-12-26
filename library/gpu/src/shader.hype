@@ -12,10 +12,10 @@ comptime HEADER_LEN = 5_usize
 export struct ShaderForms {
     /// For Vulkan, whose function `main` starts it.
     export spirv: &[u32],
-    /// The text for Metal, whose function `main0` starts it, as Metal has none called `main`. It is given the root at buffer 0, the
+    /// The text for Metal, in version 3.2 of its language, whose function `main0` starts it, as Metal has none called `main`. It is given the root at buffer 0, the
     /// textures at 1, the samplers at 2, and at 3 the number that is `gl_DrawID` in GLSL. A program that has none runs on no Mac.
     export metal: &Str = "",
-    /// How many threads a group of a compute shader has along x, y and z, which Metal's compiler does not tell.
+    /// How many threads a group of a compute, a mesh or a task shader has along x, y and z, which Metal's compiler does not tell.
     export group: Array[u32, 3] = [1, 1, 1],
 }
 

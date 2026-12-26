@@ -20,13 +20,14 @@ use driver.{
     ViewHandle,
 }
 use gpu_error.GpuError
+use gpu_feature.GpuFeature
 use memory.{BufferPlace, Kind}
 use metal.commit_watch.CommitWatch
 use metal.{indirect_draws, metal_commands, metal_memory, metal_pipeline, metal_texture}
 use metal.metal_commands.commands_at
 use metal.metal_handles.{number_of_object, object}
 use metal.metal_numbers.size_of_sides
-use metal.metal_pipeline.pipeline_at
+use metal.metal_pipeline.{MetalPipeline, pipeline_at}
 use metal.metal_presenter.MetalPresenter
 use metal.metal_texture.texture_of
 use pipeline.{DrawPipelineOptions, Formats}
@@ -331,6 +332,13 @@ impl Driver for MetalDriver {
             let own = own.cast_mut()
             own.read().drop()
             self.heap.free(own.cast(), size_of[MetalDriver](), align_of[MetalDriver]())
+        }
+    }
+
+    fn has(self: &Self, feature: GpuFeature) -> bool {
+        match feature {
+            // Each GPU with Metal 4 has them.
+            .MeshShaders => true,
         }
     }
 
@@ -668,6 +676,33 @@ impl Driver for MetalDriver {
         recording: &mut Recording,
     ) {
         unsafe { self.draw_any_list(commands, Some(indices), list, device, recording) }
+    }
+
+    unsafe fn draw_meshes(self: &Self, commands: CommandsHandle, groups: Array[u32, 3]) {
+        if groups[0] == 0 || groups[1] == 0 || groups[2] == 0 {
+            return
+        }
+        let call =
+            self.methods.pass.drawMeshThreadgroups_threadsPerObjectThreadgroup_threadsPerMeshThreadgroup_
+        unsafe {
+            let commands = commands_at(commands)
+            if commands.pass() is Some(pass) {
+                let MetalPipeline(group:, task_group:, ..) = commands.pipeline
+                (call.call)(pass, call.name, size_of_sides(groups), task_group, group)
+            }
+        }
+    }
+
+    unsafe fn draw_meshes_from(self: &Self, commands: CommandsHandle, groups: BufferPlace) {
+        let call =
+            self.methods.pass.drawMeshThreadgroupsWithIndirectBuffer_threadsPerObjectThreadgroup_threadsPerMeshThreadgroup_
+        unsafe {
+            let commands = commands_at(commands)
+            if commands.pass() is Some(pass) {
+                let MetalPipeline(group:, task_group:, ..) = commands.pipeline
+                (call.call)(pass, call.name, groups.address, task_group, group)
+            }
+        }
     }
 
     unsafe fn dispatch(self: &Self, commands: CommandsHandle, groups: Array[u32, 3]) {

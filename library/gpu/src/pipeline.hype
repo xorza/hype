@@ -8,27 +8,40 @@ use device.{Device, Garbage}
 use driver.PipelineHandle
 use format.Format
 use gpu_error.GpuError
+use gpu_feature.GpuFeature
 use picture.Samples
 use shader.Shader
 
 /// To how many pictures a pass draws at once, as many as each device of Vulkan 1.4 takes.
 export comptime COLORS_MAX = 8_usize
 
-/// Two shaders, and what the GPU does between and after them.
+/// The shaders of a draw, and what the GPU does between and after them.
 export struct DrawPipeline {
     device: &Device,
     pub handle: PipelineHandle,
     pub label: &Str,
     pub formats: Formats,
+    pub is_of_meshes: bool,
+}
+
+/// What gives the points, the lines or the triangles that are drawn. The place of a corner is one in which x goes from -1 to 1 to the
+/// right, y from -1 to 1 up, and z from 0 to 1 away.
+@derive(Copy)
+export enum Geometry {
+    /// A shader that is called for each corner, and gives its place.
+    Vertices(shader: Shader, topology: Topology),
+    /// A shader that runs in groups of up to 128 threads, as a compute shader does, each of which gives up to 256 corners and up to 256
+    /// points, lines or triangles between them. A `task` runs before it in groups of its own, each of which starts up to 1,024 of the
+    /// others and gives them up to 16 KiB. Only a device with `GpuFeature.MeshShaders` has it.
+    Meshes(shader: Shader, task: Option[Shader]),
 }
 
 @derive(Copy)
 export struct DrawPipelineOptions {
     /// What a message names it by.
     export label: &Str,
-    /// It is called for each corner, and gives a place in which x goes from -1 to 1 to the right, y from -1 to 1 up, and z
-    /// from 0 to 1 away.
-    export vertex: Shader,
+    export geometry: Geometry,
+    /// It is called for each pixel that is covered, and gives its colors.
     export fragment: Shader,
     /// Of the pictures it draws to, in the order of the shader's outputs.
     export colors: &[Format],
@@ -37,7 +50,6 @@ export struct DrawPipelineOptions {
     export blend: Blend = Blend.Replace,
     /// Which side of a triangle is not drawn, if either. It is seen from its front where its corners go around against the clock.
     export cull: Option[Side] = None,
-    export topology: Topology = Topology.Triangles,
     /// Of the pictures it draws to.
     export samples: Samples = Samples.One,
 }
@@ -119,8 +131,14 @@ impl DrawPipeline {
             }
             formats.depth = Some(depth.format)
         }
+        let is_of_meshes = options.geometry is .Meshes(..)
+        if is_of_meshes && !device.has(GpuFeature.MeshShaders) {
+            panic(
+                "the pipeline `${options.label}` is of meshes, and the device has no ${GpuFeature.MeshShaders}",
+            )
+        }
         let handle = unsafe { device.driver.new_draw_pipeline(&options, &formats)? }
-        DrawPipeline(device:, handle:, label: options.label, formats:)
+        DrawPipeline(device:, handle:, label: options.label, formats:, is_of_meshes:)
     }
 }
 

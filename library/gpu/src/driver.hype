@@ -8,6 +8,7 @@ use device.Device
 use draw_pass.{Draw, IndexSize, IndexedDraw}
 use format.Format
 use gpu_error.GpuError
+use gpu_feature.GpuFeature
 use memory.{BufferPlace, Kind}
 use picture.Picture
 use pipeline.{DrawPipelineOptions, Formats}
@@ -86,6 +87,8 @@ pub struct TexturePart {
 pub trait Driver {
     /// Closes the device, of which nothing is left.
     unsafe fn close(self: &Self)
+
+    fn has(self: &Self, feature: GpuFeature) -> bool
 
     /// How many submissions are done.
     fn done(self: &Self) -> Result[u64, GpuError]
@@ -238,6 +241,11 @@ pub trait Driver {
         device: &Device,
         recording: &mut Recording,
     )
+
+    /// Runs `groups` of the task shader, or of the mesh shader where there is none before it.
+    unsafe fn draw_meshes(self: &Self, commands: CommandsHandle, groups: Array[u32, 3])
+
+    unsafe fn draw_meshes_from(self: &Self, commands: CommandsHandle, groups: BufferPlace)
 
     unsafe fn dispatch(self: &Self, commands: CommandsHandle, groups: Array[u32, 3])
 

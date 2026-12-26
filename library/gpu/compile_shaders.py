@@ -13,11 +13,15 @@ import subprocess
 import sys
 from pathlib import Path
 
-STAGES = {".vert", ".frag", ".comp"}
+# Whether one runs in groups.
+STAGES = {".vert": False, ".frag": False, ".comp": True, ".mesh": True, ".task": True}
 
 HEADER_LEN = 5
 OP_EXECUTION_MODE = 16
+OP_EXECUTION_MODE_ID = 331
+OP_CONSTANT = 43
 MODE_LOCAL_SIZE = 17
+MODE_LOCAL_SIZE_ID = 38
 
 
 def words(path):
@@ -28,14 +32,21 @@ def words(path):
 
 
 def group(code):
-    """How large a group of a compute shader is, which the shader says itself."""
+    """How large a group of a shader is, which it says itself, by numbers or by the names of constants."""
+    constants, names = {}, None
     at = HEADER_LEN
     while at < len(code):
         length, instruction = code[at] >> 16, code[at] & 0xFFFF
         if instruction == OP_EXECUTION_MODE and code[at + 2] == MODE_LOCAL_SIZE:
             return code[at + 3 : at + 6]
+        if instruction == OP_EXECUTION_MODE_ID and code[at + 2] == MODE_LOCAL_SIZE_ID:
+            names = code[at + 3 : at + 6]
+        if instruction == OP_CONSTANT:
+            constants[code[at + 2]] = code[at + 3]
         at += length
-    return None
+    if names is None:
+        raise SystemExit("a shader that runs in groups does not say how large they are")
+    return [constants[name] for name in names]
 
 
 def text(path):
@@ -59,8 +70,8 @@ def main():
         for at in range(0, len(code), 8):
             lines.append("        " + " ".join(f"0x{word:08x}," for word in code[at : at + 8]))
         lines += ["    ],"] + text(path.with_name(path.name + ".metal"))
-        if size := group(code):
-            lines.append(f"    group: [{', '.join(map(str, size))}],")
+        if STAGES[path.suffix]:
+            lines.append(f"    group: [{', '.join(map(str, group(code)))}],")
         lines += [")", ""]
     (package / "src/shaders.hype").write_text("\n".join(lines))
 

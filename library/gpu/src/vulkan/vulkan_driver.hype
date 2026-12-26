@@ -1,11 +1,11 @@
 //! Vulkan 1.4, on Linux and on Windows.
 
-use commands.Targets
+use commands.{DispatchArguments, Targets}
 use core.alloc.{Alloc, Heap}
 use core.box.Box
 use core.marker.Copy
 use core.mem.{align_of, size_of}
-use core.panic.assert
+use core.panic.{assert, unreachable}
 use data.GpuData
 use device.Device
 use draw_pass.{Draw, DrawArguments, IndexedDraw, IndexedDrawArguments}
@@ -15,16 +15,17 @@ use driver.{
     ViewHandle,
 }
 use gpu_error.{GpuError, check}
+use gpu_feature.GpuFeature
 use memory.{BufferPlace, Kind}
 use pipeline.{DrawPipelineOptions, Formats}
 use platform.surface.{Pixels, Surface}
 use platform.vulkan
 use platform.vulkan.{
-    DeviceCommands, InstanceCommands, VkBuffer, VkCommandBuffer, VkCommandBufferSubmitInfo,
-    VkCommandPool, VkDescriptorImageInfo, VkDevice, VkDeviceMemory, VkImage, VkImageView,
-    VkInstance, VkMemoryRequirements, VkPhysicalDevice, VkPhysicalDeviceMemoryProperties,
-    VkPipeline, VkPipelineLayout, VkQueue, VkSampler, VkSemaphore, VkSemaphoreCreateInfo,
-    VkSemaphoreSubmitInfo, VkSemaphoreWaitInfo, VkSubmitInfo2,
+    DeviceCommands, InstanceCommands, MeshCommands, VkBuffer, VkCommandBuffer,
+    VkCommandBufferSubmitInfo, VkCommandPool, VkDescriptorImageInfo, VkDevice, VkDeviceMemory,
+    VkImage, VkImageView, VkInstance, VkMemoryRequirements, VkPhysicalDevice,
+    VkPhysicalDeviceMemoryProperties, VkPipeline, VkPipelineLayout, VkQueue, VkSampler, VkSemaphore,
+    VkSemaphoreCreateInfo, VkSemaphoreSubmitInfo, VkSemaphoreWaitInfo, VkSubmitInfo2,
 }
 use pointer.at
 use recorder.Recording
@@ -61,6 +62,7 @@ pub struct VulkanDriver {
     pub types: VkPhysicalDeviceMemoryProperties,
     /// What presents, where both the system and the device have it.
     pub presenting: Option[Presenting],
+    pub meshes: Option[MeshCommands],
     pub layout: VkPipelineLayout,
     /// Counts what was submitted: it stands at `n` once the `n`th is done.
     pub timeline: VkSemaphore,
@@ -78,6 +80,12 @@ impl Driver for VulkanDriver {
             (self.instance_commands.vkDestroyInstance)(self.instance, None)
             let own: *VulkanDriver = self
             self.heap.free(own.cast_mut().cast(), size_of[VulkanDriver](), align_of[VulkanDriver]())
+        }
+    }
+
+    fn has(self: &Self, feature: GpuFeature) -> bool {
+        match feature {
+            .MeshShaders => self.meshes is Some(_),
         }
     }
 
@@ -490,6 +498,24 @@ impl Driver for VulkanDriver {
                 list.count.offset,
                 list.count_max,
                 u32.from(IndexedDrawArguments.layout().size),
+            )
+        }
+    }
+
+    unsafe fn draw_meshes(self: &Self, commands: CommandsHandle, groups: Array[u32, 3]) {
+        let own = self.meshes else { unreachable() }
+        unsafe { (own.vkCmdDrawMeshTasksEXT)(buffer_of(commands), groups[0], groups[1], groups[2]) }
+    }
+
+    unsafe fn draw_meshes_from(self: &Self, commands: CommandsHandle, groups: BufferPlace) {
+        let own = self.meshes else { unreachable() }
+        unsafe {
+            (own.vkCmdDrawMeshTasksIndirectEXT)(
+                buffer_of(commands),
+                VkBuffer(handle: groups.buffer.number),
+                groups.offset,
+                1,
+                u32.from(size_of[DispatchArguments]()),
             )
         }
     }

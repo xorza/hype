@@ -145,6 +145,8 @@ export comptime VK_SEMAPHORE_TYPE_TIMELINE: i32 = 1
 export comptime VK_SHADER_STAGE_ALL: u32 = 2147483647
 export comptime VK_SHADER_STAGE_COMPUTE_BIT: u32 = 32
 export comptime VK_SHADER_STAGE_FRAGMENT_BIT: u32 = 16
+export comptime VK_SHADER_STAGE_MESH_BIT_EXT: u32 = 128
+export comptime VK_SHADER_STAGE_TASK_BIT_EXT: u32 = 64
 export comptime VK_SHADER_STAGE_VERTEX_BIT: u32 = 1
 export comptime VK_SHARING_MODE_EXCLUSIVE: i32 = 0
 export comptime VK_SUBOPTIMAL_KHR: i32 = 1000001003
@@ -910,6 +912,18 @@ export struct VkPhysicalDeviceMemoryProperties {
     export memoryTypes: Array[VkMemoryType, 32] = Array.filled(VkMemoryType()),
     export memoryHeapCount: u32 = 0,
     export memoryHeaps: Array[VkMemoryHeap, 16] = Array.filled(VkMemoryHeap()),
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPhysicalDeviceMeshShaderFeaturesEXT {
+    export sType: i32 = 1000328000,
+    export pNext: Option[*mut u8] = None,
+    export taskShader: u32 = 0,
+    export meshShader: u32 = 0,
+    export multiviewMeshShader: u32 = 0,
+    export primitiveFragmentShadingRateMeshShader: u32 = 0,
+    export meshShaderQueries: u32 = 0,
 }
 
 @layout(c)
@@ -1821,6 +1835,13 @@ export struct DeviceCommands {
     ),
     export vkWaitForFences: extern fn(VkDevice, u32, *VkFence, u32, u64) -> i32,
     export vkWaitSemaphores: extern fn(VkDevice, *VkSemaphoreWaitInfo, u64) -> i32,
+}
+
+/// What a device with `VK_EXT_mesh_shader` is asked.
+@derive(CommandTable, Copy)
+export struct MeshCommands {
+    export vkCmdDrawMeshTasksEXT: extern fn(VkCommandBuffer, u32, u32, u32),
+    export vkCmdDrawMeshTasksIndirectEXT: extern fn(VkCommandBuffer, VkBuffer, u64, u32, u32),
 }
 
 /// What a device with `VK_KHR_swapchain` is asked.

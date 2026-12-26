@@ -268,7 +268,10 @@ impl MetalCommands {
                 encoder,
                 pass.setArgumentTable_atStages_.name,
                 self.arguments,
-                metal.MTLRenderStageVertex | metal.MTLRenderStageFragment,
+                metal.MTLRenderStageVertex |
+                    metal.MTLRenderStageFragment |
+                    metal.MTLRenderStageObject |
+                    metal.MTLRenderStageMesh,
             )
             (pass.setFrontFacingWinding_.call)(
                 encoder,

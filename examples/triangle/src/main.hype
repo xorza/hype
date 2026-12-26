@@ -15,7 +15,7 @@ use gpu.device.Device
 use gpu.draw_pass.Draw
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
-use gpu.pipeline.{DrawPipeline, DrawPipelineOptions}
+use gpu.pipeline.{DrawPipeline, DrawPipelineOptions, Geometry, Topology}
 use gpu.shader.Shader
 use gpu.swapchain.{ColorRange, Swapchain}
 use platform.surface.Pixels
@@ -70,7 +70,10 @@ fn turn(session: &mut Session, device: &Device) -> Result[(), Problem]
     let colors = [swapchain.format()]
     let options = DrawPipelineOptions(
         label: "triangle",
-        vertex: unsafe { Shader.new(&shaders.TRIANGLE_VERT) },
+        geometry: Geometry.Vertices(
+            shader: unsafe { Shader.new(&shaders.TRIANGLE_VERT) },
+            topology: Topology.Triangles,
+        ),
         fragment: unsafe { Shader.new(&shaders.TRIANGLE_FRAG) },
         colors: &colors,
     )

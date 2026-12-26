@@ -1,19 +1,25 @@
-// Has the GPU compute, copy and draw, reads back what came of it, and panics where that is not what it has to be.
+// Has the GPU compute, copy and draw, reads back what came of it, and panics where that is not what it has to be. What only some GPUs
+// have is left out on the others, or with `--whole` is a panic there too.
 use checks.Bench
 use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.panic
 use draws
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
 use numbers
 use pixels
+use std.env.Env
 use std.out.Out
 use std.threads.Threads
 
 fn main(heap: Heap) -> Result[(), GpuError]
-        uses Gpu, Out, Threads {
+        uses Env, Gpu, Out, Threads {
+    let args = Env.args() catch _ { panic("no arguments") }
+    let is_whole = args.iter().any(|it| *it == "--whole")
     let device = Gpu.open(heap)?
     defer device.close()
-    let bench = Bench(heap:, device: &device)
+    let bench = Bench(heap:, device: &device, is_whole:)
     numbers.run(&bench)?
     pixels.run(&bench)?
     draws.run(&bench)?

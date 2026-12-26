@@ -9,6 +9,7 @@ use core.vec.Vec
 use driver.{CommandsHandle, Driver, ImageHandle, PipelineHandle, ViewHandle}
 use gpu.Gpu
 use gpu_error.GpuError
+use gpu_feature.GpuFeature
 use memory.{BufferPlace, Memory, Place, Pools}
 use recorder.Recorder
 use sampler.SamplerOptions
@@ -61,6 +62,11 @@ impl Device {
     export fn close(self: Self)
             uses Gpu {
         Gpu.close(self.move())
+    }
+
+    /// Whether it can do what not every device can. A program that asks for it elsewhere panics.
+    export fn has(self: &Self, feature: GpuFeature) -> bool {
+        self.driver.has(feature)
     }
 
     pub fn open(heap: Heap) -> Result[Device, GpuError] {

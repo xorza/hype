@@ -11,7 +11,7 @@ use gpu_error.GpuError
 use metal.metal_driver.{MetalDriver, in_pool}
 use metal.metal_handles
 use metal.metal_numbers.{comparison, count_of, number_of, size_of_sides}
-use pipeline.{Compare, Depth, DrawPipelineOptions, Formats}
+use pipeline.{Compare, Depth, DrawPipelineOptions, Formats, Topology}
 use platform.macos.metal
 use platform.macos.metal.MTLSize
 use platform.macos.objective_c.{Id, class, objc_release}
@@ -26,9 +26,13 @@ pub struct MetalPipeline {
     pub cull: usize = 0,
     /// What the vertices are the corners of.
     pub kind: usize = 0,
-    /// How many threads a group has.
-    pub group: MTLSize = MTLSize(width: 1, height: 1, depth: 1),
+    /// How many threads a group has, of a compute shader or a mesh shader.
+    pub group: MTLSize = ONE,
+    /// And one of the task before it.
+    pub task_group: MTLSize = ONE,
 }
+
+comptime ONE = MTLSize(width: 1, height: 1, depth: 1)
 
 pub unsafe fn new_draw_pipeline(
     driver: &MetalDriver,
@@ -37,45 +41,27 @@ pub unsafe fn new_draw_pipeline(
 ) -> Result[PipelineHandle, GpuError] {
     let methods = &driver.methods
     let set = &methods.descriptor
-    let (kind:, topology:) = match options.topology {
-        .Points => (
-            kind: metal.MTLPrimitiveTypePoint,
-            topology: metal.MTLPrimitiveTopologyClassPoint,
-        ),
-        .Lines => (kind: metal.MTLPrimitiveTypeLine, topology: metal.MTLPrimitiveTopologyClassLine),
-        .Triangles => (
-            kind: metal.MTLPrimitiveTypeTriangle,
-            topology: metal.MTLPrimitiveTopologyClassTriangle,
-        ),
-    }
     let (is_blended:, under:) = match options.blend {
         .Replace => (is_blended: false, under: metal.MTLBlendFactorZero),
         .Over => (is_blended: true, under: metal.MTLBlendFactorOneMinusSourceAlpha),
         .Add => (is_blended: true, under: metal.MTLBlendFactorOne),
     }
     unsafe {
-        let info = methods.object.of(class("MTL4RenderPipelineDescriptor\0"))
-        let vertex = function(driver, options.label, options.vertex)
+        let (info:, pipeline: geometry) = match options.geometry {
+            .Vertices(shader:, topology:) => of_vertices(driver, options.label, shader, topology),
+            .Meshes(shader:, task:) => of_meshes(driver, options.label, shader, task),
+        }
         let fragment = function(driver, options.label, options.fragment)
-        (set.setVertexFunctionDescriptor_.call)(info, set.setVertexFunctionDescriptor_.name, vertex)
         (set.setFragmentFunctionDescriptor_.call)(
             info,
             set.setFragmentFunctionDescriptor_.name,
             fragment,
         )
-        objc_release(vertex)
         objc_release(fragment)
         (set.setRasterSampleCount_.call)(
             info,
             set.setRasterSampleCount_.name,
             count_of(formats.samples),
-        )
-        (set.setInputPrimitiveTopology_.call)(info, set.setInputPrimitiveTopology_.name, topology)
-        // A list of draws is made by the GPU for whatever pipeline is set.
-        (set.setSupportIndirectCommandBuffers_.call)(
-            info,
-            set.setSupportIndirectCommandBuffers_.name,
-            metal.MTL4IndirectCommandBufferSupportStateEnabled,
         )
         in_pool(|| {
             let colors = (set.colorAttachments.call)(info, set.colorAttachments.name)
@@ -131,9 +117,83 @@ pub unsafe fn new_draw_pipeline(
                 Some(.Front) => metal.MTLCullModeFront,
                 Some(.Back) => metal.MTLCullModeBack,
             },
-            kind:,
+            kind: geometry.kind,
+            group: geometry.group,
+            task_group: geometry.task_group,
         )
         PipelineHandle(number: metal_handles.new(driver.heap, pipeline))
+    }
+}
+
+/// The descriptor of a pipeline, and what the pipeline is to be told of as it draws.
+unsafe fn of_vertices(
+    driver: &MetalDriver,
+    label: &Str,
+    shader: Shader,
+    topology: Topology,
+) -> (info: Id, pipeline: MetalPipeline) {
+    let set = &driver.methods.descriptor
+    let (kind:, topology:) = match topology {
+        .Points => (
+            kind: metal.MTLPrimitiveTypePoint,
+            topology: metal.MTLPrimitiveTopologyClassPoint,
+        ),
+        .Lines => (kind: metal.MTLPrimitiveTypeLine, topology: metal.MTLPrimitiveTopologyClassLine),
+        .Triangles => (
+            kind: metal.MTLPrimitiveTypeTriangle,
+            topology: metal.MTLPrimitiveTopologyClassTriangle,
+        ),
+    }
+    unsafe {
+        let info = driver.methods.object.of(class("MTL4RenderPipelineDescriptor\0"))
+        let vertex = function(driver, label, shader)
+        (set.setVertexFunctionDescriptor_.call)(info, set.setVertexFunctionDescriptor_.name, vertex)
+        objc_release(vertex)
+        (set.setInputPrimitiveTopology_.call)(info, set.setInputPrimitiveTopology_.name, topology)
+        // A list of draws is made by the GPU for whatever pipeline is set.
+        (set.setSupportIndirectCommandBuffers_.call)(
+            info,
+            set.setSupportIndirectCommandBuffers_.name,
+            metal.MTL4IndirectCommandBufferSupportStateEnabled,
+        )
+        (info:, pipeline: MetalPipeline(state: Id(), kind:))
+    }
+}
+
+unsafe fn of_meshes(
+    driver: &MetalDriver,
+    label: &Str,
+    shader: Shader,
+    task: Option[Shader],
+) -> (info: Id, pipeline: MetalPipeline) {
+    let set = &driver.methods.descriptor
+    mut pipeline = MetalPipeline(state: Id(), group: size_of_sides(shader.group()))
+    unsafe {
+        let info = driver.methods.object.of(class("MTL4MeshRenderPipelineDescriptor\0"))
+        let mesh = function(driver, label, shader)
+        (set.setMeshFunctionDescriptor_.call)(info, set.setMeshFunctionDescriptor_.name, mesh)
+        objc_release(mesh)
+        (set.setRequiredThreadsPerMeshThreadgroup_.call)(
+            info,
+            set.setRequiredThreadsPerMeshThreadgroup_.name,
+            pipeline.group,
+        )
+        if task is Some(task) {
+            pipeline.task_group = size_of_sides(task.group())
+            let object = function(driver, label, task)
+            (set.setObjectFunctionDescriptor_.call)(
+                info,
+                set.setObjectFunctionDescriptor_.name,
+                object,
+            )
+            objc_release(object)
+            (set.setRequiredThreadsPerObjectThreadgroup_.call)(
+                info,
+                set.setRequiredThreadsPerObjectThreadgroup_.name,
+                pipeline.task_group,
+            )
+        }
+        (info:, pipeline:)
     }
 }
 
@@ -219,6 +279,13 @@ unsafe fn function_of(driver: &MetalDriver, label: &Str, text: &Str) -> Id {
         let options = methods.object.of(class("MTLCompileOptions\0"))
         // As it is with Vulkan. By itself Metal's compiler counts on that no number is infinite or none.
         (set.setMathMode_.call)(options, set.setMathMode_.name, metal.MTLMathModeSafe)
+        // By itself it is that of the SDK which the program says it is of. For 4.0 the compiler of macOS 27 makes mesh shaders that draw
+        // nothing, with the math above.
+        (set.setLanguageVersion_.call)(
+            options,
+            set.setLanguageVersion_.name,
+            metal.MTLLanguageVersion3_2,
+        )
         let source = methods.object.string(text)
         let new = methods.device.newLibraryWithSource_options_error_
         mut error = Id()

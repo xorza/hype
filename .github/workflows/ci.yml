@@ -204,7 +204,7 @@ jobs:
           VK_VALIDATION_VALIDATE_SYNC: 1
         run: |
           "$RUNNER_TEMP/hype" build tests/gpu --output "$RUNNER_TEMP/gpu"
-          "$RUNNER_TEMP/gpu" 2>&1 | tee "$RUNNER_TEMP/gpu.log"
+          "$RUNNER_TEMP/gpu" --whole 2>&1 | tee "$RUNNER_TEMP/gpu.log"
           diff "$RUNNER_TEMP/gpu.log" tests/gpu/expected.txt
 
   desktop:
