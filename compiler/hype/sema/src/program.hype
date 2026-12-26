@@ -1732,6 +1732,16 @@ impl Program {
         }
     }
 
+    /// Whether a package of it opens windows.
+    export fn is_windowed(self: &Self) -> bool {
+        for package in &self.packages {
+            if package.manifest() is Ok(manifest) && manifest.is_windowed() {
+                return true
+            }
+        }
+        false
+    }
+
     /// Whether the package of `module` does not allow unsafe code.
     pub fn is_unsafe_refused(self: &Self, module: ModuleId) -> bool {
         // A manifest that is wrong states nothing, so nothing is refused by it.

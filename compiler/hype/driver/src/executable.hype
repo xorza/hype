@@ -9,6 +9,7 @@ use core.string.String
 use ir.error.Unbuilt
 use ir.verify.Verify
 use link.error.LinkError
+use link.object.Output
 use sema.program.Program
 use sema.program.instance.InstanceId
 use sema.program.names.instance_name
@@ -50,7 +51,10 @@ fn written(
         uses Clock, Fs, Threads {
     let name = path.name(output) else { fail BuildError.Output(IoError.InvalidPath) }
     let linked = match compile(heap, program, entry, verify) {
-        Ok(object) => match object.link(heap, program.target, name) {
+        Ok(object) => match object.link(
+            heap,
+            &Output(target: program.target, name:, is_windowed: program.is_windowed()),
+        ) {
             Ok(linked) => linked.move(),
             Err(cause) => fail BuildError.Link(cause),
         },

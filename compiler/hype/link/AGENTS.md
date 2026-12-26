@@ -9,6 +9,8 @@ Decisions of the files of the three systems, and of the debug info and the libra
 - **A Mach-O file declares macOS 12**, the first whose loader reads chained fixups. Refused: the newest SDK,
   a number to raise with each system; the older binding opcodes, a second way to bind.
 - **A PE file whose data has no address has no relocation table**, and is moved as it is loaded all the same.
+- **A program with windows is one of a console that Windows opens none for**, by a manifest among its resources, and not of the subsystem for
+  windows, by which it would write nothing in a terminal.
 - **The stack of a PE file is 8 MiB**, as the other systems', so recursion reaches as deep.
 
 ## The debug info

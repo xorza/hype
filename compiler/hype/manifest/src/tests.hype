@@ -248,6 +248,20 @@ fn told(heap: Heap, text: &Str, errors: &[ManifestError]) -> String {
     told
 }
 
+test "a package says that it opens windows, or it does not" fn(heap: Heap) {
+    for (lines:, is_windowed:) in &[
+        (lines: "", is_windowed: false),
+        (lines: "windowed = false", is_windowed: false),
+        (lines: "windowed = true", is_windowed: true),
+        // That of another key is not taken for it.
+        (lines: "unsafe = true", is_windowed: false),
+    ] {
+        let (manifest:, errors:) = read(heap, *lines)
+        assert(errors.is_empty())
+        assert(manifest.as_ref() is Some(manifest) && manifest.is_windowed() == *is_windowed)
+    }
+}
+
 test "each error says what is written there" fn(heap: Heap) {
     let of_workspaces = [
         "title = 1",
@@ -266,6 +280,7 @@ test "each error says what is written there" fn(heap: Heap) {
     let of_packages = [
         "title = 1",
         "name = \"game\"\nexecutable = \"Game\"\nunsafe = 1",
+        "name = \"a.b\"\nwindowed = \"yes\"",
         "name = \"a.b\"\nversion = \"1\"",
         "name = \"a.b\"\nversion = 1",
         "name = \"a.b\"\nallow_effects = (Fs: [\"a.b\"], Fs: [\"a.c\"])",
@@ -330,6 +345,7 @@ test "each error says what is written there" fn(heap: Heap) {
         "game": a package's name is an owner and a package, as `"mona.game"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
         "Game": an executable is named as `"game"`: a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
         1: expected `true` or `false`
+        "yes": expected `true` or `false`
         "1": expected a version of three numbers, as `"1.4.0"`
         1: expected a string with no substitution
         Fs: this effect is listed twice

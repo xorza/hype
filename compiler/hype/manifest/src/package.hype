@@ -34,6 +34,7 @@ export struct Manifest {
     version: Option[Version],
     executable: Option[Executable],
     unsafe_code: UnsafeCode,
+    is_windowed: bool,
     allow_unsafe: Option[PackageList],
     allow_effects: Option[EffectLists],
     dependencies: Vec[Dependency],
@@ -72,6 +73,7 @@ enum Key {
     Version,
     Executable,
     Unsafe,
+    Windowed,
     AllowUnsafe,
     AllowEffects,
     Dependencies,
@@ -86,6 +88,7 @@ impl Key {
             "version" => Key.Version,
             "executable" => Key.Executable,
             "unsafe" => Key.Unsafe,
+            "windowed" => Key.Windowed,
             "allow_unsafe" => Key.AllowUnsafe,
             "allow_effects" => Key.AllowEffects,
             "dependencies" => Key.Dependencies,
@@ -143,14 +146,17 @@ impl Manifest {
                 }
             }
         }
-        mut unsafe_code = UnsafeCode.Refused
-        if find(entries, Key.Unsafe) is Some(entry) {
+        let is_true = |reader: &mut Reader, key: Key| {
+            let entry = find(entries, key) else { return false }
             match ast.node(entry.value) {
-                .True => { unsafe_code = UnsafeCode.Allowed },
+                .True => return true,
                 .False => { },
                 _ => reader.expected(Form.Bool, entry.value),
             }
+            false
         }
+        let is_unsafe = is_true(&mut reader, Key.Unsafe)
+        let is_windowed = is_true(&mut reader, Key.Windowed)
         let allow_unsafe = match find(entries, Key.AllowUnsafe) {
             Some(entry) => Some(PackageList.read(&mut reader, entry.value)),
             None => None,
@@ -191,7 +197,8 @@ impl Manifest {
                 name_at:,
                 version:,
                 executable: executable.move(),
-                unsafe_code:,
+                unsafe_code: if is_unsafe { UnsafeCode.Allowed } else { UnsafeCode.Refused },
+                is_windowed:,
                 allow_unsafe: allow_unsafe.move(),
                 allow_effects: allow_effects.move(),
                 dependencies: dependencies.move(),
@@ -232,6 +239,11 @@ impl Manifest {
 
     export fn unsafe_code(self: &Self) -> UnsafeCode {
         self.unsafe_code
+    }
+
+    /// Whether a program with this package in it opens windows, so that no console is opened for it.
+    export fn is_windowed(self: &Self) -> bool {
+        self.is_windowed
     }
 
     /// The packages that may have `unsafe` code where this one is built.

@@ -78,8 +78,6 @@ only computes names no window.
 
 ## What the compiler lacks
 
-- **A program with windows opens a console on Windows**: `compiler/hype/link/src/pe.hype` marks each executable `IMAGE_SUBSYSTEM_WINDOWS_CUI`. The manifest
-  needs a key.
 - **An executable for macOS says it was built for macOS 12**, `MACOS_VERSION` in `compiler/hype/link/src/macho.hype`, by which AppKit picks old behavior, and it
   runs on systems with no Metal 4. A program needs to say 26.
 - **No file can be put into a program as it is compiled**, so shaders are arrays that `library/gpu/compile_shaders.py` writes.
@@ -106,7 +104,6 @@ The numbers are those of the first plan, by which its commits and reports name t
 
 ### 3. Windows
 
-- **The manifest's key** for a program with no console.
 - **CI**: `tests/window/desktop.py` and `tests/platform/layouts.py` run on a machine with Windows, and no job runs them.
 
 ### 4. macOS
@@ -159,8 +156,12 @@ Taken as the batches were done. Each is in the `AGENTS.md` of its package with w
   first picture.
 - **Text is composed on Windows by [`imm32`](https://learn.microsoft.com/en-us/windows/win32/intl/input-method-manager)**, and not by the Text
   Services Framework, some thirty interfaces of COM. It is not tried with a method of input yet, as the machine at hand has none.
+- **`windowed = true` in the manifest of `hype.window`** has Windows open no console for any program with that package, by its
+  [console allocation policy](https://learn.microsoft.com/en-us/windows/console/console-allocation-policy).
 - **A minimized window gives a picture that nobody sees**, and no error.
-- **On Windows no old and no stretched picture is seen during a resize** on AMD's driver, by what `desktop.py` reads off the screen.
+- **On Windows the last picture is seen in a new size for a moment**, unstretched, as the desktop and the driver do not hold the two together. Read off the
+  screen of a remote session with AMD's driver, the right one was there 30 to 95 ms after the size, at 32 pictures a second; a screen of the machine's own
+  was not looked at. What holds them together is a swapchain of Direct3D in a visual of DirectComposition, by which Vulkan's own is given up.
 - **On GNOME the package draws the title bar itself**, dark and with no title in it, as letters take a rasterizer that there is none of. Refused:
   [libdecor](https://gitlab.freedesktop.org/libdecor/libdecor), which brings GTK into the program.
 - **What draws, computes and copies runs in turn, and `overlap` is the word that it need not**, for all three alike.
