@@ -40,6 +40,7 @@ use core.string.String
 use core.vec.Vec
 use drive.check
 use hir.{Binding, BindingId, Borrow, Expr, ExprId, Hir, HirTables, Role}
+use hir.dump.dump
 use mir.{Mir, keep_mir}
 use mir.dataflow.{Dataflow, MovedUse, Unclosed}
 use mir.elaborate.Elaborator
@@ -477,7 +478,7 @@ impl Checker {
         let program = &mut *self.names.program
         if program.told.hir_dump is Some(_) && !program.is_brought(def) {
             mut text = replace(&mut program.told.hir_dump, None) else unreachable()
-            hir.dump(program, def, signature.ret, &mut text)
+            dump(&hir, program, def, signature.ret, &mut text)
             program.told.hir_dump = Some(text.move())
         }
         // What an instance alone has may be a `Result` by its arguments.
