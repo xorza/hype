@@ -1,0 +1,40 @@
+// An error of an instance is told once, whoever reaches it.
+struct Pair { a: u8, b: u8 }
+
+comptime WRONG: u8 = 1_u8 / 0
+fn named[T](x: T) -> u8 { WRONG }
+
+fn fields[T]() {
+    comptime for f in T.fields {
+        let a: bool = 1_u8
+    }
+}
+
+struct Held[T] { at: T }
+impl[T] Held[T] {
+    comptime SMALL: u8 = size[T]() / 0
+    // It asks for the function that names it.
+    comptime ROUND: u8 = round[T]()
+}
+fn size[T]() -> u8 { 1 }
+fn small[T]() -> u8 { Held[T].SMALL }
+fn round[T]() -> u8 { Held[T].ROUND + 1 }
+
+// Each of the two has an error of its own.
+fn two[T]() {
+    fields[T]()
+    small[T]().drop()
+}
+
+fn main() {
+    named(1_u8).drop()
+    named(true).drop()
+    two[Pair]()
+    round[Pair]().drop()
+}
+
+fn again() {
+    fields[Pair]()
+    two[Pair]()
+    round[Pair]().drop()
+}

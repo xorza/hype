@@ -812,16 +812,6 @@ Three things hold for all of them:
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
 
-#### sema-tables-17. An instance has one state
-Files: `program/instances.hype`, `program/specialize.hype`, `program/impl_constant.hype`, `program.hype`, `check.hype`, `drive/instances.hype`, `compiler/hype/collections/src/interner.hype`, `compiler/hype/ir/src/{leaves,c_rules}.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `program/instances.hype:348`: whether an instance is named, being made, made or failed is read from which of six maps lacks it, and one that failed is tried again by each root. Target: `Instances` with `InstanceBody` and `MadeInstance`; `Interner.intern_new` for the new one. The parameters as a call passes them are found before the body is checked, so `Making` has the whole signature.
-      Test: in `instances.hype`, a name asked twice gives one id and `is_new` once. A program whose two functions call one instance that fails tells its error once, and its row is `Failed`. The order of functions in `tests/ir/` stays.
-- [ ] `program/instances.hype:435`: that a function reflects is concluded from three tables. Target: `bodies: SideTable[Def, Lazy[BodyState]]`; the check of a body says `OfEachInstance`, and a body that names a value which failed is `Err(Reported)`. Today such a body records `Done(Ok(()))` (`check.hype:398`), which others read as "each instance checks its own".
-      Test: `tests/check/err_comptime_chain.hype`: a generic function that names a constant with an error, called twice: the constant's error once and nothing else, as both compilers print today. Shared case.
-- [ ] `program/instances.hype:111`: `Reach.run` is one function of 282 lines and sets `self.reached` by hand in ten places. Target: `read_body`, `rewrite_call`, `make_table` and `enqueue`, each for one item with a `Result`; the loop over them records an error once and goes on.
-      Test: a body with two calls that fail in two ways tells both errors.
-
 #### sema-tables-18. The solver and the traits in files by what they do
 Files: `types/solve.hype`, new `types/{impls,unify,normalize}.hype`; `resolve/traits.hype`, new `resolve/traits/{bounds,coherence,conformance,assoc}.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -947,3 +937,6 @@ Needs: nothing      Waits for the owner: nothing
 - **sema-tables-9.** What each marker stands on is one table, `Marked.takes`, and one pass, `check_markers`, tells of a marker in the wrong place and of a second one, where an item, a member or a type parameter is read. So no reader
   refuses one, in place of a `match` with no wildcard and a call of `refused_marker` at each of nine. In C the table and the pass are `marker_kind.c`. One the compiler knows leaves what it stands on wrongly as it is, where a struct lost its fields and
   a function its signature before; one it does not know still does that, as it may mean anything. `ResolveError.WrittenTwice`, which tells of a second name after `from` too, tells of the second marker.
+- **sema-tables-17.** The states are `Named`, `Checking`, `Made` and `Failed`: only an instance that is checked by itself is begun, as one that is written may name a constant which calls it, and is then asked for again before
+  it is made, which tells of the circle where the constant is named. A body has a third state beside `Kept` and `OfEachInstance`, `Absent`, of what the compiler or a library supplies. `intern_new` of an interner is not
+  needed, as a new id is the count of the rows.

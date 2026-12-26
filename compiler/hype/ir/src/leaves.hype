@@ -259,11 +259,11 @@ enum Held { Apart, ByAddress, InMemory }
 fn taken_apart(of: &Checked, name: &Str, held: Held, expected: &[Leaf]) {
     let program = &of.program
     mut leaves = Leaves.new(program.heap)
-    for (key: instance, ..) in program.bodies() {
-        if program.name(program.instances[*instance].def) != name {
+    for made in program.instances.made() {
+        if program.name(program.instances[made.instance].def) != name {
             continue
         }
-        let ty = program.signature_types(*instance).params[0]
+        let ty = program.signature_types(made.instance).params[0]
         // Found once, and again.
         for _ in 0..2_u32 {
             match leaves.of(program, ty) {

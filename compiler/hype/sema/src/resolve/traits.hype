@@ -1055,7 +1055,7 @@ fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
         } else if resolver.program.defs.impl_generics[block].is_empty() {
             let at = resolver.program.header_location(block)
             let args = header.args
-            resolver.program.defaults_taken.push(DefaultTaken(item:, args:, at:))
+            resolver.program.instances.defaults_taken.push(DefaultTaken(item:, args:, at:))
         }
     }
     if resolver.program.editor is Some(_) {

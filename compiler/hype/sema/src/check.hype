@@ -53,6 +53,7 @@ use mir.lower.{Branches, Lowerer, Root}
 use mir.move_paths.MovePaths
 use mir.prepare.prepare
 use program.Program
+use program.body_state.BodyState
 use program.def.{Def, DefId, DefKind}
 use program.effect_packages.note_effect_use
 use program.error.SemaError
@@ -410,14 +411,14 @@ impl Checker {
         // What is reported from here on is wrong with this function: a comptime value it
         // names, which fails, fails it too.
         let error_count = self.names.program.told.errors().len()
-        if kind == DefKind.Comptime {
+        let checked = if kind == DefKind.Comptime {
             constant_body(self, def)
         } else {
             self.body(def, kind, node, error_count, dyn_count)
         }
         let closures = self.end_body().closure_defs.move()
         let body = if self.names.program.told.errors().len() == error_count {
-            Ok(())
+            checked
         } else {
             Err(self.names.assert_reported())
         }
@@ -436,7 +437,7 @@ impl Checker {
         node: NodeId,
         error_count: usize,
         dyn_count: usize,
-    ) {
+    ) -> Result[BodyState, Reported] {
         let Function(safety:, linkage:, name:, params:, variadic:, ret:, body:, ..) =
             self.names.function(node)
         if kind == DefKind.ExternFn && safety == Safety.Safe {
@@ -484,10 +485,7 @@ impl Checker {
             let at = self.names.at_token(name)
             self.names.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
         }
-        let signature = signature catch _ {
-            self.names.assert_reported().drop()
-            return
-        }
+        let signature = signature catch _ { fail self.names.assert_reported() }
         self.flow.ret = Some(signature.ret)
         for nth in 0..params.len() {
             let (mutability:, name:, written:) = match self.names.node(
@@ -529,7 +527,7 @@ impl Checker {
                 let used = self.names.program.types.effects.get(signature.effects)[nth]
                 note_effect_use(self.names.program, def, used.def, at)
             }
-            return
+            return Ok(BodyState.OfEachInstance)
         }
         match kind, body {
             .Fn, Some(body) => {
@@ -566,25 +564,25 @@ impl Checker {
                 self.walk.in_force.clear()
                 self.settle_body()
                 let param_count = self.names.program.types.lists.get(signature.params).len()
-                if self.lower_body(def, root, signature, param_count, error_count, dyn_count) is
-                        Some(mir) {
-                    self.keep_mir(def, mir.move())
-                }
+                let mir = self.lower_body(def, root, signature, param_count, error_count, dyn_count)
+                let mir = mir.move() else { fail self.names.assert_reported() }
+                self.keep_mir(def, mir.move(), signature)
+                Ok(BodyState.Kept)
             },
-            _, _ => { },
+            _, _ => Ok(BodyState.Absent),
         }
     }
 
     /// Keeps the `Mir` of `def`, a function or a closure of one: of its one instance where
     /// it has no generic parameters, or of the instance whose body it is.
-    pub fn keep_mir(self: &mut Self, def: DefId, mir: Mir) {
+    pub fn keep_mir(self: &mut Self, def: DefId, mir: Mir, signature: Signature) {
         let program = &mut *self.names.program
         if program.defs.generics[def].is_empty() {
             let instance = program.defs.specialized.get(&def).map(|found| *found)
-            let instance = instance else { program.instances.intern(Instance(def:, args: NO_ARGS)) }
-            keep_mir(program, instance, mir.move())
+            let instance = instance else { program.instances.name(Instance(def:, args: NO_ARGS)) }
+            keep_mir(program, instance, mir.move(), signature)
         } else {
-            program.generic_mirs.insert(def, mir.move()).drop()
+            program.instances.keep_generic(def, mir.move())
         }
     }
 
@@ -698,7 +696,7 @@ impl Checker {
             let signature = self.names.program.signature(closure.def)
             let root = Root.Closure(nth)
             if self.lower_checked(def, &hir, root, signature, &mut closures) is Some(mir) {
-                self.keep_mir(closure.def, mir.move())
+                self.keep_mir(closure.def, mir.move(), signature)
             }
         }
         let root = Root.Function(signature.ret)

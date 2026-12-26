@@ -1,0 +1,13 @@
+use core.cmp.Eq
+use core.marker.Copy
+
+/// What came of the check of a body that has no error.
+@derive(Copy, Eq)
+pub enum BodyState {
+    /// It is kept.
+    Kept,
+    /// It reflects on a generic parameter, so each instance is checked by itself.
+    OfEachInstance,
+    /// There is none: the compiler or a library supplies it, or each `impl` writes its own.
+    Absent,
+}

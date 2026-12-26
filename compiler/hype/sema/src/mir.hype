@@ -20,6 +20,7 @@ use program.comptime_value.{Global, GlobalId, dump_global}
 use program.def.DefId
 use program.instance.{Instance, InstanceId}
 use program.names.{args_text, def_path, instance_path, ty_name, typed_value_text}
+use program.signature.Signature
 use program.ty.{ArgsId, FnTy, TyId, TyKind, TysId}
 use source.span.Span
 use syntax.node.{Asyncness, Mutability, NodeId}
@@ -1078,11 +1079,11 @@ impl Mir {
 }
 
 /// Keeps the body of `instance`, whose types are known, with its drops written out, and
-/// its calls of a number's operators.
-pub fn keep_mir(program: &mut Program, instance: InstanceId, mut mir: Mir) {
+/// its calls of a number's operators. The function is of `signature`.
+pub fn keep_mir(program: &mut Program, instance: InstanceId, mut mir: Mir, signature: Signature) {
     Operators.run(program, &mut mir)
     Destroyer.run(program, &mut mir)
-    program.mirs.insert(instance, mir.move()).drop()
+    program.instances.keep(instance, mir.move(), signature)
 }
 
 /// What a call of a body that runs gives and gets.

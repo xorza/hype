@@ -35,7 +35,8 @@ use program.field.Field
 use program.filled.Filled
 use program.frames.Frames
 use program.impl_block.{ImplBlock, ImplId}
-use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
+use program.instance.{Instance, InstanceId}
+use program.instances.{InstanceBody, Instances, MadeInstance}
 use program.intrinsic.Intrinsic
 use program.intrinsics.Intrinsics
 use program.laid.{Laid, Unlaid}
@@ -114,20 +115,7 @@ export struct Program {
     pub unlaid: Map[TyId, Unlaid],
     pub field_offsets: Vec[u64],
     export frames: Frames,
-    /// Every instance of a function a body without an error is, or calls.
-    export instances: Interner[Instance],
-    /// The call each instance of a generic function was first reached by.
-    pub callers: Map[InstanceId, Caller],
-    /// The body of each instance that was checked without an error, or of a generic function
-    /// with its arguments put in: what runs.
-    pub mirs: Map[InstanceId, Mir],
-    /// The body of each generic function checked without an error, its parameters in it.
-    pub generic_mirs: Map[DefId, Mir],
-    /// What each instance of a generic function with a body states, its arguments put in.
-    pub instance_signatures: Map[InstanceId, Signature],
-    /// The definition whose body is each instance's of a function that reflects, made as the
-    /// instance is checked.
-    pub specializations: Map[InstanceId, DefId],
+    export instances: Instances,
     /// The table of each type a body that runs makes a `dyn` or a `fn` of.
     export tables: Tables,
     pub closures: Closures,
@@ -142,7 +130,6 @@ export struct Program {
     pub conditions: Conditions,
     /// Whether the tests are built, or the benches: what `test` and `bench` are in a condition.
     export builds: Option[TestKind],
-    pub defaults_taken: Vec[DefaultTaken],
     pub progress: Progress,
     /// What an editor asks, where the program is one's.
     export editor: Option[Editor],
@@ -174,12 +161,7 @@ impl Program {
             unlaid: Map.new(heap),
             field_offsets: Vec.new(heap),
             frames: Frames.new(heap),
-            instances: Interner.new(heap),
-            callers: Map.new(heap),
-            mirs: Map.new(heap),
-            generic_mirs: Map.new(heap),
-            instance_signatures: Map.new(heap),
-            specializations: Map.new(heap),
+            instances: Instances.new(heap),
             tables: Tables.new(heap),
             closures: Closures.new(heap),
             intrinsics: Intrinsics.new(heap),
@@ -191,7 +173,6 @@ impl Program {
             markers: Markers.new(heap),
             conditions: Conditions.new(heap),
             builds: None,
-            defaults_taken: Vec.new(heap),
             progress: Progress.Unread,
             editor: None,
         )
@@ -757,7 +738,7 @@ impl Program {
         let Instance(def:, args:) = self.instances[instance]
         let name = item_name(self, def)
         let args = args_text(self, args)
-        let caller = self.callers.get(&instance)
+        let caller = self.instances.caller(instance)
         notes.push(
             Note(
                 message: String.from(self.heap, "found in the instance `${name}${args}`"),
@@ -776,7 +757,7 @@ impl Program {
         mut chain = Vec.new(self.heap)
         mut at = instance
         loop {
-            let caller = self.callers.get(&at) else { break }
+            let caller = self.instances.caller(at) else { break }
             chain.push((call: caller.at, made: at))
             let caller = caller.instance else { break }
             at = caller
@@ -806,9 +787,12 @@ impl Program {
                 continue
             }
             let instance = Instance(def:, args: NO_ARGS)
-            let mir = match self.instances.get(&instance) {
-                Some(instance) => self.mirs.get(&instance),
-                None => self.generic_mirs.get(&def),
+            let mir = match self.instances.find(&instance) {
+                Some(instance) => match self.instances.made_of(instance) {
+                    Some(made) => Some(&made.mir),
+                    None => None,
+                },
+                None => self.instances.generic(def),
             }
             if mir is Some(mir) {
                 out.append("${def_path(self, def)}\n")
@@ -816,10 +800,10 @@ impl Program {
             }
         }
         // Then each instance of a generic function, in the order they are made.
-        for (key: instance, value: mir) in &self.mirs {
-            let Instance(def:, args:) = self.instances[*instance]
-            if !self.types.args.get(args).is_empty() && !self.is_brought(def) {
-                out.append("${instance_path(self, self.instances[*instance])}\n")
+        for MadeInstance(instance:, mir:, ..) in self.instances.made() {
+            let instance = self.instances[*instance]
+            if !self.types.args.get(instance.args).is_empty() && !self.is_brought(instance.def) {
+                out.append("${instance_path(self, instance)}\n")
                 mir.dump(self, out)
             }
         }
@@ -827,15 +811,8 @@ impl Program {
 
     /// The body of an instance of a program with nothing wrong, which runs.
     export fn mir(self: &Self, instance: InstanceId) -> &Mir {
-        let mir = self.mirs.get(&instance)
-        mir else { panic("an instance of a program that runs has its body") }
-    }
-
-    /// Every instance with a body: each function with no generic parameters in the order
-    /// declared, then each instance of a generic one as it was reached. For a program with
-    /// nothing wrong.
-    export fn bodies(self: &Self) -> &Map[InstanceId, Mir] {
-        &self.mirs
+        let made = self.instances.made_of(instance)
+        &(made else { panic("an instance of a program that runs has its body") }).mir
     }
 
     /// The function the compiler supplies an instance is of, where it is one a call of it
@@ -909,12 +886,12 @@ impl Program {
     /// The instance of a function of the library's with no generic parameter.
     fn lang_instance(self: &Self, item: LangItem) -> Option[InstanceId] {
         let def = self.lang.get(item)?
-        self.instances.get(&Instance(def:, args: NO_ARGS))
+        self.instances.find(&Instance(def:, args: NO_ARGS))
     }
 
     /// The instance of a function a body has the address of.
     export fn instance_of(self: &Self, def: DefId) -> InstanceId {
-        self.instances.get(&Instance(def:, args: NO_ARGS)) else {
+        self.instances.find(&Instance(def:, args: NO_ARGS)) else {
             panic("a function a body names is reached")
         }
     }
@@ -966,13 +943,13 @@ impl Program {
     }
 
     pub fn instance_signature(self: &Self, instance: InstanceId) -> Signature {
-        let Instance(def:, args:) = self.instances[instance]
-        if self.types.args.get(args).is_empty() {
-            return self.signature(def)
+        if self.instances.made_of(instance) is Some(made) {
+            return made.signature
         }
-        *(self.instance_signatures.get(&instance) else {
-            panic("an instance with a body has its signature")
-        })
+        let Instance(def:, args:) = self.instances[instance]
+        // An external function, or one whose body is not checked yet.
+        assert(self.types.args.get(args).is_empty())
+        self.signature(def)
     }
 
     /// The types that the function at an `extern fn`, of the type `ty`, takes and returns.

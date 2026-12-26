@@ -8,6 +8,7 @@ use core.marker.Copy
 use core.ops.{Index, IndexMut}
 use core.panic.assert
 use core.vec.Vec
+use program.body_state.BodyState
 use program.comptime_value.Comptime
 use program.def.{Def, DefId, DefKind, Parent}
 use program.generic_param.GenericParam
@@ -37,7 +38,7 @@ export struct Defs {
     export enum_variants: SideTable[Def, Lazy[Run]],
     /// Whether each function's body is checked, which is done when first asked for: by the
     /// check of every one, or by a comptime value that runs it.
-    pub bodies: SideTable[Def, Lazy[()]],
+    pub bodies: SideTable[Def, Lazy[BodyState]],
     /// The type each name for one stands for.
     pub type_names: SideTable[Def, Lazy[TyId]],
     /// The generic parameters of every definition and `impl` block, each one's a run.

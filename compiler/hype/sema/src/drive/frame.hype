@@ -20,6 +20,7 @@ use program.error.instance_error.{InstanceError, RingStep}
 use program.filled.NO_BOUNDS
 use program.frame.{Frame, LentCopy, Spot, Wait, WaitOf}
 use program.instance.{Instance, InstanceId}
+use program.instances.MadeInstance
 use program.laid.Slot
 use program.reported.Reported
 use program.ty.{ClosureTy, DynTy, TyId, TysId}
@@ -38,7 +39,7 @@ comptime SAVED_MAX: u64 = 64
 /// type that has the room of a run in it. An instance whose frame would hold itself is reported.
 pub(parent) fn lay_out_frames(program: &mut Program) {
     mut waiting: Vec[InstanceId] = Vec.new(program.heap)
-    for (key: instance, ..) in &program.mirs {
+    for MadeInstance(instance:, ..) in program.instances.made() {
         if program.is_async(program.instances[*instance].def) {
             waiting.push(*instance)
         }
@@ -159,9 +160,9 @@ impl Framer {
                 .ArrayTy(elem:, ..) => self.settle(elem)?,
                 .Closure(ClosureTy(def:, args:)) => {
                     self.settle(captures(self.program, ty))?
-                    let run = self.program.instances.get(&Instance(def:, args:))
+                    let run = self.program.instances.find(&Instance(def:, args:))
                     if self.program.is_async(def) && run is Some(run) {
-                        if self.program.mirs.contains(&run) {
+                        if self.program.instances.made_of(run) is Some(_) {
                             let room = self.frame(run)?
                             self.program.frames.insert_room(ty, room)
                         }
