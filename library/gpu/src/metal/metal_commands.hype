@@ -12,6 +12,7 @@ use core.vec.Vec
 use driver.{CommandsHandle, PassPart, RecorderHandles}
 use gpu_error.GpuError
 use metal.indirect_draws.IndirectDraws
+use metal.metal_builds.Build
 use metal.metal_driver.{MetalDriver, NUMBERS_AT, in_pool}
 use metal.metal_handles
 use metal.metal_handles.object
@@ -34,9 +35,11 @@ pub struct MetalCommands {
     buffers: Vec[Id],
     used: usize,
     /// What is submitted, in the order it runs.
-    pub order: Vec[Id],
-    /// Whether the last of `order` still takes commands.
-    is_open: bool,
+    pub order: Vec[Step],
+    /// The last of `order`, while it still takes commands.
+    open: Option[Id],
+    /// What `order` has parts of.
+    pub builds: Vec[Build],
     encoder: Encoder,
     /// Whether what comes next has to wait for all before it.
     is_waiting: bool,
@@ -56,6 +59,15 @@ pub struct MetalCommands {
 
 @derive(Copy)
 enum Encoder { Closed, Compute(encoder: Id), Pass(encoder: Id) }
+
+/// What runs once all before it is done.
+@derive(Copy)
+pub enum Step {
+    /// A buffer of commands of Metal 4.
+    Commands(buffer: Id),
+    /// Those of `builds` from `start` on to `end`, without it.
+    Builds(start: usize, end: usize),
+}
 
 /// The descriptor of a pass, used for one after another, and what it has for each picture.
 struct PassTargets { descriptor: Id, colors: Array[Id, COLORS_MAX], depth: Id }
@@ -96,7 +108,8 @@ pub fn new_recorder(driver: &MetalDriver) -> Result[RecorderHandles, GpuError] {
                 buffers: Vec.new(driver.heap),
                 used: 0,
                 order: Vec.new(driver.heap),
-                is_open: false,
+                open: None,
+                builds: Vec.new(driver.heap),
                 encoder: Encoder.Closed,
                 is_waiting: false,
                 has_waited: false,
@@ -132,6 +145,7 @@ pub unsafe fn end_recorder(driver: &MetalDriver, number: u64) {
         for target in &own.targets.colors {
             objc_release(*target)
         }
+        own.forget_builds()
         objc_release(own.targets.depth)
         objc_release(own.targets.descriptor)
         objc_release(own.arguments)
@@ -151,6 +165,7 @@ impl MetalCommands {
             (commands.reset.call)(self.allocator, commands.reset.name)
         }
         self.order.clear()
+        self.forget_builds()
         self.used = 0
         self.is_waiting = false
         self.has_parts = false
@@ -198,6 +213,35 @@ impl MetalCommands {
                 self.is_waiting = false
             }
             Some(encoder)
+        }
+    }
+
+    /// Has `build` run in its turn, on a queue that is not the one of all else.
+    pub unsafe fn build(self: &mut Self, driver: &MetalDriver, build: Build) {
+        unsafe { self.close(driver) }
+        mut build = build
+        build.is_waiting = self.is_waiting
+        self.is_waiting = false
+        self.builds.push(build)
+        let end = self.builds.len()
+        let last = match self.order.last() {
+            Some(.Builds(start:, ..)) => Some(*start),
+            _ => None,
+        }
+        // One after another they are one turn of that queue.
+        let start = match last {
+            Some(start) => {
+                self.order.pop().drop()
+                start
+            },
+            None => end - 1,
+        }
+        self.order.push(Step.Builds(start:, end:))
+    }
+
+    fn forget_builds(self: &mut Self) {
+        while self.builds.pop() is Some(build) {
+            unsafe { objc_release(build.descriptor) }
         }
     }
 
@@ -293,7 +337,7 @@ impl MetalCommands {
             }
             self.end_encoder(driver)
             if self.indirect.finish(driver) is Some(before) {
-                self.order.insert(self.pass_at, before)
+                self.order.insert(self.pass_at, Step.Commands(before))
             }
             self.forget_targets(driver)
         }
@@ -302,11 +346,11 @@ impl MetalCommands {
     /// Has the commands of `part` run after those of the parts before it.
     pub unsafe fn run_part(self: &mut Self, part: &mut MetalCommands) {
         if part.indirect.take_finished() is Some(before) {
-            self.order.insert(self.pass_at, before)
+            self.order.insert(self.pass_at, Step.Commands(before))
             self.pass_at += 1
         }
-        for buffer in &part.order {
-            self.order.push(*buffer)
+        for step in &part.order {
+            self.order.push(*step)
         }
     }
 
@@ -335,8 +379,8 @@ impl MetalCommands {
 
     /// The buffer of commands that is being recorded, or a new one.
     unsafe fn buffer(self: &mut Self, driver: &MetalDriver) -> Option[Id] {
-        if self.is_open {
-            return Some(*self.order.last()?)
+        if self.open is Some(buffer) {
+            return Some(buffer)
         }
         if self.used == self.buffers.len() {
             let new = driver.methods.device.newCommandBuffer
@@ -351,20 +395,18 @@ impl MetalCommands {
         self.used += 1
         let begin = driver.methods.commands.beginCommandBufferWithAllocator_
         unsafe { (begin.call)(buffer, begin.name, self.allocator) }
-        self.order.push(buffer)
-        self.is_open = true
+        self.order.push(Step.Commands(buffer))
+        self.open = Some(buffer)
         Some(buffer)
     }
 
     unsafe fn close(self: &mut Self, driver: &MetalDriver) {
         unsafe {
             self.end_encoder(driver)
-            if self.is_open {
+            if self.open is Some(buffer) {
                 let end = driver.methods.commands.endCommandBuffer
-                if self.order.last() is Some(buffer) {
-                    (end.call)(*buffer, end.name)
-                }
-                self.is_open = false
+                (end.call)(buffer, end.name)
+                self.open = None
             }
         }
     }

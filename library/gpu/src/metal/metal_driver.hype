@@ -12,19 +12,21 @@ use core.sync.{Atomic, Mutex}
 use core.target
 use core.target.Os
 use core.vec.Vec
+use data.GpuData
 use device.Device
 use draw_pass.{Draw, IndexSize, IndexedDraw}
 use driver.{
     BlockHandles, CommandsHandle, Draws, Driver, ImageHandle, ImageNeeds, Indices, ListPlaces,
-    MemoryHandle, PassPart, PipelineHandle, Presenter, RecorderHandles, SamplerHandle, TexturePart,
-    ViewHandle,
+    MemoryHandle, MeshShape, PassPart, PipelineHandle, Presenter, RayHandle, RayNeeds, RayPlaces,
+    RayShape, RecorderHandles, SamplerHandle, TexturePart, ViewHandle,
 }
 use gpu_error.GpuError
 use gpu_feature.GpuFeature
 use memory.{BufferPlace, Kind}
 use metal.commit_watch.CommitWatch
-use metal.{indirect_draws, metal_commands, metal_memory, metal_pipeline, metal_texture}
-use metal.metal_commands.commands_at
+use metal.{indirect_draws, metal_commands, metal_memory, metal_pipeline, metal_rays, metal_texture}
+use metal.metal_builds.BuildQueue
+use metal.metal_commands.{Step, commands_at}
 use metal.metal_handles.{number_of_object, object}
 use metal.metal_numbers.size_of_sides
 use metal.metal_pipeline.{MetalPipeline, pipeline_at}
@@ -40,7 +42,8 @@ use platform.macos.objective_c.{
     Id, class, objc_autoreleasePoolPop, objc_autoreleasePoolPush, objc_release,
 }
 use platform.surface.{Pixels, Surface}
-use recorder.Recording
+use ray_scene.RayInstance
+use recorder.{GIVEN_ALIGN, Recording}
 use sampler.SamplerOptions
 use shader.Shader
 use swapchain.ColorRange
@@ -75,6 +78,9 @@ pub struct MetalDriver {
     /// What the GPU has at hand.
     pub residency: Mutex[Id],
     pub table: Table,
+    has_rays: bool,
+    /// What builds for them.
+    builder: BuildQueue,
     /// As many numbers as a list has draws, each its place.
     pub numbers: SharedBuffer,
     /// What writes the draws of a list.
@@ -142,6 +148,8 @@ pub unsafe fn open(heap: Heap) -> Result[MetalDriver, GpuError] {
             submitted: Atomic.new(0),
             residency: Mutex.new((new_set.call)(device, new_set.name, set_info, &mut ignored)),
             table: Table(textures: SharedBuffer.none(), samplers: SharedBuffer.none()),
+            builder: BuildQueue.new(&methods, device),
+            has_rays: (asked.supportsRaytracing.call)(device, asked.supportsRaytracing.name),
             numbers: SharedBuffer.none(),
             list_state: Id(),
             all: Mutex.new(Vec.new(heap)),
@@ -162,12 +170,14 @@ impl MetalDriver {
         let is_whole = self.queue.number != 0 &&
             self.compiler.number != 0 &&
             self.event.number != 0 &&
+            self.builder.is_whole() &&
             set.number != 0
         if !is_whole {
             fail GpuError.OutOfMemory
         }
         unsafe {
             self.show_to_queue(set)
+            self.builder.show(&self.methods, set)
             self.table.textures = self.shared(usize.from(TEXTURES_MAX) * ID_SIZE)?
             self.table.samplers = self.shared(usize.from(SAMPLERS_MAX) * ID_SIZE)?
             self.numbers = self.shared(DRAW_NUMBERS * 4)?
@@ -205,6 +215,7 @@ impl MetalDriver {
             ] {
                 objc_release(*buffer)
             }
+            self.builder.end()
             self.residency.lock(|set| unsafe { objc_release(*set) })
             (*self.watch).end()
             objc_release(self.device)
@@ -259,17 +270,36 @@ impl MetalDriver {
 
     /// Has all of `commands` run after all before them.
     pub unsafe fn commit(self: &Self, commands: &[CommandsHandle]) {
-        let queue = &self.methods.queue
         self.all.lock(|all| unsafe {
-            all.clear()
             for handle in commands {
-                for buffer in &commands_at(*handle).order {
-                    all.push(*buffer)
+                let own = commands_at(*handle)
+                for step in &own.order {
+                    match *step {
+                        .Commands(buffer) => all.push(buffer),
+                        .Builds(start:, end:) => {
+                            self.commit_all(all)
+                            self.builder.run(
+                                &self.methods,
+                                self.queue,
+                                &own.builds.as_slice()[start..end],
+                                &*self.watch,
+                                &self.handler,
+                            )
+                        },
+                    }
                 }
             }
-            if all.is_empty() {
-                return
-            }
+            self.commit_all(all)
+        })
+    }
+
+    /// Has `all` run, and empties it.
+    unsafe fn commit_all(self: &Self, all: &mut Vec[Id]) {
+        if all.is_empty() {
+            return
+        }
+        let queue = &self.methods.queue
+        unsafe {
             let options = self.methods.object.of(class("MTL4CommitOptions\0"))
             let add = queue.addFeedbackHandler_
             (add.call)(options, add.name, &self.handler)
@@ -277,7 +307,8 @@ impl MetalDriver {
             let commit = queue.commit_count_options_
             (commit.call)(self.queue, commit.name, all.as_slice().as_ptr(), all.len(), options)
             objc_release(options)
-        })
+        }
+        all.clear()
     }
 
     /// Has all of `commands` run once the system is done with `drawable`, and that be shown after them, or none where it is 0.
@@ -339,6 +370,7 @@ impl Driver for MetalDriver {
         match feature {
             // Each GPU with Metal 4 has them.
             .MeshShaders => true,
+            .RayQueries => self.has_rays,
         }
     }
 
@@ -439,6 +471,32 @@ impl Driver for MetalDriver {
 
     unsafe fn show_sampler(self: &Self, place: u32, sampler: SamplerHandle) {
         unsafe { self.show(&self.table.samplers, place, object(sampler.number)) }
+    }
+
+    unsafe fn ray_needs(self: &Self, shape: &RayShape) -> RayNeeds {
+        unsafe { metal_rays.needs(self, shape) }
+    }
+
+    unsafe fn new_rays(
+        self: &Self,
+        _shape: &RayShape,
+        size: u64,
+        block: &BlockHandles,
+        offset: u64,
+    ) -> Result[RayHandle, GpuError] {
+        unsafe { metal_rays.new(self, size, block, offset) }
+    }
+
+    unsafe fn end_rays(self: &Self, rays: RayHandle) {
+        unsafe { metal_rays.end(rays) }
+    }
+
+    fn ray_scene_size(self: &Self, count: usize) -> usize {
+        metal_rays.scene_size(count)
+    }
+
+    fn write_ray_scene(self: &Self, instances: &[RayInstance], to: &mut [u8]) {
+        metal_rays.write_scene(instances, to)
     }
 
     unsafe fn new_draw_pipeline(
@@ -593,9 +651,12 @@ impl Driver for MetalDriver {
         recording: &mut Recording,
     ) {
         // Where there is no memory, the recording knows.
-        let place = recording.write(device, root.len(), |bytes| bytes.copy_from(root)) else {
-            return
-        }
+        let place = recording.write(
+            device,
+            root.len(),
+            GIVEN_ALIGN,
+            |bytes| bytes.copy_from(root),
+        ) else { return }
         unsafe {
             let commands = commands_at(commands)
             commands.root = place.address
@@ -728,6 +789,28 @@ impl Driver for MetalDriver {
                 (call.call)(encoder, call.name, groups.address, commands.pipeline.group)
             }
         }
+    }
+
+    unsafe fn build_ray_mesh(
+        self: &Self,
+        commands: CommandsHandle,
+        mesh: RayHandle,
+        shape: &MeshShape,
+        places: &RayPlaces,
+        scratch: BufferPlace,
+    ) {
+        unsafe { metal_rays.build_mesh(self, commands, mesh, shape, places, scratch) }
+    }
+
+    unsafe fn build_ray_scene(
+        self: &Self,
+        commands: CommandsHandle,
+        scene: RayHandle,
+        from: BufferPlace,
+        count: u32,
+        scratch: BufferPlace,
+    ) {
+        unsafe { metal_rays.build_scene(self, commands, scene, from, count, scratch) }
     }
 
     unsafe fn copy_buffer(

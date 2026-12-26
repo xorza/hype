@@ -1,0 +1,265 @@
+//! What rays are sent against, an `MTLAccelerationStructure`.
+
+@when(target.os == Os.Macos) module
+
+use core.iter.Iterator
+use core.marker.Copy
+use core.target
+use core.target.Os
+use data.GpuData
+use draw_pass.IndexSize
+use driver.{
+    BlockHandles, CommandsHandle, Indices, MeshShape, RayHandle, RayNeeds, RayPlaces, RayShape,
+}
+use gpu_error.GpuError
+use memory.{BufferPlace, Kind}
+use metal.metal_builds.Build
+use metal.metal_commands.commands_at
+use metal.metal_driver.{MetalDriver, in_pool}
+use metal.metal_handles.{number_of_object, object}
+use platform.macos.metal
+use platform.macos.objective_c.{Id, class, objc_release}
+use ray_mesh.RayHits
+use ray_scene.RayInstance
+
+/// An `MTLIndirectAccelerationStructureInstanceDescriptor`.
+@derive(Copy, GpuData)
+struct InstanceBytes {
+    /// By columns. Rows are for the M3 and later.
+    transform: Array[Array[f32, 3], 4],
+    options: u32 = 0,
+    mask: u32,
+    functions: u32 = 0,
+    id: u32,
+    mesh: u64,
+}
+
+/// The instances, and after them how many they are, which the GPU reads too.
+pub fn scene_size(count: usize) -> usize {
+    count * InstanceBytes.layout().size + 4
+}
+
+pub fn write_scene(instances: &[RayInstance], to: &mut [u8]) {
+    let size = InstanceBytes.layout().size
+    for (at:, item: instance) in instances.iter().enumerate() {
+        mut transform: Array[Array[f32, 3], 4] = Array.filled(Array.filled(0.0))
+        for column in 0..4_usize {
+            for row in 0..3_usize {
+                transform[column][row] = instance.transform[row][column]
+            }
+        }
+        let bytes = InstanceBytes(
+            transform:,
+            mask: u32.from(instance.mask),
+            id: instance.id,
+            mesh: instance.mesh.handle.address,
+        )
+        bytes.write(&mut to[at * size..(at + 1) * size])
+    }
+    let end = instances.len() * size
+    u32.from(instances.len()).write(&mut to[end..end + 4])
+}
+
+pub unsafe fn needs(driver: &MetalDriver, shape: &RayShape) -> RayNeeds {
+    let asked = &driver.methods.device
+    in_pool(|| unsafe {
+        let descriptor = match shape {
+            .Mesh(shape) => mesh_descriptor(driver, shape, None),
+            .Scene(instances) => scene_descriptor(driver, *instances, None),
+        }
+        let sizes = asked.accelerationStructureSizesWithDescriptor_
+        let sizes = (sizes.call)(driver.device, sizes.name, descriptor)
+        objc_release(descriptor)
+        let placed = asked.heapAccelerationStructureSizeAndAlignWithSize_
+        let placed = (placed.call)(driver.device, placed.name, sizes.accelerationStructureSize)
+        RayNeeds(
+            size: u64.from(placed.size),
+            align: u64.from(placed.align),
+            // It is in a heap, as a texture is.
+            kind: Kind.Images(0),
+            scratch: u64.from(sizes.buildScratchBufferSize),
+        )
+    })
+}
+
+pub unsafe fn new(
+    driver: &MetalDriver,
+    size: u64,
+    block: &BlockHandles,
+    offset: u64,
+) -> Result[RayHandle, GpuError] {
+    let asked = &driver.methods.resource
+    let new = asked.newAccelerationStructureWithSize_offset_
+    unsafe {
+        let made = (new.call)(
+            object(block.memory.number),
+            new.name,
+            usize.from(size),
+            usize.from(offset),
+        )
+        if made.number == 0 {
+            fail GpuError.OutOfMemory
+        }
+        let address = (asked.gpuResourceID.call)(made, asked.gpuResourceID.name).number
+        RayHandle(number: number_of_object(made), address:)
+    }
+}
+
+pub unsafe fn end(rays: RayHandle) {
+    unsafe { objc_release(object(rays.number)) }
+}
+
+pub unsafe fn build_mesh(
+    driver: &MetalDriver,
+    commands: CommandsHandle,
+    mesh: RayHandle,
+    shape: &MeshShape,
+    places: &RayPlaces,
+    scratch: BufferPlace,
+) {
+    in_pool(|| unsafe {
+        let descriptor = mesh_descriptor(driver, shape, Some(places))
+        build(driver, commands, mesh, descriptor, scratch)
+    })
+}
+
+pub unsafe fn build_scene(
+    driver: &MetalDriver,
+    commands: CommandsHandle,
+    scene: RayHandle,
+    from: BufferPlace,
+    count: u32,
+    scratch: BufferPlace,
+) {
+    in_pool(|| unsafe {
+        let descriptor = scene_descriptor(driver, count, Some(from))
+        build(driver, commands, scene, descriptor, scratch)
+    })
+}
+
+unsafe fn build(
+    driver: &MetalDriver,
+    commands: CommandsHandle,
+    to: RayHandle,
+    descriptor: Id,
+    scratch: BufferPlace,
+) {
+    let build = Build(
+        to: object(to.number),
+        descriptor:,
+        scratch: object(scratch.buffer.number),
+        scratch_offset: usize.from(scratch.offset),
+        is_waiting: false,
+    )
+    unsafe { commands_at(commands).build(driver, build) }
+}
+
+/// The caller releases it. How much room it takes, it says without `places`.
+unsafe fn mesh_descriptor(
+    driver: &MetalDriver,
+    shape: &MeshShape,
+    places: Option[&RayPlaces],
+) -> Id {
+    let set = &driver.methods.descriptor
+    unsafe {
+        let geometry = driver.methods.object.of(
+            class("MTLAccelerationStructureTriangleGeometryDescriptor\0"),
+        )
+        (set.setTriangleCount_.call)(
+            geometry,
+            set.setTriangleCount_.name,
+            usize.from(shape.triangles),
+        )
+        (set.setOpaque_.call)(geometry, set.setOpaque_.name, match shape.hits {
+            .Taken => true,
+            .Asked => false,
+        })
+        (set.setVertexFormat_.call)(
+            geometry,
+            set.setVertexFormat_.name,
+            metal.MTLAttributeFormatFloat3,
+        )
+        mut index_type = metal.MTLIndexTypeUInt32
+        if places is Some(RayPlaces(vertices:, stride:, indices: Indices(place:, size:))) {
+            if *size is .Two {
+                index_type = metal.MTLIndexTypeUInt16
+            }
+            (set.setVertexBuffer_.call)(
+                geometry,
+                set.setVertexBuffer_.name,
+                object(vertices.buffer.number),
+            )
+            (set.setVertexBufferOffset_.call)(
+                geometry,
+                set.setVertexBufferOffset_.name,
+                usize.from(vertices.offset),
+            )
+            (set.setVertexStride_.call)(geometry, set.setVertexStride_.name, usize.from(*stride))
+            (set.setIndexBuffer_.call)(
+                geometry,
+                set.setIndexBuffer_.name,
+                object(place.buffer.number),
+            )
+            (set.setIndexBufferOffset_.call)(
+                geometry,
+                set.setIndexBufferOffset_.name,
+                usize.from(place.offset),
+            )
+        }
+        (set.setIndexType_.call)(geometry, set.setIndexType_.name, index_type)
+        let descriptor = driver.methods.object.of(
+            class("MTLPrimitiveAccelerationStructureDescriptor\0"),
+        )
+        let array = driver.methods.object.arrayWithObject_
+        let list = (array.call)(class("NSArray\0"), array.name, geometry)
+        (set.setGeometryDescriptors_.call)(descriptor, set.setGeometryDescriptors_.name, list)
+        objc_release(geometry)
+        descriptor
+    }
+}
+
+/// The caller releases it. How much room it takes, it says without `from`.
+unsafe fn scene_descriptor(driver: &MetalDriver, count: u32, from: Option[BufferPlace]) -> Id {
+    let set = &driver.methods.descriptor
+    let count = usize.from(count)
+    let size = InstanceBytes.layout().size
+    unsafe {
+        let descriptor = driver.methods.object.of(
+            class("MTLIndirectInstanceAccelerationStructureDescriptor\0"),
+        )
+        (set.setMaxInstanceCount_.call)(descriptor, set.setMaxInstanceCount_.name, count)
+        (set.setInstanceDescriptorType_.call)(
+            descriptor,
+            set.setInstanceDescriptorType_.name,
+            metal.MTLAccelerationStructureInstanceDescriptorTypeIndirect,
+        )
+        (set.setInstanceDescriptorStride_.call)(
+            descriptor,
+            set.setInstanceDescriptorStride_.name,
+            size,
+        )
+        if from is Some(from) {
+            let (buffer:, offset:) = (
+                buffer: object(from.buffer.number),
+                offset: usize.from(from.offset),
+            )
+            (set.setInstanceDescriptorBuffer_.call)(
+                descriptor,
+                set.setInstanceDescriptorBuffer_.name,
+                buffer,
+            )
+            (set.setInstanceDescriptorBufferOffset_.call)(
+                descriptor,
+                set.setInstanceDescriptorBufferOffset_.name,
+                offset,
+            )
+            (set.setInstanceCountBuffer_.call)(descriptor, set.setInstanceCountBuffer_.name, buffer)
+            (set.setInstanceCountBufferOffset_.call)(
+                descriptor,
+                set.setInstanceCountBufferOffset_.name,
+                offset + count * size,
+            )
+        }
+        descriptor
+    }
+}

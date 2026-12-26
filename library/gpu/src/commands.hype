@@ -2,6 +2,7 @@
 
 use buffer.{Buffer, write_all}
 use compute_pipeline.ComputePipeline
+use core.iter.Iterator
 use core.marker.{Copy, Sync}
 use core.mem
 use core.ops.Destroy
@@ -9,18 +10,23 @@ use core.panic.panic
 use core.vec.Vec
 use data.{Address, GpuData, Layout}
 use device.{Device, Garbage}
-use draw_pass.DrawPass
-use driver.{CommandsHandle, Draws, Driver, PassPart, TexturePart}
+use draw_pass.{DrawPass, Index}
+use driver.{
+    CommandsHandle, Draws, Driver, Indices, MeshShape, PassPart, RayPlaces, RayShape, TexturePart,
+}
 use gpu_error.GpuError
+use memory.{BufferPlace, Memory}
 use picture.{Picture, Samples}
 use pipeline.Formats
 use platform.surface.Pixels
-use recorder.{Recorder, Recording}
+use ray_mesh.{RayMesh, RayMeshOptions, RayTriangles}
+use ray_scene.{RAY_ID_MAX, RayInstance, RayScene, RaySceneOptions}
+use recorder.{GIVEN_ALIGN, Recorder, Recording}
 use std.threads.Threads
 use texture.Texture
 
-/// Passes, dispatches and copies that run one after another, each once the one before it is done. One thread records them, and
-/// several threads record `Commands` of their own at once. Without a submission they do nothing. What fails as they are recorded,
+/// Passes, dispatches, copies and what is built for rays, one after another, each once the one before it is done. One thread records
+/// them, and several threads record `Commands` of their own at once. Without a submission they do nothing. What fails as they are recorded,
 /// as the memory for what they are given, is told by their submission.
 export struct Commands {
     device: &Device,
@@ -207,6 +213,89 @@ impl Commands {
         unsafe { self.driver().dispatch_from(self.handle(), groups.place_of(index)) }
     }
 
+    /// Makes `mesh` anew of `part` of what is in `vertices` and `indices`, of which it needs nothing once it is made. Each vertex
+    /// starts with its place, three `f32`, and each three indices are a triangle, whose front is where they go against the clock.
+    export fn build_ray_mesh[V: GpuData, I: Index](
+        self: &mut Self,
+        mesh: &RayMesh,
+        vertices: &Buffer[V],
+        indices: &Buffer[I],
+        part: RayTriangles,
+    ) {
+        let RayMeshOptions(label:, vertices_max:, triangles_max:, hits:) = mesh.options
+        let stride = V.layout().size
+        if stride < 12 || stride % 4 != 0 {
+            panic("the vertices of the mesh `${label}` do not start with three `f32`")
+        }
+        if part.vertices > vertices_max || part.triangles > triangles_max {
+            panic(
+                "the mesh `${label}` has ${vertices_max} vertices and ${triangles_max} triangles at most, not ${part.vertices} and ${part.triangles}",
+            )
+        }
+        if part.vertices == 0 || part.triangles == 0 {
+            panic("the mesh `${label}` is built of nothing")
+        }
+        vertices.check(usize.from(part.first_vertex), usize.from(part.vertices))
+        indices.check(usize.from(part.first_index), usize.from(part.triangles) * 3)
+        let shape = MeshShape(vertices: part.vertices, triangles: part.triangles, hits:)
+        let scratch = self.scratch(&RayShape.Mesh(shape)) else { return }
+        let places = RayPlaces(
+            vertices: vertices.place_of(usize.from(part.first_vertex)),
+            stride: u64.from(stride),
+            indices: Indices(
+                place: indices.place_of(usize.from(part.first_index)),
+                size: I.index_size(),
+            ),
+        )
+        self.start()
+        unsafe {
+            self.driver().build_ray_mesh(self.handle(), mesh.handle, &shape, &places, scratch)
+        }
+    }
+
+    /// Makes `scene` anew of `instances`, whose meshes were built before.
+    export fn build_ray_scene(self: &mut Self, scene: &RayScene, instances: &[RayInstance]) {
+        let RaySceneOptions(label:, instances_max:) = scene.options
+        if instances.len() > usize.from(instances_max) {
+            panic(
+                "the scene `${label}` has ${instances_max} meshes at most, not ${instances.len()}",
+            )
+        }
+        for instance in instances {
+            if instance.id > RAY_ID_MAX {
+                panic("the scene `${label}` has the id ${instance.id}, more than ${RAY_ID_MAX}")
+            }
+        }
+        let count = u32.from(instances.len())
+        let scratch = self.scratch(&RayShape.Scene(count)) else { return }
+        let driver = self.device.driver
+        let size = driver.ray_scene_size(instances.len())
+        let from = self.recording.write(
+            self.device,
+            size,
+            RAY_INSTANCES_ALIGN,
+            |bytes| driver.write_ray_scene(instances, bytes),
+        ) else { return }
+        self.start()
+        unsafe { driver.build_ray_scene(self.handle(), scene.handle, from, count, scratch) }
+    }
+
+    /// Memory for the driver to build something of `shape` in, until these commands are done.
+    fn scratch(self: &mut Self, shape: &RayShape) -> Option[BufferPlace] {
+        let size = unsafe { self.driver().ray_needs(shape) }.scratch
+        match self.device.take_buffer(size, Memory.Gpu) {
+            Ok(scratch) => {
+                // These commands were begun before, so it is there as long as they are.
+                self.device.retire(Garbage.Buffer(scratch.place))
+                Some(scratch)
+            },
+            Err(error) => {
+                self.recording.fail_by(error)
+                None
+            },
+        }
+    }
+
     /// Writes `items` to `buffer`, from the one at `start` on.
     export fn write_buffer[T: GpuData](
         self: &mut Self,
@@ -216,9 +305,12 @@ impl Commands {
     ) {
         buffer.check(start, items.len())
         let len = items.len() * T.layout().size
-        let from = self.recording.write(self.device, len, |bytes| write_all(items, bytes)) else {
-            return
-        }
+        let from = self.recording.write(
+            self.device,
+            len,
+            GIVEN_ALIGN,
+            |bytes| write_all(items, bytes),
+        ) else { return }
         self.start()
         unsafe {
             self.driver().copy_buffer(self.handle(), from, buffer.place_of(start), u64.from(len))
@@ -265,9 +357,12 @@ impl Commands {
         if given != len {
             panic("that part of `${texture.label}` has ${len} bytes, not ${given}")
         }
-        let from = self.recording.write(self.device, len, |bytes| write_all(items, bytes)) else {
-            return
-        }
+        let from = self.recording.write(
+            self.device,
+            len,
+            GIVEN_ALIGN,
+            |bytes| write_all(items, bytes),
+        ) else { return }
         self.start()
         unsafe { self.driver().write_texture(self.handle(), from, texture, part) }
     }
@@ -477,6 +572,9 @@ impl Part {
         }
     }
 }
+
+/// Where the instances of a scene start, as Metal asks. For Vulkan 16 would do.
+comptime RAY_INSTANCES_ALIGN = 64_u64
 
 /// How many groups a dispatch has along one side at most, on each device of Vulkan 1.4.
 export comptime GROUPS_MAX = 65_535_u32

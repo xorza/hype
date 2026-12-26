@@ -66,6 +66,11 @@ TABLES = {
         "What a device with `VK_EXT_mesh_shader` is asked.",
         "vkCmdDrawMeshTasksEXT vkCmdDrawMeshTasksIndirectEXT",
     ),
+    "RayCommands": (
+        "What a device with `VK_KHR_acceleration_structure` is asked.",
+        "vkCmdBuildAccelerationStructuresKHR vkCreateAccelerationStructureKHR vkDestroyAccelerationStructureKHR"
+        " vkGetAccelerationStructureBuildSizesKHR vkGetAccelerationStructureDeviceAddressKHR",
+    ),
     "SwapchainCommands": (
         "What a device with `VK_KHR_swapchain` is asked.",
         "vkAcquireNextImageKHR vkCreateSwapchainKHR vkDestroySwapchainKHR vkGetSwapchainImagesKHR"
@@ -77,20 +82,26 @@ TABLES = {
 STRUCTS = """
 VkCommandBufferInheritanceRenderingInfo
 VkDescriptorSetLayoutBindingFlagsCreateInfo VkMemoryAllocateFlagsInfo
-VkPhysicalDeviceMeshShaderFeaturesEXT VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR
+VkPhysicalDeviceAccelerationStructureFeaturesKHR VkPhysicalDeviceMeshShaderFeaturesEXT
+VkPhysicalDeviceRayQueryFeaturesKHR VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR
 VkPhysicalDeviceVulkan11Features VkPhysicalDeviceVulkan12Features VkPhysicalDeviceVulkan13Features
 VkPhysicalDeviceVulkan14Features VkPipelineRenderingCreateInfo VkSemaphoreTypeCreateInfo VkShaderModuleCreateInfo
 VkSwapchainPresentFenceInfoKHR
 """
 
 CONSTANTS = """
+VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR
+VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR
 VK_ACCESS_2_HOST_READ_BIT VK_ACCESS_2_MEMORY_READ_BIT VK_ACCESS_2_MEMORY_WRITE_BIT
 VK_ATTACHMENT_LOAD_OP_CLEAR VK_ATTACHMENT_LOAD_OP_DONT_CARE VK_ATTACHMENT_LOAD_OP_LOAD
 VK_ATTACHMENT_STORE_OP_STORE
 VK_BLEND_FACTOR_ONE VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA VK_BLEND_FACTOR_ZERO
 VK_BLEND_OP_ADD
+VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR
+VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR
 VK_BUFFER_USAGE_INDEX_BUFFER_BIT VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
 VK_BUFFER_USAGE_STORAGE_BUFFER_BIT VK_BUFFER_USAGE_TRANSFER_DST_BIT VK_BUFFER_USAGE_TRANSFER_SRC_BIT
+VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR
 VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT VK_COLOR_SPACE_SRGB_NONLINEAR_KHR
 VK_COLOR_COMPONENT_A_BIT VK_COLOR_COMPONENT_B_BIT VK_COLOR_COMPONENT_G_BIT VK_COLOR_COMPONENT_R_BIT
 VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK
@@ -115,9 +126,11 @@ VK_FORMAT_B8G8R8A8_UNORM VK_FORMAT_BC1_RGBA_SRGB_BLOCK VK_FORMAT_BC1_RGBA_UNORM_
 VK_FORMAT_BC3_UNORM_BLOCK VK_FORMAT_BC4_UNORM_BLOCK VK_FORMAT_BC5_UNORM_BLOCK VK_FORMAT_BC6H_UFLOAT_BLOCK
 VK_FORMAT_BC7_SRGB_BLOCK VK_FORMAT_BC7_UNORM_BLOCK VK_FORMAT_D32_SFLOAT
 VK_FORMAT_R16G16B16A16_SFLOAT VK_FORMAT_R16G16_SFLOAT VK_FORMAT_R16_SFLOAT
-VK_FORMAT_R32G32B32A32_SFLOAT VK_FORMAT_R32G32_SFLOAT VK_FORMAT_R32_SFLOAT VK_FORMAT_R32_UINT
+VK_FORMAT_R32G32B32A32_SFLOAT VK_FORMAT_R32G32B32_SFLOAT VK_FORMAT_R32G32_SFLOAT VK_FORMAT_R32_SFLOAT VK_FORMAT_R32_UINT
 VK_FORMAT_R8G8B8A8_SRGB VK_FORMAT_R8G8B8A8_UNORM VK_FORMAT_R8G8_UNORM VK_FORMAT_R8_UNORM VK_FORMAT_UNDEFINED
 VK_FRONT_FACE_COUNTER_CLOCKWISE
+VK_GEOMETRY_OPAQUE_BIT_KHR VK_GEOMETRY_TYPE_INSTANCES_KHR
+VK_GEOMETRY_TYPE_TRIANGLES_KHR
 VK_IMAGE_ASPECT_COLOR_BIT VK_IMAGE_ASPECT_DEPTH_BIT
 VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT
 VK_IMAGE_LAYOUT_GENERAL VK_IMAGE_LAYOUT_PRESENT_SRC_KHR VK_IMAGE_LAYOUT_UNDEFINED
@@ -326,27 +339,34 @@ class Writer:
         self.structs[name] = f"@layout(c)\n@derive(Copy)\nexport struct {name} {{\n" + "\n".join(lines) + "\n}\n"
 
     def union(self, name, kind):
-        """A union is as many words as its largest member."""
+        """A union is as many words as its largest member, each as large as the member that has to be aligned the most."""
         if name in self.structs:
             return
         self.structs[name] = None
-        sizes = [self.size(type_) for _, type_, _, _ in self.fields(kind.findall("member"))]
-        assert max(sizes) % 4 == 0, name
-        words = max(sizes) // 4
+        layouts = [self.layout(type_) for _, type_, _, _ in self.fields(kind.findall("member"))]
+        size, word = (max(it) for it in zip(*layouts))
+        assert word in (4, 8) and size % word == 0, name
         self.structs[name] = (
-            f"/// A union, by its words.\n@layout(c)\n@derive(Copy)\nexport struct {name} {{ export words: Array[u32, {words}] }}\n"
+            f"/// A union, by its words.\n@layout(c)\n@derive(Copy)\nexport struct {name} {{ export words: Array[u{word * 8}, {size // word}] }}\n"
         )
 
-    def size(self, type_):
+    def layout(self, type_):
+        """How large it is, and what it is aligned to."""
         if type_ in SIZES:
-            return SIZES[type_]
+            return SIZES[type_], SIZES[type_]
+        if type_ in self.handles or re.match(r"\*|Option\[\*", type_):
+            return 8, 8
         if array := re.fullmatch(r"Array\[(.+), (\d+)\]", type_):
-            return self.size(array[1]) * int(array[2])
+            size, align = self.layout(array[1])
+            return size * int(array[2]), align
         fields = re.findall(r"^    export \w+: (.+?)(?: = .+)?,$", self.structs[type_], re.MULTILINE)
-        if words := re.search(r"words: Array\[u32, (\d+)\]", self.structs[type_]):
-            return int(words[1]) * 4
-        assert fields and all(SIZES.get(it) == 4 for it in fields), type_
-        return 4 * len(fields)
+        fields += re.findall(r"\{ export words: (.+) \}", self.structs[type_])
+        assert fields, type_
+        end, aligned = 0, 1
+        for size, align in map(self.layout, fields):
+            end = (end + align - 1) // align * align + size
+            aligned = max(aligned, align)
+        return (end + aligned - 1) // aligned * aligned, aligned
 
     def zero(self, type_):
         if type_.startswith("Option["):

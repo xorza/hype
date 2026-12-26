@@ -55,7 +55,8 @@ and minimizes, and reads the screen. It takes the keys and the pointer of whoeve
 
 `gpu/` holds [`hype.gpu`](../library/gpu/AGENTS.md) to what the GPU gives back, in the same job and with the validation layer: a program with no window
 that computes, copies and draws, and compares numbers and pixels. Its shaders are in `gpu/shaders`, and
-[`compile_shaders.py`](../library/gpu/compile_shaders.py) writes them as Hype. No machine of CI has Metal 4, so on a Mac it is run by hand, with `MTL_DEBUG_LAYER=1`.
+[`compile_shaders.py`](../library/gpu/compile_shaders.py) writes them as Hype. With `--whole` a GPU has to have what only some have, as that of CI does.
+No machine of CI has Metal 4, so on a Mac it is run by hand, with `MTL_DEBUG_LAYER=1`.
 
 `bogo/` and `timing/` are no packages: `inside.py` builds each with a copy of the package's source, as they use what no program sees.
 

@@ -6,6 +6,9 @@
 use core.marker.Copy
 use vulkan_loader.CommandTable
 
+export comptime VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR: i32 = 1
+export comptime VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR: i32 = 1
+export comptime VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR: i32 = 0
 export comptime VK_ACCESS_2_HOST_READ_BIT: u64 = 8192
 export comptime VK_ACCESS_2_MEMORY_READ_BIT: u64 = 32768
 export comptime VK_ACCESS_2_MEMORY_WRITE_BIT: u64 = 65536
@@ -17,12 +20,16 @@ export comptime VK_BLEND_FACTOR_ONE: i32 = 1
 export comptime VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA: i32 = 7
 export comptime VK_BLEND_FACTOR_ZERO: i32 = 0
 export comptime VK_BLEND_OP_ADD: i32 = 0
+export comptime VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR: u32 = 524288
+export comptime VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR: u32 = 1048576
 export comptime VK_BUFFER_USAGE_INDEX_BUFFER_BIT: u32 = 64
 export comptime VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT: u32 = 256
 export comptime VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT: u32 = 131072
 export comptime VK_BUFFER_USAGE_STORAGE_BUFFER_BIT: u32 = 32
 export comptime VK_BUFFER_USAGE_TRANSFER_DST_BIT: u32 = 2
 export comptime VK_BUFFER_USAGE_TRANSFER_SRC_BIT: u32 = 1
+export comptime VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR: i32 = 0
+export comptime VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR: u32 = 4
 export comptime VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT: i32 = 1000104002
 export comptime VK_COLOR_SPACE_SRGB_NONLINEAR_KHR: i32 = 0
 export comptime VK_COLOR_COMPONENT_A_BIT: u32 = 8
@@ -80,6 +87,7 @@ export comptime VK_FORMAT_R16G16B16A16_SFLOAT: i32 = 97
 export comptime VK_FORMAT_R16G16_SFLOAT: i32 = 83
 export comptime VK_FORMAT_R16_SFLOAT: i32 = 76
 export comptime VK_FORMAT_R32G32B32A32_SFLOAT: i32 = 109
+export comptime VK_FORMAT_R32G32B32_SFLOAT: i32 = 106
 export comptime VK_FORMAT_R32G32_SFLOAT: i32 = 103
 export comptime VK_FORMAT_R32_SFLOAT: i32 = 100
 export comptime VK_FORMAT_R32_UINT: i32 = 98
@@ -89,6 +97,9 @@ export comptime VK_FORMAT_R8G8_UNORM: i32 = 16
 export comptime VK_FORMAT_R8_UNORM: i32 = 9
 export comptime VK_FORMAT_UNDEFINED: i32 = 0
 export comptime VK_FRONT_FACE_COUNTER_CLOCKWISE: i32 = 0
+export comptime VK_GEOMETRY_OPAQUE_BIT_KHR: u32 = 1
+export comptime VK_GEOMETRY_TYPE_INSTANCES_KHR: i32 = 2
+export comptime VK_GEOMETRY_TYPE_TRIANGLES_KHR: i32 = 0
 export comptime VK_IMAGE_ASPECT_COLOR_BIT: u32 = 1
 export comptime VK_IMAGE_ASPECT_DEPTH_BIT: u32 = 2
 export comptime VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT: u32 = 16
@@ -152,6 +163,10 @@ export comptime VK_SHARING_MODE_EXCLUSIVE: i32 = 0
 export comptime VK_SUBOPTIMAL_KHR: i32 = 1000001003
 export comptime VK_SUCCESS: i32 = 0
 export comptime VK_WHOLE_SIZE: u64 = 18446744073709551615
+
+@layout(c)
+@derive(Copy)
+export struct VkAccelerationStructureKHR { export handle: u64 = 0 }
 
 @layout(c)
 @derive(Copy)
@@ -252,6 +267,109 @@ export struct VkSurfaceKHR { export handle: u64 = 0 }
 @layout(c)
 @derive(Copy)
 export struct VkSwapchainKHR { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkAccelerationStructureBuildGeometryInfoKHR {
+    export sType: i32 = 1000150000,
+    export pNext: Option[*u8] = None,
+    export type: i32,
+    export flags: u32 = 0,
+    export mode: i32,
+    export srcAccelerationStructure: VkAccelerationStructureKHR = VkAccelerationStructureKHR(),
+    export dstAccelerationStructure: VkAccelerationStructureKHR = VkAccelerationStructureKHR(),
+    export geometryCount: u32 = 0,
+    export pGeometries: Option[*VkAccelerationStructureGeometryKHR] = None,
+    export ppGeometries: Option[**VkAccelerationStructureGeometryKHR] = None,
+    export scratchData: VkDeviceOrHostAddressKHR,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkAccelerationStructureBuildRangeInfoKHR {
+    export primitiveCount: u32,
+    export primitiveOffset: u32,
+    export firstVertex: u32,
+    export transformOffset: u32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkAccelerationStructureBuildSizesInfoKHR {
+    export sType: i32 = 1000150020,
+    export pNext: Option[*mut u8] = None,
+    export accelerationStructureSize: u64 = 0,
+    export updateScratchSize: u64 = 0,
+    export buildScratchSize: u64 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkAccelerationStructureCreateInfoKHR {
+    export sType: i32 = 1000150017,
+    export pNext: Option[*u8] = None,
+    export createFlags: u32 = 0,
+    export buffer: VkBuffer,
+    export offset: u64,
+    export size: u64,
+    export type: i32,
+    export deviceAddress: u64 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkAccelerationStructureDeviceAddressInfoKHR {
+    export sType: i32 = 1000150002,
+    export pNext: Option[*u8] = None,
+    export accelerationStructure: VkAccelerationStructureKHR,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkAccelerationStructureGeometryAabbsDataKHR {
+    export sType: i32 = 1000150003,
+    export pNext: Option[*u8] = None,
+    export data: VkDeviceOrHostAddressConstKHR,
+    export stride: u64,
+}
+
+/// A union, by its words.
+@layout(c)
+@derive(Copy)
+export struct VkAccelerationStructureGeometryDataKHR { export words: Array[u64, 8] }
+
+@layout(c)
+@derive(Copy)
+export struct VkAccelerationStructureGeometryInstancesDataKHR {
+    export sType: i32 = 1000150004,
+    export pNext: Option[*u8] = None,
+    export arrayOfPointers: u32,
+    export data: VkDeviceOrHostAddressConstKHR,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkAccelerationStructureGeometryKHR {
+    export sType: i32 = 1000150006,
+    export pNext: Option[*u8] = None,
+    export geometryType: i32,
+    export geometry: VkAccelerationStructureGeometryDataKHR,
+    export flags: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkAccelerationStructureGeometryTrianglesDataKHR {
+    export sType: i32 = 1000150005,
+    export pNext: Option[*u8] = None,
+    export vertexFormat: i32,
+    export vertexData: VkDeviceOrHostAddressConstKHR,
+    export vertexStride: u64,
+    export maxVertex: u32,
+    export indexType: i32,
+    export indexData: VkDeviceOrHostAddressConstKHR,
+    export transformData: VkDeviceOrHostAddressConstKHR,
+}
 
 @layout(c)
 @derive(Copy)
@@ -524,6 +642,16 @@ export struct VkDeviceCreateInfo {
     export pEnabledFeatures: Option[*VkPhysicalDeviceFeatures] = None,
 }
 
+/// A union, by its words.
+@layout(c)
+@derive(Copy)
+export struct VkDeviceOrHostAddressConstKHR { export words: Array[u64, 1] }
+
+/// A union, by its words.
+@layout(c)
+@derive(Copy)
+export struct VkDeviceOrHostAddressKHR { export words: Array[u64, 1] }
+
 @layout(c)
 @derive(Copy)
 export struct VkDeviceQueueCreateInfo {
@@ -725,6 +853,18 @@ export struct VkOffset2D { export x: i32, export y: i32 }
 @layout(c)
 @derive(Copy)
 export struct VkOffset3D { export x: i32, export y: i32, export z: i32 }
+
+@layout(c)
+@derive(Copy)
+export struct VkPhysicalDeviceAccelerationStructureFeaturesKHR {
+    export sType: i32 = 1000150013,
+    export pNext: Option[*mut u8] = None,
+    export accelerationStructure: u32 = 0,
+    export accelerationStructureCaptureReplay: u32 = 0,
+    export accelerationStructureIndirectBuild: u32 = 0,
+    export accelerationStructureHostCommands: u32 = 0,
+    export descriptorBindingAccelerationStructureUpdateAfterBind: u32 = 0,
+}
 
 @layout(c)
 @derive(Copy)
@@ -946,6 +1086,14 @@ export struct VkPhysicalDeviceProperties2 {
     export sType: i32 = 1000059001,
     export pNext: Option[*mut u8] = None,
     export properties: VkPhysicalDeviceProperties = VkPhysicalDeviceProperties(),
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPhysicalDeviceRayQueryFeaturesKHR {
+    export sType: i32 = 1000348013,
+    export pNext: Option[*mut u8] = None,
+    export rayQuery: u32 = 0,
 }
 
 @layout(c)
@@ -1842,6 +1990,39 @@ export struct DeviceCommands {
 export struct MeshCommands {
     export vkCmdDrawMeshTasksEXT: extern fn(VkCommandBuffer, u32, u32, u32),
     export vkCmdDrawMeshTasksIndirectEXT: extern fn(VkCommandBuffer, VkBuffer, u64, u32, u32),
+}
+
+/// What a device with `VK_KHR_acceleration_structure` is asked.
+@derive(CommandTable, Copy)
+export struct RayCommands {
+    export vkCmdBuildAccelerationStructuresKHR: extern fn(
+        VkCommandBuffer,
+        u32,
+        *VkAccelerationStructureBuildGeometryInfoKHR,
+        **VkAccelerationStructureBuildRangeInfoKHR,
+    ),
+    export vkCreateAccelerationStructureKHR: extern fn(
+        VkDevice,
+        *VkAccelerationStructureCreateInfoKHR,
+        Option[*u8],
+        *mut VkAccelerationStructureKHR,
+    ) -> i32,
+    export vkDestroyAccelerationStructureKHR: extern fn(
+        VkDevice,
+        VkAccelerationStructureKHR,
+        Option[*u8],
+    ),
+    export vkGetAccelerationStructureBuildSizesKHR: extern fn(
+        VkDevice,
+        i32,
+        *VkAccelerationStructureBuildGeometryInfoKHR,
+        Option[*u32],
+        *mut VkAccelerationStructureBuildSizesInfoKHR,
+    ),
+    export vkGetAccelerationStructureDeviceAddressKHR: extern fn(
+        VkDevice,
+        *VkAccelerationStructureDeviceAddressInfoKHR,
+    ) -> u64,
 }
 
 /// What a device with `VK_KHR_swapchain` is asked.

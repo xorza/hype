@@ -26,6 +26,15 @@ export struct MTLSizeAndAlign { export size: usize, export align: usize }
 @derive(Copy)
 export struct MTLResourceID { export number: u64 }
 
+/// What an `MTLAccelerationStructure` takes.
+@layout(c)
+@derive(Copy)
+export struct MTLAccelerationStructureSizes {
+    export accelerationStructureSize: usize,
+    export buildScratchBufferSize: usize,
+    export refitScratchBufferSize: usize,
+}
+
 @layout(c)
 @derive(Copy)
 export struct MTLViewport {
@@ -82,6 +91,9 @@ export comptime BLOCK_IS_GLOBAL = 0x1000_0000_i32
 @derive(Copy)
 export struct DeviceMethods {
     export supportsFamily_: Method[extern fn(Id, Selector, isize) -> bool],
+    export supportsRaytracing: Method[extern fn(Id, Selector) -> bool],
+    export newCommandQueue: Method[extern fn(Id, Selector) -> Id],
+    export newFence: Method[extern fn(Id, Selector) -> Id],
     export newMTL4CommandQueue: Method[extern fn(Id, Selector) -> Id],
     export newCommandAllocator: Method[extern fn(Id, Selector) -> Id],
     export newCommandBuffer: Method[extern fn(Id, Selector) -> Id],
@@ -99,6 +111,12 @@ export struct DeviceMethods {
     export heapTextureSizeAndAlignWithDescriptor_: Method[
         extern fn(Id, Selector, Id) -> MTLSizeAndAlign,
     ],
+    export accelerationStructureSizesWithDescriptor_: Method[
+        extern fn(Id, Selector, Id) -> MTLAccelerationStructureSizes,
+    ],
+    export heapAccelerationStructureSizeAndAlignWithSize_: Method[
+        extern fn(Id, Selector, usize) -> MTLSizeAndAlign,
+    ],
     export newSamplerStateWithDescriptor_: Method[extern fn(Id, Selector, Id) -> Id],
     export newDepthStencilStateWithDescriptor_: Method[extern fn(Id, Selector, Id) -> Id],
     export newIndirectCommandBufferWithDescriptor_maxCommandCount_options_: Method[
@@ -115,6 +133,9 @@ export struct ResourceMethods {
     export gpuAddress: Method[extern fn(Id, Selector) -> u64],
     export gpuResourceID: Method[extern fn(Id, Selector) -> MTLResourceID],
     export newTextureWithDescriptor_offset_: Method[extern fn(Id, Selector, Id, usize) -> Id],
+    export newAccelerationStructureWithSize_offset_: Method[
+        extern fn(Id, Selector, usize, usize) -> Id,
+    ],
     export newTextureViewWithPixelFormat_textureType_levels_slices_: Method[
         extern fn(Id, Selector, usize, usize, NSRange, NSRange) -> Id,
     ],
@@ -127,6 +148,7 @@ impl MethodTable for ResourceMethods { }
 export struct QueueMethods {
     export commit_count_options_: Method[extern fn(Id, Selector, *Id, usize, Id)],
     export signalEvent_value_: Method[extern fn(Id, Selector, Id, u64)],
+    export waitForEvent_value_: Method[extern fn(Id, Selector, Id, u64)],
     export addResidencySet_: Method[extern fn(Id, Selector, Id)],
     export removeResidencySet_: Method[extern fn(Id, Selector, Id)],
     export waitForDrawable_: Method[extern fn(Id, Selector, Id)],
@@ -228,6 +250,26 @@ export struct CompilerMethods {
 
 impl MethodTable for CompilerMethods { }
 
+/// What is asked of a queue of the older kind and of its commands, which build what rays are sent against.
+@derive(Copy)
+export struct BuildMethods {
+    export addResidencySet_: Method[extern fn(Id, Selector, Id)],
+    export commandBufferWithUnretainedReferences: Method[extern fn(Id, Selector) -> Id],
+    export encodeWaitForEvent_value_: Method[extern fn(Id, Selector, Id, u64)],
+    export encodeSignalEvent_value_: Method[extern fn(Id, Selector, Id, u64)],
+    export addCompletedHandler_: Method[extern fn(Id, Selector, *CommitHandler)],
+    export commit: Method[extern fn(Id, Selector)],
+    export accelerationStructureCommandEncoder: Method[extern fn(Id, Selector) -> Id],
+    export waitForFence_: Method[extern fn(Id, Selector, Id)],
+    export updateFence_: Method[extern fn(Id, Selector, Id)],
+    export buildAccelerationStructure_descriptor_scratchBuffer_scratchBufferOffset_: Method[
+        extern fn(Id, Selector, Id, Id, Id, usize),
+    ],
+    export endEncoding: Method[extern fn(Id, Selector)],
+}
+
+impl MethodTable for BuildMethods { }
+
 /// What the objects are given that say how others are made.
 @derive(Copy)
 export struct DescriptorMethods {
@@ -294,6 +336,23 @@ export struct DescriptorMethods {
     export setMaxVertexBufferBindCount_: Method[extern fn(Id, Selector, usize)],
     export setMaxFragmentBufferBindCount_: Method[extern fn(Id, Selector, usize)],
     export setLanguageVersion_: Method[extern fn(Id, Selector, usize)],
+    export setGeometryDescriptors_: Method[extern fn(Id, Selector, Id)],
+    export setTriangleCount_: Method[extern fn(Id, Selector, usize)],
+    export setOpaque_: Method[extern fn(Id, Selector, bool)],
+    export setVertexBuffer_: Method[extern fn(Id, Selector, Id)],
+    export setVertexBufferOffset_: Method[extern fn(Id, Selector, usize)],
+    export setVertexFormat_: Method[extern fn(Id, Selector, usize)],
+    export setVertexStride_: Method[extern fn(Id, Selector, usize)],
+    export setIndexBuffer_: Method[extern fn(Id, Selector, Id)],
+    export setIndexBufferOffset_: Method[extern fn(Id, Selector, usize)],
+    export setIndexType_: Method[extern fn(Id, Selector, usize)],
+    export setInstanceDescriptorBuffer_: Method[extern fn(Id, Selector, Id)],
+    export setInstanceDescriptorBufferOffset_: Method[extern fn(Id, Selector, usize)],
+    export setInstanceDescriptorStride_: Method[extern fn(Id, Selector, usize)],
+    export setInstanceDescriptorType_: Method[extern fn(Id, Selector, usize)],
+    export setMaxInstanceCount_: Method[extern fn(Id, Selector, usize)],
+    export setInstanceCountBuffer_: Method[extern fn(Id, Selector, Id)],
+    export setInstanceCountBufferOffset_: Method[extern fn(Id, Selector, usize)],
     export setMathMode_: Method[extern fn(Id, Selector, isize)],
 }
 
@@ -308,6 +367,7 @@ export struct MetalMethods {
     export queue: QueueMethods,
     export commands: CommandMethods,
     export pass: PassMethods,
+    export build: BuildMethods,
     export compiler: CompilerMethods,
     export descriptor: DescriptorMethods,
     export layer: LayerMethods,
@@ -322,6 +382,7 @@ impl MetalMethods {
             queue: QueueMethods.load(),
             commands: CommandMethods.load(),
             pass: PassMethods.load(),
+            build: BuildMethods.load(),
             compiler: CompilerMethods.load(),
             descriptor: DescriptorMethods.load(),
             layer: LayerMethods.load(),
@@ -386,6 +447,8 @@ export comptime MTLPrimitiveTopologyClassLine = 2_usize
 export comptime MTLPrimitiveTopologyClassTriangle = 3_usize
 export comptime MTLIndexTypeUInt16 = 0_usize
 export comptime MTLIndexTypeUInt32 = 1_usize
+export comptime MTLAttributeFormatFloat3 = 30_usize
+export comptime MTLAccelerationStructureInstanceDescriptorTypeIndirect = 3_usize
 export comptime MTLCullModeNone = 0_usize
 export comptime MTLCullModeFront = 1_usize
 export comptime MTLCullModeBack = 2_usize

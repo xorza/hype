@@ -13,6 +13,8 @@ use memory.{BufferPlace, Kind}
 use picture.Picture
 use pipeline.{DrawPipelineOptions, Formats}
 use platform.surface.{Pixels, Surface}
+use ray_mesh.RayHits
+use ray_scene.RayInstance
 use recorder.Recording
 use sampler.SamplerOptions
 use shader.Shader
@@ -60,6 +62,29 @@ pub struct BlockHandles {
     /// Where the program has it, if it does.
     pub mapped: Option[*mut u8] = None,
 }
+
+/// What rays are sent against, or through.
+@derive(Copy)
+pub struct RayHandle {
+    pub number: u64 = 0,
+    /// What shaders and scenes know it by.
+    pub address: u64 = 0,
+}
+
+/// Of what such a thing is built, or at most.
+@derive(Copy)
+pub enum RayShape { Mesh(shape: MeshShape), Scene(instances: u32) }
+
+@derive(Copy)
+pub struct MeshShape { pub vertices: u32, pub triangles: u32, pub hits: RayHits }
+
+/// What it needs of memory.
+@derive(Copy)
+pub struct RayNeeds { pub size: u64, pub align: u64, pub kind: Kind, pub scratch: u64 }
+
+/// Where the triangles of a mesh are, each vertex `stride` bytes after the one before.
+@derive(Copy)
+pub struct RayPlaces { pub vertices: BufferPlace, pub stride: u64, pub indices: Indices }
 
 /// What an image needs of its memory.
 @derive(Copy)
@@ -143,6 +168,26 @@ pub trait Driver {
     unsafe fn end_sampler(self: &Self, sampler: SamplerHandle)
 
     unsafe fn show_sampler(self: &Self, place: u32, sampler: SamplerHandle)
+
+    /// What it takes to have something of `shape`, and to build it.
+    unsafe fn ray_needs(self: &Self, shape: &RayShape) -> RayNeeds
+
+    /// One of `size` bytes at `offset` of `block`, which nothing was built in yet.
+    unsafe fn new_rays(
+        self: &Self,
+        shape: &RayShape,
+        size: u64,
+        block: &BlockHandles,
+        offset: u64,
+    ) -> Result[RayHandle, GpuError]
+
+    unsafe fn end_rays(self: &Self, rays: RayHandle)
+
+    /// How many bytes a scene of `count` instances is built from, more than none.
+    fn ray_scene_size(self: &Self, count: usize) -> usize
+
+    /// Writes them, as the GPU reads them.
+    fn write_ray_scene(self: &Self, instances: &[RayInstance], to: &mut [u8])
 
     unsafe fn new_draw_pipeline(
         self: &Self,
@@ -250,6 +295,25 @@ pub trait Driver {
     unsafe fn dispatch(self: &Self, commands: CommandsHandle, groups: Array[u32, 3])
 
     unsafe fn dispatch_from(self: &Self, commands: CommandsHandle, groups: BufferPlace)
+
+    /// Builds a mesh of `shape`, with `scratch` for the driver's own.
+    unsafe fn build_ray_mesh(
+        self: &Self,
+        commands: CommandsHandle,
+        mesh: RayHandle,
+        shape: &MeshShape,
+        places: &RayPlaces,
+        scratch: BufferPlace,
+    )
+
+    unsafe fn build_ray_scene(
+        self: &Self,
+        commands: CommandsHandle,
+        scene: RayHandle,
+        from: BufferPlace,
+        count: u32,
+        scratch: BufferPlace,
+    )
 
     unsafe fn copy_buffer(
         self: &Self,

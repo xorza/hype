@@ -21,6 +21,10 @@ comptime BUFFER_USES = vulkan.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT |
     vulkan.VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
     vulkan.VK_BUFFER_USAGE_TRANSFER_DST_BIT
 
+/// What a device with rays has besides.
+comptime RAY_USES = vulkan.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR |
+    vulkan.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR
+
 pub unsafe fn new_block(
     of: &VulkanDriver,
     kind: Kind,
@@ -64,7 +68,7 @@ unsafe fn fill(
         mut buffer = VkBuffer()
         let info = vulkan.VkBufferCreateInfo(
             size:,
-            usage: BUFFER_USES,
+            usage: if of.rays is Some(_) { BUFFER_USES | RAY_USES } else { BUFFER_USES },
             sharingMode: vulkan.VK_SHARING_MODE_EXCLUSIVE,
         )
         check((commands.vkCreateBuffer)(device, &info, None, &mut buffer))?

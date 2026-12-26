@@ -7,7 +7,9 @@ use core.marker.{Copy, Send, Sync}
 use core.mem
 use core.panic.{assert, unreachable}
 use core.vec.Vec
-use driver.{BlockHandles, BufferHandle, Driver, ImageHandle, ImageNeeds}
+use driver.{
+    BlockHandles, BufferHandle, Driver, ImageHandle, ImageNeeds, RayHandle, RayNeeds, RayShape,
+}
 use gpu_error.GpuError
 use ranges.{Range, Ranges}
 
@@ -128,16 +130,45 @@ impl Pools {
         image: ImageHandle,
     ) -> Result[Place, GpuError] {
         let ImageNeeds(size:, align:, memory_type:) = unsafe { driver.image_needs(image) }
-        // Where it has to be aligned to more than a unit, there is room to move it up.
-        let size = size + max(align, UNIT) - UNIT
-        let place = unsafe { self.take(driver, Kind.Images(memory_type), size)? }
-        let offset = (offset_of(place) + align - 1) / align * align
+        let (place:, offset:) = unsafe {
+            self.take_aligned(driver, Kind.Images(memory_type), size, align)?
+        }
         let memory = self.block(place).handles.memory
         if unsafe { driver.place_image(image, memory, offset) } is Err(error) {
             unsafe { self.give_back(driver, place) }
             fail error
         }
         place
+    }
+
+    pub unsafe fn take_rays(
+        self: &mut Self,
+        driver: &dyn Driver,
+        shape: &RayShape,
+    ) -> Result[(handle: RayHandle, place: Place), GpuError] {
+        let RayNeeds(size:, align:, kind:, ..) = unsafe { driver.ray_needs(shape) }
+        let (place:, offset:) = unsafe { self.take_aligned(driver, kind, size, align)? }
+        let block = self.block(place).handles
+        match unsafe { driver.new_rays(shape, size, &block, offset) } {
+            Ok(handle) => (handle:, place:),
+            Err(error) => {
+                unsafe { self.give_back(driver, place) }
+                fail error
+            },
+        }
+    }
+
+    /// A place, and how far in its block what is there starts.
+    unsafe fn take_aligned(
+        self: &mut Self,
+        driver: &dyn Driver,
+        kind: Kind,
+        size: u64,
+        align: u64,
+    ) -> Result[(place: Place, offset: u64), GpuError] {
+        // Where it has to be aligned to more than a unit, there is room to move it up.
+        let place = unsafe { self.take(driver, kind, size + max(align, UNIT) - UNIT)? }
+        (place:, offset: (offset_of(place) + align - 1) / align * align)
     }
 
     unsafe fn take(

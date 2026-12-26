@@ -10,7 +10,7 @@ use device.ROOT_SIZE_MAX
 use gpu_error.{GpuError, check}
 use platform.vulkan
 use platform.vulkan.{
-    DeviceCommands, GlobalCommands, InstanceCommands, MeshCommands, SurfaceCommands,
+    DeviceCommands, GlobalCommands, InstanceCommands, MeshCommands, RayCommands, SurfaceCommands,
     SwapchainCommands, VkApplicationInfo, VkDevice, VkDeviceCreateInfo, VkDeviceQueueCreateInfo,
     VkExtensionProperties, VkInstance, VkInstanceCreateInfo, VkPhysicalDevice,
     VkPhysicalDeviceMemoryProperties, VkPhysicalDeviceProperties2, VkPipelineLayout,
@@ -43,6 +43,12 @@ comptime SWAPCHAIN_EXTENSION = "VK_KHR_swapchain\0"
 /// With it a present has a fence.
 comptime FENCES_EXTENSION = "VK_KHR_swapchain_maintenance1\0"
 comptime MESHES_EXTENSION = "VK_EXT_mesh_shader\0"
+/// What rays take, the first of them for the second.
+comptime RAY_EXTENSIONS: Array[&Str, 3] = [
+    "VK_KHR_deferred_host_operations\0",
+    "VK_KHR_acceleration_structure\0",
+    "VK_KHR_ray_query\0",
+]
 
 /// What a device that is not whole yet is asked by.
 @derive(Copy)
@@ -197,6 +203,7 @@ unsafe fn open_on(
             has_present_fences: presents == Presents.WithFences &&
                 has(extensions.as_slice(), FENCES_EXTENSION),
             has_meshes: has(extensions.as_slice(), MESHES_EXTENSION),
+            has_rays: RAY_EXTENSIONS.iter().all(|it| has(extensions.as_slice(), *it)),
         )
         let extras = Features.extras(&commands, physical, named)
         let presents = if !has(extensions.as_slice(), SWAPCHAIN_EXTENSION) {
@@ -235,6 +242,7 @@ unsafe fn open_on(
                     types:,
                     presenting: shared.presenting,
                     meshes: shared.meshes,
+                    rays: shared.rays,
                     layout: shared.layout,
                     timeline: shared.timeline,
                     table: shared.table,
@@ -308,6 +316,11 @@ unsafe fn open_handle(
     if extras.has_meshes {
         names.push(MESHES_EXTENSION.as_bytes().as_ptr())
     }
+    if extras.has_rays {
+        for name in &RAY_EXTENSIONS {
+            names.push(name.as_bytes().as_ptr())
+        }
+    }
     let info = VkDeviceCreateInfo(
         pNext: link(features.linked(extras)),
         queueCreateInfoCount: 1,
@@ -328,6 +341,7 @@ struct Shared {
     timeline: VkSemaphore,
     presenting: Option[Presenting],
     meshes: Option[MeshCommands],
+    rays: Option[RayCommands],
 }
 
 impl Shared {
@@ -364,6 +378,11 @@ impl Shared {
             } else {
                 None
             }
+            let rays = if extras.has_rays {
+                Some(load(device_commands(heap, instance_commands, device))?)
+            } else {
+                None
+            }
             let table = DescriptorTable.new(Calls(commands:, device:))?
             mut shared = Shared(
                 table:,
@@ -371,6 +390,7 @@ impl Shared {
                 timeline: VkSemaphore(),
                 presenting:,
                 meshes:,
+                rays:,
             )
             match shared.fill(commands, device) {
                 Ok(_) => shared,

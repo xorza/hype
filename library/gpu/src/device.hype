@@ -3,10 +3,10 @@
 use core.alloc.Heap
 use core.marker.{Send, Sync}
 use core.mem
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.sync.Mutex
 use core.vec.Vec
-use driver.{CommandsHandle, Driver, ImageHandle, PipelineHandle, ViewHandle}
+use driver.{CommandsHandle, Driver, ImageHandle, PipelineHandle, RayHandle, RayShape, ViewHandle}
 use gpu.Gpu
 use gpu_error.GpuError
 use gpu_feature.GpuFeature
@@ -54,6 +54,7 @@ pub enum Garbage {
     Recorder(recorder: Recorder),
     Buffer(place: Place),
     View(handle: ViewHandle),
+    Rays(handle: RayHandle, place: Place),
     Texture(parts: TextureParts),
 }
 
@@ -131,6 +132,10 @@ impl Device {
                 .Recorder(recorder) => self.put_back(recorder.move()),
                 .Buffer(place) => self.free_memory(place),
                 .View(handle) => self.driver.end_view(handle),
+                .Rays(handle:, place:) => {
+                    self.driver.end_rays(handle)
+                    self.free_memory(place)
+                },
                 .Texture(parts) => {
                     if parts.index is Some(index) {
                         self.places.lock(|places| places.give_back(index))
@@ -155,6 +160,19 @@ impl Device {
     pub fn place_image(self: &Self, image: ImageHandle) -> Result[Place, GpuError] {
         self.with_memory(&|pools: &mut Pools, driver: &dyn Driver| unsafe {
             pools.take_image(driver, image)
+        })
+    }
+
+    /// What rays are sent against, or through, of `shape` at most.
+    pub fn take_rays(
+        self: &Self,
+        shape: &RayShape,
+    ) -> Result[(handle: RayHandle, place: Place), GpuError] {
+        if !self.has(GpuFeature.RayQueries) {
+            panic("the device has no ${GpuFeature.RayQueries}")
+        }
+        self.with_memory(&|pools: &mut Pools, driver: &dyn Driver| unsafe {
+            pools.take_rays(driver, shape)
         })
     }
 

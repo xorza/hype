@@ -14,7 +14,7 @@ use memory.{BUFFER_SIZE_MAX, BufferPlace, Memory}
 /// How much memory a recorder has at first, and keeps.
 comptime ROOM = 262_144_u64
 /// What is given starts at a multiple of this, as a copy to any texture asks.
-comptime ALIGN = 16_u64
+pub comptime GIVEN_ALIGN = 16_u64
 
 /// A thread has one for itself while it records.
 pub struct Recorder {
@@ -50,12 +50,17 @@ impl Recorder {
         Some(room.place)
     }
 
-    /// Memory for `size` bytes that the program writes, there until the commands are done.
-    fn room(self: &mut Self, device: &Device, size: u64) -> Result[BufferPlace, GpuError] {
+    /// Memory for `size` bytes from a multiple of `align` on that the program writes, there until the commands are done.
+    fn room(
+        self: &mut Self,
+        device: &Device,
+        size: u64,
+        align: u64,
+    ) -> Result[BufferPlace, GpuError] {
         if self.rooms.is_empty() {
             self.add_room(device, ROOM)?
         }
-        mut start = (self.used + ALIGN - 1) / ALIGN * ALIGN
+        mut start = (self.used + align - 1) / align * align
         if start + size > self.rooms[self.rooms.len() - 1].size {
             self.add_room(device, max(size, ROOM))?
             start = 0
@@ -80,6 +85,7 @@ impl Recording {
         let place = self.write(
             device,
             items.len() * T.layout().size,
+            GIVEN_ALIGN,
             |bytes| write_all(items, bytes),
         )
         Address(number: match place {
@@ -88,11 +94,12 @@ impl Recording {
         })
     }
 
-    /// As `give`, of bytes that `write` writes. None where there is no memory, or nothing to write.
+    /// As `give`, of bytes that `write` writes from a multiple of `align` on. None where there is no memory, or nothing to write.
     pub fn write(
         self: &mut Self,
         device: &Device,
         len: usize,
+        align: u64,
         write: fn(&mut [u8]),
     ) -> Option[BufferPlace] {
         if len == 0 {
@@ -101,7 +108,7 @@ impl Recording {
         if u64.from(len) > u64.from(BUFFER_SIZE_MAX) {
             panic("commands are given ${BUFFER_SIZE_MAX} bytes at once at most")
         }
-        let place = self.recorder.room(device, u64.from(len)) catch error {
+        let place = self.recorder.room(device, u64.from(len), align) catch error {
             self.fail_by(error)
             return None
         }

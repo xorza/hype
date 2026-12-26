@@ -9,6 +9,7 @@ use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
 use numbers
 use pixels
+use rays
 use std.env.Env
 use std.out.Out
 use std.threads.Threads
@@ -23,6 +24,7 @@ fn main(heap: Heap) -> Result[(), GpuError]
     numbers.run(&bench)?
     pixels.run(&bench)?
     draws.run(&bench)?
+    rays.run(&bench)?
     Gpu.wait(&device)?
     Out.print("the GPU gives back what it has to")
 }

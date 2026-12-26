@@ -1,0 +1,145 @@
+//! Where a Mac builds what rays are sent against: a queue of Metal's older kind, as that of Metal 4 builds for no GPU before the M3.
+
+@when(target.os == Os.Macos) module
+
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.sync.Atomic
+use core.target
+use core.target.Os
+use metal.commit_watch.CommitWatch
+use metal.metal_driver.in_pool
+use platform.macos.metal.{CommitHandler, MetalMethods}
+use platform.macos.objective_c.{Id, objc_release}
+
+pub struct BuildQueue {
+    queue: Id,
+    /// By which what is built waits for what was built before it.
+    fence: Id,
+    /// It stands at an odd number while this queue has its turn.
+    turns: Id,
+    turn: Atomic[u64],
+}
+
+/// One thing to be built.
+@derive(Copy)
+pub struct Build {
+    pub to: Id,
+    /// It is released with what records it.
+    pub descriptor: Id,
+    pub scratch: Id,
+    pub scratch_offset: usize,
+    /// Whether it needs what is built before it.
+    pub is_waiting: bool,
+}
+
+impl BuildQueue {
+    pub unsafe fn new(methods: &MetalMethods, device: Id) -> BuildQueue {
+        let asked = &methods.device
+        unsafe {
+            BuildQueue(
+                queue: (asked.newCommandQueue.call)(device, asked.newCommandQueue.name),
+                fence: (asked.newFence.call)(device, asked.newFence.name),
+                turns: (asked.newSharedEvent.call)(device, asked.newSharedEvent.name),
+                turn: Atomic.new(0),
+            )
+        }
+    }
+
+    pub fn is_whole(self: &Self) -> bool {
+        self.queue.number != 0 && self.fence.number != 0 && self.turns.number != 0
+    }
+
+    pub unsafe fn end(self: &Self) {
+        unsafe {
+            objc_release(self.turns)
+            objc_release(self.fence)
+            objc_release(self.queue)
+        }
+    }
+
+    /// The GPU has what is in `set` at hand for what is built.
+    pub unsafe fn show(self: &Self, methods: &MetalMethods, set: Id) {
+        let add = methods.build.addResidencySet_
+        unsafe { (add.call)(self.queue, add.name, set) }
+    }
+
+    /// Has `builds` run once all that `main` was given is done, and what it is given next once they are.
+    pub unsafe fn run(
+        self: &Self,
+        methods: &MetalMethods,
+        main: Id,
+        builds: &[Build],
+        watch: &CommitWatch,
+        handler: &CommitHandler,
+    ) {
+        assert(!builds.is_empty())
+        let own = &methods.build
+        let start = self.turn.add(2) + 1
+        in_pool(|| unsafe {
+            let signal = methods.queue.signalEvent_value_
+            (signal.call)(main, signal.name, self.turns, start)
+            let commands = (own.commandBufferWithUnretainedReferences.call)(
+                self.queue,
+                own.commandBufferWithUnretainedReferences.name,
+            )
+            (own.encodeWaitForEvent_value_.call)(
+                commands,
+                own.encodeWaitForEvent_value_.name,
+                self.turns,
+                start,
+            )
+            mut encoder = self.encoder(methods, commands)
+            for (at:, item: build) in builds.iter().enumerate() {
+                if build.is_waiting && at > 0 {
+                    self.end_encoder(methods, encoder)
+                    encoder = self.encoder(methods, commands)
+                }
+                let call =
+                    own.buildAccelerationStructure_descriptor_scratchBuffer_scratchBufferOffset_
+                (call.call)(
+                    encoder,
+                    call.name,
+                    build.to,
+                    build.descriptor,
+                    build.scratch,
+                    build.scratch_offset,
+                )
+            }
+            self.end_encoder(methods, encoder)
+            (own.encodeSignalEvent_value_.call)(
+                commands,
+                own.encodeSignalEvent_value_.name,
+                self.turns,
+                start + 1,
+            )
+            (own.addCompletedHandler_.call)(commands, own.addCompletedHandler_.name, handler)
+            watch.expect()
+            (own.commit.call)(commands, own.commit.name)
+            let wait = methods.queue.waitForEvent_value_
+            (wait.call)(main, wait.name, self.turns, start + 1)
+        })
+    }
+
+    /// An encoder that waits for the one before it.
+    unsafe fn encoder(self: &Self, methods: &MetalMethods, commands: Id) -> Id {
+        let own = &methods.build
+        unsafe {
+            let encoder = (own.accelerationStructureCommandEncoder.call)(
+                commands,
+                own.accelerationStructureCommandEncoder.name,
+            )
+            (own.waitForFence_.call)(encoder, own.waitForFence_.name, self.fence)
+            encoder
+        }
+    }
+
+    unsafe fn end_encoder(self: &Self, methods: &MetalMethods, encoder: Id) {
+        let own = &methods.build
+        unsafe {
+            (own.updateFence_.call)(encoder, own.updateFence_.name, self.fence)
+            (own.endEncoding.call)(encoder, own.endEncoding.name)
+        }
+    }
+}

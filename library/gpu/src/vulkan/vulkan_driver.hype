@@ -11,8 +11,8 @@ use device.Device
 use draw_pass.{Draw, DrawArguments, IndexedDraw, IndexedDrawArguments}
 use driver.{
     BlockHandles, CommandsHandle, Draws, Driver, ImageHandle, ImageNeeds, Indices, ListPlaces,
-    MemoryHandle, PassPart, PipelineHandle, Presenter, RecorderHandles, SamplerHandle, TexturePart,
-    ViewHandle,
+    MemoryHandle, MeshShape, PassPart, PipelineHandle, Presenter, RayHandle, RayNeeds, RayPlaces,
+    RayShape, RecorderHandles, SamplerHandle, TexturePart, ViewHandle,
 }
 use gpu_error.{GpuError, check}
 use gpu_feature.GpuFeature
@@ -21,13 +21,14 @@ use pipeline.{DrawPipelineOptions, Formats}
 use platform.surface.{Pixels, Surface}
 use platform.vulkan
 use platform.vulkan.{
-    DeviceCommands, InstanceCommands, MeshCommands, VkBuffer, VkCommandBuffer,
+    DeviceCommands, InstanceCommands, MeshCommands, RayCommands, VkBuffer, VkCommandBuffer,
     VkCommandBufferSubmitInfo, VkCommandPool, VkDescriptorImageInfo, VkDevice, VkDeviceMemory,
     VkImage, VkImageView, VkInstance, VkMemoryRequirements, VkPhysicalDevice,
     VkPhysicalDeviceMemoryProperties, VkPipeline, VkPipelineLayout, VkQueue, VkSampler, VkSemaphore,
     VkSemaphoreCreateInfo, VkSemaphoreSubmitInfo, VkSemaphoreWaitInfo, VkSubmitInfo2,
 }
 use pointer.at
+use ray_scene.RayInstance
 use recorder.Recording
 use sampler.SamplerOptions
 use shader.Shader
@@ -38,7 +39,7 @@ use vulkan.descriptor_table.{
 }
 use vulkan.numbers.{aspect_of, number_of}
 use vulkan.opening.{Calls, Presenting}
-use vulkan.{recording, vulkan_image, vulkan_memory, vulkan_pipeline}
+use vulkan.{recording, vulkan_image, vulkan_memory, vulkan_pipeline, vulkan_rays}
 use vulkan.vulkan_image.image_of
 use vulkan.vulkan_swapchain.VulkanSwapchain
 
@@ -63,6 +64,7 @@ pub struct VulkanDriver {
     /// What presents, where both the system and the device have it.
     pub presenting: Option[Presenting],
     pub meshes: Option[MeshCommands],
+    pub rays: Option[RayCommands],
     pub layout: VkPipelineLayout,
     /// Counts what was submitted: it stands at `n` once the `n`th is done.
     pub timeline: VkSemaphore,
@@ -86,6 +88,7 @@ impl Driver for VulkanDriver {
     fn has(self: &Self, feature: GpuFeature) -> bool {
         match feature {
             .MeshShaders => self.meshes is Some(_),
+            .RayQueries => self.rays is Some(_),
         }
     }
 
@@ -239,6 +242,32 @@ impl Driver for VulkanDriver {
             imageLayout: vulkan.VK_IMAGE_LAYOUT_UNDEFINED,
         )
         unsafe { self.table.write(self.calls(), SAMPLER_BINDING, place, what) }
+    }
+
+    unsafe fn ray_needs(self: &Self, shape: &RayShape) -> RayNeeds {
+        unsafe { vulkan_rays.needs(self, shape) }
+    }
+
+    unsafe fn new_rays(
+        self: &Self,
+        shape: &RayShape,
+        size: u64,
+        block: &BlockHandles,
+        offset: u64,
+    ) -> Result[RayHandle, GpuError] {
+        unsafe { vulkan_rays.new(self, shape, size, block, offset) }
+    }
+
+    unsafe fn end_rays(self: &Self, rays: RayHandle) {
+        unsafe { vulkan_rays.end(self, rays) }
+    }
+
+    fn ray_scene_size(self: &Self, count: usize) -> usize {
+        vulkan_rays.scene_size(count)
+    }
+
+    fn write_ray_scene(self: &Self, instances: &[RayInstance], to: &mut [u8]) {
+        vulkan_rays.write_scene(instances, to)
     }
 
     unsafe fn new_draw_pipeline(
@@ -534,6 +563,28 @@ impl Driver for VulkanDriver {
                 groups.offset,
             )
         }
+    }
+
+    unsafe fn build_ray_mesh(
+        self: &Self,
+        commands: CommandsHandle,
+        mesh: RayHandle,
+        shape: &MeshShape,
+        places: &RayPlaces,
+        scratch: BufferPlace,
+    ) {
+        unsafe { vulkan_rays.build_mesh(self, commands, mesh, shape, places, scratch) }
+    }
+
+    unsafe fn build_ray_scene(
+        self: &Self,
+        commands: CommandsHandle,
+        scene: RayHandle,
+        from: BufferPlace,
+        count: u32,
+        scratch: BufferPlace,
+    ) {
+        unsafe { vulkan_rays.build_scene(self, commands, scene, from, count, scratch) }
     }
 
     unsafe fn copy_buffer(

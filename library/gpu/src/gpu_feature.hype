@@ -10,12 +10,15 @@ use core.marker.Copy
 export enum GpuFeature {
     /// A pipeline of `Geometry.Meshes`.
     MeshShaders,
+    /// A `RayMesh`, a `RayScene`, and shaders that send rays through one, which take them on trust to be there.
+    RayQueries,
 }
 
 impl Show for GpuFeature {
     fn show(self: &Self, out: &mut Writer) {
         out.write(match self {
             .MeshShaders => "mesh shaders",
+            .RayQueries => "ray queries",
         })
     }
 }

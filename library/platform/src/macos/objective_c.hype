@@ -152,6 +152,7 @@ export struct ObjectMethods {
     export new: Method[extern fn(Id, Selector) -> Id],
     export alloc: Method[extern fn(Id, Selector) -> Id],
     export initWithBytes_length_encoding_: Method[extern fn(Id, Selector, *u8, usize, usize) -> Id],
+    export arrayWithObject_: Method[extern fn(Id, Selector, Id) -> Id],
     export objectAtIndexedSubscript_: Method[extern fn(Id, Selector, usize) -> Id],
     export localizedDescription: Method[extern fn(Id, Selector) -> Id],
     export code: Method[extern fn(Id, Selector) -> isize],

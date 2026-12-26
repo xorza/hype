@@ -1,0 +1,258 @@
+//! What rays are sent against, by `VK_KHR_acceleration_structure`.
+
+use core.cmp.max
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.size_of
+use core.panic.{assert, unreachable}
+use data.GpuData
+use draw_pass.IndexSize
+use driver.{
+    BlockHandles, CommandsHandle, Indices, MeshShape, RayHandle, RayNeeds, RayPlaces, RayShape,
+}
+use gpu_error.{GpuError, check}
+use memory.{BufferPlace, Kind, Memory}
+use platform.vulkan
+use platform.vulkan.{
+    RayCommands, VkAccelerationStructureBuildGeometryInfoKHR,
+    VkAccelerationStructureBuildRangeInfoKHR, VkAccelerationStructureBuildSizesInfoKHR,
+    VkAccelerationStructureGeometryDataKHR, VkAccelerationStructureGeometryInstancesDataKHR,
+    VkAccelerationStructureGeometryKHR, VkAccelerationStructureGeometryTrianglesDataKHR,
+    VkAccelerationStructureKHR, VkBuffer, VkCommandBuffer, VkDeviceOrHostAddressConstKHR,
+    VkDeviceOrHostAddressKHR,
+}
+use pointer.at
+use ray_mesh.RayHits
+use ray_scene.RayInstance
+use vulkan.vulkan_driver.VulkanDriver
+
+/// As each device allows, or less.
+comptime ALIGN = 256_u64
+
+/// A `VkAccelerationStructureInstanceKHR`, two fields of which are parts of a number.
+@derive(Copy, GpuData)
+struct InstanceBytes {
+    transform: Array[Array[f32, 4], 3],
+    /// Its id in the lower 24 bits, and its mask above.
+    id_and_mask: u32,
+    /// How it is met, of which nothing is changed.
+    flags: u32 = 0,
+    mesh: u64,
+}
+
+/// Of none it is still asked where they are.
+pub fn scene_size(count: usize) -> usize {
+    max(count, 1) * InstanceBytes.layout().size
+}
+
+pub fn write_scene(instances: &[RayInstance], to: &mut [u8]) {
+    let size = InstanceBytes.layout().size
+    for (at:, item: instance) in instances.iter().enumerate() {
+        let bytes = InstanceBytes(
+            transform: instance.transform,
+            id_and_mask: instance.id | u32.from(instance.mask) << 24,
+            mesh: instance.mesh.handle.address,
+        )
+        bytes.write(&mut to[at * size..(at + 1) * size])
+    }
+}
+
+fn commands_of(of: &VulkanDriver) -> &RayCommands {
+    match &of.rays {
+        Some(commands) => commands,
+        None => unreachable(),
+    }
+}
+
+pub unsafe fn needs(of: &VulkanDriver, shape: &RayShape) -> RayNeeds {
+    let geometry = match shape {
+        // Where they are, their size does not go by. Numbers of 4 bytes take the most.
+        .Mesh(shape) => triangles(shape, None),
+        .Scene(_) => instances(0),
+    }
+    let count = count_of(shape)
+    let info = info_of(shape, &geometry)
+    mut sizes = VkAccelerationStructureBuildSizesInfoKHR()
+    unsafe {
+        (commands_of(of).vkGetAccelerationStructureBuildSizesKHR)(
+            of.handle,
+            vulkan.VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR,
+            &info,
+            at(&count),
+            &mut sizes,
+        )
+    }
+    RayNeeds(
+        size: sizes.accelerationStructureSize,
+        align: ALIGN,
+        kind: Kind.Buffers(Memory.Gpu),
+        scratch: sizes.buildScratchSize,
+    )
+}
+
+pub unsafe fn new(
+    of: &VulkanDriver,
+    shape: &RayShape,
+    size: u64,
+    block: &BlockHandles,
+    offset: u64,
+) -> Result[RayHandle, GpuError] {
+    let commands = commands_of(of)
+    let info = vulkan.VkAccelerationStructureCreateInfoKHR(
+        buffer: VkBuffer(handle: block.buffer.number),
+        offset:,
+        size:,
+        type: type_of(shape),
+    )
+    mut made = VkAccelerationStructureKHR()
+    unsafe {
+        check((commands.vkCreateAccelerationStructureKHR)(of.handle, &info, None, &mut made))?
+        let asked = vulkan.VkAccelerationStructureDeviceAddressInfoKHR(accelerationStructure: made)
+        RayHandle(
+            number: made.handle,
+            address: (commands.vkGetAccelerationStructureDeviceAddressKHR)(of.handle, &asked),
+        )
+    }
+}
+
+pub unsafe fn end(of: &VulkanDriver, rays: RayHandle) {
+    unsafe {
+        (commands_of(of).vkDestroyAccelerationStructureKHR)(
+            of.handle,
+            VkAccelerationStructureKHR(handle: rays.number),
+            None,
+        )
+    }
+}
+
+pub unsafe fn build_mesh(
+    of: &VulkanDriver,
+    commands: CommandsHandle,
+    mesh: RayHandle,
+    shape: &MeshShape,
+    places: &RayPlaces,
+    scratch: BufferPlace,
+) {
+    let geometry = triangles(shape, Some(places))
+    unsafe { build(of, commands, mesh, &RayShape.Mesh(*shape), &geometry, scratch) }
+}
+
+pub unsafe fn build_scene(
+    of: &VulkanDriver,
+    commands: CommandsHandle,
+    scene: RayHandle,
+    from: BufferPlace,
+    count: u32,
+    scratch: BufferPlace,
+) {
+    let geometry = instances(from.address)
+    unsafe { build(of, commands, scene, &RayShape.Scene(count), &geometry, scratch) }
+}
+
+unsafe fn build(
+    of: &VulkanDriver,
+    commands: CommandsHandle,
+    to: RayHandle,
+    shape: &RayShape,
+    geometry: &VkAccelerationStructureGeometryKHR,
+    scratch: BufferPlace,
+) {
+    mut info = info_of(shape, geometry)
+    info.dstAccelerationStructure = VkAccelerationStructureKHR(handle: to.number)
+    info.scratchData = VkDeviceOrHostAddressKHR(words: [scratch.address])
+    let range = VkAccelerationStructureBuildRangeInfoKHR(
+        primitiveCount: count_of(shape),
+        primitiveOffset: 0,
+        firstVertex: 0,
+        transformOffset: 0,
+    )
+    let ranges: *VkAccelerationStructureBuildRangeInfoKHR = &range
+    unsafe {
+        (commands_of(of).vkCmdBuildAccelerationStructuresKHR)(
+            VkCommandBuffer(handle: commands.number),
+            1,
+            &info,
+            &ranges,
+        )
+    }
+}
+
+fn type_of(shape: &RayShape) -> i32 {
+    match shape {
+        .Mesh(_) => vulkan.VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
+        .Scene(_) => vulkan.VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,
+    }
+}
+
+fn count_of(shape: &RayShape) -> u32 {
+    match *shape {
+        .Mesh(shape) => shape.triangles,
+        .Scene(instances) => instances,
+    }
+}
+
+/// `geometry` has to be there for as long as what this gives.
+fn info_of(
+    shape: &RayShape,
+    geometry: &VkAccelerationStructureGeometryKHR,
+) -> VkAccelerationStructureBuildGeometryInfoKHR {
+    VkAccelerationStructureBuildGeometryInfoKHR(
+        type: type_of(shape),
+        flags: vulkan.VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR,
+        mode: vulkan.VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR,
+        geometryCount: 1,
+        pGeometries: at(geometry),
+        scratchData: VkDeviceOrHostAddressKHR(words: [0]),
+    )
+}
+
+fn triangles(shape: &MeshShape, places: Option[&RayPlaces]) -> VkAccelerationStructureGeometryKHR {
+    let (from:, stride:, indices:, size:) = match places {
+        Some(RayPlaces(vertices:, stride:, indices: Indices(place:, size:))) => (
+            from: vertices.address,
+            stride: *stride,
+            indices: place.address,
+            size: *size,
+        ),
+        None => (from: 0_u64, stride: 12_u64, indices: 0_u64, size: IndexSize.Four),
+    }
+    let data = VkAccelerationStructureGeometryTrianglesDataKHR(
+        vertexFormat: vulkan.VK_FORMAT_R32G32B32_SFLOAT,
+        vertexData: VkDeviceOrHostAddressConstKHR(words: [from]),
+        vertexStride: stride,
+        maxVertex: shape.vertices - 1,
+        indexType: match size {
+            .Two => vulkan.VK_INDEX_TYPE_UINT16,
+            .Four => vulkan.VK_INDEX_TYPE_UINT32,
+        },
+        indexData: VkDeviceOrHostAddressConstKHR(words: [indices]),
+        transformData: VkDeviceOrHostAddressConstKHR(words: [0]),
+    )
+    VkAccelerationStructureGeometryKHR(
+        geometryType: vulkan.VK_GEOMETRY_TYPE_TRIANGLES_KHR,
+        geometry: in_union(data),
+        flags: match shape.hits {
+            .Taken => vulkan.VK_GEOMETRY_OPAQUE_BIT_KHR,
+            .Asked => 0,
+        },
+    )
+}
+
+fn instances(from: u64) -> VkAccelerationStructureGeometryKHR {
+    let data = VkAccelerationStructureGeometryInstancesDataKHR(
+        arrayOfPointers: 0,
+        data: VkDeviceOrHostAddressConstKHR(words: [from]),
+    )
+    VkAccelerationStructureGeometryKHR(
+        geometryType: vulkan.VK_GEOMETRY_TYPE_INSTANCES_KHR,
+        geometry: in_union(data),
+    )
+}
+
+fn in_union[T: Copy](data: T) -> VkAccelerationStructureGeometryDataKHR {
+    assert(size_of[T]() <= size_of[VkAccelerationStructureGeometryDataKHR]())
+    mut union = VkAccelerationStructureGeometryDataKHR(words: Array.filled(0))
+    let to: *mut VkAccelerationStructureGeometryDataKHR = &mut union
+    unsafe { to.cast().write(data) }
+    union
+}

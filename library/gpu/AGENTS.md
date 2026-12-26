@@ -44,6 +44,12 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
   have mesh shaders done by a compute shader there, by which a program is slow and is not told why.
 - **A pipeline's `Geometry` is of vertices or of meshes**, an enum, as a topology is of the first alone and a task of the second. Refused: a second kind of pipeline, as
   [wgpu](https://docs.rs/wgpu/latest/wgpu/struct.MeshPipelineDescriptor.html) has it, which repeats all that comes after the corners.
+- **Rays are sent by a shader's query, against a `RayMesh` in a `RayScene`**, which Vulkan calls the bottom and the top level. Both are built by `Commands`, in turn
+  with all else, and one that changes is built anew. Refused: pipelines for rays with a table of shaders, which Metal has in a form of its own; an update of what
+  is there, by which a mesh gets the slower the further it moved; a copy without the room that was left over, whose size the program has to wait for.
+- **A scene is made of a slice of `RayInstance`**, as each driver reads other bytes. Refused: instances that a shader writes, which would write them for each
+  driver apart.
+- **The front of a triangle that a ray meets is where its corners go against the clock**, as in a pass, and a mirror changes nothing of it. Both drivers have it so.
 - **The program is 64 submissions ahead at most**, and waits in `submit` past that, so what is recorded and what waits to be freed is bounded.
 - **A wrong use is a panic that names the object, and what a program cannot know is an error.** A pipeline of another format than its pass is a
   bug, and a device that is gone is none.
@@ -72,6 +78,10 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 - **Shaders compute as with Vulkan**, by `MTLMathModeSafe`. By itself Metal's compiler counts on that no number is infinite.
 - **The version of Metal's language is stated, 3.2**, as by itself it is that of the SDK that the program's manifest names. For 4.0 the compiler of macOS 27 makes
   mesh shaders wrong with safe math, and for 3.2 and 4.1 right.
+- **What rays are sent against is built by a queue of the older kind**, whose commands take turns with those of Metal 4 by an event (`metal_builds.hype`). Metal 4
+  builds it for [Apple9](https://developer.apple.com/metal/capabilities/) alone, the M3 and later, and the M1 and M2 send rays too. The driver encodes what is to
+  be built as it is submitted: that queue has room for 64 buffers, for which one that is still recorded would wait in vain. Refused: rays from the M3 on; Metal 4's
+  own way there, a second one that does the same. Cost: the GPU has nothing else to do while it builds.
 - **Commands that failed are told to a function**, and the device is `Lost` from then on, as what they were to write is.
 
 ## Swapchain

@@ -36,13 +36,15 @@ HAVE = {
     "QueueMethods": ["MTL4CommandQueue", "MTLSharedEvent", "MTLResidencySet", "MTL4CommitFeedback", "@MTL4CommitOptions"],
     "CommandMethods": ["MTL4CommandBuffer", "MTL4CommandAllocator", "MTL4ComputeCommandEncoder", "MTL4ArgumentTable"],
     "PassMethods": ["MTL4RenderCommandEncoder"],
+    "BuildMethods": ["MTLCommandQueue", "MTLCommandBuffer", "MTLAccelerationStructureCommandEncoder"],
     "CompilerMethods": ["MTL4Compiler"],
     "DescriptorMethods": [
         "@MTL4ArgumentTableDescriptor", "@MTLHeapDescriptor", "@MTLTextureDescriptor", "@MTLSamplerDescriptor",
         "@MTLDepthStencilDescriptor", "@MTL4LibraryFunctionDescriptor", "@MTL4ComputePipelineDescriptor",
         "@MTL4RenderPipelineDescriptor", "@MTL4MeshRenderPipelineDescriptor", "@MTL4RenderPipelineColorAttachmentDescriptor", "@MTL4RenderPassDescriptor",
         "@MTLRenderPassColorAttachmentDescriptor", "@MTLRenderPassDepthAttachmentDescriptor",
-        "@MTLIndirectCommandBufferDescriptor", "@MTLCompileOptions",
+        "@MTLIndirectCommandBufferDescriptor", "@MTLCompileOptions", "@MTLPrimitiveAccelerationStructureDescriptor",
+        "@MTLAccelerationStructureTriangleGeometryDescriptor", "@MTLIndirectInstanceAccelerationStructureDescriptor",
     ],
 }
 

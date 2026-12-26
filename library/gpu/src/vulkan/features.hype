@@ -5,8 +5,9 @@ use core.marker.Copy
 use core.mem.size_of
 use core.panic.assert
 use platform.vulkan.{
-    InstanceCommands, VkPhysicalDevice, VkPhysicalDeviceFeatures, VkPhysicalDeviceFeatures2,
-    VkPhysicalDeviceMeshShaderFeaturesEXT, VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR,
+    InstanceCommands, VkPhysicalDevice, VkPhysicalDeviceAccelerationStructureFeaturesKHR,
+    VkPhysicalDeviceFeatures, VkPhysicalDeviceFeatures2, VkPhysicalDeviceMeshShaderFeaturesEXT,
+    VkPhysicalDeviceRayQueryFeaturesKHR, VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR,
     VkPhysicalDeviceVulkan11Features, VkPhysicalDeviceVulkan12Features,
     VkPhysicalDeviceVulkan13Features, VkPhysicalDeviceVulkan14Features,
 }
@@ -21,11 +22,17 @@ pub struct Features {
     of_1_4: VkPhysicalDeviceVulkan14Features,
     of_presenting: VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR,
     of_meshes: VkPhysicalDeviceMeshShaderFeaturesEXT,
+    of_scenes: VkPhysicalDeviceAccelerationStructureFeaturesKHR,
+    of_rays: VkPhysicalDeviceRayQueryFeaturesKHR,
 }
 
 /// What a device may have besides, each by an extension of its own, without which its flags are no part of what is asked or said.
 @derive(Copy)
-pub struct Extras { pub has_present_fences: bool = false, pub has_meshes: bool = false }
+pub struct Extras {
+    pub has_present_fences: bool = false,
+    pub has_meshes: bool = false,
+    pub has_rays: bool = false,
+}
 
 impl Features {
     pub fn none() -> Features {
@@ -37,6 +44,8 @@ impl Features {
             of_1_4: VkPhysicalDeviceVulkan14Features(),
             of_presenting: VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR(),
             of_meshes: VkPhysicalDeviceMeshShaderFeaturesEXT(),
+            of_scenes: VkPhysicalDeviceAccelerationStructureFeaturesKHR(),
+            of_rays: VkPhysicalDeviceRayQueryFeaturesKHR(),
         )
     }
 
@@ -87,6 +96,8 @@ impl Features {
                 swapchainMaintenance1: 1,
             ),
             of_meshes: VkPhysicalDeviceMeshShaderFeaturesEXT(taskShader: 1, meshShader: 1),
+            of_scenes: VkPhysicalDeviceAccelerationStructureFeaturesKHR(accelerationStructure: 1),
+            of_rays: VkPhysicalDeviceRayQueryFeaturesKHR(rayQuery: 1),
         )
     }
 
@@ -99,6 +110,11 @@ impl Features {
         if extras.has_meshes {
             self.of_meshes.pNext = next
             next = link_mut(&mut self.of_meshes)
+        }
+        if extras.has_rays {
+            self.of_scenes.pNext = next
+            self.of_rays.pNext = link_mut(&mut self.of_scenes)
+            next = link_mut(&mut self.of_rays)
         }
         self.of_1_4.pNext = next
         self.of_1_3.pNext = link_mut(&mut self.of_1_4)
@@ -127,6 +143,8 @@ impl Features {
         Extras(
             has_present_fences: needed.of_presenting.is_within(&had.of_presenting),
             has_meshes: needed.of_meshes.is_within(&had.of_meshes),
+            has_rays: needed.of_scenes.is_within(&had.of_scenes) &&
+                needed.of_rays.is_within(&had.of_rays),
         )
     }
 
@@ -161,6 +179,8 @@ impl Flags for VkPhysicalDeviceVulkan13Features { }
 impl Flags for VkPhysicalDeviceVulkan14Features { }
 impl Flags for VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR { }
 impl Flags for VkPhysicalDeviceMeshShaderFeaturesEXT { }
+impl Flags for VkPhysicalDeviceAccelerationStructureFeaturesKHR { }
+impl Flags for VkPhysicalDeviceRayQueryFeaturesKHR { }
 
 impl Flags for u32 {
     fn is_within(self: &Self, had: &Self) -> bool {

@@ -1,0 +1,76 @@
+//! Triangles that rays are sent against.
+
+use core.marker.Copy
+use core.ops.Destroy
+use core.panic.panic
+use device.{Device, Garbage}
+use driver.{MeshShape, RayHandle, RayShape}
+use gpu_error.GpuError
+use memory.Place
+
+/// What a ray meets: triangles in space of their own, which a `RayScene` puts where they are. It is what
+/// `Commands.build_ray_mesh` last made of it, and nothing before that. Only a device with `GpuFeature.RayQueries` has it.
+export struct RayMesh {
+    device: &Device,
+    pub handle: RayHandle,
+    place: Place,
+    pub options: RayMeshOptions,
+}
+
+@derive(Copy)
+export struct RayMeshOptions {
+    /// What a message names it by.
+    export label: &Str,
+    /// How many vertices and triangles it is ever built of at most, one at least.
+    export vertices_max: u32,
+    export triangles_max: u32,
+    export hits: RayHits = RayHits.Taken,
+}
+
+/// What becomes of a triangle that is in the way of a ray, where the shader does not say otherwise for all of them.
+@derive(Copy)
+export enum RayHits {
+    /// The ray ends there, if nothing is nearer.
+    Taken,
+    /// The shader is asked whether it does, as for a leaf with holes.
+    Asked,
+}
+
+/// Which part of a buffer of vertices and of one of indices a mesh is built of.
+@derive(Copy)
+export struct RayTriangles {
+    export triangles: u32,
+    /// How many vertices they may name, from `first_vertex` on, which is their number 0.
+    export vertices: u32,
+    export first_index: u32 = 0,
+    export first_vertex: u32 = 0,
+}
+
+/// How many triangles a mesh has at most, on each device that has ray queries.
+export comptime RAY_TRIANGLES_MAX = 268_435_456_u32
+
+impl RayMesh {
+    export fn new(
+        device: &Device,
+        options: RayMeshOptions,
+    ) -> Result[RayMesh, GpuError] from (device, options) {
+        let RayMeshOptions(label:, vertices_max:, triangles_max:, hits:) = options
+        if vertices_max == 0 || triangles_max == 0 {
+            panic("the mesh `${label}` holds nothing")
+        }
+        if triangles_max > RAY_TRIANGLES_MAX {
+            panic("the mesh `${label}` has more than ${RAY_TRIANGLES_MAX} triangles")
+        }
+        let shape = RayShape.Mesh(
+            MeshShape(vertices: vertices_max, triangles: triangles_max, hits:),
+        )
+        let (handle:, place:) = device.take_rays(&shape)?
+        Ok(RayMesh(device:, handle:, place:, options:))
+    }
+}
+
+impl Destroy for RayMesh {
+    fn destroy(self: &mut Self) {
+        self.device.retire(Garbage.Rays(handle: self.handle, place: self.place))
+    }
+}
