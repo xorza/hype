@@ -7,7 +7,7 @@ use zstd.back_bits.BackBits
 use zstd.states.{Shares, State, fill, meaning, read_shares}
 
 /// A code has so many bits at the most.
-comptime BITS_MAX = 11_u32
+pub comptime BITS_MAX = 11_u32
 comptime ROOM = 2_048_usize
 
 /// What the next 11 bits say: the literal is bits 8 to 15, and how many bits its code has the lowest eight.
@@ -20,7 +20,7 @@ pub struct Codes {
     weights: Array[u8, 256],
 }
 
-comptime WEIGHTS: Array[State, 12] = weights()
+pub comptime WEIGHTS: Array[State, 12] = weights()
 
 fn weights() -> Array[State, 12] {
     mut weights: Array[State, 12] = Array.filled(0)
@@ -37,7 +37,7 @@ impl Codes {
             Codes(
                 table: Array.filled(0),
                 is_there: false,
-                shares: Shares(of: Array.filled(0), count: 0, log: 0),
+                shares: Shares.none(),
                 states: Array.filled(0),
                 weights: Array.filled(0),
             ),

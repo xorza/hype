@@ -1,0 +1,404 @@
+//! A [block](https://www.rfc-editor.org/rfc/rfc8878#section-3.1.1.2), written the shortest of the ways that there are.
+
+use bit_writer.BitWriter
+use core.alloc.Heap
+use core.box.Box
+use core.cmp.{max, min}
+use core.marker.Copy
+use core.vec.Vec
+use zstd.block.{LEN_MEANINGS, RUN_MEANINGS, USUAL_DISTANCES, USUAL_LENS, USUAL_RUNS}
+use zstd.literal_codes.LiteralCodes
+use zstd.state_codes.{StateCodes, cost_of, put_shares, share_out}
+use zstd.states.{Shares, State}
+use zstd.steps.Steps
+
+/// What a block is written by, and what the next one of the frame may take of it.
+pub struct BlockWriter {
+    writer: BitWriter,
+    /// The codes that the reader has, where it has some, are those of `now`, and this block makes the other ones.
+    codes: Array[Box[LiteralCodes], 2],
+    now: usize,
+    has_codes: bool,
+    runs: Coder,
+    distances: Coder,
+    lens: Coder,
+    /// Shares as they are written.
+    shares: BitWriter,
+}
+
+/// What packs one of the three numbers of a step.
+struct Coder {
+    log_max: u32,
+    usual: &Shares,
+    /// Those that the reader has, where it has some, are those of `now`, and this block has those of `used`.
+    codes: Array[Box[StateCodes], 2],
+    now: usize,
+    used: usize,
+    has_codes: bool,
+    symbols: Vec[u8],
+    counts: Array[u32, 53],
+}
+
+/// The two bits by which a block says how one of the three numbers is packed.
+comptime USUAL = 0_u64
+comptime ONE = 1_u64
+comptime OWN = 2_u64
+comptime AS_BEFORE = 3_u64
+
+/// The symbol of each run, as far as those are of fewer than 64 literals, and of each length up to 130.
+comptime RUN_SYMBOLS: Array[u8, 64] = symbols(&RUN_MEANINGS, 0)
+comptime LEN_SYMBOLS: Array[u8, 128] = symbols(&LEN_MEANINGS, 3)
+
+fn symbols[comptime N: usize, comptime M: usize](
+    meanings: &Array[State, M],
+    first: u64,
+) -> Array[u8, N] {
+    mut symbols: Array[u8, N] = Array.filled(0)
+    mut symbol = 0_usize
+    for number in 0..N {
+        while symbol + 1 < M && meanings[symbol + 1] >> 32 <= u64.from(number) + first {
+            symbol += 1
+        }
+        symbols[number] = u8.wrapping_from(symbol)
+    }
+    symbols
+}
+
+fn log_of(number: u32) -> u32 {
+    31 - number.leading_zeros()
+}
+
+@inline
+fn symbol_of_run(run: u32) -> u8 {
+    if run < 64 { RUN_SYMBOLS[usize.from(run)] } else { u8.wrapping_from(log_of(run) + 19) }
+}
+
+@inline
+fn symbol_of_len(len: u32) -> u8 {
+    let past = len - 3
+    if past < 128 { LEN_SYMBOLS[usize.from(past)] } else { u8.wrapping_from(log_of(past) + 36) }
+}
+
+impl Coder {
+    fn new(heap: Heap, log_max: u32, usual: &Shares) -> Coder {
+        Coder(
+            log_max:,
+            usual:,
+            codes: [Box.new(heap, StateCodes.new()), Box.new(heap, StateCodes.new())],
+            now: 0,
+            used: 0,
+            has_codes: false,
+            symbols: Vec.new(heap),
+            counts: Array.filled(0),
+        )
+    }
+
+    fn clear(self: &mut Self) {
+        self.symbols.clear()
+        self.counts = Array.filled(0)
+    }
+
+    fn push(self: &mut Self, symbol: u8) {
+        self.symbols.push(symbol)
+        self.counts[usize.from(symbol)] += 1
+    }
+
+    /// Has the codes `used` be those that take the fewest bits, writes what the reader makes it of, and gives its two bits.
+    fn choose(self: &mut Self, writer: &mut BitWriter, scratch: &mut BitWriter) -> u64 {
+        let as_before = if self.has_codes {
+            cost_of(&self.counts, &self.codes[self.now].shares)
+        } else {
+            None
+        }
+        self.used = 1 - self.now
+        let codes = &mut *self.codes[1 - self.now]
+        let count = self.symbols.len()
+        let first = self.symbols[0]
+        if usize.from(self.counts[usize.from(first)]) == count {
+            if count <= 2 && cost_of(&self.counts, self.usual) is Some(_) {
+                codes.shares = *self.usual
+                codes.set()
+                return USUAL
+            }
+            mut shares = Shares.none()
+            shares.of[usize.from(first)] = 1
+            shares.count = usize.from(first) + 1
+            codes.shares = shares
+            codes.set()
+            writer.reserve(8)
+            writer.put(u64.from(first), 8)
+            return ONE
+        }
+        let usual = cost_of(&self.counts, self.usual)
+        share_out(&self.counts, self.log_max, &mut codes.shares)
+        scratch.cut(0)
+        put_shares(scratch, &codes.shares)
+        let own = (cost_of(&self.counts, &codes.shares) else 0) +
+            (u64.from(scratch.as_slice().len()) * 8 << 16)
+        if as_before is Some(cost) && cost <= min(own, usual else own) {
+            self.used = self.now
+            return AS_BEFORE
+        }
+        if usual is Some(cost) && cost <= own {
+            codes.shares = *self.usual
+            codes.set()
+            return USUAL
+        }
+        codes.set()
+        writer.reserve(8 * u64.from(scratch.as_slice().len()))
+        writer.put_bytes(scratch.as_slice())
+        OWN
+    }
+
+    /// What the reader has from then on.
+    fn keep(self: &mut Self) {
+        self.now = self.used
+        self.has_codes = true
+    }
+}
+
+impl BlockWriter {
+    pub fn new(heap: Heap) -> BlockWriter {
+        BlockWriter(
+            writer: BitWriter.new(heap),
+            codes: [Box.new(heap, LiteralCodes.new(heap)), Box.new(heap, LiteralCodes.new(heap))],
+            now: 0,
+            has_codes: false,
+            runs: Coder.new(heap, 9, &USUAL_RUNS),
+            distances: Coder.new(heap, 8, &USUAL_DISTANCES),
+            lens: Coder.new(heap, 9, &USUAL_LENS),
+            shares: BitWriter.new(heap),
+        )
+    }
+
+    /// Writes a block of these bytes behind `into`, which are what the steps say. They are cleared.
+    pub fn write(
+        self: &mut Self,
+        into: &mut Vec[u8],
+        bytes: &[u8],
+        steps: &mut Steps,
+        is_last: bool,
+    ) {
+        self.writer.cut(0)
+        let has_new = self.put_literals(steps.literals())
+        self.put_steps(steps)
+        let len = self.writer.as_slice().len()
+        let is_packed = len < bytes.len()
+        steps.clear(is_packed)
+        if is_packed {
+            put_head(into, 2, len, is_last)
+            into.push_all(self.writer.as_slice())
+            if has_new {
+                self.now = 1 - self.now
+                self.has_codes = true
+            }
+            if !self.runs.symbols.is_empty() {
+                self.runs.keep()
+                self.distances.keep()
+                self.lens.keep()
+            }
+        } else {
+            put_head(into, 0, bytes.len(), is_last)
+            into.push_all(bytes)
+        }
+    }
+
+    /// Gives whether the reader has other codes from then on.
+    fn put_literals(self: &mut Self, literals: &[u8]) -> bool {
+        let count = literals.len()
+        mut counts: Array[u32, 256] = Array.filled(0)
+        for literal in literals {
+            counts[usize.from(*literal)] += 1
+        }
+        if count > 0 && usize.from(counts[usize.from(literals[0])]) == count {
+            self.put_literals_head(1, count)
+            self.writer.reserve(8)
+            self.writer.put(u64.from(literals[0]), 8)
+            return false
+        }
+        // So much has to be saved for what a reader has to do for it.
+        let most = u64.from(count - min(count, count / 64 + 2))
+        let as_before = if self.has_codes { self.codes[self.now].cost_of(&counts) } else { None }
+        mut own = 0xffff_ffff_ffff_u64
+        if count >= 16 {
+            self.codes[1 - self.now].set(&counts)
+            self.shares.cut(0)
+            if self.codes[1 - self.now].put(&mut self.shares) {
+                own = (self.codes[1 - self.now].cost_of(&counts) else own) +
+                    8 * u64.from(self.shares.as_slice().len())
+            }
+        }
+        let is_as_before = as_before is Some(cost) && cost <= own
+        if is_as_before {
+            own = as_before else own
+        }
+        if own / 8 + 5 >= most {
+            self.put_literals_head(0, count)
+            self.writer.reserve(8 * u64.from(count))
+            self.writer.put_bytes(literals)
+            return false
+        }
+        // The head says how long all of it is, which is known behind it.
+        let is_one = count < 256
+        let head_len = if count < 1_024 { 3_usize } else if count < 16_384 { 4 } else { 5 }
+        let head = self.writer.as_slice().len()
+        self.writer.reserve(256)
+        self.writer.put(0, 8 * u32.wrapping_from(head_len))
+        let codes = if is_as_before {
+            &*self.codes[self.now]
+        } else {
+            self.writer.reserve(8 * u64.from(self.shares.as_slice().len()))
+            self.writer.put_bytes(self.shares.as_slice())
+            &*self.codes[1 - self.now]
+        }
+        if is_one {
+            codes.put_stream(&mut self.writer, literals)
+        } else {
+            let lens = self.writer.as_slice().len()
+            self.writer.reserve(48)
+            self.writer.put(0, 48)
+            let part = (count + 3) / 4
+            for nth in 0..4_usize {
+                let start = self.writer.as_slice().len()
+                codes.put_stream(
+                    &mut self.writer,
+                    &literals[part * nth..min(part * (nth + 1), count)],
+                )
+                let len = self.writer.as_slice().len() - start
+                if nth < 3 {
+                    self.writer.set_bytes(
+                        lens + 2 * nth,
+                        &[u8.wrapping_from(len), u8.wrapping_from(len >> 8)],
+                    )
+                }
+            }
+        }
+        let len = u64.from(self.writer.as_slice().len() - head - head_len)
+        let (size:, width:) = match head_len {
+            3 => (size: if is_one { 0_u64 } else { 1 }, width: 10_u64),
+            4 => (size: 2, width: 14),
+            _ => (size: 3, width: 18),
+        }
+        let way = if is_as_before { 3_u64 } else { 2 }
+        let said = way | size << 2 | u64.from(count) << 4 | len << 4 + width
+        for nth in 0..head_len {
+            self.writer.set_bytes(head + nth, &[u8.wrapping_from(said >> u64.from(nth) * 8)])
+        }
+        !is_as_before
+    }
+
+    /// Of literals that are not packed by codes.
+    fn put_literals_head(self: &mut Self, way: u64, count: usize) {
+        let count = u64.from(count)
+        self.writer.reserve(24)
+        if count < 32 {
+            self.writer.put(way | count << 3, 8)
+        } else if count < 4_096 {
+            self.writer.put(way | 1 << 2 | count << 4, 16)
+        } else {
+            self.writer.put(way | 3 << 2 | count << 4, 24)
+        }
+    }
+
+    fn put_steps(self: &mut Self, steps: &Steps) {
+        self.runs.clear()
+        self.distances.clear()
+        self.lens.clear()
+        let steps = steps.all.as_slice()
+        let count = steps.len()
+        self.writer.reserve(32)
+        if count < 128 {
+            self.writer.put(u64.from(count), 8)
+        } else if count < 0x7f00 {
+            self.writer.put(u64.from(count >> 8 | 128 | (count & 255) << 8), 16)
+        } else {
+            self.writer.put(255 | u64.from(count - 0x7f00) << 8, 24)
+        }
+        if count == 0 {
+            return
+        }
+        for step in steps {
+            self.runs.push(symbol_of_run(step.run))
+            self.distances.push(u8.wrapping_from(log_of(step.number)))
+            self.lens.push(symbol_of_len(step.len))
+        }
+        let ways = self.writer.as_slice().len()
+        self.writer.reserve(8)
+        self.writer.put(0, 8)
+        let runs_way = self.runs.choose(&mut self.writer, &mut self.shares)
+        let distances_way = self.distances.choose(&mut self.writer, &mut self.shares)
+        let lens_way = self.lens.choose(&mut self.writer, &mut self.shares)
+        self.writer.set_bytes(
+            ways,
+            &[u8.wrapping_from(runs_way << 6 | distances_way << 4 | lens_way << 2)],
+        )
+        // A step takes 90 bits at the most: 26 of states, 16 and 16 of a run and a length, and 32 of a distance.
+        self.writer.reserve(96 * u64.from(count) + 64)
+        let runs = &*self.runs.codes[self.runs.used]
+        let distances = &*self.distances.codes[self.distances.used]
+        let lens = &*self.lens.codes[self.lens.used]
+        let run_symbols = &self.runs.symbols.as_slice()[..count]
+        let distance_symbols = &self.distances.symbols.as_slice()[..count]
+        let len_symbols = &self.lens.symbols.as_slice()[..count]
+        mut run_state = runs.begin(usize.from(run_symbols[count - 1]))
+        mut distance_state = distances.begin(usize.from(distance_symbols[count - 1]))
+        mut len_state = lens.begin(usize.from(len_symbols[count - 1]))
+        for back in 1..count + 1 {
+            let nth = count - back
+            let run_symbol = usize.from(run_symbols[nth])
+            let distance_symbol = usize.from(distance_symbols[nth])
+            let len_symbol = usize.from(len_symbols[nth])
+            mut word = 0_u64
+            mut held = 0_u32
+            if back > 1 {
+                let bits = distances.bits_before(distance_state, distance_symbol)
+                word = low(distance_state, bits)
+                held = bits
+                distance_state = distances.follow(distance_state, bits, distance_symbol)
+                let bits = lens.bits_before(len_state, len_symbol)
+                word |= low(len_state, bits) << u64.from(held)
+                held += bits
+                len_state = lens.follow(len_state, bits, len_symbol)
+                let bits = runs.bits_before(run_state, run_symbol)
+                word |= low(run_state, bits) << u64.from(held)
+                held += bits
+                run_state = runs.follow(run_state, bits, run_symbol)
+            }
+            let step = steps[nth]
+            let run_more = u32.wrapping_from(RUN_MEANINGS[run_symbol] >> 8 & 0xff)
+            let len_more = u32.wrapping_from(LEN_MEANINGS[len_symbol] >> 8 & 0xff)
+            word |= low(step.run, run_more) << u64.from(held)
+            held += run_more
+            // A length counts from 3 on, and its symbols begin at whole powers of two from there.
+            word |= low(step.len - 3, len_more) << u64.from(held & 63)
+            let distance_more = u32.wrapping_from(distance_symbol)
+            if held + len_more + distance_more > 56 {
+                self.writer.put(word & (1 << u64.from(held)) - 1, held)
+                word = low(step.len - 3, len_more)
+                held = 0
+            }
+            held += len_more
+            word |= low(step.number, distance_more) << u64.from(held)
+            self.writer.put(word, held + distance_more)
+        }
+        self.writer.put(low(len_state, lens.shares.log), lens.shares.log)
+        self.writer.put(low(distance_state, distances.shares.log), distances.shares.log)
+        self.writer.put(low(run_state, runs.shares.log), runs.shares.log)
+        self.writer.put(1, 1)
+        self.writer.end_byte()
+    }
+}
+
+/// The lowest `count` bits of it.
+@inline
+fn low(number: u32, count: u32) -> u64 {
+    u64.from(number) & (1 << u64.from(count)) - 1
+}
+
+/// The three bytes before a block.
+pub fn put_head(into: &mut Vec[u8], kind: usize, len: usize, is_last: bool) {
+    let head = len << 3 | kind << 1 | if is_last { 1 } else { 0 }
+    into.push_all(
+        &[u8.wrapping_from(head), u8.wrapping_from(head >> 8), u8.wrapping_from(head >> 16)],
+    )
+}

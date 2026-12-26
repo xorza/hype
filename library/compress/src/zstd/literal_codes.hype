@@ -1,0 +1,173 @@
+//! Codes for literals, [Huffman's](https://www.rfc-editor.org/rfc/rfc8878#section-4.2): what `huffman` reads.
+
+use bit_writer.BitWriter
+use code_lengths.CodeLengths
+use core.alloc.Heap
+use core.cmp.max
+use zstd.huffman.{BITS_MAX, WEIGHTS}
+use zstd.state_codes.{StateCodes, put_shares, share_out}
+
+pub struct LiteralCodes {
+    /// A literal's code from bit 4 on, and how long it is, or 0.
+    codes: Array[u16, 256],
+    lengths: CodeLengths,
+    lens: Array[u8, 256],
+    states: StateCodes,
+}
+
+impl LiteralCodes {
+    pub fn new(heap: Heap) -> LiteralCodes {
+        LiteralCodes(
+            codes: Array.filled(0),
+            lengths: CodeLengths.new(heap),
+            lens: Array.filled(0),
+            states: StateCodes.new(),
+        )
+    }
+
+    /// The shortest for literals that come so often, two of which have to.
+    pub fn set(self: &mut Self, counts: &Array[u32, 256]) {
+        self.lengths.find(counts, u8.wrapping_from(BITS_MAX), &mut self.lens)
+        // The longest ones stand first, and each length by its literals.
+        mut code = 0_u32
+        mut len = BITS_MAX
+        while len > 0 {
+            for literal in 0..256_usize {
+                if u32.from(self.lens[literal]) == len {
+                    self.codes[literal] = u16.wrapping_from(code << 4 | len)
+                    code += 1
+                }
+            }
+            code >>= 1
+            len -= 1
+        }
+        for literal in 0..256_usize {
+            if self.lens[literal] == 0 {
+                self.codes[literal] = 0
+            }
+        }
+    }
+
+    /// How many bits literals take that come so often. None where one has no code.
+    pub fn cost_of(self: &Self, counts: &Array[u32, 256]) -> Option[u64] {
+        mut bits = 0_u64
+        for literal in 0..256_usize {
+            let len = self.codes[literal] & 15
+            if counts[literal] > 0 && len == 0 {
+                return None
+            }
+            bits += u64.from(counts[literal]) * u64.from(len)
+        }
+        Some(bits)
+    }
+
+    /// Writes the weights by which a reader makes the same codes, the shorter of the two ways. False where neither can say them.
+    pub fn put(self: &mut Self, writer: &mut BitWriter) -> bool {
+        mut bits_max = 0_u8
+        mut count = 0_usize
+        for literal in 0..256_usize {
+            let len = self.lens[literal]
+            if len > 0 {
+                bits_max = max(bits_max, len)
+                count = literal
+            }
+        }
+        // The last one is known by the others.
+        mut weights: Array[u8, 256] = Array.filled(0)
+        mut counts: Array[u32, 12] = Array.filled(0)
+        for literal in 0..count {
+            let len = self.lens[literal]
+            let weight = if len > 0 { bits_max + 1 - len } else { 0_u8 }
+            weights[literal] = weight
+            counts[usize.from(weight)] += 1
+        }
+        let weights = &weights[..count]
+        let head = writer.as_slice().len()
+        writer.reserve(8)
+        writer.put(0, 8)
+        mut most = 0_u32
+        for times in &counts {
+            most = max(most, *times)
+        }
+        if usize.from(most) < count {
+            self.put_packed(writer, weights, &counts)
+            let len = writer.as_slice().len() - head - 1
+            if len < 128 && (count > 128 || len < (count + 1) / 2) {
+                writer.set_bytes(head, &[u8.wrapping_from(len)])
+                return true
+            }
+        }
+        if count > 128 {
+            return false
+        }
+        writer.cut(head)
+        writer.reserve(8 * u64.from(count) + 16)
+        writer.put(127 + u64.from(count), 8)
+        mut at = 0_usize
+        while at < count {
+            let second = if at + 1 < count { weights[at + 1] } else { 0 }
+            writer.put(u64.from(weights[at]) << 4 | u64.from(second), 8)
+            at += 2
+        }
+        true
+    }
+
+    /// By two states in turns, of which the reader takes the first one's first.
+    fn put_packed(
+        self: &mut Self,
+        writer: &mut BitWriter,
+        weights: &[u8],
+        counts: &Array[u32, 12],
+    ) {
+        share_out(counts, 6, &mut self.states.shares)
+        self.states.set()
+        put_shares(writer, &self.states.shares)
+        writer.reserve(8 * u64.from(weights.len()) + 32)
+        let count = weights.len()
+        mut now = [0_u32, 0]
+        for back in 1..count + 1 {
+            let nth = count - back
+            let weight = usize.from(weights[nth])
+            let state = now[nth % 2]
+            now[nth % 2] = if back <= 2 {
+                self.states.begin(weight)
+            } else {
+                let bits = self.states.bits_before(state, weight)
+                writer.put(u64.from(state & (1 << bits) - 1), bits)
+                self.states.follow(state, bits, weight)
+            }
+        }
+        let log = self.states.shares.log
+        for nth in &[1_usize, 0] {
+            writer.put(u64.from(now[*nth] & (1 << log) - 1), log)
+        }
+        writer.put(1, 1)
+        writer.end_byte()
+    }
+
+    /// Writes literals as one stream, from the last to the first, and the bit above it.
+    pub fn put_stream(self: &Self, writer: &mut BitWriter, literals: &[u8]) {
+        writer.reserve(u64.from(BITS_MAX) * u64.from(literals.len()) + 8)
+        let codes = &self.codes
+        mut left = literals.len()
+        while left >= 5 {
+            mut word = 0_u64
+            mut count = 0_u64
+            let five = &literals[left - 5..left]
+            for back in 1..6_usize {
+                let code = u64.from(codes[usize.from(five[5 - back])])
+                word |= code >> 4 << count
+                count += code & 15
+            }
+            writer.put(word, u32.wrapping_from(count))
+            left -= 5
+        }
+        while left > 0 {
+            left -= 1
+            let code = u64.from(codes[usize.from(literals[left])])
+            writer.put(code >> 4, u32.wrapping_from(code & 15))
+        }
+        writer.put(1, 1)
+        writer.end_byte()
+    }
+}

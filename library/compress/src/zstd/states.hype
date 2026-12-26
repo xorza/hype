@@ -25,6 +25,17 @@ pub struct Shares {
     pub log: u32,
 }
 
+impl Shares {
+    pub fn none() -> Shares {
+        Shares(of: Array.filled(0), count: 0, log: 0)
+    }
+
+    /// How many states a symbol has.
+    pub fn states_of(self: &Self, symbol: usize) -> u32 {
+        u32.wrapping_from(self.of[symbol].abs())
+    }
+}
+
 /// Reads the shares that stand at `at`, and gives where they end. None where they are malformed or go past `end`, after which 8 bytes have to be.
 pub fn read_shares(
     bytes: &[u8],
@@ -106,17 +117,30 @@ pub fn read_shares(
 
 /// Fills the first `1 << shares.log` states. What a symbol means is `meanings`.
 pub fn fill(states: &mut [State], shares: &Shares, meanings: &[State]) {
-    let len = 1_usize << usize.from(shares.log)
-    let states = &mut states[..len]
+    let states = &mut states[..1_usize << usize.from(shares.log)]
+    spread(states, shares)
     mut next: Array[u32, 256] = Array.filled(0)
+    for symbol in 0..shares.count {
+        next[symbol] = shares.states_of(symbol)
+    }
+    for state in states.iter_mut() {
+        let symbol = usize.wrapping_from(*state)
+        let nth = next[symbol]
+        next[symbol] = nth + 1
+        let bits = shares.log - (31 - nth.leading_zeros())
+        let follows = (nth << bits) - (1_u32 << shares.log)
+        *state = meanings[symbol] | u64.from(follows) << 16 | u64.from(bits)
+    }
+}
+
+/// Puts the symbol of each state there, of which there are as many as `shares` say.
+pub fn spread(states: &mut [State], shares: &Shares) {
+    let len = states.len()
     mut high = len
     for symbol in 0..shares.count {
         if shares.of[symbol] == -1 {
             high -= 1
             states[high] = u64.wrapping_from(symbol)
-            next[symbol] = 1
-        } else {
-            next[symbol] = u32.wrapping_from(shares.of[symbol])
         }
     }
     let step = (len >> 1) + (len >> 3) + 3
@@ -129,13 +153,5 @@ pub fn fill(states: &mut [State], shares: &Shares, meanings: &[State]) {
                 at = at + step & len - 1
             }
         }
-    }
-    for state in states.iter_mut() {
-        let symbol = usize.wrapping_from(*state)
-        let nth = next[symbol]
-        next[symbol] = nth + 1
-        let bits = shares.log - (31 - nth.leading_zeros())
-        let follows = (nth << bits) - (1_u32 << shares.log)
-        *state = meanings[symbol] | u64.from(follows) << 16 | u64.from(bits)
     }
 }

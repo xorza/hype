@@ -1,5 +1,6 @@
 use core.alloc.Heap
 use core.marker.Copy
+use core.panic.assert
 use core.simd.Simd
 use core.vec.Vec
 
@@ -51,6 +52,25 @@ impl BitWriter {
     pub fn put_bytes(self: &mut Self, bytes: &[u8]) {
         (&mut self.bytes.as_mut_slice()[self.at..self.at + bytes.len()]).copy_from(bytes)
         self.at += bytes.len()
+    }
+
+    /// The bytes that are whole.
+    pub fn as_slice(self: &Self) -> &[u8] {
+        &self.bytes.as_slice()[..self.at]
+    }
+
+    /// Takes away all that is behind so many bytes.
+    pub fn cut(self: &mut Self, len: usize) {
+        assert(len <= self.at)
+        self.at = len
+        self.word = 0
+        self.count = 0
+    }
+
+    /// Writes over bytes that are whole.
+    pub fn set_bytes(self: &mut Self, at: usize, bytes: &[u8]) {
+        assert(at + bytes.len() <= self.at)
+        (&mut self.bytes.as_mut_slice()[at..at + bytes.len()]).copy_from(bytes)
     }
 
     /// How many bits of the last byte are written.

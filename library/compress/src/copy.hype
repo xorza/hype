@@ -9,6 +9,19 @@ pub fn word_at(bytes: &[u8], at: usize) -> u64 {
     Simd[u64, 2].from_bits(Simd[u8, 16].load(&bytes[at..])).to_array()[0]
 }
 
+/// Copies `len` bytes, and up to 15 more or 16 where it is none.
+@inline
+pub fn put(to: &mut [u8], at: usize, bytes: &[u8], from: usize, len: usize) {
+    mut done = 0_usize
+    loop {
+        Simd[u8, 16].load(&bytes[from.wrapping_add(done)..]).store(&mut to[at.wrapping_add(done)..])
+        done = done.wrapping_add(16)
+        if done >= len {
+            return
+        }
+    }
+}
+
 /// The first bytes over and over, by how many there are of them.
 comptime TURNS: Array[Array[u8, 16], 16] = turns()
 

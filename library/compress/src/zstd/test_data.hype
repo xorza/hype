@@ -701,3 +701,7 @@ pub comptime MADE: &[(name: &Str, hex: &Str, gives: Option[(len: usize, sum: u32
         gives: None,
     ),
 ]
+
+/// How long the levels 1, 3 and 9 of zstd make 2,000 lines of a log, and 40,000 grains.
+pub comptime LOG: Array[usize, 3] = [13222, 13031, 12191]
+pub comptime GRAIN: Array[usize, 3] = [16680, 18125, 19154]

@@ -107,12 +107,12 @@ export fn extract(heap: Heap, bytes: &[u8], folder: &Str, limits: ExtractLimits)
 
 ## The plan
 
-1. **zstd packs**, read back by our own reader and by Python's; sizes held to levels 1, 3 and 9.
-2. **xz unpacks**: held to the sample files of XZ Utils, the bad ones among them, and to what Python's `lzma` packs at each preset, cut and changed as those of zstd, and measured.
-3. **Tar**, read and written: files of GNU tar, `bsdtar` and Python; the file of CVE-2025-62518; every head changed at every byte.
-4. **Zip**, read and written: files of Python's `zipfile` and Info-ZIP's; the bomb; the cases that PyPI refuses; more than 65,535 files, and sizes past 4 GiB by a head alone.
-5. **`extract`**, with two private operations of `Fs`, for a link and for a file's time. Tests: a tar in each of the four ways, a window past the limit, each way out that Python's CVEs of 2025 took, and names that differ only by case on a disk that sees no difference.
+1. **xz unpacks**: held to the sample files of XZ Utils, the bad ones among them, and to what Python's `lzma` packs at each preset, cut and changed as those of zstd, and measured.
+2. **Tar**, read and written: files of GNU tar, `bsdtar` and Python; the file of CVE-2025-62518; every head changed at every byte.
+3. **Zip**, read and written: files of Python's `zipfile` and Info-ZIP's; the bomb; the cases that PyPI refuses; more than 65,535 files, and sizes past 4 GiB by a head alone.
+4. **`extract`**, with two private operations of `Fs`, for a link and for a file's time. Tests: a tar in each of the four ways, a window past the limit, each way out that Python's CVEs of 2025 took, and names that differ only by case on a disk that sees no difference.
 
 ## Found
 
 - **A program with a window ends with signal 11 on macOS, now and then**: `tests/window/mac_desktop.py` in CI on `master` at `c259f3b3`, after the pace was measured. A `BrokenPipeError` of an earlier run of the same job may be the same.
+- **`Fs.replace` fails on Windows, now and then, where others replace the same file or ask for its real path**: 16 times of 600 in `the real path of a file that is replaced meanwhile is its own`, in the same run. With eight programs on one file, Windows 11 says now and then that there is none, for some 100 ms, to all who open it, and `open_for` then fails after it found the old file. In CI the real path never failed, so there it is another step.

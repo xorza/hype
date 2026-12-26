@@ -3,10 +3,12 @@
 use core.alloc.Heap
 use core.cmp.{max, min}
 use core.vec.Vec
+use effort.Effort
 use step.Step
 use unpack_error.UnpackError
 use zstd.block.Place
 use zstd.frames.{Frames, Stop}
+use zstd.packing.pack_frame
 
 /// What `bytes` were before they were packed. An error where that is more than `bytes_max`: 100 bytes may give 1 MiB. Of several frames behind one another it is all they have.
 export fn unpack(heap: Heap, bytes: &[u8], bytes_max: usize) -> Result[Vec[u8], UnpackError] {
@@ -42,6 +44,11 @@ export fn unpack(heap: Heap, bytes: &[u8], bytes_max: usize) -> Result[Vec[u8], 
             },
         }
     }
+}
+
+/// Packs `bytes`, with a checksum and how many they are. Who unpacks piece by piece keeps up to 4 MiB of them.
+export fn pack(heap: Heap, bytes: &[u8], effort: Effort) -> Vec[u8] {
+    pack_frame(heap, bytes, effort)
 }
 
 /// Unpacks what comes piece by piece, and keeps as many of the last bytes as what was packed asks for.

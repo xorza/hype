@@ -1,0 +1,100 @@
+//! What a block becomes: runs of literals, and copies of what was before.
+
+use copy.put
+use core.alloc.Heap
+use core.marker.Copy
+use core.vec.Vec
+use zstd.back_bits.PAD
+use zstd.block.BLOCK_MAX
+
+pub struct Steps {
+    /// The literals of all runs, of which there are `literal_count`, and room.
+    literals: Vec[u8],
+    literal_count: usize,
+    pub all: Vec[Step],
+    /// The last three distances, as the reader has them there.
+    pub last: Array[usize, 3],
+    /// What they were as the block began.
+    before: Array[usize, 3],
+}
+
+/// Some literals, and a copy. Its number is 1 to 3 for one of the last distances, and else the distance and 3.
+@derive(Copy)
+pub struct Step { pub run: u32, pub len: u32, pub number: u32 }
+
+impl Steps {
+    pub fn new(heap: Heap) -> Steps {
+        Steps(
+            literals: Vec.filled(heap, BLOCK_MAX + PAD, 0),
+            literal_count: 0,
+            all: Vec.new(heap),
+            last: [1, 4, 8],
+            before: [1, 4, 8],
+        )
+    }
+
+    /// Takes `bytes[from..at]` as literals, and a copy of `len` bytes behind them.
+    pub fn push(
+        self: &mut Self,
+        bytes: &[u8],
+        from: usize,
+        at: usize,
+        distance: usize,
+        len: usize,
+    ) {
+        self.push_literals(bytes, from, at)
+        // Behind no literal the last distance would be the same copy going on, so the three are the next two and the last less one.
+        let last = self.last
+        let past = if at > from { 1_usize } else { 0 }
+        let number = if distance == last[0] && past == 1 {
+            1_usize
+        } else if distance == last[1] {
+            1 + past
+        } else if distance == last[2] {
+            2 + past
+        } else if past == 0 && distance == last[0].wrapping_sub(1) {
+            3
+        } else {
+            distance + 3
+        }
+        match if number > 3 { 3 } else { number - past } {
+            0 => (),
+            1 => self.last = [distance, last[0], last[2]],
+            _ => self.last = [distance, last[0], last[1]],
+        }
+        self.all.push(
+            Step(
+                run: u32.wrapping_from(at - from),
+                len: u32.wrapping_from(len),
+                number: u32.wrapping_from(number),
+            ),
+        )
+    }
+
+    /// Takes `bytes[from..to]` as literals: the last ones of a block have no copy.
+    pub fn push_literals(self: &mut Self, bytes: &[u8], from: usize, to: usize) {
+        let len = to - from
+        let at = self.literal_count
+        if to + 16 <= bytes.len() {
+            put(self.literals.as_mut_slice(), at, bytes, from, len)
+        } else {
+            (&mut self.literals.as_mut_slice()[at..at + len]).copy_from(&bytes[from..to])
+        }
+        self.literal_count = at + len
+    }
+
+    pub fn literals(self: &Self) -> &[u8] {
+        &self.literals.as_slice()[..self.literal_count]
+    }
+
+    /// Begins another block. The distances are those before this one where it was not written as steps, as the reader is told of none.
+    pub fn clear(self: &mut Self, is_written: bool) {
+        if is_written {
+            self.before = self.last
+        } else {
+            self.last = self.before
+        }
+        self.all.clear()
+        self.literal_count = 0
+    }
+}
