@@ -149,6 +149,13 @@ test "a name is brought in where it stands" fn(heap: Heap) {
             end: 13,
             added: "use b.C\n\n",
         ),
+        (
+            text: "/// It is copied.\nimpl Copy for A { }\n",
+            path: "b.C",
+            start: 0,
+            end: 0,
+            added: "use b.C\n\n",
+        ),
     ]
     for case in &cases {
         let ast = Ast.parse(heap, case.text)

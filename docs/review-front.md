@@ -669,24 +669,6 @@ Needs: front-13      Waits for the owner: nothing
 - [ ] `tests/harness/tests/hype/formatter.rs:188`: the sweep passes over each line with a comment and puts none in a new place, so the part with the most rules is tested least. Target: a test over each `.fmt` of `tests/fmt`: ` // c` and a line end after each token in turn, a package of many files for one run of `hype fmt`.
       Test: a second run changes nothing, and what stands before the comment is the same as before, blanks and commas apart. At least 1,000 texts parse.
 
-#### front-16. What the editor shows
-Files: `compiler/hype/ide/src/completion.hype`, `fit.hype` (new), `symbols.hype`, `hover.hype`, `folding.hype`, `used_lines.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/ide/src/completion.hype:434`: the first 100 names of other modules are offered, not the best. In a large package the exact name of `core` is never among them. Target: `fit.hype` from `symbols.hype`; all names are ranked, 100 kept, and only those get their `use`.
-      Test: 120 names that hold `o…s` and one `Os` in the package read last: `Os` is the first of the 100.
-- [ ] `compiler/hype/ide/src/completion.hype:323`, `hover.hype:125`: a constant is shown with its whole value; one line of 219,527 characters was sent. Target: a value over one line or over `VALUE_LEN_MAX` (120) characters is written ` = …`, in both.
-      Test: a value of 120 characters is whole, one of 121 is ` = …`.
-- [ ] `compiler/hype/ide/src/hover.hype:90`: `docs_of` has no `.Impl`, so a `use` is put between the documentation of an `impl` and the `impl`, which is an error. Target: `.Impl`, and a `match` with no `_`.
-      Test: a file that starts with `/// It is copied.` / `impl Copy for A { }` gets its `use` above the documentation.
-- [ ] `compiler/hype/ide/src/folding.hype:79`: two folds may start on one line. Target: each open bracket keeps how many folds there were when it opened; from there on those of the same first line go.
-      Test: `foo({` / `1` / `2` / `}, {` / `4` / `5` / `})` folds 0..5 and 3..5.
-- [ ] `compiler/hype/ide/src/folding.hype:92`: a `use` over several lines cuts the fold of the uses. Target: a line inside brackets that a `use` opened is of the uses.
-      Test: three `use` lines, the second over four lines: one fold over all six.
-- [ ] `compiler/hype/ide/src/completion.hype:271`: a function is offered with a `use` for a trait whose name the module has for something else, so the file declares the name twice. Target: `function` offers nothing there.
-      Test: a module with its own `Show` gets no `show` of `core.fmt.Show`.
-- [ ] `compiler/hype/ide/src/completion.hype:410`: `Some`, `None`, `Ok` and `Err` are offered as types. Target: `Builtin.from_name` gives the kind; the four are variants, and left out where only a type may stand.
-      Test: after `x: ` none of the four; after `= ` all, of the kind `Variant`.
-
 #### front-17. The files of `lsp`, moved
 Files: `compiler/hype/lsp/src/question.hype`, `workspaces.hype`, `picked.hype`, `offers.hype`, `position.hype`, `documents.hype`, `checked.hype` (new), `document.hype`, `told.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -745,7 +727,7 @@ Needs: driver-25, for `LoadedFile` and the loader; sema-tables-14, for `add_modu
 
 #### front-24. One machinery for the actions
 Files: `compiler/hype/ide/src/edit.hype`, `free_name.hype`, `names_in.hype` (new), `rewrite.hype`, `standing.hype`, `rename.hype`, `trial.hype`, `put_body.hype`, `take_function.hype`, `form.hype`, `stand_in.hype`, `actions.hype`, `names.hype`, `outline.hype`, `sema/src/code/tested.hype`, `sema/src/program/def.hype`, `syntax/src/ast.hype`, `docs/DESIGN.md`
-Needs: front-16      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/hype/ide/src/rewrite.hype:23`, `standing.hype`, `rename.hype:299-329`, `trial.hype:11`: two rings of two modules. Target: `Edit`, `Piece` and `NewName` in `edit.hype`; `new_error`, `errors_of` and `place_text` in `trial.hype`. No change in behaviour.
       Test: the tests that exist.
 - [ ] `compiler/hype/ide/src/put_body.hype:329`, `rewrite.hype:148`, `form.hype:132`, `stand_in.hype:132`, `actions.hype:65`, `take_function.hype:42`: edits are spliced in three places, `inner` is `unwrapped`, seven of eight variants repeat `message`, the item around a place is found by five loops and the nodes of a file by 15. `Form`, `Change` and `Put` each name two things. Target: `splice`, one `unwrapped`, `Work { Fix, Refactor }`, `Ast.item_at`, `Ast.items`, `Ast.ids`; the ones in `take_function` and `put_body` are `TakenForm`, `TakenChange` and `PutBody`.
@@ -807,3 +789,6 @@ Needs: front-10, sema-bodies-15, sema-bodies-17, c-19      Waits for the owner: 
   refuses an action as a lost one does. A quick fix is refused for an error in what it writes, not for any in its item, as a
   hidden one may be there; so `Trial.Written` holds the `Standing`, and no errors from before. The condition of a test's
   function is `test` besides that of the test, and `bench` for a bench.
+- **front-16**: a field's default is cut as a constant's value is, and one that a function makes at its body, as its head
+  says the type. The folds of a line are one by what a bracket knows of the one in it, not by a count of folds, as the
+  inner one's own folds come before it. `Fit` has no `Ord`, which is not derived.

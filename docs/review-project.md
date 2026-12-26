@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 157 batches with 470 items in ten areas. No question for the owner is open.
+There are 156 batches with 463 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -11,7 +11,7 @@ There are 157 batches with 470 items in ten areas. No question for the owner is 
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 13 | 31 |
 | `c` | the bootstrap, `compiler/c` | 8 | 23 |
 | `backend` | `ir`, `codegen` and `link` | 29 | 83 |
-| `front` | text, syntax, formatter, errors and the editor | 15 | 50 |
+| `front` | text, syntax, formatter, errors and the editor | 14 | 43 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
 | `core-std` | `library/core` and `library/std` | 14 | 61 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
@@ -506,7 +506,6 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| front-16 | What the editor shows | The editor leaves out the best name | - |
 | driver-6 | A test has one name, wherever it is run | One test has two names, so other cases run | - |
 | driver-7 | What a try is given ends | A smaller case is given numbers without end | - |
 | driver-8 | Files for what two modules share | Two files, for the next one | driver-6 |
@@ -619,7 +618,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | front-18 | Two kinds of question | Two kinds of question | front-17 |
 | front-19 | `server.hype` by its parts | The server by its parts | front-18 |
 | front-20 | Conversations with the server | Conversations hold the parts | front-19 |
-| front-24 | One machinery for the actions | One machinery for the actions | front-16 |
+| front-24 | One machinery for the actions | One machinery for the actions | - |
 | c-19 | Layers, a move without a change | The layers of C, a move | - |
 | c-20 | `check.c` in nine files, a move without a change | `check.c` in nine files, a move | c-19 |
 | harness-14 | CI runs every check, and each once | Each check of CI once, and what fails is kept | c-17, harness-5 |

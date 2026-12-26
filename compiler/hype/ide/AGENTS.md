@@ -4,13 +4,14 @@ Answers in places and names of the language. It knows no protocol and does no I/
 editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contributing/architecture.html) have it.
 
 - **A hover shows the declaration as it is written**, without its body, and the documentation, as gopls and rust-analyzer do;
-  of a binding its type. A field written short, `Point(x:)`, is shown as both things it is.
+  of a binding its type. A field written short, `Point(x:)`, is shown as both things it is. A value of several lines, or of more
+  than 120 characters, is ` = …`, here and in completion, as a table was sent whole at each letter.
 - **The type of a function is that of its result**, and of a slice, an array or a reference that of what is in it. Refused:
   what an `Option` holds, as the enum is a type to read too.
 - **Completion puts a name where the cursor is, and checks that body**, as IntelliJ and rust-analyzer do. So `x.` parses,
   and the type of `x` says what follows.
-- **A name of another module is offered once a letter is written**, 100 of them at most, after all others, with the `use` it
-  takes as the formatter writes it. So is a method whose trait is not in scope.
+- **A name of another module is offered once a letter is written**, the 100 best of them, after all others, with the `use` it
+  takes as the formatter writes it. So is a method whose trait is not in scope, unless the module has that name for another thing.
 - **The body of a function that reflects is known once all is checked**, as it is checked for its instances alone. So
   nothing is offered in one.
 - **The parameters of a call are found by its tokens**, as a call that is being written has no tree yet. A field is the
@@ -91,7 +92,8 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
 - **A hint is the type of a binding that states none**, after its name. A type past 25 bytes is shown without what is in its
   brackets, and a binding of another type at each turn of a `comptime for` has none. Refused: one after a short `x:`, which would
   read as the field's type; an edit that writes the type, as its names need not be in scope.
-- **Folds are made of the tokens**, by lines, so a text with an error has them too.
+- **Folds are made of the tokens**, by lines, so a text with an error has them too. A line starts one at most, the outer, and `use`
+  lines are one with those of several lines among them.
 - **A format is one edit, of the lines that differ**: what is alike at both ends stays, so a cursor there does. Refused:
   an edit for each difference, which Zed finds
   [by itself](https://github.com/zed-industries/zed/blob/main/crates/project/src/lsp_store.rs) in an edit of several lines.

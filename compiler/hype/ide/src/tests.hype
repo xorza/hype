@@ -285,6 +285,33 @@ test "a hover takes only spaces and tabs for the depth of a line" fn(heap: Heap)
     assert(shown.text.as_str() == "```hype\nfn go(\n\u{3000}\u{3000}self: u8,\n)\n```")
 }
 
+test "a long value is not shown" fn(heap: Heap) {
+    // `"…"`, of 120 characters with its quotes, and of 121, the last of which is several bytes.
+    mut whole = String.new(heap)
+    for _ in 0_u8..118 {
+        whole.append("a")
+    }
+    let long = String.from(heap, "${whole}é")
+    let text = String.from(
+        heap,
+        "comptime WHOLE: &Str = \"${whole}\"\ncomptime LONG: &Str = \"${long}\"\ncomptime LINES = 1_u8 +\n    1\ncomptime MADE = fn(heap: Heap) -> u8 {\n    1\n}\nstruct Point { x: u8 = 1 +\n    1, y: u8 = 1 }\n",
+    )
+    let program = program(heap, text.as_str(), "")
+    let shown = String.from(heap, "comptime WHOLE: &Str = \"${whole}\"")
+    for (part:, shown:) in &[
+        (part: "WHOLE", shown: shown.as_str()),
+        (part: "LONG", shown: "comptime LONG: &Str = …"),
+        (part: "LINES", shown: "comptime LINES = …"),
+        (part: "MADE", shown: "comptime MADE = fn(heap: Heap) -> u8 …"),
+        (part: "x:", shown: "x: u8 = …"),
+        (part: "y:", shown: "y: u8 = 1"),
+    ] {
+        let at = offset_of(text.as_str(), *part, 0)
+        let hover = hover(&program, MAIN, at) else { panic("${*part} is a name") }
+        assert(hover.text.as_str() == String.from(heap, "```hype\n${*shown}\n```").as_str())
+    }
+}
+
 test "a type is found behind a value" fn(heap: Heap) {
     let shapes =
         "pub struct Point { pub x: u8, pub next: &[Point] }\npub enum Dot { A }\n@layout(c) pub struct Of { x: u8 }\npub unsafe extern \"c\" let held: Of\n"
