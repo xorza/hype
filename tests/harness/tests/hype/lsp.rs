@@ -12,12 +12,12 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use harness::{Mutator, Suite, side_by_side};
+use harness::{Mutator, Suite, repository, side_by_side};
 
+use crate::SCRATCH;
+use crate::compared::cases;
 use crate::compiler::COMPILER;
 use crate::run::{End, fed};
-use crate::self_hosted::cases;
-use crate::{SCRATCH, repository};
 
 fn frame(message: &str) -> String {
     format!("Content-Length: {}\r\n\r\n{message}", message.len())

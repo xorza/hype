@@ -150,7 +150,7 @@ Five are the user's, and say so. The others follow from what is there, and chang
 - **Metal gets text, as now**, which the system compiles as the program runs. Refused: the bytes of a `metallib`, whose format Apple does not document.
 - **An executable holds the form of its own system alone**, as `hype` knows the target.
 - **The [bootstrap](../compiler/c/AGENTS.md) has none of it**, as with each new feature of the language, and `library/gpu`, `tests/gpu` and `examples/triangle` are
-  [not compared by both already](../tests/harness/tests/hype/self_hosted.rs).
+  [not compared by both already](../tests/harness/tests/hype/suites.rs).
 
 ### The numbers
 

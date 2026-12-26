@@ -13,12 +13,13 @@ use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::process::Command;
 use std::thread;
 
-use harness::sha256;
+use harness::{repository, sha256};
 
+use crate::SCRATCH;
+use crate::beside::{copy_tree, library_beside};
 use crate::compiler::COMPILER;
 use crate::lsp::real;
 use crate::run::{End, Run, ended, gave, printed};
-use crate::{SCRATCH, copy_tree, library_beside, repository};
 
 /// What stands for a server: `https://example.org/<name>` is the repository `remotes/<name>`.
 struct Remotes {

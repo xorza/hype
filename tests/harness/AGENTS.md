@@ -6,8 +6,10 @@ a compiler: `cargo` is needed to test Hype and not to build it. Every `cargo` co
 
 - **`src/`** — a folder of cases with the expected output beside each, a case split into packages, the changes made to
   a case, and readers of the executables and the debug info that are written.
-- **`tests/hype/`** — the compilers under test. `main.rs` holds what is of the bootstrap, and the modules what is of the
-  compiler in Hype.
+- **`tests/hype/`** — the compilers under test, a module for what is asked of them: `suites.rs` the folders of cases, `mutants.rs`
+  changed copies of these, `images.rs` what is in an executable, `commands.rs` command lines, packages and workspaces, `processes.rs` what
+  a program asks of the system, `limits.rs` what is long or deep, and a module for each tool of the compiler in Hype. `beside.rs` and
+  `compared.rs` are what they share.
 
 Decisions:
 

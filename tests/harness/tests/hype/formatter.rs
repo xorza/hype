@@ -7,11 +7,12 @@ use std::process::Command;
 use std::slice;
 use std::{fs, iter};
 
+use crate::SCRATCH;
+use crate::beside::workspace;
+use crate::compared::first_difference;
 use crate::compiler::{COMPILER, hype, scratch_left_in};
 use crate::run::{End, Run, fed, gave, printed};
-use crate::self_hosted::first_difference;
 use crate::texts::{Facts, Text, facts};
-use crate::{SCRATCH, workspace};
 use harness::{
     Fixture, Mode, Mutator, Outcome, Suite, hype_files, is_manifest_path, repository, side_by_side,
 };

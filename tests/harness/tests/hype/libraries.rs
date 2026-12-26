@@ -6,9 +6,9 @@ use std::process::Command;
 
 use harness::Dynamic;
 
+use crate::beside::library_beside;
 use crate::compiler::hype;
 use crate::host::{HOST, LINUX_HOSTS, WINDOWS};
-use crate::library_beside;
 use crate::program::Program;
 use crate::random_calls::RandomCalls;
 use crate::run::{ended, gave, transcript};

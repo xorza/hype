@@ -278,11 +278,9 @@ Needs: nothing      Waits for the owner: nothing
 #### harness-16. The two large files stand by what they ask
 Files: `main.rs`, `self_hosted.rs`, the files of the table *Modules*, `tests/harness/AGENTS.md`
 Needs: nothing      Waits for the owner: nothing
-- [ ] `main.rs` (1,499 lines) is of the bootstrap and holds the helpers of all; `self_hosted.rs` (1,801 lines) has 25 tests on ten subjects and the helpers of three other files. Target: the table in section 2. A move alone, names and texts stay, and the bullet on `tests/hype/` in `AGENTS.md` says the new rule.
-      Test: `cargo gate-test -- --list` and `cargo gate-self -- --list` have the same names behind the last `::` as before.
-- [ ] `self_hosted.rs:1660-1801`: the test of the changed copies is one function of 140 lines that makes, reads, sorts and runs them. Target: `changed(suite) -> Vec<Mutant>`, `placed(mutants) -> (Vec<Check>, Vec<Batch>)` and the test, in `mutants.rs`, as a commit of its own.
+- [ ] `mutants.rs`: the test of the changed copies is one function of 140 lines that makes, reads, sorts and runs them. Target: `changed(suite) -> Vec<Mutant>`, `placed(mutants) -> (Vec<Check>, Vec<Batch>)` and the test, in `mutants.rs`, as a commit of its own.
       Test: it writes the same folders under the scratch folder as before, by their list.
-- [ ] `texts.rs:31`, `self_hosted.rs:522`: whether a path is a manifest is decided in two places. Target: `Text::of_file` alone.
+- [ ] `texts.rs:31`, `suites.rs:350`: whether a path is a manifest is decided in two places. Target: `Text::of_file` alone.
 
 #### harness-17. `hype` is asked what the bootstrap is
 Files: `commands.rs`, `processes.rs`, `compiler/c/tests/driver.cmake`
@@ -377,5 +375,6 @@ Needs: nothing      Waits for the owner: nothing
   its end. The case `field_order` is out of the test of the refactorings, as it prints the size of a closure, which is of how it is written.
 - **harness-4.** The runner of BoringSSL is fetched by `peers.fetch_commit`, and built outside what is kept: the job of each processor has one cache with the other, and a program is of one.
 - **harness-5.** That nginx is started again was held by a program in its place that finds the port taken twice, as nginx is not on every machine. The line by which a server says its port is no part of its output.
+- **harness-16.** `examples.rs` was there already. The two tests that both files had by one name are `a_link_is_no_module` and `a_name_that_starts_with_a_dot_is_no_module`, and those of `hype` end with `_of_hype` until harness-17 has one ask both.
 - **harness-10.** `0x5_f16` is no error: `f`, `1` and `6` are digits of base 16, so it is the number 0x5f16, and stands in `tests/syntax/literals.hype` as such. The error is held by `0b1_f16`. The error of a substitution without `@lang(fmt)` was shown by the line of `err_text_patterns` alone, and is a line of `err_missing_lang` now.
 - **harness-3.** The other end is to have an error wherever `hype.tls` has one, but for one that made it itself by a cut, and OpenSSL's server, which goes on to the next client.

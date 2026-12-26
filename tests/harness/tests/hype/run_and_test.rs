@@ -4,11 +4,12 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
+use crate::SCRATCH;
+use crate::beside::{library_beside, package_beside, workspace};
 use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, executable_name};
 use crate::program::Program;
 use crate::run::{End, Run, ended, fed, gave, printed};
-use crate::{SCRATCH, library_beside, package_beside, workspace};
 
 /// Tests that end in each way there is, the first of them the slowest.
 const TESTED: &str = r#"//- package
