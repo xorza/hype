@@ -314,8 +314,10 @@ borrowck ──> borrowck/contract ──> borrowck/instance ──> program/reg
 - **An exact region of a parameter given by value is the source's own.** Without this the plain rule refuses `fn more(words: Vec[&Str]) -> Vec[&Str] { words }`,
   which is accepted and right today. It costs a caller nothing, since the value has left it. In Rust `Vec<&'a str> -> Vec<&'a str>` says it. My own reasoning, from
   [invariance](https://doc.rust-lang.org/reference/subtyping.html).
-- **A closure's result is tied to the exact regions of its captures, and to those alone.** Refused: to all it captures, by which the loan of a captured local lasts as
-  long as anything the closure gave. My own reasoning.
+  Two references of different types are never the same reference, so their regions are not made one.
+- **A closure's result is tied to what its captures hold as its body ties the two**, and the body is checked first, as rustc's
+  [closure requirements](https://rustc-dev-guide.rust-lang.org/borrow-check/region-inference/closure-constraints.html) are. Refused: to the exact regions of its captures by
+  their types, which refuses `put(once(|| lent), &near)` where `near` outlives `lent`; to all it captures, by which the loan of a captured local lasts as long as anything the closure gave.
 - **A contract is a list of `Stated`, made by one function for both sides.** C has this in part (`assume_contract`). Refused: bit sets with a loop to a fixed point,
   as today, a second algorithm beside the regions' own.
 - **An impl that hides a type parameter is refused as a function is that takes it.** Rust closes the hole by the bound that every `Box<dyn Trait>` carries: its
@@ -360,24 +362,6 @@ by the bootstrap after each batch: a count over the repository found nothing tha
 
 Each case below is one package. "Refused" cases end in `tests/check/*.err`, with the place given; "accepted" ones in `tests/run/*.out`, with the status.
 
-#### soundness-2. A result gives no way to store in what a parameter holds
-Files: `borrowck.hype`, `borrowck/contract.hype`, `program/error/borrow_error.hype`, `loan_signature.c`, `loan_call.c`, `loans.c`, `loans.h`, `docs/DESIGN.md`, `tests/check/err_from.hype`, `tests/run/borrowed_fields.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `borrowck.hype:1007`, `loan_signature.c:298`: the walk over what a body may not store starts at the first parameter, so a region of the result that must outlive a parameter's, another of the result's or constant data is never
-      reported. Target: both loops start at the result (slot 0), less the positions that a type parameter or an associated type gives (`param_region`; `BY_PARAMETER`, `BY_ASSOCIATION`), and report `BorrowError.ResultReaches`:
-      "the result reaches what `self` holds, through which a caller could store a shorter reference there, and no signature can show that". In C, `violation` gets the same three cases.
-      Test: in `err_from.hype`, each refused at the expression that gives the result: `fn first_mut(self: &mut Self) -> &mut &Str { &mut self.first }` of `struct Names { first: &Str }`; `fn skip(self: &mut Self, count: usize) -> &mut Self` of `struct Parser { text: &Str, at: usize }`;
-      `fn view(m: &Mutex[&i64]) -> &Mutex[&i64] { m }`; `fn same(v: &mut &i64) -> &mut &i64 { v }`. Accepted, in `borrowed_fields.hype`: the same `first` and `skip` with a type parameter, `struct Names[T] { first: T }` and `fn first_mut(self: &mut Self) -> &mut T`, and a `fn first(self: &Self) -> &Str`; the program reads
-      back what it stored. A caller of `Names[&Str]` that stores a text of an inner block and reads it after is refused, as today.
-- [ ] `borrowck.hype:912`, `loan_call.c:171`, `loan_signature.c:30`: with the walk above, a function that gives back a parameter it was given by value would be refused, since the caller and the body are told one direction only. Target: `source_ties` and `source_tie` give `Same` for an exact written region
-      of the result and an exact one of a source given by value; the caller relates both ways and the body may assume both. `source_regions` goes.
-      Test: accepted with status 0: `fn more(words: Vec[&Str]) -> Vec[&Str] { words }`, `fn passed(shape: Box[dyn Shape]) -> Box[dyn Shape] { shape }`, and a `more` that pushes `"end"` first. Refused at the caller: `let all = more(words)`, then `all.push(short.as_str())` of a `short` that ends before `all` is read.
-- [ ] `borrowck.hype:379`, `borrowck.hype:414`, `borrowck.hype:1244`, `loans.c:207`: a closure that gives back a `&mut &i64` it captured is made and called with the same one-way relation, so `put(call(|| lent), &near)` stores a reference that ends. Target: as a closure becomes a `fn`, and in the closure's own body, the exact regions of
-      its result are one with the exact regions of its captures (`source_ties` over `captures(...)`, starting from covariant); the others as today.
-      Test: refused in `err_from.hype`: with `fn call[T](f: &fn() -> T) -> T { f() }`, `put(call(|| lent), &near)` where `near` ends before `lent` is read, at `&near`. Accepted: the same with a `near` that outlives `lent`; and a closure that gives a `&i64` of a captured local, after which the local is changed.
-- [ ] `borrowck/contract.hype`: the neighbours of the four functions have no case. Test, refused in `err_from.hype`: `impl First for Names` of `trait First { fn first_mut(self: &mut Self) -> &mut &Str }`, at the result; `fn new(out: &mut Vec[&Str]) -> Self` of `struct Collector { out: &mut Vec[&Str] }`, in the words of today; `fn joined(a: &mut &Str, b: &mut &Str) -> &mut &Str from a { b }`, at `b`. Accepted in `borrowed_fields.hype`: `fn sorted(words: &Vec[&Str]) -> Vec[&Str]`, and `struct Collector[T] { out: &mut Vec[T] }` with its `new`, which prints what it collected.
-- [ ] `docs/DESIGN.md:635`: the document says that no signature could show a stored reference and does not speak of the result. Target: the sentence of batch 2 in section 2. Test: none, a document.
-
 #### soundness-6. A destructor says what its type says
 Files: `resolve/traits.hype`, `program/error/trait_error.hype`, `program/regions.hype`, `borrowck.hype`, `borrowck/same_regions.hype`, `conformance.c`, `variance.c`, `same_regions.c`, `loans.c`, `library/core/src/{arena,box,deque,map,ordered_map,set,string,vec}.hype`, `library/std/src/channel.hype`, `docs/DESIGN.md`, `tests/check/err_destroy.hype`, `tests/check/err_async_tasks.hype`, `tests/run/destroy.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -394,7 +378,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### soundness-9. One contract for the caller and the body
 Files: `borrowck/contract.hype`, `borrowck.hype`, `borrowck/instance.hype`, `compiler/hype/sema/AGENTS.md`
-Needs: soundness-2      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `borrowck.hype:832`, `borrowck/instance.hype:63`, `borrowck.hype:1252`: what a signature states is worked out twice, with the same walk over `declared_regions` written out in each, and the two are kept alike by a comment. Batches 10 and 17 would each change both. Target: `state_contract` makes the list of `Stated`; `call` turns it into constraints, and `check_signature` walks it from each `long`. `known_by_params`, `know_source` and the loop to a
       fixed point go. No change of behaviour. Test: every existing `.err` and `.mir` is unchanged. A unit test in `contract.hype`: the list for `fn f[T](a: &mut Vec[T], b: T) -> &T from a`, written out, is the same for a call and for the body once the regions are renamed.
 - [ ] `compiler/hype/sema/AGENTS.md:99`: nor do they say that a signature is read once for both sides. Target: under "Mir", the decision "A contract is a list of `Stated`" of section 2. Test: none, a document.
@@ -415,14 +399,6 @@ Needs: nothing      Waits for the owner: nothing
       `main.Both` builds on a trait of its own `Self`". C: the same question in `check_methods`. Test: refused in `err_dyn.hype`, at the `dyn`: `&mut dyn Both`, and a `trait Over: Both`. Accepted: `trait Both: Put[i64]`. The error for `Self` past `self` in a function keeps its words.
 - [ ] `program/vtable.hype:233`, `dynamic.c:55`: a `&dyn Tagged` of `trait Tagged { type Tag … }` given to a generic function that names `X.Tag` panics `hype` (`mir/destroy.hype:136`); C takes it in `check` and says in `build` that a function with no generated body is called. Target: `DynWhy.AssocType`, "`dyn Tagged` does not say what its `Tag` is", with a note at the type; the same in C. Batch 18 gives the way to say it. Test: refused in `err_dyn.hype`, at the `dyn`, for the trait itself and for one that builds on it.
 - [ ] `docs/DESIGN.md:771`: Target: the sentence of batches 8 and 11. Test: none, a document.
-
-#### soundness-12. What a body was given and what it moved
-Files: `mir/lower.hype`, `primitives.c`, `tests/check/err_withs.hype`, `tests/check/err_moves.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `mir/lower.hype:3113`: `given()` looks at the bindings when the body is done, and a `defer` that is lowered at two exits has overwritten the first place of a binding. So `defer say({ with Fs = Disk(at: 0) { Fs.with_each(|| Fs.read()) 2 } })` before a `return 1` is accepted by `hype` and refused by C. Target: `declare` and the two pushes to `elsewhere` push to the field `given`; `given()` goes. Test: refused in `err_withs.hype` with the `return`, at
-      the same place and in the same words as without it, once and not twice.
-- [ ] `mir/lower.hype:1807`, `mir/lower.hype:1741`, `primitives.c:267`, `mir.c:12`: `text.move().len()` compiles to a read behind `text` and forgets the move, so `let count = text.move().len()` and then `text.len()` is accepted by both. Target: `in_place` puts an `Operand.Move` in a temporary, and `size_of_value` and `align_of_value` evaluate their operand; in C the argument of an intrinsic that is a `TAKE` goes through `in_temp`. Test: refused at the second `text`:
-      after `text.move().len()`, `text.move().as_ptr()` and `size_of_value(&text.move())`. Accepted: `text.len()` twice; and `text.move().len()` of a type with a destructor prints that the value ended before the next line. `.mir` files with such a move gain a temporary: bless and read them.
 
 #### soundness-13. Reflection and bounds by what is meant
 Files: `program/specialize.hype`, `resolve/reflection.hype`, `check/traits.hype`, `reflection.c`, `traits.c`, `tests/run/reflection.hype`, `tests/run/effects.hype`

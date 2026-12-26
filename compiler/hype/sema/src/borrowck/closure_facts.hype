@@ -1,0 +1,30 @@
+//! What the check of a closure's body found for the body it is written in, which is checked after it.
+
+use borrowck.withs.Asked
+use core.alloc.Heap
+use core.marker.Copy
+use core.vec.Vec
+
+pub struct ClosureFacts {
+    /// What it asks of what it did not make.
+    pub(parent) asked: Vec[Asked],
+    pub(parent) ties: Vec[ClosureTie],
+}
+
+/// That the region `long` outlives `short` in the body, one of them of what it gives at each call.
+@derive(Copy)
+pub(parent) struct ClosureTie { pub long: ClosureRegion, pub short: ClosureRegion }
+
+@derive(Copy)
+pub(parent) enum ClosureRegion {
+    /// Of what it captured: the position among the regions of the closure's type.
+    Captured(position: usize),
+    /// Of its result, which each call gives alike: the position there.
+    Given(position: usize),
+}
+
+impl ClosureFacts {
+    pub(parent) fn new(heap: Heap) -> Self {
+        Self(asked: Vec.new(heap), ties: Vec.new(heap))
+    }
+}

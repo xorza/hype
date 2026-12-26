@@ -305,7 +305,7 @@ static bool check_point(Visit *v) {
 }
 
 static void lifetime(Loans *loans, Loan *loan) {
-    reach(&loan->lifetime, NULL);
+    reach(loans, &loan->lifetime, NULL);
     for (const Lifetime *p = loan->lifetime.next; p; p = p->next) {
         if (p->slot <= loans->function->arity || p == &loans->constant) {
             loan->universal = true;

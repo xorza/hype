@@ -222,17 +222,14 @@ static void found(Withs *w, const Outside *outside, const Call *call, ClosureUse
 }
 
 static void trace(Withs *w, const Outside *o, Lifetime *from, ClosureUse use) {
-    reach(from, o->holders);
+    const size_t search = reach(w->loans, from, o->holders);
     for (const Call *call = o->calls; call; call = call->next) {
         for (const Via *v = call->via; v; v = v->next) {
-            if (v->region->visited == from) {
+            if (v->region->visited == search) {
                 found(w, o, call, use);
                 break;
             }
         }
-    }
-    for (Lifetime *p = from; p; p = p->next) {
-        p->visited = NULL;
     }
 }
 

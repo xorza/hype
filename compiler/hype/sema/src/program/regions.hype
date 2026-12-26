@@ -8,7 +8,7 @@ use core.panic.panic
 use core.vec.Vec
 use program.{Program, adt, assoc_regions}
 use program.adt.{adt_fields, declared_field_ty}
-use program.adt_region.{AdtRegion, DeclaredRegion, Variance}
+use program.adt_region.{AdtRegion, DeclaredRegion, TypeRegion, Variance}
 use program.assoc_regions.{ArgRegions, OfRegion}
 use program.closure.captures
 use program.error.SemaError
@@ -205,10 +205,10 @@ fn hold_params(program: &mut Program, start: usize, ty: TyId, held: Held) -> boo
 /// its argument's are beside the struct's own.
 fn field_region(program: &Program, ty: TyId) -> Option[AdtRegion] {
     mut variance: Option[Variance] = None
-    region_variances(program, ty, Variance.Covariant, |each| {
+    regions_of_type(program, ty, Variance.Covariant, |each| {
         variance = Some(match variance {
-            Some(found) => found.or(each),
-            None => each,
+            Some(found) => found.or(each.variance),
+            None => each.variance,
         })
     })
     match variance {
@@ -343,51 +343,44 @@ fn hides(program: &Program, ty: TyId) -> bool {
 /// at each call, then those of its parameters that are, which are invariant, as those of Rust's
 /// `dyn Fn(T)`; a `dyn`'s own, then those of its trait's arguments, invariant too. A parameter has
 /// none in the body it is declared for: what a call gives it is held to the call.
-pub fn region_variances(program: &Program, ty: TyId, outer: Variance, each: &mut fn(Variance)) {
+pub fn regions_of_type(program: &Program, ty: TyId, outer: Variance, each: &mut fn(TypeRegion)) {
     match program.types[ty] {
         .Ref(mutability:, pointee:) => {
-            each(outer)
-            // Nothing replaces the value behind a `&mut dyn` or a `&mut fn`, whose size is
-            // not known, so what it holds may be taken to live shorter, as Rust's unsized
-            // coercion takes a `&mut (dyn Trait + 'a)`.
-            let variance = match program.types[pointee] {
-                .Fn(..) | .Dyn(..) => outer,
-                _ => behind(mutability, outer),
-            }
-            region_variances(program, pointee, variance, each)
+            each(TypeRegion(variance: outer, of: ty))
+            regions_of_type(program, pointee, behind(program, mutability, pointee, outer), each)
         },
         // No loan: the regions of what it points to, as Rust's `*const T` is covariant in
         // `T` and `*mut T` invariant.
-        .Ptr(mutability:, pointee:) => region_variances(
+        .Ptr(mutability:, pointee:) => regions_of_type(
             program,
             pointee,
-            behind(mutability, outer),
+            behind(program, mutability, pointee, outer),
             each,
         ),
         // How long what the value holds, or what its closure captured, lives: `dyn Trait + 'a`
         // to Rust.
         .Dyn(DynTy(args:, ..)) => {
-            each(outer)
+            each(TypeRegion(variance: outer, of: ty))
             for arg in program.types.args.get(args) {
                 if *arg is .Ty(arg) {
-                    region_variances(program, arg, Variance.Invariant, each)
+                    regions_of_type(program, arg, Variance.Invariant, each)
                 }
             }
         },
         .Fn(fn_ty) => {
-            each(outer)
-            let given = given_variances(program, fn_ty)
-            for inner in given.move() {
-                each(outer.or(inner))
+            each(TypeRegion(variance: outer, of: ty))
+            let given = given_regions(program, fn_ty)
+            for TypeRegion(variance:, of:) in given.move() {
+                each(TypeRegion(variance: outer.or(variance), of:))
             }
             for _ in program.positions.get(fn_ty.given_params) {
-                each(Variance.Invariant)
+                each(TypeRegion(variance: Variance.Invariant, of: ty))
             }
         },
-        .Closure(..) => region_variances(program, captures(program, ty), outer, each),
+        .Closure(..) => regions_of_type(program, captures(program, ty), outer, each),
         .Adt(def:, args:) => {
             if program.adt_regions.get(&def) is Some(region) {
-                each(outer.or(region.variance))
+                each(TypeRegion(variance: outer.or(region.variance), of: ty))
             }
             let start = program.generics[def].start()
             for nth in 0..program.types.args.get(args).len() {
@@ -399,7 +392,7 @@ pub fn region_variances(program: &Program, ty: TyId, outer: Variance, each: &mut
                         } else {
                             outer
                         }
-                        region_variances(program, arg, variance, each)
+                        regions_of_type(program, arg, variance, each)
                     },
                     _ => { },
                 }
@@ -407,38 +400,42 @@ pub fn region_variances(program: &Program, ty: TyId, outer: Variance, each: &mut
         },
         .Tuple(fields) => {
             for field in program.types.tuples.get(fields) {
-                region_variances(program, field.ty, outer, each)
+                regions_of_type(program, field.ty, outer, each)
             }
         },
-        .ArrayTy(elem:, ..) | .Slice(elem) => { region_variances(program, elem, outer, each) },
+        .ArrayTy(elem:, ..) | .Slice(elem) => { regions_of_type(program, elem, outer, each) },
         _ => { },
     }
 }
 
-fn behind(mutability: Mutability, outer: Variance) -> Variance {
-    match mutability {
-        .Mutable => Variance.Invariant,
-        .Shared => outer,
+/// How what a reference or a pointer to `pointee` leads to relates. Nothing replaces the value behind a
+/// `&mut dyn` or a `&mut fn`, whose size is not known, so what it holds may be taken to live shorter,
+/// as Rust's unsized coercion takes a `&mut (dyn Trait + 'a)` and a `*mut (dyn Trait + 'a)`.
+fn behind(program: &Program, mutability: Mutability, pointee: TyId, outer: Variance) -> Variance {
+    match mutability, program.types[pointee] {
+        .Mutable, .Fn(..) | .Dyn(..) => outer,
+        .Mutable, _ => Variance.Invariant,
+        .Shared, _ => outer,
     }
 }
 
 /// How each region of a `fn`'s result that is the same at each call relates.
-pub fn given_variances(program: &Program, fn_ty: FnTy) -> Vec[Variance] {
+pub fn given_regions(program: &Program, fn_ty: FnTy) -> Vec[TypeRegion] {
     let given = program.positions.get(fn_ty.given)
     if given.is_empty() {
         return Vec.new(program.heap)
     }
     mut variances = Vec.new(program.heap)
-    region_variances(program, fn_ty.ret, Variance.Covariant, |each| { variances.push(each) })
+    regions_of_type(program, fn_ty.ret, Variance.Covariant, |each| { variances.push(each) })
     let found = given.iter().map(|position| variances[*position]).collect(program.heap)
     found
 }
 
-/// How many regions a type has, as [`region_variances`](Self::region_variances) orders
+/// How many regions a type has, as [`regions_of_type`](Self::regions_of_type) orders
 /// them.
 export fn region_count(program: &Program, ty: TyId) -> usize {
     mut count = 0_usize
-    region_variances(program, ty, Variance.Covariant, |_| count += 1)
+    regions_of_type(program, ty, Variance.Covariant, |_| count += 1)
     count
 }
 

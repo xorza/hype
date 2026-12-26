@@ -13,6 +13,8 @@ struct SourceRegion {
 typedef struct {
     bool invariant, hides;
     size_t outer;
+    // The part of the type whose own it is: a reference, a struct, a `dyn`, or a `fn`.
+    Type of;
 } RegionInfo;
 
 void analyze_regions(Program *program);

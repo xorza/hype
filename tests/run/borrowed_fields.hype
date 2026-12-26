@@ -23,6 +23,33 @@ fn update(window: &mut View) {
     let b = &mut window.pair.b
     *b += 3
 }
+// What reaches a field of a type parameter's type, and what is given by value, may be changed through
+// the result.
+struct Slot[T] { value: T }
+impl[T] Slot[T] {
+    fn value_mut(self: &mut Self) -> &mut T {
+        &mut self.value
+    }
+}
+fn passed(slot: Slot[&u8]) -> Slot[&u8] {
+    slot
+}
+fn once[T](f: fn() -> T) -> T {
+    f()
+}
+fn put[T](at: &mut T, value: T) {
+    *at = value.move()
+}
+fn stored() -> u8 {
+    let far = 30_u8
+    let near = 4_u8
+    mut slot = passed(Slot(value: &far))
+    *slot.value_mut() = &near
+    mut held = &far
+    let lent = &mut held
+    put(once(|| lent), &near)
+    *slot.value + *held + *once(|| &far)
+}
 fn main() -> u8 {
     mut p = Pair.new(4, 6)
     let q = Pair.new(10, 20)
@@ -33,6 +60,9 @@ fn main() -> u8 {
     }
     if view.pair.b != 27 {
         return 2
+    }
+    if stored() != 38 {
+        return 3
     }
     p.sum()
 }

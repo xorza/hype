@@ -78,37 +78,35 @@ static Restriction *restrictions(Loans *loans) {
 
 // The reference passed for an effect is copied. A closure can use that
 // effect even when it has taken no loan on the caller's storage.
-static void trace(Restriction *list, Lifetime *from, const Trait *effect, const char *name) {
+static void trace(Loans *loans, Restriction *list, Lifetime *from, const Trait *effect,
+                  const char *name) {
     if (!from || from->slot == SIZE_MAX) {
         return;
     }
     const Held held = effect ? USED_EFFECT : name ? HELD_BY_CALLER : HELD_BY_PARAMETER;
-    reach(from, NULL);
+    const size_t found = reach(loans, from, NULL);
     for (Restriction *r = list; r; r = r->next) {
         if (r->held >= held || (effect && r->use == OPERATION_ARGUMENT && r->effect != effect)) {
             continue;
         }
         for (size_t j = 0; j < r->count; ++j) {
-            if (r->regions[j]->visited == from) {
+            if (r->regions[j]->visited == found) {
                 r->held = held;
                 r->name = name;
                 break;
             }
         }
     }
-    // A signature region may be searched again when checking the result.
-    for (Lifetime *p = from; p; p = p->next) {
-        p->visited = NULL;
-    }
 }
 
-static void trace_given(Restriction *list, Lifetime *from, Type type, const Binding *binding) {
+static void trace_given(Loans *loans, Restriction *list, Lifetime *from, Type type,
+                        const Binding *binding) {
     if (!binding->effect && !holds_value(binding->function, type, MAY_HOLD)) {
         return;
     }
     const size_t count = region_count(type);
     for (size_t i = 0; i < count; ++i) {
-        trace(list, &from[i], binding->effect, binding->name);
+        trace(loans, list, &from[i], binding->effect, binding->name);
     }
 }
 
@@ -125,12 +123,12 @@ static void trace_inputs(Loans *loans, Restriction *list) {
             size_t position = reference(b->type) ? 1U : 0U;
             for (size_t k = 0; k < env->count; ++k) {
                 const Member *m = &env->members[k];
-                trace_given(list, &local->regions[position], m->type, m->capture);
+                trace_given(loans, list, &local->regions[position], m->type, m->capture);
                 position += region_count(m->type);
             }
             assert(position == local->count);
         } else {
-            trace_given(list, local->regions, b->type, b);
+            trace_given(loans, list, local->regions, b->type, b);
         }
     }
     for (const BasicBlock *b = f->mir->blocks; b; b = b->next) {
@@ -139,14 +137,14 @@ static void trace_inputs(Loans *loans, Restriction *list) {
             if (effect) {
                 const LocalInfo *local = &loans->locals[i->dest];
                 for (size_t j = 0; j < local->count; ++j) {
-                    trace(list, &local->regions[j], effect, NULL);
+                    trace(loans, list, &local->regions[j], effect, NULL);
                 }
             } else if (i->kind == ERASE_TYPE && i->args[0].slot != SIZE_MAX &&
                        holds_value(f, i->args[0].type, HAS_PARAMETER)) {
                 loans->at = i;
                 const size_t count = region_count(i->at->type);
                 for (size_t j = 0; j < count; ++j) {
-                    trace(list, place_lifetime(loans, i->dest, i->field, j), NULL, NULL);
+                    trace(loans, list, place_lifetime(loans, i->dest, i->field, j), NULL, NULL);
                 }
             }
         }

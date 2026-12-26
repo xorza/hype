@@ -5,6 +5,7 @@
 //! What whoever calls the closure chooses, the type of the closure declares.
 
 use borrowck.Borrowck
+use borrowck.closure_facts.ClosureFacts
 use borrowck.effects.hidden_params
 use borrowck.regions.RegionId
 use collections.bit_set.BitSet
@@ -29,9 +30,6 @@ use program.used_effect.{
     effect_of_pair, fn_written_count, is_shared_effect, operation_of, written_count,
 }
 use syntax.node.NodeId
-
-/// What each closure of a body asks of what it did not make, by the closure.
-pub comptime ClosureAsks = Map[DefId, Vec[Asked]]
 
 /// A call of a closure's that may ask an implementation of the effect which the closure did not
 /// make, written at `node`.
@@ -68,14 +66,14 @@ struct Outside {
 enum ClosureAt { Made(place: Place), Taken(place: Place) }
 
 /// Holds each call the body makes under a `with` to ask no implementation from outside of it, where
-/// the body does not declare the effect. What a closure asks is kept in `closures`, for the body it is
-/// written in, which is checked after it.
+/// the body does not declare the effect. What a closure asks is given back, for the body it is
+/// written in, which is checked after it with that in `closures`.
 pub(parent) fn check_withs(
     borrowck: &mut Borrowck,
     heap: Heap,
-    closures: &mut ClosureAsks,
+    closures: &Map[DefId, ClosureFacts],
     errors: &mut Vec[SemaError],
-) {
+) -> Vec[Asked] {
     mut asks = calls_asking(borrowck, heap)
     closures_asking(borrowck, heap, closures, &mut asks, errors)
     mut outsides: Vec[Outside] = Vec.new(heap)
@@ -101,47 +99,26 @@ pub(parent) fn check_withs(
             }
         }
     }
-    match borrowck.body.root {
-        .Closure(_) => {
-            let program = borrowck.program
-            let closure = match program.types[closure_ty(borrowck)] {
-                .Closure(closure) => closure,
-                _ => panic("a closure is given one of its type"),
+    if borrowck.body.root is .Function(_) {
+        // One call is told once, by the first of what it asks that has a name.
+        mut told: Vec[(effect_def: DefId, node: NodeId)] = Vec.new(heap)
+        for Asked(effect_def:, of:, node:) in found.move() {
+            if told.iter().any(|told| told.effect_def == effect_def && told.node == node) {
+                continue
             }
-            if !found.is_empty() {
-                closures.insert(closure.def, found.move()).drop()
+            told.push((effect_def:, node:))
+            let name = match of {
+                .Given(name:, ..) => Some(name),
+                .Param => None,
+                .Captured(_) => panic("a function captures nothing"),
             }
-        },
-        .Function(_) => {
-            // One call is told once, by the first of what it asks that has a name.
-            mut told: Vec[(effect_def: DefId, node: NodeId)] = Vec.new(heap)
-            for Asked(effect_def:, of:, node:) in found.move() {
-                if told.iter().any(|told| told.effect_def == effect_def && told.node == node) {
-                    continue
-                }
-                told.push((effect_def:, node:))
-                let name = match of {
-                    .Given(name:, ..) => Some(name),
-                    .Param => None,
-                    .Captured(_) => panic("a function captures nothing"),
-                }
-                let user = borrowck.body.def
-                let at = borrowck.location(node)
-                errors.push(
-                    SemaError.Effect(EffectError.AskedOutside(effect_def:, name:, user:, at:)),
-                )
-            }
-        },
+            let user = borrowck.body.def
+            let at = borrowck.location(node)
+            errors.push(SemaError.Effect(EffectError.AskedOutside(effect_def:, name:, user:, at:)))
+        }
+        return Vec.new(heap)
     }
-}
-
-/// The type of the closure the body is of.
-fn closure_ty(borrowck: &Borrowck) -> TyId {
-    let ty = borrowck.mir.locals[Mir.param(0)].ty
-    match borrowck.program.types[ty] {
-        .Ref(pointee:, ..) => pointee,
-        _ => ty,
-    }
+    found
 }
 
 /// Whether the body declares the effect: a function by its `uses`, a closure by that of its `fn`
@@ -229,7 +206,7 @@ fn calls_asking(borrowck: &mut Borrowck, heap: Heap) -> Vec[Ask] {
 fn closures_asking(
     borrowck: &mut Borrowck,
     heap: Heap,
-    closures: &ClosureAsks,
+    closures: &Map[DefId, ClosureFacts],
     asks: &mut Vec[Ask],
     errors: &mut Vec[SemaError],
 ) {
@@ -258,9 +235,9 @@ fn closures_asking(
                 .Closure(closure) => closure.def,
                 _ => continue,
             }
-            let asked = closures.get(&def) else { continue }
+            let facts = closures.get(&def) else { continue }
             let at = Point(block:, statement:)
-            for each in asked {
+            for each in &facts.asked {
                 closure_asking(borrowck, heap, *each, closure, at, asks, errors)
             }
         }
@@ -402,7 +379,7 @@ fn outside(borrowck: &mut Borrowck, heap: Heap, effect_def: DefId) -> Outside {
         let param = Mir.param(nth)
         let regions = borrowck.regions.of_local(param)
         if is_closure && nth == 0 {
-            let ty = closure_ty(borrowck)
+            let ty = borrowck.closure_ty()
             let own = regions.len() - region_count(program, ty)
             for hold in holds.of(ty) {
                 let region = hold.region else { continue }

@@ -105,6 +105,12 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 - **A use of a place says how deep it goes, one of three, and what ends a value asks a question of its own**, as rustc's
   [`AccessDepth` and `PlaceConflictBias`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_borrowck/src/places_conflict.rs).
   Refused: a flag where two places are compared, which leaves its callers to know the side to err to.
+- **What a caller takes of a result is what the body is held to**, by one function, `source_ties`, for both. An exact region of a
+  parameter given by value is the result's own, both ways, but for two references of different types, which are never the same
+  one. Refused: both ways for every exact region, which makes a reference's own lifetime that of what is behind it.
+- **How a closure ties what it gives to what it captured is told by its body**, which is checked first, to where it is taken as a `fn`, as rustc's
+  [closure requirements](https://rustc-dev-guide.rust-lang.org/borrow-check/region-inference/closure-constraints.html) are.
+  Refused: a guess by the types where it is taken, which refuses closures that keep the two apart.
 - **What is matched is held by a loan of a kind of its own, `Borrow.Matched`**, while a later value or a guard runs: no reference that leads
   to it may be assigned, and another field beside it may. rustc keeps the same with
   [fake borrows](https://github.com/rust-lang/rust/blob/master/compiler/rustc_mir_build/src/builder/matches/util.rs), one of each prefix, as a `&`

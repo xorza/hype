@@ -1,0 +1,77 @@
+//! What a signature states of a region of its result, for a caller and for the body alike.
+
+use collections.id.Run
+use core.cmp.Eq
+use core.marker.Copy
+use core.vec.Vec
+use program.Program
+use program.adt_region.{TypeRegion, Variance}
+use program.regions.{declared_regions, region_count, regions_of_type}
+use program.result_source.ResultSource
+use program.ty.TyId
+
+/// A region of a source that one of the result is held to, by its position among the source's.
+@derive(Copy, Eq)
+pub(parent) struct Tie { pub at: usize, pub ways: Ways }
+
+@derive(Copy, Eq)
+pub(parent) enum Ways {
+    /// The source's outlives the result's.
+    Outlives,
+    /// The two are one, as a caller could store through the result what the source is read for.
+    Same,
+}
+
+/// The regions of the parameter that `source` names, of the type `ty` and declared as `declared`,
+/// that `result`, a region of the result that the signature writes, depends on. An exact one of a
+/// value that the caller gives away is the result's own, where it may be: nothing else tells the
+/// body what may be stored in what it gives back.
+pub(parent) fn source_ties(
+    program: &Program,
+    source: ResultSource,
+    declared: TyId,
+    ty: TyId,
+    result: TypeRegion,
+    out: &mut Vec[Tie],
+) {
+    out.clear()
+    match source, program.types[ty] {
+        .Param(..), .Ref(..) => out.push(Tie(at: 0, ways: Ways.Outlives)),
+        .Inner(..), .Ref(..) => for at in 1..region_count(program, ty) {
+            out.push(Tie(at:, ways: Ways.Outlives))
+        },
+        _, _ => {
+            regions_of_type(program, ty, Variance.Covariant, |region| {
+                let ways = if may_be_one(program, region, result) {
+                    Ways.Same
+                } else {
+                    Ways.Outlives
+                }
+                out.push(Tie(at: out.len(), ways:))
+            })
+            // What a type parameter's argument holds, the body does not see.
+            mut next = 0_usize
+            declared_regions(program, declared, ty, |region, count| {
+                if !(region is .Written(..)) {
+                    for at in Run.new(next, next + count) {
+                        out[at].ways = Ways.Outlives
+                    }
+                }
+                next += count
+            })
+        },
+    }
+}
+
+/// Whether two regions are one where a value of the one is given back as the other's: both are
+/// exact, and two references', whose regions are one where they are the same reference, are of one
+/// type.
+fn may_be_one(program: &Program, a: TypeRegion, b: TypeRegion) -> bool {
+    if a.variance != Variance.Invariant || b.variance != Variance.Invariant {
+        return false
+    }
+    match program.types[a.of], program.types[b.of] {
+        .Ref(..), .Ref(..) => a.of == b.of,
+        _, _ => true,
+    }
+}

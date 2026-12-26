@@ -19,7 +19,7 @@ use program.adt_region.{DeclaredRegion, Variance}
 use program.assoc_regions.{ArgRegions, OfRegion}
 use program.instance.Instance
 use program.lazy.Lazy
-use program.regions.{declared_regions, handed_params, region_count, region_variances}
+use program.regions.{declared_regions, handed_params, region_count, regions_of_type}
 use program.specialize.specialized
 
 /// A region of the signature, and the one of a parameter's argument it is held to: the
@@ -97,7 +97,7 @@ pub(parent) fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [Bit
         let ty = mir.locals[local].ty
         let regions = borrowck.regions.of_local(local)
         mut variances = Vec.new(heap)
-        region_variances(program, ty, Variance.Covariant, |variance| { variances.push(variance) })
+        regions_of_type(program, ty, Variance.Covariant, |each| { variances.push(each.variance) })
         mut found: Vec[OfRegion[RegionId]] = Vec.new(heap)
         mut position = 0_usize
         declared_regions(program, declared, ty, |region, count| {

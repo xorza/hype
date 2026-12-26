@@ -634,6 +634,8 @@ let b = p.next()                           // allowed: a is tied to input, not t
 
 A function cannot store one reference parameter in what another parameter reaches: no signature could show it. It returns a new value instead. Refused: relations inferred from the body, which a signature then does not show.
 
+Nor does a result give a way to store one: where a caller could write through the result into what a borrowed parameter holds, as `fn first(self: &mut Self) -> &mut &Str` of a `struct Names { first: &Str }` gives, the function is an error, as its signature does not say that the two lifetimes are one. A parameter given by value has no such limit: `fn more(words: Vec[&Str]) -> Vec[&Str]` gives back what it was given, and the two are one. In Rust the signature says it, `&'a mut &'b str`, or the body is refused.
+
 ```
 fn set_input(self: &mut Parser, s: &Str) { self.input = s }    // error
 fn with_input(s: &Str) -> Parser                               // allowed: the result depends on s

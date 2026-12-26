@@ -168,9 +168,34 @@ static void indirect(Loans *loans, const Instruction *call, const Function *f) {
     }
 }
 
+// Whether two regions are one where a value of the one is given back as the other's: both are
+// exact, and two references', whose regions are one where they are the same reference, are of one
+// type.
+static bool may_be_one(RegionInfo a, RegionInfo b) {
+    return a.invariant && b.invariant &&
+           (!reference(a.of) || !reference(b.of) || same_type(a.of, b.of));
+}
+// What the region at `position` of a parameter of the type `type`, declared as `declared`, is to
+// `result`, one that the signature writes, for a caller and for the body alike. An exact one of a
+// value that the caller gives away is the result's own, where it may be: nothing else tells the
+// body what may be stored in what it gives back.
+Tie source_tie(const Binding *source, Type declared, Type type, size_t position,
+               RegionInfo result) {
+    if (source->source == NO_BORROW) {
+        return TIE_NONE;
+    }
+    if (reference(type)) {
+        return (source->source == BORROW_PARAM) == (position == 0) ? TIE_OUTLIVES : TIE_NONE;
+    }
+    const SourceRegion by = declared_region(declared, type, position);
+    const bool written = !by.parameter && by.position != SIZE_MAX;
+    return written && may_be_one(region_info(type, position), result) ? TIE_SAME : TIE_OUTLIVES;
+}
+
 static void relate_sources(Loans *loans, const Instruction *call, const Function *f,
                            size_t position) {
     Lifetime *into = place_lifetime(loans, call->dest, call->field, position);
+    const RegionInfo result = region_info(f->result, position);
     const size_t start = call->at->kind == CALL_FN ? 1U : 0U;
     for (size_t i = 0; i < f->arity; ++i) {
         const Binding *b = &f->params[i];
@@ -181,13 +206,16 @@ static void relate_sources(Loans *loans, const Instruction *call, const Function
         if (arg.slot == SIZE_MAX) {
             continue;
         }
-        if (reference(arg.type) && b->source == BORROW_PARAM) {
-            add_constraint(loans, argument_lifetime(loans, arg, 0), into, call);
-            continue;
-        }
+        const Type declared = f->origin ? f->origin->params[i].type : b->type;
         const size_t count = region_count(arg.type);
-        for (size_t j = reference(arg.type) ? 1U : 0U; j < count; ++j) {
-            add_constraint(loans, argument_lifetime(loans, arg, j), into, call);
+        for (size_t j = 0; j < count; ++j) {
+            const Tie tie = source_tie(b, declared, arg.type, j, result);
+            if (tie != TIE_NONE) {
+                relate(loans, argument_lifetime(loans, arg, j), into, tie == TIE_SAME, call);
+            }
+        }
+        if (reference(arg.type) && b->source == BORROW_PARAM) {
+            continue;
         }
         for (size_t j = 0; j < loans->param_count; ++j) {
             const ParamRegions p = loans->params[j];

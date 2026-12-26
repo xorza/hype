@@ -2,11 +2,11 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 250 batches with 792 items in ten areas. No question for the owner is open.
+There are 248 batches with 785 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
-| `soundness` | rules of the language that are broken, in both compilers | 12 | 39 |
+| `soundness` | rules of the language that are broken, in both compilers | 10 | 32 |
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 29 | 82 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 21 | 49 |
 | `c` | the bootstrap, `compiler/c` | 24 | 80 |
@@ -499,9 +499,7 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| soundness-12 | What a body was given and what it moved | A moved text is read again | - |
-| soundness-2 | A result gives no way to store in what a parameter holds | A caller stores a reference that ends too early | - |
-| soundness-9 | One contract for the caller and the body | The two sides of a signature become one list, before soundness-10 changes both | soundness-2 |
+| soundness-9 | One contract for the caller and the body | The two sides of a signature become one list, before soundness-10 changes both | - |
 | soundness-10 | An impl tells what its trait tells | An impl hides a value that its trait does not tell of | soundness-9 |
 | soundness-6 | A destructor says what its type says | A destructor stores a reference that ends too early | - |
 | soundness-11 | Which trait has a `dyn` | Two kinds of `dyn` end either compiler, or pass the check and fail to build | - |
@@ -682,9 +680,9 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | sema-bodies-14 | How a closure is given its captures is asked at the end | A closure's captures are asked when all is known | sema-bodies-13 |
 | sema-bodies-17 | `check.hype` holds the checker alone | The checker alone in its file | sema-bodies-14 |
 | sema-tables-22 | `Hir` without its printer, `Init` and `Arm` as rows | `Hir` without its printer | sema-bodies-17 |
-| sema-bodies-15 | `mir/lower.hype` is split around `BodyBuilder` | The lowering in files, after its fixes | soundness-12 |
+| sema-bodies-15 | `mir/lower.hype` is split around `BodyBuilder` | The lowering in files, after its fixes | - |
 | sema-bodies-16 | Starts, dumps and the walk over operands | One walk over operands in place of four | sema-bodies-15 |
-| sema-bodies-18 | The borrow check is split into files | The borrow check in files, after its fixes | soundness-2, soundness-9, soundness-10, sema-bodies-16 |
+| sema-bodies-18 | The borrow check is split into files | The borrow check in files, after its fixes | soundness-9, soundness-10, sema-bodies-16 |
 | sema-bodies-19 | What is solved cannot be added to | Solved is a type, so nothing is added to it; the quadratic search goes | sema-bodies-18 |
 | sema-bodies-9 | The stack of the machine is two buffers | The machine's stack is two buffers | sema-bodies-4, sema-bodies-8 |
 | sema-bodies-20 | The machine holds the program it runs | The machine holds what it runs | sema-bodies-9 |

@@ -1,0 +1,80 @@
+//- package
+name = "corpus.err_result_reaches"
+//- main
+// A result through which a caller could store a shorter reference in what a parameter holds, which
+// no signature shows, and what a caller may store in a result that is its own.
+use core.alloc.Heap
+use core.string.String
+use core.sync.Mutex
+use core.vec.Vec
+
+struct Names { first: &Str, seen: i64 }
+
+impl Names {
+    fn first_mut(self: &mut Self) -> &mut &Str { &mut self.first }
+    fn first_let(self: &mut Self) -> &mut &Str {
+        let at = &mut self.first
+        at
+    }
+    fn skip(self: &mut Self) -> &mut Self {
+        self.seen += 1
+        self
+    }
+    fn seen_mut(self: &mut Self) -> &mut i64 { &mut self.seen }
+}
+
+trait FirstAt { fn at(self: &mut Self) -> &mut &Str }
+impl FirstAt for Names { fn at(self: &mut Self) -> &mut &Str { &mut self.first } }
+
+fn view(m: &Mutex[&i64]) -> &Mutex[&i64] { m }
+
+struct Any[T] { first: T }
+impl[T] Any[T] { fn first_mut(self: &mut Self) -> &mut T { &mut self.first } }
+
+trait Holds { type Held }
+struct Constant { }
+impl Holds for Constant { type Held = &Str }
+struct Cell[T: Holds] { held: Mutex[T.Held] }
+
+fn constant(cell: &Cell[Constant]) -> &Mutex[&Str] { &cell.held }
+
+fn itself() -> (one: Option[*mut &Str], other: Option[*mut &Str]) {
+    let one: Option[*mut &Str] = None
+    (one:, other: one)
+}
+
+// What is given by value is the result's.
+fn more(words: Vec[&Str]) -> Vec[&Str] { words }
+
+fn more_short(heap: Heap, words: Vec[&Str]) {
+    mut all = more(words.move())
+    {
+        let short = String.from(heap, "a")
+        all.push(short.as_str())
+    }
+    all.push("b")
+}
+
+fn once[T](f: fn() -> T) -> T { f() }
+fn put[T](at: &mut T, value: T) { *at = value.move() }
+
+fn of_a_closure() -> i64 {
+    let far = 1_i64
+    mut slot = &far
+    let lent = &mut slot
+    {
+        let near = 2_i64
+        put(once(|| lent), &near)
+    }
+    *slot
+}
+
+fn of_a_shared_capture() -> i64 {
+    let far = 1_i64
+    let cell = Mutex.new(&far)
+    {
+        let near = 2_i64
+        once(|| &cell).lock(|held| *held = &near)
+    }
+    cell.lock(|held| **held)
+}

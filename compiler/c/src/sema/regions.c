@@ -258,20 +258,22 @@ static void info_at(Type type, size_t first, size_t position, RegionInfo *info) 
     while (element_if_any(type)) {
         if (reference(type)) {
             if (position == first) {
+                info->of = type;
                 return;
             }
             info->outer = first++;
-            if (type.kind == MUT_REF && element_of(type)->kind != DYN_TYPE &&
-                element_of(type)->kind != FUNCTION_TYPE) {
-                info->invariant = true;
-            }
-        } else if (type.kind == MUT_PTR) {
+        }
+        // Nothing replaces the value behind a `&mut dyn` or a `*mut fn`, whose size is not known,
+        // so what it holds may be taken to live shorter.
+        if ((type.kind == MUT_REF || type.kind == MUT_PTR) && element_of(type)->kind != DYN_TYPE &&
+            element_of(type)->kind != FUNCTION_TYPE) {
             info->invariant = true;
         }
         type = *element_of(type);
     }
     if (type.kind == FUNCTION_TYPE) {
         const Function *f = signature_of(type);
+        info->of = type;
         if (position == first) {
             info->hides = true;
         } else {
@@ -282,6 +284,7 @@ static void info_at(Type type, size_t first, size_t position, RegionInfo *info) 
                 const RegionInfo part = region_info(f->result, given);
                 info->invariant = info->invariant || part.invariant;
                 info->hides = part.hides;
+                info->of = part.of;
             }
         }
         return;
@@ -301,6 +304,7 @@ static void info_at(Type type, size_t first, size_t position, RegionInfo *info) 
         const bool dynamic = type.kind == DYN_TYPE;
         const bool has_region = dynamic || own_region(type);
         if (has_region && position == first) {
+            info->of = type;
             if (dynamic) {
                 info->hides = true;
             } else {
