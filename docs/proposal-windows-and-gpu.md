@@ -90,10 +90,6 @@ The numbers are those of the first plan, by which its commits and reports name t
 - **CI**: a job runs `tests/platform/layouts.py` and `tests/window/desktop.py` without the triangle. A driver for the GPU's half is
   [to be decided](ISSUES.md#decide).
 
-### 6. What is left of `hype.gpu`
-
-A second queue for compute or copies.
-
 ### 7. Shaders in Hype
 
 By a proposal of its own, which may start at any time.
@@ -112,6 +108,11 @@ By a proposal of its own, which may start at any time.
 
 - **`Desktop.run(|session, event| …)` is two calls**, `Desktop.run(heap, |session| …)` and `session.run(|session, event| …)`: a window and a swapchain are
   `@must_close`, and between the two is the block that closes them. The library runs the loop still.
+
+## Declined
+
+- **A second queue, for compute or copies** (6): it has nothing done sooner on the three GPUs that were [measured](research/2026-12-26-gpu-order-measured.md#a-second-queue),
+  and a pass waits for the long dispatch beside it all the same. Its cost would be the one race that nothing here guards against.
 
 ## Decisions
 

@@ -18,6 +18,9 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
   `commands.overlap(|commands| …)` is the program's word that what it records there may run at once. The order costs some
   [4 µs](../../docs/research/2026-12-26-gpu-order-measured.md) a time, which shows where hundreds of small dispatches could have run together and
   nowhere else. Refused: a word at each pass for what it waits for, which is a barrier by another name.
+- **There is one queue**, by which the order above is all there is. Refused: a second one for compute or copies, which had nothing done sooner on three GPUs, none of them
+  discrete, and [did not free a pass](../../docs/research/2026-12-26-gpu-order-measured.md#a-second-queue) of the long dispatch beside it. What a shader reads of the
+  other queue, nobody could check, and each image would be shared by both, which costs AMD's their compression. Work of many frames is submitted in parts.
 - **An image is in the layout `GENERAL` all its life**, but for the moment it is shown, so no use of a texture has to say what the last one was. A new one
   is made so by a *prelude*, commands of the device's own that go before all that is submitted next: a texture is made on any thread, with no
   commands at hand.
