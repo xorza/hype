@@ -14,7 +14,7 @@ extract(heap, &bytes, work.path(), ExtractLimits(files_max: 10_000, bytes_max: 1
 
 let zip = Zip.open(heap, &bytes)?
 for entry in zip.entries() { Out.print("${entry.name}  ${entry.size}") }
-let page = zip.read(heap, &zip.entries()[0], 1 << 20)?      // in memory, and nothing on the disk
+let page = zip.read(heap, zip.find("page.html")?, 1 << 20)?      // in memory, and nothing on the disk
 
 let packed = zstd.pack(heap, &bytes, Effort.Default)
 let bytes = zstd.unpack(heap, &packed, 1 << 30)?
@@ -46,7 +46,7 @@ export struct Unpacker { … }        // new(heap, window_max), step(input) -> S
 // hype.archive
 export struct Entry { name: String, kind: EntryKind = .File, is_program: bool = false, modified: Time = …, size: u64 = 0 }
 export enum EntryKind { File, Folder, Link(to: String), SameAs(name: String) }
-export struct Zip { … }             // open(heap, bytes), entries(), read(heap, entry, bytes_max)
+export struct Zip { … }             // open(heap, bytes), entries(), find(name), read(heap, nth, bytes_max)
 export struct ZipWriter { … }       // new(heap, method), add(entry, bytes), end() -> Vec[u8]
 export struct TarReader { … }       // new(heap), step(input) -> TarStep: read, and an Entry, bytes of it, or the end
 export struct TarWriter { … }       // new(heap), add(entry, bytes), end() -> Vec[u8]
@@ -82,24 +82,16 @@ export fn extract(heap: Heap, bytes: &[u8], folder: &Str, limits: ExtractLimits)
 
 - **One package for both formats**, as `extract` and `Entry` are of both.
 - **`extract` tells by the first bytes** whether it is a zip, or a tar as it is, or one in gzip, zstd or xz. Anything else is an error, a single packed file too, as it has no name.
-- **The directory at the end of a zip is the truth, and the rest is held to it before anything is read**: each head has the same name, method and sizes, no two files overlap, no name stands twice, nothing stands before, between or after. Else it is an error. Refused: to read what can be read, by which two programs see two archives. Cost: a zip
-  with a program before it, as one that unpacks itself, is refused.
-- **A name is UTF-8**, by zip's mark, or by itself where the mark is missing. Another one is an error. Refused: the code pages of old systems, of which the file does not say which.
 - **`extract` takes a folder that is empty or not there yet.** So nothing in it can lead elsewhere, and no file is written over another: each is made new. Who wants to add to a folder extracts beside it and moves. Refused: to open each part of each path from the one before, as Go's `Root`, a set of operations that every
   fake of `Fs` would need.
 - **Links are made last, and each has to end inside**: `..` stands only at its start and leads no higher than the folder. So nothing is ever written through one, and what the text says is where the system goes, as no `..` follows a name that may be a link. Where Windows does not let the program make one, it is an error that names it.
 - **An entry that is the same as an earlier one is a copy of it**, and counts to the limits.
 - **A name that leads out is an error, and nothing is mended**: an absolute one, one with `..`, on Windows also one with a `:`, a `\`, a name of a device, or a dot or a space at its end. Refused: to strip the `/`, as tar does.
-- **Of the rights, only whether it is a program is kept**, and the time. Owners, `setuid` and what others may write are not.
 - **`files_max` and `bytes_max` have no default**, as `bytes_max` of `unpack`. What a file says of its size is checked against what comes.
-- **What is written is the same bytes each time**: the time is 1980-01-01 unless the program states one, and there is no name of a user. Refused: the clock, by which no build is made twice alike.
-- **Zip is read from memory**, and files past 4 GiB in it are read and written. Refused until a program needs it: a zip read from the disk, for which `File` would read at a place.
-- **Encrypted zips are an error**, and so is each method but stored, Deflate and zstd. A zip may have xz too, which is refused until one is met.
 
 ## The plan
 
-1. **Zip**, read and written: files of Python's `zipfile` and Info-ZIP's; the bomb; the cases that PyPI refuses; more than 65,535 files, and sizes past 4 GiB by a head alone.
-2. **`extract`**, with two private operations of `Fs`, for a link and for a file's time. Tests: a tar in each of the four ways, a window past the limit, each way out that Python's CVEs of 2025 took, and names that differ only by case on a disk that sees no difference.
+1. **`extract`**, with two private operations of `Fs`, for a link and for a file's time. Tests: a tar in each of the four ways, a window past the limit, each way out that Python's CVEs of 2025 took, and names that differ only by case on a disk that sees no difference.
 
 ## Found
 

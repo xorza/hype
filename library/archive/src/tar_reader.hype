@@ -6,7 +6,7 @@ use core.marker.Copy
 use core.mem
 use core.string.String
 use core.vec.Vec
-use entry.{Entry, EntryKind}
+use entry.{Entry, EntryKind, without_end}
 use std.time.Time
 use tar.extended.{Extended, text_of}
 use tar.head.{BLOCK, Head, More, filling_of}
@@ -263,11 +263,7 @@ impl TarReader {
             .Other | .More(_) => fail ArchiveError.Unsupported(Unsupported.EntryKind),
         }
         if kind is .Folder {
-            mut text = name.as_str()
-            while text.len() > 1 && text.ends_with("/") {
-                text = &text[..text.len() - 1]
-            }
-            name = String.from(self.heap, text)
+            name = String.from(self.heap, without_end(name.as_str()))
         }
         // Of a folder or a link that says how long it is, some skip as much and some read a head there.
         let is_wrong = if kind is .File { name.as_str().ends_with("/") } else { size > 0 }
@@ -281,7 +277,7 @@ impl TarReader {
             Entry(
                 name: name.move(),
                 kind: kind.move(),
-                is_program: head.is_program,
+                is_program: head.is_program && head.kind is .File | .Old | .SameAs,
                 modified: modified else Time.from_unix(head.modified_s, 0),
                 size:,
             ),

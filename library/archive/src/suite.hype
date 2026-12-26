@@ -5,7 +5,9 @@ use compress.deflate.Format
 use core.alloc.Heap
 use core.marker.Copy
 use core.panic.panic
+use core.string.String
 use core.vec.Vec
+use entry.Entry
 use std.base64
 use std.base64.Alphabet
 
@@ -25,4 +27,21 @@ impl Case {
         }
         Format.Gzip.unpack(heap, packed.as_slice(), 1 << 22) catch _ { panic("it was packed") }
     }
+}
+
+/// The start of the line of an entry, up to its time.
+pub fn show(out: &mut String, entry: &Entry) {
+    let kind = match entry.kind {
+        .File => "F",
+        .Folder => "D",
+        .Link(_) => "L",
+        .SameAs(_) => "S",
+    }
+    out.append("${kind}${if entry.is_program { "x" } else { "-" }} ${entry.name}")
+    match &entry.kind {
+        .Link(to) => out.append(" -> ${*to}"),
+        .SameAs(name) => out.append(" -> ${*name}"),
+        _ => (),
+    }
+    out.append(" ${entry.modified.unix_s()}.${entry.modified.ns():09}")
 }

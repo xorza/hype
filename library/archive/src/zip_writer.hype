@@ -1,0 +1,106 @@
+use compress.crc32.Crc32
+use compress.deflate.Format
+use compress.effort.Effort
+use compress.zstd
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.set.Set
+use core.string.String
+use core.vec.Vec
+use entry.{Entry, without_end}
+use zip.written.{Written, write_end}
+
+/// How the files of a zip are packed. One that would not be shorter is stored.
+@derive(Copy)
+export enum ZipMethod {
+    Stored,
+    /// What every program reads.
+    Deflate(effort: Effort),
+    /// Smaller and faster, and read by few others so far.
+    Zstd(effort: Effort),
+}
+
+/// Writes a zip. The same entries give the same bytes, as nothing is said of who made it, where or when.
+export struct ZipWriter {
+    heap: Heap,
+    method: ZipMethod,
+    out: Vec[u8],
+    /// What will stand behind all files, of each of them.
+    directory: Vec[u8],
+    names: Set[String],
+}
+
+impl ZipWriter {
+    export fn new(heap: Heap, method: ZipMethod) -> ZipWriter {
+        ZipWriter(
+            heap:,
+            method:,
+            out: Vec.new(heap),
+            directory: Vec.new(heap),
+            names: Set.new(heap),
+        )
+    }
+
+    /// Puts a file of these bytes behind the others. A folder and a link have none, and a zip has nothing that is the same as another. A name is of one
+    /// byte or more, up to 65,534, with no zero, stands in it once, and only a folder's may end with a `/`. A time is kept to the second from 1901 to 2038, and
+    /// to two of them from 1980 to 2107.
+    export fn add(self: &mut Self, entry: &Entry, bytes: &[u8]) {
+        assert(entry.kind is .File || bytes.is_empty())
+        let name = entry.name.as_str()
+        assert(!name.contains('\0'))
+        let stem = without_end(name)
+        assert(!stem.is_empty())
+        assert(entry.kind is .Folder || stem.len() == name.len())
+        let is_new = self.names.insert(String.from(self.heap, stem))
+        assert(is_new)
+        // What it is, and what who owns it may do and all others.
+        let (held:, mode:) = match &entry.kind {
+            .File => (held: bytes, mode: if entry.is_program { 0o100755_u64 } else { 0o100644 }),
+            .Folder => (held: bytes, mode: 0o040755),
+            .Link(to) => (held: to.as_str().as_bytes(), mode: 0o120777),
+            .SameAs(_) => panic("a zip has no file that is the same as another"),
+        }
+        let packed = match self.method {
+            .Stored => None,
+            .Deflate(effort) => Some(
+                (method: 8_u64, bytes: Format.Raw.pack(self.heap, held, effort)),
+            ),
+            .Zstd(effort) => Some((method: 93_u64, bytes: zstd.pack(self.heap, held, effort))),
+        }
+        mut (method:, data:) = (method: 0_u64, data: held)
+        if packed.as_ref() is Some(packed) && packed.bytes.len() < held.len() {
+            method = packed.method
+            data = packed.bytes.as_slice()
+        }
+        mut whole_name = String.from(self.heap, stem)
+        if entry.kind is .Folder && stem != "/" {
+            whole_name.append("/")
+        }
+        assert(whole_name.len() <= 0xffff)
+        mut sum = Crc32.new()
+        sum.add(held)
+        let written = Written(
+            name: whole_name.as_str(),
+            method:,
+            sum: sum.get(),
+            packed_len: u64.from(data.len()),
+            len: u64.from(held.len()),
+            mode:,
+            modified: entry.modified,
+            from: u64.from(self.out.len()),
+        )
+        written.write_head(&mut self.out)
+        self.out.push_all(data)
+        written.write_listed(&mut self.directory)
+    }
+
+    /// The whole, with its directory.
+    export fn end(self: Self) -> Vec[u8] {
+        mut out = self.out.move()
+        let from = u64.from(out.len())
+        out.push_all(self.directory.as_slice())
+        write_end(&mut out, from, u64.from(self.names.len()))
+        out.move()
+    }
+}

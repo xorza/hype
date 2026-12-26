@@ -1,0 +1,231 @@
+//! A file as the directory of a zip says it, and what is held to that where the file itself is.
+
+use archive_error.{ArchiveError, Unsupported}
+use compress.crc32.Crc32
+use core.marker.Copy
+use entry.EARLIEST
+use std.date.Date
+use std.time.Time
+use zip.extra.Extra
+use zip.number.{ALL_OF_4, is_at, number}
+
+pub comptime HEAD: u64 = 0x0403_4b50
+pub comptime LISTED: u64 = 0x0201_4b50
+pub comptime BEHIND: u64 = 0x0807_4b50
+
+pub comptime HEAD_LEN: usize = 30
+pub comptime LISTED_LEN: usize = 46
+
+/// Of the bits that a head has: what it is locked by, and that the sizes stand behind the bytes.
+comptime LOCKED: u64 = 0x2041
+comptime IS_BEHIND: u64 = 8
+
+@derive(Copy)
+pub enum Packing { Stored, Deflate, Zstd }
+
+@derive(Copy)
+pub enum ListedKind { File, Folder, Link }
+
+/// Its name is as it stands there, and all numbers are those that count.
+@derive(Copy)
+pub struct Listed {
+    /// Where its head is, and in the directory what comes behind it.
+    pub from: usize,
+    pub next: usize,
+    pub kind: ListedKind,
+    pub is_program: bool,
+    pub modified: Time,
+    pub packing: Packing,
+    pub sum: u32,
+    pub packed_len: u64,
+    pub len: u64,
+    /// In UTF-8, or what is no text at all.
+    pub name: &[u8],
+    method: u64,
+    raw_name: &[u8],
+}
+
+impl Listed {
+    /// The one at `at` of the directory, which goes on to `to`.
+    pub fn read(bytes: &[u8], at: usize, to: usize) -> Result[Listed, ArchiveError] {
+        let wrong = ArchiveError.Malformed(u64.from(at))
+        if to - at < LISTED_LEN || !is_at(bytes, at, LISTED) {
+            fail wrong
+        }
+        let name_len = usize.from(number(bytes, at + 28, 2))
+        let extra_len = usize.from(number(bytes, at + 30, 2))
+        let next = at + LISTED_LEN + name_len + extra_len + usize.from(number(bytes, at + 32, 2))
+        if next > to {
+            fail wrong
+        }
+        if number(bytes, at + 8, 2) & LOCKED != 0 {
+            fail ArchiveError.Unsupported(Unsupported.Encrypted)
+        }
+        let method = number(bytes, at + 10, 2)
+        let packing = match method {
+            0 => Packing.Stored,
+            8 => Packing.Deflate,
+            93 => Packing.Zstd,
+            _ => fail ArchiveError.Unsupported(Unsupported.Method),
+        }
+
+        let raw_name = &bytes[at + LISTED_LEN..at + LISTED_LEN + name_len]
+        let extra_at = at + LISTED_LEN + name_len
+        let extra = Extra.read(&bytes[extra_at..extra_at + extra_len]) else { fail wrong }
+        mut wide = Wide(rest: extra.wide)
+        let len = wide.number(number(bytes, at + 24, 4)) else { fail wrong }
+        let packed_len = wide.number(number(bytes, at + 20, 4)) else { fail wrong }
+        let from = wide.number(number(bytes, at + 42, 4)) else { fail wrong }
+        if number(bytes, at + 34, 2) != 0 {
+            fail ArchiveError.Unsupported(Unsupported.SeveralDisks)
+        }
+        if packing is .Stored && packed_len != len {
+            fail wrong
+        }
+
+        // Unix and macOS have the rights of a file in the upper half, and what it is.
+        let host = bytes[at + 5]
+        let mode = if host == 3 || host == 19 { number(bytes, at + 40, 2) } else { 0 }
+        let has_folders_name = raw_name.ends_with("/".as_bytes())
+        let kind = match mode & 0o170000 {
+            0o100000 | 0 => if has_folders_name { ListedKind.Folder } else { ListedKind.File },
+            0o040000 => ListedKind.Folder,
+            0o120000 => ListedKind.Link,
+            _ => fail ArchiveError.Unsupported(Unsupported.EntryKind),
+        }
+        if has_folders_name != (kind is .Folder) || kind is .Folder && len > 0 {
+            fail wrong
+        }
+        Ok(
+            Listed(
+                from: usize.from(from),
+                next:,
+                kind:,
+                is_program: kind is .File && mode & 0o100 != 0,
+                modified: extra.time() else dos_time(number(bytes, at + 12, 4)),
+                packing:,
+                sum: u32.from(number(bytes, at + 16, 4)),
+                packed_len:,
+                len:,
+                name: name_of(raw_name, extra.name) else { fail wrong },
+                method:,
+                raw_name:,
+            ),
+        )
+    }
+
+    /// Where its bytes begin, once its head says the same as the directory and all of it ends at `to`.
+    pub fn data_at(self: Self, bytes: &[u8], to: usize) -> Result[usize, ArchiveError] {
+        let at = self.from
+        let wrong = ArchiveError.Malformed(u64.from(at))
+        if to < at || to - at < HEAD_LEN || !is_at(bytes, at, HEAD) {
+            fail wrong
+        }
+        let name_at = at + HEAD_LEN
+        let extra_at = name_at + usize.from(number(bytes, at + 26, 2))
+        let data = extra_at + usize.from(number(bytes, at + 28, 2))
+        if data > to || self.packed_len > u64.from(to - data) {
+            fail wrong
+        }
+        let flags = number(bytes, at + 6, 2)
+        let extra = Extra.read(&bytes[extra_at..data]) else { fail wrong }
+        let raw_name = &bytes[name_at..extra_at]
+        let name = name_of(raw_name, extra.name) else { fail wrong }
+        if raw_name != self.raw_name || name != self.name {
+            fail wrong
+        }
+        if flags & LOCKED != 0 || number(bytes, at + 8, 2) != self.method {
+            fail wrong
+        }
+        let end = data + usize.from(self.packed_len)
+        let sum = number(bytes, at + 14, 4)
+        let packed_len = number(bytes, at + 18, 4)
+        let len = number(bytes, at + 22, 4)
+        if flags & IS_BEHIND == 0 {
+            mut wide = Wide(rest: extra.wide)
+            let len = wide.number(len) else { fail wrong }
+            let packed_len = wide.number(packed_len) else { fail wrong }
+            if sum != u64.from(self.sum) || len != self.len || packed_len != self.packed_len {
+                fail wrong
+            }
+            if end != to {
+                fail wrong
+            }
+            return Ok(data)
+        }
+        // They were not known when the head was written, so it says nothing of them, or what is so.
+        let is_open = sum == 0 &&
+            (packed_len == 0 || packed_len == ALL_OF_4) &&
+            (len == 0 || len == ALL_OF_4)
+        let is_known = sum == u64.from(self.sum) && packed_len == self.packed_len && len == self.len
+        if !is_open && !is_known || !self.is_behind(bytes, end, to) {
+            fail wrong
+        }
+        Ok(data)
+    }
+
+    /// Whether from `at` to `to` stand the sum and the sizes, in four bytes or in eight, and with a mark before them or not.
+    fn is_behind(self: Self, bytes: &[u8], at: usize, to: usize) -> bool {
+        let (has_mark:, width:) = match to - at {
+            12 => (has_mark: false, width: 4_usize),
+            16 => (has_mark: true, width: 4),
+            20 => (has_mark: false, width: 8),
+            24 => (has_mark: true, width: 8),
+            _ => return false,
+        }
+        if has_mark && !is_at(bytes, at, BEHIND) {
+            return false
+        }
+        let from = if has_mark { at + 4 } else { at }
+        let sum = number(bytes, from, 4)
+        let packed_len = number(bytes, from + 4, width)
+        let len = number(bytes, from + 4 + width, width)
+        sum == u64.from(self.sum) && packed_len == self.packed_len && len == self.len
+    }
+}
+
+/// The numbers of eight bytes, of which each is taken by one of four that is all ones.
+struct Wide { rest: &[u8] }
+
+impl Wide {
+    fn number(self: &mut Self, narrow: u64) -> Option[u64] {
+        if narrow != ALL_OF_4 {
+            return Some(narrow)
+        }
+        if self.rest.len() < 8 {
+            return None
+        }
+        let number = number(self.rest, 0, 8)
+        self.rest = &self.rest[8..]
+        Some(number)
+    }
+}
+
+/// The name that counts, or `None` where a file has two. Info-ZIP has it in UTF-8 beside one in the coding of the system it was written on.
+fn name_of(raw: &[u8], beside: Option[&[u8]]) -> Option[&[u8]] from (raw, beside) {
+    let beside = beside else { return Some(raw) }
+    let name = &beside[5..]
+    if name == raw {
+        return Some(raw)
+    }
+    mut sum = Crc32.new()
+    sum.add(raw)
+    let is_of_raw = beside[0] == 1 && number(beside, 1, 4) == u64.from(sum.get())
+    // One that is UTF-8 by itself is what most take.
+    if !is_of_raw || Str.from_bytes(raw) is Some(_) {
+        return None
+    }
+    Some(name)
+}
+
+/// A time and a day in two bytes each, of the clock where it was written, which it does not name. So it is taken for UTC.
+fn dos_time(number: u64) -> Time {
+    let part = |from: u64, len: u64| number >> from & (1 << len) - 1
+    let day = Date.new(1980 + i64.from(part(25, 7)), u8.from(part(21, 4)), u8.from(part(16, 5)))
+    let day = day else { return EARLIEST }
+    let date = day.at(u8.from(part(11, 5)), u8.from(part(5, 6)), u8.from(part(0, 5) * 2))
+    match date {
+        Some(date) => date.time(),
+        None => day.time(),
+    }
+}

@@ -2,7 +2,7 @@ use core.alloc.Heap
 use core.panic.assert
 use core.string.String
 use core.vec.Vec
-use entry.{Entry, EntryKind}
+use entry.{Entry, is_ascii}
 use std.time.Time
 use tar.extended.write_line
 use tar.head.{BLOCK, Head, Kind, More, filling_of}
@@ -63,7 +63,7 @@ impl TarWriter {
                 link: cut(self.heap, link),
                 size: if size > NUMBER_MAX { 0 } else { size },
                 modified_s: if has_room(entry.modified) { entry.modified.unix_s() } else { 0 },
-                is_program: entry.is_program || kind is .Folder,
+                is_program: entry.is_program || kind is .Folder | .Link,
             ),
             bytes,
         )
@@ -122,15 +122,6 @@ fn cut(heap: Heap, name: &Str) -> Vec[u8] {
         out.push(if each <= '\x7f' { u8.from(u32.from(each)) } else { 0x3f })
     }
     out.move()
-}
-
-fn is_ascii(text: &Str) -> bool {
-    for byte in text.as_bytes() {
-        if *byte >= 0x80 {
-            return false
-        }
-    }
-    true
 }
 
 /// Since 1970, with as many digits behind the `.` as say something.

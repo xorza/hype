@@ -4,14 +4,14 @@
     library/archive/test_data/tar.py > library/archive/src/tar/test_data.hype
 """
 
-import base64
-import gzip
 import io
 import os
 import subprocess
 import tarfile
 import tempfile
 import zlib
+
+from cases import of, show
 
 LONG = "a folder of a long name/" + "another/" * 12 + "the file.txt"
 LONGEST = "/".join("abcdefghij" * 9 for _ in range(3)) + "/end"
@@ -86,7 +86,7 @@ def lines(tree, whole_seconds):
             at = at // 10**9 * 10**9
         led = f" -> {data}" if kind in "LS" else ""
         held = data if kind == "F" else b""
-        out.append(f"{kind}{'x' if runs or kind == 'L' else '-'} {name}{led} {at // 10**9}.{at % 10**9:09} {len(held)} {zlib.adler32(held):08x}\n")
+        out.append(f"{kind}{'x' if runs and kind in 'FS' else '-'} {name}{led} {at // 10**9}.{at % 10**9:09} {len(held)} {zlib.adler32(held):08x}\n")
     return "".join(out)
 
 
@@ -153,10 +153,6 @@ END = bytes(1024)
 ZERO = "0.000000000"
 A = f"F- a {ZERO} 4 {zlib.adler32(b'text'):08x}\n"
 INNER = file("inner", b"text") + END
-
-
-def of(name, data=b"text", at=ZERO, kind="F-"):
-    return f"{kind} {name} {at} {len(data)} {zlib.adler32(data):08x}\n"
 
 
 # What each gives, up to its end or to what is wrong.
@@ -241,21 +237,6 @@ MADE = {
     "lines of a mebibyte": (raw(b"1048576 comment=" + b"x" * ((1 << 20) - 17) + b"\n") + file() + END, A + "end"),
     "lines of more than a mebibyte": (head("x", b"x", (1 << 20) + 1), "TooLarge"),
 }
-
-
-def stored(data):
-    return base64.b64encode(gzip.compress(data, 9, mtime=0)).decode()
-
-
-def quoted(text):
-    return '"' + text.replace("\n", "\\n").replace('"', '\\"') + '"'
-
-
-def show(name, rows):
-    print(f"pub comptime {name}: &[Case] = &[")
-    for title, (data, told) in rows.items():
-        print(f"    Case(name: {quoted(title)}, packed: {quoted(stored(data))}, told: {quoted(told)}),")
-    print("]\n")
 
 
 def main():

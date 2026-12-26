@@ -1,0 +1,148 @@
+use archive_error.{ArchiveError, Unsupported}
+use compress.crc32.Crc32
+use compress.deflate.Format
+use compress.unpack_error.UnpackError
+use compress.zstd
+use core.alloc.Heap
+use core.cmp.Ord
+use core.map.Map
+use core.string.String
+use core.vec.Vec
+use entry.{Entry, EntryKind, without_end}
+use zip.end.End
+use zip.listed.Listed
+
+/// A zip in memory. Its directory is read as it is opened, and each file as it is asked for.
+export struct Zip {
+    bytes: &[u8],
+    entries: Vec[Entry],
+    /// Of each entry, what is said of it and where its bytes begin.
+    files: Vec[(listed: Listed, data: usize)],
+    /// Where each name is among them.
+    names: Map[String, usize],
+}
+
+/// How long the text of a link may be, which is as long as a path that a system takes.
+comptime LINK_MAX: u64 = 4096
+
+impl Zip {
+    /// An error also where a program that reads it from the front would see other files than one that reads its directory.
+    export fn open(heap: Heap, bytes: &[u8]) -> Result[Zip, ArchiveError] {
+        let end = End.find(bytes)?
+        mut files: Vec[(listed: Listed, data: usize)] = Vec.new(heap)
+        mut at = end.from
+        while at < end.to {
+            let listed = Listed.read(bytes, at, end.to)?
+            at = listed.next
+            files.push((listed:, data: 0))
+        }
+        if u64.from(files.len()) != end.count {
+            fail ArchiveError.Malformed(u64.from(end.to))
+        }
+
+        // They stand one behind another, from the first byte to the directory, in whatever order it has.
+        mut order: Vec[usize] = Vec.new(heap)
+        for nth in 0..files.len() {
+            order.push(nth)
+        }
+        order.as_mut_slice().sort_by(|a, b| files[*a].listed.from.cmp(&files[*b].listed.from))
+        if (if files.is_empty() { end.from } else { files[order[0]].listed.from }) != 0 {
+            fail ArchiveError.Malformed(0)
+        }
+        for nth in 0..order.len() {
+            let to = if nth + 1 < order.len() {
+                files[order[nth + 1]].listed.from
+            } else {
+                end.from
+            }
+            let file = &mut files[order[nth]]
+            file.data = file.listed.data_at(bytes, to)?
+        }
+
+        mut it = Zip(bytes:, entries: Vec.new(heap), files: files.move(), names: Map.new(heap))
+        for nth in 0..it.files.len() {
+            let listed = it.files[nth].listed
+            let text = Str.from_bytes(listed.name) else {
+                fail ArchiveError.Unsupported(Unsupported.NameCoding)
+            }
+            let name = if listed.kind is .Folder { without_end(text) } else { text }
+            let is_new = it.names.insert(String.from(heap, name), nth) is None
+            if name.is_empty() || name.contains('\0') || !is_new {
+                fail ArchiveError.Malformed(u64.from(listed.from))
+            }
+            let kind = match listed.kind {
+                .File => EntryKind.File,
+                .Folder => EntryKind.Folder,
+                .Link => {
+                    if listed.len > LINK_MAX {
+                        fail ArchiveError.Malformed(u64.from(listed.from))
+                    }
+                    let to = it.read(heap, nth, usize.from(LINK_MAX))?
+                    EntryKind.Link(String.from_bytes(to.move()) else {
+                        fail ArchiveError.Unsupported(Unsupported.NameCoding)
+                    })
+                },
+            }
+            it.entries.push(
+                Entry(
+                    name: String.from(heap, name),
+                    kind: kind.move(),
+                    is_program: listed.is_program,
+                    modified: listed.modified,
+                    size: if listed.kind is .File { listed.len } else { 0 },
+                ),
+            )
+        }
+        Ok(it.move())
+    }
+
+    /// In the order of its directory, and no name twice.
+    export fn entries(self: &Self) -> &[Entry] {
+        self.entries.as_slice()
+    }
+
+    /// Which of the entries has this name.
+    export fn find(self: &Self, name: &Str) -> Option[usize] {
+        Some(*self.names.get(name)?)
+    }
+
+    /// What the entry `nth` holds, or where it leads if it is a link. An error where that is more than `bytes_max`: 1 KiB may give 1 MiB.
+    export fn read(
+        self: &Self,
+        heap: Heap,
+        nth: usize,
+        bytes_max: usize,
+    ) -> Result[Vec[u8], ArchiveError] {
+        let (listed:, data:) = self.files[nth]
+        if listed.len > u64.from(bytes_max) {
+            fail ArchiveError.TooLarge
+        }
+        let len = usize.from(listed.len)
+        let packed = &self.bytes[data..data + usize.from(listed.packed_len)]
+        let unpacked = match listed.packing {
+            .Stored => Ok(Vec.from_slice(heap, packed)),
+            .Deflate => Format.Raw.unpack(heap, packed, len),
+            .Zstd => zstd.unpack(heap, packed, len),
+        }
+        let unpacked = unpacked.move() catch why {
+            match why {
+                .Malformed(at) => fail ArchiveError.Malformed(u64.from(data) + at),
+                .WrongChecksum => fail ArchiveError.WrongChecksum,
+                .Unsupported => fail ArchiveError.Unsupported(Unsupported.Method),
+                // It ends before its bytes do, or gives more than was said.
+                .CutShort | .TooLarge | .WindowTooLarge(_) => fail ArchiveError.Malformed(
+                    u64.from(data),
+                ),
+            }
+        }
+        if unpacked.len() != len {
+            fail ArchiveError.Malformed(u64.from(data))
+        }
+        mut sum = Crc32.new()
+        sum.add(unpacked.as_slice())
+        if sum.get() != listed.sum {
+            fail ArchiveError.WrongChecksum
+        }
+        Ok(unpacked.move())
+    }
+}

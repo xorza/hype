@@ -8,7 +8,11 @@ use core.marker.Copy
 export enum ArchiveError {
     /// What starts at this byte, counted from 0, is not what the format has there, or says two things of one file.
     Malformed(at: u64),
-    /// What says the names is longer than any are.
+    /// The bytes are not those that were packed.
+    WrongChecksum,
+    /// There is no end.
+    CutShort,
+    /// It gives more than may be, or what says a name is longer than any are.
     TooLarge,
     Unsupported(what: Unsupported),
 }
@@ -23,4 +27,10 @@ export enum Unsupported {
     EntryKind,
     /// A file of which only some parts are there.
     SparseFile,
+    /// A file that asks for a password.
+    Encrypted,
+    /// Of a zip, another way to pack than Deflate and zstd, or zstd by a dictionary.
+    Method,
+    /// A zip in several parts.
+    SeveralDisks,
 }

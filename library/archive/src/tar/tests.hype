@@ -10,7 +10,7 @@ use core.string.String
 use core.vec.Vec
 use entry.{Entry, EntryKind}
 use std.time.Time
-use suite.Case
+use suite.{Case, show}
 use tar.head.{Head, Kind, More}
 use tar.test_data.{MADE, PROGRAMS}
 use tar_reader.{TarPart, TarReader}
@@ -30,9 +30,11 @@ fn told(heap: Heap, bytes: &[u8], len: usize) -> String {
             match why {
                 .Malformed(at) => out.append("malformed ${at}"),
                 .TooLarge => out.append("TooLarge"),
+                .WrongChecksum | .CutShort => panic("a tar has no such thing"),
                 .Unsupported(.NameCoding) => out.append("NameCoding"),
                 .Unsupported(.EntryKind) => out.append("EntryKind"),
                 .Unsupported(.SparseFile) => out.append("SparseFile"),
+                .Unsupported(_) => panic("a tar has no such thing"),
             }
             return out.move()
         }
@@ -67,22 +69,6 @@ fn told(heap: Heap, bytes: &[u8], len: usize) -> String {
             },
         }
     }
-}
-
-fn show(out: &mut String, entry: &Entry) {
-    let kind = match entry.kind {
-        .File => "F",
-        .Folder => "D",
-        .Link(_) => "L",
-        .SameAs(_) => "S",
-    }
-    out.append("${kind}${if entry.is_program { "x" } else { "-" }} ${entry.name}")
-    match &entry.kind {
-        .Link(to) => out.append(" -> ${*to}"),
-        .SameAs(name) => out.append(" -> ${*name}"),
-        _ => (),
-    }
-    out.append(" ${entry.modified.unix_s()}.${entry.modified.ns():09}")
 }
 
 fn close(out: &mut String, last: &Option[(count: u64, sum: Adler32, size: u64)]) {
@@ -223,7 +209,7 @@ test "what is written with nothing said of it" fn(heap: Heap) {
         "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
     let wanted = String.from(
         heap,
-        "F- a 315532800.000000000 4 046701c6\nFx run 315532800.000000000 0 00000001\nDx folder 315532800.000000000 0 00000001\nF- ${hundred} 8589934591.000000000 0 00000001\nF- ${hundred}n 8589934592.000000000 0 00000001\nF- n 0.000000001 0 00000001\nF- n -1.999999999 0 00000001\nF- n -7.000000000 0 00000001\nend",
+        "F- a 315532800.000000000 4 046701c6\nFx run 315532800.000000000 0 00000001\nD- folder 315532800.000000000 0 00000001\nF- ${hundred} 8589934591.000000000 0 00000001\nF- ${hundred}n 8589934592.000000000 0 00000001\nF- n 0.000000001 0 00000001\nF- n -1.999999999 0 00000001\nF- n -7.000000000 0 00000001\nend",
     )
     assert(told(heap, writer.end().as_slice(), 1_000).as_str() == wanted.as_str())
 }

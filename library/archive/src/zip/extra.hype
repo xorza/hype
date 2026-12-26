@@ -1,0 +1,84 @@
+//! What a file of a zip says beside its head, each under a number of its own.
+
+use core.marker.Copy
+use std.time.Time
+use zip.number.number
+
+/// Sizes of eight bytes, a time in UTC, and a name in UTF-8, by the numbers they have.
+comptime WIDE: u64 = 0x0001
+comptime NTFS: u64 = 0x000a
+comptime UNIX_TIME: u64 = 0x5455
+comptime NAME: u64 = 0x7075
+
+@derive(Copy)
+pub struct Extra {
+    /// The numbers that the head has no room for, one behind another.
+    pub wide: &[u8],
+    /// A name, with one byte and a sum of the other name before it.
+    pub name: Option[&[u8]],
+    unix_s: Option[i64],
+    ntfs: Option[Time],
+}
+
+impl Extra {
+    /// `None` where they do not fill `bytes`, or where one of these stands there twice.
+    pub fn read(bytes: &[u8]) -> Option[Extra] {
+        mut wide: Option[&[u8]] = None
+        mut it = Extra(wide: &bytes[..0], name: None, unix_s: None, ntfs: None)
+        mut rest = bytes
+        while rest.len() >= 4 {
+            let len = usize.from(number(rest, 2, 2))
+            if len > rest.len() - 4 {
+                return None
+            }
+            let kind = number(rest, 0, 2)
+            let held = &rest[4..4 + len]
+            rest = &rest[4 + len..]
+            if kind == WIDE {
+                if wide is Some(_) {
+                    return None
+                }
+                wide = Some(held)
+            } else if kind == NAME {
+                if it.name is Some(_) || held.len() < 5 {
+                    return None
+                }
+                it.name = Some(held)
+            } else if kind == UNIX_TIME {
+                // Its first bit says that it is there.
+                if held.len() >= 5 && held[0] & 1 != 0 {
+                    it.unix_s = Some(i64.from(i32.wrapping_from(number(held, 1, 4))))
+                }
+            } else if kind == NTFS {
+                it.ntfs = ntfs_time(held)
+            }
+        }
+        // Some fill up with zeros so that the bytes of the file begin at an even place.
+        for byte in rest {
+            if *byte != 0 {
+                return None
+            }
+        }
+        it.wide = wide else it.wide
+        Some(it)
+    }
+
+    /// When the file was changed, where it is said in UTC.
+    pub fn time(self: Self) -> Option[Time] {
+        match self.unix_s {
+            Some(s) => Some(Time.from_unix(s, 0)),
+            None => self.ntfs,
+        }
+    }
+}
+
+/// Of the parts behind four bytes, the first says three times, the last change before the others.
+fn ntfs_time(held: &[u8]) -> Option[Time] {
+    if held.len() < 32 || number(held, 4, 2) != 1 || number(held, 6, 2) != 24 {
+        return None
+    }
+    // In 100 ns since 1601.
+    let ticks = number(held, 8, 8)
+    let s = i64.from(ticks / 10_000_000) - 11_644_473_600
+    Some(Time.from_unix(s, u32.from(ticks % 10_000_000) * 100))
+}
