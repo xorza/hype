@@ -515,7 +515,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-tables-18 | The solver and the traits in files by what they do | Two large files by what they do, moves alone | - |
 | sema-tables-20 | The state of a type is one row | Five maps become one row | - |
 | sema-tables-21 | The shape of an intrinsic and the list of lang items stand once | The intrinsics stand in one table | - |
 | sema-bodies-13 | What is put off has one file | What is put off has one file, a move | - |
@@ -575,7 +574,7 @@ Each has its number before and after, measured on the final shape.
 | sema-tables-24 | The body of an instance is written once | Instances are 12 % of a check | - |
 | sema-tables-25 | The limit of instances is one of memory | The limit is told before the memory ends | sema-tables-24 |
 | sema-bodies-21 | The buffers of a body are kept for the next | Buffers live longer than one body | sema-bodies-15, sema-bodies-19 |
-| sema-tables-19 | Impls by the head of their type | Impls are found by the head of their type | sema-tables-18 |
+| sema-tables-19 | Impls by the head of their type | Impls are found by the head of their type | - |
 | backend-24 | Write all functions in one pass | One pass where there are 19 rounds and joins on one thread | backend-8 |
 | backend-32 | Write each file once, at its size | A file is written once | backend-18, backend-22 |
 | backend-34 | Sign the pages of a Mach-O file on all threads | The signature on all threads | backend-7 |

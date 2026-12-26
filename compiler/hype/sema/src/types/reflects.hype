@@ -16,7 +16,7 @@ use syntax.ast.Ast
 use syntax.node.NodeId
 use syntax.token.TokenId
 use syntax.tokens.token_text
-use types.solve.match_impl
+use types.impls.match_impl
 
 /// Whether the body of `def`, a function or a constant, asks what a generic parameter in its scope is:
 /// it reads one's `name`, `fields` or another reflection of it, or computes something of it

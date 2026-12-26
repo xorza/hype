@@ -22,12 +22,15 @@ use program.trait_ref.{Asked, Stated, TraitRef}
 use program.ty.{AssocTy, ItemsId, TyId, TyKind}
 use resolve.{Behind, Resolver}
 use resolve.scope.Scope
-use resolve.traits.{bound_list, dropped_assoc, hold_assoc, item_at, own_supertraits}
+use resolve.traits.assoc.{dropped_assoc, hold_assoc}
+use resolve.traits.{bound_list, item_at}
+use resolve.traits.bounds.own_supertraits
 use resolve.types.ty_behind
 use source.span.Location
 use syntax.node.NodeId
 use syntax.token.TokenId
-use types.solve.{is_self, normalize_in, with_supertraits}
+use types.normalize.normalize_in
+use types.solve.{is_self, with_supertraits}
 use types.stated.asked_by
 
 /// That the associated type `item` is `ty`, stated at `at`.

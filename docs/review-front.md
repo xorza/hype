@@ -583,7 +583,7 @@ Needs: front-19      Waits for the owner: nothing
 
 #### front-22. Less waiting in the editor
 Files: `compiler/hype/lsp/src/workspaces.hype`, `documents.hype`, `document.hype`, `server.hype`, `compiler/hype/sema/src/check.hype`, `docs/research/`
-Needs: front-19; sema-tables-17, whose table of bodies has the rows for the third item      Waits for the owner: nothing
+Needs: front-19. `Defs.bodies` has the rows for the third item      Waits for the owner: nothing
 - [ ] `compiler/hype/lsp/src/workspaces.hype:235`: the errors of the file that is typed in wait for the bodies of all open files: 172 ms with one file open and 481 ms with 21. The limit is 100 ms. Target: `Stage.Typed`: the file of `Documents.last` first, told alone, then the other open files together.
       Test: two open files, the second typed in: its errors come after one step of `check`, those of the first after two. Measured again with 1 and 21 files.
 - [ ] `compiler/hype/lsp/src/server.hype:815`: opening or closing a file with the text of the disk throws the checked program away: 2.9 s of checking for no change. Target: `TextOf`; `housed` compares by `Workspaces.holds(uri, text)`; a close keeps the program only for `Disk`; a program without the file stays, but for the document's own home.

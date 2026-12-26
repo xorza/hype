@@ -18,8 +18,8 @@ use program.types.NO_ARGS
 use types.closure.{fill_closure, subst_fn, subst_tys}
 use types.layouts.lay_out
 use types.named_values.def_named
+use types.normalize.{normalize, normalize_in}
 use types.shape.held_fields
-use types.solve.{normalize, normalize_in}
 use value.{Value, ValueId}
 
 /// `ty` with the argument of each generic parameter in it, from `args`, put in. A

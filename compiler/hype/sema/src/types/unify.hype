@@ -1,0 +1,281 @@
+//! Whether two headers, each with parameters of its own, may be one.
+
+use collections.all_below.all_below
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use program.Program
+use program.ty.{Arg, ArgsId, ClosureTy, TyId}
+use program.types.DEPTH_MAX
+use types.ownership.is_unsized
+use value.Value
+
+/// Which of two impls' headers a parameter of a unification is of.
+@derive(Copy, Eq)
+enum Side { A, B }
+
+/// The arguments two impls' headers bind as they are unified, each side's by position.
+struct Holes { a: Vec[Option[Sided]], b: Vec[Option[Sided]] }
+
+/// An argument, and the header it is of.
+@derive(Copy, Eq)
+struct Sided { arg: Arg, side: Side }
+
+impl Holes {
+    fn new(heap: Heap, a: usize, b: usize) -> Holes {
+        Holes(a: Vec.filled(heap, a, None), b: Vec.filled(heap, b, None))
+    }
+
+    fn of(self: &mut Self, side: Side) -> &mut Vec[Option[Sided]] {
+        match side {
+            .A => &mut self.a,
+            .B => &mut self.b,
+        }
+    }
+}
+
+/// Whether some arguments fit both impls' headers `a` and `b`: the parameters of each
+/// may be anything, `a_count` and `b_count` of them.
+pub fn overlaps(program: &Program, a: ArgsId, a_count: usize, b: ArgsId, b_count: usize) -> bool {
+    mut holes = Holes.new(program.heap, a_count, b_count)
+    let of = Sides(program:, a: Side.A, b: Side.B)
+    let a = program.types.args.get(a)
+    let b = program.types.args.get(b)
+    a.len() == b.len() &&
+        all_below(a.len(), |nth| {
+            let a = a[nth]
+            let b = b[nth]
+            of.unify(a, b, &mut holes, 0)
+        })
+}
+
+/// Whether the types `a` and `b`, of one scope of `count` generic parameters, are written
+/// alike: they differ at most in which regions of a `fn` are given, as a type
+/// where an argument is put in for a parameter does from one that writes the argument.
+pub fn is_written_alike(program: &Program, a: TyId, b: TyId, count: usize) -> bool {
+    mut holes = Holes.new(program.heap, count, count)
+    let of = Sides(program:, a: Side.A, b: Side.B)
+    if !of.unify(Arg.Ty(a), Arg.Ty(b), &mut holes, 0) {
+        return false
+    }
+    // Each parameter stands for itself alone.
+    for nth in 0..count {
+        if holes.a[nth] is Some(bound) &&
+                (bound.side != Side.B || param_index(program, bound.arg) != Some(nth)) {
+            return false
+        }
+    }
+    holes.b.iter().all(|bound| bound is None)
+}
+
+/// The sides of two headers that are unified.
+@derive(Copy)
+struct Sides { program: &Program, a: Side, b: Side }
+
+impl Sides {
+    /// Unifies two arguments of the sides' headers, binding the parameters of each in
+    /// `holes`: they stand `depth` types deep in it. One type fits no two past [`DEPTH_MAX`], as no
+    /// program has a type as deep.
+    fn unify(self: Self, a: Arg, b: Arg, holes: &mut Holes, depth: usize) -> bool {
+        if depth > DEPTH_MAX && a is .Ty(_) {
+            return false
+        }
+        let program = self.program
+        let a = bound_hole(program, Sided(arg: a, side: self.a), holes)
+        let b = bound_hole(program, Sided(arg: b, side: self.b), holes)
+        if a == b {
+            return true
+        }
+        let of_a = param_index(program, a.arg)
+        let of_b = param_index(program, b.arg)
+        if of_a is Some(index) && may_stand_for(program, a.arg, b.arg) {
+            return bind(program, index, a.side, b, holes, depth)
+        }
+        if of_b is Some(index) && may_stand_for(program, b.arg, a.arg) {
+            return bind(program, index, b.side, a, holes, depth)
+        }
+        if of_a is Some(_) || of_b is Some(_) {
+            return false
+        }
+        let (x:, y:) = match a.arg, b.arg {
+            .Ty(x), .Ty(y) => (x:, y:),
+            // A value that is only named yet may be any.
+            _, _ => return a.arg == b.arg ||
+                names_value(program, a.arg) ||
+                names_value(program, b.arg),
+        }
+        // A type that names a parameter is another type on the other side, whose own it names.
+        if x == y && !program.types.facts(x).holds_param {
+            return true
+        }
+        let of = Sides(program:, a: a.side, b: b.side)
+        let inner = depth + 1
+        match program.types[x], program.types[y] {
+            .Adt(def:, args:), .Adt(def: other, args: other_args) => def == other &&
+                of.unify_args(args, other_args, holes, inner),
+            .Closure(ClosureTy(def:, args:)), .Closure(ClosureTy(def: other, args: other_args)) =>
+                def == other && of.unify_args(args, other_args, holes, inner),
+            .Dyn(dyn_ty), .Dyn(other) => dyn_ty.def == other.def &&
+                dyn_ty.stated == other.stated &&
+                dyn_ty.threads == other.threads &&
+                of.unify_args(dyn_ty.args, other.args, holes, inner),
+            .Ref(mutability:, pointee:), .Ref(mutability: other, pointee: other_pointee) =>
+                mutability == other && of.unify_tys(pointee, other_pointee, holes, inner),
+            .Ptr(mutability:, pointee:), .Ptr(mutability: other, pointee: other_pointee) =>
+                mutability == other && of.unify_tys(pointee, other_pointee, holes, inner),
+            .Tuple(fields), .Tuple(other) => {
+                let fields = program.types.tuples.get(fields)
+                let other = program.types.tuples.get(other)
+                if fields.len() != other.len() {
+                    return false
+                }
+                for nth in 0..fields.len() {
+                    if fields[nth].name != other[nth].name ||
+                            !of.unify_tys(fields[nth].ty, other[nth].ty, holes, inner) {
+                        return false
+                    }
+                }
+                true
+            },
+            .ArrayTy(elem:, len:), .ArrayTy(elem: other, len: other_len) => of.unify_tys(
+                elem,
+                other,
+                holes,
+                inner,
+            ) &&
+                of.unify(Arg.Value(len), Arg.Value(other_len), holes, inner),
+            .Slice(elem), .Slice(other) => of.unify_tys(elem, other, holes, inner),
+            .Fn(fn_ty), .Fn(other) => {
+                let params = program.types.lists.get(fn_ty.params)
+                let other_params = program.types.lists.get(other.params)
+                if fn_ty.head != other.head || params.len() != other_params.len() {
+                    return false
+                }
+                for nth in 0..params.len() {
+                    if !of.unify_tys(params[nth], other_params[nth], holes, inner) {
+                        return false
+                    }
+                }
+                of.unify_tys(fn_ty.ret, other.ret, holes, inner)
+            },
+            .ExternFn(params:, ret:), .ExternFn(params: other, ret: other_ret) => {
+                let params = program.types.lists.get(params)
+                let other = program.types.lists.get(other)
+                if params.len() != other.len() {
+                    return false
+                }
+                for nth in 0..params.len() {
+                    if !of.unify_tys(params[nth], other[nth], holes, inner) {
+                        return false
+                    }
+                }
+                of.unify_tys(ret, other_ret, holes, inner)
+            },
+            _, _ => x == y,
+        }
+    }
+
+    fn unify_tys(self: Self, a: TyId, b: TyId, holes: &mut Holes, depth: usize) -> bool {
+        self.unify(Arg.Ty(a), Arg.Ty(b), holes, depth)
+    }
+
+    /// Unifies the arguments of one definition.
+    fn unify_args(self: Self, a: ArgsId, b: ArgsId, holes: &mut Holes, depth: usize) -> bool {
+        let a = self.program.types.args.get(a)
+        let b = self.program.types.args.get(b)
+        for nth in 0..a.len() {
+            if !self.unify(a[nth], b[nth], holes, depth) {
+                return false
+            }
+        }
+        true
+    }
+}
+
+/// Whether the parameter `param` may be bound to `arg`: one that is not `@unsized` stands for no type
+/// without a size, as an impl for `&T` is not one for `&Str`. Of two parameters, the one that may be
+/// unsized is bound to the other.
+fn may_stand_for(program: &Program, param: Arg, arg: Arg) -> bool {
+    match param, arg {
+        .Ty(param), .Ty(ty) => is_unsized(program, param) ||
+            program.types[ty] is .Assoc(..) ||
+            !is_unsized(program, ty),
+        _, _ => true,
+    }
+}
+
+/// Whether `arg` is the name of a value.
+fn names_value(program: &Program, arg: Arg) -> bool {
+    arg is .Value(value) && program.types.values[value] is .Named(..)
+}
+
+/// The position of the parameter that an argument is.
+pub fn param_index(program: &Program, arg: Arg) -> Option[usize] {
+    match arg {
+        .Ty(ty) => match program.types[ty] {
+            .Param(param) => Some(param.index),
+            _ => None,
+        },
+        .Value(value) => match program.types.values[value] {
+            .Param(index:, ..) => Some(index),
+            _ => None,
+        },
+    }
+}
+
+/// An argument, or what its hole is bound to, followed to the end.
+fn bound_hole(program: &Program, mut arg: Sided, holes: &mut Holes) -> Sided {
+    // None is bound to what holds it, so no way through them comes to one twice.
+    for _ in 0..=holes.a.len() + holes.b.len() {
+        let index = param_index(program, arg.arg) else { return arg }
+        match holes.of(arg.side)[index] {
+            Some(bound) => arg = bound,
+            None => return arg,
+        }
+    }
+    panic("a parameter is bound to no type that holds it")
+}
+
+/// Binds the hole `index` of `side` to `to`, which stands `depth` types deep, where `to` does not hold it.
+fn bind(
+    program: &Program,
+    index: usize,
+    side: Side,
+    to: Sided,
+    holes: &mut Holes,
+    depth: usize,
+) -> bool {
+    if holds_hole(program, to, (index:, side:), holes, depth) {
+        return false
+    }
+    holes.of(side)[index] = Some(to)
+    true
+}
+
+fn holds_hole(
+    program: &Program,
+    arg: Sided,
+    wanted: (index: usize, side: Side),
+    holes: &mut Holes,
+    depth: usize,
+) -> bool {
+    // As of [`Sides.unify`]: what is so deep fits nothing, and is not bound.
+    if depth > DEPTH_MAX && arg.arg is .Ty(_) {
+        return true
+    }
+    let arg = bound_hole(program, arg, holes)
+    if param_index(program, arg.arg) is Some(index) {
+        return index == wanted.index && arg.side == wanted.side
+    }
+    let ty = match arg.arg {
+        .Ty(ty) => ty,
+        _ => { return false },
+    }
+    program.types.any_part(
+        ty,
+        |part| holds_hole(program, Sided(arg: part, side: arg.side), wanted, holes, depth + 1),
+    )
+}

@@ -11,7 +11,8 @@ use program.trait_ref.{Asked, Bound, Stated, TraitRef}
 use program.ty.{ArgsId, AssocTy, DynTy, ItemsId, TyId}
 use program.types.NO_ITEMS
 use types.closure.subst_tys
-use types.solve.{is_self, normalize_in, own_assoc_bounds, with_self, with_supertraits}
+use types.normalize.normalize_in
+use types.solve.{is_self, own_assoc_bounds, with_self, with_supertraits}
 use types.subst.subst_args_in
 use types.vtable.trait_arg_count
 

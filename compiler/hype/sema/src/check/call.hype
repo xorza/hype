@@ -50,10 +50,11 @@ use program.ty.{
 use program.types.{NO_ARGS, NO_EFFECTS}
 use program.used_effect.{operation_of, outer_generic_count, written_count, written_generic_count}
 use program.warning.{Warning, WarningKind, warn}
-use resolve.{MarkedArg, Named, traits, types}
+use resolve.{MarkedArg, Named, types}
 use resolve.adts.enum_variants
 use resolve.lang.is_lang_variant
 use resolve.signatures.signature
+use resolve.traits.assoc
 use resolve.type_names.member_with_args
 use resolve.types.{array_ty, param_before_dot}
 use source.span.Location
@@ -571,7 +572,7 @@ fn call_on_type(
         },
         Ok((before: .Param(ty), ..)) => {
             let found = trait_method(checker, ty, method, node) else {
-                if traits.has_unread_bound(&mut checker.names, ty) {
+                if assoc.has_unread_bound(&mut checker.names, ty) {
                     Err(checker.names.assert_reported())
                 } else {
                     Err(no_method(checker, ty, FieldsOwner.Ty(ty), name))
@@ -1005,7 +1006,7 @@ fn method_call(
         if checker.names.token_text(name) == "field" && args.len() == 1 && written is None {
             return field_by_name(checker, receiver, checker.names.nth(args, 0), node)
         }
-        if traits.has_unread_bound(&mut checker.names, ty) {
+        if assoc.has_unread_bound(&mut checker.names, ty) {
             break
         }
         let symbol = checker.names.symbol(name)

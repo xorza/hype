@@ -23,7 +23,8 @@ use resolve.lang.lang_def
 use resolve.signatures.signature
 use resolve.types.reference
 use syntax.node.{Mutability, NodeId}
-use types.solve.{impls_of, self_bindings, solve}
+use types.impls.{impls_of, self_bindings}
+use types.solve.solve
 use types.subst.subst
 use value.bin_op.BinOp
 

@@ -1,0 +1,423 @@
+//! The bounds of every definition and block, and what each trait builds on.
+
+use collections.id.Run
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use program.Program
+use program.audience.{Audience, audience_of}
+use program.def.{Def, DefId, DefKind, Parent}
+use program.error.SemaError
+use program.error.trait_error.TraitError
+use program.generic_param.{own_args, param_arg}
+use program.goal.{SUPERTRAITS_MAX, self_arg}
+use program.held_later.StatedWritten
+use program.impl_block.{ImplBlock, ImplId}
+use program.lang.LangItem
+use program.progress.{Progress, Read}
+use program.reported.Reported
+use program.trait_ref.{Asked, Bound, BoundedAssoc, BoundsOf, NO_STATED, Stated, UnreadBound}
+use program.ty.{Arg, AssocTy, TyId, TyKind}
+use program.types.NO_ITEMS
+use program.used_effect.outer_generic_count
+use resolve.{Resolver, Wanted}
+use resolve.effect_uses.{effect_bounds, read_uses}
+use resolve.scope.Scope
+use resolve.stated_types.{StatedTypes, stated_types}
+use resolve.traits.{Stating, bound_list, header_arg, trait_ref, trait_ref_with}
+use resolve.traits.assoc.{has_unread_bound, stated_bounds}
+use syntax.node.{NodeId, NodeList}
+use types.solve.{is_self, own_assoc_bounds, supertraits_past, with_self, with_supertraits}
+
+/// Reads the bounds of every definition and every `impl` block, each after those it takes in: a block
+/// that is derived has its type's first, and an item those of the block, the trait or the struct it is
+/// in, a trait's item after `Self`'s bound by the trait.
+pub fn bounds(resolver: &mut Resolver) {
+    for def in resolver.program.defs.ids() {
+        if resolver.program.defs[def].parent == Parent.Module {
+            def_bounds(resolver, def)
+        }
+    }
+    settle_supertraits(resolver)
+    for block in resolver.program.defs.impls.ids() {
+        mut bounds = Vec.new(resolver.program.heap)
+        block_bounds(resolver, block, &mut bounds)
+        let run = resolver.program.defs.keep_bounds(bounds.as_slice())
+        resolver.program.defs.impl_bounds[block] = run
+    }
+    for def in resolver.program.defs.ids() {
+        if resolver.program.defs[def].parent != Parent.Module {
+            def_bounds(resolver, def)
+        }
+    }
+    effect_bounds(resolver)
+    resolver.program.progress = Progress.Reading(Read.Bounds)
+    for def in resolver.program.defs.ids() {
+        match resolver.program.defs[def] {
+            Def(kind: .AssocType, parent: .Trait(trait_def), ..) if !own_assoc_bounds(
+                resolver.program,
+                def,
+            ).is_empty() => {
+                resolver.program.traits.bounded_assocs.push(BoundedAssoc(trait_def:, item: def))
+            },
+            _ => { },
+        }
+    }
+    if !resolver.program.traits.unread_bounds.is_empty() {
+        for block in resolver.program.defs.impls.ids() {
+            assume_copied(resolver, BoundsOf.Impl(block))
+        }
+        for def in resolver.program.defs.ids() {
+            assume_copied(resolver, BoundsOf.Def(def))
+        }
+    }
+}
+
+/// Has each type that an unread bound is of, or that is an associated type of one a trait with such
+/// a bound of its own is of, be copied inside `of`: what is wrong with the bound is told, and that
+/// its type is not copied would be told for it again.
+fn assume_copied(resolver: &mut Resolver, of: BoundsOf) {
+    let copy = resolver.program.lang.get(LangItem.Copy) else { return }
+    resolver.scope = match of {
+        .Def(def) => Scope.of_def(resolver.program, def),
+        .Impl(block) => Scope.of_impl(resolver.program, block),
+    }
+    mut copied: Vec[TyId] = Vec.new(resolver.program.heap)
+    for nth in 0..resolver.scope.generic_scope.len() {
+        let ty = match resolver.param_arg(nth) {
+            Ok(.Ty(ty)) => ty,
+            _ => continue,
+        }
+        if has_unread_bound(resolver, ty) {
+            copied.push(ty)
+        }
+        let bounds = stated_bounds(resolver, ty)
+        for bound in with_supertraits(resolver.program, bounds.move()) {
+            for nth in 0..resolver.program.traits.unread_bounds.len() {
+                match resolver.program.traits.unread_bounds[nth].of {
+                    .Def(item) if resolver.program.defs[item].kind == DefKind.AssocType &&
+                            resolver.program.defs[item].parent == Parent.Trait(bound.def) => {
+                        copied.push(resolver.intern(TyKind.Assoc(AssocTy(item:, args: bound.args))))
+                    },
+                    _ => { },
+                }
+            }
+        }
+    }
+    if copied.is_empty() {
+        return
+    }
+    let stated = resolver.scope.env
+    mut bounds = Vec.from_slice(
+        resolver.program.heap,
+        &resolver.program.defs.predicates[stated.start()..stated.end()],
+    )
+    let node = resolver.program.sources.ast(resolver.scope.file).root()
+    for ty in copied.move() {
+        let args = resolver.program.types.args.intern(&[Arg.Ty(ty)])
+        let trait_ref = resolver.program.trait_ref(copy, args)
+        bounds.push(Bound(trait_ref:, stated: NO_STATED, node:))
+    }
+    let run = resolver.program.defs.keep_bounds(bounds.as_slice())
+    resolver.program.traits.assumed_bounds.insert(of, run).drop()
+}
+
+fn block_bounds(resolver: &mut Resolver, block: ImplId, bounds: &mut Vec[Bound]) {
+    let ImplBlock(module:, node:, of:) = resolver.program.defs.impls[block]
+    resolver.scope = Scope.of_impl(resolver.program, block)
+    match of {
+        // A derived impl has the bounds of its type, whose parameters it has, and bounds each
+        // type parameter by its trait.
+        .Trait(derived: Some(def), header:, ..) => {
+            let header = match header {
+                .Done(Ok(header)) => header,
+                _ => { return },
+            }
+            bounds.push_all(resolver.program.defs.bounds_of(def))
+            for nth in 0..resolver.scope.generic_scope.len() {
+                match resolver.param_arg(nth) {
+                    Ok(.Ty(ty)) => {
+                        let trait_ref = with_self(resolver.program, header, ty)
+                        bounds.push(Bound(trait_ref:, stated: NO_STATED, node:))
+                    },
+                    _ => { },
+                }
+            }
+        },
+        .Trait(derived: None, ..) | .Ty(..) => {
+            let generics = match resolver.node(node) {
+                .Impl(generics:, ..) => generics,
+                _ => { panic("a written block's node is its `impl`") },
+            }
+            param_bounds(resolver, generics, 0, Audience.Module, bounds)
+        },
+    }
+}
+
+/// `Self` of the trait whose scope, or whose item's, is entered.
+fn trait_self(resolver: &mut Resolver) -> TyId {
+    match resolver.param_arg(0) {
+        Ok(.Ty(ty)) => ty,
+        _ => panic("a trait's first parameter is its type, `Self`"),
+    }
+}
+
+/// Reads the bounds of `def`, and keeps them.
+fn def_bounds(resolver: &mut Resolver, def: DefId) {
+    mut bounds = Vec.new(resolver.program.heap)
+    let scope = Scope.of_def(resolver.program, def)
+    resolver.away(scope.move(), |resolver| { read_bounds(resolver, def, &mut bounds) })
+    let run = resolver.program.defs.keep_bounds(bounds.as_slice())
+    resolver.program.defs.bounds[def] = run
+}
+
+fn read_bounds(resolver: &mut Resolver, def: DefId, bounds: &mut Vec[Bound]) {
+    let Def(node:, parent:, ..) = resolver.program.defs[def]
+    let audience = audience_of(resolver.program, def)
+    let inherited = match parent {
+        .Module => Run.new(0, 0),
+        .Impl(block) => resolver.program.defs.impl_bounds[block],
+        .Struct(owner) => resolver.program.defs.bounds[owner],
+        .Body(..) => panic("a closure has the bounds of its body"),
+        .Trait(owner) => {
+            if own_args(resolver.program, owner) is Some(args) {
+                let owner_node = resolver.program.defs[owner].node
+                let trait_ref = resolver.program.trait_ref(owner, args)
+                bounds.push(Bound(trait_ref:, stated: NO_STATED, node: owner_node))
+            } else {
+                let ty = trait_self(resolver)
+                resolver.program.traits.unread_bounds.push(UnreadBound(of: BoundsOf.Def(def), ty:))
+            }
+            resolver.program.defs.bounds[owner]
+        },
+    }
+    bounds.push_all(&resolver.program.defs.predicates[inherited.start()..inherited.end()])
+    let before = outer_generic_count(resolver.program, def)
+    match resolver.node(node) {
+        .Test(used_effects:, ..) => read_uses(
+            resolver,
+            def,
+            used_effects,
+            before,
+            audience,
+            bounds,
+        ),
+        .Fn(generics:, used_effects:, ..) => {
+            param_bounds(resolver, generics, before, audience, bounds)
+            read_uses(resolver, def, used_effects, before + generics.len(), audience, bounds)
+        },
+        .Trait(generics:, bounds: written, ..) => {
+            if written is Some(written) {
+                let self_ty = trait_self(resolver)
+                bounds_of(resolver, written, self_ty, audience, bounds)
+            }
+            param_bounds(resolver, generics, 1, audience, bounds)
+        },
+        .AssocType(bounds: written, ty:, ..) => {
+            if parent is .Trait(owner) {
+                if ty is Some(_) {
+                    let at = resolver.program.def_location(def)
+                    resolver.error(SemaError.Trait(TraitError.AssocTypeSet(at))).drop()
+                }
+                if written is Some(written) && own_args(resolver.program, owner) is Some(args) {
+                    let ty = resolver.intern(TyKind.Assoc(AssocTy(item: def, args:)))
+                    let audience = audience_of(resolver.program, owner)
+                    bounds_of(resolver, written, ty, audience, bounds)
+                }
+            }
+        },
+        .Struct(generics:, ..) | .Enum(generics:, ..) => {
+            param_bounds(resolver, generics, 0, audience, bounds)
+        },
+        _ => { },
+    }
+}
+
+/// Reads the bounds of the parameters `list`, the first of which is at `first` of the
+/// scope's run, as what is being read, which `audience` sees, states them.
+fn param_bounds(
+    resolver: &mut Resolver,
+    list: NodeList,
+    first: usize,
+    audience: Audience,
+    bounds: &mut Vec[Bound],
+) {
+    for nth in 0..list.len() {
+        let bound = match resolver.node(resolver.nth(list, nth)) {
+            .TypeParam(bound: Some(bound), ..) => bound,
+            _ => { continue },
+        }
+        let ty = match resolver.param_arg(first + nth) {
+            Ok(.Ty(ty)) => ty,
+            _ => { continue },
+        }
+        bounds_of(resolver, bound, ty, audience, bounds)
+    }
+}
+
+/// Reads the bound written at `node`, traits joined by `+`, which what is being read states of
+/// the type `ty`.
+fn bounds_of(
+    resolver: &mut Resolver,
+    node: NodeId,
+    ty: TyId,
+    audience: Audience,
+    bounds: &mut Vec[Bound],
+) {
+    let of = resolver.scope.reading else { panic("a bound is stated by an item or a block") }
+    mut traits = Vec.new(resolver.program.heap)
+    bound_list(resolver, node, &mut traits)
+    for written in traits.move() {
+        match asked(resolver, written, ty, audience, of) {
+            Ok(Asked(trait_ref:, stated:)) => {
+                bounds.push(Bound(trait_ref:, stated:, node: written))
+            },
+            Err(_) => resolver.program.traits.unread_bounds.push(UnreadBound(of:, ty:)),
+        }
+    }
+}
+
+/// What the bound at `node`, which `of` states of the type `ty`, asks of it.
+pub(parent) fn asked(
+    resolver: &mut Resolver,
+    node: NodeId,
+    ty: TyId,
+    audience: Audience,
+    of: BoundsOf,
+) -> Result[Asked, Reported] {
+    let trait_ref = trait_ref_with(resolver, node, ty, audience, Wanted.Trait, Stating.Allowed)?
+    let StatedTypes(items:, tys:, at:) = stated_types(resolver, trait_ref.def, node, audience)?
+    if items == NO_ITEMS {
+        return Asked(trait_ref:, stated: NO_STATED)
+    }
+    for ty in &tys {
+        header_arg(resolver, Arg.Ty(*ty), node)?
+    }
+    let tys = resolver.program.types.lists.intern(tys.as_slice())
+    let asked = Asked(trait_ref:, stated: Stated(items:, tys:))
+    resolver.program.traits.has_stated = true
+    resolver.program.traits.stated_written.push(StatedWritten(of:, asked:, at: at.move()))
+    asked
+}
+
+/// Reports each trait that its own bounds lead back to, and each with more than [`SUPERTRAITS_MAX`]
+/// traits that it builds on, and takes from it the bounds that do, which count as unread. So what a trait
+/// builds on has an end, however it is walked.
+fn settle_supertraits(resolver: &mut Resolver) {
+    let heap = resolver.program.heap
+    mut traits: Vec[DefId] = Vec.new(heap)
+    for def in resolver.program.defs.ids() {
+        if resolver.program.defs[def].kind == DefKind.Trait {
+            traits.push(def)
+        }
+    }
+    mut in_circle: Vec[(def: DefId, bounds: Vec[usize])] = Vec.new(heap)
+    for def in &traits {
+        mut bounds = Vec.new(heap)
+        for nth in own_supertraits(resolver.program, *def) {
+            if leads_to(
+                resolver.program,
+                resolver.program.defs.predicates[nth].trait_ref.def,
+                *def,
+            ) {
+                bounds.push(nth)
+            }
+        }
+        if !bounds.is_empty() {
+            in_circle.push((def: *def, bounds: bounds.move()))
+        }
+    }
+    for (def:, bounds:) in in_circle.move() {
+        let at = resolver.program.def_location(def)
+        resolver.error(SemaError.Trait(TraitError.TraitCycle(at))).drop()
+        cut_supertraits(resolver, def, bounds.as_slice())
+    }
+    resolver.program.progress = Progress.Reading(Read.Supertraits)
+    // One that builds on a trait with too many has them too: it is told of the innermost, and what is
+    // left of the others is asked again. No circle is left, so there is an innermost one.
+    mut asked = traits.move()
+    loop {
+        mut over: Vec[DefId] = Vec.new(heap)
+        for def in &asked {
+            if has_too_many_supertraits(resolver.program, *def) {
+                over.push(*def)
+            }
+        }
+        if over.is_empty() {
+            return
+        }
+        for def in &over {
+            let bounds = own_supertraits(resolver.program, *def)
+            let is_innermost = !bounds.iter().any(|nth| {
+                over.contains(&resolver.program.defs.predicates[*nth].trait_ref.def)
+            })
+            if is_innermost {
+                let at = resolver.program.def_location(*def)
+                resolver
+                    .error(SemaError.Trait(TraitError.SupertraitsTooMany(def: *def, at:)))
+                    .drop()
+                cut_supertraits(resolver, *def, bounds.as_slice())
+            }
+        }
+        asked = over.move()
+    }
+}
+
+/// Whether the trait `def` builds on more than [`SUPERTRAITS_MAX`] others.
+fn has_too_many_supertraits(program: &mut Program, def: DefId) -> bool {
+    // One with an error in its parameters is no bound.
+    let args = own_args(program, def) else { return false }
+    let held = Vec.from(program.heap, [program.trait_ref(def, args)])
+    // Itself is among them.
+    supertraits_past(program, held.move(), Some(SUPERTRAITS_MAX + 1)).len() > SUPERTRAITS_MAX + 1
+}
+
+/// The bounds of the trait `def` that say what it builds on, by their places in the program's.
+pub fn own_supertraits(program: &Program, def: DefId) -> Vec[usize] {
+    mut found = Vec.new(program.heap)
+    for nth in program.defs.bounds[def] {
+        if is_self(program, self_arg(program, program.defs.predicates[nth].trait_ref)) {
+            found.push(nth)
+        }
+    }
+    found
+}
+
+/// Whether the trait `from` is `to`, or builds on it, by whatever way.
+fn leads_to(program: &Program, from: DefId, to: DefId) -> bool {
+    mut reached = Vec.from(program.heap, [from])
+    mut next = 0_usize
+    while next < reached.len() {
+        if reached[next] == to {
+            return true
+        }
+        for nth in own_supertraits(program, reached[next]) {
+            let def = program.defs.predicates[nth].trait_ref.def
+            if !reached.contains(&def) {
+                reached.push(def)
+            }
+        }
+        next += 1
+    }
+    false
+}
+
+/// Takes the bounds at `cut` from the trait `def`, and keeps that it has some that are not read.
+fn cut_supertraits(resolver: &mut Resolver, def: DefId, cut: &[usize]) {
+    mut left = Vec.new(resolver.program.heap)
+    for nth in resolver.program.defs.bounds[def] {
+        if !cut.contains(&nth) {
+            left.push(resolver.program.defs.predicates[nth])
+        }
+    }
+    let run = resolver.program.defs.keep_bounds(left.as_slice())
+    resolver.program.defs.bounds[def] = run
+    match param_arg(resolver.program, resolver.program.defs.generics[def], 0) {
+        Ok(.Ty(ty)) => resolver.program.traits.unread_bounds.push(
+            UnreadBound(of: BoundsOf.Def(def), ty:),
+        ),
+        _ => panic("a trait's first parameter is its type, `Self`"),
+    }
+}

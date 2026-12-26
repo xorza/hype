@@ -812,18 +812,9 @@ Three things hold for all of them:
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
 
-#### sema-tables-18. The solver and the traits in files by what they do
-Files: `types/solve.hype`, new `types/{impls,unify,normalize}.hype`; `resolve/traits.hype`, new `resolve/traits/{bounds,coherence,conformance,assoc}.hype`
-Needs: nothing      Waits for the owner: nothing
-Moves alone.
-- [ ] `program/solve.hype:827`: search, table of impls, unification and normalizing in 1,302 lines, which share only `TraitRef`. Target: four files. `match_args` stays apart from `unify`.
-      Test: the suites as they are.
-- [ ] `resolve/traits.hype:52`: headers and bounds, coherence, the check of an impl against its trait, and associated types in 1,378 lines. Target: the four files.
-      Test: the suites as they are.
-
 #### sema-tables-19. Impls by the head of their type
 Files: new `program/impl_index.hype`, `types/{impls,solve}.hype`, `resolve/traits/{coherence,conformance}.hype`, `check/overload.hype`, `borrowck/same_regions.hype`
-Needs: sema-tables-18      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `program/solve.hype:513`: a goal tries every impl of its trait, up to 881 for `Copy`, with a list for the parameters of each generic one: 3 % of a check. Target: `ImplIndex.of_head`; the list is `Solver.bindings`, cleared for each. A type being inferred takes `of_trait`.
       Test: in `impl_index.hype`, impls for `u8`, `A`, `A[T]`, `&T` and `T`: `of_head` of `u8` gives the first and the last, of `A` the second, the third and the last, of `B` the last; `head` of a parameter is `Any`.
 - [ ] `resolve/traits.hype:565`: coherence compares each pair of a trait's impls, 385,000 for `Copy`: 0.4 % of a check here, half a second at 8,000 impls. Target: within a head, and each with those of `Any`. Errors keep the order of the blocks: each later impl names the first one it overlaps.
@@ -865,7 +856,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### sema-tables-24. The body of an instance is written once
 Files: `mir.hype`, `program/instances.hype`, `program.hype`
-Needs: sema-tables-17      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `mir.hype:558`: a generic body is copied by interning each of its lists, and `substitute` interns each list again. Target: `Mir.instance_of`: tables reserved for the generic's length, projections and cases copied as they are, each list of operands interned once with the arguments in. What `copied` of the interner itself costs is driver-19.
       Test: the `.mir` files as they are. The time of a check of `compiler/hype/driver` before and after is noted in `docs/research/`: instances are 12 % of it.
 - [ ] `program.hype:1605`: the index of each list stays with a finished body, though nothing is added to it. Target: `keep` turns it into its rows, and gives back what its lists hold too much.

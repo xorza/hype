@@ -26,7 +26,7 @@ use resolve.adts
 use resolve.signatures.signature
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
-use types.solve.has_function
+use types.impls.has_function
 
 /// What a function is offered on.
 @derive(Copy, Eq)

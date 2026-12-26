@@ -41,8 +41,8 @@ use resolve.adts.enum_variants
 use resolve.effect_uses.effect_named
 use resolve.lang.lang_def
 use resolve.scope.{Scope, SelfOf}
-use resolve.traits
-use resolve.traits.{header_arg, names_each_param, trait_header}
+use resolve.traits.assoc.names_each_param
+use resolve.traits.{conformance, header_arg, trait_header}
 use resolve.types.ty_behind
 use source.span.{Location, Span}
 use syntax.function.{Function, function}
@@ -296,7 +296,7 @@ impl Resolver {
     /// told, but where a bound that could not be read may be why.
     pub fn hold(self: &mut Self, asked: Asked, at: Location, bound_at: Location) {
         if solve_asked(self.program, asked, self.scope.env) is Err(unmet) {
-            traits.unmet(self, unmet.move(), at, Some(bound_at)).drop()
+            conformance.unmet(self, unmet.move(), at, Some(bound_at)).drop()
         }
     }
 

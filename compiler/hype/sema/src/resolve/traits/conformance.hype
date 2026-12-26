@@ -1,0 +1,622 @@
+//! That each impl gives what its trait asks.
+
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{panic, unreachable}
+use core.vec.Vec
+use program.Program
+use program.adt.adt_fields
+use program.adt_region.region_count
+use program.def.{Def, DefId, DefKind}
+use program.destroys.Destroys
+use program.error.SemaError
+use program.error.resolve_error.ResolveError
+use program.error.trait_error.TraitError
+use program.generic_param.param_arg
+use program.goal.{Step, Unmet, self_arg}
+use program.impl_block.{ImplBlock, ImplId}
+use program.instance.{DefaultTaken, Instance}
+use program.lang.LangItem
+use program.lazy.Lazy
+use program.member_key.ImplItemKey
+use program.named_values.UnsureFn
+use program.reported.Reported
+use program.signature.FnTypes
+use program.trait_ref.{Asked, Bound, TraitRef}
+use program.ty.{Arg, ArgsId, Closing, Marks, Sizing, ThreadTrait, TyId}
+use program.used_effect.{is_effect, is_shared_effect}
+use resolve.{Resolver, types}
+use resolve.borrowed_from.{Returned, reports_several}
+use resolve.effect_uses.{effect_default, impl_effects}
+use resolve.scope.Scope
+use resolve.signatures.signature
+use resolve.traits.assoc.{assoc_impl, assoc_types, dropped_assoc, has_unread_bound}
+use resolve.traits.bounds.asked
+use resolve.types.{self_ty, ty}
+use source.span.Location
+use syntax.node.NodeId
+use types.impls.impls_of
+use types.named_values.is_unsure
+use types.ownership.{find_destroys, has_destructor, is_copy, is_must_close, is_unsized}
+use types.solve.{solve, solve_asked, thread_goal}
+use types.stated.asked_by
+use types.subst.{subst, subst_in}
+use types.unify.{is_written_alike, overlaps, param_index}
+use types.vtable.{dyn_traits, has_dyn}
+
+/// Reads the signature of every function of every trait, which the table of a `dyn` has a slot for: a
+/// value computed while the program is read may make one.
+pub fn trait_signatures(resolver: &mut Resolver) {
+    mut functions = Vec.new(resolver.program.heap)
+    for item in resolver.program.members.items() {
+        let Def(kind:, parent:, ..) = resolver.program.defs[*item]
+        if kind == DefKind.Fn && parent is .Trait(_) {
+            functions.push(*item)
+        }
+    }
+    for function in &functions {
+        // One with an error is reported.
+        let _ = signature(resolver, *function)
+    }
+}
+
+/// Holds every impl of a trait to its trait, once every struct's fields are read: each
+/// item of the impl is one of the trait's, of the trait's shape, and each item of the
+/// trait with no default is the impl's; what the trait bounds its `Self` and its
+/// parameters by holds of the impl's arguments; and an impl of `Copy` is of a struct or an
+/// enum whose every field is copied.
+pub fn trait_impls(resolver: &mut Resolver) {
+    impl_effects(resolver)
+    for block in resolver.program.defs.impls.ids() {
+        let header = resolver.program.defs.impls[block].header() else { continue }
+        // One coherence refused says nothing more.
+        if !impls_of(resolver.program, header.def).any(|found| found.block == block) {
+            continue
+        }
+        resolver.scope = Scope.of_impl(resolver.program, block)
+        effect_default(resolver, block, header)
+        impl_items(resolver, block, header)
+        for nth in resolver.program.defs.bounds[header.def] {
+            let bound = resolver.program.defs.predicates[nth]
+            let asked = asked_by(resolver.program, bound, header.args, None)
+            let at = resolver.program.header_location(block)
+            resolver.hold(asked, at, resolver.program.location(header.def, bound.node))
+        }
+        unsized_impl(resolver, block, header)
+        dyn_impl(resolver, block, header)
+        shared_effect_impl(resolver, block, header)
+        // `Copy` refuses a must-close type itself, and `Destroy` one with no destructor.
+        let lang = resolver.program.lang.item_of(header.def)
+        impl_safety(
+            resolver,
+            block,
+            header,
+            (match lang {
+                Some(each) => LangItem.thread_trait(each),
+                None => None,
+            }) is
+                Some(_),
+        )
+        match lang {
+            // Its fields are held to it once their types are whole.
+            Some(.Copy) => { },
+            Some(.Destroy) => destroy_impl(resolver, block, header),
+            _ => must_close_impl(resolver, block, header),
+        }
+    }
+    find_destroys(resolver.program)
+    // A type with a destructor is not copied, by any impl of either.
+    let copy = resolver.program.lang.get(LangItem.Copy) else { return }
+    for block in resolver.program.defs.impls.ids() {
+        let header = resolver.program.defs.impls[block].header() else { continue }
+        let self_ty = self_arg(resolver.program, header)
+        if header.def == copy {
+            match resolver.program.types[self_ty] {
+                .Adt(def:, ..) => {
+                    if has_destructor(resolver.program, def) {
+                        let at = resolver.program.header_location(block)
+                        resolver
+                            .error(SemaError.Trait(TraitError.CopyOfDestroyed(ty: self_ty, at:)))
+                            .drop()
+                    }
+                },
+                _ => { },
+            }
+        }
+    }
+}
+
+/// Holds the types that an impl of a trait states, and those of the fields that one of `Copy`
+/// copies, to their traits, once each value they name is computed.
+pub fn impl_types(resolver: &mut Resolver) {
+    for nth in 0..resolver.program.solver.impls().len() {
+        let (def:, block:) = resolver.program.solver.impls()[nth]
+        let header = resolver.program.defs.impls[block].header() else {
+            panic("a block found by its trait has its header")
+        }
+        resolver.scope = Scope.of_impl(resolver.program, block)
+        assoc_impl(resolver, block, header)
+        if resolver.program.lang.get(LangItem.Copy) == Some(def) {
+            copy_impl(resolver, block, header)
+        }
+    }
+}
+
+/// Holds an impl of `Destroy` to a struct or an enum that is not must-close, which then
+/// has a destructor: of every value of it, as where one ends no call asks what the impl does.
+fn destroy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
+    let self_ty = self_arg(resolver.program, header)
+    let at = resolver.program.header_location(block)
+    let (def:, args:) = match resolver.program.types[self_ty] {
+        .Adt(def:, args:) => (def:, args:),
+        _ => {
+            resolver.error(SemaError.Trait(TraitError.DestroyOfBuiltin(ty: self_ty, at:))).drop()
+            return
+        },
+    }
+    if is_must_close(resolver.program, self_ty) {
+        resolver.error(SemaError.Trait(TraitError.DestroyOfMustClose(ty: self_ty, at:))).drop()
+        return
+    }
+    resolver.program.adts.destroys.insert(def, Destroys.Own).drop()
+    destroys_every(resolver, block, def, args)
+}
+
+/// Holds the impl `block` of `Destroy` for `def[args]` to every value of `def`: each argument is a
+/// parameter of the impl's that stands there once, and none asks more than the one of `def` does.
+fn destroys_every(resolver: &mut Resolver, block: ImplId, def: DefId, args: ArgsId) {
+    let given = resolver.program.defs.impl_generics[block]
+    let declared = resolver.program.defs.generics[def]
+    mut own: Vec[Option[Arg]] = Vec.filled(resolver.program.heap, given.len(), None)
+    for nth in 0..declared.len() {
+        let arg = resolver.program.types.args.get(args)[nth]
+        let index = param_index(resolver.program, arg)
+        if index is Some(index) && own[index] is None {
+            let param = param_arg(resolver.program, declared, nth) catch _ { return }
+            own[index] = Some(param)
+            let params = &resolver.program.defs.generic_params
+            let taken = params[given.start() + index]
+            if !taken.kind.takes_all_of(params[declared.start() + nth].kind) {
+                let at = resolver.at(taken.node)
+                resolver.error(SemaError.Trait(TraitError.DestroyOfFewer(def:, at:))).drop()
+                return
+            }
+        } else {
+            let at = resolver.at(destroyed_arg(resolver.program, block, nth))
+            resolver.error(SemaError.Trait(TraitError.DestroyOfSome(def:, at:))).drop()
+            return
+        }
+    }
+    mut to = Vec.new(resolver.program.heap)
+    for arg in &own {
+        let arg = *arg else { panic("each parameter of an impl stands in its header") }
+        to.push(arg)
+    }
+    let to = resolver.program.types.args.intern(to.as_slice())
+    let env = resolver.program.defs.bounds[def]
+    for nth in resolver.program.defs.impl_bounds[block] {
+        let bound = resolver.program.defs.predicates[nth]
+        let Bound(trait_ref:, node:, ..) = bound
+        let asked = asked_by(resolver.program, bound, to, None)
+        if solve_asked(resolver.program, asked, env) is Err(_) {
+            let at = resolver.at(node)
+            resolver
+                .error(SemaError.Trait(TraitError.DestroyAsksMore(def:, trait_ref:, at:)))
+                .drop()
+            return
+        }
+    }
+}
+
+/// Where the argument at `nth` of the type that the impl `block` is for is written: the type where
+/// the argument is left out.
+fn destroyed_arg(program: &Program, block: ImplId, nth: usize) -> NodeId {
+    let ImplBlock(module:, node:, ..) = program.defs.impls[block]
+    let ast = program.sources.ast(program.sources.modules[module].file)
+    let ty = match ast.node(node) {
+        .Impl(ty:, ..) => ty,
+        _ => node,
+    }
+    match ast.node(ty) {
+        .Bracket(args:, ..) => match ast.list(args).get(nth) {
+            Some(arg) => *arg,
+            None => ty,
+        },
+        _ => ty,
+    }
+}
+
+/// Reports a trait not met, at `at`, with the chain of what asked for it and the bound
+/// that did first, `bound_at`, where one did.
+pub fn unmet(
+    resolver: &mut Resolver,
+    unmet: Unmet,
+    at: Location,
+    bound_at: Option[Location],
+) -> Reported {
+    if has_unread_bound(resolver, self_arg(resolver.program, unmet.goal)) {
+        return resolver.assert_reported()
+    }
+    let start = resolver.program.told.unmet_chains.len()
+    resolver.program.told.unmet_chains.push_all(unmet.chain.as_slice())
+    resolver.error(
+        SemaError.Trait(
+            TraitError.Unmet(
+                goal: unmet.goal,
+                at:,
+                bound_at:,
+                chain_start: start,
+                chain_end: resolver.program.told.unmet_chains.len(),
+                why: unmet.why,
+            ),
+        ),
+    )
+}
+
+/// Holds the items of the impl `block` to its trait's.
+fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
+    // What it lacks first, as the shape of a function may name it.
+    let program = &*resolver.program
+    let declared = Vec.from_slice(program.heap, program.members.items_of(header.def))
+    mut lacked: Vec[DefId] = Vec.new(resolver.program.heap)
+    for item in declared.move() {
+        let name = resolver.program.defs[item].name
+        if resolver.program.members.impl_item(block, name) is Some(_) {
+            continue
+        }
+        if !resolver.program.has_default(item) {
+            let at = resolver.program.header_location(block)
+            let declared = item
+            resolver.error(SemaError.Trait(TraitError.ImplItemMissing(at:, declared:))).drop()
+            if resolver.program.defs[item].kind == DefKind.AssocType {
+                resolver.program.traits.lacked_assocs.insert(ImplItemKey(block:, name:)).drop()
+            } else {
+                lacked.push(item)
+            }
+        } else if resolver.program.defs.impl_generics[block].is_empty() {
+            let at = resolver.program.header_location(block)
+            let args = header.args
+            resolver.program.instances.defaults_taken.push(DefaultTaken(item:, args:, at:))
+        }
+    }
+    if resolver.program.editor is Some(_) {
+        // An editor writes them, by what their names stand for.
+        for item in lacked.move() {
+            signature(resolver, item).drop()
+        }
+    }
+    mut items: Vec[(item: DefId, of: DefId)] = Vec.new(resolver.program.heap)
+    for item in resolver.program.members.items_of_impl(block) {
+        let declared = resolver.program.members.item(header.def, resolver.program.defs[*item].name)
+        items.push((item: *item, of: declared else *item))
+    }
+    for (item: def, of: declared) in items.move() {
+        let at = resolver.program.def_location(def)
+        let kind = resolver.program.defs[def].kind
+        if declared == def || resolver.program.defs[declared].kind != kind {
+            let trait_def = header.def
+            resolver.error(SemaError.Trait(TraitError.ImplItemNotInTrait(at:, trait_def:))).drop()
+            resolver.program.traits.misfits.insert(def).drop()
+        } else if kind == DefKind.Fn && !is_fn_of_trait(resolver, def, declared, block, header) {
+            resolver.program.traits.misfits.insert(def).drop()
+        }
+    }
+}
+
+/// Holds the function `def` of an impl of a trait to the trait's `declared`: their
+/// parameters, their own generic parameters and bounds, and their result, the impl's
+/// arguments put in for the trait's. Gives whether it is one that a call of the trait's may run.
+fn is_fn_of_trait(
+    resolver: &mut Resolver,
+    def: DefId,
+    declared: DefId,
+    block: ImplId,
+    header: TraitRef,
+) -> bool {
+    let (signature:, expected:) = match signature(resolver, def), signature(resolver, declared) {
+        Ok(signature), Ok(expected) => (signature:, expected:),
+        _, _ => { return false },
+    }
+    // An operation that uses an effect is reported as one.
+    if is_effect(resolver.program, header.def) && signature.effects != expected.effects {
+        return false
+    }
+    let block_row = resolver.program.defs.impl_generics[block].len()
+    let trait_row = resolver.program.defs.generics[trait_of(resolver, declared)].len()
+    let own = resolver.program.defs.generics[def].len() - block_row
+    let at = resolver.program.def_location(def)
+    let declared_at = resolver.program.def_location(declared)
+    if signature.safety != expected.safety {
+        resolver
+            .error(
+                SemaError.Trait(
+                    TraitError.ImplSafety(declared: expected.safety, at:, declared_at:),
+                ),
+            )
+            .drop()
+    }
+    if signature.asyncness != expected.asyncness {
+        let declared = expected.asyncness
+        resolver
+            .error(SemaError.Trait(TraitError.ImplAsyncness(declared:, at:, declared_at:)))
+            .drop()
+    }
+    if resolver.program.defs.generics[declared].len() - trait_row != own {
+        resolver.error(SemaError.Trait(TraitError.ImplSignature(at:, declared:))).drop()
+        return false
+    }
+    for nth in 0..own {
+        let params = &resolver.program.defs.generic_params
+        let given = params[resolver.program.defs.generics[def].start() + block_row + nth].kind
+        let asked = params[resolver.program.defs.generics[declared].start() + trait_row + nth].kind
+        if !given.takes_all_of(asked) {
+            resolver.error(SemaError.Trait(TraitError.ImplSignature(at:, declared:))).drop()
+            return false
+        }
+    }
+    mut args = Vec.from_slice(resolver.program.heap, resolver.program.types.args.get(header.args))
+    for nth in 0..own {
+        match param_arg(resolver.program, resolver.program.defs.generics[def], block_row + nth) {
+            Ok(arg) => args.push(arg),
+            Err(_) => return false,
+        }
+    }
+    let args = resolver.program.types.args.intern(args.as_slice())
+    let env = resolver.program.defs.bounds[def]
+    let params = Vec.from_slice(
+        resolver.program.heap,
+        resolver.program.types.lists.get(expected.params),
+    )
+    mut is_same = params.len() == resolver.program.types.lists.get(signature.params).len() &&
+        expected.has_receiver == signature.has_receiver
+    let count = resolver.program.defs.generics[def].len()
+    mut stated = Vec.new(resolver.program.heap)
+    for nth in 0..params.len() {
+        let param = &params[nth]
+        let param = subst_in(resolver.program, *param, args, Some(&env))
+        let written = resolver.program.types.lists.get(signature.params).get(nth)
+        if !(match written {
+            Some(ty) => is_written_alike(resolver.program, *ty, param, count),
+            None => false,
+        }) {
+            is_same = false
+        }
+        stated.push(param)
+    }
+    let ret = subst_in(resolver.program, expected.ret, args, Some(&env))
+    if !(is_written_alike(resolver.program, signature.ret, ret, count)) {
+        is_same = false
+    }
+    let holds_error = |ty: TyId| resolver.program.types.facts(ty).holds_error
+    if holds_error(ret) || stated.iter().any(|ty| holds_error(*ty)) {
+        return false
+    }
+    // What a `fn` gives of a parameter of the trait is so by the trait's own signature, which
+    // is what a caller knows: the impl can only write the argument there.
+    let params = resolver.program.types.lists.intern(stated.as_slice())
+    if is_same {
+        let written = signature.types()
+        let stated = FnTypes(params:, ret:)
+        if is_unsure(resolver.program, written) || is_unsure(resolver.program, stated) {
+            resolver.program.named_values.unsure_fns.push(
+                UnsureFn(def:, declared:, written:, stated:),
+            )
+        }
+        resolver.program.defs.trait_fns.insert(def, Instance(def: declared, args:)).drop()
+        resolver.program.defs.signatures[def] = Lazy.Done(Ok(signature.of_types(stated)))
+    }
+    let own_bounds = bounds_past(resolver, def, resolver.program.defs.impl_bounds[block].len())
+    let expected_bounds = bounds_past(
+        resolver,
+        declared,
+        resolver.program.defs.bounds[trait_of(resolver, declared)].len() + 1,
+    )
+    if own_bounds.len() == expected_bounds.len() {
+        for nth in 0..own_bounds.len() {
+            let expected = expected_bounds[nth]
+            let Bound(trait_ref:, stated:, ..) = own_bounds[nth]
+            let expected = asked_by(resolver.program, expected, args, Some(&env))
+            if Asked(trait_ref:, stated:) != expected {
+                is_same = false
+            }
+        }
+    } else {
+        is_same = false
+    }
+    if !(signature.effects == expected.effects) {
+        is_same = false
+    }
+    let (written:, returned:) = match resolver.node(resolver.program.defs[def].node) {
+        .Fn(params:, ret:, from:, ..) => (written: params, returned: Returned(ret:, from:)),
+        _ => { panic("a function's node is its declaration") },
+    }
+    // Where the trait's result writes no reference, the impl's needs no word for its own.
+    let is_from_alike = if region_count(resolver.program, expected.ret) == 0 {
+        returned.from.is_empty()
+    } else {
+        reports_several(resolver, written, returned, signature.result_from) ||
+            signature.result_from == expected.result_from
+    }
+    if !is_from_alike {
+        is_same = false
+    }
+    if !is_same {
+        resolver.error(SemaError.Trait(TraitError.ImplSignature(at:, declared:))).drop()
+    }
+    is_same
+}
+
+/// The trait an item is declared in.
+fn trait_of(resolver: &Resolver, item: DefId) -> DefId {
+    let owner = match resolver.program.defs[item].parent {
+        .Trait(owner) => owner,
+        _ => { panic("the item is a trait's") },
+    }
+    owner
+}
+
+/// The bounds a function states itself, after the `inherited` it has first.
+fn bounds_past(resolver: &Resolver, def: DefId, inherited: usize) -> Vec[Bound] {
+    let run = resolver.program.defs.bounds[def]
+    Vec.from_slice(
+        resolver.program.heap,
+        &resolver.program.defs.predicates[run.start() + inherited..run.end()],
+    )
+}
+
+/// What a trait's markers say of its `Self`.
+fn self_marks(resolver: &Resolver, def: DefId) -> Marks {
+    let first = resolver.program.defs.generics[def].start()
+    let marks = match resolver.program.defs.generic_params[first].kind {
+        .Ty(marks:, ..) => marks,
+        _ => { panic("a trait's first parameter is its type, `Self`") },
+    }
+    marks
+}
+
+/// Holds an impl for a type of no size of its own to be of a trait marked `@unsized`, as
+/// a default body of another may hold a `Self`.
+fn unsized_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
+    let ty = self_arg(resolver.program, header)
+    if self_marks(resolver, header.def).sizing == Sizing.Sized && is_unsized(resolver.program, ty) {
+        let at = resolver.program.header_location(block)
+        let trait_at = resolver.program.def_location(header.def)
+        resolver.error(SemaError.Trait(TraitError.ImplUnsized(ty:, at:, trait_at:))).drop()
+    }
+}
+
+/// Refuses an impl of a trait for a `dyn` that has it from what is behind it, and one for any type,
+/// a `dyn` too, of a trait whose `dyn` states a type: the impl's own and what is stated would be two.
+fn dyn_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
+    let ty = self_arg(resolver.program, header)
+    let at = resolver.program.header_location(block)
+    match resolver.program.types[ty] {
+        .Dyn(dyn_ty) => {
+            let count = resolver.program.defs.impl_generics[block].len()
+            let has_own = dyn_traits(resolver.program, dyn_ty).iter().any(|held| {
+                held.def == header.def &&
+                    overlaps(resolver.program, header.args, count, held.args, count)
+            })
+            if has_own {
+                resolver.error(SemaError.Trait(TraitError.ImplOfDyn(ty:, at:))).drop()
+            }
+        },
+        .Param(_) if is_unsized(resolver.program, ty) => {
+            let program = &*resolver.program
+            let item = *(program.members
+                .items_of(header.def)
+                .iter()
+                .find(|item| program.defs[**item].kind == DefKind.AssocType) else return)
+            if has_dyn(resolver.program, header) {
+                resolver.error(SemaError.Trait(TraitError.ImplOfAnyDyn(ty:, item:, at:))).drop()
+            }
+        },
+        _ => { },
+    }
+}
+
+/// Holds an impl of an `unsafe trait` to be an `unsafe impl` in a package that allows unsafe
+/// code, as it promises what no check finds, and any other to be none. One of `Send` or `Sync`,
+/// `is_thread`, is of a struct or an enum.
+fn impl_safety(resolver: &mut Resolver, block: ImplId, header: TraitRef, is_thread: bool) {
+    let ImplBlock(module:, of:, ..) = resolver.program.defs.impls[block]
+    let safety = match of {
+        .Trait(safety:, ..) => safety,
+        _ => { panic("the block is an impl of a trait") },
+    }
+    let at = resolver.program.header_location(block)
+    let ty = self_arg(resolver.program, header)
+    let error = match resolver.program.trait_safety(header.def), safety {
+        .Safe, .Safe => return,
+        .Safe, .Unsafe => SemaError.Trait(TraitError.ImplUnsafe(at)),
+        .Unsafe, .Safe => SemaError.Trait(TraitError.ImplSafe(trait_def: header.def, at:)),
+        .Unsafe, .Unsafe => {
+            if is_thread && !(resolver.program.types[ty] is .Adt(..)) {
+                SemaError.Trait(TraitError.ThreadImplOfBuiltin(ty:, at:))
+            } else if resolver.program.is_unsafe_refused(module) {
+                SemaError.Resolve(ResolveError.UnsafeRefused(at))
+            } else {
+                return
+            }
+        },
+    }
+    resolver.error(error).drop()
+}
+
+/// Holds an impl of an effect made for sharing between threads to be of a type that is
+/// `Sync`.
+fn shared_effect_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
+    let effect_def = header.def
+    if !is_effect(resolver.program, effect_def) {
+        return
+    }
+    let ty = self_arg(resolver.program, header)
+    if is_shared_effect(resolver.program, effect_def) {
+        if thread_goal(resolver.program, ThreadTrait.Sync, ty) is Some(goal) {
+            match solve(resolver.program, goal, resolver.scope.env) {
+                Err(why) => {
+                    let Unmet(goal:, chain: after, why:) = why.move()
+                    mut chain = Vec.from(resolver.program.heap, [Step.Shared(effect_def)])
+                    chain.push_all(after.as_slice())
+                    let at = resolver.program.header_location(block)
+                    let whole = Unmet(goal:, chain: chain.move(), why:)
+                    let bound_at: Option[Location] = None
+                    unmet(resolver, whole.move(), at, bound_at).drop()
+                },
+                _ => { },
+            }
+        }
+    }
+}
+
+/// Holds an impl to what a must-close type is: one for a must-close type is of a trait
+/// marked `@must_close`, and no associated type it states is one, as a body generic over
+/// the trait could drop it.
+fn must_close_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
+    let self_ty = self_arg(resolver.program, header)
+    if self_marks(resolver, header.def).closing == Closing.Dropped &&
+            is_must_close(resolver.program, self_ty) {
+        let at = resolver.program.header_location(block)
+        let trait_at = resolver.program.def_location(header.def)
+        resolver
+            .error(SemaError.Trait(TraitError.ImplMustClose(ty: self_ty, at:, trait_at:)))
+            .drop()
+    }
+    for (def:, ty:) in assoc_types(resolver, block) {
+        dropped_assoc(resolver, ty, resolver.program.def_location(def))
+    }
+}
+
+/// Holds an impl of `Copy` to a struct or an enum whose every field is copied where the
+/// impl's bounds hold.
+fn copy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
+    let self_ty = self_arg(resolver.program, header)
+    let at = resolver.program.header_location(block)
+    let def = match resolver.program.types[self_ty] {
+        .Adt(def:, ..) => def,
+        _ => {
+            resolver.error(SemaError.Trait(TraitError.CopyOfBuiltin(ty: self_ty, at:))).drop()
+            return
+        },
+    }
+    if is_must_close(resolver.program, self_ty) {
+        resolver.error(SemaError.Trait(TraitError.CopyOfMustClose(ty: self_ty, at:))).drop()
+        return
+    }
+    let args = match resolver.program.types[self_ty] {
+        .Adt(args:, ..) => args,
+        _ => unreachable(),
+    }
+    let fields = adt_fields(resolver.program, def) else { return }
+    for nth in fields {
+        let field = resolver.program.adts.fields[nth]
+        let field_ty = subst(resolver.program, field.ty, args)
+        if !is_copy(resolver.program, field_ty, resolver.scope.env) {
+            let field_at = resolver.program.field_location(def, &field)
+            resolver
+                .error(SemaError.Trait(TraitError.CopyField(ty: field_ty, at:, field_at:)))
+                .drop()
+        }
+    }
+}

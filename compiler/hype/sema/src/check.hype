@@ -94,9 +94,10 @@ use syntax.number_type.{IntType, U8}
 use syntax.token.{TokenId, TokenKind}
 use types.closure.given_params_through
 use types.layouts.{is_passed_to_c, is_returned_by_c}
+use types.normalize.normalize_in
 use types.ownership.is_copy
 use types.reflects.reflects
-use types.solve.{normalize_in, own_assoc_bounds}
+use types.solve.own_assoc_bounds
 use types.stated.{asked_of, stated_other}
 use types.subst.fill
 use value.Value
