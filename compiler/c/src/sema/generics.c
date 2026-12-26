@@ -319,7 +319,7 @@ bool read_arguments(Checker *c, const Node *at, const char *name, Generics args,
     const Node *list = owner->kind == N_BRACKET ? child(owner, R_ARGS) : NULL;
     const size_t written = count(list);
     if (written > total) {
-        wrong_generic_count(c, at, name, total, total, written);
+        wrong_generic_count(c, owner, name, total, total, written);
         return false;
     }
     size_t i = first;

@@ -1,0 +1,98 @@
+//- package
+name = "corpus.err_method_args"
+//- traits
+//! A module.
+export trait Conv[A] { type Out
+    fn conv(self: &Self, of: A) -> Self.Out
+    fn count() -> i32
+    fn pair[B](self: &Self, of: B) -> A }
+export trait Plain { fn plain(self: &Self) -> i32 }
+//- main
+// The generic arguments after the name of a function that follows a dot are the function's own, and
+// those of a trait that it is called by the name of are the trait's.
+use core.iter.Iterator
+use traits
+use traits.{Conv, Plain}
+
+// By the name of a trait.
+struct C { }
+impl Conv[i32] for C { type Out = i32
+    fn conv(self: &Self, of: i32) -> i32 { of + 1 }
+    fn count() -> i32 { 1 }
+    fn pair[B](self: &Self, of: B) -> i32 { 3 } }
+impl Conv[u8] for C { type Out = u8
+    fn conv(self: &Self, of: u8) -> u8 { 7 }
+    fn count() -> i32 { 2 }
+    fn pair[B](self: &Self, of: B) -> u8 { 4 } }
+impl Plain for C { fn plain(self: &Self) -> i32 { 5 } }
+fn conv_a() -> i32 { Conv[i32].conv(&C(), 4) }
+fn conv_b() -> u8 { Conv.conv(&C(), 4_u8) }
+fn conv_c() -> i32 { traits.Conv[i32].conv(&C(), 4) }
+fn conv_d() -> i32 { traits.Plain.plain(&C()) }
+fn conv_e() -> i32 { Conv[i32].pair(&C(), true) }
+fn conv_f() -> i32 { Conv[i32].pair[bool](&C(), true) }
+fn conv_g() -> i32 { Conv[i32].conv(&C(), 4_u8) }
+fn conv_h() -> i32 { Conv[i32, u8].conv(&C(), 4) }
+fn conv_i() -> i32 { Plain[i32].plain(&C()) }
+fn conv_j() -> i32 { Conv[Nope].conv(&C(), 4) }
+fn conv_k() -> i32 { Conv[i32].nope(&C(), 4) }
+fn conv_l() -> i32 { traits.Conv.nope(&C(), 4) }
+fn conv_m() -> i32 { Conv[Out = i32].conv(&C(), 4) }
+fn conv_n() -> i32 { Conv[i32].count() }
+fn conv_p() -> i32 { Conv[_].conv(&C(), 4_i32) }
+fn conv_q() -> i32 { Conv[4].conv(&C(), 4_i32) }
+fn conv_r() -> i32 { Conv[bool].conv(&C(), true) }
+fn conv_s() -> i32 { Conv[&u8].conv(&C(), &4) }
+
+// Of a type, of a value, and of what the language calls, which takes none. What a field holds is
+// called in parentheses, whether a method has its name or not.
+struct T { table: Array[&fn(i32) -> i32, 2], one: &fn(i32) -> i32, n: i32 }
+impl T { fn of[B](of: B) -> i32 { 3 }
+  fn plain(self: &Self) -> i32 { 1 } }
+enum E { A(x: i32), B }
+fn of_a(t: &T) -> i32 { t.table[0](3) }
+fn of_b(t: &T) -> i32 { (t.table[0])(3) }
+fn of_c(t: &T) -> i32 { t.n[0](3) }
+fn of_d(t: &T) -> i32 { t.one[3](3) }
+fn of_e(t: &(x: Array[&fn(i32) -> i32, 2])) -> i32 { t.x[0](3) }
+fn of_f(t: &(x: Array[&fn(i32) -> i32, 2])) -> i32 { (t.x[0])(3) }
+fn of_g(t: &T) -> i32 { t.plain[i32]() }
+fn of_h(t: &T) -> i32 { T.of[i32, u8](3) }
+fn of_i(t: &T) -> i32 { T.of[Nope](3) }
+fn of_j(t: &T) -> i32 { T.of[u8](3_i32) }
+fn of_k(t: T) { t.drop[i32]() }
+fn of_l(t: T) -> T { t.move[i32]() }
+fn of_m(x: u8) -> i32 { i32.from[u8](x) }
+fn of_n(x: u32) -> u32 { x.wrapping_add[u32](1) }
+fn of_o() -> E { E.A[i32](1) }
+fn of_p(t: &T) -> i32 { t.nope[i32](1) }
+fn of_q[I: Iterator[Item = i32]](it: I) -> I { it.map[u8](|n| 3_u8).drop() }
+fn of_r(x: f64) -> f64 { x.sqrt[f64]() }
+fn of_s(xs: &[i32]) -> usize { xs.len[i32]() }
+fn of_t(x: i32) -> i32 { x.pow[i32](2) }
+
+// Of an effect, of a block for one type alone, and of a bound.
+effect Net { fn send(self: &Self, n: i32) -> i32 }
+impl Net { fn all[T](x: T) -> i32
+  uses Net { Net.send(1) } }
+struct S[T] { x: T }
+impl S[i32] { fn of[B](b: B) -> i32 { 3 } }
+trait Made { fn made[B](b: B) -> Self
+  fn me[B](self: &Self, b: B) -> i32 }
+fn by_a() -> i32
+  uses Net { Net.send[i32](1) }
+fn by_b() -> i32
+  uses Net { Net.all[u8](1) }
+fn by_c() -> i32
+  uses Net { Net.all[u8, u8](1) }
+fn by_d() -> i32 { S[i32].of[u8, u8](1) }
+fn by_e() -> i32 { S[u8].of[u8](1) }
+fn by_f[M: Made](m: M) -> M { m.me[u8](3_i32).drop()
+  M.made[u8, i32](3) }
+fn by_g[M: Made](m: M) -> M { M.made[Str](3) }
+fn by_h(x: &S[i32]) -> i32 { x.x[1](1) }
+fn by_i(x: &S[i32]) -> i32 { let f = x.of[u8]
+  1 }
+fn by_j(x: &S[i32]) -> i32 { x.nope[u8](1) }
+fn by_k(x: &[i32]) -> i32 { x[0].nope[u8](1) }
+fn main() { }

@@ -216,12 +216,16 @@ pub enum Use {
     Captured,
 }
 
+/// The generic arguments in `[]` after a name, `node` the name with them.
+@derive(Copy)
+pub struct WrittenArgs { pub args: NodeList, pub node: NodeId }
+
 /// The generic arguments an expression states of what it names.
 @derive(Copy)
 pub enum StatedArgs {
     Unstated,
     /// Those in `[]` after it: the first ones.
-    First(value: NodeList),
+    First(value: WrittenArgs),
     /// Those of `Self` or of a name for a type, which has every argument.
     Own(value: ArgsId),
 }
@@ -235,13 +239,18 @@ impl StatedArgs {
     }
 
     /// Those in `[]`, where any are.
-    pub fn first(self: Self) -> Option[NodeList] {
+    pub fn first(self: Self) -> Option[WrittenArgs] {
         match self {
             .First(args) => Some(args),
             .Unstated | .Own(..) => None,
         }
     }
 }
+
+/// The name of a function after a dot, where it is called, and the generic arguments written after it:
+/// `pair[u8]` of `x.pair[u8](1)`.
+@derive(Copy)
+pub struct MethodName { pub at: TokenId, pub written: Option[WrittenArgs] }
 
 /// Whether generic arguments of something named are left to infer.
 @derive(Copy, Eq)
@@ -1501,7 +1510,7 @@ impl Checker {
                         Err(self.names.error(SemaError.Resolve(ResolveError.NotGeneric(at))))
                     },
                 }
-                Some((named:, stated: StatedArgs.First(args)))
+                Some((named:, stated: StatedArgs.First(WrittenArgs(args:, node:))))
             },
             _ => None,
         }

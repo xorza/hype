@@ -1,7 +1,7 @@
 //! What the checker reads of traits: the method a trait gives a type, a function named
 //! through its trait, and the bounds of each call, held once the body's types are known.
 
-use check.{Checker, Inference}
+use check.{Checker, Inference, MethodName, WrittenArgs}
 use check.body_tables.{Crossing, Hiding, Obligation}
 use check.call.{forget_args, push_args, take_args}
 use check.fit.{Unify, could_be, is_same, unify}
@@ -50,9 +50,10 @@ pub(parent) struct Candidate { pub def: DefId, pub args: Option[ArgsId] }
 pub(parent) fn trait_method(
     checker: &mut Checker,
     ty: TyId,
-    name: TokenId,
+    method: MethodName,
     node: NodeId,
 ) -> Option[Result[(def: DefId, args: ArgsId), Reported]] {
+    let MethodName(at: name, written:) = method
     let symbol = checker.names.symbol(name)
     let found = trait_candidates(checker, ty, symbol)
     let first = *found.as_slice().first()?
@@ -84,7 +85,7 @@ pub(parent) fn trait_method(
         let rest = Run.new(trait_params.start() + 1, trait_params.end())
         push_args(checker, first.def, rest, None, node)
     }
-    Some(match own_args(checker, def, mark, inference, node) {
+    Some(match own_args(checker, def, mark, inference, written, node) {
         Ok(args) => Ok((def:, args:)),
         Err(reported) => Err(reported),
     })
@@ -213,13 +214,13 @@ pub(parent) fn trait_method_of_type(
     checker: &mut Checker,
     ty: TyId,
     base: NodeId,
-    name: TokenId,
+    method: MethodName,
     node: NodeId,
 ) -> Option[Result[(def: DefId, args: ArgsId), Reported]] {
-    if trait_method(checker, ty, name, node) is Some(found) {
+    if trait_method(checker, ty, method, node) is Some(found) {
         return Some(found)
     }
-    let symbol = checker.names.symbol(name)
+    let symbol = checker.names.symbol(method.at)
     let fitting = fitting_impls(checker, ty, symbol)
     let own = *fitting.as_slice().first()?
     if fitting.len() > 1 {
@@ -241,7 +242,7 @@ pub(parent) fn trait_method_of_type(
         return None
     }
     let ty = checker.resolved(ty)
-    trait_method(checker, ty, name, node)
+    trait_method(checker, ty, method, node)
 }
 
 /// The parameter of `def`, a struct or an enum with the arguments `args`, of the first of them not known
@@ -421,15 +422,16 @@ fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec[TraitRef]) {
     }
 }
 
-/// `Eq.eq(a, b)`: the function named at `name` of the trait `def`, with the trait's
-/// arguments `written`, and its `Self` inferred from the call.
+/// `Eq.eq(a, b)`: the function `method` of the trait `def`, with the trait's arguments
+/// `written`, and its `Self` inferred from the call.
 pub(parent) fn trait_call(
     checker: &mut Checker,
     trait_def: DefId,
-    written: Option[NodeList],
-    name: TokenId,
+    written: Option[WrittenArgs],
+    method: MethodName,
     node: NodeId,
 ) -> Result[(def: DefId, args: ArgsId), Reported] {
+    let MethodName(at: name, written: own) = method
     let symbol = checker.names.symbol(name)
     let at = checker.names.at_token(name)
     let item = match checker.names.program.trait_items.get(
@@ -455,7 +457,7 @@ pub(parent) fn trait_call(
         None,
         node,
     ) {
-        Ok(own) => {
+        Ok(first) => {
             let rest = push_args(
                 checker,
                 trait_def,
@@ -467,25 +469,27 @@ pub(parent) fn trait_call(
                 checker.walk.arg_stack.truncate(mark)
             }
             match rest {
-                Ok(rest) => Ok(own.or(rest)),
+                Ok(rest) => Ok(first.or(rest)),
                 Err(reported) => Err(reported),
             }
         },
         Err(reported) => Err(reported),
     }
-    match own_args(checker, def, mark, inference, node) {
+    match own_args(checker, def, mark, inference, own, node) {
         Ok(args) => Ok((def:, args:)),
         Err(reported) => fail reported,
     }
 }
 
 /// The arguments of the trait's function `def`, those of its trait pushed to
-/// `arg_stack` since it was `mark` long, and a variable for each of its own after them.
+/// `arg_stack` since it was `mark` long, and its own after them: those `written`, then a variable
+/// for each.
 fn own_args(
     checker: &mut Checker,
     def: DefId,
     mark: usize,
     inference: Result[Inference, Reported],
+    written: Option[WrittenArgs],
     node: NodeId,
 ) -> Result[ArgsId, Reported] {
     let params = checker.names.program.generics[def]
@@ -496,7 +500,7 @@ fn own_args(
                 checker,
                 def,
                 Run.new(params.start() + pushed, params.end()),
-                None,
+                written,
                 node,
             )
             match rest {

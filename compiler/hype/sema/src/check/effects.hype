@@ -1,13 +1,14 @@
 //! Effects in a body: what each call of a function that uses one is passed for it, calls of an
 //! effect's operations, and `with`.
 
-use check.{Checker, Expect, call}
+use check.{Checker, Expect, MethodName, WrittenArgs, call}
 use check.body_tables.Obligation
-use check.call.{arguments_alone, call_function, declared, forget_args}
+use check.call.{arguments_alone, call_function, declared, forget_args, push_args}
 use check.closure.capture
 use check.fit.{is_same, known_or_assoc}
 use check.pattern.push_pat
 use check.statement.held
+use collections.id.Run
 use core.iter.DoubleEndedIterator
 use core.marker.Copy
 use core.panic.panic
@@ -286,8 +287,8 @@ pub(parent) fn pass_effects(
 pub(parent) fn operation(
     checker: &mut Checker,
     effect_def: DefId,
-    written: Option[NodeList],
-    name: TokenId,
+    written: Option[WrittenArgs],
+    method: MethodName,
     args: NodeList,
     node: NodeId,
 ) -> ExprId {
@@ -295,7 +296,7 @@ pub(parent) fn operation(
         checker,
         effect_def,
         written,
-        name,
+        method,
         node,
     ) catch _ {
         arguments_alone(checker, args)
@@ -307,10 +308,11 @@ pub(parent) fn operation(
 fn operation_receiver(
     checker: &mut Checker,
     effect_def: DefId,
-    written: Option[NodeList],
-    name: TokenId,
+    written: Option[WrittenArgs],
+    method: MethodName,
     node: NodeId,
 ) -> Result[(def: DefId, args: ArgsId, value: ExprId), Reported] {
+    let MethodName(at: name, written: own) = method
     if written is Some(_) {
         let at = checker.names.at(node)
         fail checker.names.error(SemaError.Resolve(ResolveError.NotGeneric(at)))
@@ -329,6 +331,8 @@ fn operation_receiver(
     }
     sees_operation(checker, def, name)?
     checker.names.used(def, at)
+    let end = checker.names.program.generics[def].end()
+    push_args(checker, def, Run.new(end, end), own, node)?.drop()
     let signature = signature(&mut checker.names, def)?
     let passed = effect_value(checker, effect_def, EffectCallee.Function(def), node)?
     let implementation = checker.ty(passed)

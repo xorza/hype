@@ -729,3 +729,4 @@ Needs: nothing      Waits for the owner: nothing
 
 - **`f(|| n)` with `n: Never` states no `T`**, as `f(n)` states none, and is refused: the caller writes it. Refused: `T` as `Never` once nothing else states it, as [Rust falls back](https://doc.rust-lang.org/edition-guide/rust-2024/never-type-fallback.html) since its edition of 2024; it can be taken later with no program broken,
   and a type the reader does not see is what Rust's change had to repair.
+- **A method's own generic arguments are written after its name, `x.size[u64]()`**, found while soundness-19 was built: `hype` read the brackets as an index of a field, `bootstrap-c` as arguments, and an error told a caller to write them. `docs/DESIGN.md` says a name after a dot that is called is a method alone, so the brackets are its arguments, and an element of a field is called as `(table.each[1])(4)`. `hype` took `table.each[1](4)` before; nothing in the repository wrote it.

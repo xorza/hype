@@ -40,7 +40,7 @@ use program.trait_ref.{
     Asked, Bound, BoundedAssoc, BoundsOf, NO_STATED, Stated, TraitRef, UnreadBound,
 }
 use program.ty.{Arg, ArgsId, AssocTy, Closing, Marks, Sizing, ThreadTrait, TyId, TyKind}
-use program.used_effect.{is_effect, is_shared_effect}
+use program.used_effect.{is_effect, is_shared_effect, outer_generic_count}
 use program.vtable.{dyn_traits, has_dyn}
 use resolve.{Behind, Named, Resolver, Wanted, own_args, param_arg, traits, types}
 use resolve.borrowed_from.{Returned, reports_several}
@@ -453,12 +453,7 @@ fn read_bounds(resolver: &mut Resolver, def: DefId, bounds: &mut Vec[Bound]) {
         },
     }
     bounds.push_all(&resolver.program.predicates[inherited.start()..inherited.end()])
-    let before = match parent {
-        .Module => 0,
-        .Impl(block) => resolver.program.impl_generics[block].len(),
-        .Trait(owner) | .Struct(owner) => resolver.program.generics[owner].len(),
-        .Body(..) => panic("a closure has the bounds of its body"),
-    }
+    let before = outer_generic_count(resolver.program, def)
     match resolver.node(node) {
         .Test(used_effects:, ..) => read_uses(
             resolver,

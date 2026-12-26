@@ -1,0 +1,96 @@
+//- package
+name = "corpus.method_args"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- sizes
+//! A trait named through its module.
+export trait Sized[A] {
+    type Out
+
+    fn of(self: &Self, a: A) -> Self.Out
+    fn count() -> i32
+    fn pair[B](self: &Self) -> usize
+}
+//- main
+// The generic arguments of a function named after a dot, written after its name, and those of a trait
+// that a function is called by the name of.
+use core.mem.size_of
+use sizes
+use sizes.Sized
+use std.out.Out
+
+struct Crate[T] { value: T }
+impl[T] Crate[T] {
+    fn size[B](self: &Self) -> usize {
+        size_of[B]()
+    }
+    fn both[B, C](of: C) -> usize {
+        size_of[T]() * 100 + size_of[B]() * 10 + size_of[C]()
+    }
+    fn nested[B](self: &Self) -> usize {
+        self.size[B]() + Self.both[B, u8](1)
+    }
+}
+// Of a block for one crate alone, whose own argument is none of the function's.
+impl[A] Crate[(first: A, second: A)] {
+    fn twice[B](self: &Self) -> usize {
+        size_of[A]() + size_of[B]()
+    }
+}
+struct Two { value: i32 }
+impl Sized[i32] for Two {
+    type Out = i32
+
+    fn of(self: &Self, a: i32) -> i32 {
+        self.value + a
+    }
+    fn count() -> i32 {
+        1
+    }
+    fn pair[B](self: &Self) -> usize {
+        400 + size_of[B]()
+    }
+}
+impl Sized[u8] for Two {
+    type Out = u8
+
+    fn of(self: &Self, a: u8) -> u8 {
+        a
+    }
+    fn count() -> i32 {
+        2
+    }
+    fn pair[B](self: &Self) -> usize {
+        100 + size_of[B]()
+    }
+}
+trait Wide {
+    fn wide[B](self: &Self) -> usize {
+        size_of[B]() * 2
+    }
+}
+impl Wide for Two { }
+fn wide[W: Wide](of: &W) -> usize {
+    of.wide[u16]() + W.wide[u32](of)
+}
+
+// What a field holds is called in parentheses.
+struct Table { each: Array[&fn(i32) -> i32, 2] }
+impl Table {
+    fn each[B](self: &Self) -> usize {
+        size_of[B]()
+    }
+}
+
+fn main()
+        uses Out {
+    let crate = Crate(value: 1_u16)
+    Out.print("${crate.size[u64]()} ${crate.size[u8]()} ${Crate[u32].both[u16](1_u8)}")
+    Out.print("${crate.nested[u32]()} ${Crate(value: (first: 1_u8, second: 2_u8)).twice[u32]()}")
+    let two = Two(value: 5)
+    Out.print("${Sized[i32].of(&two, 4)} ${sizes.Sized[u8].of(&two, 4)} ${Sized.of(&two, 6_i32)}")
+    Out.print("${Sized[i32].pair[u16](&two)} ${sizes.Sized[u8].pair[u64](&two)}")
+    Out.print("${two.wide[u8]()} ${wide(&two)}")
+    let table = Table(each: [|n| n + 1, |n| n * 10])
+    Out.print("${(table.each[1])(4)} ${table.each[u32]()}")
+}

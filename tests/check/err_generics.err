@@ -42,7 +42,7 @@ src/main.hype:16:15: error: a pattern binds `A` to any value: a variant is `.A`,
               ^
 src/main.hype:17:16: error: `Heap` takes 0 generic arguments, and 1 is written
     let heap = Heap[u8]()
-               ^^^^^^^^^^
+               ^^^^^^^^
 src/main.hype:19:21: error: `NoType` is not declared
 fn unknown_input(n: NoType) { }
                     ^^^^^^
@@ -141,4 +141,4 @@ src/main.hype:87:9: error: expected `Maybe[i64]`, found `Maybe[u16]`
         ^^^^^^^^^^^^^^^^^^
 src/main.hype:92:9: error: `Maybe` takes 1 generic argument, and 2 are written
     let Maybe[i64, bool].Just(x) = item.move()
-        ^^^^^^^^^^^^^^^^^^^^^^^^
+        ^^^^^^^^^^^^^^^^
