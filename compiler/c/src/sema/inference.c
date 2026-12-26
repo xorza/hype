@@ -485,7 +485,8 @@ static void apply_use(Checker *c, const Obligation *pending, Type want) {
     *slot = *result;
 }
 
-static void obligations(Checker *c, Function *f) {
+// The one a body met last is first until its end.
+static void order_obligations(Function *f) {
     Obligation *first = NULL;
     while (f->obligations) {
         Obligation *p = f->obligations;
@@ -493,6 +494,56 @@ static void obligations(Checker *c, Function *f) {
         p->next = first;
         first = p;
     }
+    f->obligations = first;
+}
+static bool open_variable(const Variable *v) {
+    return !v->assigned.name && v->value.type.kind == UNKNOWN;
+}
+static size_t count_open(const Function *root_fn) {
+    size_t count = 0;
+    for (const Variable *v = root_fn->variables; v; v = v->next) {
+        count += open_variable(v);
+    }
+    return count;
+}
+static void settle_equalities(Checker *c, Function *f) {
+    Checker body = *c;
+    body.function = f;
+    for (Obligation **at = &f->obligations; *at;) {
+        const Obligation *p = *at;
+        if (p->kind == TYPE_EQUALITY) {
+            const Type want = resolve_type(c->arena, p->want);
+            const Type actual = resolve_type(c->arena, p->input.found);
+            if (!unresolved_projection(want) && !unresolved_projection(actual)) {
+                require_type(&body, p->node, want, actual);
+                *at = p->next;
+                continue;
+            }
+            (void)equate(want, actual);
+        }
+        at = &(*at)->next;
+    }
+}
+// What one equality binds may select the impl that another waits for, so all are asked again
+// until a round binds nothing.
+static void settle_types(Checker *c, Function *root_fn) {
+    order_obligations(root_fn);
+    for (Function *f = root_fn->first_closure; f; f = f->next_closure) {
+        order_obligations(f);
+    }
+    size_t before = 0, open = count_open(root_fn);
+    do {
+        settle_equalities(c, root_fn);
+        for (Function *f = root_fn->first_closure; f; f = f->next_closure) {
+            settle_equalities(c, f);
+        }
+        before = open;
+        open = count_open(root_fn);
+    } while (open < before);
+}
+static void obligations(Checker *c, Function *f) {
+    const Obligation *first = f->obligations;
+    f->obligations = NULL;
     Checker body = *c;
     body.function = f;
     for (const Obligation *p = first; p; p = p->next) {
@@ -516,8 +567,14 @@ static void settle_expr(Checker *c, Expr *expr) {
     const bool number = expr->kind == LITERAL && unbound_number(expr->type);
     const bool inferred_fields =
         expr->type.variable && (expr->kind == STRUCT || expr->kind == VARIANT);
+    // The sign of a number whose type was not known: what it takes is asked now.
+    const bool open_sign =
+        expr->kind == UNARY && expr->value.op == V_NEG && unbound_number(expr->first->type);
     Type type = resolve_type(c->arena, expr->type);
     expr->type = type;
+    if (open_sign && type.kind == UNSIGNED) {
+        wrong_operand(c, expr->first->node, type);
+    }
     if (number && type.kind != UNKNOWN) {
         finish_number(c, expr);
     }
@@ -650,10 +707,11 @@ void settle_body(Checker *c) {
         check_coverage(c);
         return;
     }
+    settle_types(c, root_fn);
     settle_numbers(c, NULL);
     bool solved = true;
     for (const Variable *v = root_fn->variables; v; v = v->next) {
-        if (!v->assigned.name && v->value.type.kind == UNKNOWN) {
+        if (open_variable(v)) {
             cannot_infer(c, v->site, v->name);
             solved = false;
         }

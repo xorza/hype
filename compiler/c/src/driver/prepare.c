@@ -1,6 +1,20 @@
 #include "prepare.h"
 #include "sema/mir.h"
 
+// A function that no code is made of has an error that was told, or the compiler has one.
+static bool told(const Checked *checked) {
+    for (const Function *f = checked->functions; f; f = f->next) {
+        if (f->invalid) {
+            Buffer *out = &checked->program->diagnostics;
+            write_string(out, "error: the compiler found `");
+            write_string(out, f->name);
+            write_string(out,
+                         "` wrong and tells of nothing wrong in it: this is an error of its own\n");
+            return false;
+        }
+    }
+    return true;
+}
 bool prepare(Checked *checked) {
     Program *program = checked->program;
     if (!check(checked)) {
@@ -12,7 +26,7 @@ bool prepare(Checked *checked) {
     for (Function *f = checked->functions; f; f = f->next) {
         finalize_mir(checked, f);
     }
-    return !report_errors(program);
+    return !report_errors(program) && told(checked);
 }
 void dump_checked(const Checked *checked, Dump form, Buffer *out) {
     switch (form) {

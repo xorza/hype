@@ -143,6 +143,7 @@ fn refusal(checker: &mut Checker, ty: TyId, at: Location, of: Use) -> Option[Sem
 fn not_copied(checker: &Checker, ty: TyId, reach: Reach, at: Location) -> SemaError {
     match checker.kind(ty) {
         .Slice(..) => return SemaError.Place(PlaceError.SliceValue(at)),
+        .StrTy if !(reach is .Indexed) => return SemaError.Place(PlaceError.StrValue(at)),
         .Dyn(..) => return SemaError.Place(PlaceError.DynValue(ty:, at:)),
         _ => { },
     }

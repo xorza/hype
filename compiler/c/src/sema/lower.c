@@ -200,10 +200,9 @@ static Operand named_operand(Builder *b, const Expr *e) {
             assert(false);
         }
         if (e->value.binding->guard_slot) {
-            Projection *path = NEW(b->arena, Projection, 1);
-            *path = (Projection){.kind = DEREF_PATH};
-            return (Operand){
-                .type = e->type, .slot = e->value.binding->guard_slot, .field = path, .use = e};
+            const Type lent = reference_to(b->arena, SHARED_REF, e->type);
+            return pointed_to(
+                b->arena, (Operand){.type = lent, .slot = e->value.binding->guard_slot, .use = e});
         }
         return (Operand){.type = e->type,
                          .slot = e->value.binding->slot,

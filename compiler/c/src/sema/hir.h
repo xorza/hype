@@ -189,6 +189,8 @@ struct Function {
     size_t given_count;
     const size_t *given;
     Variable *variables;
+    // The turns of the `comptime for` loops of the body and of the closures in it so far.
+    size_t turn_count;
     struct Matched *matched;
     struct Obligation *obligations;
     size_t arity, index, impl_count;

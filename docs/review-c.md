@@ -369,46 +369,11 @@ Batches of other areas that touch the same thing in both compilers:
 
 ### Wrong programs
 
-#### c-6. The arena is seen by the address sanitizer
-Files: `base/arena.c`, `compiler/c/cmake/checks.cmake`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `base/arena.c:14`, `:58`: chunks of 64 KiB are handed out with no gap, so the sanitizer sees neither an overflow
-      into the next value nor a read after `arena_rewind`. Target: a new chunk is poisoned, `arena_take` leaves 8 poisoned
-      bytes after each value and frees the rest, `arena_rewind` poisons what it gives back. One flag, 0 or 1 in every build.
-      The fuzz lanes of `harness` rest on this.
-      Test: `arena_test`, a C program in CTest under the `asan` preset: a write one byte past a value of 8 and a read after a
-      rewind each end the process with the sanitizer's report.
-
 ### Hangs, aborts and other verdicts
-
-#### c-9. No function is invalid in silence, and equalities settle first
-Files: `sema/check.c`, `sema/inference.c`, `sema/closure.c`, `sema/reflection.c`, `sema/hir.h`, `driver/prepare.c`, `tests/check/assoc_types.hype`, `tests/check/err_operators.hype`, `tests/check/err_references.hype`, `tests/check/err_reflection.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `sema/check.c:2357`: `&7_u8` given for a `&T.Out` that is not known yet makes the function invalid with no error.
-      `check` ends with 0, `build` fails. Target: keep only the test of `UNKNOWN`; the equality is put off like the others.
-      Test: `same(&v, &7_u8)` with `v = Vec.new(heap)` and a later `v.push(1_u8)`, in `tests/check/assoc_types.hype`:
-      taken.
-- [ ] `driver/prepare.c:4`: nothing asks whether an invalid function was told. Target: an invalid function where the count of
-      errors is 0 is an internal error that names it, status 1. The flags stay as they are. Before it lands, the shared
-      corpus runs with it once, to show that no function is invalid on purpose.
-      Test: every `.hir` and `.mir` case passes with the guard.
-- [ ] `sema/inference.c:630`: a free variable is reported before the equalities that would bind it are asked. Target:
-      `settle_equalities` in rounds, each keeping the list, until a round binds nothing; then the report.
-      Test: `is_held(conv_of(&v))` with `Out = Option[u8]`: taken.
-- [ ] `sema/inference.c:497`: `-(1 + 1) == S.count()` with a `u8` is taken, as the sign was looked at before the type was
-      known. Target: a case for `UNARY` in `settle_expr`.
-      Test: one error at the `-`, "this operator does not take `u8`", in a function and in a closure.
-- [ ] `compiler/hype/sema/src/check/place.hype`, `docs/DESIGN.md`: a written `*text` of a `&Str` is refused by `hype` and taken here. Target: `hype` takes it wherever it takes `*slice`.
-      Test, shared, in `tests/run/strings.hype`: `*a == *b` of two equal texts in two places is `true`, `(*a).len()` is 2 of `"ab"`, `&*a` prints `ab`. Refused in both: `let s = *a`, in the words for a slice.
-- [ ] `sema/closure.c:589`, `sema/reflection.c:289`: the turns of a `comptime for` in a closure are forgotten with it, so a
-      body can take more than 10,000. Target: `turn_count` on the outermost `Function`.
-      Test: two closures with 6,000 turns each in one body: one error.
 
 #### c-10. An operand is inferred, not guessed
 Files: `sema/check.c`, `sema/overload.c`, `sema/iteration.c`, `sema/generics.c`, `sema/match.c`, `tests/run/operand_forms.hype` (new)
-Needs: c-9      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 
 - [ ] `sema/check.c:1890`, `sema/overload.c:273`: the right operand is held to the type of the left when `hint` does not
       know it, so `s * Vec2.zero()` is refused where `s * v` is taken. Target: infer the right side, ask `mixed_operator`
@@ -612,7 +577,7 @@ Needs: c-10, c-19      Waits for the owner: nothing
 
 #### c-21. Instances are found by hash
 Files: `sema/intern.c` (new), `sema/intern.h` (new), `sema/type.c`, `sema/instance.c`, `sema/dynamic.c`, `sema/hir.h`
-Needs: c-6      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 
 - [ ] `sema/instance.c:485`, `:526`: `intern_record` and `function_instance` walk a list, 51 to 53 % and 4 % of a check of
       the driver, with 13 % in the comparisons. Target: `Checked.records` and `Checked.functions`, reached from

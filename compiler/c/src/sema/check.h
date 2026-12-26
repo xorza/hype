@@ -17,7 +17,7 @@ typedef struct {
     Loop *loop;
     Module *module;
     const Turn *turn;
-    size_t type_depth, turn_count, variant_patterns;
+    size_t type_depth, variant_patterns;
     const Node *field, *picking;
     const Record *layout;
     bool invalid_hint;
@@ -124,6 +124,7 @@ Type read_array(Checker *c, const Node *n);
 Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect);
 Expr *index_expr(Checker *c, const Node *n, Type want);
 bool builtin_operand(Type type);
+void wrong_operand(Checker *c, const Node *n, Type type);
 void text_equality(Checker *c, const Node *n);
 Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index);
 Expr *mutable_index(Checker *c, Expr *call);

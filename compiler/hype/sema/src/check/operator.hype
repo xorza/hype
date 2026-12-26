@@ -116,7 +116,7 @@ pub(parent) fn unary(
         _, _ => false,
     }
     if !is_taken {
-        let at = checker.names.at(operand)
+        let at = checker.names.at(checker.node(value))
         checker.names.error(SemaError.Check(CheckError.Operand(ty:, at:))).drop()
         ty = checker.error
     }

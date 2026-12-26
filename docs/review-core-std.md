@@ -486,7 +486,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### core-std-13. Errors, open enums and what an implementation is handed
 Files: `std/{fs,process,channel,monitor,signals,tasks}.hype`, `std/tasks/world.hype`, callers in `library/http`, `library/tls` and `compiler/hype/driver`, `library/AGENTS.md`
-Needs: core-std-12, c-11      Waits for the owner: nothing
+Needs: core-std-12      Waits for the owner: nothing
 - [ ] `std/fs.hype:14`, `std/process.hype:40`, `:180`, `std/channel.hype:20`: enums that will grow are closed. Target: the marks and the comments of the decision on open enums, the rule in `library/AGENTS.md`, and `OpenMode.WriteNew` (`O_EXCL`, `CREATE_NEW`), which `whole_file.make_scratch` then uses. The bootstrap in C refuses a derived impl of such an
       enum outside `core` until c-11 lands, so no enum of `std` is marked before.
       Test: `WriteNew` where a file, a folder and a link to nothing are is `AlreadyExists`, and the file's bytes stay.

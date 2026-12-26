@@ -2,14 +2,14 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 176 batches with 547 items in ten areas. No question for the owner is open.
+There are 174 batches with 540 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `soundness` | rules of the language that are broken, in both compilers | 4 | 15 |
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 26 | 72 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 14 | 32 |
-| `c` | the bootstrap, `compiler/c` | 15 | 57 |
+| `c` | the bootstrap, `compiler/c` | 13 | 50 |
 | `backend` | `ir`, `codegen` and `link` | 29 | 83 |
 | `front` | text, syntax, formatter, errors and the editor | 21 | 72 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
@@ -506,9 +506,7 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| c-6 | The arena is seen by the address sanitizer | The sanitizer sees the arena, so later faults of C are found | - |
-| c-9 | No function is invalid in silence, and equalities settle first | A check says yes and the build no | - |
-| c-10 | An operand is inferred, not guessed | C refuses right operators and methods | c-9 |
+| c-10 | An operand is inferred, not guessed | C refuses right operators and methods | - |
 | sema-tables-2 | The scope of a reader is one value | One value for the scope, under the next three | - |
 | sema-tables-3 | A header is read one way | A header is read in two ways, with two answers | sema-tables-2 |
 | sema-tables-5 | "Not read yet" is not "none" | The errors depend on the order in the file | sema-tables-2 |
@@ -655,7 +653,7 @@ Each has its number before and after, measured on the final shape.
 |---|---|---|---|
 | driver-26 | A table is copied at its own size | Needed by the next one | - |
 | backend-14 | Keep a finished function in lists of its own size | 250 MiB less at the peak of a build | driver-26 |
-| c-21 | Instances are found by hash | Half of the time of the bootstrap | c-6 |
+| c-21 | Instances are found by hash | Half of the time of the bootstrap | - |
 | c-22 | A type with nothing to put in stays as it is | The rest of the same walk | c-21 |
 | c-23 | Literals, copies and memory | Constants cost 4 % of the bootstrap's check | c-14, c-17 |
 | sema-tables-24 | The body of an instance is written once | Instances are 12 % of a check | sema-tables-17, driver-19 |
@@ -696,7 +694,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | core-std-25 | What no test reaches | What no test reaches, and the check against MPFR | core-std-23 |
 | harness-6 | The same inputs by a seed, and inputs that were missing | Inputs that were missing, and the same by a seed | harness-5 |
 | harness-7 | The times of secrets are held for what TLS signs with | Secrets that were never marked | net-libs-18 |
-| harness-19 | One `hype` by more than one way | The same bytes by more than one way | c-6, harness-14 to harness-16 |
+| harness-19 | One `hype` by more than one way | The same bytes by more than one way | harness-14 to harness-16 |
 | harness-21 | One grammar | The grammars that nobody uses go | harness-8 |
 | harness-22 | Pins that are one fact | One fact, one pin | harness-4 |
 | harness-24 | The documents say one thing once | The documents say one thing once | - |

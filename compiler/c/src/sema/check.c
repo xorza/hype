@@ -1880,7 +1880,7 @@ Type hint(Checker *c, const Node *n) {
     }
     return unknown;
 }
-static void wrong_operand(Checker *c, const Node *n, Type type) {
+void wrong_operand(Checker *c, const Node *n, Type type) {
     const char *name = unbound_number(type) ? type.name : combine(c->arena, "`", type.name, "`");
     check_error(c, n, combine(c->arena, "this operator does not take ", name, ""));
 }
@@ -2380,8 +2380,7 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
             }
             const Expect usage = expect == INVALID_HINT ? INVALID_HINT : PLACE;
             Expr *place = check_as(c, operand, hint_type, usage);
-            if (hint_type.kind != UNKNOWN && place->type.kind != NEVER &&
-                !equate(hint_type, place->type) && !can_unsize(hint_type, place->type)) {
+            if (place->type.kind == UNKNOWN) {
                 return make_expr(c, n, BORROW, unknown, place);
             }
             if (place->type.kind == FUNCTION_TYPE && !behind_reference(place)) {
