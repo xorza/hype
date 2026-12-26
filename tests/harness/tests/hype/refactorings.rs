@@ -182,18 +182,29 @@ fn given(above: &Path, name: &str, output: &Path) -> String {
 fn a_program_in_another_form_does_what_it_did() {
     const REFACTORINGS: usize = 10;
     // One case of so many: all of them at 16 rounds, 2 min here, found nothing that these do not.
-    const STEP: usize = 3;
+    const STEP: u64 = 3;
     const ROUNDS_PER_CASE: usize = 7;
     const PARTS_PER_ROUND: usize = 60;
-    const SEED: u64 = 0x2545_f491_4f6c_dd1d;
+    // Of its name, so a case that is new or gone changes nothing of what is picked in another.
+    let seed_of = |case: &Case| {
+        case.name()
+            .bytes()
+            .fold(0xcbf2_9ce4_8422_2325, |seed: u64, byte| {
+                (seed ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3)
+            })
+    };
 
     let mut cases = cases("refactorings", &Suite::Run.corpus());
-    // What an assertion says is of how it is written.
-    cases.retain(|case| !case.name().starts_with("panic_assert"));
-    let cases: Vec<Case> = cases.into_iter().step_by(STEP).collect();
+    // What an assertion says is of how it is written, and so is the size of a closure, which `field_order` prints.
+    cases.retain(|case| {
+        let name = case.name();
+        !name.starts_with("panic_assert")
+            && name != "field_order"
+            && seed_of(case).is_multiple_of(STEP)
+    });
     // How often each was made, and refused once it was picked.
     let counts: Mutex<BTreeMap<String, [usize; 2]>> = Mutex::default();
-    let wrong = side_by_side(&cases, |nth, case| {
+    let wrong = side_by_side(&cases, |_, case| {
         let folder = real(&case.folder);
         let main = folder.join("src/main.hype");
         let Ok(mut text) = fs::read_to_string(&main) else {
@@ -203,7 +214,7 @@ fn a_program_in_another_form_does_what_it_did() {
         let name = folder.file_name().unwrap().to_str().unwrap();
         let output = folder.join(executable_name("it", *HOST));
         let before = given(above, name, &output);
-        let mut sequence = Mutator::new(SEED ^ u64::try_from(nth).unwrap());
+        let mut sequence = Mutator::new(seed_of(case));
         let mut server = Server::start();
         server.send(&opened(&folder, "src/main.hype", &text));
         let mut done = Vec::new();
