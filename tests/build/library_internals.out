@@ -11,7 +11,7 @@ library_internals/src/main.hype:15:16: note: found in the instance `look[Mutex[i
 library_internals/src/main.hype:21:22: error: `now_ns` is private to its package
     let now = system.now_ns()
                      ^^^^^^
-library/std/src/platform/system.hype:767:15: note: declared here
+library/std/src/platform/system.hype:802:15: note: declared here
 pub unsafe fn now_ns() -> i64 {
               ^^^^^^
 library_internals/src/main.hype:22:22: error: `now_ns` is private to `platform` and the modules under it
