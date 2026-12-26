@@ -34,7 +34,7 @@ pub struct Plan {
     /// The parameters of the function that its caller passed on the stack, and how many bytes above
     /// the caller's stack pointer.
     pub came_on_stack: Vec[(value: ValueId, offset: u64)],
-    /// The registers it uses, or a call in it loses, that its caller has back: the general ones, and
+    /// The registers it writes, or a call in it loses, that its caller has back: the general ones, and
     /// those of floats, which C alone has kept.
     pub saved: Vec[AnyReg],
     pub saved_floats: Vec[AnyReg],

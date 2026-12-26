@@ -417,6 +417,7 @@ pub extern \"C\" fn foo_pick(some: bool) -> Option<extern \"C\" fn(i32) -> i32> 
     const PROGRAM: &str = "\
 use core.mem.size_of
 use core.panic.assert
+use core.simd.Simd
 use std.out.Out
 
 comptime Wide = extern fn(i8, u16, i32, bool, f32, f64, i64, u8, i16, bool, f32, f64, f64, f64, f64, f64, f64, u8, f32, i32, f64) -> i64
@@ -475,6 +476,17 @@ extern fn mixed(x: f64, n: i64) -> f64 {
     none + x * 2.0 + f64.from(n) + f64.from(r + s + t + u + v + w - n * 6 - 21)
 }
 
+// The same with no call at all: a comparison of `u64` parts alone writes a register that C has back on Windows.
+extern fn compared(x: f64, n: i64) -> f64 {
+    let n = u64.wrapping_from(n)
+    let a = Simd.of([n, 5])
+    let b = Simd.of([5, n])
+    let is_less = a.lt_each(b)
+    let least = is_less.select(a, b).to_array()
+    let greatest = is_less.select(b, a).to_array()
+    x * 2.0 + f64.from(least[0].wrapping_add(greatest[1]).wrapping_sub(5))
+}
+
 @cold fn spread(floats: &mut [f64], ints: &mut [i64]) {
     for x in floats { *x = *x * 2.0 + 1.0 }
     for n in ints { *n = *n * 3 + 1 }
@@ -496,6 +508,7 @@ fn main() -> u8 uses Out {
         let floats = [1.0_f64, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]
         let ints = [1_i64, 2, 3, 4, 5, 6, 7]
         Out.print(foo_kept(mixed, floats.as_slice().as_ptr(), ints.as_slice().as_ptr()))
+        Out.print(foo_kept(compared, floats.as_slice().as_ptr(), ints.as_slice().as_ptr()))
         mut all = 0_i32
         foo_fire(&Hooks(notify: Some(noted), data: &mut all), 5)
         foo_fire(&Hooks(notify: None, data: &mut all), 5)
@@ -508,8 +521,9 @@ fn main() -> u8 uses Out {
     0
 }
 ";
-    // -3 - 100000 - 300 - 9, and what the arithmetic of `foo_kept` gives with 2 * x + n for its function.
-    let expected = "abc\n-100312\n-100312\n-5 -128 -7\n10 20\n3.0 1\n3938.0\n1234 8\n42 true\n-3\n";
+    // -3 - 100000 - 300 - 9, and what the arithmetic of `foo_kept` gives with 2 * x + n for each of its functions.
+    let expected =
+        "abc\n-100312\n-100312\n-5 -128 -7\n10 20\n3.0 1\n3938.0\n3938.0\n1234 8\n42 true\n-3\n";
     let library = if *HOST == WINDOWS {
         LIBRARY_OF_WINDOWS
     } else {

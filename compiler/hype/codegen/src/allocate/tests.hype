@@ -4,6 +4,7 @@ use aarch64.assembler.A64Assembler
 use allocate.Allocator
 use check_plan.check
 use core.alloc.Heap
+use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
@@ -14,7 +15,8 @@ use ir.lanes.{Lanes, VectorOp}
 use ir.verify.{Stage, verify}
 use machine.Machine
 use plan.{Action, Plan}
-use registers.AnyReg
+use reg.{FpReg, Reg}
+use registers.{AnyReg, Registers}
 use select.{Selected, Target}
 use sema.program.Program
 use sema.value.bin_op.BinOp
@@ -104,30 +106,47 @@ fn product(draft: &mut Draft, class: Class, lhs: ValueId, rhs: ValueId) -> Value
     draft.float(BinOp.Mul, lhs, rhs)
 }
 
-/// Plans the function with the first `count` registers of each kind alone, or with all where there are
-/// fewer, and holds that each value is where it is read.
-fn is_planned[M: Machine](heap: Heap, function: &Function, system: System, count: usize) {
+/// Whose registers a function gives back, and with how many of each kind it is planned.
+@derive(Copy)
+struct Setting { system: System, linkage: Linkage, count: usize }
+
+/// The plan of a function, which has each value where it is read, and what it is made of.
+struct Planned { registers: Registers, selected: Selected, plan: Plan }
+
+/// Plans the function with the first registers of each kind alone, or with all where there are fewer,
+/// and holds that each value is where it is read.
+fn planned[M: Machine](heap: Heap, function: &Function, by: Setting) -> Planned {
     let program = Program.new(heap, platform.Target.from_name("x86_64-linux") else {
         panic("the compiler names the target")
     })
-    mut registers = M.registers(heap, system)
-    registers.general.truncate(count)
-    registers.floats.truncate(count)
+    mut registers = M.registers(heap, by.system)
+    registers.general.truncate(by.count)
+    registers.floats.truncate(by.count)
     mut selected = Selected.new(heap)
     selected.select(
         &M.new(heap),
         Target(program: &program, registers: &registers, linkage: Linkage.Own),
         function,
     )
+    // No signature says what C passes it, so it takes what a function of the program does.
+    selected.linkage = by.linkage
     mut plan = Plan.new(heap)
     // One that is used again forgets the function before.
     mut allocator = Allocator.new(heap)
     allocator.allocate(function, &selected, &registers, &mut plan)
     allocator.allocate(function, &selected, &registers, &mut plan)
     if check(heap, function, &selected, &registers, &plan) is Err(fault) {
-        panic("with ${count} registers: ${fault}")
+        panic("with ${by.count} registers: ${fault}")
     }
-    // The checker sees each step that brings something else: what a register nothing writes has.
+    Planned(registers: registers.move(), selected: selected.move(), plan: plan.move())
+}
+
+/// Holds besides that the checker sees each step that brings something else.
+fn is_planned[M: Machine](heap: Heap, function: &Function, by: Setting) {
+    let Planned(registers:, selected:, plan: of) = planned[M](heap, function, by)
+    mut plan = of.move()
+    let count = by.count
+    // What a register nothing writes has.
     let other = AnyReg.of(NEVER_WRITTEN)
     for nth in 0..plan.actions.len() {
         let action = plan.actions[nth]
@@ -159,8 +178,43 @@ test "a plan has each value where it is read" fn(heap: Heap) {
             panic("${fault}")
         }
         for count in 4_usize..40 {
-            is_planned[X64Assembler](heap, &function, System.Linux, count)
-            is_planned[A64Assembler](heap, &function, System.Linux, count)
+            for linkage in &[Linkage.Own, Linkage.Extern] {
+                let of = |system: System| Setting(system:, linkage: *linkage, count:)
+                is_planned[X64Assembler](heap, &function, of(System.Linux))
+                is_planned[X64Assembler](heap, &function, of(System.Windows))
+                is_planned[A64Assembler](heap, &function, of(System.Linux))
+                is_planned[A64Assembler](heap, &function, of(System.Macos))
+            }
         }
     }
+}
+
+test "a function that C calls gives back each register it writes" fn(heap: Heap) {
+    let called = |system: System| Setting(system:, linkage: Linkage.Extern, count: MANY)
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.V128, Class.V128]).drop()
+    let (lhs:, rhs:) = (lhs: ValueId.new(0), rhs: ValueId.new(1))
+    let less = draft.give(Class.V128, Op.Vector(op: VectorOp.Lt, lanes: Lanes.U64, lhs:, rhs:))
+    let values = draft.function.push_list(&[less])
+    draft.end(End.Return(values))
+    // `xmm15` is on the way of any instruction, and this one asks for another besides.
+    let Planned(plan:, ..) = planned[X64Assembler](heap, &draft.function, called(System.Windows))
+    assert(
+        plan.saved_floats.as_slice() ==
+            &[AnyReg.float(FpReg(number: 14)), AnyReg.float(FpReg(number: 15))],
+    )
+    let Planned(plan:, ..) = planned[X64Assembler](heap, &draft.function, called(System.Linux))
+    assert(plan.saved_floats.is_empty())
+
+    // A call that does not return loses nothing, and is passed what it takes in `rdi` and `rsi`.
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.Word, Class.Word]).drop()
+    draft.call(&[ValueId.new(1), ValueId.new(0)]).drop()
+    draft.end(End.Stop)
+    let Planned(plan:, ..) = planned[X64Assembler](heap, &draft.function, called(System.Windows))
+    assert(
+        plan.saved.as_slice() == &[AnyReg.general(Reg(number: 6)), AnyReg.general(Reg(number: 7))],
+    )
+    let Planned(plan:, ..) = planned[X64Assembler](heap, &draft.function, called(System.Linux))
+    assert(plan.saved.is_empty())
 }

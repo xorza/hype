@@ -133,14 +133,9 @@ impl Allocator {
         for block in function.blocks.ids() {
             allocating.ways(block)
         }
-        // What no step says is used: a call's loss, and the register of floats an instruction is on its
-        // way in.
+        // What no step says is used: the register of floats an instruction is on its way in.
         if allocating.given_back.has(registers.float_scratch) {
             allocating.saved.add(registers.float_scratch)
-        }
-        if !allocating.by.calls.is_empty() {
-            let lost = registers.lost.common(allocating.given_back)
-            allocating.saved = allocating.saved.with_all(lost)
         }
         for reg in allocating.saved.iter() {
             if reg.is_float() {
@@ -501,6 +496,7 @@ impl Allocating {
             }
             self.move_to(to, pass.value)
         }
+        self.saved = self.saved.with_all(written.common(self.given_back))
         // Those that nothing is moved to on the way.
         mut taken = written
         if needs.result is Some(reg) {
