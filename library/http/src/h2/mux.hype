@@ -426,17 +426,16 @@ impl Mux {
                 outgoing.bytes.clear()
                 outgoing.done = 0
                 self.session.lock(|session| session.take_out(&mut outgoing.bytes))
-                if outgoing.bytes.is_empty() {
-                    return Tasks.timeout(
-                        self.limits.piece_time,
-                        async || self.transport.flush().await(),
-                    ).await()
-                }
             }
-            outgoing.done += Tasks.timeout(
+            // Where there is nothing, what one that was stopped has left goes out all the same.
+            self.transport.write_all(
+                outgoing.bytes.as_slice(),
+                &mut outgoing.done,
                 self.limits.piece_time,
-                async || self.transport.write_some(&outgoing.bytes[outgoing.done..]).await(),
             ).await()?
+            if outgoing.bytes.is_empty() {
+                return Ok(())
+            }
         }
     }
 

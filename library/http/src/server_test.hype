@@ -92,6 +92,8 @@ async fn by_path(heap: Heap, request: Request)
         "/bare/304" => {
             stream(heap, request.move(), Status.NOT_MODIFIED, Length.Unknown).await().drop()
         },
+        "/mirror" => mirror(heap, request.move()).await().drop(),
+        "/count" => count(heap, request.move()).await().drop(),
         "/none" => request.answer(Status.NO_CONTENT, "".as_bytes()).await().drop(),
         "/silent" => request.close(),
         "/said" => {
@@ -126,6 +128,52 @@ async fn echo(heap: Heap, request: Request) -> Result[(), HttpError]
         request.answer_headers.add("sum", sum) catch _ { panic("it was one before") }
     }
     request.answer(Status.OK, body.as_slice()).await()
+}
+
+/// Answers with the headers and the body of the request, ten bytes at most, and with how long that was said to be.
+pub async fn mirror(heap: Heap, request: Request) -> Result[(), HttpError]
+        uses Clock, Net, Random, Tasks {
+    mut request = request.move()
+    let body = request.body.read_all(heap, 10).await() catch error {
+        request.close()
+        fail error
+    }
+    for header in request.headers.iter() {
+        request.answer_headers.add(header.name, header.value) catch why { panic("${why}") }
+    }
+    let length = if request.length is Some(length) {
+        String.from(heap, length)
+    } else {
+        String.from(heap, "none")
+    }
+    request.answer_headers.add("was", length.as_str()) catch why { panic("${why}") }
+    if request.length is Some(_) {
+        return request.answer(Status.OK, body.as_slice()).await()
+    }
+    let reply = request.start(Status.OK, Length.Unknown).await()?
+    defer reply.close()
+    reply.write(body.as_slice()).await()?
+    reply.finish().await()
+}
+
+/// Answers with how many bytes of the body could be read, and why no more.
+async fn count(heap: Heap, request: Request) -> Result[(), HttpError]
+        uses Clock, Net, Random, Tasks {
+    mut room: Array[u8, 100] = Array.filled(0)
+    mut count = 0_usize
+    mut end = String.new(heap)
+    loop {
+        let more = request.body.read(&mut room).await() catch error {
+            end.append(", ${error}")
+            break
+        }
+        if more == 0 {
+            break
+        }
+        count += more
+    }
+    let end = String.from(heap, "${count}${end}")
+    request.answer(Status.OK, end.as_str().as_bytes()).await()
 }
 
 /// Answers with `abc` in two pieces, and something behind it where nobody knows its length.
@@ -180,6 +228,17 @@ test "a request is answered, and the connection is there for the next" fn(heap: 
             says:
                 "POST /echo HTTP/1.1\r\nhost: a\r\ntransfer-encoding: chunked\r\n\r\n2\r\nab\r\n3;x\r\ncde\r\n0\r\nsum: 5\r\n\r\n",
             hears: "HTTP/1.1 200 OK\r\nsum: 5\r\nDATEcontent-length: 5\r\n\r\nabcde",
+        ),
+        (
+            says:
+                "POST /mirror HTTP/1.1\r\nhost: a\r\nconnection: x\r\nupgrade: h2c\r\nx: y\r\ncontent-length: 5\r\n\r\nabcde",
+            hears: "HTTP/1.1 200 OK\r\nx: y\r\nwas: 5\r\nDATEcontent-length: 5\r\n\r\nabcde",
+        ),
+        (
+            says:
+                "POST /mirror HTTP/1.1\r\nhost: a\r\nte: gzip\r\nx: y\r\ntransfer-encoding: chunked\r\n\r\n5\r\nabcde\r\n0\r\n\r\n",
+            hears:
+                "HTTP/1.1 200 OK\r\nx: y\r\nwas: none\r\nDATEtransfer-encoding: chunked\r\n\r\n5\r\nabcde\r\n0\r\n\r\n",
         ),
         (
             says: "GET /stream HTTP/1.1\r\nhost: a\r\n\r\n",
@@ -320,6 +379,49 @@ test "a body that is wrong is none, and nothing is read behind it" fn(heap: Heap
 }
 
 @cases(5)
+test "the lines of chunks are not much longer than chunks need" fn(heap: Heap)
+        uses Random, Tasks {
+    let of = |count: usize, line_len: usize| {
+        mut says = String.from(
+            heap,
+            "POST /count HTTP/1.1\r\nhost: a\r\ntransfer-encoding: chunked\r\n\r\n",
+        )
+        for _ in 0..count {
+            says.append("1")
+            if line_len > 1 {
+                says.append(";")
+                for _ in 2..line_len {
+                    says.append("x")
+                }
+            }
+            says.append("\r\na\r\n")
+        }
+        says.append("0\r\n\r\n")
+        says
+    }
+    for (count:, line_len:, end:) in &[
+        (count: 20_000_usize, line_len: 1_usize, end: "20000"),
+        // Such a line has 1,000 bytes that a chunk of one byte does not need, and 16,384 are borne.
+        (count: 16, line_len: 1_018, end: "16"),
+        (
+            count: 17,
+            line_len: 1_018,
+            end: "16, not a message: it says more of its chunks than there is in them",
+        ),
+        (count: 1, line_len: 8_192, end: "1"),
+        (count: 1, line_len: 8_193, end: "0, not a message: a chunk has a bad size"),
+    ] {
+        let says = of(*count, *line_len)
+        let hears = String.from(
+            heap,
+            "HTTP/1.1 200 OK\r\nDATEcontent-length: ${end.len()}\r\n\r\n${*end}",
+        )
+        let steps = [Step.Say(says.as_str()), Step.Hear(hears.as_str()), Step.Close]
+        met(heap, ServerLimits(), &steps, async |request| by_path(heap, request.move()).await())
+    }
+}
+
+@cases(5)
 test "a request longer than it may be is refused" fn(heap: Heap)
         uses Random, Tasks {
     let message = MessageLimits(line_max: 20, headers_max: 85, header_count_max: 2)
@@ -385,6 +487,27 @@ test "a request longer than it may be is refused" fn(heap: Heap)
             by_path(heap, request.move()).await()
         })
     }
+    // What is read of a body that was left has the lines of its chunks: up to the last byte of each it is 4 bytes, 10, 16 and 22.
+    let start =
+        "POST / HTTP/1.1\r\nhost: a\r\ntransfer-encoding: chunked\r\n\r\n1\r\na\r\n1\r\nb\r\n"
+    for (rest:, is_kept:) in &[
+        (rest: "1\r\nc\r\n0\r\n\r\n", is_kept: true),
+        (rest: "1\r\nc\r\n1\r\nd\r\n0\r\n\r\n", is_kept: false),
+    ] {
+        let steps = [
+            Step.Say(start),
+            Step.Say(*rest),
+            Step.Hear(hello),
+            if *is_kept { Step.Say(ASK) } else { Step.Wait },
+            Step.Hear(hello),
+        ]
+        met(
+            heap,
+            ServerLimits(unread_max: 20),
+            if *is_kept { &steps } else { &steps[..4] },
+            async |request| { by_path(heap, request.move()).await() },
+        )
+    }
 }
 
 @cases(300)
@@ -443,6 +566,20 @@ test "a slow client is waited for as long as was said" fn(heap: Heap)
         Step.Wait,
     ]
     met(heap, ServerLimits(), &steps, async |request| by_path(heap, request.move()).await())
+    // An empty line behind a body, or half of one, begins no request.
+    for more in &["\r\n", "\r"] {
+        let steps = [
+            Step.Say("POST /echo HTTP/1.1\r\nhost: a\r\ncontent-length: 1\r\n\r\nx"),
+            Step.Say(*more),
+            Step.Hear("HTTP/1.1 200 OK\r\nDATEcontent-length: 1\r\n\r\nx"),
+            Step.Wait,
+            Step.Say(ASK),
+            Step.Hear("HTTP/1.1 200 OK\r\n"),
+            Step.Hear("date: Sat, 01 Jan 2000 00:01:15 GMT\r\ncontent-length: 5\r\n\r\nhello"),
+            Step.Close,
+        ]
+        met(heap, ServerLimits(), &steps, async |request| by_path(heap, request.move()).await())
+    }
 }
 
 @cases(10)

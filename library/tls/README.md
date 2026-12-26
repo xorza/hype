@@ -132,6 +132,8 @@ The files, the functions, their names and their order are those of the sources, 
   [go without](https://docs.rs/rustls/0.23.49/rustls/client/struct.ClientConnection.html#method.new_with_alpn), so settings that are lent serve every
   protocol a program speaks.
 - **An error of the protocol has a name and no text**, so `Error` is `Copy`.
+- **A new key for sending waits for nothing that is received**, where rustls refuses one while a message of a handshake is there in part. By 1.2 what is
+  written as the key wears out is sealed whole or not at all.
 - **A client compares the echo of its session ID by 1.3 too**, as [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446#section-4.1.3) demands, where rustls
   does not.
 - **The cookie of a retry has 16 KiB at most**, and the names of a server's authorities, which a request for a certificate says, are left out where they

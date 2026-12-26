@@ -16,7 +16,7 @@ use request.Request
 use script.SECOND
 use status.Status
 use std.channel.Channel
-use std.clock.Clock
+use std.clock.{Clock, Duration}
 use std.net.{Net, TcpListener, TcpStream}
 use std.net.net_error.NetError
 use std.random.Random
@@ -300,10 +300,61 @@ test "what a write that was stopped has left goes out by a flush" fn(heap: Heap)
                     ).await() catch _ { break }
                 }
                 written.send(count).await().drop()
-                assert(transport.flush().await() == Ok(()))
+                assert(transport.write_all(&[], &mut 0, SECOND).await() == Ok(()))
                 Tasks.sleep(SECOND).await().drop()
             },
         ).await()
             .drop()
+    })
+}
+
+test "what a slow client had no room for goes out before the answer has ended" fn(heap: Heap)
+        uses Random, Tasks {
+    let trust = trust_in_it(heap)
+    // Four records, of which not all fit in the network.
+    comptime COUNT = 65_530_usize
+    at_home(heap, async |listener| {
+        let server = ServerConfig.new(heap, certificate(heap))
+        let config = ClientConfig.new(heap, &trust)
+        served(
+            heap,
+            listener,
+            &server,
+            async |request| {
+                let body = Vec.filled(heap, COUNT, 7_u8)
+                assert(request.answer(Status.OK, body.as_slice()).await() == Ok(()))
+            },
+            async || {
+                let tcp = Net.connect_to(AT).await() catch why { panic("${why}") }
+                let name = ServerName.parse("a") else { panic("it is one") }
+                let tls = TlsStream.connect(
+                    heap,
+                    tcp.move(),
+                    &config,
+                    name,
+                    &[],
+                    SECOND,
+                ).await() catch why { panic("${why}") }
+                defer tls.close()
+                let asks = "GET / HTTP/1.1\r\nhost: a\r\n\r\n"
+                tls.write(asks.as_bytes()).await() catch why { panic("${why}") }
+                // Longer than the server waits for a piece to go out.
+                Tasks.sleep(Duration(ns: 70 * SECOND.ns)).await().drop()
+                let since = Clock.now()
+                mut room: Array[u8, 1000] = Array.filled(0)
+                mut count = 0_usize
+                while count < COUNT {
+                    let read = tls.read(&mut room).await() catch why { panic("${why}") }
+                    assert(read > 0)
+                    for byte in &room[..read] {
+                        if *byte == 7 {
+                            count += 1
+                        }
+                    }
+                }
+                assert(count == COUNT)
+                assert(Clock.now() - since < SECOND)
+            },
+        ).await()
     })
 }

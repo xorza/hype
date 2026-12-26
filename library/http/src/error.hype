@@ -70,6 +70,8 @@ export enum Malformed {
     /// The other end speaks HTTP/1.0, which has no codings, and says that its body is in one.
     OldCoding,
     BadChunk,
+    /// The lines of its chunks are much longer than chunks need.
+    TooMuchFraming,
     /// A trailer says how the message is to be read, too late.
     BadTrailer,
     /// The request wants to be told something first that is not `100-continue`.
@@ -171,6 +173,7 @@ impl Show for Malformed {
             .UnknownCoding => "its body is coded in an unknown way",
             .OldCoding => "its body is coded, which HTTP/1.0 knows nothing of",
             .BadChunk => "a chunk has a bad size",
+            .TooMuchFraming => "it says more of its chunks than there is in them",
             .BadTrailer => "a trailer says how to read it",
             .UnknownExpectation => "it expects what is unknown",
             .BadInterim => "an answer to come never does",

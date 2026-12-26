@@ -297,18 +297,13 @@ impl KeyScheduleTraffic {
         self.suite.set_encrypter(&secret, common)
     }
 
-    pub fn request_key_update_and_update_encrypter(
-        self: &mut Self,
-        common: &mut CommonState,
-    ) -> Result[(), Error] {
-        common.check_aligned_handshake()?
+    pub fn request_key_update_and_update_encrypter(self: &mut Self, common: &mut CommonState) {
         common.send_msg(
             &PlainMessage.build_key_update(common.heap, KeyUpdateRequest.UpdateRequested),
         )
         let secret = self.next_application_traffic_secret(common.side)
         self.suite.set_encrypter(&secret, common)
         common.refresh_traffic_keys_pending = false
-        return ()
     }
 
     pub fn update_decrypter(self: &mut Self, common: &mut CommonState) {

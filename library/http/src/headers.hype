@@ -15,6 +15,8 @@ use syntax.{is_of_value, is_token, to_lower, trimmed}
 ///
 /// What was sent and is no UTF-8 is read by [ISO 8859-1](https://www.rfc-editor.org/rfc/rfc9110#section-5.5-4), which gives each
 /// byte a character.
+///
+/// Those of a message that came have none of what `add` refuses: `length` and `host` beside them say what is of use of it.
 export struct Headers {
     /// Each name with its value behind it, one header after another.
     text: Vec[u8],
@@ -91,12 +93,7 @@ impl Headers {
         if !is_token(name.as_bytes()) {
             fail HeaderError.BadName
         }
-        for reserved in &RESERVED {
-            if name.eq_ignoring_ascii_case(*reserved) {
-                fail HeaderError.Reserved
-            }
-        }
-        if name.eq_ignoring_ascii_case("te") && value != "trailers" {
+        if is_reserved(name, value) {
             fail HeaderError.Reserved
         }
         let value = value.as_bytes()
@@ -109,12 +106,20 @@ impl Headers {
 
     /// Takes out each of the name, in whatever case.
     export fn remove(self: &mut Self, name: &Str) {
+        self.retain(|header| !header.name.eq_ignoring_ascii_case(name))
+    }
+
+    /// Takes out each that `add` refuses as this package writes it, so a program that sends the headers on states none of them twice.
+    pub fn strip_framing(self: &mut Self) {
+        self.retain(|header| !is_reserved(header.name, header.value))
+    }
+
+    fn retain(self: &mut Self, is_kept: &mut fn(Header) -> bool) {
         mut text_end = 0_usize
         mut count = 0_usize
         for nth in 0..self.fields.len() {
             let field = self.fields[nth]
-            let is_kept = !self.header(nth).name.eq_ignoring_ascii_case(name)
-            if is_kept {
+            if is_kept(self.header(nth)) {
                 let end = field.end()
                 self.text.as_mut_slice().copy_within(field.start..end, text_end)
                 self.fields[count] = Field(
@@ -130,7 +135,7 @@ impl Headers {
         self.fields.truncate(count)
     }
 
-    /// Adds what was sent, or checked. The name is one, and the value has no byte that `is_value` refuses.
+    /// Adds what was sent, before `strip_framing`, or checked. The name is one, and the value has no byte that `is_value` refuses.
     pub fn push(self: &mut Self, name: &[u8], value: &[u8]) {
         let start = self.text.len()
         for byte in name {
@@ -207,6 +212,15 @@ impl Field {
     fn end(self: &Self) -> usize {
         self.start + self.name_length + self.value_length
     }
+}
+
+fn is_reserved(name: &Str, value: &Str) -> bool {
+    for reserved in &RESERVED {
+        if name.eq_ignoring_ascii_case(*reserved) {
+            return true
+        }
+    }
+    name.eq_ignoring_ascii_case("te") && value != "trailers"
 }
 
 /// Whether bytes may be a value, whatever spaces stand around them.
@@ -353,6 +367,18 @@ test "a header that could end the line, or the message, is refused" fn(heap: Hea
     assert(headers.is_empty())
     assert(headers.add("te", "trailers") is Ok(_))
     assert(headers.add("a", "b\tc é \"d\"") is Ok(_))
+}
+
+test "what says where a message ends or whom it is for goes, and nothing else" fn(heap: Heap) {
+    mut headers = headers_of(
+        heap,
+        "a: 1\nhost: a\ncontent-length: 5\nTE: trailers\nte: gzip\nconnection: a\nkeep-alive: 1\ntransfer-encoding: chunked\nupgrade: b\nproxy-connection: c\nexpect: d\nte: trailers, gzip",
+    )
+    headers.strip_framing()
+    assert(headers.len() == 3)
+    assert(headers.get("a") == Some("1"))
+    assert(headers.get("te") == Some("trailers"))
+    assert(headers.get("expect") == Some("d"))
 }
 
 test "bytes that are no UTF-8 are a character each" fn(heap: Heap) {

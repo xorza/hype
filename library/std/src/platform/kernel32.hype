@@ -77,7 +77,6 @@ pub(parent) unsafe extern fn CreateThread(
     flags: u32,
     id: usize,
 ) -> isize
-pub(parent) unsafe extern fn DeleteFileW(path: *u16) -> i32
 pub(parent) unsafe extern fn DeleteProcThreadAttributeList(list: *mut u8)
 @when(test)
 pub(parent) unsafe extern fn DeviceIoControl(

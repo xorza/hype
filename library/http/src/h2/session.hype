@@ -21,7 +21,7 @@ use h2.stream.{Inbound, Rest, Start, Stream, WINDOW}
 use headers.{Header, Headers}
 use length.Length
 use limits.{INTERIM_COUNT_MAX, MessageLimits}
-use message.{Asked, ReplyHead, RequestHead, length_said}
+use message.{Asked, ReplyHead, RequestHead}
 use method.Method
 use status.Status
 
@@ -523,10 +523,8 @@ impl Session {
                 return self.refuse(id, Code.ProtocolError)
             },
         }
-        let length = length_said(&asked.headers) catch _ {
-            return self.refuse(id, Code.ProtocolError)
-        }
         let method = asked.method
+        let length = asked.length
         mut stream = Stream.new(
             self.heap,
             id,
@@ -1131,19 +1129,16 @@ fn rest_of(length: Length, is_silent: bool, is_over: bool) -> Rest {
 
 /// Reads headers that come before a body, of which one stream of a client waits.
 fn read_answer(stream: &mut Stream, block: Block, fields: Fields) -> Result[(), HttpError] {
-    let (code:, headers:) = fields.move().answer()?
-    let status = Status.new(code) else {
-        // It says that the answer is still to come.
+    let head = fields.move().answer()? else {
         stream.interim_count += 1
-        if code == 101 || block.is_over || stream.interim_count > INTERIM_COUNT_MAX {
+        if block.is_over || stream.interim_count > INTERIM_COUNT_MAX {
             fail HttpError.Malformed(Malformed.BadInterim)
         }
         return Ok(())
     }
-    let has_none = stream.method == Method.Head || status.is_bare()
-    let length = if has_none { Some(0) } else { length_said(&headers)? }
-    stream.await_body(length, block.is_over)?
-    stream.start = Start.Answered(AnswerHead(status:, headers: headers.move()))
+    let has_none = stream.method == Method.Head || head.status.is_bare()
+    stream.await_body(if has_none { Some(0) } else { head.length }, block.is_over)?
+    stream.start = Start.Answered(head.move())
     Ok(())
 }
 

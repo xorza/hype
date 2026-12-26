@@ -132,7 +132,7 @@ impl RecordLayer {
             return
         }
         let encrypter = encrypter else { unreachable() }
-        assert(self.pre_encrypt_action() != PreEncryptAction.Refuse)
+        assert(self.pre_encrypt_action(0) != PreEncryptAction.Refuse)
         let seq = self.write_seq
         self.write_seq += 1
         match encrypter {
@@ -173,12 +173,18 @@ impl RecordLayer {
         self.trial_decryption_len = None
     }
 
-    /// Return a remedial action when we are near to encrypting too many messages.
-    pub fn pre_encrypt_action(self: &Self) -> PreEncryptAction {
+    /// Return a remedial action when we are near to encrypting too many messages, once `records_before` more were.
+    pub fn pre_encrypt_action(self: &Self, records_before: u64) -> PreEncryptAction {
         if self.message_encrypter is None {
             return PreEncryptAction.Nothing
         }
-        action_of(self.write_seq, self.write_seq_max)
+        action_of(self.write_seq + records_before, self.write_seq_max)
+    }
+
+    /// Has the key for sending wear out after `max_messages`.
+    @when(test)
+    pub fn lower_write_seq_max(self: &mut Self, max_messages: u64) {
+        self.write_seq_max = max_messages
     }
 
     /// Return true if we have ever decrypted a message. This is used in place of checking the read_seq since that will be
@@ -240,7 +246,7 @@ test "each record has a number of its own by its key, and what comes before the 
     }
     assert(records[0].as_slice() != records[1].as_slice())
     // The key has sealed as many as it may.
-    assert(sender.pre_encrypt_action() == PreEncryptAction.RefreshOrClose)
+    assert(sender.pre_encrypt_action(0) == PreEncryptAction.RefreshOrClose)
     // One that the peer takes for something else, as some boxes on the way want to see it.
     out.clear()
     sender.encrypt_outgoing(ContentType.ChangeCipherSpec, version, &[1], &mut out)

@@ -17,9 +17,12 @@ use msgs.codec.Codec
 use msgs.enums.{AlertLevel, KeyUpdateRequest}
 use msgs.handshake.{CertificateChain, HandshakePayload, ProtocolName, protocol_name}
 use msgs.message.{AlertMessagePayload, MAX_FRAGMENT_LEN, Message, PlainMessage}
+use provider.cipher.{AeadKey, Iv, LessSafeKey}
 use provider.kx.KxGroup
-use record_layer.{PreEncryptAction, RecordLayer}
+use record_layer.{MessageEncrypter, PreEncryptAction, RecordLayer}
 use suites.SupportedCipherSuite
+use tls12.cipher.Tls12MessageEncrypter
+use tls13.Tls13CipherSuite
 use vecbuf.ByteQueue
 use verification.error.CertificateError
 
@@ -161,7 +164,8 @@ impl CommonState {
 
     /// The bytes of `payload` that were sealed, from its front: as many as there is room for.
     ///
-    /// It ends early, with `refresh_traffic_keys_pending`, where the key has sealed as much as it may.
+    /// It ends early, with `refresh_traffic_keys_pending`, where the key has sealed as much as it may. TLS 1.2 has no other key, so
+    /// where all of them are too many for it none is sealed, and the connection says that it closes.
     pub fn buffer_plaintext(self: &mut Self, payload: &[u8]) -> Result[usize, Error] {
         if self.sent_fatal_alert {
             fail Error.EncryptError
@@ -171,19 +175,21 @@ impl CommonState {
         }
         self.perhaps_write_key_update()
         let len = self.sendable_tls.apply_limit(payload.len())
+        if len > 0 && !self.is_tls13() {
+            let records_before = u64.from((len - 1) / MAX_FRAGMENT_LEN)
+            if self.record_layer.pre_encrypt_action(records_before) != PreEncryptAction.Nothing {
+                fail self.worn_out()
+            }
+        }
         mut sent = 0_usize
         while sent < len {
-            match self.record_layer.pre_encrypt_action() {
+            match self.record_layer.pre_encrypt_action(0) {
                 .Nothing => { },
-                .RefreshOrClose if self.is_tls13() => {
+                .RefreshOrClose => {
                     self.refresh_traffic_keys_pending = true
                     return sent
                 },
-                .RefreshOrClose | .Refuse => {
-                    // traffic keys exhausted, closing connection to prevent security failure
-                    self.send_close_notify()
-                    fail Error.EncryptError
-                },
+                .Refuse => fail self.worn_out(),
             }
             let end = min(sent + MAX_FRAGMENT_LEN, len)
             self.record_layer.encrypt_outgoing(
@@ -195,6 +201,12 @@ impl CommonState {
             sent = end
         }
         len
+    }
+
+    /// The key for sending is exhausted, so the connection closes to prevent a security failure.
+    fn worn_out(self: &mut Self) -> Error {
+        self.send_close_notify()
+        Error.EncryptError
     }
 
     /// Mark the connection as ready to send and to receive application data.
@@ -217,7 +229,7 @@ impl CommonState {
         while sent < payload.len() {
             // Alerts are always sendable -- never quashed by a PreEncryptAction.
             if m.typ != ContentType.Alert &&
-                    self.record_layer.pre_encrypt_action() is .RefreshOrClose {
+                    self.record_layer.pre_encrypt_action(0) is .RefreshOrClose {
                 self.refresh_traffic_keys_pending = self.is_tls13()
             }
             let end = min(sent + MAX_FRAGMENT_LEN, payload.len())
@@ -506,4 +518,38 @@ test "what is written goes in records of 16 KiB, as many as there is room for" f
     assert(common.sendable_tls.len() == DEFAULT_BUFFER_LIMIT + 4 * 5)
     assert(&common.sendable_tls.peek()[..5] == &[23, 3, 3, 0x40, 0])
     assert(common.buffer_plaintext(payload.as_slice()) is Ok(0))
+}
+
+test "by TLS 1.2 what is too long for the key is not sent in part" fn(heap: Heap) {
+    let aead = Tls13CipherSuite.Aes128GcmSha256.aead()
+    let payload = Vec.filled(heap, MAX_FRAGMENT_LEN + 1, 5_u8)
+    let wears_out_after = |max_messages: u64| {
+        mut common = CommonState.new(heap, Side.Client, &[])
+        common.negotiated_version = Some(ProtocolVersion.Tls12)
+        common.start_traffic()
+        let cipher = Tls12MessageEncrypter(
+            enc_key: LessSafeKey.new(aead, &AeadKey.zeros(aead.key_len())),
+            iv: Iv(bytes: Array.filled(0)),
+            explicit_nonce_len: 8,
+        )
+        common.record_layer.set_message_encrypter(
+            MessageEncrypter.Tls12(cipher.move()),
+            max_messages,
+        )
+        common
+    }
+    // A record has a header, 8 bytes of a nonce, what it is of, and 16 to tell a change by.
+    mut common = wears_out_after(1)
+    assert(common.buffer_plaintext(payload.as_slice()) == Err(Error.EncryptError))
+    assert(common.sendable_tls.len() == 5 + 8 + 2 + 16)
+    assert(&common.sendable_tls.peek()[..5] == &[21, 3, 3, 0, 26])
+    assert(common.buffer_plaintext(&[1]) == Err(Error.EncryptError))
+    assert(common.sendable_tls.len() == 5 + 8 + 2 + 16)
+
+    mut common = wears_out_after(2)
+    assert(common.buffer_plaintext(payload.as_slice()) == Ok(MAX_FRAGMENT_LEN + 1))
+    assert(common.sendable_tls.len() == (5 + 8 + 16) * 2 + MAX_FRAGMENT_LEN + 1)
+    // Nothing takes no record.
+    assert(common.buffer_plaintext(&[]) == Ok(0))
+    assert(common.buffer_plaintext(&[1]) == Err(Error.EncryptError))
 }

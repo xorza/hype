@@ -71,7 +71,7 @@ impl Traffic {
         return ()
     }
 
-    pub fn send_key_update_request(self: &mut Self, common: &mut CommonState) -> Result[(), Error] {
+    pub fn send_key_update_request(self: &mut Self, common: &mut CommonState) {
         self.key_schedule.request_key_update_and_update_encrypter(common)
     }
 

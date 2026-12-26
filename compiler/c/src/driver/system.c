@@ -277,6 +277,17 @@ static void discard(FileSlot *slot) {
     arena_clear(&slot->data);
     slot->kind = SLOT_EMPTY;
 }
+bool empty_file(System *io, uint64_t file) {
+    const FileSlot *slot = opened(io, file);
+    if (!slot || slot->kind != SLOT_FILE) {
+        fail_call(io, IO_BAD_FILE);
+        return false;
+    }
+    if (!host_empty(slot->as.file)) {
+        fail_call(io, IO_FAILED);
+    }
+    return !refused(io);
+}
 bool close_file(System *io, uint64_t file) {
     FileSlot *slot = opened(io, file);
     if (!slot) {

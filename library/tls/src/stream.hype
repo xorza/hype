@@ -14,6 +14,7 @@ use core.panic.unreachable
 use core.string.String
 use core.sync.Mutex
 use core.vec.Vec
+use enums.ProtocolVersion
 use error.Error
 use msgs.deframer.buffers.DeframerVecBuffer
 use pki_types.server_name.ServerName
@@ -209,7 +210,9 @@ impl TlsStream {
         mut done = 0_usize
         loop {
             self.send(queue).await()?
-            done += self.seal(queue, &bytes[done..])?
+            done += self.seal(queue, &bytes[done..]) catch error {
+                fail self.told(queue, error).await()
+            }
             if queue.is_empty() {
                 return ()
             }
@@ -233,7 +236,7 @@ impl TlsStream {
     ) -> Result[usize, TlsError]
             uses Net {
         self.send(queue).await()?
-        let count = self.seal(queue, bytes)?
+        let count = self.seal(queue, bytes) catch error { fail self.told(queue, error).await() }
         // What is sealed counts as written: what is not sent now is sent before anything else, and who writes that is told
         // of the error.
         self.send(queue).await().drop()
@@ -278,6 +281,22 @@ impl TlsStream {
             *queue = replace(&mut core.common_state.sendable_tls, empty.move())
             count
         })
+    }
+
+    /// Goes on as by TLS 1.2, with a key that seals `max_messages`.
+    @when(test)
+    pub fn wear_out_after(self: &Self, max_messages: u64) {
+        self.core.lock(|core| {
+            core.common_state.negotiated_version = Some(ProtocolVersion.Tls12)
+            core.common_state.record_layer.lower_write_seq_max(max_messages)
+        })
+    }
+
+    /// Sends what tells the other end of an error, if it is still there, and gives the error.
+    async fn told(self: &Self, queue: &mut ByteQueue, error: Error) -> TlsError
+            uses Net {
+        self.send(queue).await().drop()
+        TlsError.Tls(error)
     }
 
     /// Sends what `queue` has. Where it was stopped `queue` has what was not sent.

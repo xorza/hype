@@ -99,26 +99,32 @@ static uint64_t compare_units(System *io, const Word *args) {
     return left == right ? 2U : left < right ? 1U : 3U;
 }
 static uint64_t create_file(System *io, const Word *args) {
-    const uint64_t access = number(io, args[1]), action = number(io, args[4]);
+    const uint64_t access = number(io, args[1]), action = number(io, args[4]),
+                   flags = number(io, args[5]);
     const char *path = wide_path(io, args[0]);
     if (!path) {
         return 0;
     }
-    if (access == 0 && action == 3) {
+    // `FILE_FLAG_BACKUP_SEMANTICS`: what is there, a folder too, to be asked of or taken away.
+    if (flags & 0x2000000U && action == 3) {
         return inspect_path(io, path);
     }
-    if (path_kind(&io->scratch, path) == PATH_DIRECTORY) {
+    const PathKind kind = path_kind(&io->scratch, path);
+    if (kind == PATH_DIRECTORY) {
         return fail_call(io, IO_IS_FOLDER);
     }
     OpenMode mode = {0};
-    if (access == 0x40000000U && action == 2) {
-        mode = (OpenMode){.write = true, .create = true, .truncate = true};
+    if (access == 0x40000000U && action == 4) {
+        mode = (OpenMode){.write = true, .create = true};
     } else if (access == 0x120114U && action == 4) {
         mode = (OpenMode){.write = true, .create = true, .append = true};
     } else if (access != 0x80000000U || action != 3) {
         return fail_call(io, IO_INVALID);
     }
-    return open_file(io, path, mode);
+    const uint64_t file = open_file(io, path, mode);
+    // `ERROR_ALREADY_EXISTS`, which is no failure here.
+    io->last_error = mode.create && kind != PATH_MISSING ? 183 : 0;
+    return file;
 }
 static uint64_t attributes(HostInfo info) {
     return info.mode == MODE_DIRECTORY ? 0x10U : 0x80U;
@@ -134,6 +140,37 @@ static void file_information(System *io, uint64_t file, Word dest) {
     write_bits(bytes + 32, 4, info.size >> 32U);
     write_bits(bytes + 36, 4, info.size);
     fill_bytes(io, dest, (Text){(const char *)bytes, sizeof(bytes)});
+}
+/* A `FILE_ATTRIBUTE_TAG_INFO`, whose tag is 0, as the interpreter sees what a link leads to. */
+static void attribute_information(System *io, const Word *args) {
+    HostInfo info;
+    if (number(io, args[1]) != 9 || number(io, args[3]) != 8) {
+        fail_call(io, IO_UNKNOWN);
+    }
+    if (file_info(io, number(io, args[0]), &info)) {
+        fill_number(io, args[2], 8, attributes(info));
+    }
+}
+/* What `std` changes by an open file: `FILE_END_OF_FILE_INFO`, whose end is 0, and
+ * `FILE_DISPOSITION_INFO_EX`. */
+static void change_information(System *io, const Word *args) {
+    const uint64_t file = number(io, args[0]), what = number(io, args[1]),
+                   length = number(io, args[3]);
+    const unsigned char *bytes = units_at(io, args[2], length / 2);
+    if (!bytes) {
+        return;
+    }
+    if (what == 6 && length == 8 && !read_bits(bytes, 8)) {
+        empty_file(io, file);
+        return;
+    }
+    const char *path = inspected_path(io, file);
+    if (path && what == 21 && length == 4 && read_bits(bytes, 4) == 0x13 &&
+        path_kind(&io->scratch, path) != PATH_DIRECTORY) {
+        change_path(io, path, DELETE_FILE);
+    } else {
+        fail_call(io, IO_UNKNOWN);
+    }
 }
 /* `FILE_TYPE_DISK`, or `FILE_TYPE_CHAR`: a stream is a device, whose read of nothing is its end. */
 static uint64_t file_type(System *io, uint64_t file) {
@@ -212,12 +249,14 @@ static bool windows_bool(System *io, External call, Word *result) {
         result->bits = compare_units(io, a);
     } else if (named(call, "CreateDirectoryW", 2)) {
         change_path(io, wide_path(io, a[0]), MAKE_DIRECTORY);
-    } else if (named(call, "DeleteFileW", 1)) {
-        change_path(io, wide_path(io, a[0]), DELETE_FILE);
     } else if (named(call, "FindNextFileW", 2)) {
         find_next(io, a);
     } else if (named(call, "GetFileInformationByHandle", 2)) {
         file_information(io, number(io, a[0]), a[1]);
+    } else if (named(call, "GetFileInformationByHandleEx", 4)) {
+        attribute_information(io, a);
+    } else if (named(call, "SetFileInformationByHandle", 4)) {
+        change_information(io, a);
     } else if (named(call, "QueryPerformanceCounter", 1)) {
         fill_number(io, a[0], 8, elapsed_ns(io));
     } else if (named(call, "QueryPerformanceFrequency", 1)) {

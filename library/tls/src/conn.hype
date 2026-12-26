@@ -452,7 +452,8 @@ impl[S: Handler] ConnectionCore[S] {
         self.check_error()?
         self.common_state.refresh_traffic_keys_pending = false
         if self.state.traffic() is Some(.Tls13(traffic)) {
-            return traffic.send_key_update_request(&mut self.common_state)
+            traffic.send_key_update_request(&mut self.common_state)
+            return ()
         }
         fail Error.HandshakeNotComplete
     }

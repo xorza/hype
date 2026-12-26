@@ -451,6 +451,11 @@ bool host_write(HostFile file, Text bytes) {
     }
     return true;
 }
+bool host_empty(HostFile file) {
+    FILE_END_OF_FILE_INFO end = {0};
+    return SetFileInformationByHandle((HANDLE)file.value, FileEndOfFileInfo, &end, sizeof(end)) ||
+           failed(GetLastError());
+}
 bool host_mkdir(Arena *arena, const char *path) {
     const wchar_t *name = wide_path(arena, path);
     return name && (CreateDirectoryW(name, NULL) || failed(GetLastError()));

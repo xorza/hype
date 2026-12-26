@@ -21,6 +21,7 @@ use method.Method
 use request.Request
 use script.SECOND
 use server.serve
+use server_test.mirror
 use status.Status
 use std.channel.Channel
 use std.clock.{Clock, Duration}
@@ -236,6 +237,38 @@ test "requests share a connection, and wait where there are no more" fn(heap: He
             async |client| assert(ports_of(heap, client, *count).await() == *ports),
         )
     }
+}
+
+test "the headers of a message go on with another, and say nothing of the first" fn(heap: Heap)
+        uses Random, Tasks {
+    met(
+        heap,
+        ClientLimits(),
+        async |request| mirror(heap, request.move()).await().drop(),
+        async |client| {
+            let url = url(heap, "https://a/")
+            let headers = Headers.new(heap)
+            let first = client.send(Method.Post, &url, &headers, "hello".as_bytes()).await()
+            let first = first.move() catch why { panic("${why}") }
+            defer first.close()
+            assert(first.length == Some(5))
+            assert(first.headers.get("was") == Some("5"))
+            assert(first.headers.get("content-length") is None)
+
+            mut headers = first.headers.copied(heap)
+            headers.remove("was")
+            let started = client.start(Method.Post, &url, &headers, Length.Unknown).await()
+            let exchange = started.move() catch why { panic("${why}") }
+            defer exchange.close()
+            assert(exchange.finish().await() == Ok(()))
+            let head = exchange.answer().await()
+            let head = head.move() catch why { panic("${why}") }
+            assert(head.length is None)
+            assert(head.headers.get("was") == Some("none"))
+            // The date of the first answer.
+            assert(head.headers.len() == 2)
+        },
+    )
 }
 
 /// Answers with the body of the request as it comes.
