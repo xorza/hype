@@ -566,21 +566,6 @@ Needs: driver-26, for `Table.fitted`      Waits for the owner: nothing
 
 ### Structure
 
-#### backend-22. Say where each part of a file is before it is written
-Files: `link/src/elf.hype`, `link/src/elf/debug_file.hype`, `link/src/macho.hype`, `link/src/macho/debug_file.hype`, `link/src/macho/fixups.hype`, `link/src/pe.hype`, `link/src/dwarf.hype`
-Needs: backend-21      Waits for the owner: nothing
-- [ ] `link/src/macho.hype:790`: the number of segments and the place of `__DATA_CONST` are counted apart from the list of segments. One added to the list alone gives a table that names the wrong segment, which only a Mac would tell. Target: `fixups` is given `segments.len()` and the position of `__DATA_CONST`, both from `Layout.empty().segments(heap, import_count, &data)`. `link/src/elf.hype:337` counts by the list it writes too. Test: with an import, with an address and with neither, the
-      count in the table is that of the commands.
-- [ ] `link/src/elf/debug_file.hype:21`: it takes nine parameters, and the object, the layout of its data and its addresses go together through six functions. Target: `Placed`, made once by each writer, and `struct Headers { header: Header, segments: Vec[Segment], sections: Vec[Section], names: File, code_section: usize }`.
-- [ ] `link/src/pe.hype:279`, `link/src/elf.hype:324`: one function of 224 lines and one of 200 give addresses, make tables, and write headers and bytes. Target: three functions each: the addresses with the tables whose size they need, the headers, the bytes. No common interface: nothing calls the three formats alike.
-- [ ] `link/src/pe.hype:290`: whether the image fits is guessed by a second copy of what the tables take, which refuses images a little under 2 GiB. Target: three exact checks: `imports_addr` before the tables are made, `writable_addr` after, and `image_end` before a header is written, each against `IMAGE_SIZE_MAX`. Test: the check is `fn fits(end: usize) -> Result[(), LinkError]`: `Ok` at `IMAGE_SIZE_MAX`, `TooLarge` one past it.
-
-#### backend-23. Name each library once
-Files: `link/src/parts.hype`, `link/src/object.hype`, `link/src/elf/dynamic.hype`, `link/src/macho.hype`, `link/src/macho/fixups.hype`, `link/src/pe.hype`, `codegen/src/symbols.hype`
-Needs: backend-22      Waits for the owner: nothing
-- [ ] `link/src/object.hype:238`: each import has the text of its library, and each writer finds the list of libraries again by comparing texts, Mach-O twice. A program that names the system's own library by its text gets it twice in the file. Target: `Library` and `LibraryId` of section 2. Each writer has `order: Vec[LibraryId]` and the number of each by its index. ELF keeps C's last, Mach-O the system's first. Test: two imports of `libm.so.6` and one of `libc.so.6` give two rows and the needed list
-      `libm.so.6`, `libc.so.6`; on macOS an import that names `libSystem` and one that names none have one number.
-
 #### backend-24. Write all functions in one pass
 Files: `codegen/src/compiler.hype`, `codegen/src/compile.hype`, `codegen/src/writer.hype`, `codegen/src/names.hype`, `codegen/src/symbols.hype`
 Needs: backend-8      Waits for the owner: nothing
@@ -696,3 +681,5 @@ Needs: backend-6, backend-7, backend-8, backend-25      Waits for the owner: not
 
 - **backend-4**: the function that C calls with a comparison of `u64` parts is `compared` in the program of `a_library_of_c_calls_functions_of_the_program` and not one of the random calls: those call other functions, for which every register is saved anyway.
 - **backend-11**: `Fault.NotSaved` names the register and not a value, as what an instruction loses is no value's, and an operand in a register that another value is asked in needs no fault of its own: a register holds one value, so that is a `Misread`.
+- **backend-22**: each place in a PE image is made by one function that refuses what passes 2 GiB, not checked at three of them, as a table made between two checks writes its address in 32 bits.
+- **backend-23**: each library has its name, also the system's, which the backend takes from the target, so no import is of none. For Mach-O a list of numbers by library, not an order, as a program loads the system's where no import names it.

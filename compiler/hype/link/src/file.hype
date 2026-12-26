@@ -1,6 +1,5 @@
 use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.{DoubleEndedIterator, Iterator}
+use core.iter.DoubleEndedIterator
 use core.panic.assert
 use core.vec.Vec
 use error.LinkError
@@ -16,11 +15,6 @@ export struct File { export bytes: Vec[u8] }
 /// The least multiple of `step` that `value` does not pass.
 pub fn next_multiple(value: usize, step: usize) -> usize {
     (value + step - 1) / step * step
-}
-
-/// 1 of what there is, and 0 of what there is not.
-pub fn count_of(is_there: bool) -> usize {
-    if is_there { 1 } else { 0 }
 }
 
 /// Puts a number over four bytes of `bytes`, low byte first.

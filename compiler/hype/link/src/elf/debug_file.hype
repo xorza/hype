@@ -7,35 +7,24 @@ use core.alloc.Heap
 use core.vec.Vec
 use dwarf
 use elf.section.{
-    GLOBAL_FUNCTION, HEADER_LEN, Header, NOTE_LEN, PROGRAM_HEADER_LEN, SHT_PROGBITS, SHT_STRTAB,
-    SHT_SYMTAB, SYMBOL_LEN, Section, Segment, add_name, add_names, put_note, put_sections,
+    GLOBAL_FUNCTION, HEADER_LEN, Headers, NOTE_LEN, PROGRAM_HEADER_LEN, SHT_PROGBITS, SHT_STRTAB,
+    SHT_SYMTAB, SYMBOL_LEN, Section, add_name, add_names, put_note, put_sections,
 }
 use error.LinkError
 use file.{File, next_multiple}
 use identity.DebugFile
-use object.Object
-use placed.{Addresses, DataLayout}
+use placed.Placed
 use std.threads.Threads
 
-/// `loaded` is the executable's sections but for those that only a tool reads, and `names` holds the names of these.
-/// `code_section` is the number of the code's.
-pub(parent) fn write(
-    heap: Heap,
-    object: &Object,
-    header: Header,
-    segments: &[Segment],
-    loaded: &[Section],
-    names: &File,
-    code_section: usize,
-    data: &DataLayout,
-    addrs: Addresses,
-) -> Result[DebugFile, LinkError]
+/// `headers` are the executable's, with no section that only a tool reads.
+pub(parent) fn write(heap: Heap, placed: Placed, headers: &Headers) -> Result[DebugFile, LinkError]
         uses Threads {
-    let debug = dwarf.sections(heap, object, header.arch, data, addrs)?
-    mut section_names = File(bytes: Vec.from_slice(heap, names.bytes.as_slice()))
-    mut sections = Vec.from(heap, [loaded[0]])
+    let Headers(header:, segments:, code_section:, ..) = headers
+    let debug = dwarf.sections(heap, placed)?
+    mut section_names = File(bytes: Vec.from_slice(heap, headers.names.bytes.as_slice()))
+    mut sections = Vec.from(heap, [headers.sections[0]])
     let note_offset = HEADER_LEN + PROGRAM_HEADER_LEN * segments.len()
-    for section in &loaded[1..] {
+    for section in &headers.sections[1..] {
         sections.push(section.in_debug_file(note_offset))
     }
     mut debug_end = note_offset + NOTE_LEN
@@ -49,12 +38,12 @@ pub(parent) fn write(
     names.put_u8(0)
     mut symbols = File.new(heap)
     symbols.pad_to(SYMBOL_LEN)
-    for function in &object.functions {
-        symbols.put_u32(add_name(&mut names, "", object.text(function.name)))
+    for function in &placed.object.functions {
+        symbols.put_u32(add_name(&mut names, "", placed.object.text(function.name)))
         symbols.put_u8(GLOBAL_FUNCTION)
         symbols.put_u8(0)
-        symbols.put_u16(code_section)
-        symbols.put_u64(addrs.text + function.code.start())
+        symbols.put_u16(*code_section)
+        symbols.put_u64(placed.addrs.text + function.code.start())
         symbols.put_u64(function.code.len())
     }
     let symtab_offset = next_multiple(debug_end, 8)

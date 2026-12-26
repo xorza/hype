@@ -3,12 +3,12 @@
 use core.alloc.Heap
 use core.cmp.max
 use core.marker.Copy
-use core.panic.{assert, panic}
+use core.panic.assert
 use core.vec.Vec
 use file.{File, next_multiple, put_u32_at}
 use identity.ID_LEN
+use macho.libraries.Libraries
 use object.Object
-use parts.Import
 
 /// The page of the loader on arm64, which a segment starts on.
 pub comptime PAGE_SIZE: usize = 0x4000
@@ -40,8 +40,6 @@ comptime PLATFORM_MACOS: usize = 1
 /// SDK, as `std` calls nothing whose behavior a later one changes. A package that does says so, and both are that version's:
 /// AppKit goes by the SDK, and what Metal has by the system.
 comptime MACOS_VERSION: u16 = 12
-
-pub(parent) comptime LIB_SYSTEM: &Str = "/usr/lib/libSystem.B.dylib"
 
 /// A run of the file. It is at the same offset from [`BASE`] in memory.
 @derive(Copy)
@@ -236,17 +234,6 @@ impl Commands {
     }
 }
 
-/// The number of the library an import is of, from 1 in the order they are loaded.
-pub(parent) fn library_number(object: &Object, libraries: &[&Str], import: Import) -> usize {
-    let library = object.library(import) else { LIB_SYSTEM }
-    for nth in 0..libraries.len() {
-        if libraries[nth] == library {
-            return 1 + nth
-        }
-    }
-    panic("each library of an import is loaded")
-}
-
 /// A name of a C function as a library has it: after an underscore.
 pub(parent) fn put_c_name(names: &mut File, name: &Str) {
     names.put_bytes("_".as_bytes())
@@ -277,14 +264,14 @@ impl Symbols {
     }
 
     /// A symbol an import, for the loader.
-    pub(parent) fn of_imports(heap: Heap, object: &Object, libraries: &[&Str]) -> Self {
+    pub(parent) fn of_imports(heap: Heap, object: &Object, libraries: &Libraries) -> Self {
         mut Symbols(table:, names:) = Symbols.new(heap)
         for import in &object.imports {
             table.put_u32(names.len())
             // Undefined, in no section, and of the library of this number.
             table.put_u8(0x01)
             table.put_u8(0)
-            table.put_u16(library_number(object, libraries, *import) << 8)
+            table.put_u16(libraries.number_of(*import) << 8)
             table.put_u64(0)
             put_c_name(&mut names, object.text(import.name))
         }

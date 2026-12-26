@@ -26,7 +26,7 @@ use sema.types.layouts.{layout, room_offset}
 use sema.types.vtable.vtable_upcasts
 use sema.value.symbol.Symbol
 use source.source_file.FileId
-use target.platform.Os
+use target.platform.{KERNEL32, Os}
 use types.Types
 use writer.{CodeLine, LinePlace, ScopeAt, VariableAt}
 
@@ -54,6 +54,8 @@ pub struct Symbols {
     heap_state: Option[DatumId],
     /// The words the program's start writes, `start_data`'s.
     start_data: Option[DatumId],
+    /// The library of what names none, where the system has one.
+    system: Option[&Str],
     /// What the code names of libraries, by its name and its library's.
     imports: Map[String, ImportId],
     /// The files the functions are written in.
@@ -83,6 +85,7 @@ impl Symbols {
         Symbols(
             heap:,
             object: Object.new(heap),
+            system: system.library(),
             functions: Map.new(heap),
             queue: Vec.new(heap),
             written: 0,
@@ -116,8 +119,11 @@ impl Symbols {
     /// The function or the variable of a library, or of the system's where that is `None`, of the name C
     /// has it under: imported once, however often it is named.
     fn import(self: &mut Self, name: &Str, library: Option[&Str]) -> ImportId {
+        let library = library else self.system else {
+            panic("a name of no library is refused where the system has none")
+        }
         // No name of either has a space in it.
-        let key = String.from(self.heap, "${name} ${library else { "" }}")
+        let key = String.from(self.heap, "${name} ${library}")
         if self.imports.get(key.as_str()) is Some(id) {
             return *id
         }
@@ -439,4 +445,11 @@ impl Symbols {
 /// The scope a function's own number is of in an object that holds `first` scopes before its.
 fn in_object(first: usize, scope: Option[usize]) -> Option[Id[Scope]] {
     Some(Id.new(first + scope?))
+}
+
+test "what names no library is of the system's, also where another names that" fn(heap: Heap) {
+    mut symbols = Symbols.new(heap, Os.Windows)
+    let first = symbols.import("GetLastError", None)
+    assert(symbols.import("GetLastError", Some(KERNEL32)) == first)
+    assert(symbols.import("GetLastError", Some("ntdll.dll")) != first)
 }

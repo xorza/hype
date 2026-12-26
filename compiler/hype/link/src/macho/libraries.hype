@@ -1,0 +1,67 @@
+//! The libraries that an executable for macOS loads.
+
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use error.LinkError
+use object.Object
+use parts.Import
+use target.platform.LIB_SYSTEM
+
+/// How many an executable loads at most: the loader reads a larger number of one as below zero.
+comptime LIBRARIES_MAX: usize = 0xf0
+
+pub(parent) struct Libraries {
+    /// Their paths in the order they are loaded, the system's first, as the loader starts no program without it. None
+    /// is there twice, which it refuses.
+    pub(parent) paths: Vec[&Str],
+    /// The number of each of the object's, from 1 in that order.
+    numbers: Vec[usize],
+}
+
+impl Libraries {
+    pub(parent) fn new(heap: Heap, object: &Object) -> Result[Self, LinkError] {
+        mut paths: Vec[&Str] = Vec.new(heap)
+        paths.push(LIB_SYSTEM)
+        mut numbers = Vec.new(heap)
+        for library in &object.libraries {
+            let path = object.text(library.name)
+            if path == LIB_SYSTEM {
+                numbers.push(1_usize)
+                continue
+            }
+            paths.push(path)
+            numbers.push(paths.len())
+        }
+        if paths.len() > LIBRARIES_MAX {
+            fail LinkError.TooLarge
+        }
+        Ok(Libraries(paths: paths.move(), numbers: numbers.move()))
+    }
+
+    /// The number of the one an import is of.
+    pub(parent) fn number_of(self: &Self, import: Import) -> usize {
+        self.numbers[import.library.index()]
+    }
+}
+
+test "an executable loads as many libraries as an import can number" fn(heap: Heap) {
+    mut object = Object.new(heap)
+    // The system's library is the first, so 239 others fit, and it is no other where an import names it.
+    for nth in 0..239_u32 {
+        let path = String.from(heap, "/lib/${nth}.dylib")
+        object.add_import("f", path.as_str()).drop()
+    }
+    let last = object.add_import("g", "/lib/238.dylib")
+    let system = object.add_import("write", LIB_SYSTEM)
+    let libraries = Libraries.new(heap, &object) catch _ { panic("240 are loaded") }
+    assert(libraries.paths.len() == 240)
+    assert(libraries.paths[0] == LIB_SYSTEM)
+    assert(libraries.paths[239] == "/lib/238.dylib")
+    assert(libraries.number_of(object.imports[last]) == 240)
+    assert(libraries.number_of(object.imports[system]) == 1)
+    libraries.drop()
+    object.add_import("f", "/lib/239.dylib").drop()
+    assert(Libraries.new(heap, &object) is Err(.TooLarge))
+}

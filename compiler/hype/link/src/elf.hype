@@ -19,20 +19,20 @@ use core.vec.Vec
 use elf.crc32.crc32
 use elf.debug_file
 use elf.dynamic.{Dynamic, Written}
-use elf.moved.{Protected, relr, table_at}
+use elf.moved.{Moved, Protected, relr, table_at}
 use elf.section.{
-    HEADER_LEN, Header, NOTE_LEN, PROGRAM_HEADER_LEN, PT_LOAD, PT_NOTE, PT_PHDR, Part,
+    HEADER_LEN, Header, Headers, NOTE_LEN, PROGRAM_HEADER_LEN, PT_LOAD, PT_NOTE, PT_PHDR, Part,
     SEGMENT_ALIGN, SHF_ALLOC, SHF_WRITE, SHT_NOTE, SHT_PROGBITS, Section, Segment, add_name,
     add_names, put_note, put_sections,
 }
 use error.LinkError
-use file.{File, count_of, next_multiple, put_u32_at, u32_at, u64_at}
+use file.{File, next_multiple, put_u32_at, u32_at, u64_at}
 use frame.Caller
 use identity.{DebugFile, identify}
 use linked.Linked
 use object.Object
 use parts.{DatumKind, FUNCTION_ALIGN, FunctionId}
-use placed.{Addresses, SLOT_LEN, lay_out_data, patch_data, patched_code}
+use placed.{Addresses, DataLayout, Placed, SLOT_LEN, lay_out_data, patch_data, patched_code}
 use relocation.{DataRelocation, DataTarget}
 use row.Row
 use std.threads.Threads
@@ -80,200 +80,274 @@ enum Held {
     Written(written: Written),
 }
 
+/// The kinds of data in the order that the file has them.
+comptime KINDS: Array[DatumKind, 3] = [DatumKind.ReadOnly, DatumKind.Addresses, DatumKind.Writable]
+
+/// Where everything of one file is, and the tables whose sizes say where what follows them is.
+struct Layout {
+    /// The bytes of the file's header and of those of its segments.
+    headers_len: usize,
+    note: Part,
+    /// The loader's tables, where it starts the program.
+    dynamic: Option[Dynamic],
+    moved: Moved,
+    protected: Protected,
+    text: Part,
+    datas: Vec[DataPart],
+    /// Where the data of each of `KINDS` starts in memory.
+    starts: Array[usize, 3],
+    /// Where the eight bytes of each import are in memory.
+    slots: Vec[usize],
+}
+
+impl Layout {
+    fn new(heap: Heap, object: &Object, target: Target, data: &DataLayout) -> Self from object {
+        // How many segments there are does not depend on where anything is.
+        let segment_count = Self.behind(heap, object, target, data, 0).segments(heap).len()
+        Self.behind(heap, object, target, data, segment_count)
+    }
+
+    /// The layout behind the headers of `segment_count` segments.
+    fn behind(
+        heap: Heap,
+        object: &Object,
+        target: Target,
+        data: &DataLayout,
+        segment_count: usize,
+    ) -> Self from object {
+        let import_count = object.imports.len()
+        let headers_len = HEADER_LEN + PROGRAM_HEADER_LEN * segment_count
+        // In the first page, which a dump of the program's memory has.
+        let note = Part(offset: headers_len, addr: headers_len, size: NOTE_LEN, align: 4)
+        let dynamic = (import_count > 0).then(|| Dynamic.new(heap, object, target, note.end()))
+        let read_end = match &dynamic {
+            Some(dynamic) => dynamic.tables.loader.end(),
+            None => note.end(),
+        }
+        // How many words there are does not depend on where the data is.
+        let word_count = relr(heap, data.address_places.as_slice()).len()
+        let moved = table_at(next_multiple(read_end, 8), word_count)
+        let text_offset = next_multiple(moved.part.end(), FUNCTION_ALIGN)
+        let text = Part(
+            offset: text_offset,
+            addr: text_offset,
+            size: object.code_len(),
+            align: FUNCTION_ALIGN,
+        )
+        mut last = text
+        mut datas = Vec.new(heap)
+        mut starts = [text.addr, text.addr, text.addr]
+        mut slots: Vec[usize] = Vec.new(heap)
+        mut protected = Protected(addr: 0, size: 0)
+        for nth in 0..KINDS.len() {
+            let kind = KINDS[nth]
+            if kind == DatumKind.Writable && dynamic.as_ref() is Some(dynamic) {
+                last = last.next(dynamic.written_len(), 8, 0)
+                let written = dynamic.written(last)
+                for slot in 0..import_count {
+                    slots.push(written.slots.addr + SLOT_LEN * slot)
+                }
+                // To the end of its last page, of whatever size, as the loader protects whole ones alone.
+                let memory_size = next_multiple(last.addr + last.size, SEGMENT_ALIGN) - last.addr
+                let held = Held.Written(written)
+                datas.push(DataPart(held:, part: last, above: 0, memory_size:, flags: PF_R | PF_W))
+            }
+            // A kind with no datum has no segment and no section.
+            let of_kind = data.data(kind)
+            if !of_kind.bytes.is_empty() {
+                let is_moved = kind == DatumKind.Addresses
+                let from = if is_moved { PAGE_MIN } else { 0 }
+                last = last.next(of_kind.bytes.len(), of_kind.align, from)
+                let flags = if kind == DatumKind.Writable { PF_R | PF_W } else { PF_R }
+                let above = if is_moved { last.offset % PAGE_MIN } else { 0 }
+                if is_moved {
+                    protected = Protected(addr: last.addr - above, size: last.size + above)
+                }
+                let held = Held.Data(kind)
+                let memory_size = last.size + above
+                datas.push(DataPart(held:, part: last, above:, memory_size:, flags:))
+            }
+            starts[nth] = last.addr
+        }
+        Layout(
+            headers_len:,
+            note:,
+            dynamic: dynamic.move(),
+            moved:,
+            protected:,
+            text:,
+            datas: datas.move(),
+            starts:,
+            slots: slots.move(),
+        )
+    }
+
+    fn addrs(self: &Self) -> Addresses {
+        Addresses(
+            text: self.text.addr,
+            read_only: self.starts[0],
+            addresses: self.starts[1],
+            writable: self.starts[2],
+            slots: self.slots.as_slice(),
+            moved: Some(self.moved.part.addr),
+        )
+    }
+
+    /// Where what is loaded ends in the file.
+    fn end(self: &Self) -> usize {
+        self.datas.last().map(|data| data.part.end()) else self.text.end()
+    }
+
+    fn segments(self: &Self, heap: Heap) -> Vec[Segment] {
+        mut segments = Vec.new(heap)
+        if self.dynamic.as_ref() is Some(dynamic) {
+            // Before every other segment, as the format has it.
+            let headers = Part(
+                offset: HEADER_LEN,
+                addr: HEADER_LEN,
+                size: self.headers_len - HEADER_LEN,
+                align: 8,
+            )
+            segments.push(Segment.new(PT_PHDR, PF_R, headers))
+            segments.push(Segment.new(PT_INTERP, PF_R, dynamic.tables.loader))
+        }
+        // The code's segment starts at the file's first byte, so the headers and the tables are in it.
+        let first = Part(offset: 0, addr: 0, size: self.text.end(), align: 1)
+        segments.push(Segment.new(PT_LOAD, PF_R | PF_X, first))
+        for data in &self.datas {
+            let part = data.part.with_above(data.above)
+            let DataPart(memory_size:, flags:, ..) = *data
+            segments.push(Segment(kind: PT_LOAD, flags:, part:, memory_size:))
+            if data.held is .Written(written) {
+                segments.push(Segment.new(PT_DYNAMIC, PF_R | PF_W, written.entries))
+                segments.push(
+                    Segment(kind: PT_GNU_RELRO, flags: PF_R, part: data.part, memory_size:),
+                )
+            }
+        }
+        segments.push(Segment.new(PT_NOTE, PF_R, self.note))
+        // A stack that is not executable.
+        let stack = Part(offset: 0, addr: 0, size: 0, align: 1)
+        segments.push(Segment.new(PT_GNU_STACK, PF_R | PF_W, stack))
+        segments
+    }
+
+    fn headers(self: &Self, heap: Heap, header: Header) -> Headers {
+        mut names = File.new(heap)
+        names.put_u8(0)
+        // The null section, the note, the loader's tables, `.text`, then the data.
+        mut null = Section.of_file(0, 0, 0, 0)
+        null.align = 0
+        mut note = self.note.section(add_name(&mut names, "", ".note.gnu.build-id"), SHF_ALLOC)
+        note.kind = SHT_NOTE
+        mut sections = Vec.from(heap, [null, note])
+        if self.dynamic.as_ref() is Some(dynamic) {
+            dynamic.tables.add_sections(&mut sections, &mut names)
+        }
+        self.moved.add_section(&mut sections, &mut names)
+        let code_section = sections.len()
+        let text_name = add_name(&mut names, "", ".text")
+        sections.push(self.text.section(text_name, SHF_ALLOC | SHF_EXECINSTR))
+        for data in &self.datas {
+            let (name:, flags:) = match data.held {
+                .Data(.ReadOnly) => (name: ".rodata", flags: SHF_ALLOC),
+                .Data(.Addresses) => (name: ".data.rel.ro", flags: SHF_ALLOC),
+                .Data(.Writable) => (name: ".data", flags: SHF_ALLOC | SHF_WRITE),
+                .Written(written) => {
+                    written.add_sections(&mut sections, &mut names)
+                    continue
+                },
+            }
+            let name = add_name(&mut names, "", name)
+            sections.push(data.part.section(name, flags))
+        }
+        Headers(
+            header:,
+            segments: self.segments(heap),
+            sections: sections.move(),
+            names: names.move(),
+            code_section:,
+        )
+    }
+}
+
+/// The bytes of an executable, but for its id and the checksum of its debug file, whose places are zeros.
+struct Executable { file: File, id_at: usize, checksum_at: usize }
+
+impl Executable {
+    fn new(
+        heap: Heap,
+        placed: Placed,
+        layout: &Layout,
+        headers: Headers,
+        code: &[u8],
+        debug_name: &Str,
+    ) -> Self {
+        mut Headers(header:, segments:, sections:, names:, ..) = headers.move()
+        let link_offset = next_multiple(layout.end(), 4)
+        let checksum_at = next_multiple(link_offset + debug_name.len() + 1, 4)
+        let link_name = add_name(&mut names, "", ".gnu_debuglink")
+        let link_len = checksum_at + 4 - link_offset
+        mut link = Section.of_file(link_name, SHT_PROGBITS, link_offset, link_len)
+        link.align = 4
+        sections.push(link)
+        let sections_offset = add_names(&mut sections, &mut names, checksum_at + 4)
+
+        mut file = File.new(heap)
+        header.put(&mut file, segments.len(), sections_offset, sections.len())
+        for segment in &segments {
+            segment.write(&mut file)
+        }
+        assert(file.len() == layout.headers_len)
+        let id_at = put_note(&mut file)
+        if layout.dynamic.as_ref() is Some(dynamic) {
+            dynamic.put_tables(&mut file, layout.slots.as_slice())
+        }
+        let Placed(data:, addrs:, ..) = placed
+        let places = data.address_places.iter().map(|place| addrs.addresses + *place).collect(heap)
+        layout.moved.put(&mut file, layout.protected, relr(heap, places.as_slice()).as_slice())
+        file.pad_to(layout.text.offset)
+        file.put_bytes(code)
+        for part in &layout.datas {
+            file.pad_to(part.part.offset)
+            match part.held {
+                .Data(kind) => file.put_bytes(data.data(kind).bytes.as_slice()),
+                .Written(written) => if layout.dynamic.as_ref() is Some(dynamic) {
+                    dynamic.put_written(&mut file, written)
+                },
+            }
+        }
+        file.pad_to(link_offset)
+        file.put_text(debug_name)
+        file.pad_to(checksum_at + 4)
+        put_sections(&mut file, sections.as_slice(), &names, sections_offset)
+        Executable(file: file.move(), id_at:, checksum_at:)
+    }
+}
+
 /// `name` is that of the executable's file.
 pub fn link(heap: Heap, object: &Object, target: Target, name: &Str) -> Result[Linked, LinkError]
         uses Threads {
-    mut layout = lay_out_data(heap, object)
-    let import_count = object.imports.len()
-    let has_loader = import_count > 0
-    // A kind of data with no datum has no segment and no section.
-    let kinds = [DatumKind.ReadOnly, DatumKind.Addresses, DatumKind.Writable]
-    mut data_count = 0_usize
-    for kind in &kinds {
-        data_count += count_of(!layout.data(*kind).bytes.is_empty())
-    }
-    // The code, the note's and the stack's, then the data. With a loader its path, its table, and what it writes,
-    // which is mapped and then made read-only, and where these headers are.
-    let segment_count = 3 + data_count + 5 * count_of(has_loader)
+    mut data = lay_out_data(heap, object)
+    let layout = Layout.new(heap, object, target, &data)
+    let addrs = layout.addrs()
+    patch_data(object, &mut data, addrs)?
+    let placed = Placed(object:, arch: target.arch, data: &data, addrs:)
+    let code = patched_code(heap, placed)?
 
-    let headers_len = HEADER_LEN + PROGRAM_HEADER_LEN * segment_count
-    // In the first page, which a dump of the program's memory has.
-    let note = Part(offset: headers_len, addr: headers_len, size: NOTE_LEN, align: 4)
-    let dynamic = has_loader.then(|| Dynamic.new(heap, object, target, note.end()))
-    let read_end = match &dynamic {
-        Some(dynamic) => dynamic.tables.loader.end(),
-        None => note.end(),
-    }
-    // How many words there are does not depend on where the data is.
-    let word_count = relr(heap, layout.address_places.as_slice()).len()
-    let moved = table_at(next_multiple(read_end, 8), word_count)
-    let text_offset = next_multiple(moved.part.end(), FUNCTION_ALIGN)
-    let text = Part(
-        offset: text_offset,
-        addr: text_offset,
-        size: object.code_len(),
-        align: FUNCTION_ALIGN,
-    )
-    mut last = text
-    mut datas = Vec.new(heap)
-    // Where the data of each kind starts.
-    mut starts = [text.addr, text.addr, text.addr]
-    mut slots: Vec[usize] = Vec.new(heap)
-    mut protected = Protected(addr: 0, size: 0)
-    for nth in 0..kinds.len() {
-        let kind = kinds[nth]
-        if kind == DatumKind.Writable && dynamic.as_ref() is Some(dynamic) {
-            last = last.next(dynamic.written_len(), 8, 0)
-            let written = dynamic.written(last)
-            for slot in 0..import_count {
-                slots.push(written.slots.addr + SLOT_LEN * slot)
-            }
-            // To the end of its last page, of whatever size, as the loader protects whole ones alone.
-            let memory_size = next_multiple(last.addr + last.size, SEGMENT_ALIGN) - last.addr
-            let held = Held.Written(written)
-            datas.push(DataPart(held:, part: last, above: 0, memory_size:, flags: PF_R | PF_W))
-        }
-        let data = layout.data(kind)
-        if !data.bytes.is_empty() {
-            let is_moved = kind == DatumKind.Addresses
-            let from = if is_moved { PAGE_MIN } else { 0 }
-            last = last.next(data.bytes.len(), data.align, from)
-            let flags = if kind == DatumKind.Writable { PF_R | PF_W } else { PF_R }
-            let above = if is_moved { last.offset % PAGE_MIN } else { 0 }
-            if is_moved {
-                protected = Protected(addr: last.addr - above, size: last.size + above)
-            }
-            let held = Held.Data(kind)
-            datas.push(DataPart(held:, part: last, above:, memory_size: last.size + above, flags:))
-        }
-        starts[nth] = last.addr
-    }
-    let addrs = Addresses(
-        text: text.addr,
-        read_only: starts[0],
-        addresses: starts[1],
-        writable: starts[2],
-        slots: slots.as_slice(),
-        moved: Some(moved.part.addr),
-    )
-    patch_data(object, &mut layout, addrs)?
-    let code = patched_code(heap, object, &layout, addrs)?
-
-    mut section_names = File.new(heap)
-    section_names.put_u8(0)
-    // The null section, the note, the loader's tables, `.text`, the data, then what only a tool reads.
-    mut null = Section.of_file(0, 0, 0, 0)
-    null.align = 0
-    mut note_section = note.section(
-        add_name(&mut section_names, "", ".note.gnu.build-id"),
-        SHF_ALLOC,
-    )
-    note_section.kind = SHT_NOTE
-    mut sections = Vec.from(heap, [null, note_section])
-    if dynamic.as_ref() is Some(dynamic) {
-        dynamic.tables.add_sections(&mut sections, &mut section_names)
-    }
-    moved.add_section(&mut sections, &mut section_names)
-    let text_section = sections.len()
-    let text_name = add_name(&mut section_names, "", ".text")
-    sections.push(text.section(text_name, SHF_ALLOC | SHF_EXECINSTR))
-    for data in &datas {
-        let (name:, flags:) = match data.held {
-            .Data(.ReadOnly) => (name: ".rodata", flags: SHF_ALLOC),
-            .Data(.Addresses) => (name: ".data.rel.ro", flags: SHF_ALLOC),
-            .Data(.Writable) => (name: ".data", flags: SHF_ALLOC | SHF_WRITE),
-            .Written(written) => {
-                written.add_sections(&mut sections, &mut section_names)
-                continue
-            },
-        }
-        let name = add_name(&mut section_names, "", name)
-        sections.push(data.part.section(name, flags))
-    }
-    mut segments = Vec.new(heap)
-    if dynamic.as_ref() is Some(dynamic) {
-        // Before every other segment, as the format has it.
-        let headers = Part(
-            offset: HEADER_LEN,
-            addr: HEADER_LEN,
-            size: headers_len - HEADER_LEN,
-            align: 8,
-        )
-        segments.push(Segment.new(PT_PHDR, PF_R, headers))
-        segments.push(Segment.new(PT_INTERP, PF_R, dynamic.tables.loader))
-    }
-    // The code's segment starts at the file's first byte, so the headers and the tables are in it.
-    let first = Part(offset: 0, addr: 0, size: text.end(), align: 1)
-    segments.push(Segment.new(PT_LOAD, PF_R | PF_X, first))
-    for data in &datas {
-        let part = data.part.with_above(data.above)
-        let DataPart(memory_size:, flags:, ..) = *data
-        segments.push(Segment(kind: PT_LOAD, flags:, part:, memory_size:))
-        if data.held is .Written(written) {
-            segments.push(Segment.new(PT_DYNAMIC, PF_R | PF_W, written.entries))
-            segments.push(Segment(kind: PT_GNU_RELRO, flags: PF_R, part: data.part, memory_size:))
-        }
-    }
-    segments.push(Segment.new(PT_NOTE, PF_R, note))
-    // A stack that is not executable.
-    let stack = Part(offset: 0, addr: 0, size: 0, align: 1)
-    segments.push(Segment.new(PT_GNU_STACK, PF_R | PF_W, stack))
-    assert(segments.len() == segment_count)
     let entry = object.functions[FunctionId.new(0)]
-    let header = Header(arch: target.arch, entry: text.addr + entry.code.start())
-    let loaded = sections.as_slice()
-    mut debug = debug_file.write(
-        heap,
-        object,
-        header,
-        segments.as_slice(),
-        loaded,
-        &section_names,
-        text_section,
-        &layout,
-        addrs,
-    )?
-
+    let header = Header(arch: target.arch, entry: addrs.text + entry.code.start())
+    let headers = layout.headers(heap, header)
+    mut debug = debug_file.write(heap, placed, &headers)?
     let debug_name = String.from(heap, "${name}.debug")
-    let link_offset = next_multiple(last.end(), 4)
-    let checksum_at = next_multiple(link_offset + debug_name.len() + 1, 4)
-    let link_name = add_name(&mut section_names, "", ".gnu_debuglink")
-    let link_len = checksum_at + 4 - link_offset
-    mut link = Section.of_file(link_name, SHT_PROGBITS, link_offset, link_len)
-    link.align = 4
-    sections.push(link)
-    let sections_offset = add_names(&mut sections, &mut section_names, checksum_at + 4)
-
-    mut file = File.new(heap)
-    header.put(&mut file, segment_count, sections_offset, sections.len())
-
-    for segment in &segments {
-        segment.write(&mut file)
-    }
-    assert(file.len() == headers_len)
-    let id_at = put_note(&mut file)
-    if dynamic.as_ref() is Some(dynamic) {
-        dynamic.put_tables(&mut file, slots.as_slice())
-    }
-    let places = layout.address_places.iter().map(|place| addrs.addresses + *place).collect(heap)
-    let words = relr(heap, places.as_slice())
-    assert(words.len() == word_count)
-    moved.put(&mut file, protected, words.as_slice())
-    file.pad_to(text.offset)
-    file.put_bytes(code.as_slice())
-    for data in &datas {
-        file.pad_to(data.part.offset)
-        match data.held {
-            .Data(kind) => file.put_bytes(layout.data(kind).bytes.as_slice()),
-            .Written(written) => if dynamic.as_ref() is Some(dynamic) {
-                dynamic.put_written(&mut file, written)
-            },
-        }
-    }
-    file.pad_to(link_offset)
-    file.put_text(debug_name.as_str())
-    file.pad_to(checksum_at + 4)
-    put_sections(&mut file, sections.as_slice(), &section_names, sections_offset)
+    mut Executable(file:, id_at:, checksum_at:) = Executable.new(
+        heap,
+        placed,
+        &layout,
+        headers.move(),
+        code.as_slice(),
+        debug_name.as_str(),
+    )
 
     identify(heap, file.bytes.as_mut_slice(), id_at, &mut debug)
     let checksum = crc32(heap, debug.bytes.as_slice())

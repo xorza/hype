@@ -19,10 +19,9 @@ use error.LinkError
 use file.{File, joined_len}
 use frame.Caller
 use object.Object
-use placed.{Addresses, DataLayout, Placed}
+use placed.Placed
 use row.{Row, SourcePlace}
 use std.threads.Threads
-use target.platform.Arch
 
 /// A section of debug info, which each format names in its own way.
 pub struct DebugSection {
@@ -91,16 +90,11 @@ comptime LINE_BASE: i64 = -5
 comptime LINE_RANGE: i64 = 14
 
 /// The debug info of the object, whose code and data, laid out as `data`, are at `addrs`.
-pub fn sections(
-    heap: Heap,
-    object: &Object,
-    arch: Arch,
-    data: &DataLayout,
-    addrs: Addresses,
-) -> Result[Vec[DebugSection], LinkError] from static
+pub fn sections(heap: Heap, placed: Placed) -> Result[Vec[DebugSection], LinkError] from static
         uses Threads {
+    let Placed(object:, arch:, addrs:, ..) = placed
     let text = addrs.text
-    let unit = unit(heap, Placed(object:, arch:, data:, addrs:))?
+    let unit = unit(heap, placed)?
     let Written(entries:, ranges:, places:, ..) = unit.move()
     let lines = line_table(heap, object, text)?
     mut sections = Vec.new(heap)

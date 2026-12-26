@@ -515,8 +515,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| backend-22 | Say where each part of a file is before it is written | A file is laid out before it is written | - |
-| backend-23 | Name each library once | A library has one name | backend-22 |
 | backend-25 | Move conversions and calls out of `build.hype` | The conversions out of the largest file of `ir` | - |
 | backend-26 | Say each thing about the form once | Each rule of the form once | backend-25 |
 | backend-27 | Give a call its convention, and a register its kind | A call has its convention by its type | - |
@@ -556,7 +554,7 @@ Each has its number before and after, measured on the final shape.
 | sema-bodies-21 | The buffers of a body are kept for the next | Buffers live longer than one body | - |
 | sema-tables-19 | Impls by the head of their type | Impls are found by the head of their type | - |
 | backend-24 | Write all functions in one pass | One pass where there are 19 rounds and joins on one thread | - |
-| backend-32 | Write each file once, at its size | A file is written once | backend-22 |
+| backend-32 | Write each file once, at its size | A file is written once | - |
 | backend-34 | Sign the pages of a Mach-O file on all threads | The signature on all threads | - |
 | backend-33 | Build what the tests of all packages share once | A fifth of that build is work done again for each package | backend-14 |
 | backend-29 | Take the checks off a difference that a test before allows | A check that a test before it makes needless | - |

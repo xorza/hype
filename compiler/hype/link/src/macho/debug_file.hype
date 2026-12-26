@@ -19,9 +19,8 @@ use macho.commands.{
     VM_PROT_READ, put_header,
 }
 use object.Object
-use placed.{Addresses, DataLayout}
+use placed.Placed
 use std.threads.Threads
-use target.platform.Arch
 
 comptime MH_DSYM: usize = 10
 
@@ -106,15 +105,14 @@ fn tool_segment(name: &Str, addr: usize, part: Part) -> Segment {
 /// `segments` are those of the program, which end at `end` in memory.
 pub(parent) fn write(
     heap: Heap,
-    object: &Object,
+    placed: Placed,
     segments: &[Loaded],
     end: usize,
-    data: &DataLayout,
-    addrs: Addresses,
     macos: Option[u16],
 ) -> Result[DebugFile, LinkError]
         uses Threads {
-    let debug = dwarf.sections(heap, object, Arch.Aarch64, data, addrs)?
+    let Placed(object:, addrs:, ..) = placed
+    let debug = dwarf.sections(heap, placed)?
     mut debug_len = 0_usize
     for section in &debug {
         debug_len += section.bytes.len()

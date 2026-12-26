@@ -138,17 +138,13 @@ pub fn datum_address(
 }
 
 /// The code of an object with every address in it.
-pub fn patched_code(
-    heap: Heap,
-    object: &Object,
-    layout: &DataLayout,
-    addrs: Addresses,
-) -> Result[Vec[u8], LinkError] {
+pub fn patched_code(heap: Heap, placed: Placed) -> Result[Vec[u8], LinkError] {
+    let Placed(object:, data:, addrs:, ..) = placed
     mut code = Vec.from_slice(heap, object.code.as_slice())
     for relocation in &object.relocations {
         let target = match relocation.target {
             .Function(id) => addrs.text + object.functions[id].code.start(),
-            .Datum(id) => datum_address(object, layout, addrs, id),
+            .Datum(id) => datum_address(object, data, addrs, id),
             .Import(id) => addrs.slots[id.index()],
             .Moved => addrs.moved else { panic("the system moves the addresses") },
         }
@@ -160,7 +156,7 @@ pub fn patched_code(
     Ok(code.move())
 }
 
-/// What an address in the program is made of.
+/// A program with a place for each of its parts, of which an address in it is made.
 @derive(Copy)
 pub struct Placed {
     pub object: &Object,

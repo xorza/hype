@@ -20,6 +20,22 @@ export enum Arch { Aarch64, X86_64 }
 @derive(Copy, Eq, Hash, VariantIndex)
 export enum Os { Linux, Macos, Windows }
 
+/// The library that every program for macOS loads.
+export comptime LIB_SYSTEM: &Str = "/usr/lib/libSystem.B.dylib"
+
+export comptime KERNEL32: &Str = "kernel32.dll"
+
+impl Os {
+    /// The library of a function of C that names none. Linux has none that is the system's.
+    export fn library(self: Self) -> Option[&Str] {
+        match self {
+            .Linux => None,
+            .Macos => Some(LIB_SYSTEM),
+            .Windows => Some(KERNEL32),
+        }
+    }
+}
+
 /// The C library of a program that loads one: the one most systems have, on Linux glibc, or musl, which only one for
 /// Linux names. A program that loads none is the same for both.
 @derive(Copy, Eq)

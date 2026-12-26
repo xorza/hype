@@ -7,7 +7,10 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use frame.{Caller, SavedReg}
-use parts.{ALIGN_MAX, Datum, DatumId, DatumKind, Function, FunctionId, Import, ImportId}
+use parts.{
+    ALIGN_MAX, Datum, DatumId, DatumKind, Function, FunctionId, Import, ImportId, Library,
+    LibraryId,
+}
 use relocation.{DataRelocation, Relocation}
 use row.{Inlinee, Row, Scope, Source, SourcePlace}
 use types.{Field, Type, TypeKind, Variant}
@@ -21,6 +24,8 @@ export struct Object {
     pub functions: Table[Function],
     pub data: Vec[u8],
     pub datums: Table[Datum],
+    /// Those of the imports, once each, in the order the first of each was added.
+    pub libraries: Table[Library],
     /// What libraries hold for the program, found by name as it is loaded.
     pub imports: Table[Import],
     pub relocations: Vec[Relocation],
@@ -75,6 +80,7 @@ impl Object {
             functions: Table.new(heap),
             data: Vec.new(heap),
             datums: Table.new(heap),
+            libraries: Table.new(heap),
             imports: Table.new(heap),
             relocations: Vec.new(heap),
             data_relocations: Vec.new(heap),
@@ -118,35 +124,28 @@ impl Object {
         self.functions.push(Function(code:, name:, scopes:, variables:, caller:, saved:, returns:))
     }
 
-    /// Adds a function of a library, or of the system's where that is `None`, by the name C has it
-    /// under: one no import of that library added before has.
-    export fn add_import(self: &mut Self, name: &Str, library: Option[&Str]) -> ImportId {
+    /// Adds a function of a library by the name C has it under: one no import of that library added
+    /// before has.
+    export fn add_import(self: &mut Self, name: &Str, library: &Str) -> ImportId {
+        let library = self.library(library)
         assert(
             self.imports.iter().all(|import| {
-                self.text(import.name) != name || self.library(*import) != library
+                import.library != library || self.text(import.name) != name
             }),
         )
         let name = self.add_name(name)
-        let library = library.map(|library| self.add_name(library))
         self.imports.push(Import(name:, library:))
     }
 
-    /// The library an import names.
-    pub fn library(self: &Self, import: Import) -> Option[&Str] {
-        self.text(import.library?)
-    }
-
-    /// The library of each import, once, in the order the first of each was added: `system` for those that
-    /// name none.
-    pub fn libraries(self: &Self, heap: Heap, system: &Str) -> Vec[&Str] from (self, system) {
-        mut libraries: Vec[&Str] = Vec.new(heap)
-        for import in &self.imports {
-            let library = self.library(*import) else { system }
-            if !libraries.contains(&library) {
-                libraries.push(library)
+    /// The library of a name, which is added the first time it is named.
+    fn library(self: &mut Self, name: &Str) -> LibraryId {
+        for id in self.libraries.ids() {
+            if self.text(self.libraries[id].name) == name {
+                return id
             }
         }
-        libraries
+        let name = self.add_name(name)
+        self.libraries.push(Library(name:))
     }
 
     /// Adds a source file, by a path no source added before has.

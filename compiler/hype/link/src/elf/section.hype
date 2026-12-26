@@ -181,6 +181,18 @@ impl Part {
     }
 }
 
+/// What stands before and after the bytes of a file that is loaded.
+pub struct Headers {
+    pub header: Header,
+    pub segments: Vec[Segment],
+    /// The null one, then those that are loaded.
+    pub sections: Vec[Section],
+    /// The names of the sections.
+    pub names: File,
+    /// The number of the code's section.
+    pub code_section: usize,
+}
+
 /// What the header of the executable and that of its debug file state alike.
 @derive(Copy)
 pub struct Header { pub arch: Arch, pub(parent) entry: usize }

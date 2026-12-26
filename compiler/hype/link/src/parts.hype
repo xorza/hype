@@ -7,6 +7,7 @@ use frame.Caller
 
 export comptime FunctionId = Id[Function]
 export comptime DatumId = Id[Datum]
+export comptime LibraryId = Id[Library]
 export comptime ImportId = Id[Import]
 
 /// A run of an object's code, which a symbol of the executable names.
@@ -35,12 +36,14 @@ export enum DatumKind {
     Writable,
 }
 
-/// A function of a library, which the loader finds by its name and whose address it writes to eight
-/// bytes of the executable: a [`SymbolRef::Import`] is the address of those. `library` is the name of
-/// the library's file, and `None` the system's own, `libSystem` on macOS and `kernel32.dll` on
-/// Windows. Linux has none that is.
+/// The file of a library, by the name that the loader finds it by.
 @derive(Copy, Eq)
-export struct Import { pub name: Run, pub library: Option[Run] }
+export struct Library { pub name: Run }
+
+/// A function of a library, which the loader finds by its name and whose address it writes to eight
+/// bytes of the executable: a [`SymbolRef::Import`] is the address of those.
+@derive(Copy, Eq)
+export struct Import { pub name: Run, pub library: LibraryId }
 
 /// What a function starts at a multiple of: processors read code in blocks of 16 bytes or more, and the
 /// loops of one that starts inside a block are now quick and now slow by what stands before it.
