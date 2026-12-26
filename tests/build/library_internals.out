@@ -2,7 +2,7 @@
 library_internals/src/main.hype:8:49: error: the field `value` is private to its module
         comptime if f.name == "value" { return &x.get(f) }
                                                 ^^^^^^^^
-hype.core/src/sync.hype:13:5: note: declared here
+hype.core/src/sync.hype:LL:COL: note: declared here
     value: Shared[T],
     ^^^^^
 library_internals/src/main.hype:15:16: note: found in the instance `look[Mutex[i32]]`
@@ -11,31 +11,31 @@ library_internals/src/main.hype:15:16: note: found in the instance `look[Mutex[i
 library_internals/src/main.hype:21:22: error: `now_ns` is private to its package
     let now = system.now_ns()
                      ^^^^^^
-library/std/src/platform/system.hype:828:15: note: declared here
+library/std/src/platform/system.hype:LL:COL: note: declared here
 pub unsafe fn now_ns() -> i64 {
               ^^^^^^
 library_internals/src/main.hype:22:22: error: `now_ns` is private to `platform` and the modules under it
     let same = linux.now_ns()
                      ^^^^^^
-library/std/src/platform/linux.hype:735:23: note: declared here
+library/std/src/platform/linux.hype:LL:COL: note: declared here
 pub(parent) unsafe fn now_ns() -> i64 {
                       ^^^^^^
 library_internals/src/main.hype:23:12: error: `shared_word` is private to its package
     system.shared_word(system.FREE).add(1).drop()
            ^^^^^^^^^^^
-library/std/src/platform/system.hype:206:15: note: declared here
+library/std/src/platform/system.hype:LL:COL: note: declared here
 pub unsafe fn shared_word(which: usize) -> *mut u64 {
               ^^^^^^^^^^^
 library_internals/src/main.hype:23:31: error: `FREE` is private to its package
     system.shared_word(system.FREE).add(1).drop()
                               ^^^^
-library/std/src/platform/system.hype:197:14: note: declared here
+library/std/src/platform/system.hype:LL:COL: note: declared here
 pub comptime FREE = 5_usize
              ^^^^
 library_internals/src/main.hype:24:22: error: `is_same_variable` is private to its package
     let has = system.is_same_variable("a".as_bytes(), "b".as_bytes())
                      ^^^^^^^^^^^^^^^^
-library/std/src/platform/system.hype:245:8: note: declared here
+library/std/src/platform/system.hype:LL:COL: note: declared here
 pub fn is_same_variable(a: &[u8], b: &[u8]) -> bool {
        ^^^^^^^^^^^^^^^^
 --- status 1

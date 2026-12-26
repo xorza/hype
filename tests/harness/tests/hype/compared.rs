@@ -13,7 +13,7 @@ use crate::bootstrap::bootstrap;
 use crate::compiler::hype;
 use crate::host::TARGETS;
 use crate::program::Program;
-use crate::run::{End, Run, ended, transcript};
+use crate::run::{End, Run, ended, transcript, whole_transcript};
 use crate::texts::OF_BOTH;
 
 /// A run of `check` shared by the compilers.
@@ -230,7 +230,7 @@ impl Build {
 /// The first line that two runs do not share, with the few before it: a dump is long.
 pub(crate) fn first_difference(run: Run, expected: Run) -> String {
     const LINES_BEFORE: usize = 3;
-    let (run, expected) = (transcript(run), transcript(expected));
+    let (run, expected) = (whole_transcript(run), whole_transcript(expected));
     let given: Vec<&str> = run.lines().collect();
     let wanted: Vec<&str> = expected.lines().collect();
     let same = given.iter().zip(&wanted).take_while(|(a, b)| a == b);

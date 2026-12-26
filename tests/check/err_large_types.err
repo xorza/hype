@@ -34,25 +34,25 @@ fn sent[T: Send](value: &T) { }
 src/main.hype:22:29: note: held by this field
 struct Chain[T] { value: T, next: Option[&Chain[(a: T, b: T)]] }
                             ^^^^
-hype.core/src/option.hype:10:42: note: held by this field
+hype.core/src/option.hype:LL:COL: note: held by this field
 export enum Option[@must_close T] { Some(value: T), None }
                                          ^^^^^
 src/main.hype:22:29: note: held by this field
 struct Chain[T] { value: T, next: Option[&Chain[(a: T, b: T)]] }
                             ^^^^
-hype.core/src/option.hype:10:42: note: held by this field
+hype.core/src/option.hype:LL:COL: note: held by this field
 export enum Option[@must_close T] { Some(value: T), None }
                                          ^^^^^
 src/main.hype:22:29: note: held by this field
 struct Chain[T] { value: T, next: Option[&Chain[(a: T, b: T)]] }
                             ^^^^
-hype.core/src/option.hype:10:42: note: held by this field
+hype.core/src/option.hype:LL:COL: note: held by this field
 export enum Option[@must_close T] { Some(value: T), None }
                                          ^^^^^
 src/main.hype:22:29: note: held by this field
 struct Chain[T] { value: T, next: Option[&Chain[(a: T, b: T)]] }
                             ^^^^
-hype.core/src/option.hype:10:42: note: held by this field
+hype.core/src/option.hype:LL:COL: note: held by this field
 export enum Option[@must_close T] { Some(value: T), None }
                                          ^^^^^
 src/main.hype:44:13: error: the type of this is written with more than 65536 types or nested more than 512 deep

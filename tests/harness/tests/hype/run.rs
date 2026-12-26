@@ -299,9 +299,34 @@ pub(crate) fn printed(stdout: &str) -> Run {
     gave(0, stdout, "")
 }
 
-/// What a run gave, as an expectation holds it: what it printed, what the compiler or the
-/// program said of how it ended, and the status.
+/// What a run gave, as an expectation holds it: as [`whole_transcript`], less the lines of the library.
 pub(crate) fn transcript(run: Run) -> String {
+    whole_transcript(Run {
+        stderr: without_library_lines(&run.stderr),
+        ..run
+    })
+}
+
+/// What a compiler or a program said, with `LL:COL` for each place in a file of the library: else a line that is added there
+/// changes every expectation that names one after it.
+pub(crate) fn without_library_lines(said: &str) -> String {
+    said.split_inclusive('\n')
+        .map(|line| without_library_line(line).unwrap_or_else(|| String::from(line)))
+        .collect()
+}
+
+/// The line, where it starts with a place in the library: in `hype.core/src/`, or in a folder `library`.
+fn without_library_line(line: &str) -> Option<String> {
+    let (path, rest) = line.split_once(".hype:")?;
+    let is_library = path.starts_with("hype.") || path.split('/').any(|name| name == "library");
+    let (at, rest) = rest.split_once(':')?;
+    let (column, rest) = rest.split_once(':')?;
+    let is_place = [at, column].iter().all(|it| it.parse::<u32>().is_ok());
+    (is_library && is_place).then(|| format!("{path}.hype:LL:COL:{rest}"))
+}
+
+/// What a run printed, what the compiler or the program said of how it ended, and the status.
+pub(crate) fn whole_transcript(run: Run) -> String {
     let mut text = run.stdout;
     if !run.stderr.is_empty() {
         text.push_str("--- stderr\n");
@@ -312,6 +337,35 @@ pub(crate) fn transcript(run: Run) -> String {
     }
     writeln!(text, "{}", run.end).unwrap();
     text
+}
+
+#[test]
+fn an_expectation_has_no_line_of_the_library() {
+    let said = "\
+src/main.hype:7:13: error: a
+    let x = \"hype.core/src/a.hype:1:2: b\"
+hype.core/src/sync.hype:13:5: note: declared here
+../library/std/src/tasks.hype:126:41: note: required by this bound
+library_internals/src/main.hype:8:49: error: c
+hype.core/src/sync.hype:13: d
+";
+    let kept = "\
+src/main.hype:7:13: error: a
+    let x = \"hype.core/src/a.hype:1:2: b\"
+hype.core/src/sync.hype:LL:COL: note: declared here
+../library/std/src/tasks.hype:LL:COL: note: required by this bound
+library_internals/src/main.hype:8:49: error: c
+hype.core/src/sync.hype:13: d
+";
+    assert_eq!(without_library_lines(said), kept);
+    assert_eq!(
+        transcript(gave(1, "", said)),
+        format!("--- stderr\n{kept}--- status 1\n")
+    );
+    assert_eq!(
+        whole_transcript(gave(1, "", said)),
+        format!("--- stderr\n{said}--- status 1\n")
+    );
 }
 
 /// This executable, for one test of it.

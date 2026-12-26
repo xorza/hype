@@ -64,7 +64,7 @@ fn no_type[I: Iterator[Item = Nope]](it: &mut I) { }
 src/main.hype:47:24: error: `Str` has no size of its own, and `Item` is no such type: one that may be is declared `@unsized type`
 fn no_size[I: Iterator[Item = Str]](it: &mut I) { }
                        ^^^^
-hype.core/src/iter.hype:10:10: note: declared here
+hype.core/src/iter.hype:LL:COL: note: declared here
     type Item
          ^^^^
 src/main.hype:51:18: error: `Mute` does not implement `Show`

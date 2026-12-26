@@ -73,7 +73,7 @@ src/main.hype:67:14: note: here
 src/main.hype:69:10: error: computing `FULL` panicked: memory allocation failed
 comptime FULL = fn(heap: Heap) -> usize {
          ^^^^
-hype.core/src/alloc.hype:35:21: note: panicked here
+hype.core/src/alloc.hype:LL:COL: note: panicked here
             None => out_of_memory(),
                     ^^^^^^^^^^^^^^^
 src/main.hype:75:10: error: `AT` holds the address of a pointer, which is known as the program runs

@@ -16,7 +16,7 @@ use crate::bootstrap::bootstrap;
 use crate::compiler::hype;
 use crate::host::{HOST, LINUX_HOSTS, TARGETS, executable_name};
 use crate::program::Program;
-use crate::run::{End, Run, ended, ended_into, fed, gave, printed};
+use crate::run::{End, Run, ended, ended_into, fed, gave, printed, transcript};
 
 /// A program that prints each argument after its name, twice, then the variable `HYPE_A`.
 const ENV_PROGRAM: &str = r#"
@@ -342,10 +342,14 @@ fn main() uses Out {
         drop(reader);
         let error = "\
 nobody reads
-hype.std/src/out.hype:26:27: panic: nothing more is printed: the pipe is closed
+hype.std/src/out.hype:LL:COL: panic: nothing more is printed: the pipe is closed
 ";
         let run = ended_into(&mut command, &program.above, writer.into());
-        assert_eq!(run, gave(101, "", error), "{command:?}");
+        assert_eq!(
+            transcript(run),
+            transcript(gave(101, "", error)),
+            "{command:?}"
+        );
     }
 }
 

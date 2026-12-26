@@ -49,7 +49,7 @@ src/main.hype:78:14: note: here
 src/main.hype:81:10: error: computing `FREE_MISMATCH`: memory is freed that the heap did not give, or with another size or alignment than it was asked
 comptime FREE_MISMATCH = fn(heap: Heap) -> i32 {
          ^^^^^^^^^^^^^
-hype.core/src/alloc.hype:40:18: note: here
+hype.core/src/alloc.hype:LL:COL: note: here
         unsafe { heap_free(pointer, size, align) }
                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:87:10: error: computing `APART`: the distance of two pointers is asked that do not point into one value a whole number of values apart
@@ -67,7 +67,7 @@ src/main.hype:98:14: note: here
 src/main.hype:102:10: error: computing `RELOCKED`: a lock is taken again inside itself, which would wait for ever
 comptime RELOCKED = fn(heap: Heap) -> i64 {
          ^^^^^^^^
-hype.core/src/sync.hype:25:13: note: here
+hype.core/src/sync.hype:LL:COL: note: here
             lock(word)
             ^^^^^^^^^^
 src/main.hype:107:10: error: computing `NOT_LOCKED`: a lock is given up that is not held

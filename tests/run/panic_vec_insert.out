@@ -1,5 +1,5 @@
 --- stderr
-hype.core/src/vec.hype:92:9: panic: assertion `left <= right` failed
+hype.core/src/vec.hype:LL:COL: panic: assertion `left <= right` failed
   left:  3
   right: 2
 --- status 101

@@ -107,6 +107,9 @@ Decisions:
 - **The extension says who must match a file.** `.out` is the language's: each compiler that builds
   the program gives it. `.err` is the same diagnostic from each compiler that reads the case.
   Both compilers print the same `.ast`, `.hir` and `.mir` dumps, which the bootstrap writes when they are blessed.
+- **A place in the library is `LL:COL` in an expectation**, as [rustc's tests](https://rustc-dev-guide.rust-lang.org/tests/ui.html#normalization)
+  have those in its own. Refused: the numbers, by which a line added to the library changes the file beside each case that names a later one.
+  Cost: a wrong line in the library is found only where a run of one compiler is held to that of the other.
 - **A case with a file the bootstrap leaves out belongs to Hype alone**, as does a case with a manifest that has
   `allow_effects`: told by the file and not by its name or a list, so it stands in the suite of its stage. Which file that is, its
   [`AGENTS.md`](../compiler/c/AGENTS.md) says.

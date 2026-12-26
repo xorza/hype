@@ -1,3 +1,3 @@
 --- stderr
-hype.core/src/number.hype:63:25: panic: integer overflow
+hype.core/src/number.hype:LL:COL: panic: integer overflow
 --- status 101

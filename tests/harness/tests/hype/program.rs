@@ -8,7 +8,7 @@ use harness::{Fixture, Outcome};
 use crate::SCRATCH;
 use crate::bootstrap::{BOOTSTRAP, bootstrap};
 use crate::host::{HOST, TARGETS, executable_name};
-use crate::run::{End, ended, printed};
+use crate::run::{End, ended, printed, without_library_lines};
 
 /// A package in a folder of its name. A run from the one above names an error's file
 /// `<name>/src/main.hype`, and a panic's `src/main.hype`, as from any folder.
@@ -79,7 +79,7 @@ impl Program {
         if !run.stderr.is_empty() {
             outcomes.push(Outcome {
                 extension: "err",
-                text: run.stderr,
+                text: without_library_lines(&run.stderr),
             });
         }
         outcomes

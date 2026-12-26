@@ -10,7 +10,7 @@ src/main.hype:22:19: error: a number needs a type here: a suffix, as `5_i32`, or
 src/main.hype:24:13: error: `Plain` does not implement `Eq`
     let d = None == Some(Plain(n: 1))
             ^^^^^^^^^^^^^^^^^^^^^^^^^
-hype.core/src/option.hype:16:13: note: required by this impl
+hype.core/src/option.hype:LL:COL: note: required by this impl
 impl[T: Eq] Eq for Option[T] { }
             ^^
 src/main.hype:25:13: error: nothing here states the argument of `T`: a call states it in `[]`

@@ -154,7 +154,7 @@ src/main.hype:163:8: error: a closure does not implement `Ord`
 src/main.hype:163:8: error: a closure does not implement `Eq`
     if compared < 1 { }
        ^^^^^^^^^^^^
-hype.core/src/cmp.hype:101:19: note: required by this bound
+hype.core/src/cmp.hype:LL:COL: note: required by this bound
 export trait Ord: Eq {
                   ^^
 src/main.hype:163:19: error: expected a closure, found an integer
