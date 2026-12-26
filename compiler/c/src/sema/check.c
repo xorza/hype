@@ -1964,7 +1964,7 @@ static Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
         }
         const Function *owner = c->function->enclosing ? c->function->enclosing : c->function;
         const Variable *mark = owner->variables;
-        Expr *e = check_as(c, stmt, value ? want : unit, usage);
+        Expr *e = check_tail(c, stmt, value ? want : unit, usage);
         if (!value && owner->variables != mark) {
             settle_numbers(c, mark);
         }
@@ -2595,12 +2595,21 @@ void check_discard(Checker *c, const Node *at, Type type) {
         check_error(c, at, "this value is not used: `.drop()` discards it");
     }
 }
+// Whether what it gives is what a block or an arm in it gives, which was checked as it was read.
+static bool gives_inner(const Expr *e) {
+    return (e->kind == CHOSEN && e->type.kind != UNIT) ||
+           (e->kind == MATCH && e->node->kind == N_MATCH) || e->kind == UNPACK ||
+           (e->kind == BLOCK && e->node->kind == N_BLOCK) ||
+           (e->kind == IF && e->first->next->next);
+}
+Expr *check_tail(Checker *c, const Node *n, Type want, Expect expect) {
+    Expr *e = check_as(c, n, want, expect);
+    return expect == PLACE && !gives_inner(e) ? given(c, e, unknown, GIVEN) : e;
+}
 Expr *check_as(Checker *c, const Node *n, Type want, Expect expect) {
     want = resolve_type(c->arena, want);
     Expr *e = infer_expression(c, n, want, expect);
-    if ((e->kind == CHOSEN && e->type.kind != UNIT) ||
-        (e->kind == MATCH && e->node->kind == N_MATCH) || e->kind == UNPACK ||
-        (e->kind == BLOCK && e->node->kind == N_BLOCK) || (e->kind == IF && e->first->next->next)) {
+    if (gives_inner(e)) {
         if (want.kind == INFER_TYPE) {
             require_type(c, n, want, e->type);
         }

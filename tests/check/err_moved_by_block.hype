@@ -1,0 +1,56 @@
+//- package
+name = "corpus.err_moved_by_block"
+unsafe = true
+//- main
+// What a block or an arm gives is a value, so nothing that is not copyable is read out of a place
+// through one, where a pattern would read the place itself.
+enum Light { Red, Green }
+struct Two { a: Light, b: Light }
+
+fn by_pointer(p: *Light) -> i32 {
+    match unsafe { *p } {
+        .Red => 1,
+        .Green => 2,
+    }
+}
+fn by_reference(p: &Light) -> i32 {
+    match { *p } {
+        .Red => 1,
+        .Green => 2,
+    }
+}
+fn by_is(p: *Light) -> bool { unsafe { *p } is .Red }
+fn by_let(p: *Light) { let x = unsafe { *p } }
+fn by_unpack(p: *Two) { let Two(a:, b:) = unsafe { *p } }
+fn by_field(p: *Two) -> i32 {
+    match unsafe { (*p).a } {
+        .Red => 1,
+        .Green => 2,
+    }
+}
+fn by_loan(p: *Light) -> i32 {
+    match unsafe { &*p } {
+        .Red => 1,
+        .Green => 2,
+    }
+}
+fn local() -> i32 {
+    let light = Light.Red
+    let n = match { light } { .Red => 1_i32, .Green => 2 }
+    n + match light { .Red => 1, .Green => 2 }
+}
+fn by_if(a: &Light, b: &Light, first: bool) -> bool { (if first { *a } else { *b }) is .Red }
+fn by_arm(a: &Light, b: &Light, first: bool) -> i32 {
+    match (match first {
+        true => *a,
+        false => *b,
+    }) {
+        .Red => 1,
+        .Green => 2,
+    }
+}
+fn by_operand(a: &i32, b: &i32) -> bool { ({ *a }) + 1 == ({ *b }) }
+fn by_text(a: &Str, first: bool) -> bool { (if first { a } else { "b" }) == "c" }
+fn by_mut(a: &mut Light) -> bool { ({ a }) is .Red }
+
+fn main() { }
