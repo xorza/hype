@@ -61,3 +61,39 @@ src/main.hype:80:5: error: `u8` does not implement `Label`
 src/main.hype:72:16: note: required by this impl
 impl[T: Label] Label for Holder[T] {
                ^^^^^
+src/shapes.hype:30:11: error: two traits give `go`: name the one called, `Trait.go(value)`
+    moves.go()
+          ^^
+src/shapes.hype:19:7: note: one trait that gives it
+trait Goes { fn go(self: &Self) }
+      ^^^^
+src/shapes.hype:21:7: note: another
+trait Runs { fn go(self: &Self) }
+      ^^^^
+src/shapes.hype:31:10: error: two traits give `put`: name the one called, `Trait.put(value)`
+    puts.put(1_u8)
+         ^^^
+src/shapes.hype:25:7: note: one trait that gives it
+trait Put[T] { fn put(self: &Self, value: T) }
+      ^^^
+src/shapes.hype:25:7: note: another
+trait Put[T] { fn put(self: &Self, value: T) }
+      ^^^
+src/shapes.hype:35:11: error: two traits give `go`: name the one called, `Trait.go(value)`
+    moves.go()
+          ^^
+src/shapes.hype:19:7: note: one trait that gives it
+trait Goes { fn go(self: &Self) }
+      ^^^^
+src/shapes.hype:21:7: note: another
+trait Runs { fn go(self: &Self) }
+      ^^^^
+src/shapes.hype:36:10: error: two traits give `put`: name the one called, `Trait.put(value)`
+    puts.put(1_u8)
+         ^^^
+src/shapes.hype:25:7: note: one trait that gives it
+trait Put[T] { fn put(self: &Self, value: T) }
+      ^^^
+src/shapes.hype:25:7: note: another
+trait Put[T] { fn put(self: &Self, value: T) }
+      ^^^

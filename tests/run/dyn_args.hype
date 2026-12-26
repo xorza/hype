@@ -59,6 +59,31 @@ impl Sink[(a: &Str, b: i64)] for Total {
     }
 }
 
+// Two supertraits by one trait, each told from the other by its arguments.
+trait Both: Put[i32] + Put[u8] { }
+trait Put[T] {
+    fn put(self: &Self, value: T) -> i32
+}
+struct Slot { base: i32 }
+impl Put[i32] for Slot {
+    fn put(self: &Self, value: i32) -> i32 {
+        self.base + value
+    }
+}
+impl Put[u8] for Slot {
+    fn put(self: &Self, value: u8) -> i32 {
+        self.base * 10 + i32.from(value)
+    }
+}
+impl Both for Slot { }
+
+fn narrow(slot: &dyn Put[u8]) -> i32 {
+    slot.put(2_u8)
+}
+fn wide(slot: &dyn Put[i32]) -> i32 {
+    slot.put(2)
+}
+
 // Has an end of its own, to be ended by whoever it was given to.
 struct Named { name: &Str, log: &mut i64 }
 impl Destroy for Named {
@@ -194,6 +219,11 @@ fn main(heap: Heap)
         sink.put(Named(name: "abcde", log: &mut later))
     }
     Out.print("${log} ${later}")
+
+    // 3 * 10 + 2, 3 + 2, and the same with the trait named.
+    let slot = Slot(base: 3)
+    let slot: &dyn Both = &slot
+    Out.print("${narrow(slot)} ${wide(slot)} ${Put.put(slot, 2_u8)} ${Put.put(slot, 2_i32)}")
 
     // 3 * 3, 5 * 5, 4 * 4 and 2 * 2.
     let sides = [3_i64, 5, 4, 2]

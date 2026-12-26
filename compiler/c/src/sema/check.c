@@ -796,6 +796,25 @@ static bool has_exit(const Node *n) {
     }
     return false;
 }
+// Of a call of a trait's function on a parameter or a `dyn`, the arguments that its bound states,
+// where one alone is by that trait: of several the call's own say which is meant.
+static void bound_arguments(const Trait *trait, Generics g) {
+    const Type self = g.args[0].type;
+    const Bound *stated = NULL;
+    for (const Bound *b = self.kind == TYPE_PARAM ? type_parameter(self)->bounds
+                                                  : bound_if_any(self);
+         b; b = b->next) {
+        if (b->trait == trait) {
+            if (stated) {
+                return;
+            }
+            stated = b;
+        }
+    }
+    for (size_t i = 1; stated && i < stated->args.count; ++i) {
+        g.args[i] = stated->args.args[i];
+    }
+}
 static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     signature(c->checked, f);
     if (f->trait && f->trait->lang == LI_DESTROY) {
@@ -867,23 +886,8 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         !accepts_owner(c, token_of(id, R_NAME), f, site.owner, g)) {
         return make_expr(c, n, CALL, unknown, NULL);
     }
-    if (f->trait && g.args[0].type.kind == DYN_TYPE) {
-        const Bound *bound = dynamic_bound(g.args[0].type, f->trait);
-        if (bound) {
-            for (size_t i = 1; i < bound->args.count; i++) {
-                g.args[i] = bound->args.args[i];
-            }
-        }
-    }
-    if (f->trait && g.args[0].type.kind == TYPE_PARAM) {
-        for (const Bound *b = type_parameter(g.args[0].type)->bounds; b; b = b->next) {
-            if (b->trait == f->trait) {
-                for (size_t i = 1; i < b->args.count; ++i) {
-                    g.args[i] = b->args.args[i];
-                }
-                break;
-            }
-        }
+    if (f->trait) {
+        bound_arguments(f->trait, g);
     }
     // Of a call with too few or too many arguments, what they give says nothing of its result.
     const Generics stated = arity_matches ? g : substitute_arguments(c->arena, (Generics){0}, g);
@@ -2857,6 +2861,7 @@ bool check(Checked *checked) {
             }
         }
     }
+    settle_supertraits(c);
     for (Package *p = program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             c->syntax = &m->syntax;

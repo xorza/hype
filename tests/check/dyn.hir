@@ -75,3 +75,16 @@ main.lent(square: &mut Square) -> i64
             Binding square: &mut Square
     value: Call Shape.area[dyn Shape]: i64
       Binding shape: &dyn Shape
+main.low_of(top: &dyn Top) -> u8
+  Block: u8
+    value: Call Low.low[dyn Top]: u8
+      Binding top: &dyn Top
+main.given(takes: &dyn Takes, top: &dyn Top) -> ()
+  Block: ()
+    value: Call Taking.take[dyn Takes, &dyn Top]: ()
+      Binding takes: &dyn Takes
+      Binding top: &dyn Top
+main.low_below(top: &dyn Top) -> u8
+  Block: u8
+    value: Call Low.low[dyn Top]: u8
+      Binding top: &dyn Top

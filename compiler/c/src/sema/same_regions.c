@@ -379,7 +379,7 @@ static const Bound *solve(Classes *c) {
             continue;
         }
         const Type owner = goal->env.args.args[0].type;
-        if (owner.kind == DYN_TYPE && dynamic_bound(owner, goal->bound.trait)) {
+        if (owner.kind == DYN_TYPE && object_supertrait(owner, &goal->bound)) {
             dynamic_goal(c, goal, owner);
         } else {
             const Selection found = select_impl(c->arena, &goal->bound);

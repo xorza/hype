@@ -538,34 +538,7 @@ static void check_items(Checker *c, const Implementation *impl, HeaderState head
         }
     }
 }
-static bool bounded_by(const Trait *trait, const Trait *by) {
-    for (const Bound *b = trait->generics.params[0]->bounds; b; b = b->next) {
-        if (b->trait == by) {
-            return true;
-        }
-    }
-    return false;
-}
 void verify_traits(Checker *c) {
-    for (Package *p = c->checked->program->first; p; p = p->following) {
-        for (Module *m = p->modules; m; m = m->next) {
-            for (const Item *it = m->scope->first; it; it = it->next) {
-                if (it->node->kind != N_TRAIT && it->node->kind != N_EFFECT) {
-                    continue;
-                }
-                const Trait *trait = it->value.trait;
-                for (const Bound *b = trait->supers; b; b = b->next) {
-                    if (b->trait == trait || bounded_by(b->trait, trait)) {
-                        diagnose(&m->syntax,
-                                 (Problem){.span = it->at->span,
-                                           .text = combine(
-                                               c->arena, "`", it->name,
-                                               "` is bounded by itself, through its own bounds")});
-                    }
-                }
-            }
-        }
-    }
     for (Implementation *impl = c->checked->blocks; impl; impl = impl->next_block) {
         c->module = impl->module;
         c->syntax = &impl->module->syntax;

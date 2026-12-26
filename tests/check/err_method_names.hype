@@ -103,3 +103,38 @@ impl Area for Square {
     fn area(self: &Self) -> i32 { 0 }
     fn side(self: &Self) -> i32 { 1 }
 }
+
+// Two bounds give one name: by two traits, by one trait with other arguments, and by a `dyn` of either.
+trait Goes { fn go(self: &Self) }
+
+trait Runs { fn go(self: &Self) }
+
+trait Moves: Goes + Runs { }
+
+trait Put[T] { fn put(self: &Self, value: T) }
+
+trait Puts: Put[i32] + Put[u8] { }
+
+fn by_dyn(moves: &dyn Moves, puts: &dyn Puts) {
+    moves.go()
+    puts.put(1_u8)
+}
+
+fn by_bound[T: Moves, U: Put[i32] + Put[u8]](moves: &T, puts: &U) {
+    moves.go()
+    puts.put(1_u8)
+    Goes.go(moves)
+    Put.put(puts, 1_u8)
+}
+
+// One trait two ways up is one.
+trait Left: Goes { }
+
+trait Right: Goes { }
+
+trait Joined: Left + Right { }
+
+fn by_diamond[T: Joined](one: &T, other: &dyn Joined) {
+    one.go()
+    other.go()
+}

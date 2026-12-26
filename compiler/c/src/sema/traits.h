@@ -8,7 +8,7 @@ struct Bound {
     Generics args;
     const Node *at;
     Module *module;
-    bool inherited;
+    bool inherited, circular;
     Bound *next;
 };
 typedef struct Association Association;
@@ -41,6 +41,9 @@ struct Trait {
     Function *methods, *functions;
     Implementation *impls, **impl_tail, *initial;
     ObjectType *objects;
+    // The bound that was last followed to this trait, and the next trait that it leads to.
+    const Bound *reached_by;
+    Trait *next_reached;
     size_t order;
     bool exclusive;
     Solution **solutions;
@@ -62,6 +65,7 @@ typedef enum { TRAIT_ONLY, EFFECT_ONLY, TRAIT_OR_EFFECT } TraitUse;
 Bound read_bound(Checker *c, Type self, const Node *n, TraitUse use);
 void read_bounds(Checker *c, Generics args, size_t first);
 void supertraits(Checker *c, Trait *trait);
+void settle_supertraits(Checker *c);
 void nested_test(Checker *c, const Node *n);
 const Node *trait_item(const Trait *trait, const char *name);
 bool repeated_member(Checker *c, const Node *parent, const Node *node);

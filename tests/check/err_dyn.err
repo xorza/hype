@@ -160,3 +160,18 @@ src/main.hype:177:10: note: declared here
 src/main.hype:189:5: error: a trait holds functions and associated types alone
     impl Square { }
     ^^^^^^^^^^^^^^^
+src/main.hype:208:13: error: `dyn Two` does not implement `Gives[i64]`
+    give_to(two, 1_i64)
+            ^^^
+src/main.hype:209:13: error: `dyn One` does not implement `Gives[u8]`
+    give_to(one, 1_u8)
+            ^^^
+src/main.hype:210:5: error: nothing here states the argument of `T`: a call states it in `[]`
+    none(two)
+    ^^^^
+src/main.hype:211:5: error: nothing here states the argument of `T`: a call states it in `[]`
+    none(one)
+    ^^^^
+src/main.hype:212:34: error: `dyn Two` does not implement `Gives[i64]`
+    let other: &dyn Gives[i64] = two
+                                 ^^^

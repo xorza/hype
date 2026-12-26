@@ -190,3 +190,24 @@ trait Misplaced {
     fn area(self: &Self) -> i64
 }
 fn misplaced(it: &dyn Misplaced) -> i64 { it.area() }
+
+// A `dyn` made of another states no argument: a call's own do, and what they state is held to it.
+trait Gives[T] { fn give(self: &Self, value: T) }
+
+trait Two: Gives[i32] + Gives[u8] { }
+
+trait One: Gives[i32] { }
+
+fn give_to[T](sink: &dyn Gives[T], value: T) { }
+
+fn none[T](sink: &dyn Gives[T]) { }
+
+fn stated(one: &dyn One, two: &dyn Two) {
+    give_to(two, 1_u8)
+    give_to(two, 1_i32)
+    give_to(two, 1_i64)
+    give_to(one, 1_u8)
+    none(two)
+    none(one)
+    let other: &dyn Gives[i64] = two
+}
