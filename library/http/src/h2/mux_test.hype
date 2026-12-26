@@ -449,7 +449,7 @@ test "a client that wastes what a server does is left alone" fn(heap: Heap)
         // CVE-2025-8671: the server is made to take them back.
         (asks: ASK, says: "\nWINDOW ID 0", count: 401),
         // CVE-2024-27316.
-        (asks: "CONTINUATION+open 1 *16384", says: "", count: 3),
+        (asks: "CONTINUATION+open 1 *16384", says: "", count: 4),
     ] {
         at_home(heap, async |listener| {
             let config = ServerConfig.new(heap, certificate(heap))

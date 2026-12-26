@@ -639,20 +639,63 @@ test "a request keeps its place until its handler has ended, whoever took it bac
     // CVE-2025-8671: what is wrong with a stream has the server end it, and its handler goes on.
     for wrong in &["RESET ID 8", "WINDOW ID 0", "DATA ID a"] {
         mut server = Talk.with_client(heap)
-        let asks = "HEADERS+end ID :method=GET;:scheme=https;:path=/;:authority=b"
+        let line = "HEADERS+end ID :method=GET;:scheme=https;:path=/;:authority=b"
         for nth in 0..100_u32 {
             let id = String.from(heap, 2 * nth + 1)
-            server.say(asks.replace(heap, "ID", id.as_str()).as_str()).drop()
+            server.say(line.replace(heap, "ID", id.as_str()).as_str()).drop()
             let (nth:, ..) = server.take_request()
             server.say(wrong.replace(heap, "ID", id.as_str()).as_str()).drop()
             assert(server.reply(nth, Status.OK, Length.Known(0)) is Err(_))
         }
         // One more is refused alone.
-        server.hears(asks.replace(heap, "ID", "201").as_str(), "RESET 201 7\n")
+        server.hears(line.replace(heap, "ID", "201").as_str(), "RESET 201 7\n")
         assert(server.session.next_request() is None)
         server.session.close(7)
-        server.hears(asks.replace(heap, "ID", "203").as_str(), "")
+        server.hears(line.replace(heap, "ID", "203").as_str(), "")
         assert(server.take_request().nth == 7)
+    }
+    // Those that the client has all of the answer to count no more for it, and are 200 with the others.
+    mut server = Talk.with_client(heap)
+    for nth in 0..200_u32 {
+        server.hears(asks(heap, 2 * nth + 1).as_str(), "")
+        let (nth: place, ..) = server.take_request()
+        if nth < 100 {
+            assert(server.reply(place, Status.OK, Length.Known(0)) == Ok(()))
+            server.out().drop()
+        }
+    }
+    server.hears(asks(heap, 401).as_str(), "RESET 401 7\n")
+    assert(server.reply(100, Status.OK, Length.Known(0)) == Ok(()))
+    server.out().drop()
+    server.hears(asks(heap, 403).as_str(), "RESET 403 7\n")
+    server.session.close(100)
+    server.hears(asks(heap, 405).as_str(), "")
+    assert(server.take_request().nth == 100)
+}
+
+test "headers a little too long are answered, and those of twice as many bytes end the connection" fn(
+    heap: Heap,
+) {
+    // `~` goes out as it is, so each frame has some 11,000 bytes.
+    let long = repeated(heap, "~", 11_000)
+    for (count:, says:) in &[
+        (count: 2_u32, says: ""),
+        (count: 3, says: "HEADERS+end 1 :status=431\n"),
+        (count: 5, says: "HEADERS+end 1 :status=431\n"),
+        (count: 6, says: "GOAWAY 0 0 11\n"),
+    ] {
+        mut server = Talk.with_client(heap)
+        mut lines = String.from(
+            heap,
+            "HEADERS+end+open 1 :method=GET;:scheme=https;:path=/;:authority=b",
+        )
+        for nth in 0..*count {
+            let open = if nth + 1 == *count { "" } else { "+open" }
+            lines.append(String.from(heap, "\nCONTINUATION${open} 1 x=${long}"))
+        }
+        let bytes = server.wire.bytes(lines.as_str())
+        assert(server.session.hear(bytes.as_slice()) == bytes.len())
+        server.says(*says)
     }
 }
 
@@ -671,8 +714,8 @@ test "what costs one end little and the other much has a bound" fn(heap: Heap) {
         // Answers that the client does not read: 17 bytes each of a ping, 9 of settings, and 13 of a stream that is gone.
         (line: "PING 0 12345678", borne: 3855, first: "", out: empty),
         (line: "SETTINGS 0", borne: 7281, first: "", out: empty),
-        // CVE-2024-27316: headers that never end, 16,384 bytes of them in a frame.
-        (line: "CONTINUATION+open 3 *16384", borne: 1, first: "HEADERS+open 3 *16384", out: empty),
+        // CVE-2024-27316: headers that never end, 16,384 bytes of them in a frame, to twice the 32 KiB they may count for.
+        (line: "CONTINUATION+open 3 *16384", borne: 3, first: "HEADERS+open 3 *16384", out: empty),
     ] {
         mut server = Talk.with_client(heap)
         server.say(POST).drop()

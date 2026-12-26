@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 205 batches with 658 items in ten areas. No question for the owner is open.
+There are 202 batches with 647 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -13,8 +13,8 @@ There are 205 batches with 658 items in ten areas. No question for the owner is 
 | `backend` | `ir`, `codegen` and `link` | 33 | 87 |
 | `front` | text, syntax, formatter, errors and the editor | 24 | 79 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
-| `core-std` | `library/core` and `library/std` | 20 | 106 |
-| `net-libs` | `library/crypto`, `library/tls` and `library/http` | 11 | 40 |
+| `core-std` | `library/core` and `library/std` | 19 | 99 |
+| `net-libs` | `library/crypto`, `library/tls` and `library/http` | 9 | 36 |
 | `harness` | tests, CI, editors and documents | 28 | 99 |
 
 "Hype" is `compiler/hype`, "C" is `compiler/c`. A place is `path:line` in the tree at commit `b7d0f43e`. "By reading" marks what no run has shown.
@@ -499,10 +499,7 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| core-std-26 | What the other packages wait for | Five batches of `http` and `tls` need its names; a lack of memory ends a server | - |
-| net-libs-5 | A read of TLS that fails does not wait for the writer | A peer that reads nothing holds a reader | core-std-26 |
-| net-libs-11 | What a server of HTTP/2 grants is what it takes | A client that keeps to the limit is refused | core-std-26 |
-| net-libs-12 | A request takes its turn at the pool under one lock | A request waits though there is room, and one that was stopped closes the pool | core-std-26 |
+| net-libs-12 | A request takes its turn at the pool under one lock | A request waits though there is room, and one that was stopped closes the pool | - |
 | core-std-6 | The scheduler: turns, timers and what waits | A program hangs or writes to file 0; a count is written behind a live `&` | - |
 | core-std-10 | The network's other bugs, and a world with silence | A name of an address reaches another place, or a processor spins | - |
 | core-std-9 | The resolver of Linux by its rules | An answer of a server is misread, or its silence waited for again and again | - |
@@ -590,7 +587,7 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 | core-std-17 | The containers of `core` have one interface | What the containers offer; later batches use it | - |
 | core-std-19 | `tasks` no longer rests on `net` | `Tasks.serve` becomes `Net.serve`, a public name | core-std-10 |
 | net-libs-18 | What a check of constant time allows is as small as it says | A check that allows too much; the keys below rest on it | - |
-| net-libs-19 | Keys are erased by a rule | Whether a key is erased is a promise | core-std-26, net-libs-18 |
+| net-libs-19 | Keys are erased by a rule | Whether a key is erased is a promise | net-libs-18 |
 | net-libs-15 | Two types for whom a server and a client believe | One exported type becomes two | - |
 | net-libs-21 | The public names, before the first release | The names of `http`, `tls` and `crypto` | net-libs-12, net-libs-15 |
 | harness-9 | What the documents state wrongly of the language | The design says what is not so | - |

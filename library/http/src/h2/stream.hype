@@ -119,6 +119,11 @@ impl Stream {
         )
     }
 
+    /// Whether both messages are whole, by which it counts for neither end any more.
+    pub fn is_over(self: &Self) -> bool {
+        self.rest is .Nothing && self.is_heard
+    }
+
     /// Notes how long the body is that comes, and whether there is one.
     pub fn await_body(
         self: &mut Self,

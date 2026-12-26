@@ -25,8 +25,11 @@ use message.{Asked, ReplyHead, RequestHead}
 use method.Method
 use status.Status
 
-/// How many requests a connection has at once, of which a server's keep their place until their handler has ended.
-pub comptime STREAM_COUNT_MAX = 100_usize
+/// How many requests a connection has at once, as a client may count them.
+comptime STREAM_COUNT_MAX = 100_usize
+
+/// How many a server holds, as each keeps its place until its handler has ended, which may be after the client has all of the answer.
+pub comptime HELD_COUNT_MAX = 200_usize
 
 /// How many streams may end with no answer that was wanted, whoever ended them, before the connection does. Each that is answered makes
 /// up for one.
@@ -284,6 +287,17 @@ impl Session {
         count
     }
 
+    /// How many of them count for the other end too, and those that were reset, whose handlers go on for nothing.
+    fn count_going(self: &Self) -> usize {
+        mut count = 0_usize
+        for stream in &self.streams {
+            if stream is Some(stream) && !stream.is_over() {
+                count += 1
+            }
+        }
+        count
+    }
+
     /// Whether another request may go out over it.
     pub fn is_open(self: &Self) -> bool {
         self.end is None && !self.is_ending
@@ -475,7 +489,9 @@ impl Session {
 
     /// Adds to the block of headers, and reads it where it is whole.
     fn go_on(self: &mut Self, block: Block, header: FrameHeader, bytes: &[u8]) -> Result[(), Code] {
-        if self.block_bytes.len() + bytes.len() > self.limits.headers_max {
+        // Headers as sent are no longer than they count for, so those that are a little too long are read, and are told so by an answer.
+        let left = 2 * u64.from(self.limits.headers_max) - u64.from(self.block_bytes.len())
+        if u64.from(bytes.len()) > left {
             fail Code.EnhanceYourCalm
         }
         self.block_bytes.push_all(bytes)
@@ -514,7 +530,8 @@ impl Session {
         if block.waits_for_itself {
             return self.refuse(id, Code.ProtocolError)
         }
-        if self.count() >= STREAM_COUNT_MAX {
+        let is_full = self.count() >= HELD_COUNT_MAX || self.count_going() >= STREAM_COUNT_MAX
+        if is_full {
             return self.refuse(id, Code.RefusedStream)
         }
         let asked = match fields.move().request(!block.is_over) {
@@ -1125,7 +1142,7 @@ impl Session {
         let stream = self.at(nth)
         let id = stream.id
         let is_said = stream.rest is .Nothing
-        let is_over = is_said && stream.is_heard
+        let is_over = stream.is_over()
         if id != 0 && stream.failure is None && !is_over {
             self.put_reset(id, match self.role {
                 .Client => Code.Cancel,
