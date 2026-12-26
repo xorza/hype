@@ -369,30 +369,6 @@ Batches of other areas that touch the same thing in both compilers:
 
 ### Wrong programs
 
-#### c-4. What a closure changes through a pattern
-Files: `sema/closure.c`, `sema/pattern.c`, `sema/hir.h`, `tests/check/err_closures.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `sema/closure.c:30`: `match s { .Circle(k) => { k.n += 1 } }` in a closure counts as reading `s`, so the closure is
-      taken as a `&fn` and two holders change one place. Target: `check_pattern` sets `lends_mut` on `MATCH`, `IS` and
-      `UNPACK` where a name of the pattern is a `&mut`, and `collect` visits their value with `CHANGE_CAPTURE`. Refused:
-      asking for a `mut` binding there, which a loan through a `&mut` does not need.
-      Test: three closures given as `&fn()`, by `match`, by `is` and by `let (a:, b:) = s`: three errors "the closure changes
-      `s`". The program is built today and gives 4.
-
-#### c-5. A frame touches each of its pages
-Files: `codegen/x86.c`, `codegen/arm.c`, `compiler/c/AGENTS.md`, `compiler/c/tests/`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `codegen/x86.c:629`, `codegen/arm.c:593`: only Windows gets a frame touched page by page. On Linux and macOS a frame of
-      up to 16 MiB steps over the guard page of a thread, and a call made before the large value is written uses memory below
-      it. The `hype` that the bootstrap builds runs so. Target: both prologues touch each 4 KiB, by the loop that Windows has
-      on x86-64 and `sub sp, sp, #4096; str xzr, [sp]` on Arm64. The rule goes into `compiler/c/AGENTS.md`.
-      Test: a thread calls a function that calls itself and holds an array of `ROOM` bytes, for 65,536, 98,304 and 131,072.
-      Each program ends by a signal at the guard page. Today all three print "below the guard page with no fault" and end
-      with 0. It is a program of CTest for x86-64 Linux, as it maps the memory below the stack itself. Arm64: by reading,
-      needs an Arm64 machine; there the encoding of c-17 holds it.
-
 #### c-6. The arena is seen by the address sanitizer
 Files: `base/arena.c`, `compiler/c/cmake/checks.cmake`
 Needs: nothing      Waits for the owner: nothing
@@ -758,4 +734,7 @@ Needs: c-20      Waits for the owner: nothing
 
 - **c-1**: what an assignment reads is compared with what it writes by their bindings, where the target had one reader of a slot, `binding_place`. `hype` compares them so too, as all that a closure captured is in one local.
 - **c-2**: `require_layout` also asks what a pointer steps over, a `dyn` table measures and a place leads through, in `hype` too: each read a size that is not there. An `Option[Mutex[Array[bool, 8]]]` of 24 bytes stands for `Option[Shared[bool]]`, as `Shared` is private to `core`.
+- **c-4**: whether a pattern lends for change is read from its names where captures are collected, with no flag kept on the `match`. The bootstrap quotes the whole place that is changed, `s.a.n`, as `hype` does. A part that a pattern takes out of a capture is refused
+  by `hype` for want of `.move()`, as the bootstrap has it: `move` before the closure alone does not make it right.
+- **c-5**: the last word of what is taken is touched too, for a call's arguments as for a frame, by one function of each processor.
 - **c-12**: what a constant says is kept for each depth it is asked at, not once, as the limit of 16 names counts from the condition. `hype` keeps it too: 14 constants that each name the last three times took it 14 seconds.

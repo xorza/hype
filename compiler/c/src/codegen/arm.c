@@ -302,6 +302,21 @@ typedef struct {
     unsigned reg;
     size_t offset, size;
 } MacLocation;
+// Touches each page and the new end, so that no step is over the page that guards the stack's end.
+static void reserve_stack(Arm *a, size_t reserve) {
+    if (reserve >= 4096) {
+        immediate(a, 12, reserve / 4096);
+        inst(a, 0xd14007ff);
+        inst(a, 0xf90003ff);
+        inst(a, 0xf100058c);
+        inst(a, 0x54ffffa1);
+        reserve %= 4096;
+    }
+    if (reserve) {
+        inst(a, 0xd10003ffU | ((uint32_t)reserve << 10U));
+        inst(a, 0xf90003ff);
+    }
+}
 static MacLocation mac_location(MacArgs *args, const Instruction *i, size_t index) {
     const Type type = i->args[index].type;
     const bool variadic = index >= i->data.call->callee->arity;
@@ -325,10 +340,7 @@ static void external_call(Arm *a, const Instruction *i) {
         (void)mac_location(&args, i, k);
     }
     const size_t size = align_up(args.stack, 16);
-    if (size) {
-        immediate(a, 12, size);
-        inst(a, 0xcb2c63ff);
-    }
+    reserve_stack(a, size);
     args = (MacArgs){0};
     for (size_t k = 0; k < i->data.call->arity; k++) {
         const Operand arg = i->args[k];
@@ -367,10 +379,7 @@ static void invoke(Arm *a, const Instruction *i) {
     const bool via = indirect(i->data.call->callee->result);
     const size_t count = i->data.call->arity + (via ? 1U : 0U);
     const size_t size = align_up(count * 8, 16);
-    if (size) {
-        immediate(a, 12, size);
-        inst(a, 0xcb2c63ff);
-    }
+    reserve_stack(a, size);
     if (via) {
         adjusted(a, i->dest, i->field, 0);
         argument_slot(a, 0, 9);
@@ -593,10 +602,7 @@ static void emit(Arm *a, const Instruction *i) {
 static void prologue(Arm *a, const Function *f) {
     inst(a, 0xa9bf7bfd);
     inst(a, 0x910003fd);
-    if (f->mir->frame_size) {
-        immediate(a, 12, f->mir->frame_size);
-        inst(a, 0xcb2c63ff);
-    }
+    reserve_stack(a, f->mir->frame_size);
     const size_t first = indirect(f->result) ? 3 : 2;
     for (size_t j = 0; j < f->arity; j++) {
         const Type type = f->params[j].type;
@@ -626,8 +632,7 @@ static void heap_call(Arm *a, const Function *f, const Function *runtime) {
     const size_t size = align_up((count + 1) * 8, 16);
     inst(a, 0xa9bf7bfd);
     inst(a, 0x910003fd);
-    immediate(a, 12, size);
-    inst(a, 0xcb2c63ff);
+    reserve_stack(a, size);
     if (hidden) {
         inst(a, 0xf9400baa);
         argument_slot(a, 0, 10);

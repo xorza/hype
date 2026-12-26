@@ -110,6 +110,66 @@ executable = "answer"
     expect(1 "" "error: the interpreter has no external function `tell` of these types\n" "${compiler}" interpret)
     file(WRITE "${work}/src/main.hype" "unsafe extern fn main()\n")
     expect(1 "" "src/main.hype: error: no `fn main`\n" "${compiler}" interpret)
+elseif(name STREQUAL "stack_guard")
+    # What lies below the page that guards a thread's stack is mapped, so a frame that steps over the
+    # page writes there and nothing tells.
+    if(NOT host STREQUAL "x86_64-linux")
+        cmake_language(EXIT 77)
+    endif()
+    file(WRITE "${work}/package.hype" "name = \"corpus.programs\"\nexecutable = \"answer\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\ndependencies = (std: (path: \"${CMAKE_CURRENT_LIST_DIR}/../../../library/std\"))\n")
+    foreach(words IN ITEMS 8192 12288 16384)
+        string(CONFIGURE [=[
+use core.cmp.{max, min}
+use core.panic.assert
+use std.out.Out
+use std.threads.Threads
+
+@intrinsic
+unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
+
+comptime WORDS: usize = @words@
+comptime PAGE: usize = 4096
+// A thread of `std` has so much of a stack, and a page below it that nothing reads or writes.
+comptime STACK: usize = 0x80_0000
+comptime BELOW: usize = 0x40_0000
+
+fn here() -> usize {
+    mut byte = 0_u8
+    let at: *mut u8 = &mut byte
+    at.address()
+}
+
+fn down(guard: usize, n: u64) -> u64
+        uses Out {
+    if here() < guard {
+        Out.print("below the guard page with no fault")
+        return 0
+    }
+    let rest = down(guard, n + 1)
+    let room: Array[u64, WORDS] = Array.filled(rest)
+    room[usize.from(n % 8192)]
+}
+
+fn main() uses Out, Threads {
+    let first = here()
+    Threads.run(2, |_| {
+        let top = (here() + PAGE - 1) / PAGE * PAGE
+        // The first thread, whose stack has no such page, waits for the other to end the program.
+        while max(first, top) - min(first, top) < PAGE * 2 && here() != 0 { }
+        let guard = top - STACK - PAGE
+        // `mmap`, to read and write, private, of no file, and nowhere that something lies.
+        let placed = unsafe { syscall(9, guard - BELOW, BELOW, 3, 0x10_0022, !0_usize, 0) }
+        assert(placed == isize.wrapping_from(guard - BELOW))
+        down(guard, 0).drop()
+        // `exit_group`.
+        unsafe { syscall(231, 0, 0, 0, 0, 0, 0) }.drop()
+    })
+}
+]=] program @ONLY)
+        file(WRITE "${work}/src/main.hype" "${program}")
+        expect(0 "" "" "${compiler}" build)
+        expect("Segmentation fault" "" "" "${work}/build/${host}/answer")
+    endforeach()
 elseif(name STREQUAL "arrays")
     file(WRITE "${work}/src/main.hype" [=[
 fn main() {
