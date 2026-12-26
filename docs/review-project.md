@@ -2,14 +2,14 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 233 batches with 751 items in ten areas. No question for the owner is open.
+There are 232 batches with 746 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `soundness` | rules of the language that are broken, in both compilers | 4 | 15 |
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 28 | 80 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 20 | 45 |
-| `c` | the bootstrap, `compiler/c` | 21 | 73 |
+| `c` | the bootstrap, `compiler/c` | 20 | 68 |
 | `backend` | `ir`, `codegen` and `link` | 33 | 87 |
 | `front` | text, syntax, formatter, errors and the editor | 26 | 88 |
 | `driver` | the driver, manifests, collections and targets | 26 | 55 |
@@ -499,7 +499,6 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| c-2 | One state of a layout | C gives one type two layouts | - |
 | c-4 | What a closure changes through a pattern | C loses what a closure changes | - |
 | c-5 | A frame touches each of its pages | C writes past the guard page of a stack | - |
 | core-std-1 | The console read of Windows stays in its room | Two bytes are written past the caller's buffer on Windows | - |

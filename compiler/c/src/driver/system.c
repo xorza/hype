@@ -70,7 +70,7 @@ static Cells output_cells(System *io, Word dest, size_t width) {
     if (refused(io)) {
         return (Cells){0};
     }
-    return access_memory(io->storage, dest, (Layout){width, 1}, MODIFY);
+    return access_memory(io->storage, dest, laid_out(width, 1), MODIFY);
 }
 void fill_bytes(System *io, Word dest, Text bytes) {
     const Cells at = output_cells(io, dest, bytes.length);
@@ -327,7 +327,7 @@ uint64_t write_bytes(System *io, const Word *args) {
     }
     Text bytes = {0};
     if (length) {
-        const Cells text = access_memory(io->storage, args[1], (Layout){length, 1}, OBSERVE);
+        const Cells text = access_memory(io->storage, args[1], laid_out(length, 1), OBSERVE);
         if (!check_bytes(io->storage, text, length)) {
             return 0;
         }

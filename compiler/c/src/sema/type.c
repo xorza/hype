@@ -296,7 +296,7 @@ Type tuple_type(Arena *arena, Member *members, size_t count) {
         nested = count_nested(nested, members[i].type);
     }
     if (nested >= TYPE_LIMIT) {
-        record->layout = (Layout){SIZE_MAX, 1};
+        record->layout = (Layout){.alignment = 1};
         return (Type){
             .kind = TUPLE_TYPE, .data.record = record, .name = "(…)", .nested = TYPE_LIMIT};
     }
@@ -317,9 +317,7 @@ Type tuple_type(Arena *arena, Member *members, size_t count) {
     }
     repeat(&name, ')', 1);
     repeat(&name, 0, 1);
-    if (!layout_fields(record)) {
-        return unknown;
-    }
+    (void)layout_fields(record);
     return (Type){.kind = TUPLE_TYPE,
                   .name = name.data,
                   .data.record = record,

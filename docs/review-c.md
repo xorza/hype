@@ -310,6 +310,9 @@ lowering half of `overload.c` becomes `lower_operator.c`. `check_field_visibilit
 
 - **A layout has a state.** Refused: a limit checked at each reader, which is what failed at three of them; an error told
   inside `layout_of`, which has no place to tell it at. Own reasoning, and what `hype` does with its result type.
+- **A type that is too large by its arguments is told of where a body uses it**, by both compilers: held, measured, stepped over, or led through to a part. The declaration of a generic is not at fault, and an error at `Option` in `core` names nobody's
+  line. One of no arguments is told of at its declaration, and what holds it is not told of too. Refused: an error at the first instance's declaration, as `hype` had it; one wherever the type is named, as a reference to such a value is no value. rustc too tells of
+  [values too big for the target](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_middle/ty/layout/enum.LayoutError.html) when it lays out the instance.
 - **An upcast makes a new table whenever the trait differs.** `UNMARK` is only for the same trait with fewer marks.
   Refused: slot numbers that hold across supertraits, which need one layout for all orders of inheritance.
 - **Circles of traits are told by the trait alone, before any walk.** Refused: a second numeric limit; `hype` has one, and
@@ -365,32 +368,6 @@ Batches of other areas that touch the same thing in both compilers:
 | c-15 | front-7 | `append_printed` | nothing is left of it here: front-7 does it for both |
 
 ### Wrong programs
-
-#### c-2. One state of a layout
-Files: `sema/type.h`, `sema/type.c`, `sema/layout.c`, `sema/moves.c`, `sema/primitives.c`, `sema/check.c`, `sema/instance.c`, `sema/closure.c`, `sema/inference.c`, `tests/check/err_too_large.hype`, `tests/run/field_order.hype`, `tests/run/closure_values.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `sema/primitives.c:358` (`layout_value`), read by `codegen/x86.c:750` and the interpreter: `size_of` of a type past
-      2^63 bytes gives 2^64 - 1 and the program is built. Target: `Layout.state`; `finalize_mir` asks `require_layout` for
-      each `QUERY_LAYOUT` as for each local.
-      Test: `size_of[Array[u64, 0x1000_0000_0000_0000]]()` in `tests/check/err_too_large.hype` is one error, "is too large: a
-      value has less than 2^63 bytes".
-- [ ] `sema/moves.c:351`: a closure with a local of 2^63 bytes aborts the compiler, as a closure has no `R_NAME`. Target:
-      `name_span(f)`, which goes to the enclosing function.
-      Test: `|at: &Array[u64, 0x1000_0000_0000_0000]| { let copy = *at }` in `g`: one error at the name `g`, status 1.
-- [ ] `sema/type.c:320`, `sema/check.c:166`, `sema/instance.c:351`: a tuple that is too large is `unknown`. It is refused
-      behind a reference, and in an instance another error stands in its place. Target: `tuple_type` always gives the tuple,
-      with `TOO_LARGE` in its record, and `require_layout` tells it where a value is held. The texts at
-      `sema/closure.c:205` and `sema/inference.c:665` go.
-      Test: with `struct S0 { a: Array[u64, 0x0800_0000_0000_0000] }`, `fn f(at: &(a: S0, b: S0)) { }` and
-      `both(None, x)` with `at: Option[&(a: T, b: T)]` are taken. `fn f(at: (a: S0, b: S0)) { }` is one error at `f`.
-- [ ] `sema/layout.c:200`: a closure's spare values hold the tag of an `Option` around it. `hype` leaves them unused, so the
-      same type is 8 bytes in C and 16 in `hype`. Target: `!record->closure &&` in the condition, with a
-      comment that names the rule at `compiler/hype/sema/AGENTS.md:84`: a closure that waits writes over what it captured.
-      Test: the size of an `Option` of a closure with one captured reference is 16, in `tests/run/closure_values.hype`.
-- [ ] `tests/run/field_order.hype`: no shared case holds a table of sizes, `hype` has it in its own tests alone. Target: add
-      it here. Test: `Option[&i32]` 8, `Option[bool]` 1, `Option[u64]` 16, `Option[Shared[bool]]` 2, each worked out in a
-      comment.
 
 #### c-4. What a closure changes through a pattern
 Files: `sema/closure.c`, `sema/pattern.c`, `sema/hir.h`, `tests/check/err_closures.hype`
@@ -780,4 +757,5 @@ Needs: c-20      Waits for the owner: nothing
 ## Changed
 
 - **c-1**: what an assignment reads is compared with what it writes by their bindings, where the target had one reader of a slot, `binding_place`. `hype` compares them so too, as all that a closure captured is in one local.
+- **c-2**: `require_layout` also asks what a pointer steps over, a `dyn` table measures and a place leads through, in `hype` too: each read a size that is not there. An `Option[Mutex[Array[bool, 8]]]` of 24 bytes stands for `Option[Shared[bool]]`, as `Shared` is private to `core`.
 - **c-12**: what a constant says is kept for each depth it is asked at, not once, as the limit of 16 names counts from the condition. `hype` keeps it too: 14 constants that each name the last three times took it 14 seconds.

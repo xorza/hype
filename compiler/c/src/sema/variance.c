@@ -82,7 +82,7 @@ static bool destroys_with(Type type, Parameters params) {
         return true;
     }
     const Record *r = record_if_any(type);
-    if (!r || r->layout.size == SIZE_MAX) {
+    if (!r || r->recursive || type.nested >= TYPE_LIMIT) {
         return false;
     }
     if (type.kind == TUPLE_TYPE || r->closure) {

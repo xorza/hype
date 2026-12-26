@@ -204,10 +204,7 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
         *tail = value;
         tail = &value->next;
     }
-    if (!layout_fields(r)) {
-        check_error(c, n, "the closure is too large");
-        return make_expr(c, n, CLOSURE, unknown, NULL);
-    }
+    (void)layout_fields(r);
     f->params[0] =
         (Binding){.name = "captures",
                   .function = f,

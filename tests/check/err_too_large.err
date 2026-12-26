@@ -1,24 +1,75 @@
-src/main.hype:61:8: error: `S60` is too large: a value has less than 2^63 bytes
+src/main.hype:63:8: error: `S60` is too large: a value has less than 2^63 bytes
 struct S60 { a: S59, b: S59 }
        ^^^
-src/main.hype:63:8: error: `Twice` is too large: a value has less than 2^63 bytes
+src/main.hype:65:8: error: `Twice` is too large: a value has less than 2^63 bytes
 struct Twice { a: S59, b: S59 }
        ^^^^^
-src/main.hype:65:8: error: `Padded` is too large: a value has less than 2^63 bytes
+src/main.hype:67:8: error: `Padded` is too large: a value has less than 2^63 bytes
 struct Padded { most: Most, last: u8 }
        ^^^^^^
-src/main.hype:67:8: error: `Values` is too large: a value has less than 2^63 bytes
+src/main.hype:69:8: error: `Values` is too large: a value has less than 2^63 bytes
 struct Values { a: Array[u64, 0x1000_0000_0000_0000] }
        ^^^^^^
-src/main.hype:70:4: error: this function holds a value of `Array[u64, 1152921504606846976]`, which is too large: a value has less than 2^63 bytes
+src/main.hype:72:4: error: this function uses `Array[u64, 1152921504606846976]`, which is too large: a value has less than 2^63 bytes
 fn holds(values: Array[u64, 0x1000_0000_0000_0000], at: &Array[u64, 0x1000_0000_0000_0000]) { }
    ^^^^^
-src/main.hype:72:20: error: `Missing` is not declared
+src/main.hype:74:20: error: `Missing` is not declared
 struct Broken { a: Missing, b: S59 }
                    ^^^^^^^
-src/main.hype:73:27: error: `a` is already declared
+src/main.hype:75:27: error: `a` is already declared
 struct Repeated { a: S59, a: S59 }
                           ^
-src/main.hype:73:19: note: declared here
+src/main.hype:75:19: note: declared here
 struct Repeated { a: S59, a: S59 }
                   ^
+src/main.hype:83:8: error: `OfPair` is too large: a value has less than 2^63 bytes
+struct OfPair { pair: Pair[Half] }
+       ^^^^^^
+src/main.hype:95:4: error: this function uses `(a: Half, b: Half)`, which is too large: a value has less than 2^63 bytes
+fn a_tuple(at: (a: Half, b: Half)) { }
+   ^^^^^^^
+src/main.hype:96:4: error: this function uses `Pair[Half]`, which is too large: a value has less than 2^63 bytes
+fn a_pair(at: Pair[Half]) { }
+   ^^^^^^
+src/main.hype:97:4: error: this function uses `Array[Pair[Half], 2]`, which is too large: a value has less than 2^63 bytes
+fn an_array(at: Array[Pair[Half], 2]) { }
+   ^^^^^^^^
+src/main.hype:98:4: error: this function uses `Option[(a: Half, b: Half)]`, which is too large: a value has less than 2^63 bytes
+fn a_result(at: &Half) -> Option[(a: Half, b: Half)] { None }
+   ^^^^^^^^
+src/main.hype:100:4: error: this function uses `Option[Pair[Half]]`, which is too large: a value has less than 2^63 bytes
+fn a_local[T](at: &T) { let y: Option[Pair[T]] = None }
+   ^^^^^^^
+src/main.hype:102:4: error: this function uses a closure, which is too large: a value has less than 2^63 bytes
+fn a_closure(a: Half, b: Half) {
+   ^^^^^^^^^
+src/main.hype:108:4: error: this function uses `Array[u64, 1152921504606846976]`, which is too large: a value has less than 2^63 bytes
+fn in_closure() { let f = |at: &Array[u64, 0x1000_0000_0000_0000]| { let copy = *at } }
+   ^^^^^^^^^^
+src/main.hype:110:4: error: this function uses `Pair[Half]`, which is too large: a value has less than 2^63 bytes
+fn a_field(at: &Pair[Half]) -> &Half { &at.b }
+   ^^^^^^^
+src/main.hype:111:4: error: this function uses `Array[u64, 1152921504606846976]`, which is too large: a value has less than 2^63 bytes
+fn an_element(at: &Array[u64, 0x1000_0000_0000_0000]) -> &u64 { &at[7] }
+   ^^^^^^^^^^
+src/main.hype:112:4: error: this function uses `Pair[Half]`, which is too large: a value has less than 2^63 bytes
+fn of_slice(at: &[Pair[Half]]) -> &Pair[Half] { &at[1] }
+   ^^^^^^^^
+src/main.hype:113:4: error: this function uses `Pair[Half]`, which is too large: a value has less than 2^63 bytes
+fn once(at: &Pair[Half]) {
+   ^^^^
+src/main.hype:118:4: error: this function uses `Array[u64, 1152921504606846976]`, which is too large: a value has less than 2^63 bytes
+fn asked() -> usize { size_of[Array[u64, 0x1000_0000_0000_0000]]() }
+   ^^^^^
+src/main.hype:119:4: error: this function uses `Pair[Half]`, which is too large: a value has less than 2^63 bytes
+fn asked_by[T]() -> usize { size_of[T]() }
+   ^^^^^^^^
+src/main.hype:121:4: error: this function uses `Pair[Half]`, which is too large: a value has less than 2^63 bytes
+fn stepped(at: *Pair[Half]) -> *Pair[Half] { unsafe { at.add(1) } }
+   ^^^^^^^
+src/main.hype:122:4: error: this function uses `Pair[Half]`, which is too large: a value has less than 2^63 bytes
+fn between(at: *Pair[Half], from: *Pair[Half]) -> isize { unsafe { at.offset_from(from) } }
+   ^^^^^^^
+src/main.hype:125:4: error: this function uses `Pair[Half]`, which is too large: a value has less than 2^63 bytes
+fn erased(at: &Pair[Half]) -> &dyn Sized { at }
+   ^^^^^^

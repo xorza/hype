@@ -1,3 +1,9 @@
+//- package
+name = "corpus.err_too_large"
+unsafe = true
+//- main
+use core.mem.size_of
+
 struct S0 { a: u64 }
 struct S1 { a: S0, b: S0 }
 struct S2 { a: S1, b: S1 }
@@ -73,5 +79,53 @@ struct Broken { a: Missing, b: S59 }
 struct Repeated { a: S59, a: S59 }
 struct Unlaid { a: Broken, b: Broken }
 struct Again { a: Repeated, b: Repeated }
+
+// A type with arguments is told of where a value of it is used, as its declaration is not at fault.
+// Half is 2^62 bytes, so two of it are too large.
+struct Half { a: Array[u64, 0x0800_0000_0000_0000] }
+struct Pair[T] { a: T, b: T }
+struct OfPair { pair: Pair[Half] }
+// What holds one that is told of is not told of too, wherever the field is.
+struct After { a: Pair[Half], b: OfPair }
+struct Before { a: OfPair, b: Pair[Half] }
+struct AfterOf[T] { a: Pair[T], b: OfPair }
+fn after(at: AfterOf[Half], of_two: (a: Half, b: Half, c: OfPair)) { }
+
+fn behind(at: &(a: Half, b: Half), pair: &Pair[Half]) { }
+fn both[T](at: Option[&(a: T, b: T)], value: &T) { }
+fn passed(half: &Half) { both(None, half) }
+fn passed_on(at: &(a: Half, b: Half), pair: &Pair[Half]) { behind(at, pair) }
+
+fn a_tuple(at: (a: Half, b: Half)) { }
+fn a_pair(at: Pair[Half]) { }
+fn an_array(at: Array[Pair[Half], 2]) { }
+fn a_result(at: &Half) -> Option[(a: Half, b: Half)] { None }
+fn of_struct(at: OfPair) { }
+fn a_local[T](at: &T) { let y: Option[Pair[T]] = None }
+fn calls_local(half: &Half) { a_local(half) }
+fn a_closure(a: Half, b: Half) {
+    let f = move || {
+        let one = &a
+        let other = &b
+    }
+}
+fn in_closure() { let f = |at: &Array[u64, 0x1000_0000_0000_0000]| { let copy = *at } }
+
+fn a_field(at: &Pair[Half]) -> &Half { &at.b }
+fn an_element(at: &Array[u64, 0x1000_0000_0000_0000]) -> &u64 { &at[7] }
+fn of_slice(at: &[Pair[Half]]) -> &Pair[Half] { &at[1] }
+fn once(at: &Pair[Half]) {
+    let one = &at.a
+    let other = &at.b
+}
+
+fn asked() -> usize { size_of[Array[u64, 0x1000_0000_0000_0000]]() }
+fn asked_by[T]() -> usize { size_of[T]() }
+fn asks() -> usize { asked_by[Pair[Half]]() }
+fn stepped(at: *Pair[Half]) -> *Pair[Half] { unsafe { at.add(1) } }
+fn between(at: *Pair[Half], from: *Pair[Half]) -> isize { unsafe { at.offset_from(from) } }
+trait Sized { fn size(self: &Self) -> usize }
+impl[T] Sized for Pair[T] { fn size(self: &Self) -> usize { 0 } }
+fn erased(at: &Pair[Half]) -> &dyn Sized { at }
 
 fn main() { }

@@ -41,9 +41,21 @@ typedef struct Bound Bound;
 typedef struct Trait Trait;
 typedef struct Implementation Implementation;
 typedef struct Associated Associated;
+typedef enum {
+    // Of a type not read yet, with a parameter in it, with an error of its own or that holds
+    // itself.
+    NO_LAYOUT,
+    LAID_OUT,
+    TOO_LARGE
+} LayoutState;
+// The size and the alignment say something where the type is laid out alone.
 typedef struct {
     size_t size, alignment;
+    LayoutState state;
 } Layout;
+static inline Layout laid_out(size_t size, size_t alignment) {
+    return (Layout){.size = size, .alignment = alignment, .state = LAID_OUT};
+}
 typedef enum { LOCAL_ONLY = 0, CAN_SEND = 1, CAN_SHARE = 2, BOTH_MARKS = 3 } ThreadMarks;
 typedef struct ArrayType ArrayType;
 struct Type {
@@ -217,6 +229,8 @@ struct Record {
         non_exhaustive, c_layout;
     DerivedFields *derived;
     bool recursive, incomplete, invalid_fields, invariant, hides;
+    // Of one that is TOO_LARGE: the declaration of a struct or an enum in it tells of it.
+    bool told_too_large;
     Member *members;
     Variant *variants;
     size_t variant_count;
@@ -261,7 +275,10 @@ Layout layout_of(Type type);
 bool unsized(Type type);
 size_t align_up(size_t size, size_t alignment);
 bool incomplete_layout(Type type);
-bool layout_fields(Record *record);
+LayoutState layout_fields(Record *record);
+// Whether a type that is too large is so by a struct or an enum that is told of where it is
+// declared, as one is with no arguments.
+bool told_too_large(Type type);
 Type tag_type(const Record *record);
 bool tag_bits(const Record *record, size_t variant, uint64_t *out);
 size_t variant_index(const Record *record, const unsigned char *bytes);
