@@ -30,7 +30,14 @@ struct Folder { path: String, names: Vec[String] }
 
 /// The folder `package` as the names of its files start: the current one's start with nothing.
 pub fn folder_of(package: &Str) -> &Str {
-    if package == "." { "" } else { package.strip_prefix("./") else package }
+    mut folder = package
+    while folder.strip_prefix("./") is Some(below) {
+        folder = below
+        while folder.strip_prefix("/") is Some(rest) {
+            folder = rest
+        }
+    }
+    if folder == "." { "" } else { folder }
 }
 
 /// Where the manifest of the package in the folder `package` lies.

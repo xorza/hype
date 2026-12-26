@@ -13,6 +13,24 @@ err_numbers.hype:3:17: error: an integer type cannot follow a number with a poin
 err_numbers.hype:3:21: error: no token starts with this character
     let b = 1.5_i32 # 2
                     ^
+err_numbers.hype:8:14: error: an underscore in a number stands between two digits or before the suffix
+    let a = 1_e9
+             ^
+err_numbers.hype:9:16: error: an underscore in a number stands between two digits or before the suffix
+    let b = 1.5_E3
+               ^
+err_numbers.hype:10:14: error: an underscore in a number stands between two digits or before the suffix
+    let c = 1_e+3
+             ^
+err_numbers.hype:11:14: error: an underscore in a number stands between two digits or before the suffix
+    let d = 1_e9_f64
+             ^
+err_numbers.hype:12:15: error: the suffix names no number type
+    let e = 1_e
+              ^
+err_numbers.hype:13:16: error: an underscore in a number stands between two digits or before the suffix
+    let g = 1e5_
+               ^
 
 File
   items:
@@ -29,3 +47,33 @@ File
           Let
             pattern: Name b
             value: Float 1.5_i32
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=exponents
+      body: Block
+        statements:
+          Let
+            pattern: Name a
+            value: Float 1_e9
+          Let
+            pattern: Name b
+            value: Float 1.5_E3
+          Let
+            pattern: Name c
+            value: Float 1_e+3
+          Let
+            pattern: Name d
+            value: Float 1_e9_f64
+          Let
+            pattern: Name e
+            value: Int 1_e
+          Let
+            pattern: Name g
+            value: Float 1e5_
+          Let
+            pattern: Name h
+            value: Binary op=Add
+              lhs: Binary op=Add
+                lhs: Binary op=Add
+                  lhs: Int 0x1_e9
+                  rhs: Int 1_f64
+                rhs: Int 1_000_u32
+              rhs: Float 1e5_f32

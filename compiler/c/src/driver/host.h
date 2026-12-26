@@ -1,7 +1,7 @@
 #pragma once
 #include "source/text.h"
 #include <stdio.h>
-typedef enum { PATH_MISSING, PATH_FILE, PATH_DIRECTORY, PATH_ERROR } PathKind;
+typedef enum { PATH_MISSING, PATH_FILE, PATH_DIRECTORY, PATH_OTHER, PATH_ERROR } PathKind;
 typedef struct {
     const char *text;
 } FileName;
@@ -13,6 +13,7 @@ typedef struct {
     int count;
     char **values;
 } HostArguments;
+// Opens what is closed of the standard streams too, as the next file would have the number of one.
 HostArguments host_arguments(Arena *arena, int argc, char **argv);
 const char *host_path(Arena *arena, const char *path);
 FILE *open_input(Arena *arena, const char *path);
@@ -24,4 +25,5 @@ const char *canonical(Arena *arena, const char *path);
 bool directory_read(Arena *arena, const char *path, Directory *dir);
 void system_error(Buffer *out, int number);
 typedef enum { SOURCE_FILE, EXECUTABLE_FILE } FileMode;
+// A name beside `path` is written and moved there, so `path` has all of it or what it had.
 bool write_file(Arena *arena, const char *path, Text bytes, FileMode mode);

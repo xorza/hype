@@ -27,7 +27,7 @@ use crate::run::{End, Run, WELL, ended, gave, printed, transcript};
 use crate::texts::{OF_BOTH, OF_HYPE, Text, facts, trees};
 use crate::{
     SCRATCH, children_beside, copy_tree, leave_out, library_beside, lists_addresses,
-    repository_beside, starts_others, with_dot_names, workspace,
+    repository_beside, starts_others, std_and_a_program, with_dot_names, workspace,
 };
 
 #[test]
@@ -1425,6 +1425,9 @@ fn a_command_in_a_workspace_does_what_the_bootstrap_does() {
     let above = root.parent().unwrap();
     assert_eq!(same(&root, &["build"]), 2);
     assert_eq!(same(above, &["build", "./workspace"]), 2);
+    // Every `/` after the dot is one with it: none leads to the root.
+    assert_eq!(same(above, &["build", ".//workspace"]), 2);
+    assert_eq!(same(&root, &["build", ".///.//app"]), 1);
     assert_eq!(same(&root, &["build", "app"]), 1);
     assert_eq!(same(&root.join("app"), &["build"]), 1);
     for args in [
@@ -1437,6 +1440,9 @@ fn a_command_in_a_workspace_does_what_the_bootstrap_does() {
     ] {
         assert_eq!(same(&root, args), 0, "{args:?}");
     }
+
+    let with_std = std_and_a_program("self/std_and_a_program");
+    assert_eq!(hype(&with_std, &["build"]), gave(0, "", ""));
 
     let write = |file: &str, text: &str| fs::write(root.join(file), text).unwrap();
     // Two packages of one name are no program, in which each function has a name of its own.
@@ -1467,6 +1473,9 @@ fn a_command_in_a_workspace_does_what_the_bootstrap_does() {
     for args in [&["check"][..], &["build"], &["check", "app"]] {
         same(&root, args);
     }
+    same(&root, &["check", ".//app"]);
+    let error = hype(&root, &["check", ".//app"]).stderr;
+    assert!(error.starts_with("app/src/main.hype:1:"), "{error}");
     write("workspace.hype", "members = [\"libs/lib\"]\n");
     same(&root, &["build"]);
     write("workspace.hype", "members = [1, 2]\ntitle = 1\n= 3\n");

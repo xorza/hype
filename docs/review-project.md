@@ -2,14 +2,14 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 173 batches with 532 items in ten areas. No question for the owner is open.
+There are 171 batches with 525 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `soundness` | rules of the language that are broken, in both compilers | 4 | 15 |
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 26 | 72 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 14 | 32 |
-| `c` | the bootstrap, `compiler/c` | 12 | 42 |
+| `c` | the bootstrap, `compiler/c` | 10 | 35 |
 | `backend` | `ir`, `codegen` and `link` | 29 | 83 |
 | `front` | text, syntax, formatter, errors and the editor | 21 | 72 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
@@ -512,8 +512,6 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 | sema-tables-6 | A depth that is passed is told | A type that has a trait is told to lack it | sema-tables-5 |
 | sema-tables-8 | The bootstrap takes a `dyn` with an operation by value | C refuses a right `dyn` | - |
 | sema-bodies-5 | One walk says whether two types could be one | Right programs are refused, as three arms are missing | - |
-| c-13 | The lexer | C takes a wrong number | - |
-| c-14 | The driver | What a program prints lands in its file, and warnings are lost | - |
 | c-15 | Places and forms | C refuses a right write, and tells one value twice | - |
 | c-16 | One text for one error | One text for one error, after the checks above are right | - |
 | front-7 | What is printed cannot drive a terminal | A name of a file drives the terminal, in both compilers | - |
@@ -654,7 +652,7 @@ Each has its number before and after, measured on the final shape.
 | backend-14 | Keep a finished function in lists of its own size | 250 MiB less at the peak of a build | driver-26 |
 | c-21 | Instances are found by hash | Half of the time of the bootstrap | - |
 | c-22 | A type with nothing to put in stays as it is | The rest of the same walk | c-21 |
-| c-23 | Literals, copies and memory | Constants cost 4 % of the bootstrap's check | c-14, c-17 |
+| c-23 | Literals, copies and memory | Constants cost 4 % of the bootstrap's check | c-17 |
 | sema-tables-24 | The body of an instance is written once | Instances are 12 % of a check | sema-tables-17, driver-19 |
 | sema-tables-25 | The limit of instances is one of memory | The limit is told before the memory ends | sema-tables-24 |
 | sema-bodies-21 | The buffers of a body are kept for the next | Buffers live longer than one body | sema-bodies-15, sema-bodies-19 |
@@ -688,7 +686,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | sema-bodies-22 | Tests and one loop of the move analysis | Tests of the move analysis, and one loop | - |
 | backend-35 | Small things of the linker | Small things | backend-7 |
 | backend-36 | Small things of the assemblers | Small things | backend-30, backend-31 |
-| c-18 | Windows, by reading | By reading, on Windows | c-14 |
+| c-18 | Windows, by reading | By reading, on Windows | - |
 | c-24 | Small repetition | Small repetition | c-20 |
 | core-std-25 | What no test reaches | What no test reaches, and the check against MPFR | core-std-23 |
 | harness-6 | The same inputs by a seed, and inputs that were missing | Inputs that were missing, and the same by a seed | harness-5 |

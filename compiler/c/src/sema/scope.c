@@ -333,7 +333,15 @@ static void use_path(Program *program, Module *m, const char *full, const Token 
         if (owner) {
             target = item_of(m, owner, at);
         } else {
-            diagnose(s, (Problem){.span = span, .text = "no module or item is at this path"});
+            const char *skipped = module_omitted(p, name)     ? name
+                                  : module_omitted(p, parent) ? parent
+                                                              : NULL;
+            const char *text = "no module or item is at this path";
+            if (skipped) {
+                const char *file = combine(s->arena, "src/", skipped, ".hype");
+                text = combine(s->arena, "`", join(s->arena, p->folder, file), "` " LEFT_OUT);
+            }
+            diagnose(s, (Problem){.span = span, .text = text});
         }
     }
     const char *imported = text(s, at);
@@ -503,8 +511,10 @@ void resolve(Checked *checked) {
              tag_of(entry->node, R_LINKAGE) == V_EXTERN)) {
             diagnose(&p->manifest.syntax,
                      (Problem){.span = p->manifest.executable_span,
-                               .text = "this names the executable of a program, and the package "
-                                       "has no `fn main`"});
+                               .text = module_omitted(p, "main")
+                                           ? "`src/main.hype` " LEFT_OUT
+                                           : "this names the executable of a program, and the "
+                                             "package has no `fn main`"});
         }
     }
 }

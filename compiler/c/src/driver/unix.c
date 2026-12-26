@@ -17,6 +17,12 @@
 
 HostArguments host_arguments(Arena *arena, int argc, char **argv) {
     (void)arena;
+    for (int fd = STDIN_FILENO; fd <= STDERR_FILENO; ++fd) {
+        // The lowest number that is free is given, which is this one.
+        if (fcntl(fd, F_GETFD) < 0 && open("/dev/null", O_RDWR) != fd) {
+            return (HostArguments){0};
+        }
+    }
     return (HostArguments){argc, argv};
 }
 const char *host_path(Arena *arena, const char *path) {
@@ -31,7 +37,9 @@ PathKind path_kind(Arena *arena, const char *path) {
     (void)arena;
     struct stat info;
     if (stat(path, &info) == 0) {
-        return S_ISDIR(info.st_mode) ? PATH_DIRECTORY : PATH_FILE;
+        return S_ISDIR(info.st_mode)   ? PATH_DIRECTORY
+               : S_ISREG(info.st_mode) ? PATH_FILE
+                                       : PATH_OTHER;
     }
     return errno == ENOENT || errno == ENOTDIR ? PATH_MISSING : PATH_ERROR;
 }
@@ -117,9 +125,10 @@ void system_error(Buffer *out, int number) {
     write_string(out, ")");
 }
 
+enum { TEMP_SUFFIX_MAX = 48 };
 bool write_file(Arena *arena, const char *path, Text bytes, FileMode mode) {
     const size_t n = strlen(path);
-    char *temp = NEW(arena, char, n + 12);
+    char *temp = NEW(arena, char, n + TEMP_SUFFIX_MAX);
     memcpy(temp, path, n + 1);
     for (size_t i = 1; i < n; i++) {
         if (temp[i] != '/') {
@@ -131,13 +140,20 @@ bool write_file(Arena *arena, const char *path, Text bytes, FileMode mode) {
         }
         temp[i] = '/';
     }
-    memcpy(temp + n, ".tmp.XXXXXX", 12);
-    const int fd = mkstemp(temp);
+    int fd = -1;
+    for (unsigned attempt = 0; fd < 0 && attempt < 128; ++attempt) {
+        (void)snprintf(temp + n, TEMP_SUFFIX_MAX, ".tmp.%ld.%u", (long)getpid(), attempt);
+        // What the mask leaves of the mode is what the file has, as of any that a linker writes.
+        fd = open(temp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC,
+                  mode == EXECUTABLE_FILE ? 0777 : 0666);
+        if (fd < 0 && errno != EEXIST) {
+            return false;
+        }
+    }
     if (fd < 0) {
         return false;
     }
-    const bool finished =
-        host_write((HostFile){fd}, bytes) && fchmod(fd, mode == EXECUTABLE_FILE ? 0755 : 0644) == 0;
+    const bool finished = host_write((HostFile){fd}, bytes);
     int saved = errno;
     const int result = close(fd);
     if (finished) {

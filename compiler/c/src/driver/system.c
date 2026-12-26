@@ -52,7 +52,7 @@ static uint64_t path_error(System *io, const char *path) {
             }
             parent[i - 1] = 0;
             const PathKind kind = path_kind(&io->scratch, parent);
-            if (kind == PATH_FILE) {
+            if (kind == PATH_FILE || kind == PATH_OTHER) {
                 why = IO_NOT_FOLDER;
                 break;
             }

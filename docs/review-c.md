@@ -371,46 +371,6 @@ Batches of other areas that touch the same thing in both compilers:
 
 ### Hangs, aborts and other verdicts
 
-#### c-13. The lexer
-Files: `syntax/lexer.c`, `tests/syntax/err_numbers.hype`, `tests/syntax/err_docs.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `syntax/lexer.c:240`: `1_e9` is taken. Target: an underscore before a letter is right only when what follows is a
-      suffix and no exponent.
-      Test: `1_e9` and `1.5_E3` are errors at the underscore; `1_f64` and `1_000_u32` are taken.
-- [ ] `syntax/lexer.c:554`: a `///` after `${` on the same line is not seen as standing after code, as the start of the line
-      is still that of the line before. Target: `line_start(l, at)`, which looks back from the comment.
-      Test: `// b ${ /// q` in a block of text is one error, "documentation stands on a line of its own".
-
-
-#### c-14. The driver
-Files: `driver/main.c`, `driver/unix.c`, `driver/windows.c`, `driver/program.c`, `compiler/hype/driver/src/package_files.hype`, `library/std/src/main.hype`, `compiler/c/tests/driver.cmake`, `tests/harness/tests/hype/main.rs`
-Needs: nothing      Waits for the owner: nothing      Twin: driver-12
-
-- [ ] `driver/unix.c:18`: `bootstrap-c interpret p` started with a closed standard output gives that number to the first file
-      the program opens, and what it prints lands in the file. Target: `host_arguments` opens `/dev/null` for each of 0, 1
-      and 2 that is closed, as the start code of `std` does.
-      Test: a program that writes `first` and prints `out`, by `interpret` with standard output closed: `first` holds what
-      was written to it alone.
-- [ ] `driver/main.c:126`: the warnings are written after the program ran, and lost if the compiler runs out of memory.
-      Target: `static bool flush(Buffer *)` after `prepare`, after `interpret` and after each member of a `build`.
-      Test: `interpret` of a program with one warning that prints to standard error: the warning is the first line.
-- [ ] `driver/program.c:30`, `compiler/hype/driver/src/package_files.hype:32`: `.//pkg` becomes `/pkg`. Target: both take
-      every `/` after the dot.
-      Test: `check .//pkg` and `check .//ws` give 0 and name `pkg/src/main.hype`, in both compilers.
-- [ ] `driver/program.c:239`, `library/std/src/main.hype`: a member is a program where `src/main.hype` exists, and `std` has
-      a module of that name that is none, so `build` of the whole workspace stops at `std`, in both compilers. Target: the
-      module becomes `library/std/src/main_failed.hype`; the attribute `@lang` finds it as before. Where C then meets a
-      program that uses what the bootstrap leaves out, it says so and names the file. The same holds for a `use` of a
-      module left out: `library/crypto/src/hkdf.hype:11` names `sha256`, which has a `bench`, and C says "no module or item
-      is at this path".
-      Test: `build` of a workspace with `std` and one program writes that program, status 0. `use gone.Thing`, where
-      `src/gone.hype` has a `bench`: status 1 and the name of that file. The words are C's alone, as `hype` leaves nothing out.
-- [ ] `driver/unix.c:140`: an executable gets the mode 0755 whatever the mask. Target:
-      `open(temp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0777)` with the names that `windows.c` tries. The answer for an
-      output that is no regular file is the one of `driver`.
-      Test: under `umask 077` the mode is 700; an output that is a pipe is an error, and the pipe is still one.
-
 #### c-15. Places and forms
 Files: `sema/liveness.c`, `sema/lower.c`, `sema/lower.h`, `sema/arms.c`, `sema/options.c`, `tests/check/err_borrows.hype`, `tests/check/err_must_close.hype`, `tests/check/err_options.hype`, `tests/mir/straight.hype`, `tests/mir/matches.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -499,7 +459,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### c-18. Windows, by reading
 Files: `driver/windows.c`, `driver/host.h`, `driver/program.c`, `driver/unix.c`, `driver/system.c`, `compiler/c/tools/embed.c`, `compiler/c/tests/`
-Needs: c-14      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 
 - [ ] `driver/program.c:14`: a dependency at `C:/lib/json` is read from `app/C:/lib/json`. Target: `path_root` in `host.h`,
       0 for a relative path; `join` asks it.
@@ -572,7 +532,7 @@ Needs: c-21      Waits for the owner: nothing
 
 #### c-23. Literals, copies and memory
 Files: `sema/comptime.c`, `sema/storage.c`, `codegen/arm.c`, `driver/main.c`
-Needs: c-14, c-17      Waits for the owner: nothing
+Needs: c-17      Waits for the owner: nothing
 
 - [ ] `sema/storage.c:375`: each constant clears 16,384 buckets and lays every relocation again, 4 % of a check. Of some 914
       named constants in `compiler/hype` 570 are a bare number. Target: `evaluate` takes the value of a body that is one
@@ -614,3 +574,7 @@ Needs: c-20      Waits for the owner: nothing
   effects has read is marked on the trait and the record, by the number of the question. The test of the 262,144 instances is in c-21: until instances are found by hash, so many take minutes. With it came two that the mutants of the new cases found: a `with` whose
   value is no implementation is told of once, and in both compilers a body that reads a value of a struct with an error in it is not run.
 - **c-12**: what a constant says is kept for each depth it is asked at, not once, as the limit of 16 names counts from the condition. `hype` keeps it too: 14 constants that each name the last three times took it 14 seconds.
+
+## Declined
+
+- **c-13, a `///` after `${` on the same line**: the start of the line that is asked is stale there, and it is always that of a line with the opening quote, so what stands before the comment is never blank and the answer is right. Both compilers tell the same of it, in a block of text too.

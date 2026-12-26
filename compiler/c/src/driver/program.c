@@ -29,7 +29,8 @@ const char *join(Arena *arena, const char *base, const char *part) {
 
 static const char *shown(const char *path) {
     while (path[0] == '.' && path[1] == '/') {
-        path += 2;
+        for (path += 2; *path == '/'; ++path) {
+        }
     }
     return strcmp(path, ".") ? path : "";
 }
@@ -281,6 +282,15 @@ bool packages_for(Program *program, const Command *command, Request **out) {
     return true;
 }
 
+bool module_omitted(const Package *package, const char *name) {
+    for (const Omitted *file = package->omitted; file; file = file->next) {
+        if (!strcmp(file->name, name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 Module **module_add(Module **tail, Syntax syntax, const char *name, Text source) {
     Module *module = NEW(syntax.arena, Module, 1);
     *module = (Module){.syntax = syntax, .name = name, .source = source};
@@ -314,7 +324,8 @@ static bool modules(Program *program, Package *package) {
                 return fail(program, path, NULL);
             }
             const size_t length = strlen(name);
-            if (kind == PATH_FILE && (length <= 5 || strcmp(name + length - 5, ".hype") != 0)) {
+            if (kind != PATH_DIRECTORY &&
+                (length <= 5 || strcmp(name + length - 5, ".hype") != 0)) {
                 continue;
             }
             if (!utf8_valid((Text){name, length})) {
