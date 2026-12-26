@@ -173,7 +173,7 @@ impl Code {
                 acts_at_end(self.program, ty) {
             return None
         }
-        if self.lends_ended(outer) {
+        if !self.may_leave(value) {
             return None
         }
         let is_lent = match self.parents[outer] {
@@ -381,8 +381,6 @@ impl Code {
             .Deref(_) => return true,
             // The place alone matters, and not what it holds.
             .Ref(place:, ..) => return self.is_moving(place),
-            // What is moved out of one is there no more.
-            .Move(place) if hir.exprs[place] is .Binding(_) => return false,
             _ => { },
         }
         mut parts = Vec.new(self.program.heap)
@@ -433,6 +431,62 @@ impl Code {
         }
     }
 
+    /// The effects of which `expr` uses the implementation that is there.
+    pub fn effects_of(self: &Self, expr: ExprId) -> Vec[DefId] {
+        mut effects: Vec[DefId] = Vec.new(self.program.heap)
+        self.push_effects(expr, &mut effects)
+        effects
+    }
+
+    fn push_effects(self: &Self, expr: ExprId, out: &mut Vec[DefId]) {
+        let hir = &self.body.hir
+        if hir.exprs[expr] is .Binding(binding) &&
+                hir.bindings[binding].role is .Effect(def) &&
+                !out.contains(&def) {
+            out.push(def)
+        }
+        mut parts = Vec.new(self.program.heap)
+        parts_of(hir, expr, &mut parts)
+        for Part(part:, ..) in &parts {
+            self.push_effects(*part, out)
+        }
+    }
+
+    /// Whether a `with` around `expr`, and in `outer` where there is one, gives another implementation of one of `effects`.
+    pub fn is_given_another(
+        self: &Self,
+        effects: &[DefId],
+        expr: ExprId,
+        outer: Option[ExprId],
+    ) -> bool {
+        let hir = &self.body.hir
+        mut around = Some(expr)
+        while around is Some(one) && around != outer {
+            if hir.exprs[one] is .Block(stmts:, ..) {
+                for stmt in hir.lists.get(stmts) {
+                    if hir.exprs[*stmt] is .Let(pat:, ..) &&
+                            hir.pats[pat] is .Binding(binding) &&
+                            hir.bindings[binding].role is .Effect(def) &&
+                            effects.contains(&def) {
+                        return true
+                    }
+                }
+            }
+            around = match self.parents[one] {
+                Some(parent) => Some(parent),
+                None => self.closure_of(one),
+            }
+        }
+        false
+    }
+
+    /// The value of the closure whose body `root` is.
+    pub fn closure_of(self: &Self, root: ExprId) -> Option[ExprId] {
+        let hir = &self.body.hir
+        let ty = hir.closures.iter().find(|one| one.root == root)?.ty
+        hir.exprs.ids().find(|one| hir.tys[*one] == ty && hir.exprs[*one] is .Struct(_))
+    }
+
     pub fn is_mut_reference(self: &Self, ty: TyId) -> bool {
         self.program.types[ty] is .Ref(mutability: .Mutable, ..)
     }
@@ -460,8 +514,14 @@ impl Code {
         }
     }
 
-    /// Whether a value that is made is lent for good, as it is the same each time and is copied. Of a struct and an enum only
-    /// the checker finds whether they are: here none is.
+    /// Whether the value of `expr` may be made in another statement than the one that it is in: it neither lends nor refers to
+    /// what ends as that does.
+    pub fn may_leave(self: &Self, expr: ExprId) -> bool {
+        !self.lends_ended(expr) && !self.refers_to_made(expr)
+    }
+
+    /// Whether a value that is made is lent for good, as `constant_data` of the MIR has it, whose rule this is a part of: of
+    /// a struct and an enum only the checker finds whether they are, and here none is.
     fn is_constant(self: &Self, expr: ExprId) -> bool {
         let hir = &self.body.hir
         let all = |values: IdList[Expr]| hir.lists
@@ -470,7 +530,7 @@ impl Code {
             .all(|one| self.is_constant(*one))
         match hir.exprs[expr] {
             .Literal(_) => true,
-            .Init(value:, ..) | .Unary(op: .Neg, operand: value) => self.is_constant(value),
+            .Init(value:, ..) => self.is_constant(value),
             .Struct(inits) => !(self.program.types[hir.tys[expr]] is .Adt(..)) && all(inits),
             .ArrayOf(items) => all(items),
             _ => false,

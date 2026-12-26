@@ -34,7 +34,8 @@ export fn put(code: &Code, token: TokenId) -> Option[Put] {
         .Let(value:, ..) => value,
         _ => return None,
     }
-    if is_taken_for_another(hir, of) {
+    // What it lends ends with the `let`, and would end with the statement that reads it.
+    if is_taken_for_another(hir, of) || !code.may_leave(of) {
         return None
     }
     let statement = hir.nodes[declared]
@@ -47,7 +48,11 @@ export fn put(code: &Code, token: TokenId) -> Option[Put] {
     if read_at.exprs.is_empty() || !read_at.may_be(moved) {
         return None
     }
-    if !read_at.exprs.iter().all(|one| is_reached(code, *one, declared, moved)) {
+    let effects = code.effects_of(of)
+    let block = code.parents[declared]
+    let is_other = |one: ExprId| code.is_given_another(effects.as_slice(), one, block) ||
+        !is_reached(code, one, declared, moved)
+    if read_at.exprs.iter().any(|one| is_other(*one)) {
         return None
     }
     Some(Put(statement:, value:, ty: hir.bindings[binding].ty, reads: read_at.reads()))
@@ -83,7 +88,7 @@ fn is_reached(code: &Code, expr: ExprId, declared: ExprId, moved: Motion) -> boo
             if !moved.is_free() {
                 return false
             }
-            child = closure_of(code, child) else { return false }
+            child = code.closure_of(child) else { return false }
             continue
         }
         parts.clear()
@@ -107,11 +112,4 @@ fn is_reached(code: &Code, expr: ExprId, declared: ExprId, moved: Motion) -> boo
         }
         child = parent
     }
-}
-
-/// The value of the closure whose body `root` is.
-fn closure_of(code: &Code, root: ExprId) -> Option[ExprId] {
-    let hir = &code.body.hir
-    let ty = hir.closures.iter().find(|one| one.root == root)?.ty
-    hir.exprs.ids().find(|one| hir.tys[*one] == ty && hir.exprs[*one] is .Struct(_))
 }

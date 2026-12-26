@@ -4,9 +4,10 @@ use core.alloc.Heap
 use core.cmp.{Eq, Ord}
 use core.iter.Iterator
 use core.marker.Copy
+use core.panic.panic
 use core.vec.Vec
 use names.{declared_at, names_of}
-use rewrite.Edit
+use rewrite.{Edit, NewName}
 use sema.program.Program
 use sema.program.record.NameUse
 use source.source_file.FileId
@@ -20,11 +21,13 @@ use syntax.tokens.Tokens
 export struct Standing { pub file: FileId, names: Vec[Expected] }
 
 /// A name of the file, in their order, but for those of `use` lines.
-struct Expected {
-    /// Where it is now. `None` of one that is new.
-    from: Option[Place],
-    /// Where what it stands for is declared: two places where it is short for two.
-    declared: Vec[Place],
+enum Expected {
+    /// One that is there now, at `from`, and where what it stands for is declared: two places where it is short for two.
+    Kept(from: Place, declared: Vec[Place]),
+    Declares(name: NewName),
+    Reads(name: NewName),
+    /// One in a text that an action wrote.
+    Free,
 }
 
 @derive(Copy, Eq)
@@ -64,7 +67,7 @@ impl Standing {
                     let tokens = Tokens.lex(program.heap, text.as_str(), &mut errors)
                     for token in tokens.ids() {
                         if tokens.kind_at(token.index()) == TokenKind.Ident {
-                            self.names.push(Expected(from: None, declared: Vec.new(program.heap)))
+                            self.names.push(Expected.Free)
                         }
                     }
                 },
@@ -73,9 +76,11 @@ impl Standing {
                     for place in &known.declared(*file, name.start()) {
                         declared.push(*place)
                     }
-                    let from = Some(Place(file: *file, start: name.start()))
-                    self.names.push(Expected(from:, declared: declared.move()))
+                    let from = Place(file: *file, start: name.start())
+                    self.names.push(Expected.Kept(from:, declared: declared.move()))
                 },
+                .Declares(name) => self.names.push(Expected.Declares(*name)),
+                .Reads(name) => self.names.push(Expected.Reads(*name)),
                 .Kept(file:, at:) => {
                     let tokens = program.ast(*file).tokens()
                     mut nth = tokens.at(at.start()).index()
@@ -97,7 +102,7 @@ impl Standing {
 
     fn keep(self: &mut Self, known: &mut Known, file: FileId, start: usize) {
         self.names.push(
-            Expected(from: Some(Place(file:, start:)), declared: known.declared(file, start)),
+            Expected.Kept(from: Place(file:, start:), declared: known.declared(file, start)),
         )
     }
 
@@ -109,23 +114,32 @@ impl Standing {
         for nth in 0..starts.len() {
             // Another count is of names that the style writes in another way.
             let expected = self.names.as_slice().get(nth) else { return Some(starts[nth]) }
-            if expected.from is None {
-                continue
+            let stands = match expected {
+                .Free | .Declares(_) => true,
+                .Reads(name) => {
+                    let declared = known.declared(self.file, starts[nth])
+                    let at = self.names.iter().position(|one| match one {
+                        .Declares(one) => one == name,
+                        _ => false,
+                    })
+                    let at = at else { panic("what is read is declared") }
+                    declared.as_slice() == &[Place(file: self.file, start: starts[at])]
+                },
+                .Kept(declared: before, ..) => {
+                    let declared = known.declared(self.file, starts[nth])
+                    declared.is_empty() == before.is_empty() &&
+                        declared.iter().all(|place| {
+                            let place = if place.file == self.file {
+                                self.place_before(starts.as_slice(), *place)
+                            } else {
+                                Some(*place)
+                            }
+                            place is Some(place) && before.contains(&place)
+                        })
+                },
             }
-            let declared = known.declared(self.file, starts[nth])
-            if declared.is_empty() != expected.declared.is_empty() {
+            if !stands {
                 return Some(starts[nth])
-            }
-            for place in &declared {
-                let place = if place.file == self.file {
-                    self.place_before(starts.as_slice(), *place)
-                } else {
-                    Some(*place)
-                }
-                let place = place else { return Some(starts[nth]) }
-                if !expected.declared.contains(&place) {
-                    return Some(starts[nth])
-                }
             }
         }
         if starts.len() < self.names.len() { Some(0) } else { None }
@@ -138,7 +152,10 @@ impl Standing {
             // The start of a module, or a name in a `use`.
             return Some(place)
         }
-        self.names[nth].from
+        match &self.names[nth] {
+            .Kept(from:, ..) => Some(*from),
+            _ => None,
+        }
     }
 }
 

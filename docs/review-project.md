@@ -2,16 +2,16 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 220 batches with 709 items in ten areas. No question for the owner is open.
+There are 217 batches with 700 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `soundness` | rules of the language that are broken, in both compilers | 4 | 15 |
-| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 28 | 80 |
-| `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 20 | 45 |
+| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 27 | 79 |
+| `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 19 | 43 |
 | `c` | the bootstrap, `compiler/c` | 18 | 66 |
 | `backend` | `ir`, `codegen` and `link` | 33 | 87 |
-| `front` | text, syntax, formatter, errors and the editor | 26 | 88 |
+| `front` | text, syntax, formatter, errors and the editor | 25 | 82 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
 | `core-std` | `library/core` and `library/std` | 20 | 106 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 22 | 79 |
@@ -499,10 +499,7 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| front-4 | Refactorings and renames do what the program did | A refactoring changes what a program does, in silence | - |
 | front-5 | A rename is written over the files as they are | A rename writes over a file as it was | - |
-| sema-bodies-7 | What the refactorings of an editor think of a value | "Put the value where it is read" changes a result | - |
-| sema-tables-7 | What ends with a value of a generic struct | A refactoring is offered that ends a value at another place | - |
 | net-libs-1 | What HTTP reads never ends the process | One request ends the server | - |
 | net-libs-2 | A handshake has a bound for each of its parts | One handshake ends the server | - |
 | net-libs-13 | `crypto` ends with an error where the other end chose the input | A text or a source of random bytes ends or hangs a program | - |
@@ -568,7 +565,7 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 | front-6 | The state of the server after each notice | The editor shows errors of a text that is gone | - |
 | front-8 | What `git` says | The words of `git` are given to the wrong thing | - |
 | front-12 | The order of errors, and the look ahead | An error is told late or twice, and a file of brackets is slow | front-1 |
-| front-15 | Actions that are offered and then refused, or write the wrong thing | An action is offered and then refused | front-4 |
+| front-15 | Actions that are offered and then refused, or write the wrong thing | An action is offered and then refused | - |
 | front-16 | What the editor shows | The editor leaves out the best name | front-3 |
 | driver-6 | A test has one name, wherever it is run | One test has two names, so other cases run | - |
 | driver-7 | What a try is given ends | A smaller case is given numbers without end | - |

@@ -904,12 +904,6 @@ Needs: sema-tables-5; c-7 for the last item      Waits for the owner: nothing
 - [ ] `compiler/c/src/sema/traits.c:195`: C takes the chain and has no end on `Grow`, which c-7 repairs. Target: `settle_supertraits` passes over the same traits and refuses past the same 4,096.
       Test: the same cases.
 
-#### sema-tables-7. What ends with a value of a generic struct
-Files: `program/ownership.hype`, `compiler/hype/ide/src/refactoring_tests.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `program/ownership.hype:242`: the argument of a struct that holds a `Vec` of it is not asked, as only a struct with a destructor of its own is taken to end it. An editor then offers to move a value whose end prints. Target: `is_held` is `program.destroys.contains(&def) || …held.by_value`.
-      Test: with `pub struct Many[T] { pub list: Vec[T] }` in `SHAPES`, taking the one read of a binding of `Many[Ends]` in is not offered; for `Many[u8]` it is not either, as today for any struct that may run something. `Few[u16]` stays offered.
-
 #### sema-tables-8. The bootstrap takes a `dyn` with an operation by value
 Files: `compiler/c/src/sema/dynamic.c`, `tests/check/err_dyn.hype`
 Needs: nothing      Waits for the owner: nothing

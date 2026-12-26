@@ -650,22 +650,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/hype/lsp/src/framing.hype:46`: a message that is not UTF-8 ends the server, though its length is known and the next starts behind it. Target: `next() -> Result[Option[Frame], FrameError]`; the bytes are taken first; the server answers `-32700` with the id `null` and goes on. `NotUtf8` in a header stays an error.
       Test: in `framing.hype`, a body `ff` of length 1 and then `{}` give `NotUtf8`, then `Message("{}")`, then `None`; in `lsp/src/tests.hype`, the answer has the code -32700.
 
-#### front-4. Refactorings and renames do what the program did
-Files: `compiler/hype/ide/src/put_body.hype`, `standing.hype`, `rewrite.hype`, `selected.hype`, `take_out.hype`, `take_function.hype`, `references.hype`, `compiler/hype/sema/src/code/put.hype`, `code/apart.hype`, `code/called.hype`, `code.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/ide/src/put_body.hype:75`: the name for `self` is one that is free around the call, and the body that is put there is not asked. A body with a `this` of its own then reads the wrong one: a program that gives 6 gives 10, with no error. `Standing` passes over names that the action wrote (`standing.hype:112`). Target: `free_name(program, wanted, among)` over the item of the call and the body; `Piece.Declares`, `Piece.Reads` and `Expected` as in 2.1; `value` and `taken_out` use them too. `place` and `is_hidden` (`:126-147`) ask for the name as it will be written.
-      Test: `impl Own { fn sum(self: Self) -> u8 { let this = Own(n: 5)\n self.n + this.n } }` with `fn f() -> u8 { own().sum() }` gives a block with `let this_2 = own()` and `this_2.n + this.n`; `make().put(self.n)` is offered. A test of `Standing` alone: a `Reads` that stands for another place differs.
-- [ ] `compiler/hype/sema/src/code/put.hype:37`: a value that lends something with a destructor is put where it is read, so the destructor runs later. A lock is then held by the loop that reads it. The three other actions ask `lends_ended`. Target: `Code.may_leave`, asked by `read_named`, `value_apart`, `put` and `argument`.
-      Test: not offered in `fn g(e: &Ends) -> u8 { e.n }\nfn f() -> u8 {\n    let ‹b› = g(&ends())\n    seen(b)\n}`.
-- [ ] `compiler/hype/sema/src/code/apart.hype:126`: at the end of a block nothing is thought to end sooner, but the block's `defer` runs before its variables end. Taken out, a value ends before the `defer`. Target: `let ends_with_block = is_end && !cut.is_after_defer()`, then `!ends_with_block && cut.ends_sooner()`.
-      Test: not offered in `defer change(a).drop()\n‹let e = ends()\nseen(e.n).drop()›`; offered with the `defer` after the selection's place in an outer block.
-- [ ] `compiler/hype/sema/src/code/put.hype:75`: by reading: a closure that uses an effect counts as free to move, so it may be put into a `with` that gives the effect another implementation. The action was not offered in the one program tried, so the test comes first; where it is not offered, this item is dropped. Target: `Code.effects_of`; `is_reached` is false where a binding between the two places gives one of those effects.
-      Test: `let ‹show› = || Said.say(1)\nwith Said = Kept() { run(show.move()) }`: not offered.
-- [ ] `compiler/hype/ide/src/references.hype:17`: a `comptime` in a method of an `impl` whose name is that of an item of the trait counts as that item. A rename of the trait's item renames the constant too, without a word. Target: `item_trait(program, def) -> Option[DefId]`, which passes over `DefKind.Comptime`, for `trait_item` and `with_its_kin`.
-      Test: a row of `references are of every file`: `comptime Item = 3_u8` in a method of `impl Iterator for X` is no reference of `Iterator.Item`, and has two of its own.
-- [ ] `compiler/hype/ide/src/refactoring_tests.hype:55`: `wrongly_offered` passes for a text with a mistake in it, as nothing is offered there. Target: it also asserts that each text has no diagnostic, and the few texts that are there for one are in a table of their own with its message.
-      Test: the helper itself, over the tables that exist.
-
 #### front-5. A rename is written over the files as they are
 Files: `compiler/hype/lsp/src/server.hype`, `offers.hype`, `picked.hype`, `driver/src/lsp_run.hype`, `driver/src/editor.hype`, `tests/harness/tests/hype/lsp.rs`
 Needs: nothing      Waits for the owner: nothing
@@ -776,7 +760,7 @@ Needs: front-13      Waits for the owner: nothing
 
 #### front-15. Actions that are offered and then refused, or write the wrong thing
 Files: `compiler/hype/ide/src/rewrite.hype`, `actions.hype`, `form.hype`, `selected.hype`, `put_value.hype`, `put_body.hype`, `take_function.hype`, `open_number.hype`, `slot.hype`, `trial.hype`, `fixes.hype`, `sema/src/code/called.hype`
-Needs: front-4      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/hype/ide/src/put_value.hype:35`, `form.hype:151`: a comment after the last token inside parentheses is lost without a word. Target: `Rewrite.lost_comment`, asked by `Refactoring.write`; `loses_comment` goes, and `has_comment` stays for `put_body`, which refuses every comment among the arguments.
       Test: `let ‹b› = (a + 1 // Why.` / `)`, `a ‹else› (b + 1 // Why.` / `)` and `‹if› !(a && b // Why.` / `) { 1 } else { 2 }` offer nothing.
 - [ ] `compiler/hype/ide/src/take_function.hype:143`: a function taken out of a method under `@when` has no condition. Target: `House` keeps the `when` of the member.

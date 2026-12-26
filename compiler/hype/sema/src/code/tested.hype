@@ -187,13 +187,7 @@ fn tested_arm(code: &Code, arm: ExprId) -> Option[TestedArm] {
         },
         _, _ => false,
     }
-    Some(
-        TestedArm(
-            test: test(code, pat),
-            gives_bound:,
-            may_end_block: !code.lends_ended(value) && !code.refers_to_made(value),
-        ),
-    )
+    Some(TestedArm(test: test(code, pat), gives_bound:, may_end_block: code.may_leave(value)))
 }
 
 fn test(code: &Code, pat: PatId) -> Test {

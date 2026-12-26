@@ -1,0 +1,32 @@
+use core.cmp.Eq
+use core.iter.Iterator
+use core.string.String
+use sema.program.Program
+use source.span.Location
+use syntax.token.TokenKind
+use syntax.tokens.token_text
+
+/// `wanted`, or that with the first number from 2 on that no name in the texts at `among` is.
+pub fn free_name(program: &Program, wanted: &Str, among: &[Location]) -> String {
+    let heap = program.heap
+    mut free = String.from(heap, wanted)
+    mut number = 2_usize
+    // Each turn is for one more name of the texts, which have an end.
+    while among.iter().any(|at| has_name(program, *at, free.as_str())) {
+        free = String.from(heap, "${wanted}_${number}")
+        number += 1
+    }
+    free
+}
+
+fn has_name(program: &Program, among: Location, name: &Str) -> bool {
+    let text = program.files()[among.file].text()
+    let tokens = program.ast(among.file).tokens()
+    tokens.ids().any(|token| {
+        let start = tokens.get(token).start
+        among.span.start() <= start &&
+            start < among.span.end() &&
+            tokens.kind_at(token.index()) == TokenKind.Ident &&
+            token_text(tokens, text, token) == name
+    })
+}

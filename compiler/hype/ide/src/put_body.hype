@@ -8,8 +8,8 @@ use fixes.past_modules
 use names.{Named, binding_word, def_of, named_whole, names_of}
 use open_number.{has_open_number, is_open_number}
 use references.trait_of
-use rewrite.{Edit, Piece, Rewrite}
-use selected.{free_name, has_comment}
+use rewrite.{Edit, NewName, Piece, Rewrite}
+use selected.has_comment
 use sema.code.Code
 use sema.code.called.{Argument, Called, called}
 use sema.program.Program
@@ -21,7 +21,7 @@ use sema.program.names.ty_source
 use sema.program.record.NameUse
 use slot.{Parents, is_open}
 use source.source_file.FileId
-use source.span.Span
+use source.span.{Location, Span}
 use stand_in.{Placed, StandIn, moved_at, read_at, unwrapped}
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
@@ -40,8 +40,9 @@ struct Put {
     body: NodeId,
     /// Whether each argument stands where its parameter is read, and is no `let`.
     placed: Vec[bool],
-    /// What the body writes for `self` where that is a `let`.
-    this: String,
+    /// What the body writes for `self` where that is a `let`, and its text.
+    this: NewName,
+    this_text: String,
 }
 
 /// Puts the body of a function where the call is whose function's name is selected.
@@ -72,7 +73,11 @@ pub fn put_body(
         .Fn(body: Some(body), ..) => body,
         _ => return None,
     }
-    let this = free_name(program, file, rewrite.item_around(ast.span(text, call)), "this")
+    let among = [
+        Location(file:, span: rewrite.item_around(ast.span(text, call))),
+        Location(file: of, span: program.ast(of).span(program.files()[of].text(), body)),
+    ]
+    let this = rewrite.new_name("this", &among)
     mut put = Put(
         program:,
         file:,
@@ -82,7 +87,8 @@ pub fn put_body(
         of:,
         body:,
         placed: Vec.new(heap),
-        this: this.move(),
+        this:,
+        this_text: String.from(heap, rewrite.text_of(this)),
     )
     put.place()?
     mut changes: Vec[Edit] = Vec.new(heap)
@@ -129,7 +135,7 @@ impl Put {
             }
             for before in 0..nth {
                 if !self.placed[before] &&
-                        self.names_in(nth, self.name_of(self.called.bound[before])) {
+                        self.names_in(nth, self.written_name(self.called.bound[before])) {
                     return None
                 }
             }
@@ -142,7 +148,7 @@ impl Put {
         let bound = self.called.bound
         (0..bound.len()).any(|other| {
             let is_gone = other < self.placed.len() && self.placed[other]
-            !is_gone && self.names_in(nth, self.name_of(bound[other]))
+            !is_gone && self.names_in(nth, self.written_name(bound[other]))
         })
     }
 
@@ -163,6 +169,12 @@ impl Put {
     fn name_of(self: &Self, token: TokenId) -> &Str from inner(self) {
         let program = self.program
         token_text(program.ast(self.of).tokens(), program.files()[self.of].text(), token)
+    }
+
+    /// The name that a `let` in the body's place has for one that the body binds.
+    fn written_name(self: &Self, token: TokenId) -> &Str {
+        let name = self.name_of(token)
+        if name == "self" { self.this_text.as_str() } else { name }
     }
 
     fn word(self: &Self, text: &Str) -> Piece {
@@ -219,7 +231,7 @@ impl Put {
                     changes.push(edit.move())
                 } else if self.name_of(arg.token) == "self" {
                     mut pieces = Vec.new(heap)
-                    pieces.push(self.word(self.this.as_str()))
+                    pieces.push(Piece.Reads(self.this))
                     changes.push(Edit(at: ast.span(text, read.node), pieces: pieces.move()))
                 }
             }
@@ -308,7 +320,7 @@ impl Put {
         let heap = program.heap
         out.push(self.word(binding_word(arg.mutability)))
         if self.name_of(arg.token) == "self" {
-            out.push(self.word(self.this.as_str()))
+            out.push(Piece.Declares(self.this))
         } else {
             let at = program.ast(self.of).tokens().span(program.files()[self.of].text(), arg.token)
             out.push(Piece.Kept(file: self.of, at:))

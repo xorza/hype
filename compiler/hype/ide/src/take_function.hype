@@ -6,8 +6,8 @@ use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
 use names.binding_word
-use rewrite.{Piece, Rewrite}
-use selected.{Selected, free_name}
+use rewrite.{NewName, Piece, Rewrite}
+use selected.Selected
 use sema.code.Code
 use sema.code.apart.{Apart, Input, Passing, statements_apart, value_apart}
 use sema.program.Program
@@ -15,7 +15,7 @@ use sema.program.regions.region_count
 use sema.program.ty.TyId
 use slot.Parents
 use source.source_file.FileId
-use source.span.Span
+use source.span.{Location, Span}
 use syntax.ast.Ast
 use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList, UnaryOp}
 use syntax.token.{TokenId, TokenKind}
@@ -36,7 +36,14 @@ struct House {
 }
 
 /// The part and the function that is made of it.
-struct Taken { program: &Program, file: FileId, at: Span, apart: Apart, house: House, name: String }
+struct Taken {
+    program: &Program,
+    file: FileId,
+    at: Span,
+    apart: Apart,
+    house: House,
+    name: NewName,
+}
 
 /// What stands at `at` in the part, where `name`, a value's there, is a reference to that in the function.
 struct Change { at: Span, name: Span, form: Form }
@@ -72,14 +79,15 @@ pub fn take_out_function(
         None => value_of(&code, ast, &selected)?,
     }
     let house = House.new(program, file, selected.at)?
-    let name = free_name(program, file, Span.new(0, text.len()), "taken_out")
+    let whole = Location(file:, span: Span.new(0, text.len()))
+    let name = rewrite.new_name("taken_out", &[whole])
     let taken = Taken(
         program:,
         file:,
         at: selected.at,
         apart: apart.move(),
         house: house.move(),
-        name: name.move(),
+        name:,
     )
     taken.write(rewrite)
 }
@@ -405,7 +413,7 @@ impl Taken {
         } else if self.house.is_member {
             out.push(self.word("Self."))
         }
-        out.push(self.word(self.name.as_str()))
+        out.push(Piece.Reads(self.name))
         // One that no parameter says is said here.
         let is_said = generics.iter().all(|node| {
             types.iter().any(|one| names(heap, one.as_str(), self.generic_name(*node)))
@@ -468,7 +476,7 @@ impl Taken {
                 .Async => "async fn ",
             }),
         )
-        out.push(self.word(self.name.as_str()))
+        out.push(Piece.Declares(self.name))
         for nth in 0..generics.len() {
             out.push(self.word(if nth == 0 { "[" } else { ", " }))
             out.push(self.kept(self.ast().span(text, generics[nth])))
