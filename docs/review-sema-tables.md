@@ -822,14 +822,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `resolve/traits.hype:685`: each impl is looked for among its trait's to know whether it was refused. Target: `ImplIndex.is_refused`.
       Test: the suites as they are.
 
-#### sema-tables-20. The state of a type is one row
-Files: `program/layouts.hype`, `types/{subst,layouts}.hype`, `program/adt.hype`, `drive/frame.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `program/subst.hype:172`: what `fill` finds of a type is in five maps and lists by `TyId`, a dense number. Target: `Layouts` with `Filled`; `is_broken` reads the row and does not walk.
-      Test: in `layouts.hype`, a table over types and their `Filled`: a struct before it is asked for is `Not`, `Option[u8]` is `Held` with a layout of 2 bytes, a struct with a parameter in it `Held` with none, one with an unknown field `Broken`.
-- [ ] `program/layouts.hype:174`, `program/layouts.hype:88`: the layout of a tuple or a closure is worked out again at each question, and at each of its fields. Target: `fill` keeps it in the same row, with its offsets; `layout` still works out one that no body holds.
-      Test: the same table with `(x: u8, y: u32)`: 8 bytes, offsets 4 and 0. The interpreter's side is `sema-bodies`.
-
 #### sema-tables-21. The shape of an intrinsic and the list of lang items stand once
 Files: `program/{intrinsic,lang,lang_shapes}.hype`, `resolve/signatures.hype`, new `resolve/intrinsics.hype`, `resolve/markers.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -931,3 +923,5 @@ Needs: nothing      Waits for the owner: nothing
 - **sema-tables-17.** The states are `Named`, `Checking`, `Made` and `Failed`: only an instance that is checked by itself is begun, as one that is written may name a constant which calls it, and is then asked for again before
   it is made, which tells of the circle where the constant is named. A body has a third state beside `Kept` and `OfEachInstance`, `Absent`, of what the compiler or a library supplies. `intern_new` of an interner is not
   needed, as a new id is the count of the rows.
+- **sema-tables-20.** A row holds the fields of a tuple and a closure too, each at its offset, so one function finds a field of any of them. What a type with a parameter in it holds goes by the bounds in force, so
+  such rows are found by both, beside the dense ones. A type that has no layout says why, `Nowhere` or `TooLarge`, in place of a second map. A type that only the rooms of the runs in it make too large is reported, on which the build panicked.

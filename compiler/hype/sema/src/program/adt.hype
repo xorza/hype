@@ -5,8 +5,8 @@ use core.panic.panic
 use program.{Program, adt}
 use program.def.{DefId, DefKind}
 use program.field.Field
-use program.filled.{Filled, NO_BOUNDS}
 use program.lang.LangItem
+use program.layouts.NO_BOUNDS
 use program.ty.TyId
 use program.variant.Variant
 use value.symbol.Symbol
@@ -108,10 +108,10 @@ pub fn variant_field_index(program: &Program, ty: TyId, variant: usize, field: u
 /// The type of the field at a position of the run of a struct's or an enum's fields, where the bounds
 /// `env` hold.
 pub fn adt_field_ty(program: &Program, ty: TyId, field: usize, env: &Run) -> TyId {
-    let run = program.field_tys.get(&Filled.new(program, ty, env)) else {
-        panic("a type that a body holds has its fields' types")
+    match program.layouts.get_in(&program.types, ty, env) {
+        .Held(fields:, ..) => program.layouts.field_ty(fields.start() + field),
+        _ => panic("a type that a body holds has its fields' types"),
     }
-    program.substituted[run.start() + field]
 }
 
 /// The type of the field at a position of the run of the fields of a struct that is not

@@ -32,16 +32,15 @@ use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.package_error.PackageError
 use program.field.Field
-use program.filled.Filled
 use program.frames.Frames
 use program.impl_block.{ImplBlock, ImplId}
 use program.instance.{Instance, InstanceId}
 use program.instances.{InstanceBody, Instances, MadeInstance}
 use program.intrinsic.Intrinsic
 use program.intrinsics.Intrinsics
-use program.laid.{Laid, Unlaid}
 use program.lang.{LangItem, LangItems}
 use program.lang_shapes.{LangShapes, LangTy}
+use program.layouts.Layouts
 use program.lazy.Lazy
 use program.limits.{COMPTIME_DEPTH_MAX, COMPTIME_LEVELS_MAX, Limits, RUN}
 use program.markers.Markers
@@ -100,20 +99,7 @@ export struct Program {
     pub adts: Adts,
     pub traits: Traits,
     pub solver: Solver,
-    /// The type of each field of a struct or an enum with arguments, its arguments put in
-    /// for its parameters, as a run of `substituted`, in the order of its fields' run: a type
-    /// a body holds, and every one it holds by value.
-    pub field_tys: Map[Filled, Run],
-    /// Each struct and enum [`fill`](Self::fill) met whose fields are an error, or that holds
-    /// one of those by value.
-    pub broken_tys: Set[Filled],
-    pub substituted: Vec[TyId],
-    /// How each struct and enum of no parameter that has a layout lies. Any other type has
-    /// its own by what it is: [`layout`](Self::layout) gives both.
-    pub laid: Map[TyId, Laid],
-    /// Why each other struct and enum of no parameter has no layout, once one is asked.
-    pub unlaid: Map[TyId, Unlaid],
-    pub field_offsets: Vec[u64],
+    pub layouts: Layouts,
     export frames: Frames,
     export instances: Instances,
     /// The table of each type a body that runs makes a `dyn` or a `fn` of.
@@ -154,12 +140,7 @@ impl Program {
             adts: Adts.new(heap),
             traits: Traits.new(heap),
             solver: Solver.new(heap),
-            field_tys: Map.new(heap),
-            broken_tys: Set.new(heap),
-            substituted: Vec.new(heap),
-            laid: Map.new(heap),
-            unlaid: Map.new(heap),
-            field_offsets: Vec.new(heap),
+            layouts: Layouts.new(heap),
             frames: Frames.new(heap),
             instances: Instances.new(heap),
             tables: Tables.new(heap),

@@ -16,10 +16,10 @@ use program.adt.{result_variants, variant_field_ty}
 use program.bench.bench_ty
 use program.def.DefId
 use program.entry.StartError
-use program.filled.NO_BOUNDS
 use program.instance.{Instance, InstanceId}
 use program.lang.{FillKind, LangItem, PieceKind}
 use program.lang_operator.LangOperator
+use program.layouts.NO_BOUNDS
 use program.ty.{Arg, ArgsId, TyId, TyKind}
 use program.types.NO_ARGS
 use syntax.node.{Mutability, NodeId}

@@ -2,6 +2,9 @@
 name = "corpus.err_async_large"
 unsafe = true
 //- main
+use core.alloc.Heap
+use core.box.Box
+
 // Each fits a value, and what is held as the function waits does not.
 struct Half { bytes: Array[u8, 4_611_686_018_427_387_904] }
 
@@ -16,6 +19,41 @@ async fn large() {
     let b = unsafe { half() }
     wait().await()
     both(&a, &b).await()
+}
+
+/// Fits beside a `Half`, and not beside anything more.
+struct Rest { bytes: Array[u8, 4_611_686_018_427_387_800] }
+
+unsafe fn rest() -> Rest { loop { } }
+
+async fn read(half: &Half, rest: &Rest) { }
+
+fn run(job: &mut async fn()) { }
+
+/// What the closure captured and what it holds as it waits are too large together.
+fn captured() {
+    let held = unsafe { half() }
+    run(async move || {
+        let own = unsafe { half() }
+        wait().await()
+        both(&own, &held).await()
+    })
+}
+
+/// The closure is not too large, and is so beside what holds it.
+fn held_beside(heap: Heap) {
+    let held = unsafe { rest() }
+    let job: Box[async fn()] = boxed(heap, async move || {
+        let own = unsafe { half() }
+        wait().await()
+        read(&own, &held).await()
+    })
+}
+
+fn boxed[T](heap: Heap, value: T) -> Box[T] {
+    let held = (value: value.move(), more: [0_u64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+    let (value: kept, ..) = held.move()
+    Box.new(heap, kept.move())
 }
 
 fn main() { }

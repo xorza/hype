@@ -21,8 +21,7 @@ use sema.program.instance.{Instance, InstanceId}
 use sema.program.intrinsic.START_WORDS
 use sema.program.names.{instance_path, run_file}
 use sema.program.vtable.VTableId
-use sema.types.frame.room_offset
-use sema.types.layouts.layout
+use sema.types.layouts.{layout, room_offset}
 use sema.types.vtable.vtable_upcasts
 use sema.value.symbol.Symbol
 use source.source_file.FileId
