@@ -11,7 +11,7 @@ use core.string.String
 use core.vec.Vec
 use mir.Mir
 use mir.operators.{CaseArgs, StartOf, of_async_start, of_cases, of_start, of_tests}
-use program.{NO_ARGS, NO_EFFECTS, NO_POSITIONS, Program}
+use program.{NO_ARGS, NO_EFFECTS, NO_ITEMS, NO_POSITIONS, Program}
 use program.bench.bench_ty
 use program.cases.{TestRuns, cases_ty, has_cases, stated_cases, value_is_made, value_names}
 use program.condition.{ALWAYS, condition_of, is_test_there}
@@ -434,6 +434,7 @@ pub(parent) fn start(
                     DynTy(
                         def: show else { panic("an error is shown by it") },
                         args: NO_ARGS,
+                        stated: NO_ITEMS,
                         threads: NO_THREADS,
                     ),
                 ),

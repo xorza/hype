@@ -4,6 +4,7 @@
 #include "effects.h"
 #include "inference.h"
 #include "instance.h"
+#include "stated_types.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,10 +16,17 @@ struct ObjectType {
     ObjectType *next;
 };
 
+static bool same_after_self(Generics a, Generics b) {
+    for (size_t i = 1; i < a.count; ++i) {
+        if (!same_argument(a.args[i], b.args[i])) {
+            return false;
+        }
+    }
+    return true;
+}
 const Bound *object_supertrait(Type object, const Bound *wanted) {
     for (const Bound *b = bound_if_any(object); b; b = b->next) {
-        if (b->trait == wanted->trait &&
-            same_arguments(trait_arguments(b), trait_arguments(wanted))) {
+        if (b->trait == wanted->trait && same_after_self(own_arguments(b), own_arguments(wanted))) {
             return b;
         }
     }
@@ -36,8 +44,9 @@ static void add_supertraits(Arena *arena, ObjectType *object) {
     object->bound.next = NULL;
     Bound *tail = &object->bound;
     for (const Bound *s = object->bound.trait->supers; s; s = s->next) {
-        const Bound sup = {.trait = s->trait,
-                           .args = substitute_arguments(arena, object->bound.args, s->args)};
+        Bound sup = {.trait = s->trait,
+                     .args = substitute_arguments(arena, object->bound.args, s->args)};
+        inherit_stated(arena, &sup, &object->bound);
         if (!object_supertrait(object->type, &sup)) {
             tail->next = NEW(arena, Bound, 1);
             tail = tail->next;
@@ -53,7 +62,7 @@ void settle_objects(Arena *arena, const Trait *trait) {
 Type object_type(Arena *arena, Bound bound) {
     Trait *trait = bound.trait;
     for (const ObjectType *p = trait->objects; p; p = p->next) {
-        if (same_arguments(p->bound.args, bound.args)) {
+        if (same_arguments(p->bound.args, bound.args) && same_stated(p->bound.args, bound.args)) {
             return p->type;
         }
     }
@@ -77,6 +86,11 @@ static bool lends_self(const Node *self) {
 }
 static const char *unavailable(const Syntax *syntax, const Node *method) {
     const Node *first = child(method, R_PARAMS);
+    const bool has_self = first && equals(spelling(syntax, token_of(first, R_NAME)), "self");
+    // One that takes `self` by value has no slot, so nothing else of it is asked.
+    if (has_self && !lends_self(first)) {
+        return NULL;
+    }
     if (child(method, R_GENERICS)) {
         return "` has parameters of its own";
     }
@@ -85,12 +99,8 @@ static const char *unavailable(const Syntax *syntax, const Node *method) {
             return "` uses an effect with no `dyn`, compiled for each";
         }
     }
-    if (!first || !equals(spelling(syntax, token_of(first, R_NAME)), "self")) {
+    if (!has_self) {
         return "` takes no `self`";
-    }
-    // One that takes `self` by value has no slot, so nothing else of it is asked.
-    if (!lends_self(first)) {
-        return NULL;
     }
     const Node *ret = child(method, R_RET);
     const Node *last = first;
@@ -98,7 +108,8 @@ static const char *unavailable(const Syntax *syntax, const Node *method) {
         last = last->next;
     }
     for (const Token *t = first->last + 1; t <= (ret ? ret : last)->last; t++) {
-        if (t->kind == T_IDENT && equals(spelling(syntax, t), "Self")) {
+        // The object states what an associated type of it is.
+        if (t->kind == T_IDENT && equals(spelling(syntax, t), "Self") && t[1].kind != T_DOT) {
             return "` names `Self` past its `self`";
         }
     }
@@ -121,62 +132,82 @@ static bool gives_self(const Trait *trait) {
     return false;
 }
 
-static void no_dyn(Checker *c, const Node *at, const Item *owner, const Token *name,
-                   const char *text) {
-    diagnose(c->syntax, (Problem){.span = span_of(at),
-                                  .text = text,
-                                  .note_file = &owner->module->syntax->file,
-                                  .note_span = name->span,
-                                  .note = "declared here"});
-}
-
-static void check_declared(Checker *c, const Node *at, Type object) {
-    const Bound *root = object_bound(object);
-    const char *of = combine(c->arena, "`dyn ", root->trait->item->name, "`");
+typedef struct {
+    const Item *owner;
+    const Token *name;
+    const char *text;
+} Refusal;
+// Why there is no `dyn` by the trait, which `of` is one of: with no type for the object, it is of
+// one that states every associated type.
+static Refusal refusal(Checker *c, const Trait *trait, Type object, const char *of) {
+    const Item *item = trait->item;
+    const Syntax *syntax = item->module->syntax;
+    if (is_effect(trait)) {
+        return (Refusal){0};
+    }
     const char *table =
         combine(c->arena, of, " calls its trait's functions through a table, and `", "");
-    for (const Bound *b = root; b; b = b->next) {
-        const Item *item = b->trait->item;
-        if (is_effect(b->trait)) {
+    if (gives_self(trait)) {
+        const char *id = qualified_name(c->arena, c->checked, item->module, item->name);
+        return (Refusal){
+            .owner = item,
+            .name = token_of(item->node, R_NAME),
+            .text = combine(c->arena, table, id, "` asks a trait that is given its `Self`")};
+    }
+    for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
+        // Any other item in a trait is an error of its own, and an `impl` has no name.
+        if (n->kind != N_FN && n->kind != N_ASSOC_TYPE) {
             continue;
         }
-        if (gives_self(b->trait)) {
-            const char *id = qualified_name(c->arena, c->checked, item->module, item->name);
-            no_dyn(c, at, item, token_of(item->node, R_NAME),
-                   combine(c->arena, table, id, "` asks a trait that is given its `Self`"));
-            return;
+        const Token *name = token_of(n, R_NAME);
+        const char *id = copy_text(c->arena, spelling(syntax, name));
+        if (n->kind == N_ASSOC_TYPE) {
+            if (object.kind == UNKNOWN || stated_type(object, n).kind != UNKNOWN) {
+                continue;
+            }
+            const char *text = combine(c->arena, of, " does not say what its `", id);
+            return (Refusal){
+                .owner = item, .name = name, .text = combine(c->arena, text, "` is", "")};
         }
-        const Syntax *syntax = item->module->syntax;
-        for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
-            // Any other item in a trait is an error of its own, and an `impl` has no name.
-            if (n->kind != N_FN && n->kind != N_ASSOC_TYPE) {
-                continue;
-            }
-            const Token *name = token_of(n, R_NAME);
-            if (n->kind == N_ASSOC_TYPE) {
-                const char *text = combine(c->arena, of, " does not say what its `",
-                                           copy_text(c->arena, spelling(syntax, name)));
-                no_dyn(c, at, item, name, combine(c->arena, text, "` is", ""));
-                return;
-            }
-            const char *why = unavailable(syntax, n);
-            if (!why) {
-                continue;
-            }
-            const char *id =
-                combine(c->arena, item->name, ".", copy_text(c->arena, spelling(syntax, name)));
-            const char *qualified = qualified_name(c->arena, c->checked, item->module, id);
-            no_dyn(c, at, item, name, combine(c->arena, table, qualified, why));
-            return;
+        const char *why = unavailable(syntax, n);
+        if (why) {
+            const char *qualified = qualified_name(c->arena, c->checked, item->module,
+                                                   combine(c->arena, item->name, ".", id));
+            return (Refusal){
+                .owner = item, .name = name, .text = combine(c->arena, table, qualified, why)};
         }
     }
+    return (Refusal){0};
+}
+bool has_dyn(Checker *c, const Trait *trait) {
+    bool has = !refusal(c, trait, unknown, "").text;
+    for (const Bound *s = trait->supers; s && has; s = s->next) {
+        has = !refusal(c, s->trait, unknown, "").text;
+    }
+    return has;
+}
+// Whether the trait of `object` has one, which is told of where not.
+static bool check_declared(Checker *c, const Node *at, Type object) {
+    const char *of = combine(c->arena, "`dyn ", object_bound(object)->trait->item->name, "`");
+    for (const Bound *b = object_bound(object); b; b = b->next) {
+        const Refusal found = refusal(c, b->trait, object, of);
+        if (found.text) {
+            diagnose(c->syntax, (Problem){.span = span_of(at),
+                                          .text = found.text,
+                                          .note_file = &found.owner->module->syntax->file,
+                                          .note_span = found.name->span,
+                                          .note = "declared here"});
+            return false;
+        }
+    }
+    return true;
 }
 
 Type dynamic_type(Checker *c, const Node *n, TypeKind outer) {
     ThreadMarks marks = LOCAL_ONLY;
     const bool valid = thread_marks(c, n, &marks);
     const Node *ty = required(n, R_TY);
-    Bound bound = read_bound(c, unknown, ty, TRAIT_OR_EFFECT);
+    Bound bound = read_bound(c, unknown, ty, BEHIND_DYN);
     Trait *trait = bound.trait;
     if (!trait || !valid) {
         return unknown;
@@ -200,24 +231,71 @@ Type dynamic_type(Checker *c, const Node *n, TypeKind outer) {
             return unknown;
         }
     }
-    check_declared(c, n, type);
+    if (check_declared(c, n, type)) {
+        hold_stated(c, ty, type);
+    }
     return thread_type(c->arena, type, marks);
 }
 static Bound concrete(Arena *arena, const Bound *bound, Type owner) {
-    Generics args = fresh_arguments(arena, bound->args);
-    args.args[0].type = owner;
-    for (size_t i = 1; i < args.count; ++i) {
-        args.args[i] = bound->args.args[i];
+    Bound goal = goal_for(arena, bound->trait, owner);
+    for (size_t i = 1; i < goal.args.count; ++i) {
+        goal.args.args[i] = bound->args.args[i];
     }
-    return (Bound){.trait = bound->trait, .args = args};
+    return goal;
+}
+// An associated type that an object states and what is behind it has as another.
+typedef struct {
+    const char *name;
+    Type stated, found;
+} StatedOther;
+// The first of `object` where `owner` is behind it. What is not known yet of either becomes what
+// the other says.
+static StatedOther stated_other(Arena *arena, Type object, Type owner) {
+    for (const Bound *b = object_bound(object); b; b = b->next) {
+        const Bound goal = concrete(arena, b, owner);
+        const Item *item = b->trait->item;
+        for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
+            if (n->kind != N_ASSOC_TYPE) {
+                continue;
+            }
+            const Type stated = resolve_type(arena, stated_type(object, n));
+            if (stated.kind == UNKNOWN) {
+                continue;
+            }
+            const char *name =
+                copy_text(arena, spelling(item->module->syntax, token_of(n, R_NAME)));
+            const Type own = project_type(b->trait->generics.params[0]->bounds, name, n);
+            const Type found = resolve_type(arena, substitute(arena, goal.args, own));
+            if (!unresolved_projection(found) && !equate(arena, stated, found)) {
+                return (StatedOther){.name = name, .stated = stated, .found = found};
+            }
+        }
+    }
+    return (StatedOther){0};
 }
 bool check_erasure(Checker *c, const Node *n, Type target, Type owner) {
     const Bound goal = concrete(c->arena, bound_if_any(target), owner);
-    return check_requirement(c, n, &goal) && check_threads(c, n, owner, target.threads);
+    if (!check_requirement(c, n, &goal)) {
+        return false;
+    }
+    const StatedOther other = stated_other(c->arena, target, owner);
+    if (other.name) {
+        const char *start =
+            combine(c->arena, combine(c->arena, "`", other.name, "` of `"), owner.name, "` is `");
+        const char *stated = combine(c->arena, "`, and `", other.stated.name, "` is stated");
+        check_error(c, n, combine(c->arena, start, other.found.name, stated));
+        return false;
+    }
+    return check_threads(c, n, owner, target.threads);
 }
 Expr *erase_reference(Checker *c, const Node *n, Type want, Expr *value) {
     Type object = *element_of(want);
     assert(!is_effect(object_bound(object)->trait));
+    if (want.variable) {
+        (void)stated_other(c->arena, object, *element_of(value->type));
+        want = resolve_type(c->arena, want);
+        object = *element_of(want);
+    }
     if (!want.variable && !value->type.variable &&
         !check_erasure(c, n, object, *element_of(value->type))) {
         c->function->invalid = true;
@@ -400,7 +478,8 @@ bool may_upcast(Type target, Type source) {
     if (source.kind != DYN_TYPE || target.kind != DYN_TYPE) {
         return false;
     }
-    return object_supertrait(source, object_bound(target)) != NULL;
+    const Bound *to = object_bound(target), *held = object_supertrait(source, to);
+    return held && same_stated(held->args, to->args) && same_arguments(held->args, to->args);
 }
 Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
     const Type from = value->type;
@@ -441,7 +520,13 @@ Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
             }
         }
         if (target.kind == DYN_TYPE && bound_if_any(given) != bound_if_any(target) &&
+            object_bound(given)->trait != object_bound(target)->trait &&
             has_supertrait(given, object_bound(target)->trait)) {
+            if (target.variable) {
+                (void)stated_other(c->arena, target, given);
+                want = resolve_type(c->arena, want);
+                target = box ? boxed_type(want) : *element_of(want);
+            }
             if (!target.variable && !may_upcast(target, given)) {
                 (void)check_erasure(c, n, target, given);
                 return make_expr(c, n, ERASE, unknown, value);

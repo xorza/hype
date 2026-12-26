@@ -17,17 +17,18 @@ use core.vec.Vec
 use mir.{Mir, Statement}
 use program.{Program, assoc_regions}
 use program.assoc_regions.ArgRegions
-use program.def.DefId
+use program.def.{DefId, Parent}
 use program.error.SemaError
 use program.error.trait_error.TraitError
 use program.instance.Instance
-use program.regions.{declared_regions, region_count}
+use program.regions.{arg_region_count, declared_regions, region_count}
 use program.solve.{UnmetWhy, is_self, match_impl, own_assoc_bounds, self_arg}
 use program.subst.subst_args
 use program.trait_ref.{BoundedAssoc, TraitRef}
-use program.ty.{Arg, ArgsId, DynTy, TyId}
+use program.ty.{Arg, ArgsId, AssocTy, DynTy, TyId}
 use program.used_effect.operation_of
-use program.vtable.dyn_trait_ref
+use program.vtable.{dyn_trait_ref, stated_ty, trait_arg_count}
+use resolve.own_args
 use source.span.Location
 
 /// What the impls that the bounds of a call are met by say of the regions of its generic
@@ -201,6 +202,25 @@ impl Same {
         classes.solve(program, 0, &mut goals)
     }
 
+    /// What a value of `from` hidden behind `dyn_ty` goes by: of the regions of `from` and then those of
+    /// the arguments of `dyn_ty`.
+    fn of_dyn(program: &mut Program, from: TyId, dyn_ty: DynTy) -> Same {
+        let heap = program.heap
+        let trait_ref = dyn_trait_ref(program, from, dyn_ty)
+        mut classes = Classes.new(heap)
+        let args = classes.args(program, trait_ref.args)
+        mut stated = Vec.new(heap)
+        for arg in &program.types.args.get(dyn_ty.args)[trait_arg_count(program, dyn_ty)..] {
+            stated.push(classes.arg(program, *arg))
+        }
+        let own = classes.before.len()
+        let goal = Goal(trait_ref:, args: args.move())
+        classes.join_stated(program, dyn_ty, &goal, stated.as_slice())
+        mut goals = Vec.new(heap)
+        goals.push(Asked(goal: goal.move(), told: Told.Here))
+        classes.solve(program, own, &mut goals)
+    }
+
     /// The error of a bound that writes a reference and is met for one alone, asked at `at`.
     pub fn error(self: &Self, at: Location, bound_at: Option[Location]) -> Option[SemaError] {
         let goal = self.narrow?
@@ -245,14 +265,7 @@ impl SameRegions {
                 }
                 let erased = erased_by(program, mir, *statement) else { continue }
                 if program.types[erased.to] is .Dyn(dyn_ty) && !self.erased.contains(&erased) {
-                    let trait_ref = dyn_trait_ref(program, erased.from, dyn_ty)
-                    mut classes = Classes.new(program.heap)
-                    let args = classes.args(program, trait_ref.args)
-                    let own = classes.before.len()
-                    mut goals = Vec.new(program.heap)
-                    let goal = Goal(trait_ref:, args: args.move())
-                    goals.push(Asked(goal: goal.move(), told: Told.Here))
-                    let same = classes.solve(program, own, &mut goals)
+                    let same = Same.of_dyn(program, erased.from, dyn_ty)
                     self.erased.insert(erased, same.move()).drop()
                 }
             }
@@ -516,30 +529,24 @@ impl Classes {
             _ => { panic("a trait's `Self` is a type") },
         }
         let trait_ref = dyn_trait_ref(program, ty, dyn_ty)
+        let trait_args = trait_arg_count(program, dyn_ty)
         mut args = Vec.new(heap)
         args.push(ArgRegions.new(heap, own.arg, somes(heap, own.regions.as_slice())))
         // After the `dyn`'s own region.
         mut next = 1_usize
-        for arg in program.types.args.get(dyn_ty.args) {
-            let count = match *arg {
-                .Ty(ty) => region_count(program, ty),
-                .Value(..) => 0,
-            }
+        for arg in &program.types.args.get(dyn_ty.args)[..trait_args] {
+            let count = arg_region_count(program, *arg)
             let regions = somes(heap, &own.regions[next..next + count])
             next += count
             args.push(ArgRegions.new(heap, *arg, regions.move()))
         }
-        mut held: Vec[Goal[Option[RegionId]]] = Vec.new(heap)
-        held.push(Goal(trait_ref:, args: args.move()))
         mut is_of = false
-        mut nth = 0_usize
-        while nth < held.len() {
-            let trait_ref = held[nth].trait_ref
-            if trait_ref == goal.trait_ref {
+        for held in with_built_on(program, Goal(trait_ref:, args: args.move())) {
+            if held.trait_ref == goal.trait_ref {
                 is_of = true
                 for at in 0..goal.args.len() {
                     let asked = &goal.args[at].regions
-                    let regions = &held[nth].args[at].regions
+                    let regions = &held.args[at].regions
                     for at in 0..asked.len() {
                         if regions[at] is Some(region) {
                             self.join(region, asked[at])
@@ -547,21 +554,45 @@ impl Classes {
                     }
                 }
             }
-            let bounds = program.bounds[trait_ref.def]
-            for bound in bounds.start()..bounds.end() {
-                let declared = program.predicates[bound].trait_ref
-                if !is_self(program, self_arg(program, declared)) {
-                    continue
-                }
-                let env = held[nth].args.as_slice()
-                let built_on = Goal.of_bound(program, declared, trait_ref.args, env, |_| None)
-                if !held.contains(&built_on) {
-                    held.push(built_on.move())
-                }
-            }
-            nth += 1
         }
         is_of
+    }
+
+    /// Joins the regions of `stated`, the types that `dyn_ty` states, with those that the type hidden
+    /// behind it, which `goal` asks its trait of, has there.
+    fn join_stated(
+        self: &mut Self,
+        program: &mut Program,
+        dyn_ty: DynTy,
+        goal: &Goal[RegionId],
+        stated: &[ArgRegions[RegionId]],
+    ) {
+        if stated.iter().all(|stated| stated.regions.is_empty()) {
+            return
+        }
+        let heap = program.heap
+        mut args = Vec.new(heap)
+        for arg in &goal.args {
+            args.push(ArgRegions.new(heap, arg.arg, somes(heap, arg.regions.as_slice())))
+        }
+        for held in with_built_on(program, Goal(trait_ref: goal.trait_ref, args: args.move())) {
+            let own = own_args(program, held.trait_ref.def) else { continue }
+            for nth in 0..stated.len() {
+                let item = program.types.items.get(dyn_ty.stated)[nth]
+                if program.defs[item].parent != Parent.Trait(held.trait_ref.def) {
+                    continue
+                }
+                let ty = stated_ty(program, dyn_ty, item) else { continue }
+                mut found = Vec.new(heap)
+                let assoc = AssocTy(item:, args: own)
+                assoc_regions.regions(assoc, program, ty, held.args.as_slice(), 0, &mut found)
+                for each in &found {
+                    if each.region is Some(Some(region)) {
+                        self.join(stated[nth].regions[each.position], region)
+                    }
+                }
+            }
+        }
     }
 
     /// Joins what the impl that meets each goal has one parameter for, and what the bounds of the
@@ -665,6 +696,33 @@ impl Classes {
         }
         Same(joined: joined.move(), narrow:)
     }
+}
+
+/// `goal` and the traits that its own builds on, in turn, each once. A reference that a trait writes of
+/// one it builds on stands for any, and has no region.
+fn with_built_on(
+    program: &mut Program,
+    goal: Goal[Option[RegionId]],
+) -> Vec[Goal[Option[RegionId]]] {
+    mut held = Vec.from(program.heap, [goal.move()])
+    mut nth = 0_usize
+    while nth < held.len() {
+        let trait_ref = held[nth].trait_ref
+        let bounds = program.bounds[trait_ref.def]
+        for bound in bounds.start()..bounds.end() {
+            let declared = program.predicates[bound].trait_ref
+            if !is_self(program, self_arg(program, declared)) {
+                continue
+            }
+            let env = held[nth].args.as_slice()
+            let built_on = Goal.of_bound(program, declared, trait_ref.args, env, |_| None)
+            if !held.contains(&built_on) {
+                held.push(built_on.move())
+            }
+        }
+        nth += 1
+    }
+    held
 }
 
 fn somes(heap: Heap, regions: &[RegionId]) -> Vec[Option[RegionId]] {

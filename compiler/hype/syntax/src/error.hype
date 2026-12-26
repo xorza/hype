@@ -139,6 +139,7 @@ export enum SyntaxErrorKind {
     VariantInBraces,
     /// `a = b` where a value is taken, at the operator.
     AssignmentAsValue,
+    StatedBeforeArgument,
     /// An operator, a call, a field or a `?` right after a block that is an expression.
     AfterBlock,
     /// A fallback after `else` with an operator of its own, at its start.
@@ -295,6 +296,8 @@ impl SyntaxErrorKind {
             .AssignmentAsValue => {
                 "an assignment gives no value: it is a statement, or all that an arm or a closure does"
             },
+            .StatedBeforeArgument =>
+                "an associated type is stated after the arguments, as in `Trait[i32, Item = u8]`",
             .AfterBlock => {
                 "nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name"
             },

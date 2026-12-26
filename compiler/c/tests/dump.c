@@ -44,6 +44,7 @@ static const char *const nodes[] = {
     [N_PAREN] = "Paren",
     [N_TUPLE] = "Tuple",
     [N_LABELED] = "Labeled",
+    [N_STATED_TYPE] = "StatedType",
     [N_REST] = "Rest",
     [N_FIELDS] = "Fields",
     [N_FIELD_VALUE] = "FieldValue",

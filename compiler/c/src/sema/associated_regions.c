@@ -33,6 +33,26 @@ static SourceRegion every_region(Arena *arena, Generics args) {
     return set.first;
 }
 
+// The region of what a `dyn` states for the associated type `param`, where `args` give one for what
+// that is of.
+static SourceRegion through_object(const Parameter *param, size_t position, Generics args) {
+    const Parameter *owner = parameter_if_any(projection_owner(param));
+    const Argument *of = argument_for(args, owner);
+    if (!of || of->type.kind != DYN_TYPE) {
+        return (SourceRegion){0};
+    }
+    // After the object's own.
+    ++position;
+    const Generics parts = trait_arguments(object_bound(of->type));
+    for (size_t i = 0; i < parts.count; ++i) {
+        if (parts.params[i]->node == param->node) {
+            return (SourceRegion){.parameter = owner, .position = position};
+        }
+        position += region_count(parts.args[i].type);
+    }
+    return (SourceRegion){0};
+}
+
 static bool match_projection(Arena *arena, const Parameter *param, Generics args,
                              Selection *match) {
     Bound goal = *projection_goal(param);
@@ -70,6 +90,10 @@ static SourceRegion map_at(Arena *arena, SourceRegion source, Generics args, siz
     const Parameter *param = source.parameter;
     if (!param || !param->projection) {
         return source;
+    }
+    const SourceRegion stated = through_object(param, source.position, args);
+    if (stated.parameter) {
+        return stated;
     }
     enum { PROJECTIONS_MAX = 32 };
     Selection match = {0};

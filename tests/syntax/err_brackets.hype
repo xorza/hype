@@ -8,4 +8,12 @@ fn f(a: i32 {
     x[1..=]
 }
 
+fn stated(a: &dyn Into[Error = i32, u8], b: &dyn Into[A = i32, u8, B = u8, u16]) {
+    xs[i == 1, j = 2]
+    xs[i += 1]
+    xs[*i = 1]
+    xs[i = j = k]
+    xs[i = (Item)]
+}
+
 fn g() { ) }

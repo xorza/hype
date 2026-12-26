@@ -1,6 +1,7 @@
 #include "dynamic.h"
 #include "effects.h"
 #include "instance.h"
+#include "stated_types.h"
 #include "traits.h"
 #include <assert.h>
 #include <string.h>
@@ -509,7 +510,9 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
     const char *prefix = is_closure(type)
                              ? "a closure does not implement `"
                              : combine(c->arena, "`", type.name, "` does not implement `");
-    Problem problem = {.span = n->kind == N_ASSOC_TYPE ? token_of(n, R_NAME)->span : span_of(n),
+    Problem problem = {.span = n->kind == N_ASSOC_TYPE || n->kind == N_STATED_TYPE
+                                   ? token_of(n, R_NAME)->span
+                                   : span_of(n),
                        .after_inference = true,
                        .text = combine(c->arena, prefix, bound_name(c->arena, failed), "`")};
     if (result.exclusive) {
@@ -609,6 +612,7 @@ void check_type_uses(Checker *c) {
         (void)satisfies_bounds(&use, p->at, p->args);
     }
     c->checked->uses = NULL;
+    check_stated_uses(c);
 }
 bool check_bounds(Checker *c, const Node *n, const Function *function, Generics args) {
     // An effect's only argument is checked where `with` gives it, once for all its operations.

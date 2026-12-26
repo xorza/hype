@@ -160,6 +160,47 @@ File
                 operand: Name A
             ret: Unary op=Ref
               operand: Name B
+        Param mutability=Shared name=w
+          ty: Unary op=Ref
+            operand: Dyn
+              ty: Bracket
+                base: Name Iterator
+                args:
+                  StatedType name=Item
+                    value: Name i32
+        Param mutability=Shared name=x
+          ty: Bracket
+            base: Name Box
+            args:
+              Dyn
+                ty: Bracket
+                  base: Name Pairs
+                  args:
+                    StatedType name=Key
+                      value: Unary op=Ref
+                        operand: Name Str
+                    StatedType name=Value
+                      value: Bracket
+                        base: Name Vec
+                        args:
+                          Name T
+                marks:
+                  Name Send
+              Name A
+        Param mutability=Shared name=y
+          ty: Unary op=RefMut
+            operand: Dyn
+              ty: Bracket
+                base: Name Into
+                args:
+                  Bracket
+                    base: Name Array
+                    args:
+                      Name u8
+                      Int 4
+                  StatedType name=Error
+                    value: Dyn
+                      ty: Name Shape
       ret: Name Never
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=same
       generics:
@@ -173,3 +214,18 @@ File
         Param mutability=Shared name=b
           ty: Name T
       ret: Name bool
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=total
+      generics:
+        TypeParam name=I
+          bound: Binary op=Add
+            lhs: Bracket
+              base: Name Iterator
+              args:
+                StatedType name=Item
+                  value: Name i32
+            rhs: Name Show
+      params:
+        Param mutability=Shared name=it
+          ty: Unary op=RefMut
+            operand: Name I
+      ret: Name i32

@@ -42,7 +42,8 @@ use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.impl_constant.constant_before_dot
 use resolve.reflection.reflected_ty
 use resolve.scope.{Scope, SelfOf}
-use resolve.traits.{assoc_ty, own_assoc_ty, trait_written}
+use resolve.stated_types.{stated_elsewhere, stated_types}
+use resolve.traits.{Stating, assoc_ty, own_assoc_ty, trait_written}
 use resolve.type_names.{is_wrong_type_name, named_ty}
 use source.span.Location
 use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList}
@@ -113,6 +114,10 @@ fn ty_of_any_size(
             return fn_ty(resolver, asyncness, params, returned, used_effects, marks, audience)
         },
         .ExternFnType(params:, ret:) => return extern_fn_ty(resolver, params, ret, audience),
+        .StatedType(..) => {
+            stated_elsewhere(resolver, node).drop()
+            return resolver.intern(TyKind.Error)
+        },
         .Bracket(base:, args:) => (base:, written: Some(args)),
         // `[u8]`: a slice.
         .ArrayLiteral(items) if items.len() == 1 => {
@@ -273,7 +278,15 @@ fn dyn_ty(
 ) -> TyId {
     let threads = thread_marks(resolver, marks, audience)
     mut args = Vec.new(resolver.program.heap)
-    let def = trait_written(resolver, trait_node, audience, Wanted.Either, &mut args) catch _ {
+    let def = trait_written(
+        resolver,
+        trait_node,
+        audience,
+        Wanted.Either,
+        Stating.Allowed,
+        &mut args,
+    ) catch _ { return resolver.intern(TyKind.Error) }
+    let stated = stated_types(resolver, def, trait_node, audience, &mut args) catch _ {
         return resolver.intern(TyKind.Error)
     }
     let threads = threads catch _ { return resolver.intern(TyKind.Error) }
@@ -281,9 +294,13 @@ fn dyn_ty(
         return effect_dyn(resolver, def, marks, behind, node)
     }
     let args = resolver.program.types.args.intern(args.as_slice())
-    let dyn_ty = DynTy(def:, args:, threads:)
+    let (items: stated, at: stated_at) = stated.move()
+    let dyn_ty = DynTy(def:, args:, stated:, threads:)
     let at = resolver.at(node)
-    resolver.program.dyns_written.push(DynWritten(ty: dyn_ty, at:))
+    let of = resolver.scope.reading
+    resolver.program.dyns_written.push(
+        DynWritten(ty: dyn_ty, of:, at:, stated_at: stated_at.move()),
+    )
     let ty = resolver.intern(TyKind.Dyn(dyn_ty))
     stands(resolver, ty, behind, node)
 }
@@ -326,6 +343,7 @@ fn thread_marks(
             mark,
             audience,
             Wanted.Trait,
+            Stating.Refused,
             &mut Vec.new(resolver.program.heap),
         )
         let which = match named {
@@ -602,10 +620,7 @@ fn hold_type(resolver: &mut Resolver, def: DefId, args: ArgsId, at: Location) {
 /// declaration is.
 pub fn hold_elsewhere(resolver: &mut Resolver, named: NamedType) {
     if named.of is Some(of) {
-        resolver.scope = match of {
-            .Def(def) => Scope.of_def(resolver.program, def),
-            .Impl(block) => Scope.of_impl(resolver.program, block),
-        }
+        resolver.scope = Scope.of_bounds(resolver.program, of)
     }
     hold_args(resolver, named)
 }
@@ -672,6 +687,7 @@ pub fn arg(
 /// literal, a value parameter of the type, or a comptime value of it.
 pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Result[ValueId, Reported] {
     let (literal:, is_negative:) = match resolver.node(node) {
+        .StatedType(..) => fail stated_elsewhere(resolver, node),
         .Int => (literal: node, is_negative: false),
         .Unary(op: .Neg, operand:) if resolver.node(operand) == Node.Int => {
             (literal: operand, is_negative: true)

@@ -26,7 +26,7 @@ use program.used_effect.{
 use program.vtable.dyn_why
 use resolve.{Resolver, Wanted, effect_uses}
 use resolve.scope.Scope
-use resolve.traits.trait_written
+use resolve.traits.{Stating, trait_written}
 use resolve.types.reference
 use syntax.node.{EffectForm, Mutability, NodeId, NodeList}
 
@@ -41,7 +41,14 @@ pub fn effect_named(
     node: NodeId,
     audience: Audience,
 ) -> Result[DefId, Reported] {
-    trait_written(resolver, node, audience, Wanted.Effect, &mut Vec.new(resolver.program.heap))
+    trait_written(
+        resolver,
+        node,
+        audience,
+        Wanted.Effect,
+        Stating.Refused,
+        &mut Vec.new(resolver.program.heap),
+    )
 }
 
 /// The effects of the list `uses` of `of`, in the order written, each once.

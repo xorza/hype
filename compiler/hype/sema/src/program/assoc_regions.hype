@@ -5,13 +5,13 @@ use core.alloc.Heap
 use core.cmp.{Eq, min}
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.range.Range
 use core.vec.Vec
 use program.Program
 use program.member_key.ImplItemKey
-use program.regions.{declared_regions, region_count}
-use program.solve.match_impl
+use program.regions.{declared_regions, region_count, stated_regions}
+use program.solve.{match_impl, param_index}
 use program.ty.{Arg, AssocTy, TyId}
 
 /// A generic argument with the regions of the type it is, each an `R` to who asks.
@@ -91,6 +91,13 @@ fn regions_at[R: Copy](
     if count == 0 {
         return
     }
+    if through_dyn(assocty, program, env) is Some(regions) {
+        assert(regions.len() == count)
+        for nth in 0..count {
+            found.push(OfRegion(position: first + nth, region: Some(regions[nth])))
+        }
+        return
+    }
     if depth < DEPTH_MAX {
         if through_impl(assocty, program, env) is Some((ty: value, args:, regions: written)) {
             mut next = first
@@ -130,6 +137,25 @@ fn of_each[R: Copy](positions: Range[usize], regions: &[R], found: &mut Vec[OfRe
             found.push(OfRegion(position:, region: Some(*region)))
         }
     }
+}
+
+/// The regions of what a `dyn` states for this type: `None` where the type it is of is no `dyn`, or states
+/// none.
+fn through_dyn[R: Copy](
+    assocty: AssocTy,
+    program: &Program,
+    env: &[ArgRegions[R]],
+) -> Option[&[R]] from env {
+    let param = param_index(program, program.types.args.get(assocty.args)[0])?
+    let dyn_ty = match env[param].arg {
+        .Ty(ty) => match program.types[ty] {
+            .Dyn(dyn_ty) => dyn_ty,
+            _ => return None,
+        },
+        .Value(_) => return None,
+    }
+    let regions = stated_regions(program, dyn_ty, assocty.item)?
+    Some(&env[param].regions[regions.start()..regions.end()])
 }
 
 /// What the impl gives this type, the impl's arguments with their regions, and the regions

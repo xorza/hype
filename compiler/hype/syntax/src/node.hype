@@ -512,6 +512,8 @@ export enum Node {
     Tuple(fields: NodeList),
     /// `x: 0`, in a tuple or among arguments.
     Labeled(name: TokenId, value: NodeId),
+    /// `Item = i32`, in the brackets after a trait: that its associated type is the one of the value.
+    StatedType(name: TokenId, value: NodeId),
     /// `..`, last in a pattern's fields: those it leaves out.
     Rest,
     /// The braces of a `comptime if` or `comptime for` in the value of a struct or a variant, and

@@ -1,3 +1,4 @@
+#include "dynamic.h"
 #include "effects.h"
 #include "inference.h"
 #include "instance.h"
@@ -268,6 +269,45 @@ static void check_destructor(Checker *c, const Implementation *impl, Type type) 
     }
 }
 
+// Refuses an impl of a trait for a `dyn` that has it from what is behind it, and one for any type,
+// a `dyn` too, of a trait whose `dyn` states a type: the impl's own and what is stated would be
+// two.
+static void check_object_impl(Checker *c, const Implementation *impl) {
+    const Trait *trait = impl->header.trait;
+    const Node *at = impl->header.at;
+    const Type owner = impl->header.args.args[0].type;
+    if (owner.kind == DYN_TYPE) {
+        for (const Bound *b = object_bound(owner); b; b = b->next) {
+            Implementation own = *impl;
+            own.header.args = fresh_arguments(c->arena, impl->header.args);
+            own.header.args.args[0].type = owner;
+            for (size_t i = 1; b->trait == trait && i < own.header.args.count; ++i) {
+                own.header.args.args[i] = b->args.args[i];
+            }
+            if (b->trait == trait && overlapping_headers(c->arena, impl, &own)) {
+                const char *start = combine(c->arena, "`", owner.name, "` has `");
+                const char *name = copy_text(c->arena, span_text(c->syntax, span_of(at)));
+                check_error(c, at,
+                            combine(c->arena, start, name,
+                                    "` from what is behind it, and takes no impl of it"));
+                return;
+            }
+        }
+    } else if (owner.kind == TYPE_PARAM && type_parameter(owner)->unsized) {
+        for (const Node *n = child(trait->item->node, R_ITEMS); n; n = n->next) {
+            if (n->kind == N_ASSOC_TYPE && has_dyn(c, trait)) {
+                const Text name = spelling(trait->item->module->syntax, token_of(n, R_NAME));
+                check_error(c, at,
+                            combine(c->arena,
+                                    combine(c->arena, "`", owner.name, "` may be a `dyn` "),
+                                    combine(c->arena, "of the trait, which states its own `",
+                                            copy_text(c->arena, name), ""),
+                                    "`: a parameter with no `@unsized` is none"));
+                return;
+            }
+        }
+    }
+}
 static void check_header(Checker *c, const Implementation *impl) {
     const Bound *header = &impl->header;
     const Trait *trait = header->trait;
@@ -322,6 +362,7 @@ static void check_header(Checker *c, const Implementation *impl) {
                     combine(c->arena, prefix, trait->item->name,
                             "` takes no such type: a trait that does is marked `@unsized`"));
     }
+    check_object_impl(c, impl);
     for (const Bound *s = trait->supers; s; s = s->next) {
         if (s->inherited) {
             continue;
@@ -521,16 +562,7 @@ static void check_items(Checker *c, const Implementation *impl, HeaderState head
         if (header == VALID_HEADER && decl && decl->kind == N_ASSOC_TYPE) {
             check_association(c, impl, a, decl);
         }
-        if (must_close(type)) {
-            const char *prefix = combine(c->arena, "`", a->name, "` is `");
-            diagnose(
-                c->syntax,
-                (Problem){
-                    .span = token_of(a->node, R_NAME)->span,
-                    .text = combine(
-                        c->arena, prefix, type.name,
-                        "`, which is must-close, and a body generic over the trait may drop it")});
-        }
+        refuse_must_close(c, type, a->node);
     }
     if (header == VALID_HEADER) {
         for (Function *f = impl->methods; f; f = f->next_method) {

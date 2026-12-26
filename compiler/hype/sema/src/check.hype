@@ -84,6 +84,7 @@ use resolve.imports.imported_module
 use resolve.lang.is_lang_variant
 use resolve.scope.{Local, Scope}
 use resolve.signatures.signature
+use resolve.stated_types.stated_elsewhere
 use resolve.type_names.{is_wrong_type_name, member_with_args, name_with_args}
 use resolve.types.reference
 use source.source_file.file_of
@@ -1035,7 +1036,8 @@ impl Checker {
                 Ok(resolved) => if resolved == dyn_ty.args {
                     ty
                 } else {
-                    let dyn_ty = DynTy(args: resolved, def: dyn_ty.def, threads: dyn_ty.threads)
+                    let DynTy(def:, stated:, threads:, ..) = dyn_ty
+                    let dyn_ty = DynTy(def:, args: resolved, stated:, threads:)
                     self.names.intern(TyKind.Dyn(dyn_ty))
                 },
                 Err(_) => self.error,
@@ -1339,6 +1341,10 @@ impl Checker {
             .Rest => {
                 let at = self.names.at(node)
                 self.names.error(SemaError.Pattern(PatternError.RestOutsidePattern(at))).drop()
+                self.error_expr(node)
+            },
+            .StatedType(..) => {
+                stated_elsewhere(&mut self.names, node).drop()
                 self.error_expr(node)
             },
             _ => {

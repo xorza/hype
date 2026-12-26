@@ -128,6 +128,7 @@ pub fn docs_of(node: Node) -> NodeList {
         .Paren(_) |
         .Tuple(_) |
         .Labeled(..) |
+        .StatedType(..) |
         .Rest |
         .Fields(_) |
         .FieldValue(..) |

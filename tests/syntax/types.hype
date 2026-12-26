@@ -21,6 +21,11 @@ fn f(
     u: &fn(map: &Map, &Str) -> &V from map uses dyn Out + Sync,
     v: Box[fn(a: &A, b: &B) -> &C from (a, b), D],
     from: fn(&A) -> &B,
+    w: &dyn Iterator[Item = i32],
+    x: Box[dyn Pairs[Key = &Str, Value = Vec[T]] + Send, A],
+    y: &mut dyn Into[Array[u8, 4], Error = dyn Shape],
 ) -> Never
 
 fn same[T: Eq + Show](a: T, b: T) -> bool
+
+fn total[I: Iterator[Item = i32] + Show](it: &mut I) -> i32

@@ -3,6 +3,7 @@
 #include "dynamic.h"
 #include "inference.h"
 #include "regions.h"
+#include "stated_types.h"
 #include "traits.h"
 #include <assert.h>
 #include <string.h>
@@ -181,6 +182,10 @@ const char *instance_name(Arena *arena, const char *name, Generics g) {
         if (i) {
             write_string(&out, ", ");
         }
+        if (is_stated(g.params[i])) {
+            write_string(&out, g.params[i]->name);
+            write_string(&out, " = ");
+        }
         const Argument arg = g.args[i];
         if (arg.type.kind == UNKNOWN && !arg.symbol) {
             write_string(&out, "_");
@@ -227,7 +232,7 @@ static void infer_type(Generics g, Type pattern, Type actual) {
     }
     if (pattern.kind == DYN_TYPE) {
         const Bound *wanted = object_bound(pattern), *bound = bound_if_any(actual);
-        if (bound && bound->trait == wanted->trait) {
+        if (bound && bound->trait == wanted->trait && same_stated(wanted->args, bound->args)) {
             infer_arguments(g, trait_arguments(wanted), trait_arguments(bound));
         }
         return;

@@ -216,7 +216,8 @@ fn stated(one: &dyn One, two: &dyn Two) {
 
 effect Log { fn put(self: &Self) }
 
-// An effect with no `dyn` is a parameter of its own, and is told of before what else is wrong.
+// An effect with no `dyn` is a parameter of its own, and is told of before what else is wrong. Nothing
+// is asked of a function that takes `self` by value, which has no place in the table.
 trait Logged { fn store(self: Self, other: Self) uses Log }
 
 trait Alike { fn alike(self: &Self, other: &Self) uses Log }

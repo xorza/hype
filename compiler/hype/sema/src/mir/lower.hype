@@ -18,7 +18,7 @@ use mir.{
 }
 use mir.constant_writer.constant_data
 use mir.move_paths.{Effect, MovePaths}
-use program.{NO_ARGS, Program}
+use program.{NO_ARGS, NO_ITEMS, Program}
 use program.adt.field
 use program.comptime_value.GlobalId
 use program.def.DefId
@@ -1728,7 +1728,7 @@ impl Lowerer {
             self.lent_copy(text, text_ty, node)
         }
         let shown_ty = self.program.types.intern(
-            TyKind.Dyn(DynTy(def: show, args: NO_ARGS, threads: NO_THREADS)),
+            TyKind.Dyn(DynTy(def: show, args: NO_ARGS, stated: NO_ITEMS, threads: NO_THREADS)),
         )
         let reference_ty = self.lent_ty(shown_ty)
         let shown = self.temp(reference_ty, node)

@@ -11,10 +11,12 @@ use program.adt.{adt_fields, declared_field_ty}
 use program.adt_region.{AdtRegion, DeclaredRegion, TypeRegion, Variance}
 use program.assoc_regions.{ArgRegions, OfRegion}
 use program.closure.captures
+use program.def.DefId
 use program.error.SemaError
 use program.error.marker_error.MarkerError
 use program.generic_param.{BY_VALUE, ExactParam, Held}
-use program.ty.{ArgsId, AssocTy, DynTy, FnTy, ParamTy, TyId, TysId}
+use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, ParamTy, TyId, TysId}
+use program.vtable.trait_arg_count
 use syntax.node.Mutability
 
 /// Finds the own region of each struct and enum whose declaration writes a reference, once
@@ -709,6 +711,28 @@ fn arg_env(program: &Program, ty: TyId, args: ArgsId) -> Vec[ArgRegions[usize]] 
         env.push(ArgRegions.new(program.heap, args[nth], regions.move()))
     }
     env
+}
+
+/// Where the regions of what `dyn_ty` states for the associated type `item` are among its own, where
+/// it states it.
+pub fn stated_regions(program: &Program, dyn_ty: DynTy, item: DefId) -> Option[Run] {
+    let nth = program.types.items.get(dyn_ty.stated).position(&item)?
+    // After the `dyn`'s own.
+    mut start = 1_usize
+    let args = program.types.args.get(dyn_ty.args)
+    let before = trait_arg_count(program, dyn_ty) + nth
+    for arg in &args[..before] {
+        start += arg_region_count(program, *arg)
+    }
+    Some(Run.new(start, start + arg_region_count(program, args[before])))
+}
+
+/// How many regions a generic argument has.
+pub fn arg_region_count(program: &Program, arg: Arg) -> usize {
+    match arg {
+        .Ty(ty) => region_count(program, ty),
+        .Value(..) => 0,
+    }
 }
 
 /// Where the regions of the argument at a position of a struct or an enum, `ty`, start among

@@ -617,7 +617,7 @@ impl Framer {
         for nth in 0..self.program.tables.len() {
             let table = VTableId.new(nth)
             let is_of = match self.program.types[self.program.tables[table].of] {
-                .Dyn(of) => of.def == ty.def && of.args == ty.args,
+                .Dyn(of) => of == ty.unmarked(),
                 _ => false,
             }
             if is_of {

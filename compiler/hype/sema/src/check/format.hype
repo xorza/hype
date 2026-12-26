@@ -11,7 +11,7 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use hir.{Expr, ExprId}
-use program.NO_ARGS
+use program.{NO_ARGS, NO_ITEMS}
 use program.error.SemaError
 use program.error.check_error.{CheckError, FormatPart}
 use program.error.lang_error.LangUse
@@ -209,6 +209,7 @@ fn substitution(
                 DynTy(
                     def: def else { panic("a `Piece` holds a `&dyn Show`") },
                     args: NO_ARGS,
+                    stated: NO_ITEMS,
                     threads: NO_THREADS,
                 ),
             ),

@@ -119,6 +119,7 @@ void finish_body(Checked *checked, Function *f);
 void check_bodies(Checked *checked, Function *first);
 bool accepts_argument(Checker *c, const Node *at, const char *name, const Parameter *p, Type type);
 // Whether the arguments of a value of `type` are ones its item takes, each of them asked.
+bool read_argument(Checker *c, const Node *n, const char *name, const Parameter *p, Argument *out);
 bool accepts_arguments(Checker *c, const Node *at, Type type);
 void check_argument_uses(Checker *c);
 bool read_arguments(Checker *c, const Node *at, const char *name, Generics args, size_t first,

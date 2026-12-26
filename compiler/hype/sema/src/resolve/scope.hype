@@ -150,6 +150,14 @@ impl Scope {
         scope
     }
 
+    /// What has the bounds of `of`.
+    pub fn of_bounds(program: &mut Program, of: BoundsOf) -> Scope {
+        match of {
+            .Def(def) => Scope.of_def(program, def),
+            .Impl(block) => Scope.of_impl(program, block),
+        }
+    }
+
     /// What a name a body declares stands for where the body is being read, if one does.
     pub fn local(self: &Self, name: Symbol) -> Option[Local] {
         *self.visible.get(&name)?

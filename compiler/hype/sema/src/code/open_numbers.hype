@@ -134,6 +134,7 @@ impl Open {
             .StrText |
             .LineEnd |
             .Subst(..) |
+            .StatedType(..) |
             .Rest |
             .VariantName(_) |
             .ClosureParam(..) |

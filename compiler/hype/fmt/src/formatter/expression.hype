@@ -262,6 +262,13 @@ pub(parent) fn argument(f: &mut Formatter, id: NodeId) -> Option[Mark] {
             f.take(TokenKind.Ident)
             named_value(f, name, given)
         },
+        .StatedType(value: stated, ..) => {
+            f.take(TokenKind.Ident)
+            f.space()
+            f.take(TokenKind.Eq)
+            f.space()
+            expression(f, stated, Place.Value)
+        },
         // One that starts as a statement does is read as one, from a line of its own.
         .If(..) | .For(..) | .While(..) | .Loop(..) | .With(..) => {
             value(f, id)

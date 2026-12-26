@@ -18,6 +18,8 @@ export comptime TysId = Id[[TyId]]
 export comptime TupleId = Id[[TupleField]]
 /// The arguments of a generic definition, interned: a type's or an instance's.
 export comptime ArgsId = Id[[Arg]]
+/// Associated types, each once, in the order of their definitions. Interned.
+pub comptime ItemsId = Id[[DefId]]
 /// Positions in a row, in their order. Interned.
 pub comptime PositionsId = Id[[usize]]
 
@@ -94,15 +96,22 @@ pub enum VarKind {
     Any,
 }
 
-/// The trait of a `dyn Trait`, `def`, with the arguments of its parameters after `Self`, which
-/// is the type the value has.
+/// The trait of a `dyn Trait`, `def`. The parameter `Self` of it is the type the value has.
 @derive(Copy, Eq, Hash, Show)
-export struct DynTy { export def: DefId, pub args: ArgsId, pub threads: ThreadMarks }
+export struct DynTy {
+    export def: DefId,
+    /// The arguments of the trait's parameters after `Self`, and then the type of each of `stated`. One
+    /// list, as what goes through the parts of a type asks no more of the second than of the first.
+    pub args: ArgsId,
+    /// The associated types that it states, of its trait and of those that one builds on.
+    pub stated: ItemsId,
+    pub threads: ThreadMarks,
+}
 
 impl DynTy {
     /// The `dyn` with no marks of threads, whose tables are its own too.
     pub fn unmarked(self: Self) -> Self {
-        DynTy(def: self.def, args: self.args, threads: NO_THREADS)
+        DynTy(def: self.def, args: self.args, stated: self.stated, threads: NO_THREADS)
     }
 }
 

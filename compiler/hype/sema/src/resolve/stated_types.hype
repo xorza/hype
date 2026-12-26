@@ -1,0 +1,147 @@
+//! The associated types that a trait written with some states: `[Item = i32]` of `dyn Iterator[Item = i32]`.
+
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
+use program.audience.Audience
+use program.def.{DefId, DefKind}
+use program.error.SemaError
+use program.error.trait_error.TraitError
+use program.member_key.MemberKey
+use program.progress.Read
+use program.reported.Reported
+use program.ty.{Arg, ItemsId, TyId, TyKind}
+use resolve.{Behind, Named, Resolver}
+use resolve.scope.Scope
+use resolve.traits.{bound_list, item_at, own_supertraits}
+use resolve.types.ty_behind
+use source.span.Location
+use syntax.node.NodeId
+use syntax.token.TokenId
+
+/// That the associated type `item` is `ty`, stated at `at`.
+@derive(Copy)
+struct StatedType { item: DefId, ty: TyId, at: Location }
+
+/// Reports the associated type stated at `node`, in the brackets of what has none.
+pub fn stated_elsewhere(resolver: &mut Resolver, node: NodeId) -> Reported {
+    let at = resolver.at(node)
+    resolver.error(SemaError.Trait(TraitError.StatedElsewhere(at)))
+}
+
+/// Reads the types that the trait `def`, written at `node`, states: pushes each to `args`, in the
+/// order of the items that this gives, with where each is stated.
+pub(parent) fn stated_types(
+    resolver: &mut Resolver,
+    def: DefId,
+    node: NodeId,
+    audience: Audience,
+    args: &mut Vec[Arg],
+) -> Result[(items: ItemsId, at: Vec[Location]), Reported] {
+    mut stated: Vec[StatedType] = Vec.new(resolver.program.heap)
+    mut result: Result[(), Reported] = Ok(())
+    let written = match resolver.node(node) {
+        .Bracket(args:, ..) => args.len(),
+        _ => 0,
+    }
+    for nth in 0..written {
+        let arg = match resolver.node(node) {
+            .Bracket(args:, ..) => resolver.nth(args, nth),
+            _ => node,
+        }
+        let (name:, value:) = match resolver.node(arg) {
+            .StatedType(name:, value:) => (name:, value:),
+            _ => { continue },
+        }
+        let ty = ty_behind(resolver, value, audience, Behind.Mark)
+        let item = item_named(resolver, def, name) catch reported {
+            result = Err(reported)
+            continue
+        }
+        resolver.note_def(name, item)
+        let at = resolver.at_token(name)
+        if stated.iter().find(|before| before.item == item) is Some(before) {
+            let error = TraitError.StatedTwice(item:, at:, before: before.at)
+            result = Err(resolver.error(SemaError.Trait(error)))
+            continue
+        }
+        if resolver.program.types[ty] == TyKind.Error {
+            result = Err(Reported())
+        }
+        stated.push(StatedType(item:, ty:, at:))
+    }
+    result?
+    stated.as_mut_slice().sort_by(|a, b| a.item.index().cmp(&b.item.index()))
+    for each in &stated {
+        args.push(Arg.Ty(each.ty))
+    }
+    let items = stated.iter().map(|each| each.item).collect(resolver.program.heap)
+    let at = stated.iter().map(|each| each.at).collect(resolver.program.heap)
+    Ok((items: resolver.program.types.items.intern(items.as_slice()), at: at.move()))
+}
+
+/// The associated type `name` of the trait `def` or of one that it builds on.
+fn item_named(resolver: &mut Resolver, def: DefId, name: TokenId) -> Result[DefId, Reported] {
+    let symbol = resolver.symbol(name)
+    mut found: Option[(item: DefId, of: DefId)] = None
+    mut traits = Vec.from(resolver.program.heap, [def])
+    mut nth = 0_usize
+    while nth < traits.len() {
+        let of = traits[nth]
+        nth += 1
+        if resolver.program.trait_items.get(&MemberKey(def: of, name: symbol)) is Some(item) &&
+                resolver.program.defs[*item].kind == DefKind.AssocType {
+            let item = *item
+            if found is Some((of: first, ..)) {
+                let at = resolver.at_token(name)
+                let error = TraitError.StatedOfTwo(trait_def: def, first:, second: of, at:)
+                fail resolver.error(SemaError.Trait(error))
+            }
+            found = Some((item:, of:))
+        }
+        for built_on in built_on(resolver, of) {
+            if !traits.contains(&built_on) {
+                traits.push(built_on)
+            }
+        }
+    }
+    if found is Some((item:, ..)) {
+        return item
+    }
+    let at = resolver.at_token(name)
+    fail resolver.error(SemaError.Trait(TraitError.StatedUnknown(trait_def: def, at:)))
+}
+
+/// The traits that the trait `def` states it builds on. The header of an `impl` and a bound may hold a
+/// `dyn`, and are read before those of every trait are, so its declaration says it till then.
+fn built_on(resolver: &mut Resolver, def: DefId) -> Vec[DefId] {
+    mut found = Vec.new(resolver.program.heap)
+    if resolver.program.has_read(Read.Supertraits) {
+        for nth in own_supertraits(resolver.program, def) {
+            found.push(resolver.program.predicates[nth].trait_ref.def)
+        }
+        return found
+    }
+    let scope = Scope.of_def(resolver.program, def)
+    resolver.away(scope.move(), |resolver| {
+        let bounds = match resolver.node(resolver.program.defs[def].node) {
+            .Trait(bounds: Some(bounds), ..) => bounds,
+            _ => return,
+        }
+        mut written = Vec.new(resolver.program.heap)
+        bound_list(resolver, bounds, &mut written)
+        for bound in written.move() {
+            let path = match resolver.node(bound) {
+                .Bracket(base:, ..) => base,
+                _ => bound,
+            }
+            // What is wrong with it is told of where the bound is read.
+            if item_at(resolver, path) is Ok(Some(.Def(def))) &&
+                    resolver.program.defs[def].kind == DefKind.Trait {
+                found.push(def)
+            }
+        }
+    })
+    found
+}

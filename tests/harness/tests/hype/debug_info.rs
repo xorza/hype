@@ -511,8 +511,19 @@ fn twice(n: i64) -> i64 {
 
 @cold fn call(f: &fn(i64) -> i64) -> i64 { f(1) }
 
+trait Cell[T] {
+    type Unit
+    fn unit(self: &Self) -> Self.Unit
+}
+impl Cell[bool] for Point {
+    type Unit = i64
+    fn unit(self: &Self) -> i64 { self.x }
+}
+@cold fn told(it: &dyn Cell[bool, Unit = i64]) -> i64 { it.unit() }
+
 fn main() {
     moved(&Point(x: 1, y: 2), \"ab\", Some(3)).drop()
+    told(&Point(x: 1, y: 2)).drop()
 }
 ";
 
@@ -539,6 +550,10 @@ main.moved
     let add: main.moved.{closure#0} from 14
     main.twice
         n: i64
+main.<main.Point as main.Cell[bool]>.unit
+    self: &main.Point
+main.told
+    it: &dyn main.Cell[bool, Unit = i64]
 main.moved.{closure#0}
     x: i64
     let y: i64 from 13
@@ -577,6 +592,10 @@ main.moved
     let add: main::moved::closure$0
     main.twice
         n: i64
+main.<main.Point as main.Cell[bool]>.unit
+    self: main::Point*
+main.told
+    let it: ref$<dyn$<main::Cell<bool,assoc$<Unit,i64> > > >
 main.moved.{closure#0}
     x: i64
     let y: i64

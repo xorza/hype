@@ -7,7 +7,7 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
-use program.{NO_ARGS, Program}
+use program.{NO_ARGS, NO_ITEMS, Program}
 use program.def.{DefId, DefKind}
 use program.generic_param.ParamOrigin
 use program.signature.Signature
@@ -101,7 +101,9 @@ pub fn effect_reference(program: &mut Program, effect_def: DefId) -> TyId {
 
 fn effect_dyn(program: &mut Program, effect_def: DefId, threads: ThreadMarks) -> TyId {
     let args = NO_ARGS
-    let pointee = program.types.intern(TyKind.Dyn(DynTy(def: effect_def, args:, threads:)))
+    let pointee = program.types.intern(
+        TyKind.Dyn(DynTy(def: effect_def, args:, stated: NO_ITEMS, threads:)),
+    )
     program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee:))
 }
 

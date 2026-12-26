@@ -44,6 +44,7 @@ typedef enum {
     N_PAREN,
     N_TUPLE,
     N_LABELED,
+    N_STATED_TYPE,
     N_REST,
     N_FIELDS,
     N_FIELD_VALUE,

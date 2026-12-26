@@ -1,26 +1,68 @@
-//! Whether a `dyn` a program writes is of a trait that has one.
+//! Whether a `dyn` a program writes is of a trait that has one, and states types that its trait takes.
 
+use core.vec.Vec
+use program.def.Parent
 use program.error.SemaError
 use program.error.trait_error.TraitError
+use program.trait_ref.BoundsOf
 use program.ty.DynTy
-use program.vtable.dyn_refusal
+use program.vtable.{dyn_refusal, dyn_traits, stated_ty}
 use resolve.Resolver
+use resolve.scope.Scope
+use resolve.traits.{dropped_assoc, hold_assoc}
 use source.span.Location
 
 /// A `dyn` of a trait a program writes, at `at`, told of once the functions of every trait are read:
 /// one may take the `dyn` itself, as a node's next does.
-pub struct DynWritten { pub(parent) ty: DynTy, pub(parent) at: Location }
+pub struct DynWritten {
+    pub(parent) ty: DynTy,
+    /// What writes it, whose own bounds its parameters have: `None` where none are in scope.
+    pub(parent) of: Option[BoundsOf],
+    pub(parent) at: Location,
+    /// Where each associated type that it states is.
+    pub(parent) stated_at: Vec[Location],
+}
 
-/// Reports each `dyn` written since there were `start` of them whose trait has none.
+/// Reports each `dyn` written since there were `start` of them whose trait has none, or asks more of
+/// a type that it states.
 pub fn refuse_dyns(resolver: &mut Resolver, start: usize) {
     loop {
         let written = &mut resolver.program.dyns_written
         if written.len() <= start {
             return
         }
-        let DynWritten(ty:, at:) = written.pop() else { return }
+        let DynWritten(ty:, of:, at:, stated_at:) = written.pop() else { return }
         if dyn_refusal(resolver.program, ty) is Some(why) {
             resolver.error(SemaError.Trait(TraitError.NoDyn(dyn_def: ty.def, why:, at:))).drop()
+            continue
+        }
+        match of {
+            Some(of) => {
+                let scope = Scope.of_bounds(resolver.program, of)
+                resolver.away(
+                    scope.move(),
+                    |resolver| hold_stated(resolver, ty, stated_at.as_slice()),
+                )
+            },
+            None => hold_stated(resolver, ty, stated_at.as_slice()),
+        }
+    }
+}
+
+/// Holds each type that `dyn_ty` states, at `places` in their order, to what the trait says of its
+/// associated type, as one that an impl gives is.
+fn hold_stated(resolver: &mut Resolver, dyn_ty: DynTy, places: &[Location]) {
+    if places.is_empty() {
+        return
+    }
+    for held in dyn_traits(resolver.program, dyn_ty) {
+        for nth in 0..places.len() {
+            let item = resolver.program.types.items.get(dyn_ty.stated)[nth]
+            if resolver.program.defs[item].parent == Parent.Trait(held.def) &&
+                    stated_ty(resolver.program, dyn_ty, item) is Some(ty) {
+                dropped_assoc(resolver, ty, places[nth])
+                hold_assoc(resolver, item, held, ty, places[nth])
+            }
         }
     }
 }

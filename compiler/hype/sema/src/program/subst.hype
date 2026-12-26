@@ -106,7 +106,8 @@ pub fn subst_in(program: &mut Program, ty: TyId, args: ArgsId, env: Option[&Run]
         },
         .Dyn(dyn_ty) => {
             let args = subst_args_in(program, dyn_ty.args, args, env)
-            program.types.intern(TyKind.Dyn(DynTy(args:, def: dyn_ty.def, threads: dyn_ty.threads)))
+            let DynTy(def:, stated:, threads:, ..) = dyn_ty
+            program.types.intern(TyKind.Dyn(DynTy(def:, args:, stated:, threads:)))
         },
         .Bool | .Char | .Int(..) | .Float(..) | .Unit | .NeverTy | .StrTy | .Infer(..) | .Error =>
             ty,

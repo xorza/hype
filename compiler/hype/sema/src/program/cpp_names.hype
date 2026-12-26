@@ -57,11 +57,20 @@ impl CppName {
     }
 
     /// The arguments of a template from the first on, `before` before that one, and its end.
-    fn put_args(self: Self, args: &[Arg], before: &Str, out: &mut Writer) {
+    /// The last of `args` are those of the associated types `stated`, each as Rust's `assoc$<Item,i32>`.
+    fn put_args(self: Self, args: &[Arg], stated: &[DefId], before: &Str, out: &mut Writer) {
+        let first_stated = args.len() - stated.len()
         for nth in 0..args.len() {
             out.put(if nth == 0 { before } else { "," })
             let is_last = nth + 1 == args.len()
             match args[nth] {
+                .Ty(ty) if nth >= first_stated => {
+                    out.write("assoc$<${self.program.name(stated[nth - first_stated])},")
+                    self.of(ty).end(out)
+                    if is_last {
+                        out.put(" >")
+                    }
+                },
                 .Ty(ty) if is_last => self.of(ty).end(out),
                 .Ty(ty) => out.write("${self.of(ty)}"),
                 .Value(value) => {
@@ -113,7 +122,7 @@ impl CppName {
         }
         // A body that only one instance has.
         if kind == DefKind.Fn && specialized(program, def) is Some(Instance(args:, ..)) {
-            self.put_args(program.types.args.get(args), "<", out)
+            self.put_args(program.types.args.get(args), &[], "<", out)
         }
     }
 }
@@ -238,11 +247,11 @@ impl Show for CppName {
                 })
                 self.of(pointee).end(out)
             },
-            .Dyn(DynTy(def:, args:, ..)) => {
+            .Dyn(DynTy(def:, args:, stated:, ..)) => {
                 out.put("dyn$<")
                 self.put_path(def, out)
                 let args = types.args.get(args)
-                self.put_args(args, "<", out)
+                self.put_args(args, types.items.get(stated), "<", out)
                 out.put(if args.is_empty() { ">" } else { " >" })
             },
             .Fn(FnTy(params:, ret:, ..)) => {
@@ -255,11 +264,11 @@ impl Show for CppName {
             },
             .Closure(ClosureTy(def:, args:)) => {
                 self.put_path(def, out)
-                self.put_args(types.args.get(args), "<", out)
+                self.put_args(types.args.get(args), &[], "<", out)
             },
             .Adt(def:, args:) => {
                 self.put_path(def, out)
-                self.put_args(types.args.get(args), "<", out)
+                self.put_args(types.args.get(args), &[], "<", out)
             },
             .Tuple(fields) => {
                 out.put("tuple$<")

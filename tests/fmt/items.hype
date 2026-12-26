@@ -139,6 +139,8 @@ fn borrows_nothing_in_a_type(f: &fn( &A )->&C from   static uses  dyn Out) {}
 fn borrows_both(self: &Self, b: &B) -> &C from (inner( self),b) {}
 fn borrows_in_a_type(f: &fn( a : &A,&B )->&C from a uses  dyn Out + Sync, g: Box[fn(a: &A, b: &B, &C) -> &D from (a,b)]) {}
 fn borrows_one_a_line(first_parameter: &Parameter, second_parameter: &Parameter) -> &Parameter from first_parameter {}
+fn stated(a: &dyn Iterator[ Item=i32 ], b: &dyn Pair[i32,A = &[ u8 ],B=Vec[T]]) {}
+fn stated_on_lines(a_parameter_of_it: &mut dyn ATraitWithALongName[AnArgument, First=TheFirstTypeOfIt, Second=TheSecond]) {}
 fn types(f: &fn(&T, i32) -> bool uses dyn Out + Send + Sync, g: async fn(), h: &dyn Show + Send, i: *mut *u8, j: (i32, u8)) {}
 comptime TABLE:[ u8 ]=[ 1,2 , ]
 comptime COUNT=fn( heap:Heap , )->usize{ 1 }

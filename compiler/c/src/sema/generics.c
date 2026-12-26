@@ -1,6 +1,7 @@
 #include "comptime.h"
 #include "inference.h"
 #include "instance.h"
+#include "stated_types.h"
 #include "traits.h"
 #include <string.h>
 
@@ -136,6 +137,10 @@ bool taken_in_header(Checker *c, const Node *at, KeptNames names) {
     return !names.value || value_taken(c, at);
 }
 bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
+    if (n->kind == N_STATED_TYPE) {
+        stated_elsewhere(c, n);
+        return false;
+    }
     Constant *constant = NULL;
     const Item *value = NULL;
     if (n->kind == N_NAME) {
@@ -292,6 +297,21 @@ void check_argument_uses(Checker *c) {
     }
     c->checked->arguments = NULL;
 }
+bool read_argument(Checker *c, const Node *n, const char *name, const Parameter *p, Argument *out) {
+    if (p->node->kind == N_VALUE_PARAM) {
+        return read_generic_value(c, n, p->value_type, out);
+    }
+    const bool outer = c->indirect;
+    c->indirect = outer || p->unsized || p->indirect;
+    const Type ty = type_expression(c, n);
+    c->indirect = outer;
+    *out = (Argument){.type = ty};
+    if (ty.kind == UNKNOWN) {
+        return false;
+    }
+    (void)accepts_argument(c, n, name, p, ty);
+    return true;
+}
 bool read_arguments(Checker *c, const Node *at, const char *name, Generics args, size_t first,
                     size_t total) {
     const Node *callee = at->kind == N_CALL ? required(at, R_CALLEE) : at;
@@ -305,23 +325,7 @@ bool read_arguments(Checker *c, const Node *at, const char *name, Generics args,
     size_t i = first;
     bool valid = true;
     for (const Node *n = list; n; n = n->next, ++i) {
-        const Parameter *p = args.params[i];
-        if (p->node->kind == N_VALUE_PARAM) {
-            if (!read_generic_value(c, n, p->value_type, &args.args[i])) {
-                valid = false;
-            }
-        } else {
-            const bool outer = c->indirect;
-            c->indirect = outer || p->unsized || p->indirect;
-            const Type ty = type_expression(c, n);
-            c->indirect = outer;
-            if (ty.kind == UNKNOWN) {
-                valid = false;
-            } else {
-                (void)accepts_argument(c, n, name, p, ty);
-            }
-            args.args[i] = (Argument){.type = ty};
-        }
+        valid = read_argument(c, n, name, args.params[i], &args.args[i]) && valid;
     }
     return valid;
 }

@@ -73,6 +73,7 @@ pub fn is_open(ast: &Ast, parents: &Parents, place: NodeId, value: Node) -> bool
         .Paren(_) |
         .Let(..) |
         .Labeled(..) |
+        .StatedType(..) |
         .Tuple(_) |
         .ArrayLiteral(_) |
         .Subst(..) |
