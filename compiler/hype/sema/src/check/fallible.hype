@@ -8,7 +8,7 @@ use check.{Checker, Expect, FieldsOf, Use, pattern}
 use check.body_tables.Question
 use check.closure.is_in_own_closure
 use check.construct.{has_fields, positional_field}
-use check.fit.{Unify, allowed, ask, could_be, fits, given, is_open_assoc, known, unify}
+use check.fit.{Unify, allowed, ask, coerced, could_be, given, is_open_assoc, known, unify}
 use check.overload.{lang_call, lang_method}
 use check.pattern.push_pat
 use check.place.place
@@ -94,8 +94,9 @@ fn returned(checker: &mut Checker) -> Option[TyId] {
 
 /// `expr`, of the type `found`, given where the function returns `expected`, wrapped in
 /// `Some` or `Ok` where `expected` is its result's `Option` or `Result` and `found` is no
-/// such type but the value's: a value that fits the result is returned as it is, and
-/// any other wrapped once. `None` where it is not wrapped.
+/// such type: a value that may be the result is returned as it is, and any other is held to what
+/// that holds, as a value given to a place of its type is, and wrapped once. `None` where it is not
+/// wrapped.
 pub(parent) fn wrapped(
     checker: &mut Checker,
     expr: ExprId,
@@ -124,14 +125,13 @@ pub(parent) fn wrapped_in(
     found: TyId,
     fallible: Fallible,
 ) -> Option[ExprId] {
-    if could_be(checker, found, fallible.ty) || !could_be(checker, found, fallible.value) {
+    if could_be(checker, found, fallible.ty) {
         return None
     }
     let node = checker.node(expr)
-    if !fits(checker, found, fallible.value, checker.names.at(node)) {
-        return None
-    }
-    Some(variant_of(checker, fallible, PRESENT, Some(expr), node))
+    let value = checker.resolved(fallible.value)
+    let value = coerced(checker, expr, value)?
+    Some(variant_of(checker, fallible, PRESENT, Some(value), node))
 }
 
 /// Whether `expr`, given where the function returns `expected`, is an `Err(…)` of its
@@ -154,17 +154,21 @@ fn is_of_named_variant(checker: &mut Checker, expr: ExprId) -> bool {
     }
 }
 
-/// What an operand takes from the place of an operator whose result has the operand's
-/// type: where the function returns it, what its `Option` or `Result` holds, as the
-/// result is wrapped.
+/// What the place of an expression states of one that is no `Option` and no `Result` by itself, as an
+/// operator, an array and a closure are none: where the function returns it, what its `Option` or
+/// `Result` holds, as the value is wrapped.
 pub(parent) fn operand_hint(checker: &mut Checker, expect: Expect) -> Expect {
-    let ty = expect.ty() else { return Expect.Anything }
-    if expect is .Returned(..) &&
-            returned(checker) == Some(checker.resolved(ty)) &&
-            fallible(checker, ty) is Some(fallible) {
-        return Expect.Ty(fallible.value)
+    match expect {
+        .Returned(ty) => match returned(checker) {
+            Some(ret) if ret == checker.resolved(ty) => match fallible(checker, ty) {
+                Some(fallible) => Expect.Ty(fallible.value),
+                None => Expect.Ty(ty),
+            },
+            _ => Expect.Ty(ty),
+        },
+        .Discard => Expect.Anything,
+        _ => expect,
     }
-    Expect.Ty(ty)
 }
 
 /// A value of the variant at `variant` of `fallible`, holding `value` where the variant

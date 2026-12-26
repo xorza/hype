@@ -1,0 +1,113 @@
+//- package
+name = "corpus.returned"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A returned value is held to what the function's `Option` or `Result` holds, and wrapped then.
+use core.alloc.Heap
+use core.box.Box
+use core.fmt.Show
+use core.iter.Iterator
+use core.marker.Sync
+use std.out.Out
+trait Shape {
+    fn area(self: &Self) -> i32
+}
+struct Sq { side: i32 }
+impl Shape for Sq {
+    fn area(self: &Self) -> i32 {
+        self.side * self.side
+    }
+}
+fn view(b: &Array[u8, 4]) -> Option[&[u8]] {
+    b
+}
+fn view2(b: &mut Array[u8, 4], w: bool) -> Option[&mut [u8]] {
+    if w {
+        return b
+    }
+    None
+}
+fn shown(x: &i32) -> Result[&dyn Show, i32] {
+    x
+}
+fn unmark(x: &(dyn Shape + Sync)) -> Option[&dyn Shape] {
+    x
+}
+fn shape(heap: Heap, n: i32) -> Result[Box[dyn Shape], i32] {
+    if n < 0 {
+        fail n
+    }
+    Box.new(heap, Sq(side: n))
+}
+fn adder(heap: Heap, by: i32) -> Option[Box[fn(i32) -> i32]] {
+    Box.new(heap, move |n| n + by)
+}
+fn twice(x: &Array[i32, 2]) -> Option[Option[&[i32]]] {
+    Some(&x[0..])
+}
+fn shared(x: &mut i32) -> Option[&i32] {
+    x
+}
+fn sum() -> Option[i64] {
+    (1 + 2)
+}
+fn arr(n: bool) -> Option[&[i32]] {
+    if n { &[1, 2] } else { &[] }
+}
+fn arms(b: &Array[u8, 4], n: i32) -> Option[&[u8]] {
+    match n {
+        0 => b,
+        1 => &b[1..],
+        _ => None,
+    }
+}
+fn inner(b: Option[&Array[u8, 4]]) -> Option[&[u8]] {
+    b?
+}
+fn item[I: Iterator[Item = i32]](it: &mut I) -> Option[i32] {
+    it.next()?
+}
+fn first[I: Iterator](it: I, n: I.Item) -> Option[I.Item] {
+    n
+}
+fn main(heap: Heap)
+        uses Out {
+    let bytes = [1_u8, 2, 3, 4]
+    mut more = [1_u8, 2, 3, 4]
+    if view(&bytes) is Some(v) {
+        Out.print("${v.len()}")
+    }
+    if view2(&mut more, true) is Some(v) {
+        v[0] = 9
+    }
+    Out.print("${more[0]} ${view2(&mut more, false) is None}")
+    if shown(&7) is Ok(x) {
+        Out.print("${x}")
+    }
+    let sq = Sq(side: 5)
+    if unmark(&sq) is Some(x) {
+        Out.print("${x.area()}")
+    }
+    if shape(heap, 6) is Ok(x) {
+        Out.print("${x.area()}")
+    }
+    if shape(heap, -1) is Err(x) {
+        Out.print("${x}")
+    }
+    if adder(heap, 3) is Some(f) {
+        Out.print("${f(4)}")
+    }
+    mut n = 8_i32
+    if shared(&mut n) is Some(x) {
+        Out.print("${x}")
+    }
+    Out.print("${sum() else 0} ${(arr(true) else &[]).len()} ${(arr(false) else &[7]).len()}")
+    for i in 0..3_i32 {
+        Out.print("${(arms(&bytes, i) else &[]).len()}")
+    }
+    Out.print("${(inner(Some(&bytes)) else &[]).len()}")
+    if twice(&[1, 2]) is Some(Some(x)) {
+        Out.print("${x.len()}")
+    }
+}

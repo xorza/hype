@@ -8,6 +8,7 @@ use check.closure.{call_fn, out_of_capture}
 use check.comptime_value.named_constant
 use check.construct.{reflected_variant_value, struct_value, variant_value}
 use check.effects.{operation, operation_on_reference, pass_effects}
+use check.fallible.operand_hint
 use check.fit.{allowed, is_open_assoc, is_same, known_or_assoc, not_known, taken}
 use check.literal.marks
 use check.marker.marker_read
@@ -1273,7 +1274,9 @@ fn boxed_fn(
     instance: ArgsId,
     expect: Expect,
 ) -> Option[(ty: TyId, fn_ty: FnTy)] {
-    let expected = checker.resolved(expect.ty()?)
+    // The result is a `Box`, or this says nothing.
+    let expected = operand_hint(checker, expect).ty()?
+    let expected = checker.resolved(expected)
     let fn_ty = match checker.kind(boxed(checker, expected)?) {
         .Fn(fn_ty) => fn_ty,
         _ => { return None },

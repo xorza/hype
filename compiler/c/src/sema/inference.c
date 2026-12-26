@@ -527,7 +527,7 @@ static void apply_use(Checker *c, const Obligation *pending, Type want) {
     input->next = NULL;
     input->label = NULL;
     Expr *result = pending->use == CAPTURE_VALUE ? capture_value(c, input)
-                   : pending->use == WRAP_RESULT ? returned(c, input, want)
+                   : pending->use == WRAP_RESULT ? returned(c, pending->node, input, want)
                    : pending->use == CONVERT_ERROR
                        ? convert_error(c, pending->node, want, input)
                        : given(c, input, want, pending->use == GIVE_VALUE ? GIVEN : RETURNED);

@@ -956,7 +956,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
             (void)infer_missing(c, callee, result);
         }
     }
-    const Type box = boxed_type(want);
+    const Type box = boxed_type(n == c->returned_call ? success_type(want) : want);
     const Type held = boxed_type(f->result);
     const bool bare_array =
         !receiver && site.owner.kind == ARRAY_TYPE && !element_if_any(site.owner);
@@ -1863,7 +1863,7 @@ static Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
     if (block->type.kind == UNIT && want.kind != UNIT && !has_value) {
         if (expect == RETURNED && same_type(want, result_type(c)) &&
             success_type(want).kind == UNIT) {
-            return returned(c, block, want);
+            return returned(c, n, block, want);
         } else {
             require_type(c, n, want, unit);
         }
@@ -2430,15 +2430,29 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
     return make_expr(c, n, LITERAL, unknown, NULL);
 }
 
+// Whether what is written so gives no `Option` and no `Result` by itself, so where a function
+// returns one, its place states what that holds.
+static bool is_no_option(NodeKind kind) {
+    return kind == N_INT || kind == N_FLOAT || kind == N_STR || kind == N_CLOSURE ||
+           kind == N_UNARY || kind == N_BINARY || kind == N_RANGE || kind == N_TUPLE ||
+           kind == N_ARRAY;
+}
+
 static Expr *infer_expression(Checker *c, const Node *n, Type want, Expect expect) {
-    Type inner = want.kind == INFER_TYPE ? unknown : want;
-    if (expect == RETURNED && same_type(want, result_type(c)) &&
-        (n->kind == N_INT || n->kind == N_FLOAT || n->kind == N_UNARY || n->kind == N_BINARY ||
-         n->kind == N_ARRAY || n->kind == N_TUPLE)) {
-        inner = success_type(want);
-        if (inner.kind == INFER_TYPE) {
-            inner = unknown;
+    Type inner = want;
+    if (expect == RETURNED && same_type(want, result_type(c))) {
+        const Node *written = n;
+        while (written->kind == N_PAREN) {
+            written = required(written, R_INNER);
         }
+        if (is_no_option(written->kind)) {
+            inner = success_type(want);
+        } else if (written->kind == N_CALL) {
+            c->returned_call = written;
+        }
+    }
+    if (inner.kind == INFER_TYPE) {
+        inner = unknown;
     }
     const bool previous = c->invalid_hint;
     if (expect == INVALID_HINT) {
@@ -2510,18 +2524,28 @@ static Expr *hold(Checker *c, const Node *n, Expr *e, Type want, Expect expect) 
         return e;
     }
     if (expect != PLACE && expect != INVALID_HINT) {
-        e = given(c, e, want, expect);
+        // A reference is no `Option`, so what the function returns of one is what that holds.
+        const bool wraps = expect == RETURNED && same_type(want, result_type(c));
+        e = given(c, e, wraps ? success_type(want) : want, expect);
     }
     if (expect == RETURNED) {
         if (unresolved_projection(e->type) && !same_type(want, e->type)) {
             delay_use(c, WRAP_RESULT, e, want);
             return e;
         }
-        e = returned(c, e, want);
+        e = returned(c, n, e, want);
     }
     if (expect == PLACE && can_unsize(c->arena, want, e->type)) {
         return e;
     }
+    e = coerce(c, n, e, want);
+    if (!require_type(c, at, want, e->type)) {
+        e->type = unknown;
+    }
+    return e;
+}
+Expr *coerce(Checker *c, const Node *n, Expr *e, Type want) {
+    const Node *at = e->kind == TAKE ? e->node : n;
     if (pointer(want) && want.kind != e->type.kind && (reference(e->type) || pointer(e->type)) &&
         (want.kind == RAW_PTR || e->type.kind == MUT_REF) &&
         equate(c->arena, *element_of(want), *element_of(e->type))) {
@@ -2550,11 +2574,7 @@ static Expr *hold(Checker *c, const Node *n, Expr *e, Type want, Expect expect) 
         (void)equate(c->arena, want, e->type);
         want = resolve_type(c->arena, want);
     }
-    e = fit_dynamic(c, at, want, e);
-    if (!require_type(c, at, want, e->type)) {
-        e->type = unknown;
-    }
-    return e;
+    return fit_dynamic(c, at, want, e);
 }
 
 const char *module_path(Arena *arena, const Module *module) {

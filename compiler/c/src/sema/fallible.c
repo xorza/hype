@@ -74,7 +74,7 @@ Type success_type(Type result) {
     }
     return result;
 }
-Expr *returned(Checker *c, Expr *e, Type want) {
+Expr *returned(Checker *c, const Node *n, Expr *e, Type want) {
     if (!same_type(want, result_type(c))) {
         return e;
     }
@@ -84,11 +84,15 @@ Expr *returned(Checker *c, Expr *e, Type want) {
         check_error(c, e->node, "an error is returned by `fail`, as `fail e` in place of `Err(e)`");
     }
     const Type inner = success_type(want);
-    if (!same_type(want, inner) && !could_be(want, e->type) && could_be(inner, e->type) &&
-        equate(c->arena, inner, e->type)) {
-        return make_variant(c, e->node, resolve_type(c->arena, want), 0, e);
+    if (same_type(want, inner) || could_be(want, e->type)) {
+        return e;
     }
-    return e;
+    Expr *held = coerce(c, n, e, inner);
+    if (held->type.kind != UNKNOWN && could_be(inner, held->type) &&
+        equate(c->arena, inner, held->type)) {
+        return make_variant(c, e->node, resolve_type(c->arena, want), 0, held);
+    }
+    return held;
 }
 Expr *checked_conversion(Checker *c, const Node *n, Type to, Expr *value) {
     const Item *item =

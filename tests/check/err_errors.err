@@ -112,3 +112,9 @@ src/main.hype:140:21: error: expected `bool`, found `i32`
 src/main.hype:144:44: error: expected `Option[*u8]`, found `*i32`
 fn wrong_pointer(p: *i32) -> Option[*u8] { p }
                                            ^
+src/main.hype:146:54: error: expected `Option[&[u8]]`, found `&Array[i32, 2]`
+fn wrong_slice(b: &Array[i32, 2]) -> Option[&[u8]] { b }
+                                                     ^
+src/main.hype:149:62: error: expected `Option[&[i32]]`, found `Option[&Array[i32, 2]]`
+fn held_slice(b: Option[&Array[i32, 2]]) -> Option[&[i32]] { b }
+                                                             ^

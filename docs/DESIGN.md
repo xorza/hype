@@ -989,7 +989,7 @@ fn press(b: &Button)
 
 ## Errors
 
-`Option[T]` and `Result[T, E]` are ordinary generics with no special notation. An absent value is written `None`. A success value is wrapped automatically; an error is returned with `fail`. A value that fits the return type is returned as it is, and any other is wrapped once: where a function returns `Option[Option[i32]]`, `None` is the outer one, the inner is written `Some(None)`, and an `Option[i32]` is wrapped. Refused: every value wrapped, where a function that hands on another's `Result` unwraps it first; none, as Rust, an `Ok(...)` at every return.
+`Option[T]` and `Result[T, E]` are ordinary generics with no special notation. An absent value is written `None`. A success value is wrapped automatically; an error is returned with `fail`. A value that fits the return type is returned as it is, and any other is held to what the type holds, as a value given to a place of that is, and wrapped once: a `&Array[u8, 4]` where an `Option[&[u8]]` is returned, as in [Kotlin](https://kotlinlang.org/docs/null-safety.html) and [C#](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/nullable-value-types#conversion-from-a-nullable-value-type-to-an-underlying-type). Where a function returns `Option[Option[i32]]`, `None` is the outer one, the inner is written `Some(None)`, and an `Option[i32]` is wrapped. Refused: every value wrapped, where a function that hands on another's `Result` unwraps it first; none, as Rust, an `Ok(...)` at every return.
 
 ```
 fn find(id: u32) -> Option[Player]

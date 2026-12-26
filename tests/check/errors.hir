@@ -324,3 +324,31 @@ main.held() -> Option[&fn(i32) -> i32]
   Block: Option[&fn(i32) -> i32]
     value: Variant Some: Option[&fn(i32) -> i32]
       value: Call none_of[i32]: &fn(i32) -> i32
+main.view(b: &Array[u8, 4]) -> Option[&[u8]]
+  Block: Option[&[u8]]
+    value: Variant Some: Option[&[u8]]
+      value: Unsize: &[u8]
+        Binding b: &Array[u8, 4]
+main.shown(x: &T) -> Result[&dyn Shape, i32]
+  Block: Result[&dyn Shape, i32]
+    value: Variant Ok: Result[&dyn Shape, i32]
+      value: Unsize: &dyn Shape
+        Binding x: &T
+main.unmarked(x: &dyn Shape + Sync) -> Option[&dyn Shape]
+  Block: Option[&dyn Shape]
+    value: Variant Some: Option[&dyn Shape]
+      value: Unmark: &dyn Shape
+        Binding x: &dyn Shape + Sync
+main.lent(x: &mut i32) -> Option[&i32]
+  Block: Option[&i32]
+    value: Variant Some: Option[&i32]
+      value: Ref: &i32
+        Deref: i32
+          Binding x: &mut i32
+main.pointed(x: &mut i32) -> Option[*mut i32]
+  Block: Option[*mut i32]
+    value: Variant Some: Option[*mut i32]
+      value: Pointer: *mut i32
+        Ref mut: &mut i32
+          Deref: i32
+            Binding x: &mut i32

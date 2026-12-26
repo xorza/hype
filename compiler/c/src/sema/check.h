@@ -23,6 +23,8 @@ typedef struct {
     bool invalid_hint;
     const Node *boxed_arg;
     Type boxed_fn;
+    // The call whose value the function returns, where it is what the result may hold.
+    const Node *returned_call;
     Tag exposure;
     bool indirect;
     // A header of an `impl` or a bound.
@@ -63,7 +65,10 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect);
 Type result_type(const Checker *c);
 Type success_type(Type result);
 Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held);
-Expr *returned(Checker *c, Expr *e, Type want);
+// `e` as a value of `want`, as what is taken in the place of one is made it, or as it is.
+Expr *coerce(Checker *c, const Node *n, Expr *e, Type want);
+// `e` where a function returns `want`: what its `Option` or `Result` holds is coerced and wrapped.
+Expr *returned(Checker *c, const Node *n, Expr *e, Type want);
 Expr *checked_conversion(Checker *c, const Node *n, Type to, Expr *value);
 Expr *split_fallible(Checker *c, const Node *n);
 Expr *make_variant(Checker *c, const Node *n, Type type, size_t which, Expr *value);
