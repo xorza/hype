@@ -601,28 +601,6 @@ End-to-end tests of `hype` live in `tests/harness/tests/hype/` and run by `cargo
 
 The order is that of `Needs`. driver-25 and driver-26 stand where they belong, before what waits for them.
 
-#### driver-11. Rules with one implementation, in small
-Files: `driver/{package_files,kept,add_run,package_graph}.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `driver/kept.hype:53`: the depth of a fetched module counts the file's own name, so a package with 32 folders is taken from a folder and refused from a repository. Target: `package_files.module_of`, for both.
-      Test: a module below 32 folders is found in both, below 33 `TooDeep` in both.
-- [ ] `driver/add_run.hype:134`: `hype add` of a repository whose only `package.hype` lies in a folder such as `${a}` ends the program at the assertion in `write_formatted` (`:154`). Target: `package_folder` counts only a folder that is empty or `is_inward`. With none left it is `NoPackage`.
-      Test: the folders `${a}` and `a${b`: status 1, "is no package". A second package in `ok/` is then the one that is taken.
-- [ ] `driver/add_run.hype:126`: errors in a repository's `workspace.hype` are not told, and "is no package" is. Target: the lines of `package_graph.hype:491-497` as a function `whole_workspace(place) -> Result[&Workspace, LoadError]`, which both call.
-      Test: a repository whose `workspace.hype` is `members = 1`: its error at `1:11`.
-- [ ] `driver/add_run.hype:46`: a label that is no name, or is taken, is told only after two fetches. Target: `add` holds a given label to `is_name` and to `has_label` before `Releases.new`. The later test stays for a label that is inferred.
-      Test: `--as 1x` and `--as` with a taken name, with no `git` in `PATH`: `NoName` and `Taken`, no "fetching".
-
-#### driver-12. What is written, and what an editor loses
-Files: `driver/{executable,whole_file,package_loader}.hype`
-Needs: front-9 for the third item      Waits for the owner: nothing
-- [ ] `driver/executable.hype:59-64`: the executable is moved over a device or a pipe. Target: `BuildError.NoFile(path: String)`, printed "${path}: error: is no file", given before `compile` where `Fs.info(output)` says `FileKind.Other`, through a link too. A folder keeps its error.
-      Test: a named pipe, and a link to one: status 1, "is no file", the pipe is still there. By reading on Windows, where `Fs.info` tells no device apart: that is `core-std`'s. The variant joins the enum as front-10 draws it, public and with a `render`; done before front-10, it is a variant of the private one. The same defect in `compiler/c` is c-14, in the same words; no shared case has it, so either may go first.
-- [ ] `driver/whole_file.hype:41`: `hype fmt` stops with "written since it was read" where two names lead to one file, which it has just written itself. Target: `replace` gives `true` and writes nothing where the file holds `text` already.
-      Test: `src/b.hype` a link to `src/a.hype`, `src/c.hype` to be formatted too: status 0, all three in the one style. A file with a third text is still left alone.
-- [ ] `driver/package_loader.hype:115`: a cache that cannot be opened ends an editor's whole load, and every error of the program is lost. Target: `core_folder(heap, reader) -> String`, which falls back to `CORE_PACKAGE`.
-      Test: `hype lsp` with `HYPE_CACHE` naming a file: a wrong type in `src/main.hype` is still told. Needs front-9, by which no location is given for a file whose name is no path from the root (`compiler/hype/lsp/src/question.hype:334`).
-
 #### driver-13. `Standing` in a file of its own
 Files: `manifest/{package,standing,dependency,workspace}.hype`, `driver/package_graph.hype`, `driver/destination.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -736,3 +714,6 @@ Needs: driver-1 to driver-23, driver-25, driver-26: it is the last of this area 
 - **driver-9.** The scripted children ask a `Script`, a trait, what a command does, as an implementation of an effect holds no closure, and no list by position. The width is held by the
   `CaseTest` that a test and its options give, and the kill by a try that never ends of itself, which may not have begun where no two threads run at once.
 - **driver-10.** The tries of a search are a value, `Tries`, that has the least so far and whether one was cut, in the place of two out-parameters.
+- **driver-11.** `ModuleFile.of` makes a module of a file and holds how deep it lies, for a folder on the disk and for a repository. A label given to `add` is not held to be free before the
+  fetch where a dependency is of the same repository, as it may be the package itself, which has an answer of its own. A path in `workspace.hype` is held by `PackageGraph.require_workspace`, beside `require`.
+- **driver-12.** `BuildError.NoFile` has no path, as the text is made where the output is known; front-10 gives each its own.

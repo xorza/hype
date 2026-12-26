@@ -1,16 +1,18 @@
 use core.alloc.Heap
 use core.io_error.IoError
 use core.iter.Iterator
-use core.path.{extension, join, parent, stem}
+use core.panic.{assert, panic}
+use core.path.{join, parent}
 use core.string.String
 use core.vec.Vec
 use load_error.LoadError
-use manifest.content_list.ContentList
+use manifest.content_list.{ContentFile, ContentList}
+use package_files
 use package_files.{FOLDER_DEPTH_MAX, ModuleFile, read_bytes, source}
 use reader.Reader
-use sema.program.module.{EXTENSION, FOLDER}
+use sema.program.module.FOLDER
 use source.source_file.SourceFile
-use std.fs.Fs
+use std.fs.{File, Fs, OpenMode}
 
 /// What a repository holds at one commit, as it lies in the cache: whatever was changed there since is an
 /// error, as a build is of what its manifests state.
@@ -52,16 +54,9 @@ impl Kept {
         let above = String.from(heap, "${join(heap, package, FOLDER)}/")
         for path in &self.list.paths(heap) {
             let inner = path.strip_prefix(above.as_str()) else { continue }
-            if extension(inner) != Some(EXTENSION) {
-                continue
+            if ModuleFile.of(heap, self.folder.as_str(), *path, inner)? is Some(module) {
+                modules.push(module.move())
             }
-            mut names = inner.split('/').map(|name| String.from(heap, name)).collect(heap)
-            if names.len() > FOLDER_DEPTH_MAX {
-                fail LoadError.TooDeep(join(heap, self.folder.as_str(), parent(*path) else ""))
-            }
-            names.pop().drop()
-            names.push(String.from(heap, stem(inner) else inner))
-            modules.push(ModuleFile(path: String.from(heap, *path), names: names.move()))
         }
         Ok(modules.move())
     }
@@ -69,4 +64,42 @@ impl Kept {
     fn changed(self: &Self, heap: Heap, path: String) -> LoadError {
         LoadError.Changed(path: path.move(), folder: String.from(heap, self.folder.as_str()))
     }
+}
+
+test "a module is found as deep in a repository as in a folder" fn(
+    heap: Heap,
+) -> Result[(), IoError]
+        uses Fs {
+    let package = "build/nested"
+    Fs.remove_all(heap, package) catch _ { }
+    mut folder = String.from(heap, "src")
+    for _ in 0..FOLDER_DEPTH_MAX {
+        folder.append("/d")
+    }
+    let deepest = join(heap, folder.as_str(), "a.hype")
+    let past = join(heap, folder.as_str(), "d/a.hype")
+    // Which modules are found below `src`, by the names of each, or the folder that is too deep.
+    let told = |found: Result[Vec[ModuleFile], LoadError]| match &found {
+        Ok(modules) => {
+            assert(modules.len() == 1)
+            assert(modules[0].names.len() == FOLDER_DEPTH_MAX + 1)
+            assert(modules[0].names[FOLDER_DEPTH_MAX].as_str() == "a")
+            None
+        },
+        Err(.TooDeep(path)) => Some(String.from(heap, path.as_str())),
+        Err(_) => panic("it is read"),
+    }
+    for path in &[deepest.as_str(), past.as_str()] {
+        let at = join(heap, package, *path)
+        Fs.make_folders(parent(at.as_str()) else "")?
+        File.open(at.as_str(), OpenMode.Write)?.close()
+        let files = [ContentFile(path: String.from(heap, *path), bytes: Vec.new(heap))]
+        let kept = Kept(folder: String.from(heap, package), list: ContentList.of(heap, &files))
+        let too_deep = (*path == past.as_str()).then(
+            || join(heap, package, parent(past.as_str()) else ""),
+        )
+        assert(told(kept.modules(heap, "")) == too_deep)
+        assert(told(package_files.modules(heap, package)) == too_deep)
+    }
+    Fs.remove_all(heap, package)
 }

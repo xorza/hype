@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 151 batches with 454 items in ten areas. No question for the owner is open.
+There are 149 batches with 447 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -12,7 +12,7 @@ There are 151 batches with 454 items in ten areas. No question for the owner is 
 | `c` | the bootstrap, `compiler/c` | 8 | 23 |
 | `backend` | `ir`, `codegen` and `link` | 29 | 83 |
 | `front` | text, syntax, formatter, errors and the editor | 14 | 43 |
-| `driver` | the driver, manifests, collections and targets | 16 | 35 |
+| `driver` | the driver, manifests, collections and targets | 14 | 28 |
 | `core-std` | `library/core` and `library/std` | 14 | 61 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
 | `harness` | tests, CI, editors and documents | 24 | 78 |
@@ -506,8 +506,6 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| driver-11 | Rules with one implementation, in small | A rule has two answers, and one ends the program | - |
-| driver-12 | What is written, and what an editor loses | A device is replaced by a file, and an editor loses every error | - |
 | backend-15 | Show no variable in a scratch register | A debugger shows a wrong number | - |
 | backend-16 | Tell Windows' debuggers of a variable behind an address in memory | A debugger on Windows shows no value | - |
 

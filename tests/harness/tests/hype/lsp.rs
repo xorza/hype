@@ -429,6 +429,27 @@ fn a_declaration_of_core_is_in_a_file_an_editor_opens() {
     server.end();
 }
 
+/// A cache that is no folder leaves no file of `core` to open, and what is wrong is told all the same.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_program_is_checked_with_no_cache() {
+    let text = "use core.cmp.Ord\nfn f[T: Ord](a: &T) -> u8 { true }\n";
+    let files: [(&str, &[u8]); 3] = [
+        ("app/package.hype", b"name = \"t.app\"\n"),
+        ("app/src/main.hype", text.as_bytes()),
+        ("cache", b""),
+    ];
+    let folder = real(&SCRATCH.folder("lsp/no_cache", &files));
+    let main = uri(&folder.join("app/src/main.hype"));
+    let mut server = Server::with(&folder.join("cache"), "{}");
+    server.send(&opened(&folder, "app/src/main.hype", text));
+    let wrong = "expected `u8`, found `bool`";
+    assert_eq!(server.next(), told(&main, Some(1), &[(1, 28, 32, wrong)]));
+    server.send(&asked("definition", &main, 1, 8));
+    assert_eq!(server.next(), r#"{"jsonrpc":"2.0","id":1,"result":[]}"#);
+    server.end();
+}
+
 /// Of a release that is not in the cache the server says so, and asks no repository.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]

@@ -15,14 +15,20 @@ use sema.program.instance.InstanceId
 use sema.program.names.instance_name
 use source.hidden_char.Untrusted
 use std.clock.Clock
-use std.fs.{Fs, OpenMode}
+use std.fs.{FileInfo, Fs, OpenMode}
 use std.process.{Child, Command, Processes}
 use std.threads.Threads
 use target.platform.Os
 use whole_file
 
 /// Why a program with nothing wrong is no executable.
-enum BuildError { Codegen(cause: CodegenError), Link(cause: LinkError), Output(cause: IoError) }
+enum BuildError {
+    Codegen(cause: CodegenError),
+    Link(cause: LinkError),
+    Output(cause: IoError),
+    /// The place of the executable is that of a device or a pipe.
+    NoFile,
+}
 
 /// Compiles the program from `entry` and writes its executable to `output`, and before it what a
 /// debugger reads, beside it. With anything in the way, that is the error, as it prints.
@@ -42,6 +48,7 @@ pub fn write(
             heap,
             "${Untrusted(text: output)}: error: ${cause}",
         ),
+        Err(.NoFile) => fail String.from(heap, "${Untrusted(text: output)}: error: is no file"),
     }
 }
 
@@ -54,6 +61,10 @@ fn written(
 ) -> Result[(), BuildError]
         uses Clock, Fs, Threads {
     let name = path.name(output) else { fail BuildError.Output(IoError.InvalidPath) }
+    // What is written is moved there, and no device is to be gone for it. What else is wrong the writing tells.
+    if Fs.info(output) is Ok(FileInfo(kind: .Other, ..)) {
+        fail BuildError.NoFile
+    }
     let linked = match compile(heap, program, entry, verify) {
         Ok(object) => match object.link(
             heap,

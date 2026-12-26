@@ -1362,14 +1362,15 @@ fn a_package_that_cannot_be_added_changes_nothing() {
         "several` v1.0.0",
         "`https://example.org/several` at v1.0.0 has no package in the folder `lib`",
     );
+    // A label that is none is told before a repository is asked for anything.
     refused(
-        &["https://example.org/several", "b", "--as", "fn"],
-        "several` v1.0.0",
+        &["https://example.org/none", "--as", "fn"],
+        "",
         "`fn` is no name of a dependency: `--as` gives it one",
     );
     refused(
-        &["https://example.org/several", "b", "--as", "core"],
-        "several` v1.0.0",
+        &["https://example.org/none", "--as", "core"],
+        "",
         "every package has `core` with no entry, and no other dependency is named so",
     );
     refused(
@@ -1382,6 +1383,38 @@ fn a_package_that_cannot_be_added_changes_nothing() {
         "wrong` v1.5.0",
         "`mona.b` at v1.5.0 states the version 1.0.0",
     );
+    // A folder that no manifest can name is none to take a package from.
+    let odd = [
+        ("${a}/package.hype", &*b),
+        ("${a}/src/number.hype", ""),
+        ("a${b/package.hype", &*b),
+        ("a${b/src/number.hype", ""),
+    ];
+    remotes.release("odd", "v1.0.0", &odd);
+    refused(
+        &["https://example.org/odd"],
+        "odd` v1.0.0",
+        "`https://example.org/odd` at v1.0.0 is no package: it has no `package.hype`",
+    );
+    let beside = [&odd[..], &[("ok/package.hype", &*b), ("ok/src/a.hype", "")]].concat();
+    remotes.release("beside", "v1.0.0", &beside);
+    remotes.write(&[("taker/package.hype", "name = \"mona.taker\"\n")]);
+    let run = remotes.hype_in("taker", &["add", "https://example.org/beside"]);
+    assert_eq!(
+        run.stdout,
+        "added b: mona.b v1.0.0 of `https://example.org/beside`\n"
+    );
+    assert!(
+        remotes
+            .read("taker/package.hype")
+            .contains("        path: \"ok\",\n")
+    );
+    // What is wrong with the workspace of a repository is told of that file.
+    remotes.release("unlisted", "v1.0.0", &[("workspace.hype", "members = 1\n")]);
+    let run = remotes.hype_in("app", &["add", "https://example.org/unlisted"]);
+    let told = "https://example.org/unlisted/workspace.hype:1:11: error: ";
+    assert!(run.stderr.contains(told), "{}", run.stderr);
+    assert_eq!(remotes.read("app/package.hype"), alone);
 
     let run = remotes.hype_in(
         "app",
@@ -1401,13 +1434,10 @@ fn a_package_that_cannot_be_added_changes_nothing() {
             commit.id, commit.hash
         )
     );
-    let run = remotes.hype_in(
-        "app",
-        &["add", "https://example.org/several", "lib/a", "--as", "b"],
-    );
+    let run = remotes.hype_in("app", &["add", "https://example.org/none", "--as", "b"]);
     assert_eq!(
         run.stderr,
-        "fetching `https://example.org/several` v1.0.0\npackage.hype: error: another dependency has the name `b`: \
+        "package.hype: error: another dependency has the name `b`: \
          `--as` gives this one its own\n"
     );
     assert_eq!(remotes.read("app/package.hype"), with_b);

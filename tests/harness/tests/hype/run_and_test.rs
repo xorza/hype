@@ -208,6 +208,36 @@ test main: a throw is the same in each run ... failed
     ran("a throw", &[], expected);
 }
 
+/// What is written goes to a file, so a device or a pipe there stays, also at the end of a link.
+#[cfg(unix)]
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_pipe_is_no_place_for_an_executable() {
+    use std::os::unix::fs::{FileTypeExt, symlink};
+    let files: [(&str, &[u8]); 2] = [
+        ("package.hype", b"name = \"t.app\"\n"),
+        ("src/main.hype", b"fn main() { }\n"),
+    ];
+    let root = SCRATCH.folder("run/pipe", &files);
+    let made = Command::new("mkfifo").arg(root.join("pipe")).status();
+    assert!(made.unwrap().success());
+    symlink("pipe", root.join("link")).unwrap();
+    for name in ["pipe", "link"] {
+        let error = format!("{name}: error: is no file\n");
+        assert_eq!(
+            hype(&root, &["build", "--output", name]),
+            gave(1, "", &error)
+        );
+    }
+    let pipe = fs::symlink_metadata(root.join("pipe")).unwrap();
+    assert!(pipe.file_type().is_fifo());
+    assert!(
+        fs::symlink_metadata(root.join("link"))
+            .unwrap()
+            .is_symlink()
+    );
+}
+
 /// A test whose executable is gone when it is looked for which of its cases failed is told with what it wrote.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]

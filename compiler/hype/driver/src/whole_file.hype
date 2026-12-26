@@ -31,14 +31,18 @@ pub fn write(heap: Heap, path: &Str, bytes: &[u8], mode: OpenMode) -> Result[(),
 }
 
 /// As `write`, over a file whose text was `before`: `false`, and nothing written, where it has another since.
-/// Through a link it is the file that this leads to.
+/// Through a link it is the file that this leads to, which may hold `text` already by its other name.
 pub fn replace(heap: Heap, path: &Str, before: &Str, text: &Str) -> Result[bool, IoError]
         uses Clock, Fs {
     let real = Fs.real_path(heap, path)?
     let file = File.open(real.as_str(), OpenMode.Read)?
     let now = file.read_text(heap)
     file.close()
-    if now.move()?.as_str() != before {
+    let now = now.move()?
+    if now.as_str() == text {
+        return Ok(true)
+    }
+    if now.as_str() != before {
         return Ok(false)
     }
     // One that may not be written over is not put aside either.
@@ -88,6 +92,10 @@ test "a file is replaced where it holds what was read" fn(heap: Heap) -> Result[
     assert(replace(heap, "build/whole-file/a", "older", "new")? == false)
     assert(text_of(heap, "build/whole-file/a")?.as_str() == "old")
     assert(replace(heap, "build/whole-file/a", "old", "new")?)
+    assert(text_of(heap, "build/whole-file/a")?.as_str() == "new")
+    // By another name it was read before that, and holds what is to be written.
+    assert(replace(heap, "build/whole-file/a", "old", "new")?)
+    assert(replace(heap, "build/whole-file/a", "old", "newer")? == false)
     assert(text_of(heap, "build/whole-file/a")?.as_str() == "new")
     assert(replace(heap, "build/whole-file/b", "", "new") == Err(IoError.NotFound))
 
