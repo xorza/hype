@@ -36,7 +36,7 @@ use program.fn_shape.Within
 use program.frames.Frames
 use program.impl_block.{ImplBlock, ImplId}
 use program.instance.{Instance, InstanceId}
-use program.instances.{InstanceBody, Instances, MadeInstance}
+use program.instances.{InstanceBody, Instances}
 use program.intrinsic.Intrinsic
 use program.intrinsics.Intrinsics
 use program.lang.{LangItem, LangItems}
@@ -49,7 +49,7 @@ use program.member_key.NodeKey
 use program.members.Members
 use program.module.{EXTENSION, FOLDER, Module, ModuleId}
 use program.named_values.NamedValues
-use program.names.{PathKind, args_text, args_ty, def_path, instance_path, item_name}
+use program.names.{PathKind, args_text, args_ty, item_name}
 use program.options.{OPTIONS, Options, Shared}
 use program.package.{Package, PackageId, PackagePlace}
 use program.progress.{Progress, Read}
@@ -755,38 +755,6 @@ impl Program {
                         location: Some(call),
                     ),
                 )
-            }
-        }
-    }
-
-    /// Appends the body of every function that has one, in the order declared, as the
-    /// blocks it runs in: a generic one's with its parameters, as it is checked, and after
-    /// them each instance's. What a test of the lowering reads.
-    export fn dump_mir(self: &Self, out: &mut String) {
-        let written = "a `String` takes every write"
-        for def in self.defs.ids() {
-            if self.is_brought(def) {
-                continue
-            }
-            let instance = Instance(def:, args: NO_ARGS)
-            let mir = match self.instances.find(&instance) {
-                Some(instance) => match self.instances.made_of(instance) {
-                    Some(made) => Some(&made.mir),
-                    None => None,
-                },
-                None => self.instances.generic(def),
-            }
-            if mir is Some(mir) {
-                out.append("${def_path(self, def)}\n")
-                mir.dump(self, out)
-            }
-        }
-        // Then each instance of a generic function, in the order they are made.
-        for MadeInstance(instance:, mir:, ..) in self.instances.made() {
-            let instance = self.instances[*instance]
-            if !self.types.args.get(instance.args).is_empty() && !self.is_brought(instance.def) {
-                out.append("${instance_path(self, instance)}\n")
-                mir.dump(self, out)
             }
         }
     }

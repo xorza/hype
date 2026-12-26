@@ -27,6 +27,7 @@ use package_graph.PackageGraph
 use package_tests.{PackageTest, PackageTests, TestLabel}
 use reader.Reader
 use sema.drive
+use sema.mir.dump.dump_mir
 use sema.program.instance.InstanceId
 use sema.program.names.test_name
 use sema.program.package.PackageId
@@ -115,7 +116,7 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
         return FAILURE
     }
     if dump == Some(Dump.Mir) {
-        session.program.dump_mir(&mut form)
+        dump_mir(&session.program, &mut form)
     }
     if dump == Some(Dump.Ir) {
         // Those of each package with a program.
