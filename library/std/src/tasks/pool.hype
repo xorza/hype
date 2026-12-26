@@ -1,7 +1,7 @@
 //! Threads that run what does not wait for its tasks: a read of a file, or a long computation. They are
 //! counted apart from the processors, as they mostly wait for the system.
 
-use core.marker.{Copy, Send, Sync}
+use core.marker.{Copy, Sync}
 use core.mem.{align_of, size_of}
 use core.sync.Mutex
 use erased.Erased
@@ -36,26 +36,6 @@ pub struct Block { pub at: *mut u8, pub size: usize, pub align: usize }
 impl Block {
     pub unsafe fn free(self: Self) {
         unsafe { heap_free(self.at, self.size, self.align) }
-    }
-}
-
-/// A closure as the work of a thread, which runs it once.
-pub struct Call { job: *mut fn() + Send }
-
-// One thread runs it, once, and who made it waits until then.
-unsafe impl Sync for Call { }
-
-impl Call {
-    /// `job` is there until it was run, and nobody else calls it.
-    pub unsafe fn new(job: &mut fn() + Send) -> Call {
-        Call(job:)
-    }
-}
-
-impl ThreadWork for Call {
-    fn work(self: &Self) {
-        let job = unsafe { &mut *self.job }
-        job()
     }
 }
 

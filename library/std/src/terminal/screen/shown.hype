@@ -10,7 +10,7 @@ use intrinsics.{heap_alloc, out_of_memory}
 use runtime
 use runtime.Change
 use tasks.Stopped
-use tasks.pool.{Call, Request}
+use tasks.pool.Request
 use tasks.scheduler.Scheduler
 use tasks.task.{Task, begin, this_task}
 use terminal.Size
@@ -18,6 +18,7 @@ use terminal.event.Event
 use terminal.screen.{OpenError, ScreenOptions}
 use terminal.screen.device.{Came, Device}
 use terminal.screen.sequences.Sequences
+use thread_start.Call
 
 /// Made for the first `Screen`, and there until the program ends.
 pub(parent) struct Shown {
