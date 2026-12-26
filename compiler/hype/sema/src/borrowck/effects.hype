@@ -165,7 +165,7 @@ pub(parent) fn hidden_params(borrowck: &mut Borrowck, heap: Heap) -> Vec[PlaceRe
 }
 
 /// What of `origins` a value whose regions are `regions` may hold that is `refused`.
-pub(parent) fn held(
+fn held(
     borrowck: &Borrowck,
     heap: Heap,
     origins: &[Origin],

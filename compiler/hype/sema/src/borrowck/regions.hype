@@ -22,7 +22,7 @@ pub comptime RegionId = Id[Region]
 
 /// What a region holds: a point of the body, or the end of one of the signature's regions,
 /// where what outlives it lives on after the call.
-pub(parent) struct Element { }
+pub struct Element { }
 
 /// A set of points of one body, where a reference is used: one a reference in a local's
 /// type, one a loan, as RFC 2094's regions
@@ -30,7 +30,7 @@ pub(parent) struct Element { }
 pub struct Region { }
 
 /// The points of a body, numbered block after block: each block's statements, then its end.
-pub(parent) struct Points {
+pub struct Points {
     /// The number of each block's first point, by the block's index, then how many there are.
     starts: Vec[usize],
 }

@@ -1,0 +1,215 @@
+//! What an error about a loan or a region names, and where it points.
+
+use borrowck.Borrowck
+use borrowck.loans.{Loan, LoanId, Use}
+use borrowck.regions.{CONSTANT, RegionId}
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use mir.{LocalId, Mir, Place, Point, RESULT}
+use mir.lowered.Given
+use program.adt.captures
+use program.adt_region.region_count
+use program.error.SemaError
+use program.error.borrow_error.{BorrowError, Ended, Lent, Outlived}
+use program.ty.TupleField
+use source.span.Location
+use syntax.node.NodeId
+use value.symbol.Symbol
+
+/// What a region of the signature is of, as the source names it.
+@derive(Copy, Eq)
+pub(parent) struct Holder {
+    pub(parent) local: LocalId,
+    /// The position of the capture, of a closure's.
+    pub(parent) capture: Option[usize],
+}
+
+/// The points of a way of values from one region to another: that of its first step, by which what
+/// is there leaves, and that of its last, by which it arrives.
+@derive(Copy)
+pub(parent) struct Way { pub(parent) first: Point, pub(parent) last: Point }
+
+/// What the source names that `region`, one of the signature's, is of, where it reaches the
+/// end of `short`.
+pub(parent) fn holder_of(borrowck: &Borrowck, region: RegionId, short: RegionId) -> Holder {
+    let program = borrowck.program
+    let mir = borrowck.mir
+    let local = borrowck.regions.local_of(region)
+    if !(borrowck.body.root is .Closure(..)) || local != Mir.param(0) {
+        return Holder(local:, capture: None)
+    }
+    let regions = borrowck.regions.of_local(local)
+    let own = if program.types[mir.locals[local].ty] is .Ref(..) { 1_usize } else { 0 }
+    mut next = own
+    let captured = captured_fields(borrowck)
+    for nth in 0..captured.len() {
+        let end = next + region_count(program, captured[nth].ty)
+        for position in next..end {
+            if borrowck.regions.nth(regions, position) == region {
+                return Holder(local:, capture: Some(nth))
+            }
+        }
+        next = end
+    }
+    // The reference to the closure itself is lent on by a loan of what it holds.
+    for loan in &borrowck.loans {
+        if loan.place.local != local || !borrowck.reaches_end(loan.region, short) {
+            continue
+        }
+        let capture = capture_of(borrowck, loan.place)
+        if capture is Some(_) {
+            return Holder(local:, capture:)
+        }
+    }
+    panic("a closure names nothing of itself but a capture")
+}
+
+pub(parent) fn holder_name(borrowck: &Borrowck, holder: Holder) -> Symbol {
+    let nth = holder.capture else { return name_of(borrowck, holder.local) }
+    // The field of an effect is named by its path, and a function's parameter is not.
+    for Given(place:, given:) in &borrowck.lowered.given {
+        if *given is .Effect(effect_def) &&
+                place.local == holder.local &&
+                capture_of(borrowck, *place) == Some(nth) {
+            return borrowck.program.defs[effect_def].name
+        }
+    }
+    captured_fields(borrowck)[nth].name
+}
+
+/// The position of the capture that a place reached through a closure's is in.
+fn capture_of(borrowck: &Borrowck, place: Place) -> Option[usize] {
+    for step in borrowck.mir.projections.get(place.projection) {
+        if *step is .Field(field) {
+            return Some(field)
+        }
+    }
+    None
+}
+
+/// What the closure that the body is of captures.
+fn captured_fields(borrowck: &Borrowck) -> &[TupleField] {
+    let program = borrowck.program
+    let ty = borrowck.mir.locals[Mir.param(0)].ty
+    let env = match program.types[ty] {
+        .Ref(pointee:, ..) => pointee,
+        _ => ty,
+    }
+    match program.types[captures(program, env)] {
+        .Tuple(fields) => program.types.tuples.get(fields),
+        _ => panic("captures are a tuple"),
+    }
+}
+
+fn name_of(borrowck: &Borrowck, param: LocalId) -> Symbol {
+    let name = borrowck.mir.locals[param].name else {
+        panic("a parameter is a binding the source declares")
+    }
+    name.text()
+}
+
+/// The points on a way of values from a place of `long` to one of `short`: what makes `long`
+/// outlive `short`.
+pub(parent) fn blame(borrowck: &Borrowck, heap: Heap, long: RegionId, short: RegionId) -> Way {
+    let constraints = &borrowck.regions.constraints
+    mut is_seen = Vec.filled(heap, borrowck.regions.count(), false)
+    is_seen[long.index()] = true
+    mut queue: Vec[(region: RegionId, first: Option[Point])] = Vec.new(heap)
+    queue.push((region: long, first: None))
+    mut next = 0_usize
+    loop {
+        if next == queue.len() {
+            break
+        }
+        let (region:, first:) = queue[next]
+        next += 1
+        for constraint in constraints {
+            if constraint.long == region {
+                let first = first else { constraint.at }
+                if constraint.short == short {
+                    return Way(first:, last: constraint.at)
+                }
+                let slot = constraint.short.index()
+                if !is_seen[slot] {
+                    is_seen[slot] = true
+                    queue.push((region: constraint.short, first: Some(first)))
+                }
+            }
+        }
+    }
+    panic("a region holds another's end through the regions between")
+}
+
+/// The error of a place whose storage ends at `at` while `loan` lends it.
+pub(parent) fn ended_while_lent(
+    borrowck: &Borrowck,
+    at: Point,
+    place: Place,
+    loan: LoanId,
+) -> SemaError {
+    let region = borrowck.loans[loan].region
+    let results = borrowck.regions.listed(borrowck.regions.of_local(RESULT))
+    let outlived = if results.iter().any(|result| borrowck.reaches_end(region, *result)) {
+        Outlived.ResultTy
+    } else if borrowck.reaches_end(region, CONSTANT) {
+        Outlived.Constant
+    } else {
+        Outlived.Use
+    }
+    let is_temporary = place.local.index() > borrowck.mir.param_count &&
+        borrowck.mir.locals[place.local].name is None
+    let ended = if is_temporary {
+        Ended.Statement(
+            at: borrowck.location(borrowck.mir.node_of(at)),
+            is_text: is_text(borrowck, loan),
+        )
+    } else {
+        Ended.Scope(end_location(borrowck, borrowck.mir.node_of(at)))
+    }
+    let is_uncopied = borrowck.lowered.uncopied.contains(&place.local)
+    let uncopied = is_uncopied.then(|| borrowck.mir.locals[place.local].ty)
+    SemaError.Borrow(
+        BorrowError.EndedWhileLent(lent: lent_of(borrowck, loan), ended:, outlived:, uncopied:),
+    )
+}
+
+/// The node a use of a place is written as.
+pub(parent) fn node_of_use(borrowck: &Borrowck, at: Point, used: Use) -> NodeId {
+    match used.kind {
+        .Activate(own) => {
+            let own = borrowck.loans[own]
+            borrowck.lowered.read(own.at, own.place)
+        },
+        .Assign | .Destroy => borrowck.mir.node_of(at),
+        _ => borrowck.lowered.read(at, used.place),
+    }
+}
+
+/// A loan as an error names it.
+fn is_text(borrowck: &Borrowck, loan: LoanId) -> bool {
+    let Loan(place:, at:, ..) = borrowck.loans[loan]
+    match borrowck.lowered.find_read(at, place) {
+        Some(node) => borrowck.program.sources.ast(borrowck.file).node(node) is .StrLiteral(..),
+        None => false,
+    }
+}
+
+pub(parent) fn lent_of(borrowck: &Borrowck, loan: LoanId) -> Lent {
+    let Loan(place:, borrow:, at:, ..) = borrowck.loans[loan]
+    Lent(
+        place: borrowck.lowered.find_read(at, place).map(|node| borrowck.location(node)),
+        at: borrowck.location(borrowck.mir.node_of(at)),
+        mutability: borrow.mutability(),
+    )
+}
+
+/// Where what ends at a node ends: its last token, the `}` of a block or the end of a
+/// statement.
+pub(parent) fn end_location(borrowck: &Borrowck, node: NodeId) -> Location {
+    let last = borrowck.program.sources.ast(borrowck.file).last_token(node)
+    borrowck.program.token_location(borrowck.file, last)
+}

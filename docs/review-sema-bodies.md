@@ -593,13 +593,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `machine/memory.hype:578-596`, `:728-740`: `write_pointer` takes the old pointer out by `write` and puts the new one in, so the list moves twice. Target: `put(at, size, bits)` writes the bytes, and `write` and `write_pointer` each call `replace_pointers` once.
       Test: `stand_at(d, &[0, 8, 24, 32])` and the rest of that test stay as they are.
 
-#### sema-bodies-18. The borrow check is split into files
-Files: `borrowck.hype`, `borrowck/constraints.hype`, `signature.hype`, `loans.hype`, `blame.hype` (new)
-Needs: sema-bodies-16, which change the same file      Waits for the owner: nothing
-
-- [ ] `borrowck.hype:258-1901`: one file holds what is gathered, what a signature is held to, the loans and the words of the errors. Target: the files of section 2.4, as free functions over `&Borrowck` or `&mut Borrowck`, beside `borrowck/contract.hype`, which soundness-9 made and which keeps what a signature states; `constrain` has a function for each statement and end that is over ten lines. No change in behaviour.
-      Test: `err_borrows`, `err_references`, `err_moves` and each `err_effect*` of `tests/check`, unchanged.
-
 #### sema-bodies-19. What is solved cannot be added to
 Files: `borrowck/constraints.hype`, `borrowck/solved.hype` (new), `borrowck/regions.hype`, `borrowck.hype`, `borrowck/effects.hype`, `withs.hype`
 Needs: sema-bodies-18      Waits for the owner: nothing
@@ -648,6 +641,7 @@ Needs: nothing      Waits for the owner: nothing
   It also gave a closure away through a `&` to it, so one that ends what it captured ran twice: a call of one is now held to what any other move out of a place is.
 - **sema-bodies-15**: a statement or the end of a block takes the reads that no operand still waits with, by `wait_reads` and `resume_reads` in place of `push_ahead`, as the fix of soundness-4 has it. What only touches the lists of `Scopes` is a method of it. A name that a local would hide got another: `lower_place`, `lower_operand`, `test_pattern`, `exit_to`. The operations that one statement writes are lowered by one function, `lower_operation`.
 - **sema-bodies-16**: `Program.dump_mir`, which writes every body, went to `mir/dump.hype` too, so that `program` does not use the printer. A walk that has no arm for a new `Rvalue` is not told: `each_operand` is, which has no `_`. `BodyBuilder` has `call` and `drop_place`, by which the lowering, the starts and the bodies of `mir/operators.hype` write both.
+- **sema-bodies-18**: a field of `Borrowck` that a module under it reads is `pub`, and with it the type it has, as the module is at the top of `sema`. sema-bodies-19 puts the most of them behind types of their own.
 
 ## Decisions
 

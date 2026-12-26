@@ -515,8 +515,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-bodies-18 | The borrow check is split into files | The borrow check in files, after its fixes | - |
-| sema-bodies-19 | What is solved cannot be added to | Solved is a type, so nothing is added to it; the quadratic search goes | sema-bodies-18 |
+| sema-bodies-19 | What is solved cannot be added to | Solved is a type, so nothing is added to it; the quadratic search goes | - |
 | sema-bodies-9 | The stack of the machine is two buffers | The machine's stack is two buffers | - |
 | sema-bodies-20 | The machine holds the program it runs | The machine holds what it runs | sema-bodies-9 |
 | backend-6 | Part the object from what writes it | The object apart from its writers; cuts the largest ring of `link` | - |

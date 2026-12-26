@@ -1,0 +1,505 @@
+//! What a body does with the references of its caller, held to what its signature states.
+
+use borrowck.Borrowck
+use borrowck.blame.{Holder, blame, holder_name, holder_of}
+use borrowck.closure_facts.{ClosureRegion, ClosureTie}
+use borrowck.contract.{Assumed, ContractScratch, Signed, SignedValue, Stated, state_contract}
+use borrowck.instance.{declared, declared_region, param_region}
+use borrowck.regions.{CONSTANT, PlaceRegions, Region, RegionId}
+use borrowck.same_regions.{Same, erased_by, made_by}
+use collections.bit_set.BitSet
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use mir.{LocalId, Mir, Point, RESULT}
+use program.adt_region.region_count
+use program.def.DefId
+use program.error.SemaError
+use program.error.borrow_error.{BorrowError, Reached, ResultRule, StoredBy}
+use program.instance.{Instance, specialized}
+use program.result_source.{ResultSource, is_by_rule, result_of}
+use program.used_effect.{is_shared_effect, passed_effect, written_count}
+use source.span.Location
+use syntax.node.NodeId
+use types.assoc_regions.ArgRegions
+use types.regions.{handed_params, nested_regions, params_in}
+use value.symbol.Symbol
+
+/// A pair of the signature told of: a reference of the one goes to what the other reaches.
+@derive(Copy)
+pub(parent) struct Told { pub(parent) holder: Holder, pub(parent) owner: Holder }
+
+/// Holds each bound of a call, or of a value made, that writes a reference to be met for any.
+pub(parent) fn check_same(borrowck: &Borrowck, errors: &mut Vec[SemaError]) {
+    let mir = borrowck.mir
+    for block in mir.blocks.ids() {
+        for statement in 0..mir.statements(block).len() {
+            let made = made_by(borrowck.program, mir.statements(block)[statement])
+            if made is Some(Instance(def:, args:)) {
+                let same = borrowck.same.of_call(def, args)
+                check_narrow(
+                    borrowck,
+                    same,
+                    borrowck.mir.node_of(Point(block:, statement:)),
+                    errors,
+                )
+            }
+            let erased = erased_by(borrowck.program, mir, mir.statements(block)[statement])
+            if erased is Some(erased) && borrowck.same.of_erased(erased) is Some(same) {
+                check_narrow(
+                    borrowck,
+                    same,
+                    borrowck.mir.node_of(Point(block:, statement:)),
+                    errors,
+                )
+            }
+        }
+        if mir.blocks[block].terminator is .Call(callee: .Item(def:, args:), ..) &&
+                !borrowck.program.types.args.get(args).is_empty() {
+            check_narrow(borrowck, borrowck.same.of_call(def, args), mir.blocks[block].node, errors)
+        }
+    }
+}
+
+fn check_narrow(borrowck: &Borrowck, same: &Same, node: NodeId, errors: &mut Vec[SemaError]) {
+    if same.error(borrowck.location(node), None) is Some(error) {
+        errors.push(error)
+    }
+}
+
+/// Holds each region of a parameter to what the signature states: one that outlives the
+/// end of another's has to be stated to, by the result's sources or as a reference's
+/// inner regions outlive its own.
+pub(parent) fn check_signature(borrowck: &Borrowck, heap: Heap, errors: &mut Vec[SemaError]) {
+    let program = borrowck.program
+    let mir = borrowck.mir
+    let universal_count = borrowck.regions.universal_count()
+    mut assumed = assumed_of(borrowck, heap)
+    mut known: BitSet[Region] = BitSet.new(heap, assumed.region_count())
+    mut reported: Vec[Told] = Vec.new(heap)
+    for nth in 1..=mir.param_count {
+        let local = LocalId.new(nth)
+        for long in borrowck.regions.listed(borrowck.regions.of_local(local)) {
+            assumed.outlived_by(*long, &mut known)
+            for each in 0..universal_count {
+                let short = RegionId.new(each)
+                if known.contains(short) || !borrowck.reaches_end(*long, short) {
+                    continue
+                }
+                if short == CONSTANT {
+                    let from = holder_name(borrowck, holder_of(borrowck, *long, short))
+                    not_constant(borrowck, heap, *long, from, errors)
+                    continue
+                }
+                let holder = holder_of(borrowck, *long, short)
+                let owner = holder_of(borrowck, short, short)
+                if reported.iter().any(|pair| pair.holder == holder && pair.owner == owner) {
+                    continue
+                }
+                reported.push(Told(holder:, owner:))
+                let at = borrowck.location(
+                    borrowck.mir.node_of(blame(borrowck, heap, *long, short).last),
+                )
+                let stored = holder_name(borrowck, holder)
+                // An effect is passed after the parameters written, and named by `from`
+                // where nothing changes its implementation.
+                let passed = passed_effect(
+                    borrowck.program,
+                    borrowck.body.signature,
+                    local.index() - 1,
+                )
+                let is_named = match passed {
+                    Some(effect_def) => is_shared_effect(borrowck.program, effect_def),
+                    None => true,
+                }
+                errors.push(
+                    if owner.local == RESULT {
+                        let rule = result_rule(borrowck, short)
+                        let can_name = is_named && rule.gives_way()
+                        SemaError.Borrow(
+                            BorrowError.ResultSource(at:, from: stored, rule:, can_name:),
+                        )
+                    } else {
+                        outlives_owner(borrowck, at, stored, short)
+                    },
+                )
+            }
+        }
+    }
+
+    check_params(borrowck, heap, errors)
+    check_result(borrowck, heap, &mut assumed, reported.as_slice(), errors)
+}
+
+/// Holds each region of the result that the signature writes to what it states: through one that
+/// outlives another's end a caller could store what does not live so long.
+fn check_result(
+    borrowck: &Borrowck,
+    heap: Heap,
+    assumed: &mut Assumed,
+    told: &[Told],
+    errors: &mut Vec[SemaError],
+) {
+    let results = borrowck.regions.of_local(RESULT)
+    mut known: BitSet[Region] = BitSet.new(heap, assumed.region_count())
+    mut reported: Vec[Reached] = Vec.new(heap)
+    for position in 0..results.len() {
+        if param_region(borrowck, position) is Some(_) {
+            continue
+        }
+        let long = borrowck.regions.nth(results, position)
+        assumed.outlived_by(long, &mut known)
+        for nth in 0..borrowck.regions.universal_count() {
+            let short = RegionId.new(nth)
+            if known.contains(short) || !borrowck.reaches_end(long, short) {
+                continue
+            }
+            // Told of where the closure is made.
+            if is_given(borrowck, position) && is_of_closure(borrowck, short) {
+                continue
+            }
+            let reached = if short == CONSTANT {
+                Reached.Constant
+            } else if borrowck.regions.local_of(short) == RESULT {
+                Reached.Itself
+            } else {
+                let owner = holder_of(borrowck, short, short)
+                // What is wrong with the same parameter already says more.
+                if told.iter().any(|pair| pair.holder == owner || pair.owner == owner) {
+                    continue
+                }
+                Reached.Param(holder_name(borrowck, owner))
+            }
+            if !reported.contains(&reached) {
+                reported.push(reached)
+                let at = borrowck.location(
+                    borrowck.mir.node_of(blame(borrowck, heap, long, short).first),
+                )
+                errors.push(SemaError.Borrow(BorrowError.ResultReaches(at:, reached:)))
+            }
+        }
+    }
+}
+
+/// Holds what a value of a type parameter refers to, where the body hides the value or takes a
+/// reference out of it, to what a caller knows of it. A place is told of once: a reference to the
+/// value kept there too is reported already.
+fn check_params(borrowck: &Borrowck, heap: Heap, errors: &mut Vec[SemaError]) {
+    if borrowck.params.is_empty() {
+        return
+    }
+    let handed = handed_over(borrowck, heap)
+    for (param:, region: long) in &borrowck.params {
+        for each in 0..borrowck.regions.universal_count() {
+            let short = RegionId.new(each)
+            if !borrowck.reaches_end(*long, short) {
+                continue
+            }
+            let from = param_name(borrowck, *param)
+            if short == CONSTANT {
+                not_constant(borrowck, heap, *long, from, errors)
+                break
+            }
+            if may_hold(borrowck, short, *param, handed.contains(param)) {
+                continue
+            }
+            let at = borrowck.location(
+                borrowck.mir.node_of(blame(borrowck, heap, *long, short).last),
+            )
+            if borrowck.regions.local_of(short) == RESULT {
+                let rule = match result_rule(borrowck, short) {
+                    .Assoc | .Param => ResultRule.Unseen,
+                    rule => rule,
+                }
+                errors.push(
+                    SemaError.Borrow(
+                        BorrowError.ResultSource(at:, from:, rule:, can_name: rule.gives_way()),
+                    ),
+                )
+                break
+            }
+            let is_reported = errors.iter().any(|error| match *error {
+                .Borrow(.OutlivesOwner(at: other, ..)) => other == at,
+                _ => false,
+            })
+            if !is_reported {
+                errors.push(outlives_owner(borrowck, at, from, short))
+            }
+            break
+        }
+    }
+}
+
+/// The type parameters in scope that a caller, by the signature it knows, hands over a value of. A
+/// closure is part of the function it is written in, whose own signature says it.
+fn handed_over(borrowck: &Borrowck, heap: Heap) -> Vec[usize] {
+    let program = borrowck.program
+    mut handed = Vec.new(heap)
+    let Instance(def:, args:) = declared(borrowck.body, program) else {
+        handed_params(program, program.signature(borrowck.body.def).params, &mut handed)
+        return handed
+    }
+    mut declared: Vec[usize] = Vec.new(heap)
+    handed_params(program, program.signature(def).params, &mut declared)
+    for param in &declared {
+        if program.types.args.get(args)[*param] is .Ty(ty) {
+            params_in(program, ty, |param| handed.push(param))
+        }
+    }
+    handed
+}
+
+/// Reports that `region`, of what `from` names, goes where the program's constant data alone
+/// may: once a place, as a reference and what it refers to may both go there.
+fn not_constant(
+    borrowck: &Borrowck,
+    heap: Heap,
+    region: RegionId,
+    from: Symbol,
+    errors: &mut Vec[SemaError],
+) {
+    let at = borrowck.location(borrowck.mir.node_of(blame(borrowck, heap, region, CONSTANT).last))
+    let is_reported = errors.iter().any(|error| match *error {
+        .Borrow(.NotConstant(at: other, ..)) => other == at,
+        _ => false,
+    })
+    if !is_reported {
+        errors.push(SemaError.Borrow(BorrowError.NotConstant(at:, from:)))
+    }
+}
+
+fn outlives_owner(borrowck: &Borrowck, at: Location, stored: Symbol, short: RegionId) -> SemaError {
+    SemaError.Borrow(
+        BorrowError.OutlivesOwner(
+            at:,
+            stored:,
+            owner: holder_name(borrowck, holder_of(borrowck, short, short)),
+            by: match borrowck.body.root {
+                .Function(..) => StoredBy.Function,
+                .Closure(..) => StoredBy.Closure,
+            },
+        ),
+    )
+}
+
+/// Whether a caller holds the region `short` of the signature to what a value of the type parameter
+/// `param` refers to: behind a `dyn` or a `fn` that the signature writes, where it hands such a value
+/// over, or gets one back; and in a result whose sources hold one.
+fn may_hold(borrowck: &Borrowck, short: RegionId, param: usize, is_handed: bool) -> bool {
+    let program = borrowck.program
+    let local = borrowck.regions.local_of(short)
+    let position = borrowck.regions.listed(borrowck.regions.of_local(local)).position(&short) else {
+        panic("a region of its local")
+    }
+    match declared_region(borrowck, local, position) {
+        .Written(true) => return local == RESULT || is_handed,
+        .Written(false) => { },
+        _ => return false,
+    }
+    if local != RESULT {
+        return false
+    }
+    mut is_held = false
+    for source in sources_at(borrowck, position) {
+        let ty = borrowck.mir.locals[Mir.param(source.param())].ty
+        params_in(program, ty, |held| is_held = is_held || held == param)
+    }
+    is_held
+}
+
+/// What the region at a position of the result's, which the signature writes, depends on.
+fn sources_at(borrowck: &Borrowck, position: usize) -> &[ResultSource] from inner(borrowck) {
+    if is_given(borrowck, position) {
+        return &[ResultSource.Inner(0)]
+    }
+    borrowck.program.types.result_sources.get(borrowck.body.signature.result_from)
+}
+
+/// What the body may assume of its universal regions: what the signature that a caller knows it by
+/// states, and what holds of any value. An impl's trait, or the function that an instance is of,
+/// may have a parameter or an associated type where the body has a reference.
+fn assumed_of(borrowck: &Borrowck, heap: Heap) -> Assumed {
+    let program = borrowck.program
+    let mir = borrowck.mir
+    mut stated: Vec[Stated] = Vec.new(heap)
+    for each in 0..=mir.param_count {
+        let local = LocalId.new(each)
+        let regions = borrowck.regions.of_local(local)
+        nested_regions(program, mir.locals[local].ty, 0, |outer, inner| {
+            let long = borrowck.regions.nth(regions, inner)
+            stated.push(Stated(long:, short: borrowck.regions.nth(regions, outer)))
+        }).drop()
+    }
+    let signature = borrowck.body.signature
+    for position in program.types.positions.get(signature.given) {
+        let short = borrowck.regions.nth(borrowck.regions.of_local(RESULT), *position)
+        for long in borrowck.regions.listed(captured_regions(borrowck)) {
+            stated.push(Stated(long: *long, short:))
+        }
+    }
+
+    // The regions of the generic arguments are of no value of the body: they are numbered past its
+    // universal ones.
+    mut count = borrowck.regions.universal_count()
+    mut groups: Vec[ArgRegions[RegionId]] = Vec.new(heap)
+    mut same: Option[&Same] = None
+    let (declared:, ret:) = match declared(borrowck.body, program) {
+        Some(Instance(def:, args:)) => {
+            let args_of = program.types.args.get(args)
+            for arg in args_of {
+                let first = count
+                if *arg is .Ty(ty) {
+                    count += region_count(program, ty)
+                }
+                let regions = (first..count).map(|nth| RegionId.new(nth)).collect(heap)
+                groups.push(ArgRegions.new(heap, *arg, regions.move()))
+            }
+            if !args_of.is_empty() {
+                same = Some(borrowck.same.of_call(def, args))
+            }
+            let of = program.signature(def)
+            (declared: of.params, ret: of.ret)
+        },
+        None => (declared: signature.params, ret: signature.ret),
+    }
+    // What a value of a type parameter refers to is of no region the signature has, and is held to
+    // it apart.
+    let value_of = |local: LocalId| SignedValue(
+        ty: mir.locals[local].ty,
+        regions: borrowck.regions.listed(borrowck.regions.of_local(local)),
+        hidden: Vec.new(heap),
+    )
+    let signed = Signed(
+        declared:,
+        ret:,
+        sources: signature.result_from,
+        given: signature.given,
+        params: (0..mir.param_count).map(|nth| Some(value_of(Mir.param(nth)))).collect(heap),
+        result: value_of(RESULT),
+        groups: groups.as_slice(),
+        same:,
+    )
+    state_contract(program, &signed, &mut ContractScratch.new(heap), &mut stated)
+    Assumed.new(heap, stated.as_slice(), count)
+}
+
+/// Whether a region of the signature is of what the closure that the body is of captured, or of what
+/// it gives at each call alike.
+fn is_of_closure(borrowck: &Borrowck, region: RegionId) -> bool {
+    if region == CONSTANT {
+        return false
+    }
+    if borrowck.regions.local_of(region) == RESULT {
+        let results = borrowck.regions.listed(borrowck.regions.of_local(RESULT))
+        return results.position(&region) is Some(position) && is_given(borrowck, position)
+    }
+    borrowck.regions.listed(captured_regions(borrowck)).contains(&region)
+}
+
+/// The regions of what the closure that the body is of captured.
+fn captured_regions(borrowck: &Borrowck) -> PlaceRegions {
+    let regions = borrowck.regions.of_local(Mir.param(0))
+    match borrowck.program.types[borrowck.mir.locals[Mir.param(0)].ty] {
+        .Ref(..) => regions.inner(),
+        _ => regions,
+    }
+}
+
+/// How the closure that the body is of relates what it captured and what it gives at each call, for
+/// the body it is written in: that one says what each is of, as rustc's
+/// [closure requirements](https://rustc-dev-guide.rust-lang.org/borrow-check/region-inference/closure-constraints.html)
+/// have it.
+pub(parent) fn given_ties(borrowck: &Borrowck, heap: Heap) -> Vec[ClosureTie] {
+    mut regions: Vec[(region: RegionId, of: ClosureRegion)] = Vec.new(heap)
+    let captured = captured_regions(borrowck)
+    for position in 0..captured.len() {
+        let region = borrowck.regions.nth(captured, position)
+        regions.push((region:, of: ClosureRegion.Captured(position)))
+    }
+    let results = borrowck.regions.of_local(RESULT)
+    for position in borrowck.program.types.positions.get(borrowck.body.signature.given) {
+        let region = borrowck.regions.nth(results, *position)
+        regions.push((region:, of: ClosureRegion.Given(*position)))
+    }
+    // What the closure hides in what it captured, or gives, the signature it is written under has
+    // to show.
+    for (param:, region:) in &borrowck.params {
+        regions.push((region: *region, of: ClosureRegion.Param(*param)))
+    }
+    mut ties = Vec.new(heap)
+    for (region: long, of: from) in &regions {
+        for (region: short, of: to) in &regions {
+            let is_asked = from is .Param(_) || from is .Given(_) || to is .Given(_)
+            if to is .Param(_) {
+                continue
+            }
+            if is_asked && long != short && borrowck.reaches_end(*long, *short) {
+                ties.push(ClosureTie(long: *from, short: *to))
+            }
+        }
+    }
+    ties
+}
+
+/// The name of the type parameter at a position among those in scope.
+fn param_name(borrowck: &Borrowck, param: usize) -> Symbol {
+    let program = borrowck.program
+    let slot = program.defs.generics[borrowck.body.def].start() + param
+    program.defs.generic_params[slot].name
+}
+
+/// Whether the region at a position of the result's is of what a closure gives at each call
+/// alike: of what it captures by reference, which its first parameter holds.
+fn is_given(borrowck: &Borrowck, position: usize) -> bool {
+    borrowck.program.types.positions.get(borrowck.body.signature.given).contains(&position)
+}
+
+/// The function as it is declared, of an instance the one it is of.
+fn declared_def(borrowck: &Borrowck) -> DefId {
+    match specialized(borrowck.program, borrowck.body.def) {
+        Some(instance) => instance.def,
+        None => borrowck.body.def,
+    }
+}
+
+/// The rule of `DESIGN.md` that gives the function's result the sources of its region
+/// `short`.
+fn result_rule(borrowck: &Borrowck, short: RegionId) -> ResultRule {
+    let results = borrowck.regions.of_local(RESULT)
+    let position = borrowck.regions.listed(results).position(&short) else {
+        panic("a region of the result")
+    }
+    match param_region(borrowck, position) {
+        Some(.Assoc(..)) => return ResultRule.Assoc,
+        Some(_) => return ResultRule.Param,
+        None => { },
+    }
+    if is_given(borrowck, position) {
+        return ResultRule.Given
+    }
+    if borrowck.body.root is .Closure(..) {
+        return ResultRule.Closure
+    }
+    // The rule goes by the types as they are declared, which an instance has others for.
+    let program = borrowck.program
+    let def = declared_def(borrowck)
+    let signature = program.signature(def)
+    let params = &program.types.lists.get(signature.params)[..written_count(program, signature)]
+    let of = result_of(program, def, signature.has_receiver)
+    let sources = program.types.result_sources.get(signature.result_from)
+    if !is_by_rule(program, sources, params, signature.ret, of) {
+        return if sources.is_empty() { ResultRule.Static } else { ResultRule.From }
+    }
+    match of {
+        .Operation => ResultRule.Operation,
+        _ if sources.is_empty() => ResultRule.Constant,
+        .Function => ResultRule.Params,
+        .Method => if program.types[params[0]] is .Ref(..) {
+            ResultRule.SelfBorrow
+        } else {
+            ResultRule.SelfInner
+        },
+    }
+}

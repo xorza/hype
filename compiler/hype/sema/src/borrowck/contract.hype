@@ -26,7 +26,7 @@ use types.regions.{declared_regions, handed_params}
 
 /// One thing a signature states: that `long` outlives `short`.
 @derive(Copy, Eq)
-pub(parent) struct Stated { pub long: RegionId, pub short: RegionId }
+pub struct Stated { pub long: RegionId, pub short: RegionId }
 
 /// A signature with the regions that one side has for it: a call its own, a body its universal ones.
 pub(parent) struct Signed {
@@ -56,7 +56,7 @@ pub(parent) struct SignedValue {
 }
 
 /// What `state_contract` fills and reads for one value at a time, kept between calls.
-pub(parent) struct ContractScratch {
+pub struct ContractScratch {
     in_type: Vec[TypeRegion],
     found: Vec[OfRegion[RegionId]],
     /// The type parameters that the function is handed a value of.
