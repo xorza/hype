@@ -2,6 +2,7 @@
 #include "comptime.h"
 #include "instance.h"
 #include "traits.h"
+#include <assert.h>
 #include <string.h>
 
 static const Type unknown = {.name = "?"};
@@ -166,6 +167,7 @@ static Expr *field_default(Checker *c, const Node *n, Reflected of) {
         collect_defaults(c->checked, named_record(of.owner)->item->value.record);
         f = of.part.field->fallback->function;
     }
+    assert(f);
     const Generics g = fresh_arguments(c->arena, f->generics);
     infer(g, f->owner, of.owner);
     return constant_instance(c, n, f, g);
