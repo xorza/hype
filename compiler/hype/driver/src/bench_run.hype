@@ -9,16 +9,16 @@ use core.string.String
 use core.sync.Mutex
 use core.vec.Vec
 use load_error.LoadError
+use outcome.Outcome
 use package_files.of_path
+use package_tests.{PackageTest, PackageTests, TestLabel}
 use sema.program.cases.TestRuns
 use std.clock.{Clock, Duration, Instant}
 use std.out.Out
 use std.process.{ChildFiles, ChildRead, Command, Ended, Processes}
 use streams.{Printed, print_all, tell}
 use test_process
-use test_process.{Overdue, TestPlace}
-use test_report.Outcome
-use test_run.{PackageTest, PackageTests, SLOW_S, TestLabel}
+use test_process.{Overdue, SLOW_S, TestPlace}
 
 /// The benches of an older build.
 pub struct OlderBuild {

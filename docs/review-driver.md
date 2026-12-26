@@ -601,15 +601,9 @@ End-to-end tests of `hype` live in `tests/harness/tests/hype/` and run by `cargo
 
 The order is that of `Needs`. driver-25 and driver-26 stand where they belong, before what waits for them.
 
-#### driver-8. Files for what two modules share
-Files: `driver/test_report.hype`, `driver/test_run.hype`, `driver/outcome.hype`, `driver/package_tests.hype`, `driver/test_process.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] No behaviour changes. `Outcome`, `Tail` and `readable` to `outcome.hype`; `PackageTests` and `PackageTest` to `package_tests.hype`; `SLOW_S` to `test_process.hype`; `SMALLER_S` to `case_search.hype`, which the report and the run both read. `bench_run` then takes nothing from `test_run`.
-      Test: those of `test_report.hype` that are of `Tail` go with it.
-
 #### driver-9. A failure that was found is told
 Files: `driver/{failed_case,case_search,test_process,test_run,test_report,bench_run}.hype`
-Needs: driver-8      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `driver/failed_case.hype:49,51`: where a run of the halving does not start, the error replaces the failure that was found, and the test is told as "not run". Target: `find -> TestEnd`, `FailedCase.NotFound(cause)`, the outcome `first` and the line "which case it is was not found: ${cause}".
       Test: a fixture whose third start fails with `NotFound`: `Ran(first, NotFound(NotFound))`. End to end: a test with cases that removes its own executable and then fails is "failed", with its panic.
 - [ ] `driver/failed_case.hype:76-91`: why a search stopped goes by an out-parameter, and `None` there means "time is up" by agreement. Target: `Stop` in `Tried.Stopped` and as the error of `CaseSearch.run`.
@@ -753,6 +747,6 @@ Needs: driver-1 to driver-23, driver-25, driver-26: it is the last of this area 
 - **driver-1.** `TooManyFiles` is `TooManyNames`, "has more files or tags than `git` lists in 64 MiB", as the tags of a repository are read by the same call. `is_refused` takes the heap, for the text of an id.
 - **driver-2.** `git` in a hook has a test of its own, `the_repository_of_a_hook_is_left_alone`, whose variables are read from `git rev-parse --local-env-vars`, so a new one of `git`'s is in it by itself.
 - **driver-4.** The name of a file in `commits/` is of the repository, the tag and the hash alone, given to `keep_commit` one by one: a repository is fetched with no folder of a package named.
-- **driver-6**: a test has a `TestLabel`, its name and what is printed of it, made once, and an older build has one for each bench too.
+- **driver-6.** A test has a `TestLabel`, its name and what is printed of it, made once, and an older build has one for each bench too.
   `PackageTests` has no name of a package, as nothing else reads one.
-- **driver-7**: the panic counts what a case asks for its values and what it asks for itself each by itself, as they are two lists.
+- **driver-7.** The panic counts what a case asks for its values and what it asks for itself each by itself, as they are two lists.

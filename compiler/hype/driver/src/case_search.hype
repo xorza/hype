@@ -85,6 +85,9 @@ pub enum Tried {
     Stopped,
 }
 
+/// How long the failures of a run are made smaller, all of them together.
+pub comptime SMALLER_S = 10_i64
+
 /// How a search ended.
 @derive(Copy, Eq, Show)
 pub enum SearchEnd {

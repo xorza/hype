@@ -6,9 +6,9 @@ use core.io_error.IoError
 use core.marker.Copy
 use core.string.String
 use core.vec.Vec
+use outcome.{Outcome, Tail}
 use std.clock.Instant
 use std.process.{Child, ChildRead, Command, Ended, Processes, Streams}
-use test_report.{Outcome, Tail}
 
 /// Where the tests of a package run.
 @derive(Copy)
@@ -18,6 +18,9 @@ pub struct TestPlace {
     /// The package's folder.
     pub folder: &Str,
 }
+
+/// How long a test runs before it is named, as Cargo names one.
+pub comptime SLOW_S = 60_i64
 
 /// What becomes of a run that goes on past the time it was given.
 @derive(Copy)

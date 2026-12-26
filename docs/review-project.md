@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 154 batches with 461 items in ten areas. No question for the owner is open.
+There are 153 batches with 460 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -12,7 +12,7 @@ There are 154 batches with 461 items in ten areas. No question for the owner is 
 | `c` | the bootstrap, `compiler/c` | 8 | 23 |
 | `backend` | `ir`, `codegen` and `link` | 29 | 83 |
 | `front` | text, syntax, formatter, errors and the editor | 14 | 43 |
-| `driver` | the driver, manifests, collections and targets | 19 | 42 |
+| `driver` | the driver, manifests, collections and targets | 18 | 41 |
 | `core-std` | `library/core` and `library/std` | 14 | 61 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
 | `harness` | tests, CI, editors and documents | 24 | 78 |
@@ -506,8 +506,7 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| driver-8 | Files for what two modules share | Two files, for the next one | - |
-| driver-9 | A failure that was found is told | A failure that was found is lost | driver-8 |
+| driver-9 | A failure that was found is told | A failure that was found is lost | - |
 | driver-10 | A try has an end of its own | One loop takes the ten seconds of the whole search | driver-9 |
 | driver-11 | Rules with one implementation, in small | A rule has two answers, and one ends the program | - |
 | driver-12 | What is written, and what an editor loses | A device is replaced by a file, and an editor loses every error | - |

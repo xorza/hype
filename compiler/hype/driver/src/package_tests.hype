@@ -1,0 +1,42 @@
+//! The tests of a package, or its benches, as a run of them is given them.
+
+use core.alloc.Heap
+use core.string.String
+use core.vec.Vec
+use sema.program.cases.TestRuns
+
+/// The tests of a package that are to run.
+pub struct PackageTests {
+    pub tests: Vec[PackageTest],
+    /// Runs the test its first argument names.
+    pub executable: String,
+    /// Where each test runs: the package's folder.
+    pub folder: String,
+}
+
+/// How a test or a bench is called.
+pub struct TestLabel {
+    /// By which the executable of its package runs it, `world.map: a row is read`. It gives the test's numbers, so they
+    /// are the same wherever it runs.
+    pub name: String,
+    /// What is printed, and what `--only` is held against: the name, after that of the package where the run is of
+    /// several, `mona.app/world.map: a row is read`.
+    pub shown: String,
+}
+
+impl TestLabel {
+    pub fn new(heap: Heap, package: Option[&Str], name: String) -> TestLabel {
+        let shown = match package {
+            Some(package) => String.from(heap, "${package}/${name}"),
+            None => String.from(heap, name.as_str()),
+        }
+        TestLabel(name: name.move(), shown: shown.move())
+    }
+}
+
+pub struct PackageTest {
+    pub label: TestLabel,
+    pub runs: TestRuns,
+    /// It uses an effect beside its own numbers, by which two that run at once may meet.
+    pub has_effects: bool,
+}

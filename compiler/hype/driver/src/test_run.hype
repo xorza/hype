@@ -1,5 +1,6 @@
 //! A run of tests, each in a process of its own.
 
+use case_search.SMALLER_S
 use core.alloc.Heap
 use core.cmp.{Eq, Ord}
 use core.io_error.IoError
@@ -11,6 +12,8 @@ use core.sync.{Atomic, Mutex}
 use core.vec.Vec
 use failed_case.{CaseTest, case_args}
 use load_error.LoadError
+use outcome.Outcome
+use package_tests.{PackageTest, PackageTests, TestLabel}
 use sema.program.cases.TestRuns
 use std.clock.{Clock, Duration, Instant}
 use std.out.Out
@@ -19,44 +22,8 @@ use std.random.case_numbers.CaseNumbers
 use std.threads.Threads
 use streams.{Printed, print_all, tell}
 use test_process
-use test_process.{Overdue, TestPlace}
-use test_report.{Outcome, SMALLER_S, TestEnd, TestReport}
-
-/// The tests of a package that are to run.
-pub struct PackageTests {
-    pub tests: Vec[PackageTest],
-    /// Runs the test its first argument names.
-    pub executable: String,
-    /// Where each test runs: the package's folder.
-    pub folder: String,
-}
-
-/// How a test or a bench is called.
-pub struct TestLabel {
-    /// By which the executable of its package runs it, `world.map: a row is read`. It gives the test's numbers, so they
-    /// are the same wherever it runs.
-    pub name: String,
-    /// What is printed, and what `--only` is held against: the name, after that of the package where the run is of
-    /// several, `mona.app/world.map: a row is read`.
-    pub shown: String,
-}
-
-impl TestLabel {
-    pub fn new(heap: Heap, package: Option[&Str], name: String) -> TestLabel {
-        let shown = match package {
-            Some(package) => String.from(heap, "${package}/${name}"),
-            None => String.from(heap, name.as_str()),
-        }
-        TestLabel(name: name.move(), shown: shown.move())
-    }
-}
-
-pub struct PackageTest {
-    pub label: TestLabel,
-    pub runs: TestRuns,
-    /// It uses an effect beside its own numbers, by which two that run at once may meet.
-    pub has_effects: bool,
-}
+use test_process.{Overdue, SLOW_S, TestPlace}
+use test_report.{TestEnd, TestReport}
 
 /// What a run of tests is asked for.
 @derive(Copy, Eq)
@@ -69,8 +36,6 @@ pub struct TestOptions {
     pub times: u32,
 }
 
-/// How long a test runs before it is named, as Cargo names one.
-pub comptime SLOW_S = 60_i64
 /// How many tries for one that is smaller run at once at the most. What is tried beside the first that fails is
 /// run for nothing, so more of them gain little.
 comptime TRIES_MAX = 16_usize

@@ -23,6 +23,7 @@ use load_error.LoadError
 use lsp_run.serve
 use package_files
 use package_files.of_path
+use package_tests.{PackageTest, PackageTests, TestLabel}
 use reader.Reader
 use sema.program.instance.InstanceId
 use sema.program.names.test_name
@@ -43,7 +44,7 @@ use syntax.node.TestKind
 use syntax.syntax_errors.render_errors
 use target.platform.Target
 use test_run
-use test_run.{PackageTest, PackageTests, TestLabel, TestOptions}
+use test_run.TestOptions
 use update_run.update
 
 /// The status of a command that failed, and that of a command line that is none.

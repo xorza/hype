@@ -1,6 +1,7 @@
 //! What a run of tests prints: a line a test, in the order they are declared, and under one that
 //! fails what it wrote.
 
+use case_search.SMALLER_S
 use core.alloc.Heap
 use core.io_error.IoError
 use core.iter.Iterator
@@ -9,42 +10,8 @@ use core.mem.replace
 use core.panic.assert
 use core.string.String
 use core.vec.Vec
-use source.readable.readable
+use outcome.{Outcome, Tail, outcome}
 use std.process.Ended
-
-/// How a run of a test ended, with the ends of what it wrote.
-pub struct Outcome { pub ended: Ended, pub output: Tail, pub error: Tail }
-
-impl Outcome {
-    pub fn is_passed(self: &Self) -> bool {
-        self.ended == Ended.Exited(0)
-    }
-
-    /// Writes what it wrote under the name of its test, and how it ended where that says something.
-    pub fn show(self: &Self, heap: Heap, out: &mut String) {
-        self.output.show(heap, out)
-        self.error.show(heap, out)
-        if self.ended != PANICKED && self.ended != FAILED {
-            out.append("    ended by ${self.ended}\n")
-        }
-    }
-
-    /// Whether both fail alike: by one status or signal, and where that is a panic's, at one place.
-    pub fn is_like(self: &Self, heap: Heap, other: &Outcome) -> bool {
-        self.ended == other.ended &&
-            (self.ended != PANICKED || self.panic_place(heap) == other.panic_place(heap))
-    }
-
-    /// What stands before the first `: panic: ` it wrote: the file, the line and the column.
-    fn panic_place(self: &Self, heap: Heap) -> Option[String] {
-        for line in self.error.text(heap).as_str().lines() {
-            if line.find(": panic: ") is Some(at) {
-                return Some(String.from(heap, &line[..at]))
-            }
-        }
-        None
-    }
-}
 
 /// How a test ended.
 pub enum TestEnd {
@@ -53,9 +20,6 @@ pub enum TestEnd {
     /// The system did not start it, or lost it.
     NotRun(cause: IoError),
 }
-
-/// How long the failures of a run are made smaller, all of them together.
-pub comptime SMALLER_S = 10_i64
 
 /// What was found of a test that fails in one of its cases.
 @derive(Copy)
@@ -79,78 +43,6 @@ pub enum CaseEnd {
     /// does not fail each time.
     NotRepeated,
 }
-
-/// The last bytes a test wrote to a stream: what says why it failed is at the end, and a test
-/// that never stops writing fills no memory.
-pub struct Tail {
-    /// Those that came last, and as many as are kept before them, so no byte is moved.
-    parts: Array[Vec[u8], 2],
-    last: usize,
-    /// How many came before both.
-    dropped: usize,
-}
-
-/// How many bytes of a stream are kept.
-comptime KEPT_MAX = 0x10000_usize
-
-impl Tail {
-    pub fn new(heap: Heap) -> Tail {
-        Tail(parts: [Vec.new(heap), Vec.new(heap)], last: 0, dropped: 0)
-    }
-
-    pub fn push(self: &mut Self, bytes: &[u8]) {
-        mut rest = bytes
-        while !rest.is_empty() {
-            if self.parts[self.last].len() == KEPT_MAX {
-                self.last = 1 - self.last
-                self.dropped += self.parts[self.last].len()
-                self.parts[self.last].clear()
-            }
-            let room = KEPT_MAX - self.parts[self.last].len()
-            let count = if rest.len() < room { rest.len() } else { room }
-            self.parts[self.last].push_all(&rest[..count])
-            rest = &rest[count..]
-        }
-    }
-
-    /// How many of the older bytes the newer leave no room for.
-    fn excess(self: &Self) -> usize {
-        let len = self.parts[0].len() + self.parts[1].len()
-        if len > KEPT_MAX { len - KEPT_MAX } else { 0 }
-    }
-
-    /// Whether every byte that was written is kept.
-    pub fn is_whole(self: &Self) -> bool {
-        self.dropped + self.excess() == 0
-    }
-
-    pub fn text(self: &Self, heap: Heap) -> String {
-        readable(heap, self.kept(heap).as_slice())
-    }
-
-    /// The last bytes, `KEPT_MAX` at most.
-    fn kept(self: &Self, heap: Heap) -> Vec[u8] {
-        mut kept = Vec.from_slice(heap, &self.parts[1 - self.last][self.excess()..])
-        kept.push_all(self.parts[self.last].as_slice())
-        kept.move()
-    }
-
-    /// Writes it under the name of its test.
-    fn show(self: &Self, heap: Heap, out: &mut String) {
-        let before = self.dropped + self.excess()
-        if before > 0 {
-            out.append("    ... ${before} bytes before\n")
-        }
-        for line in self.text(heap).as_str().lines() {
-            out.append("    ${line}\n")
-        }
-    }
-}
-
-/// The two statuses a program ends with by itself where something is wrong, as it says: that of a
-/// panic and that of an error.
-comptime PANICKED = Ended.Exited(101)
-comptime FAILED = Ended.Exited(1)
 
 pub struct TestReport {
     heap: Heap,
@@ -274,13 +166,6 @@ fn exited(heap: Heap, status: u32) -> TestEnd {
     TestEnd.Ran(outcome: outcome(heap, status, ""), case: None)
 }
 
-@when(test)
-fn outcome(heap: Heap, status: u32, wrote: &Str) -> Outcome {
-    mut error = Tail.new(heap)
-    error.push(wrote.as_bytes())
-    Outcome(ended: Ended.Exited(status), output: Tail.new(heap), error: error.move())
-}
-
 /// A report of tests with these names.
 @when(test)
 fn report_of(heap: Heap, names: &[&Str], left_out: usize) -> TestReport {
@@ -380,53 +265,4 @@ test "a failure says which case it is and how far it was made smaller" fn(heap: 
         let text = report.ended(0, TestEnd.Ran(outcome: outcome.move(), case: case.case))
         assert(text.as_str() == case.told)
     }
-}
-
-test "two failures are one by the status and the place of the panic" fn(heap: Heap) {
-    let first = outcome(heap, 101, "it: panics\nsrc/a.hype:1:2: panic: no\nb: panic: c\n")
-    assert(first.is_like(heap, &outcome(heap, 101, "src/a.hype:1:2: panic: other")))
-    assert(!first.is_like(heap, &outcome(heap, 101, "src/a.hype:1:3: panic: no")))
-    assert(!first.is_like(heap, &outcome(heap, 101, "")))
-    assert(!first.is_like(heap, &outcome(heap, 102, "src/a.hype:1:2: panic: no")))
-    // The text of an error holds what the case was.
-    assert(outcome(heap, 1, "error: 1\n").is_like(heap, &outcome(heap, 1, "error: 2\n")))
-}
-
-@when(test)
-fn shown(heap: Heap, tail: &Tail) -> String {
-    mut text = String.new(heap)
-    tail.show(heap, &mut text)
-    text.move()
-}
-
-test "the end of what a test wrote is kept" fn(heap: Heap) {
-    assert(shown(heap, &Tail.new(heap)).as_str() == "")
-    mut tail = Tail.new(heap)
-    tail.push("one\ntw".as_bytes())
-    tail.push("o é\n".as_bytes())
-    // No byte of a character, the first of one, and one that lacks its last.
-    tail.push(&[0xff, 0x0a, 0xc3, 0x61, 0x0a, 0xe2, 0x82])
-    assert(
-        shown(heap, &tail).as_str() ==
-            "    one\n    two é\n    \u{fffd}\n    \u{fffd}a\n    \u{fffd}\u{fffd}\n",
-    )
-
-    // As many as are kept, then one more, and then twice as many and one.
-    let full = Vec.filled(heap, KEPT_MAX, 0x61_u8)
-    mut tail = Tail.new(heap)
-    tail.push(full.as_slice())
-    let text = shown(heap, &tail)
-    assert(text.as_str().starts_with("    aaaa"))
-    assert(text.len() == KEPT_MAX + 5)
-    tail.push("b".as_bytes())
-    let text = shown(heap, &tail)
-    let head = "    ... 1 bytes before\n    a"
-    assert(text.as_str().starts_with(head))
-    assert(text.as_str().ends_with("ab\n"))
-    // Less the `a` of the head, and the `b` and the line's end more.
-    assert(text.len() == head.len() + KEPT_MAX)
-    tail.push(full.as_slice())
-    let text = shown(heap, &tail)
-    assert(text.as_str().starts_with("    ... 65537 bytes before\n    a"))
-    assert(!text.as_str().contains("ab"))
 }

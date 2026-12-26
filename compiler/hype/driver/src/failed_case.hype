@@ -11,11 +11,12 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.sync.{Atomic, Mutex}
 use core.vec.Vec
+use outcome.{Outcome, Tail}
 use std.clock.{Clock, Duration, Instant}
 use std.process.{ChildFiles, ChildRead, Command, Ended, Processes}
 use std.threads.Threads
 use test_process.{Overdue, TestPlace, run}
-use test_report.{CaseEnd, FailedCase, Outcome, Tail, TestEnd}
+use test_report.{CaseEnd, FailedCase, TestEnd}
 
 /// A test that failed in one of its cases.
 @derive(Copy)
