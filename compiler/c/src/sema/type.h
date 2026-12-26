@@ -31,6 +31,9 @@ typedef enum {
 // The most types that a type is written with, and that stand in one another in it: no walk of one
 // runs out of stack.
 enum { TYPE_LIMIT = 65536, TYPE_DEPTH_LIMIT = 512 };
+// The most types, names for types and defaults that lead to a type as it is read: as deep as a type
+// may be, and some for the names.
+enum { TYPE_READ_LIMIT = TYPE_DEPTH_LIMIT + 256 };
 // How many types stand in a type or in a list of arguments, and how far one is inside: each at most
 // one past what a list may have. A `Type` is held by the million, so in one word.
 typedef struct {
@@ -268,6 +271,8 @@ struct Record {
     Generics generics;
     Record *instances;
     enum { UNREAD, ORDERING_LAYOUT, LAYOUT_ORDERED, READING, COMPLETE } state;
+    // As the walk of what holds what by value has it.
+    enum { UNSEEN_NEST, OPEN_NEST, NESTED } nesting;
     bool unfilled;
     // The last question of what a type holds that read its fields, as what an argument holds or
     // not.

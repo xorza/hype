@@ -1039,5 +1039,5 @@ Needs: sema-tables-11      Waits for the owner: nothing
   C did not read the bounds of an associated type that no `impl` states, nor hold them to who sees the trait.
 - **sema-tables-6.** No `HeaderTooDeep` and no `Unified`: a type itself nests 512 deep at most, by `DEPTH_MAX`, reported where it is written or made, so two headers that would fit only a deeper one do not overlap, and the
   answer is exact. The same limit ends the overflow of the stack that a type nested 20,000 deep by names came to in both compilers. 512 and not the 1,024 of Clang's `-ftemplate-depth`, as reading names that lead on to one
-  another takes half of a stack of 8 MiB there. A trait builds on 1,024 traits and not 4,096, as the bootstrap finds one among them by going through them. The supertraits are settled in one pass, `settle_supertraits`, which cuts
+  another takes half of a stack of 8 MiB there. What leads to a type as it is read has a limit of its own, 768 with the names, so no order in which types are read refuses one that is not too deep. A trait builds on 1,024 traits and not 4,096, as the bootstrap finds one among them by going through them. The supertraits are settled in one pass, `settle_supertraits`, which cuts
   what goes in a circle or is too many, so no walk of them keeps a path or a count.

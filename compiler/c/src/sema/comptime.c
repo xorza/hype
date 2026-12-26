@@ -711,7 +711,7 @@ static MemberConstant member_constant(Checker *c, const Node *n) {
         } else if (item->node->kind == N_STRUCT || item->node->kind == N_ENUM) {
             const bool indirect = c->indirect;
             c->indirect = true;
-            owner = declared_type(c, item, base);
+            owner = declared_type(c, item);
             c->indirect = indirect;
         }
     }

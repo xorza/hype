@@ -237,7 +237,7 @@ Type specialize_assoc(Arena *arena, const Parameter *param, Generics args) {
                          .arena = arena,
                          .module = item->module,
                          .syntax = item->module->syntax};
-            return declared_type(&c, item, item->node);
+            return declared_type(&c, item);
         }
         return type;
     }

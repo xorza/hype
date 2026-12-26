@@ -33,7 +33,7 @@ use program.ty.{
     Arg, ArgsId, DynTy, FnHead, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, TupleField, TyId,
     TyKind,
 }
-use program.types.DEPTH_MAX
+use program.types.READ_DEPTH_MAX
 use program.used_effect.{effect_pair, effect_reference, is_effect, is_shared_effect}
 use resolve.{Behind, MarkedArg, Named, Resolver, Wanted, effect_uses, traits, types}
 use resolve.borrowed_from.{Returned, fn_from, reports_several}
@@ -67,17 +67,18 @@ pub(parent) fn ty_behind(
     audience: Audience,
     behind: Behind,
 ) -> TyId {
-    // A name for a type and a default lead on to what they stand for, so a type is read as deep as it is
-    // nested through them, and is held to the depth before it is there.
-    if resolver.type_depth <= DEPTH_MAX {
-        resolver.type_depth += 1
-        let ty = ty_of_any_size(resolver, node, audience, behind)
-        resolver.type_depth -= 1
-        if !resolver.program.types.facts(ty).is_too_large() {
-            return ty
-        }
-    }
     let at = resolver.at(node)
+    // A name for a type and a default lead on to what they stand for, with no end that is written.
+    if resolver.type_depth > READ_DEPTH_MAX {
+        resolver.error(SemaError.Resolve(ResolveError.TypeReadTooDeep(at))).drop()
+        return resolver.intern(TyKind.Error)
+    }
+    resolver.type_depth += 1
+    let ty = ty_of_any_size(resolver, node, audience, behind)
+    resolver.type_depth -= 1
+    if !resolver.program.types.facts(ty).is_too_large() {
+        return ty
+    }
     resolver.error(SemaError.Resolve(ResolveError.WrittenTypeTooLarge(at))).drop()
     resolver.intern(TyKind.Error)
 }

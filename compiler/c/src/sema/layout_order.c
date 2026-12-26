@@ -195,7 +195,7 @@ void concrete_layouts(Checker *c, size_t records) {
     for (size_t i = 0; i < order.count; ++i) {
         const Record *r = order.records[i];
         if (!r->generics.count) {
-            (void)declared_type(c, r->item, r->item->node);
+            (void)declared_type(c, r->item);
         }
     }
 }

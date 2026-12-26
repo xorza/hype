@@ -488,7 +488,7 @@ static Expr *read_pattern(Pattern p, const Node *n, Type type) {
                                             "` is a struct, written with its fields in `()`"));
                         return make_expr(c, n, WILD, type, NULL);
                     }
-                    const Type named = declared_type(c, item, n);
+                    const Type named = declared_type(c, item);
                     if (named.kind == STRUCT_TYPE) {
                         return named_pattern(p, n, type,
                                              (Constructor){.type = named, .base = callee});

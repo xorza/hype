@@ -11,7 +11,7 @@ use program.error.{note, text_at, told}
 use program.names.{item_name, ty_name, ty_phrase}
 use program.package.Symbol
 use program.ty.TyId
-use program.types.{DEPTH_MAX, NODES_MAX}
+use program.types.{DEPTH_MAX, NODES_MAX, READ_DEPTH_MAX}
 use program.used_effect.written_generic_count
 use source.diagnostic.Diagnostic
 use source.span.Location
@@ -121,6 +121,8 @@ pub enum ResolveError {
     TypeTooLarge(at: Location),
     /// A type written with more than [`NODES_MAX`] nodes.
     WrittenTypeTooLarge(at: Location),
+    /// A type to which more than [`READ_DEPTH_MAX`] others, names for types and defaults lead.
+    TypeReadTooDeep(at: Location),
     /// A field of a variant written `pub`: a variant's fields are seen where its enum is.
     PubInVariant(at: Location),
     /// A default of a variant's field. `at` is the default.
@@ -525,6 +527,13 @@ impl ResolveError {
                 message: String.from(
                     program.heap,
                     "this type is written with more than ${NODES_MAX} types or nested more than ${DEPTH_MAX} deep",
+                ),
+                location: at,
+            ),
+            .TypeReadTooDeep(at) => (
+                message: String.from(
+                    program.heap,
+                    "more than ${READ_DEPTH_MAX} types, names for types and defaults lead to this type, each to the next",
                 ),
                 location: at,
             ),

@@ -28,8 +28,7 @@ static Type owner_of(Checker *c, const Node *base) {
     if (type_name(item)) {
         return named_type(c, item, base);
     }
-    return item && item->node && item->node->kind == N_ENUM ? declared_type(c, item, base)
-                                                            : unknown;
+    return item && item->node && item->node->kind == N_ENUM ? declared_type(c, item) : unknown;
 }
 Constructor constructor(Checker *c, const Node *n, Type want, Construction use) {
     const Node *id = n->kind == N_CALL ? required(n, R_CALLEE) : n;
@@ -49,7 +48,7 @@ Constructor constructor(Checker *c, const Node *n, Type want, Construction use) 
         if (!item) {
             return (Constructor){.type = unknown, .base = base};
         }
-        type = declared_type(c, item, base);
+        type = declared_type(c, item);
     } else if (id->kind == N_FIELD) {
         type = owner_of(c, base);
     } else if (id->kind != N_VARIANT_NAME) {

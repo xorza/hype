@@ -15,7 +15,7 @@ Expr *range_value(Checker *c, const Node *n, Type want) {
     const Lang lang = range_kind(n);
     const Item *item =
         require_lang(c->syntax, &c->checked->lang, lang, span_of(n), "this range is");
-    if (!item || declared_type(c, item, n).kind == UNKNOWN) {
+    if (!item || declared_type(c, item).kind == UNKNOWN) {
         return make_expr(c, n, STRUCT, unknown, NULL);
     }
     Record *record = item->value.record;

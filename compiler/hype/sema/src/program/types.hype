@@ -15,9 +15,13 @@ pub comptime NODES_MAX: usize = 65_536
 
 /// The most types that stand in one another in a type a program works with. Every walk of a type goes as
 /// deep, and the deepest, the reading of names that lead on to one another, takes half of the 8 MiB of a
-/// stack: at the 1024 of Clang's [`-ftemplate-depth`](https://clang.llvm.org/docs/UsersManual.html#cmdoption-ftemplate-depth)
+/// stack at this depth: at the 1024 of Clang's [`-ftemplate-depth`](https://clang.llvm.org/docs/UsersManual.html#cmdoption-ftemplate-depth)
 /// it took nearly all. A type written out nests 256 deep.
 pub comptime DEPTH_MAX: usize = 512
+
+/// The most types, names for types and defaults that lead to a type as it is read: as deep as a type may
+/// be, and some for the names.
+pub comptime READ_DEPTH_MAX: usize = DEPTH_MAX + 256
 
 /// What is so of a type anywhere in it.
 @derive(Copy, Eq)
