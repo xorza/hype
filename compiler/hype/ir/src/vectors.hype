@@ -4,8 +4,7 @@ use inst.Access
 use lanes.Lanes
 use sema.program.Program
 use sema.program.ty.TyId
-use sema.types.layouts.{layout, repr}
-use target.platform.Arch
+use sema.types.layouts.{known_layout, repr}
 
 /// The vectors a `Simd` is, one after another: as many registers as hold it, or a part of one.
 @derive(Copy)
@@ -36,8 +35,7 @@ pub fn vectors(program: &Program, ty: TyId) -> Option[Vectors] {
         .Scalar(part) => part,
         _ => panic("a part is a number"),
     }
-    let layout = layout(program, ty) else { panic("a type of a checked body has its layout") }
-    let size = layout.size
+    let size = known_layout(program, ty).size
     if size < 2 || size.count_ones() != 1 {
         return None
     }

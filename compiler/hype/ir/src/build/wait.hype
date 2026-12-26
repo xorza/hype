@@ -11,13 +11,13 @@ use function.{BlockId, End, OWN}
 use inst.{Access, Callee, Class, Cond, Op, Test, ValueId}
 use name.TABLE_ROOM
 use sema.mir
-use sema.mir.{LocalId, Mir, Operand, Place, RESULT, callee_types}
+use sema.mir.{LocalId, Mir, Operand, RESULT, callee_types}
 use sema.mir.held.wait_of
 use sema.program.Program
 use sema.program.frame.{CLOSURE_OFFSET, Frame, Wait, WaitOf}
 use sema.program.ty.TyId
 use sema.types.frame.{is_lent, param_offset, result_offset}
-use sema.types.layouts.{layout, repr}
+use sema.types.layouts.{known_layout, repr}
 use sema.types.vtable.first_slot
 use sema.value.bin_op.BinOp
 use sema.value.scalar.{PAIR_SECOND, Repr, Scalar}
@@ -144,7 +144,7 @@ fn is_nowhere(program: &Program, passed: TyId, ty: TyId) -> bool {
 }
 
 fn size(program: &Program, ty: TyId) -> u64 {
-    (layout(program, ty) else { panic("a type of a checked body has its layout") }).size
+    known_layout(program, ty).size
 }
 
 /// The block `nth` places after the first of those a block of the `Mir` is.

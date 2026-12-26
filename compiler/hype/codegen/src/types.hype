@@ -26,7 +26,6 @@ use syntax.number_type.{BitWidth, IntType, Signedness, U32, U8}
 use target.platform.Os
 
 pub struct Types {
-    heap: Heap,
     system: Os,
     ids: Map[Key, Id[Type]],
     /// Those that are named and not described yet.
@@ -58,7 +57,6 @@ comptime TABLE: &Str = "vtable"
 impl Types {
     pub fn new(heap: Heap, system: Os) -> Self {
         Types(
-            heap:,
             system:,
             ids: Map.new(heap),
             queue: Vec.new(heap),

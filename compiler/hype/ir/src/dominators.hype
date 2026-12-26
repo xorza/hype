@@ -2,7 +2,7 @@ use collections.id.{Id, NO_RUN}
 use core.alloc.Heap
 use core.cmp.min
 use core.iter.Iterator
-use core.panic.{assert, panic}
+use core.panic.assert
 use core.vec.Vec
 use function.{BlockId, ENTRY, End, Function, Origin}
 use inst.{Class, Cond, Inst, Op, Test}
@@ -165,6 +165,7 @@ impl Dominators {
 }
 
 /// A function whose blocks go on to those listed for each: to none, to one or to either of two.
+@when(test)
 export fn graph(heap: Heap, ways: &[&[usize]]) -> Function {
     mut function = Function.new(heap)
     let origin = function.origins.push(

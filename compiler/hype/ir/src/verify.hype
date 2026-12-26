@@ -266,7 +266,7 @@ impl Checked {
                 self.reads(block, count, Class.Word)?
                 return self.reads(block, value, inst.class)
             },
-            .Splat(lanes:, value:) => return self.reads(block, value, lanes.class()),
+            .Splat(lanes:, value:) => return self.reads(block, value, Class.of_lanes(lanes)),
             .Lookup(table:, places:) => {
                 self.reads(block, table, Class.V128)?
                 return self.reads(block, places, inst.class)

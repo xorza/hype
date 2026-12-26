@@ -4,11 +4,13 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.vec.Vec
 use inst.{Class, Inst, Op, Operands, Test, ValueId}
 use sema.program.instance.InstanceId
+use sema.value.bin_op.BinOp
 use syntax.node.NodeId
+use syntax.number_type.IntType
 use variable.{Mark, Shown, Variable}
 
 export comptime BlockId = Id[Block]
@@ -69,6 +71,10 @@ pub struct WayTo { pub from: BlockId, pub arm: Arm }
 /// Memory of the frame, which holds nothing as the function starts.
 @derive(Copy, Eq)
 export struct Slot { export size: u64, export align: u64 }
+
+/// A place in a slot.
+@derive(Copy, Eq)
+pub struct SlotPlace { pub slot: Id[Slot], pub offset: u64 }
 
 /// Where an instruction was written, and the call it was put in the place of.
 @derive(Copy, Eq)
@@ -147,7 +153,31 @@ impl Iterator for Targets {
     }
 }
 
+/// The most sums from a slot to an address of a place in it. One of more is of no known place.
+comptime SUMS_MAX: u32 = 16
+
 impl Function {
+    /// The place of a slot that a value is the address of: a slot, or a sum of one and constants.
+    pub fn slot_place(self: &Self, value: ValueId) -> Option[SlotPlace] {
+        mut value = value
+        mut offset = 0_u64
+        for _ in 0..=SUMS_MAX {
+            match self.insts[value].op {
+                .Slot(slot) => return Some(SlotPlace(slot:, offset:)),
+                .Int(op: .AddWrapping, lhs:, rhs:, ..) => {
+                    if self.insts[rhs].op is .Const(bits) {
+                        offset = offset.wrapping_add(bits)
+                        value = lhs
+                        continue
+                    }
+                    return None
+                },
+                _ => return None,
+            }
+        }
+        None
+    }
+
     export fn new(heap: Heap) -> Self {
         Function(
             blocks: Table.new(heap),
@@ -248,4 +278,42 @@ impl Function {
         block.end = end
         block.origin = origin
     }
+}
+
+test "a place in a slot is a slot and the constants added to it" fn(heap: Heap) {
+    mut function = Function.new(heap)
+    let slot = function.slots.push(Slot(size: 32, align: 8))
+    let origin = Id[Origin].new(0)
+    let given = [
+        Op.Slot(slot),
+        Op.Const(8),
+        sum(0, 1),
+        Op.Const(16),
+        sum(2, 3),
+        Op.Param,
+        sum(5, 1),
+        sum(0, 5),
+    ]
+    for op in &given {
+        function.insts.push(Inst(op: *op, class: Class.Word, origin:)).drop()
+    }
+    let places = [Some(0_u64), None, Some(8), None, Some(24), None, None, None]
+    for nth in 0..places.len() {
+        let place = places[nth].map(|offset| SlotPlace(slot:, offset:))
+        assert(function.slot_place(ValueId.new(nth)) == place)
+    }
+    // As many sums as are gone through, and one more.
+    mut last = 0_usize
+    for nth in 1..=SUMS_MAX + 1 {
+        let next = function.insts.push(Inst(op: sum(last, 1), class: Class.Word, origin:))
+        last = next.index()
+        assert((function.slot_place(next) is Some(_)) == (nth <= SUMS_MAX))
+    }
+}
+
+/// The sum of two values, by their positions.
+@when(test)
+fn sum(lhs: usize, rhs: usize) -> Op {
+    let (lhs:, rhs:) = (lhs: ValueId.new(lhs), rhs: ValueId.new(rhs))
+    Op.Int(op: BinOp.AddWrapping, ty: IntType.Usize, lhs:, rhs:)
 }

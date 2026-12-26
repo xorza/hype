@@ -27,13 +27,12 @@ use sema.program.frame.Frame
 use sema.program.instance.InstanceId
 use sema.program.ty.TyId
 use sema.types.layouts.{
-    array_len, elem, field_slot, layout, range_ty, repr, second_word, stride, tag,
+    array_len, elem, field_slot, known_layout, range_ty, repr, second_word, stride, tag,
     variant_field_slot,
 }
 use sema.types.vtable.{upcast_slot, vtable}
 use sema.value.bin_op.BinOp
 use sema.value.int
-use sema.value.layout.Layout
 use sema.value.scalar.{CHAR_NUMBER, PAIR_SECOND, Repr, Scalar, bits_of, scalar_of}
 use sema.value.spare.Spare
 use sema.value.tag.{HiddenTag, Tag, TagValue}
@@ -231,10 +230,6 @@ fn way_on(mir: &Mir, block: mir.BlockId, nth: usize) -> mir.BlockId {
     }
 }
 
-pub fn layout_of(program: &Program, ty: TyId) -> Layout {
-    layout(program, ty) else { panic("a type of a checked body has its layout") }
-}
-
 /// Whether a value of a type is held as two scalars.
 fn is_pair(program: &Program, ty: TyId) -> bool {
     match repr(program, ty) {
@@ -330,7 +325,7 @@ impl Building {
 
     /// Writes a reference of the type `ty` to a value of no bytes: an address one could be at.
     pub fn write_nowhere(self: &mut Self, home: ValueId, ty: TyId) {
-        let align = self.word(layout_of(self.program, self.program.pointee(ty)).align)
+        let align = self.word(known_layout(self.program, self.program.pointee(ty)).align)
         self.store_at(home, 0, Access.Word, align)
     }
 
@@ -461,7 +456,7 @@ impl Building {
 
     /// The address of memory for a value of the type.
     pub fn slot(self: &mut Self, ty: TyId) -> ValueId {
-        let layout = layout_of(self.program, ty)
+        let layout = known_layout(self.program, ty)
         self.slot_of(layout.size, layout.align)
     }
 
@@ -701,7 +696,7 @@ impl Building {
         }
         let to = self.pointer(to)
         let from = self.pointer(from)
-        let size = layout_of(self.program, ty).size
+        let size = known_layout(self.program, ty).size
         self.push(Op.Copy(to:, from:, size:), Class.Nothing).drop()
     }
 
@@ -782,7 +777,7 @@ impl Building {
     /// Writes the array `ty` of copies of a value: each apart where the array is values, and else
     /// the first, then what is written copied after itself, twice as much each time.
     fn repeat(self: &mut Self, place: Place, ty: TyId, value: Operand) {
-        let size = layout_of(self.program, ty).size
+        let size = known_layout(self.program, ty).size
         if size == 0 {
             return
         }
@@ -981,7 +976,7 @@ impl Building {
                 self.write_scalar(place, usize_scalar, value)
             },
             .Measure(measure:, ty:) => {
-                let layout = layout_of(program, ty)
+                let layout = known_layout(program, ty)
                 let value = self.word(match measure {
                     .Size => layout.size,
                     .Align => layout.align,

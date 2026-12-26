@@ -573,16 +573,6 @@ Needs: backend-8      Waits for the owner: nothing
       comes. `Functions` ends between the two, so 139 MiB are gone before the object grows. The join asserts that it took every function of the list. Test: with a `Threads` that runs its calls backwards, the object of a small program is the same, field by field, as with one that runs them in order. The bytes of `hype` are the same before and after.
 - [ ] `codegen/src/compiler.hype:121`: `join` puts saved registers and returns into the object, then the function, then its relocations. The object gives a function whatever was put before it, so another order gives them to the next one with no error. Target: `Symbols.add(program, function: WrittenFunction, resolved:)`, with `Symbols.object` private and `finish` giving it.
 
-#### backend-26. Say each thing about the form once
-Files: `ir/src/{build,c_rules,leaves,lanes,inst,vectors,function,pieces,tracker,thread,variable,dominators}.hype`, `ir/src/build/wait.hype`, `codegen/src/types.hype`, `compiler/hype/sema/src/program/layouts.hype`
-Needs: backend-25      Waits for the owner: nothing
-- [ ] `ir/src/build.hype:238`, `ir/src/build/wait.hype:145`, `ir/src/c_rules.hype:103`, `ir/src/vectors.hype:39`: four functions ask for a layout or panic, as `known_layout` does. Target: `export fn known_layout` in `compiler/hype/sema/src/program/layouts.hype:33`, and the four go.
-- [ ] `ir/src/c_rules.hype:10`, `ir/src/lanes.hype:7`: `Leaf` and `Class` each close a ring of two modules. Target: `Leaf` stands beside `Access` in `ir/src/inst.hype`, and `Lanes.class` becomes `Class.of_lanes` there.
-- [ ] `ir/src/pieces.hype:95`, `ir/src/tracker.hype:353`: both find the place of a slot that an address is of, with two structs of one name, and `pieces` keeps a table as long as the function for it. Target: `Function.slot_place`, and `pieces.sums` goes. `live` and `writer` ask something else and stay. Test: `slot_place` of a slot is (slot, 0), of slot + 8 + 16 (slot, 24), of a parameter + 8 `None`, of slot + a parameter `None`.
-- [ ] `ir/src/thread.hype:172`: the method `is_copied` says that a block can be copied, and the field `is_copied` that a way leads to a copy. Target: the method is `can_copy`.
-- [ ] `ir/src/variable.hype:106`, `codegen/src/types.hype:31`: `Bytes.holds` is called by nothing, and `Types.heap` is read by nothing. Target: both go.
-- [ ] `ir/src/dominators.hype:173`, `link/src/scopes.hype:160`: `graph` and `at` are for tests alone and are in every build. Target: `@when(test)`.
-
 #### backend-27. Give a call its convention, and a register its kind
 Files: `codegen/src/{arguments,select,allocate,registers,any_reg}.hype`, `codegen/src/x86_64/assembler.hype`, `codegen/src/aarch64/assembler.hype`
 Needs: backend-11      Waits for the owner: nothing

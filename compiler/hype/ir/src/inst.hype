@@ -186,6 +186,10 @@ export enum Access {
     V256,
 }
 
+/// A scalar or a vector of a value, and where it is in it.
+@derive(Copy, Eq)
+export struct Leaf { export offset: u64, export access: Access }
+
 impl Access {
     /// How a scalar lies, or `None` for one of no bytes.
     export fn of(scalar: Scalar) -> Option[Self] {
@@ -301,6 +305,16 @@ impl Class {
 
     export fn is_vector(self: Self) -> bool {
         self is .V128 | .V256
+    }
+
+    /// How a part of a vector is held by itself.
+    pub fn of_lanes(lanes: Lanes) -> Self {
+        match lanes {
+            .F16 => Class.F16,
+            .F32 => Class.F32,
+            .F64 => Class.F64,
+            _ => Class.Word,
+        }
     }
 
     pub fn of_float(ty: FloatType) -> Self {

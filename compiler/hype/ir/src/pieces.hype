@@ -4,7 +4,7 @@ use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
-use function.{BlockId, Function, Slot}
+use function.{BlockId, Function, Slot, SlotPlace}
 use inst.{Access, Address, ValueId}
 use live.Live
 use variable.Bytes
@@ -15,8 +15,6 @@ pub struct Pieces {
     pub list: Table[Piece],
     /// The one each load and store takes, by the instruction's index.
     taken: Vec[Option[Id[Piece]]],
-    /// Where in a slot each sum of the walk points, by its index.
-    sums: Vec[Option[Within]],
     /// What is known of each slot, by its index.
     slots: Vec[Lent],
     /// The blocks that write or read a piece, in lists by their next one.
@@ -42,9 +40,6 @@ pub struct Piece {
 }
 
 @derive(Copy)
-struct Within { slot: Id[Slot], offset: u64 }
-
-@derive(Copy)
 struct Lent {
     /// Its address goes somewhere.
     is_lent: bool,
@@ -59,7 +54,6 @@ impl Pieces {
         Pieces(
             list: Table.new(heap),
             taken: Vec.new(heap),
-            sums: Vec.new(heap),
             slots: Vec.new(heap),
             blocks: Vec.new(heap),
         )
@@ -70,7 +64,6 @@ impl Pieces {
         self.list.clear()
         self.blocks.clear()
         self.taken.refill(function.insts.len(), None)
-        self.sums.refill(function.insts.len(), None)
         self.slots.clear()
         let unused = Lent(is_lent: false, is_shared: false, first: None, count: 0)
         self.slots.resize(function.slots.len(), unused)
@@ -90,28 +83,12 @@ impl Pieces {
         }
     }
 
-    /// Where in a slot a value points. A `Slot` says it itself, as it is made again wherever it is read
-    /// and may stand in no block that is walked; a sum stands before what reads it.
-    fn at(self: &Self, function: &Function, value: ValueId) -> Option[Within] {
-        match function.insts[value].op {
-            .Slot(slot) => Some(Within(slot:, offset: 0)),
-            _ => self.sums[value.index()],
-        }
-    }
-
     fn inst(self: &mut Self, function: &Function, block: BlockId, id: ValueId) {
         let op = function.insts[id].op
         match op {
             .Slot(..) => return,
-            .Int(op: .AddWrapping, lhs:, rhs:, ..) => {
-                if self.at(function, lhs) is Some(at) {
-                    if function.insts[rhs].op is .Const(bits) {
-                        let offset = at.offset.wrapping_add(bits)
-                        self.sums[id.index()] = Some(Within(slot: at.slot, offset:))
-                        return
-                    }
-                }
-            },
+            // What reads the sum is asked about.
+            .Int(..) if function.slot_place(id) is Some(_) => return,
             .Load(access:, from:) => if self.within(function, from) is Some(at) {
                 self.take(function, block, id, at, access, false)
                 return
@@ -129,19 +106,19 @@ impl Pieces {
     }
 
     /// The part of a slot an address is of, where that is known here.
-    fn within(self: &Self, function: &Function, address: Address) -> Option[Within] {
-        let at = self.at(function, address.base) else { return None }
+    fn within(self: &Self, function: &Function, address: Address) -> Option[SlotPlace] {
+        let at = function.slot_place(address.base) else { return None }
         if address.index is Some(_) {
             return None
         }
         let offset = u64.wrapping_from(i64.from(address.offset))
-        Some(Within(slot: at.slot, offset: at.offset.wrapping_add(offset)))
+        Some(SlotPlace(slot: at.slot, offset: at.offset.wrapping_add(offset)))
     }
 
     /// What reads these may keep them.
     fn lend(self: &mut Self, function: &Function, values: &[ValueId]) {
         for value in values {
-            if self.at(function, *value) is Some(at) {
+            if function.slot_place(*value) is Some(at) {
                 self.slots[at.slot.index()].is_lent = true
             }
         }
@@ -153,7 +130,7 @@ impl Pieces {
         function: &Function,
         block: BlockId,
         id: ValueId,
-        at: Within,
+        at: SlotPlace,
         access: Access,
         is_write: bool,
     ) {
@@ -240,8 +217,8 @@ impl Pieces {
     }
 
     /// Whether a sum is an address in a slot of which no memory is left.
-    pub fn is_gone(self: &Self, sum: ValueId) -> bool {
-        let at = self.sums[sum.index()] else { return false }
+    pub fn is_gone(self: &Self, function: &Function, sum: ValueId) -> bool {
+        let at = function.slot_place(sum) else { return false }
         let slot = self.slots[at.slot.index()]
         !slot.is_lent && !slot.is_shared
     }

@@ -155,6 +155,7 @@ impl ScopeTree {
     }
 }
 
+@when(test)
 fn at(source: Id[Source], line: usize) -> SourcePlace {
     SourcePlace(source:, line:, col: 1)
 }

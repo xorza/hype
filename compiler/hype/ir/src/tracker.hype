@@ -3,17 +3,14 @@
 
 use collections.id.{Id, Run}
 use core.alloc.Heap
-use core.cmp.{Eq, Ord}
-use core.iter.Iterator
+use core.cmp.Ord
 use core.marker.Copy
 use core.mem.replace
 use core.vec.Vec
-use function.{BlockId, Function, Origin, Slot}
-use inst.{Op, ValueId}
+use function.{Function, Origin, Slot, SlotPlace}
+use inst.ValueId
 use live.Live
 use pieces.{Piece, Pieces}
-use sema.value.bin_op.BinOp
-use simplify.constant
 use variable.{Base, Bytes, Home, Mark, Reach, Shown, Told, Variable}
 use writer.Writer
 
@@ -42,11 +39,7 @@ comptime LOOK_BACK_MAX: usize = 8
 
 /// What the marks of a variable say of the address it is reached by.
 @derive(Copy)
-enum Known { Nothing, One(at: Within), Several }
-
-/// A place in a slot.
-@derive(Copy, Eq)
-struct Within { slot: Id[Slot], offset: u64 }
+enum Known { Nothing, One(at: SlotPlace), Several }
 
 impl Tracker {
     pub fn new(heap: Heap) -> Self {
@@ -76,7 +69,7 @@ impl Tracker {
         for mark in &old.marks {
             let known = &mut self.addresses[mark.variable.index()]
             if mark.shown is .Address(slot:, offset:) {
-                let at = Within(slot:, offset:)
+                let at = SlotPlace(slot:, offset:)
                 *known = match *known {
                     .One(other) if other != at => Known.Several,
                     .Several => Known.Several,
@@ -162,7 +155,7 @@ impl Tracker {
     ) {
         match old.insts[id].op {
             .Store(access:, to:, value:) => {
-                let at = within(old, to.base) else { return }
+                let at = old.slot_place(to.base) else { return }
                 if self.of_slot[at.slot.index()] is None ||
                         live.has(id) && pieces.taken(id) is None {
                     return
@@ -172,7 +165,7 @@ impl Tracker {
                 self.tell(at.slot, Bytes(offset:, size: access.bytes()), shown, writer)
             },
             .Copy(to:, size:, ..) if !live.has(id) => {
-                let at = within(old, to) else { return }
+                let at = old.slot_place(to) else { return }
                 self.tell(at.slot, Bytes(offset: at.offset, size:), Shown.Nowhere, writer)
             },
             _ => { },
@@ -328,7 +321,7 @@ fn made(function: &Function, value: ValueId) -> Option[Shown] {
         .Name(name) => Some(Shown.Name(name)),
         .Undefined => Some(Shown.Nowhere),
         _ => {
-            let Within(slot:, offset:) = within(function, value)?
+            let SlotPlace(slot:, offset:) = function.slot_place(value)?
             Some(Shown.Address(slot:, offset:))
         },
     }
@@ -342,22 +335,5 @@ fn based(function: &Function, value: ValueId, offset: u64) -> Home {
         },
         Some(.Name(name)) => Home(base: Base.Name(name), offset:),
         _ => Home(base: Base.Value(value), offset:),
-    }
-}
-
-/// The place in a slot that a value is the address of.
-fn within(function: &Function, value: ValueId) -> Option[Within] {
-    mut value = value
-    mut offset = 0_u64
-    // An address is of values given before it.
-    loop {
-        match function.insts[value].op {
-            .Slot(slot) => return Some(Within(slot:, offset:)),
-            .Int(op: BinOp.AddWrapping, lhs:, rhs:, ..) => {
-                offset = offset.wrapping_add(constant(function, rhs)?)
-                value = lhs
-            },
-            _ => return None,
-        }
     }
 }

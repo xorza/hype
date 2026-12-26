@@ -5,8 +5,7 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
-use ir.inst.{Access, Class}
-use ir.leaves.Leaf
+use ir.inst.{Access, Class, Leaf}
 use reg.{FpReg, Reg}
 use size.multiple_from
 

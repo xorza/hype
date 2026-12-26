@@ -4,7 +4,6 @@ use core.cmp.Eq
 use core.hash.Hash
 use core.marker.Copy
 use core.panic.panic
-use inst.Class
 use sema.value.layout.Layout
 use sema.value.scalar.Scalar
 use syntax.number_type.{BitWidth, IntType, Signedness}
@@ -81,16 +80,6 @@ impl Lanes {
 
     export fn is_signed(self: Self) -> bool {
         self is .I8 | .I16 | .I32 | .I64
-    }
-
-    /// How a part is held by itself.
-    pub fn class(self: Self) -> Class {
-        match self {
-            .F16 => Class.F16,
-            .F32 => Class.F32,
-            .F64 => Class.F64,
-            _ => Class.Word,
-        }
     }
 
     /// The type of a part that is an integer.

@@ -25,7 +25,7 @@ use value.spare.{OF_ADDRESS, Spare, most}
 use value.tag.{HiddenTag, Tag}
 
 /// The layout of a type in a checked body, which has one.
-pub fn known_layout(program: &Program, ty: TyId) -> Layout {
+export fn known_layout(program: &Program, ty: TyId) -> Layout {
     layout(program, ty) else { panic("a type in a checked body has a layout") }
 }
 

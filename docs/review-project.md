@@ -515,7 +515,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| backend-26 | Say each thing about the form once | Each rule of the form once | - |
 | backend-27 | Give a call its convention, and a register its kind | A call has its convention by its type | - |
 | backend-28 | Write the common part of the runtime once | The runtime's common half once | - |
 | core-std-18 | `fs`, `process` and `env` stand apart from `platform` | The system apart from the effects; cuts a ring of 16 files | core-std-2 to core-std-5 |

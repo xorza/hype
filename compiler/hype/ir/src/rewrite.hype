@@ -3,7 +3,6 @@
 
 use collections.id.{Id, NO_RUN, Run, items_of}
 use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
@@ -254,7 +253,7 @@ impl Rewriter {
             let value = ValueId.new(nth)
             // One that is made again is where it is read.
             let is_remade = old.insts[value].op.is_remade()
-            if !is_remade && self.live.has(value) && !self.pieces.is_gone(value) {
+            if !is_remade && self.live.has(value) && !self.pieces.is_gone(old, value) {
                 self.inst(old, value)
             }
             self.tracker.wrote(

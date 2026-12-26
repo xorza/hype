@@ -102,10 +102,6 @@ impl Bytes {
         let end = min(self.end(), other.end())
         (offset < end).then(|| Bytes(offset:, size: end - offset))
     }
-
-    export fn holds(self: Self, other: Self) -> bool {
-        self.offset <= other.offset && other.end() <= self.end()
-    }
 }
 
 impl Variable {

@@ -1,6 +1,6 @@
 //! A call of a function, of the program or of a C library, and of what the compiler supplies in place of one.
 
-use build.{Building, bodied, layout_of, whole}
+use build.{Building, bodied, whole}
 use build.wait.{TASK, begin, resume}
 use c_rules.{Way, words}
 use collections.id.Run
@@ -17,6 +17,7 @@ use sema.program.def.{DefId, DefKind}
 use sema.program.instance.InstanceId
 use sema.program.intrinsic.Intrinsic
 use sema.program.ty.TyId
+use sema.types.layouts.known_layout
 use sema.value.scalar.{PAIR_SECOND, Scalar, bits_of}
 use syntax.node.Linkage
 use target.platform.Os
@@ -312,19 +313,19 @@ fn is_past(b: &Building, ty: TyId, leaves: Run) -> bool {
         return false
     }
     let last = b.by.leaves.list[leaves.end() - 1]
-    last.offset + last.access.bytes() > layout_of(b.program, ty).size
+    last.offset + last.access.bytes() > known_layout(b.program, ty).size
 }
 
 /// Memory for a value with room for the leaves it goes to C in.
 pub(parent) fn whole_slot(b: &mut Building, ty: TyId) -> ValueId {
-    b.slot_of(8 * words(layout_of(b.program, ty).size), 8)
+    b.slot_of(8 * words(known_layout(b.program, ty).size), 8)
 }
 
 /// The address of a copy of an operand, which is C's to write to. Windows asks for
 /// [16 bytes](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention#parameter-passing).
 fn copy_for_c(b: &mut Building, operand: Operand) -> ValueId {
     let at = b.operand_place(operand)
-    let slot = b.slot_of(layout_of(b.program, at.ty).size, 16)
+    let slot = b.slot_of(known_layout(b.program, at.ty).size, 16)
     b.copy(whole(slot, at.ty), at, at.ty)
     slot
 }

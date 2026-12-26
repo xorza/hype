@@ -9,7 +9,7 @@ use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
-use inst.Access
+use inst.{Access, Leaf}
 use sema.machine.tests.Checked
 use sema.program.Program
 use sema.program.adt.{field_count, is_enum, variant_fields, variants_of}
@@ -18,10 +18,6 @@ use sema.types.layouts.{array_len, field_slot, repr, stride, tag, variant_field_
 use sema.value.scalar.{PAIR_SECOND, Repr, Scalar}
 use syntax.node.Linkage
 use vectors.vectors
-
-/// A scalar or a vector of a value, and where it is in it.
-@derive(Copy, Eq)
-export struct Leaf { export offset: u64, export access: Access }
 
 /// The most scalars a value is taken apart into. A larger one is copied as memory.
 pub comptime LEAVES_MAX: usize = 8

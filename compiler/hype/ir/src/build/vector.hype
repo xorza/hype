@@ -9,7 +9,7 @@ use sema.program.instance.InstanceId
 use sema.program.vector_intrinsic.VectorIntrinsic
 use sema.types.layouts.repr
 use sema.value.bin_op.BinOp
-use syntax.number_type.{FloatType, IntType, U64}
+use syntax.number_type.{FloatType, U64}
 use vectors.{Vectors, vectors}
 
 /// The bytes of the smallest register.
@@ -339,7 +339,7 @@ fn sum(b: &mut Building, start: usize, of: Vectors) -> ValueId {
         left = operated(b, VectorOp.Add, of, half, left, rhs)
         half /= 2
     }
-    let part = b.push(Op.Bits(left), lanes.class())
+    let part = b.push(Op.Bits(left), Class.of_lanes(lanes))
     if lanes.is_float() || lanes.bytes() == 8 {
         return part
     }

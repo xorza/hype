@@ -109,7 +109,7 @@ impl Threader {
             // a block before it, which reads what it gives: in a loop that is entered in two places.
             let is_new = block.params.start() >= self.homes.len() ||
                 block.end != self.ends[id.index()]
-            if !is_new && self.is_copied(function, id) {
+            if !is_new && self.can_copy(function, id) {
                 self.block(function, id)
             }
         }
@@ -173,7 +173,7 @@ impl Threader {
 
     /// Whether a block can be copied. One that a loop starts at is not: the loop would be entered in
     /// two places.
-    fn is_copied(self: &Self, function: &Function, id: BlockId) -> bool {
+    fn can_copy(self: &Self, function: &Function, id: BlockId) -> bool {
         if self.is_header(id) {
             return false
         }

@@ -6,15 +6,13 @@ use core.hash.Hash
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
-use inst.{Access, Class}
-use leaves.Leaf
+use inst.{Access, Class, Leaf}
 use sema.machine.tests.Checked
 use sema.program.Program
 use sema.program.adt.field_count
 use sema.program.ty.TyId
-use sema.types.layouts.{array_len, field_slot, layout, repr, stride}
-use sema.value.scalar.Repr
-use target.platform.{Arch, Os, Target}
+use sema.types.layouts.{array_len, field_slot, known_layout, repr, stride}
+use target.platform.Target
 
 /// Whose rules they are.
 @derive(Copy, Eq)
@@ -63,7 +61,7 @@ impl CRules {
         way: Way,
         parts: &mut Vec[Leaf],
     ) -> bool {
-        let size = size_of(program, ty)
+        let size = known_layout(program, ty).size
         match self {
             .Windows => match size {
                 0 => { },
@@ -98,11 +96,6 @@ impl CRules {
 /// How many times 8 bytes hold `size`.
 pub fn words(size: u64) -> u64 {
     size / 8 + if size % 8 == 0 { 0 } else { 1 }
-}
-
-fn size_of(program: &Program, ty: TyId) -> u64 {
-    let layout = layout(program, ty) else { panic("a type of a checked body has its layout") }
-    layout.size
 }
 
 /// How the `left` last bytes of a struct lie from the next 8 on.

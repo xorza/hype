@@ -1,14 +1,14 @@
 //! The locals of a function that a debugger shows, as it is built: each in its slot.
 
-use build.{Building, layout_of}
+use build.Building
 use collections.id.Id
 use core.marker.Copy
 use core.panic.panic
 use function.{ENTRY, Slot}
-use inst.{Access, Op, ValueId}
-use sema.mir.{Place, Projection}
+use inst.{Access, ValueId}
+use sema.mir.Place
 use sema.program.ty.TyId
-use sema.types.layouts.field_slot
+use sema.types.layouts.{field_slot, known_layout}
 use sema.value.bin_op.BinOp
 use simplify
 use variable.{Base, Bytes, Home, Mark, Named, Reach, Shown, Told, Variable}
@@ -50,7 +50,7 @@ struct Reached { home: Home, reach: Reach, ty: TyId }
 
 fn push(b: &mut Building, named: Named, at: Reached) {
     let Reached(home:, reach:, ty:) = at
-    let size = layout_of(b.program, ty).size
+    let size = known_layout(b.program, ty).size
     b.out.variables
         .push(Variable(instance: b.instance, call: None, named:, size:, reach:, home: Some(home)))
         .drop()
