@@ -7,13 +7,12 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use data.{GpuData, Layout}
 use device.{Device, Garbage}
+use driver.{ImageHandle, ViewHandle}
 use format.Format
-use gpu_error.{GpuError, check}
+use gpu_error.GpuError
 use memory.Place
 use picture.{Picture, Samples}
 use platform.surface.Pixels
-use platform.vulkan
-use platform.vulkan.{VkImage, VkImageSubresourceRange, VkImageView}
 use table.TEXTURES_MAX
 
 /// How wide and high a texture may be, how deep where it is a volume, and how many layers it may have, on each device of
@@ -29,7 +28,7 @@ export struct Texture {
     pub label: &Str,
     pub format: Format,
     size: Pixels,
-    shape: Shape,
+    pub shape: Shape,
     levels: u32,
     pub parts: TextureParts,
     /// Of each level of the first layer, then of those of the second, where a pass draws to it.
@@ -72,10 +71,10 @@ export struct TextureIndex { export number: u32 }
 /// What has to be given back of one.
 @derive(Copy)
 pub struct TextureParts {
-    pub image: VkImage,
+    pub image: ImageHandle,
     pub place: Option[Place],
     /// Of all of it.
-    pub view: VkImageView,
+    pub view: ViewHandle,
     pub index: Option[u32],
 }
 
@@ -98,7 +97,7 @@ impl Texture {
             size: options.size,
             shape: options.shape,
             levels: options.levels,
-            parts: TextureParts(image: VkImage(), place: None, view: VkImageView(), index: None),
+            parts: TextureParts(image: ImageHandle(), place: None, view: ViewHandle(), index: None),
             pictures: Vec.new(device.heap),
         )
         unsafe { texture.fill(&options) }?
@@ -163,42 +162,16 @@ impl Texture {
         self.shape is Shape.Volume(_)
     }
 
-    /// Everything it has.
-    pub fn whole(self: &Self) -> VkImageSubresourceRange {
-        VkImageSubresourceRange(
-            aspectMask: self.format.aspect(),
-            baseMipLevel: 0,
-            levelCount: self.levels,
-            baseArrayLayer: 0,
-            layerCount: self.shape.layers(),
-        )
-    }
-
     unsafe fn fill(self: &mut Self, options: &TextureOptions) -> Result[(), GpuError] {
         let device = self.device
-        let commands = &device.commands
-        let info = options.to_vulkan()
         unsafe {
-            check((commands.vkCreateImage)(device.handle, &info, None, &mut self.parts.image))?
+            self.parts.image = device.driver.new_image(options)?
             self.parts.place = Some(device.place_image(self.parts.image)?)
-            let kind = match options.shape {
-                .Flat => vulkan.VK_IMAGE_VIEW_TYPE_2D,
-                .Layers(_) => vulkan.VK_IMAGE_VIEW_TYPE_2D_ARRAY,
-                .Cube => vulkan.VK_IMAGE_VIEW_TYPE_CUBE,
-                .Volume(_) => vulkan.VK_IMAGE_VIEW_TYPE_3D,
-            }
-            self.parts.view = self.new_view(kind, self.whole())?
+            self.parts.view = device.driver.new_view(self)?
             if options.is_drawn_to {
                 for layer in 0..options.shape.layers() {
                     for level in 0..options.levels {
-                        let range = VkImageSubresourceRange(
-                            aspectMask: self.format.aspect(),
-                            baseMipLevel: level,
-                            levelCount: 1,
-                            baseArrayLayer: layer,
-                            layerCount: 1,
-                        )
-                        let view = self.new_view(vulkan.VK_IMAGE_VIEW_TYPE_2D, range)?
+                        let view = device.driver.new_flat_view(self, level, layer)?
                         self.pictures.push(
                             Picture(
                                 view:,
@@ -211,7 +184,7 @@ impl Texture {
                     }
                 }
             }
-            device.prepare_image(self.parts.image, self.whole())?
+            device.prepare_image(self)?
             self.parts.index = device.add_to_table(self.parts.view, options.is_written)
         }
         if self.parts.index is None {
@@ -219,27 +192,6 @@ impl Texture {
                 "there are ${TEXTURES_MAX} textures, and no more fit: `${self.label}` is one too many",
             )
         }
-    }
-
-    unsafe fn new_view(
-        self: &Self,
-        kind: i32,
-        range: VkImageSubresourceRange,
-    ) -> Result[VkImageView, GpuError] {
-        let same = vulkan.VK_COMPONENT_SWIZZLE_IDENTITY
-        let info = vulkan.VkImageViewCreateInfo(
-            image: self.parts.image,
-            viewType: kind,
-            format: self.format.to_vulkan(),
-            components: vulkan.VkComponentMapping(r: same, g: same, b: same, a: same),
-            subresourceRange: range,
-        )
-        mut view = VkImageView()
-        let device = self.device
-        check(unsafe {
-            (device.commands.vkCreateImageView)(device.handle, &info, None, &mut view)
-        })?
-        view
     }
 }
 
@@ -310,45 +262,6 @@ impl TextureOptions {
                 )
             }
         }
-    }
-
-    fn to_vulkan(self: &Self) -> vulkan.VkImageCreateInfo {
-        // One of several samples is not copied.
-        mut usage = vulkan.VK_IMAGE_USAGE_SAMPLED_BIT
-        if self.samples == Samples.One {
-            usage |= vulkan.VK_IMAGE_USAGE_TRANSFER_SRC_BIT | vulkan.VK_IMAGE_USAGE_TRANSFER_DST_BIT
-        }
-        if self.is_drawn_to {
-            usage |= if self.format.is_depth() {
-                vulkan.VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT
-            } else {
-                vulkan.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT
-            }
-        }
-        if self.is_written {
-            usage |= vulkan.VK_IMAGE_USAGE_STORAGE_BIT
-        }
-        let (kind:, depth:) = match self.shape {
-            .Volume(depth) => (kind: vulkan.VK_IMAGE_TYPE_3D, depth:),
-            _ => (kind: vulkan.VK_IMAGE_TYPE_2D, depth: 1),
-        }
-        vulkan.VkImageCreateInfo(
-            flags: if self.shape == Shape.Cube {
-                vulkan.VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT
-            } else {
-                0
-            },
-            imageType: kind,
-            format: self.format.to_vulkan(),
-            extent: vulkan.VkExtent3D(width: self.size.width, height: self.size.height, depth:),
-            mipLevels: self.levels,
-            arrayLayers: self.shape.layers(),
-            samples: self.samples.to_vulkan(),
-            tiling: vulkan.VK_IMAGE_TILING_OPTIMAL,
-            usage:,
-            sharingMode: vulkan.VK_SHARING_MODE_EXCLUSIVE,
-            initialLayout: vulkan.VK_IMAGE_LAYOUT_UNDEFINED,
-        )
     }
 }
 

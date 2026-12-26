@@ -1,0 +1,296 @@
+//! What the driver of a system is asked, the same of each: the one thing that tells them apart.
+
+use commands.{Commands, Targets}
+use core.box.Box
+use core.cmp.Eq
+use core.marker.Copy
+use device.Device
+use draw_pass.{Draw, IndexSize, IndexedDraw}
+use format.Format
+use gpu_error.GpuError
+use memory.{BufferPlace, Kind}
+use picture.Picture
+use pipeline.{DrawPipelineOptions, Formats}
+use platform.surface.{Pixels, Surface}
+use sampler.SamplerOptions
+use shader.Shader
+use swapchain.ColorRange
+use texture.{Texture, TextureOptions}
+
+/// The driver's own number of a thing, 0 for none. What it is of, the type says.
+@derive(Copy)
+pub struct BufferHandle { pub number: u64 = 0 }
+
+@derive(Copy)
+pub struct MemoryHandle { pub number: u64 = 0 }
+
+@derive(Copy)
+pub struct ImageHandle { pub number: u64 = 0 }
+
+@derive(Copy)
+pub struct ViewHandle { pub number: u64 = 0 }
+
+@derive(Copy)
+pub struct SamplerHandle { pub number: u64 = 0 }
+
+@derive(Copy)
+pub struct PipelineHandle { pub number: u64 = 0 }
+
+/// What commands are recorded into.
+@derive(Copy)
+pub struct CommandsHandle { pub number: u64 = 0 }
+
+/// What one thread records with.
+@derive(Copy)
+pub struct RecorderHandles {
+    pub pool: u64 = 0,
+    pub whole: CommandsHandle = CommandsHandle(),
+    /// Of a part of a pass that another one begins.
+    pub part: CommandsHandle = CommandsHandle(),
+}
+
+/// A piece of memory, with one buffer over all of it where it is for buffers.
+@derive(Copy)
+pub struct BlockHandles {
+    pub memory: MemoryHandle = MemoryHandle(),
+    pub buffer: BufferHandle = BufferHandle(),
+    pub address: u64 = 0,
+    /// Where the program has it, if it does.
+    pub mapped: Option[*mut u8] = None,
+}
+
+/// What an image needs of its memory.
+@derive(Copy)
+pub struct ImageNeeds {
+    pub size: u64,
+    pub align: u64,
+    /// The driver's number of the kind of memory that it has to be in.
+    pub memory_type: u32,
+}
+
+/// A rectangle of one level, as it is copied. It was checked.
+@derive(Copy)
+pub struct TexturePart {
+    pub level: u32,
+    /// Which layer, or how deep in a volume.
+    pub layer: u32,
+    pub left: u32,
+    pub top: u32,
+    pub size: Pixels,
+}
+
+/// The device that a system's driver opened, and what it is asked of the things that were made by it. Who calls answers for that each
+/// handle is of this device and has not ended, that commands are recorded by one thread at a time, and that nothing ends which the
+/// GPU still uses.
+pub trait Driver {
+    /// Closes the device, of which nothing is left.
+    unsafe fn close(self: &Self)
+
+    /// How many submissions are done.
+    fn done(self: &Self) -> Result[u64, GpuError]
+
+    /// Waits until the submission of this number is done.
+    fn wait(self: &Self, submitted: u64) -> Result[(), GpuError]
+
+    /// Waits for all of them, while nobody submits.
+    fn wait_idle(self: &Self) -> Result[(), GpuError]
+
+    /// Has all of `commands` run one after another, after all before them, by which `done` comes to `number`. One thread at a time
+    /// submits.
+    unsafe fn submit(self: &Self, commands: &[CommandsHandle], number: u64) -> Result[(), GpuError]
+
+    unsafe fn new_block(self: &Self, kind: Kind, size: u64) -> Result[BlockHandles, GpuError]
+
+    unsafe fn end_block(self: &Self, block: &BlockHandles)
+
+    /// An image that has no memory yet.
+    unsafe fn new_image(self: &Self, options: &TextureOptions) -> Result[ImageHandle, GpuError]
+
+    unsafe fn image_needs(self: &Self, image: ImageHandle) -> ImageNeeds
+
+    /// Has `image` be in `memory` from then on.
+    unsafe fn place_image(
+        self: &Self,
+        image: ImageHandle,
+        memory: MemoryHandle,
+        offset: u64,
+    ) -> Result[(), GpuError]
+
+    unsafe fn end_image(self: &Self, image: ImageHandle)
+
+    /// Of all of `texture`.
+    unsafe fn new_view(self: &Self, texture: &Texture) -> Result[ViewHandle, GpuError]
+
+    /// Of one level of one layer.
+    unsafe fn new_flat_view(
+        self: &Self,
+        texture: &Texture,
+        level: u32,
+        layer: u32,
+    ) -> Result[ViewHandle, GpuError]
+
+    unsafe fn end_view(self: &Self, view: ViewHandle)
+
+    /// Has shaders find `view` at `place` of the table, to write to it too where `is_written`. None of them uses the place yet.
+    unsafe fn show_view(self: &Self, place: u32, view: ViewHandle, is_written: bool)
+
+    unsafe fn new_sampler(self: &Self, options: &SamplerOptions) -> Result[SamplerHandle, GpuError]
+
+    unsafe fn end_sampler(self: &Self, sampler: SamplerHandle)
+
+    unsafe fn show_sampler(self: &Self, place: u32, sampler: SamplerHandle)
+
+    unsafe fn new_draw_pipeline(
+        self: &Self,
+        options: &DrawPipelineOptions,
+        formats: &Formats,
+    ) -> Result[PipelineHandle, GpuError]
+
+    unsafe fn new_compute_pipeline(self: &Self, shader: Shader) -> Result[PipelineHandle, GpuError]
+
+    unsafe fn end_pipeline(self: &Self, pipeline: PipelineHandle)
+
+    fn new_recorder(self: &Self) -> Result[RecorderHandles, GpuError]
+
+    /// Empties it. False where it can't be used again.
+    unsafe fn reset_recorder(self: &Self, recorder: &RecorderHandles) -> bool
+
+    unsafe fn end_recorder(self: &Self, recorder: &RecorderHandles)
+
+    unsafe fn begin(self: &Self, commands: CommandsHandle) -> Result[(), GpuError]
+
+    /// Begins what is run inside of a pass that draws to `formats`.
+    unsafe fn begin_part(
+        self: &Self,
+        commands: CommandsHandle,
+        formats: &Formats,
+    ) -> Result[(), GpuError]
+
+    unsafe fn finish(self: &Self, commands: CommandsHandle) -> Result[(), GpuError]
+
+    /// Has all that comes next wait until all before is done, and see all that it wrote.
+    unsafe fn wait_for_all_before(self: &Self, commands: CommandsHandle)
+
+    /// Has the program see all that was written, once `commands` are done.
+    unsafe fn show_to_program(self: &Self, commands: CommandsHandle)
+
+    /// Has the new image of `texture` be ready for each use.
+    unsafe fn prepare_image(self: &Self, commands: CommandsHandle, texture: &Texture)
+
+    /// Starts a pass, whose draws are recorded where `draws` says. `targets` were checked, and are of `size` and `formats`.
+    unsafe fn begin_pass(
+        self: &Self,
+        commands: CommandsHandle,
+        targets: &Targets,
+        size: Pixels,
+        draws: Draws,
+    )
+
+    unsafe fn end_pass(self: &Self, commands: CommandsHandle, draws: Draws)
+
+    /// Runs `part` inside of the pass that `commands` are in.
+    unsafe fn run_part(self: &Self, commands: CommandsHandle, part: CommandsHandle)
+
+    /// Has draws reach all of what is `size` large, with y up.
+    unsafe fn set_area(self: &Self, commands: CommandsHandle, size: Pixels)
+
+    unsafe fn set_clip(self: &Self, commands: CommandsHandle, left: u32, top: u32, size: Pixels)
+
+    unsafe fn set_draw_pipeline(self: &Self, commands: CommandsHandle, pipeline: PipelineHandle)
+
+    unsafe fn set_compute_pipeline(self: &Self, commands: CommandsHandle, pipeline: PipelineHandle)
+
+    /// Gives the shaders of what comes next these bytes.
+    unsafe fn set_root(self: &Self, commands: CommandsHandle, root: &[u8])
+
+    unsafe fn draw(self: &Self, commands: CommandsHandle, draw: Draw)
+
+    unsafe fn draw_indexed(
+        self: &Self,
+        commands: CommandsHandle,
+        indices: Indices,
+        draw: IndexedDraw,
+    )
+
+    unsafe fn draw_list(self: &Self, commands: CommandsHandle, list: ListPlaces)
+
+    unsafe fn draw_indexed_list(
+        self: &Self,
+        commands: CommandsHandle,
+        indices: Indices,
+        list: ListPlaces,
+    )
+
+    unsafe fn dispatch(self: &Self, commands: CommandsHandle, groups: Array[u32, 3])
+
+    unsafe fn dispatch_from(self: &Self, commands: CommandsHandle, groups: BufferPlace)
+
+    unsafe fn copy_buffer(
+        self: &Self,
+        commands: CommandsHandle,
+        from: BufferPlace,
+        to: BufferPlace,
+        len: u64,
+    )
+
+    unsafe fn write_texture(
+        self: &Self,
+        commands: CommandsHandle,
+        from: BufferPlace,
+        texture: &Texture,
+        part: TexturePart,
+    )
+
+    unsafe fn read_texture(
+        self: &Self,
+        commands: CommandsHandle,
+        texture: &Texture,
+        part: TexturePart,
+        to: BufferPlace,
+    )
+
+    /// Makes each level of `texture` after the first of the one before it, once all before is done.
+    unsafe fn fill_levels(self: &Self, commands: CommandsHandle, texture: &Texture)
+
+    /// What shows pictures on `window`, of a format as `range` asks where the system has one.
+    unsafe fn new_presenter(
+        self: &Self,
+        device: &Device,
+        window: Surface,
+        range: ColorRange,
+    ) -> Result[Box[dyn Presenter], GpuError] from device
+}
+
+/// Where the draws of a pass are recorded.
+@derive(Copy, Eq)
+pub enum Draws {
+    /// In the commands that began it.
+    Here,
+    /// In parts, each with commands of its own.
+    InParts,
+}
+
+/// The numbers of vertices, one after another.
+@derive(Copy)
+pub struct Indices { pub place: BufferPlace, pub size: IndexSize }
+
+/// Draws that the GPU reads, as many as the number at `count` says and `count_max` at most.
+@derive(Copy)
+pub struct ListPlaces { pub draws: BufferPlace, pub count: BufferPlace, pub count_max: u32 }
+
+/// The pictures of a window, one after another, by what its system has for them.
+pub trait Presenter {
+    fn format(self: &Self) -> Format
+
+    /// Goes on to a picture of `size`, or gives the last one again that was not presented.
+    fn next(self: &mut Self, size: Pixels) -> Result[(), GpuError]
+
+    /// What `next` went on to, if it was not presented.
+    fn picture(self: &Self) -> Option[&Picture]
+
+    /// Submits `commands`, and shows the picture once they are done.
+    fn present(self: &mut Self, commands: Commands) -> Result[(), GpuError]
+
+    /// Ends all it has, once nothing uses it.
+    fn end(self: &mut Self)
+}

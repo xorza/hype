@@ -2,9 +2,6 @@
 
 use buffer.{Buffer, write_all}
 use compute_pipeline.ComputePipeline
-use core.cmp.min
-use core.float.f32_bits
-use core.iter.Iterator
 use core.marker.{Copy, Sync}
 use core.mem
 use core.ops.Destroy
@@ -13,15 +10,11 @@ use core.vec.Vec
 use data.{Address, GpuData, Layout}
 use device.{Device, Garbage}
 use draw_pass.DrawPass
-use gpu_error.{GpuError, check}
+use driver.{CommandsHandle, Draws, Driver, TexturePart}
+use gpu_error.GpuError
 use picture.{Picture, Samples}
-use pipeline.{COLORS_MAX, Formats}
+use pipeline.Formats
 use platform.surface.Pixels
-use platform.vulkan
-use platform.vulkan.{
-    VkBufferImageCopy, VkCommandBuffer, VkImageSubresourceLayers, VkRenderingAttachmentInfo,
-}
-use pointer.{at, link}
 use recorder.{Recorder, Recording, set_root}
 use std.threads.Threads
 use texture.Texture
@@ -108,15 +101,10 @@ struct Part { nth: usize, recording: Recording }
 impl Commands {
     export fn new(device: &Device) -> Result[Commands, GpuError] {
         let recorder = device.take_recorder()?
-        let info = vulkan.VkCommandBufferBeginInfo(
-            flags: vulkan.VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
-        )
-        let code = unsafe { (device.commands.vkBeginCommandBuffer)(recorder.buffer, &info) }
-        if code < 0 {
+        if unsafe { device.driver.begin(recorder.handles.whole) } is Err(error) {
             unsafe { device.put_back(recorder.move()) }
-            fail GpuError.of(code)
+            fail error
         }
-        unsafe { device.set_table(recorder.buffer) }
         Commands(
             device:,
             recording: Recording.new(recorder.move()),
@@ -146,11 +134,11 @@ impl Commands {
 
     /// Draws to pictures of one size: `draw` says what.
     export fn draw_pass(self: &mut Self, targets: &Targets, draw: fn(&mut DrawPass)) {
-        let (formats:, size:) = self.begin_pass(targets, 0)
-        let buffer = self.buffer()
-        mut pass = DrawPass.new(self.device, &mut self.recording, buffer, formats, size)
+        let (formats:, size:) = self.begin_pass(targets, Draws.Here)
+        let commands = self.handle()
+        mut pass = DrawPass.new(self.device, &mut self.recording, commands, formats, size)
         draw(&mut pass)
-        self.end_pass()
+        unsafe { self.driver().end_pass(commands, Draws.Here) }
     }
 
     /// As `draw_pass`, whose draws `count` calls of `draw` record on several threads at once, each with its number. What they draw
@@ -163,8 +151,7 @@ impl Commands {
     )
             uses Threads {
         let device = self.device
-        let flags = vulkan.VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT
-        let (formats:, size:) = self.begin_pass(targets, flags)
+        let (formats:, size:) = self.begin_pass(targets, Draws.InParts)
         mut parts = Vec.new(device.heap)
         for nth in 0..count {
             match device.take_recorder() {
@@ -182,15 +169,11 @@ impl Commands {
             let Recording(recorder:, error:) = part.move().recording.move()
             match error {
                 Some(error) => self.recording.fail_by(error),
-                None => unsafe {
-                    (device.commands.vkCmdExecuteCommands)(self.buffer(), 1, &recorder.part)
-                },
+                None => unsafe { self.driver().run_part(self.handle(), recorder.handles.part) },
             }
             self.parts.push(recorder.move())
         }
-        self.end_pass()
-        // What the others recorded leaves nothing set for these.
-        unsafe { device.set_table(self.buffer()) }
+        unsafe { self.driver().end_pass(self.handle(), Draws.InParts) }
     }
 
     /// Runs `pipeline` in `groups` along x, y and z, of which its shader says how large one is and reads `root` as its push constants.
@@ -206,9 +189,7 @@ impl Commands {
             }
         }
         self.start_dispatch(pipeline, root)
-        unsafe {
-            (self.device.commands.vkCmdDispatch)(self.buffer(), groups[0], groups[1], groups[2])
-        }
+        unsafe { self.driver().dispatch(self.handle(), groups) }
     }
 
     /// As `dispatch`, of as many groups as the GPU reads at `index` of `groups`.
@@ -221,13 +202,7 @@ impl Commands {
     ) {
         groups.check(index, 1)
         self.start_dispatch(pipeline, root)
-        unsafe {
-            (self.device.commands.vkCmdDispatchIndirect)(
-                self.buffer(),
-                groups.place.buffer,
-                groups.offset(index),
-            )
-        }
+        unsafe { self.driver().dispatch_from(self.handle(), groups.place_of(index)) }
     }
 
     /// Writes `items` to `buffer`, from the one at `start` on.
@@ -242,12 +217,10 @@ impl Commands {
         let from = self.recording.write(self.device, len, |bytes| write_all(items, bytes)) else {
             return
         }
-        let copy = vulkan.VkBufferCopy(
-            srcOffset: from.offset,
-            dstOffset: buffer.offset(start),
-            size: u64.from(len),
-        )
-        self.copy(from.buffer, buffer.place.buffer, copy)
+        self.start()
+        unsafe {
+            self.driver().copy_buffer(self.handle(), from, buffer.place_of(start), u64.from(len))
+        }
     }
 
     /// Copies `len` values of `from`, from the one at `from_start` on, to those of `to` from the one at `to_start` on.
@@ -264,12 +237,17 @@ impl Commands {
         if len == 0 {
             return
         }
-        let copy = vulkan.VkBufferCopy(
-            srcOffset: from.offset(from_start),
-            dstOffset: to.offset(to_start),
-            size: u64.from(len * T.layout().size),
-        )
-        self.copy(from.place.buffer, to.place.buffer, copy)
+        self.start()
+        unsafe {
+            self
+                .driver()
+                .copy_buffer(
+                    self.handle(),
+                    from.place_of(from_start),
+                    to.place_of(to_start),
+                    u64.from(len * T.layout().size),
+                )
+        }
     }
 
     /// Writes the pixels of `region`, row by row from the top with nothing between the rows. Of a format in blocks, a row is one of
@@ -280,7 +258,7 @@ impl Commands {
         region: &Region,
         items: &[T],
     ) {
-        let (copy:, len:) = copy_of(texture, region)
+        let (part:, len:) = part_of(texture, region)
         let given = items.len() * T.layout().size
         if given != len {
             panic("that part of `${texture.label}` has ${len} bytes, not ${given}")
@@ -289,18 +267,7 @@ impl Commands {
             return
         }
         self.start()
-        mut copy = copy
-        copy.bufferOffset = from.offset
-        unsafe {
-            (self.device.commands.vkCmdCopyBufferToImage)(
-                self.buffer(),
-                from.buffer,
-                texture.parts.image,
-                vulkan.VK_IMAGE_LAYOUT_GENERAL,
-                1,
-                &copy,
-            )
-        }
+        unsafe { self.driver().write_texture(self.handle(), from, texture, part) }
     }
 
     /// Writes the pixels of `region` to the start of `buffer`, in the order that `write_texture` takes them.
@@ -310,22 +277,11 @@ impl Commands {
         region: &Region,
         buffer: &Buffer[T],
     ) {
-        let (copy:, len:) = copy_of(texture, region)
+        let (part:, len:) = part_of(texture, region)
         let size = T.layout().size
         buffer.check(0, (len + size - 1) / size)
         self.start()
-        mut copy = copy
-        copy.bufferOffset = buffer.offset(0)
-        unsafe {
-            (self.device.commands.vkCmdCopyImageToBuffer)(
-                self.buffer(),
-                texture.parts.image,
-                vulkan.VK_IMAGE_LAYOUT_GENERAL,
-                buffer.place.buffer,
-                1,
-                &copy,
-            )
-        }
+        unsafe { self.driver().read_texture(self.handle(), texture, part, buffer.place) }
     }
 
     /// Makes each level of `texture` after the first of the one before it, each pixel the mean of four.
@@ -335,48 +291,15 @@ impl Commands {
                 "no level of a texture in `${texture.format}` is made of another, as of `${texture.label}`",
             )
         }
-        let whole = texture.whole()
-        let corner = |level: u32| {
-            let size = texture.size_at(level)
-            vulkan.VkOffset3D(
-                x: i32.from(size.width),
-                y: i32.from(size.height),
-                z: if texture.is_volume() { i32.from(texture.layers_at(level)) } else { 1 },
-            )
-        }
-        let origin = vulkan.VkOffset3D(x: 0, y: 0, z: 0)
-        let part = |level: u32| VkImageSubresourceLayers(
-            aspectMask: whole.aspectMask,
-            mipLevel: level,
-            baseArrayLayer: 0,
-            layerCount: whole.layerCount,
-        )
-        for level in 1..texture.levels() {
-            let blit = vulkan.VkImageBlit(
-                srcSubresource: part(level - 1),
-                srcOffsets: [origin, corner(level - 1)],
-                dstSubresource: part(level),
-                dstOffsets: [origin, corner(level)],
-            )
-            // Each needs the one before it, also where these overlap with others.
-            self.wait_for_all_before()
-            unsafe {
-                (self.device.commands.vkCmdBlitImage)(
-                    self.buffer(),
-                    texture.parts.image,
-                    vulkan.VK_IMAGE_LAYOUT_GENERAL,
-                    texture.parts.image,
-                    vulkan.VK_IMAGE_LAYOUT_GENERAL,
-                    1,
-                    &blit,
-                    vulkan.VK_FILTER_LINEAR,
-                )
-            }
-        }
+        unsafe { self.driver().fill_levels(self.handle(), texture) }
     }
 
-    fn buffer(self: &Self) -> VkCommandBuffer {
-        self.recording.recorder.buffer
+    fn driver(self: &Self) -> &dyn Driver {
+        self.device.driver
+    }
+
+    fn handle(self: &Self) -> CommandsHandle {
+        self.recording.recorder.handles.whole
     }
 
     /// Has what comes next wait, where it is not to overlap with what is before it.
@@ -392,53 +315,21 @@ impl Commands {
         }
     }
 
-    /// Has what comes next wait until all that came before is done, and see all it wrote.
     fn wait_for_all_before(self: &Self) {
-        self.wait_until_done(
-            vulkan.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-            vulkan.VK_ACCESS_2_MEMORY_READ_BIT | vulkan.VK_ACCESS_2_MEMORY_WRITE_BIT,
-        )
-    }
-
-    fn wait_until_done(self: &Self, next_stages: u64, next_access: u64) {
-        let barrier = vulkan.VkMemoryBarrier2(
-            srcStageMask: vulkan.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-            srcAccessMask: vulkan.VK_ACCESS_2_MEMORY_WRITE_BIT,
-            dstStageMask: next_stages,
-            dstAccessMask: next_access,
-        )
-        let info = vulkan.VkDependencyInfo(memoryBarrierCount: 1, pMemoryBarriers: at(&barrier))
-        unsafe { (self.device.commands.vkCmdPipelineBarrier2)(self.buffer(), &info) }
+        unsafe { self.driver().wait_for_all_before(self.handle()) }
     }
 
     fn start_dispatch[R: GpuData](self: &mut Self, pipeline: &ComputePipeline, root: &R) {
         self.start()
-        let device = self.device
-        set_root(device, self.buffer(), root)
-        unsafe {
-            (device.commands.vkCmdBindPipeline)(
-                self.buffer(),
-                vulkan.VK_PIPELINE_BIND_POINT_COMPUTE,
-                pipeline.handle,
-            )
-        }
-    }
-
-    fn copy(
-        self: &mut Self,
-        from: vulkan.VkBuffer,
-        to: vulkan.VkBuffer,
-        copy: vulkan.VkBufferCopy,
-    ) {
-        self.start()
-        unsafe { (self.device.commands.vkCmdCopyBuffer)(self.buffer(), from, to, 1, &copy) }
+        set_root(self.device, self.handle(), root)
+        unsafe { self.driver().set_compute_pipeline(self.handle(), pipeline.handle) }
     }
 
     /// Starts a pass, and says what its pipelines have to draw to.
     fn begin_pass(
         self: &mut Self,
         targets: &Targets,
-        flags: u32,
+        draws: Draws,
     ) -> (formats: Formats, size: Pixels) {
         let size = match targets.depth {
             Some(depth) => depth.picture.size,
@@ -451,27 +342,13 @@ impl Commands {
         }
         mut formats = Formats.none()
         formats.samples = samples
-        mut colors: Array[VkRenderingAttachmentInfo, COLORS_MAX] = Array.filled(
-            attachment(None, vulkan.VK_ATTACHMENT_LOAD_OP_DONT_CARE),
-        )
-        for (at:, item: color) in targets.colors.iter().enumerate() {
+        for color in targets.colors {
             let picture = color.picture
             if picture.format.is_depth() {
                 panic("a pass draws its colors to a picture of depths")
             }
             formats.push(picture.format)
             self.add_target(picture, size, samples)
-            colors[at] = match color.load {
-                .Clear(color) => {
-                    mut cleared = attachment(Some(picture), vulkan.VK_ATTACHMENT_LOAD_OP_CLEAR)
-                    for (at: channel, item: value) in color.iter().enumerate() {
-                        cleared.clearValue.words[channel] = f32_bits(*value)
-                    }
-                    cleared
-                },
-                .Keep => attachment(Some(picture), vulkan.VK_ATTACHMENT_LOAD_OP_LOAD),
-                .Ignore => attachment(Some(picture), vulkan.VK_ATTACHMENT_LOAD_OP_DONT_CARE),
-            }
             if color.means is Some(means) {
                 if samples == Samples.One {
                     panic("a picture of one sample a pixel has no means of them")
@@ -480,12 +357,8 @@ impl Commands {
                     panic("the means of a picture are of its own format")
                 }
                 self.add_target(means, size, Samples.One)
-                colors[at].resolveMode = vulkan.VK_RESOLVE_MODE_AVERAGE_BIT
-                colors[at].resolveImageView = means.view
-                colors[at].resolveImageLayout = vulkan.VK_IMAGE_LAYOUT_GENERAL
             }
         }
-        mut depths = attachment(None, vulkan.VK_ATTACHMENT_LOAD_OP_LOAD)
         if targets.depth is Some(depth) {
             let picture = depth.picture
             if !picture.format.is_depth() {
@@ -493,31 +366,10 @@ impl Commands {
             }
             formats.depth = Some(picture.format)
             self.add_target(picture, size, samples)
-            depths.imageView = picture.view
-            if depth.clear is Some(clear) {
-                depths.loadOp = vulkan.VK_ATTACHMENT_LOAD_OP_CLEAR
-                depths.clearValue.words[0] = f32_bits(clear)
-            }
         }
         self.start()
-        let info = vulkan.VkRenderingInfo(
-            flags:,
-            renderArea: vulkan.VkRect2D(
-                offset: vulkan.VkOffset2D(x: 0, y: 0),
-                extent: vulkan.VkExtent2D(width: size.width, height: size.height),
-            ),
-            layerCount: 1,
-            viewMask: 0,
-            colorAttachmentCount: u32.from(targets.colors.len()),
-            pColorAttachments: Some(colors.as_slice().as_ptr()),
-            pDepthAttachment: if targets.depth is Some(_) { at(&depths) } else { None },
-        )
-        unsafe { (self.device.commands.vkCmdBeginRendering)(self.buffer(), &info) }
+        unsafe { self.driver().begin_pass(self.handle(), targets, size, draws) }
         (formats:, size:)
-    }
-
-    fn end_pass(self: &Self) {
-        unsafe { (self.device.commands.vkCmdEndRendering)(self.buffer()) }
     }
 
     /// Takes a picture that a pass draws to, which has to be as large as the others.
@@ -542,9 +394,13 @@ impl Commands {
         }
         let device = self.device
         self
-            .submit_by(|buffer, ticket| unsafe {
-                device.submit(&[buffer], Some(ticket), None, None)
-            })?
+            .submit_by(
+                |commands, ticket| device.submit(
+                    &[commands],
+                    Some(ticket),
+                    |commands, number| unsafe { device.driver.submit(commands, number) },
+                ),
+            )?
             .drop()
     }
 
@@ -555,21 +411,19 @@ impl Commands {
     /// Ends the recording, and calls `submit` with what the device is to run and the ticket of it.
     pub fn submit_by(
         self: Self,
-        submit: fn(VkCommandBuffer, u64) -> Result[u64, GpuError],
+        submit: fn(CommandsHandle, u64) -> Result[u64, GpuError],
     ) -> Result[u64, GpuError] {
         mut commands = self.move()
         let device = commands.device
         if commands.recording.error is Some(error) {
             fail error
         }
-        // The program reads what they wrote once they are done.
-        commands.wait_until_done(
-            vulkan.VK_PIPELINE_STAGE_2_HOST_BIT,
-            vulkan.VK_ACCESS_2_HOST_READ_BIT,
-        )
-        let buffer = commands.buffer()
-        check(unsafe { (device.commands.vkEndCommandBuffer)(buffer) })?
-        let number = submit(buffer, commands.ticket)?
+        let handle = commands.handle()
+        unsafe {
+            device.driver.show_to_program(handle)
+            device.driver.finish(handle)?
+        }
+        let number = submit(handle, commands.ticket)?
         commands.is_submitted = true
         let recorder = mem.replace(&mut commands.recording.recorder, Recorder.none(device))
         device.retire(Garbage.Recorder(recorder.move()))
@@ -604,37 +458,15 @@ impl Part {
         size: Pixels,
         draw: &fn(usize, &mut DrawPass) + Sync,
     ) {
-        let buffer = self.recording.recorder.part
-        let (formats: color_formats, count:) = formats.to_vulkan()
-        let of_pass = vulkan.VkCommandBufferInheritanceRenderingInfo(
-            viewMask: 0,
-            colorAttachmentCount: count,
-            pColorAttachmentFormats: Some(color_formats.as_slice().as_ptr()),
-            depthAttachmentFormat: formats.depth_to_vulkan(),
-            stencilAttachmentFormat: vulkan.VK_FORMAT_UNDEFINED,
-            rasterizationSamples: formats.samples.to_vulkan(),
-        )
-        let inherited = vulkan.VkCommandBufferInheritanceInfo(
-            pNext: link(&of_pass),
-            subpass: 0,
-            occlusionQueryEnable: 0,
-        )
-        let info = vulkan.VkCommandBufferBeginInfo(
-            flags: vulkan.VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT |
-                vulkan.VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT,
-            pInheritanceInfo: at(&inherited),
-        )
-        let code = unsafe { (device.commands.vkBeginCommandBuffer)(buffer, &info) }
-        if code < 0 {
-            self.recording.fail_by(GpuError.of(code))
+        let commands = self.recording.recorder.handles.part
+        if unsafe { device.driver.begin_part(commands, &formats) } is Err(error) {
+            self.recording.fail_by(error)
             return
         }
-        unsafe { device.set_table(buffer) }
-        mut pass = DrawPass.new(device, &mut self.recording, buffer, formats, size)
+        mut pass = DrawPass.new(device, &mut self.recording, commands, formats, size)
         draw(self.nth, &mut pass)
-        let code = unsafe { (device.commands.vkEndCommandBuffer)(buffer) }
-        if code < 0 {
-            self.recording.fail_by(GpuError.of(code))
+        if unsafe { device.driver.finish(commands) } is Err(error) {
+            self.recording.fail_by(error)
         }
     }
 }
@@ -642,22 +474,8 @@ impl Part {
 /// How many groups a dispatch has along one side at most, on each device of Vulkan 1.4.
 export comptime GROUPS_MAX = 65_535_u32
 
-fn attachment(picture: Option[&Picture], load: i32) -> VkRenderingAttachmentInfo {
-    VkRenderingAttachmentInfo(
-        imageView: match picture {
-            Some(picture) => picture.view,
-            None => vulkan.VkImageView(),
-        },
-        imageLayout: vulkan.VK_IMAGE_LAYOUT_GENERAL,
-        resolveImageLayout: vulkan.VK_IMAGE_LAYOUT_UNDEFINED,
-        loadOp: load,
-        storeOp: vulkan.VK_ATTACHMENT_STORE_OP_STORE,
-        clearValue: vulkan.VkClearValue(words: Array.filled(0)),
-    )
-}
-
-/// What the driver copies for `region`, and how many bytes that is.
-fn copy_of(texture: &Texture, region: &Region) -> (copy: VkBufferImageCopy, len: usize) {
+/// What is copied for `region`, and how many bytes that is.
+fn part_of(texture: &Texture, region: &Region) -> (part: TexturePart, len: usize) {
     let Region(level:, layer:, left:, top:, size:) = *region
     texture.check_part(level, layer)
     let whole = texture.size_at(level)
@@ -680,24 +498,6 @@ fn copy_of(texture: &Texture, region: &Region) -> (copy: VkBufferImageCopy, len:
     }
     let rows = (size.height + block.side - 1) / block.side
     let columns = (size.width + block.side - 1) / block.side
-    let is_volume = texture.is_volume()
-    let copy = VkBufferImageCopy(
-        bufferOffset: 0,
-        // With nothing between the rows.
-        bufferRowLength: 0,
-        bufferImageHeight: 0,
-        imageSubresource: VkImageSubresourceLayers(
-            aspectMask: texture.format.aspect(),
-            mipLevel: level,
-            baseArrayLayer: if is_volume { 0 } else { layer },
-            layerCount: 1,
-        ),
-        imageOffset: vulkan.VkOffset3D(x: i32.from(left), y: i32.from(top), z: if is_volume {
-            i32.from(layer)
-        } else {
-            0
-        }),
-        imageExtent: vulkan.VkExtent3D(width: size.width, height: size.height, depth: 1),
-    )
-    (copy:, len: usize.from(rows) * usize.from(columns) * usize.from(block.bytes))
+    let part = TexturePart(level:, layer:, left:, top:, size:)
+    (part:, len: usize.from(rows) * usize.from(columns) * usize.from(block.bytes))
 }

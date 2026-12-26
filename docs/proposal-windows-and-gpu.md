@@ -112,9 +112,7 @@ The numbers are those of the first plan, by which its commits and reports name t
 - **`hype.window` over AppKit**, by `objc_msgSend`, declared once for each signature, each in a module of its own, and classes by `objc_getClass`. All
   of it is on the first thread. While a window is resized a frame is presented [within the window's own
   transaction](https://thume.ca/2019/06/19/glitchless-metal-window-resizing/).
-- **`hype.gpu` over Metal 4 is a second backend.** Today the package calls Vulkan from `device`, `commands`, `draw_pass`, `swapchain`, `texture`,
-  `memory`, `table`, `sampler`, `pipeline`, `compute_pipeline`, `recorder` and `features`. So the first step parts what a program sees from what calls the driver,
-  with Vulkan alone and no change of behavior, in a commit of its own. `ranges`, `tickets`, `data` and `format`'s enum are of no driver.
+- **`hype.gpu` over Metal 4 is a second `Driver`**, a folder beside `library/gpu/src/vulkan/`, which `system.hype` picks.
 - **`Shader` takes Metal's own form too**, beside `Shader.spirv`. The shaders of `examples/triangle` and `tests/gpu` are GLSL, and need that form as
   well.
 - **The executable says macOS 26**, by the manifest.

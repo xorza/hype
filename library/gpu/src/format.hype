@@ -3,7 +3,6 @@
 use core.cmp.Eq
 use core.fmt.Show
 use core.marker.Copy
-use platform.vulkan
 
 /// The channels of a pixel, in the order they have in memory, and their bits. One in `Srgb` is encoded: a shader reads and writes the
 /// linear value of it. Those in `Bc` are compressed, in blocks of 4 pixels by 4.
@@ -48,35 +47,6 @@ export enum Format {
 pub struct Block { pub side: u32, pub bytes: u32 }
 
 impl Format {
-    pub fn to_vulkan(self: Self) -> i32 {
-        match self {
-            .R8 => vulkan.VK_FORMAT_R8_UNORM,
-            .Rg8 => vulkan.VK_FORMAT_R8G8_UNORM,
-            .Rgba8 => vulkan.VK_FORMAT_R8G8B8A8_UNORM,
-            .Rgba8Srgb => vulkan.VK_FORMAT_R8G8B8A8_SRGB,
-            .Bgra8 => vulkan.VK_FORMAT_B8G8R8A8_UNORM,
-            .Bgra8Srgb => vulkan.VK_FORMAT_B8G8R8A8_SRGB,
-            .Rgb10A2 => vulkan.VK_FORMAT_A2B10G10R10_UNORM_PACK32,
-            .R16Float => vulkan.VK_FORMAT_R16_SFLOAT,
-            .Rg16Float => vulkan.VK_FORMAT_R16G16_SFLOAT,
-            .Rgba16Float => vulkan.VK_FORMAT_R16G16B16A16_SFLOAT,
-            .R32Float => vulkan.VK_FORMAT_R32_SFLOAT,
-            .Rg32Float => vulkan.VK_FORMAT_R32G32_SFLOAT,
-            .Rgba32Float => vulkan.VK_FORMAT_R32G32B32A32_SFLOAT,
-            .R32Uint => vulkan.VK_FORMAT_R32_UINT,
-            .Depth32 => vulkan.VK_FORMAT_D32_SFLOAT,
-            .Bc1 => vulkan.VK_FORMAT_BC1_RGBA_UNORM_BLOCK,
-            .Bc1Srgb => vulkan.VK_FORMAT_BC1_RGBA_SRGB_BLOCK,
-            .Bc3 => vulkan.VK_FORMAT_BC3_UNORM_BLOCK,
-            .Bc3Srgb => vulkan.VK_FORMAT_BC3_SRGB_BLOCK,
-            .Bc4 => vulkan.VK_FORMAT_BC4_UNORM_BLOCK,
-            .Bc5 => vulkan.VK_FORMAT_BC5_UNORM_BLOCK,
-            .Bc6h => vulkan.VK_FORMAT_BC6H_UFLOAT_BLOCK,
-            .Bc7 => vulkan.VK_FORMAT_BC7_UNORM_BLOCK,
-            .Bc7Srgb => vulkan.VK_FORMAT_BC7_SRGB_BLOCK,
-        }
-    }
-
     pub fn block(self: Self) -> Block {
         let (side:, bytes:) = match self {
             .R8 => (side: 1_u32, bytes: 1_u32),
@@ -128,14 +98,6 @@ impl Format {
             .R32Uint => false,
             .Depth32 => false,
             _ => self.block().side == 1,
-        }
-    }
-
-    pub fn aspect(self: Self) -> u32 {
-        if self.is_depth() {
-            vulkan.VK_IMAGE_ASPECT_DEPTH_BIT
-        } else {
-            vulkan.VK_IMAGE_ASPECT_COLOR_BIT
         }
     }
 }

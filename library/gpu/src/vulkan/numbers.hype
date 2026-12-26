@@ -1,0 +1,62 @@
+//! The numbers that Vulkan has for what a program names.
+
+use format.Format
+use picture.Samples
+use pipeline.Compare
+use platform.vulkan
+
+pub fn number_of(format: Format) -> i32 {
+    match format {
+        .R8 => vulkan.VK_FORMAT_R8_UNORM,
+        .Rg8 => vulkan.VK_FORMAT_R8G8_UNORM,
+        .Rgba8 => vulkan.VK_FORMAT_R8G8B8A8_UNORM,
+        .Rgba8Srgb => vulkan.VK_FORMAT_R8G8B8A8_SRGB,
+        .Bgra8 => vulkan.VK_FORMAT_B8G8R8A8_UNORM,
+        .Bgra8Srgb => vulkan.VK_FORMAT_B8G8R8A8_SRGB,
+        .Rgb10A2 => vulkan.VK_FORMAT_A2B10G10R10_UNORM_PACK32,
+        .R16Float => vulkan.VK_FORMAT_R16_SFLOAT,
+        .Rg16Float => vulkan.VK_FORMAT_R16G16_SFLOAT,
+        .Rgba16Float => vulkan.VK_FORMAT_R16G16B16A16_SFLOAT,
+        .R32Float => vulkan.VK_FORMAT_R32_SFLOAT,
+        .Rg32Float => vulkan.VK_FORMAT_R32G32_SFLOAT,
+        .Rgba32Float => vulkan.VK_FORMAT_R32G32B32A32_SFLOAT,
+        .R32Uint => vulkan.VK_FORMAT_R32_UINT,
+        .Depth32 => vulkan.VK_FORMAT_D32_SFLOAT,
+        .Bc1 => vulkan.VK_FORMAT_BC1_RGBA_UNORM_BLOCK,
+        .Bc1Srgb => vulkan.VK_FORMAT_BC1_RGBA_SRGB_BLOCK,
+        .Bc3 => vulkan.VK_FORMAT_BC3_UNORM_BLOCK,
+        .Bc3Srgb => vulkan.VK_FORMAT_BC3_SRGB_BLOCK,
+        .Bc4 => vulkan.VK_FORMAT_BC4_UNORM_BLOCK,
+        .Bc5 => vulkan.VK_FORMAT_BC5_UNORM_BLOCK,
+        .Bc6h => vulkan.VK_FORMAT_BC6H_UFLOAT_BLOCK,
+        .Bc7 => vulkan.VK_FORMAT_BC7_UNORM_BLOCK,
+        .Bc7Srgb => vulkan.VK_FORMAT_BC7_SRGB_BLOCK,
+    }
+}
+
+pub fn aspect_of(format: Format) -> u32 {
+    if format.is_depth() {
+        vulkan.VK_IMAGE_ASPECT_DEPTH_BIT
+    } else {
+        vulkan.VK_IMAGE_ASPECT_COLOR_BIT
+    }
+}
+
+pub fn count_of(samples: Samples) -> u32 {
+    match samples {
+        .One => vulkan.VK_SAMPLE_COUNT_1_BIT,
+        .Four => vulkan.VK_SAMPLE_COUNT_4_BIT,
+    }
+}
+
+pub fn comparison(compare: Compare) -> i32 {
+    match compare {
+        .Less => vulkan.VK_COMPARE_OP_LESS,
+        .Equal => vulkan.VK_COMPARE_OP_EQUAL,
+        .LessOrEqual => vulkan.VK_COMPARE_OP_LESS_OR_EQUAL,
+        .Greater => vulkan.VK_COMPARE_OP_GREATER,
+        .NotEqual => vulkan.VK_COMPARE_OP_NOT_EQUAL,
+        .GreaterOrEqual => vulkan.VK_COMPARE_OP_GREATER_OR_EQUAL,
+        .Always => vulkan.VK_COMPARE_OP_ALWAYS,
+    }
+}

@@ -1,0 +1,243 @@
+//! What is recorded for a pass, a copy, and between them.
+
+use commands.Targets
+use core.float.f32_bits
+use core.iter.Iterator
+use driver.{Draws, TexturePart}
+use gpu_error.{GpuError, check}
+use memory.BufferPlace
+use picture.Picture
+use pipeline.{COLORS_MAX, Formats}
+use platform.surface.Pixels
+use platform.vulkan
+use platform.vulkan.{
+    VkBufferImageCopy, VkCommandBuffer, VkImageSubresourceLayers, VkImageView,
+    VkRenderingAttachmentInfo,
+}
+use pointer.{at, link}
+use texture.Texture
+use vulkan.numbers.{aspect_of, count_of}
+use vulkan.vulkan_driver.VulkanDriver
+use vulkan.vulkan_image.{image_of, whole_of}
+use vulkan.vulkan_pipeline.{depth_number, numbers_of}
+
+pub unsafe fn begin(device: &VulkanDriver, buffer: VkCommandBuffer) -> Result[(), GpuError] {
+    let info = vulkan.VkCommandBufferBeginInfo(
+        flags: vulkan.VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
+    )
+    unsafe {
+        check((device.commands.vkBeginCommandBuffer)(buffer, &info))?
+        set_table(device, buffer)
+    }
+}
+
+/// Begins what is run inside of a pass that draws to `formats`.
+pub unsafe fn begin_part(
+    device: &VulkanDriver,
+    buffer: VkCommandBuffer,
+    formats: &Formats,
+) -> Result[(), GpuError] {
+    let (formats: color_formats, count:) = numbers_of(formats)
+    let of_pass = vulkan.VkCommandBufferInheritanceRenderingInfo(
+        viewMask: 0,
+        colorAttachmentCount: count,
+        pColorAttachmentFormats: Some(color_formats.as_slice().as_ptr()),
+        depthAttachmentFormat: depth_number(formats),
+        stencilAttachmentFormat: vulkan.VK_FORMAT_UNDEFINED,
+        rasterizationSamples: count_of(formats.samples),
+    )
+    let inherited = vulkan.VkCommandBufferInheritanceInfo(
+        pNext: link(&of_pass),
+        subpass: 0,
+        occlusionQueryEnable: 0,
+    )
+    let info = vulkan.VkCommandBufferBeginInfo(
+        flags: vulkan.VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT |
+            vulkan.VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT,
+        pInheritanceInfo: at(&inherited),
+    )
+    unsafe {
+        check((device.commands.vkBeginCommandBuffer)(buffer, &info))?
+        set_table(device, buffer)
+    }
+}
+
+/// Has the shaders of what is recorded find the table.
+pub unsafe fn set_table(device: &VulkanDriver, buffer: VkCommandBuffer) {
+    for use_of in &[vulkan.VK_PIPELINE_BIND_POINT_GRAPHICS, vulkan.VK_PIPELINE_BIND_POINT_COMPUTE] {
+        unsafe {
+            (device.commands.vkCmdBindDescriptorSets)(
+                buffer,
+                *use_of,
+                device.layout,
+                0,
+                1,
+                &device.table.set,
+                0,
+                None,
+            )
+        }
+    }
+}
+
+pub unsafe fn wait_for_all_before(device: &VulkanDriver, buffer: VkCommandBuffer) {
+    unsafe {
+        wait_until_done(
+            device,
+            buffer,
+            vulkan.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+            vulkan.VK_ACCESS_2_MEMORY_READ_BIT | vulkan.VK_ACCESS_2_MEMORY_WRITE_BIT,
+        )
+    }
+}
+
+pub unsafe fn wait_until_done(
+    device: &VulkanDriver,
+    buffer: VkCommandBuffer,
+    next_stages: u64,
+    next_access: u64,
+) {
+    let barrier = vulkan.VkMemoryBarrier2(
+        srcStageMask: vulkan.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+        srcAccessMask: vulkan.VK_ACCESS_2_MEMORY_WRITE_BIT,
+        dstStageMask: next_stages,
+        dstAccessMask: next_access,
+    )
+    let info = vulkan.VkDependencyInfo(memoryBarrierCount: 1, pMemoryBarriers: at(&barrier))
+    unsafe { (device.commands.vkCmdPipelineBarrier2)(buffer, &info) }
+}
+
+pub unsafe fn begin_pass(
+    device: &VulkanDriver,
+    buffer: VkCommandBuffer,
+    targets: &Targets,
+    size: Pixels,
+    draws: Draws,
+) {
+    mut colors: Array[VkRenderingAttachmentInfo, COLORS_MAX] = Array.filled(
+        attachment(None, vulkan.VK_ATTACHMENT_LOAD_OP_DONT_CARE),
+    )
+    for (at:, item: color) in targets.colors.iter().enumerate() {
+        let picture = color.picture
+        colors[at] = match color.load {
+            .Clear(color) => {
+                mut cleared = attachment(Some(picture), vulkan.VK_ATTACHMENT_LOAD_OP_CLEAR)
+                for (at: channel, item: value) in color.iter().enumerate() {
+                    cleared.clearValue.words[channel] = f32_bits(*value)
+                }
+                cleared
+            },
+            .Keep => attachment(Some(picture), vulkan.VK_ATTACHMENT_LOAD_OP_LOAD),
+            .Ignore => attachment(Some(picture), vulkan.VK_ATTACHMENT_LOAD_OP_DONT_CARE),
+        }
+        if color.means is Some(means) {
+            colors[at].resolveMode = vulkan.VK_RESOLVE_MODE_AVERAGE_BIT
+            colors[at].resolveImageView = VkImageView(handle: means.view.number)
+            colors[at].resolveImageLayout = vulkan.VK_IMAGE_LAYOUT_GENERAL
+        }
+    }
+    mut depths = attachment(None, vulkan.VK_ATTACHMENT_LOAD_OP_LOAD)
+    if targets.depth is Some(depth) {
+        depths.imageView = VkImageView(handle: depth.picture.view.number)
+        if depth.clear is Some(clear) {
+            depths.loadOp = vulkan.VK_ATTACHMENT_LOAD_OP_CLEAR
+            depths.clearValue.words[0] = f32_bits(clear)
+        }
+    }
+    let info = vulkan.VkRenderingInfo(
+        flags: match draws {
+            .Here => 0,
+            .InParts => vulkan.VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT,
+        },
+        renderArea: vulkan.VkRect2D(
+            offset: vulkan.VkOffset2D(x: 0, y: 0),
+            extent: vulkan.VkExtent2D(width: size.width, height: size.height),
+        ),
+        layerCount: 1,
+        viewMask: 0,
+        colorAttachmentCount: u32.from(targets.colors.len()),
+        pColorAttachments: Some(colors.as_slice().as_ptr()),
+        pDepthAttachment: if targets.depth is Some(_) { at(&depths) } else { None },
+    )
+    unsafe { (device.commands.vkCmdBeginRendering)(buffer, &info) }
+}
+
+fn attachment(picture: Option[&Picture], load: i32) -> VkRenderingAttachmentInfo {
+    VkRenderingAttachmentInfo(
+        imageView: match picture {
+            Some(picture) => VkImageView(handle: picture.view.number),
+            None => vulkan.VkImageView(),
+        },
+        imageLayout: vulkan.VK_IMAGE_LAYOUT_GENERAL,
+        resolveImageLayout: vulkan.VK_IMAGE_LAYOUT_UNDEFINED,
+        loadOp: load,
+        storeOp: vulkan.VK_ATTACHMENT_STORE_OP_STORE,
+        clearValue: vulkan.VkClearValue(words: Array.filled(0)),
+    )
+}
+
+/// What the driver copies between `part` and a buffer.
+pub fn copy_of(texture: &Texture, part: TexturePart, place: BufferPlace) -> VkBufferImageCopy {
+    let TexturePart(level:, layer:, left:, top:, size:) = part
+    let is_volume = texture.is_volume()
+    VkBufferImageCopy(
+        bufferOffset: place.offset,
+        // With nothing between the rows.
+        bufferRowLength: 0,
+        bufferImageHeight: 0,
+        imageSubresource: VkImageSubresourceLayers(
+            aspectMask: aspect_of(texture.format),
+            mipLevel: level,
+            baseArrayLayer: if is_volume { 0 } else { layer },
+            layerCount: 1,
+        ),
+        imageOffset: vulkan.VkOffset3D(x: i32.from(left), y: i32.from(top), z: if is_volume {
+            i32.from(layer)
+        } else {
+            0
+        }),
+        imageExtent: vulkan.VkExtent3D(width: size.width, height: size.height, depth: 1),
+    )
+}
+
+pub unsafe fn fill_levels(device: &VulkanDriver, buffer: VkCommandBuffer, texture: &Texture) {
+    let image = image_of(texture)
+    let whole = whole_of(texture)
+    let corner = |level: u32| {
+        let size = texture.size_at(level)
+        vulkan.VkOffset3D(
+            x: i32.from(size.width),
+            y: i32.from(size.height),
+            z: if texture.is_volume() { i32.from(texture.layers_at(level)) } else { 1 },
+        )
+    }
+    let origin = vulkan.VkOffset3D(x: 0, y: 0, z: 0)
+    let part = |level: u32| VkImageSubresourceLayers(
+        aspectMask: whole.aspectMask,
+        mipLevel: level,
+        baseArrayLayer: 0,
+        layerCount: whole.layerCount,
+    )
+    for level in 1..texture.levels() {
+        let blit = vulkan.VkImageBlit(
+            srcSubresource: part(level - 1),
+            srcOffsets: [origin, corner(level - 1)],
+            dstSubresource: part(level),
+            dstOffsets: [origin, corner(level)],
+        )
+        // Each needs the one before it, also where these overlap with others.
+        unsafe {
+            wait_for_all_before(device, buffer)
+            (device.commands.vkCmdBlitImage)(
+                buffer,
+                image,
+                vulkan.VK_IMAGE_LAYOUT_GENERAL,
+                image,
+                vulkan.VK_IMAGE_LAYOUT_GENERAL,
+                1,
+                &blit,
+                vulkan.VK_FILTER_LINEAR,
+            )
+        }
+    }
+}

@@ -1,0 +1,21 @@
+//! The driver of the system the program is compiled for: the one place that tells the systems apart.
+
+use core.alloc.Heap
+use core.box.Box
+use core.marker.{Send, Sync}
+use core.target
+use driver.Driver
+use gpu_error.GpuError
+use vulkan.opening
+
+/// Opens the fastest device of the machine that has all that this library needs.
+pub fn open(heap: Heap) -> Result[&dyn Driver + Send + Sync, GpuError] {
+    comptime match target.os {
+        .Macos => fail GpuError.NotSupported,
+        _ => {
+            let driver: &dyn Driver + Send + Sync = Box.new(heap, unsafe { opening.open(heap)? })
+                .leak()
+            Ok(driver)
+        },
+    }
+}

@@ -4,6 +4,13 @@ The GPU, by the system's own driver. [`examples/triangle`](../../examples/triang
 Windows is there; on macOS `Gpu.open` gives `NotSupported`, until it has its part of the
 [proposal](../../docs/proposal-windows-and-gpu.md).
 
+`driver.hype` is what the driver of a system is asked, a trait, and `system.hype` alone picks one. `vulkan/` has the one of Linux and Windows. All else is
+the same everywhere: what a program sees, what it may not do, which memory is free, and when a thing ends.
+
+- **A driver is asked by `dyn Driver`, and what it has made is a number of a type of its own**, a `ViewHandle` or a `PipelineHandle`. What goes by the
+  system can't be a field's type, as a name is declared once, whatever its condition. A call goes through one more table, some nanoseconds beside the
+  driver's own. Refused: `Device[D]`, by which each signature of a program names the system; a second `Commands` and `DrawPass` for each driver, by which
+  what is a wrong use differs from one to the next.
 - **The effect `Gpu` is what asks a device or waits for one**: to open it, to submit, to present. Making a pipeline and recording commands
   are plain code, so a function that records has no effect in its signature.
 - **A pass is a closure**, `commands.draw_pass(&targets, |pass| …)`, so it has an end where the closure has one. Refused: a value that
