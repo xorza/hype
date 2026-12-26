@@ -56,7 +56,7 @@ shared language, its diagnostics, dumps or program behavior. The forms a program
   as [OpenSSF recommends](https://best.openssf.org/Compiler-Hardening-Guides/Compiler-Options-Hardening-Guide-for-C-and-C++.html).
 
 - **Round once at the requested width.** Use whole numbers for [decimal input](../../library/core/src/decimal.hype)
-  and the [rounding interval](../../library/core/src/float.hype) for output as in core.
+  and the [rounding interval](../../library/core/src/float_text.hype) for output as in core.
   A conversion through a host double can round an f32 twice.
 
 - **Embed only the source bytes of `core` at build time.** Use the library in the checkout so changes reach the executable without keeping another copy.

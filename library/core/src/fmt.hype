@@ -1,7 +1,7 @@
 //! Values turned into text: what a string literal's substitutions are, and what shows each.
 
 use character.encode
-use float
+use float_text
 use iter.Iterator
 use marker.Copy
 
@@ -295,16 +295,16 @@ fn show_piece(piece: &Piece, out: &mut Writer) {
         .Unsigned(value:, width:, fill:) => { show_integer(value, false, 10, width, fill, out) },
         .Hex(value:, width:, fill:) => show_integer(value, false, 16, width, fill, out),
         .F16(value:, width:, fill:) => {
-            float.show_shortest(float.of_f16(value), width, fill, out)
+            float_text.show_shortest(float_text.of_f16(value), width, fill, out)
         },
         .F32(value:, width:, fill:) => {
-            float.show_shortest(float.of_f32(value), width, fill, out)
+            float_text.show_shortest(float_text.of_f32(value), width, fill, out)
         },
         .F64(value:, width:, fill:) => {
-            float.show_shortest(float.of_f64(value), width, fill, out)
+            float_text.show_shortest(float_text.of_f64(value), width, fill, out)
         },
         .Fixed(value:, width:, fill:, precision:) => {
-            float.show_fixed(float.of_f64(value), precision, width, fill, out)
+            float_text.show_fixed(float_text.of_f64(value), precision, width, fill, out)
         },
         .Bool(value:, width:) => {
             let text = if value { "true" } else { "false" }

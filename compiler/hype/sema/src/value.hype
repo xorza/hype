@@ -6,6 +6,7 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.float
 use core.float.{f32_bits, f64_bits, f64_of}
+use core.float_text.show_f16
 use core.fmt.{Show, Writer}
 use core.hash.Hash
 use core.iter.Iterator
@@ -105,7 +106,7 @@ impl Show for ValueText {
             },
             .Float(ty:, bits:) => {
                 match ty {
-                    .F16 => float.show_f16(f32.from(half.number(bits)), out),
+                    .F16 => show_f16(f32.from(half.number(bits)), out),
                     .F32 => f32_of(bits).show(out),
                     .F64 => f64_of(bits).show(out),
                 }
