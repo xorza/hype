@@ -149,6 +149,36 @@ fn arrays() {
         Run(first: '\u{483}', last: '\u{489}', cells: 0),
     ]
 }
+fn comptime_values() {
+    let a = [comptime if BIG { 64 } else { 16 }, 3]
+    let b = (comptime if BIG { 1 } else { 2 }, 3)
+    let c: Map[comptime if A { X } else { Y }, V] = d
+}
+fn closures() {
+    let a = xs.fold(
+        0,
+        |
+            a,
+            b, // the item
+        | a + b,
+    )
+    let b = xs.fold(
+        0,
+        |
+            a, // the sum
+            b,
+        | a + b,
+    )
+    let c = move |
+        the_first_parameter: &OfALongType,
+        the_second_parameter: &OfALongType,
+        the_third: Type,
+    | 1
+    let d = || 1
+    xs.each(|the_first_parameter: &OfALongType, the_second_parameter: &OfALongType, third: T| {
+        f(1)
+    })
+}
 fn texts() {
     say("a ${player.name:>4 } b ${if a { 1 } else { 2 }} \${x} ${match x { A => 1, B => 2 }}")
     say("${f("a", "${b + 1}")} ${"":4}")

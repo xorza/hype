@@ -469,25 +469,20 @@ fn closure(f: &mut Formatter, params: NodeList, body: NodeId) -> Option[Mark] {
     f.eat_word(TokenKind.KwAsync)
     f.eat_word(TokenKind.KwMove)
     if !f.eat(TokenKind.PipePipe) {
-        f.take(TokenKind.Pipe)
-        let params = f.ast.list(params)
-        for nth in 0..params.len() {
-            if nth > 0 {
-                f.word(TokenKind.Comma)
-            }
-            match f.node(params[nth]) {
-                .ClosureParam(pattern:, ty:) => {
-                    value(f, pattern)
-                    annotation(f, ty)
-                },
-                _ => { panic("a list of closure parameters holds nothing else") },
-            }
-        }
-        f.skip_comma()
-        f.take(TokenKind.Pipe)
+        comma_list(f, TokenKind.Pipe, params, Brackets.Tight, Items.ClosureParam).drop()
     }
     f.space()
     expression(f, body, Place.Value)
+}
+
+pub(parent) fn closure_param(f: &mut Formatter, param: NodeId) {
+    match f.node(param) {
+        .ClosureParam(pattern:, ty:) => {
+            value(f, pattern)
+            annotation(f, ty)
+        },
+        _ => { panic("a list of closure parameters holds nothing else") },
+    }
 }
 
 fn binary(f: &mut Formatter, id: NodeId, op: BinaryOp, lhs: NodeId, rhs: NodeId) -> Option[Mark] {

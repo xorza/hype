@@ -1,7 +1,7 @@
 use core.cmp.Eq
 use core.marker.Copy
 use formatter.Formatter
-use formatter.expression.{argument, arm, field_value, value}
+use formatter.expression.{argument, arm, closure_param, field_value, value}
 use formatter.item.{borrowed_name, generic_param, member, param, variant}
 use layout.{GroupKind, Mark, Op}
 use syntax.node.{NodeId, NodeList}
@@ -26,6 +26,7 @@ pub(parent) enum Items {
     Argument,
     Arm,
     BorrowedName,
+    ClosureParam,
     FieldValue,
     FnParam,
     GenericParam,
@@ -53,6 +54,10 @@ fn one(f: &mut Formatter, of: Items, id: NodeId) -> Option[Mark] {
         .FnParam => if f.node(id) is .Param(..) { param(f, id) } else { argument(f, id) },
         .BorrowedName => {
             borrowed_name(f, id)
+            None
+        },
+        .ClosureParam => {
+            closure_param(f, id)
             None
         },
         .GenericParam => generic_param(f, id),
@@ -100,7 +105,7 @@ pub(parent) fn comma_items(
     start_list(f, brackets)
     for nth in 0..items.len() {
         tail = one(f, of, items[nth])
-        is_comptime = f.node(items[nth]) is .Comptime(..)
+        is_comptime = f.ast.is_more_of_list(items[nth])
         let is_last = nth + 1 == items.len()
         if is_last || is_comptime {
             if !is_comptime {
