@@ -52,6 +52,8 @@ jobs:
       - uses: xorza/rust-ci/setup@a2f34bacab4d0a4afe47892bee78fc37fa49ee46 # master
         with:
           folder: tests/harness
+          # What loads a library runs by musl's loader too, and the debuggers read what is built with debug information.
+          apt-packages: musl-tools libwayland-client0 libxkbcommon0 gdb lldb libc6-dbg
       - uses: xorza/rust-ci/crash-capture@a2f34bacab4d0a4afe47892bee78fc37fa49ee46 # master
       # The gate of tests/harness, one step per command. Each runs past an earlier
       # failure, so one run reports every lane. `--locked` goes before the alias, as an alias's own
@@ -61,13 +63,17 @@ jobs:
         run: cargo --locked gate-lint
       - if: ${{ !cancelled() }}
         run: cargo --locked gate-doc
+      # `gate-test` holds this same build to the shared cases, and the job `bootstrap-c` those of other compilers.
       - name: Build and test the C bootstrap
         if: ${{ !cancelled() }}
         working-directory: compiler/c
         env:
           CMAKE_BUILD_PARALLEL_LEVEL: 3
           C_PRESET: ${{ matrix.preset }}
-        run: cmake --workflow "$C_PRESET"
+        run: |
+          cmake --preset "$C_PRESET"
+          cmake --build --preset "$C_PRESET"
+          ctest --preset "$C_PRESET" --exclude-regex '^(syntax|manifest|check|mir|run|build|interpret|target)\.'
       # The build apart from the run, so each shows its own time.
       - if: ${{ !cancelled() }}
         run: cargo --locked gate-test --no-run
@@ -76,14 +82,9 @@ jobs:
         timeout-minutes: 30
         with:
           command: cd tests/harness && cargo --locked gate-test
-      # What loads a library runs by musl's loader too.
-      - if: ${{ !cancelled() && runner.os == 'Linux' }}
-        run: sudo apt-get update && sudo apt-get install --yes musl-tools libwayland-client0 libxkbcommon0
       - if: ${{ !cancelled() }}
         timeout-minutes: 30
         run: cargo --locked gate-self
-      - if: ${{ !cancelled() && runner.os == 'Linux' }}
-        run: sudo apt-get update && sudo apt-get install --yes gdb lldb
       - if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: cargo --locked gate-debug
@@ -128,14 +129,31 @@ jobs:
           cd "$GITHUB_WORKSPACE/compiler/c"
           cmake --preset tcc -G Ninja
           cmake --workflow tcc
+      # Ubuntu has no LLVM 23, whose formatter and checks the sources are held to, so they are LLVM's own packages.
+      - name: what Ubuntu lacks
+        if: matrix.os != 'windows-2025'
+        env:
+          KEY: 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
+        run: |
+          echo 'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/80-retries
+          curl --fail --silent --show-error --location --retry 5 --output "$RUNNER_TEMP/llvm.asc" https://apt.llvm.org/llvm-snapshot.gpg.key
+          # The fingerprint of each key in the file: this one alone.
+          test "$(gpg --show-keys --with-colons "$RUNNER_TEMP/llvm.asc" | awk -F: '/^pub/ { key = 1 } /^fpr/ && key { print $10; key = 0 }')" = "$KEY"
+          sudo cp "$RUNNER_TEMP/llvm.asc" /etc/apt/keyrings/
+          echo 'deb [signed-by=/etc/apt/keyrings/llvm.asc] https://apt.llvm.org/resolute/ llvm-toolchain-resolute-23 main' |
+            sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends tcc clang-format-23 clang-tidy-23
       - name: TinyCC
         if: matrix.os != 'windows-2025'
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends tcc
-          cmake --workflow tcc
+        run: cmake --workflow tcc
+      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
+        run: find src tests tools -type f \( -name '*.c' -o -name '*.h' \) -exec clang-format-23 --dry-run -Werror {} +
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: cmake --workflow debug
+      # It reads how `debug` was compiled.
+      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
+        run: run-clang-tidy-23 -quiet -p build/debug
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: cmake --workflow asan
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
@@ -157,12 +175,14 @@ jobs:
       - uses: xorza/rust-ci/setup@a2f34bacab4d0a4afe47892bee78fc37fa49ee46 # master
         with:
           folder: tests/harness
-      - run: sudo apt-get update && sudo apt-get install --yes nginx valgrind
+          # Memcheck reads the debug information of the C library.
+          apt-packages: nginx valgrind libc6-dbg
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: tests/crypto/peer/go.mod
-          cache-dependency-path: tests/crypto/peer/go.sum
+          cache-dependency-path: tests/**/go.sum
       - name: the compiler
+        id: compiler
         run: |
           (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
           compiler/c/build/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
@@ -175,21 +195,33 @@ jobs:
             ${{ runner.temp }}/tls/fetched
           key: fetched-${{ hashFiles('tests/crypto/vectors.py', 'tests/tls/compare.py', 'tests/tls/bogo.py') }}
       - run: tests/peers_test.py
-      - run: tests/crypto/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto" --rounds 2000
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
+        run: tests/crypto/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto" --rounds 2000
+      - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: tests/tls/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls" --rounds 60000
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: tests/tls/bogo.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: tests/tls/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: tests/http/connect.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/http"
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: tests/http/h2spec.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/http"
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: tests/crypto/timing.sh "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto"
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}
         run: tests/tls/timing.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
+      # What the steps above say is in a file, as it is more than a log shows.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: ${{ github.job }}-${{ matrix.os }}
+          if-no-files-found: ignore
+          path: |
+            ${{ runner.temp }}/crypto/wrong.txt
+            ${{ runner.temp }}/tls/wrong.txt
+            ${{ runner.temp }}/tls/bogo.txt
+            ${{ runner.temp }}/tls/config.json
 
   graphics:
     name: graphics (${{ matrix.os }})

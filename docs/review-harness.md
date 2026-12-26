@@ -217,20 +217,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `tests/tls/timing/main.hype`: `base64.decode_secret` never runs with one either. Target: `by_pem`, a key read from marked PEM. Test: as above.
 - [ ] `tests/crypto/timing.sh`: nothing shows that a mark arrives. Target: `timing leaks` branches on one marked byte; it runs first and must end with 1. Test: that run.
 
-#### harness-14. CI runs every check, and each once
-Files: `.github/workflows/ci.yml`, `compiler/c/AGENTS.md`, `AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/c/AGENTS.md:77-83`: clang-format and clang-tidy are of the bootstrap's gate, and no lane runs them; `AGENTS.md:39` says that CI runs that gate. Target: both in the job `bootstrap-c` on x86-64, behind `debug`, whose compilation database clang-tidy reads. They come in the place of `tsan`, which c-17 takes out. The versions are named in the step.
-      If the runner's system has no version 23, LLVM's own packages are added. The sentence in `AGENTS.md` says which hosts run what.
-      Test: a line of 200 characters, planted, is red.
-- [ ] `.github/workflows/ci.yml:64-71,75-79`: each host runs the shared cases on the bootstrap twice, by CTest and by `gate-test`. Target: in the job `gate`, `cmake --preset`, `cmake --build --preset` and `ctest --preset … --exclude-regex '^(syntax|manifest|check|mir|run|build|interpret|target)\.'`. The job `bootstrap-c` keeps
-      them all, for TinyCC, `debug`, `asan` and `release`. This step took 177 s on Windows.
-      Test: the log of the gate has `programs.`, `driver` and none of `check.`.
-- [ ] `.github/workflows/ci.yml:147`: Go's cache is keyed by one of two `go.sum`. Target: `tests/**/go.sum`.
-- [ ] `.github/workflows/ci.yml:153-167`: a compiler that did not build makes seven steps fail behind it, and the first has another condition than the rest. Target: an `id` for the step at `:148`, and `if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}` for all eight.
-- [ ] `.github/workflows/ci.yml:82`, `:87`, `:117-119`, `:143`: four steps ask apt for its lists, two of them in one job. Target: the input `apt-packages` of `setup`, and one step for `bootstrap-c`, which has no `setup`, with apt's own tries.
-- [ ] `.github/workflows/ci.yml:127-167`: what differs is lost with the machine. Target: `actions/upload-artifact`, `if: failure()`, over `wrong.txt`, `bogo.txt` and `config.json`. Test: a run with one expected answer changed has the file.
-
 #### harness-17. `hype` is asked what the bootstrap is
 Files: `commands.rs`, `processes.rs`, `compiler/c/tests/driver.cmake`
 Needs: nothing      Waits for the owner: nothing
@@ -334,3 +320,4 @@ Needs: nothing      Waits for the owner: nothing
   Known and left: where constants of an `impl` with parameters state their types and nest deeper than that together, `bootstrap-c` tells of it although no instance is used, and `hype` where one is.
 - **harness-10.** `0x5_f16` is no error: `f`, `1` and `6` are digits of base 16, so it is the number 0x5f16, and stands in `tests/syntax/literals.hype` as such. The error is held by `0b1_f16`. The error of a substitution without `@lang(fmt)` was shown by the line of `err_text_patterns` alone, and is a line of `err_missing_lang` now.
 - **harness-3.** The other end is to have an error wherever `hype.tls` has one, but for one that made it itself by a cut, and OpenSSL's server, which goes on to the next client.
+- **harness-14**: the packages of `graphics` stay a step of their own, as that job has no `setup` and one such step. clang-format and clang-tidy are of LLVM's own packages, held to the fingerprint of their key, as Ubuntu 26.04 has 22 at most.

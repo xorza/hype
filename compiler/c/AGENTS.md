@@ -78,7 +78,7 @@ shared language, its diagnostics, dumps or program behavior. The forms a program
 ## Verification
 
 Run from this folder. Each workflow configures, builds and tests in `build/<preset>`.
-Use clang-format 23. Both clang-tidy and clangd read the Clang debug compilation database.
+CI takes clang-format and clang-tidy 23 of [LLVM's packages](https://apt.llvm.org), as each release judges anew. Both clang-tidy and clangd read the Clang debug compilation database.
 CI uses [Ubuntu's TinyCC package](https://packages.ubuntu.com/resolute/tcc) on both Linux architectures,
 and its last release on Windows, with the headers of `winapi-full-for-0.9.27.zip`, which it is released beside, in its
 `include`.

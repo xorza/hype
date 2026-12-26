@@ -515,7 +515,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| harness-14 | CI runs every check, and each once | Each check of CI once, and what fails is kept | - |
 | harness-17 | `hype` is asked what the bootstrap is | `hype` is asked what the bootstrap is | - |
 | harness-18 | What an executable states of itself | What an executable says of itself | - |
 | harness-20 | One package for what the test programs share | The helpers of the test programs once | - |
