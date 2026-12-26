@@ -7,7 +7,7 @@ use tasks.Stopped
 use tasks.run.end_turn
 use tasks.scheduler.Scheduler
 use tasks.task.{Task, begin, this_task}
-use tasks.waiters.{Waiter, Waiters}
+use tasks.waiters.{Waiter, Waiters, wait_in_line}
 use tasks.worker.Worker
 
 /// Its memory is used again for another socket and never given back, as a system may tell of one that is
@@ -85,14 +85,9 @@ impl Source {
             if !is_taken {
                 return Ok(())
             }
-            loop {
-                end_turn().await()
-                match (*source).state.lock(|state| unsafe { state.line(side).waiters.poll(at) }) {
-                    .Done => return Ok(()),
-                    .Stopped => fail Stopped(),
-                    .NotYet => (),
-                }
-            }
+            wait_in_line(|| unsafe {
+                (*source).state.lock(|state| unsafe { state.line(side).waiters.poll(at) })
+            }).await()
         }
     }
 

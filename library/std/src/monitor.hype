@@ -10,9 +10,8 @@ use erased.Erased
 use given.Given
 use random.Random
 use tasks.{Tasks, WaitError}
-use tasks.run.end_turn
 use tasks.task.{begin, this_task}
-use tasks.waiters.{Waiter, Waiters}
+use tasks.waiters.{Waiter, Waiters, wait_in_line}
 use tasks.world.{Weather, World}
 
 /// A value that one task at a time has, as in a `Mutex`, where a task can wait until it is in some state.
@@ -74,13 +73,9 @@ impl[T] Monitor[T] {
                 is_done
             })
             if !is_done {
-                loop {
-                    end_turn().await()
-                    match self.state.lock(|state| unsafe { state.waiters.poll(at) }) {
-                        .Done | .Stopped => break,
-                        .NotYet => (),
-                    }
-                }
+                wait_in_line(
+                    || self.state.lock(|state| unsafe { state.waiters.poll(at) }),
+                ).await().drop()
             }
         }
         match taken.move() {

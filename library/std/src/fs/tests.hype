@@ -55,6 +55,37 @@ test "of two that move a folder to one place, one is told that it is taken" fn(
     }
 }
 
+test "two threads give files that have to be closed" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs, Threads {
+    make_empty(heap, "build/fs-join")?
+    write_text("build/fs-join/a", "a")?
+    write_text("build/fs-join/b", "bc")?
+    let (left:, right:) = Threads.join(
+        || File.open("build/fs-join/a", OpenMode.Read),
+        || File.open("build/fs-join/b", OpenMode.Read),
+    )
+    let (left:, right:) = match left.move(), right.move() {
+        Ok(left), Ok(right) => (left: left.move(), right: right.move()),
+        Ok(file), Err(why) => {
+            file.close()
+            fail why
+        },
+        Err(why), Ok(file) => {
+            file.close()
+            fail why
+        },
+        Err(why), Err(_) => fail why,
+    }
+    // Windows takes no file away that is open.
+    let texts = (left: left.read_text(heap), right: right.read_text(heap))
+    left.close()
+    right.close()
+    let (left:, right:) = texts.move()
+    assert(left.move()?.as_str() == "a")
+    assert(right.move()?.as_str() == "bc")
+    Fs.remove_all(heap, "build/fs-join")
+}
+
 test "a file and a folder are moved and taken away" fn(heap: Heap) -> Result[(), IoError]
         uses Fs {
     make_empty(heap, "build/fs-test")?

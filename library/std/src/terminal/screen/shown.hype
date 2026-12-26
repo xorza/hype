@@ -1,7 +1,6 @@
 //! The terminal while a `Screen` is open, of which a program has one: how it is read, and how it is put back.
 
 use core.alloc.Heap
-use core.cmp.Eq
 use core.mem.{align_of, size_of}
 use core.panic.panic
 use core.sync.Atomic

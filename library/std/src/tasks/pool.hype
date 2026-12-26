@@ -3,17 +3,21 @@
 
 use core.marker.{Copy, Sync}
 use core.mem.{align_of, size_of}
-use core.sync.Mutex
+use core.panic.assert
+use core.ptr.dangling
+use core.sync.{Atomic, Mutex}
 use erased.Erased
 use intrinsics.{heap_alloc, heap_free}
 use platform.system
+use tasks.idle.{Idle, Standing}
+use tasks.poller.Poller
 use tasks.run.end_turn
 use tasks.scheduler.Scheduler
-use tasks.task.Task
-use thread_start.{Placed, PlacedWork, ThreadStart, ThreadWork}
+use tasks.task.{Task, is_at}
+use thread_start.{Call, Placed, PlacedWork, ThreadStart, ThreadWork}
 
-/// The most threads. What is asked for past them waits its turn.
-comptime THREADS_MAX = 512_usize
+/// The most threads of a program's. What is asked for past them waits its turn.
+pub comptime THREADS_MAX = 512_usize
 
 /// What a task asks for, in its frame or in a block of the heap.
 pub struct Request {
@@ -59,7 +63,12 @@ impl Request {
     }
 }
 
-pub struct Pool { state: Mutex[State] }
+pub struct Pool {
+    threads_max: usize,
+    /// Starts a thread whose first request is the one given, and gives whether it could.
+    start: extern fn(*Pool, *mut Request) -> bool,
+    state: Mutex[State],
+}
 
 struct State {
     /// The requests no thread has, in the order they came.
@@ -87,8 +96,13 @@ struct PoolThread {
 unsafe impl Sync for Pool { }
 
 impl Pool {
-    pub fn new() -> Pool {
-        Pool(state: Mutex.new(State(first: None, last: None, idle: None, thread_count: 0)))
+    /// `start` is `start_thread`, but in a test.
+    pub fn new(threads_max: usize, start: extern fn(*Pool, *mut Request) -> bool) -> Pool {
+        Pool(
+            threads_max:,
+            start:,
+            state: Mutex.new(State(first: None, last: None, idle: None, thread_count: 0)),
+        )
     }
 
     /// Has a thread run a request, and call its task after. Where the system has no thread for the first,
@@ -103,7 +117,7 @@ impl Pool {
                     system.signal(&mut (*thread).signal)
                     return true
                 }
-                if state.thread_count < THREADS_MAX && start(self, request) {
+                if state.thread_count < self.threads_max && (self.start)(self, request) {
                     state.thread_count += 1
                     return true
                 }
@@ -205,22 +219,13 @@ unsafe fn run_job(request: *mut Request) {
     work.work()
 }
 
-/// Starts a thread whose first request is `request`, and gives whether it could.
-unsafe fn start(pool: *Pool, request: *mut Request) -> bool {
+/// Starts a thread of the system whose first request is `request`, and gives whether it could. The pool is there until the
+/// program ends.
+pub unsafe extern fn start_thread(pool: *Pool, request: *mut Request) -> bool {
     unsafe {
         let room = heap_alloc(size_of[PoolThread](), align_of[PoolThread]()) else { return false }
         let thread: *mut PoolThread = room.cast()
-        thread.write(
-            PoolThread(
-                pool:,
-                start: ThreadStart.new(&(*thread).work),
-                work: Placed.new(thread),
-                thread: [0, 0],
-                signal: 0,
-                request: Some(request),
-                next: None,
-            ),
-        )
+        thread.write(PoolThread.new(pool, thread, request))
         system.new_signal(&mut (*thread).signal)
         let start: *mut ThreadStart = &mut (*thread).start
         if system.spawn_thread(&mut (*thread).thread[0], start.cast()) {
@@ -229,6 +234,21 @@ unsafe fn start(pool: *Pool, request: *mut Request) -> bool {
         system.end_signal(&mut (*thread).signal)
         heap_free(room, size_of[PoolThread](), align_of[PoolThread]())
         false
+    }
+}
+
+impl PoolThread {
+    /// One that lies at `thread`, for good.
+    unsafe fn new(pool: *Pool, thread: *mut PoolThread, request: *mut Request) -> PoolThread {
+        PoolThread(
+            pool:,
+            start: unsafe { ThreadStart.new(&(*thread).work) },
+            work: unsafe { Placed.new(thread) },
+            thread: [0, 0],
+            signal: 0,
+            request: Some(request),
+            next: None,
+        )
     }
 }
 
@@ -249,6 +269,70 @@ unsafe impl PlacedWork for PoolThread {
                     },
                 }
             }
+        }
+    }
+}
+
+/// The test does what the thread would.
+@when(test)
+extern fn starts(_pool: *Pool, _request: *mut Request) -> bool {
+    true
+}
+
+@when(test)
+extern fn refuses(_pool: *Pool, _request: *mut Request) -> bool {
+    false
+}
+
+test "a request that no thread is to have waits for one that has another" {
+    unsafe {
+        mut standing = Standing.NotStarted
+        let idle = Idle.new(&mut standing, 1)
+        mut scheduler = Scheduler.new(dangling(), 1, idle.move(), Poller.none(), None)
+        // It is ready, so to call it puts it nowhere.
+        mut task = Task.new(&mut scheduler, dangling(), Erased.new(""), Some(dangling()), 0)
+        let task: *mut Task = &mut task
+        let ran: Atomic[u32] = Atomic.new(0)
+        mut job = || ran.add(1).drop()
+        let call = Call.new(&mut job)
+        // At the most threads, and where the system has no other: the first two have one, or it is run at once.
+        for is_refused in &[false, true] {
+            mut pool = Pool.new(if *is_refused { 512 } else { 2 }, starts)
+            mut requests = [
+                Request.new(&call, task, None),
+                Request.new(&call, task, None),
+                Request.new(&call, task, None),
+                Request.new(&call, task, None),
+            ]
+            let first = requests.as_mut_slice().as_mut_ptr()
+            if *is_refused {
+                pool.start = refuses
+                pool.run(first)
+                assert(ran.load() == 1)
+                assert(pool.is_done(first))
+                pool.start = starts
+            } else {
+                pool.run(first)
+                assert(ran.load() == 0)
+            }
+            pool.run(first.add(1))
+            if *is_refused {
+                pool.start = refuses
+            }
+            pool.run(first.add(2))
+            pool.run(first.add(3))
+            assert(!pool.is_done(first.add(2)))
+            assert(scheduler.outside.load() == if *is_refused { 3 } else { 4 })
+
+            mut thread = PoolThread.new(&pool, dangling(), first.add(1))
+            let thread: *mut PoolThread = &mut thread
+            for nth in 1..3_usize {
+                assert(is_at(pool.next(first.add(nth), Some(thread)), first.add(nth + 1)))
+                assert(pool.is_done(first.add(nth)))
+            }
+            assert(pool.next(first.add(3), Some(thread)) is None)
+            assert(scheduler.outside.load() == if *is_refused { 0 } else { 1 })
+            scheduler.outside.store(0)
         }
     }
 }

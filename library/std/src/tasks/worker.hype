@@ -1,6 +1,5 @@
 //! A thread that runs tasks: those of its own queue, then half of another's, then it waits.
 
-use core.marker.Sync
 use core.sync.{Atomic, Mutex}
 use platform.system
 use runtime
@@ -25,22 +24,11 @@ pub struct Worker {
     pub thread: Array[u64, 2],
     /// What it waits by, where it does not wait in the poller.
     pub signal: u64,
-    /// Room for what the poller gives.
-    events: *mut u64,
     pub queue: Mutex[Queue],
     /// The timers of the tasks that ran here as they set them.
     timers: Mutex[Timers],
     /// The time of the first of them, or `NEVER`, for others to look at without the lock.
     pub first_ns: Atomic[i64],
-    /// The next of those that wait, under the lock of the scheduler's `Idle`, as the four after it are.
-    pub next_idle: Option[*mut Worker],
-    pub is_idle: bool,
-    /// Whether it has looked everywhere since it is.
-    pub is_settled: bool,
-    /// Whether it was called, and has found nothing to do yet.
-    pub is_searching: bool,
-    /// Whether it alone may wait in the poller.
-    pub has_poller: bool,
     /// Whether a processor is counted as its own.
     has_place: bool,
     turns: u32,
@@ -49,12 +37,15 @@ pub struct Worker {
 unsafe impl PlacedWork for Worker {
     /// Runs tasks until that of `main` ends, which the first worker alone meets.
     unsafe fn run(worker: *mut Worker) {
-        loop {
-            unsafe {
-                let task = Worker.next(worker)
+        unsafe {
+            // The others are started where one is called.
+            mut is_searching = (*worker).nth > 0
+            loop {
+                let task = Worker.next(worker, is_searching)
                 if Worker.turn(worker, task, BUDGET) {
                     return
                 }
+                is_searching = false
             }
         }
     }
@@ -62,12 +53,7 @@ unsafe impl PlacedWork for Worker {
 
 impl Worker {
     /// One that lies at `worker`, for good.
-    pub unsafe fn new(
-        scheduler: *mut Scheduler,
-        nth: usize,
-        events: *mut u64,
-        worker: *mut Worker,
-    ) -> Worker {
+    pub unsafe fn new(scheduler: *mut Scheduler, nth: usize, worker: *mut Worker) -> Worker {
         Worker(
             scheduler:,
             nth:,
@@ -75,15 +61,9 @@ impl Worker {
             work: unsafe { Placed.new(worker) },
             thread: [0, 0],
             signal: 0,
-            events:,
             queue: Mutex.new(Queue.new()),
             timers: Mutex.new(Timers.new()),
             first_ns: Atomic.new(NEVER),
-            next_idle: None,
-            is_idle: false,
-            is_settled: false,
-            is_searching: false,
-            has_poller: false,
             has_place: true,
             turns: 0,
         )
@@ -126,59 +106,61 @@ impl Worker {
         false
     }
 
-    /// The next task to run, which it waits for.
-    unsafe fn next(worker: *mut Worker) -> *mut Task {
+    /// The next task to run, which it waits for. `is_searching` is whether it was called, and has found nothing to do
+    /// yet.
+    unsafe fn next(worker: *mut Worker, mut is_searching: bool) -> *mut Task {
         unsafe {
-            let scheduler = (*worker).scheduler
+            let scheduler = &*(*worker).scheduler
             (*worker).turns += 1
+            // Whether tasks may be its own that nobody was called for.
             mut has_looked = false
             if (*worker).turns == TURNS_PER_LOOK {
                 (*worker).turns = 0
-                (*scheduler).call_due(worker)
-                if (*scheduler).poller.is_used() && (*scheduler).take_poller(worker) {
-                    let count = (*scheduler).poller.wait((*worker).events, Some(0))
-                    (*scheduler).tell((*worker).events, count, worker)
-                    (*scheduler).give_poller(worker)
+                scheduler.call_due(worker)
+                if scheduler.poller.is_used() && scheduler.take_poller(worker) {
+                    let count = scheduler.poller.wait(Some(0))
+                    scheduler.tell(count, worker)
+                    scheduler.give_poller(worker)
                 }
                 has_looked = true
             }
             loop {
-                if Worker.own(worker) is Some((task:, is_left:)) {
-                    if has_looked && is_left {
-                        (*scheduler).share()
+                mut own = Worker.own(worker)
+                if own is None {
+                    scheduler.call_due(worker)
+                    has_looked = true
+                    own = Worker.own(worker)
+                }
+                if own is Some((task:, is_more:)) {
+                    if is_searching {
+                        scheduler.found(worker, is_more)
+                    } else if has_looked && is_more {
+                        scheduler.share()
                     }
                     return task
                 }
-                (*scheduler).call_due(worker)
-                if Worker.own(worker) is Some((task:, is_left:)) {
-                    if is_left {
-                        (*scheduler).share()
-                    }
-                    return task
-                }
-                (mut taken:, let is_more:) = (*scheduler).steal(worker)
+                (mut taken:, let is_more:) = scheduler.steal(worker)
                 if taken.pop() is Some(task) {
                     let is_more = is_more || !taken.is_empty()
                     (*worker).queue.lock(|queue| unsafe { queue.append(&mut taken) })
-                    (*scheduler).found(worker, is_more)
+                    if is_searching {
+                        scheduler.found(worker, is_more)
+                    }
                     return task
                 }
                 Worker.wait(worker)
+                is_searching = true
             }
         }
     }
 
-    /// The first of its own tasks, and whether it leaves more that nobody was called for.
-    unsafe fn own(worker: *mut Worker) -> Option[(task: *mut Task, is_left: bool)] {
+    /// The first of its own tasks, and whether it leaves more that another may take.
+    unsafe fn own(worker: *mut Worker) -> Option[(task: *mut Task, is_more: bool)] {
         unsafe {
-            let (task:, is_more:) = (*worker).queue.lock(|queue| unsafe {
-                let task = queue.pop()
-                (task:, is_more: queue.free_count > 0)
+            (*worker).queue.lock(|queue| unsafe {
+                let task = queue.pop()?
+                Some((task:, is_more: queue.free_count > 0))
             })
-            let task = task?
-            let is_searching = (*worker).is_searching
-            (*(*worker).scheduler).found(worker, is_more)
-            Some((task:, is_left: is_more && !is_searching))
         }
     }
 
@@ -196,7 +178,7 @@ impl Worker {
                 scheduler.leave_idle(worker)
             } else {
                 loop {
-                    match scheduler.idling(worker) {
+                    match scheduler.look(worker) {
                         .Called => break,
                         .BySignal => {
                             system.wait_signal(&mut (*worker).signal)
@@ -210,12 +192,12 @@ impl Worker {
                         scheduler.leave_idle(worker)
                         break
                     }
-                    let count = scheduler.poller.wait((*worker).events, ns)
+                    let count = scheduler.poller.wait(ns)
                     scheduler.end_wait()
                     if count > 0 {
                         // Before it tells, so that no other is called for what it runs itself.
                         scheduler.leave_idle(worker)
-                        scheduler.tell((*worker).events, count, worker)
+                        scheduler.tell(count, worker)
                     }
                 }
             }

@@ -9,9 +9,8 @@ use core.mem.replace
 use core.sync.Mutex
 use core.vec.Vec
 use tasks.{Stopped, TimedOut}
-use tasks.run.end_turn
 use tasks.task.{begin, this_task}
-use tasks.waiters.{Waiter, Waiters}
+use tasks.waiters.{Waiter, Waiters, wait_in_line}
 
 /// A queue of values, of a length that does not change, that tasks wait at: to put one in where it is
 /// full, and to take one out where it is empty. Each is served in the order it came.
@@ -100,7 +99,7 @@ impl[T, A: Alloc] Channel[T, A] {
                 (*at).is_done
             })
             if !is_done {
-                self.finish(at, Side.Sender).await()?
+                wait_in_line(|| self.state.lock(|state| unsafe { state.senders.poll(at) })).await()?
             }
             if (*at).value is Some(_) {
                 fail ChannelError.Closed
@@ -132,7 +131,9 @@ impl[T, A: Alloc] Channel[T, A] {
                 (*at).is_done
             })
             if !is_done {
-                self.finish(at, Side.Receiver).await()?
+                wait_in_line(
+                    || self.state.lock(|state| unsafe { state.receivers.poll(at) }),
+                ).await()?
             }
             match replace(&mut (*at).value, None) {
                 Some(value) => Ok(value.move()),
@@ -158,35 +159,7 @@ impl[T, A: Alloc] Channel[T, A] {
             }
         })
     }
-
-    /// Ends the operation of a waiter: it waits until that is done.
-    async unsafe fn finish(
-        self: &Self,
-        at: *mut Waiter[T],
-        side: Side,
-    ) -> Result[(), ChannelError] {
-        unsafe {
-            loop {
-                end_turn().await()
-                let waited = self.state.lock(|state| unsafe {
-                    let waiters = match side {
-                        .Sender => &mut state.senders,
-                        .Receiver => &mut state.receivers,
-                    }
-                    waiters.poll(at)
-                })
-                match waited {
-                    .Done => return Ok(()),
-                    .Stopped => fail ChannelError.Stopped,
-                    .NotYet => (),
-                }
-            }
-        }
-    }
 }
-
-@derive(Copy)
-enum Side { Sender, Receiver }
 
 impl[T, A: Alloc] State[T, A] {
     unsafe fn send(self: &mut Self, at: *mut Waiter[T]) {

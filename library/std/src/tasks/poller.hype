@@ -3,6 +3,7 @@
 //! write, and Windows that what was asked of one is done.
 
 use core.marker.Copy
+use core.ptr.dangling
 use core.sync.Atomic
 use core.target
 use core.target.Os
@@ -12,6 +13,8 @@ use tasks.worker.Worker
 
 pub struct Poller {
     system: System,
+    /// Room for what a wait gives, `EVENTS_SIZE` bytes. The worker that has the poller alone reaches it.
+    events: *mut u64,
     /// Whether it has had a socket, or the program listened for a request to stop.
     is_used: Atomic[bool],
 }
@@ -33,7 +36,8 @@ comptime EVENTS_MAX = 64_usize
 pub comptime EVENTS_SIZE: usize = EVENTS_MAX * 32
 
 impl Poller {
-    pub unsafe fn new() -> Poller {
+    /// `events` is room for `EVENTS_SIZE` bytes, for good.
+    pub unsafe fn new(events: *mut u64) -> Poller {
         let system = unsafe {
             comptime match target.os {
                 .Linux => linux.new(),
@@ -41,12 +45,16 @@ impl Poller {
                 .Windows => windows.new(),
             }
         }
-        Poller(system:, is_used: Atomic.new(false))
+        Poller(system:, events:, is_used: Atomic.new(false))
     }
 
     /// One for what never asks it, as a `World`.
     pub fn none() -> Poller {
-        Poller(system: System(queue: 0, alarm: 0, packet: 0), is_used: Atomic.new(false))
+        Poller(
+            system: System(queue: 0, alarm: 0, packet: 0),
+            events: dangling(),
+            is_used: Atomic.new(false),
+        )
     }
 
     /// Has workers that are busy look at it too, from here on.
@@ -87,26 +95,26 @@ impl Poller {
         }
     }
 
-    /// Waits until there is an event, for `ns` at most, and gives how many it wrote to `events`. It may
-    /// give none for no reason, and those given are to be told of: the system gives each once.
-    pub unsafe fn wait(self: &Self, events: *mut u64, ns: Option[i64]) -> usize {
+    /// Waits until there is an event, for `ns` at most, and gives how many there are. It may
+    /// give none for no reason, and those given are to be told of by `tell`: the system gives each once.
+    pub unsafe fn wait(self: &Self, ns: Option[i64]) -> usize {
         unsafe {
             comptime match target.os {
-                .Linux => linux.wait(self.system.queue, events, EVENTS_MAX, ns),
-                .Macos => macos.wait(self.system.queue, events, EVENTS_MAX, ns),
-                .Windows => windows.wait(self.system, events, EVENTS_MAX, ns),
+                .Linux => linux.wait(self.system.queue, self.events, EVENTS_MAX, ns),
+                .Macos => macos.wait(self.system.queue, self.events, EVENTS_MAX, ns),
+                .Windows => windows.wait(self.system, self.events, EVENTS_MAX, ns),
             }
         }
     }
 
-    /// Calls the task that waits for each event, for `worker` to run.
-    pub unsafe fn tell(events: *mut u64, count: usize, worker: *mut Worker) {
+    /// Calls the task that waits for each event the last wait gave, for `worker` to run.
+    pub unsafe fn tell(self: &Self, count: usize, worker: *mut Worker) {
         unsafe {
             for nth in 0..count {
                 comptime match target.os {
-                    .Linux => linux.tell(events, nth, worker),
-                    .Macos => macos.tell(events, nth, worker),
-                    .Windows => windows.tell(events, nth, worker),
+                    .Linux => linux.tell(self.events, nth, worker),
+                    .Macos => macos.tell(self.events, nth, worker),
+                    .Windows => windows.tell(self.events, nth, worker),
                 }
             }
         }

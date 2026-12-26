@@ -8,10 +8,11 @@ use core.mem.{align_of, size_of}
 use core.panic.{assert, panic}
 use core.sync.{Atomic, Mutex}
 use core.vec.Vec
+use given.Given
 use intrinsics.{heap_alloc, heap_free, start_thread}
 use platform.system
 use runtime
-use thread_start.{ThreadStart, ThreadWork}
+use thread_start.{Call, ThreadStart, ThreadWork}
 
 /// What calls one closure several times at once. Its operation is `&Self`, so threads start threads.
 export effect Threads {
@@ -23,28 +24,29 @@ export effect Threads {
 impl Threads {
     /// What the two closures give, called at once where a processor is free, and else one after the
     /// other: neither may wait for the other.
-    export fn join[A: Send, B: Send](
+    export fn join[@must_close A: Send, @must_close B: Send](
         left: &mut fn() -> A + Send,
         right: &mut fn() -> B + Send,
     ) -> (left: A, right: B)
             uses Threads {
         mut a: Option[A] = None
         mut b: Option[B] = None
-        let left = Half(run: left, result: &mut a)
-        let right = Half(run: right, result: &mut b)
+        let to_a = unsafe { Given.new(&mut a) }
+        let to_b = unsafe { Given.new(&mut b) }
+        mut left = || to_a.put(left())
+        mut right = || to_b.put(right())
+        let left = unsafe { Call.new(&mut left) }
+        let right = unsafe { Call.new(&mut right) }
         // An implementation may call with one number twice, so each closure is taken once here.
         let next = Atomic.new(0_usize)
         Threads.run(2, |_| {
             match next.add(1) {
-                0 => unsafe { left.work() },
-                1 => unsafe { right.work() },
+                0 => left.work(),
+                1 => right.work(),
                 _ => (),
             }
         })
-        match a.move(), b.move() {
-            Some(a), Some(b) => (left: a.move(), right: b.move()),
-            _, _ => panic("${MISSED}"),
-        }
+        (left: a.move() else { panic("${MISSED}") }, right: b.move() else { panic("${MISSED}") })
     }
 
     /// Calls `job` with each of `items`, several at once where processors are free, in any order: no
@@ -64,21 +66,6 @@ impl Threads {
         })
         if next.load() < count {
             panic("${MISSED}")
-        }
-    }
-}
-
-/// One closure of a `join`, and where what it gives goes.
-struct Half[T] { run: *mut fn() -> T + Send, result: *mut Option[T] }
-
-// The one thread that has its number runs it, and `join` reads what it gave after.
-unsafe impl[T: Send] Sync for Half[T] { }
-
-impl[T] Half[T] {
-    unsafe fn work(self: &Self) {
-        unsafe {
-            let run = &mut *self.run
-            *self.result = Some(run())
         }
     }
 }

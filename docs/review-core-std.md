@@ -463,18 +463,6 @@ What other parts of the plan take from here:
 | `Variable.value` | `Option[&Str]` | driver-2 | `driver` |
 | `Child.write`, exports for the test runner, `read_file` in `std.fs` | not given | | |
 
-#### core-std-20. The idle workers as a type that is tested
-Files: `std/tasks/idle.hype` (new), `std/tasks/{scheduler,worker,poller,pool,waiters,requests,source}.hype`, `std/{given (new),tasks,threads,channel,monitor}.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `std/tasks/scheduler.hype:60`, `worker.hype:35`: who waits is five flags of a worker, eight fields of `Idle` and three of `Woken`, most of whose combinations never are, and no test drives them. Target: `Idle`, `Standing`, `Look`, `Wake` of 2.1; `scheduler.wake(Wake)` does what they say.
-      Test: `@cases(1000)` over 1 to 8 workers and chance: after each step the counts are those of `standings`, one worker at most is the keeper, and a task that was made ready is seen by a worker that does not wait or is being called. `Dead` only where every started worker is settled.
-- [ ] `std/tasks/pool.hype:16`: the pool's bound is never met in a test. Target: `Pool.new(threads_max, start)`.
-      Test: with 2 threads the third request waits and then runs; with a `start` that fails once the request runs at the next one.
-- [ ] `std/tasks/worker.hype:28`: each worker has a room for events that only the keeper fills. Target: one room in `Poller`, as both users tell of the events before they give it away.
-- [ ] `std/channel.hype:140`, `std/monitor.hype:68`, `std/tasks/source.hype:98`, `std/tasks/requests.hype:126`: one loop four times. Target: `Waiters.wait(poll: &mut fn() -> Waited) -> Result[(), Stopped]`.
-- [ ] `std/threads.hype:26`: `Threads.join` takes no must-close value and keeps its result by a second type. Target: `Given` of 2.1 for both, and `@must_close` on its parameters. The bootstrap in C reads both files.
-      Test: `Threads.join` gives two open files, closed after.
-
 #### core-std-22. The scheduler with less in common
 Files: `std/tasks/{scheduler,worker,queue,timers,pool,source,requests,operation}.hype`, `std/tasks.hype`, `library/AGENTS.md`, `docs/DESIGN.md`
 Needs: core-std-20      Waits for the owner: nothing
@@ -562,3 +550,4 @@ Needs: core-std-23      Waits for the owner: nothing
 - **core-std-8.** A block that has a run of its own doubles the size of the next run too, so blocks that are each a little larger than a run come to share one: else each asked the allocator. `Escaper` holds
   the function a `Writer` writes to, as no value may hold a `&mut Writer`, and `remainder` is a module of `elementary`.
 - **core-std-18**: `clock` and `terminal` are parted as `fs` is, as `Time` and `Size` had `platform` in the ring with them; `is_same_variable` stays in `platform/system.hype`, the one place that tells the systems apart, and `name_of` with the one that calls it; what `find_program` asks of the system is in `platform/child.hype`.
+- **core-std-20**: where a worker waits is not in its `Standing`, as it follows from who has the poller (`Idle.keeper`), so there is no `At`; `Look` has no `Dead`, as whether something else is waited for is asked under the lock only where every worker is settled; a worker without a processor is told by `not_started`, as one the system refuses, so `Idle` asks nothing. The test found a defect of the old code too: what a worker knew was left was forgotten while another searched. The four loops are the function `wait_in_line`, as they need no line. A wake costs some 4 % more, which core-std-22 is to measure with the rest.

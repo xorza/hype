@@ -17,6 +17,7 @@ use random.{Random, SeededRandom}
 use random.handed.HandedRandom
 use signals.Signals
 use tasks.{Stopped, Tasks, TimedOut, result_of}
+use tasks.idle.{Idle, Standing}
 use tasks.poller.Poller
 use tasks.scheduler.Scheduler
 use tasks.task.{BUDGET, Task}
@@ -138,9 +139,11 @@ impl World {
         }
         unsafe {
             let now_ns: *Atomic[i64] = &self.now_ns
-            mut scheduler = Scheduler.new(dangling(), 1, Poller.none(), Some(now_ns))
+            mut standing = Standing.NotStarted
+            let idle = Idle.new(&mut standing, 1)
+            mut scheduler = Scheduler.new(dangling(), 1, idle.move(), Poller.none(), Some(now_ns))
             let scheduler: *mut Scheduler = &mut scheduler
-            mut worker = Worker.new(scheduler, 0, dangling(), dangling())
+            mut worker = Worker.new(scheduler, 0, dangling())
             let worker: *mut Worker = &mut worker
             (*scheduler).workers = worker
             mut task = Task.new(scheduler, worker, Erased.new(job), None, 0)

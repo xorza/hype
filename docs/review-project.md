@@ -515,7 +515,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| core-std-20 | The idle workers as a type that is tested | Who waits is one state, which a test can drive | - |
 | net-libs-16 | The state of a connection is one value | Five atomics become one value | - |
 | net-libs-17 | Tests of HTTP and of TLS 1.2 on what is there | The helpers of the tests, on the final names | - |
 | front-14 | The formatter's check of itself | The formatter's check compares trees | - |
@@ -556,7 +555,7 @@ Each has its number before and after, measured on the final shape.
 | backend-31 | Hold the sequences of the aarch64 assembler, and end a copy in one chunk | Shorter copies on aarch64 | - |
 | front-23 | Files are parsed on several threads | Files are parsed on threads, 130 ms of 2.1 s | - |
 | front-22 | Less waiting in the editor | The editor waits for one file and not for all | front-19 |
-| core-std-22 | The scheduler with less in common | A wake without a second thread | core-std-20 |
+| core-std-22 | The scheduler with less in common | A wake without a second thread | - |
 | core-std-23 | Texts, maps and integers | Texts are compared by words, three times faster | - |
 | core-std-24 | Files and streams are read into their list | A file is read into its list, not copied twice | - |
 | net-libs-20 | Speed | Ciphers, headers and buffers | net-libs-16 |

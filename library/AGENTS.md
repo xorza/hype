@@ -382,7 +382,8 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
 ## Tasks
 
 `std.tasks` is what an `async` `main` runs on. A `Scheduler` has a `Worker` for each processor, each with a `Queue` of the
-tasks that are ready and the `Timers` of those it ran, and there is a `Pool` of threads for what does not wait. A task lies in the frame of who waits for it,
+tasks that are ready and the `Timers` of those it ran, and there is a `Pool` of threads for what does not wait. Which worker
+waits and which is called is `Idle`'s to say, which asks the system nothing, so a test drives it over chance. A task lies in the frame of who waits for it,
 and all that waits goes on by `Task.call`.
 
 - **`join`, `race`, `timeout` and `blocking` are functions of the effect over its operations**, as `join` and `each` are of
@@ -454,7 +455,7 @@ and all that waits goes on by `Task.call`.
   queue is a list through the tasks themselves, so nothing is allocated for a wait or a wake.
 - **A worker is started when a task is ready and none is idle**, up to the number of processors, in one count with `Threads`. One
   that waits gives its place back, so `Threads.join` in a task finds it. While one that was called looks for work, no other
-  is, as in Go and Tokio: the last to find some calls the next. A program that never waits starts none.
+  is, as in Go and Tokio: the last to find some calls the next, also for what another that found some before it left. A program that never waits starts none.
 - **The threads live until the program ends**, as Windows cancels what a thread asked for when it ends.
 - **One idle worker waits in the `Poller`, for the sockets and the first timer, and the others until they are called**, so an event
   or a time that is up wakes one. It runs what it wakes itself, and calls another only where that is more than one. Where every

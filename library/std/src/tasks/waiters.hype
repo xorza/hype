@@ -1,6 +1,8 @@
 //! Tasks that wait in a line, each served in the order it came.
 
 use core.marker.Copy
+use tasks.Stopped
+use tasks.run.end_turn
 use tasks.task.Task
 
 /// One of them, which lies in the task's frame. What it waits at has a lock, held for each change.
@@ -17,6 +19,18 @@ pub struct Waiter[T] {
 /// How the wait of a task stands.
 @derive(Copy)
 pub enum Waited { Done, Stopped, NotYet }
+
+/// Waits until `poll`, which asks `Waiters.poll` under the lock of the line, says that it is over.
+pub async unsafe fn wait_in_line(poll: &mut fn() -> Waited) -> Result[(), Stopped] {
+    loop {
+        unsafe { end_turn().await() }
+        match poll() {
+            .Done => return Ok(()),
+            .Stopped => fail Stopped(),
+            .NotYet => { },
+        }
+    }
+}
 
 pub struct Waiters[T] { pub first: Option[*mut Waiter[T]], last: Option[*mut Waiter[T]] }
 

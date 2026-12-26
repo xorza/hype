@@ -1,0 +1,305 @@
+//! Which workers wait, and which of them is to be called where a task is ready. It asks the system nothing and knows
+//! a worker by its number alone, so a test drives it with no thread. The lock of the scheduler's is held for each
+//! call.
+
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.{assert, panic, unreachable}
+
+@derive(Copy, Eq)
+pub enum Standing {
+    /// No thread runs it yet.
+    NotStarted,
+    /// It runs a task, or what it was called for is found.
+    Busy,
+    /// It was called, and has found nothing yet. While one is, no other is called: it looks everywhere before it waits.
+    Searching,
+    Waiting(
+        /// Whether it has looked everywhere since it is.
+        is_settled: bool,
+        /// The next of those that wait by a signal.
+        after: Option[usize],
+    ),
+}
+
+/// How a worker that waits goes on.
+@derive(Copy, Eq)
+pub enum Look { Called, BySignal, InPoller }
+
+/// What brings about what was decided, once the lock is not held.
+@derive(Copy, Eq)
+pub enum Wake {
+    Nobody,
+    Signal(nth: usize),
+    /// The one that waits in the poller.
+    Poller,
+    /// One that no thread runs yet. Where it gets none, `not_started` is told.
+    Start(nth: usize),
+}
+
+@derive(Copy, Eq)
+enum MayStart { Yes, No }
+
+pub struct Idle {
+    /// One for each worker. `at` alone reaches them, and `set` alone changes one.
+    standings: *mut Standing,
+    count: usize,
+    /// How many of them threads run, which are the first.
+    pub started: usize,
+    settled: usize,
+    searching: usize,
+    /// Whether a task was made ready for which nobody was called, as one was searching.
+    is_missed: bool,
+    /// The one that has the poller, and no other goes there: what ends a wait ends that of one, so where there were
+    /// two it could be the wrong one. It has it while it waits, and until it gives it away.
+    keeper: Option[usize],
+    /// The others that wait, the last to come first.
+    first: Option[usize],
+}
+
+impl Idle {
+    /// The first worker runs, and it alone. `standings` is room for `count`, which nothing else reaches from here on.
+    pub unsafe fn new(standings: *mut Standing, count: usize) -> Idle {
+        assert(count > 0)
+        for nth in 0..count {
+            unsafe {
+                standings.add(nth).write(if nth == 0 { Standing.Busy } else { Standing.NotStarted })
+            }
+        }
+        Idle(
+            standings:,
+            count:,
+            started: 1,
+            settled: 0,
+            searching: 0,
+            is_missed: false,
+            keeper: None,
+            first: None,
+        )
+    }
+
+    fn at(self: &Self, nth: usize) -> *mut Standing {
+        assert(nth < self.count)
+        unsafe { self.standings.add(nth) }
+    }
+
+    fn standing(self: &Self, nth: usize) -> Standing {
+        unsafe { *self.at(nth) }
+    }
+
+    fn set(self: &mut Self, nth: usize, standing: Standing) {
+        match self.standing(nth) {
+            .NotStarted => self.started += 1,
+            .Searching => self.searching -= 1,
+            .Waiting(is_settled: true, ..) => self.settled -= 1,
+            .Busy | .Waiting(..) => { },
+        }
+        match standing {
+            .NotStarted => self.started -= 1,
+            .Searching => self.searching += 1,
+            .Waiting(is_settled: true, ..) => self.settled += 1,
+            .Busy | .Waiting(..) => { },
+        }
+        unsafe { self.at(nth).write(standing) }
+    }
+
+    /// Has a worker that found nothing be one of those that wait: in the poller where no other has that.
+    pub fn enter(self: &mut Self, nth: usize) {
+        if self.standing(nth) == Standing.Searching && self.searching == 1 {
+            // It looks everywhere once more.
+            self.is_missed = false
+        }
+        if self.keeper is None {
+            self.keeper = Some(nth)
+            self.set(nth, Standing.Waiting(is_settled: false, after: None))
+        } else {
+            assert(self.keeper != Some(nth))
+            self.set(nth, Standing.Waiting(is_settled: false, after: self.first))
+            self.first = Some(nth)
+        }
+    }
+
+    /// How a worker that waits and has looked everywhere goes on.
+    pub fn look(self: &mut Self, nth: usize) -> Look {
+        match self.standing(nth) {
+            .Searching => return Look.Called,
+            .Waiting(is_settled:, after:) => if !is_settled {
+                self.set(nth, Standing.Waiting(is_settled: true, after:))
+            },
+            .NotStarted | .Busy => unreachable(),
+        }
+        if self.keeper == Some(nth) { Look.InPoller } else { Look.BySignal }
+    }
+
+    /// Whether each that runs waits and has looked everywhere.
+    pub fn is_all_settled(self: &Self) -> bool {
+        self.settled == self.started
+    }
+
+    /// Calls a worker where it waits.
+    pub fn call(self: &mut Self, nth: usize) -> Wake {
+        match self.standing(nth) {
+            .Waiting(after:, ..) => {
+                let is_keeper = self.keeper == Some(nth)
+                if !is_keeper {
+                    self.unlink(nth, after)
+                }
+                self.set(nth, Standing.Searching)
+                if is_keeper { Wake.Poller } else { Wake.Signal(nth) }
+            },
+            .NotStarted | .Busy | .Searching => Wake.Nobody,
+        }
+    }
+
+    /// Has one of those that wait look for a task that was made ready, or starts one where none waits.
+    pub fn call_any(self: &mut Self) -> Wake {
+        self.call_one(MayStart.Yes)
+    }
+
+    fn call_one(self: &mut Self, may_start: MayStart) -> Wake {
+        if self.searching > 0 {
+            self.is_missed = true
+            return Wake.Nobody
+        }
+        // The keeper last. Where it is busy it only looks into the poller.
+        let waiting = if self.first is Some(_) { self.first } else { self.keeper }
+        if waiting is Some(nth) {
+            let wake = self.call(nth)
+            if wake != Wake.Nobody {
+                return wake
+            }
+        }
+        if may_start == MayStart.No || self.started == self.count {
+            return Wake.Nobody
+        }
+        let nth = self.started
+        self.set(nth, Standing.Searching)
+        Wake.Start(nth)
+    }
+
+    /// Notes that a worker that was called has a task to run: another is called where there is more, or may be.
+    pub fn found(self: &mut Self, nth: usize, is_more: bool) -> Wake {
+        self.end_search(nth, Standing.Busy, is_more, MayStart.Yes)
+    }
+
+    /// Notes that a worker has no thread after all. Another is not asked for at once, but by the next that calls.
+    pub fn not_started(self: &mut Self, nth: usize) -> Wake {
+        assert(nth + 1 == self.started)
+        // Who made a task ready meanwhile called nobody.
+        self.end_search(nth, Standing.NotStarted, false, MayStart.No)
+    }
+
+    fn end_search(
+        self: &mut Self,
+        nth: usize,
+        to: Standing,
+        is_more: bool,
+        may_start: MayStart,
+    ) -> Wake {
+        assert(self.standing(nth) == Standing.Searching)
+        self.set(nth, to)
+        if is_more {
+            self.is_missed = true
+        }
+        // Another that searches may have looked before there was more, so it is told by the last of them.
+        if self.searching > 0 || !self.is_missed {
+            return Wake.Nobody
+        }
+        self.is_missed = false
+        self.call_one(may_start)
+    }
+
+    /// Has a busy worker have the poller, and gives whether it does: no other has it.
+    pub fn take_poller(self: &mut Self, nth: usize) -> bool {
+        assert(self.standing(nth) == Standing.Busy)
+        let is_free = self.keeper is None
+        if is_free {
+            self.keeper = Some(nth)
+        }
+        is_free
+    }
+
+    /// Has the next of those that wait have the poller, where the worker does.
+    pub fn give_poller(self: &mut Self, nth: usize) -> Wake {
+        if self.keeper != Some(nth) {
+            return Wake.Nobody
+        }
+        self.keeper = self.first
+        let next = self.first else { return Wake.Nobody }
+        self.first = self.after(next)
+        self.set_after(next, None)
+        Wake.Signal(next)
+    }
+
+    fn after(self: &Self, nth: usize) -> Option[usize] {
+        match self.standing(nth) {
+            .Waiting(after:, ..) => after,
+            .NotStarted | .Busy | .Searching => unreachable(),
+        }
+    }
+
+    fn set_after(self: &mut Self, nth: usize, after: Option[usize]) {
+        match self.standing(nth) {
+            .Waiting(is_settled:, ..) => self.set(nth, Standing.Waiting(is_settled:, after:)),
+            .NotStarted | .Busy | .Searching => unreachable(),
+        }
+    }
+
+    /// Takes one off those that wait by a signal, which `after` comes after.
+    fn unlink(self: &mut Self, nth: usize, after: Option[usize]) {
+        if self.first == Some(nth) {
+            self.first = after
+            return
+        }
+        mut before = self.first
+        while before is Some(at) {
+            let next = self.after(at)
+            if next == Some(nth) {
+                self.set_after(at, after)
+                return
+            }
+            before = next
+        }
+        panic("a worker that waits is among those that do")
+    }
+}
+
+/// How many are settled and how many search. Panics where the counts are not those of the standings, or the list is not
+/// of those that wait by a signal.
+@when(test)
+pub fn counted(idle: &Idle) -> (settled: usize, searching: usize) {
+    mut started = 0_usize
+    mut settled = 0_usize
+    mut searching = 0_usize
+    mut by_signal = 0_usize
+    for nth in 0..idle.count {
+        let standing = idle.standing(nth)
+        // Those that run are the first.
+        assert((standing != Standing.NotStarted) == (nth < idle.started))
+        if standing != Standing.NotStarted {
+            started += 1
+        }
+        if standing == Standing.Searching {
+            searching += 1
+        }
+        if standing is .Waiting(is_settled:, ..) {
+            if is_settled {
+                settled += 1
+            }
+            if idle.keeper != Some(nth) {
+                by_signal += 1
+            }
+        }
+    }
+    assert(idle.started == started)
+    assert(idle.settled == settled)
+    assert(idle.searching == searching)
+    mut next = idle.first
+    while next is Some(nth) {
+        assert(idle.keeper != Some(nth))
+        by_signal -= 1
+        next = idle.after(nth)
+    }
+    assert(by_signal == 0)
+    (settled:, searching:)
+}

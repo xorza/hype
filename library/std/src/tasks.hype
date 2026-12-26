@@ -16,7 +16,6 @@ use tasks.group.Group
 use tasks.place.{Handed, Original, Place}
 use tasks.pool.Request
 use tasks.run.end_turn
-use tasks.scheduler.Scheduler
 use tasks.scope.Scope
 use tasks.task.{BUDGET, Task, begin, let_others, spend, this_task}
 use tasks.timers.{Calls, Deadline, NEVER, Timer}

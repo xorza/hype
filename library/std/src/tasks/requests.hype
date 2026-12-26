@@ -4,14 +4,11 @@
 use core.panic.panic
 use core.sync.{Atomic, Mutex}
 use core.target
-use core.target.Os
 use tasks.Stopped
 use tasks.poller.Poller
 use tasks.requests.{linux, macos, windows}
-use tasks.run.end_turn
-use tasks.scheduler.Scheduler
 use tasks.task.{Task, begin, this_task}
-use tasks.waiters.{Waiter, Waiters}
+use tasks.waiters.{Waiter, Waiters, wait_in_line}
 
 pub struct Requests {
     /// How many were made while somebody listened. One who listens is asked by each past the number as it began.
@@ -163,14 +160,7 @@ impl Requests {
             }
             Task.outside(&*task).add(1).drop()
             defer Task.outside(&*task).sub(1).drop()
-            loop {
-                end_turn().await()
-                match self.state.lock(|state| unsafe { state.waiters.poll(at) }) {
-                    .Done => return Ok(()),
-                    .Stopped => fail Stopped(),
-                    .NotYet => (),
-                }
-            }
+            wait_in_line(|| self.state.lock(|state| unsafe { state.waiters.poll(at) })).await()
         }
     }
 }

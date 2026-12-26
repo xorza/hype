@@ -1,0 +1,239 @@
+//! What holds of the workers that wait, whichever does what next. In a file of its own, as the bootstrap knows no
+//! `@cases`.
+
+@when(test) module
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+use random.Random
+use tasks.idle.{Idle, Look, Standing, Wake, counted}
+
+/// What a worker is about to do, in the steps between which another does something.
+@derive(Copy, Eq)
+enum Doing {
+    /// No thread runs it.
+    Nothing,
+    /// The system was asked for its thread.
+    Starting,
+    Running,
+    /// It has the poller while it is busy.
+    Polling,
+    /// It was called.
+    Searching,
+    Found(is_more: bool),
+    /// It found nothing, and says so next.
+    Missed,
+    /// It looks everywhere once more.
+    Entered,
+    Waiting,
+    /// It was called where it waits, and gives the poller away.
+    Leaving,
+}
+
+/// Workers that do as those of a scheduler do, one step at a time.
+struct Workers { idle: Idle, doing: Vec[Doing], ready: usize }
+
+impl Workers {
+    fn wake(self: &mut Self, wake: Wake) {
+        match wake {
+            .Nobody => { },
+            .Signal(nth) => assert(
+                self.doing[nth] == Doing.Waiting || self.doing[nth] == Doing.Entered,
+            ),
+            .Poller => { },
+            .Start(nth) => {
+                assert(self.doing[nth] == Doing.Nothing)
+                self.doing[nth] = Doing.Starting
+            },
+        }
+    }
+
+    fn make_ready(self: &mut Self) {
+        self.ready += 1
+        let wake = self.idle.call_any()
+        self.wake(wake)
+    }
+
+    /// Takes a task that is ready, where there is one, and gives whether it did.
+    fn take(self: &mut Self) -> bool {
+        if self.ready == 0 {
+            return false
+        }
+        self.ready -= 1
+        true
+    }
+
+    fn step(self: &mut Self, nth: usize)
+            uses Random {
+        let next = match self.doing[nth] {
+            .Nothing => Doing.Nothing,
+            // The system takes its time.
+            .Starting => match Random.below(8_u8) {
+                0 => {
+                    let wake = self.idle.not_started(nth)
+                    assert(!(wake is .Start(_)))
+                    self.wake(wake)
+                    Doing.Nothing
+                },
+                1 => Doing.Searching,
+                _ => Doing.Starting,
+            },
+            .Running => match Random.below(4_u8) {
+                0 => {
+                    self.make_ready()
+                    Doing.Running
+                },
+                1 => if self.idle.take_poller(nth) { Doing.Polling } else { Doing.Running },
+                _ => if self.take() { Doing.Running } else { Doing.Missed },
+            },
+            .Polling => {
+                let wake = self.idle.give_poller(nth)
+                self.wake(wake)
+                Doing.Running
+            },
+            .Searching => if self.take() { Doing.Found(self.ready > 0) } else { Doing.Missed },
+            .Found(is_more) => {
+                let wake = self.idle.found(nth, is_more)
+                self.wake(wake)
+                Doing.Running
+            },
+            .Missed => {
+                self.idle.enter(nth)
+                Doing.Entered
+            },
+            .Entered => if self.ready > 0 {
+                self.idle.call(nth).drop()
+                Doing.Leaving
+            } else {
+                Doing.Waiting
+            },
+            .Waiting => match self.idle.look(nth) {
+                .Called => Doing.Leaving,
+                .BySignal => Doing.Waiting,
+                // A socket has something, in some of the waits.
+                .InPoller => if Random.below(3_u8) == 0 {
+                    assert(self.idle.call(nth) == Wake.Poller)
+                    self.ready += Random.below(4)
+                    Doing.Leaving
+                } else {
+                    Doing.Waiting
+                },
+            },
+            .Leaving => {
+                let wake = self.idle.give_poller(nth)
+                self.wake(wake)
+                Doing.Searching
+            },
+        }
+        self.doing[nth] = next
+    }
+
+    /// Whether some worker sees what is ready without being called.
+    fn is_seen(self: &Self) -> bool {
+        for doing in &self.doing {
+            match *doing {
+                .Searching | .Found(_) | .Missed | .Entered | .Leaving => return true,
+                .Nothing | .Starting | .Running | .Polling | .Waiting => { },
+            }
+        }
+        false
+    }
+}
+
+@cases(1000)
+test "a task that is ready is seen, whatever the workers do" fn(heap: Heap)
+        uses Random {
+    let count = 1 + Random.below(8_usize)
+    mut standings: Vec[Standing] = Vec.new(heap)
+    mut doing: Vec[Doing] = Vec.new(heap)
+    for nth in 0..count {
+        standings.push(Standing.NotStarted)
+        doing.push(if nth == 0 { Doing.Running } else { Doing.Nothing })
+    }
+    let idle = unsafe { Idle.new(standings.as_mut_slice().as_mut_ptr(), count) }
+    mut workers = Workers(idle: idle.move(), doing: doing.move(), ready: 0)
+    for _ in 0..1000_u16 {
+        workers.step(Random.below(count))
+        let (settled:, searching:) = counted(&workers.idle)
+        if workers.ready > 0 && settled > 0 {
+            assert(searching > 0 || workers.is_seen())
+        }
+        assert(workers.idle.is_all_settled() == (settled == workers.idle.started))
+        if workers.idle.is_all_settled() {
+            assert(workers.ready == 0)
+            // What another thread does goes on.
+            workers.make_ready()
+        }
+    }
+}
+
+test "a thread that the system refuses is asked for again by the next that calls" {
+    mut standings = [Standing.NotStarted, Standing.NotStarted]
+    mut idle = unsafe { Idle.new(standings.as_mut_slice().as_mut_ptr(), 2) }
+    for _ in 0..3_u8 {
+        assert(idle.call_any() == Wake.Start(1))
+        // With another task made ready meanwhile.
+        assert(idle.call_any() == Wake.Nobody)
+        assert(idle.not_started(1) == Wake.Nobody)
+        assert(idle.started == 1)
+        let (settled:, searching:) = counted(&idle)
+        assert(settled == 0)
+        assert(searching == 0)
+    }
+}
+
+test "the poller goes from one that waits to the next, and the last to come is called first" {
+    mut standings = [Standing.NotStarted, Standing.NotStarted, Standing.NotStarted]
+    mut idle = unsafe { Idle.new(standings.as_mut_slice().as_mut_ptr(), 3) }
+    for nth in 1..3_usize {
+        assert(idle.call_any() == Wake.Start(nth))
+        assert(idle.found(nth, false) == Wake.Nobody)
+    }
+    for nth in 0..3_usize {
+        idle.enter(nth)
+    }
+    assert(idle.look(0) == Look.InPoller)
+    assert(idle.look(1) == Look.BySignal)
+    assert(!idle.is_all_settled())
+    assert(idle.look(2) == Look.BySignal)
+    assert(idle.is_all_settled())
+    // From the middle of those that wait, and to no more than it.
+    assert(idle.call(1) == Wake.Signal(1))
+    assert(idle.look(1) == Look.Called)
+    assert(idle.call(1) == Wake.Nobody)
+    assert(idle.call_any() == Wake.Nobody)
+    // For the one that was not called for.
+    assert(idle.found(1, false) == Wake.Signal(2))
+    assert(idle.found(2, true) == Wake.Poller)
+    assert(!idle.take_poller(2))
+    assert(idle.give_poller(2) == Wake.Nobody)
+    idle.enter(1)
+    assert(idle.give_poller(0) == Wake.Signal(1))
+    assert(idle.look(1) == Look.InPoller)
+    assert(idle.call(1) == Wake.Poller)
+    assert(idle.give_poller(1) == Wake.Nobody)
+    assert(idle.take_poller(2))
+    assert(idle.give_poller(2) == Wake.Nobody)
+}
+
+test "what one of two that search leaves is not forgotten" {
+    mut standings: Array[Standing, 4] = Array.filled(Standing.NotStarted)
+    mut idle = unsafe { Idle.new(standings.as_mut_slice().as_mut_ptr(), 4) }
+    for nth in 1..4_usize {
+        assert(idle.call_any() == Wake.Start(nth))
+        assert(idle.found(nth, false) == Wake.Nobody)
+    }
+    for nth in 0..4_usize {
+        idle.enter(nth)
+    }
+    assert(idle.call_any() == Wake.Signal(3))
+    // The poller gave it several tasks.
+    assert(idle.call(0) == Wake.Poller)
+    assert(idle.found(0, true) == Wake.Nobody)
+    // It took one of its own before those came, and knows of no more.
+    assert(idle.found(3, false) == Wake.Signal(2))
+    assert(idle.found(2, false) == Wake.Nobody)
+}
