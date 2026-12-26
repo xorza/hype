@@ -1,7 +1,7 @@
 //! Who answers requests.
 
 use core.alloc.Heap
-use core.marker.{Send, Sync}
+use core.marker.{Copy, Send, Sync}
 use error.{HttpError, Malformed, Part}
 use h1.connection.Connection
 use h2.mux.Mux
@@ -23,19 +23,26 @@ use way.Way
 /// How long nobody is accepted where the system has no more room, as some of those there are will end.
 comptime FULL_WAIT: Duration = Duration.from_ms(10)
 
+/// Where those who ask connect. More sorts may come, as the sockets of Unix.
+@non_exhaustive
+@derive(Copy)
+export enum Listener { Tcp(listener: &TcpListener) }
+
 /// Answers whoever connects to `listener`, and speaks by `over`: `handler` is run with each request, many at once.
 ///
 /// It goes on until `until` ends. Then it takes no more, closes the connections that nobody asks on, and gives the requests that
 /// are there `limits.grace_time` to be answered. It does so too where the listener fails, and gives that error.
 export async fn serve(
     heap: Heap,
-    listener: &TcpListener,
+    listener: Listener,
     over: Over,
-    limits: &ServerLimits,
+    limits: ServerLimits,
     until: &mut async fn() + Send,
     handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
 ) -> Result[(), NetError]
         uses Clock, Net, Random, Tasks {
+    let .Tcp(listener) = listener
+    let limits = &limits
     let stop = Stop.new(heap)
     let both = Tasks.race(
         async || {

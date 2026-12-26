@@ -2,12 +2,13 @@
 
 use core.cmp.{Eq, Ord}
 use core.fmt.{Show, Writer}
+use core.hash.Hash
 use core.marker.Copy
 use core.panic.assert
 
 /// What became of a request, in a number from 200 to 999, by [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#section-15). One below
 /// that says that the answer is still to come, and is this package's to read and write.
-@derive(Copy, Eq, Ord)
+@derive(Copy, Eq, Hash, Ord)
 export struct Status { code: u16 }
 
 impl Status {

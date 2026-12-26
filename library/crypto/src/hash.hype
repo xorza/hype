@@ -4,11 +4,12 @@
 
 use core.mem.hidden_address
 
-/// The longest `size` and `block_size` there are: those of SHA-512 and of SHA3-224.
-pub comptime SIZE_MAX = 64_usize
-pub comptime BLOCK_SIZE_MAX = 144_usize
+/// The longest `size` and `block_size` that a `Hash` may have: those of SHA-512 and of SHA3-224.
+export comptime SIZE_MAX = 64_usize
+export comptime BLOCK_SIZE_MAX = 144_usize
 
-/// A hash that is being computed. A copy of one goes on by itself.
+/// A hash that is being computed. A copy of one goes on by itself. Another package may have one more, no longer than `SIZE_MAX` and
+/// `BLOCK_SIZE_MAX`.
 export trait Hash {
     fn write(self: &mut Self, p: &[u8])
 

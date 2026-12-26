@@ -33,7 +33,7 @@ export struct ServerConfig {
 /// What a client has to show of itself.
 pub struct ClientAuth { pub authorities: Authorities, pub need: ClientCertificate }
 
-/// Whether a client may do without a certificate.
+/// Whether a client may do without a certificate. There is no third case.
 @derive(Copy, Eq)
 export enum ClientCertificate {
     /// A client that has none is served too, and `peer_certificates` gives none of it.

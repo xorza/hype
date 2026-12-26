@@ -177,7 +177,7 @@ impl Writer {
         match self.rest {
             .Nothing | .Length(0) => (),
             .Length(_) if self.is_silent => (),
-            .Length(_) => fail HttpError.WrongLength,
+            .Length(_) => fail HttpError.BodyLength,
             .Answer(..) => panic("an answer starts before it ends"),
             .Failed(error) => fail error,
             .Chunks if !self.is_silent => {
@@ -234,7 +234,7 @@ impl Writer {
             .Failed(error) => fail error,
         }
         if u64.from(count) > left {
-            fail HttpError.WrongLength
+            fail HttpError.BodyLength
         }
         self.rest = Rest.Length(left - u64.from(count))
         Ok(())

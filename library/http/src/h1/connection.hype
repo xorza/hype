@@ -205,7 +205,7 @@ impl Connection {
             mut room: Array[u8, 4096] = Array.filled(0)
             // What came for it, the lines of its chunks too.
             let start = reader.count
-            let count_max = u64.from(limits.unread_max)
+            let count_max = u64.from(limits.unread_bytes_max)
             Tasks.timeout(limits.unread_time, async || {
                 while !reader.is_body_read() && reader.count - start < count_max {
                     let left = usize.wrapping_from(count_max - (reader.count - start))
@@ -231,7 +231,7 @@ impl Connection {
             .read_by(
                 async |reader| Tasks.timeout(limits.unread_time, async || {
                     self.transport.finish().await()?
-                    mut left = limits.unread_max
+                    mut left = limits.unread_bytes_max
                     while !reader.is_at_end() && left > 0 {
                         let count = reader.pass_over(&self.transport).await()?
                         if count == 0 {
@@ -355,7 +355,7 @@ impl Connection {
         }
     }
 
-    pub fn peer(self: &Self) -> Address {
+    pub fn peer(self: &Self) -> Option[Address] {
         self.transport.peer()
     }
 

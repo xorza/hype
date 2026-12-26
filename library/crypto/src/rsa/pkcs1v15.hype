@@ -7,6 +7,7 @@ use core.marker.Copy
 use core.panic.assert
 
 /// The hash that a digest is of, which a signature of PKCS #1 v1.5 names.
+@non_exhaustive
 @derive(Copy, Eq)
 export enum HashName {
     Sha224,

@@ -8,7 +8,7 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use limits.ServerLimits
 use request.Request
-use server.serve
+use server.{Listener, serve}
 use std.channel.Channel
 use std.clock.{Clock, Duration}
 use std.net.{Net, TcpListener}
@@ -114,9 +114,9 @@ pub async fn served(
     let both = Tasks.join(
         async || serve(
             heap,
-            listener,
+            Listener.Tcp(listener),
             Over.Tls(config),
-            &ServerLimits(),
+            ServerLimits(),
             async || left.receive().await().drop(),
             handler,
         ).await(),

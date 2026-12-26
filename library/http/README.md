@@ -36,7 +36,7 @@ client.close()
   exchange.write(piece).await()?
   exchange.finish().await()?
   let head = exchange.answer().await()?
-  let count = exchange.body.read(&mut room).await()?
+  let count = exchange.body().read(&mut room).await()?
   exchange.close()
   ```
 - **`Tasks.timeout` bounds a request**, as it does any other wait. Each wait for the server is bounded without it too, by `ClientLimits`: 30 s for reaching it, 60 s
@@ -50,7 +50,7 @@ A server is one call, which runs its last argument with each request:
 
 ```
 use http.limits.ServerLimits
-use http.server.serve
+use http.server.{Listener, serve}
 use http.status.Status
 use http.transport.Over
 use std.net.address.Address
@@ -63,9 +63,9 @@ let listener = Net.listen(Address.any(443))?
 let signals = Signals.listen()
 let result = serve(
     heap,
-    &listener,
+    Listener.Tcp(&listener),
     Over.Tls(&config),
-    &ServerLimits(),
+    ServerLimits(),
     async || signals.wait().await().drop(),
     async |request| match request.path() {
         "/" => request.answer(Status.OK, "hello".as_bytes()).await().drop(),

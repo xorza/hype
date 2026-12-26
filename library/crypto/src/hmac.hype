@@ -30,6 +30,9 @@ impl[H: Hash] Hmac[H] {
         outer.reset()
         mut inner = outer.clone()
         let block_size = inner.block_size()
+        assert(block_size <= BLOCK_SIZE_MAX)
+        assert(inner.size() <= SIZE_MAX)
+        assert(inner.size() <= block_size)
         mut pad = Array[u8, BLOCK_SIZE_MAX].filled(0)
         if key.len() > block_size {
             // If key is too big, hash it.
@@ -81,7 +84,8 @@ impl[H: Hash] Hmac[H] {
         self.outer.size()
     }
 
-    pub fn block_size(self: &Self) -> usize {
+    /// The bytes that the hash takes at a time.
+    export fn block_size(self: &Self) -> usize {
         self.outer.block_size()
     }
 

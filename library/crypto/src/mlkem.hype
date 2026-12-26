@@ -9,6 +9,7 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/mlkem/mlkem768.go
 
 use core.alloc.Heap
+use core.cmp.Eq
 use core.marker.Copy
 use core.mem.wipe
 use core.ops.Destroy
@@ -92,6 +93,13 @@ export struct EncapsulationKey {
     t: Array[NttElement, K],
     /// A[i*k+j] = sampleNTT(ρ, j, i)
     a: Array[NttElement, K_SQUARED],
+}
+
+/// By what the other fields are made of.
+impl Eq for EncapsulationKey {
+    fn eq(self: &Self, other: &Self) -> bool {
+        self.rho == other.rho && self.t == other.t
+    }
 }
 
 impl DecapsulationKey {
@@ -338,6 +346,19 @@ test "a hundred keys are those of Go" fn(heap: Heap) {
         hex(heap, &sum).as_str() ==
             "1114b1b6699ed191734fa339376afa7e285c9e6acf6ff0177d346696ce564415",
     )
+}
+
+test "two keys are equal where all of their bytes are" {
+    let dk = DecapsulationKey.from_seed(&Array[u8, SEED_SIZE].filled(7))
+    let key = dk.encapsulation_key()
+    let bytes = key.bytes()
+    assert(some(EncapsulationKey.from_bytes(&bytes)) == *key)
+    // The first byte is of a polynomial, and the last of the seed.
+    for at in &[0, bytes.len() - 1] {
+        mut other = bytes
+        other[*at] ^= 1
+        assert(some(EncapsulationKey.from_bytes(&other)) != *key)
+    }
 }
 
 test "a key with a number that is not reduced is refused, and each byte of a ciphertext counts" fn(

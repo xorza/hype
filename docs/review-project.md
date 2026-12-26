@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 126 batches with 376 items in nine areas. No question for the owner is open.
+There are 125 batches with 368 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -13,7 +13,7 @@ There are 126 batches with 376 items in nine areas. No question for the owner is
 | `front` | text, syntax, formatter, errors and the editor | 10 | 29 |
 | `driver` | the driver, manifests, collections and targets | 14 | 28 |
 | `core-std` | `library/core` and `library/std` | 7 | 36 |
-| `net-libs` | `library/crypto`, `library/tls` and `library/http` | 5 | 26 |
+| `net-libs` | `library/crypto`, `library/tls` and `library/http` | 4 | 18 |
 | `harness` | tests, CI, editors and documents | 24 | 78 |
 
 "Hype" is `compiler/hype`, "C" is `compiler/c`. A place is `path:line` in the tree at commit `b7d0f43e`. "By reading" marks what no run has shown.
@@ -509,7 +509,6 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| net-libs-21 | The public names, before the first release | The names of `http`, `tls` and `crypto` | - |
 | harness-9 | What the documents state wrongly of the language | The design says what is not so | - |
 | harness-11 | Rules and limits that no case shows | Rules that no case shows, before others build on them | harness-9 |
 | harness-13 | The examples of the design are read by both parsers | The examples of the design are parsed | - |

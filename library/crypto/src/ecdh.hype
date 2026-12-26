@@ -23,11 +23,12 @@ use std.random.Random
 use subtle.{constant_time_compare, constant_time_less_or_eq_bytes}
 use test_data.{hex, some, unhex}
 
+@non_exhaustive
 @derive(Copy, Eq)
 export enum Curve { X25519, P256, P384 }
 
 /// What the other side is sent.
-@derive(Copy)
+@derive(Copy, Eq)
 export struct PublicKey { curve: Curve, key: KeyBytes }
 
 /// What nobody is sent.
@@ -319,6 +320,8 @@ test "both sides have the same secret" fn(heap: Heap)
         let a = PrivateKey.generate(*curve)
         let b = PrivateKey.generate(*curve)
         assert(a.as_bytes() != b.as_bytes())
+        assert(some(PublicKey.from_bytes(*curve, a.public_key().as_bytes())) == *a.public_key())
+        assert(*a.public_key() != *b.public_key())
         let ab = some(a.ecdh(b.public_key()))
         assert(ab.as_bytes() == some(b.ecdh(a.public_key())).as_bytes())
         assert(ab.as_bytes().len() == scalar_len(*curve))

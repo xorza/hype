@@ -1,5 +1,6 @@
 //! The bytes that a public key, a coordinate or a signature is written as.
 
+use core.cmp.Eq
 use core.marker.Copy
 
 /// The bytes of the longest, a signature by P-384 with its headers.
@@ -31,5 +32,12 @@ impl KeyBytes {
 
     pub fn as_mut_slice(self: &mut Self) -> &mut [u8] {
         &mut self.bytes[..self.len]
+    }
+}
+
+/// The time tells where two differ, so it is for what is public.
+impl Eq for KeyBytes {
+    fn eq(self: &Self, other: &Self) -> bool {
+        self.as_slice() == other.as_slice()
     }
 }

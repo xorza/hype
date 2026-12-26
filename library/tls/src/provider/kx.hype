@@ -135,6 +135,7 @@ impl ActiveKeyExchange {
                     .X25519 => KxGroup.X25519,
                     .P256 => KxGroup.Secp256r1,
                     .P384 => KxGroup.Secp384r1,
+                    _ => panic("no group is of another curve"),
                 }
             },
             .Hybrid(..) => KxGroup.X25519MlKem768,

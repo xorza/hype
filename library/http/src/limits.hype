@@ -8,9 +8,9 @@ use std.clock.Duration
 @derive(Copy)
 export struct MessageLimits {
     /// The bytes of its first line, of the line of one header and of the size of a chunk.
-    export line_max: usize = 8192,
+    export line_bytes_max: usize = 8192,
     /// The bytes of its headers, or of its trailers, each counted with 32 more.
-    export headers_max: usize = 32_768,
+    export headers_bytes_max: usize = 32_768,
     export header_count_max: usize = 100,
     /// For each next piece of a body, read or written, and for the headers of an answer.
     export piece_time: Duration = Duration.from_s(60),
@@ -47,7 +47,7 @@ export struct ServerLimits {
     /// For the requests that are there once the server is to stop.
     export grace_time: Duration = Duration.from_s(30),
     /// How much is read of a body that its handler left, so that the answer comes through and the connection is of use again.
-    export unread_max: usize = 262_144,
+    export unread_bytes_max: usize = 262_144,
     /// And for how long.
     export unread_time: Duration = Duration.from_s(5),
 }

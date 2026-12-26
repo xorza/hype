@@ -3,6 +3,7 @@
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
+use core.hash.Hash
 use core.marker.Copy
 use core.number.Parse
 use core.panic.{assert, unreachable}
@@ -14,7 +15,8 @@ use syntax.is_token
 
 /// What a request asks of what its `Url` names, by [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#section-9). `CONNECT` is none
 /// of them, as it asks for a connection.
-@derive(Copy, Eq)
+@non_exhaustive
+@derive(Copy, Eq, Hash)
 export enum Method {
     Get,
     Head,
@@ -29,7 +31,7 @@ export enum Method {
 }
 
 /// The name of a method that `Method` has no word for.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Hash)
 export struct OtherMethod { bytes: Array[u8, 24], length: u8 }
 
 comptime NAMED: Array[(name: &Str, method: Method), 8] = [

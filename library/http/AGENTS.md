@@ -116,6 +116,8 @@ touches no network, and the `Mux` reads and writes for it.
   its next read or write. It gives nothing, so what fails in it is its own to tell. A request closed with no answer ends its stream, or its connection of 1.1.
 - **The type of a handler declares the effects a request asks**, `uses dyn Clock, dyn Net, dyn Random, dyn Tasks`, as the connection is of the `Net` that
   `serve` was given; [`Net.serve`](../AGENTS.md#tasks) runs it.
+- **Room is kept for sockets of Unix**: `serve` takes an enum `Listener`, which has `Tcp` alone for now, and `peer` gives an `Option[Address]`, also of a `TlsStream`. Go's
+  `http.Serve` takes any [`net.Listener`](https://pkg.go.dev/net/http#Serve). Refused: all of it now, which nobody asked for; signatures that rule it out.
 - **What a server speaks over is an argument, `Over.Tcp` or `Over.Tls(&config)`**, so nobody serves in the clear by leaving something out. Refused: a second
   function for TLS, as Go's [`ServeTLS`](https://pkg.go.dev/net/http#Server.ServeTLS); a listener of either sort, which takes a trait for the two there are.
 - **Once the closure `until` ends, `serve` takes no more, closes the quiet connections, lets each request end for 30 s and stops the rest.** So it is given a

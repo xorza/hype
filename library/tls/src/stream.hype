@@ -119,8 +119,8 @@ impl TlsStream {
     }
 
     /// The address of the other end.
-    export fn peer(self: &Self) -> Address {
-        self.tcp.peer()
+    export fn peer(self: &Self) -> Option[Address] {
+        Some(self.tcp.peer())
     }
 
     /// Which sort of handshake there was.

@@ -86,6 +86,7 @@ impl SigningKey {
                 let scheme = match key.public_key().curve() {
                     .P256 => SignatureScheme.EcdsaNistp256Sha256,
                     .P384 => SignatureScheme.EcdsaNistp384Sha384,
+                    _ => return None,
                 }
                 if offered.contains(&scheme) { Some(scheme) } else { None }
             },
@@ -116,6 +117,7 @@ impl SigningKey {
                 let signature = match key.public_key().curve() {
                     .P256 => key.sign(&sha256.sum256(message)),
                     .P384 => key.sign(&sha512.sum384(message)),
+                    _ => panic("no scheme is of another curve"),
                 }
                 Some(Vec.from_slice(heap, signature.as_slice()))
             },

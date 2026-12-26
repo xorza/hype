@@ -24,10 +24,11 @@ use std.bench.Bench
 use std.random.Random
 use test_data.{hex, pattern, some, unhex}
 
+@non_exhaustive
 @derive(Copy, Eq)
 export enum Curve { P256, P384 }
 
-@derive(Copy)
+@derive(Copy, Eq)
 export struct PublicKey {
     curve: Curve,
     /// The point's uncompressed encoding.
@@ -463,6 +464,9 @@ test "a digest is cut at the length of the order" fn(heap: Heap)
     let digest = pattern(heap, 64)
     for (curve:, len:) in &[(curve: Curve.P256, len: 32_usize), (curve: Curve.P384, len: 48)] {
         let key = PrivateKey.generate(*curve)
+        let read = some(PublicKey.from_bytes(*curve, key.public_key().as_bytes()))
+        assert(read == *key.public_key())
+        assert(read != *PrivateKey.generate(*curve).public_key())
         let signature = key.sign(digest.as_slice())
         assert(key.public_key().verify(digest.as_slice(), signature.as_slice()))
         assert(key.public_key().verify(&digest[..*len], signature.as_slice()))

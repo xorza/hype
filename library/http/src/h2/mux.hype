@@ -231,7 +231,7 @@ impl Mux {
             self.flush().await()?
             mut input = self.reading.receive().await()?
             self.transport.finish().await()?
-            mut left = limits.unread_max
+            mut left = limits.unread_bytes_max
             while left > 0 {
                 input.clear()
                 let count = self.transport.read(input.unfilled()).await()?
@@ -420,7 +420,7 @@ impl Mux {
             uses Net, Tasks {
         self.write_by(put.move()).await() catch error {
             // What is of the wrong length was not put out.
-            if error == HttpError.WrongLength {
+            if error == HttpError.BodyLength {
                 fail error
             }
             fail self.gave_up_on(place, error)
@@ -474,7 +474,7 @@ impl Mux {
         }
     }
 
-    pub fn peer(self: &Self) -> Address {
+    pub fn peer(self: &Self) -> Option[Address] {
         self.transport.peer()
     }
 

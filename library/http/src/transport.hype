@@ -19,6 +19,7 @@ use tls.stream.TlsStream
 pub enum Transport { Plain(stream: TcpStream), Tls(stream: TlsStream) }
 
 /// What a server speaks HTTP over.
+@non_exhaustive
 @derive(Copy)
 export enum Over {
     /// The connection itself, for `http`.
@@ -126,9 +127,9 @@ impl Transport {
         }
     }
 
-    pub fn peer(self: &Self) -> Address {
+    pub fn peer(self: &Self) -> Option[Address] {
         match self {
-            .Plain(stream) => stream.peer(),
+            .Plain(stream) => Some(stream.peer()),
             .Tls(stream) => stream.peer(),
         }
     }

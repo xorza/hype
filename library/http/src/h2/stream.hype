@@ -202,10 +202,10 @@ impl Stream {
         match self.rest {
             .All => panic("a message starts before its body"),
             .Unknown(..) => Ok(()),
-            .Nothing => if count == 0 { Ok(()) } else { fail HttpError.WrongLength },
+            .Nothing => if count == 0 { Ok(()) } else { fail HttpError.BodyLength },
             .Length(left:, is_silent:) => {
                 if u64.from(count) > left {
-                    fail HttpError.WrongLength
+                    fail HttpError.BodyLength
                 }
                 let left = left - u64.from(count)
                 self.rest = Rest.Length(left:, is_silent:)

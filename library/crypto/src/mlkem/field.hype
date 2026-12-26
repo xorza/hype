@@ -2,13 +2,14 @@
 //!
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/mlkem/field.go
 
+use core.cmp.Eq
 use core.marker.Copy
 use core.panic.assert
 use mlkem.{ENCODING_SIZE1, ENCODING_SIZE10, ENCODING_SIZE12, ENCODING_SIZE4, N, Q}
 use sha3.shake.Shake
 
 /// An integer modulo q, an element of ℤ_q. It is always reduced.
-@derive(Copy)
+@derive(Copy, Eq)
 pub struct FieldElement { value: u16 }
 
 /// It, where it is < q.
@@ -112,7 +113,7 @@ fn decompress(y: u16, d: u32) -> FieldElement {
 pub struct RingElement { f: Array[FieldElement, N] }
 
 /// An NTT representation, an element of T_q, represented as an array according to FIPS 203, Section 2.4.4.
-@derive(Copy)
+@derive(Copy, Eq)
 pub struct NttElement { f: Array[FieldElement, N] }
 
 comptime ZERO: Array[FieldElement, N] = Array.filled(FieldElement(value: 0))

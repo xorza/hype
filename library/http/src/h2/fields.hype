@@ -103,7 +103,7 @@ impl Fields {
         }
         self.count += 1
         self.size += name.len() + value.len() + COUNTED_MORE
-        if self.count > self.limits.header_count_max || self.size > self.limits.headers_max {
+        if self.count > self.limits.header_count_max || self.size > self.limits.headers_bytes_max {
             fail HttpError.TooLong(Part.Headers)
         }
         Ok(())
@@ -500,7 +500,7 @@ test "headers behind a body say nothing of it" fn(heap: Heap) {
 }
 
 test "headers have a bound, each counted with 32 bytes more" fn(heap: Heap) {
-    let limits = MessageLimits(headers_max: 100, header_count_max: 3)
+    let limits = MessageLimits(headers_bytes_max: 100, header_count_max: 3)
     mut fits = Fields.new(heap, limits)
     // 34 each.
     fits.push("a".as_bytes(), "b".as_bytes())

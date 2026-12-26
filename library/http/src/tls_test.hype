@@ -41,7 +41,8 @@ async fn who(heap: Heap, request: Request)
     for shown in &certificates {
         assert(shown.as_slice() == bytes_of(heap, CERTIFICATE).as_slice())
     }
-    let text = String.from(heap, "${request.peer()} ${certificates.len()}")
+    let peer = request.peer() else { panic("it came over TCP") }
+    let text = String.from(heap, "${peer} ${certificates.len()}")
     request.answer(Status.OK, text.as_str().as_bytes()).await().drop()
 }
 

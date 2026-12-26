@@ -16,7 +16,7 @@ use limits.{MessageLimits, ServerLimits}
 use method.Method
 use request.Request
 use script.{Step, follow, heard, mixed}
-use server.serve
+use server.{Listener, serve}
 use status.Status
 use std.channel.Channel
 use std.clock.{Clock, Duration}
@@ -47,9 +47,9 @@ fn met(
                 let both = Tasks.join(
                     async || serve(
                         heap,
-                        &listener,
+                        Listener.Tcp(&listener),
                         Over.Tcp,
-                        &limits,
+                        limits,
                         async || left.receive().await().drop(),
                         handler,
                     ).await(),
@@ -424,8 +424,8 @@ test "the lines of chunks are not much longer than chunks need" fn(heap: Heap)
 @cases(5)
 test "a request longer than it may be is refused" fn(heap: Heap)
         uses Random, Tasks {
-    let message = MessageLimits(line_max: 20, headers_max: 85, header_count_max: 2)
-    let limits = ServerLimits(message:, unread_max: 20)
+    let message = MessageLimits(line_bytes_max: 20, headers_bytes_max: 85, header_count_max: 2)
+    let limits = ServerLimits(message:, unread_bytes_max: 20)
     let last = "DATEcontent-length: 0\r\nconnection: close\r\n\r\n"
     let too_long = String.from(heap, "HTTP/1.1 414 URI Too Long\r\n${last}")
     let too_many = String.from(heap, "HTTP/1.1 431 Request Header Fields Too Large\r\n${last}")
@@ -503,7 +503,7 @@ test "a request longer than it may be is refused" fn(heap: Heap)
         ]
         met(
             heap,
-            ServerLimits(unread_max: 20),
+            ServerLimits(unread_bytes_max: 20),
             if *is_kept { &steps } else { &steps[..4] },
             async |request| { by_path(heap, request.move()).await() },
         )
@@ -523,9 +523,9 @@ test "whatever comes, each answer is one and the connection ends" fn(heap: Heap,
                 let both = Tasks.join(
                     async || serve(
                         heap,
-                        &listener,
+                        Listener.Tcp(&listener),
                         Over.Tcp,
-                        &ServerLimits(),
+                        ServerLimits(),
                         async || left.receive().await().drop(),
                         async |request| by_path(heap, request.move()).await(),
                     ).await(),
@@ -622,9 +622,9 @@ test "a server that is to stop answers those there are, and takes no more" fn(he
                         async || {
                             let result = serve(
                                 heap,
-                                &listener,
+                                Listener.Tcp(&listener),
                                 Over.Tcp,
-                                &ServerLimits(),
+                                ServerLimits(),
                                 async || stopped.receive().await().drop(),
                                 async |request| {
                                     is_asked.close()
@@ -684,9 +684,9 @@ test "no more connections are open at once than was said" fn(heap: Heap)
                 Tasks.join(
                     async || serve(
                         heap,
-                        &listener,
+                        Listener.Tcp(&listener),
                         Over.Tcp,
-                        &ServerLimits(connection_count_max: 2),
+                        ServerLimits(connection_count_max: 2),
                         async || left.receive().await().drop(),
                         async |request| {
                             let now = count.add(1) + 1

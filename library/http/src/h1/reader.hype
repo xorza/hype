@@ -61,7 +61,7 @@ impl Reader {
     pub fn new(heap: Heap, limits: MessageLimits) -> Reader {
         Reader(
             heap:,
-            input: Input.new(heap, limits.line_max + LINE_END),
+            input: Input.new(heap, limits.line_bytes_max + LINE_END),
             next: Next.Nothing,
             limits:,
             is_last: false,
@@ -350,7 +350,8 @@ impl Reader {
                 return headers
             }
             push_line(&mut headers, line, folding)?
-            if headers.len() > limits.header_count_max || headers.size() > limits.headers_max {
+            if headers.len() > limits.header_count_max ||
+                    headers.size() > limits.headers_bytes_max {
                 fail HttpError.TooLong(Part.Headers)
             }
         }

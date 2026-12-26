@@ -41,10 +41,7 @@ export struct Request {
 /// An answer whose body is written piece by piece. One task may write it as another reads the body of the request. One that is
 /// closed before `finish` ends the connection, or its stream of HTTP/2, by which the client knows that it is not whole.
 @must_close
-export struct Reply {
-    /// What the client sends still.
-    export body: Body,
-}
+export struct Reply { body: Body }
 
 impl Request {
     pub fn new(
@@ -79,8 +76,8 @@ impl Request {
         Some(parts.after)
     }
 
-    /// The address of the other end, which a proxy is where one passes requests on.
-    export fn peer(self: &Self) -> Address {
+    /// The address of the other end, which a proxy is where one passes requests on, or `None` where it has none.
+    export fn peer(self: &Self) -> Option[Address] {
         self.body.way().peer()
     }
 
@@ -141,13 +138,18 @@ impl Request {
 }
 
 impl Reply {
+    /// What the client sends still.
+    export fn body(self: &Self) -> &Body {
+        &self.body
+    }
+
     /// Writes more of the body. It is on its way then, but is not known to have come.
     export async fn write(self: &Self, bytes: &[u8]) -> Result[(), HttpError]
             uses Clock, Net, Random, Tasks {
         self.body.way().write(bytes).await()
     }
 
-    /// Says that the body is over. `WrongLength` where that is not where it was said to be.
+    /// Says that the body is over. `BodyLength` where that is not where it was said to be.
     export async fn finish(self: &Self) -> Result[(), HttpError]
             uses Net, Tasks {
         self.body.way().finish(None).await()

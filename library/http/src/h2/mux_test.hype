@@ -20,7 +20,7 @@ use length.Length
 use limits.{ClientLimits, ServerLimits}
 use method.Method
 use request.Request
-use server.serve
+use server.{Listener, serve}
 use server_test.mirror
 use status.Status
 use std.channel.Channel
@@ -240,7 +240,8 @@ test "requests share a connection, and wait where there are no more" fn(heap: He
             async |request| {
                 there.lock(|there| *there += 1)
                 there.wait(|there| if *there >= *at_once { Some(()) } else { None }).await().drop()
-                let from = String.from(heap, request.peer())
+                let peer = request.peer() else { panic("it came over TCP") }
+                let from = String.from(heap, peer)
                 request.answer(Status.OK, from.as_str().as_bytes()).await().drop()
             },
             async |client| assert(ports_of(heap, client, *count).await() == *ports),
@@ -287,7 +288,7 @@ async fn echo(request: Request)
     defer reply.close()
     mut room: Array[u8, 5000] = Array.filled(0)
     loop {
-        let count = reply.body.read(&mut room).await() catch _ { return }
+        let count = reply.body().read(&mut room).await() catch _ { return }
         if count == 0 {
             break
         }
@@ -335,7 +336,7 @@ async fn read_counted(exchange: &Exchange, length: usize) -> Result[(), HttpErro
     mut room: Array[u8, 6000] = Array.filled(0)
     mut done = 0_usize
     loop {
-        let count = exchange.body.read(&mut room).await()?
+        let count = exchange.body().read(&mut room).await()?
         if count == 0 {
             break
         }
@@ -418,9 +419,9 @@ test "a server that is to stop answers the requests it has, and takes no more" f
         let both = Tasks.join(
             async || serve(
                 heap,
-                listener,
+                Listener.Tcp(listener),
                 Over.Tls(&config),
-                &ServerLimits(),
+                ServerLimits(),
                 async || stop.receive().await().drop(),
                 async |request| {
                     let _ = count.add(1)
@@ -532,7 +533,7 @@ test "a request that a server has not looked at is sent again, three times" fn(h
             async |client| {
                 let got = got(heap, client, Method.Post).await()
                 if got_it.is_empty() {
-                    assert(got == String.from(heap, HttpError.Refused))
+                    assert(got == String.from(heap, HttpError.NotLookedAt))
                 } else {
                     assert(got.as_str() == *got_it)
                 }

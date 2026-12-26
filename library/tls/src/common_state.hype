@@ -57,6 +57,7 @@ pub struct CommonState {
 }
 
 /// Describes which sort of handshake happened.
+@non_exhaustive
 @derive(Copy, Eq, Show)
 export enum HandshakeKind {
     /// A full handshake.

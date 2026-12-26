@@ -454,20 +454,6 @@ Needs: net-libs-16      Waits for the owner: nothing
 - [ ] `library/tls/src/msgs/deframer/buffers.hype:78`: a connection keeps up to 64 KiB of room from its handshake for good. Target: in `unfilled`, with nothing held and a room above `MAX_WIRE_SIZE`, a new `Vec` of the first size.
       Test: at the end of "the room for what is received doubles where all of it was used, and has an end": after a room of 65,535 bytes was emptied, the next is 4096.
 
-#### net-libs-21. The public names, before the first release
-Files: the exported types of the three packages, their README, the programs of `tests/{http,tls,crypto}`, and `tests/harness/tests/hype/releases.rs`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `library/http/src/error.hype:40`: enums that a protocol extends are closed. Target: `@non_exhaustive` as the decision lists, and a sentence at those that stay closed.
-- [ ] `library/http/src/client.hype:37` and `request.hype:41`: `Exchange` and `Reply` have one exported field and no other, so a program can build one of another's body and meets a panic. Target: `body` is private and `fn body(self: &Self) -> &Body` gives it.
-      Test: that such a construction is refused is held by the visibility; the tests of both call `body()`.
-- [ ] `library/tls/src/enums.hype:214`: `CipherSuite`, `NamedGroup` and `ProtocolVersion` are exported and no exported signature names them. Target: `pub`.
-- [ ] `library/tls/src/pki_types/server_name.hype:16`: the types a program names lie under the paths of the source. Target: the five modules of the decision on paths, in a commit of moves alone. The program at `tests/harness/tests/hype/releases.rs:1431` changes its path.
-- [ ] `library/http/src/error.hype:23`: `Refused` reads as an answer, and two enums have a `WrongLength`. Target: `NotLookedAt`, and `BodyLength` for what a program wrote. `serve` takes its limits by value, and `line_max`, `headers_max` and `unread_max` become `line_bytes_max`, `headers_bytes_max` and `unread_bytes_max`.
-- [ ] `library/http/src/request.hype:80`: `peer` and `serve` can say TCP alone. Target: `Option[Address]` and the enum `Listener`.
-- [ ] `library/http/src/status.hype:11`, `method.hype:12`, `library/tls/src/pki_types/server_name.hype:73`: no map can have these as keys. Target: `Hash` for `Method`, `Status` and `DnsName`, that of `DnsName` over its lower case, as its `Eq` ignores case; `Eq` for the public keys of `ecdh`, `ecdsa` and `mlkem`.
-      Test: `Example.com` and `example.COM` have one hash.
-- [ ] `library/crypto/src/hash.hype:6`: a hash of another package with a longer block panics by an index, and the bound is not public. Target: `export` for both constants and `Hmac.block_size`, a sentence in `Hash`, and an `assert` in `Hmac.new`. A line in the README for the short functions that are left out.
-
 #### net-libs-22. What nothing uses
 Files: `library/tls/src/{error,conn,common_state}.hype`, `msgs/handshake.hype`, `client/`, `server/`, `webpki/cert.hype`, `tls13/auth.hype`, `library/http/src/`, `library/crypto/src/ecdh.hype`, `tests/tls/bogo/main.hype`
 Needs: net-libs-16      Waits for the owner: nothing

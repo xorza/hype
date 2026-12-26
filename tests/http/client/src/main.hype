@@ -141,7 +141,7 @@ async fn write_all(exchange: &Exchange, bytes: &[u8]) -> Result[(), HttpError]
 async fn tell_answer(heap: Heap, exchange: &Exchange, turn: &Mutex[()]) -> Result[(), HttpError]
         uses Clock, Net, Out, Random, Tasks {
     let head = exchange.answer().await()?
-    tell(heap, head.status, &exchange.body, turn).await()
+    tell(heap, head.status, exchange.body(), turn).await()
 }
 
 /// Prints an answer once all of it has come.

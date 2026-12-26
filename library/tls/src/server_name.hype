@@ -5,6 +5,7 @@
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
+use core.hash.{Hash, Hasher}
 use core.iter.Iterator
 use core.marker.Copy
 use core.number.Parse
@@ -13,7 +14,8 @@ use core.string.String
 use std.net.address.Ip
 
 /// Encodes ways a client can know the expected name of the server.
-@derive(Copy)
+@non_exhaustive
+@derive(Copy, Hash)
 export enum ServerName {
     /// The server is identified by a DNS name.  The name is sent in the TLS Server Name Indication (SNI) extension.
     DnsName(name: DnsName),
@@ -90,6 +92,16 @@ impl DnsName {
 impl Eq for DnsName {
     fn eq(self: &Self, other: &Self) -> bool {
         self.text.eq_ignoring_ascii_case(other.text)
+    }
+}
+
+/// Over its lower case, as two that differ in that alone are equal.
+impl Hash for DnsName {
+    fn hash(self: &Self, into: &mut Hasher) {
+        for byte in self.text.as_bytes() {
+            into.add(u64.from(u32.from(char.from(*byte).to_ascii_lower())))
+        }
+        into.add(u64.from(self.text.len()))
     }
 }
 
@@ -240,4 +252,17 @@ test "a server is named by its name or its address" {
     assert(ServerName.parse("2001:db8::1") is Some(.IpAddress(.V6(_))))
     assert(ServerName.parse("192.0.2.") is None)
     assert(ServerName.parse("a b") is None)
+}
+
+test "names that are equal have one hash" {
+    let hash_of = |name: ServerName| {
+        mut hasher = Hasher.new()
+        name.hash(&mut hasher)
+        hasher.finish()
+    }
+    let of = |text: &Str| hash_of(ServerName.parse(text) else { panic("it is a name") })
+    assert(of("Example.com") == of("example.COM."))
+    assert(of("example.com") != of("example.org"))
+    assert(of("192.0.2.1") == of("192.0.2.1"))
+    assert(of("192.0.2.1") != of("192.0.2.2"))
 }

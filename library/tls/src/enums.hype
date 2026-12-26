@@ -209,9 +209,8 @@ impl Codec for ContentType {
     }
 }
 
-@non_exhaustive
 @derive(Copy, Eq, Show)
-export enum ProtocolVersion {
+pub enum ProtocolVersion {
     Ssl2,
     Ssl3,
     Tls10,
@@ -259,9 +258,8 @@ impl TlsListElement for ProtocolVersion {
     }
 }
 
-@non_exhaustive
 @derive(Copy, Eq, Show)
-export enum CipherSuite {
+pub enum CipherSuite {
     TlsEmptyRenegotiationInfoScsv,
     Tls13Aes128GcmSha256,
     Tls13Aes256GcmSha384,

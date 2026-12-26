@@ -138,7 +138,7 @@ impl Way {
         }
     }
 
-    pub fn peer(self: Self) -> Address {
+    pub fn peer(self: Self) -> Option[Address] {
         match self {
             .One(http) => http.peer(),
             .Two(http:, ..) => http.peer(),

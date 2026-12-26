@@ -40,10 +40,7 @@ export struct Answer {
 /// A request whose body is written piece by piece, and its answer. One task may write as another reads, and what a server
 /// answers before it has read all is there at once.
 @must_close
-export struct Exchange {
-    /// What is answered, behind what `answer` gives.
-    export body: Body,
-}
+export struct Exchange { body: Body }
 
 impl Client {
     /// A client that takes a server of https to be who it says where `config` does.
@@ -188,7 +185,7 @@ impl Client {
             let is_of_one = stream.way() is .One(_)
             stream.close()
             let is_unseen = is_worn && error.is_gone() && method.is_idempotent()
-            if !is_unseen && error != HttpError.Refused || again_count == AGAIN_COUNT_MAX {
+            if !is_unseen && error != HttpError.NotLookedAt || again_count == AGAIN_COUNT_MAX {
                 fail error
             }
             again_count += 1
@@ -237,13 +234,18 @@ comptime LEFT_TIME: Duration = Duration.from_ms(100)
 comptime AGAIN_COUNT_MAX = 3_usize
 
 impl Exchange {
+    /// What is answered, behind what `answer` gives.
+    export fn body(self: &Self) -> &Body {
+        &self.body
+    }
+
     /// Writes more of the body. It is on its way then, but is not known to have come.
     export async fn write(self: &Self, bytes: &[u8]) -> Result[(), HttpError]
             uses Clock, Net, Random, Tasks {
         self.body.way().write(bytes).await()
     }
 
-    /// Says that the body is over. `WrongLength` where that is not where it was said to be.
+    /// Says that the body is over. `BodyLength` where that is not where it was said to be.
     export async fn finish(self: &Self) -> Result[(), HttpError]
             uses Net, Tasks {
         self.body.way().finish(None).await()
