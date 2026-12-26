@@ -552,6 +552,11 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   and shows one that came over IPv4 by its plain address. Where the machine has no IPv6 it takes the other alone.
 - **A connection to no machine's address is one to this machine**, as [Go's](https://pkg.go.dev/net#Dial): Linux and macOS take it so and
   Windows refuses it.
+- **An IPv4 address written as IPv6, `::ffff:192.0.2.1`, is the IPv4 one** from where a program hands it over, in `Ip.parse`, `listen`, `bind`,
+  `connect_to` and `send`, so two addresses that lead to one place are equal and are written alike. Refused: two values, as
+  [Rust's](https://doc.rust-lang.org/std/net/enum.IpAddr.html#method.to_canonical), whose caller makes one of them where it remembers to.
+- **A connection for which this machine has no address or no port is `Unreachable`**, where systems say the same as of a `bind` to another machine's address,
+  `NotLocal`, which speaks of an address that the caller named.
 - **A small write goes at once, `TCP_NODELAY`**, as Go's, since `write` is given all there is to write.
 - **A `TcpStream` asks after 15 s of silence whether the other end is there, again each 15 s, and gives up after 9**, as
   [Go](https://pkg.go.dev/net#KeepAliveConfig) has it unasked, so a `read` from a machine that lost its power ends, with `TimedOut` on every
@@ -565,7 +570,8 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
 - **Each `UdpSocket` may send to a whole network**, which systems refuse until a socket asks, as
   [Go's](https://github.com/golang/go/blob/go1.24.0/src/net/sockopt_linux.go). Refused: a switch for what the address says. Cost: one sent
   there by mistake is no error.
-- **Refused, each until a program needs it**: the sizes of a socket's buffers, which systems choose better by themselves; `SO_REUSEPORT`, whose
+- **Refused, each until a program needs it**: the sizes of a socket's buffers, which systems choose better by themselves, but for the messages of macOS, where it
+  is the longest that may be sent, 9216 bytes unasked; `SO_REUSEPORT`, whose
   meaning differs from system to system; joining a group of receivers; `SO_LINGER`, which
   [Tokio](https://docs.rs/tokio/latest/tokio/net/struct.TcpSocket.html) calls "always incorrect" for its sockets.
 - **A listener takes a port whose last connections are not forgotten yet, `SO_REUSEADDR`**, on Linux and macOS as Go's, so a server starts

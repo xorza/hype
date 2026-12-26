@@ -179,7 +179,7 @@ pub fn failure(code: i32) -> Failure {
     Failure.Error(error)
 }
 
-test "a lack of memory is told from one of files" fn() {
+test "an error of the system is told by what it means" fn() {
     for (code:, error:) in &[
         (code: 12, error: NetError.OutOfMemory),
         (code: 105, error: NetError.OutOfMemory),

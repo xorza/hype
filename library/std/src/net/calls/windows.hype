@@ -12,6 +12,7 @@ use net.failure.Failure
 use net.net_error.NetError
 use net.raw_address.RawAddress
 use platform.system.PIECE_MAX
+use tasks.source.Family
 
 comptime SOCK_STREAM = 1_i32
 comptime SOCK_DGRAM = 2_i32
@@ -93,8 +94,11 @@ pub unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result[(), Fail
     unsafe { done(ws2_32.bind(socket, to.pointer(), len)) }
 }
 
-pub unsafe fn listen_at(socket: usize, waiting_max: i32) -> Result[(), Failure] {
-    unsafe { done(ws2_32.listen(socket, waiting_max)) }
+pub unsafe fn listen_at(socket: usize, family: Family, waiting_max: i32) -> Result[(), Failure] {
+    // A number above 200 is taken as that, but for one written so,
+    // [`SOMAXCONN_HINT`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-listen), which is TCP's alone.
+    let count = if family == Family.Unix { waiting_max } else { -waiting_max }
+    unsafe { done(ws2_32.listen(socket, count)) }
 }
 
 pub unsafe fn local_address(socket: usize, into: &mut RawAddress) -> Result[(), Failure] {
@@ -200,16 +204,16 @@ pub unsafe fn ask_write(socket: usize, bytes: &[u8], overlapped: *mut u8) -> Res
 /// [`AFD_POLL_INFO`](https://github.com/libuv/libuv/blob/v1.x/src/win/winsock.h).
 pub struct RoomAsked { words: Array[u64, 4] }
 
-/// What is told: that there is room, that the other end is gone, and that the connection was cut.
+/// What is told: that there is room, and that the connection was cut. That the other end writes no more is not asked, as it stays so,
+/// and whoever waits for room would be told at once each time.
 comptime AFD_POLL_SEND = 0x4_u64
-comptime AFD_POLL_DISCONNECT = 0x8_u64
 comptime AFD_POLL_ABORT = 0x10_u64
 comptime IOCTL_AFD_POLL = 0x1_2024_u32
 
 impl RoomAsked {
     pub fn new(socket: usize) -> RoomAsked {
         // Until there is, of one socket, which others may ask about too.
-        let what = AFD_POLL_SEND | AFD_POLL_DISCONNECT | AFD_POLL_ABORT
+        let what = AFD_POLL_SEND | AFD_POLL_ABORT
         RoomAsked(words: [0x7fff_ffff_ffff_ffff, 1, u64.from(socket), what])
     }
 }
@@ -350,7 +354,7 @@ pub fn failure(code: i32) -> Failure {
     Failure.Error(error)
 }
 
-test "a lack of memory is told from one of files" fn() {
+test "an error of the system is told by what it means" fn() {
     for (code:, error:) in &[
         (code: 8, error: NetError.OutOfMemory),
         (code: 14, error: NetError.OutOfMemory),

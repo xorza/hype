@@ -3,14 +3,15 @@
 
 use core.convert.From
 use core.marker.Copy
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.ptr.from_address
 use core.target
 use core.target.Os
 use net.address.{Address, Ip}
-use net.{calls, keep_alive}
+use net.calls
 use net.calls.Kind
 use net.failure.Failure
+use net.keep_alive.{KeepAlive, USUAL}
 use net.net_error.NetError
 use net.raw_address.{RawAddress, family_number}
 use tasks.scheduler.Scheduler
@@ -80,7 +81,7 @@ unsafe fn name(socket: usize, at: Address, kind: Kind) -> Result[Address, Failur
         }
         calls.bind_socket(socket, &mut RawAddress.of(at, family))?
         if kind == Kind.Stream {
-            calls.listen_at(socket, WAITING_MAX)?
+            calls.listen_at(socket, family, WAITING_MAX)?
         }
         mut given = RawAddress.new()
         calls.local_address(socket, &mut given)?
@@ -93,7 +94,7 @@ pub(parent) unsafe fn listen_at_path(path: &Str) -> Result[*mut Source, NetError
     unsafe {
         at_path(path, |socket, raw| unsafe {
             calls.bind_socket(socket, raw)?
-            calls.listen_at(socket, WAITING_MAX)
+            calls.listen_at(socket, Family.Unix, WAITING_MAX)
         })
     }
 }
@@ -180,7 +181,7 @@ pub(parent) unsafe fn open_stream(socket: usize, family: Family) -> Result[*mut 
             // Where it fails, small writes are slower.
             calls.write_at_once(socket).drop()
             // Where it fails, what waits for one that is gone goes on waiting.
-            calls.keep_alive(socket, Some(keep_alive.USUAL)).drop()
+            calls.keep_alive(socket, Some(USUAL)).drop()
         }
         if calls.never_wait(socket) is Err(failure) {
             calls.close_socket(socket)
@@ -188,6 +189,12 @@ pub(parent) unsafe fn open_stream(socket: usize, family: Family) -> Result[*mut 
         }
         open(socket, family)?
     }
+}
+
+/// Why there is no connection. That no address of this machine was to be had for its own end, as with IPv6 turned off, says
+/// nothing of the one it was to go to.
+pub(parent) fn no_connection(error: NetError) -> NetError {
+    if error == NetError.NotLocal { NetError.Unreachable } else { error }
 }
 
 /// Starts what may wait, where it enters no socket first.
@@ -239,10 +246,35 @@ pub(parent) unsafe fn finish(source: *mut Source) -> Result[(), NetError] {
     }
 }
 
+/// Has a connection ask whether the other end is there after `keep`, or never.
+pub(parent) unsafe fn keep_alive(
+    source: *mut Source,
+    keep: Option[KeepAlive],
+) -> Result[(), NetError] {
+    match unsafe { calls.keep_alive((*source).number, keep) } {
+        // Nobody is there to be asked, by which Windows says that the time is up.
+        Err(.Error(.Reset | .TimedOut)) => Ok(()),
+        set => set?,
+    }
+}
+
 pub(parent) unsafe fn close(source: *mut Source) {
     unsafe {
         // The system tells of it no more. What it told before is of a record that is there still.
         calls.close_socket((*source).number)
         (*(*source).scheduler).close(source)
     }
+}
+
+test "an address that is not this machine's is told apart from one that nothing leads to" {
+    // `EADDRNOTAVAIL`, which a system gives for both.
+    let code = match target.os {
+        .Linux => 99_i32,
+        .Macos => 49,
+        .Windows => 10049,
+    }
+    let error = NetError.from(calls.failure(code))
+    assert(error == NetError.NotLocal)
+    assert(no_connection(error) == NetError.Unreachable)
+    assert(no_connection(NetError.Refused) == NetError.Refused)
 }

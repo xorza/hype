@@ -516,27 +516,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `std/net/names/servers.hype:53`: a server at a link-local address is passed over, and with no other this machine is asked. Target: `Server` with a scope that is read from the text after the `%`, a number or a link's name by `SIOCGIFINDEX`.
       Test: `nameserver fe80::1%7` gives the scope 7; `fe80::1%nolink` is passed over; `Ip.parse("fe80::1%7")` is `None` still.
 
-#### core-std-10. The network's other bugs, and a world with silence
-Files: `std/net.hype`, `std/net/{address,readiness,completion,socket,network,world_net}.hype`, `std/net/calls/{linux,macos,windows}.hype`, `std/net/pretended.hype` (goes), `tests/run/{tcp,udp}.hype`, `library/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `std/net/readiness.hype:41`, `completion.hype:82`: a connect that finds no local address says "not an address of this machine", as with IPv6 turned off or no port left. Target: there it is `NetError.Unreachable`, whose comment names both.
-      Test: the mapping as a table over the error of the system for `connect` and for `bind`; the case with `disable_ipv6=1` in a network of its own by the Linux job.
-- [ ] `std/net/address.hype:35`: `::ffff:192.0.2.1` and `192.0.2.1` are two values. Target: `Ip.parse` ends in `plain()`, and `Address.reached`, `bind` and `listen` pass by it.
-      Test: the row at `address.hype:280` shows `192.0.2.1`; in a `World` a listener at the one is reached by the other, and its `address()` is the plain one.
-- [ ] `std/net/calls/windows.hype:212`: a write waits for room with `AFD_POLL_DISCONNECT`, which stays true once the other end has finished, so a processor spins. By reading, on Windows. Target: send and abort alone, as
-      [mio](https://github.com/tokio-rs/mio/blob/master/src/sys/windows/event.rs).
-      Test: the other end finishes and does not read; a counter that only tests have says that room was told of at most once before it reads.
-- [ ] `std/net/calls/macos.hype:28`: a message over 9216 bytes is `TooLong` on macOS alone. By reading, on macOS. Target: `SO_SNDBUF` of 65535 for a socket of messages; the refusal of sizes in `library/AGENTS.md` gets this exception, as it is a limit there and no speed.
-      Test: `tests/run/udp.hype` sends 65,507 bytes over the loopback.
-- [ ] `std/net/calls/macos.hype:161`: `EPROTOTYPE` of a write is `Other(41)`, and `keep_alive` fails on a connection that is gone. By reading, on macOS. Target: 41 is `Reset`, as in [libuv](https://github.com/libuv/libuv/blob/v1.x/src/unix/stream.c); `socket.keep_alive` beside `socket.finish` forgives one that is gone.
-      Test: the table of errors has 41; the other end resets, and `keep_alive(None)` is `Ok`.
-- [ ] `std/net/calls/windows.hype:96`: `listen` with 4096 gets the provider's own number. By reading, on Windows. Target: `-waiting_max` for TCP, the [hint of the system](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-listen), not for a path.
-      Test: 300 connections with no `accept` are all `Ok`.
-- [ ] `std/net/pretended.hype:19`: a second fake network for three tests, and the closing of a second connection that won is never run. Target: the three tests go to `world_net.hype`, by `World.silence`, and the file goes.
-      Test: a slow address and the next one both connect: one socket is open at the end, and none after `close`.
-- [ ] Test: tables in `network.hype` for `takes` (any IPv6, any IPv4, one address, another port), for the two errors of `send`, and for a listener that closes with a connection nobody accepted, which is reset.
-- [ ] `std/net/address.hype:208`: hexadecimal written by hand. Target: `"${group:x}"`; `show_group` and `DIGITS` go. The rows of `Ip` hold it.
-
 #### core-std-11. Conditions on a caller are said by the types
 Files: `std/{tasks,threads,env}.hype`, `std/tasks/{pool,task,scheduler}.hype`, `std/platform/{system,linux,macos,windows,windows_child,windows_start,text_list}.hype`, `core/deque.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -624,7 +603,7 @@ Needs: core-std-2 to core-std-5, core-std-12, core-std-13, which writes `Variabl
 
 #### core-std-19. `tasks` no longer rests on `net`
 Files: `std/tasks.hype`, `std/net.hype`, `std/net/{family (new),address,raw_address,socket,completion}.hype`, `std/net/names/system.hype`, `std/tasks/{source,place}.hype`, `library/http/src/server.hype`, `library/AGENTS.md`
-Needs: core-std-10      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `std/tasks/source.hype:25`: `Family` is `net`'s and stands in the scheduler. Target: `net/family.hype` with its numbers.
 - [ ] `std/tasks.hype:137`: `serve` ties 39 files together, and makes a copy of the handler's frame on the heap for each item where `each` makes one for each place. Target: `Net.serve`, whose closure is kept in a `Place` that takes how its job is called: `Place.new(heap, original, run)`. The decision in `library/AGENTS.md` moves with it.
       Whether such a closure checks under the four effects is not known; if not, only the move is made.
@@ -718,3 +697,6 @@ Needs: core-std-23      Waits for the owner: nothing
   empty and not by a case of its own. `State.try_receive` is the half of `receive` that waits for nothing, as `try_send` is of `send`. `calls.write_to` is asked one way on the three systems.
 - **core-std-6.** The port keeps a time of its own above the timer's, as a timer that is on its way cannot be set again, and one that is up at once needs no case. The refused thread is tested by
   `Idle` alone, as a limit of processes counts all of a user's and binds no administrator. `Idling` is what `Scheduler.idling` gives.
+- **core-std-10.** That IPv6 is turned off was tried by hand in a network of its own, and is tested as a table, as a runner may forbid such networks. What waits for room on Windows is tested by a wait that ends with its time,
+  with no counter. The world's addresses may be late as well as silent, for the test of two that answer at once. `keep_alive` forgives `TimedOut` too, by which Windows says that a connection is gone, and
+  `EINVAL` of an option is that on macOS.

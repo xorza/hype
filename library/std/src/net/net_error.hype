@@ -17,7 +17,7 @@ export enum NetError {
     Refused,
     /// The other end is gone.
     Reset,
-    /// There is no way to the address.
+    /// There is no way to the address, or this machine has no address or no port left to go there from.
     Unreachable,
     AddressInUse,
     /// The address is none of this machine's.

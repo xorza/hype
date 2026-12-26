@@ -9,6 +9,7 @@ use net.failure.Failure
 use net.keep_alive.{KeepAlive, Times}
 use net.raw_address.RawAddress
 use platform.system.PIECE_MAX
+use tasks.source.Family
 
 /// What a socket is for.
 @derive(Copy, Eq)
@@ -114,12 +115,16 @@ pub(parent) unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result[
     }
 }
 
-pub(parent) unsafe fn listen_at(socket: usize, waiting_max: i32) -> Result[(), Failure] {
+pub(parent) unsafe fn listen_at(
+    socket: usize,
+    family: Family,
+    waiting_max: i32,
+) -> Result[(), Failure] {
     unsafe {
         comptime match target.os {
             .Linux => linux.listen_at(socket, waiting_max),
             .Macos => macos.listen_at(socket, waiting_max),
-            .Windows => windows.listen_at(socket, waiting_max),
+            .Windows => windows.listen_at(socket, family, waiting_max),
         }
     }
 }

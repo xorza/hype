@@ -127,7 +127,8 @@ impl Net for WorldNet {
 
     async fn connect_tcp(self: &Self, to: Address) -> Result[usize, NetError] {
         task.begin(self.task().await()).await()?
-        self.connected(self.world.network(|network| network.connect(to))).await()
+        let now = self.world.now_ns()
+        self.connected(self.world.network(|network| network.connect(to, now))).await()
     }
 
     async fn connect_unix(self: &Self, path: &Str) -> Result[usize, NetError] {
@@ -284,6 +285,143 @@ fn asked(heap: Heap, world: &World, bytes: &[u8]) -> Result[Vec[u8], NetError]
                 async || answer(heap, &listener).await(),
                 async || ask(heap, at, bytes).await(),
             ).await().right
+        })
+    }
+}
+
+/// What is sent is there at once.
+@when(test)
+comptime AT_ONCE: Weather = Weather(delay_max: Duration(ns: 0), cuts_max: 0, losses_max: 0)
+
+@when(test)
+fn named(last: u8) -> Ip {
+    Ip.V4([192, 0, 2, last])
+}
+
+/// A world where the name `name` is of these, by the last byte of each: 1 and 4 take connections, 2 refuses them and 3 is silent.
+@when(test)
+fn world_of(heap: Heap, lasts: &[u8]) -> World {
+    let world = World.new(heap, AT_ONCE)
+    mut ips: Vec[Ip] = Vec.new(heap)
+    for last in lasts {
+        ips.push(named(*last))
+    }
+    world.name("name", ips.as_slice())
+    world.silence(named(3))
+    world
+}
+
+/// The connection to `name`, or why there is none, while 1 and 4 listen.
+@when(test)
+async fn connected_to(heap: Heap) -> Result[Address, NetError]
+        uses Net, Tasks {
+    let one = Net.listen(Address(ip: named(1), port: 80))?
+    defer one.close()
+    let four = Net.listen(Address(ip: named(4), port: 80))?
+    defer four.close()
+    let stream = Net.connect(heap, "name", 80).await()?
+    defer stream.close()
+    Ok(stream.peer())
+}
+
+test "the addresses of a name are tried until one answers" fn(heap: Heap)
+        uses Random, Tasks {
+    let quarter = 250_000_000_i64
+    for (lasts:, taken:, took_ns:) in &[
+        (lasts: [1_u8, 4, 2], taken: Ok(1_u8), took_ns: 0_i64),
+        (lasts: [4, 1, 2], taken: Ok(4), took_ns: 0),
+        // One that refuses is no reason to wait.
+        (lasts: [2, 2, 1], taken: Ok(1), took_ns: 0),
+        // After a quarter of a second the next is tried beside it.
+        (lasts: [3, 1, 4], taken: Ok(1), took_ns: quarter),
+        (lasts: [3, 2, 4], taken: Ok(4), took_ns: quarter),
+        (lasts: [2, 2, 2], taken: Err(NetError.Refused), took_ns: 0),
+    ] {
+        let world = world_of(heap, lasts)
+        with Net = world.net() {
+            let given = world.run(async || connected_to(heap).await())
+            assert(given == match *taken {
+                Ok(last) => Ok(Address(ip: named(last), port: 80)),
+                Err(why) => Err(why),
+            })
+        }
+        assert(world.now_ns() == *took_ns)
+        assert(world.network(|network| network.open_count()) == 0)
+    }
+}
+
+@cases(100)
+test "a second connection that is there too is closed" fn(heap: Heap)
+        uses Random, Tasks {
+    let world = world_of(heap, &[1, 4])
+    // The other is tried after 250 ms, and is there at once.
+    world.network(|network| network.delay_answers(named(1), 250_000_000))
+    with Net = world.net() {
+        world.run(async || {
+            let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
+            let stream = Net.connect(heap, "name", 80).await() catch why { panic("${why}") }
+            // With it goes the other end of each that nobody accepted.
+            listener.close()
+            assert(world.network(|network| network.open_count()) == 1)
+            stream.close()
+            assert(world.network(|network| network.open_count()) == 0)
+        })
+    }
+}
+
+test "a connection by name that is stopped says so" fn(heap: Heap)
+        uses Random, Tasks {
+    // The first refuses, which is not why there is none.
+    let world = world_of(heap, &[2, 3])
+    with Net = world.net() {
+        let both = world.run(
+            async || Tasks.race(
+                async || connected_to(heap).await(),
+                async || Tasks.sleep(Duration(ns: 5_000_000)).await().drop(),
+            ).await(),
+        )
+        assert(both.left == Err(NetError.Stopped))
+    }
+}
+
+test "an address of IPv4 written as IPv6 is the same one" fn(heap: Heap)
+        uses Random, Tasks {
+    let world = World.new(heap, AT_ONCE)
+    let plain = Address(ip: named(1), port: 80)
+    let wide = Address(ip: named(1).wide(), port: 80)
+    with Net = world.net() {
+        world.run(async || {
+            for (at:, to:) in &[(at: plain, to: wide), (at: wide, to: plain)] {
+                let listener = Net.listen(*at) catch why { panic("${why}") }
+                assert(listener.address() == plain)
+                let stream = Net.connect_to(*to).await() catch why { panic("${why}") }
+                assert(stream.peer() == plain)
+                stream.close()
+                listener.close()
+                let socket = Net.bind(*at) catch why { panic("${why}") }
+                assert(socket.address() == plain)
+                assert(socket.send(&[7], *to).await() is Ok(_))
+                mut byte = [0_u8]
+                assert(socket.receive(&mut byte).await() is Ok(_))
+                assert(byte[0] == 7)
+                socket.close()
+            }
+        })
+    }
+}
+
+test "a listener that closes cuts who was not accepted" fn(heap: Heap)
+        uses Random, Tasks {
+    let world = World.new(heap, AT_ONCE)
+    with Net = world.net() {
+        world.run(async || {
+            let at = Address(ip: named(1), port: 80)
+            let listener = Net.listen(at) catch why { panic("${why}") }
+            let stream = Net.connect_to(at).await() catch why { panic("${why}") }
+            listener.close()
+            mut byte = [0_u8]
+            assert(stream.read(&mut byte).await() == Err(NetError.Reset))
+            stream.close()
         })
     }
 }

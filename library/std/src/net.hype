@@ -3,13 +3,14 @@
 use channel.Channel
 use clock.Duration
 use core.alloc.Heap
+use core.panic.{assert, panic}
 use core.sync.Mutex
 use core.target
 use core.target.Os
 use core.vec.Vec
 use net.address.{Address, Ip}
-use net.{calls, completion, names, readiness, socket}
 use net.calls.Kind
+use net.{completion, names, readiness, socket}
 use net.keep_alive.KeepAlive
 use net.net_error.NetError
 use net.raw_address.RawAddress
@@ -68,14 +69,14 @@ impl Net {
     /// Takes the connections that are made to `at`, from here on.
     export fn listen(at: Address) -> Result[TcpListener, NetError] from Net
             uses Net {
-        let Bound(socket:, address:) = Net.listen_tcp(at)?
+        let Bound(socket:, address:) = Net.listen_tcp(at.plain())?
         Ok(TcpListener(number: socket, address:, net: Net))
     }
 
     /// A socket that sends messages from `at` and receives those sent there, from here on.
     export fn bind(at: Address) -> Result[UdpSocket, NetError] from Net
             uses Net {
-        let Bound(socket:, address:) = Net.bind_udp(at)?
+        let Bound(socket:, address:) = Net.bind_udp(at.plain())?
         Ok(UdpSocket(number: socket, address:, net: Net))
     }
 
@@ -143,7 +144,7 @@ impl Connector {
 comptime NEXT_AFTER: Duration = Duration(ns: 250_000_000)
 
 /// The addresses, of the two kinds in turn, so one that does not work here is not tried again and again.
-pub fn in_turns(heap: Heap, ips: &[Ip]) -> Vec[Ip] {
+fn in_turns(heap: Heap, ips: &[Ip]) -> Vec[Ip] {
     mut given: Vec[Ip] = Vec.new(heap)
     let is_v6 = ips.len() > 0 && ips[0] is .V6(_)
     mut first = 0_usize
@@ -546,11 +547,36 @@ impl Net for SystemNet {
     }
 
     fn keep_alive(self: &Self, stream: usize, keep: Option[KeepAlive]) -> Result[(), NetError] {
-        unsafe { calls.keep_alive((*source_of(stream)).number, keep)? }
-        Ok(())
+        unsafe { socket.keep_alive(source_of(stream), keep) }
     }
 
     fn close(self: &Self, number: usize) {
         unsafe { socket.close(source_of(number)) }
     }
+}
+
+test "addresses are tried of the two kinds in turn" fn(heap: Heap) {
+    let a = Ip.V4([1, 1, 1, 1])
+    let b = Ip.V4([2, 2, 2, 2])
+    let c = Ip.V4([3, 3, 3, 3])
+    let x = Address.any(0).ip
+    assert(in_turns(heap, &[a, b, c, x]).as_slice() == &[a, x, b, c])
+    assert(in_turns(heap, &[x, a]).as_slice() == &[x, a])
+    assert(in_turns(heap, &[]).is_empty())
+}
+
+test "a connection that was reset has nobody to ask whether it is there" async fn()
+        uses Net {
+    let listener = Net.listen(Address.local(0)) catch why { panic("${why}") }
+    defer listener.close()
+    let near = Net.connect_to(listener.address()).await() catch why { panic("${why}") }
+    defer near.close()
+    let far = listener.accept().await() catch why { panic("${why}") }
+    // Of two bytes that came at once one is read, and the other has the close cut the connection.
+    mut byte = [0_u8]
+    assert(near.write(&[1, 2]).await() is Ok(_))
+    assert(far.read(&mut byte).await() == Ok(1))
+    far.close()
+    assert(near.read(&mut byte).await() == Err(NetError.Reset))
+    assert(near.keep_alive(None) == Ok(()))
 }

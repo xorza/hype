@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 200 batches with 635 items in ten areas. No question for the owner is open.
+There are 199 batches with 626 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -13,7 +13,7 @@ There are 200 batches with 635 items in ten areas. No question for the owner is 
 | `backend` | `ir`, `codegen` and `link` | 33 | 87 |
 | `front` | text, syntax, formatter, errors and the editor | 24 | 79 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
-| `core-std` | `library/core` and `library/std` | 18 | 90 |
+| `core-std` | `library/core` and `library/std` | 17 | 81 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
 | `harness` | tests, CI, editors and documents | 28 | 99 |
 
@@ -499,7 +499,6 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| core-std-10 | The network's other bugs, and a world with silence | A name of an address reaches another place, or a processor spins | - |
 | core-std-9 | The resolver of Linux by its rules | An answer of a server is misread, or its silence waited for again and again | - |
 | core-std-7 | Times, dates and random numbers | A date and a time are wrong at their ends, and `below` may never end | - |
 | core-std-8 | Numbers, texts and the arena | A result of `atan2` is wrong, and a text shows as another | - |
@@ -583,7 +582,7 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 | core-std-14 | Names, texts and small impls of `std` | Names of `std` | core-std-7 |
 | core-std-16 | What the language gives: `Hash`, `Ord`, and two intrinsics | What the language derives | - |
 | core-std-17 | The containers of `core` have one interface | What the containers offer; later batches use it | - |
-| core-std-19 | `tasks` no longer rests on `net` | `Tasks.serve` becomes `Net.serve`, a public name | core-std-10 |
+| core-std-19 | `tasks` no longer rests on `net` | `Tasks.serve` becomes `Net.serve`, a public name | - |
 | net-libs-18 | What a check of constant time allows is as small as it says | A check that allows too much; the keys below rest on it | - |
 | net-libs-19 | Keys are erased by a rule | Whether a key is erased is a promise | net-libs-18 |
 | net-libs-15 | Two types for whom a server and a client believe | One exported type becomes two | - |

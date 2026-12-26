@@ -17,8 +17,6 @@ export enum Ip { V4(bytes: Array[u8, 4]), V6(bytes: Array[u8, 16]) }
 @derive(Copy, Eq)
 export struct Address { export ip: Ip, export port: u16 }
 
-comptime DIGITS = "0123456789abcdef"
-
 comptime ANY: Ip = Ip.V6(Array.filled(0))
 
 /// This machine, which no other reaches.
@@ -31,10 +29,10 @@ impl Ip {
         self == ANY || self == Ip.V4([0, 0, 0, 0])
     }
 
-    /// The address a text is: `192.0.2.1`, or one as `2001:db8::1` and `::ffff:192.0.2.1`.
+    /// The address a text is: `192.0.2.1`, or one as `2001:db8::1`. `::ffff:192.0.2.1` is the first of these, written as IPv6.
     export fn parse(text: &Str) -> Option[Ip] {
         if text.contains(":") {
-            return parse_v6(text)
+            return Some(parse_v6(text)?.plain())
         }
         mut bytes = [0_u8, 0, 0, 0]
         mut count = 0_usize
@@ -63,7 +61,7 @@ impl Ip {
         }
     }
 
-    /// The address `wide` was given.
+    /// The address `wide` was given, the one form of it that is compared.
     pub(parent) fn plain(self: Self) -> Ip {
         let bytes = match self {
             .V6(bytes) => bytes,
@@ -87,9 +85,14 @@ impl Address {
         Address(ip: ANY, port:)
     }
 
+    pub(parent) fn plain(self: Self) -> Address {
+        Address(ip: self.ip.plain(), port: self.port)
+    }
+
     /// Where what is sent to the address goes: one that is no machine's stands for this machine.
     pub(parent) fn reached(self: Self) -> Address {
-        if self.ip.is_any() { Address.local(self.port) } else { self }
+        let plain = self.plain()
+        if plain.ip.is_any() { Address.local(plain.port) } else { plain }
     }
 
     /// The port at this machine, which no other reaches.
@@ -196,25 +199,13 @@ fn show_v6(bytes: &Array[u8, 16], out: &mut Writer) {
         if nth > 0 && nth != start + len {
             out.write(":")
         }
-        show_group(group(bytes, nth), out)
+        out.write("${group(bytes, nth):x}")
         nth += 1
     }
 }
 
 fn group(bytes: &Array[u8, 16], nth: usize) -> u16 {
     u16.from(bytes[nth * 2]) << 8 | u16.from(bytes[nth * 2 + 1])
-}
-
-fn show_group(group: u16, out: &mut Writer) {
-    mut is_started = false
-    for nth in 0..4_u16 {
-        let digit = group >> (3 - nth) * 4 & 0xf
-        is_started = is_started || digit != 0 || nth == 3
-        if is_started {
-            let at = usize.from(digit)
-            out.write("${DIGITS[at..at + 1]}")
-        }
-    }
 }
 
 impl Show for Address {
@@ -264,6 +255,10 @@ test "an address of both kinds is the plain one" {
     assert(Address.any(1).ip.is_any())
     assert(Ip.V4([0, 0, 0, 0]).is_any())
     assert(!Address.local(1).ip.is_any())
+    // Every address of the kind there, `::ffff:0.0.0.0`.
+    let none = Address(ip: Ip.V4([0, 0, 0, 0]).wide(), port: 1)
+    assert(none.reached() == Address.local(1))
+    assert(Address(ip: Ip.V6(v4), port: 1).reached().ip == Ip.V4([10, 0, 0, 7]))
 }
 
 test "a text is read as an address, or is none" fn(heap: Heap) {
@@ -277,7 +272,7 @@ test "a text is read as an address, or is none" fn(heap: Heap) {
         (text: "2001:DB8:0:0:0:0:0:a", shown: "2001:db8::a"),
         (text: "1:2:3:4:5:6:7:8", shown: "1:2:3:4:5:6:7:8"),
         (text: "1:2:3:4:5:6:7::", shown: "1:2:3:4:5:6:7:0"),
-        (text: "::ffff:192.0.2.1", shown: "::ffff:c000:201"),
+        (text: "::ffff:192.0.2.1", shown: "192.0.2.1"),
         (text: "1:2:3:4:5:6:1.2.3.4", shown: "1:2:3:4:5:6:102:304"),
     ]
     for (text:, shown:) in &good {

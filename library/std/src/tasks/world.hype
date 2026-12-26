@@ -98,7 +98,7 @@ impl World {
 
     /// Has who asks this address for a connection from here on wait without end, as where what is sent there is lost.
     export fn silence(self: &Self, ip: Ip) {
-        self.network(|network| network.silence(ip))
+        self.network(|network| network.delay_answers(ip, NEVER))
     }
 
     pub fn network[R](self: &Self, f: fn(&mut Network) -> R) -> R {
