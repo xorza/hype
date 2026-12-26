@@ -1201,6 +1201,54 @@ fn a_name_that_starts_with_a_dot_is_no_module() {
     assert_eq!(bootstrap(&folder, &["check"]), printed(""));
 }
 
+/// What each compiler tells of a link among the modules of a package: `check` is one of them, in a folder.
+#[cfg(unix)]
+fn links_among_modules_are_told(group: &str, check: fn(&Path) -> Run) {
+    use std::os::unix::fs::symlink;
+    let file = |name: &'static str| (name, &b"fn f() { }\n"[..]);
+    let root = SCRATCH.folder(
+        group,
+        &[
+            ("app/package.hype", b"name = \"mona.app\"\n"),
+            file("app/src/a.hype"),
+            file("app/src/sub/b.hype"),
+            file("app/made/c.hype"),
+            file("shared/x.hype"),
+            ("other/package.hype", b"name = \"mona.other\"\n"),
+        ],
+    );
+    let refused = |path: &str| {
+        let why = "this is a link, and a module has one path: what two packages share is a \
+                   package of its own";
+        gave(1, "", &format!("{path}: error: {why}\n"))
+    };
+    let app = root.join("app");
+    // Out of the package, to a module of it, to another file of it, and to a folder above.
+    for (to, link) in [
+        ("../../shared/x.hype", "src/x.hype"),
+        ("a.hype", "src/z.hype"),
+        ("../made/c.hype", "src/c.hype"),
+        ("../../shared", "src/shared"),
+        ("..", "src/sub/up"),
+    ] {
+        symlink(to, app.join(link)).unwrap();
+        assert_eq!(check(&app), refused(link), "{link}");
+        fs::remove_file(app.join(link)).unwrap();
+    }
+    symlink("../shared", root.join("other/src")).unwrap();
+    assert_eq!(check(&root.join("other")), refused("src"));
+    // One that is no module, and the way to the package itself.
+    symlink("a.hype", app.join("src/note.txt")).unwrap();
+    symlink("app", root.join("way")).unwrap();
+    assert_eq!(check(&root.join("way")), printed(""));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_is_no_module() {
+    links_among_modules_are_told("module_links", |folder| bootstrap(folder, &["check"]));
+}
+
 #[test]
 fn folders_nest_to_a_bound() {
     // 32 folders under `src` are read, the file in the last one too.

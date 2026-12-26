@@ -530,7 +530,6 @@ The rings `ast` with `parser` and `tokens` with `lexer` in `syntax` stay: a tree
 - **The formatter trims the blanks at the end of a line of documentation**, as `docs/DESIGN.md:343` has one formatted text for one program. A line break is written `\`, as [CommonMark](https://spec.commonmark.org/0.31.2/#hard-line-breaks) has it. Refused: exactly two kept, as rustfmt does, a mark with a meaning that nobody sees.
 - **The language server honors `prepareSupport`, and serves no editor without the outline as a tree or the later kinds of names**, which `compiler/hype/lsp/AGENTS.md` says. The protocol lets the first be sent only where it was asked for. Refused: two forms of the outline and a second table of kinds, some 80 lines for editors that nobody named.
 - **An arm of a `match` ends its temporary values as a block does**, which both compilers do and `docs/DESIGN.md:576` gains: "those of a block's last expression, and of an arm's, end before …". Rust [lists the body of an arm](https://doc.rust-lang.org/reference/destructors.html#temporary-scopes) among the scopes. Refused: the contrary, a change of both compilers with no gain.
-- **A link under `src` that leads out of the package, or to a file that is a module already, is an error**, so one file has one name in the compiler and in the editor. Go passes over links when it [lists packages](https://github.com/golang/go/issues/17451). Refused: both names kept, as Rust allows, by which a question of the editor needs two paths, and a file of two packages needs a rule. A package whose own folder is behind a link is none. Cost: who shares a file by a link makes a package of it.
 
 ## 3. Questions for the owner
 
@@ -581,12 +580,6 @@ Needs: front-19      Waits for the owner: nothing
       Test: the tests that exist, and new rows: two workspaces of which one closes, `placed` with no path, a question while its workspace cannot be read, a hover counted in UTF-8, a header of 4,097 bytes.
 - [ ] `tests/harness/tests/hype/lsp.rs:479`: the texts that nobody wrote are asked 11 kinds of question and never for the outline, the folds, the formatted text or a symbol of the workspace, all of which work on broken texts. Target: the four in `KINDS`, each with its own parameters.
       Test: the server answers all of them over every changed case.
-
-#### front-21. One file, one module
-Files: `compiler/hype/driver/src/package_files.hype`, `package_loader.hype`, `load_error.hype`, `editor.hype`, `lsp/AGENTS.md`, `compiler/c/src/driver/program.c`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/driver/src/editor.hype:31`, `package_loader.hype:215`: a module behind a link has the link's name in the program and the real one in the editor, so the editor tells its syntax errors alone. Target: `package_files.modules` gives an error for a link whose real path is outside of the package's folder, or is another module's. In both compilers.
-      Test: a link to `../shared/x.hype` and one from `src/a.hype` to `src/b.hype` are errors with the path of the link; a package whose folder is behind a link is none.
 
 #### front-22. Less waiting in the editor
 Files: `compiler/hype/lsp/src/workspaces.hype`, `documents.hype`, `document.hype`, `server.hype`, `compiler/hype/sema/src/check.hype`, `docs/research/`
@@ -676,3 +669,5 @@ Needs: sema-bodies-15, sema-bodies-17, c-19      Waits for the owner: nothing
 - **front-10**: an error with a remark under it (`git`'s words, the two hashes, the folders of a repository) has a note for each, and
   `Report.remark` adds it. An editor is shown a report that is no manifest's at the manifest of its workspace, by `Report.told_of`: what it is
   about may be a file that no editor shows, or none. `BuildError.NoFile` has its path. `Diagnostic.error` makes one with no note, which each of them needs.
+- **front-21**: each link to a module or to a folder of them is refused, and not only one that leads out of the package or to another module: one to a
+  file beside `src` has two paths as well, and the rule is said in fewer words. The decision is in `docs/DESIGN.md`.

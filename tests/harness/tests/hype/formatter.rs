@@ -389,30 +389,30 @@ fn fmt_writes_the_files_of_a_package_that_change() {
 }
 
 /// A module or a manifest, by which of the two parses.
-/// A file that two names lead to is written once, and is by the other name what it is to be.
+/// A file that two names lead to, as the manifest of two packages, is written once, and is by the other name what
+/// it is to be.
 #[cfg(unix)]
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_file_of_two_names_is_formatted_once() {
-    let ugly: &[u8] = b"fn  one(){}";
     let root = SCRATCH.folder(
         "fmt/linked",
         &[
-            ("package.hype", b"name = \"t.linked\"\n"),
-            ("src/a.hype", ugly),
-            ("src/c.hype", ugly),
+            ("workspace.hype", b"members = [\"a\", \"b\"]\n"),
+            ("a/package.hype", b"name=\"t.linked\""),
+            ("a/src/a.hype", b"fn  one(){}"),
+            ("b/src/b.hype", b"fn  one(){}"),
         ],
     );
-    std::os::unix::fs::symlink("a.hype", root.join("src/b.hype")).unwrap();
+    std::os::unix::fs::symlink("../a/package.hype", root.join("b/package.hype")).unwrap();
     assert_eq!(
         hype(&root, &["fmt"]),
-        printed("src/a.hype\nsrc/b.hype\nsrc/c.hype\n")
+        printed("a/package.hype\na/src/a.hype\nb/package.hype\nb/src/b.hype\n")
     );
-    for name in ["a", "b", "c"] {
-        let text = fs::read_to_string(root.join(format!("src/{name}.hype"))).unwrap();
-        assert_eq!(text, "fn one() { }\n", "{name}");
-    }
-    let link = fs::symlink_metadata(root.join("src/b.hype")).unwrap();
+    let read = |name: &str| fs::read_to_string(root.join(name)).unwrap();
+    assert_eq!(read("b/package.hype"), "name = \"t.linked\"\n");
+    assert_eq!(read("b/src/b.hype"), "fn one() { }\n");
+    let link = fs::symlink_metadata(root.join("b/package.hype")).unwrap();
     assert!(link.is_symlink());
 }
 

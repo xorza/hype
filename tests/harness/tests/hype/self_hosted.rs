@@ -21,6 +21,8 @@ use crate::bootstrap::{BOOTSTRAP, bootstrap};
 use crate::compiler::scratch_left_in;
 use crate::compiler::{COMPILER, PACKAGE, checkers, hype};
 use crate::host::{HOST, LINUX_HOSTS, TARGETS, WINDOWS, executable_name, mark_of_hype};
+#[cfg(unix)]
+use crate::links_among_modules_are_told;
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
 use crate::run::{End, Run, WELL, ended, gave, printed, transcript};
@@ -1171,6 +1173,13 @@ fn a_name_that_starts_with_a_dot_is_no_module() {
     for command in ["check", "fmt"] {
         assert_eq!(hype(&folder, &[command]), printed(""), "{command}");
     }
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_link_is_no_module() {
+    links_among_modules_are_told("self/module_links", |folder| hype(folder, &["check"]));
 }
 
 /// Whoever starts a program finds a whole one, also while it is built again.

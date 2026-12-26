@@ -21,8 +21,10 @@ use syntax.ast.Ast
 pub enum LoadError {
     Io(path: String, cause: IoError),
     Source(path: String, cause: SourceError),
-    /// Folders under `src` nested past the bound, as a link to a folder above itself makes them.
+    /// Folders under `src` nested past the bound.
     TooDeep(path: String),
+    /// A module, or a folder of them, that is a link.
+    Link(path: String),
     /// Packages that depend on each other: each folder depends on the next, and the last is
     /// the first again. `manifest` is the first one's.
     Cycle(manifest: String, folders: Vec[String]),
@@ -76,6 +78,14 @@ impl LoadError {
                 heap,
                 path.move(),
                 String.from(heap, "folders are nested too deep"),
+            ),
+            .Link(path) => Report.of_path(
+                heap,
+                path.move(),
+                String.from(
+                    heap,
+                    "this is a link, and a module has one path: what two packages share is a package of its own",
+                ),
             ),
             .Cycle(manifest:, folders:) => {
                 mut message = String.from(heap, "the package depends on itself: ")

@@ -434,7 +434,7 @@ Needs: harness-12      Waits for the owner: nothing
 
 #### harness-27. A changed program is told of alike
 Files: `compared.rs`, `mutants.rs`, `tests/harness/AGENTS.md`
-Needs: harness-16, and what changes a verdict or a text in both compilers: c-7 to c-16, soundness-2 to soundness-16, sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4 to front-12, front-21      Waits for the owner: nothing
+Needs: harness-16, and what changes a verdict or a text in both compilers: c-7 to c-16, soundness-2 to soundness-16, sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4 to front-12      Waits for the owner: nothing
 - [ ] `self_hosted.rs:103-106`: a changed copy that parses and is wrong need only be refused by both, as "the bootstrap tells some errors in other words, and goes on from an error to others". The two are to agree. Target: in two steps, each green. First the first error is compared, its place and its text. Then all that is told, and `Expects::Verdict` goes.
       Test: the lane itself. What it finds is mended in the compiler that `docs/DESIGN.md` says is wrong, with a case in `tests/check/`; a difference that is not mended at once is in `docs/ISSUES.md`, and never a filter.
 
