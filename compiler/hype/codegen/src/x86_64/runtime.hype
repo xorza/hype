@@ -2,13 +2,13 @@
 //! the program starts, and what a panic runs. They ask the system to write and to end the
 //! program, each system in its own way: a file here a system, with the same functions.
 
+use any_reg.AnyReg
 use collections.id.Id
 use core.panic.panic
-use machine.{Machine, Main, Mem, Start, Status, Then}
+use machine.{Machine, Main, Mem, Start, Status}
 use names.{Named, Names}
 use reg.Reg
-use registers.AnyReg
-use system.System
+use target.platform.Os
 use width.Width
 use x86_64.assembler.X64Assembler
 use x86_64.inst.{BinaryOp, Cond, Inst}
@@ -16,7 +16,7 @@ use x86_64.reg.{R12, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI}
 use x86_64.runtime.{floor, linux, windows}
 
 /// One function of the runtime as it is written.
-pub(parent) struct Runtime { pub asm: &mut X64Assembler, pub names: &mut Names, pub system: System }
+pub(parent) struct Runtime { pub asm: &mut X64Assembler, pub names: &mut Names, pub system: Os }
 
 comptime STDERR: u64 = 2
 
@@ -90,7 +90,7 @@ impl Runtime {
             },
             .Library(main) => linux.start_library(self.asm, self.names, main),
         }
-        if self.system == System.Linux {
+        if self.system == Os.Linux {
             self.asm.code.bind(not_moved)
             self.end_told(linux.NOT_MOVED)
         }

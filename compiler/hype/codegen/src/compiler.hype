@@ -18,7 +18,7 @@ use sema.program.Program
 use sema.program.instance.InstanceId
 use std.threads.Threads
 use symbols.{Shown, Symbols}
-use system.System
+use target.platform.Os
 use writer.{Job, NO_ENDS, Writer}
 
 /// How many threads write functions at most, where the machine runs as many.
@@ -30,7 +30,7 @@ comptime FUNCTIONS_PER_WRITER: usize = 8
 /// One compilation of a program: what the functions are written with, and the symbols and the
 /// object they join.
 pub struct Compiler[M] {
-    system: System,
+    system: Os,
     registers: Registers,
     verify: Verify,
     symbols: Symbols,
@@ -46,7 +46,7 @@ pub struct Compiler[M] {
 struct Place { writer: usize, index: usize }
 
 impl[M: Machine + Send] Compiler[M] {
-    pub fn new(heap: Heap, system: System, verify: Verify) -> Self {
+    pub fn new(heap: Heap, system: Os, verify: Verify) -> Self {
         let writers = (0..WRITERS_MAX).map(|_| Writer[M].new(heap)).collect(heap)
         Compiler(
             system:,

@@ -516,8 +516,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
 | backend-18 | Say that debug info is too large, and leave room for its length | Debug info that is too large is told and not cut | - |
-| backend-8 | Part the names of registers from what is made of them | The names of registers in a leaf | - |
-| backend-11 | Let the checker of a plan hold all that `Needs` says | The checker of a plan holds what it says, before allocation changes | backend-8 |
+| backend-11 | Let the checker of a plan hold all that `Needs` says | The checker of a plan holds what it says, before allocation changes | - |
 | backend-12 | Hold the other targets to their own code | The other targets are held too | backend-11 |
 | backend-13 | Hold a function of the form to its signature | A function is held to its signature | backend-12 |
 | backend-21 | Hold the bytes that the three writers make | The bytes of the writers are held, before their layout changes | - |
@@ -526,7 +525,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | backend-25 | Move conversions and calls out of `build.hype` | The conversions out of the largest file of `ir` | - |
 | backend-26 | Say each thing about the form once | Each rule of the form once | backend-25 |
 | backend-27 | Give a call its convention, and a register its kind | A call has its convention by its type | backend-11 |
-| backend-28 | Write the common part of the runtime once | The runtime's common half once | backend-8 |
+| backend-28 | Write the common part of the runtime once | The runtime's common half once | - |
 | core-std-18 | `fs`, `process` and `env` stand apart from `platform` | The system apart from the effects; cuts a ring of 16 files | core-std-2 to core-std-5 |
 | core-std-20 | The idle workers as a type that is tested | Who waits is one state, which a test can drive | - |
 | core-std-21 | `float.hype` is three modules | Floats in three modules | - |
@@ -561,7 +560,7 @@ Each has its number before and after, measured on the final shape.
 | sema-tables-25 | The limit of instances is one of memory | The limit is told before the memory ends | sema-tables-24 |
 | sema-bodies-21 | The buffers of a body are kept for the next | Buffers live longer than one body | - |
 | sema-tables-19 | Impls by the head of their type | Impls are found by the head of their type | - |
-| backend-24 | Write all functions in one pass | One pass where there are 19 rounds and joins on one thread | backend-8 |
+| backend-24 | Write all functions in one pass | One pass where there are 19 rounds and joins on one thread | - |
 | backend-32 | Write each file once, at its size | A file is written once | backend-18, backend-22 |
 | backend-34 | Sign the pages of a Mach-O file on all threads | The signature on all threads | - |
 | backend-33 | Build what the tests of all packages share once | A fifth of that build is work done again for each package | backend-14 |

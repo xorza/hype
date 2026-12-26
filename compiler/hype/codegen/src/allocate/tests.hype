@@ -2,6 +2,7 @@
 
 use aarch64.assembler.A64Assembler
 use allocate.Allocator
+use any_reg.AnyReg
 use check_plan.check
 use core.alloc.Heap
 use core.marker.Copy
@@ -16,14 +17,13 @@ use ir.verify.{Stage, verify}
 use machine.Machine
 use plan.{Action, Plan}
 use reg.{FpReg, Reg}
-use registers.{AnyReg, Registers}
+use registers.Registers
 use select.{Selected, Target}
 use sema.program.Program
 use sema.value.bin_op.BinOp
 use syntax.node.Linkage
-use syntax.number_type.IntType
-use system.System
 use target.platform
+use target.platform.Os
 use x86_64.assembler.X64Assembler
 
 /// How many of a kind the function below holds at once, more than an architecture has.
@@ -108,7 +108,7 @@ fn product(draft: &mut Draft, class: Class, lhs: ValueId, rhs: ValueId) -> Value
 
 /// Whose registers a function gives back, and with how many of each kind it is planned.
 @derive(Copy)
-struct Setting { system: System, linkage: Linkage, count: usize }
+struct Setting { system: Os, linkage: Linkage, count: usize }
 
 /// The plan of a function, which has each value where it is read, and what it is made of.
 struct Planned { registers: Registers, selected: Selected, plan: Plan }
@@ -179,18 +179,18 @@ test "a plan has each value where it is read" fn(heap: Heap) {
         }
         for count in 4_usize..40 {
             for linkage in &[Linkage.Own, Linkage.Extern] {
-                let of = |system: System| Setting(system:, linkage: *linkage, count:)
-                is_planned[X64Assembler](heap, &function, of(System.Linux))
-                is_planned[X64Assembler](heap, &function, of(System.Windows))
-                is_planned[A64Assembler](heap, &function, of(System.Linux))
-                is_planned[A64Assembler](heap, &function, of(System.Macos))
+                let of = |system: Os| Setting(system:, linkage: *linkage, count:)
+                is_planned[X64Assembler](heap, &function, of(Os.Linux))
+                is_planned[X64Assembler](heap, &function, of(Os.Windows))
+                is_planned[A64Assembler](heap, &function, of(Os.Linux))
+                is_planned[A64Assembler](heap, &function, of(Os.Macos))
             }
         }
     }
 }
 
 test "a function that C calls gives back each register it writes" fn(heap: Heap) {
-    let called = |system: System| Setting(system:, linkage: Linkage.Extern, count: MANY)
+    let called = |system: Os| Setting(system:, linkage: Linkage.Extern, count: MANY)
     mut draft = Draft.new(heap)
     draft.block(&[Class.V128, Class.V128]).drop()
     let (lhs:, rhs:) = (lhs: ValueId.new(0), rhs: ValueId.new(1))
@@ -198,12 +198,12 @@ test "a function that C calls gives back each register it writes" fn(heap: Heap)
     let values = draft.function.push_list(&[less])
     draft.end(End.Return(values))
     // `xmm15` is on the way of any instruction, and this one asks for another besides.
-    let Planned(plan:, ..) = planned[X64Assembler](heap, &draft.function, called(System.Windows))
+    let Planned(plan:, ..) = planned[X64Assembler](heap, &draft.function, called(Os.Windows))
     assert(
         plan.saved_floats.as_slice() ==
             &[AnyReg.float(FpReg(number: 14)), AnyReg.float(FpReg(number: 15))],
     )
-    let Planned(plan:, ..) = planned[X64Assembler](heap, &draft.function, called(System.Linux))
+    let Planned(plan:, ..) = planned[X64Assembler](heap, &draft.function, called(Os.Linux))
     assert(plan.saved_floats.is_empty())
 
     // A call that does not return loses nothing, and is passed what it takes in `rdi` and `rsi`.
@@ -211,10 +211,10 @@ test "a function that C calls gives back each register it writes" fn(heap: Heap)
     draft.block(&[Class.Word, Class.Word]).drop()
     draft.call(&[ValueId.new(1), ValueId.new(0)]).drop()
     draft.end(End.Stop)
-    let Planned(plan:, ..) = planned[X64Assembler](heap, &draft.function, called(System.Windows))
+    let Planned(plan:, ..) = planned[X64Assembler](heap, &draft.function, called(Os.Windows))
     assert(
         plan.saved.as_slice() == &[AnyReg.general(Reg(number: 6)), AnyReg.general(Reg(number: 7))],
     )
-    let Planned(plan:, ..) = planned[X64Assembler](heap, &draft.function, called(System.Linux))
+    let Planned(plan:, ..) = planned[X64Assembler](heap, &draft.function, called(Os.Linux))
     assert(plan.saved.is_empty())
 }

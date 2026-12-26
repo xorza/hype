@@ -14,7 +14,7 @@ use link.object.Object
 use sema.program.Program
 use sema.program.instance.InstanceId
 use std.threads.Threads
-use system.System
+use target.platform.Os
 use x86_64.assembler.X64Assembler
 
 /// The code of a program that starts at `entry`, its `main`, for the target it is checked
@@ -29,9 +29,9 @@ export fn compile(
     assert(program.is_sound())
     let target = program.target
     let system = match target.arch, target.os {
-        _, .Linux => System.Linux,
-        .Aarch64, .Macos => System.Macos,
-        .X86_64, .Windows => System.Windows,
+        _, .Linux => Os.Linux,
+        .Aarch64, .Macos => Os.Macos,
+        .X86_64, .Windows => Os.Windows,
         _, _ => fail CodegenError.Unsupported(target),
     }
     let functions = match Functions.build(heap, program, entry, verify) {

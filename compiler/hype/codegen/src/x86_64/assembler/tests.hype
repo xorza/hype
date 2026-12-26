@@ -1,5 +1,6 @@
 @when(test) module
 
+use any_reg.AnyReg
 use checks.Checks
 use collections.id.Id
 use core.alloc.Heap
@@ -9,7 +10,7 @@ use ir.inst.{Class, Cond, Inst, Op, Test}
 use ir.lanes.{Lanes, VectorOp}
 use machine.{BranchStep, Machine, Place, Step}
 use reg.Reg
-use registers.{AnyReg, NO_REGS, RegSet}
+use reg_set.{NO_REGS, RegSet}
 use sema.value.bin_op.BinOp
 use sema.value.int
 use x86_64.assembler.X64Assembler

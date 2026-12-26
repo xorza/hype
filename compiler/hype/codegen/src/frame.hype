@@ -1,12 +1,12 @@
 use collections.id.Id
 use core.alloc.Heap
 use core.cmp.{max, min}
-use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use ir.function.{Function, Slot}
 use ir.inst.{Class, Inst, Op, ValueId}
 use plan.Plan
+use size.{SIZE_PAST_ALL, multiple_from, saturating_add}
 
 /// Where a function keeps what it holds in memory. From the stack pointer upwards: the arguments its
 /// calls pass on the stack, the values that left their registers, its slots, and the registers of floats it
@@ -41,19 +41,6 @@ comptime WORD: u64 = 8
 
 /// The bytes C keeps of a register of floats.
 pub comptime WHOLE_FLOAT: u64 = 16
-
-/// Past every size there is: what a sum of sizes stays at, for the bound to refuse.
-comptime SIZE_PAST_ALL: u64 = 0xffff_ffff_ffff_ffff
-
-fn saturating_add(size: u64, more: u64) -> u64 {
-    if more > SIZE_PAST_ALL - size { SIZE_PAST_ALL } else { size + more }
-}
-
-/// The least multiple of `step` that `size` does not pass, or past every size there is.
-pub fn multiple_from(size: u64, step: u64) -> u64 {
-    let past = size % step
-    if past == 0 { size } else { saturating_add(size, step - past) }
-}
 
 /// The bytes a frame takes whose last part ends at `end`, below the `saved` bytes of the registers it
 /// gives back, or `None` where they are past the bound together with the `came` bytes of its caller's

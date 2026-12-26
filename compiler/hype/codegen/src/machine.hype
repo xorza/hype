@@ -1,5 +1,6 @@
 //! What the backend asks of an architecture.
 
+use any_reg.AnyReg
 use checks.Site
 use code.{Code, Label}
 use collections.id.Id
@@ -10,15 +11,16 @@ use core.panic.panic
 use ir.function.Function
 use ir.inst.{Access, Class, Op, Test}
 use names.{Named, Names}
+use needs.Needs
 use reg.{FpReg, Reg}
-use registers.{AnyReg, Needs, Registers}
-use system.System
+use registers.Registers
+use target.platform.Os
 
 /// An architecture: what its instructions take, and their bytes. A folder of its own implements it.
 pub trait Machine {
     fn new(heap: Heap) -> Self
 
-    fn registers(heap: Heap, system: System) -> Registers
+    fn registers(heap: Heap, system: Os) -> Registers
 
     /// Whether a load or a store takes an address of a base, a word multiplied by `scale` where there
     /// is one, and an offset.
@@ -110,7 +112,7 @@ pub trait Machine {
     fn run_thread(self: &mut Self, run: Id[Named])
 
     /// Where the system starts the program, with the stack it made.
-    fn write_start(self: &mut Self, names: &mut Names, system: System, start: Start)
+    fn write_start(self: &mut Self, names: &mut Names, system: Os, start: Start)
 
     /// What the C library calls as its `main`, on Linux: the program's, whose status it returns.
     fn write_main(self: &mut Self, main: Main)
@@ -118,14 +120,14 @@ pub trait Machine {
     /// What a failed check runs: prints the text whose address and length are the first two arguments
     /// to the standard error, and ends the program. It calls `lock` first, where there is one, which
     /// does not return where another thread panics.
-    fn write_panic(self: &mut Self, names: &mut Names, system: System, lock: Option[Id[Named]])
+    fn write_panic(self: &mut Self, names: &mut Names, system: Os, lock: Option[Id[Named]])
 
     /// Where a library of `system` starts a thread, with a word by its own convention: runs `run`, given the word, and ends the thread.
-    fn write_thread_entry(self: &mut Self, names: &mut Names, system: System, run: Id[Named])
+    fn write_thread_entry(self: &mut Self, names: &mut Names, system: Os, run: Id[Named])
 
     /// What `system` calls at a fault: runs `run`, given where it says which address is at fault, and where
     /// the registers are, and has the program go on from there if that returns.
-    fn write_fault_entry(self: &mut Self, names: &mut Names, system: System, run: Id[Named])
+    fn write_fault_entry(self: &mut Self, names: &mut Names, system: Os, run: Id[Named])
 
     /// What the handler of a signal returns to on Linux: the kernel gives the registers back.
     fn write_signal_return(self: &mut Self)

@@ -1,0 +1,103 @@
+//! What each instruction is taken as, over functions by hand.
+
+@when(test) module
+
+use aarch64.assembler.A64Assembler
+use collections.id.NO_RUN
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use draft.Draft
+use ir.function.End
+use ir.inst.{Access, Address, Class, Op, Scaled, ValueId}
+use machine.Machine
+use reg_set.NO_REGS
+use select.{Selected, Target}
+use sema.program.Program
+use sema.value.bin_op.BinOp
+use syntax.node.Linkage
+use syntax.number_type.IntType
+use target.platform
+use target.platform.Os
+use x86_64.assembler.X64Assembler
+
+/// The address of the load that a function ends with, as a machine takes it: of
+/// `base + (index << shift) + offset`, whose sum without the offset a store reads too where
+/// `is_shared`.
+fn selects[M: Machine](heap: Heap, shift: u64, offset: u64, is_shared: bool, expected: Address) {
+    let word = Class.Word
+    let usize_ty = IntType.Usize
+    mut draft = Draft.new(heap)
+    draft.block(&[word, word]).drop()
+    let (base:, index:) = (base: ValueId.new(0), index: ValueId.new(1))
+    let by = draft.give(word, Op.Const(shift))
+    let scaled = draft.give(word, Op.Int(op: BinOp.Shl, ty: usize_ty, lhs: index, rhs: by))
+    let op = BinOp.AddWrapping
+    let sum = draft.give(word, Op.Int(op:, ty: usize_ty, lhs: base, rhs: scaled))
+    let more = draft.give(word, Op.Const(offset))
+    let at = draft.give(word, Op.Int(op:, ty: usize_ty, lhs: sum, rhs: more))
+    if is_shared {
+        let to = Address(base:, index: None, offset: 0)
+        draft.give(Class.Nothing, Op.Store(access: Access.Word, to:, value: sum)).drop()
+    }
+    let from = Address(base: at, index: None, offset: 0)
+    let load = draft.give(word, Op.Load(access: Access.Word, from:))
+    let values = draft.function.push_list(&[load])
+    draft.end(End.Return(values))
+
+    let target = platform.Target.from_name("x86_64-linux") else {
+        panic("the compiler names the target")
+    }
+    let program = Program.new(heap, target)
+    let registers = M.registers(heap, Os.Linux)
+    let target = Target(program: &program, registers: &registers, linkage: Linkage.Own)
+    mut selected = Selected.new(heap)
+    selected.select(&M.new(heap), target, &draft.function)
+    assert(selected.ops[load.index()] == Op.Load(access: Access.Word, from: expected))
+    // A sum that every address took in is written no more.
+    assert(selected.is_needed(&draft.function, at) == (expected.base == at))
+    assert(selected.is_needed(&draft.function, sum) == (expected.base != base || is_shared))
+}
+
+test "an address takes in the sums it is of" fn(heap: Heap) {
+    let (base:, index:, sum:) = (base: ValueId.new(0), index: ValueId.new(1), sum: ValueId.new(4))
+    let whole = Address(base:, index: Some(Scaled(value: index, by: 8)), offset: 16)
+    selects[X64Assembler](heap, 3, 16, false, whole)
+    // aarch64 adds an index or an offset, not both, and the offset is the first met.
+    selects[A64Assembler](heap, 3, 16, false, Address(base: sum, index: None, offset: 16))
+    selects[A64Assembler](heap, 3, 0, false, Address(base:, index: whole.index, offset: 0))
+    // An index multiplied by 4 is not one of a word there.
+    selects[A64Assembler](heap, 2, 0, false, Address(base: sum, index: None, offset: 0))
+    // Not where something else reads the sum, which is in a register then.
+    selects[X64Assembler](heap, 3, 16, true, Address(base: sum, index: None, offset: 16))
+    // One that is multiplied by 16 is a word by itself, and an offset past 31 bits is added before.
+    let multiplied = Some(Scaled(value: ValueId.new(3), by: 1))
+    selects[X64Assembler](heap, 4, 16, false, Address(base:, index: multiplied, offset: 16))
+    let past = Address(base: ValueId.new(6), index: None, offset: 0)
+    selects[X64Assembler](heap, 3, 0x8000_0000, false, past)
+}
+
+/// Holds what each of two calls loses in a block that ends as told after them.
+fn calls_lose[M: Machine](heap: Heap, is_stopped: bool) {
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.Word]).drop()
+    let first = draft.call(&[ValueId.new(0)])
+    let last = draft.call(&[ValueId.new(0)])
+    draft.end(if is_stopped { End.Stop } else { End.Return(NO_RUN) })
+    let program = Program.new(heap, platform.Target.from_name("x86_64-linux") else {
+        panic("the compiler names the target")
+    })
+    let registers = M.registers(heap, Os.Linux)
+    mut selected = Selected.new(heap)
+    let target = Target(program: &program, registers: &registers, linkage: Linkage.Own)
+    selected.select(&M.new(heap), target, &draft.function)
+    assert(selected.needs[first.index()].lost == registers.lost)
+    let lost = if is_stopped { NO_REGS } else { registers.lost }
+    assert(selected.needs[last.index()].lost == lost)
+}
+
+test "a call loses registers unless it does not return" fn(heap: Heap) {
+    calls_lose[X64Assembler](heap, true)
+    calls_lose[X64Assembler](heap, false)
+    calls_lose[A64Assembler](heap, true)
+    calls_lose[A64Assembler](heap, false)
+}

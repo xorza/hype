@@ -1,3 +1,4 @@
+use any_reg.AnyReg
 use collections.id.{NO_RUN, Run}
 use core.alloc.Heap
 use core.cmp.Eq
@@ -5,7 +6,6 @@ use core.marker.Copy
 use core.vec.Vec
 use ir.function.{BlockId, Function}
 use ir.inst.{Class, ValueId}
-use registers.AnyReg
 
 /// Which registers a function's values are in, and what is written besides its instructions so that
 /// they are.

@@ -1,0 +1,35 @@
+use any_reg.AnyReg
+use collections.id.{NO_RUN, Run}
+use core.cmp.Eq
+use core.marker.Copy
+use reg_set.{NO_REGS, RegSet}
+
+/// What an instruction, or a block's end, asks of the registers.
+@derive(Copy)
+pub struct Needs {
+    /// Of each value it reads by itself, in turn.
+    pub operands: Array[Need, 3],
+    /// The values it passes, a run of [`Selected`](select.Selected)'s.
+    pub passed: Run,
+    /// The register of its result, where that is one alone.
+    pub result: Option[AnyReg],
+    /// Those it loses, before it read all.
+    pub lost: RegSet,
+}
+
+/// Where an instruction reads a value.
+@derive(Copy, Eq)
+pub enum Need {
+    /// In any register.
+    Any,
+    In(reg: AnyReg),
+    /// In none: it is a constant or an address of the frame that the instruction holds itself.
+    Inside,
+}
+
+impl Needs {
+    /// Of an instruction that takes any registers.
+    pub fn any() -> Self {
+        Needs(operands: [Need.Any, Need.Any, Need.Any], passed: NO_RUN, result: None, lost: NO_REGS)
+    }
+}

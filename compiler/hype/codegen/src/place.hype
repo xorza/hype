@@ -1,5 +1,6 @@
 //! Where some bytes of a variable are, as the values and the frame of a function say.
 
+use any_reg.AnyReg
 use core.cmp.Eq
 use core.marker.Copy
 use core.panic.assert
@@ -7,7 +8,6 @@ use ir.name.Name
 use ir.variable.Reach
 use link.variable
 use link.variable.LOADS_MAX
-use registers.AnyReg
 
 @derive(Copy, Eq)
 pub enum Place {

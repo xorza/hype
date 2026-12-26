@@ -2,7 +2,6 @@ use checks.Checks
 use code.Label
 use collections.id.{Id, Run}
 use core.alloc.Heap
-use core.cmp.Eq
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
@@ -12,13 +11,13 @@ use ir.inst.{Class, ValueId}
 use ir.name.slot_offset
 use machine.{BranchStep, Machine, Place, Places, Step}
 use names.{Item, Named, Names}
+use needs.{Need, Needs}
 use plan.{Action, Plan, Reads}
-use registers.{Need, Needs, Registers}
+use registers.Registers
 use rows.{CodeCall, CodePlace}
 use select.Selected
 use sema.program.Program
 use sema.program.def.DefId
-use sema.program.instance.Instance
 use sema.program.signature.Arity
 use spots.{BlockSpot, Spot, Spots}
 use syntax.node.Linkage

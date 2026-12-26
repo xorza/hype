@@ -1,11 +1,11 @@
 //! x86-64: what its instructions ask of the registers, and the instructions of each step.
 
+use any_reg.AnyReg
 use arguments.{Convention, NoRoom, PastParams, RegisterOrder, StackSlots}
 use checks.Site
 use code.{Code, Label}
 use collections.id.Id
 use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
@@ -19,20 +19,27 @@ use ir.simplify.{constant, may_panic}
 use link.file.put_u32_at
 use link.parts.FUNCTION_ALIGN
 use link.relocation.RelocationKind
-use machine.{BranchForm, BranchStep, Machine, Main, Mem, Place, Places, Start, Step, fp, given, given_fp}
+use machine.{
+    BranchForm, BranchStep, Machine, Main, Mem, Place, Places, Start, Step, fp, given, given_fp,
+}
 use names.{Named, Names}
+use needs.{Need, Needs}
 use reg.{FpReg, Reg}
-use registers.{AnyReg, NO_REGS, Need, Needs, RegSet, Registers}
-use sema.value.int
+use reg_set.{NO_REGS, RegSet}
+use registers.Registers
 use sema.value.bin_op.BinOp
+use sema.value.int
 use sema.value.panic_kind.PanicKind
 use syntax.number_type.{IntType, Signedness}
-use system.System
+use target.platform.Os
 use width.Width
-use x86_64.{inst, vector}
+use x86_64.{address, vector}
+use x86_64.address.Index
 use x86_64.encoding.{Size, is_imm32}
-use x86_64.inst.{BinaryOp, Block, Cond, CountOp, Index, Inst, RoundMode, ShiftOp, UnaryOp}
-use x86_64.reg.{R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM0, XMM15}
+use x86_64.inst.{BinaryOp, Block, Cond, CountOp, Inst, RoundMode, ShiftOp, UnaryOp}
+use x86_64.reg.{
+    R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM0, XMM15,
+}
 use x86_64.runtime.{Runtime, linux, write_main}
 use x86_64.vector.{SECOND_TEMP, TO_F16, TO_F32}
 
@@ -141,7 +148,7 @@ impl Machine for X64Assembler {
         X64Assembler(code: Code.new(heap), branches: Vec.new(heap), masked: None)
     }
 
-    fn registers(heap: Heap, system: System) -> Registers {
+    fn registers(heap: Heap, system: Os) -> Registers {
         let kept = [RBX, R12, R13, R14, R15]
         // Those that pass no argument go first.
         let lost = [RAX, R10, R9, R8, RCX, RDX, RSI, RDI]
@@ -341,7 +348,7 @@ impl Machine for X64Assembler {
     /// [Windows unwinds](https://learn.microsoft.com/en-us/cpp/build/prolog-and-epilog).
     fn leave(self: &mut Self, saved: &[AnyReg]) {
         let above = -8 * i64.from(saved.len())
-        self.push(Inst.Lea(rd: RSP, of: inst.Address.past(RBP, above)))
+        self.push(Inst.Lea(rd: RSP, of: address.Address.past(RBP, above)))
         for nth in 1..saved.len() + 1 {
             self.push(Inst.Pop(saved[saved.len() - nth].reg()))
         }
@@ -552,7 +559,7 @@ impl Machine for X64Assembler {
                 self.mov(rd, held)
             },
             .AtomicCompareSwap(..) => {
-                let at = inst.Address.past(word(places[0]), 0)
+                let at = address.Address.past(word(places[0]), 0)
                 self.push(Inst.LockCmpxchg(rn: word(places[2]), at:))
             },
             .Param |
@@ -608,7 +615,7 @@ impl Machine for X64Assembler {
     }
 
     fn load_low(self: &mut Self, to: AnyReg, offset: u64, bytes: u64) {
-        let from = inst.Address.past(RSP, i64.from(offset))
+        let from = address.Address.past(RSP, i64.from(offset))
         if to.is_float() {
             self.load_fp(to.fp(), from, bytes)
         } else {
@@ -617,7 +624,7 @@ impl Machine for X64Assembler {
     }
 
     fn store_low(self: &mut Self, from: AnyReg, offset: u64, bytes: u64) {
-        let to = inst.Address.past(RSP, i64.from(offset))
+        let to = address.Address.past(RSP, i64.from(offset))
         if from.is_float() {
             self.store_fp(from.fp(), to, bytes)
         } else {
@@ -696,7 +703,7 @@ impl Machine for X64Assembler {
         self.code.bind(started)
     }
 
-    fn write_start(self: &mut Self, names: &mut Names, system: System, start: Start) {
+    fn write_start(self: &mut Self, names: &mut Names, system: Os, start: Start) {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.start(start)
     }
@@ -705,17 +712,17 @@ impl Machine for X64Assembler {
         write_main(self, main)
     }
 
-    fn write_panic(self: &mut Self, names: &mut Names, system: System, lock: Option[Id[Named]]) {
+    fn write_panic(self: &mut Self, names: &mut Names, system: Os, lock: Option[Id[Named]]) {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.panic(lock)
     }
 
-    fn write_thread_entry(self: &mut Self, names: &mut Names, system: System, run: Id[Named]) {
+    fn write_thread_entry(self: &mut Self, names: &mut Names, system: Os, run: Id[Named]) {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.thread_entry(run)
     }
 
-    fn write_fault_entry(self: &mut Self, names: &mut Names, system: System, run: Id[Named]) {
+    fn write_fault_entry(self: &mut Self, names: &mut Names, system: Os, run: Id[Named]) {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.fault_entry(run)
     }
@@ -734,10 +741,10 @@ pub(parent) fn word(place: Place) -> Reg {
 }
 
 /// The address a place is: of the frame, or in a register.
-fn base_of(place: Place) -> inst.Address {
+fn base_of(place: Place) -> address.Address {
     match place {
-        .Reg(reg) => inst.Address.past(reg.reg(), 0),
-        .Frame(offset) => inst.Address.past(RSP, i64.from(offset)),
+        .Reg(reg) => address.Address.past(reg.reg(), 0),
+        .Frame(offset) => address.Address.past(RSP, i64.from(offset)),
         .Const(..) => panic("an address is of the frame or in a register"),
     }
 }
@@ -800,7 +807,7 @@ impl X64Assembler {
     }
 
     /// The low 2, 4, 8, 16 or 32 bytes of a register of floats, from a place and to one.
-    fn load_fp(self: &mut Self, rd: FpReg, from: inst.Address, bytes: u64) {
+    fn load_fp(self: &mut Self, rd: FpReg, from: address.Address, bytes: u64) {
         self.push(match bytes {
             2 => Inst.LoadPair(rd:, from:),
             4 => Inst.LoadFp(size: FloatSize.S, rd:, from:),
@@ -810,7 +817,7 @@ impl X64Assembler {
         })
     }
 
-    fn store_fp(self: &mut Self, rn: FpReg, to: inst.Address, bytes: u64) {
+    fn store_fp(self: &mut Self, rn: FpReg, to: address.Address, bytes: u64) {
         self.push(match bytes {
             2 => Inst.StorePair(rn:, to:),
             4 => Inst.StoreFp(size: FloatSize.S, rn:, to:),
@@ -821,17 +828,17 @@ impl X64Assembler {
     }
 
     pub(parent) fn load(self: &mut Self, width: Width, extension: Extension, rd: Reg, mem: Mem) {
-        let from = inst.Address.past(mem.base, mem.offset)
+        let from = address.Address.past(mem.base, mem.offset)
         self.push(Inst.Load(width:, extension:, rd:, from:))
     }
 
     pub(parent) fn store(self: &mut Self, width: Width, value: Reg, mem: Mem) {
-        let to = inst.Address.past(mem.base, mem.offset)
+        let to = address.Address.past(mem.base, mem.offset)
         self.push(Inst.Store(width:, rn: value, to:))
     }
 
     pub(parent) fn address(self: &mut Self, rd: Reg, mem: Mem) {
-        self.push(Inst.Lea(rd:, of: inst.Address.past(mem.base, mem.offset)))
+        self.push(Inst.Lea(rd:, of: address.Address.past(mem.base, mem.offset)))
     }
 
     /// Writes every branch's distance, now that every label has its place: whether each fits.
@@ -860,7 +867,7 @@ impl X64Assembler {
             return
         }
         // What is written says nothing.
-        let touch = Inst.Store(width: Width.X, rn: TEMP, to: inst.Address.past(RSP, 0))
+        let touch = Inst.Store(width: Width.X, rn: TEMP, to: address.Address.past(RSP, 0))
         let steps = size / PROBE_STEP
         let rest = size % PROBE_STEP
         if steps > 0 {
@@ -880,10 +887,10 @@ impl X64Assembler {
 
     /// An address of the form with its values in registers. `TEMP` is lost where the offset is past an
     /// instruction's.
-    fn reached(self: &mut Self, address: Address, places: Places) -> inst.Address {
+    fn reached(self: &mut Self, of: Address, places: Places) -> address.Address {
         mut at = base_of(places[0])
-        at.offset += i64.from(address.offset)
-        if address.index is Some(index) {
+        at.offset += i64.from(of.offset)
+        if of.index is Some(index) {
             at.index = Some(Index(reg: word(places[1]), by: index.by))
         }
         if !is_imm32(at.offset) {
@@ -1009,11 +1016,11 @@ impl X64Assembler {
                     // In one instruction, which sets no flags.
                     match rhs {
                         .Const(bits) => {
-                            let of = inst.Address.past(word(lhs), i64.wrapping_from(bits))
+                            let of = address.Address.past(word(lhs), i64.wrapping_from(bits))
                             return self.push(Inst.Lea(rd:, of:))
                         },
                         .Reg(reg) if rd != reg.reg() => {
-                            mut of = inst.Address.past(word(lhs), 0)
+                            mut of = address.Address.past(word(lhs), 0)
                             of.index = Some(Index(reg: reg.reg(), by: 1))
                             return self.push(Inst.Lea(rd:, of:))
                         },
@@ -1218,7 +1225,7 @@ impl X64Assembler {
     /// The word at `at` is `new`, and `rd`, another register than `at`, what it was.
     fn swap(self: &mut Self, rd: Reg, at: Reg, new: Reg) {
         self.mov(rd, new)
-        self.push(Inst.Xchg(rn: rd, at: inst.Address.past(at, 0)))
+        self.push(Inst.Xchg(rn: rd, at: address.Address.past(at, 0)))
     }
 
     /// `rd = a * b + c`, by the form that changes the register the result is in.
@@ -1294,7 +1301,7 @@ impl X64Assembler {
 
     /// Copies `size` bytes between two addresses, which are equal or whose bytes are apart: 32 at a
     /// time, then the last ones by a chunk that may hold some of those before.
-    fn copy(self: &mut Self, to: inst.Address, from: inst.Address, size: u64) {
+    fn copy(self: &mut Self, to: address.Address, from: address.Address, size: u64) {
         let step = Block.B32.bytes()
         let whole = size / step * step
         mut offset = 0_u64
@@ -1302,8 +1309,8 @@ impl X64Assembler {
             // From the last to the first: where the next would be before the first, it ends.
             let next = self.code.label()
             let index = Some(Index(reg: TEMP, by: 1))
-            let to = inst.Address(base: to.base, index:, offset: to.offset)
-            let from = inst.Address(base: from.base, index:, offset: from.offset)
+            let to = address.Address(base: to.base, index:, offset: to.offset)
+            let from = address.Address(base: from.base, index:, offset: from.offset)
             self.mov_imm(TEMP, whole - step)
             self.code.bind(next)
             self.copy_block(Block.B32, to, from)
@@ -1349,21 +1356,21 @@ impl X64Assembler {
         }
     }
 
-    fn copy_block(self: &mut Self, block: Block, to: inst.Address, from: inst.Address) {
+    fn copy_block(self: &mut Self, block: Block, to: address.Address, from: address.Address) {
         self.push(Inst.LoadBlock(block:, rd: FP_TEMP, from:))
         self.push(Inst.StoreBlock(block:, rn: FP_TEMP, to:))
     }
 
-    fn copy_chunk(self: &mut Self, width: Width, to: inst.Address, from: inst.Address) {
+    fn copy_chunk(self: &mut Self, width: Width, to: address.Address, from: address.Address) {
         self.push(Inst.Load(width:, extension: Extension.Zero, rd: TEMP, from:))
         self.push(Inst.Store(width:, rn: TEMP, to:))
     }
 }
 
 /// The address `offset` bytes past another.
-fn further(address: inst.Address, offset: u64) -> inst.Address {
-    let offset = address.offset + i64.from(offset)
-    inst.Address(base: address.base, index: address.index, offset:)
+fn further(from: address.Address, offset: u64) -> address.Address {
+    let offset = from.offset + i64.from(offset)
+    address.Address(base: from.base, index: from.index, offset:)
 }
 
 test "a loop begins at a multiple of 16" fn(heap: Heap) {

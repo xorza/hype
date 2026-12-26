@@ -7,6 +7,7 @@ use float.{FloatOp, FloatSize}
 use ir.inst
 use reg.{FpReg, Reg}
 use width.Width
+use x86_64.address.Address
 use x86_64.encoding.{Encoding, Prefix, Size, Table, Vex, is_imm32, is_short}
 
 /// One x86-64 instruction, of the forms the backend writes. Every register is read as 64 bits
@@ -189,22 +190,6 @@ impl RoundMode {
             .Up => 10,
             .TowardZero => 11,
         }
-    }
-}
-
-/// A place in memory: a number of bytes, of 32 bits with a sign, past a register and a multiple of
-/// another.
-@derive(Copy, Eq)
-pub(parent) struct Address { pub base: Reg, pub index: Option[Index], pub offset: i64 }
-
-/// A register, but `rsp`, and what it is multiplied by: 1, 2, 4 or 8.
-@derive(Copy, Eq)
-pub(parent) struct Index { pub reg: Reg, pub by: u8 }
-
-impl Address {
-    /// A number of bytes past a register.
-    pub(parent) fn past(base: Reg, offset: i64) -> Self {
-        Address(base:, index: None, offset:)
     }
 }
 

@@ -6,6 +6,7 @@
 //! instruction still shows what it held, and one that comes back to a caller by the address it returns to,
 //! less one, does not.
 
+use any_reg.{AnyReg, REGS_MAX}
 use checks.Check
 use collections.groups.Groups
 use collections.id.{Id, NO_RUN, Run, items_of}
@@ -16,7 +17,7 @@ use core.marker.Copy
 use core.vec.Vec
 use frame.Frame
 use ir.function.{Block, BlockId, ENTRY, End, Function}
-use ir.inst.{Class, Op, ValueId}
+use ir.inst.{Class, ValueId}
 use ir.name.Name
 use ir.preds.Preds
 use ir.variable.{Bytes, Home, Mark, Reach, Variable}
@@ -24,7 +25,7 @@ use link.variable
 use link.variable.ShownSpan
 use place.{Address, Base, Place}
 use plan.{Action, Plan}
-use registers.{AnyReg, NO_REGS, REGS_MAX, RegSet, Registers}
+use registers.Registers
 use scopes.{Scopes, Shown}
 use select.Selected
 use spots.Spots

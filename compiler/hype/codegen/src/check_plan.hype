@@ -2,6 +2,7 @@
 //! [Cranelift's checker](https://cfallin.org/blog/2021/03/15/cranelift-isel-3/) does, a block at a
 //! time from what the plan says the registers hold as it begins, which each way there must leave.
 
+use any_reg.{AnyReg, REGS_MAX}
 use collections.id.items_of
 use core.alloc.Heap
 use core.cmp.Eq
@@ -11,8 +12,9 @@ use core.marker.Copy
 use core.vec.Vec
 use ir.function.{BlockId, Function}
 use ir.inst.{Class, Op, ValueId}
+use needs.Needs
 use plan.{Action, Plan, Reads}
-use registers.{AnyReg, Needs, REGS_MAX, Registers}
+use registers.Registers
 use select.Selected
 
 /// What is wrong with a plan.

@@ -1,3 +1,4 @@
+use any_reg.AnyReg
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
@@ -7,7 +8,6 @@ use core.vec.Vec
 use ir.inst.{Class, ValueId}
 use plan.Action
 use reg.{FpReg, Reg}
-use registers.AnyReg
 
 /// Moves that run at once: each reads what was there before any of them.
 pub struct Moves {

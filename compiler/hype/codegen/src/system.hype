@@ -1,6 +1,0 @@
-use core.cmp.Eq
-use core.marker.Copy
-
-/// A system a program runs on.
-@derive(Copy, Eq)
-pub enum System { Linux, Macos, Windows }

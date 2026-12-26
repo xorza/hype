@@ -23,11 +23,11 @@ use sema.types.ownership.is_unsized
 use sema.value.layout.Layout
 use sema.value.scalar.Scalar
 use syntax.number_type.{BitWidth, IntType, Signedness, U32, U8}
-use system.System
+use target.platform.Os
 
 pub struct Types {
     heap: Heap,
-    system: System,
+    system: Os,
     ids: Map[Key, Id[Type]],
     /// Those that are named and not described yet.
     queue: Vec[(key: Key, id: Id[Type])],
@@ -56,7 +56,7 @@ comptime POINTER: &Str = "pointer"
 comptime TABLE: &Str = "vtable"
 
 impl Types {
-    pub fn new(heap: Heap, system: System) -> Self {
+    pub fn new(heap: Heap, system: Os) -> Self {
         Types(
             heap:,
             system:,
@@ -110,7 +110,7 @@ impl Types {
 
     /// Adds the name that the debuggers of the system have a type under.
     fn put_name(self: &mut Self, program: &Program, ty: TyId) {
-        if self.system == System.Windows {
+        if self.system == Os.Windows {
             self.name.append("${ty_cpp(program, ty)}")
         } else if is_text(program, ty) {
             self.name.append("&str")

@@ -1,15 +1,19 @@
 //! aarch64: what its instructions ask of the registers, and the instructions of each step.
 
-use aarch64.vector
-use aarch64.inst.{BRANCH_REACH, BinaryOp, COND_REACH, Cond, DIT_BIT, FloatUnaryOp, FpWidth, HAS_DIT_BIT, IMM_END, ImmOp, Inst, LogicalOp, Mask, MulAddOp, SystemReg, cmp, cmp_imm, extend, is_scaled, mov, sign_of}
+use aarch64.inst.{
+    BRANCH_REACH, BinaryOp, COND_REACH, Cond, DIT_BIT, FloatUnaryOp, FpWidth, HAS_DIT_BIT, IMM_END,
+    ImmOp, Inst, LogicalOp, Mask, MulAddOp, SystemReg, cmp, cmp_imm, extend, is_scaled, mov,
+    sign_of,
+}
 use aarch64.reg.{FP, LR, SP, X0, X16, X17, X9, ZR}
 use aarch64.runtime.{Runtime, linux, write_main}
+use aarch64.vector
+use any_reg.AnyReg
 use arguments.{Convention, NoRoom, PastParams, RegisterOrder, StackSlots}
 use checks.Site
 use code.{Code, Label}
 use collections.id.Id
 use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.DoubleEndedIterator
 use core.marker.Copy
 use core.panic.{assert, panic}
@@ -17,22 +21,26 @@ use core.vec.Vec
 use extension.Extension
 use float.{FloatOp, FloatSize}
 use frame.RECORD_SIZE
-use ir.inst
 use ir.function.Function
+use ir.inst
 use ir.inst.{Access, Class, EvenTiming, Op, Test, ValueId}
 use ir.simplify.{constant, may_panic}
 use link.file.put_u32_at
 use link.parts.FUNCTION_ALIGN
 use link.relocation.RelocationKind
-use machine.{BranchForm, BranchStep, Machine, Main, Mem, Place, Places, Start, Step, fp, given, given_fp}
+use machine.{
+    BranchForm, BranchStep, Machine, Main, Mem, Place, Places, Start, Step, fp, given, given_fp,
+}
 use names.{Named, Names}
+use needs.{Need, Needs}
 use reg.{FpReg, Reg}
-use registers.{AnyReg, NO_REGS, Need, Needs, RegSet, Registers}
+use reg_set.{NO_REGS, RegSet}
+use registers.Registers
 use sema.value.bin_op.BinOp
 use sema.value.panic_kind.PanicKind
 use sema.value.un_op.UnOp
 use syntax.number_type.{IntType, Signedness}
-use system.System
+use target.platform.Os
 use width.Width
 
 /// The instructions of one function, and the branches in them that wait for their labels.
@@ -133,7 +141,7 @@ impl Machine for A64Assembler {
 
     /// `x18` is a system's own on macOS and Windows, and a callee keeps the low halves of `v8` to
     /// `v15`: nothing is in any of them.
-    fn registers(heap: Heap, system: System) -> Registers {
+    fn registers(heap: Heap, system: Os) -> Registers {
         let kept = general(heap, 19, 28)
         // Those that pass no argument go first.
         mut bank = general(heap, 8, 15)
@@ -565,7 +573,7 @@ impl Machine for A64Assembler {
         self.code.bind(started)
     }
 
-    fn write_start(self: &mut Self, names: &mut Names, system: System, start: Start) {
+    fn write_start(self: &mut Self, names: &mut Names, system: Os, start: Start) {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.start(start)
     }
@@ -574,17 +582,17 @@ impl Machine for A64Assembler {
         write_main(self, main)
     }
 
-    fn write_panic(self: &mut Self, names: &mut Names, system: System, lock: Option[Id[Named]]) {
+    fn write_panic(self: &mut Self, names: &mut Names, system: Os, lock: Option[Id[Named]]) {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.panic(lock)
     }
 
-    fn write_thread_entry(self: &mut Self, names: &mut Names, system: System, run: Id[Named]) {
+    fn write_thread_entry(self: &mut Self, names: &mut Names, system: Os, run: Id[Named]) {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.thread_entry(run)
     }
 
-    fn write_fault_entry(self: &mut Self, names: &mut Names, system: System, run: Id[Named]) {
+    fn write_fault_entry(self: &mut Self, names: &mut Names, system: Os, run: Id[Named]) {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.fault_entry(run)
     }

@@ -1,3 +1,4 @@
+use any_reg.AnyReg
 use collections.id.Id
 use core.alloc.Heap
 use core.cmp.Eq
@@ -7,7 +8,6 @@ use core.vec.Vec
 use link.frame.SavedReg
 use link.relocation.RelocationKind
 use names.Named
-use registers.AnyReg
 use rows.{CodePlace, Rows}
 
 /// The code of one function as it is written: its bytes, the places in it a branch aims at,

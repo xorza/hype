@@ -9,7 +9,7 @@ use ir.name.{Name, TABLE_ROOM, slot_offset}
 use link.file.File
 use link.frame.Caller
 use link.object.Object
-use link.parts.{Datum, DatumId, DatumKind, Function, FunctionId, Import, ImportId}
+use link.parts.{DatumId, DatumKind, FunctionId, ImportId}
 use link.relocation.{DataRelocation, DataTarget, SymbolRef}
 use link.row.{InlinedCall, Inlinee, Row, Scope, ScopeKind, Source, SourcePlace}
 use link.variable.{Base, ShownSpan, VariableKind}
@@ -17,8 +17,8 @@ use locate.NamedSpan
 use names.{Item, LineKey, Named, Names}
 use scopes.is_param
 use sema.program.Program
-use sema.program.comptime_value.{Global, GlobalId}
-use sema.program.instance.{Instance, InstanceId}
+use sema.program.comptime_value.GlobalId
+use sema.program.instance.InstanceId
 use sema.program.intrinsic.START_WORDS
 use sema.program.names.{instance_path, run_file}
 use sema.program.vtable.VTableId
@@ -26,7 +26,7 @@ use sema.types.layouts.{layout, room_offset}
 use sema.types.vtable.vtable_upcasts
 use sema.value.symbol.Symbol
 use source.source_file.FileId
-use system.System
+use target.platform.Os
 use types.Types
 use writer.{CodeLine, LinePlace, ScopeAt, VariableAt}
 
@@ -79,7 +79,7 @@ pub struct Shown {
 }
 
 impl Symbols {
-    pub fn new(heap: Heap, system: System) -> Self {
+    pub fn new(heap: Heap, system: Os) -> Self {
         Symbols(
             heap:,
             object: Object.new(heap),

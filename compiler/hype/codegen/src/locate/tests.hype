@@ -1,5 +1,6 @@
 @when(test) module
 
+use any_reg.AnyReg
 use checks.Check
 use code.Code
 use collections.id.{Id, Run}
@@ -18,8 +19,8 @@ use link.variable
 use link.variable.{Address, Place, ShownSpan}
 use locate.{Known, Locator}
 use machine.Machine
+use needs.Needs
 use plan.{Action, Held, Plan}
-use registers.{AnyReg, Needs, RegSet}
 use rows.{CodePlace, Rows}
 use scopes.Scopes
 use select.Selected
@@ -27,7 +28,7 @@ use sema.value.bin_op.BinOp
 use sema.value.panic_kind.PanicKind
 use source.span.Span
 use spots.{BlockSpot, Spot, Spots}
-use system.System
+use target.platform.Os
 use x86_64.assembler.X64Assembler
 
 /// `rax` and `rcx`, which a call loses, `rbx`, which it keeps, `rsi` and `rdi`, which pass arguments, and
@@ -242,7 +243,7 @@ impl Case {
         }
         mut frame = Frame.new(self.heap)
         assert(frame.lay_out(&self.function, &self.plan, 0))
-        let registers = X64Assembler.registers(self.heap, System.Linux)
+        let registers = X64Assembler.registers(self.heap, Os.Linux)
         let scopes = Scopes.of_names(
             self.heap,
             &self.function,

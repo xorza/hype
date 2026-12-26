@@ -1,14 +1,14 @@
+use any_reg.AnyReg
 use core.alloc.Heap
 use core.cmp.{Eq, max}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
-use frame.multiple_from
 use ir.inst.{Access, Class}
 use ir.leaves.Leaf
 use reg.{FpReg, Reg}
-use registers.AnyReg
+use size.multiple_from
 
 /// Where the arguments of one call travel, given one after another: the first integers and
 /// pointers in the registers of their kind, the first floats in those of theirs, and the rest on

@@ -1,0 +1,14 @@
+//! Sums of sizes that stay past every size there is where they pass it.
+
+/// Past every size there is: what a sum of sizes stays at, for the bound to refuse.
+pub comptime SIZE_PAST_ALL: u64 = 0xffff_ffff_ffff_ffff
+
+pub fn saturating_add(size: u64, more: u64) -> u64 {
+    if more > SIZE_PAST_ALL - size { SIZE_PAST_ALL } else { size + more }
+}
+
+/// The least multiple of `step` that `size` does not pass, or past every size there is.
+pub fn multiple_from(size: u64, step: u64) -> u64 {
+    let past = size % step
+    if past == 0 { size } else { saturating_add(size, step - past) }
+}

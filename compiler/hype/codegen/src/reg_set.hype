@@ -1,0 +1,88 @@
+use any_reg.AnyReg
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use reg.{FpReg, Reg}
+
+/// A set of registers.
+@derive(Copy, Eq)
+pub struct RegSet { bits: u64 }
+
+pub comptime NO_REGS: RegSet = RegSet(bits: 0)
+
+impl RegSet {
+    pub fn of(regs: &[AnyReg]) -> Self {
+        mut set = NO_REGS
+        for reg in regs {
+            set.add(*reg)
+        }
+        set
+    }
+
+    pub fn has(self: Self, reg: AnyReg) -> bool {
+        self.bits >> u64.from(reg.index()) & 1 == 1
+    }
+
+    pub fn add(self: &mut Self, reg: AnyReg) {
+        self.bits |= 1 << u64.from(reg.index())
+    }
+
+    pub fn remove(self: &mut Self, reg: AnyReg) {
+        self.bits &= !(1 << u64.from(reg.index()))
+    }
+
+    /// Those of either.
+    pub fn with_all(self: Self, other: RegSet) -> Self {
+        RegSet(bits: self.bits | other.bits)
+    }
+
+    /// Those of both.
+    pub fn common(self: Self, other: RegSet) -> Self {
+        RegSet(bits: self.bits & other.bits)
+    }
+
+    pub fn iter(self: Self) -> RegsOf {
+        RegsOf(left: self.bits, next: 0)
+    }
+}
+
+/// Each register of a set, by its index.
+pub struct RegsOf {
+    /// Whether the set has each from `next` on, the lowest bit first.
+    left: u64,
+    next: u8,
+}
+
+impl Iterator for RegsOf {
+    type Item = AnyReg
+
+    fn next(self: &mut Self) -> Option[AnyReg] {
+        while self.left != 0 {
+            let reg = AnyReg.of(usize.from(self.next))
+            let has = self.left & 1 == 1
+            self.left >>= 1
+            self.next += 1
+            if has {
+                return Some(reg)
+            }
+        }
+        None
+    }
+}
+
+test "a set gives its registers in turn" {
+    let first = AnyReg.general(Reg(number: 3))
+    let last = AnyReg.float(FpReg(number: 31))
+    mut set = RegSet.of(&[last, first])
+    assert(set.has(first) && set.has(last))
+    assert(!set.has(AnyReg.general(Reg(number: 4))))
+    mut regs = set.iter()
+    assert(regs.next() == Some(first))
+    assert(regs.next() == Some(last))
+    assert(regs.next() == None)
+    // A float's register is told from the general one of its number.
+    assert(last.is_float() && last.index() == 63 && last.fp().number == 31)
+    assert(!first.is_float() && first.index() == 3 && first.reg().number == 3)
+    assert(NO_REGS.with_all(set) == set)
+}

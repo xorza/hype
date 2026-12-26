@@ -550,16 +550,6 @@ A case in `tests/run/` is held by both compilers, and the bootstrap writes its `
 
 ### Import cycles of `link` and `codegen`
 
-#### backend-8. Part the names of registers from what is made of them
-Files: `codegen/src/registers.hype`, `any_reg.hype`, `reg_set.hype`, `needs.hype`, `size.hype`, `arguments.hype`, `frame.hype`, `select.hype`, `select/tests.hype`, `lives.hype`, `lives/tests.hype`, `draft.hype`, `system.hype`, `x86_64/address.hype`, `x86_64/encoding.hype`, `x86_64/inst.hype`, all in `codegen/src`, and the files that import them
-Needs: nothing      Waits for the owner: nothing
-Moves alone.
-- [ ] `codegen/src/registers.hype:1`, `arguments.hype:7`, `:11`, `frame.hype:9`, `plan.hype:8`: `registers` needs a `Convention`, `arguments` needs `AnyReg` and a sum of `frame`, `frame` needs `Plan`, and `Plan` needs `AnyReg`. Target: the four leaves of section 2. Both cuts are needed, the sum and `AnyReg`.
-- [ ] `codegen/src/select.hype:1`, `:27`, `codegen/src/lives.hype:8-20`: two modules that know no machine import both assemblers for their tests. Target: `select/tests.hype` and `lives/tests.hype`, under `@when(test) module`. `codegen/src/draft.hype` gets that line too, as every use of it is in a test.
-- [ ] `codegen/src/x86_64/encoding.hype`: it imports `Address` and `Index` from `inst`, which imports it. Target: `x86_64/address.hype`.
-- [ ] `codegen/src/system.hype`: `System` has the three variants of `target.platform.Os`, and `codegen/src/compile.hype:31` maps one to the other. Target: `Os` in the 14 files, and `compile` keeps the check of the pair. The arms that panic stay.
-      Test for the batch: a search finds the assembler of each architecture, with its `vector` and `runtime`, as the only ring in `codegen/src`.
-
 ### Tests that would have found them
 
 #### backend-11. Let the checker of a plan hold all that `Needs` says

@@ -1,5 +1,7 @@
 //! A function in the form as a test writes one, a value at a time.
 
+@when(test) module
+
 use collections.id.Id
 use core.alloc.Heap
 use ir.function.{BlockId, End, Function, Origin}

@@ -3,21 +3,12 @@ use collections.id.items_of
 use core.alloc.Heap
 use core.cmp.max
 use core.marker.Copy
-use core.panic.{assert, panic}
 use core.vec.Vec
-use draft.Draft
-use ir.function.{BlockId, ENTRY, End, Function}
-use ir.inst.{Class, Cond, ValueId}
+use ir.function.{BlockId, ENTRY, Function}
+use ir.inst.ValueId
 use ir.preds.Preds
-use machine.Machine
-use registers.{Need, Needs}
-use select.{Selected, Target}
-use sema.program.Program
-use sema.value.bin_op.BinOp
-use syntax.node.Linkage
-use system.System
-use target.platform
-use x86_64.assembler.X64Assembler
+use needs.{Need, Needs}
+use select.Selected
 
 /// Where each value of a function is read, and where it is held for that. What is made again wherever
 /// it is read is held in a block alone.
@@ -168,77 +159,5 @@ fn each_of(selected: &Selected, own: &[ValueId], needs: Needs, read: &mut fn(Val
     }
     for pass in items_of(selected.passes.as_slice(), needs.passed) {
         read(pass.value)
-    }
-}
-
-@when(test)
-fn v(nth: usize) -> ValueId {
-    ValueId.new(nth)
-}
-
-/// Holds the places a value is read at, and the last it is held at.
-@when(test)
-fn lives(lives: &Lives, value: usize, reads: &[u32], reach: u32) {
-    let found = lives.reads(v(value))
-    assert(found.len() == reads.len())
-    for nth in 0..reads.len() {
-        assert(found[nth].at == reads[nth])
-    }
-    assert(lives.reach(v(value)) == reach)
-}
-
-/// ```text
-/// b0(v0, v1):  v2 = v0 + v1         at 2
-///              jump b1(v2)          at 3
-/// b1(v3):      v4 = v3 + v0         at 4 + 1
-///              branch v4 < v0       at 5 + 1
-/// b2:          jump b1(v4)          at 5 + 2
-/// b3:          return v1            at 5 + 3
-/// ```
-test "a value is held to its last read and all around a loop" fn(heap: Heap) {
-    mut draft = Draft.new(heap)
-    draft.block(&[Class.Word, Class.Word]).drop()
-    let sum = draft.int(BinOp.Add, v(0), v(1))
-    draft.jump(1, &[sum])
-    draft.block(&[Class.Word]).drop()
-    let next = draft.int(BinOp.Add, v(3), v(0))
-    draft.branch(Cond.Lt, next, v(0), (yes: 2, no: 3))
-    draft.block(&[]).drop()
-    draft.jump(1, &[next])
-    draft.block(&[]).drop()
-    let values = draft.function.push_list(&[v(1)])
-    draft.end(End.Return(values))
-    let function = draft.function.move()
-
-    let target = platform.Target.from_name("x86_64-linux") else {
-        panic("the compiler names the target")
-    }
-    let program = Program.new(heap, target)
-    let registers = X64Assembler.registers(heap, System.Linux)
-    mut selected = Selected.new(heap)
-    let machine = X64Assembler.new(heap)
-    selected.select(
-        &machine,
-        Target(program: &program, registers: &registers, linkage: Linkage.Own),
-        &function,
-    )
-    mut preds = Preds.new(heap)
-    preds.find(&function)
-    mut found = Lives.new(heap)
-    found.find(&function, &selected, &preds)
-
-    // The first parameter is read no later than at 6, but the loop goes round to it from 7.
-    lives(&found, 0, &[2, 5, 6], 7)
-    lives(&found, 1, &[2, 8], 8)
-    lives(&found, 2, &[3], 3)
-    lives(&found, 3, &[5], 5)
-    lives(&found, 4, &[6, 7], 7)
-    let entering: Array[&[usize], 4] = [&[], &[0, 1], &[0, 1, 4], &[1]]
-    for block in 0..4_usize {
-        let held = found.entering(BlockId.new(block))
-        assert(held.len() == entering[block].len())
-        for nth in 0..held.len() {
-            assert(held[nth].index() == entering[block][nth])
-        }
     }
 }

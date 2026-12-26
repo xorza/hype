@@ -9,22 +9,24 @@
 //! A block begins with what one before it leaves in the registers. Every other way there moves its
 //! own to where the block has them.
 
+use any_reg.{AnyReg, REGS_MAX}
 use arguments.ArgLoc
 use collections.id.{NO_RUN, Run, items_of}
 use core.alloc.Heap
 use core.cmp.max
 use core.iter.Iterator
-use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
-use ir.function.{BlockId, ENTRY, End, Function}
+use ir.function.{BlockId, ENTRY, Function}
 use ir.inst.{Class, Op, ValueId}
 use ir.preds.Preds
 use lives.{Lives, end_place, place}
 use loops.{Loop, Loops}
 use moves.{From, Moves, Scratch, To}
+use needs.{Need, Needs}
 use plan.{Action, Held, NO_READS, Plan, Reads}
-use registers.{AnyReg, NO_REGS, Need, Needs, REGS_MAX, RegSet, Registers}
+use reg_set.{NO_REGS, RegSet}
+use registers.Registers
 use select.{Pass, Selected}
 
 comptime NO_VALUE: Option[ValueId] = None

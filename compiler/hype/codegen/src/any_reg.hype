@@ -1,0 +1,65 @@
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.assert
+use link.frame.RegKind
+use reg.{FpReg, Reg}
+
+/// A register of either kind, in one numbering: the general ones by their own numbers, then the
+/// floating-point ones.
+@derive(Copy, Eq)
+pub struct AnyReg { number: u8 }
+
+/// How many there may be of each kind: the stack pointer of aarch64 is the 33rd general one, and is
+/// never given to a value.
+comptime KIND_COUNT: u8 = 32
+
+/// How many registers there may be.
+pub comptime REGS_MAX: usize = 64
+
+impl AnyReg {
+    pub fn general(reg: Reg) -> Self {
+        assert(reg.number < KIND_COUNT)
+        AnyReg(number: reg.number)
+    }
+
+    pub fn float(reg: FpReg) -> Self {
+        assert(reg.number < KIND_COUNT)
+        AnyReg(number: KIND_COUNT + reg.number)
+    }
+
+    pub fn of(index: usize) -> Self {
+        assert(index < REGS_MAX)
+        AnyReg(number: u8.from(index))
+    }
+
+    pub fn index(self: Self) -> usize {
+        usize.from(self.number)
+    }
+
+    pub fn is_float(self: Self) -> bool {
+        self.number >= KIND_COUNT
+    }
+
+    /// The general one it is.
+    pub fn reg(self: Self) -> Reg {
+        assert(!self.is_float())
+        Reg(number: self.number)
+    }
+
+    /// The floating-point one it is.
+    pub fn fp(self: Self) -> FpReg {
+        assert(self.is_float())
+        FpReg(number: self.number - KIND_COUNT)
+    }
+}
+
+impl AnyReg {
+    /// As the debug info names it.
+    pub fn kind_and_number(self: Self) -> (kind: RegKind, number: u8) {
+        if self.is_float() {
+            (kind: RegKind.Float, number: self.fp().number)
+        } else {
+            (kind: RegKind.General, number: self.reg().number)
+        }
+    }
+}

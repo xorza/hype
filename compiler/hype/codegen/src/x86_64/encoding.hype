@@ -3,7 +3,7 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use reg.Reg
-use x86_64.inst.{Address, Index}
+use x86_64.address.{Address, Index}
 use x86_64.reg.RSP
 
 /// The bytes of instructions as they are written: the prefixes of each, its opcode, the byte that
