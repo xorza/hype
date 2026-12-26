@@ -1,14 +1,17 @@
 //! A value that several tasks change, and that one waits at until it is as that one needs it.
 
 use clock.Duration
+use core.alloc.Heap
 use core.marker.{Send, Sync}
 use core.panic.{assert, unreachable}
 use core.sync.Mutex
 use erased.Erased
+use random.Random
 use tasks.{Stopped, Tasks}
 use tasks.run.end_turn
 use tasks.task.{begin, this_task}
 use tasks.waiters.{Waiter, Waiters}
+use tasks.world.{Weather, World}
 
 /// A value that one task at a time has, as in a `Mutex`, where a task can wait until it is in some state.
 export struct Monitor[@exact T] { state: Mutex[State[T]] }
@@ -121,29 +124,32 @@ async fn sleep(count_ns: i64)
     Tasks.sleep(Duration(ns: count_ns)).await().drop()
 }
 
-test "those that wait are served in the order they came" async fn()
-        uses Tasks {
-    let count = Monitor.new(1_u32)
-    // It is so at once.
-    assert(count.wait(take_one).await() == Ok(0))
-    let both = Tasks.join(
-        async || {
-            sleep(1).await()
-            count.wait(take_one).await()
-        },
-        async || Tasks.join(
+test "those that wait are served in the order they came" fn(heap: Heap)
+        uses Random, Tasks {
+    // Its clock goes on only while each task waits, so one that sleeps longer is always the later one.
+    World.new(heap, Weather.USUAL).run(async || {
+        let count = Monitor.new(1_u32)
+        // It is so at once.
+        assert(count.wait(take_one).await() == Ok(0))
+        let both = Tasks.join(
             async || {
-                sleep(2).await()
+                sleep(1).await()
                 count.wait(take_one).await()
             },
-            async || {
-                sleep(3).await()
-                count.lock(|count| *count = 2)
-            },
-        ).await().left,
-    ).await()
-    assert(both.left == Ok(1))
-    assert(both.right == Ok(0))
+            async || Tasks.join(
+                async || {
+                    sleep(2).await()
+                    count.wait(take_one).await()
+                },
+                async || {
+                    sleep(3).await()
+                    count.lock(|count| *count = 2)
+                },
+            ).await().left,
+        ).await()
+        assert(both.left == Ok(1))
+        assert(both.right == Ok(0))
+    })
 }
 
 test "what a wait changes may be what another waits for" async fn()
