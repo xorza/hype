@@ -8740,6 +8740,16 @@
           }
         ]
       },
+      "uses": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "used_effect",
+            "named": true
+          }
+        ]
+      },
       "when": {
         "multiple": true,
         "required": false,
