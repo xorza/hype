@@ -241,6 +241,9 @@ test "a request that nobody reads or answers to its end ends its stream" fn(heap
     server.says("HEADERS+end 1 :status=200;date=D;content-length=0\nRESET 1 0\n")
     // What was on its way is passed over.
     server.hears("DATA 1 abc\nWINDOW 1 5\nHEADERS+end 1 x=y", "")
+    // Behind the client's own reset nothing is.
+    server.hears("RESET 1 8\nDATA 1 a", "RESET 1 5\n")
+    server.hears("RESET 1 8\nHEADERS+end 1 x=y", "GOAWAY 0 1 5\n")
 }
 
 test "no more goes out than the other end has room for" fn(heap: Heap) {

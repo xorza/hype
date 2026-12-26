@@ -615,6 +615,10 @@ impl Session {
         if self.is_idle(id) {
             fail Code.ProtocolError
         }
+        // The other end sends no more of it by its own word, so nothing that comes was on its way.
+        if self.resets.as_slice().position(&id) is Some(at) {
+            self.resets[at] = 0
+        }
         let nth = self.find(id) else { return Ok(()) }
         let is_refused = number_of(payload) == Code.RefusedStream.number()
         let is_first = self.at(nth).failure is None
