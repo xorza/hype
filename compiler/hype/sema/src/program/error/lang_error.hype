@@ -3,8 +3,8 @@ use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
-use drive.entry.Entry
 use program.Program
+use program.entry.Entry
 use program.error.{note, text_at, told}
 use program.intrinsic.Intrinsic
 use program.lang.LangItem

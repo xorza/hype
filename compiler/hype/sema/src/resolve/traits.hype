@@ -8,10 +8,9 @@ use core.map.Map
 use core.marker.Copy
 use core.panic.{panic, unreachable}
 use core.vec.Vec
-use drive.progress.{Progress, Read}
-use drive.specialize.specialized
 use program.{NO_ITEMS, Program}
 use program.adt.adt_fields
+use program.adt_region.region_count
 use program.audience.{Audience, audience_of, with_args, with_def}
 use program.condition.condition_of
 use program.def.{Def, DefId, DefKind, Parent}
@@ -19,11 +18,15 @@ use program.destroys.Destroys
 use program.error.SemaError
 use program.error.resolve_error.{Expected, ResolveError}
 use program.error.trait_error.TraitError
+use program.generic_param.{own_args, param_arg}
+use program.goal.{SUPERTRAITS_MAX, Step, Unmet, self_arg}
+use program.held_later.{StatedWritten, UnsureFn}
 use program.impl_block.{ImplBlock, ImplId, ImplOf}
-use program.instance.{DefaultTaken, Instance}
+use program.instance.{DefaultTaken, Instance, specialized}
 use program.lang.LangItem
 use program.lazy.Lazy
 use program.member_key.{ImplItemKey, MemberKey}
+use program.progress.{Progress, Read}
 use program.reported.Reported
 use program.signature.FnTypes
 use program.trait_ref.{
@@ -31,23 +34,22 @@ use program.trait_ref.{
 }
 use program.ty.{Arg, ArgsId, AssocTy, Closing, Marks, Sizing, ThreadTrait, TyId, TyKind}
 use program.used_effect.{is_effect, is_shared_effect, outer_generic_count}
-use resolve.{Behind, Named, Resolver, Wanted, own_args, param_arg, traits, types}
+use resolve.{Behind, Named, Resolver, Wanted, traits, types}
 use resolve.borrowed_from.{Returned, reports_several}
 use resolve.effect_uses.{effect_bounds, effect_default, read_uses}
 use resolve.scope.Scope
 use resolve.signatures.signature
-use resolve.stated_types.{StatedTypes, StatedWritten, stated_elsewhere, stated_types}
+use resolve.stated_types.{StatedTypes, stated_elsewhere, stated_types}
 use resolve.types.{held_to, self_ty, ty, ty_behind, value_arg}
 use source.span.Location
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
-use types.named_values.{UnsureFn, assoc_with_values, is_unsure, location_named, place_named}
+use types.named_values.{assoc_with_values, is_unsure, location_named, place_named}
 use types.ownership.{find_destroys, has_destructor, is_copy, is_must_close, is_unsized}
-use types.regions.region_count
 use types.solve.{
-    SUPERTRAITS_MAX, Step, Unmet, assoc_bounds, impls_of, is_self, is_written_alike, normalize,
-    overlaps, overlaps_builtin, own_assoc_bounds, param_index, self_arg, solve, solve_asked,
-    supertraits_past, thread_goal, with_self, with_supertraits,
+    assoc_bounds, impls_of, is_self, is_written_alike, normalize, overlaps, overlaps_builtin,
+    own_assoc_bounds, param_index, solve, solve_asked, supertraits_past, thread_goal, with_self,
+    with_supertraits,
 }
 use types.stated.{asked_by, asked_of, stated_in}
 use types.subst.{subst, subst_in}

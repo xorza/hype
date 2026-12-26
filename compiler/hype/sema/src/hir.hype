@@ -14,7 +14,6 @@ use program.adt.{field_name, field_symbol, variant_fields, variant_name}
 use program.comptime_value.{Global, GlobalId}
 use program.def.DefId
 use program.names.{args_text, def_path, item_name, ty_name, value_text}
-use program.package.Symbol
 use program.result_source.ResultSource
 use program.ty.{ArgsId, FnHead, FnTy, PositionsId, TyId, TyKind}
 use syntax.node.{Asyncness, Mutability, NodeId, RangeLimits}
@@ -23,6 +22,7 @@ use types.subst.is_broken
 use value.{Value, ValueId}
 use value.bin_op.BinOp
 use value.conversion.{Conversion, ConvertTy}
+use value.symbol.Symbol
 use value.un_op.UnOp
 
 pub comptime ExprId = Id[Expr]

@@ -8,9 +8,10 @@ use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
 use program.Program
-use program.package.{Chooser, PackageId, Symbol}
+use program.package.{Chooser, PackageId}
 use source.source_file.FileId
 use source.span.Location
+use value.symbol.Symbol
 
 /// A file that lists packages, and the packages being built that it speaks for.
 pub struct Listing { pub file: FileId, pub built: Vec[PackageId] }

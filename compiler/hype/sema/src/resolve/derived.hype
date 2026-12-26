@@ -7,26 +7,28 @@ use core.mem.replace
 use core.panic.{panic, unreachable}
 use core.vec.Vec
 use program.adt.variant_field_index
+use program.adt_region.region_count
 use program.audience.Audience
 use program.def.DefId
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.error.trait_error.TraitError
 use program.field.Field
+use program.local.Local
 use program.member_key.MemberKey
-use program.package.Symbol
 use program.reported.Reported
+use program.shape.{OfRegion, ShapeRegions}
 use program.ty.{TyId, TyKind}
 use resolve.{Resolver, types}
 use resolve.adts.{each_member, member_markers, stored_ty}
 use resolve.conditions.known_where
 use resolve.reflection.{Turns, field_type, holds, reflected, turns}
-use resolve.scope.{Local, Scope}
+use resolve.scope.Scope
 use syntax.node.{Node, NodeId, NodeList}
-use types.assoc_regions.{OfRegion, through}
+use types.assoc_regions.through
 use types.regions
-use types.regions.{arg_regions, field_regions, region_count}
-use types.shape.ShapeRegions
+use types.regions.{arg_regions, field_regions}
+use value.symbol.Symbol
 
 /// What reading the fields of one type of a derived struct holds.
 struct Reading {

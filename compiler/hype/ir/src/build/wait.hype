@@ -10,13 +10,13 @@ use core.vec.Vec
 use function.{BlockId, End, OWN}
 use inst.{Access, Callee, Class, Cond, Op, Test, ValueId}
 use name.TABLE_ROOM
-use sema.drive.frame.{
-    CLOSURE_OFFSET, Frame, Wait, WaitOf, is_lent, param_offset, result_offset, wait_of,
-}
 use sema.mir
-use sema.mir.{LocalId, Mir, Operand, Place, RESULT}
+use sema.mir.{LocalId, Mir, Operand, Place, RESULT, callee_types}
+use sema.mir.held.wait_of
 use sema.program.Program
+use sema.program.frame.{CLOSURE_OFFSET, Frame, Wait, WaitOf}
 use sema.program.ty.TyId
+use sema.types.frame.{is_lent, param_offset, result_offset}
 use sema.types.layouts.{layout, repr}
 use sema.types.vtable.first_slot
 use sema.value.bin_op.BinOp
@@ -240,7 +240,7 @@ pub(parent) fn wait(b: &mut Building, frame: &Frame, block: mir.BlockId, of: Wai
     end_turn(b, frame, wait, state)
 
     b.out.start_block(&[], b.origin).drop()
-    let ret = b.program.callee_types(callee).ret
+    let ret = callee_types(b.program, callee).ret
     if b.program.is_never(ret) {
         b.end(End.Stop)
         return
@@ -280,7 +280,7 @@ fn call_frame(
     args: &[Operand],
 ) -> Target {
     let program = b.program
-    let params = program.callee_types(callee).params
+    let params = callee_types(program, callee).params
     // Where what a table names is.
     mut first: Option[ValueId] = None
     let target = match of {

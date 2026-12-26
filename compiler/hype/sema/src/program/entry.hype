@@ -1,0 +1,73 @@
+//! What a program starts at.
+
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use core.vec.Vec
+use program.def.DefId
+use program.instance.InstanceId
+use program.ty.TyId
+use syntax.node.TestKind
+
+/// What a run starts at.
+@derive(Copy, Eq)
+pub enum Entry {
+    /// The `fn main` of the module `main`.
+    Main,
+    /// A `test "…"`.
+    Test,
+    /// A `bench "…"`.
+    Bench,
+}
+
+impl Entry {
+    pub fn of_test(kind: TestKind) -> Entry {
+        match kind {
+            .Test => Entry.Test,
+            .Bench => Entry.Bench,
+        }
+    }
+}
+
+impl Show for Entry {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put(match self {
+            .Main => "`main`",
+            .Test => "a test",
+            .Bench => "a bench",
+        })
+    }
+}
+
+/// The tests of a package, or its benches where the program is built for those.
+export struct Tests {
+    /// In the order they are declared.
+    export tests: Vec[Test],
+    /// What an executable of them starts at: it runs the one named by its argument.
+    export entry: InstanceId,
+}
+
+/// A test and how often it runs.
+@derive(Copy)
+export struct Test {
+    export def: DefId,
+    export runs: TestRuns,
+    /// It uses an effect that is not its own numbers, by which two that run at once may meet.
+    export has_effects: bool,
+}
+
+/// The error a `main` or a test returns, by a reference to it, `error`, and as a `&dyn Show`,
+/// `shown`.
+@derive(Copy)
+pub struct StartError { pub error: TyId, pub shown: TyId }
+
+/// How often a run of tests runs one.
+@derive(Copy)
+export enum TestRuns {
+    /// Once, alike each time.
+    Alike,
+    /// Once, with random numbers that follow from its name.
+    Drawn,
+    /// As many times as its `@cases` states, each with other numbers.
+    Cases(count: u32),
+}

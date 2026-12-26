@@ -20,7 +20,8 @@ use sema.program.def.{DefId, DefKind}
 use sema.program.member_key.NodeKey
 use sema.program.module.{Entity, ModuleId}
 use sema.program.names.ty_name
-use sema.program.package.{PackageId, PathId, Symbol}
+use sema.program.package.{PackageId, PathId}
+use sema.value.symbol.Symbol
 use source.source_file.FileId
 use source.span.Span
 use syntax.node.Node

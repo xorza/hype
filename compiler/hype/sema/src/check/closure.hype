@@ -34,7 +34,6 @@ use program.error.effect_error.EffectCallee
 use program.error.place_error.{CaptureWhy, PlaceError}
 use program.error.resolve_error.Expected
 use program.lazy.Lazy
-use program.package.Symbol
 use program.reported.Reported
 use program.result_source.{ResultOf, ResultSource, past_captures, sources_meant}
 use program.signature.{Arity, Signature}
@@ -53,6 +52,7 @@ use source.span.Location
 use syntax.node.{
     Asyncness, Capture, Linkage, Mutability, Node, NodeId, NodeList, Safety, Visibility,
 }
+use value.symbol.Symbol
 
 /// A closure whose body is being checked.
 pub struct ClosureFrame {

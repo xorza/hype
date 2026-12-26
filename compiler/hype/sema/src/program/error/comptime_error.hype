@@ -2,17 +2,17 @@ use core.cmp.Eq
 use core.marker.Copy
 use core.string.String
 use core.vec.Vec
-use machine.STACK_BYTES_MAX
-use program.{COMPTIME_CALLS_MAX, Program}
+use program.Program
 use program.adt.variants
 use program.def.{DefId, DefKind}
 use program.error.{note, text_at, told}
+use program.limits.{COMPTIME_CALLS_MAX, STACK_BYTES_MAX}
 use program.names.{item_name, ty_name, ty_phrase}
-use program.package.Symbol
 use program.reflected.FieldsIn
 use program.ty.TyId
 use source.diagnostic.Diagnostic
 use source.span.Location
+use value.symbol.Symbol
 use value.undefined.Undefined
 
 /// What is wrong with what is computed, or unrolled, as the program is compiled.

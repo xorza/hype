@@ -5,17 +5,17 @@ use program.Program
 use program.def.DefId
 use program.error.SemaError
 use program.error.marker_error.MarkerError
+use program.goal.self_arg
 use program.impl_block.OwnerRef
 use program.marker.MarkerKind
 use program.member_key.NodeKey
-use program.package.Symbol
 use program.record.Meaning
 use program.warning.{Warning, WarningKind, warn}
 use source.source_file.FileId
 use source.span.Location
 use syntax.node.{Node, NodeId, NodeList}
 use syntax.tokens.token_text
-use types.solve.self_arg
+use value.symbol.Symbol
 
 /// Keeps what the `@deprecated` among `attributes`, the markers of the item, the field or the
 /// variant `of` in `file`, says, the first where there are more. One that says nothing is reported.

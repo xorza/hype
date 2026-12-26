@@ -1,71 +1,50 @@
-//! The check of a program in steps, each short enough for an editor to wait for.
+//! The check of a program, at once or in steps, each short enough for an editor to wait for.
 
 use check.Checker
 use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic, unreachable}
+use core.string.String
 use core.vec.Vec
 use drive.entry.entries
 use drive.frame.lay_out_frames
 use drive.instances.{Reach, RunBy, check_defaults}
-use program.{Program, RUN}
+use drive.read.read_program
+use program.Program
 use program.def.DefId
 use program.effect_packages.hold_to_effect_lists
+use program.limits.{Limits, RUN}
+use program.progress.Progress
 use program.tests.{empty_program, rendered}
 use resolve.Resolver
 use resolve.dyn_types.refuse_dyns
 use source.source_file.{FileId, file_of}
 
-/// How far the check of a program is.
-pub enum Progress {
-    /// No declaration is read.
-    Unread,
-    /// The declarations are being read, and `last` of them is.
-    Reading(last: Read),
-    /// The declarations are not what a body can be checked against, by a syntax error or a library that
-    /// is not what the compiler asks for: nothing more is checked.
-    Stopped,
-    /// The bodies are checked, those before `next` of the first `end` definitions.
-    Bodies(next: usize, end: usize),
-    /// The defaults that reflect are checked for the impls that take them, those before `next`.
-    Defaults(next: usize),
-    /// The instances that the program runs are made.
-    Instances(reach: Reach),
-    /// Everything is checked.
-    Done,
+/// Checks every module added, once: what is wrong is in
+/// [`diagnostics`](Program::diagnostics) after it, and a function with nothing wrong has its
+/// body ready to run.
+/// A program with a syntax error is not checked: a tree with a part missing is not what
+/// was written, and an error found in it could be an error of the tree alone. As Go's
+/// compiler stops after the parser where a file does not parse.
+export fn check(program: &mut Program) {
+    check_into(program, RUN)
 }
 
-/// What of the declarations is read, each after those before it.
-@derive(Copy)
-pub enum Read {
-    /// Their names.
-    Names,
-    /// The headers of the `impl` blocks, and what the blocks of a type give it.
-    Members,
-    /// What each trait builds on.
-    Supertraits,
-    /// The bounds of each parameter, trait and associated type: before them nothing says what an
-    /// associated type is.
-    Bounds,
-    /// The fields of every struct and enum, and what holds them, so a body is checked and a comptime
-    /// value computed.
-    Structs,
+/// [`check`], and appends the body of each function that has nothing wrong
+/// as it is checked, with the type of every expression: what a test of the checker
+/// reads. A body lives no longer than its check, so this is the one time it can be
+/// written.
+export fn check_with_hir(program: &mut Program, hir: &mut String) {
+    program.hir_dump = Some(String.new(program.heap))
+    check_into(program, RUN)
+    hir.append((replace(&mut program.hir_dump, None) else { unreachable() }))
 }
 
-impl Read {
-    /// How many are read before it.
-    pub fn rank(self: Self) -> u8 {
-        match self {
-            .Names => 0,
-            .Members => 1,
-            .Supertraits => 2,
-            .Bounds => 3,
-            .Structs => 4,
-        }
-    }
+/// As [`check`], to other limits: a test lowers one to reach it.
+pub fn check_into(program: &mut Program, limits: Limits) {
+    read_program(program, limits)
+    assert(check_more(program, || false))
 }
 
 /// Checks the bodies in a file of `program` that are not checked yet, once the declarations are read, until `pause`
@@ -191,7 +170,7 @@ fn two_modules(heap: Heap) -> (program: Program, b: FileId) {
 
 test "a program with no module has nothing to check" fn(heap: Heap) {
     (mut program:, ..) = empty_program(heap)
-    program.read_program(RUN)
+    read_program(&mut program, RUN)
     assert(check_more(&mut program, || panic("nothing is checked")))
     assert(program.diagnostics().is_empty())
 }
@@ -200,7 +179,7 @@ test "a program with a syntax error is checked no further" fn(heap: Heap) {
     (mut program:, let package:) = empty_program(heap)
     let main = "fn main() { let a: bool = 1_u8 }\nfn"
     let main = program.add_module(package, &["main"], file_of(heap, "src/main.hype", main))
-    program.read_program(RUN)
+    read_program(&mut program, RUN)
     assert(program.progress is .Stopped)
     let main = program.module(main).file
     assert(check_file(&mut program, main, || panic("nothing is checked")))
@@ -211,10 +190,10 @@ test "a program with a syntax error is checked no further" fn(heap: Heap) {
 
 test "a check in steps finds what one at once does" fn(heap: Heap) {
     mut (program: whole, ..) = two_modules(heap)
-    whole.check()
+    check(&mut whole)
 
     (program: mut stepped, let b:) = two_modules(heap)
-    stepped.read_program(RUN)
+    read_program(&mut stepped, RUN)
     // One that is told to stop at once checks nothing.
     assert(!check_file(&mut stepped, b, || true))
     assert(rendered(&stepped).is_empty())

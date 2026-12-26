@@ -5,26 +5,24 @@ use core.cmp.max
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
-use drive.frame.room
-use mir.{Mir, Place, Slot}
 use program.Program
 use program.adt.{
-    adt_field_ty, adt_fields, field_count, field_ty, field_ty_in, option_inner, variant_field_index,
-    variant_field_ty, variant_field_ty_in, variants_of,
+    adt_field_ty, adt_fields, captures, field_count, field_ty, option_inner, variant_field_index,
+    variant_field_ty, variants_of,
 }
 use program.def.DefId
 use program.error.SemaError
 use program.error.instance_error.InstanceError
 use program.filled.NO_BOUNDS
+use program.laid.{Laid, Slot, Unlaid}
 use program.lang.LangItem
 use program.marker.is_c_layout
 use program.reported.Reported
 use program.second_word.SecondWord
 use program.ty.{ClosureTy, TyId, TyKind}
 use syntax.number_type.{BitWidth, IntType, Signedness, U8}
-use types.closure.captures
+use types.frame.room
 use types.ownership.is_unsized
-use types.subst.{fill, is_broken, is_concrete}
 use value.layout.{BOOL, CHAR, EMPTY, Layout, POINTER, WIDE_POINTER}
 use value.scalar.{Repr, Scalar}
 use value.spare.{OF_ADDRESS, Spare, most}
@@ -249,121 +247,6 @@ export fn array_len(program: &Program, ty: TyId) -> Option[u64] {
     }
 }
 
-/// Finds what [`fill`](Self::fill) does for every type a body reads the layout of: its
-/// locals', what each reference on the way to a place refers to, what a pointer it reads
-/// points to, which it may move by, and what it measures. One of a local or measured that
-/// is too large to lay out, which no struct holds, is reported at the function, `def`. An error
-/// where a local holds one, as what an impl gives for an associated type may be, so the body
-/// does not run.
-pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) -> Result[(), Reported] {
-    let errors = program.errors.len()
-    for local in &mir.locals {
-        prepare_ty(program, local.ty, &mir.env, def, errors)?
-    }
-    for statement in &mir.statements {
-        match *statement {
-            .Assign(value: .Measure(ty:, ..), ..) => {
-                prepare_ty(program, ty, &mir.env, def, errors)?
-            },
-            // What a pointer steps over, or a table tells the size of.
-            .Assign(value: .Offset(pointer:, ..), ..) |
-            .Assign(value: .Distance(pointer:, ..), ..) |
-            .Assign(value: .Erase(operand: pointer, ..), ..) => {
-                // A constant's value is held, so it is not too large.
-                if pointer is .Copy(place) | .Move(place) {
-                    prepare_ty(
-                        program,
-                        program.pointee(mir.place_ty(program, place)),
-                        &mir.env,
-                        def,
-                        errors,
-                    )?
-                }
-            },
-            _ => { },
-        }
-    }
-    mut prepared: Result[(), Reported] = Ok(())
-    mir.places(|place| if prepared is Ok(_) {
-        prepared = prepare_place(program, mir, place, def, errors)
-    })
-    prepared
-}
-
-/// Finds the layout of `ty`, held where the bounds `env` hold, or reports that it has none for its size
-/// at the function `def`: once, among the errors from `errors` on. An error where it holds one.
-fn prepare_ty(
-    program: &mut Program,
-    ty: TyId,
-    env: &Run,
-    def: DefId,
-    errors: usize,
-) -> Result[(), Reported] {
-    fill(program, ty, env)
-    if program.types.facts(ty).holds_error || is_broken(program, ty, env) {
-        fail Reported()
-    }
-    if !is_concrete(program, ty) || layout(program, ty) is Some(_) || has_reported(program, ty) {
-        return ()
-    }
-    let said = &program.errors[errors..]
-    let is_said = said.iter().any(|error| match *error {
-        .Instance(.ValueTooLarge(ty: found, ..)) => found == ty,
-        _ => false,
-    })
-    if !is_said {
-        let at = program.def_location(def)
-        program.errors.push(SemaError.Instance(InstanceError.ValueTooLarge(ty:, at:)))
-    }
-}
-
-/// Finds the layout of each type on the way to `place`, and of what a pointer it holds points to.
-fn prepare_place(
-    program: &mut Program,
-    mir: &Mir,
-    place: Place,
-    def: DefId,
-    errors: usize,
-) -> Result[(), Reported] {
-    mut ty = mir.locals[place.local].ty
-    for step in mir.projection(place) {
-        // What a reference leads to may be too large, and then no part of it has a place.
-        let sized = match *step, program.types[ty] {
-            .Index(..) | .Range(..), .Slice(elem) => elem,
-            _, _ => ty,
-        }
-        prepare_ty(program, sized, &mir.env, def, errors)?
-        ty = match *step {
-            .Deref => {
-                let pointee = program.pointee(ty)
-                fill(program, pointee, &mir.env)
-                pointee
-            },
-            .Field(field) => field_ty_in(program, ty, field, &mir.env),
-            .VariantField(variant:, field:) => variant_field_ty_in(
-                program,
-                ty,
-                variant,
-                field,
-                &mir.env,
-            ),
-            .Index(..) => elem(program, ty),
-            .Range(..) => {
-                if program.types[ty] != TyKind.StrTy {
-                    let elem = elem(program, ty)
-                    program.types.intern(TyKind.Slice(elem)).drop()
-                }
-                range_ty(program, ty)
-            },
-        }
-    }
-    match program.types[ty] {
-        .Ptr(pointee:, ..) => fill(program, pointee, &mir.env),
-        _ => { },
-    }
-    Ok(())
-}
-
 /// What the second word of a pointer to a value of `ty`, a type that states no size, is.
 export fn second_word(program: &Program, ty: TyId) -> SecondWord {
     match program.types[ty] {
@@ -528,7 +411,7 @@ fn fields_spare(program: &Program, ty: TyId, fields: Run, start: usize) -> Optio
 /// Whether a type with no layout has none for what is reported: an error, one of no size of its own,
 /// or a struct or an enum of no arguments, which reports why. Any other has none as a part of it has
 /// none, or as it is too large.
-fn has_reported(program: &Program, ty: TyId) -> bool {
+pub fn has_reported(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Error | .StrTy | .Slice(..) | .Dyn(..) => true,
         .Adt(..) => !(program.unlaid.get(&ty) is Some(.TooLarge)),
@@ -643,31 +526,9 @@ pub fn has_c_layout(program: &Program, def: DefId) -> bool {
     attributes.iter().any(|attribute| is_c_layout(ast, text, *attribute))
 }
 
-/// How a struct or an enum lies in memory.
-@derive(Copy)
-pub struct Laid {
-    layout: Layout,
-    /// Where each field starts, a run of [`Program::field_offsets`] in the order of the fields'
-    /// run.
-    field_offsets: Run,
-    /// What a value of it never is.
-    spare: Option[Spare],
-    /// An enum's.
-    tag: Option[Tag],
-}
-
 /// What a struct or an enum is found to be, its fields' offsets apart.
 @derive(Copy)
 struct Parts { layout: Layout, spare: Option[Spare], tag: Option[Tag] = None }
-
-/// Why a struct or an enum has no layout.
-@derive(Copy)
-pub enum Unlaid {
-    /// A field's type has none, for what is reported where it is.
-    Reported,
-    /// It is larger than any value may be.
-    TooLarge,
-}
 
 /// The fields of the variant `nth` of the enum `ty`, by their positions among all of its fields.
 fn own_fields(program: &Program, ty: TyId, nth: usize) -> Run {

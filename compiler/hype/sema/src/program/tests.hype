@@ -5,7 +5,9 @@
 use core.alloc.Heap
 use core.panic.{assert, panic}
 use core.string.String
-use program.{Limits, Program, RUN}
+use drive.{check, check_into}
+use program.Program
+use program.limits.{Limits, RUN}
 use program.package.{Chooser, PackageId, PackagePlace, Role}
 use source.source_file.{SourceFile, file_of}
 use target.platform.Target
@@ -41,7 +43,7 @@ pub fn rendered(program: &Program) -> String {
 fn checks_within(heap: Heap, main: &Str, limits: Limits, expected: &Str) {
     (mut program:, let package:) = empty_program(heap)
     program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)).drop()
-    program.check_into(limits)
+    check_into(&mut program, limits)
     assert(rendered(&program).as_str() == expected)
 }
 
@@ -125,7 +127,7 @@ fn told_in_an_editor(heap: Heap, manifest: &Str, main: &Str, b: &Str) -> String 
     let package = add_package(&mut program, manifest)
     program.add_module(package, &["main"], file_of(heap, "main", main)).drop()
     program.add_module(package, &["b"], file_of(heap, "b", b)).drop()
-    program.check()
+    check(&mut program)
     mut told = String.new(heap)
     for line in rendered(&program).as_str().lines() {
         if line.contains(": error: ") {

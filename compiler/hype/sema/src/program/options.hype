@@ -9,11 +9,12 @@ use program.def.DefId
 use program.error.SemaError
 use program.error.package_error.PackageError
 use program.member_key.NodeKey
-use program.package.{PackageId, Role, Symbol}
+use program.package.{PackageId, Role}
 use program.record.Meaning
 use source.source_file.FileId
 use source.span.Location
 use syntax.node.NodeId
+use value.symbol.Symbol
 
 /// The module that a package's options are, whose file is the package's manifest.
 pub comptime OPTIONS: &Str = "options"

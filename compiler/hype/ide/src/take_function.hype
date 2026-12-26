@@ -12,8 +12,8 @@ use selected.Selected
 use sema.code.Code
 use sema.code.apart.{Apart, Input, Passing, statements_apart, value_apart}
 use sema.program.Program
+use sema.program.adt_region.region_count
 use sema.program.ty.TyId
-use sema.types.regions.region_count
 use slot.Parents
 use source.source_file.FileId
 use source.span.{Location, Span}

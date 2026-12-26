@@ -18,6 +18,7 @@ mod examples;
 mod formatter;
 mod host;
 mod images;
+mod layers;
 mod libraries;
 mod limits;
 mod lsp;

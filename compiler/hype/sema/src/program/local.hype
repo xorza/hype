@@ -1,0 +1,27 @@
+//! What a name in a body stands for.
+
+use core.cmp.Eq
+use core.marker.Copy
+use hir.BindingId
+use program.def.DefId
+use program.reflected.{FieldsIn, Reflected}
+use syntax.token.TokenId
+
+/// What a name a body declares stands for.
+@derive(Copy, Eq)
+pub enum Local {
+    /// A `let`, a `mut`, a parameter or a pattern's: a value the program computes as it runs.
+    Binding(binding: BindingId),
+    /// A `comptime` binding: a value known when the program is compiled.
+    Comptime(def: DefId),
+    /// A binding of the body around a comptime value, which the value cannot read: it is
+    /// computed before the body runs.
+    Outer,
+    /// The `a` of the pattern `v(a)`: all that the variant `of` holds, no value of its own.
+    /// `first` and those after it are the bindings of its fields, in their order, all declared at
+    /// `token`.
+    Payload(of: FieldsIn, first: BindingId, token: TokenId),
+    /// The name of a `comptime for`, or a `comptime` binding of a type, a field or another
+    /// thing a type is asked of.
+    Reflected(value: Reflected),
+}

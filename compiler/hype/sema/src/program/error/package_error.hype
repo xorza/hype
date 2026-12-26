@@ -7,10 +7,11 @@ use manifest.error.ManifestError
 use program.Program
 use program.error.{note, text_at}
 use program.module.{FOLDER, ModuleId}
-use program.package.{PackageId, Symbol}
+use program.package.PackageId
 use source.diagnostic.{Diagnostic, Place, Severity}
 use source.source_file.FileId
 use source.span.{Location, Span}
+use value.symbol.Symbol
 
 /// What is wrong with the packages of a build, their manifests, options and files.
 @derive(Copy, Eq)

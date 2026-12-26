@@ -14,6 +14,7 @@ use program.def.{DefId, DefKind}
 use program.error.SemaError
 use program.error.effect_error.{EffectError, EffectFormWhy, OperationWhy}
 use program.generic_param.GenericParam
+use program.goal.self_arg
 use program.impl_block.ImplId
 use program.marker.MarkerKind
 use program.reported.Reported
@@ -28,7 +29,7 @@ use resolve.scope.Scope
 use resolve.traits.{Stating, trait_written}
 use resolve.types.reference
 use syntax.node.{EffectForm, Mutability, NodeId, NodeList}
-use types.solve.{is_self, self_arg}
+use types.solve.is_self
 use types.vtable.dyn_why
 
 /// What a `uses` list is written on, which says how its effects may be passed.

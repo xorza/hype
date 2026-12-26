@@ -3,17 +3,16 @@ use core.cmp.Eq
 use core.map.Map
 use core.marker.Copy
 use core.panic.panic
-use drive.entry.Tests
 use manifest.package.Manifest
 use manifest.root_rules.RootRules
 use program.Program
+use program.entry.Tests
 use program.instance.InstanceId
 use program.module.ModuleId
 use program.reported.Reported
 use source.source_file.FileId
+use value.symbol.Symbol
 
-/// A name, interned: two are equal exactly when their texts are.
-export comptime Symbol = Id[Str]
 /// A module's path in its package, as `world.map`, interned.
 export comptime PathId = Id[[Symbol]]
 export comptime PackageId = Id[Package]

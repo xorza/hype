@@ -3,10 +3,11 @@ use core.cmp.Eq
 use core.map.Map
 use core.marker.Copy
 use program.def.{Def, DefId}
-use program.package.{PackageId, PathId, Symbol}
+use program.package.{PackageId, PathId}
 use program.reported.Reported
 use source.source_file.FileId
 use syntax.token.TokenId
+use value.symbol.Symbol
 
 export comptime ModuleId = Id[Module]
 

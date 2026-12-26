@@ -12,7 +12,7 @@ use load_error.LoadError
 use outcome.Outcome
 use package_files.of_path
 use package_tests.{PackageTest, PackageTests, TestLabel}
-use sema.drive.cases.TestRuns
+use sema.program.entry.TestRuns
 use std.clock.{Clock, Duration}
 use std.out.Out
 use std.process.{Command, Ended, Processes}

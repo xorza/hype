@@ -30,8 +30,10 @@ use position.{Encoding, offset, write_range}
 use protocol.{Failure, REQUEST_FAILED, action_kind, fold_kind, symbol_kind}
 use question.{Checked, Question, QuestionKind, Reach, version_of}
 use search.Search
-use sema.drive.progress.check_cursor
-use sema.program.{Program, RUN}
+use sema.drive.check_cursor
+use sema.drive.read.read_program
+use sema.program.Program
+use sema.program.limits.RUN
 use source.report.Report
 use source.source_file.SourceFile
 use told.{Told, text_of}
@@ -1033,7 +1035,7 @@ fn completion_in(
     }
     let file = file_at(program, uri)?
     program.complete_at(CURSOR_NAME)
-    program.read_program(RUN)
+    read_program(program, RUN)
     check_cursor(program, file, asked.word.start())
     completion(program, file, asked, document.source.text())
 }

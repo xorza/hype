@@ -1,22 +1,22 @@
 //! A generic type with its arguments put in for its parameters.
 
-use collections.id.{Id, Run}
+use collections.id.Run
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
 use program.{NO_ARGS, Program}
-use program.adt.adt_fields
+use program.adt.{adt_fields, captures}
 use program.comptime_value.Comptime
-use program.def.DefId
 use program.error.SemaError
 use program.error.instance_error.InstanceError
 use program.error.resolve_error.ResolveError
 use program.filled.Filled
 use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, TupleField, TyId, TyKind}
-use types.closure.{captures, fill_closure, subst_fn, subst_tys}
+use types.closure.{fill_closure, subst_fn, subst_tys}
 use types.layouts.lay_out
+use types.named_values.def_named
 use types.shape.held_fields
 use types.solve.{normalize, normalize_in}
 use value.{Value, ValueId}
@@ -144,12 +144,9 @@ pub fn subst_args_in(
 /// what was computed in place of a binding's name.
 pub fn subst_value(program: &Program, value: ValueId, args: ArgsId) -> ValueId {
     match program.types.values[value] {
-        .Named(def:, ..) => {
-            let def: DefId = Id.new(def)
-            match program.comptimes[def] {
-                .Done(Ok(Comptime(value: .Value(computed), ..))) => computed,
-                _ => value,
-            }
+        .Named(def:, ..) => match program.comptimes[def_named(def)] {
+            .Done(Ok(Comptime(value: .Value(computed), ..))) => computed,
+            _ => value,
         },
         .Param(..) if args == NO_ARGS => value,
         .Param(index:, ..) => match program.types.args.get(args)[index] {

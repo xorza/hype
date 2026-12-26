@@ -191,7 +191,7 @@ None is open: each answer is among the decisions of section 2.
 harness-1 to harness-15 are checks and faults, harness-16 to harness-20 the structure, the rest is upkeep.
 **The order with other areas.** harness-16 moves tests and changes none. It goes before backend-12, backend-19 and backend-21, whose places then are `suites.rs`, `limits.rs` and `images.rs`; if one of them is taken first, harness-16
 moves what it left. `formatter.rs`, `lsp.rs`, `messages.rs`, `releases.rs`, `refactorings.rs` and `run_and_test.rs` are not split, so front-5, front-14, front-20 and backend-35 may go at any time. The test of the layers of `sema`, `layers.rs`, is a file of
-its own and belongs to sema-tables-10. A test that c-14 or driver-12 adds to `main.rs` goes to `commands.rs` once that is there.
+its own and is `layers.rs`. A test that c-14 or driver-12 adds to `main.rs` goes to `commands.rs` once that is there.
 
 #### harness-6. The same inputs by a seed, and inputs that were missing
 Files: `tests/crypto/peer/main.go`, `tests/tls/compare.py`, `tests/tls/harness/src/main.hype`, `tests/tls/peer/src/main.rs`, `tests/http/connect.py`, `tests/http/client/src/main.hype`

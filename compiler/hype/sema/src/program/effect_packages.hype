@@ -12,10 +12,11 @@ use program.def.{Def, DefId}
 use program.error.SemaError
 use program.error.package_error.PackageError
 use program.listing.{Listing, Taken, listings}
-use program.package.{PackageId, Symbol, rules_of}
+use program.package.{PackageId, rules_of}
 use program.warning.{Warning, WarningKind}
 use source.span.Location
 use syntax.node.Node
+use value.symbol.Symbol
 
 /// A package that uses an effect of another, by the effect's name, as a list has it.
 @derive(Copy, Eq, Hash)

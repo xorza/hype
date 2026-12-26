@@ -5,9 +5,9 @@ use core.hash.Hash
 use core.marker.Copy
 use program.def.DefId
 use program.impl_block.{ImplId, Owner}
-use program.package.Symbol
 use source.source_file.FileId
 use syntax.node.NodeId
+use value.symbol.Symbol
 
 /// A name declared in a definition.
 @derive(Copy, Eq, Hash)
@@ -24,3 +24,7 @@ pub struct OwnedName { pub owner: Owner, pub name: Symbol }
 /// A node of the tree of one file.
 @derive(Copy, Eq, Hash)
 export struct NodeKey { export file: FileId, export node: NodeId }
+
+/// The associated type `item` of the trait `trait_def`, or of one that it builds on.
+@derive(Copy, Eq, Hash)
+pub struct TraitItem { pub trait_def: DefId, pub item: DefId }

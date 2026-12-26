@@ -1,0 +1,6 @@
+//! A name, or the text of a literal.
+
+use collections.id.Id
+
+/// A name, interned: two are equal exactly when their texts are.
+export comptime Symbol = Id[Str]

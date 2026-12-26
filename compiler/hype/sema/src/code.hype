@@ -8,6 +8,7 @@ use core.marker.Copy
 use core.vec.Vec
 use hir.{Expr, ExprId, Hir}
 use program.Program
+use program.adt_region.region_count
 use program.def.{Def, DefId, DefKind}
 use program.record.CheckedBody
 use program.ty.{TyId, TyKind}
@@ -17,7 +18,6 @@ use syntax.ast.Ast
 use syntax.node.{Mutability, NodeId}
 use syntax.token.TokenKind
 use types.ownership.{acts_at_end, is_unsized}
-use types.regions.region_count
 
 /// The body of a function or a test with nothing wrong in it.
 export struct Code {

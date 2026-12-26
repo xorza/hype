@@ -1,0 +1,51 @@
+//! How far a check goes before it stops with an error.
+
+use core.cmp.Eq
+use core.marker.Copy
+
+/// How many bytes the calls that run take together: the locals of each, and 16 bytes
+/// beside them. So calls nest no deeper than 524 288, whatever bound a machine is given.
+pub comptime STACK_BYTES_MAX: u64 = 8 * 1024 * 1024
+
+/// How far the check goes before it stops with an error: what a test lowers to reach it.
+@derive(Copy, Eq)
+export struct Limits {
+    /// How many instances a program has at most.
+    pub instance_count_max: usize,
+    /// How much work of the interpreter one comptime value takes at most: a statement or the end of a block
+    /// each, and the bytes that take as long to write.
+    pub fuel: u64,
+    /// How many turns the `comptime for` loops of one body are unrolled to at most.
+    pub turn_count_max: usize,
+}
+
+/// The bounds of a compiler's run: large enough that written code does not reach them,
+/// small enough that a program that would is an error, and not a hang.
+export comptime RUN: Limits = Limits(
+    instance_count_max: INSTANCE_COUNT_MAX,
+    fuel: 100_000_000,
+    turn_count_max: 10_000,
+)
+
+/// How deep instances of generic functions are made inside one another: as rustc's
+/// `recursion_limit`, large enough that written code does not reach it, small enough
+/// that a function that makes a new instance of itself forever is an error and not a
+/// hang.
+pub comptime INSTANCE_DEPTH_MAX: usize = 128
+
+/// How many instances a program has at most. The depth holds no number, as two calls a
+/// level reach 2^128 under it: past this one a program is an error, not a check that
+/// runs out of memory.
+pub comptime INSTANCE_COUNT_MAX: usize = 1 << 20
+
+/// How many comptime values wait on each other at most: as deep as instances are made,
+/// for the same reason.
+pub comptime COMPTIME_DEPTH_MAX: usize = 128
+
+/// How many levels the trees of comptime values that wait on each other have together at most: each is
+/// checked on the stack of the one that names it, and two may be as deep as a text nests.
+pub comptime COMPTIME_LEVELS_MAX: usize = 512
+
+/// How many calls a comptime value makes inside one another at most: deep enough for
+/// written code, shallow enough that a recursion that never ends is soon an error.
+pub comptime COMPTIME_CALLS_MAX: usize = 10_000

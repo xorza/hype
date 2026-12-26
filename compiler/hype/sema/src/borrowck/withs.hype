@@ -19,17 +19,18 @@ use core.panic.panic
 use core.vec.Vec
 use mir.{Local, Mir, Operand, Place, Point}
 use program.Program
+use program.adt_region.region_count
 use program.def.DefId
 use program.error.SemaError
 use program.error.effect_error.EffectError
-use program.package.Symbol
 use program.ty.FnTy
 use program.used_effect.{
     effect_of_pair, fn_written_count, is_shared_effect, operation_of, written_count,
 }
 use syntax.node.NodeId
 use types.effect_holds.EffectHolds
-use types.regions.{fn_regions, region_count}
+use types.regions.fn_regions
+use value.symbol.Symbol
 
 /// A call of a closure's that may ask an implementation of the effect which the closure did not
 /// make, written at `node`.

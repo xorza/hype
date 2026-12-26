@@ -8,9 +8,10 @@ use hir.BindingId
 use program.def.DefId
 use program.member_key.NodeKey
 use program.module.ModuleId
-use program.package.{PackageId, PathId, Symbol}
+use program.package.{PackageId, PathId}
 use program.record.Holds
 use program.ty.TyId
+use value.symbol.Symbol
 
 export struct Cursor {
     pub name: Symbol,

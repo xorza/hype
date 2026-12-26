@@ -1,11 +1,9 @@
 //! The type a type expression names.
 
-use check.literal.marks
 use collections.id.Run
 use core.iter.Iterator
 use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
-use drive.progress.Read
 use program.{NO_ARGS, NO_POSITIONS}
 use program.audience.{Audience, audience_of, is_seen_by}
 use program.builtin.Builtin
@@ -17,8 +15,10 @@ use program.error.effect_error.{EffectDynWhy, EffectError}
 use program.error.resolve_error.{ArgOf, Expected, ResolveError}
 use program.error.trait_error.TraitError
 use program.generic_param.{GenericKind, GenericParam, TyDefault}
+use program.held_later.{DynWritten, NamedType}
 use program.lang.LangItem
 use program.lazy.Lazy
+use program.progress.Read
 use program.reported.Reported
 use program.ty.{
     Arg, ArgsId, DynTy, FnHead, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, TupleField, TyId,
@@ -28,7 +28,6 @@ use program.types.READ_DEPTH_MAX
 use program.used_effect.{effect_pair, effect_reference, is_effect, is_shared_effect}
 use resolve.{Behind, MarkedArg, Named, Resolver, Wanted, effect_uses, traits, types}
 use resolve.borrowed_from.{Returned, fn_from, reports_several}
-use resolve.dyn_types.DynWritten
 use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.impl_constant.constant_before_dot
 use resolve.reflection.reflected_ty
@@ -41,7 +40,6 @@ use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList}
 use syntax.number_literal.NumberLiteral
 use syntax.number_type.{IntType, NumberType}
 use types.layouts.{is_passed_to_c, is_returned_by_c}
-use types.named_type.NamedType
 use types.named_values.{computed_arg, named_value, with_values}
 use types.ownership.is_unsized
 use types.regions.gives_param

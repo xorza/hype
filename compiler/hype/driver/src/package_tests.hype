@@ -3,7 +3,7 @@
 use core.alloc.Heap
 use core.string.String
 use core.vec.Vec
-use sema.drive.cases.TestRuns
+use sema.program.entry.TestRuns
 
 /// The tests of a package that are to run.
 pub struct PackageTests {

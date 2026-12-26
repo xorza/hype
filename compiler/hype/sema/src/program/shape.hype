@@ -1,0 +1,37 @@
+//! The fields and variants of one type of a derived struct.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.vec.Vec
+use program.def.DefId
+
+/// The fields of one type of a derived struct.
+@derive(Eq)
+pub struct Shape {
+    /// The definition that has them, a struct with no generic parameters.
+    pub def: DefId,
+    pub regions: ShapeRegions,
+}
+
+/// What each region of each field of a shape is of, by their positions among the type's: `of_field`
+/// holds where each field's end, one field's after another's.
+@derive(Eq)
+pub struct ShapeRegions { pub positions: Vec[OfRegion[usize]], pub of_field: Vec[usize] }
+
+impl ShapeRegions {
+    pub fn new(heap: Heap) -> ShapeRegions {
+        ShapeRegions(positions: Vec.new(heap), of_field: Vec.new(heap))
+    }
+    /// Those of the field at the position `field`.
+    pub fn field(self: &Self, field: usize) -> &[OfRegion[usize]] {
+        let start = if field == 0 { 0 } else { self.of_field[field - 1] }
+        &self.positions[start..self.of_field[field]]
+    }
+}
+
+/// A region at a position of a type's, and one it is of: `None` where an impl gives the type as
+/// one of no value's, `type Item = &Str` in an `impl Iterator for Digits`, whose references are to
+/// the program's constant data.
+@derive(Copy, Eq)
+pub struct OfRegion[R] { pub position: usize, pub region: Option[R] }

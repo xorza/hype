@@ -9,9 +9,10 @@ use core.vec.Vec
 use program.Program
 use program.deprecated.deprecated_places
 use program.error.package_error.named
-use program.package.{PackageId, Symbol}
+use program.package.PackageId
 use source.diagnostic.{Diagnostic, Place, Severity}
 use source.span.Location
+use value.symbol.Symbol
 
 @derive(Copy)
 pub struct Warning { pub kind: WarningKind, pub at: Location }

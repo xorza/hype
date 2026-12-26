@@ -812,29 +812,9 @@ Three things hold for all of them:
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
 
-#### sema-tables-10. The modules stand in an order
-Files: `value.hype`, new `value/symbol.hype`, `resolve/types.hype`, `compiler/hype/sema/AGENTS.md`, `compiler/hype/AGENTS.md`, what is moved down
-Needs: nothing      Waits for the owner: nothing
-No change in behaviour.
-- [ ] `compiler/hype/AGENTS.md:33`: "its modules use each other in a ring" says less than is so, and no document says what may use what. Target: a decision "The modules stand in an order" under "The package" in `compiler/hype/sema/AGENTS.md`, with the line and the five edges of section 2. A test in `tests/harness/tests/hype/layers.rs` reads the `use` lines of `sema/src`, files of tests left out, and compares them with the order and the list. It starts no compiler, so it is in `gate-test`.
-      Test: over texts given to it, an edge `borrowck -> check` fails, and so does an edge of the list that no file has.
-- [ ] `resolve/types.hype:3`: `use check.literal.marks` is unused, and the one edge from `resolve` to `check`. Target: delete.
-      Test: the check above.
-- [ ] `value.hype:16`, `value.hype:42`: `value` uses `program.package.Symbol`, and holds a definition as a bare `usize`. Target: `Symbol` in `value/symbol.hype`; `NamedId { index: usize }` in `value.hype`, with `NamedId.of(def)` and `def()` in `program/named_values.hype`, the two places that turn it.
-      Test: the suites as they are.
-- [ ] `program.hype:34`, `resolve.hype:120`, `program/error/comptime_error.hype:5`, `program/specialize.hype:39`, `program/instances.hype:548`, `program/impl_constant.hype:31`, `program/frame.hype:36`: small items that the tables or lower layers name stand in files that run passes. Target: `Local` to `program/local.hype`; `STACK_BYTES_MAX` to `program/limits.hype` with `Limits`; `reflects`, `specialized` and `sees_as_impl` to `types/reflects.hype`; `virtual_callee` to `mir.hype`; `signature_of_constant` to `program/signature.hype`; `Frame`, `Spot`, `Wait`, `WaitOf`, `wait_of`, `is_lent` and `room` to `types/frame.hype`; `prepare` of `program/layouts.hype:260` to `mir/prepare.hype`. `DynWritten` goes with `soundness`. What a table or an error holds stays in `program/`, in a file of its own: `Tests`, `Entry` and `StartError` of `program/entry.hype`, `InstanceErrors`, `AdtRegion`, `Laid`, `Shape`, `Tables`, `Source`, `Unmet`, `Step`, `NamedAt`, `NamedType`, `UnsureFn`.
-      Test: the suites as they are.
-
-#### sema-tables-11. Three folders for `program/`
-Files: the files of `types/` and `drive/` as section 2 lists them, and the `use` lines that name them
-Needs: sema-tables-10      Waits for the owner: nothing
-Moves alone.
-- [ ] `program.hype:770`: tables, questions about types and the drivers of the passes are one folder, so 149 of 168 files hang together. Target: `types/` and `drive/`. `read_program`, `check`, `check_with_hir`, `check_into` and `keep_mir` become functions of `drive/`, and `comptime_value` one of `check/comptime_value.hype`, as a method stands in the module of its type. `settle_values` and `hold_unsure_fns` go to `drive/settle.hype`. `driver`, `ide` and `lsp` call `check(&mut program)`, and the two documents that name `Program.check` follow.
-      Test: the suites as they are; `layers.rs` with the folders as they are now.
-
 #### sema-tables-12. One way to tell an error
 Files: new `program/told.hype`, `program/reported.hype`, the 22 files that push to `errors`
-Needs: sema-tables-11      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `program.hype:308`: 82 places push to `errors` and 7 call `report`; 78 write `Reported()` by hand, which proves nothing. Target: `Told` with private lists, `report` and `warn`; `Reported` with a private field.
       Test: the suites as they are. A `Reported()` outside the file does not compile.
 - [ ] `program.hype:921`: `assert_reported` walks every tree and gives nothing back. Target: it returns `Reported`, for the places that meet a missing row; `Sources.has_syntax_error` replaces the walk.
@@ -963,7 +943,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### sema-tables-27. Small things in `program/` and `check/`
 Files: `program/{regions,closure,ownership}.hype`, `check/{fit,number,call,closure,effects,traits,overload,usefulness}.hype`, `value/int.hype`, the 31 files with `Self::`
-Needs: sema-tables-11      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `program/regions.hype:556`, `program/closure.hype:118`: which regions of a type are given, walked twice. Target: `regions.each_given(program, declared, ty, before, next, each)`.
       Test: the suites as they are.
 - [ ] `program/ownership.hype:24`: `is_copy` walks the parts that `builtin_copy` walks. Target: it answers `.Copied` and `.Moved` and leaves the rest to `solve`.
@@ -987,13 +967,15 @@ Needs: sema-tables-11; for the warning also backend-37, core-std-18, driver-24, 
 
 #### sema-tables-29. The slots of a table have a test of their own
 Files: `types/vtable.hype`
-Needs: sema-tables-11      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `program/vtable.hype:195`: nothing holds that a table's slots are those that a call counts. Target: a test.
       Test: a trait with `a`, `b[T]`, `c(self: Self)` and `d` over a supertrait with `s`: for each function in the table, the instance at `dyn_slot` of it is its own.
 
 
 ## Changed
 
+- **sema-tables-10.** `Frame`, `Spot`, `Wait` and `WaitOf` are in `program/frame.hype`, as the tables hold them, and `wait_of` is in `mir/held.hype`, as it reads a `Mir`. What tells a type's regions in their order went down to `program/adt_region.hype`, and `param_arg` to `program/generic_param.hype`. The list of `layers.rs` also holds the tables' uses of `Hir`, `Mir` and the walk of `drive.instances`, which `Program` keeps.
+- **sema-tables-11.** What was `Program.comptime_value` is `comptime_of` of `check/comptime_value.hype`, where a `comptime_value` of an expression stands already; `check` and its steps are `drive.hype`, the reading of declarations `drive/read.hype`, `keep_mir` and `callee_types` functions of `mir.hype`, and what the compiler makes as data `types/globals.hype`.
 - **sema-tables-1.** The type of a field is told of at the field's name, as one that holds itself is. A written type and a constant have a text of their own: "this type is written with more than 65536 types",
   at the innermost that is, and "`Grid.N` is asked here of a type written with more than 65536 types". In C the walk without an end was not one loop: an instance found its fields when it was named, also what
   stands behind a pointer, so the right program `struct Tree[T] { value: T, left: Option[&Tree[L[T]]], right: Option[&Tree[R[T]]] }` did not end either. An instance finds its fields when they are first asked for,

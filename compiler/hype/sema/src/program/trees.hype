@@ -5,6 +5,7 @@ use core.map.Map
 use core.mem.replace
 use core.panic.{assert, panic}
 use core.string.String
+use drive.check
 use program.Program
 use program.tests.{empty_program, rendered}
 use source.source_file.{SourceFile, file_of}
@@ -15,11 +16,11 @@ use syntax.ast.{Ast, Unreadable}
 pub struct Trees {
     files: Map[String, (file: SourceFile, ast: Ast)],
     /// What the lists of a tree have where a text cannot be read.
-    pub(parent) unreadable: Unreadable,
+    pub unreadable: Unreadable,
 }
 
 impl Trees {
-    pub(parent) fn new(heap: Heap, unreadable: Unreadable) -> Trees {
+    pub fn new(heap: Heap, unreadable: Unreadable) -> Trees {
         Trees(files: Map.new(heap), unreadable:)
     }
 
@@ -74,7 +75,7 @@ test "a program read again has the errors of the new texts" fn(heap: Heap) {
         }
         program.add_module(package, &["main"], file_of(heap, "src/main.hype", one.main)).drop()
         program.add_module(package, &["b"], file_of(heap, "src/b.hype", "pub fn b() { }")).drop()
-        program.check()
+        check(&mut program)
         assert(rendered(&program).as_str() == one.errors)
         before = Some(program.move())
     }

@@ -2,11 +2,11 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 103 batches with 309 items in nine areas. No question for the owner is open.
+There are 101 batches with 304 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
-| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 20 | 48 |
+| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 18 | 43 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 11 | 29 |
 | `c` | the bootstrap, `compiler/c` | 7 | 18 |
 | `backend` | `ir`, `codegen` and `link` | 25 | 75 |
@@ -353,7 +353,7 @@ A ring is a set of files each of which reaches every other by `use`. Files that 
 
 | Package | Ring | What closes it | Cut | Left after it |
 |---|---|---|---|---|
-| `sema` | 149 files, 60,455 lines | `program` uses `resolve`, `check`, `mir`, `machine` | the layers below (sema-tables-10, sema-tables-11) | with every edge up cut, one ring in each folder: `program` 71 files, `check` 26, `resolve` 16, `borrowck` 4 and 3, `machine` 2 |
+| `sema` | 149 files, 60,455 lines | `program` uses `resolve`, `check`, `mir`, `machine` | the layers below, done | with every edge up cut, one ring in each folder: `program` 71 files, `check` 26, `resolve` 16, `borrowck` 4 and 3, `machine` 2 |
 | `link` | 25, 7,910 | `compiler/hype/link/src/object.hype:10`, `:15`, `:16` name `elf`, `macho`, `pe` | a free `link` in `link/src/executable.hype`; one caller, `compiler/hype/driver/src/executable.hype:53` (backend-6) | six small rings |
 | `link` | the six | constants of `dwarf`, `pdb`, `elf`, `macho` in the file that uses the parts; ids in `object.hype` that `relocation.hype:5` and `variable.hype:7` need | constants to a leaf in each folder; `Function`, `Datum`, `DatumKind`, `Import` and their ids to `src/parts.hype`; `List` and `Written` of `dwarf` to a leaf (backend-6, backend-7) | none |
 | `std` | 16, 5,503 | `fs`, `process`, `env`, `clock` call `platform.system`, which gives back their types | the effect and its types stay, the default moves to `fs/system.hype`, `process/system.hype`, `env/system.hype`, as `random/system.hype` is today (core-std-18); `Duration` to `clock/duration.hype` | with what `platform`'s files take from `platform/system.hype` in leaves: `time` and `date`, which stay |
@@ -378,7 +378,7 @@ A ring is a set of files each of which reaches every other by `use`. Files that 
 
 #### The layers of `sema`
 
-A layer uses those to its left. sema-tables-10 writes the order down and cuts the edges, sema-tables-11 moves the files.
+A layer uses those to its left: done.
 
 ```
 value ◄─ program ◄─ types ◄─ hir ◄─ mir ◄─ borrowck, machine ◄─ resolve ◄─ check ◄─ drive ◄─ code
@@ -515,9 +515,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-tables-10 | The modules stand in an order | The order of the modules is written and checked | - |
-| sema-tables-11 | Three folders for `program/` | Three folders, moves alone | sema-tables-10 |
-| sema-tables-12 | One way to tell an error | One way to tell an error | sema-tables-11 |
+| sema-tables-12 | One way to tell an error | One way to tell an error | - |
 | sema-tables-13 | The small parts of `Program` | `Program` is parted, the small parts first | sema-tables-12 |
 | sema-tables-14 | Sources, types, and what declarations state | The large parts; the loader gives a tree | sema-tables-13 |
 | sema-tables-15 | The items of a trait and of an impl | Thirteen loops become two lists | sema-tables-14 |
@@ -608,8 +606,8 @@ Any time, once what they need is there. The last row is the last of the plan.
 | driver-23 | Both ends of the protocol of a test meet | Holds the two texts of one protocol together | - |
 | sema-tables-23 | One key for no bounds | One key for no bounds | sema-tables-16 |
 | sema-tables-26 | Small things in `resolve/` | Small things | - |
-| sema-tables-27 | Small things in `program/` and `check/` | Small things | sema-tables-11 |
-| sema-tables-29 | The slots of a table have a test of their own | A test of a table's slots | sema-tables-11 |
+| sema-tables-27 | Small things in `program/` and `check/` | Small things | - |
+| sema-tables-29 | The slots of a table have a test of their own | A test of a table's slots | - |
 | sema-bodies-22 | Tests and one loop of the move analysis | Tests of the move analysis, and one loop | - |
 | backend-35 | Small things of the linker | Small things | backend-7 |
 | backend-36 | Small things of the assemblers | Small things | backend-30, backend-31 |
@@ -631,7 +629,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | front-25 | Cleanup | What nothing uses in the editor | front-14, front-24 |
 | backend-37 | Remove imports that nothing reads | What nothing uses in the backend | backend-6 to backend-8, backend-25 |
 | net-libs-22 | What nothing uses | What nothing uses in the libraries | net-libs-16 |
-| sema-tables-28 | Imports that nothing reads | The last unread imports, and then the warning that keeps them away | sema-tables-11, backend-37, front-25, driver-24, core-std-18, net-libs-22 |
+| sema-tables-28 | Imports that nothing reads | The last unread imports, and then the warning that keeps them away | backend-37, front-25, driver-24, core-std-18, net-libs-22 |
 
 ## 5. Decisions of the owner
 

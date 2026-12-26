@@ -25,7 +25,6 @@ use program.error.pattern_error.PatternError
 use program.error.resolve_error.{ArgOf, ResolveError}
 use program.member_key.MemberKey
 use program.missing.{FieldGiven, MissingField}
-use program.package.Symbol
 use program.record.Meaning
 use program.reported.Reported
 use program.ty.{ArgsId, NO_MARKS, TupleField, TyId, TyKind, VarKind}
@@ -39,6 +38,7 @@ use types.ownership.is_copy
 use types.shape.{is_derived, is_shape_of, shape}
 use types.subst.is_concrete
 use value.Value
+use value.symbol.Symbol
 
 /// `Shape.Empty`: a value of the variant of `def` named at `name`, which has no fields,
 /// with the generic arguments `written`.

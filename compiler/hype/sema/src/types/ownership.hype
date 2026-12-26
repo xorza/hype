@@ -7,14 +7,13 @@ use core.panic.panic
 use core.set.Set
 use core.vec.Vec
 use program.{Params, Program, adt}
-use program.adt.{adt_field_ty, adt_fields}
+use program.adt.{adt_field_ty, adt_fields, captures}
 use program.def.DefId
 use program.destroys.Destroys
 use program.lang.LangItem
 use program.must_close.MustClose
 use program.trait_ref.TraitRef
 use program.ty.{Arg, Closing, Sizing, TyId}
-use types.closure.captures
 use types.solve.solve
 
 /// Whether a value of the type is copied where a place that holds one is given away,

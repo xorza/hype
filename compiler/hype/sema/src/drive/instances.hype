@@ -8,30 +8,34 @@ use core.marker.Copy
 use core.panic.{assert, panic, unreachable}
 use core.set.Set
 use core.vec.Vec
-use drive.frame.names_room
-use drive.specialize.{reflects, signature_with, specialize}
-use mir.{BlockId, Callee, Mir, Statement}
+use drive.specialize.{signature_with, specialize}
+use mir.{BlockId, Callee, Mir, Statement, keep_mir, virtual_callee}
 use mir.operators.{of_drop, of_operator}
-use program.{INSTANCE_DEPTH_MAX, NO_ARGS, Program}
-use program.def.{DefId, DefKind}
+use mir.prepare.prepare
+use program.{NO_ARGS, Program}
+use program.def.DefId
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.instance_error.InstanceError
 use program.filled.NO_BOUNDS
-use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
+use program.instance.{Caller, DefaultTaken, Instance, InstanceId, instance}
 use program.lazy.Lazy
+use program.limits.INSTANCE_DEPTH_MAX
 use program.names.def_path
 use program.reported.Reported
 use program.signature.Signature
 use program.ty.{Arg, ArgsId, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind, TysId}
 use program.used_effect.written_count
-use syntax.node.{Asyncness, Mutability, NodeId}
+use program.vtable.VTable
+use syntax.node.NodeId
 use types.closure.subst_tys
-use types.layouts.{layout, prepare}
+use types.frame.names_room
+use types.layouts.layout
 use types.ownership.is_unsized
+use types.reflects.reflects
 use types.solve.{Called, builtin_operator, instance_of}
 use types.subst.{fill, is_broken, subst}
-use types.vtable.{VTable, drop_in_place, dyn_slots, first_slot}
+use types.vtable.{drop_in_place, dyn_slots, first_slot}
 
 /// Who runs what is reached.
 @derive(Copy, Eq)
@@ -40,11 +44,6 @@ pub enum RunBy {
     Compiler,
     /// An executable too, whose intrinsics call functions of the library.
     Executable,
-}
-
-/// What an instance is: its function and the arguments of the function's parameters.
-pub fn instance(program: &Program, instance: InstanceId) -> Instance {
-    program.instances[instance]
 }
 
 /// Makes every instance the bodies of `roots` reach, with how deep inside others each
@@ -455,7 +454,7 @@ pub fn instantiate(program: &mut Program, instance: InstanceId) -> Result[(), Re
         put_constants(program, &mut mir, def)?
         prepare(program, &mir, def)?
         mir.keep_erased(program)
-        program.keep_mir(instance, mir.move())
+        keep_mir(program, instance, mir.move())
     }
     signature.params = passed_params(program, signature)
     program.instance_signatures.insert(instance, signature).drop()
@@ -560,24 +559,6 @@ fn reached_by(
         program.callers.insert(instance, Caller(instance: Some(caller), at:)).drop()
     }
     instance
-}
-
-/// The call of the function in the slot `slot` of a table, which takes `params` after
-/// what it is called on and returns `ret`: it is given the first word of the reference to
-/// the `dyn`, or of the `fn`, as each function a table holds takes where its value is.
-pub fn virtual_callee(
-    program: &mut Program,
-    asyncness: Asyncness,
-    params: TysId,
-    ret: TyId,
-    slot: usize,
-) -> Callee {
-    let unit = program.types.intern(TyKind.Unit)
-    let first = program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: unit))
-    mut all = Vec.new(program.heap)
-    all.push(first)
-    all.push_all(program.types.lists.get(params))
-    Callee.Virtual(asyncness:, params: program.types.lists.intern(all.as_slice()), ret:, slot:)
 }
 
 /// Writes what the call that ends `block` of the body of `caller` runs.

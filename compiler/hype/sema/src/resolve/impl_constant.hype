@@ -1,9 +1,7 @@
 //! The constants of an `impl` block, as a type names one, `Array[u8, Packet.SIZE]`, and the type that one,
 //! or the default of a field, states.
 
-use check.impl_constant.signature_of_constant
 use core.panic.panic
-use drive.progress.Read
 use program.{NO_ARGS, adt}
 use program.audience.{Audience, audience_of_member, sees}
 use program.builtin.Builtin
@@ -15,8 +13,9 @@ use program.impl_block.{Owner, OwnerRef}
 use program.lazy.Lazy
 use program.member_key.{MemberKey, OwnedName}
 use program.names.owner_ref
+use program.progress.Read
 use program.reported.Reported
-use program.signature.Signature
+use program.signature.{Signature, signature_of_constant}
 use program.ty.{TyId, TyKind}
 use resolve.Resolver
 use resolve.adts.struct_fields

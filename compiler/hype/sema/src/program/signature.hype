@@ -1,7 +1,8 @@
 use collections.id.Id
 use core.cmp.Eq
 use core.marker.Copy
-use program.result_source.ResultSource
+use program.{NO_EFFECTS, NO_POSITIONS, Program}
+use program.result_source.{NO_SOURCES, ResultSource}
 use program.ty.{PositionsId, TyId, TysId}
 use program.used_effect.EffectsId
 use syntax.node.{Asyncness, Safety}
@@ -62,4 +63,19 @@ export enum Arity {
     /// `...` after the last parameter, of an external function: each argument past the
     /// parameters is a number or a raw pointer, of its own type.
     Variadic,
+}
+
+/// What the body of a constant of the type `ty` is, as a function's.
+pub fn signature_of_constant(program: &mut Program, ty: TyId) -> Signature {
+    Signature(
+        params: program.types.lists.intern(&[]),
+        ret: ty,
+        has_receiver: false,
+        safety: Safety.Safe,
+        asyncness: Asyncness.Plain,
+        arity: Arity.Fixed,
+        effects: NO_EFFECTS,
+        result_from: NO_SOURCES,
+        given: NO_POSITIONS,
+    )
 }

@@ -8,42 +8,23 @@ use check.comptime_value.compute
 use collections.id.Run
 use core.panic.panic
 use drive.instances.instantiate
-use drive.specialize.InstanceErrors
 use mir.{Mir, Rvalue, Statement}
-use program.{NO_EFFECTS, NO_POSITIONS, Program}
+use program.Program
 use program.comptime_value.{Comptime, ComptimeOf, Constant, GlobalId}
 use program.def.DefId
 use program.error.SemaError
 use program.error.instance_error.InstanceError
 use program.filled.NO_BOUNDS
-use program.instance.{Instance, InstanceId}
+use program.instance.{Instance, InstanceErrors, InstanceId}
 use program.lazy.Lazy
 use program.reported.Reported
-use program.result_source.NO_SOURCES
-use program.signature.{Arity, Signature}
 use program.ty.TyId
 use resolve.Resolver
 use resolve.impl_constant.stated_constant
 use source.span.Location
-use syntax.node.{Asyncness, Safety}
 use types.layouts.layout
 use types.subst.{fill, subst}
 use value.ValueId
-
-/// What the body of a constant of the type `ty` is, as a function's.
-pub fn signature_of_constant(program: &mut Program, ty: TyId) -> Signature {
-    Signature(
-        params: program.types.lists.intern(&[]),
-        ret: ty,
-        has_receiver: false,
-        safety: Safety.Safe,
-        asyncness: Asyncness.Plain,
-        arity: Arity.Fixed,
-        effects: NO_EFFECTS,
-        result_from: NO_SOURCES,
-        given: NO_POSITIONS,
-    )
-}
 
 /// The type, in the parameters of its block, of the constant `def`, named at `at`: what it
 /// states, or else its value's, whose body is checked for it.

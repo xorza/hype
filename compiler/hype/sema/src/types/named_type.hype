@@ -1,28 +1,12 @@
-use collections.id.Run
-use core.cmp.Eq
 use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
 use core.vec.Vec
 use program.{NO_ARGS, Program}
-use program.def.DefId
-use program.trait_ref.BoundsOf
-use program.ty.ArgsId
+use program.held_later.NamedType
 use resolve.Resolver
 use resolve.types.hold_elsewhere
-use source.span.Location
 use types.subst.subst_args
 use value.ValueId
-
-/// A struct or an enum named with its arguments, which are to meet the bounds it states.
-@derive(Copy, Eq)
-pub struct NamedType {
-    pub def: DefId,
-    pub args: ArgsId,
-    /// What names it, whose own bounds its parameters have: `None` where none are in scope.
-    pub of: Option[BoundsOf],
-    pub at: Location,
-}
 
 /// Holds the types named before one of the values their arguments name could be computed, each
 /// of whose are now among `known`, to the bounds they state.

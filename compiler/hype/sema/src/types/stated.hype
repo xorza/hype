@@ -2,28 +2,17 @@
 //! holds, `I.Item` is what it states, and who takes a type for `I` holds the type's own to it.
 
 use collections.id.Run
-use core.cmp.Eq
-use core.hash.Hash
-use core.iter.Iterator
-use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
 use program.{NO_ITEMS, Program}
-use program.def.{DefId, Parent}
+use program.def.Parent
+use program.goal.{StatedPair, self_arg}
 use program.trait_ref.{Asked, Bound, Stated, TraitRef}
 use program.ty.{ArgsId, AssocTy, DynTy, ItemsId, TyId}
 use types.closure.subst_tys
-use types.solve.{is_self, normalize_in, own_assoc_bounds, self_arg, with_self, with_supertraits}
+use types.solve.{is_self, normalize_in, own_assoc_bounds, with_self, with_supertraits}
 use types.subst.subst_args_in
 use types.vtable.trait_arg_count
-
-/// An associated type that a bound states of a type: `found` is what the type's own is.
-@derive(Copy, Eq)
-pub struct StatedPair { pub item: DefId, pub found: TyId, pub stated: TyId }
-
-/// The associated type `item` of the trait `trait_def`, or of one that it builds on.
-@derive(Copy, Eq, Hash)
-pub struct TraitItem { pub trait_def: DefId, pub item: DefId }
 
 /// The bound `bound` with the arguments `args` put in, where the bounds `env` hold.
 pub fn asked_by(program: &mut Program, bound: Bound, args: ArgsId, env: Option[&Run]) -> Asked {

@@ -1,43 +1,38 @@
 //! The associated types that a trait written with some states: `[Item = i32]` of `dyn Iterator[Item = i32]`
 //! and of the bound `I: Iterator[Item = i32]`.
 
-use core.cmp.{Eq, Ord}
+use core.cmp.Ord
 use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
 use core.vec.Vec
-use drive.progress.Read
 use program.Program
+use program.adt_region.region_count
 use program.audience.Audience
 use program.def.{DefId, DefKind, Parent}
 use program.error.SemaError
 use program.error.trait_error.TraitError
-use program.member_key.MemberKey
+use program.generic_param.own_args
+use program.goal.self_arg
+use program.held_later.StatedWritten
+use program.member_key.{MemberKey, TraitItem}
+use program.progress.Read
 use program.reported.Reported
-use program.trait_ref.{Asked, BoundsOf, Stated, TraitRef}
+use program.trait_ref.{Asked, Stated, TraitRef}
 use program.ty.{AssocTy, ItemsId, TyId, TyKind}
-use resolve.{Behind, Resolver, own_args}
+use resolve.{Behind, Resolver}
 use resolve.scope.Scope
 use resolve.traits.{bound_list, dropped_assoc, hold_assoc, item_at, own_supertraits}
 use resolve.types.ty_behind
 use source.span.Location
 use syntax.node.NodeId
 use syntax.token.TokenId
-use types.regions.region_count
-use types.solve.{is_self, normalize_in, self_arg, with_supertraits}
-use types.stated.{TraitItem, asked_by}
+use types.solve.{is_self, normalize_in, with_supertraits}
+use types.stated.asked_by
 
 /// That the associated type `item` is `ty`, stated at `at`.
 @derive(Copy)
 struct StatedType { item: DefId, ty: TyId, at: Location }
-
-/// A bound that states associated types, told of what is wrong with them once every declaration is read.
-pub struct StatedWritten {
-    pub(parent) of: BoundsOf,
-    pub(parent) asked: Asked,
-    /// Where each is stated.
-    pub(parent) at: Vec[Location],
-}
 
 /// Holds each associated type that a bound states to what its trait says of it, and to what the bounds
 /// beside it and those of its trait state. One that holds a reference is refused: which value's it would

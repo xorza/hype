@@ -9,19 +9,16 @@ use core.hash.Hash
 use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
-use core.mem.replace
 use core.panic.{assert, unreachable}
 use core.string.String
 use core.vec.Vec
-use drive.specialize.specialized
 use program.Program
-use program.comptime_value.Comptime
-use program.def.{Def, DefId, Parent}
+use program.def.{Def, DefId}
 use program.impl_block.ImplId
+use program.instance.specialized
 use program.module.ModuleId
 use syntax.node.{NodeId, TestKind}
 use target.platform.{Arch, Os}
-use value.Value
 
 pub comptime ConditionId = Id[Condition]
 
@@ -92,7 +89,7 @@ pub enum Under {
 }
 
 @derive(Copy, Eq)
-struct Absent { module: ModuleId, of: Under }
+pub struct Absent { pub module: ModuleId, pub of: Under }
 
 /// The conditions of a program, and what stands under each.
 pub struct Conditions {
@@ -114,7 +111,7 @@ pub struct Conditions {
     of_impl: Map[ImplId, ConditionId],
     of_def: Map[DefId, ConditionId],
     /// The files and the definitions whose own condition does not hold in this build.
-    absent: Vec[Absent],
+    pub absent: Vec[Absent],
 }
 
 pub comptime ALWAYS = ConditionId.new(0)
@@ -356,27 +353,6 @@ fn variant_name[T](value: &T) -> &Str from static {
     match value {
         comptime for v in T.variants {
             v(_) => v.name,
-        }
-    }
-}
-
-/// Computes each `@when`, so one that is wrong is told of.
-pub fn compute_conditions(program: &mut Program) {
-    let name = program.symbols.intern("when")
-    let stated = replace(&mut program.conditions.stated, Vec.new(program.heap))
-    for each in &stated {
-        let Stated(module:, node:, known:, of:) = *each
-        let def = program.push_computed(module, Parent.Module, name, node)
-        program.conditions.set_def(def, known)
-        let at = program.node_location(program.modules[module].file, node)
-        // What is wrong with it is reported.
-        match program.comptime_value(def, at, &[]) {
-            Ok(Comptime(value: .Value(value), ..)) => {
-                if program.types.values[value] == Value.Bool(false) {
-                    program.conditions.absent.push(Absent(module:, of:))
-                }
-            },
-            _ => { },
         }
     }
 }

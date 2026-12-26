@@ -6,8 +6,10 @@ use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
 use rename.{Rename, new_error, place_text, would_be_wrong}
-use sema.drive.progress.check_file
-use sema.program.{Program, RUN}
+use sema.drive.{check, check_file}
+use sema.drive.read.read_program
+use sema.program.Program
+use sema.program.limits.RUN
 use source.diagnostic.{Diagnostic, Place}
 use standing.Standing
 
@@ -43,11 +45,11 @@ impl Trial {
     export fn refusal(self: &Self, after: &mut Program) -> Option[String] {
         match self {
             .Rename(rename) => {
-                after.check()
+                check(after)
                 rename.refusal(after)
             },
             .Written(standing:, file: name, message:, count:) => {
-                after.read_program(RUN)
+                read_program(after, RUN)
                 let file = after
                     .files()
                     .ids()
@@ -62,7 +64,7 @@ impl Trial {
                 Some(would_be_wrong(after.heap, wrong.as_str()))
             },
             .Refactored(standing:, errors:) => {
-                after.check()
+                check(after)
                 let wrong = new_error(errors.as_slice(), after)
                 if wrong is Some(_) {
                     return wrong.move()

@@ -1,25 +1,23 @@
 use core.alloc.Heap
-use core.cmp.{Eq, Ord, min}
+use core.cmp.{Eq, min}
 use core.convert.From
-use core.fmt.Show
 use core.iter.{DoubleEndedIterator, Iterator}
 use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
-use drive.instances.instance
 use machine.kept.Kept
-use machine.memory.{AllocationId, BYTES_MAX, Full, Memory, Pointer, Written, product}
+use machine.memory.{AllocationId, Full, Memory, Pointer, Written, product}
 use mir.{Block, BlockId, ENTRY, LocalId, Mir, Operand, Place, RESULT, Rvalue}
 use program.Program
-use program.adt.{option_variants, variants_of}
+use program.adt.option_variants
 use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
 use program.def.DefId
-use program.instance.{Instance, InstanceId}
+use program.instance.{Instance, InstanceId, instance}
 use program.intrinsic.Intrinsic
 use program.lang.PLACED
-use program.package.Symbol
 use program.ty.{TyId, TyKind}
+use program.vtable.VTableId
 use source.span.Location
 use syntax.node.NodeId
 use syntax.number_type.IntType
@@ -28,7 +26,7 @@ use types.layouts.{
     stride, tag, variant_field_slot,
 }
 use types.ownership.is_unsized
-use types.vtable.{VTableId, vtable}
+use types.vtable.vtable
 use value.Value
 use value.bin_op.BinOp
 use value.conversion.ConvertTy
@@ -36,6 +34,7 @@ use value.int.extend
 use value.layout.Layout
 use value.panic_kind.PanicKind
 use value.scalar.{CHAR_NUMBER, PAIR_SECOND, Repr, Scalar, bits_of, char_of, scalar_of}
+use value.symbol.Symbol
 use value.un_op.{UnOp, mul_add}
 use value.undefined.Undefined
 
@@ -121,7 +120,7 @@ pub enum Outcome {
     /// The run took every step it was given.
     OutOfFuel,
     /// More calls inside one another than the machine was given, or more bytes in them than
-    /// [`Machine::STACK_BYTES_MAX`]. `at` is the call.
+    /// [`STACK_BYTES_MAX`]. `at` is the call.
     TooDeep(at: Location),
 }
 
@@ -159,10 +158,6 @@ impl From[Undefined] for Stop {
     }
 }
 
-/// How many bytes the calls that run take together: the locals of each, and 16 bytes
-/// beside them. So calls nest no deeper than 524 288, whatever bound a machine is given.
-pub comptime STACK_BYTES_MAX: u64 = BYTES_MAX
-
 /// How a position and a length are held.
 comptime USIZE: Scalar = Scalar.Int(IntType.Usize)
 
@@ -172,7 +167,7 @@ comptime FIXED_WORD: u64 = 0x243f_6a88_85a3_08d3
 impl Machine {
     /// A machine that runs `fuel` steps at most, a step a statement, the end of a block or the bytes that
     /// take as long to write, and `calls_max` calls inside one another, the first among them. Whoever runs a program
-    /// that was asked for gives all of both, and only [`Machine::STACK_BYTES_MAX`] ends it.
+    /// that was asked for gives all of both, and only [`STACK_BYTES_MAX`] ends it.
     pub fn new(heap: Heap, fuel: u64, calls_max: usize) -> Self {
         Machine(
             memory: Memory.new(heap),

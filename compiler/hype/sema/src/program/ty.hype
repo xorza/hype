@@ -4,11 +4,11 @@ use core.fmt.{Show, Writer}
 use core.hash.Hash
 use core.marker.Copy
 use program.def.DefId
-use program.package.Symbol
 use program.result_source.ResultSource
 use syntax.node.{Asyncness, Mutability}
 use syntax.number_type.{FloatType, IntType}
 use value.{Value, ValueId}
+use value.symbol.Symbol
 
 export comptime TyId = Id[TyKind]
 /// A list of types, interned: a function's parameters.

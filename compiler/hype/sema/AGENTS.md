@@ -10,8 +10,14 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
   [`hir-ty`](https://github.com/rust-lang/rust-analyzer/tree/master/crates/hir-ty). Refused: a package a
   pass with the calls turned round through a trait or a table of functions, dynamic dispatch to split
   what is one recursion.
-- **`Program.check` finds every instance, not the backend**: a function that reflects is checked for
-  each, so making one can fail, and `check` must say so.
+- **The check finds every instance, not the backend**: a function that reflects is checked for
+  each, so making one can fail, and `drive.check` must say so.
+- **The modules stand in an order**, each using those before it: `value`, `program` (the tables), `types` (what is
+  asked of types), `hir`, `mir`, `borrowck`, `machine`, `resolve`, `check`, `drive` (what runs the passes, and in which order)
+  and `code`. A few uses go up, as a value is computed when a type names it, and the tables hold what later modules
+  make; `layers.rs` of the [harness](../../../tests/harness/AGENTS.md) lists each and refuses another. Refused: a folder
+  for all that names the `Program`, where any file may use any, and so each hangs on every other; the order
+  written and not checked, which the next import breaks.
 
 ## Checking
 
@@ -97,7 +103,7 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
   nothing runs after one. Refused: a branch after every operation, as rustc's `Assert`, there for the
   cleanup of an unwinding panic. An index is a block's end, as the place it reaches is read by many.
 - **A body's moves, drops and borrows are checked before it is done**, so comptime runs no body with
-  anything wrong. Refused: borrows in a package that runs after `Program.check`, where comptime would run
+  anything wrong. Refused: borrows in a package that runs after `drive.check`, where comptime would run
   a body before they are checked.
 - **Borrows are checked by RFC 2094**, on the `Mir` as lowered, before its drops are decided. Refused:
   [Polonius](https://github.com/rust-lang/polonius), more precise and more to build than "as in Rust"

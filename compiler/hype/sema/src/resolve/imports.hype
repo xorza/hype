@@ -8,7 +8,6 @@ use program.error.SemaError
 use program.error.package_error.PackageError
 use program.error.resolve_error.ResolveError
 use program.module.{Entity, Import, Module, ModuleId}
-use program.package.Symbol
 use program.record.Meaning
 use program.reported.Reported
 use resolve.Resolver
@@ -16,6 +15,7 @@ use resolve.scope.Scope
 use source.span.Location
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
+use value.symbol.Symbol
 
 /// The module a `use` brought in under `name`.
 pub fn imported_module(resolver: &Resolver, name: Symbol) -> Option[ModuleId] {

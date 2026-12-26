@@ -1,0 +1,53 @@
+//! How far the check of a program is.
+
+use core.marker.Copy
+use drive.instances.Reach
+
+/// How far the check of a program is.
+pub enum Progress {
+    /// No declaration is read.
+    Unread,
+    /// The declarations are being read, and `last` of them is.
+    Reading(last: Read),
+    /// The declarations are not what a body can be checked against, by a syntax error or a library that
+    /// is not what the compiler asks for: nothing more is checked.
+    Stopped,
+    /// The bodies are checked, those before `next` of the first `end` definitions.
+    Bodies(next: usize, end: usize),
+    /// The defaults that reflect are checked for the impls that take them, those before `next`.
+    Defaults(next: usize),
+    /// The instances that the program runs are made.
+    Instances(reach: Reach),
+    /// Everything is checked.
+    Done,
+}
+
+/// What of the declarations is read, each after those before it.
+@derive(Copy)
+pub enum Read {
+    /// Their names.
+    Names,
+    /// The headers of the `impl` blocks, and what the blocks of a type give it.
+    Members,
+    /// What each trait builds on.
+    Supertraits,
+    /// The bounds of each parameter, trait and associated type: before them nothing says what an
+    /// associated type is.
+    Bounds,
+    /// The fields of every struct and enum, and what holds them, so a body is checked and a comptime
+    /// value computed.
+    Structs,
+}
+
+impl Read {
+    /// How many are read before it.
+    pub fn rank(self: Self) -> u8 {
+        match self {
+            .Names => 0,
+            .Members => 1,
+            .Supertraits => 2,
+            .Bounds => 3,
+            .Structs => 4,
+        }
+    }
+}

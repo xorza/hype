@@ -5,24 +5,22 @@ use core.map.Map
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
-use drive.specialize.specialized
-use hir.BindingId
 use program.Program
 use program.condition.{ConditionId, condition_of, condition_of_impl}
 use program.def.DefId
+use program.generic_param.own_args
+use program.goal.self_arg
 use program.impl_block.{ImplId, Owner, OwnerRef}
-use program.instance.Instance
+use program.instance.{Instance, specialized}
+use program.local.Local
 use program.module.ModuleId
-use program.package.Symbol
-use program.reflected.{FieldsIn, Reflected}
+use program.reflected.Reflected
 use program.reported.Reported
 use program.trait_ref.BoundsOf
 use program.ty.{ArgsId, TyId}
-use resolve.own_args
 use source.source_file.FileId
 use syntax.node.NodeId
-use syntax.token.TokenId
-use types.solve.self_arg
+use value.symbol.Symbol
 
 /// Where something is read: which names stand there, and what holds.
 pub struct Scope {
@@ -60,25 +58,6 @@ pub struct Scope {
     visible: Map[Symbol, Option[Local]],
     /// What each declaration of an open block hid, to put back at the block's end.
     hidden: Vec[(name: Symbol, local: Option[Local])],
-}
-
-/// What a name a body declares stands for.
-@derive(Copy, Eq)
-pub enum Local {
-    /// A `let`, a `mut`, a parameter or a pattern's: a value the program computes as it runs.
-    Binding(binding: BindingId),
-    /// A `comptime` binding: a value known when the program is compiled.
-    Comptime(def: DefId),
-    /// A binding of the body around a comptime value, which the value cannot read: it is
-    /// computed before the body runs.
-    Outer,
-    /// The `a` of the pattern `v(a)`: all that the variant `of` holds, no value of its own.
-    /// `first` and those after it are the bindings of its fields, in their order, all declared at
-    /// `token`.
-    Payload(of: FieldsIn, first: BindingId, token: TokenId),
-    /// The name of a `comptime for`, or a `comptime` binding of a type, a field or another
-    /// thing a type is asked of.
-    Reflected(value: Reflected),
 }
 
 /// What `Self` stands for in an item of an `impl` block or of a trait.

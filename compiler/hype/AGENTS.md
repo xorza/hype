@@ -30,8 +30,8 @@ Decisions:
 
 - **A package is named for its stage, a folder each**, as rust-analyzer
   [lays out its crates](https://matklad.github.io/2021/08/22/large-rust-workspaces.html). Refused: a tree of folders, whose
-  grouping drifts from the graph it cannot state; fewer, larger packages; `sema` in parts, as its modules use each other in
-  a ring.
+  grouping drifts from the graph it cannot state; fewer, larger packages; `sema` in parts, as computing
+  a value that a type names checks and runs functions.
 - **The target is a package below every stage**, as rustc's
   [`rustc_target`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_target/index.html) stands apart from its backends: a
   stage that needs the target takes it without the linker.

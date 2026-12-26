@@ -43,7 +43,6 @@ use program.error.trait_error.TraitError
 use program.impl_block.{Owner, OwnerRef}
 use program.member_key.{MemberKey, OwnedName}
 use program.names.owner_ref
-use program.package.Symbol
 use program.reported.Reported
 use program.signature.{Arity, Signature}
 use program.ty.{
@@ -65,6 +64,7 @@ use types.layouts.is_c_pointer
 use types.ownership.is_destructor
 use types.subst.{subst, subst_args}
 use value.ValueId
+use value.symbol.Symbol
 
 /// Holds each argument a call gives past a variadic function's parameters to the types
 /// C's promotions leave: an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw

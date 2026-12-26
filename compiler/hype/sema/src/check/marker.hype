@@ -1,7 +1,7 @@
 //! The markers of a program's own: the value each is, and what a body reads of them.
 
 use check.{Checker, Expect}
-use check.comptime_value.comptime_value
+use check.comptime_value.{comptime_of, comptime_value}
 use check.construct.struct_value
 use check.literal.constant
 use check.pattern.constructor
@@ -19,13 +19,13 @@ use program.error.SemaError
 use program.error.marker_error.MarkerError
 use program.impl_block.Owner
 use program.member_key.{NodeKey, OwnedName}
-use program.package.Symbol
 use program.ty.TyId
 use resolve.reflection.reflected
 use resolve.types
 use syntax.node.{NO_NODES, NodeId, NodeList}
 use syntax.token.TokenId
 use value.Value
+use value.symbol.Symbol
 
 /// What a body asks of a marker.
 @derive(Copy, Eq)
@@ -69,7 +69,7 @@ pub(parent) fn markers(checker: &mut Checker) {
             let marker = program.markers[nth]
             let at = program.def_location(marker)
             // What is wrong with it is reported.
-            let computed = program.comptime_value(marker, at, &[]) catch _ { continue }
+            let computed = comptime_of(program, marker, at, &[]) catch _ { continue }
             let ty = computed.ty
             if found.iter().position(|earlier| earlier.ty == ty) is Some(nth) {
                 let first = program.def_location(found[nth].def)
@@ -146,7 +146,7 @@ pub(parent) fn marker_read(
     for nth in (run else Run.new(0, 0)) {
         let marker = checker.names.program.markers[nth]
         let at = checker.names.at(node)
-        match checker.names.program.comptime_value(marker, at, &[]) {
+        match comptime_of(checker.names.program, marker, at, &[]) {
             Ok(computed) => if computed.ty == ty && found is None { found = Some(marker) } else { },
             Err(_) => return Some(checker.error_expr(node)),
         }

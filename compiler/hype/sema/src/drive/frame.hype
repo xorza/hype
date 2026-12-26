@@ -2,7 +2,7 @@
 //! while it waits.
 
 use collections.bit_set.BitSet
-use collections.id.{Run, items_of}
+use collections.id.Run
 use core.alloc.Heap
 use core.cmp.{Eq, Ord, max}
 use core.iter.Iterator
@@ -11,219 +11,28 @@ use core.panic.{assert, panic}
 use core.set.Set
 use core.vec.Vec
 use machine.tests.Checked
-use mir.{BlockId, Callee, Local, LocalId, Mir, Operand, RESULT, Slot}
-use mir.held.{Held, is_behind_address}
+use mir.{BlockId, Local, LocalId, Mir, RESULT}
+use mir.held.{Held, is_behind_address, wait_of}
 use program.Program
-use program.adt.{adt_field_ty, adt_fields}
+use program.adt.{adt_field_ty, adt_fields, captures}
 use program.error.SemaError
 use program.error.instance_error.{InstanceError, RingStep}
 use program.filled.NO_BOUNDS
+use program.frame.{Frame, LentCopy, Spot, Wait, WaitOf}
 use program.instance.{Instance, InstanceId}
+use program.laid.Slot
 use program.reported.Reported
-use program.ty.{ArgsId, ClosureTy, DynTy, TyId, TysId}
+use program.ty.{ClosureTy, DynTy, TyId, TysId}
+use program.vtable.VTableId
 use syntax.node.NodeId
-use types.closure.captures
+use types.frame.{STATE, given, is_lent, names_room, param_offset, placed, result_offset, room}
 use types.layouts.{known_layout, lay_out, layout}
 use types.subst.is_concrete
-use types.vtable.VTableId
 use value.layout.{EMPTY, Layout, POINTER, rounded_up}
-
-/// The number of the wait a run goes on from, which a frame starts with: 0 where it has not run.
-comptime STATE: Layout = Layout(size: 4, align: 4)
-
-/// Where a run of a closure is given the closure's address, its first parameter.
-export comptime CLOSURE_OFFSET: u64 = 8
-
-/// The room of a run of a closure that nothing runs: some, so that no such closure is of no bytes.
-pub comptime NEVER_RUN: Layout = STATE
-
-/// The largest value a frame is given itself. A larger one lies with the caller, which gives its
-/// address, as moving it out would have both hold it.
-comptime GIVEN_MAX: u64 = 32
 
 /// The largest value that is copied out of the frame as a run goes on and back as it waits. A larger
 /// one stays there.
 comptime SAVED_MAX: u64 = 64
-
-/// The frame of an instance, after what every one of its signature has at the same places: its state,
-/// the result, and the parameters, on whose places the result is written last.
-export struct Frame {
-    export layout: Layout,
-    /// Where each local that has room of its own starts, by the local's index.
-    export locals: Vec[Option[Spot]],
-    /// In the order of their blocks.
-    export waits: Vec[Wait],
-    saved: Vec[LocalId],
-    lent: Vec[LentCopy],
-}
-
-/// The room of a local in a frame.
-@derive(Copy, Eq)
-export struct Spot {
-    export offset: u64,
-    /// Whether the local stays there for the whole run, and is not copied there as the run waits.
-    export is_home: bool,
-}
-
-/// A wait, the call at the end of `block`.
-@derive(Copy, Eq)
-export struct Wait {
-    export block: BlockId,
-    /// Where the frame of what it calls starts, for one that lies in this frame.
-    export callee: u64,
-    /// Where it keeps the words it finds what it calls by.
-    export words: u64,
-    saved: Run,
-    lent: Run,
-}
-
-/// Where a wait keeps the argument at the position `arg` for its callee, which is given its address:
-/// one that does not leave a local.
-@derive(Copy, Eq)
-export struct LentCopy { export arg: usize, export offset: u64 }
-
-impl Frame {
-    /// Of the call at the end of `block`.
-    export fn wait(self: &Self, block: BlockId) -> Wait {
-        let nth = self.waits.as_slice().count_before(|wait| wait.block.index() < block.index())
-        self.waits[nth]
-    }
-
-    /// The locals that are copied to their rooms at a wait.
-    export fn saved(self: &Self, wait: Wait) -> &[LocalId] {
-        items_of(self.saved.as_slice(), wait.saved)
-    }
-
-    export fn lent(self: &Self, wait: Wait) -> &[LentCopy] {
-        items_of(self.lent.as_slice(), wait.lent)
-    }
-}
-
-/// What a call that may wait runs, by where its frame is.
-@derive(Copy, Eq)
-export enum WaitOf {
-    /// Of a function, or an operation called by its type: in the caller's frame.
-    Function(instance: InstanceId),
-    /// Of the closure a `fn` leads to: after its captures, as its table says.
-    Fn,
-    /// Of an operation of a `dyn`: in the caller's frame, which has room for any that is called so.
-    Dyn(ty: DynTy, slot: usize),
-    /// The end of the task's turn, which nothing runs.
-    Turn,
-}
-
-/// What a call waits for, or `None` for one that does not wait.
-export fn wait_of(
-    program: &Program,
-    mir: &Mir,
-    callee: Callee,
-    args: &[Operand],
-) -> Option[WaitOf] {
-    match callee {
-        .Instance(instance) => {
-            let def = program.instances[instance].def
-            if !program.is_async(def) {
-                return None
-            }
-            match program.intrinsic_of(instance) {
-                Some(.EndTurn) => Some(WaitOf.Turn),
-                // What it gives is there.
-                Some(_) => None,
-                None => Some(WaitOf.Function(instance)),
-            }
-        },
-        .Virtual(asyncness: .Async, slot:, ..) => {
-            let ty = match args[0] {
-                .Copy(place) | .Move(place) => mir.place_ty(program, place),
-                .Const(..) => panic("a closure or an implementation is no constant"),
-            }
-            let ty = match program.types[ty] {
-                .Ref(pointee:, ..) => pointee,
-                _ => ty,
-            }
-            Some(match program.types[ty] {
-                .Dyn(ty) => WaitOf.Dyn(ty:, slot:),
-                _ => WaitOf.Fn,
-            })
-        },
-        .Virtual(..) | .Pointer(..) => None,
-        .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
-    }
-}
-
-/// Whether a run is given a parameter of the type by its address: a closure, as its own run lies after
-/// it, and what is large.
-export fn is_lent(program: &Program, ty: TyId) -> bool {
-    program.types[ty] is .Closure(..) || known_layout(program, ty).size > GIVEN_MAX
-}
-
-/// Where a run of a function that returns `ret` leaves its result in its frame.
-export fn result_offset(program: &Program, ret: TyId) -> u64 {
-    placed(STATE, known_layout(program, ret)).offset
-}
-
-/// Where a run is given the parameter at the position `nth` of `params` in its frame, or its address.
-export fn param_offset(program: &Program, params: &[TyId], nth: usize) -> u64 {
-    mut before = STATE
-    for param in &params[..nth] {
-        before = placed(before, given(program, *param)).layout
-    }
-    placed(before, given(program, params[nth])).offset
-}
-
-/// Where the room of a run of an `async` closure starts, from where the closure does.
-export fn room_offset(program: &Program, closure: TyId) -> u64 {
-    placed(known_layout(program, captures(program, closure)), room(program, closure)).offset
-}
-
-/// The room of a run of an `async` closure. Before every body is known, what no closure has less than.
-pub fn room(program: &Program, closure: TyId) -> Layout {
-    match program.closure_rooms.get(&closure) {
-        Some(room) => *room,
-        None => NEVER_RUN,
-    }
-}
-
-/// How a parameter lies in the frame it is given to.
-fn given(program: &Program, ty: TyId) -> Layout {
-    if is_lent(program, ty) { POINTER } else { known_layout(program, ty) }
-}
-
-/// What a frame has at the same place whatever instance it is of. Each is small, or a pointer, but a
-/// result, which is in a layout already.
-fn placed(before: Layout, next: Layout) -> (layout: Layout, offset: u64) {
-    before.extend(next) else { panic("a signature's values lie in a frame that is laid out") }
-}
-
-/// Whether a value of the type, or what it leads to, may be an `async` closure or hold one: its bytes
-/// are known once every body is.
-pub fn names_room(program: &Program, ty: TyId) -> bool {
-    match program.types[ty] {
-        .Closure(ClosureTy(def:, args:)) => program.is_async(def) ||
-            of_args(program, args) ||
-            match program.closure_tuples.get(&ty) {
-                Some(captures) => names_room(program, *captures),
-                // Nothing holds one of these by value.
-                None => false,
-            },
-        .Adt(args:, ..) => of_args(program, args),
-        .Tuple(fields) => program.types.tuples
-            .get(fields)
-            .iter()
-            .any(|field| names_room(program, field.ty)),
-        .ArrayTy(elem: of, ..) | .Slice(of) | .Ref(pointee: of, ..) | .Ptr(pointee: of, ..) => {
-            names_room(program, of)
-        },
-        _ => false,
-    }
-}
-
-fn of_args(program: &Program, args: ArgsId) -> bool {
-    program.types.args.get(args).iter().any(|arg| match *arg {
-        .Ty(ty) => names_room(program, ty),
-        .Value(..) => false,
-    })
-}
 
 /// Lays out the frame of each instance that may wait, once every instance is made, and then anew each
 /// type that has the room of a run in it. An instance whose frame would hold itself is reported.

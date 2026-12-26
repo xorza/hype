@@ -23,7 +23,6 @@ use program.error.effect_error.{EffectCallee, EffectDynWhy, EffectError, EffectU
 use program.error.resolve_error.ResolveError
 use program.member_key.MemberKey
 use program.names.def_path
-use program.package.Symbol
 use program.reported.Reported
 use program.ty.{Arg, ArgsId, TyId}
 use program.used_effect.{
@@ -34,6 +33,7 @@ use resolve.signatures.signature
 use resolve.types.reference
 use syntax.node.{Mutability, NodeId, NodeList}
 use syntax.token.TokenId
+use value.symbol.Symbol
 
 /// An effect the code being checked may use, and the binding that holds what it passes for it:
 /// a `&` to the implementation, or its pair. A function that C calls is handed none.

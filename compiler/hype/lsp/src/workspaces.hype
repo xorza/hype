@@ -15,8 +15,10 @@ use document.Document
 use documents.Documents
 use error_list.{ErrorList, Related, Style}
 use question.{Checked, Reach}
-use sema.drive.progress.{check_file, check_more}
-use sema.program.{Program, RUN}
+use sema.drive.{check_file, check_more}
+use sema.drive.read.read_program
+use sema.program.Program
+use sema.program.limits.RUN
 use source.diagnostic.{Diagnostic, Place}
 use source.report.Report
 use source.source_file.{FileId, SourceFile}
@@ -143,7 +145,7 @@ impl Workspaces {
             }
             match given.move() {
                 Ok(mut program) => {
-                    program.read_program(RUN)
+                    read_program(&mut program, RUN)
                     workspace.state = State.Read(program: program.move(), stage: Stage.Declared)
                 },
                 Err(report) => {

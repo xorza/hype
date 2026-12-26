@@ -1,7 +1,5 @@
 //! The cases of a test: how many `@cases` states, and what makes its values and its random numbers.
 
-use core.iter.Iterator
-use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
 use program.Program
@@ -23,17 +21,6 @@ use syntax.tokens.token_text
 use types.solve.solve_asked
 use types.stated.asked_by
 use value.{Value, ValueId}
-
-/// How often a run of tests runs one.
-@derive(Copy)
-export enum TestRuns {
-    /// Once, alike each time.
-    Alike,
-    /// Once, with random numbers that follow from its name.
-    Drawn,
-    /// As many times as its `@cases` states, each with other numbers.
-    Cases(count: u32),
-}
 
 /// The type of what the library makes the values and the random numbers of a test by, where it has it:
 /// what its `test_cases` returns.

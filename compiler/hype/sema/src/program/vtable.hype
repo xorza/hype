@@ -1,0 +1,156 @@
+//! The tables that a `dyn` or a `fn` is called through.
+
+use collections.id.{Id, Run}
+use collections.interner.Interner
+use collections.table.SideTable
+use core.alloc.Heap
+use core.cmp.Eq
+use core.hash.Hash
+use core.map.Map
+use core.marker.Copy
+use core.ops.Index
+use core.panic.{assert, panic}
+use core.vec.Vec
+use program.Program
+use program.instance.InstanceId
+use program.ty.{DynTy, FnHead, FnTy, TyId, TyKind}
+use program.types.Types
+
+export comptime VTableId = Id[VTable]
+
+/// The functions a `dyn` or a `fn`, `of`, calls for one type it is made of: what the second
+/// word of a reference to the `dyn`, or of the `fn`, names. The first ends a value of the type,
+/// where the library declares `drop_in_place`, whose instance it is: no other code ends one so
+/// hidden. After it a `dyn`'s slots are the functions of its trait, and of those it builds on,
+/// that take `self` by reference, each filled with the type's instance, and then the tables of
+/// the type for each `dyn` that the program takes this one as; a `fn`'s one is its closure's
+/// function.
+@derive(Copy, Eq, Hash)
+export struct VTable {
+    /// The type the value has, which holds no parameter: one that implements the trait, or
+    /// a closure.
+    export ty: TyId,
+    /// With no marks of threads, where it is a `dyn`: one with fewer is no other table.
+    export of: TyId,
+}
+
+impl VTable {
+    /// Whether a reference to `ty`, a `dyn` or a `fn`, may hold it: what a reference is taken as in
+    /// its place, with fewer marks or a result that lives less long, holds the same one.
+    pub fn is_for(self: Self, program: &Program, ty: TyId) -> bool {
+        match program.types[self.of], program.types[ty] {
+            .Dyn(of), .Dyn(asked) => of == asked.unmarked(),
+            .Fn(of), .Fn(asked) => of.head.asyncness == asked.head.asyncness &&
+                of.params == asked.params &&
+                of.ret == asked.ret,
+            _, _ => false,
+        }
+    }
+
+    /// Whether it is of an `async fn`.
+    export fn is_async(self: Self, program: &Program) -> bool {
+        program.types[self.of] is .Fn(FnTy(head: FnHead(asyncness: .Async, ..), ..))
+    }
+}
+
+/// What the `dyn` of a trait is taken as in the program, each one of a trait that its own builds on.
+pub struct Upcasts {
+    /// The slot of the first in a table, after those of its functions.
+    pub first: usize,
+    /// In the order of their slots.
+    pub to: Vec[TyId],
+}
+
+/// The tables of a program, each with every instance it calls: one of which some instance could not
+/// be made is none.
+export struct Tables {
+    ids: Interner[VTable],
+    /// Each table's run of `slots`.
+    runs: SideTable[VTable, Run],
+    slots: Vec[InstanceId],
+    /// Each for a `dyn` with no marks of threads. A table of it has all of them.
+    pub upcasts: Map[DynTy, Upcasts],
+}
+
+impl Tables {
+    pub fn new(heap: Heap) -> Tables {
+        Tables(
+            ids: Interner.new(heap),
+            runs: SideTable.new(heap),
+            slots: Vec.new(heap),
+            upcasts: Map.new(heap),
+        )
+    }
+
+    /// Notes that a `from`, whose tables call `function_count` functions, is taken as a `to`, and
+    /// gives the types whose tables of `from` are made already, where that is new: each needs one
+    /// of `to`.
+    pub fn add_upcast(
+        self: &mut Self,
+        heap: Heap,
+        types: &Types,
+        from: DynTy,
+        to: TyId,
+        function_count: usize,
+    ) -> Vec[TyId] {
+        mut made = Vec.new(heap)
+        if !self.upcasts.contains(&from) {
+            let upcasts = Upcasts(first: function_count, to: Vec.new(heap))
+            self.upcasts.insert(from, upcasts.move()).drop()
+        }
+        let upcasts = self.upcasts.get_mut(&from) else { panic("added where it was not") }
+        if upcasts.to.contains(&to) {
+            return made.move()
+        }
+        upcasts.to.push(to)
+        for table in &self.ids {
+            if types[table.of] == TyKind.Dyn(from) {
+                made.push(table.ty)
+            }
+        }
+        made.move()
+    }
+
+    /// What a `of` is taken as, in the order of the slots of its tables.
+    pub fn upcasts(self: &Self, types: &Types, of: TyId) -> &[TyId] {
+        match types[of] {
+            .Dyn(dyn_ty) => match self.upcasts.get(&dyn_ty) {
+                Some(upcasts) => upcasts.to.as_slice(),
+                None => &[],
+            },
+            _ => &[],
+        }
+    }
+
+    pub fn len(self: &Self) -> usize {
+        self.ids.len()
+    }
+
+    /// Where `table` is, if it is made.
+    pub fn get(self: &Self, table: &VTable) -> Option[VTableId] {
+        self.ids.get(table)
+    }
+
+    /// Adds `table`, which is not made yet, whose slots call `slots` in their order.
+    pub fn push(self: &mut Self, table: VTable, slots: &[InstanceId]) {
+        let id = self.ids.intern(table)
+        let start = self.slots.len()
+        self.slots.push_all(slots)
+        let row = self.runs.push(Run.new(start, self.slots.len()))
+        assert(row == id)
+    }
+
+    /// The instances a table calls, in the order of its slots.
+    export fn slots(self: &Self, table: VTableId) -> &[InstanceId] {
+        let run = self.runs[table]
+        &self.slots[run.start()..run.end()]
+    }
+}
+
+impl Index[VTableId] for Tables {
+    type Output = VTable
+
+    fn index(self: &Self, table: VTableId) -> &VTable {
+        &self.ids[table]
+    }
+}

@@ -7,10 +7,9 @@ use program.def.{DefId, DefKind}
 use program.field.Field
 use program.filled.{Filled, NO_BOUNDS}
 use program.lang.LangItem
-use program.package.Symbol
 use program.ty.{Arg, TyId}
 use program.variant.Variant
-use types.closure.captures
+use value.symbol.Symbol
 
 /// The positions of `Option`'s variants: `Some`'s, then `None`'s.
 pub fn option_variants(program: &Program) -> (first: usize, second: usize) {
@@ -217,4 +216,11 @@ export fn field_symbol(program: &Program, ty: TyId, field: usize) -> Symbol {
         .Closure(..) => field_symbol(program, captures(program, ty), field),
         _ => adt.field(program, ty, field).name,
     }
+}
+
+/// The captures of a closure type a body holds, as a tuple of them, or `()`.
+pub fn captures(program: &Program, closure: TyId) -> TyId {
+    *(program.closure_tuples.get(&closure) else {
+        panic("a closure type a body holds has its captures")
+    })
 }

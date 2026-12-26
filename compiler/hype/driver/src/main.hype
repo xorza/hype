@@ -25,6 +25,7 @@ use package_files.of_path
 use package_graph.PackageGraph
 use package_tests.{PackageTest, PackageTests, TestLabel}
 use reader.Reader
+use sema.drive
 use sema.program.instance.InstanceId
 use sema.program.names.test_name
 use sema.program.package.PackageId
@@ -164,8 +165,8 @@ fn checked(
         },
     }
     match hir.move() {
-        Some(out) => session.program.check_with_hir(out),
-        None => session.program.check(),
+        Some(out) => drive.check_with_hir(&mut session.program, out),
+        None => drive.check(&mut session.program),
     }
     mut report = String.new(heap)
     let error_count = session.report(&mut report)

@@ -20,13 +20,13 @@ use mir.constant_writer.constant_data
 use mir.move_paths.{Effect, MovePaths}
 use program.{NO_ARGS, NO_ITEMS, Program}
 use program.adt.field
+use program.adt_region.region_count
 use program.comptime_value.GlobalId
 use program.def.DefId
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
 use program.lang_operator.LangOperator
 use program.names.{run_place, ty_phrase}
-use program.package.Symbol
 use program.ty.{Arg, ArgsId, DynTy, NO_THREADS, TyId, TyKind}
 use source.source_file.FileId
 use source.span.Span
@@ -35,13 +35,14 @@ use syntax.number_type.{IntType, U8}
 use syntax.token.TokenKind
 use syntax.tokens.token_text
 use target.platform.Target
+use types.globals.push_texts
 use types.layouts.position_ty
 use types.ownership.{has_destructor, is_copy, is_unsized, needs_drop}
-use types.regions.region_count
 use types.solve.{operator_of, solve}
 use value.{Value, ValueId}
 use value.bin_op.BinOp
 use value.panic_kind.PanicKind
+use value.symbol.Symbol
 
 /// A body lowered, and what its checks say of it with.
 pub struct Lowered {
@@ -1927,7 +1928,7 @@ impl Lowerer {
         }
         if intrinsic == Intrinsic.CoreFiles {
             let files = self.program.core_files()
-            let files = self.program.push_texts(self.ty(call), files.as_slice())
+            let files = push_texts(self.program, self.ty(call), files.as_slice())
             let ty = self.program.global(files).ty
             let data = self.data(Rvalue.Lend(files), ty, self.hir.nodes[call])
             return Rvalue.Use(Operand.Copy(data))

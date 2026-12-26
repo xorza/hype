@@ -3,63 +3,45 @@
 //! any is computed, and a type read by then holds the name. Each reader of what a declaration states
 //! puts the value in the name's place, once one may be computed.
 
-use collections.id.Id
+use check.comptime_value.comptime_of
 use core.iter.Iterator
-use core.marker.Copy
 use core.mem.replace
 use core.panic.panic
 use core.vec.Vec
-use drive.progress.Read
 use program.{NO_ARGS, Program}
 use program.adt.adt_fields
 use program.def.DefId
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
-use program.error.trait_error.TraitError
+use program.held_later.NamedAt
 use program.lazy.Lazy
+use program.progress.Read
 use program.reported.Reported
 use program.signature.{FnTypes, Signature}
 use program.ty.{Arg, TyId, TyKind}
-use resolve.Resolver
-use resolve.signatures.signature
-use resolve.traits.impl_types
 use source.span.Location
 use syntax.number_type.IntType
 use types.named_type.hold_named
-use types.solve.is_written_alike
 use types.subst.subst
-use value.{Value, ValueId}
-
-/// A function of an impl whose types and its trait's name values, so whether they are the same is
-/// asked again of the values.
-@derive(Copy)
-pub struct UnsureFn {
-    /// The function, and the trait's.
-    pub def: DefId,
-    pub declared: DefId,
-    /// What it writes, and what the trait states for the impl's arguments.
-    pub written: FnTypes,
-    pub stated: FnTypes,
-}
-
-/// A place that names a value read before one could be computed.
-@derive(Copy)
-pub struct NamedAt {
-    at: Location,
-    /// Whether it is reported that the value is of another type than the argument.
-    is_refused: bool,
-}
+use value.{NamedId, Value, ValueId}
 
 /// The value of the `comptime` binding `def`, named at `at` as an argument of the type `ty`.
 pub fn named_value(program: &mut Program, def: DefId, ty: IntType, at: Location) -> ValueId {
     let name = program.defs[def].name
-    let value = program.types.values.intern(Value.Named(def: def.index(), name:, ty:))
+    let value = program.types.values.intern(
+        Value.Named(def: NamedId(index: def.index()), name:, ty:),
+    )
     let at = NamedAt(at:, is_refused: false)
     match program.named_at.get_mut(&value) {
         Some(places) => places.push(at),
         None => program.named_at.insert(value, Vec.from(program.heap, [at])).drop(),
     }
     value
+}
+
+/// The definition of the `comptime` binding `named`.
+pub fn def_named(named: NamedId) -> DefId {
+    DefId.new(named.index)
 }
 
 /// What the `comptime` binding `def`, named at `at`, computes, where it is an argument of the type
@@ -70,7 +52,7 @@ pub fn computed_arg(
     ty: IntType,
     at: Location,
 ) -> Result[Option[ValueId], Reported] {
-    let computed = program.comptime_value(def, at, &[])?
+    let computed = comptime_of(program, def, at, &[])?
     Ok(match computed.value {
         .Value(value) if program.types[computed.ty] == TyKind.Int(ty) => Some(value),
         .Value(_) | .Global(_) => None,
@@ -78,13 +60,13 @@ pub fn computed_arg(
 }
 
 /// Computes the value `named` for the place `nth` that names it. What is wrong is reported there.
-fn compute_named(program: &mut Program, named: ValueId, nth: usize) -> Result[(), Reported] {
+pub fn compute_named(program: &mut Program, named: ValueId, nth: usize) -> Result[(), Reported] {
     let (def:, ty:) = match program.types.values[named] {
         .Named(def:, ty:, ..) => (def:, ty:),
         _ => { panic("a value that is named is kept as its name") },
     }
     let at = location_named(program, named, nth)
-    if computed_arg(program, Id.new(def), ty, at)? is Some(_) {
+    if computed_arg(program, def_named(def), ty, at)? is Some(_) {
         return Ok(())
     }
     let places = program.named_at.get_mut(&named) else { panic("a name has its places") }
@@ -96,7 +78,7 @@ fn compute_named(program: &mut Program, named: ValueId, nth: usize) -> Result[()
 }
 
 /// The places that name `value`.
-fn places_of(program: &Program, value: ValueId) -> &[NamedAt] {
+pub fn places_of(program: &Program, value: ValueId) -> &[NamedAt] {
     let places = program.named_at.get(&value) else { panic("a name has its places") }
     places.as_slice()
 }
@@ -162,7 +144,7 @@ pub fn is_unsure(program: &Program, types: FnTypes) -> bool {
         params.iter().any(|ty| program.types.facts(*ty).names_value)
 }
 
-fn holds_error(program: &Program, types: FnTypes) -> bool {
+pub fn holds_error(program: &Program, types: FnTypes) -> bool {
     let params = program.types.lists.get(types.params)
     program.types[types.ret] == TyKind.Error ||
         params.iter().any(|ty| program.types[*ty] == TyKind.Error)
@@ -178,7 +160,7 @@ pub fn signature_with_values(program: &mut Program, def: DefId, signature: Signa
     signature.of_types(fn_with_values(program, types, within))
 }
 
-fn fn_with_values(program: &mut Program, types: FnTypes, within: Location) -> FnTypes {
+pub fn fn_with_values(program: &mut Program, types: FnTypes, within: Location) -> FnTypes {
     mut params = Vec.from_slice(program.heap, program.types.lists.get(types.params))
     for param in &mut params {
         *param = with_values(program, *param, within)
@@ -200,72 +182,4 @@ pub fn assoc_with_values(program: &mut Program, def: DefId, ty: TyId) -> TyId {
 /// The whole declaration of `def`.
 pub fn def_text(program: &Program, def: DefId) -> Location {
     program.node_location(program.def_file(def), program.defs[def].node)
-}
-
-/// Holds each function of an impl that was not known to be of its trait to the trait's.
-fn hold_unsure_fns(program: &mut Program) {
-    for nth in 0..program.unsure_fns.len() {
-        let UnsureFn(def:, declared:, written:, stated:) = program.unsure_fns[nth]
-        let within = def_text(program, def)
-        let written = fn_with_values(program, written, within)
-        let within = def_text(program, declared)
-        let stated = fn_with_values(program, stated, within)
-        // What is wrong with a value either names is reported.
-        if holds_error(program, written) || holds_error(program, stated) {
-            continue
-        }
-        let count = program.generics[def].len()
-        let params = program.types.lists.get(written.params)
-        let others = program.types.lists.get(stated.params)
-        mut is_same = is_written_alike(program, written.ret, stated.ret, count)
-        for nth in 0..params.len() {
-            is_same = is_same && is_written_alike(program, params[nth], others[nth], count)
-        }
-        if is_same {
-            continue
-        }
-        // What its body and its callers are held to is what it writes.
-        if program.signatures[def] is .Done(Ok(signature)) {
-            program.signatures[def] = Lazy.Done(Ok(signature.of_types(written)))
-        }
-        program.misfits.insert(def).drop()
-        let at = program.def_location(def)
-        program.report(SemaError.Trait(TraitError.ImplSignature(at:, declared:))).drop()
-    }
-    program.unsure_fns.clear()
-}
-
-/// Computes each value that a declaration read by now names, for what is wrong with it, and holds
-/// the impls to what their traits then state.
-pub fn settle_values(resolver: &mut Resolver) {
-    let program = &mut *resolver.program
-    mut of_fields = Vec.new(program.heap)
-    for def in program.value_fields.iter() {
-        of_fields.push(*def)
-    }
-    for def in &of_fields {
-        settle_fields(program, *def)
-    }
-    hold_unsure_fns(program)
-    for def in program.defs.ids() {
-        if resolver.program.signatures[def] is .Done(_) {
-            // What is wrong with it is reported.
-            let _ = signature(resolver, def)
-        }
-    }
-    let program = &mut *resolver.program
-    mut named = Vec.new(program.heap)
-    for (key: value, ..) in program.named_at.iter() {
-        named.push(*value)
-    }
-    for value in &named {
-        mut nth = 0_usize
-        while nth < places_of(program, *value).len() {
-            // What is wrong with it is reported.
-            let _ = compute_named(program, *value, nth)
-            nth += 1
-        }
-    }
-    hold_named(program, named.as_slice())
-    impl_types(resolver)
 }

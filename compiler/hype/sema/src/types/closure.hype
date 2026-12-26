@@ -2,20 +2,13 @@
 //! which regions of a `fn`'s result and of its parameters are given.
 
 use collections.id.Run
-use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
 use program.Program
+use program.adt.captures
 use program.ty.{ArgsId, ClosureTy, FnTy, PositionsId, TyId, TysId}
 use types.regions.declared_regions
 use types.subst.{subst, subst_in}
-
-/// The captures of a closure type a body holds, as a tuple of them, or `()`.
-pub fn captures(program: &Program, closure: TyId) -> TyId {
-    *(program.closure_tuples.get(&closure) else {
-        panic("a closure type a body holds has its captures")
-    })
-}
 
 /// Finds the captures of a closure type, with its arguments put in, where they are not
 /// found yet: of a closure whose captures are known.

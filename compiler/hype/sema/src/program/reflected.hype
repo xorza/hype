@@ -5,8 +5,8 @@ use core.string.String
 use program.Program
 use program.adt.{field_symbol, variant_fields, variant_name}
 use program.names.ty_name
-use program.package.Symbol
 use program.ty.TyId
+use value.symbol.Symbol
 
 /// What has the fields that a program reads of a type.
 @derive(Copy, Eq)

@@ -19,11 +19,11 @@ use function.{BlockId, ENTRY, End, Function, Origin, Slot}
 use inst.{Access, Address, Callee, Class, Cond, Inst, Op, Test, ValueId}
 use leaves.{Leaves, Passed}
 use name.{Name, TABLE_ALIGN, TABLE_SIZE, slot_offset}
-use sema.drive.frame.Frame
 use sema.mir
-use sema.mir.{LocalId, Measure, Mir, Operand, Place, Projection, RESULT, Rvalue}
+use sema.mir.{LocalId, Measure, Mir, Operand, Place, Projection, RESULT, Rvalue, callee_types}
 use sema.program.Program
 use sema.program.def.{DefId, DefKind}
+use sema.program.frame.Frame
 use sema.program.instance.{Instance, InstanceId}
 use sema.program.intrinsic.Intrinsic
 use sema.program.ty.TyId
@@ -213,7 +213,7 @@ fn way_count(program: &Program, mir: &Mir, block: mir.BlockId) -> usize {
     match mir.blocks[block].terminator {
         .Goto(..) | .Drop(..) | .Assert(..) => 1,
         .Switch(cases:, ..) => mir.cases(cases).len() + 1,
-        .Call(callee:, ..) => if program.is_never(program.callee_types(callee).ret) {
+        .Call(callee:, ..) => if program.is_never(callee_types(program, callee).ret) {
             0
         } else {
             1
@@ -1394,7 +1394,7 @@ impl Building {
             },
             .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
         }
-        let (params:, ret:) = program.callee_types(callee)
+        let (params:, ret:) = callee_types(program, callee)
         // The function's address is no argument of it.
         let args = if callee is .Pointer(..) { &args[1..] } else { args }
         self.call(target, state, params, ret, args, dest)

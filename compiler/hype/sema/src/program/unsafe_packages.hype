@@ -13,7 +13,7 @@ use source.span.Location
 
 /// Reports each package that is not to have `unsafe` code, once for each list that leaves it
 /// out, where a build first reaches it.
-pub(parent) fn hold_to_unsafe_lists(program: &mut Program) {
+pub fn hold_to_unsafe_lists(program: &mut Program) {
     mut errors = Vec.new(program.heap)
     for listing in &listings(program) {
         // A file that is wrong states nothing, so nothing is refused by it.

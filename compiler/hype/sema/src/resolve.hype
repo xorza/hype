@@ -8,7 +8,6 @@ use core.mem.replace
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use drive.progress.Read
 use hir.Binding
 use program.{NO_ARGS, Program}
 use program.adt.variants
@@ -25,16 +24,16 @@ use program.error.pattern_error.PatternError
 use program.error.resolve_error.{ArgOf, Expected, ResolveError}
 use program.error.trait_error.TraitError
 use program.field.Field
-use program.generic_param.{ExactParam, GenericParam, ParamOrigin}
+use program.generic_param.{ExactParam, GenericParam, ParamOrigin, param_arg}
 use program.impl_block.{ImplBlock, ImplId, ImplMark, ImplOf, Owner, OwnerRef}
 use program.lazy.Lazy
 use program.member_key.{MemberKey, NodeKey, OwnedName}
 use program.module.{Entity, Module, ModuleId}
-use program.package.Symbol
+use program.progress.Read
 use program.record.{Meaning, TokenKey}
 use program.reported.Reported
 use program.trait_ref.Asked
-use program.ty.{Arg, ArgsId, Closing, Marks, ParamTy, Sizing, TupleField, TyId, TyKind}
+use program.ty.{Arg, ArgsId, Closing, Marks, Sizing, TupleField, TyId, TyKind}
 use program.used_effect.is_effect
 use program.variant.Variant
 use resolve.adts.enum_variants
@@ -53,6 +52,7 @@ use types.ownership.{is_must_close, is_unsized}
 use types.solve.solve_asked
 use types.subst.{subst, subst_args, subst_value}
 use value.{Value, ValueId}
+use value.symbol.Symbol
 
 /// The program as one module sees it: what each name written in the module's file stands
 /// for, and what each declaration it reaches states.
@@ -1009,30 +1009,4 @@ impl Resolver {
             .Closure(..) => panic("a closure's type is written nowhere"),
         }
     }
-}
-
-/// The parameter at `nth` of the run `generics` as its definition's argument for itself: a type
-/// parameter as its type, a value parameter as its value.
-pub fn param_arg(program: &mut Program, generics: Run, nth: usize) -> Result[Arg, Reported] {
-    let param = program.generic_params[generics.start() + nth]
-    Ok(match param.kind {
-        .Ty(marks:, ..) => Arg.Ty(
-            program.types.intern(TyKind.Param(ParamTy(index: nth, name: param.name, marks:))),
-        ),
-        .Value(ty) => {
-            let value = Value.Param(index: nth, name: param.name, ty: ty?)
-            Arg.Value(program.types.values.intern(value))
-        },
-    })
-}
-
-/// The parameters of `owner`, each as an argument for itself: `None` where one has an error, which
-/// is reported.
-pub fn own_args(program: &mut Program, owner: DefId) -> Option[ArgsId] {
-    let generics = program.generics[owner]
-    mut args = Vec.new(program.heap)
-    for nth in 0..generics.len() {
-        args.push(param_arg(program, generics, nth) catch _ { return None })
-    }
-    Some(program.types.args.intern(args.as_slice()))
 }

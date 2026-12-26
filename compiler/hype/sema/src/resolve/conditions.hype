@@ -13,13 +13,13 @@ use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.impl_block.ImplBlock
 use program.lang.{LANG_ITEMS, LangItem}
-use program.package.Symbol
 use resolve.Resolver
 use resolve.imports.imported_module
 use resolve.scope.Scope
 use syntax.node.{BinaryOp, NodeId, NodeList, TestKind}
 use syntax.token.TokenId
 use target.platform.{Arch, Os}
+use value.symbol.Symbol
 
 /// What of the target is asked.
 @derive(Copy, Eq)

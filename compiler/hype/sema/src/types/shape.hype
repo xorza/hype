@@ -2,50 +2,23 @@
 //! members say which fields it has only once they are known.
 
 use collections.id.Run
-use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.vec.Vec
-use drive.progress.Read
-use drive.specialize.InstanceErrors
 use program.Program
 use program.adt.{adt_fields, fields}
 use program.def.DefId
 use program.error.SemaError
 use program.error.instance_error.InstanceError
-use program.instance.Instance
+use program.instance.{Instance, InstanceErrors}
 use program.lazy.Lazy
+use program.progress.Read
 use program.reported.Reported
+use program.shape.{Shape, ShapeRegions}
 use program.ty.{TyId, TyKind}
 use resolve.{Resolver, derived}
-use types.assoc_regions.OfRegion
 use types.named_values.settle_fields
 use types.subst.is_concrete
-
-/// The fields of one type of a derived struct.
-@derive(Eq)
-pub struct Shape {
-    /// The definition that has them, a struct with no generic parameters.
-    pub def: DefId,
-    pub(parent) regions: ShapeRegions,
-}
-
-/// What each region of each field of a shape is of, by their positions among the type's: `of_field`
-/// holds where each field's end, one field's after another's.
-@derive(Eq)
-pub struct ShapeRegions { pub positions: Vec[OfRegion[usize]], pub of_field: Vec[usize] }
-
-impl ShapeRegions {
-    pub fn new(heap: Heap) -> ShapeRegions {
-        ShapeRegions(positions: Vec.new(heap), of_field: Vec.new(heap))
-    }
-    /// Those of the field at the position `field`.
-    pub(parent) fn field(self: &Self, field: usize) -> &[OfRegion[usize]] {
-        let start = if field == 0 { 0 } else { self.of_field[field - 1] }
-        &self.positions[start..self.of_field[field]]
-    }
-}
 
 /// Whether `def` has the fields of `ty`, a type of a derived struct.
 pub fn is_shape_of(program: &Program, def: DefId, ty: TyId) -> bool {

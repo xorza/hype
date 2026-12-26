@@ -34,15 +34,14 @@ use program.error.pattern_error.{OrDiffers, PatternError}
 use program.error.place_error.PlaceError
 use program.error.resolve_error.{Expected, ResolveError}
 use program.lang.LangItem
+use program.local.Local
 use program.member_key.{MemberKey, OwnedName}
-use program.package.Symbol
 use program.reflected.FieldsIn
 use program.reported.Reported
 use program.ty.{Arg, TyId, TyKind}
 use resolve.adts.{enum_variants, variant}
 use resolve.lang.is_lang_variant
 use resolve.reflection.field_type
-use resolve.scope.Local
 use resolve.type_names.{member_with_args, name_with_args}
 use resolve.types.reference
 use source.span.Location
@@ -50,6 +49,7 @@ use syntax.node.{Mutability, Node, NodeId, NodeList}
 use syntax.token.TokenId
 use types.ownership.is_must_close
 use value.Value
+use value.symbol.Symbol
 
 /// What a pattern matches: a value, or a part of one.
 @derive(Copy)

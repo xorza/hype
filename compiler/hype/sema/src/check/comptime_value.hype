@@ -1,7 +1,7 @@
 use check.{Checker, Expect, Marks, impl_constant}
 use check.branches.Branches
 use check.flow.LoopFrame
-use check.impl_constant.{constant_ty, signature_of_constant}
+use check.impl_constant.constant_ty
 use check.literal.{constant, settle}
 use check.marker.marker_value
 use check.statement.{ArmValues, match_}
@@ -10,17 +10,16 @@ use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use drive.instances.{RunBy, reach_instances}
-use drive.specialize.reflects
 use hir.{Expr, ExprId}
 use machine.Machine
-use mir.Mir
-use program.{COMPTIME_CALLS_MAX, NO_ARGS, Program}
+use mir.{Mir, keep_mir}
+use program.{NO_ARGS, Program}
 use program.audience.{Audience, audience_of_member}
-use program.comptime_value.{Comptime, ComptimeValue}
+use program.comptime_value.{Comptime, ComptimeOf, ComptimeValue}
 use program.condition.ConditionId
 use program.def.{Def, DefId}
 use program.error.SemaError
@@ -29,25 +28,45 @@ use program.error.resolve_error.ResolveError
 use program.instance.{Instance, InstanceId}
 use program.lang.LangItem
 use program.lazy.Lazy
+use program.limits.COMPTIME_CALLS_MAX
+use program.local.Local
 use program.names.run_place
 use program.options.SetOption
-use program.package.Symbol
+use program.progress.Read
 use program.reflected.Reflected
 use program.reported.Reported
-use program.signature.Signature
+use program.signature.{Signature, signature_of_constant}
 use program.ty.{ArgsId, TyId, TyKind}
 use resolve.conditions.{known_in_arms, known_where}
 use resolve.impl_constant.defaulted_ty
 use resolve.reflection.{holds, reflected}
-use resolve.scope.{Local, Scope}
+use resolve.scope.Scope
 use resolve.type_names.{head, is_wrong_type_name}
 use resolve.types
 use source.readable.readable
+use source.span.Location
 use syntax.node.{Asyncness, NodeId, NodeList, TestKind}
 use syntax.number_type.IntType
+use types.globals.push_block
 use types.ownership.is_copy
+use types.reflects.reflects
 use types.subst.subst
 use value.Value
+use value.symbol.Symbol
+
+/// What the `comptime` binding or condition `def` computes, named at `at`: computed the
+/// first time, once every struct and enum is read, where the body around it, if any,
+/// declared the names of `scope`. One that waits on itself, or is
+/// [`nested`](Program::nested) too deep, is reported there.
+pub fn comptime_of(
+    program: &mut Program,
+    def: DefId,
+    at: Location,
+    scope: &[(name: Symbol, local: Local)],
+) -> Result[Comptime, Reported] {
+    assert(program.has_read(Read.Structs))
+    program.computed(ComptimeOf.Def(def), at, |program| evaluate(program, def, scope))
+}
 
 /// Computes what the `comptime` binding or condition `def` holds: its expression checked
 /// as a body of its own, where the names of `scope` are declared, then run, with every
@@ -72,7 +91,7 @@ pub fn evaluate(
         lowered.move()?
     }
     let instance = program.instances.intern(Instance(def:, args: NO_ARGS))
-    program.keep_mir(instance, mir.move())
+    keep_mir(program, instance, mir.move())
     compute(program, instance, ty)
 }
 
@@ -99,7 +118,7 @@ pub fn compute(
                         SemaError.Comptime(ComptimeError.ComptimeMoved(def:, ty: kept[nth]))
                     } else {
                         for block in &blocks {
-                            program.push_block(block.align, &block.data)
+                            push_block(program, block.align, &block.data)
                         }
                         let global = program.push_global(Some(def), ty, &value)
                         let value = ComptimeValue.Global(global)
@@ -397,7 +416,7 @@ pub(parent) fn comptime_value(checker: &mut Checker, def: DefId, node: NodeId) -
     let at = checker.names.at(node)
     // Computed where it is declared, a body's, or else of a module, which sees no name a
     // body declares.
-    match checker.names.program.comptime_value(def, at, &[]) {
+    match comptime_of(checker.names.program, def, at, &[]) {
         Ok(Comptime(ty:, value:)) => checker.push(expr_of(value), ty, node),
         Err(_) => checker.error_expr(node),
     }
@@ -485,7 +504,7 @@ pub(parent) fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
     let at = checker.names.at_token(name)
     checker.names.scope.outer_scope(&mut checker.scope)
     // What is wrong with it is reported, and the name stands for it all the same.
-    let _ = checker.names.program.comptime_value(def, at, checker.scope.as_slice())
+    let _ = comptime_of(checker.names.program, def, at, checker.scope.as_slice())
     if checker.names.declarable(name) is Ok(_) {
         checker.names.scope.declare_local(symbol, Local.Comptime(def))
     }
@@ -543,7 +562,7 @@ pub(parent) fn comptime_match(
 ) -> ExprId {
     let def = picking(checker, node)
     let at = checker.names.at(node)
-    let picked = checker.names.program.comptime_value(def, at, checker.scope.as_slice()) catch _ {
+    let picked = comptime_of(checker.names.program, def, at, checker.scope.as_slice()) catch _ {
         return checker.error_expr(node)
     }
     let picked = match picked.value {

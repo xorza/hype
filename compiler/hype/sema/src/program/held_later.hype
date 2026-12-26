@@ -1,0 +1,59 @@
+//! What the declarations leave to be held once all of them are read.
+
+use core.cmp.Eq
+use core.marker.Copy
+use core.vec.Vec
+use program.def.DefId
+use program.signature.FnTypes
+use program.trait_ref.{Asked, BoundsOf}
+use program.ty.{ArgsId, DynTy}
+use source.span.Location
+
+/// A struct or an enum named with its arguments, which are to meet the bounds it states.
+@derive(Copy, Eq)
+pub struct NamedType {
+    pub def: DefId,
+    pub args: ArgsId,
+    /// What names it, whose own bounds its parameters have: `None` where none are in scope.
+    pub of: Option[BoundsOf],
+    pub at: Location,
+}
+
+/// A function of an impl whose types and its trait's name values, so whether they are the same is
+/// asked again of the values.
+@derive(Copy)
+pub struct UnsureFn {
+    /// The function, and the trait's.
+    pub def: DefId,
+    pub declared: DefId,
+    /// What it writes, and what the trait states for the impl's arguments.
+    pub written: FnTypes,
+    pub stated: FnTypes,
+}
+
+/// A place that names a value read before one could be computed.
+@derive(Copy)
+pub struct NamedAt {
+    pub at: Location,
+    /// Whether it is reported that the value is of another type than the argument.
+    pub is_refused: bool,
+}
+
+/// A `dyn` of a trait a program writes, at `at`, told of once the functions of every trait are read:
+/// one may take the `dyn` itself, as a node's next does.
+pub struct DynWritten {
+    pub ty: DynTy,
+    /// What writes it, whose own bounds its parameters have: `None` where none are in scope.
+    pub of: Option[BoundsOf],
+    pub at: Location,
+    /// Where each associated type that it states is.
+    pub stated_at: Vec[Location],
+}
+
+/// A bound that states associated types, told of what is wrong with them once every declaration is read.
+pub struct StatedWritten {
+    pub of: BoundsOf,
+    pub asked: Asked,
+    /// Where each is stated.
+    pub at: Vec[Location],
+}

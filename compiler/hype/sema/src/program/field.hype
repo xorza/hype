@@ -1,8 +1,8 @@
 use core.cmp.Eq
 use core.marker.Copy
-use program.package.Symbol
 use program.ty.TyId
 use syntax.node.{NodeId, Visibility}
+use value.symbol.Symbol
 
 /// A field of a struct.
 @derive(Copy, Eq)

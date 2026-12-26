@@ -9,22 +9,22 @@ use check.flow.LoopFrame
 use check.literal.constant
 use check.place.{box_get, field_of, place, through_references}
 use core.panic.panic
-use drive.specialize.sees_as_impl
 use hir.{Binding, BindingId, Expr, ExprId}
 use program.adt.field
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.resolve_error.Expected
+use program.local.Local
 use program.module.ModuleId
 use program.reflected.{FieldsIn, Reflected}
 use program.reported.Reported
 use program.ty.{TyId, TyKind}
 use resolve.reflection
 use resolve.reflection.{Turns, field_type, reflected, turns}
-use resolve.scope.Local
 use syntax.node.{NodeId, NodeList}
 use syntax.number_type.IntType
 use syntax.token.TokenId
+use types.reflects.sees_as_impl
 use value.{Value, int_value}
 
 /// What is read of a type, written at `node` where a value is.

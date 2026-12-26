@@ -1,4 +1,3 @@
-use check.comptime_value.evaluate
 use collections.bit_set.BitSet
 use collections.id.{Id, Run, items_of}
 use collections.interner.{Interner, SliceInterner, StrInterner}
@@ -9,98 +8,76 @@ use core.fmt.Writer
 use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
-use core.mem.replace
-use core.panic.{assert, panic, unreachable}
+use core.panic.{assert, panic}
 use core.set.Set
 use core.string.String
 use core.vec.Vec
-use drive.entry.Tests
-use drive.frame.Frame
-use drive.progress.{Progress, Read, check_more}
-use drive.specialize.InstanceErrors
 use manifest.dependency.CORE
 use manifest.error.ManifestError
 use manifest.package.{CORE_PACKAGE, MANIFEST_FILE, Manifest, UnsafeCode}
 use manifest.standing.Standing
 use manifest.workspace.Workspace
-use mir.{Callee, Mir}
-use mir.destroy.Destroyer
-use mir.operators.Operators
+use mir.Mir
 use program.adt_region.AdtRegion
 use program.bodied_intrinsic.BodiedIntrinsic
-use program.comptime_value.{
-    Comptime, ComptimeOf, Constant, Global, GlobalId, GlobalLink, LinkTarget, push_wide,
-}
-use program.condition.{ConditionId, Conditions, compute_conditions}
+use program.comptime_value.{Comptime, ComptimeOf, Constant, Global, GlobalId, GlobalLink}
+use program.condition.{ConditionId, Conditions}
 use program.cursor.{Cursor, Slot}
 use program.def.{Def, DefId, DefKind, Parent}
 use program.destroys.Destroys
 use program.effect_packages.EffectUse
+use program.entry.Tests
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.instance_error.RingStep
 use program.error.package_error.PackageError
 use program.error.trait_error.NoDyn
 use program.field.Field
-use program.filled.{Filled, NO_BOUNDS}
+use program.filled.Filled
+use program.frame.Frame
 use program.generic_param.GenericParam
+use program.goal.{AssocWalk, Goal, Source, Step, Unmet}
+use program.held_later.{DynWritten, NamedAt, NamedType, StatedWritten, UnsureFn}
 use program.impl_block.{ImplBlock, ImplId}
-use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
+use program.instance.{Caller, DefaultTaken, Instance, InstanceErrors, InstanceId}
 use program.intrinsic.Intrinsic
+use program.laid.{Laid, Unlaid}
 use program.lang.{LangItem, LangItems}
 use program.lang_shapes.{LangShapes, LangTy}
 use program.lazy.Lazy
-use program.member_key.{ImplItemKey, MemberKey, NodeKey, OwnedName}
+use program.limits.{COMPTIME_DEPTH_MAX, COMPTIME_LEVELS_MAX, Limits, RUN}
+use program.member_key.{ImplItemKey, MemberKey, NodeKey, OwnedName, TraitItem}
 use program.module.{EXTENSION, FOLDER, Module, ModuleId}
 use program.must_close.MustClose
 use program.names.{PathKind, args_text, args_ty, def_path, instance_path, item_name}
-use program.options.{OPTIONS, Options, Shared, set_options}
-use program.package.{Package, PackageId, PackagePlace, Symbol}
+use program.options.{OPTIONS, Options, Shared}
+use program.package.{Package, PackageId, PackagePlace}
+use program.progress.{Progress, Read}
 use program.record.{Meaning, Record}
 use program.reported.Reported
-use program.result_source.{NO_SOURCES, ResultSource}
+use program.result_source.ResultSource
+use program.shape.Shape
 use program.signature.{Arity, Signature}
 use program.trait_ref.{Bound, BoundedAssoc, BoundsOf, TraitRef, UnreadBound}
 use program.trees.Trees
 use program.ty.{ArgsId, AssocTy, DynTy, FnTy, ItemsId, PositionsId, TupleField, TyId, TyKind, TysId}
 use program.types.Types
-use program.unsafe_packages.hold_to_unsafe_lists
 use program.used_effect.{EffectsId, UsedEffect}
 use program.variant.Variant
+use program.vtable.Tables
 use program.warning.{Warning, warning_diagnostics}
-use resolve.{Declarations, Resolver}
-use resolve.adts.structs
-use resolve.collect.Collector
-use resolve.conditions.conditions
-use resolve.dyn_types.{DynWritten, refuse_dyns}
-use resolve.generics.generics
-use resolve.imports.imports
-use resolve.lang.{drop_in_place, lang_shapes}
-use resolve.scope.Local
-use resolve.stated_types.{StatedWritten, hold_stated_bounds}
-use resolve.traits.{assoc_values, bounds, coherence, trait_impls, trait_signatures}
-use resolve.type_names.{find_type_names, type_names}
 use source.diagnostic.{Diagnostic, Note, Place}
 use source.source_file.{FileId, SourceFile}
 use source.span.Location
 use syntax.ast.{Ast, Unreadable}
-use syntax.function.function
 use syntax.name.is_name
 use syntax.node.{Asyncness, Linkage, NodeId, Safety, TestKind, Visibility}
-use syntax.number_type.{BitWidth, IntType, Signedness}
 use syntax.token.TokenId
 use target.platform.Target
-use types.layouts.{Laid, Unlaid}
-use types.named_type.{NamedType, hold_named}
-use types.named_values.{NamedAt, UnsureFn, settle_values}
-use types.shape.Shape
-use types.solve.{AssocWalk, Goal, Source, Step, Unmet}
-use types.stated.TraitItem
-use types.subst.fill
-use types.vtable.Tables
 use value.{Value, ValueId}
 use value.int.value
 use value.layout.Layout
+use value.symbol.Symbol
 
 /// Everything known about the packages being compiled, and the one owner of it. It reads no
 /// file: whoever does hands each one over as its text.
@@ -351,37 +328,6 @@ export struct Program {
     export cursor: Option[Cursor],
 }
 
-/// How far the check goes before it stops with an error: what a test lowers to reach it.
-@derive(Copy, Eq)
-export struct Limits {
-    /// How many instances a program has at most.
-    pub instance_count_max: usize,
-    /// How much work of the interpreter one comptime value takes at most: a statement or the end of a block
-    /// each, and the bytes that take as long to write.
-    pub fuel: u64,
-    /// How many turns the `comptime for` loops of one body are unrolled to at most.
-    pub turn_count_max: usize,
-}
-
-/// The bounds of a compiler's run: large enough that written code does not reach them,
-/// small enough that a program that would is an error, and not a hang.
-export comptime RUN: Limits = Limits(
-    instance_count_max: INSTANCE_COUNT_MAX,
-    fuel: 100_000_000,
-    turn_count_max: 10_000,
-)
-
-/// How deep instances of generic functions are made inside one another: as rustc's
-/// `recursion_limit`, large enough that written code does not reach it, small enough
-/// that a function that makes a new instance of itself forever is an error and not a
-/// hang.
-pub comptime INSTANCE_DEPTH_MAX: usize = 128
-
-/// How many instances a program has at most. The depth holds no number, as two calls a
-/// level reach 2^128 under it: past this one a program is an error, not a check that
-/// runs out of memory.
-pub comptime INSTANCE_COUNT_MAX: usize = 1 << 20
-
 /// The arguments of a definition with no generic parameters: the first list, as
 /// [`read_program`](read_program) interns it first.
 pub comptime NO_ARGS: ArgsId = Id.new(0)
@@ -400,18 +346,6 @@ pub comptime NO_EFFECTS: EffectsId = Id.new(0)
 /// The given regions of a `fn` type as it is written: the first list, as
 /// [`read_program`](read_program) interns it first.
 pub comptime NO_POSITIONS: PositionsId = Id.new(0)
-
-/// How many comptime values wait on each other at most: as deep as instances are made,
-/// for the same reason.
-pub comptime COMPTIME_DEPTH_MAX: usize = 128
-
-/// How many levels the trees of comptime values that wait on each other have together at most: each is
-/// checked on the stack of the one that names it, and two may be as deep as a text nests.
-pub comptime COMPTIME_LEVELS_MAX: usize = 512
-
-/// How many calls a comptime value makes inside one another at most: deep enough for
-/// written code, shallow enough that a recursion that never ends is soon an error.
-pub comptime COMPTIME_CALLS_MAX: usize = 10_000
 
 impl Program {
     /// A program with no package yet, compiled for `target`.
@@ -784,123 +718,6 @@ impl Program {
         assert(row == file)
     }
 
-    /// Checks every module added, once: what is wrong is in
-    /// [`diagnostics`](Self::diagnostics) after it, and a function with nothing wrong has its
-    /// body ready to run.
-    /// A program with a syntax error is not checked: a tree with a part missing is not what
-    /// was written, and an error found in it could be an error of the tree alone. As Go's
-    /// compiler stops after the parser where a file does not parse.
-    export fn check(self: &mut Self) {
-        self.check_into(RUN)
-    }
-
-    /// [`check`](Self::check), and appends the body of each function that has nothing wrong
-    /// as it is checked, with the type of every expression: what a test of the checker
-    /// reads. A body lives no longer than its check, so this is the one time it can be
-    /// written.
-    export fn check_with_hir(self: &mut Self, hir: &mut String) {
-        self.hir_dump = Some(String.new(self.heap))
-        self.check_into(RUN)
-        hir.append((replace(&mut self.hir_dump, None) else { unreachable() }))
-    }
-
-    /// As [`check`](Self::check), to other limits: a test lowers one to reach it.
-    pub fn check_into(self: &mut Self, limits: Limits) {
-        self.read_program(limits)
-        assert(check_more(self, || false))
-    }
-
-    /// Reads what the program declares, once, after which its bodies are checked: with a syntax error,
-    /// or in a library that is not what the compiler asks for, nothing is left to check.
-    export fn read_program(self: &mut Self, limits: Limits) {
-        assert(self.progress is .Unread)
-        // Those of files that are gone.
-        self.trees = Trees.new(self.heap, self.trees.unreadable)
-        self.limits = limits
-        let no_args = self.types.args.intern(&[])
-        assert(no_args == NO_ARGS)
-        let no_items = self.types.items.intern(&[])
-        assert(no_items == NO_ITEMS)
-        let no_tys = self.types.lists.intern(&[])
-        assert(no_tys == NO_TYS)
-        let no_effects = self.effects.intern(&[])
-        assert(no_effects == NO_EFFECTS)
-        let no_positions = self.positions.intern(&[])
-        assert(no_positions == NO_POSITIONS)
-        let no_sources = self.result_sources.intern(&[])
-        assert(no_sources == NO_SOURCES)
-        // The type of each tag an enum may have, which a body that reads one names, and what a debugger
-        // shows of a reference with a number.
-        let listed = [8_u64, 16, 32, 64]
-        for bits in &listed {
-            let width = BitWidth.new(*bits) else { panic("they are widths") }
-            self.types
-                .intern(TyKind.Int(IntType.Bits(signedness: Signedness.Unsigned, width:)))
-                .drop()
-        }
-        self.types.intern(TyKind.Int(IntType.Usize)).drop()
-        hold_to_unsafe_lists(self)
-        for file in self.asts.ids() {
-            // What a manifest means says what every module of its package does.
-            let is_whole = self.trees.unreadable == Unreadable.Kept ||
-                self.file_modules[file] is None
-            if is_whole && !self.asts[file].errors().is_empty() {
-                self.progress = Progress.Stopped
-                return
-            }
-        }
-        // Each pass starts at the first module, and a program with none has nothing in it.
-        let first = self.modules.ids().next() else {
-            self.progress = Progress.Done
-            return
-        }
-        Collector(program: self).run()
-        set_options(self)
-        self.progress = Progress.Reading(Read.Names)
-        let nested = self.read_declarations(first) else {
-            self.progress = Progress.Stopped
-            return
-        }
-        hold_named(self, &[])
-        self.progress = Progress.Reading(Read.Structs)
-        // Each after those it holds, so none waits on the depth they nest to.
-        for def in nested.move() {
-            let args = NO_ARGS
-            let ty = self.types.intern(TyKind.Adt(def:, args:))
-            fill(self, ty, &NO_BOUNDS)
-        }
-        refuse_dyns(&mut Resolver.new(self, first), 0)
-        hold_stated_bounds(&mut Resolver.new(self, first))
-        settle_values(&mut Resolver.new(self, first))
-        type_names(&mut Resolver.new(self, first))
-        compute_conditions(self)
-        self.progress = Progress.Bodies(next: 0, end: self.defs.len())
-    }
-
-    /// Reads what every module declares, and says which structs hold others, each after those it
-    /// holds, or `None` where what the library declares is not what the compiler asks of it.
-    fn read_declarations(self: &mut Self, first: ModuleId) -> Option[Vec[DefId]] {
-        mut resolver = Resolver.new(self, first)
-        resolver.declarations = Some(Declarations.new(resolver.program.heap))
-        generics(&mut resolver)
-        imports(&mut resolver)
-        conditions(&mut resolver)
-        find_type_names(&mut resolver)
-        resolver.impls()
-        resolver.program.progress = Progress.Reading(Read.Members)
-        bounds(&mut resolver)
-        assoc_values(&mut resolver)
-        coherence(&mut resolver)
-        drop_in_place(&mut resolver)
-        let nested = structs(&mut resolver)
-        if lang_shapes(&mut resolver) is Err(_) {
-            return None
-        }
-        trait_signatures(&mut resolver)
-        trait_impls(&mut resolver)
-        Some(nested.move())
-    }
-
     /// Whether `read` of the declarations is, and what comes before it.
     pub fn has_read(self: &Self, read: Read) -> bool {
         match &self.progress {
@@ -1000,20 +817,6 @@ impl Program {
     /// Whether something is wrong with the program, as far as it is checked.
     pub fn has_error(self: &Self) -> bool {
         !self.errors.is_empty() || self.asts.iter().any(|ast| !ast.errors().is_empty())
-    }
-
-    /// What the `comptime` binding or condition `def` computes, named at `at`: computed the
-    /// first time, once every struct and enum is read, where the body around it, if any,
-    /// declared the names of `scope`. One that waits on itself, or is
-    /// [`nested`](Self::nested) too deep, is reported there.
-    pub fn comptime_value(
-        self: &mut Self,
-        def: DefId,
-        at: Location,
-        scope: &[(name: Symbol, local: Local)],
-    ) -> Result[Comptime, Reported] {
-        assert(self.has_read(Read.Structs))
-        self.computed(ComptimeOf.Def(def), at, |program| evaluate(program, def, scope))
     }
 
     /// What `of`, named at `at`, computes: what `compute` gives, asked for once.
@@ -1535,18 +1338,6 @@ impl Program {
         })
     }
 
-    /// What a call of a body that runs gives and gets.
-    export fn callee_types(self: &Self, callee: Callee) -> (params: &[TyId], ret: TyId) {
-        match callee {
-            .Instance(callee) => self.signature_types(callee),
-            .Virtual(params:, ret:, ..) | .Pointer(params:, ret:) => (
-                params: self.types.lists.get(params),
-                ret:,
-            ),
-            .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
-        }
-    }
-
     /// The types that the function at an `extern fn`, of the type `ty`, takes and returns.
     export fn extern_fn_types(self: &Self, ty: TyId) -> (params: &[TyId], ret: TyId) {
         match self.types[ty] {
@@ -1578,40 +1369,6 @@ impl Program {
         self.global_links.push_all(value.links.as_slice())
         let links = Run.new(start, self.global_links.len())
         self.globals.push(Global(def:, ty:, bytes:, links:))
-    }
-
-    /// What a block of the heap held, as data: an array of numbers of the size it is aligned to.
-    pub fn push_block(self: &mut Self, align: u64, data: &Constant) {
-        let width = BitWidth.new(align * 8) else { panic("a value is aligned to 8 bytes at most") }
-        let elem = IntType.Bits(signedness: Signedness.Unsigned, width:)
-        let elem = self.types.intern(TyKind.Int(elem))
-        self.push_list(elem, u64.from(data.bytes.len()) / align, data).drop()
-    }
-
-    /// `len` values of the type `elem` as data, one after another.
-    fn push_list(self: &mut Self, elem: TyId, len: u64, values: &Constant) -> GlobalId {
-        let len = self.types.values.intern(Value.Int(ty: IntType.Usize, bits: len))
-        let array = self.types.intern(TyKind.ArrayTy(elem:, len:))
-        fill(self, array, &NO_BOUNDS)
-        self.push_global(None, array, values)
-    }
-
-    /// A slice of `texts` as data, of the type `ty`, a `&[&Str]`.
-    pub fn push_texts(self: &mut Self, ty: TyId, texts: &[String]) -> GlobalId {
-        let text = match self.types[self.pointee(ty)] {
-            .Slice(text) => text,
-            _ => { panic("it is a slice") },
-        }
-        mut value = Constant(bytes: Vec.new(self.heap), links: Vec.new(self.heap))
-        for one in texts {
-            let target = LinkTarget.Text(self.symbols.intern(one.as_str()))
-            push_wide(&mut value, target, one.len())
-        }
-        let array = self.push_list(text, u64.from(texts.len()), &value)
-        mut value = Constant(bytes: Vec.new(self.heap), links: Vec.new(self.heap))
-        push_wide(&mut value, LinkTarget.Global(array), texts.len())
-        fill(self, ty, &NO_BOUNDS)
-        self.push_global(None, ty, &value)
     }
 
     /// The type and the bytes of a value the program holds as data, and the references among
@@ -1698,14 +1455,6 @@ impl Program {
     /// The file a definition is declared in.
     export fn def_file(self: &Self, def: DefId) -> FileId {
         self.modules[self.defs[def].module].file
-    }
-
-    /// Keeps the body of `instance`, whose types are known, with its drops written out, and
-    /// its calls of a number's operators.
-    pub fn keep_mir(self: &mut Self, instance: InstanceId, mut mir: Mir) {
-        Operators.run(self, &mut mir)
-        Destroyer.run(self, &mut mir)
-        self.mirs.insert(instance, mir.move()).drop()
     }
 
     /// Whether `ty`, of a signature or a field of the lang item `item`, is the one `shape`

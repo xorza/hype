@@ -9,11 +9,12 @@ use core.panic.{assert, panic}
 use core.range.Range
 use core.vec.Vec
 use program.Program
-use program.member_key.ImplItemKey
+use program.adt_region.region_count
+use program.member_key.{ImplItemKey, TraitItem}
+use program.shape.OfRegion
 use program.ty.{Arg, AssocTy, TyId}
-use types.regions.{declared_regions, dyn_arg_regions, region_count, stated_regions}
+use types.regions.{declared_regions, dyn_arg_regions, stated_regions}
 use types.solve.{match_impl, param_index}
-use types.stated.TraitItem
 
 /// A generic argument with the regions of the type it is, each an `R` to who asks.
 @derive(Eq)
@@ -31,12 +32,6 @@ impl[R] ArgRegions[R] {
         ArgRegions(arg:, regions: regions.move(), hidden: Vec.new(heap))
     }
 }
-
-/// A region at a position of a type's, and one it is of: `None` where an impl gives the type as
-/// one of no value's, `type Item = &Str` in an `impl Iterator for Digits`, whose references are to
-/// the program's constant data.
-@derive(Copy, Eq)
-pub struct OfRegion[R] { pub position: usize, pub region: Option[R] }
 
 /// What the regions `regions`, by their positions among those of a type, are of where those of
 /// the type are of `whole`.

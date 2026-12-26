@@ -10,6 +10,7 @@ use core.panic.{assert, panic}
 use core.string.String
 use references.references
 use rename.rename
+use sema.drive.check
 use sema.program.Program
 use sema.program.package.{Chooser, PackagePlace, Role}
 use source.source_file.{FileId, SourceFile, file_of}
@@ -19,7 +20,7 @@ use writing_tests.unmarked
 /// A checked program of a package in `/w` that depends on one in `/other`.
 pub fn program(heap: Heap, main: &Str, shapes: &Str) -> Program {
     mut program = unchecked(heap, NAMED, main, shapes)
-    program.check()
+    check(&mut program)
     program
 }
 
@@ -340,7 +341,7 @@ test "an option is one name in the manifest and the code" fn(heap: Heap) {
         "use options\nuse other.options.deep\n@when(options.lo|ud)\nfn f() { }\nfn g() -> bool { options.loud }\nfn h() -> u8 { deep }\n"
     let (text: main, cursor:) = unmarked(heap, marked)
     mut before = unchecked(heap, manifest, main.as_str(), "")
-    before.check()
+    check(&mut before)
     let tried = match rename(&before, "/w", MAIN, cursor, "noisy") {
         Ok(tried) => tried.move(),
         Err(why) => panic("${why}"),

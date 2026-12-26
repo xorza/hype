@@ -7,14 +7,15 @@ use core.marker.Copy
 use core.panic.assert
 use core.string.String
 use core.vec.Vec
-use program.{Program, RUN}
+use program.Program
 use program.def.{Def, DefId, DefKind}
 use program.error.SemaError
+use program.limits.RUN
 use program.member_key.MemberKey
-use program.package.Symbol
 use source.diagnostic.Diagnostic
 use source.source_file.FileId
 use source.span.{Location, Span}
+use value.symbol.Symbol
 
 /// What is missing at `at` of a file, where the check tells `message`.
 export struct Missing { export at: Span, export message: String, export what: What }

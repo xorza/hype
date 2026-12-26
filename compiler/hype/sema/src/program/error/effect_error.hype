@@ -2,14 +2,14 @@ use core.cmp.Eq
 use core.marker.Copy
 use core.string.String
 use core.vec.Vec
-use drive.entry.Entry
 use program.Program
 use program.def.DefId
+use program.entry.Entry
 use program.error.{note, told}
 use program.names.item_name
-use program.package.Symbol
 use source.diagnostic.Diagnostic
 use source.span.Location
+use value.symbol.Symbol
 
 /// What is wrong with an effect, an implementation of one, or a `uses`.
 @derive(Copy, Eq)

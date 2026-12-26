@@ -12,6 +12,7 @@ use core.vec.Vec
 use hints.hints
 use hover.hover
 use names.{definitions, type_definitions, uses_in_file}
+use sema.drive.check
 use sema.program.Program
 use sema.program.package.{Chooser, PackagePlace, Role}
 use source.source_file.{FileId, SourceFile, file_of}
@@ -22,7 +23,7 @@ use target.platform.Target
 /// A program for an editor, checked, of the modules `main` and `shapes`.
 fn program(heap: Heap, main: &Str, shapes: &Str) -> Program {
     mut program = unchecked(heap, main, shapes)
-    program.check()
+    check(&mut program)
     program
 }
 

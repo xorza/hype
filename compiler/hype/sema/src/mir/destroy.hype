@@ -3,10 +3,10 @@ use core.alloc.Heap
 use core.iter.DoubleEndedIterator
 use core.panic.panic
 use core.vec.Vec
-use drive.instances.virtual_callee
 use hir.Borrow
 use mir.{
     Block, BlockId, Callee, Case, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator,
+    virtual_callee,
 }
 use program.Program
 use program.adt.{field_count, field_ty, variant_field_ty, variants_of}

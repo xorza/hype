@@ -1,0 +1,80 @@
+//! What an `async` function keeps while it waits.
+
+use collections.id.{Run, items_of}
+use core.cmp.Eq
+use core.marker.Copy
+use core.vec.Vec
+use mir.{BlockId, LocalId}
+use program.instance.InstanceId
+use program.ty.DynTy
+use value.layout.Layout
+
+/// Where a run of a closure is given the closure's address, its first parameter.
+export comptime CLOSURE_OFFSET: u64 = 8
+
+/// The frame of an instance, after what every one of its signature has at the same places: its state,
+/// the result, and the parameters, on whose places the result is written last.
+export struct Frame {
+    export layout: Layout,
+    /// Where each local that has room of its own starts, by the local's index.
+    export locals: Vec[Option[Spot]],
+    /// In the order of their blocks.
+    export waits: Vec[Wait],
+    pub saved: Vec[LocalId],
+    pub lent: Vec[LentCopy],
+}
+
+/// The room of a local in a frame.
+@derive(Copy, Eq)
+export struct Spot {
+    export offset: u64,
+    /// Whether the local stays there for the whole run, and is not copied there as the run waits.
+    export is_home: bool,
+}
+
+/// A wait, the call at the end of `block`.
+@derive(Copy, Eq)
+export struct Wait {
+    export block: BlockId,
+    /// Where the frame of what it calls starts, for one that lies in this frame.
+    export callee: u64,
+    /// Where it keeps the words it finds what it calls by.
+    export words: u64,
+    pub saved: Run,
+    pub lent: Run,
+}
+
+/// Where a wait keeps the argument at the position `arg` for its callee, which is given its address:
+/// one that does not leave a local.
+@derive(Copy, Eq)
+export struct LentCopy { export arg: usize, export offset: u64 }
+
+impl Frame {
+    /// Of the call at the end of `block`.
+    export fn wait(self: &Self, block: BlockId) -> Wait {
+        let nth = self.waits.as_slice().count_before(|wait| wait.block.index() < block.index())
+        self.waits[nth]
+    }
+
+    /// The locals that are copied to their rooms at a wait.
+    export fn saved(self: &Self, wait: Wait) -> &[LocalId] {
+        items_of(self.saved.as_slice(), wait.saved)
+    }
+
+    export fn lent(self: &Self, wait: Wait) -> &[LentCopy] {
+        items_of(self.lent.as_slice(), wait.lent)
+    }
+}
+
+/// What a call that may wait runs, by where its frame is.
+@derive(Copy, Eq)
+export enum WaitOf {
+    /// Of a function, or an operation called by its type: in the caller's frame.
+    Function(instance: InstanceId),
+    /// Of the closure a `fn` leads to: after its captures, as its table says.
+    Fn,
+    /// Of an operation of a `dyn`: in the caller's frame, which has room for any that is called so.
+    Dyn(ty: DynTy, slot: usize),
+    /// The end of the task's turn, which nothing runs.
+    Turn,
+}

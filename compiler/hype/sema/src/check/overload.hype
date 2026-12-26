@@ -15,6 +15,7 @@ use hir.{Borrow, Expr, ExprId}
 use program.def.DefId
 use program.error.SemaError
 use program.error.lang_error.{LangError, LangUse}
+use program.goal.self_arg
 use program.lang.LangItem
 use program.lang_operator.{LangOperator, OperatorMethod}
 use program.member_key.MemberKey
@@ -25,7 +26,7 @@ use resolve.lang.lang_def
 use resolve.signatures.signature
 use resolve.types.reference
 use syntax.node.{Mutability, NodeId}
-use types.solve.{fits_impl_self, impls_of, self_arg, solve}
+use types.solve.{fits_impl_self, impls_of, solve}
 use types.subst.is_concrete
 use value.bin_op.BinOp
 

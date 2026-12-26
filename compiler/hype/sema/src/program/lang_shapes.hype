@@ -15,9 +15,9 @@ use core.vec.Vec
 use program.def.DefKind
 use program.lang.{LANG_ITEMS, LangItem}
 use program.lang_operator.LangOperator
-use program.package.Symbol
 use syntax.node.Mutability
 use syntax.number_type.{BitWidth, FloatType, IntType, Signedness, U64, U8}
+use value.symbol.Symbol
 
 /// Each lang item's shape, a row an item in their order, and what the rows hold runs of.
 pub struct LangShapes {

@@ -1,12 +1,17 @@
+use collections.id.Run
 use core.cmp.Eq
 use core.marker.Copy
+use core.vec.Vec
+use program.Program
+use program.def.DefId
 use program.lazy.Lazy
-use program.package.Symbol
 use program.reported.Reported
-use program.ty.{Marks, TyId}
+use program.ty.{Arg, ArgsId, Marks, ParamTy, TyId, TyKind}
 use source.span.Location
 use syntax.node.NodeId
 use syntax.number_type.IntType
+use value.Value
+use value.symbol.Symbol
 
 /// A generic parameter of a function, a struct, an enum or an `impl` block.
 @derive(Copy, Eq)
@@ -99,3 +104,29 @@ impl Held {
 
 /// How a parameter is held where no field has been read yet.
 pub comptime NOT_HELD: Held = Held(by_value: false, invariant: false, lent: false, is_used: false)
+
+/// The parameter at `nth` of the run `generics` as its definition's argument for itself: a type
+/// parameter as its type, a value parameter as its value.
+pub fn param_arg(program: &mut Program, generics: Run, nth: usize) -> Result[Arg, Reported] {
+    let param = program.generic_params[generics.start() + nth]
+    Ok(match param.kind {
+        .Ty(marks:, ..) => Arg.Ty(
+            program.types.intern(TyKind.Param(ParamTy(index: nth, name: param.name, marks:))),
+        ),
+        .Value(ty) => {
+            let value = Value.Param(index: nth, name: param.name, ty: ty?)
+            Arg.Value(program.types.values.intern(value))
+        },
+    })
+}
+
+/// The parameters of `owner`, each as an argument for itself: `None` where one has an error, which
+/// is reported.
+pub fn own_args(program: &mut Program, owner: DefId) -> Option[ArgsId] {
+    let generics = program.generics[owner]
+    mut args = Vec.new(program.heap)
+    for nth in 0..generics.len() {
+        args.push(param_arg(program, generics, nth) catch _ { return None })
+    }
+    Some(program.types.args.intern(args.as_slice()))
+}

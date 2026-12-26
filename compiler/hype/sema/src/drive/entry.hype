@@ -2,90 +2,44 @@
 //! program with.
 
 use collections.id.Run
-use core.cmp.Eq
-use core.fmt.{Show, Writer}
+use core.fmt.Show
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic, unreachable}
 use core.string.String
 use core.vec.Vec
-use drive.cases.{TestRuns, cases_ty, has_cases, stated_cases, value_is_made, value_names}
+use drive.cases.{cases_ty, has_cases, stated_cases, value_is_made, value_names}
 use drive.instances.instantiate
-use mir.Mir
+use mir.{Mir, keep_mir}
 use mir.operators.{CaseArgs, StartOf, of_async_start, of_cases, of_start, of_tests}
+use mir.prepare.prepare
 use program.{NO_ARGS, NO_EFFECTS, NO_ITEMS, NO_POSITIONS, Program}
 use program.bench.bench_ty
 use program.condition.{ALWAYS, condition_of, is_test_there}
 use program.def.{Def, DefId, DefKind, Parent}
+use program.entry.{Entry, StartError, Test, TestRuns, Tests}
 use program.error.SemaError
 use program.error.effect_error.EffectError
 use program.error.instance_error.InstanceError
 use program.error.lang_error.{LangError, LangUse}
 use program.error.marker_error.MarkerError
 use program.error.resolve_error.ResolveError
+use program.goal.self_arg
 use program.instance.{Instance, InstanceId}
 use program.lang.LangItem
 use program.lazy.Lazy
 use program.names.{args_ty, item_name, test_kind, test_name}
-use program.package.{PackageId, PathId, Symbol}
+use program.package.{PackageId, PathId}
 use program.signature.{Arity, Signature}
-use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, ClosureTy, DynTy, NO_THREADS, TupleField, TyId, TyKind, TysId}
 use program.used_effect.{Passing, UsedEffect, written_count, written_generic_count}
 use source.span.Location
 use syntax.node.{Asyncness, Mutability, Safety, TestKind, Visibility}
 use syntax.number_type.{U32, U8}
-use types.layouts.prepare
 use types.ownership.is_must_close
-use types.solve.{self_arg, solve}
+use types.solve.solve
 use value.Value
-
-/// What a run starts at.
-@derive(Copy, Eq)
-pub enum Entry {
-    /// The `fn main` of the module `main`.
-    Main,
-    /// A `test "…"`.
-    Test,
-    /// A `bench "…"`.
-    Bench,
-}
-
-impl Entry {
-    fn of_test(kind: TestKind) -> Entry {
-        match kind {
-            .Test => Entry.Test,
-            .Bench => Entry.Bench,
-        }
-    }
-}
-
-impl Show for Entry {
-    fn show(self: &Self, out: &mut Writer) {
-        out.put(match self {
-            .Main => "`main`",
-            .Test => "a test",
-            .Bench => "a bench",
-        })
-    }
-}
-
-/// The tests of a package, or its benches where the program is built for those.
-export struct Tests {
-    /// In the order they are declared.
-    export tests: Vec[Test],
-    /// What an executable of them starts at: it runs the one named by its argument.
-    export entry: InstanceId,
-}
-
-/// A test and how often it runs.
-@derive(Copy)
-export struct Test {
-    export def: DefId,
-    export runs: TestRuns,
-    /// It uses an effect that is not its own numbers, by which two that run at once may meet.
-    export has_effects: bool,
-}
+use value.symbol.Symbol
 
 /// What a `main` or a test returns.
 @derive(Copy)
@@ -95,11 +49,6 @@ enum EntryResult {
     /// A `Result` of either, whose `Err` is of the type `error`.
     Fallible(error: TyId),
 }
-
-/// The error a `main` or a test returns, by a reference to it, `error`, and as a `&dyn Show`,
-/// `shown`.
-@derive(Copy)
-pub struct StartError { pub error: TyId, pub shown: TyId }
 
 /// A test, and what runs it.
 @derive(Copy)
@@ -601,6 +550,6 @@ fn settle_own(
         panic("the body before `main` holds what is known alone")
     }
     let instance = program.instances.intern(Instance(def:, args: NO_ARGS))
-    program.keep_mir(instance, mir.move())
+    keep_mir(program, instance, mir.move())
     instance
 }
