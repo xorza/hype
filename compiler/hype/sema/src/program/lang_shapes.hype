@@ -13,10 +13,14 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use program.def.DefKind
-use program.lang.{LANG_ITEMS, LangItem}
+use program.fn_shape.{FnKind, FnShape, FnText, IntrinsicPlace, IntrinsicShape, SAFE}
+use program.impl_block.Owner
+use program.intrinsic.Intrinsic
+use program.intrinsic_shapes.declare_intrinsics
+use program.lang.LangItem
 use program.lang_operator.LangOperator
 use syntax.node.Mutability
-use syntax.number_type.{BitWidth, FloatType, IntType, Signedness, U64, U8}
+use syntax.number_type.{BitWidth, FloatType, IntType, Signedness, U32, U64, U8}
 use value.symbol.Symbol
 
 /// Each lang item's shape, a row an item in their order, and what the rows hold runs of.
@@ -29,58 +33,51 @@ pub struct LangShapes {
     /// The fields of structs and variants, and the parameters of functions.
     fields: Vec[LangField],
     tys: Table[LangTy],
-    known: KnownTys,
+    /// The functions the compiler supplies, a row an intrinsic in their order.
+    intrinsics: Vec[IntrinsicShape],
 }
 
-/// The types of the lang functions' parameters and results that hold another.
+/// The types that the shapes of several functions name.
 @derive(Copy)
-pub struct KnownTys {
+pub(parent) struct KnownTys {
     /// `*mut u64`.
-    pub word: LangTy,
+    pub(parent) word: LangTy,
     /// `*mut u8`.
-    pub bytes: LangTy,
+    pub(parent) bytes: LangTy,
     /// `*u8`.
-    pub read_bytes: LangTy,
+    pub(parent) read_bytes: LangTy,
+    /// `&[u8]`.
+    pub(parent) byte_slice: LangTy,
     /// `&Str`.
-    pub text: LangTy,
-    /// `&Piece`.
-    pub piece: LangTy,
-    /// `&mut Writer`.
-    pub writer: LangTy,
-    /// `&dyn Show`.
-    pub shown: LangTy,
-    /// `Result[T, ParseError]`, of a function's own `T`.
-    pub parsed: LangTy,
-    /// `&mut Hasher`.
-    pub hasher: LangTy,
+    pub(parent) text: LangTy,
+    /// `&mut async fn()`: what a task runs.
+    pub(parent) job: LangTy,
 }
 
 impl KnownTys {
-    fn new(tys: &mut Table[LangTy], names: &mut StrInterner) -> KnownTys {
-        let shared = Mutability.Shared
-        let byte = tys.push(LangTy.Int(U8))
-        let value = tys.push(LangTy.Param(0))
-        let error = tys.push(LangTy.Item(LangItem.ParseError))
-        let writer = tys.push(LangTy.Item(LangItem.Writer))
-        let hasher = tys.push(LangTy.Named(names.intern("Hasher")))
+    pub(parent) fn new(shapes: &mut LangShapes) -> KnownTys {
+        let byte = shapes.push_ty(LangTy.Int(U8))
         KnownTys(
-            word: LangTy.Pointer(
-                mutability: Mutability.Mutable,
-                pointee: tys.push(LangTy.Int(U64)),
-            ),
-            bytes: LangTy.Pointer(mutability: Mutability.Mutable, pointee: byte),
-            read_bytes: LangTy.Pointer(mutability: shared, pointee: byte),
-            text: LangTy.Ref(mutability: shared, pointee: tys.push(LangTy.StrTy)),
-            piece: LangTy.Ref(mutability: shared, pointee: tys.push(LangTy.Item(LangItem.Piece))),
-            writer: LangTy.Ref(mutability: Mutability.Mutable, pointee: writer),
-            shown: LangTy.Ref(mutability: shared, pointee: tys.push(LangTy.Dyn(LangItem.Show))),
-            parsed: LangTy.ResultTy(value:, error:),
-            hasher: LangTy.Ref(mutability: Mutability.Mutable, pointee: hasher),
+            word: shapes.pointer(Mutability.Mutable, LangTy.Int(U64)),
+            bytes: shapes.pointer(Mutability.Mutable, LangTy.Int(U8)),
+            read_bytes: shapes.pointer(Mutability.Shared, LangTy.Int(U8)),
+            byte_slice: shapes.reference(Mutability.Shared, LangTy.Slice(byte)),
+            text: shapes.reference(Mutability.Shared, LangTy.StrTy),
+            job: shapes.reference(Mutability.Mutable, LangTy.AsyncFn),
         )
     }
 }
 
+/// A parameter of a function as its row states it.
+@derive(Copy)
+pub(parent) struct StatedParam { name: &Str, ty: LangTy }
+
+pub(parent) fn stated(name: &Str, ty: LangTy) -> StatedParam {
+    StatedParam(name:, ty:)
+}
+
 struct LangSpec {
+    item: LangItem,
     marker: Symbol,
     name: Symbol,
     kind: DefKind,
@@ -89,24 +86,15 @@ struct LangSpec {
     /// A struct's fields.
     fields: Run,
     items: Run,
-    /// A function's declaration, as an error tells it.
-    form: Symbol,
+    function: Option[FnShape],
 }
 
 /// An item a trait that is a lang item declares.
 @derive(Copy)
 pub struct LangTraitItem {
     pub name: Symbol,
-    /// A function's; `None` for an associated type.
-    pub signature: Option[LangSignature],
-}
-
-/// What a function of a lang trait takes and gives, as the compiler calls it.
-@derive(Copy)
-pub struct LangSignature {
-    /// Each by the name its shape is told with, which the library need not give it.
-    pub params: Run,
-    pub ret: Id[LangTy],
+    /// `None` for an associated type.
+    pub function: Option[FnShape],
 }
 
 /// A variant of an enum that is a lang item.
@@ -139,17 +127,24 @@ pub enum LangTy {
     ResultTy(value: Id[LangTy], error: Id[LangTy]),
     /// Another lang item, of no parameter.
     Item(item: LangItem),
+    /// Another lang item, of the parameters the function itself has.
+    Of(item: LangItem),
+    /// A struct of no parameter that a message names so, and the library as it likes.
+    Any(name: Symbol),
     /// A struct of no parameter that the library names so, whatever it holds.
     Named(name: Symbol),
     /// A raw pointer to it.
     Pointer(mutability: Mutability, pointee: Id[LangTy]),
+    /// A raw pointer to it, to be written through where `Self` is.
+    Alike(pointee: Id[LangTy]),
     Slice(elem: Id[LangTy]),
-    /// An array of as many values as the item's parameter at `len` says.
-    ArrayOf(elem: Id[LangTy], len: usize),
+    ArrayOf(elem: Id[LangTy], len: ArrayLen),
     /// A `dyn` of a lang trait of no parameter but `Self`.
     Dyn(item: LangItem),
     /// A `fn` that takes one value and gives none.
     Fn(param: Id[LangTy]),
+    /// An `async fn` that takes and gives none.
+    AsyncFn,
     Int(ty: IntType),
     Float(ty: FloatType),
     Bool,
@@ -159,35 +154,42 @@ pub enum LangTy {
     Unit,
 }
 
+/// How many values an array of a shape has.
+@derive(Copy, Eq)
+pub enum ArrayLen {
+    /// As the parameter of this position says.
+    Param(nth: usize),
+    Count(count: u64),
+}
+
 impl LangShapes {
     pub(parent) fn new(heap: Heap) -> LangShapes {
-        mut tys = Table.new(heap)
-        mut names = StrInterner.new(heap)
-        let known = KnownTys.new(&mut tys, &mut names)
         mut shapes = LangShapes(
-            names: names.move(),
+            names: StrInterner.new(heap),
             specs: Vec.new(heap),
             param_names: Vec.new(heap),
             variants: Vec.new(heap),
             items: Vec.new(heap),
             fields: Vec.new(heap),
-            tys: tys.move(),
-            known:,
+            tys: Table.new(heap),
+            intrinsics: Vec.new(heap),
         )
         shapes.declare()
-        assert(shapes.specs.len() == LANG_ITEMS.len())
+        assert(shapes.specs.len() == LangItem.COUNT)
+        declare_intrinsics(&mut shapes)
+        assert(shapes.intrinsics.len() == Intrinsic.COUNT)
         shapes
     }
 
-    pub fn known(self: &Self) -> KnownTys {
-        self.known
+    /// The lang item at a position in the order declared.
+    pub fn item(self: &Self, nth: usize) -> LangItem {
+        self.specs[nth].item
     }
 
     /// The item a marker names by `name`, as `option` in `@lang(option)`.
     pub fn from_marker(self: &Self, name: &Str) -> Option[LangItem] {
         let marker = self.names.find(name)?
-        let at = self.specs.iter().position(|spec| spec.marker == marker)?
-        Some(LANG_ITEMS[at])
+        Some(self.specs.iter().find(|spec| spec.marker == marker)?.item)
     }
 
     /// What `@lang(…)` names an item by.
@@ -234,6 +236,35 @@ impl LangShapes {
         self.fields_at(self.spec(item).fields)
     }
 
+    /// How the library declares the function `item`.
+    pub fn function(self: &Self, item: LangItem) -> &FnShape {
+        self.spec(item).function.as_ref() else { panic("the item is a function") }
+    }
+
+    /// The function the compiler supplies as `name` in the block of `owner`, or in a module where it is `None`.
+    pub fn find_intrinsic(self: &Self, owner: Option[Owner], name: &Str) -> Option[Intrinsic] {
+        let name = self.names.find(name)?
+        let found = self.intrinsics.iter().find(|row| {
+            row.shape.name == name && row.place.holds(owner)
+        })
+        Some(found?.intrinsic)
+    }
+
+    /// How the library declares `intrinsic`.
+    pub fn intrinsic(self: &Self, intrinsic: Intrinsic) -> &FnShape {
+        &self.intrinsics[intrinsic.variant_index()].shape
+    }
+
+    /// How the library declares `intrinsic`, for a message.
+    pub(parent) fn intrinsic_text(self: &Self, intrinsic: Intrinsic) -> FnText {
+        FnText.new(self, self.intrinsic(intrinsic))
+    }
+
+    /// The names of the parameters that the types of a function's shape may be.
+    pub(parent) fn names_at(self: &Self, run: Run) -> &[Symbol] {
+        items_of(self.param_names.as_slice(), run)
+    }
+
     /// The fields of a variant or the parameters of a function.
     pub fn fields_at(self: &Self, run: Run) -> &[LangField] {
         items_of(self.fields.as_slice(), run)
@@ -266,6 +297,7 @@ impl LangShapes {
         assert(self.specs.len() == item.variant_index())
         self.specs.push(
             LangSpec(
+                item:,
                 marker: self.names.intern(marker),
                 name: self.names.intern(name),
                 kind:,
@@ -273,7 +305,7 @@ impl LangShapes {
                 variants: Run.new(self.variants.len(), self.variants.len()),
                 fields: Run.new(self.fields.len(), self.fields.len()),
                 items: Run.new(self.items.len(), self.items.len()),
-                form: self.names.intern(""),
+                function: None,
             ),
         )
     }
@@ -284,12 +316,16 @@ impl LangShapes {
 
     /// The type parameters of the item begun last.
     fn with_params(self: &mut Self, params: &[&Str]) {
+        let params = self.push_names(params)
+        self.last().params = params
+    }
+
+    fn push_names(self: &mut Self, names: &[&Str]) -> Run {
         let start = self.param_names.len()
-        for param in params {
-            self.param_names.push(self.names.intern(*param))
+        for name in names {
+            self.param_names.push(self.names.intern(*name))
         }
-        let end = self.param_names.len()
-        self.last().params = Run.new(start, end)
+        Run.new(start, self.param_names.len())
     }
 
     fn push_fields(self: &mut Self, fields: &[LangField]) -> Run {
@@ -321,8 +357,8 @@ impl LangShapes {
         self.last().fields = fields
     }
 
-    fn push_item(self: &mut Self, name: Symbol, signature: Option[LangSignature]) {
-        self.items.push(LangTraitItem(name:, signature:))
+    fn push_item(self: &mut Self, name: Symbol, function: Option[FnShape]) {
+        self.items.push(LangTraitItem(name:, function:))
         let end = self.items.len()
         let spec = self.last()
         spec.items = Run.new(spec.items.start(), end)
@@ -337,23 +373,97 @@ impl LangShapes {
     /// A function of the trait begun last, with no generic parameter of its own.
     fn method(self: &mut Self, name: &Str, params: &[LangField], ret: LangTy) {
         let params = self.push_fields(params)
-        let ret = self.tys.push(ret)
-        let name = self.names.intern(name)
-        self.push_item(name, Some(LangSignature(params:, ret:)))
+        let names = self.last().params
+        let shape = self.push_fn(name, SAFE, names, 0, "", params, ret)
+        self.push_item(shape.name, Some(shape))
     }
 
     /// A function that is a lang item, whose marker is its name.
-    fn function(self: &mut Self, item: LangItem, name: &Str, form: &Str) {
+    fn begin_fn(self: &mut Self, item: LangItem, name: &Str, params: &[StatedParam], ret: LangTy) {
+        self.begin_generic(item, name, &[], "", params, ret)
+    }
+
+    /// One with the generic parameters `names`, declared as `generics`.
+    fn begin_generic(
+        self: &mut Self,
+        item: LangItem,
+        name: &Str,
+        names: &[&Str],
+        generics: &Str,
+        params: &[StatedParam],
+        ret: LangTy,
+    ) {
         self.begin(item, DefKind.Fn, name, name)
-        let form = self.names.intern(form)
-        self.last().form = form
+        let own = self.push_names(names)
+        let params = self.push_params(params)
+        let shape = self.push_fn(name, SAFE, own, names.len(), generics, params, ret)
+        self.last().function = Some(shape)
+    }
+
+    /// The intrinsic after the last one, with the generic parameters `own` beside those of its block.
+    pub(parent) fn supplied(
+        self: &mut Self,
+        intrinsic: Intrinsic,
+        place: IntrinsicPlace,
+        name: &Str,
+        kind: FnKind,
+        own: &[&Str],
+        params: &[StatedParam],
+        ret: LangTy,
+    ) {
+        assert(self.intrinsics.len() == intrinsic.variant_index())
+        assert(own.len() <= 1)
+        let generics = if own.is_empty() { "" } else { own[0] }
+        let start = self.push_names(place.names()).start()
+        let names = Run.new(start, self.push_names(own).end())
+        let params = self.push_params(params)
+        let shape = self.push_fn(name, kind, names, own.len(), generics, params, ret)
+        self.intrinsics.push(IntrinsicShape(intrinsic:, place:, shape:))
+    }
+
+    fn push_params(self: &mut Self, params: &[StatedParam]) -> Run {
+        let start = self.fields.len()
+        for param in params {
+            let field = self.field(param.name, param.ty)
+            self.fields.push(field)
+        }
+        Run.new(start, self.fields.len())
+    }
+
+    fn push_fn(
+        self: &mut Self,
+        name: &Str,
+        kind: FnKind,
+        names: Run,
+        own: usize,
+        generics: &Str,
+        params: Run,
+        ret: LangTy,
+    ) -> FnShape {
+        FnShape(
+            name: self.names.intern(name),
+            kind:,
+            names:,
+            own:,
+            generics: self.names.intern(generics),
+            params:,
+            ret: self.tys.push(ret),
+        )
+    }
+
+    pub(parent) fn push_ty(self: &mut Self, ty: LangTy) -> Id[LangTy] {
+        self.tys.push(ty)
+    }
+
+    pub(parent) fn pointer(self: &mut Self, mutability: Mutability, pointee: LangTy) -> LangTy {
+        LangTy.Pointer(mutability:, pointee: self.tys.push(pointee))
     }
 
     fn field(self: &mut Self, name: &Str, ty: LangTy) -> LangField {
         LangField(name: self.names.intern(name), ty: self.tys.push(ty))
     }
 
-    fn reference(self: &mut Self, mutability: Mutability, pointee: LangTy) -> LangTy {
+    pub(parent) fn reference(self: &mut Self, mutability: Mutability, pointee: LangTy) -> LangTy {
         LangTy.Ref(mutability:, pointee: self.tys.push(pointee))
     }
 
@@ -415,7 +525,8 @@ impl LangShapes {
     fn declare(self: &mut Self) {
         let by_ref = self.reference(Mutability.Shared, LangTy.SelfTy)
         let by_mut = self.reference(Mutability.Mutable, LangTy.SelfTy)
-        let text = self.reference(Mutability.Shared, LangTy.StrTy)
+        let KnownTys(word:, bytes:, read_bytes:, text:, job:, ..) = KnownTys.new(self)
+        let size = LangTy.Int(IntType.Usize)
         // The one field of a variant whose value is written with no name.
         let unnamed = [self.field("", LangTy.Param(0)), self.field("", LangTy.Param(1))]
 
@@ -515,70 +626,73 @@ impl LangShapes {
         self.structure(LangItem.Heap, "heap", "Heap", &[], &fields)
         // What an executable's heap allocates and frees with, given the one block of `S` the
         // runtime keeps, all its bytes zero before the first call.
-        self.function(
+        let state = LangTy.Any(self.names.intern("S"))
+        let state = stated("state", self.pointer(Mutability.Mutable, state))
+        let block = self.tys.push(bytes)
+        self.begin_fn(
             LangItem.RuntimeAlloc,
             "runtime_alloc",
-            "fn runtime_alloc(state: *mut S, size: usize, align: usize) -> Option[*mut u8]",
+            &[state, stated("size", size), stated("align", size)],
+            LangTy.OptionTy(block),
         )
-        self.function(
+        self.begin_fn(
             LangItem.RuntimeFree,
             "runtime_free",
-            "fn runtime_free(state: *mut S, pointer: *mut u8, size: usize, align: usize)",
+            &[state, stated("pointer", bytes), stated("size", size), stated("align", size)],
+            LangTy.Unit,
         )
         // What an executable's `copy_bytes` and `random_word` call.
-        self.function(
+        self.begin_fn(
             LangItem.RuntimeCopy,
             "runtime_copy",
-            "fn runtime_copy(from: *u8, to: *mut u8, size: usize)",
+            &[stated("from", read_bytes), stated("to", bytes), stated("size", size)],
+            LangTy.Unit,
         )
-        self.function(LangItem.RuntimeRandom, "runtime_random", "fn runtime_random() -> u64")
+        self.begin_fn(LangItem.RuntimeRandom, "runtime_random", &[], LangTy.Int(U64))
         // What an executable's `panic_text` calls.
-        self.function(LangItem.RuntimePanic, "runtime_panic", "fn runtime_panic(text: &Str)")
+        self.begin_fn(LangItem.RuntimePanic, "runtime_panic", &[stated("text", text)], LangTy.Unit)
         // What an executable's `lock` and `unlock` call.
-        self.function(LangItem.RuntimeLock, "runtime_lock", "fn runtime_lock(word: *mut u64)")
-        self.function(LangItem.RuntimeUnlock, "runtime_unlock", "fn runtime_unlock(word: *mut u64)")
-        // What an executable's `start_thread` calls, and what the thread runs.
-        self.function(
-            LangItem.RuntimeStartThread,
-            "runtime_start_thread",
-            "fn runtime_start_thread(thread: *mut u64, argument: *mut u8) -> bool",
+        self.begin_fn(LangItem.RuntimeLock, "runtime_lock", &[stated("word", word)], LangTy.Unit)
+        self.begin_fn(
+            LangItem.RuntimeUnlock,
+            "runtime_unlock",
+            &[stated("word", word)],
+            LangTy.Unit,
         )
-        self.function(
+        // What an executable's `start_thread` calls, and what the thread runs.
+        let thread = [stated("thread", word), stated("argument", bytes)]
+        self.begin_fn(LangItem.RuntimeStartThread, "runtime_start_thread", &thread, LangTy.Bool)
+        self.begin_fn(
             LangItem.RuntimeThread,
             "runtime_thread",
-            "fn runtime_thread(argument: *mut u8)",
+            &[stated("argument", bytes)],
+            LangTy.Unit,
         )
         // What an executable's fault runs.
-        self.function(
+        self.begin_fn(
             LangItem.RuntimeFault,
             "runtime_fault",
-            "fn runtime_fault(info: *mut u8, context: *mut u8)",
+            &[stated("info", bytes), stated("context", bytes)],
+            LangTy.Unit,
         )
         // What a child runs on Linux until it is another program.
-        self.function(LangItem.RuntimeChild, "runtime_child", "fn runtime_child(argument: *mut u8)")
+        self.begin_fn(
+            LangItem.RuntimeChild,
+            "runtime_child",
+            &[stated("argument", bytes)],
+            LangTy.Unit,
+        )
         // What a panic calls before it prints: it returns to the first thread that panics alone.
-        self.function(LangItem.RuntimePanicLock, "runtime_panic_lock", "fn runtime_panic_lock()")
+        self.begin_fn(LangItem.RuntimePanicLock, "runtime_panic_lock", &[], LangTy.Unit)
         // What an executable calls before its first function.
-        self.function(LangItem.RuntimeStart, "runtime_start", "fn runtime_start()")
+        self.begin_fn(LangItem.RuntimeStart, "runtime_start", &[], LangTy.Unit)
         // How a thread starts and is waited for, and how on Linux in a program that loads a library.
-        self.function(
-            LangItem.StartThread,
-            "start_thread",
-            "fn start_thread(thread: *mut u64, argument: *mut u8) -> bool",
-        )
-        self.function(LangItem.WaitThread, "wait_thread", "fn wait_thread(thread: *mut u64)")
-        self.function(
-            LangItem.StartLinkedThread,
-            "start_linked_thread",
-            "fn start_linked_thread(thread: *mut u64, argument: *mut u8) -> bool",
-        )
-        self.function(
-            LangItem.WaitLinkedThread,
-            "wait_linked_thread",
-            "fn wait_linked_thread(thread: *mut u64)",
-        )
+        self.begin_fn(LangItem.StartThread, "start_thread", &thread, LangTy.Bool)
+        self.begin_fn(LangItem.WaitThread, "wait_thread", &[thread[0]], LangTy.Unit)
+        self.begin_fn(LangItem.StartLinkedThread, "start_linked_thread", &thread, LangTy.Bool)
+        self.begin_fn(LangItem.WaitLinkedThread, "wait_linked_thread", &[thread[0]], LangTy.Unit)
         // What runs a `main` or a test that may wait.
-        self.function(LangItem.RuntimeRun, "runtime_run", "fn runtime_run(job: &mut async fn())")
+        self.begin_fn(LangItem.RuntimeRun, "runtime_run", &[stated("job", job)], LangTy.Unit)
         // What the compiler makes a `Box[dyn T]` and a `Box[fn(…)]` of.
         let held = self.tys.push(LangTy.Param(0))
         let fields = [
@@ -587,11 +701,25 @@ impl LangShapes {
         ]
         self.structure(LangItem.Box, "box", "Box", &["T", "A"], &fields)
         // How the value of a `Box` is reached, to read and to change.
-        self.function(LangItem.BoxGet, "box_get", "fn box_get[@unsized T, A](of: &Box[T, A]) -> &T")
-        self.function(
+        let of = self.reference(Mutability.Shared, LangTy.Of(LangItem.Box))
+        let held = self.reference(Mutability.Shared, LangTy.Param(0))
+        self.begin_generic(
+            LangItem.BoxGet,
+            "box_get",
+            &["T", "A"],
+            "@unsized T, A",
+            &[stated("of", of)],
+            held,
+        )
+        let of = self.reference(Mutability.Mutable, LangTy.Of(LangItem.Box))
+        let held = self.reference(Mutability.Mutable, LangTy.Param(0))
+        self.begin_generic(
             LangItem.BoxGetMut,
             "box_get_mut",
-            "fn box_get_mut[@unsized T, A](of: &mut Box[T, A]) -> &mut T",
+            &["T", "A"],
+            "@unsized T, A",
+            &[stated("of", of)],
+            held,
         )
         // What may change behind a `&`, so no tag is hidden in it.
         let fields = [self.field("value", LangTy.Param(0))]
@@ -635,43 +763,66 @@ impl LangShapes {
         let fields = [self.field("value", shown)]
         self.variant("Value", &fields)
         // How a number, a `bool` and a `char` are shown.
-        self.function(
+        let shown_piece = self.reference(Mutability.Shared, LangTy.Item(LangItem.Piece))
+        self.begin_fn(
             LangItem.ShowPiece,
             "show_piece",
-            "fn show_piece(piece: &Piece, out: &mut Writer)",
+            &[stated("piece", shown_piece), stated("out", writer)],
+            LangTy.Unit,
         )
         // What a call of `panic` runs, given its place.
-        self.function(
+        self.begin_fn(
             LangItem.PanicAt,
             "panic_at",
-            "fn panic_at(place: &Str, message: Fmt) -> Never",
+            &[stated("place", text), stated("message", LangTy.Item(LangItem.FmtTy))],
+            LangTy.NeverTy,
         )
         // What tells of the error a `main` returns.
-        self.function(LangItem.MainFailed, "main_failed", "fn main_failed(error: &dyn Show)")
+        self.begin_fn(LangItem.MainFailed, "main_failed", &[stated("error", shown)], LangTy.Unit)
         // What an `assert` of a comparison runs where it does not hold, given its place.
-        self.function(
+        self.begin_fn(
             LangItem.AssertFailedAt,
             "assert_failed_at",
-            "fn assert_failed_at(place: &Str, comparison: &Str, left: &dyn Show, right: &dyn Show) -> Never",
+            &[
+                stated("place", text),
+                stated("comparison", text),
+                stated("left", shown),
+                stated("right", shown),
+            ],
+            LangTy.NeverTy,
         )
         // What an executable of tests asks whether to run the one named.
-        self.function(LangItem.IsTest, "is_test", "fn is_test(name: &Str) -> bool")
+        self.begin_fn(LangItem.IsTest, "is_test", &[stated("name", text)], LangTy.Bool)
         // What it calls where it ran none.
-        self.function(LangItem.NoTest, "no_test", "fn no_test() -> u8")
+        self.begin_fn(LangItem.NoTest, "no_test", &[], LangTy.Int(U8))
         // What the cases of a test are run by: `Cases` is what the library names so.
-        self.function(
+        let cases = LangTy.Any(self.names.intern("Cases"))
+        let read_cases = self.reference(Mutability.Shared, cases)
+        let changed_cases = self.reference(Mutability.Mutable, cases)
+        let heap = stated("heap", LangTy.Item(LangItem.Heap))
+        self.begin_fn(
             LangItem.TestCases,
             "test_cases",
-            "fn test_cases(heap: Heap, name: &Str, count: u32) -> Cases",
+            &[heap, stated("name", text), stated("count", LangTy.Int(U32))],
+            cases,
         )
-        self.function(LangItem.NextCase, "next_case", "fn next_case(cases: &mut Cases) -> bool")
-        self.function(
+        self.begin_fn(
+            LangItem.NextCase,
+            "next_case",
+            &[stated("cases", changed_cases)],
+            LangTy.Bool,
+        )
+        self.begin_generic(
             LangItem.MadeValue,
             "made_value",
-            "fn made_value[T: Made + Show](heap: Heap, name: &Str, cases: &Cases) -> T",
+            &["T"],
+            "T: Made + Show",
+            &[heap, stated("name", text), stated("cases", read_cases)],
+            LangTy.Param(0),
         )
         // What makes what times a bench: `Bench` is what the library names so.
-        self.function(LangItem.BenchOf, "bench_of", "fn bench_of(heap: Heap) -> Bench")
+        let bench = LangTy.Any(self.names.intern("Bench"))
+        self.begin_fn(LangItem.BenchOf, "bench_of", &[heap], bench)
         self.begin(LangItem.Parse, DefKind.Trait, "parse", "Parse")
         self.assoc("Error")
         let params = [self.field("text", text)]
@@ -685,73 +836,100 @@ impl LangShapes {
         self.variant("NotANumber", &fields)
         self.variant("OutOfRange", &[])
         // How a number is read, whichever it is.
-        self.function(
+        let value = self.tys.push(LangTy.Param(0))
+        let error = self.tys.push(LangTy.Item(LangItem.ParseError))
+        let read = LangTy.ResultTy(value:, error:)
+        self.begin_generic(
             LangItem.ParseNumber,
             "parse_number",
-            "fn parse_number[T](text: &Str) -> Result[T, ParseError]",
+            &["T"],
+            "T",
+            &[stated("text", text)],
+            read,
         )
         self.begin(LangItem.Hash, DefKind.Trait, "hash", "Hash")
-        let params = [self.field("self", by_ref), self.field("into", self.known.hasher)]
+        let hasher = LangTy.Named(self.names.intern("Hasher"))
+        let hasher = self.reference(Mutability.Mutable, hasher)
+        let params = [self.field("self", by_ref), self.field("into", hasher)]
         self.method("hash", &params, LangTy.Unit)
         // What a number, a `bool` and a `char` add to a hash.
-        self.function(
+        let value = self.reference(Mutability.Shared, LangTy.Param(0))
+        self.begin_generic(
             LangItem.HashNumber,
             "hash_number",
-            "fn hash_number[T](value: &T, into: &mut Hasher)",
+            &["T"],
+            "T",
+            &[stated("value", value), stated("into", hasher)],
+            LangTy.Unit,
         )
         // What the backend keeps in registers of several numbers.
-        let parts = LangTy.ArrayOf(elem: self.tys.push(LangTy.Param(0)), len: 1)
+        let parts = LangTy.ArrayOf(elem: self.tys.push(LangTy.Param(0)), len: ArrayLen.Param(1))
         let fields = [self.field("parts", parts)]
         self.structure(LangItem.Simd, "simd", "Simd", &["T", "N"], &fields)
     }
 
-    /// Writes a type as `item` declares it.
-    fn write_ty(self: &Self, ty: Id[LangTy], item: LangItem, out: &mut Writer) {
+    /// Writes a type as what has the parameters `names` declares it.
+    pub(parent) fn write_ty(self: &Self, ty: Id[LangTy], names: &[Symbol], out: &mut Writer) {
         match self.tys[ty] {
             .SelfTy => out.put("Self"),
-            .Param(nth) => out.put(self.names.text(self.params(item)[nth])),
+            .Param(nth) => out.put(self.names.text(names[nth])),
             .Assoc(name) => out.write("Self.${self.names.text(name)}"),
             .Ref(mutability:, pointee:) => {
                 out.put(match mutability {
                     .Shared => "&",
                     .Mutable => "&mut ",
                 })
-                self.write_ty(pointee, item, out)
+                self.write_ty(pointee, names, out)
             },
             .OptionTy(value) => {
                 out.put("Option[")
-                self.write_ty(value, item, out)
+                self.write_ty(value, names, out)
                 out.put("]")
             },
             .ResultTy(value:, error:) => {
                 out.put("Result[")
-                self.write_ty(value, item, out)
+                self.write_ty(value, names, out)
                 out.put(", ")
-                self.write_ty(error, item, out)
+                self.write_ty(error, names, out)
                 out.put("]")
             },
             .Item(item) => out.put(self.name(item)),
-            .Named(name) => out.put(self.names.text(name)),
+            .Of(item) => {
+                out.put(self.name(item))
+                for nth in 0..names.len() {
+                    out.write("${if nth == 0 { "[" } else { ", " }}${self.names.text(names[nth])}")
+                }
+                out.put("]")
+            },
+            .Named(name) | .Any(name) => out.put(self.names.text(name)),
             .Pointer(mutability:, pointee:) => {
                 out.put(if mutability == Mutability.Mutable { "*mut " } else { "*" })
-                self.write_ty(pointee, item, out)
+                self.write_ty(pointee, names, out)
+            },
+            .Alike(pointee) => {
+                out.put("*")
+                self.write_ty(pointee, names, out)
             },
             .Slice(elem) => {
                 out.put("[")
-                self.write_ty(elem, item, out)
+                self.write_ty(elem, names, out)
                 out.put("]")
             },
             .ArrayOf(elem:, len:) => {
                 out.put("Array[")
-                self.write_ty(elem, item, out)
-                out.write(", ${self.names.text(self.params(item)[len])}]")
+                self.write_ty(elem, names, out)
+                match len {
+                    .Param(nth) => out.write(", ${self.names.text(names[nth])}]"),
+                    .Count(count) => out.write(", ${count}]"),
+                }
             },
             .Dyn(of) => out.write("dyn ${self.name(of)}"),
             .Fn(param) => {
                 out.put("fn(")
-                self.write_ty(param, item, out)
+                self.write_ty(param, names, out)
                 out.put(")")
             },
+            .AsyncFn => out.put("async fn()"),
             .Int(ty) => out.write("${ty}"),
             .Float(ty) => out.write("${ty}"),
             .Char => out.put("char"),
@@ -768,7 +946,7 @@ impl LangShapes {
             let field = fields[nth]
             out.put(separator(nth, fields.len(), " and "))
             out.write("`${self.names.text(field.name)}: ")
-            self.write_ty(field.ty, item, out)
+            self.write_ty(field.ty, self.params(item), out)
             out.put("`")
         }
     }
@@ -781,23 +959,12 @@ impl LangShapes {
         for nth in 0..items.len() {
             let declared = items[nth]
             out.put(separator(nth, items.len(), " and "))
-            let signature = declared.signature else {
+            let shape = declared.function else {
                 out.write("the associated type `${self.names.text(declared.name)}`")
                 continue
             }
-            out.write("the function `${self.names.text(declared.name)}(")
-            let params = self.fields_at(signature.params)
-            for nth in 0..params.len() {
-                let param = params[nth]
-                out.put(if nth == 0 { "" } else { ", " })
-                out.write("${self.names.text(param.name)}: ")
-                self.write_ty(param.ty, item, out)
-            }
-            out.put(")")
-            if self.tys[signature.ret] != LangTy.Unit {
-                out.put(" -> ")
-                self.write_ty(signature.ret, item, out)
-            }
+            out.put("the function `")
+            shape.write_head(self, out)
             out.put("`")
         }
         // A number has the trait with no impl, which would state them.
@@ -817,7 +984,7 @@ impl LangShapes {
                 out.put("none")
             } else if fields.len() == 1 && self.names.text(fields[0].name).is_empty() {
                 out.put("one field of type `")
-                self.write_ty(fields[0].ty, item, out)
+                self.write_ty(fields[0].ty, self.params(item), out)
                 out.put("`")
             } else {
                 self.write_fields(fields, item, out)
@@ -845,7 +1012,7 @@ impl Show for LangShape {
         let LangShape(shapes:, item:) = *self
         out.write("`${shapes.name(item)}")
         if shapes.kind(item) == DefKind.Fn {
-            return out.write("` is the function `${shapes.text(shapes.spec(item).form)}`")
+            return out.write("` is the function `${FnText.new(shapes, shapes.function(item))}`")
         }
         let params = shapes.params(item)
         for nth in 0..params.len() {
@@ -872,7 +1039,7 @@ impl Show for LangShape {
 
 impl LangTraitItem {
     pub fn kind(self: Self) -> DefKind {
-        match self.signature {
+        match self.function {
             Some(_) => DefKind.Fn,
             None => DefKind.AssocType,
         }
@@ -881,8 +1048,9 @@ impl LangTraitItem {
 
 test "each lang item is named by its marker" fn(heap: Heap) {
     let shapes = LangShapes.new(heap)
-    for item in &LANG_ITEMS {
-        assert(shapes.from_marker(shapes.marker(*item)) == Some(*item))
+    for nth in 0..LangItem.COUNT {
+        let item = shapes.item(nth)
+        assert(shapes.from_marker(shapes.marker(item)) == Some(item))
     }
     assert(shapes.from_marker("option") == Some(LangItem.OptionTy))
     assert(shapes.name(LangItem.OptionTy) == "Option")

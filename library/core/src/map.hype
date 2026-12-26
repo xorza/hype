@@ -566,6 +566,11 @@ test "a full block of places has the keys hashed anew" fn(heap: Heap) {
             assert(map.get(&key_of(nth)) == Some(&value))
         }
         assert(map.get(&key_of(2000)) is None)
+        mut before = 0_u64
+        for (value:, ..) in &map {
+            assert(before <= *value)
+            before = *value
+        }
     }
 }
 

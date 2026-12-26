@@ -12,14 +12,14 @@ use program.warning.{Warning, WarningKind, warn}
 /// is not read by that.
 pub(parent) fn warn_unread_results(checker: &mut Checker, hir: &Hir) {
     let result = checker.names.program.lang.get(LangItem.ResultTy)
-    mut unread = BitSet.new(checker.heap, hir.bindings.len())
+    mut unread = BitSet.new(checker.heap, hir.tables.bindings.len())
     mut is_any = false
-    for id in hir.bindings.ids() {
+    for id in hir.tables.bindings.ids() {
         if id.index() < hir.param_count {
             continue
         }
-        let Binding(name:, ty:, role:, ..) = hir.bindings[id]
-        let token = hir.binding_tokens[id.index()]
+        let Binding(name:, ty:, role:, ..) = hir.tables.bindings[id]
+        let token = hir.tables.binding_tokens[id.index()]
         if checker.names.program.types[ty] is .Adt(def:, ..) &&
                 Some(def) == result &&
                 role == Role.Named &&
@@ -31,24 +31,24 @@ pub(parent) fn warn_unread_results(checker: &mut Checker, hir: &Hir) {
     if !is_any {
         return
     }
-    for closure in &hir.closures {
+    for closure in &hir.tables.closures {
         for param in closure.params {
             unread.remove(BindingId.new(param))
         }
     }
-    mut assigned = BitSet.new(checker.heap, hir.exprs.len())
-    for expr in &hir.exprs {
+    mut assigned = BitSet.new(checker.heap, hir.tables.exprs.len())
+    for expr in &hir.tables.exprs {
         if *expr is .Assign(op: None, place:, ..) {
             assigned.insert(place)
         }
     }
-    for id in hir.exprs.ids() {
-        if hir.exprs[id] is .Binding(binding) && !assigned.contains(id) {
+    for id in hir.tables.exprs.ids() {
+        if hir.tables.exprs[id] is .Binding(binding) && !assigned.contains(id) {
             unread.remove(binding)
         }
     }
     for binding in unread.iter() {
-        let token = hir.binding_tokens[binding.index()]
+        let token = hir.tables.binding_tokens[binding.index()]
         let kind = WarningKind.UnreadResult(checker.names.symbol(token))
         let at = checker.names.at_token(token)
         warn(checker.names.program, Warning(kind:, at:))

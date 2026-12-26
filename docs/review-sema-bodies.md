@@ -584,110 +584,6 @@ Order against the area `soundness`:
   `state_contract` in `borrowck/contract.hype`, which soundness-9 makes and which stays there.
 - The rest has no order against it.
 
-#### sema-bodies-9. The stack of the machine is two buffers
-Files: `machine/stack.hype` (new), `machine/memory.hype`, `compiler/hype/sema/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `machine/memory.hype:34-37`, `:316-345`: a slot keeps the largest local that was ever at its place, and nothing counts it. A local of 4,000,000 bytes reached at many depths took 773 MiB; the C compiler takes 17. Target: `Stack` and `LocalSlot` as in section 2.1. `enter` appends one run for the call, `leave` truncates, `renew` clears a range and gives the slot a new life. A copy between two locals is a copy inside one buffer, so `copy_between` serves the heap alone. The decision "Each allocation is its own buffer" (`compiler/hype/sema/AGENTS.md:139`) changes with it: each local is bounded by its slot, and each block of the heap has a buffer; a use past an end is found as before.
-      Test: `machine/stack.hype`: a local of 4,000,000 bytes begun after 0, 1 and 2 others of 8 bytes: `bytes.len()` is 4,000,000, 4,000,008 and 4,000,016, and 0 after each `leave`. The peak of the program above is measured before and after. The tests of lives and bounds in `machine/memory.hype` hold for two locals side by side: a read of 1 byte past the first is `OutOfBounds`, and not the first byte of the second.
-- [ ] `machine/memory.hype:578-596`, `:728-740`: `write_pointer` takes the old pointer out by `write` and puts the new one in, so the list moves twice. Target: `put(at, size, bits)` writes the bytes, and `write` and `write_pointer` each call `replace_pointers` once.
-      Test: `stand_at(d, &[0, 8, 24, 32])` and the rest of that test stay as they are.
-
-#### sema-bodies-13. What is put off has one file
-Files: `check/pending.hype` (new), `check/body_tables.hype`, `check.hype`, `check/fit.hype`
-Needs: nothing      Waits for the owner: nothing
-
-A move with no change in behaviour, right before sema-bodies-14.
-
-- [ ] `check/body_tables.hype:37-57`, `check.hype:563-618`: eight lists wait for the end of the body, and their order stands in `settle_body` among other work. Target: `Pending` with `settle`, which holds the order of today, and the types `Matched`, `Inferred`, `Asked`, `PutOff`, `Question`, `Obligation`, `Crossing` and `Hiding`.
-      Test: every `.hir`, `.err` and `.mir` is as it was, byte for byte.
-- [ ] `check/walk.hype:80`: `is_empty` leaves out `called`. Target: it asks `called is None` too. `condition` stays out: it belongs to a checker made for one value and is never cleared.
-      Test: the assert on `Walk.is_empty` over all cases.
-
-#### sema-bodies-14. How a closure is given its captures is asked at the end
-Files: `check/closure.hype`, `check/pending.hype`, `check/fit.hype`, `tests/check/closure_values.hype`, `err_closure_values.hype`
-Needs: sema-bodies-13      Waits for the owner: nothing
-
-- [ ] `check/closure.hype:253-273`: `env_found` reads an `Expr.Move` that `settle_asked` may take back. `let x = v.pop()`, `let g = move || x`, `g()`, `g()`, `v.push(1_i32)` is refused as a use after a move, and is taken with the `push` first. Target: where a move of a capture is still asked, the closure's `env` is provisional and `Question.Env(closure)` waits. Its uses push an expression `into` and ask `Question.EnvUsed`: `closure_called` (`:954`) and `closure_as` (`:851`), which tells `ClosureLentChanges` and `ClosureLentOnce`. `settle` writes the final `Ref` or `Own` into `into`, as `Returned` does.
-      Test: `tests/check/closure_values.hype`: the five lines with `g().drop()` twice, in both orders of `v.push`, with the same `Expr` for each call. `tests/check/err_closure_values.hype`: the same with `v.push` of a `Box`, which is not copied: the second call is a use after a move.
-
-#### sema-bodies-15. `mir/lower.hype` is split around `BodyBuilder`
-Files: `mir/lower.hype`, `mir/lowered.hype`, `mir/body_builder.hype`, `mir/lower/*.hype` (new), `mir/dataflow.hype`, `borrowck.hype`, `borrowck/effects.hype`, `check.hype`
-Needs: which change the same file      Waits for the owner: nothing
-
-No change in behaviour: every file of `tests/mir/` and the bytes of the built compiler are as before. Each item is a
-commit that builds.
-
-- [ ] `mir/lower.hype:47-166`: what a body becomes is declared in the file that makes it, so the dataflow and the borrow check import the lowering. Target: `mir/lowered.hype`, with `Root`.
-      Test: `tests/mir`, `tests/check`.
-- [ ] `mir/lower.hype:182-246`: twelve of the 32 fields are the blocks being written, and four places push a statement without `push` (`:580`, `:588`, `:599`, `:2245`). Target: `BodyBuilder` with its private lists, `begin_storage` and `end_storage`; `Pending` is named `Draft`. `Lowerer.builder` holds it.
-      Test: a `test` in `mir/body_builder.hype`: two blocks of which nothing reaches the second give a `Mir` of one block, and the read noted before `push` has the point of that statement.
-- [ ] `mir/lower.hype:293-321`: the scopes, loops, defers and live locals are four lists with one rule. Target: `Scopes` in `mir/lower/scopes.hype`, with the functions the table of section 2.4 names.
-      Test: `tests/mir/defer.mir`, `drops.mir`, `loops.mir`.
-- [ ] `mir/lower.hype:403-3156`: the rest of the methods become free functions in the files of section 2.4. The long arms of `lower` are methods of the names there already, and `lower_loop` beside them, but for `lower_jump`: with all of them in one frame, a chain of 511 boxes took 7 of the 8 MB of the stack. Target: the table; the longest are `mir/lower.hype` and `matches.hype`, and `lower` is one line an arm.
-      Test: `tests/mir`, whole.
-
-#### sema-bodies-16. Starts, dumps and the walk over operands
-Files: `mir/start.hype`, `mir/dump.hype` (new), `mir/operators.hype`, `mir.hype`, `program/entry.hype`, `mir/move_paths.hype`, `borrowck.hype`, `borrowck/liveness.hype`, `borrowck/effects.hype`
-Needs: sema-bodies-15      Waits for the owner: nothing
-
-- [ ] `mir/operators.hype:280-603`: what a run starts at stands beside the operators, and names its blocks by sums (`first + 1` to `first + 5`, `3 * nth + 1`). Target: `mir/start.hype`; each block is `builder.block()`. `of_operator` and `of_drop` stay.
-      Test: `tests/mir/main_result.mir` and `tests.mir`, unchanged.
-- [ ] `mir.hype:725-1076`: 350 lines of a dump stand in the file of the type. Target: `mir/dump.hype`. sema-tables-22 is the same for `hir.hype` (area `sema-tables`); one shape for both.
-      Test: `tests/mir`, unchanged.
-- [ ] `mir.hype:488-519`, `borrowck.hype:1535-1564`, `mir/move_paths.hype:241-270`, `borrowck/liveness.hype:226-259`: four matches say what the operands of an `Rvalue` are. Target: `Mir.each_operand`; each walk keeps its arms for `Ref`, `Own`, `Discriminant` and `Len`. `Operand.place` for the matches that open one.
-      Test: a `test` in `mir.hype`: `Binary(a, b)` gives a then b, `Aggregate` of three its three in order, `Len(p)` none.
-- [ ] `borrowck.hype:1849`: `Borrowck.node` is `Mir.node_of` line for line, and `borrowck.hype:530-531` and `borrowck/effects.hype:52-53` build a block's end by hand. Target: `node` goes; the two take `mir.end_of(block)`.
-      Test: `tests/check/err_borrows.err` and `err_effect_borrows.err`, unchanged.
-- [ ] `mir/lower.hype:103-110`: `find_read` scans every read of the body, for each `Deinit`. Target: `reads.count_before(|read| read.at < at)` and then the run of that point; `Point` implements `Ord`, by its block and then its statement, and `finish` asserts the order.
-      Test: a `test` in `mir/lowered.hype`: reads at the points 0, 2, 2 and 5; the second of point 2 is found by its place, point 3 gives `None`.
-
-#### sema-bodies-17. `check.hype` holds the checker alone
-Files: `check.hype`, `check/expect.hype`, `check/resolved.hype`, `check/matched.hype` (new), `check/body_tables.hype`, `hir.hype`, `check/iteration.hype`
-Needs: sema-bodies-14      Waits for the owner: nothing
-
-No change in behaviour.
-
-- [ ] `check.hype:788-905`: `check_matched`, `at_side` and `is_never_made` are used by nothing else there. Target: `check/matched.hype`, with `check_matched` split by what is matched: a `let`, a `match`, an `is`, a loop's pattern.
-      Test: `tests/check/err_matches.err`, `err_patterns.err`, unchanged.
-- [ ] `check.hype:115-215`, `:959-1110`: the types of a place and the walk that puts variables in stand in the file of the checker. Target: `check/expect.hype` and `check/resolved.hype`. They do not go to `check/infer.hype`, which needs no program and is tested so.
-      Test: `tests/check`, unchanged.
-- [ ] `check.hype:406-541`: `body` is 136 lines of three steps. Target: `body_head`, `body_params` and `body_block`.
-      Test: `tests/check`, unchanged.
-- [ ] `check/body_tables.hype:21-33`, `hir.hype:34-57`: twelve tables stand in two structs and are moved one by one. Target: `HirTables`.
-      Test: `tests/check`, unchanged.
-- [ ] `check/iteration.hype:15`, `:484`: `held` is imported by name and written `statement.held`, as a local has its name. Target: the local is `item`.
-      Test: none.
-
-#### sema-bodies-18. The borrow check is split into files
-Files: `borrowck.hype`, `borrowck/constraints.hype`, `signature.hype`, `loans.hype`, `blame.hype` (new)
-Needs: sema-bodies-16, which change the same file      Waits for the owner: nothing
-
-- [ ] `borrowck.hype:258-1901`: one file holds what is gathered, what a signature is held to, the loans and the words of the errors. Target: the files of section 2.4, as free functions over `&Borrowck` or `&mut Borrowck`, beside `borrowck/contract.hype`, which soundness-9 made and which keeps what a signature states; `constrain` has a function for each statement and end that is over ten lines. No change in behaviour.
-      Test: `err_borrows`, `err_references`, `err_moves` and each `err_effect*` of `tests/check`, unchanged.
-
-#### sema-bodies-19. What is solved cannot be added to
-Files: `borrowck/constraints.hype`, `borrowck/solved.hype` (new), `borrowck/regions.hype`, `borrowck.hype`, `borrowck/effects.hype`, `withs.hype`
-Needs: sema-bodies-18      Waits for the owner: nothing
-
-- [ ] `borrowck.hype:139-187`, `borrowck/regions.hype:365-397`: `values` and `entry` are `Option`s that say which phase runs, with an assert and a panic beside them. Target: `Gatherer`, `Constraints.solve(self) -> Solved`, and `flow` returning its `EntryStates`.
-      Test: `tests/check`, unchanged; a constraint after `solve` does not compile, as the value is moved.
-- [ ] `borrowck/regions.hype:330-361`: `sources` scans every constraint for each region it reaches. It takes 41 % of the check of a body with 4,000 calls that ask it, and 0.02 % of this repository. Target: `ByShort`, built at the first ask.
-      Test: a `test` in `borrowck/solved.hype`: with `a: b`, `b: c` and `d: c` the sources of `c` are a, b, c and d; with `is_passed` refusing the local of `b` they are c and d. Measured by the check of the generated body at 2,000 and 4,000 calls: the time doubles, and does not grow 3.4 times.
-
-#### sema-bodies-20. The machine holds the program it runs
-Files: `machine.hype`, `machine/memory.hype`, `machine/kept.hype`, `machine/tests.hype`, `check/comptime_value.hype`, `program/comptime_value.hype`
-Needs: sema-bodies-9      Waits for the owner: nothing
-
-- [ ] `machine.hype:198-219`, `machine/kept.hype:268`, `machine/memory.hype:596-611`: the loop over the parameters of `call`, the entry `None` of `held`, the arm that reads it and `write_bytes` serve nobody. `Located`, `Machine.place` and `Pointer` are `pub` for no user, and three doc links name nothing. Target: they go, or narrow to `pub(parent)`.
-      Test: `machine/tests.hype` as it is.
-- [ ] `machine.hype:478-1290`: eleven methods take `program, mir, locals`, and eleven matches open an operand to its place. Target: `Machine.program`, `Body`, `Operand.place` and `held_pointer`. `compute` runs the machine in a block and takes an `Ended` out of it, as the program is changed after.
-      Test: `tests/check/err_comptime*`, `tests/run/comptime*`, unchanged.
-- [ ] `machine.hype:637-689`, `machine/memory.hype:277-311`: each value that reads a table copies it, with a mark for each byte, into a machine that lives for that value. Target: `Base.Data(LinkTarget)`. `texts`, `globals`, `held` and `Kept.held` go. A copy out of data writes the offset of each link into its 8 bytes.
-      Test: `machine/memory.hype`: a write through a pointer to data is `ReadOnly`, a read of a link as a number `PointerRead`, and a copy of a `&Str` out of a global gives a pointer to that text.
-- [ ] `machine/kept.hype:157-162`: an array of structs puts an entry for each of its values on the list at once. Target: one entry stays with `count - 1`, so the list is as long as the type is deep.
-      Test: the order of the links does not matter, as they are sorted; `tests/run/comptime.out` unchanged.
-
 #### sema-bodies-21. The buffers of a body are kept for the next
 Files: `check/body_room.hype` (new), `check.hype`, `mir/lower.hype`, `mir/body_builder.hype`, `borrowck.hype`
 Needs: sema-bodies-15, sema-bodies-19      Waits for the owner: nothing
@@ -710,6 +606,14 @@ Needs: nothing      Waits for the owner: nothing
   argument that states it. A range takes a `Never` for either bound too, by the type of the other.
 - **sema-bodies-3**: `through` tells an error by `Reported()` where a literal of no type is told of as the body ends. The bootstrap says that a type is not known yet wherever `hype` does: at a `for`, an index, a call, a substitution, a field, a tuple's pattern and `.Name`. Of two types
   not known that are one, both now tell of the first.
+- **sema-bodies-14**: what each use of an open closure asks is one of two, `EnvTaken` where it is taken as a `fn` and `EnvUsed` where it is called, as a closure that calls an open one is open itself. The bootstrap had the same guess and died of it on an assertion, and is settled alike.
+  It also gave a closure away through a `&` to it, so one that ends what it captured ran twice: a call of one is now held to what any other move out of a place is.
+- **sema-bodies-15**: a statement or the end of a block takes the reads that no operand still waits with, by `wait_reads` and `resume_reads` in place of `push_ahead`, as the fix of soundness-4 has it. What only touches the lists of `Scopes` is a method of it. A name that a local would hide got another: `lower_place`, `lower_operand`, `test_pattern`, `exit_to`. The operations that one statement writes are lowered by one function, `lower_operation`.
+- **sema-bodies-16**: `Program.dump_mir`, which writes every body, went to `mir/dump.hype` too, so that `program` does not use the printer. A walk that has no arm for a new `Rvalue` is not told: `each_operand` is, which has no `_`. `BodyBuilder` has `call` and `drop_place`, by which the lowering, the starts and the bodies of `mir/operators.hype` write both.
+- **sema-bodies-18**: a field of `Borrowck` that a module under it reads is `pub`, and with it the type it has, as the module is at the top of `sema`. sema-bodies-19 puts the most of them behind types of their own.
+- **sema-bodies-19**: a place read after the regions were solved could still add constraints, where two regions of what it is a part of are one of its own, and `sources` went by them. So the gathering reads each place that is asked for later, a call's arguments and what the body is given among them, and keeps the regions of each by the place: `Solved` has no way to add one, and a place not read is a panic. The constraints by the region that is outlived are a value, `Sources`, which the check of effects and that of `with`s make where they have something to ask, in place of an `Option` filled at the first ask. The reader of statements is `borrowck/gather.hype`, apart from `Constraints`.
+- **sema-bodies-9**: a slot is the same type for a local and for a block of the heap, `Slot`, with the bytes it is of in a `Buffer`, so each read and write is one path. A slot is named by a `SlotId` of 32 bits: by a `usize`, each `Pointer` was wider and a run took 8 % longer. A list of pointers goes with a slot of over 128 bytes, as no smaller one holds more than 16. A local of 4,000,000 bytes at 100 depths took 774 MiB and takes 22.
+- **sema-bodies-20**: a pointer into data has a base of its own for a text and for a global, `Base.Text` and `Base.Global`, in place of one around a `LinkTarget`, as an enum in an enum takes a word more. The machine's steps stay counted by `take_step`. The bound of the stack was stated twice and is `limits.STACK_BYTES_MAX` alone.
 
 ## Decisions
 

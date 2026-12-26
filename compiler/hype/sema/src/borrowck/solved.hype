@@ -1,0 +1,139 @@
+//! What each region of a body holds, once all that is said of the regions is gathered.
+
+use borrowck.checked_body.CheckedBody
+use borrowck.constraints.{Constraints, Loan, LoanId, Outlives, TypedPlace}
+use borrowck.liveness.live_runs
+use borrowck.region_values.RegionValues
+use borrowck.regions.{Element, Points, RegionId, Regions}
+use collections.id.{Id, Run}
+use collections.table.Table
+use core.alloc.Heap
+use core.cmp.Ord
+use core.map.Map
+use core.panic.panic
+use core.vec.Vec
+use hir.Borrow
+use mir.{LocalId, Place}
+
+/// The regions and the loans of a body, with what each region holds. Nothing is added to it: what is
+/// asked of a place is what the place was read to have as the constraints were gathered.
+pub struct Solved {
+    pub points: Points,
+    pub regions: Regions,
+    pub region_count: usize,
+    pub values: RegionValues,
+    /// What outlives what, in the order it was gathered.
+    pub constraints: Vec[Outlives],
+    /// The loans, those of one local a run, in the order of the locals.
+    pub loans: Table[Loan],
+    /// The first loan of each local, by the local's index, then how many there are.
+    loan_starts: Vec[usize],
+    /// Where a loan is used no more, though it was at the point before: in the order of the
+    /// points, those of one block being a run.
+    pub loan_ends: Vec[(element: Id[Element], loan: LoanId)],
+    /// The loan of each statement that makes one, by the statement's point.
+    pub loan_at: Map[usize, LoanId],
+    /// The loan in two phases of each local a `&mut` is lent to for a call.
+    pub two_phase: Map[LocalId, LoanId],
+    /// As [`Constraints`] has them.
+    pub params: Vec[(param: usize, region: RegionId)],
+    parts: Map[Place, TypedPlace],
+}
+
+impl Solved {
+    /// Finds what each region holds: one that outlives the body every point and its own end, a local's
+    /// the points where the local is live, and each also what every region it outlives holds.
+    pub(parent) fn solve(heap: Heap, of: CheckedBody, constraints: Constraints) -> Self {
+        let Constraints(regions:, region_count:, all:, loans:, params:, parts:, ..) =
+            constraints.move()
+        let mir = of.mir
+        let points = Points.new(heap, mir)
+
+        // Those of one local stay in the order of what makes them.
+        mut ordered = loans.move().into_rows()
+        ordered.as_mut_slice().sort_by(|a, b| {
+            match a.place.local.index().cmp(&b.place.local.index()) {
+                .Equal => points.index(a.at).cmp(&points.index(b.at)),
+                order => order,
+            }
+        })
+        mut loan_starts = Vec.new(heap)
+        for local in mir.locals.ids() {
+            loan_starts.push(
+                ordered.as_slice().count_before(|loan| loan.place.local.index() < local.index()),
+            )
+        }
+        loan_starts.push(ordered.len())
+        mut loans: Table[Loan] = Table.new(heap)
+        mut loan_at = Map.new(heap)
+        mut two_phase = Map.new(heap)
+        for loan in ordered.move() {
+            let id = loans.push(loan)
+            loan_at.insert(points.index(loan.at), id).drop()
+            if loan.borrow == Borrow.TwoPhase {
+                two_phase.insert(loan.holder, id).drop()
+            }
+        }
+
+        let live = live_runs(heap, mir, of.destroying, &points, &regions)
+        let values = RegionValues.solve(heap, region_count, all.as_slice(), |region, runs| {
+            if region.index() < regions.universal_count() {
+                let end = points.end(region).index()
+                runs.push(Run.new(0, points.count()))
+                runs.push(Run.new(end, end + 1))
+            } else if regions.is_of_local(region) {
+                runs.push_all(live.of(regions.local_of(region)))
+            }
+        })
+
+        mut loan_ends = Vec.new(heap)
+        for loan in loans.ids() {
+            for run in values.runs(loans[loan].region) {
+                loan_ends.push((element: Id.new(run.end()), loan:))
+            }
+        }
+        loan_ends.as_mut_slice().sort_by(|a, b| {
+            match a.element.index().cmp(&b.element.index()) {
+                .Equal => a.loan.index().cmp(&b.loan.index()),
+                order => order,
+            }
+        })
+        Solved(
+            points: points.move(),
+            regions: regions.move(),
+            region_count:,
+            values: values.move(),
+            constraints: all.move(),
+            loans: loans.move(),
+            loan_starts: loan_starts.move(),
+            loan_ends: loan_ends.move(),
+            loan_at: loan_at.move(),
+            two_phase: two_phase.move(),
+            params: params.move(),
+            parts: parts.move(),
+        )
+    }
+
+    /// The type and the regions of a place, a part of a local, that was read as the constraints were
+    /// gathered.
+    pub(parent) fn part(self: &Self, place: Place) -> TypedPlace {
+        *(self.parts.get(&place) else {
+            panic("a place asked for is read while the constraints are gathered")
+        })
+    }
+
+    /// Whether a loan may be used at a point, or past the end of a region of the signature.
+    pub(parent) fn is_used_at(self: &Self, loan: LoanId, element: Id[Element]) -> bool {
+        self.values.contains(self.loans[loan].region, element)
+    }
+
+    /// Whether what a region of the signature holds is used past the end of another.
+    pub(parent) fn reaches_end(self: &Self, long: RegionId, short: RegionId) -> bool {
+        self.values.contains(long, self.points.end(short))
+    }
+
+    /// The loans of a local, by their positions.
+    pub(parent) fn loans_of(self: &Self, local: LocalId) -> Run {
+        Run.new(self.loan_starts[local.index()], self.loan_starts[local.index() + 1])
+    }
+}

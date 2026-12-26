@@ -219,9 +219,8 @@ impl Reach {
             for nth in mir.blocks[block].statements {
                 match mir.statements[nth] {
                     .Assign(value: .Erase(operand:, ty:), ..) => {
-                        let place = match operand {
-                            .Copy(place) | .Move(place) => place,
-                            _ => { panic("a reference erased is no constant") },
+                        let place = operand.place() else {
+                            panic("a reference erased is no constant")
                         }
                         let reference = mir.place_ty(program, place)
                         let from = program.pointee(reference)

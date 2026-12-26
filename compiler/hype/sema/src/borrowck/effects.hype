@@ -5,14 +5,15 @@
 //! one may run inside another.
 
 use borrowck.Borrowck
+use borrowck.constraints.TypedPlace
 use borrowck.regions.PlaceRegions
+use borrowck.sources.Sources
 use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
-use core.path.name
 use core.vec.Vec
 use mir.{ENTRY, Point}
-use mir.lower.{Given, Implementation}
+use mir.lowered.{Given, Implementation}
 use program.Program
 use program.def.DefId
 use program.error.SemaError
@@ -42,16 +43,15 @@ pub(parent) enum Refused { One(def: DefId), Any }
 /// one could call it while another's runs. Both go by the regions, which each value a closure is
 /// put in shares with what the closure holds. What implements an effect made for sharing is
 /// `Sync`, as no closure is that uses one whose operations change its implementation.
-pub(parent) fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut Vec[SemaError]) {
-    let program = borrowck.program
-    let mir = borrowck.mir
+pub(parent) fn check_effects(borrowck: &Borrowck, heap: Heap, errors: &mut Vec[SemaError]) {
+    let program = borrowck.of.program
+    let mir = borrowck.of.mir
     mut operations = Vec.new(heap)
     for block in mir.blocks.ids() {
         match mir.blocks[block].terminator {
             .Call(callee: .Item(def:, ..), args:, ..) => {
                 if operation_of(program, def) is Some(effect_def) {
-                    let run = &mir.blocks[block].statements
-                    let at = Point(block:, statement: run.end() - run.start())
+                    let at = mir.end_of(block)
                     for arg in &mir.operands(args)[1..] {
                         match *arg {
                             .Copy(place) | .Move(place) => {
@@ -69,7 +69,7 @@ pub(parent) fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut V
         }
     }
     mut implementations: Vec[Implementation] = Vec.new(heap)
-    for item in &borrowck.lowered.implementations {
+    for item in &borrowck.of.lowered.implementations {
         if !is_shared_effect(program, item.effect_def) &&
                 may_reach(program, mir.locals[item.local].ty) {
             implementations.push(*item)
@@ -78,26 +78,28 @@ pub(parent) fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut V
     if operations.is_empty() && implementations.is_empty() {
         return
     }
+    let solved = &borrowck.solved
+    let sources = Sources.new(heap, solved.region_count, solved.constraints.as_slice())
     let origins = origins(borrowck, heap)
     for (effect_def:, place:, at:) in operations.move() {
-        let (regions:, ..) = borrowck.place(place, at)
-        if held(borrowck, heap, origins.as_slice(), regions, Refused.One(effect_def)) is
+        let TypedPlace(regions:, ..) = borrowck.place(place)
+        if held(borrowck, heap, &sources, origins.as_slice(), regions, Refused.One(effect_def)) is
                 Some(held) {
-            let at = borrowck.location(borrowck.node(at))
+            let at = borrowck.of.location(borrowck.of.mir.node_of(at))
             errors.push(SemaError.Effect(EffectError.OperationReached(effect_def:, held:, at:)))
         }
     }
     for Implementation(effect_def:, local:, node:) in implementations.move() {
-        let regions = borrowck.regions.of_local(local)
-        let held = match held(borrowck, heap, origins.as_slice(), regions, Refused.Any) {
+        let regions = borrowck.solved.regions.of_local(local)
+        let held = match held(borrowck, heap, &sources, origins.as_slice(), regions, Refused.Any) {
             Some(found) => Some(found),
             None => {
                 let ty = mir.locals[local].ty
-                holds_param(program, ty, borrowck.body.def).then(|| EffectHeld.Param)
+                holds_param(program, ty, borrowck.of.body.def).then(|| EffectHeld.Param)
             },
         }
         if held is Some(held) {
-            let at = borrowck.location(node)
+            let at = borrowck.of.location(node)
             errors.push(
                 SemaError.Effect(EffectError.ImplementationReaches(effect_def:, held:, at:)),
             )
@@ -108,14 +110,14 @@ pub(parent) fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut V
 /// Everything in the body a closure that uses an effect may come from: what is passed for
 /// one, what the caller gives, and each value of a type parameter's type where a `dyn` or a
 /// `fn` hides it.
-fn origins(borrowck: &mut Borrowck, heap: Heap) -> Vec[Origin] {
-    let program = borrowck.program
-    let mir = borrowck.mir
+fn origins(borrowck: &Borrowck, heap: Heap) -> Vec[Origin] {
+    let program = borrowck.of.program
+    let mir = borrowck.of.mir
     mut origins = Vec.new(heap)
-    let lowered = borrowck.lowered
+    let lowered = borrowck.of.lowered
     let start = Point(block: ENTRY, statement: 0)
     for Given(place:, given:) in &lowered.given {
-        let (ty:, regions:) = borrowck.place(*place, start)
+        let TypedPlace(ty:, regions:) = borrowck.place(*place)
         let held = match *given {
             .Effect(effect_def) => {
                 if is_shared_effect(program, effect_def) {
@@ -139,9 +141,9 @@ fn origins(borrowck: &mut Borrowck, heap: Heap) -> Vec[Origin] {
 }
 
 /// The regions of each place where a `dyn` or a `fn` hides a value of a type parameter's type.
-pub(parent) fn hidden_params(borrowck: &mut Borrowck, heap: Heap) -> Vec[PlaceRegions] {
-    let program = borrowck.program
-    let mir = borrowck.mir
+pub(parent) fn hidden_params(borrowck: &Borrowck, heap: Heap) -> Vec[PlaceRegions] {
+    let program = borrowck.of.program
+    let mir = borrowck.of.mir
     mut hidden = Vec.new(heap)
     for block in mir.blocks.ids() {
         for statement in 0..mir.statements(block).len() {
@@ -156,25 +158,27 @@ pub(parent) fn hidden_params(borrowck: &mut Borrowck, heap: Heap) -> Vec[PlaceRe
                 _ => continue,
             }
             // An implementation made a pair is of a parameter that stands for one alone.
-            if !holds_param(program, erased, borrowck.body.def) {
+            if !holds_param(program, erased, borrowck.of.body.def) {
                 continue
             }
-            let (regions:, ..) = borrowck.place(place, Point(block:, statement:))
+            let TypedPlace(regions:, ..) = borrowck.place(place)
             hidden.push(regions)
         }
     }
     hidden
 }
 
-/// What of `origins` a value whose regions are `regions` may hold that is `refused`.
-pub(parent) fn held(
+/// What of `origins` a value whose regions are `of_value` may hold that is `refused`.
+fn held(
     borrowck: &Borrowck,
     heap: Heap,
+    sources: &Sources,
     origins: &[Origin],
-    regions: PlaceRegions,
+    of_value: PlaceRegions,
     refused: Refused,
 ) -> Option[EffectHeld] {
-    let sources = borrowck.regions.sources(heap, borrowck.regions.listed(regions), |_| true)
+    let regions = &borrowck.solved.regions
+    let sources = sources.of(heap, regions.listed(of_value), |_| true)
     mut found = None
     for origin in origins {
         let held = match origin.held {
@@ -193,7 +197,7 @@ pub(parent) fn held(
         if found is Some(_) && held != EffectHeld.Used {
             continue
         }
-        let from = borrowck.regions.listed(origin.regions)
+        let from = regions.listed(origin.regions)
         if from.iter().any(|region| sources.contains(*region)) {
             found = Some(held)
             if held == EffectHeld.Used {

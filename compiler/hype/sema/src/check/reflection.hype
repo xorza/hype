@@ -1,10 +1,11 @@
 //! What a body does with what is read of a type as it is compiled: loops over its fields, and
 //! values and fields read by them.
 
-use check.{Checker, Expect, FieldName, FieldsOf}
+use check.Checker
 use check.closure.capture
 use check.comptime_value.named_constant
 use check.construct.{field_position, field_visible_ty, struct_fields}
+use check.expect.{Expect, FieldName, FieldsOf}
 use check.fit.known
 use check.flow.LoopFrame
 use check.literal.constant
@@ -189,7 +190,7 @@ pub(parent) fn get(
         let value = box_get(checker, base) else { break }
         base = value
     }
-    let found = known(checker, checker.body.tys[base], checker.node(base))
+    let found = known(checker, checker.body.hir.tys[base], checker.node(base))
     if found == checker.error {
         return Some(checker.error_expr(node))
     }
@@ -265,7 +266,7 @@ fn payload_part(
     let ty = field_type(&mut checker.names, of, nth)
     let binding = BindingId.new(first.index() + nth)
     capture(checker, binding, node)
-    let bound = checker.body.bindings[binding].ty
+    let bound = checker.body.hir.bindings[binding].ty
     let value = checker.push(Expr.Binding(binding), bound, node)
     if bound == ty || bound == checker.error {
         value
@@ -328,11 +329,11 @@ pub(parent) fn field_by_name(
 /// The name of a field that the value written at `name` is, as the program is compiled.
 fn known_field_name(checker: &mut Checker, name: NodeId) -> Result[FieldName, Reported] {
     let value = checker.expr(name, Expect.Ty(checker.text_ref))
-    if checker.body.tys[value] == checker.error {
+    if checker.body.hir.tys[value] == checker.error {
         fail checker.names.assert_reported()
     }
     let at = checker.names.at(name)
-    match checker.body.exprs[value] {
+    match checker.body.hir.exprs[value] {
         .Literal(value) => {
             match checker.names.program.types.values[value] {
                 .Text(symbol) => { return FieldName(symbol:, at:, is_written: false) },

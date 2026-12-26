@@ -3,7 +3,7 @@
 //! and one instance of a function that reflects. Each region of a type parameter's is of the
 //! argument, as a call holds it.
 
-use borrowck.{Body, Borrowck}
+use borrowck.checked_body.{Body, CheckedBody}
 use collections.id.Run
 use core.panic.panic
 use mir.{LocalId, RESULT}
@@ -28,8 +28,8 @@ pub(parent) fn declared(body: Body, program: &Program) -> Option[Instance] {
 
 /// What the region at a position of the result's is by the signature a caller knows, where that
 /// states no parameter for it: of a type parameter's argument or of an associated type.
-pub(parent) fn param_region(borrowck: &Borrowck, position: usize) -> Option[DeclaredRegion] {
-    match declared_region(borrowck, RESULT, position) {
+pub(parent) fn param_region(of: CheckedBody, position: usize) -> Option[DeclaredRegion] {
+    match declared_region(of, RESULT, position) {
         .Written(..) => None,
         region => Some(region),
     }
@@ -37,14 +37,10 @@ pub(parent) fn param_region(borrowck: &Borrowck, position: usize) -> Option[Decl
 
 /// What the region at a position of those of `local`, a parameter or the result, is by the signature
 /// a caller knows, or by the type itself where the body has no other.
-pub(parent) fn declared_region(
-    borrowck: &Borrowck,
-    local: LocalId,
-    position: usize,
-) -> DeclaredRegion {
-    let program = borrowck.program
-    let ty = borrowck.mir.locals[local].ty
-    let declared = match declared(borrowck.body, program) {
+pub(parent) fn declared_region(of: CheckedBody, local: LocalId, position: usize) -> DeclaredRegion {
+    let program = of.program
+    let ty = of.mir.locals[local].ty
+    let declared = match declared(of.body, program) {
         Some(Instance(def:, ..)) => {
             let signature = program.signature(def)
             if local == RESULT {

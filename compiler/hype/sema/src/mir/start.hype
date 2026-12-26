@@ -1,0 +1,319 @@
+//! The bodies that a run starts at, which no source holds.
+
+use core.iter.Iterator
+use core.panic.panic
+use core.vec.Vec
+use hir.Borrow
+use mir.{Callee, Case, Mir, Operand, Place, Projection, RESULT, Rvalue, Terminator}
+use mir.body_builder.BodyBuilder
+use program.Program
+use program.adt.{result_variants, variant_field_ty}
+use program.bench.bench_ty
+use program.entry.StartError
+use program.instance.InstanceId
+use program.lang.LangItem
+use program.layouts.NO_BOUNDS
+use program.ty.{Arg, ArgsId, TyId, TyKind}
+use program.types.NO_ARGS
+use syntax.node.{Mutability, NodeId}
+use syntax.number_type.U8
+use types.layouts.position
+use value.{Value, ValueId}
+
+/// What the library makes a test's values and its random numbers by.
+pub struct CaseArgs {
+    /// The type of it.
+    pub cases: TyId,
+    /// The name of each parameter the test is written with.
+    pub names: Vec[ValueId],
+}
+
+impl CaseArgs {
+    /// The type of a reference to it.
+    pub fn lent(self: &Self, program: &mut Program) -> TyId {
+        program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: self.cases))
+    }
+}
+
+/// What the start of a run calls.
+pub struct StartOf {
+    /// A `main`, a test or a bench.
+    pub called: InstanceId,
+    /// The error it may return.
+    pub error: Option[StartError],
+    /// Of a test that is given values or random numbers.
+    pub cases: Option[CaseArgs],
+}
+
+/// The body of what a run starts at that calls a `main` or a test, and gives the
+/// status it returns, or 0. Where it returns a `Result`, an error is given to the
+/// library's `main_failed`, and the status is 1. The body of a closure, called with its captures by
+/// `env`, writes the status to what the first of them refers to. What makes a test's values is the one
+/// parameter, or the second capture.
+pub fn of_start(program: &mut Program, started: &StartOf, env: Option[TyId], node: NodeId) -> Mir {
+    let called = started.called
+    let u8_ty = program.types.intern(TyKind.Int(U8))
+    let param_count: usize = if env is Some(_) || &started.cases is Some(_) { 1 } else { 0 }
+    mut builder = BodyBuilder.new(program.heap)
+    let status = match env {
+        None => {
+            let status = builder.local(u8_ty)
+            if &started.cases is Some(cases) {
+                builder.local(cases.lent(program)).drop()
+            }
+            status
+        },
+        Some(env) => {
+            builder.local(program.types.intern(TyKind.Unit)).drop()
+            mut status = builder.local(env)
+            for step in &[Projection.Deref, Projection.Field(0), Projection.Deref] {
+                status = builder.part(status, *step)
+            }
+            status
+        },
+    }
+    let called_mir = program.mir(called)
+    let result_ty = called_mir.locals[RESULT].ty
+    let result = builder.local(result_ty)
+    let tys = (0..called_mir.param_count)
+        .map(|nth| called_mir.locals[Mir.param(nth)].ty)
+        .collect(program.heap)
+    let args = start_args(program, &mut builder, started, env, tys.as_slice(), node)
+    builder.call(Callee.Instance(called), args.as_slice(), result, node)
+    let zero = status_of(program, 0)
+    let StartError(error:, shown:) = started.error else {
+        let value = if result_ty == u8_ty { Operand.Move(result) } else { zero }
+        builder.push(status, Rvalue.Use(value), node)
+        builder.end(Terminator.Return, node)
+        return finished(program, builder.move(), param_count)
+    }
+
+    let tag = builder.local(program.types.intern(TyKind.Int(position(program, result_ty))))
+    let shown_ty = program.pointee(shown)
+    let error = builder.local(error)
+    let shown = builder.local(shown)
+    let unit = builder.local(program.types.intern(TyKind.Unit))
+    let (first: ok, second: err) = result_variants(program)
+    let failed = builder.block()
+    builder.push(tag, Rvalue.Discriminant(result), node)
+    builder.switch_to(Operand.Copy(tag), u64.from(ok), failed, node)
+    let value = if variant_field_ty(program, result_ty, ok, 0) == u8_ty {
+        Operand.Move(builder.part(result, Projection.VariantField(variant: ok, field: 0)))
+    } else {
+        zero
+    }
+    builder.push(status, Rvalue.Use(value), node)
+    builder.end(Terminator.Return, node)
+
+    builder.enter(failed)
+    let place = builder.part(result, Projection.VariantField(variant: err, field: 0))
+    builder.push(error, Rvalue.Ref(borrow: Borrow.Shared, place:), node)
+    builder.push(shown, Rvalue.Erase(operand: Operand.Copy(error), ty: shown_ty), node)
+    let main_failed = lang_callee(program, LangItem.MainFailed, NO_ARGS)
+    builder.call(main_failed, &[Operand.Copy(shown)], unit, node)
+    builder.drop_place(place, node)
+    builder.push(status, Rvalue.Use(status_of(program, 1)), node)
+    builder.end(Terminator.Return, node)
+    finished(program, builder.move(), param_count)
+}
+
+/// What a start gives the parameters of what it calls, which are of the types `tys`. What has to be
+/// made is made here.
+fn start_args(
+    program: &mut Program,
+    builder: &mut BodyBuilder,
+    started: &StartOf,
+    env: Option[TyId],
+    tys: &[TyId],
+    node: NodeId,
+) -> Vec[Operand] {
+    let heap_def = program.lang.get(LangItem.Heap)
+    let bench = bench_ty(program)
+    mut lent = Vec.new(program.heap)
+    mut args = Vec.new(program.heap)
+    for nth in 0..tys.len() {
+        let ty = tys[nth]
+        let arg = builder.local(ty)
+        match program.types[ty], &started.cases {
+            .Ref(pointee:, ..), Some(cases) if pointee == cases.cases => {
+                args.push(Operand.Copy(given_cases(builder, env)))
+                continue
+            },
+            // Else it has no bytes: the implementation of an effect, and the heap.
+            .Ref(pointee:, ..), _ => lent.push((to: arg, place: builder.local(pointee))),
+            .Adt(def:, ..), _ if Some(def) == heap_def => { },
+            _, _ if Some(ty) == bench => {
+                let heap = builder.local(heap_ty(program))
+                let made_by = lang_callee(program, LangItem.BenchOf, NO_ARGS)
+                builder.call(made_by, &[Operand.Move(heap)], arg, node)
+            },
+            _, Some(cases) => {
+                let heap = builder.local(heap_ty(program))
+                let asked = [
+                    Operand.Move(heap),
+                    Operand.Const(cases.names[nth]),
+                    Operand.Copy(given_cases(builder, env)),
+                ]
+                let generics = program.types.args.intern(&[Arg.Ty(ty)])
+                builder.call(lang_callee(program, LangItem.MadeValue, generics), &asked, arg, node)
+            },
+            _, None => panic("a run that makes no value starts with none"),
+        }
+        args.push(Operand.Move(arg))
+    }
+    for (to:, place:) in &lent {
+        builder.push(*to, Rvalue.Ref(borrow: Borrow.Shared, place: *place), node)
+    }
+    args
+}
+
+/// Where a start is given what makes a test's values: its one parameter, or the second capture of a
+/// closure.
+fn given_cases(builder: &mut BodyBuilder, env: Option[TyId]) -> Place {
+    let param = Place.whole(Mir.param(0))
+    if env is None {
+        return param
+    }
+    let captured = builder.part(param, Projection.Deref)
+    builder.part(captured, Projection.Field(1))
+}
+
+/// The body of what a run starts at whose `main` or test may wait: the library's `runtime_run` is
+/// given the closure of the type `closure`, which writes the status by the first reference it captures. The
+/// second is the parameter `cases`, where the test is given values or random numbers.
+pub fn of_async_start(
+    program: &mut Program,
+    closure: TyId,
+    cases: Option[TyId],
+    node: NodeId,
+) -> Mir {
+    mut builder = BodyBuilder.new(program.heap)
+    let u8_ty = program.types.intern(TyKind.Int(U8))
+    let run = program.lang.get(LangItem.RuntimeRun) else { panic("the library has what runs it") }
+    let job_ty = program.types.lists.get(program.signature(run).params)[0]
+    let status = builder.local(u8_ty)
+    if cases is Some(cases) {
+        builder.local(cases).drop()
+    }
+    let captured = builder.local(mut_ref(program, u8_ty))
+    let made = builder.local(closure)
+    let lent = builder.local(mut_ref(program, closure))
+    let job = builder.local(job_ty)
+    let unit = builder.local(program.types.intern(TyKind.Unit))
+    mut fields = Vec.from(program.heap, [Operand.Move(captured)])
+    if cases is Some(_) {
+        fields.push(Operand.Copy(Place.whole(Mir.param(0))))
+    }
+    let fields = builder.operands.intern(fields.as_slice())
+    let erased = Rvalue.Erase(operand: Operand.Move(lent), ty: program.pointee(job_ty))
+    builder.push(status, Rvalue.Use(status_of(program, 0)), node)
+    builder.push(captured, Rvalue.Ref(borrow: Borrow.Mutable, place: status), node)
+    builder.push(made, Rvalue.Aggregate(ty: closure, fields:), node)
+    builder.push(lent, Rvalue.Ref(borrow: Borrow.Mutable, place: made), node)
+    builder.push(job, erased, node)
+    let runtime_run = lang_callee(program, LangItem.RuntimeRun, NO_ARGS)
+    builder.call(runtime_run, &[Operand.Move(job)], unit, node)
+    builder.end(Terminator.Return, node)
+    finished(program, builder.move(), if cases is Some(_) { 1 } else { 0 })
+}
+
+/// The body of what an executable of `tests` starts at, each by its name and what runs it:
+/// it asks the library's `is_test` for one after another, and gives the status of the first
+/// it is true for. Where it is for none, the library's `no_test` says so and gives the status.
+pub fn of_tests(
+    program: &mut Program,
+    tests: &[(name: ValueId, instance: InstanceId)],
+    node: NodeId,
+) -> Mir {
+    mut builder = BodyBuilder.new(program.heap)
+    let status = builder.local(program.types.intern(TyKind.Int(U8)))
+    let is_run = builder.local(program.types.intern(TyKind.Bool))
+    let ended = builder.block()
+    for (name:, instance:) in tests {
+        let is_test = lang_callee(program, LangItem.IsTest, NO_ARGS)
+        builder.call(is_test, &[Operand.Const(*name)], is_run, node)
+        let other = builder.block()
+        builder.switch_to(Operand.Copy(is_run), 1, other, node)
+        builder.call_then(Callee.Instance(*instance), &[], status, ended, node)
+        builder.enter(other)
+    }
+    let no_test = lang_callee(program, LangItem.NoTest, NO_ARGS)
+    builder.call_then(no_test, &[], status, ended, node)
+    builder.enter(ended)
+    builder.end(Terminator.Return, node)
+    finished(program, builder.move(), 0)
+}
+
+/// The body of what an executable of tests starts at for one of `count` cases, the test `name`: `case` is given the
+/// library's `cases`, one after another, until one ends with a status that is not 0.
+pub fn of_cases(
+    program: &mut Program,
+    case: InstanceId,
+    cases: TyId,
+    name: ValueId,
+    count: ValueId,
+    node: NodeId,
+) -> Mir {
+    mut builder = BodyBuilder.new(program.heap)
+    let status = builder.local(program.types.intern(TyKind.Int(U8)))
+    let held = builder.local(cases)
+    let changed = builder.local(mut_ref(program, cases))
+    let lent_ty = program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: cases))
+    let lent = builder.local(lent_ty)
+    let is_more = builder.local(program.types.intern(TyKind.Bool))
+    let heap = builder.local(heap_ty(program))
+    let next = builder.block()
+    let passed = builder.block()
+    let ended = builder.block()
+    let args = [Operand.Move(heap), Operand.Const(name), Operand.Const(count)]
+    let test_cases = lang_callee(program, LangItem.TestCases, NO_ARGS)
+    builder.call_then(test_cases, &args, held, next, node)
+
+    builder.enter(next)
+    builder.push(changed, Rvalue.Ref(borrow: Borrow.Mutable, place: held), node)
+    let next_case = lang_callee(program, LangItem.NextCase, NO_ARGS)
+    builder.call(next_case, &[Operand.Move(changed)], is_more, node)
+    builder.switch_to(Operand.Copy(is_more), 1, passed, node)
+    builder.push(lent, Rvalue.Ref(borrow: Borrow.Shared, place: held), node)
+    builder.call(Callee.Instance(case), &[Operand.Copy(lent)], status, node)
+    let cases = builder.cases.intern(&[Case(value: 0, target: next)])
+    let switch = Terminator.Switch(value: Operand.Copy(status), cases:, otherwise: ended)
+    builder.end(switch, node)
+
+    builder.enter(passed)
+    builder.push(status, Rvalue.Use(status_of(program, 0)), node)
+    builder.end(Terminator.Goto(ended), node)
+    builder.enter(ended)
+    builder.drop_place(held, node)
+    builder.end(Terminator.Return, node)
+    finished(program, builder.move(), 0)
+}
+
+/// The body of a start, which has no bounds and captures nothing by a name.
+fn finished(program: &Program, builder: BodyBuilder, param_count: usize) -> Mir {
+    let (mir:, ..) = builder.finish(program.heap, param_count, Vec.new(program.heap), NO_BOUNDS)
+    mir.move()
+}
+
+fn heap_ty(program: &mut Program) -> TyId {
+    let def = program.lang.get(LangItem.Heap) else { panic("what makes a value takes the heap") }
+    program.types.intern(TyKind.Adt(def:, args: NO_ARGS))
+}
+
+fn mut_ref(program: &mut Program, pointee: TyId) -> TyId {
+    program.types.intern(TyKind.Ref(mutability: Mutability.Mutable, pointee:))
+}
+
+/// A status a run ends with.
+fn status_of(program: &mut Program, bits: u64) -> Operand {
+    let ty = U8
+    Operand.Const(program.types.values.intern(Value.Int(ty:, bits:)))
+}
+
+/// The library's function `item` with the arguments `generics`.
+fn lang_callee(program: &Program, item: LangItem, generics: ArgsId) -> Callee {
+    let def = program.lang.get(item) else {
+        panic("a run that calls it is made where the library has it")
+    }
+    Callee.Item(def:, args: generics)
+}

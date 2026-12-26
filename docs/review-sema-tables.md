@@ -822,24 +822,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `resolve/traits.hype:685`: each impl is looked for among its trait's to know whether it was refused. Target: `ImplIndex.is_refused`.
       Test: the suites as they are.
 
-#### sema-tables-21. The shape of an intrinsic and the list of lang items stand once
-Files: `program/{intrinsic,lang,lang_shapes}.hype`, `resolve/signatures.hype`, new `resolve/intrinsics.hype`, `resolve/markers.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `resolve/signatures.hype:281`, `program/intrinsic.hype:236`: the signature of each of 55 intrinsics is written four times, in a doc comment, by name, as text and as 300 lines of checks. Target: `IntrinsicShape`, one row each, as `compiler/c/src/sema/intrinsic.c:66` has it; the check in `resolve/intrinsics.hype`, the text by `LangShapes.write_ty`. What a type cannot say stays code: `Filled` of a `Copy` type, `Panic` and `Assert`. The functions of the language (`resolve/lang.hype:112`) become rows of the same type; both effects of a call, `unsafe` and `async`, are then compared for each, which `soundness` asks for.
-      Test: for every variant the text of its row equals the text of today, in a table that goes once it has passed; a `core` whose `size_of` returns `i32` gives the error of today.
-- [ ] `program/lang.hype:256`: which lang item a trait is takes up to 82 comparisons, twice a goal. Target: `LangItems.of: Map[DefId, LangItem]`, filled by `set`; `has_builtin` takes the item that its caller has.
-      Test: `item_of` of a set item and of another definition.
-- [ ] `program/lang.hype:109`: 82 variants are written again beside their count. Target: `impl LangItem { comptime COUNT: usize = Self.variants.len() }` as the length of the array, so one left out does not check.
-      Test: the test of `program/lang.hype:328`, over `COUNT`.
-
-#### sema-tables-22. `Hir` without its printer, `Init` and `Arm` as rows
-Files: `hir.hype`, new `hir/dump.hype`, `check.hype`, `check/{statement,construct,pattern,usefulness}.hype`, `mir/{lower,constant_writer}.hype`, `code.hype`, `code/tested.hype`
-Needs: sema-bodies-17, for `HirTables`      Waits for the owner: nothing
-- [ ] `hir.hype:359`: 411 of 769 lines print. Target: `hir/dump.hype`; `.Implementation(value)` for `.Implementation(effect_def)` at 547, which binds a value.
-      Test: the `.hir` files as they are.
-- [ ] `hir.hype:202`: `Expr.Init` and `Expr.Arm` are no expressions, and nine places panic on them. Target: `Init` and `Arm` in tables of their own. `code/` finds the arm of a node through its `Match`.
-      Test: the `.hir` files as they are, and the tests of `ide`.
-
 #### sema-tables-23. One key for no bounds
 Files: `program/defs.hype`, `types/solve.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -925,3 +907,4 @@ Needs: nothing      Waits for the owner: nothing
   needed, as a new id is the count of the rows.
 - **sema-tables-20.** A row holds the fields of a tuple and a closure too, each at its offset, so one function finds a field of any of them. What a type with a parameter in it holds goes by the bounds in force, so
   such rows are found by both, beside the dense ones. A type that has no layout says why, `Nowhere` or `TooLarge`, in place of a second map. A type that only the rooms of the runs in it make too large is reported, on which the build panicked.
+- **sema-tables-21.** `LANG_ITEMS` is gone in place of having the count for its length: each row of `LangShapes` holds its item, and the rows are as many as `LangItem.COUNT`. The functions of a lang trait are rows of the same `FnShape`, held to it by the same `is_declared`, so one that takes no `self` where the language calls it on a value is told of, by the bootstrap too. A function with a body that a backend has instructions for has no row: its body says what it is.

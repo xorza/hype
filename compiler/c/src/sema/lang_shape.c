@@ -561,8 +561,9 @@ static bool aggregate_shape(const Record *record, const LangShape *shape) {
 }
 /* Where the compiler calls a function, `unsafe` could stand at no call. */
 static bool function_shape(const Function *f, const Part *part, size_t first) {
+    const bool receiver = slots(part) && !strcmp(part->params[0].name, "self");
     if (tag_of(f->node, R_SAFETY) == V_UNSAFE || f->arity != slots(part) ||
-        !matches(part->result, f->result, first)) {
+        has_receiver(f) != receiver || !matches(part->result, f->result, first)) {
         return false;
     }
     for (size_t i = 0; i < f->arity; ++i) {

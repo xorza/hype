@@ -1,0 +1,167 @@
+//! Bytes that a run has: which are set, whose they are, and the pointers among them.
+
+use collections.id.{Id, Run}
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.vec.Vec
+use machine.pointer.Pointer
+use value.layout.POINTER
+
+pub(parent) comptime AllocationId = Id[Allocation]
+
+/// A slot of the stack.
+pub(parent) comptime SlotId = Id[Slot]
+
+pub(parent) comptime POINTER_SIZE: u64 = POINTER.size
+
+/// The bytes of a slot that keeps its list of pointers as it ends, for the next to use: one of 16
+/// pointers at most.
+comptime LIST_KEPT_BYTES: u64 = 16 * POINTER_SIZE
+
+/// A block of the heap, in a buffer of its own.
+pub(parent) struct Allocation { pub(parent) buffer: Buffer, pub(parent) slot: Slot }
+
+/// Bytes, and which of them are set.
+pub(parent) struct Buffer {
+    pub(parent) bytes: Vec[u8],
+    /// Whether each byte is set. A byte a byte, so a run of them is filled, tested and copied
+    /// as a slice.
+    pub(parent) is_set: Vec[bool],
+}
+
+/// Whose a run of a buffer's bytes is: a local's, or a block's.
+pub(parent) struct Slot {
+    pub(parent) start: usize,
+    pub(parent) size: u64,
+    /// What its start is aligned to: its type's alignment, which a value at an offset in it
+    /// has where the offset is a multiple of the value's. As Miri's symbolic alignment
+    /// check, so whether a read is aligned does not depend on where the run put the local.
+    pub(parent) align: u64,
+    /// The life it is in. A slot holds one local after another, and a local's storage may end
+    /// and begin again, so a pointer names the life it points into, and one whose life ended
+    /// reaches nothing, though the slot holds another.
+    pub(parent) life: u64,
+    /// Each pointer written to it, at its offset: its 8 bytes hold the offset, and what it
+    /// points into stands here. Sorted by `at`, and no two overlap, so those of a range are
+    /// found by binary search, as rustc's `ProvenanceMap`.
+    pub(parent) pointers: Vec[Written],
+}
+
+/// A pointer written to a slot, and the offset it is at.
+@derive(Copy, Eq)
+pub(parent) struct Written { pub at: u64, pub to: Pointer }
+
+impl Allocation {
+    /// One of no bytes, in no life yet.
+    pub(parent) fn new(heap: Heap) -> Self {
+        Allocation(buffer: Buffer.new(heap), slot: Slot.new(heap))
+    }
+}
+
+impl Buffer {
+    pub(parent) fn new(heap: Heap) -> Self {
+        Buffer(bytes: Vec.new(heap), is_set: Vec.new(heap))
+    }
+
+    pub(parent) fn len(self: &Self) -> usize {
+        self.bytes.len()
+    }
+
+    /// Has `len` bytes: those there stay, and each new one is not set.
+    pub(parent) fn resize(self: &mut Self, len: usize) {
+        self.bytes.resize(len, 0)
+        self.is_set.resize(len, false)
+    }
+
+    pub(parent) fn unset(self: &mut Self, run: Run) {
+        for is_set in &mut self.is_set[run.start()..run.end()] {
+            *is_set = false
+        }
+    }
+
+    /// Writes the low bytes of `bits` to `run`, the low byte first.
+    pub(parent) fn put(self: &mut Self, run: Run, bits: u64) {
+        mut left = bits
+        for nth in run {
+            self.bytes[nth] = u8.from(left & 0xff)
+            self.is_set[nth] = true
+            left = left >> 8
+        }
+    }
+
+    /// Copies the bytes of `source` to those from `dest` on, and whether each is set.
+    pub(parent) fn copy_within(self: &mut Self, source: Run, dest: usize) {
+        let (start:, end:) = (start: source.start(), end: source.end())
+        self.bytes.as_mut_slice().copy_within(start..end, dest)
+        self.is_set.as_mut_slice().copy_within(start..end, dest)
+    }
+
+    /// Copies `bytes`, all of them set or as `is_set` says, to `dest`.
+    pub(parent) fn copy_from(self: &mut Self, bytes: &[u8], is_set: Option[&[bool]], dest: Run) {
+        self.bytes[dest.start()..dest.end()].copy_from(bytes)
+        let to = &mut self.is_set[dest.start()..dest.end()]
+        match is_set {
+            Some(is_set) => to.copy_from(is_set),
+            None => for is_set in to {
+                *is_set = true
+            },
+        }
+    }
+}
+
+impl Slot {
+    /// One of no bytes, in no life yet.
+    pub(parent) fn new(heap: Heap) -> Self {
+        Slot(start: 0, size: 0, align: 0, life: 0, pointers: Vec.new(heap))
+    }
+
+    /// The bytes of its buffer that it has.
+    pub(parent) fn run(self: &Self) -> Run {
+        Run.new(self.start, self.start + usize.from(self.size))
+    }
+
+    /// Forgets its pointers as it ends. The list of a large one goes, as each slot of a stack once
+    /// deep would keep one.
+    pub(parent) fn forget(self: &mut Self, heap: Heap) {
+        if self.size > LIST_KEPT_BYTES {
+            self.pointers = Vec.new(heap)
+        } else {
+            self.pointers.clear()
+        }
+    }
+
+    /// The pointers of which a byte is among the `size` bytes from `start` on.
+    pub(parent) fn pointers_in(self: &Self, start: u64, size: u64) -> Run {
+        let pointers = self.pointers.as_slice()
+        let first = pointers.count_before(|pointer| pointer.at + POINTER_SIZE <= start)
+        if size == 0 {
+            return Run.new(first, first)
+        }
+        Run.new(first, pointers.count_before(|pointer| pointer.at < start + size))
+    }
+
+    /// Has `carried` stand among the `size` bytes from `start` on, sorted and whole among
+    /// them, instead of each pointer that had a byte there.
+    pub(parent) fn replace_pointers(self: &mut Self, start: u64, size: u64, carried: &[Written]) {
+        let gone = self.pointers_in(start, size)
+        let count = self.pointers.len()
+        let after = count - gone.end()
+        let dest = gone.start() + carried.len()
+        if carried.len() > gone.len() {
+            // Room at the end, of any value: each is written over below.
+            self.pointers.push_all(&carried[..carried.len() - gone.len()])
+            for nth in 0..after {
+                let moved = self.pointers[count - 1 - nth]
+                self.pointers[dest + after - 1 - nth] = moved
+            }
+        } else if carried.len() < gone.len() {
+            for nth in 0..after {
+                let moved = self.pointers[gone.end() + nth]
+                self.pointers[dest + nth] = moved
+            }
+            self.pointers.truncate(dest + after)
+        }
+        self.pointers[gone.start()..dest].copy_from(carried)
+    }
+}

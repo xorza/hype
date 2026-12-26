@@ -1,0 +1,218 @@
+//! Whether the patterns of a body match each value they are held to, asked once every type in it is known.
+
+use check.Checker
+use check.usefulness.{Arm, Finding, Side, Usefulness, Wanted}
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use hir.{Expr, ExprId, PatId}
+use program.def.DefId
+use program.error.SemaError
+use program.error.pattern_error.PatternError
+use program.ty.{TyId, TyKind}
+use resolve.Resolver
+use source.span.Location
+use value.symbol.Symbol
+
+/// What patterns are held to what they match.
+@derive(Copy, Eq)
+pub enum Matched {
+    /// A `let`, whose pattern matches every value.
+    Let(value: ExprId),
+    /// A `match`, whose arms cover every value. Those from `looped` on, after an arm of a loop's
+    /// variant, may each be left with none, by the type.
+    Match(expr: ExprId, looped: Option[usize]),
+    /// An `is`, whose pattern leaves some value out, but for one of a loop's variant, which may
+    /// be the only one of its type.
+    Is(expr: ExprId, is_of_loop: bool),
+    /// A pattern that matches every value of its type: a loop's, under `Some`.
+    Pat(value: PatId),
+}
+
+/// Holds the patterns of each `let` and `match` of the body to the values they match:
+/// a `match` covers every value, a `let` matches every one, and no value reaches past
+/// what matches it.
+pub(parent) fn settle_matched(checker: &mut Checker) {
+    // What is reported states nothing of what is missing.
+    let is_reported = checker.body.hir.exprs.iter().any(|expr| *expr == Expr.Error) ||
+        checker.body.hir.pat_tys.iter().any(|ty| checker.kind(*ty) == TyKind.Error)
+    if is_reported {
+        return
+    }
+    for nth in 0..checker.body.pending.matched.len() {
+        match checker.body.pending.matched[nth] {
+            .Match(expr:, looped:) => settle_match(checker, expr, looped),
+            .Is(expr:, is_of_loop:) => match checker.body.hir.exprs[expr] {
+                .Is(pat:, ..) => settle_is(checker, pat, is_of_loop),
+                _ => panic("pushed as an `is`"),
+            },
+            .Let(expr) => match checker.body.hir.exprs[expr] {
+                .Let(pat:, ..) => settle_total(checker, pat),
+                _ => panic("pushed as a `let`"),
+            },
+            .Pat(pat) => settle_total(checker, pat),
+        }
+    }
+}
+
+/// The arms of a `match`, `expr`, cover every value, and each is reached.
+fn settle_match(checker: &mut Checker, expr: ExprId, looped: Option[usize]) {
+    let hir = &checker.body.hir
+    let (scrutinees:, arms: list) = match hir.exprs[expr] {
+        .Match(scrutinees:, arms:) => (scrutinees:, arms:),
+        _ => panic("pushed as a `match`"),
+    }
+    let scrutinees = hir.lists.get(scrutinees)
+    mut tys: Vec[TyId] = Vec.new(checker.heap)
+    for scrutinee in scrutinees {
+        tys.push(hir.tys[*scrutinee])
+    }
+    mut arms: Vec[Arm] = Vec.new(checker.heap)
+    for nth in list {
+        let arm = hir.arms[nth]
+        arms.push(Arm(pats: hir.pat_lists.get(arm.pats), is_guarded: arm.guard is Some(_)))
+    }
+    let first = hir.nodes[scrutinees[0]]
+    let last = hir.nodes[scrutinees[scrutinees.len() - 1]]
+    let at = checker.names.at_run(first, last)
+    // An editor offers to write them.
+    let wanted = if checker.names.program.editor is Some(_) && looped is None {
+        Wanted.Arms
+    } else {
+        Wanted.Errors
+    }
+    if tys.iter().any(|ty| is_never_made(checker, *ty)) {
+        return
+    }
+    for finding in findings_of(checker, arms.as_slice(), looped, tys.as_slice(), wanted) {
+        let error = match finding.move() {
+            .Missing(value:, grows:, arms:) => {
+                if &mut checker.names.program.editor is Some(editor) {
+                    editor.record.missing_arms.add(at, arms.move())
+                }
+                let (missing:, grows:) = missing_of(&mut checker.names, &value, grows)
+                PatternError.NonExhaustive(missing:, grows:, at:)
+            },
+            .Unreachable(side:, covered:) => {
+                unreachable_of(checker, arms.as_slice(), side, covered)
+            },
+            .TooComplex => PatternError.PatternTooComplex(at),
+        }
+        checker.names.error(SemaError.Pattern(error)).drop()
+    }
+}
+
+/// The pattern `pat`, of a `let` or a loop, matches every value of its type.
+fn settle_total(checker: &mut Checker, pat: PatId) {
+    let ty = checker.body.hir.pat_tys[pat]
+    if is_never_made(checker, ty) {
+        return
+    }
+    let at = checker.names.at(checker.body.hir.pat_nodes[pat])
+    let pats = [pat]
+    let arms = [Arm(pats: &pats, is_guarded: false)]
+    for finding in findings_of(checker, &arms, None, &[ty], Wanted.Errors) {
+        let error = match finding.move() {
+            .Missing(value:, grows:, ..) => {
+                let (missing:, grows:) = missing_of(&mut checker.names, &value, grows)
+                PatternError.Refutable(missing:, grows:, at:)
+            },
+            .Unreachable(side:, covered:) => unreachable_of(checker, &arms, side, covered),
+            .TooComplex => PatternError.PatternTooComplex(at),
+        }
+        checker.names.error(SemaError.Pattern(error)).drop()
+    }
+}
+
+/// The pattern `pat` of an `is` leaves some value out, but where it is `is_of_loop`.
+fn settle_is(checker: &mut Checker, pat: PatId, is_of_loop: bool) {
+    let ty = checker.body.hir.pat_tys[pat]
+    if is_never_made(checker, ty) {
+        return
+    }
+    let at = checker.names.at(checker.body.hir.pat_nodes[pat])
+    let pats = [pat]
+    let arms = [Arm(pats: &pats, is_guarded: false)]
+    let findings = findings_of(checker, &arms, None, &[ty], Wanted.Errors)
+    let is_total = !findings.iter().any(|finding| finding is .Missing(..) | .TooComplex)
+    if is_total && !is_of_loop {
+        checker.names.error(SemaError.Pattern(PatternError.AlwaysMatches(at))).drop()
+    }
+    for finding in findings.move() {
+        let error = match finding.move() {
+            .Missing(..) => continue,
+            .Unreachable(side:, covered:) => unreachable_of(checker, &arms, side, covered),
+            .TooComplex => PatternError.PatternTooComplex(at),
+        }
+        checker.names.error(SemaError.Pattern(error)).drop()
+    }
+}
+
+/// What the check of `arms`, for values of `tys`, finds.
+fn findings_of(
+    checker: &Checker,
+    arms: &[Arm],
+    looped: Option[usize],
+    tys: &[TyId],
+    wanted: Wanted,
+) -> Vec[Finding] {
+    let hir = &checker.body.hir
+    let names = &checker.names
+    let usefulness = Usefulness(
+        program: names.program,
+        env: names.scope.env,
+        package: names.program.sources.modules[names.scope.module].package,
+        pats: &hir.pats,
+        tys: &hir.pat_tys,
+        lists: &hir.pat_lists,
+        exprs: &hir.exprs,
+    )
+    mut findings: Vec[Finding] = Vec.new(checker.heap)
+    usefulness.check(checker.heap, arms, looped, tys, wanted, &mut findings)
+    findings
+}
+
+/// A value that no pattern matches, by its name, and where the enum that may gain it is declared.
+fn missing_of(
+    names: &mut Resolver,
+    value: &String,
+    grows: Option[DefId],
+) -> (missing: Symbol, grows: Option[Location]) {
+    let missing = names.program.symbols.intern(value.as_str())
+    (missing:, grows: grows.map(|def| names.program.def_location(def)))
+}
+
+/// That no value reaches a side of the patterns of `arms` past another that covers it.
+fn unreachable_of(checker: &Checker, arms: &[Arm], side: Side, covered: Side) -> PatternError {
+    PatternError.Unreachable(
+        at: at_side(checker, arms, side),
+        covered: at_side(checker, arms, covered),
+    )
+}
+
+/// Whether `ty`, or what it refers to, is `Never` or one that is reported.
+fn is_never_made(checker: &Checker, ty: TyId) -> bool {
+    match checker.kind(ty) {
+        .Ref(pointee:, ..) => is_never_made(checker, pointee),
+        .Error | .NeverTy => true,
+        _ => false,
+    }
+}
+
+/// Where a side of the patterns of `arms` is written.
+fn at_side(checker: &Checker, arms: &[Arm], side: Side) -> Location {
+    match side {
+        .Pat(pat) => checker.names.at(checker.body.hir.pat_nodes[pat]),
+        .Arm(nth) => {
+            let pats = arms[nth].pats
+            let last = pats[pats.len() - 1]
+            checker.names.at_run(
+                checker.body.hir.pat_nodes[pats[0]],
+                checker.body.hir.pat_nodes[last],
+            )
+        },
+    }
+}

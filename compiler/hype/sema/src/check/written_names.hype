@@ -16,9 +16,9 @@ pub(parent) fn note_bindings(checker: &mut Checker) {
         return
     }
     let file = checker.names.scope.file
-    for binding in checker.body.bindings.ids() {
-        let Binding(name:, ty:, mutability:, role:) = checker.body.bindings[binding]
-        let token = checker.body.binding_tokens[binding.index()]
+    for binding in checker.body.hir.bindings.ids() {
+        let Binding(name:, ty:, mutability:, role:) = checker.body.hir.bindings[binding]
+        let token = checker.body.hir.binding_tokens[binding.index()]
         if role == Role.Named && checker.names.symbol(token) == name {
             let place = TokenKey(file:, token:)
             checker.names.note_binding(token, token)
@@ -32,22 +32,22 @@ pub(parent) fn note_bindings(checker: &mut Checker) {
                 Some(Editor(cursor: Some(Cursor(slot: Some(.Name(locals:, ..)), ..)), ..)) {
             for local in locals {
                 if local.binding is Some(binding) {
-                    let Binding(ty:, mutability:, ..) = checker.body.bindings[binding]
+                    let Binding(ty:, mutability:, ..) = checker.body.hir.bindings[binding]
                     local.holds = Some(Holds(ty:, mutability:))
                 }
             }
         }
     }
-    for expr in checker.body.exprs.ids() {
-        if checker.body.exprs[expr] is .Binding(binding) {
+    for expr in checker.body.hir.exprs.ids() {
+        if checker.body.hir.exprs[expr] is .Binding(binding) {
             let node = checker.node(expr)
             if checker.names.node(node) != Node.Name {
                 continue
             }
             let token = checker.names.first_token(node)
-            let Binding(name:, role:, ..) = checker.body.bindings[binding]
+            let Binding(name:, role:, ..) = checker.body.hir.bindings[binding]
             if role == Role.Named && checker.names.symbol(token) == name {
-                checker.names.note_binding(token, checker.body.binding_tokens[binding.index()])
+                checker.names.note_binding(token, checker.body.hir.binding_tokens[binding.index()])
             }
         }
     }

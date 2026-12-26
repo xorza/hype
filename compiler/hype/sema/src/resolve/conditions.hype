@@ -12,7 +12,7 @@ use program.def.{Def, DefId, DefKind}
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.impl_block.ImplBlock
-use program.lang.{LANG_ITEMS, LangItem}
+use program.lang.LangItem
 use resolve.Resolver
 use resolve.imports.imported_module
 use resolve.scope.Scope
@@ -66,8 +66,9 @@ pub fn conditions(resolver: &mut Resolver) {
     for def in resolver.program.defs.ids() {
         def_condition(resolver, def)
     }
-    for item in &LANG_ITEMS {
-        if resolver.program.lang.get(*item) is Some(def) {
+    for nth in 0..LangItem.COUNT {
+        let item = resolver.program.lang_shapes.item(nth)
+        if resolver.program.lang.get(item) is Some(def) {
             always(resolver, def)
         }
     }

@@ -157,7 +157,7 @@ impl Open {
             return Said.Type
         }
         let expr = self.expr_at(whole, |expr| expr is .Literal(_)) else { return Said.Type }
-        self.numbers.push(OpenNumber(node: literal, ty: code.body.hir.tys[expr]))
+        self.numbers.push(OpenNumber(node: literal, ty: code.body.hir.tables.tys[expr]))
         Said.Nothing
     }
 
@@ -211,20 +211,20 @@ impl Open {
         let program = code.program
         let hir = &code.body.hir
         if self.expr_at(node, |expr| expr is .Call(..)) is Some(expr) {
-            if program.types[hir.tys[expr]] is .NeverTy {
+            if program.types[hir.tables.tys[expr]] is .NeverTy {
                 return Said.NoValue
             }
             // What it is of is written.
             if code.ast().node(callee) is .Bracket(..) {
                 return Said.Type
             }
-            return match hir.exprs[expr] {
-                .Call(callee:, args:, ..) => self.of_call(node, callee, hir.lists.get(args)),
+            return match hir.tables.exprs[expr] {
+                .Call(callee:, args:, ..) => self.of_call(node, callee, hir.tables.lists.get(args)),
                 _ => Said.Type,
             }
         }
         let made = self.expr_at(node, |expr| expr is .Struct(_) | .Variant(..))
-        match program.types[hir.tys[made else { return Said.Type }]] {
+        match program.types[hir.tables.tys[made else { return Said.Type }]] {
             .Adt(args: of, ..) if !program.types.args.get(of).is_empty() => self.any(args),
             _ => Said.Type,
         }
@@ -242,7 +242,7 @@ impl Open {
         let start = self.numbers.len()
         mut said: Vec[(what: Said, end: usize)] = Vec.new(program.heap)
         for one in given {
-            let at = self.code.body.hir.nodes[*one]
+            let at = self.code.body.hir.tables.nodes[*one]
             // What is passed for an effect is written nowhere.
             let what = if at == node { Said.Type } else { self.said(at) }
             said.push((what:, end: self.numbers.len()))
@@ -283,21 +283,21 @@ impl Open {
     fn expr_at(self: &mut Self, node: NodeId, is_one: &fn(Expr) -> bool) -> Option[ExprId] {
         let hir = &self.code.body.hir
         if self.by_node.is_empty() {
-            for expr in hir.exprs.ids() {
+            for expr in hir.tables.exprs.ids() {
                 self.by_node.push(expr)
             }
             self.by_node
                 .as_mut_slice()
-                .sort_by(|a, b| hir.nodes[*a].index().cmp(&hir.nodes[*b].index()))
+                .sort_by(|a, b| hir.tables.nodes[*a].index().cmp(&hir.tables.nodes[*b].index()))
         }
         let start = self.by_node.as_slice().count_before(|one| {
-            hir.nodes[*one].index() < node.index()
+            hir.tables.nodes[*one].index() < node.index()
         })
         for expr in &self.by_node[start..] {
-            if hir.nodes[*expr] != node {
+            if hir.tables.nodes[*expr] != node {
                 break
             }
-            if is_one(hir.exprs[*expr]) {
+            if is_one(hir.tables.exprs[*expr]) {
                 return *expr
             }
         }

@@ -174,23 +174,6 @@ fn main(heap: Heap)
     Out.print(agrees(heap, |n| n))
     Out.print(agrees(heap, |n| Same(n:)))
 
-    // Keys that hash alike by the fast hash, as somebody would choose them: they are found as others are, and
-    // stay in their order.
-    let chosen = |n: u64| n.wrapping_mul(0x2040003d780970bd)
-    mut attacked: Map[u64, u64] = Map.new(heap)
-    for n in 0..3000_u64 {
-        attacked.insert(chosen(n), n).drop()
-    }
-    mut sum = 0_u64
-    for n in 0..3000_u64 {
-        sum += *(attacked.get(&chosen(n)) else &0)
-    }
-    mut next = 0_u64
-    for (value:, ..) in &attacked {
-        next += if *value == next { 1 } else { 0 }
-    }
-    Out.print("${attacked.len()} ${sum} ${next}")
-
     // An integer of any width is a key, alone and in a struct.
     mut odd: Map[u24, u8] = Map.new(heap)
     for n in 0..200_u24 {

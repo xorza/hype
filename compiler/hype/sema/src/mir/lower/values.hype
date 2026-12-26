@@ -1,0 +1,350 @@
+//! Values that are made of others, lent or assigned.
+
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use hir.{Borrow, ExprId, Init}
+use mir.{Operand, Projection, Rvalue, WHOLE}
+use mir.constant_writer.constant_data
+use mir.lower.{Dest, Lowerer}
+use mir.lower.bounds.check_again
+use mir.lower.intrinsics.ty_arg
+use mir.lower.operands.{
+    is_behind_loan, is_closure_written, is_inert, is_of_copied_name, is_of_data, is_of_other,
+    is_read, is_written_once, lower_operand, operand_apart, operand_in_temp, operand_pair,
+    push_operands, push_values, read, reads_loan,
+}
+use mir.lower.places.lower_place
+use mir.lower.scopes.temp
+use program.ty.{ArgsId, TyId, TyKind}
+use syntax.node.Mutability
+use types.ownership.{is_copy, needs_drop}
+use value.bin_op.BinOp
+
+/// A struct, tuple or variant value: its fields' values in the order written, then the
+/// value from them in the order declared.
+pub(parent) fn lower_struct(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    expr: ExprId,
+    inits: &[Init],
+    dest: Dest,
+) {
+    let hir = lowerer.hir
+    let node = hir.tables.nodes[expr]
+    let mark = lowerer.operand_stack.len()
+    // Sorting the operands into layout order must preserve the order of moves and reads.
+    mut highest = 0_usize
+    mut highest_move = 0_usize
+    mut early = 0_usize
+    for nth in 0..inits.len() {
+        let Init(field:, value:) = inits[nth]
+        let moving = hir.tables.exprs[value] is .Move(_)
+        if field < highest_move || moving && field < highest || !is_inert(lowerer, value) {
+            early = nth
+        }
+        if field > highest {
+            highest = field
+        }
+        if moving && field > highest_move {
+            highest_move = field
+        }
+    }
+    push_values(lowerer, heap, inits.len(), early, |nth| inits[nth].value)
+    // A struct nothing takes is made too: what is moved into it has left its place.
+    let place = lowerer.place_of(dest, expr)
+    // Each field is set once, so every place of the second run is written.
+    for at in mark..lowerer.operand_stack.len() {
+        let operand = lowerer.operand_stack[at]
+        lowerer.operand_stack.push(operand)
+    }
+    for nth in 0..inits.len() {
+        let declared = mark + inits.len() + inits[nth].field
+        let operand = lowerer.operand_stack[mark + nth]
+        lowerer.operand_stack[declared] = operand
+    }
+    let fields = lowerer.builder.operands.intern(&lowerer.operand_stack[mark + inits.len()..])
+    lowerer.operand_stack.truncate(mark)
+    let ty = lowerer.ty(expr)
+    let value = match hir.tables.exprs[expr] {
+        .Variant(variant:, ..) => Rvalue.Variant(ty:, variant:, fields:),
+        _ => Rvalue.Aggregate(ty:, fields:),
+    }
+    lowerer.builder.push(place, value, node)
+}
+
+/// An array of `items`. One that nothing takes is made too: what is moved into it has left its place.
+pub(parent) fn lower_array(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    expr: ExprId,
+    items: &[ExprId],
+    dest: Dest,
+) {
+    let mark = lowerer.operand_stack.len()
+    push_operands(lowerer, heap, items.len(), |nth| items[nth])
+    let place = lowerer.place_of(dest, expr)
+    let fields = lowerer.builder.operands.intern(&lowerer.operand_stack[mark..])
+    lowerer.operand_stack.truncate(mark)
+    let ty = lowerer.ty(expr)
+    lowerer.builder.push(place, Rvalue.Aggregate(ty:, fields:), lowerer.hir.tables.nodes[expr])
+}
+
+/// An operation on what is read, which one statement writes. It runs with nowhere for its value to go
+/// too, as it may panic.
+pub(parent) fn lower_operation(lowerer: &mut Lowerer, heap: Heap, expr: ExprId, dest: Dest) {
+    let node = lowerer.hir.tables.nodes[expr]
+    let value = match lowerer.hir.tables.exprs[expr] {
+        .Unmark(value) => Rvalue.Use(lower_operand(lowerer, heap, value)),
+        .Implementation(passed) => Rvalue.Cast(lower_operand(lowerer, heap, passed)),
+        .Pointer(reference) => Rvalue.Pointer(lower_operand(lowerer, heap, reference)),
+        .Len(of) => {
+            let of = lower_place(lowerer, heap, of)
+            lowerer.builder.note_read(of, node)
+            Rvalue.Len(of)
+        },
+        .Unary(op:, operand:) => {
+            Rvalue.Unary(op:, operand: lower_operand(lowerer, heap, operand))
+        },
+        .MulAdd(floats) => {
+            let mark = lowerer.operand_stack.len()
+            push_operands(lowerer, heap, 3, |nth| floats[nth])
+            let taken = &lowerer.operand_stack[mark..]
+            let floats = [taken[0], taken[1], taken[2]]
+            lowerer.operand_stack.truncate(mark)
+            Rvalue.MulAdd(floats)
+        },
+        .Convert(conversion:, value:, to:) => {
+            Rvalue.Convert(conversion:, operand: lower_operand(lowerer, heap, value), to:)
+        },
+        .Binary(op:, lhs:, rhs:) => {
+            let pair = operand_pair(lowerer, heap, lhs, rhs)
+            Rvalue.Binary(op:, lhs: pair[0], rhs: pair[1])
+        },
+        _ => panic("another expression is no operation"),
+    }
+    let place = lowerer.place_of(dest, expr)
+    lowerer.builder.push(place, value, node)
+}
+
+/// The reference or the pointer `reference` as one to `pointee`, a type of no size.
+fn unsized_as(lowerer: &mut Lowerer, reference: Operand, pointee: TyId) -> Rvalue {
+    match lowerer.program.types[pointee] {
+        .Dyn(dyn_ty) => {
+            let ty = lowerer.program.types.intern(TyKind.Dyn(dyn_ty.unmarked()))
+            Rvalue.Erase(operand: reference, ty:)
+        },
+        .Fn(..) => Rvalue.Erase(operand: reference, ty: pointee),
+        _ => Rvalue.Unsize(reference),
+    }
+}
+
+/// A reference, a pointer or a `Box`, `of`, as one to a type of no size.
+pub(parent) fn lower_unsize(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    expr: ExprId,
+    of: ExprId,
+    dest: Dest,
+) {
+    let ty = lowerer.ty(expr)
+    if lowerer.program.types[ty] is .Adt(args:, ..) {
+        lower_box_unsized(lowerer, heap, of, ty, args, dest, expr)
+        return
+    }
+    let reference = lower_operand(lowerer, heap, of)
+    let place = lowerer.place_of(dest, expr)
+    let value = unsized_as(lowerer, reference, lowerer.program.pointee(ty))
+    lowerer.builder.push(place, value, lowerer.hir.tables.nodes[expr])
+}
+
+/// The library's `Box`, `of`, as one of the type `ty`, a `Box` of `args`, whose value has
+/// no size its type states: taken apart, and made of its pointer and its allocator.
+fn lower_box_unsized(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    of: ExprId,
+    ty: TyId,
+    args: ArgsId,
+    dest: Dest,
+    expr: ExprId,
+) {
+    let node = lowerer.hir.tables.nodes[expr]
+    let items = lowerer.program.types.args.get(args)
+    if items.len() != 2 {
+        panic("a `Box` is of a value and an allocator")
+    }
+    let pointee = ty_arg(items[0])
+    let alloc_ty = ty_arg(items[1])
+    let whole = lower_operand(lowerer, heap, of)
+    let held = temp(lowerer, lowerer.ty(of), node)
+    lowerer.builder.push(held, Rvalue.Use(whole), node)
+    let pointer_ty = lowerer.program.types.intern(
+        TyKind.Ptr(mutability: Mutability.Mutable, pointee:),
+    )
+    let pointer = temp(lowerer, pointer_ty, node)
+    let from = lowerer.builder.part(held, Projection.Field(0))
+    let value = unsized_as(lowerer, Operand.Copy(from), pointee)
+    lowerer.builder.push(pointer, value, node)
+    let alloc = temp(lowerer, alloc_ty, node)
+    let from = lowerer.builder.part(held, Projection.Field(1))
+    lowerer.builder.push(alloc, Rvalue.Use(Operand.Copy(from)), node)
+    lowerer.builder.deinit(held, node)
+    let fields = lowerer.builder.operands.intern(&[Operand.Copy(pointer), Operand.Move(alloc)])
+    let place = lowerer.place_of(dest, expr)
+    lowerer.builder.push(place, Rvalue.Aggregate(ty:, fields:), node)
+}
+
+/// The `fn` that keeps `closure`.
+pub(parent) fn lower_own(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    expr: ExprId,
+    closure: ExprId,
+    dest: Dest,
+) {
+    let hir = lowerer.hir
+    let node = hir.tables.nodes[expr]
+    let is_closure = is_closure_written(lowerer, closure)
+    let constant = if is_closure {
+        constant_data(lowerer.program, hir, lowerer.env, closure)
+    } else {
+        None
+    }
+    let place = match constant {
+        Some(global) => {
+            let ty = lowerer.program.types.intern(
+                TyKind.Ref(mutability: Mutability.Mutable, pointee: lowerer.ty(closure)),
+            )
+            let reference = temp(lowerer, ty, node)
+            lowerer.builder.push(reference, Rvalue.Lend(global), node)
+            lowerer.builder.part(reference, Projection.Deref)
+        },
+        None => {
+            let place = lower_place(lowerer, heap, closure)
+            if is_closure {
+                lowerer.uncopied.push(place.local)
+            }
+            place
+        },
+    }
+    let dest = lowerer.place_of(dest, expr)
+    let ty = lowerer.ty(expr)
+    lowerer.builder.push(dest, Rvalue.Own(place:, ty:), node)
+}
+
+/// A loan of the place `of`, or of the program's data that has its value.
+pub(parent) fn lower_ref(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    expr: ExprId,
+    borrow: Borrow,
+    of: ExprId,
+    dest: Dest,
+) {
+    let hir = lowerer.hir
+    let node = hir.tables.nodes[expr]
+    let is_closure = is_closure_written(lowerer, of)
+    // One that holds nothing has nothing that a `&mut` to it changes.
+    let constant = if borrow == Borrow.Shared || is_closure {
+        constant_data(lowerer.program, hir, lowerer.env, of)
+    } else {
+        None
+    }
+    if constant is Some(global) &&
+            (is_closure || is_copy(lowerer.program, lowerer.ty(of), lowerer.env)) {
+        let dest = lowerer.place_of(dest, expr)
+        lowerer.builder.push(dest, Rvalue.Lend(global), node)
+        return
+    }
+    let place = lower_place(lowerer, heap, of)
+    if constant is Some(_) || is_closure || is_of_copied_name(lowerer, of) {
+        lowerer.uncopied.push(place.local)
+    }
+    if borrow.mutability() == Mutability.Mutable {
+        assert(!is_of_data(lowerer, of))
+    }
+    lowerer.builder.note_read(place, hir.tables.nodes[of])
+    let dest = lowerer.place_of(dest, expr)
+    lowerer.builder.push(dest, Rvalue.Ref(borrow:, place:), node)
+}
+
+/// `target = value`.
+pub(parent) fn lower_assign(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    expr: ExprId,
+    target: ExprId,
+    value: ExprId,
+    dest: Dest,
+) {
+    let node = lowerer.hir.tables.nodes[expr]
+    let ty = lowerer.ty(target)
+    let place = lower_place(lowerer, heap, target)
+    if needs_drop(lowerer.program, ty) {
+        // As Rust: the new value is made, what the place holds ends, and the
+        // new value is written. One read where it is, from another binding and through
+        // no loan, is read as it is written: nothing in between runs to tell.
+        let is_apart = is_read(lowerer, value) &&
+            is_inert(lowerer, value) &&
+            is_of_other(lowerer, value, target) &&
+            !is_behind_loan(lowerer, value)
+        let made = (!is_apart).then(|| operand_in_temp(lowerer, heap, value))
+        if made is Some(_) {
+            check_again(lowerer, place, node)
+        }
+        lowerer.builder.drop_place(place, node)
+        let value = made else lower_operand(lowerer, heap, value)
+        lowerer.builder.push(place, Rvalue.Use(value), node)
+    } else if place.projection == WHOLE &&
+            is_written_once(lowerer, value) &&
+            !reads_loan(lowerer, value) {
+        lowerer.lower(heap, value, Dest.Init(place))
+    } else {
+        // A part is written by one statement, the assignment's: what is wrong
+        // with writing it is reported there. So is a value written in more than one,
+        // or before what it is made in ends, or one that reads through a loan, which
+        // may be of the place: it is made in a local of its own first.
+        let is_inert = is_inert(lowerer, value)
+        let value = operand_apart(lowerer, heap, value)
+        if !is_inert {
+            check_again(lowerer, place, node)
+        }
+        lowerer.builder.push(place, Rvalue.Use(value), node)
+    }
+    lowerer.write_unit(dest, expr)
+}
+
+/// `place op= value`.
+pub(parent) fn lower_compound_assign(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    expr: ExprId,
+    op: BinOp,
+    place: ExprId,
+    value: ExprId,
+    dest: Dest,
+) {
+    let hir = lowerer.hir
+    let node = hir.tables.nodes[expr]
+    // What the place is is found once, and it is read before the value runs, as
+    // `place = place op value` reads.
+    let ty = lowerer.ty(place)
+    let place_node = hir.tables.nodes[place]
+    let place = lower_place(lowerer, heap, place)
+    lowerer.builder.note_read(place, place_node)
+    mut lhs = read(lowerer, place, ty)
+    if !is_inert(lowerer, value) {
+        let before = temp(lowerer, ty, place_node)
+        lowerer.builder.push(before, Rvalue.Use(lhs), place_node)
+        lhs = read(lowerer, before, ty)
+    }
+    let is_inert = is_inert(lowerer, value)
+    let outer = lowerer.builder.wait_reads()
+    let rhs = operand_apart(lowerer, heap, value)
+    lowerer.builder.resume_reads(outer)
+    if !is_inert {
+        check_again(lowerer, place, node)
+    }
+    lowerer.builder.push(place, Rvalue.Binary(op:, lhs:, rhs:), node)
+    lowerer.write_unit(dest, expr)
+}

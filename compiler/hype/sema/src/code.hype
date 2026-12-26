@@ -1,5 +1,6 @@
 //! What the check knows of a part of a body, for an editor that writes it at another place.
 
+use collections.id.items_of
 use collections.list_pool.IdList
 use collections.table.SideTable
 use core.cmp.Eq
@@ -126,7 +127,7 @@ impl Code {
 
     fn new(program: &Program, def: DefId, body: &CheckedBody) -> Code from (program, body) {
         mut parents = SideTable.new(program.heap)
-        for _ in body.hir.exprs.ids() {
+        for _ in body.hir.tables.exprs.ids() {
             parents.push(None).drop()
         }
         let file = program.def_file(def)
@@ -138,7 +139,7 @@ impl Code {
     fn find_parents(self: &mut Self) {
         let hir = &self.body.hir
         mut parts = Vec.new(self.program.heap)
-        for expr in hir.exprs.ids() {
+        for expr in hir.tables.exprs.ids() {
             parts.clear()
             parts_of(hir, expr, &mut parts)
             for Part(part:, ..) in &parts {
@@ -167,7 +168,7 @@ impl Code {
     ) -> Option[Named] {
         let hir = &self.body.hir
         let Written(outer:, value:) = self.value_at(node)?
-        let ty = hir.tys[value]
+        let ty = hir.tables.tys[value]
         if self.program.types[ty] is .Unit | .NeverTy ||
                 is_unsized(self.program, ty) ||
                 acts_at_end(self.program, ty) {
@@ -179,7 +180,7 @@ impl Code {
         let is_lent = match self.parents[outer] {
             // A `for` keeps what it goes through.
             Some(parent) => is_named_by(hir, parent, outer) &&
-                !(self.ast().node(hir.nodes[parent]) is .For(..)),
+                !(self.ast().node(hir.tables.nodes[parent]) is .For(..)),
             None => false,
         }
         let read = if is_lent || self.body.copied.contains(&ty) {
@@ -194,8 +195,8 @@ impl Code {
             let parent = self.parents[child] else { return None }
             parts.clear()
             parts_of(hir, parent, &mut parts)
-            if hir.nodes[parent] == block && hir.exprs[parent] is .Block(..) {
-                return self.is_in(hir.nodes[child], statement).then(|| Named(ty:, read:))
+            if hir.tables.nodes[parent] == block && hir.tables.exprs[parent] is .Block(..) {
+                return self.is_in(hir.tables.nodes[child], statement).then(|| Named(ty:, read:))
             }
             for Part(part:, turn:) in &parts {
                 if *part == child {
@@ -236,14 +237,11 @@ impl Code {
         }
         if self.moved(node) is Some(place) {
             let Written(outer:, ..) = self.written_at(place)?
-            let is_move = hir.exprs[outer] is .Move(_)
+            let is_move = hir.tables.exprs[outer] is .Move(_)
             return is_move.then(|| Written(outer:, value: outer))
         }
         let written = self.written_at(node)?
         let Written(outer:, value:) = written
-        if hir.exprs[value] is .Arm(..) | .Init(..) {
-            return None
-        }
         if is_place(hir, value) {
             let is_lent = outer != value || match self.parents[outer] {
                 Some(parent) => is_named_by(hir, parent, value),
@@ -260,12 +258,12 @@ impl Code {
     fn written_at(self: &Self, node: NodeId) -> Option[Written] {
         let hir = &self.body.hir
         mut found: Option[ExprId] = None
-        for expr in hir.exprs.ids() {
-            if hir.nodes[expr] != node {
+        for expr in hir.tables.exprs.ids() {
+            if hir.tables.nodes[expr] != node {
                 continue
             }
             let is_outer = match self.parents[expr] {
-                Some(parent) => hir.nodes[parent] != node,
+                Some(parent) => hir.tables.nodes[parent] != node,
                 None => false,
             }
             if is_outer {
@@ -279,11 +277,16 @@ impl Code {
         mut value = outer
         mut parts = Vec.new(self.program.heap)
         loop {
+            // The compiler writes the arms of an `else`, each at the same place.
+            if hir.tables.exprs[value] is .Match(arms:, ..) &&
+                    items_of(hir.tables.arms.as_slice(), arms).iter().any(|arm| arm.node == node) {
+                return None
+            }
             parts.clear()
             parts_of(hir, value, &mut parts)
             mut next: Option[ExprId] = None
             for Part(part:, ..) in &parts {
-                if hir.nodes[*part] == node {
+                if hir.tables.nodes[*part] == node {
                     if next is Some(_) {
                         return None
                     }
@@ -294,7 +297,7 @@ impl Code {
         }
         // `a[b]` is what a function of the type of `a` gives a reference to.
         if self.ast().node(node) is .Bracket(..) &&
-                hir.exprs[value] is .Call(..) &&
+                hir.tables.exprs[value] is .Call(..) &&
                 value != outer {
             value = self.parents[value]?
         }
@@ -335,8 +338,8 @@ impl Code {
     /// That of an expression apart from its parts.
     fn own_weight(self: &Self, expr: ExprId) -> Weight {
         let hir = &self.body.hir
-        let is_int = |of: ExprId| self.program.types[hir.tys[of]] is .Int(..)
-        match hir.exprs[expr] {
+        let is_int = |of: ExprId| self.program.types[hir.tables.tys[of]] is .Int(..)
+        match hir.tables.exprs[expr] {
             .Call(..) |
             .CallFn(..) |
             .Assign(..) |
@@ -349,12 +352,13 @@ impl Code {
             .Return(..) |
             .Error => Weight.Acts,
             // It may end where it is.
-            .Struct(_) | .Variant(..) | .Move(_) if acts_at_end(self.program, hir.tys[expr]) => {
-                Weight.Acts
-            },
+            .Struct(_) | .Variant(..) | .Move(_) if acts_at_end(
+                self.program,
+                hir.tables.tys[expr],
+            ) => { Weight.Acts },
             // What is behind a pointer may be changed by anyone.
             .Deref(value) => {
-                if self.program.types[hir.tys[value]] is .Ref(..) {
+                if self.program.types[hir.tables.tys[value]] is .Ref(..) {
                     Weight.Quiet
                 } else {
                     Weight.Acts
@@ -376,8 +380,9 @@ impl Code {
     /// Whether the value of an expression depends on what may be changed.
     fn reads_changing(self: &Self, expr: ExprId) -> bool {
         let hir = &self.body.hir
-        match hir.exprs[expr] {
-            .Binding(binding) => return hir.bindings[binding].mutability == Mutability.Mutable,
+        match hir.tables.exprs[expr] {
+            .Binding(binding) => return hir.tables.bindings[binding].mutability ==
+                Mutability.Mutable,
             .Deref(_) => return true,
             // The place alone matters, and not what it holds.
             .Ref(place:, ..) => return self.is_moving(place),
@@ -390,7 +395,7 @@ impl Code {
 
     /// Whether a place may be another one later.
     fn is_moving(self: &Self, place: ExprId) -> bool {
-        match self.body.hir.exprs[place] {
+        match self.body.hir.tables.exprs[place] {
             .Binding(_) => false,
             .Field(base:, ..) => self.is_moving(base),
             .Deref(value) => self.reads_changing(value),
@@ -407,10 +412,10 @@ impl Code {
         loop {
             let parent = self.parents[child] else { return Use.Reads }
             let is_whole = child == expr
-            match hir.exprs[parent] {
+            match hir.tables.exprs[parent] {
                 .Field(..) => { },
                 .Index(base:, ..) | .Slice(base:, ..) if base == child => { },
-                .Deref(_) if self.is_mut_reference(hir.tys[child]) => { is_behind = true },
+                .Deref(_) if self.is_mut_reference(hir.tables.tys[child]) => { is_behind = true },
                 .Ref(borrow:, ..) => return match borrow.mutability() {
                     .Shared => Use.Lends,
                     .Mutable => if is_behind { Use.ChangesBehind } else { Use.Changes },
@@ -421,7 +426,7 @@ impl Code {
                     return if is_behind { Use.ChangesBehind } else { Use.Changes }
                 },
                 // Whoever takes such a reference may change what is behind it.
-                _ => return if self.is_mut_reference(hir.tys[child]) {
+                _ => return if self.is_mut_reference(hir.tables.tys[child]) {
                     Use.ChangesBehind
                 } else {
                     Use.Reads
@@ -440,8 +445,8 @@ impl Code {
 
     fn push_effects(self: &Self, expr: ExprId, out: &mut Vec[DefId]) {
         let hir = &self.body.hir
-        if hir.exprs[expr] is .Binding(binding) &&
-                hir.bindings[binding].role is .Effect(def) &&
+        if hir.tables.exprs[expr] is .Binding(binding) &&
+                hir.tables.bindings[binding].role is .Effect(def) &&
                 !out.contains(&def) {
             out.push(def)
         }
@@ -462,11 +467,11 @@ impl Code {
         let hir = &self.body.hir
         mut around = Some(expr)
         while around is Some(one) && around != outer {
-            if hir.exprs[one] is .Block(stmts:, ..) {
-                for stmt in hir.lists.get(stmts) {
-                    if hir.exprs[*stmt] is .Let(pat:, ..) &&
-                            hir.pats[pat] is .Binding(binding) &&
-                            hir.bindings[binding].role is .Effect(def) &&
+            if hir.tables.exprs[one] is .Block(stmts:, ..) {
+                for stmt in hir.tables.lists.get(stmts) {
+                    if hir.tables.exprs[*stmt] is .Let(pat:, ..) &&
+                            hir.tables.pats[pat] is .Binding(binding) &&
+                            hir.tables.bindings[binding].role is .Effect(def) &&
                             effects.contains(&def) {
                         return true
                     }
@@ -483,8 +488,10 @@ impl Code {
     /// The value of the closure whose body `root` is.
     pub fn closure_of(self: &Self, root: ExprId) -> Option[ExprId] {
         let hir = &self.body.hir
-        let ty = hir.closures.iter().find(|one| one.root == root)?.ty
-        hir.exprs.ids().find(|one| hir.tys[*one] == ty && hir.exprs[*one] is .Struct(_))
+        let ty = hir.tables.closures.iter().find(|one| one.root == root)?.ty
+        hir.tables.exprs
+            .ids()
+            .find(|one| hir.tables.tys[*one] == ty && hir.tables.exprs[*one] is .Struct(_))
     }
 
     pub fn is_mut_reference(self: &Self, ty: TyId) -> bool {
@@ -499,7 +506,7 @@ impl Code {
         parts.iter().any(|one| {
             !is_place(hir, one.part) &&
                 is_named_by(hir, expr, one.part) &&
-                acts_at_end(self.program, hir.tys[one.part]) ||
+                acts_at_end(self.program, hir.tables.tys[one.part]) ||
                 self.lends_ended(one.part)
         })
     }
@@ -507,10 +514,10 @@ impl Code {
     /// Whether `expr` may refer to a value that something in it makes, which ends as its statement does.
     pub fn refers_to_made(self: &Self, expr: ExprId) -> bool {
         let hir = &self.body.hir
-        match hir.exprs[expr] {
+        match hir.tables.exprs[expr] {
             // A closure is bound before a `fn` holds it.
-            .Own(closure) => !(hir.exprs[closure] is .Move(_)) && !self.is_constant(closure),
-            _ => region_count(self.program, hir.tys[expr]) > 0 && self.lends_made(expr),
+            .Own(closure) => !(hir.tables.exprs[closure] is .Move(_)) && !self.is_constant(closure),
+            _ => region_count(self.program, hir.tables.tys[expr]) > 0 && self.lends_made(expr),
         }
     }
 
@@ -524,15 +531,13 @@ impl Code {
     /// a struct and an enum only the checker finds whether they are, and here none is.
     fn is_constant(self: &Self, expr: ExprId) -> bool {
         let hir = &self.body.hir
-        let all = |values: IdList[Expr]| hir.lists
-            .get(values)
-            .iter()
-            .all(|one| self.is_constant(*one))
-        match hir.exprs[expr] {
+        match hir.tables.exprs[expr] {
             .Literal(_) => true,
-            .Init(value:, ..) => self.is_constant(value),
-            .Struct(inits) => !(self.program.types[hir.tys[expr]] is .Adt(..)) && all(inits),
-            .ArrayOf(items) => all(items),
+            .Struct(inits) => !(self.program.types[hir.tables.tys[expr]] is .Adt(..)) &&
+                items_of(hir.tables.inits.as_slice(), inits)
+                    .iter()
+                    .all(|init| self.is_constant(init.value)),
+            .ArrayOf(items) => hir.tables.lists.get(items).iter().all(|one| self.is_constant(*one)),
             _ => false,
         }
     }
@@ -552,7 +557,7 @@ impl Code {
 
 /// Whether an expression is a place, and not a value made there.
 pub fn is_place(hir: &Hir, expr: ExprId) -> bool {
-    match hir.exprs[expr] {
+    match hir.tables.exprs[expr] {
         .Binding(_) | .Deref(_) | .Global(_) | .Constant(..) => true,
         .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => is_place(hir, base),
         _ => false,
@@ -561,9 +566,10 @@ pub fn is_place(hir: &Hir, expr: ExprId) -> bool {
 
 /// Whether `expr` takes its part as a place, which it lends, changes or reads a part of, and not as a value.
 fn is_named_by(hir: &Hir, expr: ExprId, part: ExprId) -> bool {
-    match hir.exprs[expr] {
+    match hir.tables.exprs[expr] {
         .Ref(place:, ..) => true,
-        .Field(..) | .Len(_) | .Move(_) | .Match(..) | .Is(..) => true,
+        .Field(..) | .Len(_) | .Move(_) | .Is(..) => true,
+        .Match(scrutinees:, ..) => hir.tables.lists.get(scrutinees).contains(&part),
         // A value alone ends there.
         .Drop(_) => is_place(hir, part),
         .Index(base:, ..) | .Slice(base:, ..) => part == base,
@@ -574,7 +580,7 @@ fn is_named_by(hir: &Hir, expr: ExprId, part: ExprId) -> bool {
 
 /// Pushes the parts of an expression, in the order they are evaluated.
 pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec[Part]) {
-    match hir.exprs[expr] {
+    match hir.tables.exprs[expr] {
         .Literal(_) |
         .Binding(_) |
         .Function(_) |
@@ -585,7 +591,6 @@ pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec[Part]) {
         .Error => { },
         .Let(value:, ..) |
         .Own(value) |
-        .Init(value:, ..) |
         .Field(base: value, ..) |
         .Len(value) |
         .Unsize(value) |
@@ -604,7 +609,11 @@ pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec[Part]) {
             push(out, callee, Turn.Once)
             push_all(hir, out, args, Turn.Once)
         },
-        .Struct(inits) | .Variant(inits:, ..) => push_all(hir, out, inits, Turn.Once),
+        .Struct(inits) | .Variant(inits:, ..) => {
+            for init in items_of(hir.tables.inits.as_slice(), inits) {
+                push(out, init.value, Turn.Once)
+            }
+        },
         .ArrayOf(items) => push_all(hir, out, items, Turn.Once),
         .Index(base:, index:) => {
             push(out, base, Turn.Once)
@@ -655,13 +664,12 @@ pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec[Part]) {
         .Loop(body) => push(out, body, Turn.Maybe),
         .Match(scrutinees:, arms:) => {
             push_all(hir, out, scrutinees, Turn.Once)
-            push_all(hir, out, arms, Turn.Maybe)
-        },
-        .Arm(guard:, value:, ..) => {
-            if guard is Some(guard) {
-                push(out, guard, Turn.Maybe)
+            for arm in items_of(hir.tables.arms.as_slice(), arms) {
+                if arm.guard is Some(guard) {
+                    push(out, guard, Turn.Maybe)
+                }
+                push(out, arm.value, Turn.Maybe)
             }
-            push(out, value, Turn.Maybe)
         },
         // It runs as its block ends.
         .Defer(value) => push(out, value, Turn.Maybe),
@@ -674,7 +682,7 @@ fn push(out: &mut Vec[Part], part: ExprId, turn: Turn) {
 }
 
 fn push_all(hir: &Hir, out: &mut Vec[Part], parts: IdList[Expr], turn: Turn) {
-    for part in hir.lists.get(parts) {
+    for part in hir.tables.lists.get(parts) {
         push(out, *part, turn)
     }
 }

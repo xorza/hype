@@ -5,7 +5,7 @@ use collections.variant_index.VariantIndex
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
-use core.iter.Iterator
+use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
@@ -107,100 +107,14 @@ export enum LangItem {
     Simd,
 }
 
-/// Each item, in the order declared.
-pub comptime LANG_ITEMS: Array[LangItem, 85] = [
-    LangItem.OptionTy,
-    LangItem.ResultTy,
-    LangItem.Copy,
-    LangItem.Send,
-    LangItem.Sync,
-    LangItem.Destroy,
-    LangItem.Add,
-    LangItem.Sub,
-    LangItem.Mul,
-    LangItem.Div,
-    LangItem.Rem,
-    LangItem.Neg,
-    LangItem.AddAssign,
-    LangItem.SubAssign,
-    LangItem.MulAssign,
-    LangItem.DivAssign,
-    LangItem.RemAssign,
-    LangItem.BitAnd,
-    LangItem.BitOr,
-    LangItem.BitXor,
-    LangItem.Shl,
-    LangItem.Shr,
-    LangItem.Not,
-    LangItem.BitAndAssign,
-    LangItem.BitOrAssign,
-    LangItem.BitXorAssign,
-    LangItem.ShlAssign,
-    LangItem.ShrAssign,
-    LangItem.Eq,
-    LangItem.Ord,
-    LangItem.Ordering,
-    LangItem.Index,
-    LangItem.IndexMut,
-    LangItem.From,
-    LangItem.Range,
-    LangItem.RangeInclusive,
-    LangItem.RangeFrom,
-    LangItem.Iterator,
-    LangItem.IntoIterator,
-    LangItem.Arch,
-    LangItem.Os,
-    LangItem.Heap,
-    LangItem.RuntimeAlloc,
-    LangItem.RuntimeFree,
-    LangItem.RuntimeCopy,
-    LangItem.RuntimeRandom,
-    LangItem.RuntimePanic,
-    LangItem.RuntimeLock,
-    LangItem.RuntimeUnlock,
-    LangItem.RuntimeStartThread,
-    LangItem.RuntimeThread,
-    LangItem.RuntimeFault,
-    LangItem.RuntimeChild,
-    LangItem.RuntimePanicLock,
-    LangItem.RuntimeStart,
-    LangItem.StartThread,
-    LangItem.WaitThread,
-    LangItem.StartLinkedThread,
-    LangItem.WaitLinkedThread,
-    LangItem.RuntimeRun,
-    LangItem.Box,
-    LangItem.BoxGet,
-    LangItem.BoxGetMut,
-    LangItem.Shared,
-    LangItem.Show,
-    LangItem.Writer,
-    LangItem.FmtTy,
-    LangItem.Fill,
-    LangItem.Piece,
-    LangItem.ShowPiece,
-    LangItem.PanicAt,
-    LangItem.MainFailed,
-    LangItem.AssertFailedAt,
-    LangItem.IsTest,
-    LangItem.NoTest,
-    LangItem.TestCases,
-    LangItem.NextCase,
-    LangItem.MadeValue,
-    LangItem.BenchOf,
-    LangItem.Parse,
-    LangItem.ParseError,
-    LangItem.ParseNumber,
-    LangItem.Hash,
-    LangItem.HashNumber,
-    LangItem.Simd,
-]
-
 /// The functions a call of `panic` and of `assert` runs: a panic in one is where the program calls
 /// it.
 pub comptime PLACED: Array[LangItem, 2] = [LangItem.PanicAt, LangItem.AssertFailedAt]
 
 impl LangItem {
+    /// How many there are.
+    pub comptime COUNT: usize = Self.variants.len()
+
     /// Which of the two traits of threads it is.
     pub fn thread_trait(self: Self) -> Option[ThreadTrait] {
         match self {
@@ -250,11 +164,11 @@ impl PieceKind {
 pub enum FillKind { Spaces, Zeros }
 
 /// The library item each [`LangItem`] is, where a package declares it.
-pub struct LangItems { defs: Vec[Option[DefId]] }
+pub struct LangItems { defs: Vec[Option[DefId]], items: Map[DefId, LangItem] }
 
 impl LangItems {
     pub(parent) fn new(heap: Heap) -> LangItems {
-        LangItems(defs: Vec.filled(heap, LANG_ITEMS.len(), None))
+        LangItems(defs: Vec.filled(heap, LangItem.COUNT, None), items: Map.new(heap))
     }
 
     pub fn get(self: &Self, item: LangItem) -> Option[DefId] {
@@ -263,12 +177,7 @@ impl LangItems {
 
     /// The lang item `def` is, where it is one.
     pub fn item_of(self: &Self, def: DefId) -> Option[LangItem] {
-        for item in &LANG_ITEMS {
-            if self.get(*item) == Some(def) {
-                return Some(*item)
-            }
-        }
-        None
+        self.items.get(&def).map(|item| *item)
     }
 
     /// States that `def` is `item`, which no item is yet.
@@ -276,6 +185,8 @@ impl LangItems {
         let slot = &mut self.defs[item.variant_index()]
         assert(slot is None)
         *slot = Some(def)
+        let before = self.items.insert(def, item)
+        assert(before is None)
     }
 }
 
@@ -318,10 +229,7 @@ test "a piece stands where its variant does" fn(heap: Heap) {
     assert(PieceKind.Text.number(&shapes) is None)
 }
 
-test "each lang item is declared once" fn(heap: Heap) {
-    for nth in 0..LANG_ITEMS.len() {
-        assert(LANG_ITEMS[nth].variant_index() == nth)
-    }
+test "a definition tells which lang item it is" fn(heap: Heap) {
     mut items = LangItems.new(heap)
     assert(items.get(LangItem.Copy) is None)
     items.set(LangItem.Copy, Id.new(7))

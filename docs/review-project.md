@@ -515,17 +515,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-tables-21 | The shape of an intrinsic and the list of lang items stand once | The intrinsics stand in one table | - |
-| sema-bodies-13 | What is put off has one file | What is put off has one file, a move | - |
-| sema-bodies-14 | How a closure is given its captures is asked at the end | A closure's captures are asked when all is known | sema-bodies-13 |
-| sema-bodies-17 | `check.hype` holds the checker alone | The checker alone in its file | sema-bodies-14 |
-| sema-tables-22 | `Hir` without its printer, `Init` and `Arm` as rows | `Hir` without its printer | sema-bodies-17 |
-| sema-bodies-15 | `mir/lower.hype` is split around `BodyBuilder` | The lowering in files, after its fixes | - |
-| sema-bodies-16 | Starts, dumps and the walk over operands | One walk over operands in place of four | sema-bodies-15 |
-| sema-bodies-18 | The borrow check is split into files | The borrow check in files, after its fixes | sema-bodies-16 |
-| sema-bodies-19 | What is solved cannot be added to | Solved is a type, so nothing is added to it; the quadratic search goes | sema-bodies-18 |
-| sema-bodies-9 | The stack of the machine is two buffers | The machine's stack is two buffers | - |
-| sema-bodies-20 | The machine holds the program it runs | The machine holds what it runs | sema-bodies-9 |
 | backend-6 | Part the object from what writes it | The object apart from its writers; cuts the largest ring of `link` | - |
 | backend-7 | Part each format's numbers from its writer | Numbers of each format in a leaf | backend-6 |
 | backend-18 | Say that debug info is too large, and leave room for its length | Debug info that is too large is told and not cut | backend-7 |
@@ -557,7 +546,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | harness-17 | `hype` is asked what the bootstrap is | `hype` is asked what the bootstrap is | - |
 | harness-18 | What an executable states of itself | What an executable says of itself | - |
 | harness-20 | One package for what the test programs share | The helpers of the test programs once | - |
-| front-26 | A chain is as long as it likes | A sum of 255 numbers is refused, against the document | sema-bodies-15, sema-bodies-17, c-19 |
+| front-26 | A chain is as long as it likes | A sum of 255 numbers is refused, against the document | c-19 |
 
 ### Wave 5. Speed and memory
 
@@ -572,7 +561,7 @@ Each has its number before and after, measured on the final shape.
 | c-23 | Literals, copies and memory | Constants cost 4 % of the bootstrap's check | - |
 | sema-tables-24 | The body of an instance is written once | Instances are 12 % of a check | - |
 | sema-tables-25 | The limit of instances is one of memory | The limit is told before the memory ends | sema-tables-24 |
-| sema-bodies-21 | The buffers of a body are kept for the next | Buffers live longer than one body | sema-bodies-15, sema-bodies-19 |
+| sema-bodies-21 | The buffers of a body are kept for the next | Buffers live longer than one body | - |
 | sema-tables-19 | Impls by the head of their type | Impls are found by the head of their type | - |
 | backend-24 | Write all functions in one pass | One pass where there are 19 rounds and joins on one thread | backend-8 |
 | backend-32 | Write each file once, at its size | A file is written once | backend-18, backend-22 |

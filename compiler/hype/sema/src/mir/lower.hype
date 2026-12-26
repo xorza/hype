@@ -1,62 +1,29 @@
 use collections.id.{Run, items_of}
-use collections.interner.SliceInterner
-use collections.table.Table
-use collections.variant_index.VariantIndex
 use core.alloc.Heap
-use core.cmp.{Eq, max, min}
-use core.iter.{DoubleEndedIterator, Iterator}
+use core.cmp.Eq
+use core.iter.Iterator
 use core.marker.Copy
-use core.mem.replace
-use core.panic.{assert, panic, unreachable}
+use core.panic.{assert, panic}
 use core.vec.Vec
-use hir.{
-    Binding, BindingId, Borrow, CaptureBy, ClosureBody, Env, ExprId, Hir, LogicOp, Pat, PatId, Role,
+use hir.{BindingId, Borrow, ExprId, Hir, PatId}
+use mir.{Captured, Local, LocalId, Operand, Place, RESULT, Rvalue, Terminator}
+use mir.body_builder.BodyBuilder
+use mir.lower.bindings.{closure_params, declare, span_of}
+use mir.lower.calls.{lower_call, lower_call_fn}
+use mir.lower.conditions.{condition, lower_condition, lower_logic, tests_pattern}
+use mir.lower.matches.{lower_chosen, lower_let, lower_match}
+use mir.lower.operands.{named_data, read_named}
+use mir.lower.scopes.{Loop, Scopes, close_scope, end_params, exit_to, leave_scopes, temp}
+use mir.lower.values.{
+    lower_array, lower_assign, lower_compound_assign, lower_operation, lower_own, lower_ref,
+    lower_struct, lower_unsize,
 }
-use mir.{
-    Block, BlockId, Callee, Captured, Case, ENTRY, Local, LocalId, LocalName, Measure, Mir, Operand,
-    Place, Point, Projection, RESULT, Rvalue, Statement, Step, Terminator, WHOLE,
-}
-use mir.constant_writer.constant_data
-use mir.move_paths.{Effect, MovePaths}
+use mir.lowered.{Given, Implementation, Lowered, Root}
 use program.Program
-use program.adt.field
-use program.adt_region.region_count
-use program.def.DefId
-use program.intrinsic.Intrinsic
-use program.lang.LangItem
-use program.names.{run_place, ty_phrase}
-use program.ty.{Arg, ArgsId, DynTy, NO_THREADS, TyId, TyKind}
-use program.types.{NO_ARGS, NO_ITEMS}
+use program.ty.{TyId, TyKind}
 use source.source_file.FileId
-use source.span.Span
-use syntax.node.{Mutability, NodeId, RangeLimits}
-use syntax.number_type.{IntType, U8}
-use syntax.token.TokenKind
-use syntax.tokens.token_text
-use target.platform.Target
-use types.layouts.position_ty
-use types.ownership.{has_destructor, is_copy, is_unsized, needs_drop}
-use types.solve.{operator_of, solve}
-use value.{Value, ValueId}
-use value.bin_op.BinOp
-use value.panic_kind.PanicKind
-use value.symbol.Symbol
-
-/// A body lowered, and what its checks say of it with.
-pub struct Lowered {
-    pub mir: Mir,
-    /// In the order of the blocks, and of the statements in each.
-    pub(parent) reads: Vec[Read],
-    /// What the body has of its caller, and for each effect.
-    pub given: Vec[Given],
-    /// The values of the body's `with`s.
-    pub implementations: Vec[Implementation],
-    /// The locals of constants a reference is taken to that end with their statement, as their
-    /// types are not `Copy`.
-    pub uncopied: Vec[LocalId],
-    /// Whether it holds a branch that a `comptime` does not choose, which is checked and not run.
-    pub has_unchosen: bool,
-}
+use syntax.node.{Mutability, NodeId}
+use value.Value
 
 /// Which branches of a `comptime if` and a `comptime match` are lowered.
 @derive(Copy, Eq)
@@ -64,104 +31,6 @@ pub enum Branches {
     /// Each that is checked, as if any of them could run.
     All,
     Chosen,
-}
-
-/// A place that holds what the body was given, or what it passes for an effect.
-@derive(Copy)
-pub struct Given { pub place: Place, pub given: GivenAs }
-
-@derive(Copy)
-pub enum GivenAs {
-    /// What is passed for the effect: a parameter's, a capture's or a `with`'s.
-    Effect(def: DefId),
-    /// A parameter's value, or what a closure captured, of this name.
-    Value(name: Symbol),
-}
-
-/// The value of a `with` of `effect`, written at `node`.
-@derive(Copy)
-pub struct Implementation { pub effect_def: DefId, pub local: LocalId, pub node: NodeId }
-
-/// Where a statement or a block's end reads, lends or moves a place the body names: what an
-/// error about it points at.
-@derive(Copy, Eq)
-pub(parent) struct Read {
-    pub at: Point,
-    pub place: Place,
-    /// Where the place is written.
-    pub node: NodeId,
-}
-
-impl Lowered {
-    /// Where the read of `place` at a point is written, or else what reads it there.
-    pub fn read(self: &Self, at: Point, place: Place) -> NodeId {
-        self.find_read(at, place) else self.mir.node_of(at)
-    }
-
-    /// Where the read of `place` at a point is written, where the body names the place.
-    pub fn find_read(self: &Self, at: Point, place: Place) -> Option[NodeId] {
-        for read in &self.reads {
-            if read.at == at && read.place == place {
-                return Some(read.node)
-            }
-        }
-        None
-    }
-
-    /// Each part the body moves out of a value whose type has a destructor, or takes apart
-    /// whole, to `found`, with where it is written and the type: the destructor runs on the
-    /// whole value, as rustc refuses a move out of a type that implements `Drop`.
-    pub fn moves_out_of_destroyed(
-        self: &Self,
-        program: &Program,
-        found: &mut Vec[(node: NodeId, ty: TyId)],
-    ) {
-        for at in self.mir.points() {
-            MovePaths.effects(&self.mir, at, |effect_def| match effect_def {
-                .Move(place) => { self.moved_out(program, at, place, false, found) },
-                // One the body does not name is a `Box` made one of a `dyn`, whose parts
-                // the new one holds.
-                .Deinit(place) => if self.find_read(at, place) is Some(_) {
-                    self.moved_out(program, at, place, true, found)
-                } else { },
-                .Read(..) | .Write(..) | .Drop(..) => { },
-            })
-        }
-    }
-
-    /// The outermost type with a destructor whose part `place` is, or `place` itself where
-    /// it is taken as a whole.
-    fn moved_out(
-        self: &Self,
-        program: &Program,
-        at: Point,
-        place: Place,
-        is_whole: bool,
-        found: &mut Vec[(node: NodeId, ty: TyId)],
-    ) {
-        let projection = self.mir.projection(place)
-        mut ty = self.mir.locals[place.local].ty
-        for depth in 0..=projection.len() {
-            if depth == projection.len() && !is_whole {
-                return
-            }
-            let is_destroyed = match program.types[ty] {
-                .Adt(def:, ..) => has_destructor(program, def),
-                _ => false,
-            }
-            if is_destroyed {
-                let node = self.find_read(at, place) else self.mir.node_of(at)
-                // A pattern takes each of its parts at one place.
-                if !found.iter().any(|earlier| earlier.node == node && earlier.ty == ty) {
-                    found.push((node:, ty:))
-                }
-                return
-            }
-            if depth < projection.len() {
-                ty = Projection.ty_of(program, ty, &projection[depth..depth + 1], &self.mir.env)
-            }
-        }
-    }
 }
 
 /// Builds the [`Mir`] of one checked body. The body has no error: every expression has its
@@ -182,185 +51,41 @@ pub struct Lowerer {
     pub(parent) program: &mut Program,
     /// Where the body's nodes are.
     pub(parent) file: FileId,
-    hir: &Hir,
+    pub(parent) hir: &Hir,
     /// The bounds that hold in the body, a run of the program's `predicates`: a value of a
     /// parameter bounded by `Copy` is copied.
     pub(parent) env: Run,
-    /// Every block begun, those nothing reaches among them: a `return` ends one and what is
-    /// written after it starts another, which [`finish`](Self::finish) leaves out.
-    blocks: Vec[Pending],
-    /// The blocks in the order entered, which is the order their statements are in and the
-    /// order the body's blocks get.
-    entered: Vec[BlockId],
-    statements: Vec[Statement],
-    nodes: Vec[NodeId],
-    /// Each read of a place the body names, in the order made. Its point's statement counts
-    /// from the body's first until [`finish`](Self::finish) counts it from its block's, and
-    /// its block is the one whose run of the reads it is in.
-    reads: Vec[Read],
-    /// The reads of the assignment or the end of a block that comes next, until it is
-    /// written and they get its point.
-    pending: Vec[(place: Place, node: NodeId)],
-    /// How many of `pending`, from the first, wait for a statement after that one too: those of
-    /// operands, while the ones beside them are made.
-    waiting: usize,
-    /// The locals whose storage is live where the lowering stands, in the order begun: the
-    /// innermost scope's last.
-    live: Vec[LocalId],
-    locals: Table[Local],
-    projections: SliceInterner[Projection],
-    operands: SliceInterner[Operand],
-    /// By the blocks' numbers before the unreached are left out.
-    cases: SliceInterner[Case],
-    /// The block statements go to.
-    current: BlockId,
+    pub(parent) builder: BodyBuilder,
+    pub(parent) scopes: Scopes,
     /// The local of each binding declared so far, by the binding's index from the first that the body
     /// has: a closure's lie together, and a function with many has none of them.
-    binding_locals: Vec[Option[LocalId]],
-    first_binding: usize,
-    /// The loops around the place being lowered, the innermost last.
-    loops: Vec[Loop],
-    /// The blocks and the arms of a `match` around the place being lowered, the innermost
-    /// last.
-    scopes: Vec[Scope],
-    /// The calls deferred by the blocks of `scopes`, each one's a run in the order written.
-    defers: Vec[ExprId],
+    pub(parent) binding_locals: Vec[Option[LocalId]],
+    pub(parent) first_binding: usize,
     /// The choice of a side of each `|` of the case of a pattern being lowered: the `|`
     /// and the side.
-    choices: Vec[(pat: PatId, side: PatId)],
+    pub(parent) choices: Vec[(pat: PatId, side: PatId)],
     /// The bindings of the pattern being lowered.
-    pat_bindings: Vec[BindingId],
+    pub(parent) pat_bindings: Vec[BindingId],
     /// The operands of the lists being built, the innermost last.
-    operand_stack: Vec[Operand],
-    /// The projection of a place being built.
-    projection: Vec[Projection],
+    pub(parent) operand_stack: Vec[Operand],
     /// How many parameters the body has, a closure's captures among them.
-    param_count: usize,
+    pub(parent) param_count: usize,
     /// Where each binding is that is in no local of its own: one of its function that a closure
     /// being lowered captures, in the captures its first parameter holds or refers to, and one of
     /// an arm whose guard is being lowered, in the scrutinee.
-    elsewhere: Vec[(binding: BindingId, place: Place)],
-    captured: Vec[Captured],
+    pub(parent) elsewhere: Vec[(binding: BindingId, place: Place)],
+    pub(parent) captured: Vec[Captured],
     /// Each place a binding was given, one of a `defer` at each exit it is lowered at.
-    given: Vec[Given],
-    implementations: Vec[Implementation],
-    uncopied: Vec[LocalId],
-    branches: Branches,
-    has_unchosen: bool,
+    pub(parent) given: Vec[Given],
+    pub(parent) implementations: Vec[Implementation],
+    pub(parent) uncopied: Vec[LocalId],
+    pub(parent) branches: Branches,
+    pub(parent) has_unchosen: bool,
 }
-
-/// Which body of a [`Hir`] is lowered.
-@derive(Copy)
-pub enum Root {
-    /// Its function's, which returns `ret`.
-    Function(ret: TyId),
-    /// The closure at a position of its closures.
-    Closure(value: usize),
-}
-
-/// A block while the body is lowered.
-struct Pending {
-    /// Where its statements start: it takes every statement until it ends.
-    pub(parent) start: usize,
-    /// Where its reads start: it takes every read until it ends.
-    reads_start: usize,
-    pub(parent) end: Option[End],
-}
-
-impl Pending {
-    /// Its end, which a block that is reached has.
-    fn ended(self: &Self) -> End {
-        self.end else { panic("a block that is reached has its end") }
-    }
-}
-
-/// How a block ended.
-@derive(Copy)
-struct End {
-    /// Where its statements end.
-    statement: usize,
-    reads_end: usize,
-    terminator: Terminator,
-    /// Where the terminator was written.
-    pub(parent) node: NodeId,
-}
-
-@derive(Copy)
-struct Loop {
-    /// Where `continue` goes.
-    next: BlockId,
-    /// Where `break` goes.
-    exit: BlockId,
-    /// How many locals are live around the loop: a `break` and a `continue` end the rest.
-    live: usize,
-    /// How many scopes are around the loop: a `break` and a `continue` leave the rest.
-    scopes: usize,
-}
-
-/// A block, or an arm of a `match`, whose locals end together where it is left.
-@derive(Copy)
-struct Scope {
-    /// Where its locals start in `live`.
-    live: usize,
-    /// Where the temporaries of its statement being lowered start in `live`: its bindings
-    /// are below them.
-    temps: usize,
-    /// Where its deferred calls start in `defers`.
-    defers: usize,
-    /// Where it is written.
-    node: NodeId,
-}
-
-/// The comparison an `assert` holds, and its two sides.
-struct Comparison { op: BinOp, sides: Array[ExprId, 2], by: Compared }
-
-/// How a comparison is made.
-@derive(Copy)
-enum Compared {
-    /// By the operator, of two values that are copied.
-    Operator,
-    /// By a function that is lent both.
-    Lent(callee: DefId, generics: ArgsId),
-}
-
-/// What the patterns of a `let` or a `match` do to the place they match.
-@derive(Copy, Eq)
-enum Taking {
-    /// They read it, and copy what they bind.
-    Read,
-    /// They take it apart: what they bind is moved out, what they leave ends, and the place
-    /// holds nothing after.
-    Apart,
-}
-
-/// What a pattern matches.
-@derive(Copy)
-struct Subject {
-    taking: Taking,
-    place: Place,
-    ty: TyId,
-    /// Where the place is written.
-    read_node: NodeId,
-}
-
-/// What a case that matches does with the bindings of its patterns.
-@derive(Copy, Eq)
-enum Binds {
-    /// Writes them, in storage begun before the value was made, as a `let`'s.
-    Begun,
-    /// Begins their storage and writes them, as an arm's.
-    PerCase,
-    /// Lends what they are to be to the arm's guard, and takes nothing.
-    Lent,
-}
-
-/// A place read where it is, and the reference that keeps what comes after from changing it.
-@derive(Copy)
-struct Held { lent: Place, subject: Subject }
 
 /// Where the value of an expression goes.
 @derive(Copy)
-enum Dest {
+pub(parent) enum Dest {
     /// Nowhere: the expression runs for what it does.
     Discard,
     /// To a place nothing in the expression reads, as it holds no value yet, or that an
@@ -387,40 +112,22 @@ impl Lowerer {
         env: Run,
         branches: Branches,
     ) -> Lowered {
-        mut projections = SliceInterner.new(program.heap)
-        let whole = projections.intern(&[])
-        assert(whole == WHOLE)
         let heap = program.heap
         mut lowerer = Lowerer(
             program:,
             file:,
             hir:,
             env:,
-            blocks: Vec.from(heap, [Pending(start: 0, reads_start: 0, end: None)]),
-            entered: Vec.from(heap, [ENTRY]),
-            statements: Vec.new(heap),
-            nodes: Vec.new(heap),
-            reads: Vec.new(heap),
-            pending: Vec.new(heap),
-            waiting: 0,
-            live: Vec.new(heap),
-            locals: Table.new(heap),
-            projections: projections.move(),
-            operands: SliceInterner.new(heap),
-            cases: SliceInterner.new(heap),
-            current: ENTRY,
+            builder: BodyBuilder.new(heap),
+            scopes: Scopes.new(heap),
             binding_locals: Vec.new(heap),
             first_binding: match root {
                 .Function(_) => 0,
-                .Closure(nth) => hir.closures[nth].params.start(),
+                .Closure(nth) => hir.tables.closures[nth].params.start(),
             },
-            loops: Vec.new(heap),
-            scopes: Vec.new(heap),
-            defers: Vec.new(heap),
             choices: Vec.new(heap),
             pat_bindings: Vec.new(heap),
             operand_stack: Vec.new(heap),
-            projection: Vec.new(heap),
             param_count: 0,
             elsewhere: Vec.new(heap),
             captured: Vec.new(heap),
@@ -432,697 +139,172 @@ impl Lowerer {
         )
         let body = match root {
             .Function(ret) => {
-                lowerer.locals.push(Local(ty: ret, name: None, known: None)).drop()
-                let known = lowerer.span(hir.nodes[hir.root])
+                lowerer.builder.locals.push(Local(ty: ret, name: None, known: None)).drop()
+                let known = span_of(&lowerer, hir.tables.nodes[hir.root])
                 lowerer.param_count = hir.param_count
-                mut others = hir.bindings.ids()
-                for _ in 0..hir.param_count {
-                    let id = others.next() else { break }
-                    let binding = id
-                    lowerer.declare(binding, known).drop()
+                for binding in hir.tables.bindings.ids().take(hir.param_count) {
+                    declare(&mut lowerer, binding, known).drop()
                 }
                 hir.root
             },
-            .Closure(nth) => lowerer.closure_params(&hir.closures[nth]),
+            .Closure(nth) => closure_params(&mut lowerer, &hir.tables.closures[nth]),
         }
-        assert(lowerer.locals.len() == lowerer.param_count + 1)
+        assert(lowerer.builder.locals.len() == lowerer.param_count + 1)
         let result = Place.whole(RESULT)
-        let node = hir.nodes[body]
+        let node = hir.tables.nodes[body]
         lowerer.lower(heap, body, Dest.Init(result))
         // A function's body is a block, which ends its own; a comptime value's expression
         // ends the temporaries it is made with here.
-        lowerer.exit(0, node)
-        lowerer.end_params(node)
-        lowerer.end(Terminator.Return, node)
-        assert(lowerer.loops.is_empty())
-        assert(lowerer.scopes.is_empty())
-        assert(lowerer.defers.is_empty())
+        exit_to(&mut lowerer, 0, node)
+        end_params(&mut lowerer, node)
+        lowerer.builder.end(Terminator.Return, node)
+        lowerer.scopes.assert_closed()
         assert(lowerer.operand_stack.is_empty())
-        lowerer.finish(heap)
-    }
-
-    /// The result and the parameters of a closure: what it captures, then its own, each
-    /// binding it captures reached through the first. Its value.
-    fn closure_params(self: &mut Self, closure: &ClosureBody) -> ExprId {
-        self.locals.push(Local(ty: closure.ret, name: None, known: None)).drop()
-        let signature = self.program.signature(closure.def)
-        let env_ty = self.program.types.lists.get(signature.params)[0]
-        let captures_symbol = self.program.symbols.intern("captures")
-        let name = LocalName.Name(captures_symbol)
-        let env = self.locals.push(Local(ty: env_ty, name: Some(name), known: None))
-        let known = self.span(self.hir.nodes[closure.root])
-        self.param_count = closure.params.end() - closure.params.start() + 1
-        for binding in closure.params {
-            self.declare(BindingId.new(binding), known).drop()
-        }
-        let hir = self.hir
-        let captures = &hir.captures[closure.captures.start()..closure.captures.end()]
-        for field in 0..captures.len() {
-            let capture = &captures[field]
-            self.projection.clear()
-            if closure.env != Env.Owned {
-                self.projection.push(Projection.Deref)
-            }
-            self.projection.push(Projection.Field(field))
-            if capture.by != CaptureBy.Value {
-                self.projection.push(Projection.Deref)
-            }
-            let projection = self.projections.intern(self.projection.as_slice())
-            let place = Place(local: env, projection:)
-            self.hold_elsewhere(capture.binding, place)
-            if self.is_named(capture.binding) {
-                let name = self.hir.bindings[capture.binding].name
-                self.captured.push(Captured(name:, place:))
-            }
-        }
-        closure.root
-    }
-
-    /// Where a binding is: its local, or where a closure being lowered holds it.
-    fn binding_place(self: &Self, binding: BindingId) -> Place {
-        match self.elsewhere.iter().find(|held| held.binding == binding) {
-            Some((place:, ..)) => *place,
-            None => Place.whole(self.local(binding)),
-        }
-    }
-
-    /// The local of a binding that is declared.
-    fn local(self: &Self, binding: BindingId) -> LocalId {
-        let local = self.binding_locals[binding.index() - self.first_binding]
-        local else { panic("a binding is declared before it is read") }
-    }
-
-    /// Where a node of the body is written.
-    fn span(self: &Self, node: NodeId) -> Span {
-        self.program.node_location(self.file, node).span
-    }
-
-    /// Whether a name in the source declares a binding. The compiler names one of its own by the first
-    /// token of what it is for.
-    fn is_named(self: &Self, binding: BindingId) -> bool {
-        let Binding(name:, role:, ..) = self.hir.bindings[binding]
-        let token = self.hir.binding_tokens[binding.index()]
-        let tokens = self.program.sources.ast(self.file).tokens()
-        role == Role.Named &&
-            tokens.get(token).kind == TokenKind.Ident &&
-            token_text(tokens, self.program.sources.files()[self.file].text(), token) ==
-                self.program.symbols.text(name)
-    }
-
-    /// Where the names of `bindings`, which one pattern declares, stand for them, up to `end`.
-    fn known_after(self: &Self, bindings: &[BindingId], end: usize) -> Span {
-        let tokens = self.program.sources.ast(self.file).tokens()
-        let text = self.program.sources.files()[self.file].text()
-        mut start = 0_usize
-        for binding in bindings {
-            start = max(start, tokens.span(text, self.hir.binding_tokens[binding.index()]).end())
-        }
-        Span.new(min(start, end), end)
-    }
-
-    /// The same of a `let` at `node`, whose value does not know them, or of the `for` that it was made for.
-    fn known_after_let(self: &Self, bindings: &[BindingId], node: NodeId, end: usize) -> Span {
-        match self.program.sources.ast(self.file).node(node) {
-            .For(..) => self.known_after(bindings, end),
-            _ => Span.new(self.span(node).end(), end),
-        }
-    }
-
-    /// The local of a binding, which is declared here, and whose name stands for it in `known`.
-    pub(parent) fn declare(self: &mut Self, binding: BindingId, known: Span) -> LocalId {
-        let Binding(name:, ty:, role:, ..) = self.hir.bindings[binding]
-        let name = match role {
-            .Pattern => LocalName.Pattern(name),
-            .Named | .Effect(..) | .Implementation(..) => LocalName.Name(name),
-        }
-        let known = self.is_named(binding).then(|| known)
-        let local = self.locals.push(Local(ty:, name: Some(name), known:))
-        let nth = binding.index() - self.first_binding
-        if nth >= self.binding_locals.len() {
-            self.binding_locals.resize(nth + 1, None)
-        }
-        self.binding_locals[nth] = Some(local)
-        self.note_given(binding, Place.whole(local))
-        local
-    }
-
-    /// Has `binding` be at `place`, which is in no local of its own.
-    fn hold_elsewhere(self: &mut Self, binding: BindingId, place: Place) {
-        self.elsewhere.push((binding:, place:))
-        self.note_given(binding, place)
-    }
-
-    /// Notes that `binding` is at `place`, where the body has it of its caller or for an effect: a
-    /// parameter, what a closure captured, and what a `with` passes.
-    fn note_given(self: &mut Self, binding: BindingId, place: Place) {
-        let Binding(name:, role:, ..) = self.hir.bindings[binding]
-        let given = match role {
-            .Effect(effect_def) => GivenAs.Effect(effect_def),
-            .Named | .Pattern => if place.local.index() <= self.param_count {
-                GivenAs.Value(name)
-            } else {
-                return
-            },
-            .Implementation(..) => return,
-        }
-        self.given.push(Given(place:, given:))
-    }
-
-    /// A local of its own for a value in between, which lives to the end of the scope the
-    /// lowering stands in. `node` is what needs it.
-    fn temp(self: &mut Self, ty: TyId, node: NodeId) -> Place {
-        let local = self.locals.push(Local(ty:, name: None, known: None))
-        self.begin(local, node)
-        Place.whole(local)
+        let Lowerer(
+            builder:,
+            env:,
+            param_count:,
+            captured:,
+            given:,
+            implementations:,
+            uncopied:,
+            has_unchosen:,
+            ..,
+        ) = lowerer.move()
+        let (mir:, reads:) = builder.move().finish(heap, param_count, captured.move(), env)
+        Lowered(
+            mir: mir.move(),
+            reads: reads.move(),
+            given: given.move(),
+            implementations: implementations.move(),
+            uncopied: uncopied.move(),
+            has_unchosen:,
+        )
     }
 
     /// Where the value of `expr` goes: the place of `dest`, or a local of its own for a
     /// value that is discarded and still has to be made.
-    fn place_of(self: &mut Self, dest: Dest, expr: ExprId) -> Place {
+    pub(parent) fn place_of(self: &mut Self, dest: Dest, expr: ExprId) -> Place {
         match dest.place() {
             Some(place) => place,
-            None => self.temp(self.ty(expr), self.hir.nodes[expr]),
+            None => temp(self, self.ty(expr), self.hir.tables.nodes[expr]),
         }
-    }
-
-    /// The storage of a local begins, to end with the scope the lowering stands in.
-    fn begin(self: &mut Self, local: LocalId, node: NodeId) {
-        self.statements.push(Statement.StorageLive(local))
-        self.nodes.push(node)
-        self.live.push(local)
-    }
-
-    /// Moves `value`, of the type `ty`, to a local whose storage ends and whose value does not.
-    fn forget(self: &mut Self, ty: TyId, value: Operand, node: NodeId) {
-        let local = self.locals.push(Local(ty:, name: None, known: None))
-        self.statements.push(Statement.StorageLive(local))
-        self.nodes.push(node)
-        self.push(Place.whole(local), Rvalue.Use(value), node)
-        self.statements.push(Statement.StorageDead(local))
-        self.nodes.push(node)
-    }
-
-    /// A local ends: the value it holds, then its storage. `node` is what ends it.
-    fn end_local(self: &mut Self, local: LocalId, node: NodeId) {
-        assert(self.pending.is_empty())
-        self.drop_local(local, node)
-        self.statements.push(Statement.StorageDead(local))
-        self.nodes.push(node)
-    }
-
-    /// The value a local holds ends, where its type has one that does.
-    fn drop_local(self: &mut Self, local: LocalId, node: NodeId) {
-        if needs_drop(self.program, self.locals[local].ty) {
-            self.drop_place(Place.whole(local), node)
-        }
-    }
-
-    /// The value a place holds ends. Whether it holds one there is decided later, by
-    /// [`Elaborator`](crate::mir::elaborate::Elaborator), which counts on the block entered
-    /// here following the drop with no other way to it.
-    fn drop_place(self: &mut Self, place: Place, node: NodeId) {
-        let next = self.block()
-        self.end(Terminator.Drop(place:, next:), node)
-        self.enter(next)
-    }
-
-    /// Ends the locals that began after the first `mark` did, the last first, on a way out
-    /// of their scopes that leaves what is written after it to them.
-    fn end_above(self: &mut Self, mark: usize, node: NodeId) {
-        self.end_run(Run.new(mark, self.live.len()), node)
-    }
-
-    /// Ends a run of `live`, the last first.
-    fn end_run(self: &mut Self, run: Run, node: NodeId) {
-        for nth in (run.start()..run.end()).rev() {
-            self.end_local(self.live[nth], node)
-        }
-    }
-
-    /// Leaves the scopes from the `depth`th in, and ends the locals from the first `mark`
-    /// on, on a way out that leaves what is written after it to them: in each scope, the
-    /// innermost first, what its statement is made with, then its deferred calls, the last
-    /// first, then its bindings.
-    fn leave_scopes(self: &mut Self, heap: Heap, depth: usize, mark: usize, node: NodeId) {
-        for nth in (depth..self.scopes.len()).rev() {
-            let scope = self.scopes[nth]
-            let (live_end:, defers_end:) = match self.scopes.as_slice().get(nth + 1) {
-                Some(inner) => (live_end: inner.live, defers_end: inner.defers),
-                None => (live_end: self.live.len(), defers_end: self.defers.len()),
-            }
-            self.end_run(Run.new(scope.temps, live_end), node)
-            for defer_ in (scope.defers..defers_end).rev() {
-                self.lower_deferred(heap, self.defers[defer_])
-            }
-            self.end_run(Run.new(scope.live, scope.temps), node)
-        }
-        let end = match self.scopes.as_slice().get(depth) {
-            Some(scope) => scope.live,
-            None => self.live.len(),
-        }
-        self.end_run(Run.new(mark, end), node)
-    }
-
-    /// A deferred call, run where its block is left.
-    fn lower_deferred(self: &mut Self, heap: Heap, call: ExprId) {
-        let mark = self.live.len()
-        self.lower(heap, call, Dest.Discard)
-        self.exit(mark, self.hir.nodes[call])
-    }
-
-    /// The scope of what is written at `node` begins, its locals from here on.
-    fn open_scope(self: &mut Self, node: NodeId) {
-        let live = self.live.len()
-        self.scopes.push(Scope(live:, temps: live, defers: self.defers.len(), node:))
-    }
-
-    /// The statement lowered next in the innermost scope makes its temporaries from here.
-    fn start_statement(self: &mut Self) -> usize {
-        let mark = self.live.len()
-        let innermost = self.scopes.len() - 1
-        self.scopes[innermost].temps = mark
-        mark
-    }
-
-    fn innermost(self: &Self) -> Scope {
-        *(self.scopes.last() else { panic("a scope is open") })
-    }
-
-    /// The innermost scope ends where its last statement did: its deferred calls, then its
-    /// bindings.
-    fn close_scope(self: &mut Self, heap: Heap) {
-        let scope = self.innermost()
-        assert(scope.temps == self.live.len())
-        for defer_ in (scope.defers..self.defers.len()).rev() {
-            self.lower_deferred(heap, self.defers[defer_])
-        }
-        self.defers.truncate(scope.defers)
-        self.exit(scope.live, scope.node)
-        self.scopes.pop().drop()
-    }
-
-    /// Ends the scope of the locals that began after the first `mark` did.
-    fn exit(self: &mut Self, mark: usize, node: NodeId) {
-        self.end_above(mark, node)
-        self.live.truncate(mark)
-    }
-
-    /// The parameters end, the last first, where the function returns: their values, as
-    /// their storage is the call's.
-    fn end_params(self: &mut Self, node: NodeId) {
-        for nth in (0..self.param_count).rev() {
-            self.drop_local(Mir.param(nth), node)
-        }
-    }
-
-    /// The reads noted, but those that wait, get the point of the assignment or the end of a
-    /// block written next.
-    fn settle_reads(self: &mut Self) {
-        let at = Point(block: self.current, statement: self.statements.len())
-        for pending in &self.pending[self.waiting..] {
-            self.reads.push(Read(at:, place: pending.place, node: pending.node))
-        }
-        self.pending.truncate(self.waiting)
-    }
-
-    /// What is noted so far waits, while other statements are written before the one that reads it.
-    /// `waiting` is to be what this gives once they are.
-    fn wait_reads(self: &mut Self) -> usize {
-        let outer = self.waiting
-        self.waiting = self.pending.len()
-        outer
-    }
-
-    pub(parent) fn push(self: &mut Self, place: Place, value: Rvalue, node: NodeId) {
-        self.settle_reads()
-        self.statements.push(Statement.Assign(place:, value:))
-        self.nodes.push(node)
-    }
-
-    /// A block that is entered later.
-    fn block(self: &mut Self) -> BlockId {
-        let block = BlockId.new(self.blocks.len())
-        // The starts are set when it is entered.
-        self.blocks.push(Pending(start: 0, reads_start: 0, end: None))
-        block
-    }
-
-    /// Ends the block statements go to. One is entered before the next statement.
-    pub(parent) fn end(self: &mut Self, terminator: Terminator, node: NodeId) {
-        self.settle_reads()
-        let end = End(
-            statement: self.statements.len(),
-            reads_end: self.reads.len(),
-            terminator:,
-            node:,
-        )
-        let block = &mut self.blocks[self.current.index()]
-        assert(block.end is None)
-        block.end = Some(end)
-    }
-
-    /// Statements go to `block` from here: one that has none yet, after the last has ended.
-    fn enter(self: &mut Self, block: BlockId) {
-        assert(self.blocks[self.current.index()].end is Some(_))
-        let start = self.statements.len()
-        let entered = &mut self.blocks[block.index()]
-        assert(entered.end is None)
-        entered.start = start
-        entered.reads_start = self.reads.len()
-        self.current = block
-        self.entered.push(block)
-    }
-
-    /// Ends the block where control leaves for good, as at a `return`: what is written after
-    /// it goes to a block nothing reaches.
-    fn leave(self: &mut Self, terminator: Terminator, node: NodeId) {
-        self.end(terminator, node)
-        let unreached = self.block()
-        self.enter(unreached)
     }
 
     /// Leaves the block after `expr`, where it is a call that does not come back or a place of
     /// `Never`: what is written after it is reached no other way.
-    fn stop_after_never(self: &mut Self, expr: ExprId) {
+    pub(parent) fn stop_after_never(self: &mut Self, expr: ExprId) {
         if self.program.types[self.ty(expr)] == TyKind.NeverTy {
-            self.leave(Terminator.Goto(self.current), self.hir.nodes[expr])
+            self.builder.stop(self.hir.tables.nodes[expr])
         }
     }
 
     pub(parent) fn ty(self: &Self, expr: ExprId) -> TyId {
-        self.hir.tys[expr]
-    }
-
-    /// The operand that reads a place holding a value of the type `ty`: what is not copied
-    /// leaves the place.
-    fn read(self: &mut Self, place: Place, ty: TyId) -> Operand {
-        if is_copy(self.program, ty, self.env) { Operand.Copy(place) } else { Operand.Move(place) }
-    }
-
-    /// Whether `expr` is a closure where it is written, and no name of one.
-    fn is_closure_written(self: &Self, expr: ExprId) -> bool {
-        self.hir.exprs[expr] is .Struct(..) && self.program.types[self.ty(expr)] is .Closure(..)
-    }
-
-    /// The place of the program's data that `expr` names.
-    fn named_data(self: &mut Self, expr: ExprId) -> Place {
-        let lent = match self.hir.exprs[expr] {
-            .Global(global) => Rvalue.Lend(global),
-            .Constant(def:, generics:) => Rvalue.LendConstant(def:, args: generics),
-            _ => panic("another expression names no data"),
-        }
-        self.data(lent, self.ty(expr), self.hir.nodes[expr])
-    }
-
-    /// The place of the program's data of the type `ty` that `lent` refers to.
-    fn data(self: &mut Self, lent: Rvalue, ty: TyId, node: NodeId) -> Place {
-        let ty = self.lent_ty(ty)
-        let place = self.temp(ty, node)
-        self.push(place, lent, node)
-        self.part(place, Projection.Deref)
-    }
-
-    /// Notes that the assignment or the end of a block that comes next reads `place`, which
-    /// is written at `node`.
-    fn note_read(self: &mut Self, place: Place, node: NodeId) {
-        self.pending.push((place:, node:))
-    }
-
-    /// The operand that reads the place a place expression names, for the statement or the
-    /// end of a block that comes next.
-    fn read_named(self: &mut Self, heap: Heap, expr: ExprId) -> Operand {
-        // What is moved is named by the place, not by the `.move()` after it, and leaves the
-        // place whatever its type.
-        match self.hir.exprs[expr] {
-            .Move(moved) => {
-                let place = self.place(heap, moved)
-                self.note_read(place, self.hir.nodes[moved])
-                return if self.is_of_data(moved) {
-                    Operand.Copy(place)
-                } else {
-                    Operand.Move(place)
-                }
-            },
-            _ => { },
-        }
-        let place = self.place(heap, expr)
-        self.note_read(place, self.hir.nodes[expr])
-        self.read(place, self.ty(expr))
-    }
-
-    /// Whether an expression reads a place where it stands: a binding, a part of one, what a
-    /// reference refers to, a value or a range of an array, one of them moved, or the program's data, whose
-    /// name is a copy of its own where its type is not `Copy`.
-    fn is_read(self: &mut Self, expr: ExprId) -> bool {
-        match self.hir.exprs[expr] {
-            .Binding(..) | .Field(..) | .Deref(..) | .Index(..) | .Slice(..) | .Move(..) => true,
-            .Global(..) | .Constant(..) => is_copy(self.program, self.ty(expr), self.env),
-            _ => false,
-        }
-    }
-
-    /// Whether one statement or call writes the expression's value, once all of the expression
-    /// is read and each scope in it has ended.
-    fn is_written_once(self: &Self, expr: ExprId) -> bool {
-        match self.hir.exprs[expr] {
-            .Literal(..) |
-            .Binding(..) |
-            .Call(..) |
-            .CallFn(..) |
-            .Own(..) |
-            .Field(..) |
-            .Global(..) |
-            .Constant(..) |
-            .Function(..) |
-            .Index(..) |
-            .Len(..) |
-            .Unsize(..) |
-            .Unmark(..) |
-            .Implementation(..) |
-            .Pointer(..) |
-            .Unary(..) |
-            .MulAdd(..) |
-            .Convert(..) |
-            .Binary(..) |
-            .Ref(..) |
-            .Deref(..) |
-            .Move(..) => true,
-            .Let(..) |
-            .Struct(..) |
-            .Variant(..) |
-            .Init(..) |
-            .ArrayOf(..) |
-            .Slice(..) |
-            .Is(..) |
-            .Logic(..) |
-            .Assign(..) |
-            .Drop(..) |
-            .Block(..) |
-            .If(..) |
-            .Chosen(..) |
-            .While(..) |
-            .Loop(..) |
-            .Match(..) |
-            .Arm(..) |
-            .Defer(..) |
-            .Break |
-            .Continue |
-            .Return(..) |
-            .Error => false,
-        }
-    }
-
-    /// Whether a place is a part of what a name of the program's data is a copy of.
-    fn is_of_copied_name(self: &mut Self, expr: ExprId) -> bool {
-        self.data_named(expr) is Some(name) && !self.is_read(name)
-    }
-
-    /// Whether a place is a part of the program's data where that stands, which stays as it is.
-    fn is_of_data(self: &mut Self, expr: ExprId) -> bool {
-        self.data_named(expr) is Some(name) && self.is_read(name)
-    }
-
-    /// The name of the program's data that `expr` is, or that it is a part of.
-    fn data_named(self: &Self, expr: ExprId) -> Option[ExprId] {
-        mut expr = expr
-        loop {
-            match self.hir.exprs[expr] {
-                .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => { expr = base },
-                .Global(..) | .Constant(..) => return Some(expr),
-                _ => return None,
-            }
-        }
-    }
-
-    /// Whether reading an expression runs nothing: a literal, or a binding and steps from it.
-    fn is_path(self: &Self, expr: ExprId) -> bool {
-        match self.hir.exprs[expr] {
-            .Binding(..) | .Literal(..) | .Global(..) | .Constant(..) | .Function(..) => true,
-            .Field(base:, ..) => self.is_path(base),
-            .Deref(of) | .Move(of) => self.is_path(of),
-            _ => false,
-        }
+        self.hir.tables.tys[expr]
     }
 
     /// Writes the `()` of an expression that gives it by no statement of its own, so that a local
     /// has its value on each way to where it is read. The result is read by nothing in the body.
-    fn write_unit(self: &mut Self, dest: Dest, expr: ExprId) {
+    pub(parent) fn write_unit(self: &mut Self, dest: Dest, expr: ExprId) {
         if dest.place() is Some(place) &&
                 place.local != RESULT &&
                 self.program.types[self.ty(expr)] == TyKind.Unit {
             let unit = Operand.Const(self.program.types.values.intern(Value.Unit))
-            self.push(place, Rvalue.Use(unit), self.hir.nodes[expr])
+            self.builder.push(place, Rvalue.Use(unit), self.hir.tables.nodes[expr])
         }
     }
 
     /// Lowers an expression, its value going to `dest`.
-    fn lower(self: &mut Self, heap: Heap, expr: ExprId, dest: Dest) {
+    pub(parent) fn lower(self: &mut Self, heap: Heap, expr: ExprId, dest: Dest) {
         let hir = self.hir
-        let node = hir.nodes[expr]
-        match hir.exprs[expr] {
+        let node = hir.tables.nodes[expr]
+        match hir.tables.exprs[expr] {
             .Literal(value) => {
                 if self.program.types[self.ty(expr)] == TyKind.Unit {
                     self.write_unit(dest, expr)
                 } else if dest.place() is Some(place) {
-                    self.push(place, Rvalue.Use(Operand.Const(value)), node)
+                    self.builder.push(place, Rvalue.Use(Operand.Const(value)), node)
                 }
             },
             .Global(..) | .Constant(..) => {
                 if dest.place() is Some(place) {
-                    let data = self.named_data(expr)
-                    self.push(place, Rvalue.Use(Operand.Copy(data)), node)
+                    let data = named_data(self, expr)
+                    self.builder.push(place, Rvalue.Use(Operand.Copy(data)), node)
                 }
             },
             // A place is read with nowhere for its value to go too: one that holds none is
             // not read, and one that is moved out of holds none after.
             .Binding(..) | .Field(..) | .Deref(..) | .Index(..) | .Move(..) => {
-                let value = self.read_named(heap, expr)
+                let value = read_named(self, heap, expr)
                 assert(
-                    dest.place() is Some(_) || hir.exprs[expr] is .Move(..) || value is .Copy(..),
+                    dest.place() is Some(_) ||
+                        hir.tables.exprs[expr] is .Move(..) ||
+                        value is .Copy(..),
                 )
                 let dest = self.place_of(dest, expr)
-                self.push(dest, Rvalue.Use(value), node)
+                self.builder.push(dest, Rvalue.Use(value), node)
             },
             .Let(..) | .Defer(..) => { panic("a `let` and a `defer` are statements of a block") },
-            .Arm(..) => panic("an arm stands in a `match` alone"),
             .Match(scrutinees:, arms:) => {
-                let scrutinees = hir.lists.get(scrutinees)
-                self.lower_match(heap, scrutinees, hir.lists.get(arms), dest, node)
+                let scrutinees = hir.tables.lists.get(scrutinees)
+                let arms = items_of(hir.tables.arms.as_slice(), arms)
+                lower_match(self, heap, scrutinees, arms, dest, node)
             },
-            .Variant(inits:, ..) => self.lower_struct(heap, expr, hir.lists.get(inits), dest),
-            .Call(callee:, generics:, args:) => self.lower_call(
+            .Call(callee:, generics:, args:) => lower_call(
+                self,
                 heap,
                 expr,
                 callee,
                 generics,
-                hir.lists.get(args),
+                hir.tables.lists.get(args),
                 dest,
             ),
-            .CallFn(callee:, args:) => self.lower_call_fn(
+            .CallFn(callee:, args:) => lower_call_fn(
+                self,
                 heap,
                 expr,
                 callee,
-                hir.lists.get(args),
+                hir.tables.lists.get(args),
                 dest,
             ),
             .Function(def) => {
                 let dest = self.place_of(dest, expr)
-                self.push(dest, Rvalue.Function(def), node)
+                self.builder.push(dest, Rvalue.Function(def), node)
             },
-            .Struct(inits) => self.lower_struct(heap, expr, hir.lists.get(inits), dest),
-            .Init(..) => panic("an `Init` stands in a struct value alone"),
-            .ArrayOf(items) => {
-                let items = hir.lists.get(items)
-                let mark = self.operand_stack.len()
-                self.push_operands(heap, items.len(), |nth| items[nth])
-                // An array nothing takes is made too: what is moved into it has left its
-                // place.
-                let place = self.place_of(dest, expr)
-                let fields = self.operands.intern(&self.operand_stack[mark..])
-                self.operand_stack.truncate(mark)
-                let ty = self.ty(expr)
-                self.push(place, Rvalue.Aggregate(ty:, fields:), node)
+            .Struct(inits) | .Variant(inits:, ..) => {
+                lower_struct(self, heap, expr, items_of(hir.tables.inits.as_slice(), inits), dest)
             },
+            .ArrayOf(items) => lower_array(self, heap, expr, hir.tables.lists.get(items), dest),
             .Slice(..) => panic("a slice is borrowed or indexed, and never read"),
-            .Unsize(of) => {
-                let ty = self.ty(expr)
-                match self.program.types[ty] {
-                    .Adt(args:, ..) => { self.lower_box_unsized(heap, of, ty, args, dest, expr) },
-                    _ => {
-                        let reference = self.operand(heap, of)
-                        let place = self.place_of(dest, expr)
-                        let value = self.unsized_as(reference, self.program.pointee(ty))
-                        self.push(place, value, node)
-                    },
-                }
-            },
-            .Unmark(value) => {
-                let value = self.operand(heap, value)
-                let place = self.place_of(dest, expr)
-                self.push(place, Rvalue.Use(value), node)
-            },
-            .Implementation(passed) => {
-                let passed = self.operand(heap, passed)
-                let place = self.place_of(dest, expr)
-                self.push(place, Rvalue.Cast(passed), node)
-            },
-            .Pointer(reference) => {
-                let reference = self.operand(heap, reference)
-                let place = self.place_of(dest, expr)
-                self.push(place, Rvalue.Pointer(reference), node)
-            },
+            .Unsize(of) => lower_unsize(self, heap, expr, of, dest),
             // The closure is made in a local of its own, which the `fn` keeps, or is the program's
             // data where it holds nothing.
-            .Own(closure) => self.lower_own(heap, expr, closure, dest),
-            .Len(of) => {
-                let of = self.place(heap, of)
-                self.note_read(of, node)
-                let place = self.place_of(dest, expr)
-                self.push(place, Rvalue.Len(of), node)
-            },
-            // An operation runs with nowhere for its value to go too, as it may panic.
-            .Unary(op:, operand:) => {
-                let operand = self.operand(heap, operand)
-                let place = self.place_of(dest, expr)
-                self.push(place, Rvalue.Unary(op:, operand:), node)
-            },
-            .MulAdd(floats) => {
-                let mark = self.operand_stack.len()
-                self.push_operands(heap, 3, |nth| floats[nth])
-                let taken = &self.operand_stack[mark..]
-                let floats = [taken[0], taken[1], taken[2]]
-                self.operand_stack.truncate(mark)
-                let place = self.place_of(dest, expr)
-                self.push(place, Rvalue.MulAdd(floats), node)
-            },
-            .Convert(conversion:, value:, to:) => {
-                let operand = self.operand(heap, value)
-                let place = self.place_of(dest, expr)
-                let value = Rvalue.Convert(conversion:, operand:, to:)
-                self.push(place, value, node)
-            },
-            .Binary(op:, lhs:, rhs:) => {
-                let items = self.operand_pair(heap, lhs, rhs)
-                let lhs = items[0]
-                let rhs = items[1]
-                let place = self.place_of(dest, expr)
-                self.push(place, Rvalue.Binary(op:, lhs:, rhs:), node)
-            },
-            .Is(..) => self.lower_condition(heap, expr, dest),
-            .Logic(op:, lhs:, rhs:) => if self.tests_pattern(expr) {
-                self.lower_condition(heap, expr, dest)
+            .Own(closure) => lower_own(self, heap, expr, closure, dest),
+            .Unmark(..) |
+            .Implementation(..) |
+            .Pointer(..) |
+            .Len(..) |
+            .Unary(..) |
+            .MulAdd(..) |
+            .Convert(..) |
+            .Binary(..) => lower_operation(self, heap, expr, dest),
+            .Is(..) => lower_condition(self, heap, expr, dest),
+            .Logic(op:, lhs:, rhs:) => if tests_pattern(self, expr) {
+                lower_condition(self, heap, expr, dest)
             } else {
                 let value = self.place_of(dest, expr)
-                self.lower_logic(heap, op, lhs, rhs, value, node)
+                lower_logic(self, heap, op, lhs, rhs, value, node)
             },
-            .Assign(op: None, place: target, value:) => self.lower_assign(
+            .Assign(op: None, place: target, value:) => lower_assign(
+                self,
                 heap,
                 expr,
                 target,
                 value,
                 dest,
             ),
-            .Assign(op: Some(op), place:, value:) => self.lower_compound_assign(
+            .Assign(op: Some(op), place:, value:) => lower_compound_assign(
+                self,
                 heap,
                 expr,
                 op,
@@ -1130,310 +312,49 @@ impl Lowerer {
                 value,
                 dest,
             ),
-            .Ref(borrow:, place: of) => self.lower_ref(heap, expr, borrow, of, dest),
+            .Ref(borrow:, place: of) => lower_ref(self, heap, expr, borrow, of, dest),
             .Drop(value) => {
                 self.lower(heap, value, Dest.Discard)
                 self.write_unit(dest, expr)
             },
-            .Block(stmts:, tail:) => self.lower_block(heap, expr, hir.lists.get(stmts), tail, dest),
+            .Block(stmts:, tail:) => self.lower_block(
+                heap,
+                expr,
+                hir.tables.lists.get(stmts),
+                tail,
+                dest,
+            ),
             .If(cond:, then:, otherwise:) => self.lower_if(heap, expr, cond, then, otherwise, dest),
             .Chosen(branches:, nth:) => {
-                self.lower_chosen(heap, hir.lists.get(branches), nth, dest, node)
+                lower_chosen(self, heap, hir.tables.lists.get(branches), nth, dest, node)
             },
             .While(cond:, body:) => self.lower_while(heap, expr, cond, body, dest),
             .Loop(body) => self.lower_loop(heap, expr, body, dest),
-            .Break => {
-                let around = *(self.loops.last() else { panic("a `break` is inside a loop") })
-                self.leave_scopes(heap, around.scopes, around.live, node)
-                self.leave(Terminator.Goto(around.exit), node)
-            },
-            .Continue => {
-                let around = *(self.loops.last() else { panic("a `continue` is inside a loop") })
-                self.leave_scopes(heap, around.scopes, around.live, node)
-                self.leave(Terminator.Goto(around.next), node)
-            },
-            .Return(value) => {
-                if value is Some(value) {
-                    self.lower(heap, value, Dest.Init(Place.whole(RESULT)))
-                }
-                self.leave_scopes(heap, 0, 0, node)
-                self.end_params(node)
-                self.leave(Terminator.Return, node)
-            },
+            .Break | .Continue | .Return(..) => self.lower_jump(heap, expr),
             .Error => panic("a body with an error is not lowered"),
         }
     }
 
-    /// A call of an item, or what the compiler does in its place.
-    fn lower_call(
-        self: &mut Self,
-        heap: Heap,
-        expr: ExprId,
-        callee: DefId,
-        generics: ArgsId,
-        args: &[ExprId],
-        dest: Dest,
-    ) {
-        let hir = self.hir
-        let node = hir.nodes[expr]
-        // What the compiler supplies is done where it is called, but for a call the
-        // interpreter and the backend each answer.
-        let intrinsic = match self.program.intrinsics.get(callee) {
-            Some(Ok(intrinsic)) => Some(intrinsic),
-            _ => None,
-        }
-        if intrinsic == Some(Intrinsic.Assert) {
-            self.lower_assert(heap, args[0], expr)
-            return
-        }
-        let mark = self.operand_stack.len()
-        if intrinsic is Some(intrinsic) &&
-                intrinsic.holds_first(args.len() > 0 && hir.exprs[args[0]] is .Move(..)) {
-            self.push_values(heap, args.len(), 1, |nth| args[nth])
-        } else {
-            self.push_operands(heap, args.len(), |nth| args[nth])
-        }
-        let ends = match intrinsic {
-            Some(.OutOfMemory) => Some(PanicKind.OutOfMemory),
-            Some(.Unreachable) => Some(PanicKind.Unreachable),
-            Some(.NotImplemented) => Some(PanicKind.NotImplemented),
-            Some(.PanicEnd) => Some(PanicKind.Message),
-            _ => None,
-        }
-        if ends is Some(kind) {
-            self.operand_stack.truncate(mark)
-            let next = self.block()
-            let cond = Operand.Const(self.program.types.values.intern(Value.Bool(false)))
-            self.end(Terminator.Assert(cond:, kind:, next:), node)
-            self.enter(next)
-            // Nothing goes on after a panic, so nothing reads the value it is not.
-            self.leave(Terminator.Goto(next), node)
-        } else {
-            if intrinsic == Some(Intrinsic.Panic) {
-                let message = self.operand_stack[mark]
-                self.operand_stack.truncate(mark)
-                let dest = self.place_of(dest, expr)
-                let next = self.block()
-                self.panic(heap, message, expr, dest, next)
-                self.enter(next)
-                self.stop_after_never(expr)
-            } else if intrinsic == Some(Intrinsic.Write) {
-                let items = &self.operand_stack[mark..]
-                if items.len() != 2 {
-                    panic("`write` takes a pointer and a value")
+    /// A `break`, a `continue` or a `return`: what it leaves ends, and it goes where it says.
+    fn lower_jump(self: &mut Self, heap: Heap, expr: ExprId) {
+        let node = self.hir.tables.nodes[expr]
+        let to = match self.hir.tables.exprs[expr] {
+            .Break => self.scopes.innermost_loop().exit,
+            .Continue => self.scopes.innermost_loop().next,
+            .Return(value) => {
+                if value is Some(value) {
+                    self.lower(heap, value, Dest.Init(Place.whole(RESULT)))
                 }
-                let pointer = items[0]
-                let value = items[1]
-                self.operand_stack.truncate(mark)
-                let to = self.behind(pointer, node)
-                self.push(to, Rvalue.Use(value), node)
-            } else if intrinsic == Some(Intrinsic.Forget) {
-                let value = self.operand_stack[mark]
-                self.operand_stack.truncate(mark)
-                let ty = match self.program.types.args.get(generics)[0] {
-                    .Ty(ty) => ty,
-                    _ => { panic("what is forgotten is of a type") },
-                }
-                self.forget(ty, value, node)
-            } else if intrinsic == Some(Intrinsic.DropInPlace) {
-                let pointer = self.operand_stack[mark]
-                self.operand_stack.truncate(mark)
-                let ended = self.behind(pointer, node)
-                self.drop_place(ended, node)
-            } else if intrinsic is Some(intrinsic) && !intrinsic.is_call() {
-                let value = self.intrinsic(intrinsic, generics, mark, expr)
-                self.operand_stack.truncate(mark)
-                let dest = self.place_of(dest, expr)
-                self.push(dest, value, node)
-            } else {
-                let dest = self.place_of(dest, expr)
-                self.call_item(callee, generics, mark, dest, node)
-                self.stop_after_never(expr)
-            }
-        }
-    }
-
-    /// A call of what `callee` holds or refers to.
-    fn lower_call_fn(
-        self: &mut Self,
-        heap: Heap,
-        expr: ExprId,
-        callee: ExprId,
-        args: &[ExprId],
-        dest: Dest,
-    ) {
-        let node = self.hir.nodes[expr]
-        let mark = self.operand_stack.len()
-        self.push_operands(heap, args.len() + 1, |nth| match nth {
-            0 => callee,
-            _ => args[nth - 1],
-        })
-        let args = self.operands.intern(&self.operand_stack[mark..])
-        self.operand_stack.truncate(mark)
-        let dest = self.place_of(dest, expr)
-        let next = self.block()
-        let callee = match self.program.types[self.ty(callee)] {
-            .Fn(fn_ty) => Callee.Fn(fn_ty),
-            .ExternFn(params:, ret:) => Callee.Pointer(params:, ret:),
-            .Ref(pointee:, ..) => match self.program.types[pointee] {
-                .Fn(fn_ty) => Callee.Fn(fn_ty),
-                _ => panic("another type is called through no `fn`"),
+                leave_scopes(self, heap, 0, 0, node)
+                end_params(self, node)
+                self.builder.leave(Terminator.Return, node)
+                return
             },
-            _ => panic("another type is called through no `fn`"),
+            _ => panic("another expression goes on to what is written after it"),
         }
-        let call = Terminator.Call(callee:, args:, dest:, next:)
-        self.end(call, node)
-        self.enter(next)
-        self.stop_after_never(expr)
-    }
-
-    /// The `fn` that keeps `closure`.
-    fn lower_own(self: &mut Self, heap: Heap, expr: ExprId, closure: ExprId, dest: Dest) {
-        let hir = self.hir
-        let node = hir.nodes[expr]
-        let is_closure = self.is_closure_written(closure)
-        let constant = if is_closure {
-            constant_data(self.program, hir, self.env, closure)
-        } else {
-            None
-        }
-        let place = match constant {
-            Some(global) => {
-                let ty = self.program.types.intern(
-                    TyKind.Ref(mutability: Mutability.Mutable, pointee: self.ty(closure)),
-                )
-                let reference = self.temp(ty, node)
-                self.push(reference, Rvalue.Lend(global), node)
-                self.part(reference, Projection.Deref)
-            },
-            None => {
-                let place = self.place(heap, closure)
-                if is_closure {
-                    self.uncopied.push(place.local)
-                }
-                place
-            },
-        }
-        let dest = self.place_of(dest, expr)
-        let ty = self.ty(expr)
-        self.push(dest, Rvalue.Own(place:, ty:), node)
-    }
-
-    /// `target = value`.
-    fn lower_assign(
-        self: &mut Self,
-        heap: Heap,
-        expr: ExprId,
-        target: ExprId,
-        value: ExprId,
-        dest: Dest,
-    ) {
-        let node = self.hir.nodes[expr]
-        let ty = self.ty(target)
-        let place = self.place(heap, target)
-        if needs_drop(self.program, ty) {
-            // As Rust: the new value is made, what the place holds ends, and the
-            // new value is written. One read where it is, from another binding and through
-            // no loan, is read as it is written: nothing in between runs to tell.
-            let is_apart = self.is_read(value) &&
-                self.is_inert(value) &&
-                self.is_of_other(value, target) &&
-                !self.is_behind_loan(value)
-            let made = (!is_apart).then(|| self.operand_in_temp(heap, value))
-            if made is Some(_) {
-                self.check_again(place, node)
-            }
-            self.drop_place(place, node)
-            let value = made else self.operand(heap, value)
-            self.push(place, Rvalue.Use(value), node)
-        } else if place.projection == WHOLE &&
-                self.is_written_once(value) &&
-                !self.reads_loan(value) {
-            self.lower(heap, value, Dest.Init(place))
-        } else {
-            // A part is written by one statement, the assignment's: what is wrong
-            // with writing it is reported there. So is a value written in more than one,
-            // or before what it is made in ends, or one that reads through a loan, which
-            // may be of the place: it is made in a local of its own first.
-            let is_inert = self.is_inert(value)
-            let value = self.operand_apart(heap, value)
-            if !is_inert {
-                self.check_again(place, node)
-            }
-            self.push(place, Rvalue.Use(value), node)
-        }
-        self.write_unit(dest, expr)
-    }
-
-    /// `place op= value`.
-    fn lower_compound_assign(
-        self: &mut Self,
-        heap: Heap,
-        expr: ExprId,
-        op: BinOp,
-        place: ExprId,
-        value: ExprId,
-        dest: Dest,
-    ) {
-        let hir = self.hir
-        let node = hir.nodes[expr]
-        // What the place is is found once, and it is read before the value runs, as
-        // `place = place op value` reads.
-        let ty = self.ty(place)
-        let place_node = hir.nodes[place]
-        let place = self.place(heap, place)
-        self.note_read(place, place_node)
-        mut lhs = self.read(place, ty)
-        if !self.is_inert(value) {
-            let before = self.temp(ty, place_node)
-            self.push(before, Rvalue.Use(lhs), place_node)
-            lhs = self.read(before, ty)
-        }
-        let is_inert = self.is_inert(value)
-        let outer = self.wait_reads()
-        let rhs = self.operand_apart(heap, value)
-        self.waiting = outer
-        if !is_inert {
-            self.check_again(place, node)
-        }
-        self.push(place, Rvalue.Binary(op:, lhs:, rhs:), node)
-        self.write_unit(dest, expr)
-    }
-
-    /// A loan of the place `of`, or of the program's data that has its value.
-    fn lower_ref(
-        self: &mut Self,
-        heap: Heap,
-        expr: ExprId,
-        borrow: Borrow,
-        of: ExprId,
-        dest: Dest,
-    ) {
-        let hir = self.hir
-        let node = hir.nodes[expr]
-        let is_closure = self.is_closure_written(of)
-        // One that holds nothing has nothing that a `&mut` to it changes.
-        let constant = if borrow == Borrow.Shared || is_closure {
-            constant_data(self.program, hir, self.env, of)
-        } else {
-            None
-        }
-        if constant is Some(global) &&
-                (is_closure || is_copy(self.program, self.ty(of), self.env)) {
-            let dest = self.place_of(dest, expr)
-            self.push(dest, Rvalue.Lend(global), node)
-            return
-        }
-        let place = self.place(heap, of)
-        if constant is Some(_) || is_closure || self.is_of_copied_name(of) {
-            self.uncopied.push(place.local)
-        }
-        if borrow.mutability() == Mutability.Mutable {
-            assert(!self.is_of_data(of))
-        }
-        self.note_read(place, hir.nodes[of])
-        let dest = self.place_of(dest, expr)
-        self.push(dest, Rvalue.Ref(borrow:, place:), node)
+        let around = self.scopes.innermost_loop()
+        leave_scopes(self, heap, around.scopes, around.live, node)
+        self.builder.leave(Terminator.Goto(to), node)
     }
 
     /// The statements of a block, and the value of its last expression.
@@ -1446,29 +367,29 @@ impl Lowerer {
         dest: Dest,
     ) {
         let hir = self.hir
-        let node = hir.nodes[expr]
-        self.open_scope(node)
+        let node = hir.tables.nodes[expr]
+        self.scopes.open(node)
         for statement in stmts {
-            let node = hir.nodes[*statement]
+            let node = hir.tables.nodes[*statement]
             // A binding lives to the block's end, and what its value is made with
             // to the statement's.
-            match hir.exprs[*statement] {
-                .Let(pat:, value:) => self.lower_let(heap, pat, value, node),
-                .Defer(call) => self.defers.push(call),
+            match hir.tables.exprs[*statement] {
+                .Let(pat:, value:) => lower_let(self, heap, pat, value, node),
+                .Defer(call) => self.scopes.put_off(call),
                 _ => {
-                    let mark = self.start_statement()
+                    let mark = self.scopes.start_statement()
                     self.lower(heap, *statement, Dest.Discard)
-                    self.exit(mark, node)
+                    exit_to(self, mark, node)
                 },
             }
         }
         // What the last expression is made with ends before the block's bindings.
         if tail is Some(tail) {
-            let mark = self.start_statement()
+            let mark = self.scopes.start_statement()
             self.lower(heap, tail, dest)
-            self.exit(mark, hir.nodes[tail])
+            exit_to(self, mark, hir.tables.nodes[tail])
         }
-        self.close_scope(heap)
+        close_scope(self, heap)
         if tail is None {
             self.write_unit(dest, expr)
         }
@@ -1485,23 +406,23 @@ impl Lowerer {
         dest: Dest,
     ) {
         let hir = self.hir
-        let node = hir.nodes[expr]
-        let mark = self.live.len()
-        let join = self.block()
-        let else_block = (otherwise is Some(_)).then(|| self.block())
-        let end = self.span(hir.nodes[then]).end()
-        self.condition(heap, cond, mark, else_block else join, end)
+        let node = hir.tables.nodes[expr]
+        let mark = self.scopes.mark()
+        let join = self.builder.block()
+        let else_block = (otherwise is Some(_)).then(|| self.builder.block())
+        let end = span_of(self, hir.tables.nodes[then]).end()
+        condition(self, heap, cond, mark, else_block else join, end)
         // With no `else` the block gives no value.
         self.lower(heap, then, if otherwise is Some(_) { dest } else { Dest.Discard })
-        self.exit(mark, node)
-        self.end(Terminator.Goto(join), node)
+        exit_to(self, mark, node)
+        self.builder.end(Terminator.Goto(join), node)
         if else_block is Some(else_block) && otherwise is Some(otherwise) {
-            self.enter(else_block)
+            self.builder.enter(else_block)
             self.lower(heap, otherwise, dest)
-            self.exit(mark, node)
-            self.end(Terminator.Goto(join), node)
+            exit_to(self, mark, node)
+            self.builder.end(Terminator.Goto(join), node)
         }
-        self.enter(join)
+        self.builder.enter(join)
         if otherwise is None {
             self.write_unit(dest, expr)
         }
@@ -1517,27 +438,26 @@ impl Lowerer {
         dest: Dest,
     ) {
         let hir = self.hir
-        let node = hir.nodes[expr]
-        let head = self.block()
-        let exit = self.block()
-        self.end(Terminator.Goto(head), node)
-        self.enter(head)
-        let live = self.live.len()
+        let node = hir.tables.nodes[expr]
+        let head = self.builder.block()
+        let exit = self.builder.block()
+        self.builder.end(Terminator.Goto(head), node)
+        self.builder.enter(head)
+        let live = self.scopes.mark()
         // Outside the loop: a `break` in the condition leaves the loop around this one.
-        self.condition(heap, cond, live, exit, self.span(hir.nodes[body]).end())
-        let around = Loop(next: head, exit:, live:, scopes: self.scopes.len())
-        self.lower_loop_body(heap, body, around, node)
+        condition(self, heap, cond, live, exit, span_of(self, hir.tables.nodes[body]).end())
+        self.lower_loop_body(heap, body, self.scopes.around(head, exit, live), node)
         self.write_unit(dest, expr)
     }
 
     /// A loop that a `break` alone leaves.
     fn lower_loop(self: &mut Self, heap: Heap, expr: ExprId, body: ExprId, dest: Dest) {
-        let node = self.hir.nodes[expr]
-        let body_block = self.block()
-        let exit = self.block()
-        self.end(Terminator.Goto(body_block), node)
-        self.enter(body_block)
-        let around = Loop(next: body_block, exit:, live: self.live.len(), scopes: self.scopes.len())
+        let node = self.hir.tables.nodes[expr]
+        let body_block = self.builder.block()
+        let exit = self.builder.block()
+        self.builder.end(Terminator.Goto(body_block), node)
+        self.builder.enter(body_block)
+        let around = self.scopes.around(body_block, exit, self.scopes.mark())
         self.lower_loop_body(heap, body, around, node)
         self.write_unit(dest, expr)
     }
@@ -1545,1862 +465,28 @@ impl Lowerer {
     /// The body of a loop, in the block entered: it runs, then goes to `around.next`, and
     /// what follows the loop goes to `around.exit`.
     fn lower_loop_body(self: &mut Self, heap: Heap, body: ExprId, around: Loop, node: NodeId) {
-        self.loops.push(around)
+        self.scopes.enter_loop(around)
         self.lower(heap, body, Dest.Discard)
-        self.loops.pop().drop()
-        self.exit(around.live, node)
-        self.end(Terminator.Goto(around.next), node)
-        self.enter(around.exit)
-    }
-
-    /// The reference or the pointer `reference` as one to `pointee`, a type of no size.
-    fn unsized_as(self: &mut Self, reference: Operand, pointee: TyId) -> Rvalue {
-        match self.program.types[pointee] {
-            .Dyn(dyn_ty) => {
-                let ty = self.program.types.intern(TyKind.Dyn(dyn_ty.unmarked()))
-                Rvalue.Erase(operand: reference, ty:)
-            },
-            .Fn(..) => Rvalue.Erase(operand: reference, ty: pointee),
-            _ => Rvalue.Unsize(reference),
-        }
-    }
-
-    /// The library's `Box`, `of`, as one of the type `ty`, a `Box` of `args`, whose value has
-    /// no size its type states: taken apart, and made of its pointer and its allocator.
-    fn lower_box_unsized(
-        self: &mut Self,
-        heap: Heap,
-        of: ExprId,
-        ty: TyId,
-        args: ArgsId,
-        dest: Dest,
-        expr: ExprId,
-    ) {
-        let node = self.hir.nodes[expr]
-        let items = self.program.types.args.get(args)
-        if items.len() != 2 {
-            panic("a `Box` is of a value and an allocator")
-        }
-        let pointee = ty_arg(items[0])
-        let alloc_ty = ty_arg(items[1])
-        let whole = self.operand(heap, of)
-        let held = self.temp(self.ty(of), node)
-        self.push(held, Rvalue.Use(whole), node)
-        let pointer_ty = self.program.types.intern(
-            TyKind.Ptr(mutability: Mutability.Mutable, pointee:),
-        )
-        let pointer = self.temp(pointer_ty, node)
-        let from = self.part(held, Projection.Field(0))
-        let value = self.unsized_as(Operand.Copy(from), pointee)
-        self.push(pointer, value, node)
-        let alloc = self.temp(alloc_ty, node)
-        let from = self.part(held, Projection.Field(1))
-        self.push(alloc, Rvalue.Use(Operand.Copy(from)), node)
-        self.statements.push(Statement.Deinit(held))
-        self.nodes.push(node)
-        let fields = self.operands.intern(&[Operand.Copy(pointer), Operand.Move(alloc)])
-        let place = self.place_of(dest, expr)
-        self.push(place, Rvalue.Aggregate(ty:, fields:), node)
-    }
-
-    /// Goes on where the condition `cond` holds, with what its `is` bind and what those are of
-    /// among the live, and to `fail_` where it does not, the locals from the first `mark` on
-    /// ended. What a part with no `is` is made with ends with it. The names that its `is` bind stand
-    /// for that up to `end`.
-    fn condition(
-        self: &mut Self,
-        heap: Heap,
-        cond: ExprId,
-        mark: usize,
-        fail_: BlockId,
-        end: usize,
-    ) {
-        let hir = self.hir
-        let node = hir.nodes[cond]
-        match hir.exprs[cond] {
-            .Logic(op: .And, lhs:, rhs:) => {
-                self.condition(heap, lhs, mark, fail_, end)
-                self.condition(heap, rhs, mark, fail_, end)
-            },
-            .Is(scrutinee:, pat:, rest:) => {
-                let subject = self.scrutinee(heap, scrutinee)
-                mut locals = Vec.new(heap)
-                self.declare_bindings(pat, scrutinee, end, &mut locals)
-                let matched = self.block()
-                let binds = Binds.PerCase
-                let untested = self.lower_cases(&[pat], &[subject], binds, matched, false)
-                let untested = untested else {
-                    panic("a case before the last arm's last is tested")
-                }
-                self.enter(untested)
-                if subject.taking == Taking.Apart {
-                    let ended = self.block()
-                    self.lower_cases(&[rest], &[subject], binds, ended, true).drop()
-                    self.enter(ended)
-                }
-                self.end_above(mark, node)
-                self.end(Terminator.Goto(fail_), node)
-                self.enter(matched)
-                self.live.push_all(locals.as_slice())
-            },
-            _ => {
-                let made = self.live.len()
-                let value = self.operand(heap, cond)
-                let next = self.block()
-                let out = if self.live.len() > mark { self.block() } else { fail_ }
-                let cases = self.cases.intern(&[Case(value: 0, target: out)])
-                self.end(Terminator.Switch(value:, cases:, otherwise: next), node)
-                if out != fail_ {
-                    self.enter(out)
-                    self.end_above(mark, node)
-                    self.end(Terminator.Goto(fail_), node)
-                }
-                self.enter(next)
-                self.exit(made, node)
-            },
-        }
-    }
-
-    /// Whether a condition tests a pattern whose names what stands after it may read.
-    fn tests_pattern(self: &Self, cond: ExprId) -> bool {
-        match self.hir.exprs[cond] {
-            .Is(..) => true,
-            .Logic(op: .And, lhs:, rhs:) => { self.tests_pattern(lhs) || self.tests_pattern(rhs) },
-            _ => false,
-        }
-    }
-
-    /// A condition with an `is`, `cond`, as a value.
-    fn lower_condition(self: &mut Self, heap: Heap, cond: ExprId, dest: Dest) {
-        let node = self.hir.nodes[cond]
-        let place = self.place_of(dest, cond)
-        let mark = self.live.len()
-        let fail_ = self.block()
-        let join = self.block()
-        self.condition(heap, cond, mark, fail_, self.span(node).end())
-        self.exit(mark, node)
-        for holds in &[true, false] {
-            let value = self.program.types.values.intern(Value.Bool(*holds))
-            self.push(place, Rvalue.Use(Operand.Const(value)), node)
-            self.end(Terminator.Goto(join), node)
-            self.enter(if *holds { fail_ } else { join })
-        }
-    }
-
-    /// `&&` or `||` into a place neither side reads: the left side's value, and the right
-    /// side's over it where the left does not decide.
-    fn lower_logic(
-        self: &mut Self,
-        heap: Heap,
-        op: LogicOp,
-        lhs: ExprId,
-        rhs: ExprId,
-        place: Place,
-        node: NodeId,
-    ) {
-        let mark = self.live.len()
-        self.lower(heap, lhs, Dest.Init(place))
-        self.exit(mark, self.hir.nodes[lhs])
-        let rhs_block = self.block()
-        let join = self.block()
-        // `false` decides an `&&`, and `true` an `||`.
-        let (on_false:, on_true:) = match op {
-            .And => (on_false: join, on_true: rhs_block),
-            .Or => (on_false: rhs_block, on_true: join),
-        }
-        let cases = self.cases.intern(&[Case(value: 0, target: on_false)])
-        let switch = Terminator.Switch(value: Operand.Copy(place), cases:, otherwise: on_true)
-        self.end(switch, node)
-        self.enter(rhs_block)
-        self.lower(heap, rhs, Dest.Init(place))
-        self.exit(mark, self.hir.nodes[rhs])
-        self.end(Terminator.Goto(join), node)
-        self.enter(join)
-    }
-
-    /// The call of the item `def` with the generic arguments `args` on the operands on the stack
-    /// from `mark` on, which leave it.
-    fn call_item(
-        self: &mut Self,
-        def: DefId,
-        args: ArgsId,
-        mark: usize,
-        dest: Place,
-        node: NodeId,
-    ) {
-        let operands = self.operands.intern(&self.operand_stack[mark..])
-        self.operand_stack.truncate(mark)
-        let next = self.block()
-        let call = Terminator.Call(callee: Callee.Item(def:, args:), args: operands, dest:, next:)
-        self.end(call, node)
-        self.enter(next)
-    }
-
-    /// `assert(cond)`, which `call` is. The sides of a comparison are made once, and lent to the
-    /// library's `assert_failed_at` where it does not hold.
-    fn lower_assert(self: &mut Self, heap: Heap, cond: ExprId, call: ExprId) {
-        let hir = self.hir
-        let node = hir.nodes[call]
-        let cond_node = hir.nodes[cond]
-        let Comparison(op:, sides:, by:) = self.comparison(cond) else {
-            let cond = self.operand(heap, cond)
-            let next = self.block()
-            let kind = PanicKind.Assertion
-            self.end(Terminator.Assert(cond:, kind:, next:), node)
-            self.enter(next)
-            return
-        }
-        let bool_ty = self.program.types.intern(TyKind.Bool)
-        let holds = self.temp(bool_ty, cond_node)
-        let mark = self.operand_stack.len()
-        // One given away is read again where the comparison does not hold.
-        if sides.iter().any(|side| hir.exprs[*side] is .Move(..)) {
-            for side in &sides {
-                let kept = self.operand_in_temp(heap, *side)
-                self.operand_stack.push(kept)
-            }
-        } else {
-            self.push_operands(heap, 2, |nth| sides[nth])
-        }
-        let lhs = self.operand_stack[mark]
-        let rhs = self.operand_stack[mark + 1]
-        match by {
-            .Operator => {
-                self.operand_stack.truncate(mark)
-                self.push(holds, Rvalue.Binary(op:, lhs:, rhs:), cond_node)
-            },
-            .Lent(callee:, generics:) => {
-                self.call_item(callee, generics, mark, holds, cond_node)
-            },
-        }
-        let failed = self.block()
-        let next = self.block()
-        let cases = self.cases.intern(&[Case(value: 0, target: failed)])
-        let switch = Terminator.Switch(value: Operand.Copy(holds), cases:, otherwise: next)
-        self.end(switch, node)
-        self.enter(failed)
-        let made = self.live.len()
-        let place = self.panic_place(heap, call)
-        let text = op.comparison() else { panic("the operator compares") }
-        let comparison = Value.Text(self.program.symbols.intern(text))
-        let comparison = Operand.Const(self.program.types.values.intern(comparison))
-        let left = self.shown_side(heap, lhs, self.ty(sides[0]), by, node)
-        let right = self.shown_side(heap, rhs, self.ty(sides[1]), by, node)
-        let mark = self.operand_stack.len()
-        self.operand_stack.push_all(&[place, comparison, left, right])
-        let failed_at = self.program.lang.get(LangItem.AssertFailedAt) else {
-            panic("a library's `assert` is declared with it")
-        }
-        let never = self.program.types.intern(TyKind.NeverTy)
-        let dest = self.temp(never, node)
-        self.call_item(failed_at, NO_ARGS, mark, dest, node)
-        self.exit(made, node)
-        self.end(Terminator.Goto(next), node)
-        self.enter(next)
-    }
-
-    /// The comparison that `cond` is, where it is one.
-    fn comparison(self: &Self, cond: ExprId) -> Option[Comparison] {
-        let hir = self.hir
-        match hir.exprs[cond] {
-            .Binary(op:, lhs:, rhs:) if op.is_comparison() => {
-                Some(Comparison(op:, sides: [lhs, rhs], by: Compared.Operator))
-            },
-            .Call(callee:, generics:, args:) => {
-                let op = match operator_of(self.program, callee)? {
-                    .Binary(op) if op.is_comparison() => op,
-                    _ => return None,
-                }
-                let args = hir.lists.get(args)
-                let by = Compared.Lent(callee:, generics:)
-                Some(Comparison(op:, sides: [args[0], args[1]], by:))
-            },
-            _ => None,
-        }
-    }
-
-    /// A side of a comparison, `side` of the type `ty`, as the `&dyn Show` it is printed through:
-    /// its text, or one that says its type has none.
-    fn shown_side(
-        self: &mut Self,
-        heap: Heap,
-        side: Operand,
-        ty: TyId,
-        by: Compared,
-        node: NodeId,
-    ) -> Operand {
-        let is_lent = by is .Lent(..)
-        let compared = if is_lent { self.program.pointee(ty) } else { ty }
-        // One of no size is shown as the reference to it is.
-        let is_reference = is_lent && !is_unsized(self.program, compared)
-        let reference = if is_reference { side } else { self.lent_copy(side, ty, node) }
-        let of = if is_reference { compared } else { ty }
-        let show = self.program.lang.get(LangItem.Show) else {
-            panic("the library's `assert_failed_at` takes it")
-        }
-        let args = self.program.types.args.intern(&[Arg.Ty(of)])
-        let goal = self.program.trait_ref(show, args)
-        let reference = if solve(self.program, goal, self.env) is Ok(_) {
-            reference
-        } else {
-            mut text = ty_phrase(self.program, compared)
-            text.append(", which has no `Show`")
-            let text = Value.Text(self.program.symbols.intern(text.as_str()))
-            let text = Operand.Const(self.program.types.values.intern(text))
-            let text_ty = self.program.types.intern(TyKind.StrTy)
-            let text_ty = self.lent_ty(text_ty)
-            self.lent_copy(text, text_ty, node)
-        }
-        let shown_ty = self.program.types.intern(
-            TyKind.Dyn(DynTy(def: show, args: NO_ARGS, stated: NO_ITEMS, threads: NO_THREADS)),
-        )
-        let reference_ty = self.lent_ty(shown_ty)
-        let shown = self.temp(reference_ty, node)
-        self.push(shown, Rvalue.Erase(operand: reference, ty: shown_ty), node)
-        Operand.Copy(shown)
-    }
-
-    /// A reference to a local of its own that holds `value`, of the type `ty`, which is copied.
-    fn lent_copy(self: &mut Self, value: Operand, ty: TyId, node: NodeId) -> Operand {
-        let copy = self.temp(ty, node)
-        self.push(copy, Rvalue.Use(value), node)
-        let lent_ty = self.lent_ty(ty)
-        let lent = self.temp(lent_ty, node)
-        self.lend_to(lent, copy, node, node)
-        Operand.Copy(lent)
+        self.scopes.leave_loop()
+        exit_to(self, around.live, node)
+        self.builder.end(Terminator.Goto(around.next), node)
+        self.builder.enter(around.exit)
     }
 
     /// `&pointee`.
-    fn lent_ty(self: &mut Self, pointee: TyId) -> TyId {
+    pub(parent) fn lent_ty(self: &mut Self, pointee: TyId) -> TyId {
         self.program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee:))
     }
 
-    /// Where `call` is, as a line a panic there prints starts with it.
-    fn panic_place(self: &mut Self, heap: Heap, call: ExprId) -> Operand {
-        let node = self.hir.nodes[call]
-        let program = &mut *self.program
-        let place = program.node_location(self.file, node)
-        let place = run_place(program, place).panicked(heap)
-        let place = Value.Text(program.symbols.intern(place.as_str()))
-        Operand.Const(program.types.values.intern(place))
-    }
-
-    /// Ends the block with the panic that `call` is, with the `Fmt` `message`: a call of the
-    /// library's `panic_at`, which does not go on to `next` and gives `dest` no value.
-    fn panic(
-        self: &mut Self,
-        heap: Heap,
-        message: Operand,
-        call: ExprId,
-        dest: Place,
-        next: BlockId,
-    ) {
-        let node = self.hir.nodes[call]
-        let place = self.panic_place(heap, call)
-        let program = &mut *self.program
-        let panic_at = program.lang.get(LangItem.PanicAt)
-        let args = self.operands.intern(&[place, message])
-        let call = Terminator.Call(
-            callee: Callee.Item(
-                def: panic_at else { panic("a library's `panic` is declared with it") },
-                args: NO_ARGS,
-            ),
-            args:,
-            dest:,
-            next:,
-        )
-        self.end(call, node)
-    }
-
-    /// What a call of `intrinsic` with the generic arguments `generics` makes of its
-    /// arguments, the operands on the stack from `mark` on, as `call` is.
-    fn intrinsic(
-        self: &mut Self,
-        intrinsic: Intrinsic,
-        generics: ArgsId,
-        mark: usize,
-        call: ExprId,
-    ) -> Rvalue {
-        if intrinsic is .TargetOs | .TargetArch {
-            return self.target(intrinsic, self.ty(call))
-        }
-        if intrinsic == Intrinsic.CoreFiles {
-            let files = self.program.core_files()
-            let ty = self.ty(call)
-            let program = &mut *self.program
-            let files = program.data.push_texts(
-                program.heap,
-                &mut program.types,
-                &mut program.symbols,
-                ty,
-                files.as_slice(),
-            )
-            let data = self.data(Rvalue.Lend(files), ty, self.hir.nodes[call])
-            return Rvalue.Use(Operand.Copy(data))
-        }
-        // The bytes at the place, whatever its type: `Operand::Copy`, as rustc lowers
-        // `ptr::read`.
-        if intrinsic == Intrinsic.Read {
-            let from = self.behind_first(mark, call)
-            return Rvalue.Use(Operand.Copy(from))
-        }
-        if intrinsic == Intrinsic.Len {
-            let of = self.behind_first(mark, call)
-            return Rvalue.Len(of)
-        }
-        let args = &self.operand_stack[mark..]
-        match intrinsic {
-            .SizeOf | .AlignOf | .SizeOfValue | .AlignOfValue => {
-                let ty = ty_arg(self.program.types.args.get(generics)[0])
-                let measure = match intrinsic {
-                    .SizeOf | .SizeOfValue => Measure.Size,
-                    _ => Measure.Align,
-                }
-                // A value whose type states its size is as large as any other of it.
-                if args.len() == 0 || !is_unsized(self.program, ty) {
-                    Rvalue.Measure(measure:, ty:)
-                } else {
-                    Rvalue.MeasureOf(measure:, pointer: args[0], ty:)
-                }
-            },
-            .Add | .Sub => {
-                Rvalue.Offset(
-                    step: match intrinsic {
-                        .Add => Step.Forward,
-                        _ => Step.Back,
-                    },
-                    pointer: args[0],
-                    count: args[1],
-                )
-            },
-            .Cast | .CastMut => Rvalue.Cast(args[0]),
-            .AsPtr | .AsMutPtr | .AsBytes | .FromBytes => {
-                let reference = self.operand_stack[mark]
-                let reference = self.in_place(reference, self.hir.nodes[call])
-                Rvalue.Cast(Operand.Copy(reference))
-            },
-            .FromParts | .FromPartsMut => Rvalue.Parts(pointer: args[0], len: args[1]),
-            .OffsetFrom => Rvalue.Distance(pointer: args[0], origin: args[1]),
-            .Address => Rvalue.Address(args[0]),
-            .FromAddress => Rvalue.FromAddress(args[0]),
-            .Filled => Rvalue.Repeat(ty: self.ty(call), value: args[0]),
-            .TargetOs | .TargetArch | .Read | .Write | .Forget | .Len | .CoreFiles => unreachable(),
-            .OutOfMemory | .Unreachable | .NotImplemented | .Panic | .Assert | .PanicEnd => {
-                panic("what may panic ends its block")
-            },
-            .DropInPlace => panic("a drop ends its block"),
-            .Syscall |
-            .AtomicLoad |
-            .AtomicStore |
-            .AtomicSwap |
-            .AtomicCompareSwap |
-            .Lock |
-            .Unlock |
-            .StartThread |
-            .StartRun |
-            .Resume |
-            .CurrentTask |
-            .EndTurn |
-            .Clone |
-            .CloneChild |
-            .ThreadEntry |
-            .FaultEntry |
-            .SignalReturn |
-            .HeapAlloc |
-            .HeapFree |
-            .CopyBytes |
-            .RandomWord |
-            .StartData |
-            .PanicText => { panic("a call stays one") },
-        }
-    }
-
-    /// The place an operand reads: a local of its own holds a constant, a literal's `&Str`.
-    fn in_place(self: &mut Self, operand: Operand, node: NodeId) -> Place {
-        match operand {
-            .Copy(place) | .Move(place) => place,
-            .Const(value) => {
-                match self.program.types.values[value] {
-                    .Text(..) => { },
-                    _ => { panic("the one constant that is a reference is a text's") },
-                }
-                let pointee = self.program.types.intern(TyKind.StrTy)
-                let ty = self.lent_ty(pointee)
-                let place = self.temp(ty, node)
-                self.push(place, Rvalue.Use(operand), node)
-                place
-            },
-        }
-    }
-
-    /// The place the reference or the pointer an operand reads refers to.
-    fn behind(self: &mut Self, operand: Operand, node: NodeId) -> Place {
-        let reference = self.in_place(operand, node)
-        self.part(reference, Projection.Deref)
-    }
-
-    /// What the first argument of the intrinsic that `call` is refers to, the operand on the stack at
-    /// `mark`, read where the argument is written.
-    fn behind_first(self: &mut Self, mark: usize, call: ExprId) -> Place {
-        let first = match self.hir.exprs[call] {
-            .Call(args:, ..) => self.hir.lists.get(args)[0],
-            _ => panic("an intrinsic is called"),
-        }
-        let place = self.behind(self.operand_stack[mark], self.hir.nodes[call])
-        self.note_read(place, self.hir.nodes[first])
-        place
-    }
-
-    /// The system or the architecture the program is compiled for, of the library's `Os` or `Arch`,
-    /// `ty`: the variant of the position the compiler's has, as the shapes hold them in one order.
-    fn target(self: &mut Self, asked: Intrinsic, ty: TyId) -> Rvalue {
-        let Target(arch:, os:, ..) = self.program.target()
-        let is_os = asked == Intrinsic.TargetOs
-        let variant = if is_os { os.variant_index() } else { arch.variant_index() }
-        Rvalue.Variant(ty:, variant:, fields: self.operands.intern(&[]))
-    }
-
-    /// A struct, tuple or variant value: its fields' values in the order written, then the
-    /// value from them in the order declared.
-    fn lower_struct(self: &mut Self, heap: Heap, expr: ExprId, inits: &[ExprId], dest: Dest) {
-        let hir = self.hir
-        let node = hir.nodes[expr]
-        let mark = self.operand_stack.len()
-        // Sorting the operands into layout order must preserve the order of moves and reads.
-        mut highest = 0_usize
-        mut highest_move = 0_usize
-        mut early = 0_usize
-        for nth in 0..inits.len() {
-            let (field:, value:) = init(hir, inits[nth])
-            let moving = hir.exprs[value] is .Move(_)
-            if field < highest_move || moving && field < highest || !self.is_inert(value) {
-                early = nth
-            }
-            if field > highest {
-                highest = field
-            }
-            if moving && field > highest_move {
-                highest_move = field
-            }
-        }
-        self.push_values(heap, inits.len(), early, |nth| init(hir, inits[nth]).value)
-        // A struct nothing takes is made too: what is moved into it has left its place.
-        let place = self.place_of(dest, expr)
-        // Each field is set once, so every place of the second run is written.
-        for at in mark..self.operand_stack.len() {
-            let operand = self.operand_stack[at]
-            self.operand_stack.push(operand)
-        }
-        for nth in 0..inits.len() {
-            let declared = mark + inits.len() + init(hir, inits[nth]).field
-            let operand = self.operand_stack[mark + nth]
-            self.operand_stack[declared] = operand
-        }
-        let fields = self.operands.intern(&self.operand_stack[mark + inits.len()..])
-        self.operand_stack.truncate(mark)
-        let ty = self.ty(expr)
-        let value = match hir.exprs[expr] {
-            .Variant(variant:, ..) => Rvalue.Variant(ty:, variant:, fields:),
-            _ => Rvalue.Aggregate(ty:, fields:),
-        }
-        self.push(place, value, node)
-    }
-
-    /// `let pattern = value` in the block being lowered: what the pattern binds lives to the
-    /// block's end, and what the value is made with to the statement's.
-    fn lower_let(self: &mut Self, heap: Heap, pat: PatId, value: ExprId, node: NodeId) {
-        let end = self.span(self.innermost().node).end()
-        match self.hir.pats[pat] {
-            .Binding(binding) => {
-                let known = self.known_after_let(&[binding], node, end)
-                let local = self.declare(binding, known)
-                self.begin(local, node)
-                let mark = self.start_statement()
-                self.lower(heap, value, Dest.Init(Place.whole(local)))
-                self.exit(mark, node)
-                return
-            },
-            _ => { },
-        }
-        self.bindings_of(pat)
-        let known = self.known_after_let(self.pat_bindings.as_slice(), node, end)
-        for nth in 0..self.pat_bindings.len() {
-            let local = self.declare(self.pat_bindings[nth], known)
-            self.begin(local, node)
-        }
-        self.pat_bindings.clear()
-        let mark = self.start_statement()
-        let subject = self.scrutinee(heap, value)
-        let next = self.block()
-        let untested = self.lower_cases(&[pat], &[subject], Binds.Begun, next, true)
-        assert(untested == None)
-        self.enter(next)
-        self.exit(mark, node)
-    }
-
-    /// The place the patterns of a `let` or a `match` match, and what they do to it: a place
-    /// is read, one written `.move()` and a value in a local of its own taken apart. Where
-    /// the place is written, for what reads it.
-    fn scrutinee(self: &mut Self, heap: Heap, scrutinee: ExprId) -> Subject {
-        let (taking:, named:) = match self.hir.exprs[scrutinee] {
-            .Move(moved) => {
-                let taking = if self.is_of_data(moved) { Taking.Read } else { Taking.Apart }
-                (taking:, named: moved)
-            },
-            _ => {
-                let taking = if self.is_read(scrutinee) { Taking.Read } else { Taking.Apart }
-                (taking:, named: scrutinee)
-            },
-        }
-        let place = self.place(heap, named)
-        Subject(taking:, place:, ty: self.ty(named), read_node: self.hir.nodes[named])
-    }
-
-    /// What a `match` matches: its scrutinees, each evaluated before the next. A place is read
-    /// where it is, so what comes after may not change it; one written `.move()` is moved out
-    /// first, where more than its patterns comes after: another scrutinee, or a guard.
-    fn subjects(
-        self: &mut Self,
-        heap: Heap,
-        scrutinees: &[ExprId],
-        has_guard: bool,
-    ) -> Vec[Subject] {
-        mut subjects: Vec[Subject] = Vec.new(heap)
-        mut held: Vec[Held] = Vec.new(heap)
-        for nth in 0..scrutinees.len() {
-            let scrutinee = scrutinees[nth]
-            mut subject = self.scrutinee(heap, scrutinee)
-            let is_left = has_guard || scrutinees.len() > 1
-            if self.hir.exprs[scrutinee] is .Move(..) && is_left {
-                let node = self.hir.nodes[scrutinee]
-                let moved = self.temp(subject.ty, node)
-                self.note_read(subject.place, subject.read_node)
-                let value = match subject.taking {
-                    .Read => Operand.Copy(subject.place),
-                    .Apart => Operand.Move(subject.place),
-                }
-                self.push(moved, Rvalue.Use(value), node)
-                subject.place = moved
-            }
-            subjects.push(subject)
-            let after = &scrutinees[nth + 1..]
-            if !after.iter().all(|next| self.is_path(*next)) {
-                self.hold(&subjects[nth..], &mut held)
-            }
-        }
-        self.release(held.as_slice())
-        subjects
-    }
-
-    /// Lends the places among `subjects` that are read where they are, until what holds them,
-    /// which goes to `held`, is released: nothing changes them in between.
-    fn hold(self: &mut Self, subjects: &[Subject], held: &mut Vec[Held]) {
-        for subject in subjects {
-            if subject.taking == Taking.Read {
-                let lent = self.lent_ty(subject.ty)
-                let lent = self.flag_local(lent)
-                self.note_read(subject.place, subject.read_node)
-                let value = Rvalue.Ref(borrow: Borrow.Matched, place: subject.place)
-                self.push(lent, value, subject.read_node)
-                held.push(Held(lent:, subject: *subject))
-            }
-        }
-    }
-
-    fn release(self: &mut Self, held: &[Held]) {
-        for Held(lent:, subject:) in held {
-            let read = self.lent_ty(subject.ty)
-            let read = self.flag_local(read)
-            self.push(read, Rvalue.Use(Operand.Copy(*lent)), subject.read_node)
-        }
-    }
-
     /// Writes a shared reference to `place`, which is written at `read_node`, to `lent`.
-    fn lend_to(self: &mut Self, lent: Place, place: Place, read_node: NodeId, node: NodeId) {
-        self.note_read(place, read_node)
-        self.push(lent, Rvalue.Ref(borrow: Borrow.Shared, place:), node)
-    }
-
-    /// `match a, b { arms }`: each arm's cases tested in turn, the first that matches and whose
-    /// guard holds binding its names for the arm's value, which goes to `dest`.
-    fn lower_match(
+    pub(parent) fn lend_to(
         self: &mut Self,
-        heap: Heap,
-        scrutinees: &[ExprId],
-        arms: &[ExprId],
-        dest: Dest,
-        node: NodeId,
-    ) {
-        let hir = self.hir
-        // The arms with no guard cover every value, so the last of them matches untested, and
-        // none after it is reached.
-        mut last: Option[usize] = None
-        mut has_guard = false
-        for nth in 0..arms.len() {
-            if hir.exprs[arms[nth]] is .Arm(guard: None, ..) {
-                last = Some(nth)
-            } else {
-                has_guard = true
-            }
-        }
-        let subjects = self.subjects(heap, scrutinees, has_guard)
-        let join = self.block()
-        let reached = match last {
-            Some(last) => last + 1,
-            None => arms.len(),
-        }
-        for nth in 0..reached {
-            let arm = arms[nth]
-            let (pats:, guard:, value:) = match hir.exprs[arm] {
-                .Arm(pats:, guard:, value:) => (pats:, guard:, value:),
-                _ => { panic("a match's arms are arms") },
-            }
-            let pats = hir.pat_lists.get(pats)
-            let arm_node = hir.nodes[arm]
-            let end = self.span(arm_node).end()
-            mut locals = Vec.new(heap)
-            for at in 0..pats.len() {
-                self.declare_bindings(pats[at], scrutinees[at], end, &mut locals)
-            }
-            let body = self.block()
-            let untested = if guard is Some(guard) {
-                self.open_scope(arm_node)
-                Some(self.lower_guard(heap, guard, pats, subjects.as_slice(), body, end))
-            } else {
-                let is_last = last == Some(nth)
-                let of = subjects.as_slice()
-                let untested = self.lower_cases(pats, of, Binds.PerCase, body, is_last)
-                self.enter(body)
-                self.open_scope(arm_node)
-                untested
-            }
-            self.live.push_all(locals.as_slice())
-            let mark = self.start_statement()
-            self.lower(heap, value, dest)
-            self.exit(mark, hir.nodes[value])
-            self.close_scope(heap)
-            self.end(Terminator.Goto(join), arm_node)
-            // The next arm is tested where this one's cases do not match.
-            if untested is Some(untested) {
-                self.enter(untested)
-            }
-        }
-        // With no arm but guarded ones a scrutinee is never made, and what comes here is reached
-        // by nothing.
-        if last is None {
-            self.end(Terminator.Goto(join), node)
-        }
-        self.enter(join)
-    }
-
-    /// The branches of a `comptime if` or a `comptime match`, each as if it stood in braces.
-    fn lower_chosen(
-        self: &mut Self,
-        heap: Heap,
-        branches: &[ExprId],
-        nth: usize,
-        dest: Dest,
-        node: NodeId,
-    ) {
-        if self.branches == Branches.Chosen || branches.len() == 1 {
-            self.lower_in_braces(heap, branches[nth], dest)
-            return
-        }
-        self.has_unchosen = true
-        mut blocks = Vec.new(heap)
-        mut cases = Vec.new(heap)
-        for at in 0..branches.len() {
-            let target = self.block()
-            blocks.push(target)
-            if at > 0 {
-                cases.push(Case(value: u64.from(at), target:))
-            }
-        }
-        let bits = u64.from(nth)
-        let value = self.program.types.values.intern(Value.Int(ty: IntType.Usize, bits:))
-        let cases = self.cases.intern(cases.as_slice())
-        let value = Operand.Const(value)
-        self.end(Terminator.Switch(value:, cases:, otherwise: blocks[0]), node)
-        let join = self.block()
-        for at in 0..branches.len() {
-            self.enter(blocks[at])
-            self.lower_in_braces(heap, branches[at], dest)
-            self.end(Terminator.Goto(join), node)
-        }
-        self.enter(join)
-    }
-
-    fn lower_in_braces(self: &mut Self, heap: Heap, value: ExprId, dest: Dest) {
-        let node = self.hir.nodes[value]
-        self.open_scope(node)
-        let mark = self.start_statement()
-        self.lower(heap, value, dest)
-        self.exit(mark, node)
-        self.close_scope(heap)
-    }
-
-    /// Goes on in `body` where the patterns of an arm match and its `guard` holds, with what the
-    /// guard's `is` bind among the live, and binds what they do. The block where they do not, or
-    /// it does not.
-    ///
-    /// The guard is asked once, of the first case that matches, of what the case lends it. The
-    /// scrutinees are lent until it is answered, so the same case matches after, and takes them
-    /// apart.
-    fn lower_guard(
-        self: &mut Self,
-        heap: Heap,
-        guard: ExprId,
-        pats: &[PatId],
-        subjects: &[Subject],
-        body: BlockId,
-        end: usize,
-    ) -> BlockId {
-        let asked = self.block()
-        let refused = self.block()
-        let elsewhere = self.elsewhere.len()
-        for pat in pats {
-            self.bindings_of(*pat)
-        }
-        for nth in 0..self.pat_bindings.len() {
-            let binding = self.pat_bindings[nth]
-            let ty = self.hir.bindings[binding].ty
-            // A binding that is a reference is one to the part in the guard too.
-            let place = if pats.iter().any(|pat| self.is_lent(*pat, binding)) {
-                self.flag_local(ty)
-            } else {
-                let lent = self.lent_ty(ty)
-                let lent = self.flag_local(lent)
-                self.part(lent, Projection.Deref)
-            }
-            self.hold_elsewhere(binding, place)
-        }
-        self.pat_bindings.clear()
-        let untested = self.lower_cases(pats, subjects, Binds.Lent, asked, false)
-        let untested = untested else { panic("a case before the last arm's last is tested") }
-        self.enter(asked)
-        mut held = Vec.new(heap)
-        self.hold(subjects, &mut held)
-        self.condition(heap, guard, self.live.len(), refused, end)
-        self.elsewhere.truncate(elsewhere)
-        self.release(held.as_slice())
-        self.lower_cases(pats, subjects, Binds.PerCase, body, true).drop()
-        self.enter(refused)
-        self.release(held.as_slice())
-        self.end(Terminator.Goto(untested), self.hir.nodes[guard])
-        self.enter(body)
-        untested
-    }
-
-    /// Whether a pattern binds `binding` as a reference to what it matches.
-    fn is_lent(self: &Self, pat: PatId, binding: BindingId) -> bool {
-        match self.hir.pats[pat] {
-            .Lent(binding: lent, ..) => lent == binding,
-            .Deref(pat) => self.is_lent(pat, binding),
-            .Wild | .Binding(..) | .Literal(..) | .Text(..) => false,
-            .Fields(parts) | .Variant(fields: parts, ..) | .Or(parts) => {
-                self.hir.pat_lists.get(parts).iter().any(|part| self.is_lent(*part, binding))
-            },
-        }
-    }
-
-    /// The locals of what a pattern of `scrutinee` binds, after those in `locals`: their storage
-    /// begins where it matches. Their names stand for them up to `end`.
-    fn declare_bindings(
-        self: &mut Self,
-        pat: PatId,
-        scrutinee: ExprId,
-        end: usize,
-        locals: &mut Vec[LocalId],
-    ) {
-        self.bindings_of(pat)
-        let known = self.known_after(self.pat_bindings.as_slice(), end)
-        for nth in 0..self.pat_bindings.len() {
-            let binding = self.pat_bindings[nth]
-            let local = self.declare(binding, known)
-            locals.push(local)
-            if self.hir.bindings[binding].role is .Implementation(effect_def) {
-                let node = self.hir.nodes[scrutinee]
-                self.implementations.push(Implementation(effect_def:, local:, node:))
-            }
-        }
-        self.pat_bindings.clear()
-    }
-
-    /// Lowers the cases of patterns, one for each of `subjects`, `|` by `|`: each tested in turn,
-    /// the first that matches doing what `binds` says, ending what it leaves where it takes a
-    /// place apart, and going to `matched`. The block where no case matches, which the next arm
-    /// tests from; none where this is the last arm, whose last case matches untested, as the
-    /// patterns cover every value.
-    fn lower_cases(
-        self: &mut Self,
-        pats: &[PatId],
-        subjects: &[Subject],
-        binds: Binds,
-        matched: BlockId,
-        is_last_arm: bool,
-    ) -> Option[BlockId] {
-        let hir = self.hir
-        let count = Lowerer.cases_of_all(hir, pats)
-        mut untested: Option[BlockId] = None
-        for case in 0..count {
-            self.choose_all(pats, case)
-            let is_tested = !(is_last_arm && case + 1 == count)
-            let fail_ = is_tested.then(|| self.block())
-            if fail_ is Some(fail_) {
-                for nth in 0..pats.len() {
-                    self.test(pats[nth], subjects[nth].place, subjects[nth].read_node, fail_)
-                }
-            }
-            if binds == Binds.PerCase {
-                for pat in pats {
-                    self.bindings_of(*pat)
-                    for nth in 0..self.pat_bindings.len() {
-                        let local = self.local(self.pat_bindings[nth])
-                        self.statements.push(Statement.StorageLive(local))
-                        self.nodes.push(hir.pat_nodes[*pat])
-                    }
-                    self.pat_bindings.clear()
-                }
-            }
-            for nth in 0..pats.len() {
-                let pat = pats[nth]
-                let Subject(taking:, place:, read_node:, ..) = subjects[nth]
-                if binds == Binds.Lent {
-                    self.lend(pat, place, read_node)
-                    continue
-                }
-                self.bind(pat, place, read_node, taking)
-                if taking == Taking.Apart {
-                    self.end_taken(pat, place, read_node, true)
-                }
-            }
-            self.end(Terminator.Goto(matched), hir.pat_nodes[pats[pats.len() - 1]])
-            self.choices.clear()
-            match fail_ {
-                Some(next) => if case + 1 < count { self.enter(next) } else { untested = fail_ },
-                None => untested = None,
-            }
-        }
-        untested
-    }
-
-    /// How many cases patterns side by side have: a choice of a case of each.
-    fn cases_of_all(hir: &Hir, pats: &[PatId]) -> usize {
-        mut count = 1_usize
-        for pat in pats {
-            count *= Lowerer.cases_of(hir, *pat)
-        }
-        count
-    }
-
-    /// How many cases a pattern has: a choice of a side of each `|` in it.
-    fn cases_of(hir: &Hir, pat: PatId) -> usize {
-        match hir.pats[pat] {
-            .Wild | .Binding(..) | .Lent(..) | .Literal(..) | .Text(..) => 1,
-            .Deref(pat) => Lowerer.cases_of(hir, pat),
-            .Fields(fields) | .Variant(fields:, ..) => {
-                Lowerer.cases_of_all(hir, hir.pat_lists.get(fields))
-            },
-            .Or(sides) => {
-                mut count = 0_usize
-                for side in hir.pat_lists.get(sides) {
-                    count += Lowerer.cases_of(hir, *side)
-                }
-                count
-            },
-        }
-    }
-
-    /// Chooses the sides of the `|`s of the case at a position of patterns side by side, into
-    /// `choices`: the last one's vary fastest, as in the check of which case a value reaches.
-    fn choose_all(self: &mut Self, pats: &[PatId], mut case: usize) {
-        mut count = Lowerer.cases_of_all(self.hir, pats)
-        for pat in pats {
-            count /= Lowerer.cases_of(self.hir, *pat)
-            self.choose(*pat, case / count)
-            case %= count
-        }
-    }
-
-    /// Chooses the sides of the `|`s of the case at a position of a pattern.
-    fn choose(self: &mut Self, pat: PatId, mut case: usize) {
-        let hir = self.hir
-        match hir.pats[pat] {
-            .Wild | .Binding(..) | .Lent(..) | .Literal(..) | .Text(..) => { },
-            .Deref(pat) => self.choose(pat, case),
-            .Fields(fields) | .Variant(fields:, ..) => {
-                self.choose_all(hir.pat_lists.get(fields), case)
-            },
-            .Or(sides) => {
-                for side in hir.pat_lists.get(sides) {
-                    let count = Lowerer.cases_of(hir, *side)
-                    if case < count {
-                        self.choices.push((pat:, side: *side))
-                        self.choose(*side, case)
-                        return
-                    }
-                    case -= count
-                }
-                panic("a case of an `|` is a case of one of its sides")
-            },
-        }
-    }
-
-    /// The side the case being lowered chooses of an `|`.
-    fn chosen(self: &Self, or: PatId) -> PatId {
-        mut choice = None
-        for item in &self.choices {
-            let (pat: of, ..) = item
-            if of == &or {
-                choice = Some(item)
-                break
-            }
-        }
-        (choice else { panic("every `|` of the case has a side chosen") }).side
-    }
-
-    /// The bindings of a pattern, into `pat_bindings`: each once, as every side of an `|`
-    /// binds the same.
-    fn bindings_of(self: &mut Self, pat: PatId) {
-        let hir = self.hir
-        match hir.pats[pat] {
-            .Binding(binding) | .Lent(binding:, ..) => self.pat_bindings.push(binding),
-            .Deref(pat) => self.bindings_of(pat),
-            .Wild | .Literal(..) | .Text(..) => { },
-            .Fields(fields) | .Variant(fields:, ..) => {
-                for field in hir.pat_lists.get(fields) {
-                    self.bindings_of(*field)
-                }
-            },
-            .Or(sides) => self.bindings_of(hir.pat_lists.get(sides)[0]),
-        }
-    }
-
-    /// The place a field of a pattern matches, in the place `place` that its pattern does.
-    /// A part of a value of `Never` is what the value is: nothing comes to where one is read.
-    fn field_place(self: &mut Self, pat: PatId, place: Place, field: usize) -> Place {
-        if self.program.types[self.hir.pat_tys[pat]] == TyKind.NeverTy {
-            self.leave(Terminator.Goto(self.current), self.hir.pat_nodes[pat])
-            return place
-        }
-        let step = match self.hir.pats[pat] {
-            .Variant(variant:, ..) => Projection.VariantField(variant:, field:),
-            _ => Projection.Field(field),
-        }
-        self.part(place, step)
-    }
-
-    /// Goes on where the case chosen of a pattern matches what `place` holds, and to `fail`
-    /// where it does not: outer tests first, as a part of a variant is read only where the
-    /// enum holds it.
-    fn test(self: &mut Self, pat: PatId, place: Place, read_node: NodeId, fail_: BlockId) {
-        let hir = self.hir
-        let node = hir.pat_nodes[pat]
-        let ty = hir.pat_tys[pat]
-        let fields = match hir.pats[pat] {
-            .Wild | .Binding(..) | .Lent(..) => return,
-            .Deref(pat) => {
-                let place = self.part(place, Projection.Deref)
-                return self.test(pat, place, read_node, fail_)
-            },
-            .Or(..) => return self.test(self.chosen(pat), place, read_node, fail_),
-            .Literal(literal) => {
-                let value = match hir.exprs[literal] {
-                    .Literal(value) => value,
-                    _ => { panic("a literal pattern's expression is a literal") },
-                }
-                let bits = match self.program.types.values[value] {
-                    .Unit => return,
-                    .Bool(value) => if value { 1 } else { 0 },
-                    .Char(value) => u64.from(u32.from(value)),
-                    .Int(bits:, ..) => bits,
-                    // Compared as `==` does, so `-0.0` matches `0.0`.
-                    .Float(..) => {
-                        let bool_ty = self.program.types.get(&TyKind.Bool)
-                        let bool_ty = bool_ty else {
-                            panic("`bool` is interned before a body is checked")
-                        }
-                        let is_equal = self.flag_local(bool_ty)
-                        self.note_read(place, read_node)
-                        let value = Rvalue.Binary(
-                            op: BinOp.Eq,
-                            lhs: Operand.Copy(place),
-                            rhs: Operand.Const(value),
-                        )
-                        self.push(is_equal, value, node)
-                        return self.switch_to(Operand.Copy(is_equal), 1, fail_, node)
-                    },
-                    .Text(..) | .Param(..) | .Named(..) | .Infer(..) => {
-                        panic("a text's pattern is no literal's")
-                    },
-                }
-                self.note_read(place, read_node)
-                return self.switch_to(Operand.Copy(place), bits, fail_, node)
-            },
-            .Text(text:, callee:, generics:) => {
-                let is_equal = self.text_equals(place, text, callee, generics, read_node, node)
-                return self.switch_to(Operand.Copy(is_equal), 1, fail_, node)
-            },
-            .Fields(fields) => fields,
-            .Variant(variant:, fields:) => {
-                let tag = self.flag_local(position_ty(self.program, ty))
-                self.note_read(place, read_node)
-                self.push(tag, Rvalue.Discriminant(place), node)
-                self.switch_to(Operand.Copy(tag), u64.from(variant), fail_, node)
-                fields
-            },
-        }
-        for nth in 0..hir.pat_lists.get(fields).len() {
-            let field = hir.pat_lists.get(fields)[nth]
-            let part = self.field_place(pat, place, nth)
-            self.test(field, part, read_node, fail_)
-        }
-    }
-
-    /// Where the call of `callee`, the `Eq.eq` of `Str`, says whether the text `place` holds
-    /// is `text`.
-    fn text_equals(
-        self: &mut Self,
+        lent: Place,
         place: Place,
-        text: ValueId,
-        callee: DefId,
-        generics: ArgsId,
         read_node: NodeId,
         node: NodeId,
-    ) -> Place {
-        let text_ty = self.program.types.intern(TyKind.StrTy)
-        let reference = self.lent_ty(text_ty)
-        let bool_ty = self.program.types.intern(TyKind.Bool)
-        let lent = self.flag_local(reference)
-        self.lend_to(lent, place, read_node, node)
-        let is_equal = self.flag_local(bool_ty)
-        let args = [Operand.Copy(lent), Operand.Const(text)]
-        let args = self.operands.intern(&args)
-        let next = self.block()
-        let call = Terminator.Call(
-            callee: Callee.Item(def: callee, args: generics),
-            args:,
-            dest: is_equal,
-            next:,
-        )
-        self.end(call, node)
-        self.enter(next)
-        is_equal
-    }
-
-    /// A local for a value a pattern needs beside what it matches, whose storage is the call's.
-    fn flag_local(self: &mut Self, ty: TyId) -> Place {
-        Place.whole(self.locals.push(Local(ty:, name: None, known: None)))
-    }
-
-    /// Goes on where `value` is `bits`, and to `fail` where it is not.
-    fn switch_to(self: &mut Self, value: Operand, bits: u64, fail_: BlockId, node: NodeId) {
-        let next = self.block()
-        let cases = self.cases.intern(&[Case(value: bits, target: next)])
-        let switch = Terminator.Switch(value:, cases:, otherwise: fail_)
-        self.end(switch, node)
-        self.enter(next)
-    }
-
-    /// Lends what the case chosen of a pattern binds of `place` to the guard of its arm.
-    fn lend(self: &mut Self, pat: PatId, place: Place, read_node: NodeId) {
-        let hir = self.hir
-        match hir.pats[pat] {
-            .Wild | .Literal(..) | .Text(..) => { },
-            .Or(..) => self.lend(self.chosen(pat), place, read_node),
-            .Deref(inner) => {
-                let place = self.part(place, Projection.Deref)
-                self.lend(inner, place, read_node)
-            },
-            .Binding(binding) | .Lent(binding:, ..) => {
-                let bound = self.binding_place(binding)
-                let lent = Place.whole(bound.local)
-                // Another side of an `|` lends the part, and this one finds a reference in it.
-                let is_reference = bound == lent && hir.pats[pat] is .Binding(..)
-                let of = if is_reference { self.part(place, Projection.Deref) } else { place }
-                self.lend_to(lent, of, read_node, hir.pat_nodes[pat])
-            },
-            .Fields(fields) | .Variant(fields:, ..) => {
-                let fields = hir.pat_lists.get(fields)
-                for nth in 0..fields.len() {
-                    let part = self.field_place(pat, place, nth)
-                    self.lend(fields[nth], part, read_node)
-                }
-            },
-        }
-    }
-
-    /// Writes what the case chosen of a pattern binds of `place`: copied where it is read,
-    /// moved out where what is not copied is taken apart.
-    fn bind(self: &mut Self, pat: PatId, place: Place, read_node: NodeId, taking: Taking) {
-        let hir = self.hir
-        let fields = match hir.pats[pat] {
-            .Wild | .Literal(..) | .Text(..) => return,
-            .Or(..) => return self.bind(self.chosen(pat), place, read_node, taking),
-            .Lent(binding:, mutability:) => {
-                let local = self.local(binding)
-                self.note_read(place, read_node)
-                let borrow = Borrow.of(mutability)
-                let value = Rvalue.Ref(borrow:, place:)
-                self.push(Place.whole(local), value, hir.pat_nodes[pat])
-                return
-            },
-            .Deref(inner) => {
-                // What is taken apart gives its reference away, and what is bound is lent
-                // through that: the place itself holds nothing after.
-                let reference = match taking {
-                    .Read => place,
-                    .Apart => {
-                        let held = self.flag_local(hir.pat_tys[pat])
-                        self.note_read(place, read_node)
-                        let value = Rvalue.Use(Operand.Move(place))
-                        self.push(held, value, hir.pat_nodes[pat])
-                        held
-                    },
-                }
-                let place = self.part(reference, Projection.Deref)
-                return self.bind(inner, place, read_node, Taking.Read)
-            },
-            .Binding(binding) => {
-                let ty = hir.pat_tys[pat]
-                let local = self.local(binding)
-                self.note_read(place, read_node)
-                // What is taken apart holds nothing after, whatever its parts' types.
-                let value = match taking {
-                    .Read => {
-                        assert(is_copy(self.program, ty, self.env))
-                        Operand.Copy(place)
-                    },
-                    .Apart => Operand.Move(place),
-                }
-                self.push(Place.whole(local), Rvalue.Use(value), hir.pat_nodes[pat])
-                return
-            },
-            .Fields(fields) | .Variant(fields:, ..) => fields,
-        }
-        for nth in 0..hir.pat_lists.get(fields).len() {
-            let field = hir.pat_lists.get(fields)[nth]
-            let part = self.field_place(pat, place, nth)
-            self.bind(field, part, read_node, taking)
-        }
-    }
-
-    /// Ends what the case chosen of a pattern that takes `place` apart leaves of it: a part
-    /// matched by `_` ends, and the place holds nothing after. `is_top` where the place is
-    /// the scrutinee's, which nothing around ends.
-    fn end_taken(self: &mut Self, pat: PatId, place: Place, read_node: NodeId, is_top: bool) {
-        let hir = self.hir
-        let ty = hir.pat_tys[pat]
-        let node = hir.pat_nodes[pat]
-        match hir.pats[pat] {
-            .Binding(..) | .Deref(..) => { },
-            .Lent(..) => panic("what is lent is behind a reference"),
-            .Or(..) => self.end_taken(self.chosen(pat), place, read_node, is_top),
-            .Wild | .Literal(..) | .Text(..) => {
-                if hir.pats[pat] == Pat.Wild && needs_drop(self.program, ty) {
-                    self.note_read(place, read_node)
-                    self.drop_place(place, node)
-                } else if is_top {
-                    self.deinit(place, read_node, node)
-                }
-            },
-            .Fields(fields) | .Variant(fields:, ..) => {
-                for nth in 0..hir.pat_lists.get(fields).len() {
-                    let field = hir.pat_lists.get(fields)[nth]
-                    let part = self.field_place(pat, place, nth)
-                    self.end_taken(field, part, read_node, false)
-                }
-                self.deinit(place, read_node, node)
-            },
-        }
-    }
-
-    fn deinit(self: &mut Self, place: Place, read_node: NodeId, node: NodeId) {
-        // A value of an array has no path of its own to end.
-        assert(
-            self.projections.get(place.projection).iter().all(|step| {
-                step is .Field(..) | .VariantField(..)
-            }),
-        )
-        self.note_read(place, read_node)
-        self.settle_reads()
-        self.statements.push(Statement.Deinit(place))
-        self.nodes.push(node)
-    }
-
-    /// The value of an expression as an operand, read where it is or from a local of its own.
-    fn operand(self: &mut Self, heap: Heap, expr: ExprId) -> Operand {
-        match self.hir.exprs[expr] {
-            .Literal(value) => Operand.Const(value),
-            _ => if self.is_read(expr) {
-                self.read_named(heap, expr)
-            } else {
-                self.operand_in_temp(heap, expr)
-            },
-        }
-    }
-
-    /// The value of an expression as an operand that reads through no loan, so the place that is
-    /// written may be the one lent.
-    fn operand_apart(self: &mut Self, heap: Heap, expr: ExprId) -> Operand {
-        if self.is_read(expr) && self.is_behind_loan(expr) {
-            self.operand_in_temp(heap, expr)
-        } else {
-            self.operand(heap, expr)
-        }
-    }
-
-    fn operand_in_temp(self: &mut Self, heap: Heap, expr: ExprId) -> Operand {
-        let ty = self.ty(expr)
-        let value = self.temp(ty, self.hir.nodes[expr])
-        self.lower(heap, expr, Dest.Init(value))
-        self.read(value, ty)
-    }
-
-    /// Whether evaluating the expression writes to no place: a literal, a binding, a part of
-    /// one or what a reference in one refers to, one of these moved, or an operator on such. A
-    /// part of what is moved is none: the move goes to a local of its own first.
-    fn is_inert(self: &Self, expr: ExprId) -> bool {
-        mut expr = match self.hir.exprs[expr] {
-            .Move(place) => place,
-            .Unary(operand: value, ..) | .Convert(value:, ..) | .Len(value) => {
-                return self.is_inert(value)
-            },
-            .Binary(lhs:, rhs:, ..) => return self.is_inert(lhs) && self.is_inert(rhs),
-            .MulAdd(floats) => return floats.iter().all(|float| self.is_inert(*float)),
-            _ => expr,
-        }
-        loop {
-            match self.hir.exprs[expr] {
-                .Literal(..) | .Global(..) | .Constant(..) | .Binding(..) => return true,
-                .Field(base:, ..) => expr = base,
-                .Deref(reference) => expr = reference,
-                _ => return false,
-            }
-        }
-    }
-
-    /// The binding that an expression that names a place names, or names a part of, where it is one's.
-    fn binding_of(self: &Self, expr: ExprId) -> Option[BindingId] {
-        mut expr = expr
-        loop {
-            expr = match self.hir.exprs[expr] {
-                .Binding(binding) => return Some(binding),
-                .Move(place) => place,
-                .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => base,
-                .Deref(reference) => reference,
-                _ => return None,
-            }
-        }
-    }
-
-    /// Whether an expression that writes to no place reads another binding than the one that `place`
-    /// is in: what a closure captured is all in one local.
-    fn is_of_other(self: &Self, expr: ExprId, place: ExprId) -> bool {
-        let read = self.binding_of(expr)
-        read is Some(_) && read != self.binding_of(place)
-    }
-
-    /// Whether the statement or the call that writes the expression's value reads through a loan
-    /// made in this body, which may be of the place the value is written to.
-    fn reads_loan(self: &Self, expr: ExprId) -> bool {
-        match self.hir.exprs[expr] {
-            .Field(..) | .Index(..) | .Deref(..) | .Move(..) => self.is_behind_loan(expr),
-            // What a call is given a reference to, it reads until it has given its result.
-            .Call(args:, ..) => self.hir.lists.get(args).iter().any(|arg| self.lends(*arg)),
-            .CallFn(callee:, args:) => self.lends(callee) ||
-                self.hir.lists.get(args).iter().any(|arg| self.lends(*arg)),
-            .Unary(operand: value, ..) |
-            .Convert(value:, ..) |
-            .Len(value) |
-            .Own(value) |
-            .Unsize(value) |
-            .Unmark(value) |
-            .Implementation(value) |
-            .Pointer(value) => self.is_behind_loan(value),
-            .Binary(lhs:, rhs:, ..) => self.is_behind_loan(lhs) || self.is_behind_loan(rhs),
-            .MulAdd(floats) => floats.iter().any(|float| self.is_behind_loan(*float)),
-            // What it refers to is not read, only the reference that leads there.
-            .Ref(place:, ..) => {
-                mut place = place
-                loop {
-                    place = match self.hir.exprs[place] {
-                        .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => base,
-                        .Deref(reference) => return self.is_behind_loan(reference),
-                        _ => return false,
-                    }
-                }
-            },
-            _ => false,
-        }
-    }
-
-    /// Whether an argument is read through a loan or may hold one.
-    fn lends(self: &Self, arg: ExprId) -> bool {
-        region_count(self.program, self.ty(arg)) > 0 || self.is_behind_loan(arg)
-    }
-
-    /// Whether a place is behind a reference made in this body, and so behind a loan that lasts
-    /// as long as the place is read.
-    fn is_behind_loan(self: &Self, expr: ExprId) -> bool {
-        mut expr = expr
-        mut is_behind = false
-        loop {
-            expr = match self.hir.exprs[expr] {
-                .Move(place) => place,
-                .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => { base },
-                .Deref(reference) => {
-                    is_behind = true
-                    reference
-                },
-                .Binding(binding) => {
-                    let local = self.binding_place(binding).local
-                    return is_behind && local.index() > self.param_count
-                },
-                _ => return is_behind,
-            }
-        }
-    }
-
-    /// Pushes the operands of `count` expressions that are evaluated one after another, on
-    /// the operand stack. One that reads a place is copied to a local of its own where an
-    /// expression after it may assign to the place, or where it reads through a loan that would
-    /// last to a call that takes a `&mut` lent in two phases, which may be of the same value.
-    fn push_operands(self: &mut Self, heap: Heap, count: usize, expr: &fn(usize) -> ExprId) {
-        mut early = 0_usize
-        for nth in (0..count).rev() {
-            if !self.is_inert(expr(nth)) {
-                early = nth
-                break
-            }
-        }
-        self.push_values(heap, count, early, expr)
-    }
-
-    fn push_values(
-        self: &mut Self,
-        heap: Heap,
-        count: usize,
-        early: usize,
-        expr: &fn(usize) -> ExprId,
     ) {
-        mut is_reserved = false
-        for nth in 0..count {
-            if self.hir.exprs[expr(nth)] is .Ref(borrow: .TwoPhase, ..) {
-                is_reserved = true
-                break
-            }
-        }
-        let outer = self.waiting
-        for nth in 0..count {
-            let expr = expr(nth)
-            let is_early = nth < early || is_reserved && self.is_behind_loan(expr)
-            let operand = if is_early && self.is_read(expr) {
-                self.operand_in_temp(heap, expr)
-            } else {
-                self.operand(heap, expr)
-            }
-            self.operand_stack.push(operand)
-            self.wait_reads().drop()
-        }
-        self.waiting = outer
-    }
-
-    fn operand_pair(self: &mut Self, heap: Heap, lhs: ExprId, rhs: ExprId) -> Array[Operand, 2] {
-        let mark = self.operand_stack.len()
-        self.push_operands(heap, 2, |nth| [lhs, rhs][nth])
-        let pair = [self.operand_stack[mark], self.operand_stack[mark + 1]]
-        self.operand_stack.truncate(mark)
-        pair
-    }
-
-    /// Where the value of an expression is: a binding's local, a field of a place, what a
-    /// reference in a place refers to, or a local of its own the expression is evaluated
-    /// into. Nothing comes past where one of `Never` is read.
-    pub(parent) fn place(self: &mut Self, heap: Heap, expr: ExprId) -> Place {
-        let place = self.place_named(heap, expr)
-        self.stop_after_never(expr)
-        place
-    }
-
-    fn place_named(self: &mut Self, heap: Heap, expr: ExprId) -> Place {
-        match self.hir.exprs[expr] {
-            .Binding(binding) => self.binding_place(binding),
-            .Field(base:, field:) => {
-                let base = self.place(heap, base)
-                self.part(base, Projection.Field(field))
-            },
-            .Deref(reference) => {
-                let reference = self.place(heap, reference)
-                self.part(reference, Projection.Deref)
-            },
-            .Index(base:, index:) => {
-                let base = self.place(heap, base)
-                let node = self.hir.nodes[expr]
-                let step = Projection.Index(self.position(heap, index))
-                if !self.is_inert(index) {
-                    self.check_again(base, node)
-                }
-                self.check_step(base, step, node)
-                self.part(base, step)
-            },
-            .Slice(base:, start:, end:, limits:) => {
-                let base = self.place(heap, base)
-                let node = self.hir.nodes[expr]
-                let first = start.map(|start| self.position(heap, start))
-                let last = end.map(|end| self.position(heap, end))
-                if start is Some(start) && !self.is_inert(start) ||
-                        end is Some(end) && !self.is_inert(end) {
-                    self.check_again(base, node)
-                }
-                let step = self.range_of(base, first, last, limits, node)
-                self.part(base, step)
-            },
-            _ => {
-                if self.hir.exprs[expr] is .Global(..) | .Constant(..) && self.is_read(expr) {
-                    return self.named_data(expr)
-                }
-                let value = self.temp(self.ty(expr), self.hir.nodes[expr])
-                self.lower(heap, expr, Dest.Init(value))
-                value
-            },
-        }
-    }
-
-    /// A local of its own that holds the value of a position of an array, a `usize`: what an
-    /// index reads, which nothing assigns to after it.
-    fn position(self: &mut Self, heap: Heap, position: ExprId) -> LocalId {
-        let place = self.temp(self.ty(position), self.hir.nodes[position])
-        self.lower(heap, position, Dest.Init(place))
-        place.local
-    }
-
-    /// The range of the array, the slice or the text `of` from `start` to `end`, one of which may
-    /// be left to `of`, checked as [`check_range`](Self::check_range) does.
-    fn range_of(
-        self: &mut Self,
-        of: Place,
-        start: Option[LocalId],
-        end: Option[LocalId],
-        limits: RangeLimits,
-        node: NodeId,
-    ) -> Projection {
-        let len = self.len_of(of, node)
-        let end = match limits, end {
-            .Closed, Some(last) => Some(self.after(last, len, node)),
-            _, _ => end,
-        }
-        self.check_range(of, start, end, len, node)
-        let start = start else {
-            let zero = self.usize_const(0)
-            self.usize_local(Rvalue.Use(zero), node)
-        }
-        Projection.Range(start:, end: end else len)
-    }
-
-    /// The end of a range whose last position is `last`, which is checked to be one of the `len`
-    /// there are, so what is after it is a `usize`.
-    fn after(self: &mut Self, last: LocalId, len: LocalId, node: NodeId) -> LocalId {
-        self.check(BinOp.Lt, last, len, PanicKind.RangeOutOfBounds, node)
-        let lhs = Operand.Copy(Place.whole(last))
-        let one = self.usize_const(1)
-        self.usize_local(Rvalue.Binary(op: BinOp.Add, lhs:, rhs: one), node)
-    }
-
-    /// Checks a range of the array, the slice or the text `of`, of `len`, at the ends that are
-    /// given: the first of all and the end of all are inside it.
-    fn check_range(
-        self: &mut Self,
-        of: Place,
-        start: Option[LocalId],
-        end: Option[LocalId],
-        len: LocalId,
-        node: NodeId,
-    ) {
-        let kind = PanicKind.RangeOutOfBounds
-        if start is Some(start) {
-            self.check(BinOp.Le, start, end else len, kind, node)
-        }
-        if end is Some(end) {
-            self.check(BinOp.Le, end, len, kind, node)
-        }
-        if self.is_text(of) {
-            if start is Some(start) {
-                self.check_edge(of, start, len, node)
-            }
-            if end is Some(end) {
-                self.check_edge(of, end, len, node)
-            }
-        }
-    }
-
-    /// The number of values of the array or the slice `of`, or of the bytes of a text.
-    fn len_of(self: &mut Self, of: Place, node: NodeId) -> LocalId {
-        self.note_read(of, node)
-        self.usize_local(Rvalue.Len(of), node)
-    }
-
-    /// A local of its own that holds `value`, a `usize`.
-    fn usize_local(self: &mut Self, value: Rvalue, node: NodeId) -> LocalId {
-        let place = self.temp(self.interned(TyKind.Int(IntType.Usize)), node)
-        self.push(place, value, node)
-        place.local
-    }
-
-    fn usize_const(self: &mut Self, bits: u64) -> Operand {
-        Operand.Const(self.program.types.values.intern(Value.Int(ty: IntType.Usize, bits:)))
-    }
-
-    /// Checks an index or a range, `step`, of the array or the slice `of`, written at `node`:
-    /// the body goes on where its positions are inside `of`, and panics where they are not.
-    fn check_step(self: &mut Self, of: Place, step: Projection, node: NodeId) {
-        let len = self.len_of(of, node)
-        match step {
-            .Index(index) => self.check(BinOp.Lt, index, len, PanicKind.IndexOutOfBounds, node),
-            .Range(start:, end:) => self.check_range(of, Some(start), Some(end), len, node),
-            .Field(..) | .VariantField(..) | .Deref => {
-                panic("only an index or a range is checked")
-            },
-        }
-    }
-
-    fn is_text(self: &Self, place: Place) -> bool {
-        let projection = self.projections.get(place.projection)
-        let ty = Projection.ty_of(self.program, self.locals[place.local].ty, projection, &self.env)
-        self.program.types[ty] == TyKind.StrTy
-    }
-
-    /// Checks that `position` of the text `of`, at most its length `len`, is where a character
-    /// starts or the text ends.
-    fn check_edge(self: &mut Self, of: Place, position: LocalId, len: LocalId, node: NodeId) {
-        let bool_ty = self.interned(TyKind.Bool)
-        let byte_ty = self.interned(TyKind.Int(U8))
-        let position_place = Operand.Copy(Place.whole(position))
-        let len = Operand.Copy(Place.whole(len))
-        // Each starts before the paths part, as each ends where they are one again.
-        let is_end = self.temp(bool_ty, node)
-        let high = self.temp(byte_ty, node)
-        let cond = self.temp(bool_ty, node)
-        let value = Rvalue.Binary(op: BinOp.Eq, lhs: position_place, rhs: len)
-        self.push(is_end, value, node)
-        let inside = self.block()
-        let next = self.block()
-        let cases = self.cases.intern(&[Case(value: 1, target: next)])
-        let switch = Terminator.Switch(value: Operand.Copy(is_end), cases:, otherwise: inside)
-        self.end(switch, node)
-
-        // Each byte of a character but the first is `10xxxxxx`.
-        self.enter(inside)
-        let mask = {
-            let ty = U8
-            Operand.Const(self.program.types.values.intern(Value.Int(ty:, bits: 0xc0)))
-        }
-        let more = {
-            let ty = U8
-            Operand.Const(self.program.types.values.intern(Value.Int(ty:, bits: 0x80)))
-        }
-        let value = Rvalue.Binary(
-            op: BinOp.BitAnd,
-            lhs: Operand.Copy(self.part(of, Projection.Index(position))),
-            rhs: mask,
-        )
-        self.push(high, value, node)
-        let value = Rvalue.Binary(op: BinOp.Ne, lhs: Operand.Copy(high), rhs: more)
-        self.push(cond, value, node)
-        let assert = Terminator.Assert(
-            cond: Operand.Copy(cond),
-            kind: PanicKind.InsideCharacter,
-            next:,
-        )
-        self.end(assert, node)
-        self.enter(next)
-    }
-
-    /// Checks each index and range of a slice in `place` again, written at `node`: where code
-    /// ran since it was found that may have changed the reference to the slice. An array's
-    /// number of values is its type's, which no code changes.
-    fn check_again(self: &mut Self, place: Place, node: NodeId) {
-        let steps = self.projections.get(place.projection).len()
-        let outer = self.wait_reads()
-        mut ty = self.locals[place.local].ty
-        for nth in 0..steps {
-            let step = self.projections.get(place.projection)[nth]
-            let of = ty
-            ty = Projection.ty_of(self.program, of, &[step], &self.env)
-            let is_of_slice = self.program.types[of] is .Slice(..) | .StrTy
-            if !is_of_slice || !(step is .Index(..) | .Range(..)) {
-                continue
-            }
-            self.projection.clear()
-            self.projection.push_all(&self.projections.get(place.projection)[..nth])
-            let of = Place(
-                local: place.local,
-                projection: self.projections.intern(self.projection.as_slice()),
-            )
-            self.check_step(of, step, node)
-        }
-        self.waiting = outer
-    }
-
-    /// A type the check of the body interned.
-    fn interned(self: &Self, kind: TyKind) -> TyId {
-        let ty = self.program.types.get(&kind)
-        ty else { panic("a type a body's index needs is interned as the body is checked") }
-    }
-
-    /// Goes on where `lhs op rhs` holds, two `usize`s, and panics of `kind` where it does not.
-    fn check(
-        self: &mut Self,
-        op: BinOp,
-        lhs: LocalId,
-        rhs: LocalId,
-        kind: PanicKind,
-        node: NodeId,
-    ) {
-        let bool_ty = self.interned(TyKind.Bool)
-        let cond = self.temp(bool_ty, node)
-        let lhs = Place.whole(lhs)
-        let rhs = Place.whole(rhs)
-        let value = Rvalue.Binary(op:, lhs: Operand.Copy(lhs), rhs: Operand.Copy(rhs))
-        self.push(cond, value, node)
-        let next = self.block()
-        let cond = Operand.Copy(cond)
-        self.end(Terminator.Assert(cond:, kind:, next:), node)
-        self.enter(next)
-    }
-
-    /// What a place holds one step inwards.
-    fn part(self: &mut Self, of: Place, step: Projection) -> Place {
-        self.projection.clear()
-        self.projection.push_all(self.projections.get(of.projection))
-        self.projection.push(step)
-        Place(local: of.local, projection: self.projections.intern(self.projection.as_slice()))
-    }
-
-    /// The body, without the blocks nothing reaches.
-    fn finish(mut self: Self, heap: Heap) -> Lowered {
-        mut is_reached = Vec.filled(heap, self.blocks.len(), false)
-        mut found = Vec.from(heap, [ENTRY])
-        loop {
-            let block = found.pop() else { break }
-            let slot = block.index()
-            if replace(&mut is_reached[slot], true) {
-                continue
-            }
-            match self.blocks[slot].ended().terminator {
-                .Goto(target) => found.push(target),
-                .Switch(cases:, otherwise:, ..) => {
-                    for case in self.cases.get(cases) {
-                        let item = case.target
-                        found.push(item)
-                    }
-                    found.push(otherwise)
-                },
-                .Call(next:, ..) | .Drop(next:, ..) | .Assert(next:, ..) => found.push(next),
-                .Return => { },
-            }
-        }
-        // The number each reached block has among them, in the order entered.
-        mut numbers = Vec.filled(heap, self.blocks.len(), ENTRY)
-        mut number_next = 0_usize
-        for block in &self.entered {
-            if is_reached[block.index()] {
-                let number = number_next
-                number_next += 1
-                numbers[block.index()] = BlockId.new(number)
-            }
-        }
-
-        mut blocks = Table.new(heap)
-        mut statements = Vec.new(heap)
-        mut nodes = Vec.new(heap)
-        mut cases = SliceInterner.new(heap)
-        mut case_list = Vec.new(heap)
-        mut reads = Vec.new(heap)
-        for id in &self.entered {
-            if is_reached[id.index()] {
-                let block = &self.blocks[id.index()]
-                let End(statement: end, reads_end:, terminator:, node:) = block.ended()
-                let run = Run.new(block.start, end)
-                let start = statements.len()
-                statements.push_all(items_of(self.statements.as_slice(), run))
-                nodes.push_all(items_of(self.nodes.as_slice(), run))
-                for read in &self.reads[block.reads_start..reads_end] {
-                    assert(read.at.block == *id)
-                    let at = Point(
-                        block: numbers[id.index()],
-                        statement: read.at.statement - block.start,
-                    )
-                    reads.push(Read(at:, place: read.place, node: read.node))
-                }
-                let terminator = match terminator {
-                    .Goto(target) => Terminator.Goto(numbers[target.index()]),
-                    .Switch(value:, cases: old, otherwise:) => {
-                        case_list.clear()
-                        for case in self.cases.get(old) {
-                            let item = Case(value: case.value, target: numbers[case.target.index()])
-                            case_list.push(item)
-                        }
-                        Terminator.Switch(
-                            value:,
-                            cases: cases.intern(case_list.as_slice()),
-                            otherwise: numbers[otherwise.index()],
-                        )
-                    },
-                    .Call(callee:, args:, dest:, next:) => Terminator.Call(
-                        callee:,
-                        args:,
-                        dest:,
-                        next: numbers[next.index()],
-                    ),
-                    .Assert(cond:, kind:, next:) => Terminator.Assert(
-                        cond:,
-                        kind:,
-                        next: numbers[next.index()],
-                    ),
-                    .Drop(place:, next:) => Terminator.Drop(place:, next: numbers[next.index()]),
-                    .Return => Terminator.Return,
-                }
-                blocks
-                    .push(Block(statements: Run.new(start, statements.len()), terminator:, node:))
-                    .drop()
-            }
-        }
-        let mir = Mir(
-            blocks: blocks.move(),
-            statements: statements.move(),
-            nodes: nodes.move(),
-            locals: replace(&mut self.locals, Table.new(heap)),
-            projections: replace(&mut self.projections, SliceInterner.new(heap)),
-            operands: replace(&mut self.operands, SliceInterner.new(heap)),
-            cases: cases.move(),
-            param_count: self.param_count,
-            captured: replace(&mut self.captured, Vec.new(heap)),
-            env: self.env,
-        )
-        Lowered(
-            mir: mir.move(),
-            reads: reads.move(),
-            given: self.given.move(),
-            implementations: self.implementations.move(),
-            uncopied: self.uncopied.move(),
-            has_unchosen: self.has_unchosen,
-        )
-    }
-}
-
-/// The type an argument is, where it is no value.
-fn ty_arg(arg: Arg) -> TyId {
-    match arg {
-        .Ty(ty) => ty,
-        _ => panic("what is measured is a type, and a `Box` is of two"),
-    }
-}
-
-/// The field an `Init` gives a value, and the value.
-fn init(hir: &Hir, expr: ExprId) -> (field: usize, value: ExprId) {
-    match hir.exprs[expr] {
-        .Init(field:, value:) => (field:, value:),
-        _ => panic("it is no `Init`"),
+        self.builder.note_read(place, read_node)
+        self.builder.push(lent, Rvalue.Ref(borrow: Borrow.Shared, place:), node)
     }
 }

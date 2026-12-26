@@ -187,6 +187,13 @@ test "a value is taken out into a `let`" fn(heap: Heap) {
             written:
                 "use core.cmp.min\nfn f() -> u8 {\n    let value = min[u8](1, 2)\n    seen(value)\n}\n",
         ),
+        // What ends by a destructor is given away by each arm, and not lent.
+        (
+            text:
+                "fn f(a: u8) -> u8 { seen(‹last(match a { 1 => ends(), _ => ends() })›) }\nfn last(e: Ends) -> u8 { e.n }\n",
+            written:
+                "fn f(a: u8) -> u8 {\n    let value = last(match a {\n        1 => ends(),\n        _ => ends(),\n    })\n    seen(value)\n}\nfn last(e: Ends) -> u8 { e.n }\n",
+        ),
         // What is read before it is changed by none of it.
         (
             text: "fn f(a: u8) -> u8 { mut b = a\n    b + ‹a * 2› }\n",

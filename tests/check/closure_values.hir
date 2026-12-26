@@ -291,3 +291,191 @@ main.sources.{closure#1}(a#1: &i32, b: &i32) -> &i32
       value: Binding a#1: &i32
     else: Block: &i32
       value: Binding b: &i32
+main.lent(f: &fn() -> Option[i32]) -> Option[i32]
+  Block: Option[i32]
+    value: CallFn: Option[i32]
+      Binding f: &fn() -> Option[i32]
+main.owned(f: fn() -> Option[i32]) -> Option[i32]
+  Block: Option[i32]
+    value: CallFn: Option[i32]
+      Move: fn() -> Option[i32]
+        Binding f: fn() -> Option[i32]
+main.stated_later(heap: Heap) -> ()
+  Block: ()
+    Let mut v: Vec[i32, Heap]
+      Call Vec.new[i32, Heap]: Vec[i32, Heap]
+        Binding heap: Heap
+    Let x: Option[i32]
+      Call Vec.pop[i32, Heap]: Option[i32]
+        Ref mut: &mut Vec[i32, Heap]
+          Binding v: Vec[i32, Heap]
+    Let g: main.stated_later.{closure#0}
+      Closure: main.stated_later.{closure#0}
+        x: Binding x: Option[i32]
+    Drop: ()
+      CallFn: Option[i32]
+        Unsize: &fn() -> Option[i32]
+          Ref: &main.stated_later.{closure#0}
+            Binding g: main.stated_later.{closure#0}
+    Drop: ()
+      CallFn: Option[i32]
+        Unsize: &fn() -> Option[i32]
+          Ref: &main.stated_later.{closure#0}
+            Binding g: main.stated_later.{closure#0}
+    value: Call Vec.push[i32, Heap]: ()
+      Ref mut: &mut Vec[i32, Heap]
+        Binding v: Vec[i32, Heap]
+      Literal 1: i32
+main.stated_later.{closure#0}() -> Option[i32]
+  captures x
+  Binding x: Option[i32]
+main.stated_before(heap: Heap) -> ()
+  Block: ()
+    Let mut v: Vec[i32, Heap]
+      Call Vec.new[i32, Heap]: Vec[i32, Heap]
+        Binding heap: Heap
+    Call Vec.push[i32, Heap]: ()
+      Ref mut: &mut Vec[i32, Heap]
+        Binding v: Vec[i32, Heap]
+      Literal 1: i32
+    Let x: Option[i32]
+      Call Vec.pop[i32, Heap]: Option[i32]
+        Ref mut: &mut Vec[i32, Heap]
+          Binding v: Vec[i32, Heap]
+    Let g: main.stated_before.{closure#0}
+      Closure: main.stated_before.{closure#0}
+        x: Binding x: Option[i32]
+    Drop: ()
+      CallFn: Option[i32]
+        Unsize: &fn() -> Option[i32]
+          Ref: &main.stated_before.{closure#0}
+            Binding g: main.stated_before.{closure#0}
+    value: Drop: ()
+      CallFn: Option[i32]
+        Unsize: &fn() -> Option[i32]
+          Ref: &main.stated_before.{closure#0}
+            Binding g: main.stated_before.{closure#0}
+main.stated_before.{closure#0}() -> Option[i32]
+  captures x
+  Binding x: Option[i32]
+main.used_later(heap: Heap) -> ()
+  Block: ()
+    Let mut v: Vec[i32, Heap]
+      Call Vec.new[i32, Heap]: Vec[i32, Heap]
+        Binding heap: Heap
+    Let x: Option[i32]
+      Call Vec.pop[i32, Heap]: Option[i32]
+        Ref mut: &mut Vec[i32, Heap]
+          Binding v: Vec[i32, Heap]
+    Let g: main.used_later.{closure#0}
+      Closure: main.used_later.{closure#0}
+        x: Binding x: Option[i32]
+    Let h: main.used_later.{closure#1}
+      Closure: main.used_later.{closure#1}
+        g: Ref: &main.used_later.{closure#0}
+          Binding g: main.used_later.{closure#0}
+    Drop: ()
+      CallFn: Option[i32]
+        Unsize: &fn() -> Option[i32]
+          Ref: &main.used_later.{closure#1}
+            Binding h: main.used_later.{closure#1}
+    Drop: ()
+      CallFn: Option[i32]
+        Unsize: &fn() -> Option[i32]
+          Ref: &main.used_later.{closure#1}
+            Binding h: main.used_later.{closure#1}
+    Drop: ()
+      Call lent: Option[i32]
+        Unsize: &fn() -> Option[i32]
+          Ref: &main.used_later.{closure#0}
+            Binding g: main.used_later.{closure#0}
+    Drop: ()
+      Call lent: Option[i32]
+        Unsize: &fn() -> Option[i32]
+          Ref: &main.used_later.{closure#1}
+            Binding h: main.used_later.{closure#1}
+    Let held: main.used_later.{closure#2}
+      Closure: main.used_later.{closure#2}
+        g: Move: main.used_later.{closure#0}
+          Binding g: main.used_later.{closure#0}
+    Drop: ()
+      CallFn: Option[i32]
+        Unsize: &fn() -> Option[i32]
+          Ref: &main.used_later.{closure#2}
+            Binding held: main.used_later.{closure#2}
+    Drop: ()
+      CallFn: Option[i32]
+        Unsize: &fn() -> Option[i32]
+          Ref: &main.used_later.{closure#2}
+            Binding held: main.used_later.{closure#2}
+    Drop: ()
+      Call owned: Option[i32]
+        Own: fn() -> Option[i32]
+          Closure: main.used_later.{closure#3}
+            closure: Move: main.used_later.{closure#2}
+              Binding held: main.used_later.{closure#2}
+    Let mut n: i32
+      Literal 0: i32
+    Let mut c: main.used_later.{closure#4}
+      Closure: main.used_later.{closure#4}
+        n: Ref mut: &mut i32
+          Binding n: i32
+        x: Ref: &Option[i32]
+          Binding x: Option[i32]
+    Drop: ()
+      CallFn: Option[i32]
+        Unsize: &mut fn() -> Option[i32]
+          Ref mut: &mut main.used_later.{closure#4}
+            Binding c: main.used_later.{closure#4}
+    Let mut d: main.used_later.{closure#5}
+      Closure: main.used_later.{closure#5}
+        c: Ref mut: &mut main.used_later.{closure#4}
+          Binding c: main.used_later.{closure#4}
+    Drop: ()
+      CallFn: Option[i32]
+        Unsize: &mut fn() -> Option[i32]
+          Ref mut: &mut main.used_later.{closure#5}
+            Binding d: main.used_later.{closure#5}
+    Drop: ()
+      CallFn: Option[i32]
+        Unsize: &mut fn() -> Option[i32]
+          Ref mut: &mut main.used_later.{closure#5}
+            Binding d: main.used_later.{closure#5}
+    value: Call Vec.push[i32, Heap]: ()
+      Ref mut: &mut Vec[i32, Heap]
+        Binding v: Vec[i32, Heap]
+      Literal 1: i32
+main.used_later.{closure#0}() -> Option[i32]
+  captures x
+  Binding x: Option[i32]
+main.used_later.{closure#1}() -> Option[i32]
+  captures &g
+  CallFn: Option[i32]
+    Unsize: &fn() -> Option[i32]
+      Ref: &main.used_later.{closure#0}
+        Binding g: main.used_later.{closure#0}
+main.used_later.{closure#2}() -> Option[i32]
+  captures g
+  CallFn: Option[i32]
+    Unsize: &fn() -> Option[i32]
+      Ref: &main.used_later.{closure#0}
+        Binding g: main.used_later.{closure#0}
+main.used_later.{closure#3}() -> Option[i32]
+  captures closure
+  CallFn: Option[i32]
+    Unsize: &fn() -> Option[i32]
+      Ref: &main.used_later.{closure#2}
+        Binding closure: main.used_later.{closure#2}
+main.used_later.{closure#4}() -> Option[i32]
+  captures &mut n, &x
+  Block: Option[i32]
+    Assign Add: ()
+      Binding n: i32
+      Literal 1: i32
+    value: Binding x: Option[i32]
+main.used_later.{closure#5}() -> Option[i32]
+  captures &mut c
+  CallFn: Option[i32]
+    Unsize: &mut fn() -> Option[i32]
+      Ref mut: &mut main.used_later.{closure#4}
+        Binding c: main.used_later.{closure#4}

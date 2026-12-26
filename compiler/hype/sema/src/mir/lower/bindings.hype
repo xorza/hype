@@ -1,0 +1,171 @@
+//! Where the bindings of a body are, and where in the source their names stand for them.
+
+use core.cmp.{max, min}
+use core.iter.Iterator
+use core.panic.panic
+use core.vec.Vec
+use hir.{Binding, BindingId, CaptureBy, ClosureBody, Env, ExprId, PatId, Role}
+use mir.{Captured, Local, LocalId, LocalName, Place, Projection}
+use mir.lower.Lowerer
+use mir.lower.patterns.bindings_of
+use mir.lowered.{Given, GivenAs, Implementation}
+use source.span.Span
+use syntax.node.NodeId
+use syntax.token.TokenKind
+use syntax.tokens.token_text
+
+/// The result and the parameters of a closure: what it captures, then its own, each
+/// binding it captures reached through the first. Its value.
+pub(parent) fn closure_params(lowerer: &mut Lowerer, closure: &ClosureBody) -> ExprId {
+    lowerer.builder.locals.push(Local(ty: closure.ret, name: None, known: None)).drop()
+    let signature = lowerer.program.signature(closure.def)
+    let env_ty = lowerer.program.types.lists.get(signature.params)[0]
+    let captures_symbol = lowerer.program.symbols.intern("captures")
+    let name = LocalName.Name(captures_symbol)
+    let env = lowerer.builder.locals.push(Local(ty: env_ty, name: Some(name), known: None))
+    let known = span_of(lowerer, lowerer.hir.tables.nodes[closure.root])
+    lowerer.param_count = closure.params.end() - closure.params.start() + 1
+    for binding in closure.params {
+        declare(lowerer, BindingId.new(binding), known).drop()
+    }
+    let hir = lowerer.hir
+    let captures = &hir.tables.captures[closure.captures.start()..closure.captures.end()]
+    for field in 0..captures.len() {
+        let capture = &captures[field]
+        mut place = Place.whole(env)
+        if closure.env != Env.Owned {
+            place = lowerer.builder.part(place, Projection.Deref)
+        }
+        place = lowerer.builder.part(place, Projection.Field(field))
+        if capture.by != CaptureBy.Value {
+            place = lowerer.builder.part(place, Projection.Deref)
+        }
+        hold_elsewhere(lowerer, capture.binding, place)
+        if is_named(lowerer, capture.binding) {
+            let name = lowerer.hir.tables.bindings[capture.binding].name
+            lowerer.captured.push(Captured(name:, place:))
+        }
+    }
+    closure.root
+}
+
+/// Where a binding is: its local, or where a closure being lowered holds it.
+pub(parent) fn binding_place(lowerer: &Lowerer, binding: BindingId) -> Place {
+    match lowerer.elsewhere.iter().find(|held| held.binding == binding) {
+        Some((place:, ..)) => *place,
+        None => Place.whole(local_of(lowerer, binding)),
+    }
+}
+
+/// Whether a name in the source declares a binding. The compiler names one of its own by the first
+/// token of what it is for.
+fn is_named(lowerer: &Lowerer, binding: BindingId) -> bool {
+    let Binding(name:, role:, ..) = lowerer.hir.tables.bindings[binding]
+    let token = lowerer.hir.tables.binding_tokens[binding.index()]
+    let tokens = lowerer.program.sources.ast(lowerer.file).tokens()
+    role == Role.Named &&
+        tokens.get(token).kind == TokenKind.Ident &&
+        token_text(tokens, lowerer.program.sources.files()[lowerer.file].text(), token) ==
+            lowerer.program.symbols.text(name)
+}
+
+/// Where the names of `bindings`, which one pattern declares, stand for them, up to `end`.
+fn known_after(lowerer: &Lowerer, bindings: &[BindingId], end: usize) -> Span {
+    let tokens = lowerer.program.sources.ast(lowerer.file).tokens()
+    let text = lowerer.program.sources.files()[lowerer.file].text()
+    mut start = 0_usize
+    for binding in bindings {
+        start = max(
+            start,
+            tokens.span(text, lowerer.hir.tables.binding_tokens[binding.index()]).end(),
+        )
+    }
+    Span.new(min(start, end), end)
+}
+
+/// The same of a `let` at `node`, whose value does not know them, or of the `for` that it was made for.
+pub(parent) fn known_after_let(
+    lowerer: &Lowerer,
+    bindings: &[BindingId],
+    node: NodeId,
+    end: usize,
+) -> Span {
+    match lowerer.program.sources.ast(lowerer.file).node(node) {
+        .For(..) => known_after(lowerer, bindings, end),
+        _ => Span.new(span_of(lowerer, node).end(), end),
+    }
+}
+
+/// The local of a binding, which is declared here, and whose name stands for it in `known`.
+pub(parent) fn declare(lowerer: &mut Lowerer, binding: BindingId, known: Span) -> LocalId {
+    let Binding(name:, ty:, role:, ..) = lowerer.hir.tables.bindings[binding]
+    let name = match role {
+        .Pattern => LocalName.Pattern(name),
+        .Named | .Effect(..) | .Implementation(..) => LocalName.Name(name),
+    }
+    let known = is_named(lowerer, binding).then(|| known)
+    let local = lowerer.builder.locals.push(Local(ty:, name: Some(name), known:))
+    let nth = binding.index() - lowerer.first_binding
+    if nth >= lowerer.binding_locals.len() {
+        lowerer.binding_locals.resize(nth + 1, None)
+    }
+    lowerer.binding_locals[nth] = Some(local)
+    note_given(lowerer, binding, Place.whole(local))
+    local
+}
+
+/// The locals of what a pattern of `scrutinee` binds, after those in `locals`: their storage
+/// begins where it matches. Their names stand for them up to `end`.
+pub(parent) fn declare_bindings(
+    lowerer: &mut Lowerer,
+    pat: PatId,
+    scrutinee: ExprId,
+    end: usize,
+    locals: &mut Vec[LocalId],
+) {
+    bindings_of(lowerer, pat)
+    let known = known_after(lowerer, lowerer.pat_bindings.as_slice(), end)
+    for nth in 0..lowerer.pat_bindings.len() {
+        let binding = lowerer.pat_bindings[nth]
+        let local = declare(lowerer, binding, known)
+        locals.push(local)
+        if lowerer.hir.tables.bindings[binding].role is .Implementation(effect_def) {
+            let node = lowerer.hir.tables.nodes[scrutinee]
+            lowerer.implementations.push(Implementation(effect_def:, local:, node:))
+        }
+    }
+    lowerer.pat_bindings.clear()
+}
+
+/// Has `binding` be at `place`, which is in no local of its own.
+pub(parent) fn hold_elsewhere(lowerer: &mut Lowerer, binding: BindingId, place: Place) {
+    lowerer.elsewhere.push((binding:, place:))
+    note_given(lowerer, binding, place)
+}
+
+/// Notes that `binding` is at `place`, where the body has it of its caller or for an effect: a
+/// parameter, what a closure captured, and what a `with` passes.
+fn note_given(lowerer: &mut Lowerer, binding: BindingId, place: Place) {
+    let Binding(name:, role:, ..) = lowerer.hir.tables.bindings[binding]
+    let given = match role {
+        .Effect(effect_def) => GivenAs.Effect(effect_def),
+        .Named | .Pattern => if place.local.index() <= lowerer.param_count {
+            GivenAs.Value(name)
+        } else {
+            return
+        },
+        .Implementation(..) => return,
+    }
+    lowerer.given.push(Given(place:, given:))
+}
+
+/// The local of a binding that is declared.
+pub(parent) fn local_of(lowerer: &Lowerer, binding: BindingId) -> LocalId {
+    let local = lowerer.binding_locals[binding.index() - lowerer.first_binding]
+    local else { panic("a binding is declared before it is read") }
+}
+
+/// Where a node of the body is written.
+pub(parent) fn span_of(lowerer: &Lowerer, node: NodeId) -> Span {
+    lowerer.program.node_location(lowerer.file, node).span
+}

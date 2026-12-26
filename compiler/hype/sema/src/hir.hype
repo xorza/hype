@@ -1,25 +1,22 @@
-use collections.id.{Id, Run, items_of}
-use collections.list_pool.{IdList, ListPool, no_ids}
+use collections.id.{Id, Run}
+use collections.list_pool.{IdList, ListPool}
 use collections.table.{SideTable, Table}
+use core.alloc.Heap
 use core.cmp.Eq
-use core.convert.From
-use core.fmt.{Show, Writer}
+use core.fmt.Show
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.{assert, panic}
-use core.string.String
+use core.panic.assert
 use core.vec.Vec
 use program.Program
-use program.adt.{field_name, field_symbol, variant_fields, variant_name}
-use program.comptime_value.{Global, GlobalId}
+use program.comptime_value.GlobalId
 use program.def.DefId
-use program.names.{args_text, def_path, item_name, ty_name, value_text}
 use program.result_source.ResultSource
-use program.ty.{ArgsId, FnHead, FnTy, PositionsId, TyId, TyKind}
+use program.ty.{ArgsId, PositionsId, TyId, TyKind}
 use syntax.node.{Asyncness, Mutability, NodeId, RangeLimits}
 use syntax.token.TokenId
 use types.subst.is_broken
-use value.{Value, ValueId}
+use value.ValueId
 use value.bin_op.BinOp
 use value.conversion.{Conversion, ConvertTy}
 use value.symbol.Symbol
@@ -32,11 +29,23 @@ pub comptime PatId = Id[Pat]
 /// One function's body, with the type of everything in it. It lives from the check of the
 /// body to its lowering.
 pub struct Hir {
+    pub tables: HirTables,
+    pub param_count: usize,
+    /// The body's block.
+    pub root: ExprId,
+}
+
+/// What a body is made of, as its check fills it.
+pub struct HirTables {
     pub exprs: Table[Expr],
     pub tys: SideTable[Expr, TyId],
     /// Where each expression is written, in the tree of the function's file.
     pub nodes: SideTable[Expr, NodeId],
     pub lists: ListPool[Expr],
+    /// What the fields of each value made in the body are given, each value's a run.
+    pub inits: Vec[Init],
+    /// The arms of each `match`, each one's a run.
+    pub arms: Vec[Arm],
     /// The parameters first, in their order.
     pub bindings: Table[Binding],
     /// Where each is declared, by its index: at a name, or at what the compiler made it for.
@@ -47,13 +56,31 @@ pub struct Hir {
     /// Where each pattern is written, in the tree of the function's file.
     pub pat_nodes: SideTable[Pat, NodeId],
     pub pat_lists: ListPool[Pat],
-    pub param_count: usize,
-    /// The body's block.
-    pub root: ExprId,
     /// Each closure written in the body, in the order written.
     pub closures: Vec[ClosureBody],
     /// What each closure captures, each one's a run in the order of its fields.
     pub captures: Vec[Captured],
+}
+
+impl HirTables {
+    pub fn new(heap: Heap) -> Self {
+        HirTables(
+            exprs: Table.new(heap),
+            tys: SideTable.new(heap),
+            nodes: SideTable.new(heap),
+            lists: ListPool.new(heap),
+            inits: Vec.new(heap),
+            arms: Vec.new(heap),
+            bindings: Table.new(heap),
+            binding_tokens: Vec.new(heap),
+            pats: Table.new(heap),
+            pat_tys: SideTable.new(heap),
+            pat_nodes: SideTable.new(heap),
+            pat_lists: ListPool.new(heap),
+            closures: Vec.new(heap),
+            captures: Vec.new(heap),
+        )
+    }
 }
 
 /// A closure's own body, whose expressions and bindings are among its function's.
@@ -164,43 +191,6 @@ pub enum Role {
     Implementation(def: DefId),
 }
 
-/// A binding as a dump names it: `n`, then `n#1` and `n#2` for the bindings after it that
-/// take the name, as rustc's hygiene dump tells one `x` from another by a number after `#`. One
-/// that a pattern takes apart is `_`.
-fn binding_name(hir: &Hir, program: &Program, id: BindingId) -> BindingName from program {
-    let name = dumped_name(hir, program, id)
-    mut count = 0_usize
-    for nth in 0..id.index() {
-        if dumped_name(hir, program, BindingId.new(nth)) == name {
-            count += 1
-        }
-    }
-    BindingName(name:, earlier_count: count)
-}
-
-fn dumped_name(hir: &Hir, program: &Program, id: BindingId) -> &Str from program {
-    let Binding(name:, role:, ..) = hir.bindings[id]
-    match role {
-        .Pattern => "_",
-        .Named | .Effect(..) | .Implementation(..) => program.symbols.text(name),
-    }
-}
-
-struct BindingName {
-    name: &Str,
-    /// How many bindings declared before it in the body have its name.
-    earlier_count: usize,
-}
-
-impl Show for BindingName {
-    fn show(self: &Self, out: &mut Writer) {
-        out.put(self.name)
-        if self.earlier_count > 0 {
-            out.write("#${self.earlier_count}")
-        }
-    }
-}
-
 @derive(Copy, Eq)
 pub enum Expr {
     Literal(value: ValueId),
@@ -219,13 +209,11 @@ pub enum Expr {
     /// A closure, a struct of what it captures, given where a `fn` is taken by value: the
     /// `fn` keeps it where it is made.
     Own(value: ExprId),
-    /// A struct value, a tuple's, or a closure's of what it captures. `inits` are `Init`s in
-    /// the order written, one a field.
-    Struct(inits: IdList[Expr]),
+    /// A struct value, a tuple's, or a closure's of what it captures: the run of the body's `inits` that
+    /// it is made of, in the order written, one a field.
+    Struct(inits: Run),
     /// A value of the variant at the position `variant` of its enum, `inits` as a struct's.
-    Variant(variant: usize, inits: IdList[Expr]),
-    /// `field` is the field's position in its struct, tuple or variant.
-    Init(field: usize, value: ExprId),
+    Variant(variant: usize, inits: Run),
     Field(base: ExprId, field: usize),
     /// The data of a `comptime` binding, where it is named.
     Global(global: GlobalId),
@@ -289,13 +277,10 @@ pub enum Expr {
     Chosen(branches: IdList[Expr], nth: usize),
     While(cond: ExprId, body: ExprId),
     Loop(body: ExprId),
-    /// `arms` are `Arm`s, in the order written. Where the scrutinee is a place, the arms
+    /// `arms` is a run of the body's, in the order written. Where the scrutinee is a place, the arms
     /// read it, and copy what they bind; anything else, a value or a place given with
     /// `.move()`, an arm takes apart.
-    Match(scrutinees: IdList[Expr], arms: IdList[Expr]),
-    /// An arm of a `match`: `value` is what the match is where the patterns, one for each
-    /// scrutinee, match and `guard` holds. The guard reads what they bind, and takes nothing.
-    Arm(pats: IdList[Pat], guard: Option[ExprId], value: ExprId),
+    Match(scrutinees: IdList[Expr], arms: Run),
     /// `defer call`: the call is made where the block it is in exits, but by a panic.
     Defer(value: ExprId),
     Break,
@@ -303,6 +288,22 @@ pub enum Expr {
     Return(value: Option[ExprId]),
     /// Where an error is already reported.
     Error,
+}
+
+/// What a field of a struct value, a tuple's, a variant's or a closure's is given: `field` is its position in
+/// its type.
+@derive(Copy, Eq)
+pub struct Init { pub field: usize, pub value: ExprId }
+
+/// An arm of a `match`: `value` is what the match is where the patterns, one for each
+/// scrutinee, match and `guard` holds. The guard reads what they bind, and takes nothing.
+@derive(Copy, Eq)
+pub struct Arm {
+    pub pats: IdList[Pat],
+    pub guard: Option[ExprId],
+    pub value: ExprId,
+    /// Where it is written.
+    pub node: NodeId,
 }
 
 /// What a value is matched against, in a `let` or an arm of a `match`.
@@ -341,432 +342,14 @@ fn is_known(program: &Program, ty: TyId, env: &Run) -> bool {
     program.types[ty] != TyKind.Error && !is_broken(program, ty, env)
 }
 
-/// What stands before the name of a function that may wait.
-fn async_word(program: &Program, def: DefId) -> &Str from static {
-    if program.is_async(def) { "async " } else { "" }
-}
-
 impl Hir {
     /// Whether nothing in the body stands where an error is reported, so every expression
     /// and binding has its type. `ret` is what the function returns, where the bounds `env` hold.
     pub fn is_whole(self: &Self, program: &Program, ret: TyId, env: &Run) -> bool {
         is_known(program, ret, env) &&
-            self.tys.iter().all(|ty| is_known(program, *ty, env)) &&
-            self.pat_tys.iter().all(|ty| is_known(program, *ty, env)) &&
-            self.bindings.iter().all(|binding| is_known(program, binding.ty, env)) &&
-            self.exprs.iter().all(|expr| *expr != Expr.Error)
-    }
-
-    /// Appends the body of the function `def` as text: its path, parameters and result, then
-    /// a line an expression with its type, what it holds indented under it.
-    pub fn dump(self: &Self, program: &Program, def: DefId, ret: TyId, out: &mut String) {
-        out.append("${async_word(program, def)}${def_path(program, def)}(")
-        mut others = self.bindings.iter()
-        for nth in 0..self.param_count {
-            let binding = others.next() else { break }
-            if nth > 0 {
-                out.append(", ")
-            }
-            if binding.mutability == Mutability.Mutable {
-                out.append("mut ")
-            }
-            let name = program.symbols.text(binding.name)
-            out.append("${name}: ${ty_name(program, binding.ty)}")
-        }
-        out.append(") -> ${ty_name(program, ret)}\n")
-        self.dump_expr(program, self.root, "", 1, out)
-        for closure in &self.closures {
-            let word = async_word(program, closure.def)
-            out.append("${word}${def_path(program, closure.def)}(")
-            for nth in closure.params {
-                if nth > closure.params.start() {
-                    out.append(", ")
-                }
-                let binding = BindingId.new(nth)
-                let name = binding_name(self, program, binding)
-                let ty = ty_name(program, self.bindings[binding].ty)
-                out.append("${name}: ${ty}")
-            }
-            out.append(") -> ${ty_name(program, closure.ret)}\n")
-            let captures = items_of(self.captures.as_slice(), closure.captures)
-            if !captures.is_empty() {
-                out.append("  captures")
-                for nth in 0..captures.len() {
-                    let capture = &captures[nth]
-                    let by = match capture.by {
-                        .Ref => "&",
-                        .Mut => "&mut ",
-                        .Value => "",
-                    }
-                    let separator = if nth == 0 { " " } else { ", " }
-                    let name = binding_name(self, program, capture.binding)
-                    out.append("${separator}${by}${name}")
-                }
-                out.append('\n')
-            }
-            self.dump_expr(program, closure.root, "", 1, out)
-        }
-    }
-
-    /// `label` says what the expression is to the one it is under, where its place does not.
-    fn dump_expr(
-        self: &Self,
-        program: &Program,
-        expr: ExprId,
-        label: &Str,
-        depth: usize,
-        out: &mut String,
-    ) {
-        for _ in 0..depth {
-            out.append("  ")
-        }
-        out.append(label)
-        // What the expression holds, in the order it is evaluated.
-        let none: Option[ExprId] = None
-        mut children = [
-            (label: "", child: none),
-            (label: "", child: none),
-            (label: "", child: none),
-        ]
-        mut list = no_ids()
-        // What is written after the list.
-        mut after = no_ids()
-        // A pattern written under the line, before the children, and an arm's.
-        mut pat_line = None
-        mut pat_lines = no_ids()
-        // The variant whose fields `list` sets.
-        mut variant_of = None
-        match self.exprs[expr] {
-            .Literal(value) => out.append("Literal ${value_text(program, value)}"),
-            .Global(global) => {
-                let def = program.data.def_of(global) else { panic("a name's data is a binding's") }
-                out.append("Comptime ${def_path(program, def)}")
-            },
-            .Constant(def:, generics:) => {
-                out.append("Comptime ${def_path(program, def)}${args_text(program, generics)}")
-            },
-            .Binding(id) => out.append("Binding ${binding_name(self, program, id)}"),
-            // One that binds a name alone is written as its name.
-            .Let(pat:, value:) => {
-                children[0] = (label: "", child: Some(value))
-                match self.pats[pat] {
-                    .Binding(id) => {
-                        let mutability = match self.bindings[id].mutability {
-                            .Shared => "",
-                            .Mutable => "mut ",
-                        }
-                        out.append("Let ${mutability}${binding_name(self, program, id)}")
-                    },
-                    _ => {
-                        pat_line = Some(pat)
-                        out.append("Let")
-                    },
-                }
-            },
-            .Call(callee:, generics:, args:) => {
-                list = args
-                let generics = args_text(program, generics)
-                let word = if program.is_async(callee) { "Await" } else { "Call" }
-                out.append("${word} ${item_name(program, callee)}${generics}")
-            },
-            .CallFn(callee:, args:) => {
-                children[0] = (label: "", child: Some(callee))
-                list = args
-                let ty = match program.types[self.tys[callee]] {
-                    .Ref(pointee:, ..) => pointee,
-                    _ => self.tys[callee],
-                }
-                out.append(match program.types[ty] {
-                    .Fn(FnTy(head: FnHead(asyncness: .Async, ..), ..)) => "AwaitFn",
-                    _ => "CallFn",
-                })
-            },
-            .Function(def) => out.append("Function ${item_name(program, def)}"),
-            .Own(closure) => {
-                children[0] = (label: "", child: Some(closure))
-                out.append("Own")
-            },
-            .Struct(inits) => {
-                list = inits
-                out.append(match program.types[self.tys[expr]] {
-                    .Tuple(..) => "Tuple",
-                    .Closure(..) => "Closure",
-                    _ => "Struct",
-                })
-            },
-            .Variant(variant:, inits:) => {
-                list = inits
-                variant_of = Some(variant)
-                let ty = self.tys[expr]
-                out.append("Variant ${variant_name(program, ty, variant)}")
-            },
-            .Match(scrutinees:, arms:) => {
-                list = arms
-                after = scrutinees
-                out.append("Match")
-            },
-            .Arm(pats:, guard:, value:) => {
-                pat_lines = pats
-                children[0] = (label: "guard: ", child: guard)
-                children[1] = (label: "", child: Some(value))
-                out.append("Arm")
-            },
-            .Defer(call) => {
-                children[0] = (label: "", child: Some(call))
-                out.append("Defer")
-            },
-            // Under its struct value, which prints it.
-            .Init(..) => panic("an `Init` stands in a struct value alone"),
-            .Field(base:, field:) => {
-                children[0] = (label: "", child: Some(base))
-                out.append("Field ${field_name(program, self.tys[base], field)}")
-            },
-            .ArrayOf(items) => {
-                list = items
-                out.append("Array")
-            },
-            .Index(base:, index:) => {
-                children[0] = (label: "", child: Some(base))
-                children[1] = (label: "index: ", child: Some(index))
-                out.append("Index")
-            },
-            .Slice(base:, start:, end:, limits:) => {
-                children[0] = (label: "", child: Some(base))
-                children[1] = (label: "start: ", child: start)
-                let label = match limits {
-                    .HalfOpen => "end: ",
-                    .Closed => "last: ",
-                }
-                children[2] = (label:, child: end)
-                out.append("Slice")
-            },
-            .Unsize(reference) => {
-                children[0] = (label: "", child: Some(reference))
-                out.append("Unsize")
-            },
-            .Unmark(value) => {
-                children[0] = (label: "", child: Some(value))
-                out.append("Unmark")
-            },
-            .Implementation(effect_def) => {
-                children[0] = (label: "", child: Some(effect_def))
-                out.append("Implementation")
-            },
-            .Pointer(reference) => {
-                children[0] = (label: "", child: Some(reference))
-                out.append("Pointer")
-            },
-            .Len(of) => {
-                children[0] = (label: "", child: Some(of))
-                out.append("Len")
-            },
-            .Unary(op:, operand:) => {
-                children[0] = (label: "", child: Some(operand))
-                out.append("${op}")
-            },
-            .MulAdd(floats) => {
-                for nth in 0..floats.len() {
-                    children[nth] = (label: "", child: Some(floats[nth]))
-                }
-                out.append("MulAdd")
-            },
-            .Convert(conversion:, value:, to:) => {
-                children[0] = (label: "", child: Some(value))
-                out.append("Convert ${conversion} to ${to}")
-            },
-            .Binary(op:, lhs:, rhs:) => {
-                children[0] = (label: "", child: Some(lhs))
-                children[1] = (label: "", child: Some(rhs))
-                out.append("${op}")
-            },
-            .Is(scrutinee:, pat:, ..) => {
-                pat_line = Some(pat)
-                children[0] = (label: "", child: Some(scrutinee))
-                out.append("Is")
-            },
-            .Logic(op:, lhs:, rhs:) => {
-                children[0] = (label: "", child: Some(lhs))
-                children[1] = (label: "", child: Some(rhs))
-                out.append("${op}")
-            },
-            .Assign(op:, place:, value:) => {
-                children[0] = (label: "", child: Some(place))
-                children[1] = (label: "", child: Some(value))
-                match op {
-                    Some(op) => out.append("Assign ${op}"),
-                    None => out.append("Assign"),
-                }
-            },
-            .Ref(borrow:, place:) => {
-                children[0] = (label: "", child: Some(place))
-                out.append(match borrow {
-                    .Shared | .Matched => "Ref",
-                    .Mutable | .TwoPhase => "Ref mut",
-                })
-            },
-            .Deref(reference) => {
-                children[0] = (label: "", child: Some(reference))
-                out.append("Deref")
-            },
-            .Move(place) => {
-                children[0] = (label: "", child: Some(place))
-                out.append("Move")
-            },
-            .Drop(value) => {
-                children[0] = (label: "", child: Some(value))
-                out.append("Drop")
-            },
-            .Block(stmts:, tail:) => {
-                list = stmts
-                children[0] = (label: "value: ", child: tail)
-                out.append("Block")
-            },
-            .If(cond:, then:, otherwise:) => {
-                children[0] = (label: "cond: ", child: Some(cond))
-                children[1] = (label: "then: ", child: Some(then))
-                children[2] = (label: "else: ", child: otherwise)
-                out.append("If")
-            },
-            .Chosen(branches:, nth:) => {
-                list = branches
-                out.append("Chosen ${nth}")
-            },
-            .While(cond:, body:) => {
-                children[0] = (label: "cond: ", child: Some(cond))
-                children[1] = (label: "body: ", child: Some(body))
-                out.append("While")
-            },
-            .Loop(body) => {
-                children[0] = (label: "", child: Some(body))
-                out.append("Loop")
-            },
-            .Break => out.append("Break"),
-            .Continue => out.append("Continue"),
-            .Return(value) => {
-                children[0] = (label: "", child: value)
-                out.append("Return")
-            },
-            .Error => panic("a body with an error is not written"),
-        }
-        // A `let` shows the type its binding has; the statement's own is always `()`.
-        let ty = match self.exprs[expr] {
-            .Let(pat:, ..) => self.pat_tys[pat],
-            _ => self.tys[expr],
-        }
-        out.append(": ${ty_name(program, ty)}\n")
-        if pat_line is Some(pat) {
-            self.dump_pat(program, pat, "", depth + 1, out)
-        }
-        for pat in self.pat_lists.get(pat_lines) {
-            self.dump_pat(program, *pat, "", depth + 1, out)
-        }
-        for item in self.lists.get(list) {
-            match self.exprs[*item] {
-                .Init(field:, value:) => {
-                    let name = match variant_of {
-                        Some(variant) => {
-                            variant_fields(program, self.tys[expr], variant)[field].name
-                        },
-                        None => field_symbol(program, self.tys[expr], field),
-                    }
-                    let label = String.from(program.heap, "${program.symbols.text(name)}: ")
-                    self.dump_expr(program, value, label.as_str(), depth + 1, out)
-                },
-                _ => { self.dump_expr(program, *item, "", depth + 1, out) },
-            }
-        }
-        for item in self.lists.get(after) {
-            self.dump_expr(program, *item, "", depth + 1, out)
-        }
-        for (label:, child:) in &children {
-            if child is Some(child) {
-                self.dump_expr(program, *child, *label, depth + 1, out)
-            }
-        }
-    }
-
-    /// A pattern and what it holds, as [`dump_expr`](Self::dump_expr) writes an expression:
-    /// `label` names the field it is the pattern of.
-    fn dump_pat(
-        self: &Self,
-        program: &Program,
-        pat: PatId,
-        label: &Str,
-        depth: usize,
-        out: &mut String,
-    ) {
-        for _ in 0..depth {
-            out.append("  ")
-        }
-        out.append(label)
-        let ty = self.pat_tys[pat]
-        mut list = no_ids()
-        mut variant_of = None
-        mut behind = None
-        match self.pats[pat] {
-            .Wild => out.append("Wild"),
-            .Binding(id) => {
-                let mutability = match self.bindings[id].mutability {
-                    .Shared => "",
-                    .Mutable => "mut ",
-                }
-                out.append("Binding ${mutability}${binding_name(self, program, id)}")
-            },
-            .Lent(binding:, mutability:) => {
-                let reference = match mutability {
-                    .Shared => "&",
-                    .Mutable => "&mut ",
-                }
-                let name = binding_name(self, program, binding)
-                out.append("Binding ${reference}${name}")
-            },
-            .Deref(pat) => {
-                behind = Some(pat)
-                out.append("Deref")
-            },
-            .Literal(literal) => {
-                let value = match self.exprs[literal] {
-                    .Literal(value) => value,
-                    _ => { panic("a literal pattern's expression is a literal") },
-                }
-                out.append("Literal ${value_text(program, value)}")
-            },
-            .Text(text:, ..) => out.append("Literal ${value_text(program, text)}"),
-            .Fields(fields) => {
-                list = fields
-                out.append(match program.types[ty] {
-                    .Tuple(..) => "Tuple",
-                    .Unit => "Unit",
-                    _ => "Struct",
-                })
-            },
-            .Variant(variant:, fields:) => {
-                list = fields
-                variant_of = Some(variant)
-                out.append("Variant ${variant_name(program, ty, variant)}")
-            },
-            .Or(sides) => {
-                list = sides
-                out.append("Or")
-            },
-        }
-        out.append(": ${ty_name(program, ty)}\n")
-        if behind is Some(pat) {
-            self.dump_pat(program, pat, "", depth + 1, out)
-        }
-        for nth in 0..self.pat_lists.get(list).len() {
-            let item = self.pat_lists.get(list)[nth]
-            let name = match self.pats[pat], variant_of {
-                .Or(..), _ => None,
-                _, Some(variant) => { Some(variant_fields(program, ty, variant)[nth].name) },
-                _, None if program.types[ty] == TyKind.NeverTy => None,
-                _, None => Some(field_symbol(program, ty, nth)),
-            }
-            let label = match name {
-                Some(name) => String.from(program.heap, "${program.symbols.text(name)}: "),
-                None => String.new(program.heap),
-            }
-            self.dump_pat(program, item, label.as_str(), depth + 1, out)
-        }
+            self.tables.tys.iter().all(|ty| is_known(program, *ty, env)) &&
+            self.tables.pat_tys.iter().all(|ty| is_known(program, *ty, env)) &&
+            self.tables.bindings.iter().all(|binding| is_known(program, binding.ty, env)) &&
+            self.tables.exprs.iter().all(|expr| *expr != Expr.Error)
     }
 }

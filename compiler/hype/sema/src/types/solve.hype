@@ -174,7 +174,7 @@ fn solve_at(
             return found.move()
         }
     }
-    if has_builtin(program, goal) {
+    if item is Some(item) && has_builtin(program, item, goal) {
         // What the library's trait bounds its `Self` by holds of a number too.
         for nth in program.defs.bounds[goal.def] {
             let asked = asked_by(program, program.defs.predicates[nth], goal.args, None)
@@ -393,10 +393,9 @@ pub fn thread_goal(program: &mut Program, which: ThreadTrait, ty: TyId) -> Optio
     Some(TraitRef(def:, args:))
 }
 
-/// Whether the compiler gives a type the trait `goal`: a number or a `bool` that of an
+/// Whether the compiler gives a type the trait `goal`, which is `item`: a number or a `bool` that of an
 /// operator it has, of two operands of the one type, and an iterator `IntoIterator`.
-pub(parent) fn has_builtin(program: &Program, goal: TraitRef) -> bool {
-    let item = program.lang.item_of(goal.def) else { return false }
+pub(parent) fn has_builtin(program: &Program, item: LangItem, goal: TraitRef) -> bool {
     let args = program.types.args.get(goal.args)
     args.iter().all(|arg| *arg == args[0]) && is_builtin(program, item, self_arg(program, goal))
 }
@@ -426,13 +425,14 @@ pub fn builtin_operator(program: &Program, called: Instance) -> Option[LangOpera
         .Trait(trait_def) => trait_def,
         _ => panic("an operator's function is of a trait"),
     }
-    let goal = TraitRef(def: trait_def, args:)
-    has_builtin(program, goal).then(|| operator)
+    let item = program.lang.item_of(trait_def)?
+    has_builtin(program, item, TraitRef(def: trait_def, args:)).then(|| operator)
 }
 
 /// Whether some type the compiler gives the trait `header` fits the header, of `count`
 /// parameters.
 pub fn overlaps_builtin(program: &mut Program, header: TraitRef, count: usize) -> bool {
+    let item = program.lang.item_of(header.def) else { return false }
     // Every operand is of one type: the first the header states, or any number.
     mut stated: Option[TyId] = None
     for arg in program.types.args.get(header.args) {
@@ -453,7 +453,7 @@ pub fn overlaps_builtin(program: &mut Program, header: TraitRef, count: usize) -
     let args = Vec.filled(program.heap, program.types.args.get(header.args).len(), Arg.Ty(ty))
     let args = program.types.args.intern(args.as_slice())
     let goal = TraitRef(def: header.def, args:)
-    has_builtin(program, goal) && overlaps(program, header.args, count, args, 0)
+    has_builtin(program, item, goal) && overlaps(program, header.args, count, args, 0)
 }
 
 /// Whether the language copies a value of the type `goal` asks `Copy` of, where it says:

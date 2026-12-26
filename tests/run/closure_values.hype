@@ -257,10 +257,40 @@ fn around()
     Out.print(size_of_held(&held))
 }
 
+fn lent(f: &fn() -> Option[i32]) -> Option[i32] {
+    f()
+}
+
+fn owned(f: fn() -> Option[i32]) -> Option[i32] {
+    f()
+}
+
+// Each gives what it captured, whose type the last line states, as often as it is called: 3 of `g`, and
+// 3 and what `n` is by then of `c`.
+fn stated_later(heap: Heap)
+        uses Out {
+    mut v = Vec.new(heap)
+    let x = v.pop()
+    let g = move || x else 3_i32
+    let h = || g() + g()
+    Out.print("${g() + h() + h()}")
+    mut n = 0_i32
+    mut c = || {
+        n += 1
+        n + (x else 3_i32)
+    }
+    Out.print("${c()} ${c()}")
+    let held = move || x
+    Out.print("${lent(&held) else 5} ${owned(held.move()) else 6}")
+    v.push(1_i32)
+    Out.print("${n}")
+}
+
 fn main(heap: Heap)
         uses Out {
     called(heap)
     constant()
     given()
     around()
+    stated_later(heap)
 }

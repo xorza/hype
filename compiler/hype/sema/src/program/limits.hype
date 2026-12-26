@@ -4,7 +4,8 @@ use core.cmp.Eq
 use core.marker.Copy
 
 /// How many bytes the calls that run take together: the locals of each, and 16 bytes
-/// beside them. So calls nest no deeper than 524 288, whatever bound a machine is given.
+/// beside them. As many as the stack of a thread has on Linux, so a program that fits there fits
+/// here. So calls nest no deeper than 524 288, whatever bound a machine is given.
 pub comptime STACK_BYTES_MAX: u64 = 8 * 1024 * 1024
 
 /// How far the check goes before it stops with an error: what a test lowers to reach it.

@@ -39,7 +39,7 @@ impl Checked {
     /// How a run of `main` ends for `fuel` steps and `calls_max` calls inside one another at
     /// most.
     fn outcome(self: &Self, fuel: u64, calls_max: usize) -> Outcome {
-        Machine.new(self.program.heap, fuel, calls_max).call(&self.program, self.entry)
+        Machine.new(&self.program, fuel, calls_max).call(self.entry)
     }
 
     /// Where `text` is first written in the module.

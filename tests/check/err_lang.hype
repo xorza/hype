@@ -150,6 +150,12 @@ fn wait_thread(argument: *mut u8) { }
 // A program's start that returns.
 @lang(runtime_start)
 fn runtime_start() -> u8 { 0 }
+// One that is called on no value.
+@lang(not)
+pub trait Not {
+    type Output
+    fn not(value: Self) -> Self.Output
+}
 // What a call of the compiler's would not say is unsafe: of a number's operator, and of a box.
 @lang(mul)
 pub trait Mul[Rhs] {

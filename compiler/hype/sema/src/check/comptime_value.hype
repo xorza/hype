@@ -1,9 +1,11 @@
-use check.{Checker, Expect, Marks, impl_constant}
+use check.{Checker, impl_constant}
 use check.branches.Branches
+use check.expect.Expect
 use check.flow.LoopFrame
 use check.impl_constant.constant_ty
-use check.literal.{constant, settle}
+use check.literal.{Marks, constant, settle}
 use check.marker.marker_value
+use check.pending.settle_body
 use check.statement.{ArmValues, match_}
 use collections.id.NO_RUN
 use core.alloc.Heap
@@ -15,7 +17,7 @@ use core.string.String
 use core.vec.Vec
 use drive.instances.{RunBy, reach_instances}
 use hir.{Expr, ExprId}
-use machine.Machine
+use machine.{Machine, Outcome}
 use mir.{Mir, keep_mir}
 use program.Program
 use program.audience.{Audience, audience_of_member}
@@ -105,10 +107,21 @@ pub fn compute(
 ) -> Result[Comptime, Reported] {
     let def = program.instances[instance].def
     reach_instances(program, Vec.from(program.heap, [(instance:, depth: 0)]), RunBy.Compiler)?
-    mut machine = Machine.new(program.heap, program.limits.fuel, COMPTIME_CALLS_MAX)
-    let error = match machine.call(program, instance) {
+    // The program is added to once the machine, which reads it, is gone.
+    let (outcome:, returned:, panic_text:) = {
+        mut machine = Machine.new(program, program.limits.fuel, COMPTIME_CALLS_MAX)
+        let outcome = machine.call(instance)
+        let returned = if outcome == Outcome.Returned { Some(machine.result(ty)) } else { None }
+        (
+            outcome:,
+            returned: returned.move(),
+            panic_text: readable(program.heap, machine.panic_text()),
+        )
+    }
+    let error = match outcome {
         .Returned => {
-            match machine.result(program, ty) {
+            let returned = returned.move() else { panic("what returned has a result") }
+            match returned.move() {
                 Ok(.Value(value)) => {
                     let value = ComptimeValue.Value(program.types.values.intern(value))
                     return Comptime(ty:, value:)
@@ -135,13 +148,12 @@ pub fn compute(
             }
         },
         .Panicked(kind:, at:) => {
-            let written = readable(program.heap, machine.panic_text())
             let place = run_place(program, at).panicked(program.heap)
             let what = match kind {
                 // After the place it starts with. A panic that wrote the start of its
                 // message before this one, which showing a value of it met, wrote more.
                 .Message => {
-                    let written = written.as_str()
+                    let written = panic_text.as_str()
                     let start = match written.rfind(place.as_str()) {
                         Some(at) => at + place.len(),
                         None => 0,
@@ -268,8 +280,8 @@ fn comptime_body(
         Some(set) => set_value(checker, *set, root, value),
         None => root,
     }
-    checker.settle_body()
-    let ty = stated else checker.body.tys[root]
+    settle_body(checker)
+    let ty = stated else checker.body.hir.tys[root]
     let program = &mut *checker.names.program
     mut signature = signature_of_constant(program, ty)
     signature.params = program.types.lists.intern(params.as_slice())
@@ -380,7 +392,7 @@ fn set_value(checker: &mut Checker, set: SetOption, default: ExprId, node: NodeI
     let root = checker.expr(value, Expect.Ty(ty))
     settle(checker, all)
     checker.names.scope.file = own
-    match checker.body.exprs[root] {
+    match checker.body.hir.exprs[root] {
         .Literal(value) => {
             let value = checker.names.program.types.values[value]
             constant(checker, value, ty, node)
@@ -457,10 +469,10 @@ pub(parent) fn settle_constant(checker: &mut Checker, expr: ExprId, def: DefId, 
     let at = checker.names.at(checker.node(expr))
     let instance = checker.names.program.instances.name(Instance(def:, args: generics))
     match impl_constant.constant(checker.names.program, instance, at) {
-        Ok(Comptime(value:, ..)) => checker.body.exprs[expr] = expr_of(value),
+        Ok(Comptime(value:, ..)) => checker.body.hir.exprs[expr] = expr_of(value),
         Err(_) => {
-            checker.body.exprs[expr] = Expr.Error
-            checker.body.tys[expr] = checker.error
+            checker.body.hir.exprs[expr] = Expr.Error
+            checker.body.hir.tys[expr] = checker.error
         },
     }
 }
@@ -614,7 +626,7 @@ fn chosen_of(
             given.add(checker, value)
             value
         } else {
-            let stmts = checker.body.lists.push(&[value])
+            let stmts = checker.body.hir.lists.push(&[value])
             checker.push(Expr.Block(stmts:, tail: None), checker.unit, branch)
         }
         checker.walk.stack.push(value)

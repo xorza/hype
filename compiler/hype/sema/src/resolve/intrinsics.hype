@@ -1,0 +1,87 @@
+//! Which function of the compiler's a declaration marked `@intrinsic` is of.
+
+use program.bodied_intrinsic.BodiedIntrinsic
+use program.def.DefId
+use program.error.SemaError
+use program.error.lang_error.LangError
+use program.fn_shape.Within
+use program.intrinsic.Intrinsic
+use program.lang.LangItem
+use program.reported.Reported
+use program.signature.Signature
+use program.ty.TyId
+use resolve.Resolver
+use resolve.lang.{is_declared, is_read_enum}
+use resolve.scope.SelfOf
+use types.layouts.elem
+use types.ownership.is_copy
+
+/// Reads which function the compiler supplies the function `def` marked `@intrinsic`
+/// is, declared in a module, `self_of` `None`, or in a block, whose type is `self_ty`:
+/// the one of its name, of the shape the compiler takes. None is a trait's or an impl's.
+///
+/// One of `core` that has a body, `has_body`, and is none of them is an ordinary function, which a backend may
+/// have an instruction for.
+pub(parent) fn intrinsic(
+    resolver: &mut Resolver,
+    def: DefId,
+    self_of: Option[SelfOf],
+    self_ty: Option[TyId],
+    signature: Signature,
+    has_body: bool,
+) -> Result[(), Reported] {
+    let at = resolver.program.def_location(def)
+    let name = resolver.program.name(def)
+    let shapes = &resolver.program.lang_shapes
+    let found = match self_of {
+        None => shapes.find_intrinsic(None, name),
+        Some(.Ty(target)) => shapes.find_intrinsic(Some(target.owner), name),
+        Some(.Impl(..) | .Trait) => None,
+    }
+    let package = resolver.program.sources.modules[resolver.scope.module].package
+    if found is None &&
+            has_body &&
+            self_of is None &&
+            resolver.program.sources.core == Some(package) {
+        if BodiedIntrinsic.find(name) is Some(bodied) {
+            resolver.program.intrinsics.insert_bodied(def, bodied)
+        }
+        return Ok(())
+    }
+    let intrinsic = found else {
+        let reported = resolver.error(SemaError.Lang(LangError.UnknownIntrinsic(at)))
+        resolver.program.intrinsics.insert(def, Err(reported))
+        fail reported
+    }
+    resolver.program.intrinsics.insert(def, Ok(intrinsic))
+    let within = match self_ty {
+        Some(self_ty) => Within.Block(self_ty),
+        None => Within.Item,
+    }
+    let shape = resolver.program.lang_shapes.intrinsic(intrinsic)
+    if !is_declared(resolver.program, def, signature, shape, within) ||
+            !has_library(resolver, intrinsic, self_ty, signature) {
+        fail resolver.error(SemaError.Lang(LangError.IntrinsicShape(intrinsic:, at:)))
+    }
+}
+
+/// Whether the library has beside `intrinsic`, declared as its shape says, what no shape states.
+fn has_library(
+    resolver: &mut Resolver,
+    intrinsic: Intrinsic,
+    self_ty: Option[TyId],
+    signature: Signature,
+) -> bool {
+    match intrinsic {
+        .TargetOs => is_read_enum(resolver, LangItem.Os, signature.ret),
+        .TargetArch => is_read_enum(resolver, LangItem.Arch, signature.ret),
+        .Filled => {
+            let array = self_ty else { return false }
+            is_copy(resolver.program, elem(resolver.program, array), resolver.scope.env)
+        },
+        // What writes the message, and what prints the sides of a comparison.
+        .Panic => resolver.program.lang.get(LangItem.PanicAt) is Some(_),
+        .Assert => resolver.program.lang.get(LangItem.AssertFailedAt) is Some(_),
+        _ => true,
+    }
+}

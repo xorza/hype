@@ -1,0 +1,95 @@
+//! A place in the memory of a run.
+
+use core.cmp.{Eq, max, min}
+use core.hash.Hash
+use core.marker.Copy
+use machine.allocation.{AllocationId, SlotId}
+use program.comptime_value.{GlobalId, LinkTarget}
+use value.symbol.Symbol
+use value.undefined.Undefined
+
+/// A place in memory: in a slot, during one of its lives, or in the program's data.
+///
+/// The offset may be past the slot's end, which a read or a write then finds. It changes by
+/// [`moved`](Self::moved) and [`along`](Self::along) alone.
+@derive(Copy, Eq, Hash)
+pub(parent) struct Pointer {
+    pub(parent) base: Base,
+    pub(parent) life: u64,
+    pub(parent) offset: u64,
+}
+
+impl Pointer {
+    /// The place `offset` bytes into data of the program, whose one life never ends.
+    pub(parent) fn into_data(target: LinkTarget, offset: u64) -> Self {
+        let base = match target {
+            .Text(text) => Base.Text(text),
+            .Global(global) => Base.Global(global),
+        }
+        Pointer(base:, life: 0, offset:)
+    }
+
+    /// Where the slot it points into starts, in the same life.
+    pub(parent) fn start(self: Self) -> Self {
+        Pointer(base: self.base, life: self.life, offset: 0)
+    }
+
+    /// The place `size` bytes further on in a value that lies here: a number points to none of any
+    /// byte.
+    pub(parent) fn moved(self: Self, size: u64) -> Result[Self, Undefined] {
+        self.along(1, size)
+    }
+
+    /// The place of the value after `count` of `stride` bytes, the first of which lies here.
+    pub(parent) fn along(self: Self, count: u64, stride: u64) -> Result[Self, Undefined] {
+        if count == 0 || stride == 0 {
+            return Ok(self)
+        }
+        if self.is_number() {
+            fail Undefined.NoPointer
+        }
+        let size = product(count, stride) else { fail Undefined.OutOfBounds }
+        if size > !0 - self.offset {
+            fail Undefined.OutOfBounds
+        }
+        Ok(Pointer(base: self.base, life: self.life, offset: self.offset + size))
+    }
+
+    /// How far it is into its slot, or its number.
+    pub(parent) fn offset(self: Self) -> u64 {
+        self.offset
+    }
+
+    /// Whether the `size` bytes from it on share one with those from `other` on.
+    pub(parent) fn overlaps(self: Self, other: Pointer, size: u64) -> bool {
+        let apart = max(self.offset, other.offset) - min(self.offset, other.offset)
+        self.base == other.base && apart < size
+    }
+
+    /// Whether it is made of a number, and so points into nothing.
+    pub(parent) fn is_number(self: Self) -> bool {
+        self.base == Base.Number
+    }
+}
+
+/// `a * b`, or `None` where it is past 64 bits.
+pub(parent) fn product(a: u64, b: u64) -> Option[u64] {
+    if b != 0 && a > !0 / b { None } else { Some(a * b) }
+}
+
+/// What a pointer points into.
+@derive(Copy, Eq, Hash)
+pub(parent) enum Base {
+    /// The text of a string literal, which is not written to.
+    Text(text: Symbol),
+    /// One of the program's globals, which is not written to.
+    Global(global: GlobalId),
+    /// A call's local, by its slot.
+    Stack(value: SlotId),
+    /// A block of the heap.
+    Heap(value: AllocationId),
+    /// None: a number read as a pointer, its offset the number, which points to values of no
+    /// byte alone, as Rust's
+    /// [`without_provenance`](https://doc.rust-lang.org/std/ptr/fn.without_provenance.html).
+    Number,
+}

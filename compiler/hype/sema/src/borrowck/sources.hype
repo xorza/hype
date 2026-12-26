@@ -1,0 +1,102 @@
+//! Where the values of a region may have come from.
+
+use borrowck.constraints.Outlives
+use borrowck.regions.{Region, RegionId}
+use collections.bit_set.BitSet
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.assert
+use core.vec.Vec
+use mir.{ENTRY, Point}
+
+/// The constraints of a body by the region that is outlived.
+pub(parent) struct Sources {
+    /// Where the regions of `longs` start that outlive each, by its index, then how many there are.
+    starts: Vec[usize],
+    longs: Vec[RegionId],
+}
+
+impl Sources {
+    pub(parent) fn new(heap: Heap, region_count: usize, constraints: &[Outlives]) -> Self {
+        // Each holds the end of its run, and goes down to its start as the run is filled.
+        mut starts = Vec.filled(heap, region_count + 1, 0_usize)
+        for constraint in constraints {
+            starts[constraint.short.index()] += 1
+        }
+        mut end = 0_usize
+        for slot in 0..starts.len() {
+            end += starts[slot]
+            starts[slot] = end
+        }
+        mut longs = Vec.filled(heap, constraints.len(), RegionId.new(0))
+        for constraint in constraints {
+            let slot = constraint.short.index()
+            starts[slot] -= 1
+            longs[starts[slot]] = constraint.long
+        }
+        Sources(starts: starts.move(), longs: longs.move())
+    }
+
+    /// The regions a value in a place of any of `to` may have come through, those of the place among
+    /// them. It comes through no other that `is_passed` refuses.
+    pub(parent) fn of(
+        self: &Self,
+        heap: Heap,
+        to: &[RegionId],
+        is_passed: &fn(RegionId) -> bool,
+    ) -> BitSet[Region] {
+        mut found = BitSet.new(heap, self.starts.len() - 1)
+        mut open: Vec[RegionId] = Vec.new(heap)
+        for region in to {
+            found.insert(*region)
+            open.push(*region)
+        }
+        loop {
+            let short = open.pop() else { break }
+            let (start:, end:) = (
+                start: self.starts[short.index()],
+                end: self.starts[short.index() + 1],
+            )
+            for long in &self.longs[start..end] {
+                if !found.contains(*long) && is_passed(*long) {
+                    found.insert(*long)
+                    open.push(*long)
+                }
+            }
+        }
+        found
+    }
+}
+
+test "a value comes through each region that outlives, and through none that is refused" fn(
+    heap: Heap,
+) {
+    let region = |nth: usize| RegionId.new(nth)
+    let at = Point(block: ENTRY, statement: 0)
+    let outlives = |long: usize, short: usize| Outlives(
+        long: region(long),
+        short: region(short),
+        at:,
+    )
+    let (a:, b:, c:, d:, e:) = (a: 0_usize, b: 1_usize, c: 2_usize, d: 3_usize, e: 4_usize)
+    // `a: b`, `b: c` and `d: c`, with one of them said twice, and `c: e`, by which nothing comes to `c`.
+    let constraints = [
+        outlives(a, b),
+        outlives(b, c),
+        outlives(d, c),
+        outlives(c, e),
+        outlives(b, c),
+    ]
+    let sources = Sources.new(heap, 5, &constraints)
+    let of = |to: &[RegionId], refused: Option[usize]| {
+        let found = sources.of(heap, to, |long| Some(long.index()) != refused)
+        found.iter().map(|region| region.index()).collect(heap)
+    }
+    assert(of(&[region(c)], None).as_slice() == &[a, b, c, d])
+    assert(of(&[region(c)], Some(b)).as_slice() == &[c, d])
+    assert(of(&[region(a)], None).as_slice() == &[a])
+    assert(of(&[region(a), region(d)], None).as_slice() == &[a, d])
+    assert(of(&[region(e)], None).as_slice() == &[a, b, c, d, e])
+    // One asked for itself is among them, refused or not.
+    assert(of(&[region(b)], Some(b)).as_slice() == &[a, b])
+}

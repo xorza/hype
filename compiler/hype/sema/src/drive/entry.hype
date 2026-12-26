@@ -11,8 +11,8 @@ use core.vec.Vec
 use drive.cases.{cases_ty, has_cases, stated_cases, value_is_made, value_names}
 use drive.instances.instantiate
 use mir.{Mir, keep_mir}
-use mir.operators.{CaseArgs, StartOf, of_async_start, of_cases, of_start, of_tests}
 use mir.prepare.prepare
+use mir.start.{CaseArgs, StartOf, of_async_start, of_cases, of_start, of_tests}
 use program.Program
 use program.bench.bench_ty
 use program.body_state.BodyState

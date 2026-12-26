@@ -26,7 +26,7 @@ void moved_part(Checker *c, const Node *site, Type owner) {
             c->arena, "`", owner.name,
             "` has a destructor, which runs on the whole value, so no part of it is moved out"));
 }
-static const Binding *base_binding(const Expr *place) {
+const Binding *base_binding(const Expr *place) {
     while (place->kind == PROJECT) {
         place = place->first;
     }
@@ -255,10 +255,9 @@ Expr *given(Checker *c, Expr *value, Type want, Expect expect) {
         return value;
     } else if (expect == RETURNED) {
         const Binding *held = base_binding(value);
-        if (!held || held->function == c->function || by_value(c->function)) {
+        if (!held || held->function == c->function || !cannot_give(c, value->node, held)) {
             return make_expr(c, value->node, TAKE, type, value);
         }
-        moved_capture(c, value->node, held);
     } else if (is_closure(type)) {
         check_error(c, value->node,
                     "a closure is not copyable: `&` lends it, and `.move()` gives it away");

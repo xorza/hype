@@ -163,8 +163,9 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
   hang on where a value lands. Refused: an address for each allocation, as Miri's
   [exposed provenance](https://doc.rust-lang.org/std/ptr/index.html#exposed-provenance), which a program
   would see.
-- **Each allocation is its own buffer**, and the heap's calls make one each, so a use after a free, a
-  second free and a read past an end are caught where they happen.
+- **The locals of the calls that run are slots of one buffer, and each block of the heap has its own.** A pointer names a slot and an
+  offset, held to the slot's end, so a use after a free, a second free and a read past an end are caught where they happen. Refused: a
+  buffer for each local, kept for the next in its place: a large local reached at many depths left one at each.
 - **The pointers in an allocation are a `Vec` sorted by offset**, as rustc's interpreter keeps its
   [provenance](https://github.com/rust-lang/rust/blob/master/compiler/rustc_middle/src/mir/interpret/allocation/provenance_map.rs).
   Refused: a tree, as a list is pushed to at its end.

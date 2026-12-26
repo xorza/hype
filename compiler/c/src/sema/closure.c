@@ -28,6 +28,25 @@ typedef struct {
     size_t count;
 } Captures;
 
+// What is asked of a closure whose body gives away a capture of a type not known yet, which may be
+// copied. It is taken to be lent its captures until then.
+typedef struct EnvQuestion EnvQuestion;
+struct EnvQuestion {
+    enum {
+        // How it is given its captures, asked before what each use of it asks.
+        ENVIRONMENT,
+        // Whether it may be taken as a `fn` that is given them as `passing` says.
+        TAKEN,
+        // Whether the call whose callee is `callee` lends it or gives it away.
+        CALLED
+    } kind;
+    Function *closure, *user;
+    const Node *node;
+    TypeKind passing;
+    Expr *callee;
+    EnvQuestion *next;
+};
+
 // The first name of a pattern that is a `&mut` to a part of what is matched.
 static const Expr *lent_mut(Arena *arena, const Expr *pattern) {
     if (pattern->kind == BOUND) {
@@ -147,11 +166,32 @@ bool by_value(const Function *f) {
     return f->node->kind == N_CLOSURE && tag_of(f->node, R_CAPTURE) == V_BY_VALUE;
 }
 
-void moved_capture(Checker *c, const Node *at, const Binding *b) {
+static void moved_capture(Checker *c, const Node *at, const Binding *b) {
     check_error(c, at,
                 combine(c->arena, "the closure captures `", b->name,
                         "` by reference, and nothing is moved out of one: `move` captures it by "
                         "value"));
+}
+
+static void moved_once(Checker *c, const Node *at, const Binding *b) {
+    check_error(
+        c, at,
+        combine(c->arena, "the closure moves `", b->name,
+                "` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`"));
+}
+bool cannot_give(Checker *c, const Node *at, const Binding *b) {
+    const Function *f = c->function;
+    if (!by_value(f)) {
+        moved_capture(c, at, b);
+        return true;
+    }
+    // Known once its body is checked: one still open is what it gives away says.
+    const Type env = f->params[0].type;
+    if (env.name && reference(env) && !f->open_env) {
+        moved_once(c, at, b);
+        return true;
+    }
+    return false;
 }
 
 Expr *capture_value(Checker *c, Expr *value) {
@@ -160,9 +200,8 @@ Expr *capture_value(Checker *c, Expr *value) {
     const Binding *b = value->value.binding;
     const Function *f = c->function;
     // After inference the outer closure has already collected its captures.
-    if (f->enclosing && f->params[0].type.name && b->function != f && !by_value(f) &&
-        !copyable(value->type)) {
-        moved_capture(c, at, b);
+    if (f->enclosing && f->params[0].type.name && b->function != f && !copyable(value->type)) {
+        (void)cannot_give(c, at, b);
     }
     if (must_close(value->type)) {
         check_error(c, at,
@@ -174,6 +213,30 @@ Expr *capture_value(Checker *c, Expr *value) {
         value = make_expr(c, at, TAKE, value->type, value);
     }
     return value;
+}
+
+static Function *root_of(Function *f) {
+    return f->enclosing ? f->enclosing : f;
+}
+static void ask(Checker *c, EnvQuestion question) {
+    Function *root = root_of(c->function);
+    EnvQuestion *asked = NEW(c->arena, EnvQuestion, 1);
+    question.user = c->function;
+    question.next = root->env_questions;
+    *asked = question;
+    root->env_questions = asked;
+}
+// Whether the closure `f` calls one it captured that may be given away.
+static bool calls_open(Function *f) {
+    for (const EnvQuestion *q = root_of(f)->env_questions; q; q = q->next) {
+        if (q->kind == CALLED && q->user == f) {
+            const Binding *called = base_binding(q->callee->first->first);
+            if (called && called->function != f) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
@@ -236,10 +299,7 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
             if (!moves) {
                 moved_capture(c, it->place->node, b);
             } else if (reference(want) && without_reference(want).kind == FUNCTION_TYPE) {
-                check_error(c, it->place->node,
-                            combine(arena, "the closure moves `", b->name,
-                                    "` out, so it is called once: it is taken as `fn`, not `&fn` "
-                                    "or `&mut fn`"));
+                moved_once(c, it->place->node, b);
             }
             passing = FUNCTION_TYPE;
         } else if (it->access == CHANGE_CAPTURE && passing == SHARED_REF) {
@@ -276,6 +336,11 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
         parent->first_closure = f;
     }
     parent->last_closure = f;
+    if (!owned && passing != FUNCTION_TYPE && without_reference(want).kind != FUNCTION_TYPE &&
+        by_value(f) && (gives_capture_later(f) || calls_open(f))) {
+        f->open_env = true;
+        ask(c, (EnvQuestion){.kind = ENVIRONMENT, .closure = f, .node = n});
+    }
     enqueue(c->checked, f);
     return closure;
 }
@@ -526,8 +591,20 @@ static Expr *called_once(Checker *c, const Node *n, Expr *value, const Function 
     return environment(c, wrapper, want, value);
 }
 
+static void check_passing(Checker *c, const Node *n, const Function *f, TypeKind passing) {
+    const Type receiver = f->params[0].type;
+    if (!reference(receiver) && passing != FUNCTION_TYPE) {
+        check_error(c, n,
+                    "this closure gives away what it captured, so it is called once: `.move()` "
+                    "gives it, as a `fn`");
+    } else if (receiver.kind == MUT_REF && passing == SHARED_REF) {
+        check_error(c, n,
+                    "this closure changes what it captured, and is taken as one that changes "
+                    "nothing: `&mut` lends it, as a `&mut fn`");
+    }
+}
 Type closure_as(Checker *c, const Node *n, Type closure, Type target, TypeKind passing) {
-    const Function *f = named_record(closure)->closure;
+    Function *f = named_record(closure)->closure;
     Type actual = f->callable;
     if (target.threads != LOCAL_ONLY && actual.threads != target.threads) {
         (void)check_threads(c, n, closure, target.threads);
@@ -547,15 +624,10 @@ Type closure_as(Checker *c, const Node *n, Type closure, Type target, TypeKind p
         !require_type(c, n, target, actual)) {
         return target;
     }
-    const Type receiver = f->params[0].type;
-    if (!reference(receiver) && passing != FUNCTION_TYPE) {
-        check_error(c, n,
-                    "this closure gives away what it captured, so it is called once: `.move()` "
-                    "gives it, as a `fn`");
-    } else if (receiver.kind == MUT_REF && passing == SHARED_REF) {
-        check_error(c, n,
-                    "this closure changes what it captured, and is taken as one that changes "
-                    "nothing: `&mut` lends it, as a `&mut fn`");
+    if (f->open_env) {
+        ask(c, (EnvQuestion){.kind = TAKEN, .closure = f, .node = n, .passing = passing});
+    } else {
+        check_passing(c, n, f, passing);
     }
     return target;
 }
@@ -587,18 +659,74 @@ Expr *closure_receiver(Checker *c, const Node *n, Expr *value) {
     if (!record_if_any(type) || !named_record(type)->closure) {
         return value;
     }
-    const Function *f = named_record(type)->closure;
+    Function *f = named_record(type)->closure;
     Type want = f->callable;
     Type env = f->params[0].type;
+    if (reference(value->type)) {
+        value = deref(c, n, value);
+    }
     if (reference(env)) {
         want = reference_to(c->arena, env.kind, want);
-        if (reference(value->type)) {
-            value = deref(c, n, value);
+        if (f->open_env) {
+            // Whether the place may be changed or given away is asked with which of the two it is.
+            value = make_expr(c, n, BORROW, reference_to(c->arena, env.kind, type), value);
+            Expr *callee = make_expr(c, n, ERASE, want, value);
+            ask(c, (EnvQuestion){.kind = CALLED, .closure = f, .node = n, .callee = callee});
+            return callee;
         }
-    } else if (is_place(value)) {
-        value = make_expr(c, n, TAKE, type, value);
+    } else {
+        value = given(c, value, type, RETURNED);
     }
     return coerce_closure(c, n, value, want);
+}
+
+static void settle_environment(Checker *c, Function *f) {
+    f->open_env = false;
+    Captures captures = {.arena = c->arena, .function = f};
+    collect(&captures, f->body, READ_CAPTURE, f->body);
+    for (const Capture *it = captures.first; it; it = it->next) {
+        if (it->access == MOVE_CAPTURE) {
+            f->params[0].type = without_reference(f->params[0].type);
+        }
+    }
+}
+static void settle_called(Checker *c, const Function *f, Expr *callee) {
+    Expr *place = callee->first->first;
+    if (reference(f->params[0].type)) {
+        if (callee->type.kind == MUT_REF) {
+            changeable(c, place, BORROW_VALUE);
+        }
+        return;
+    }
+    Expr *value = given(c, place, place->type, RETURNED);
+    Expr *owned = make_expr(c, callee->node, OWN, *element_of(callee->type), value);
+    owned->next = callee->next;
+    owned->label = callee->label;
+    *callee = *owned;
+}
+void settle_environments(Checker *c) {
+    EnvQuestion *first = NULL;
+    for (EnvQuestion *q = c->function->env_questions, *next = NULL; q; q = next) {
+        next = q->next;
+        q->next = first;
+        first = q;
+    }
+    c->function->env_questions = NULL;
+    for (const EnvQuestion *q = first; q; q = q->next) {
+        Checker user = *c;
+        user.function = q->user;
+        const size_t before = c->syntax->error_count;
+        if (q->kind == ENVIRONMENT) {
+            settle_environment(&user, q->closure);
+        } else if (q->kind == TAKEN) {
+            check_passing(&user, q->node, q->closure, q->passing);
+        } else {
+            settle_called(&user, q->closure, q->callee);
+        }
+        if (before != c->syntax->error_count) {
+            q->user->invalid = true;
+        }
+    }
 }
 
 Expr *check_closure(Checker *c, const Node *n, Type want, Function *named) {

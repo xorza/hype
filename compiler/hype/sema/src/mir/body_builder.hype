@@ -1,0 +1,459 @@
+//! The blocks of a body while they are written.
+
+use collections.id.{Run, items_of}
+use collections.interner.SliceInterner
+use collections.table.Table
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.replace
+use core.panic.{assert, panic}
+use core.vec.Vec
+use mir.{
+    Block, BlockId, Callee, Captured, Case, ENTRY, Local, LocalId, Mir, Operand, Place, Point,
+    Projection, Rvalue, Statement, Terminator, WHOLE,
+}
+use mir.lowered.Read
+use program.ty.TyId
+use syntax.node.NodeId
+
+/// The blocks of one body while they are written: the one writer of its statements, so each has
+/// its node, and each read of a place the point of the statement that reads it.
+pub(parent) struct BodyBuilder {
+    /// Every block begun, those nothing reaches among them: a `return` ends one and what is
+    /// written after it starts another, which [`finish`](Self::finish) leaves out.
+    blocks: Vec[Draft],
+    /// The blocks in the order entered, which is the order their statements are in and the
+    /// order the body's blocks get.
+    entered: Vec[BlockId],
+    statements: Vec[Statement],
+    nodes: Vec[NodeId],
+    /// Each read of a place the body names, in the order made. Its point's statement counts
+    /// from the body's first until [`finish`](Self::finish) counts it from its block's, and
+    /// its block is the one whose run of the reads it is in.
+    reads: Vec[Read],
+    /// The reads of the assignment or the end of a block that comes next, until it is
+    /// written and they get its point.
+    pending: Vec[(place: Place, node: NodeId)],
+    /// How many of `pending`, from the first, wait for a statement after that one too: those of
+    /// operands, while the ones beside them are made.
+    waiting: usize,
+    pub(parent) locals: Table[Local],
+    pub(parent) projections: SliceInterner[Projection],
+    pub(parent) operands: SliceInterner[Operand],
+    /// By the blocks' numbers before the unreached are left out.
+    pub(parent) cases: SliceInterner[Case],
+    /// The block statements go to.
+    current: BlockId,
+    /// The projection of a place being built.
+    projection: Vec[Projection],
+}
+
+/// A block while its body is written.
+struct Draft {
+    /// Where its statements start: it takes every statement until it ends.
+    start: usize,
+    /// Where its reads start: it takes every read until it ends.
+    reads_start: usize,
+    end: Option[End],
+}
+impl Draft {
+    /// Its end, which a block that is reached has.
+    fn ended(self: &Self) -> End {
+        self.end else { panic("a block that is reached has its end") }
+    }
+}
+/// How a block ended.
+@derive(Copy)
+struct End {
+    /// Where its statements end.
+    statement: usize,
+    reads_end: usize,
+    terminator: Terminator,
+    /// Where the terminator was written.
+    node: NodeId,
+}
+
+impl BodyBuilder {
+    /// Statements go to the entry, which is its one block.
+    pub(parent) fn new(heap: Heap) -> Self {
+        mut projections = SliceInterner.new(heap)
+        let whole = projections.intern(&[])
+        assert(whole == WHOLE)
+        Self(
+            blocks: Vec.from(heap, [Draft(start: 0, reads_start: 0, end: None)]),
+            entered: Vec.from(heap, [ENTRY]),
+            statements: Vec.new(heap),
+            nodes: Vec.new(heap),
+            reads: Vec.new(heap),
+            pending: Vec.new(heap),
+            waiting: 0,
+            locals: Table.new(heap),
+            projections: projections.move(),
+            operands: SliceInterner.new(heap),
+            cases: SliceInterner.new(heap),
+            current: ENTRY,
+            projection: Vec.new(heap),
+        )
+    }
+
+    /// A block that is entered later.
+    pub(parent) fn block(self: &mut Self) -> BlockId {
+        let block = BlockId.new(self.blocks.len())
+        // The starts are set when it is entered.
+        self.blocks.push(Draft(start: 0, reads_start: 0, end: None))
+        block
+    }
+
+    /// Statements go to `block` from here: one that has none yet, after the last has ended.
+    pub(parent) fn enter(self: &mut Self, block: BlockId) {
+        assert(self.blocks[self.current.index()].end is Some(_))
+        let start = self.statements.len()
+        let entered = &mut self.blocks[block.index()]
+        assert(entered.end is None)
+        entered.start = start
+        entered.reads_start = self.reads.len()
+        self.current = block
+        self.entered.push(block)
+    }
+
+    /// Ends the block statements go to. One is entered before the next statement.
+    pub(parent) fn end(self: &mut Self, terminator: Terminator, node: NodeId) {
+        self.settle_reads()
+        let end = End(
+            statement: self.statements.len(),
+            reads_end: self.reads.len(),
+            terminator:,
+            node:,
+        )
+        let block = &mut self.blocks[self.current.index()]
+        assert(block.end is None)
+        block.end = Some(end)
+    }
+
+    /// Ends the block where control leaves for good, as at a `return`: what is written after
+    /// it goes to a block nothing reaches.
+    pub(parent) fn leave(self: &mut Self, terminator: Terminator, node: NodeId) {
+        self.end(terminator, node)
+        let unreached = self.block()
+        self.enter(unreached)
+    }
+
+    /// Nothing goes on from here: the block goes to itself, and what is written after it to one
+    /// nothing reaches.
+    pub(parent) fn stop(self: &mut Self, node: NodeId) {
+        self.leave(Terminator.Goto(self.current), node)
+    }
+
+    /// Goes on where `value` is `bits`, and to `fail` where it is not.
+    pub(parent) fn switch_to(
+        self: &mut Self,
+        value: Operand,
+        bits: u64,
+        fail_: BlockId,
+        node: NodeId,
+    ) {
+        let next = self.block()
+        let cases = self.cases.intern(&[Case(value: bits, target: next)])
+        let switch = Terminator.Switch(value:, cases:, otherwise: fail_)
+        self.end(switch, node)
+        self.enter(next)
+    }
+
+    /// Calls `callee`, and goes on in a block of its own.
+    pub(parent) fn call(
+        self: &mut Self,
+        callee: Callee,
+        args: &[Operand],
+        dest: Place,
+        node: NodeId,
+    ) {
+        let next = self.block()
+        self.call_then(callee, args, dest, next, node)
+        self.enter(next)
+    }
+
+    /// Calls `callee`, which goes on to `next`.
+    pub(parent) fn call_then(
+        self: &mut Self,
+        callee: Callee,
+        args: &[Operand],
+        dest: Place,
+        next: BlockId,
+        node: NodeId,
+    ) {
+        let args = self.operands.intern(args)
+        self.end(Terminator.Call(callee:, args:, dest:, next:), node)
+    }
+
+    /// The value a place holds ends. Whether it holds one there is decided later, by the
+    /// `Elaborator`, which counts on the block entered here following the drop with no other way
+    /// to it.
+    pub(parent) fn drop_place(self: &mut Self, place: Place, node: NodeId) {
+        let next = self.block()
+        self.end(Terminator.Drop(place:, next:), node)
+        self.enter(next)
+    }
+
+    pub(parent) fn push(self: &mut Self, place: Place, value: Rvalue, node: NodeId) {
+        self.settle_reads()
+        self.statements.push(Statement.Assign(place:, value:))
+        self.nodes.push(node)
+    }
+
+    pub(parent) fn begin_storage(self: &mut Self, local: LocalId, node: NodeId) {
+        self.statements.push(Statement.StorageLive(local))
+        self.nodes.push(node)
+    }
+
+    pub(parent) fn end_storage(self: &mut Self, local: LocalId, node: NodeId) {
+        self.statements.push(Statement.StorageDead(local))
+        self.nodes.push(node)
+    }
+
+    /// Notes that `place` holds nothing from here on, as each part of it was taken.
+    pub(parent) fn deinit(self: &mut Self, place: Place, node: NodeId) {
+        // A value of an array has no path of its own to end.
+        assert(
+            self.projections.get(place.projection).iter().all(|step| {
+                step is .Field(..) | .VariantField(..)
+            }),
+        )
+        self.settle_reads()
+        self.statements.push(Statement.Deinit(place))
+        self.nodes.push(node)
+    }
+
+    /// Notes that the assignment or the end of a block that comes next reads `place`, which
+    /// is written at `node`.
+    pub(parent) fn note_read(self: &mut Self, place: Place, node: NodeId) {
+        self.pending.push((place:, node:))
+    }
+
+    /// What is noted so far waits, while other statements are written before the one that reads it,
+    /// until [`resume_reads`](Self::resume_reads) is given what this gives.
+    pub(parent) fn wait_reads(self: &mut Self) -> usize {
+        let outer = self.waiting
+        self.waiting = self.pending.len()
+        outer
+    }
+
+    pub(parent) fn resume_reads(self: &mut Self, outer: usize) {
+        assert(outer <= self.waiting)
+        self.waiting = outer
+    }
+
+    /// Whether each read that was noted has the point of what reads it.
+    pub(parent) fn is_settled(self: &Self) -> bool {
+        self.pending.is_empty()
+    }
+
+    /// The reads noted, but those that wait, get the point of the assignment or the end of a
+    /// block written next.
+    fn settle_reads(self: &mut Self) {
+        let at = Point(block: self.current, statement: self.statements.len())
+        for pending in &self.pending[self.waiting..] {
+            self.reads.push(Read(at:, place: pending.place, node: pending.node))
+        }
+        self.pending.truncate(self.waiting)
+    }
+
+    /// A local that no scope ends, as its storage is the call's.
+    pub(parent) fn local(self: &mut Self, ty: TyId) -> Place {
+        Place.whole(self.locals.push(Local(ty:, name: None, known: None)))
+    }
+
+    /// What a place holds one step inwards.
+    pub(parent) fn part(self: &mut Self, of: Place, step: Projection) -> Place {
+        self.projection.clear()
+        self.projection.push_all(self.projections.get(of.projection))
+        self.projection.push(step)
+        Place(local: of.local, projection: self.projections.intern(self.projection.as_slice()))
+    }
+
+    /// The body, without the blocks nothing reaches, and its reads in the order of their points.
+    pub(parent) fn finish(
+        mut self: Self,
+        heap: Heap,
+        param_count: usize,
+        captured: Vec[Captured],
+        env: Run,
+    ) -> (mir: Mir, reads: Vec[Read]) {
+        let is_reached = self.reached(heap)
+        // The number each reached block has among them, in the order entered.
+        mut numbers = Vec.filled(heap, self.blocks.len(), ENTRY)
+        mut number_next = 0_usize
+        for block in &self.entered {
+            if is_reached[block.index()] {
+                let number = number_next
+                number_next += 1
+                numbers[block.index()] = BlockId.new(number)
+            }
+        }
+
+        mut blocks = Table.new(heap)
+        mut statements = Vec.new(heap)
+        mut nodes = Vec.new(heap)
+        mut cases = SliceInterner.new(heap)
+        mut case_list = Vec.new(heap)
+        mut reads = Vec.new(heap)
+        for id in &self.entered {
+            if is_reached[id.index()] {
+                let block = &self.blocks[id.index()]
+                let End(statement: end, reads_end:, terminator:, node:) = block.ended()
+                let run = Run.new(block.start, end)
+                let start = statements.len()
+                statements.push_all(items_of(self.statements.as_slice(), run))
+                nodes.push_all(items_of(self.nodes.as_slice(), run))
+                for read in &self.reads[block.reads_start..reads_end] {
+                    assert(read.at.block == *id)
+                    let at = Point(
+                        block: numbers[id.index()],
+                        statement: read.at.statement - block.start,
+                    )
+                    reads.push(Read(at:, place: read.place, node: read.node))
+                }
+                let terminator = self.renumbered(
+                    terminator,
+                    numbers.as_slice(),
+                    &mut cases,
+                    &mut case_list,
+                )
+                blocks
+                    .push(Block(statements: Run.new(start, statements.len()), terminator:, node:))
+                    .drop()
+            }
+        }
+        for nth in 1..reads.len() {
+            assert(reads[nth - 1].at <= reads[nth].at)
+        }
+        let mir = Mir(
+            blocks: blocks.move(),
+            statements: statements.move(),
+            nodes: nodes.move(),
+            locals: self.locals.move(),
+            projections: self.projections.move(),
+            operands: self.operands.move(),
+            cases: cases.move(),
+            param_count:,
+            captured: captured.move(),
+            env:,
+        )
+        (mir: mir.move(), reads: reads.move())
+    }
+
+    /// Whether each block is reached from the entry.
+    fn reached(self: &Self, heap: Heap) -> Vec[bool] {
+        mut is_reached = Vec.filled(heap, self.blocks.len(), false)
+        mut found = Vec.from(heap, [ENTRY])
+        loop {
+            let block = found.pop() else { break }
+            let slot = block.index()
+            if replace(&mut is_reached[slot], true) {
+                continue
+            }
+            match self.blocks[slot].ended().terminator {
+                .Goto(target) => found.push(target),
+                .Switch(cases:, otherwise:, ..) => {
+                    for case in self.cases.get(cases) {
+                        found.push(case.target)
+                    }
+                    found.push(otherwise)
+                },
+                .Call(next:, ..) | .Drop(next:, ..) | .Assert(next:, ..) => found.push(next),
+                .Return => { },
+            }
+        }
+        is_reached.move()
+    }
+
+    /// `terminator` with each block by its number in `numbers`, its cases in `cases`. `list` is
+    /// where they are gathered.
+    fn renumbered(
+        self: &Self,
+        terminator: Terminator,
+        numbers: &[BlockId],
+        cases: &mut SliceInterner[Case],
+        list: &mut Vec[Case],
+    ) -> Terminator {
+        match terminator {
+            .Goto(target) => Terminator.Goto(numbers[target.index()]),
+            .Switch(value:, cases: old, otherwise:) => {
+                list.clear()
+                for case in self.cases.get(old) {
+                    let item = Case(value: case.value, target: numbers[case.target.index()])
+                    list.push(item)
+                }
+                Terminator.Switch(
+                    value:,
+                    cases: cases.intern(list.as_slice()),
+                    otherwise: numbers[otherwise.index()],
+                )
+            },
+            .Call(callee:, args:, dest:, next:) => Terminator.Call(
+                callee:,
+                args:,
+                dest:,
+                next: numbers[next.index()],
+            ),
+            .Assert(cond:, kind:, next:) => Terminator.Assert(
+                cond:,
+                kind:,
+                next: numbers[next.index()],
+            ),
+            .Drop(place:, next:) => Terminator.Drop(place:, next: numbers[next.index()]),
+            .Return => Terminator.Return,
+        }
+    }
+}
+
+test "a block that nothing reaches is left out, and a read has the point of what reads it" fn(
+    heap: Heap,
+) {
+    mut builder = BodyBuilder.new(heap)
+    let ty = TyId.new(0)
+    let result = builder.local(ty)
+    let one = builder.local(ty)
+    let other = builder.local(ty)
+    let use_of = |place: Place| Rvalue.Use(Operand.Copy(place))
+
+    // The read of `one` waits for the statement after the one that is written first.
+    builder.note_read(one, NodeId.new(1))
+    let outer = builder.wait_reads()
+    builder.note_read(other, NodeId.new(2))
+    builder.push(other, use_of(other), NodeId.new(3))
+    assert(!builder.is_settled())
+    builder.resume_reads(outer)
+    builder.push(result, use_of(one), NodeId.new(4))
+    assert(builder.is_settled())
+    let next = builder.block()
+    builder.leave(Terminator.Goto(next), NodeId.new(5))
+
+    // Between the two in the order entered, and reached by neither.
+    builder.note_read(other, NodeId.new(6))
+    builder.push(result, use_of(other), NodeId.new(7))
+    builder.stop(NodeId.new(8))
+    builder.end(Terminator.Return, NodeId.new(9))
+
+    builder.enter(next)
+    builder.note_read(one, NodeId.new(10))
+    builder.push(other, use_of(one), NodeId.new(11))
+    builder.end(Terminator.Return, NodeId.new(12))
+
+    let env = Run.new(0, 0)
+    let (mir:, reads:) = builder.move().finish(heap, 0, Vec.new(heap), env)
+    let second = BlockId.new(1)
+    assert(mir.blocks.len() == 2)
+    assert(mir.blocks[ENTRY].terminator == Terminator.Goto(second))
+    assert(mir.blocks[second].terminator == Terminator.Return)
+    assert(mir.nodes.as_slice() == &[NodeId.new(3), NodeId.new(4), NodeId.new(11)])
+    let first = |statement: usize| Point(block: ENTRY, statement:)
+    assert(
+        reads.as_slice() ==
+            &[
+                Read(at: first(0), place: other, node: NodeId.new(2)),
+                Read(at: first(1), place: one, node: NodeId.new(1)),
+                Read(at: Point(block: second, statement: 0), place: one, node: NodeId.new(10)),
+            ],
+    )
+}

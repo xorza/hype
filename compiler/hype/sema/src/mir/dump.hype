@@ -1,0 +1,397 @@
+//! A lowered body as text, a line a statement.
+
+use core.string.String
+use mir.{BlockId, Mir, Operand, OperandsId, Place, Projection, Rvalue}
+use program.Program
+use program.adt.{field_name, variant_fields, variant_name}
+use program.comptime_value.dump_global
+use program.instance.Instance
+use program.instances.MadeInstance
+use program.names.{args_text, def_path, instance_path, ty_name, typed_value_text}
+use program.types.NO_ARGS
+use syntax.node.Asyncness
+use value.int
+use value.int.Number
+
+/// Appends the body of every function that has one, in the order declared, as the
+/// blocks it runs in: a generic one's with its parameters, as it is checked, and after
+/// them each instance's. What a test of the lowering reads.
+export fn dump_mir(program: &Program, out: &mut String) {
+    for def in program.defs.ids() {
+        if program.is_brought(def) {
+            continue
+        }
+        let instance = Instance(def:, args: NO_ARGS)
+        let mir = match program.instances.find(&instance) {
+            Some(instance) => match program.instances.made_of(instance) {
+                Some(made) => Some(&made.mir),
+                None => None,
+            },
+            None => program.instances.generic(def),
+        }
+        if mir is Some(mir) {
+            out.append("${def_path(program, def)}\n")
+            dump(mir, program, out)
+        }
+    }
+    // Then each instance of a generic function, in the order they are made.
+    for MadeInstance(instance:, mir:, ..) in program.instances.made() {
+        let instance = program.instances[*instance]
+        if !program.types.args.get(instance.args).is_empty() && !program.is_brought(instance.def) {
+            out.append("${instance_path(program, instance)}\n")
+            dump(mir, program, out)
+        }
+    }
+}
+
+/// Appends the body as text: its locals, then each block.
+fn dump(mir: &Mir, program: &Program, out: &mut String) {
+    mut nth_next = 0_usize
+    for local in &mir.locals {
+        let nth = nth_next
+        nth_next += 1
+        out.append("    _${nth}: ${ty_name(program, local.ty)}")
+        match local.name {
+            Some(.Name(name)) => out.append(" ${program.symbols.text(name)}"),
+            Some(.Pattern(..)) => out.append(" _"),
+            None => { },
+        }
+        out.append('\n')
+    }
+    mut nth_next = 0_usize
+    for block in &mir.blocks {
+        let nth = nth_next
+        nth_next += 1
+        out.append("bb${nth}:\n")
+        for statement in mir.statements(BlockId.new(nth)) {
+            out.append("    ")
+            match *statement {
+                .Assign(place:, value: rvalue) => {
+                    dump_place(mir, program, place, out)
+                    out.append(" = ")
+                    dump_rvalue(mir, program, rvalue, out)
+                },
+                .StorageLive(local) => { out.append("StorageLive(_${local.index()})") },
+                .StorageDead(local) => { out.append("StorageDead(_${local.index()})") },
+                .Deinit(place) => {
+                    out.append("Deinit(")
+                    dump_place(mir, program, place, out)
+                    out.append(')')
+                },
+            }
+            out.append('\n')
+        }
+        out.append("    ")
+        match block.terminator {
+            .Goto(target) => out.append("goto bb${target.index()}"),
+            .Switch(value:, cases:, otherwise:) => {
+                out.append("switch ")
+                dump_operand(mir, program, value, out)
+                out.append(" [")
+                // A case of a signed integer is its number, which its bits hold extended.
+                let int_ty = match value {
+                    .Copy(place) | .Move(place) => {
+                        match program.types[mir.place_ty(program, place)] {
+                            .Int(ty) => Some(ty),
+                            _ => None,
+                        }
+                    },
+                    .Const(..) => None,
+                }
+                for case in mir.cases.get(cases) {
+                    let number = match int_ty {
+                        Some(ty) => int.value(ty, case.value),
+                        None => Number.new(false, case.value),
+                    }
+                    out.append("${number}: bb${case.target.index()}, ")
+                }
+                out.append("else: bb${otherwise.index()}]")
+            },
+            .Call(callee:, args:, dest:, next:) => {
+                dump_place(mir, program, dest, out)
+                let instance = match callee {
+                    .Item(def:, args:) => Some(Instance(def:, args:)),
+                    .Instance(instance) => Some(program.instances[instance]),
+                    .Fn(..) | .Virtual(..) | .Pointer(..) => None,
+                }
+                mut args = mir.operands.get(args)
+                // A call through a `fn` or a `dyn` names no function: its first argument
+                // holds the table it is found in, and where the closure or the value is.
+                match instance, callee {
+                    Some(instance), _ => {
+                        let word = if program.is_async(instance.def) { "await" } else { "call" }
+                        out.append(" = ${word} ${instance_path(program, instance)}(")
+                    },
+                    None, .Virtual(asyncness:, slot:, ..) => {
+                        let word = if asyncness == Asyncness.Async { "await" } else { "call" }
+                        out.append(" = ${word} slot ${slot} of ")
+                        dump_operand(mir, program, args[0], out)
+                        out.append('(')
+                        args = &args[1..]
+                    },
+                    None, _ => {
+                        out.append(" = call ")
+                        dump_operand(mir, program, args[0], out)
+                        out.append('(')
+                        args = &args[1..]
+                    },
+                }
+                for nth in 0..args.len() {
+                    let arg = args[nth]
+                    if nth > 0 {
+                        out.append(", ")
+                    }
+                    dump_operand(mir, program, arg, out)
+                }
+                out.append(") -> bb${next.index()}")
+            },
+            .Drop(place:, next:) => {
+                out.append("drop ")
+                dump_place(mir, program, place, out)
+                out.append(" -> bb${next.index()}")
+            },
+            .Assert(cond:, kind:, next:) => {
+                out.append("assert(")
+                dump_operand(mir, program, cond, out)
+                out.append(", \"${kind}\") -> bb${next.index()}")
+            },
+            .Return => out.append("return"),
+        }
+        out.append('\n')
+    }
+}
+
+/// A place as rustc's `Mir` writes one: `_1.hp`, `*_1`, `(*_1).hp` for a field of what
+/// a reference refers to, and `(_1 as Circle).r` for a field of a variant.
+fn dump_place(mir: &Mir, program: &Program, place: Place, out: &mut String) {
+    let projection = mir.projections.get(place.projection)
+    mut text = String.from(program.heap, "_${place.local.index()}")
+    mut ty = mir.locals[place.local].ty
+    for nth in 0..projection.len() {
+        let part = projection[nth]
+        match part {
+            .Field(field) => { text.append(".${field_name(program, ty, field)}") },
+            .VariantField(variant:, field:) => {
+                let of_variant = &variant_fields(program, ty, variant)[field]
+                let name = program.symbols.text(of_variant.name)
+                text = String.from(
+                    program.heap,
+                    "(${text} as ${variant_name(program, ty, variant)}).${name}",
+                )
+            },
+            .Deref => {
+                text = if nth + 1 == projection.len() {
+                    String.from(program.heap, "*${text}")
+                } else {
+                    String.from(program.heap, "(*${text})")
+                }
+            },
+            .Index(local) => { text.append("[_${local.index()}]") },
+            .Range(start:, end:) => { text.append("[_${start.index()}.._${end.index()}]") },
+        }
+        ty = Projection.ty_of(program, ty, &[part], &mir.env)
+    }
+    out.append(text.move())
+}
+
+fn dump_operand(mir: &Mir, program: &Program, operand: Operand, out: &mut String) {
+    match operand {
+        .Copy(place) => dump_place(mir, program, place, out),
+        .Move(place) => {
+            out.append("move ")
+            dump_place(mir, program, place, out)
+        },
+        .Const(value) => { out.append("${typed_value_text(program, value)}") },
+    }
+}
+
+/// The operands with commas between them, each after what `label` writes for its position.
+fn dump_operands(
+    mir: &Mir,
+    program: &Program,
+    operands: OperandsId,
+    label: &fn(usize, &mut String),
+    out: &mut String,
+) {
+    for nth in 0..mir.operands.get(operands).len() {
+        let operand = mir.operands.get(operands)[nth]
+        if nth > 0 {
+            out.append(", ")
+        }
+        label(nth, out)
+        dump_operand(mir, program, operand, out)
+    }
+}
+
+fn dump_rvalue(mir: &Mir, program: &Program, rvalue: Rvalue, out: &mut String) {
+    match rvalue {
+        .Use(operand) => dump_operand(mir, program, operand, out),
+        .Binary(op:, lhs:, rhs:) => {
+            out.append("${op}(")
+            dump_operand(mir, program, lhs, out)
+            out.append(", ")
+            dump_operand(mir, program, rhs, out)
+            out.append(')')
+        },
+        .Unary(op:, operand:) => {
+            out.append("${op}(")
+            dump_operand(mir, program, operand, out)
+            out.append(')')
+        },
+        .MulAdd(floats) => {
+            out.append("MulAdd(")
+            dump_operand(mir, program, floats[0], out)
+            out.append(", ")
+            dump_operand(mir, program, floats[1], out)
+            out.append(", ")
+            dump_operand(mir, program, floats[2], out)
+            out.append(')')
+        },
+        .Convert(conversion:, operand:, to:) => {
+            out.append("${conversion}(")
+            dump_operand(mir, program, operand, out)
+            out.append(" to ${to})")
+        },
+        .Lend(global) => {
+            out.append('&')
+            dump_global(program, global, out)
+        },
+        .LendConstant(def:, args:) => {
+            out.append("&const ${def_path(program, def)}${args_text(program, args)}")
+        },
+        .Ref(borrow:, place:) => {
+            out.append(match borrow {
+                .Shared | .Matched => "&",
+                .Mutable | .TwoPhase => "&mut ",
+            })
+            dump_place(mir, program, place, out)
+        },
+        // An array is written as its value is.
+        .Aggregate(ty:, fields:) => if program.types[ty] is .ArrayTy(..) {
+            out.append('[')
+            dump_operands(mir, program, fields, |_, _| { }, out)
+            out.append(']')
+        } else {
+            // A tuple is written as its value is, with no name.
+            match program.types[ty] {
+                .Adt(..) => { out.append("${ty_name(program, ty)}") },
+                _ => { },
+            }
+            out.append('(')
+            dump_operands(
+                mir,
+                program,
+                fields,
+                |nth, out| { out.append("${field_name(program, ty, nth)}: ") },
+                out,
+            )
+            out.append(')')
+        },
+        .Variant(ty:, variant:, fields:) => {
+            let name = variant_name(program, ty, variant)
+            out.append("${ty_name(program, ty)}.${name}")
+            let of_variant = variant_fields(program, ty, variant)
+            if !of_variant.is_empty() {
+                out.append('(')
+                dump_operands(
+                    mir,
+                    program,
+                    fields,
+                    |nth, out| { out.append("${program.symbols.text(of_variant[nth].name)}: ") },
+                    out,
+                )
+                out.append(')')
+            }
+        },
+        .Discriminant(place) => {
+            out.append("discriminant(")
+            dump_place(mir, program, place, out)
+            out.append(')')
+        },
+        .Len(place) => {
+            out.append("Len(")
+            dump_place(mir, program, place, out)
+            out.append(')')
+        },
+        .Function(def) => out.append("extern fn ${def_path(program, def)}"),
+        .Unsize(operand) => {
+            out.append("Unsize(")
+            dump_operand(mir, program, operand, out)
+            out.append(')')
+        },
+        .Erase(operand:, ty:) => {
+            out.append("Erase(")
+            dump_operand(mir, program, operand, out)
+            out.append(" as ${ty_name(program, ty)})")
+        },
+        .Repeat(ty:, value:) => {
+            out.append("Repeat(")
+            dump_operand(mir, program, value, out)
+            out.append(" as ${ty_name(program, ty)})")
+        },
+        .Own(place:, ty:) => {
+            out.append("Own(")
+            dump_place(mir, program, place, out)
+            out.append(" as ${ty_name(program, ty)})")
+        },
+        .Pointer(operand) => {
+            out.append("Pointer(")
+            dump_operand(mir, program, operand, out)
+            out.append(')')
+        },
+        .Cast(operand) => {
+            out.append("Cast(")
+            dump_operand(mir, program, operand, out)
+            out.append(')')
+        },
+        .Offset(step:, pointer:, count:) => {
+            out.append("Offset(")
+            dump_operand(mir, program, pointer, out)
+            out.append(match step {
+                .Forward => " + ",
+                .Back => " - ",
+            })
+            dump_operand(mir, program, count, out)
+            out.append(')')
+        },
+        .MeasureOf(measure:, pointer:, ..) => {
+            out.append(match measure {
+                .Size => "SizeOfValue(",
+                .Align => "AlignOfValue(",
+            })
+            dump_operand(mir, program, pointer, out)
+            out.append(')')
+        },
+        .Measure(measure:, ty:) => {
+            let name = match measure {
+                .Size => "SizeOf",
+                .Align => "AlignOf",
+            }
+            out.append("${name}(${ty_name(program, ty)})")
+        },
+        .Parts(pointer:, len:) => {
+            out.append("Parts(")
+            dump_operand(mir, program, pointer, out)
+            out.append(", ")
+            dump_operand(mir, program, len, out)
+            out.append(')')
+        },
+        .Distance(pointer:, origin:) => {
+            out.append("Distance(")
+            dump_operand(mir, program, pointer, out)
+            out.append(" - ")
+            dump_operand(mir, program, origin, out)
+            out.append(')')
+        },
+        .Address(operand) => {
+            out.append("Address(")
+            dump_operand(mir, program, operand, out)
+            out.append(')')
+        },
+        .FromAddress(operand) => {
+            out.append("FromAddress(")
+            dump_operand(mir, program, operand, out)
+            out.append(')')
+        },
+    }
+}

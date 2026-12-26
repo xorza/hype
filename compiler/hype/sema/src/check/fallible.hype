@@ -4,21 +4,24 @@
 //! ([`MatchSource::TryDesugar`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_hir/hir/enum.MatchSource.html)),
 //! so no later stage knows them.
 
-use check.{Checker, Expect, FieldsOf, Use, pattern}
-use check.body_tables.Question
+use check.{Checker, pattern}
 use check.call.forget_ty
 use check.closure.is_in_own_closure
 use check.construct.{has_fields, positional_field}
-use check.fit.{Unify, allowed, ask, coerced, could_be, given, is_open_assoc, known, unify}
+use check.expect.{Expect, FieldsOf, Use}
+use check.fit.{Unify, allowed, coerced, could_be, given, is_open_assoc, known, unify}
 use check.overload.{lang_call, lang_method}
 use check.pattern.push_pat
+use check.pending.{Question, ask}
 use check.place.place
 use check.reflection.variant_of_name
+use check.resolved.resolved
 use check.statement.{EVERY_LOOP, arm_of, jump_from_defer, match_of}
+use collections.id.NO_RUN
 use collections.list_pool.no_ids
 use core.marker.Copy
 use core.panic.panic
-use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat, PatId}
+use hir.{BindingId, Borrow, Expr, ExprId, Pat, PatId}
 use program.error.SemaError
 use program.error.check_error.{CheckError, FallibleForm}
 use program.error.lang_error.LangUse
@@ -63,7 +66,7 @@ enum Absent {
 /// The library's `Option` or `Result` that `ty` is, where it is one: of the shape the
 /// compiler knows, as one of another shape is reported.
 pub(parent) fn fallible(checker: &mut Checker, ty: TyId) -> Option[Fallible] {
-    let ty = checker.resolved(ty)
+    let ty = resolved(checker, ty)
     let def = match checker.kind(ty) {
         .Adt(def:, ..) => def,
         _ => { return None },
@@ -90,7 +93,7 @@ pub(parent) fn fallible(checker: &mut Checker, ty: TyId) -> Option[Fallible] {
 /// What the function or the closure being checked returns, as far as it is known.
 fn returned(checker: &mut Checker) -> Option[TyId] {
     let ret = checker.flow.ret?
-    checker.resolved(ret)
+    resolved(checker, ret)
 }
 
 /// `expr`, of the type `found`, given where the function returns `expected`, wrapped in
@@ -110,7 +113,7 @@ pub(parent) fn wrapped(
     let fallible = fallible(checker, expected)?
     if is_open_assoc(checker, found) {
         let node = checker.node(expr)
-        let value = checker.body.exprs[expr]
+        let value = checker.body.hir.exprs[expr]
         let into = checker.push(value, expected, node)
         let what = Question.Returned(value: expr, into:)
         ask(checker, found, checker.names.at(node), what)
@@ -130,7 +133,7 @@ pub(parent) fn wrapped_in(
         return None
     }
     let node = checker.node(expr)
-    let value = checker.resolved(fallible.value)
+    let value = resolved(checker, fallible.value)
     let value = coerced(checker, expr, value)?
     Some(variant_of(checker, fallible, PRESENT, Some(value), node))
 }
@@ -139,7 +142,7 @@ pub(parent) fn wrapped_in(
 /// result, which `fail` returns. That of a variant that a name stands for, `v(…)`, is none: which one
 /// it is depends on the enum.
 pub(parent) fn is_err_returned(checker: &mut Checker, expr: ExprId, expected: TyId) -> bool {
-    checker.body.exprs[expr] is .Variant(variant:, ..) &&
+    checker.body.hir.exprs[expr] is .Variant(variant:, ..) &&
         variant == ABSENT &&
         returned(checker) == Some(expected) &&
         fallible(checker, expected) is Some(ret) &&
@@ -161,7 +164,7 @@ fn is_of_named_variant(checker: &mut Checker, expr: ExprId) -> bool {
 pub(parent) fn operand_hint(checker: &mut Checker, expect: Expect) -> Expect {
     match expect {
         .Returned(ty) => match returned(checker) {
-            Some(ret) if ret == checker.resolved(ty) => match fallible(checker, ty) {
+            Some(ret) if ret == resolved(checker, ty) => match fallible(checker, ty) {
                 Some(fallible) => Expect.Ty(fallible.value),
                 None => Expect.Ty(ty),
             },
@@ -182,14 +185,8 @@ pub(parent) fn variant_of(
     node: NodeId,
 ) -> ExprId {
     let inits = match value {
-        Some(value) => {
-            let ty = checker.ty(value)
-            let init = checker.push(Expr.Init(field: 0, value:), ty, node)
-            let mark = checker.walk.stack.len()
-            checker.walk.stack.push(init)
-            checker.take_list(mark)
-        },
-        None => no_ids(),
+        Some(value) => checker.push_inits(&[value]),
+        None => NO_RUN,
     }
     checker.push(Expr.Variant(variant:, inits:), fallible.ty, node)
 }
@@ -242,7 +239,7 @@ fn exit_result(
         mut open = if checker.kind(ty) is .Infer(..) { Some(ty) } else { None }
         if fallible(checker, ty) is Some(ret) && ret.item == item {
             let left_with = ret.error else { return ret }
-            let left_with = checker.resolved(left_with)
+            let left_with = resolved(checker, left_with)
             if !checker.names.program.types.facts(left_with).holds_infer {
                 return ret
             }
@@ -314,7 +311,7 @@ fn taken_apart(
     form: FallibleForm,
 ) -> Option[(expr: ExprId, fallible: Fallible)] {
     let scrutinee = place(checker, value, Expect.Anything)
-    let ty = known(checker, checker.body.tys[scrutinee], value)
+    let ty = known(checker, checker.body.hir.tys[scrutinee], value)
     // `Never` is no `Option` or `Result` either, as Rust's `!` implements no `Try`.
     let fallible = fallible(checker, ty)
     match fallible, form.takes() {
@@ -426,7 +423,7 @@ pub(parent) fn variant_pat(
     node: NodeId,
 ) -> PatId {
     let fields = match held {
-        Some(held) => checker.body.pat_lists.push(&[held]),
+        Some(held) => checker.body.hir.pat_lists.push(&[held]),
         None => no_ids(),
     }
     push_pat(checker, Pat.Variant(variant:, fields:), fallible.ty, node)
@@ -449,7 +446,7 @@ fn converted(
         if !is_open {
             return value
         }
-        let into = checker.push(checker.body.exprs[value], ret_error, node)
+        let into = checker.push(checker.body.hir.exprs[value], ret_error, node)
         let what = Question.Converted(error: value, into:)
         ask(checker, error, checker.names.at(node), what)
         return into

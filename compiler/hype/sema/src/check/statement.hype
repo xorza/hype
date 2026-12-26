@@ -1,17 +1,19 @@
 //! Blocks, what they hold and what leaves them.
 
-use check.{Checker, Expect, Names, pattern}
-use check.body_tables.Matched
+use check.{Checker, pattern}
 use check.branches.Branches
 use check.comptime_value.comptime_let
+use check.expect.{Expect, Names}
 use check.fallible.fallible
 use check.fit.fits
 use check.flow.LoopFrame
 use check.literal.{constant, marks, settle}
+use check.matched.Matched
 use check.pattern.{
     Bound, Part, bound_by, names_variant, pattern_beside, pattern_top, push_pat, rest_of, scrutinee,
 }
 use check.place.place
+use check.resolved.resolved
 use check.unrolled_list.{ListWork, UnrolledList}
 use collections.id.Run
 use collections.list_pool.IdList
@@ -20,7 +22,7 @@ use core.marker.Copy
 use core.mem.replace
 use core.panic.{panic, unreachable}
 use core.vec.Vec
-use hir.{Binding, BindingId, Expr, ExprId, LogicOp, Pat, PatId}
+use hir.{Arm, BindingId, Expr, ExprId, LogicOp, Pat, PatId}
 use program.audience.Audience
 use program.error.SemaError
 use program.error.check_error.CheckError
@@ -47,12 +49,12 @@ pub(parent) enum ArmValues {
 /// The arms of a `match`, as they are checked one after another.
 struct Arms {
     values: ArmValues,
-    /// Where they start on the stack.
+    /// Where they start among those of the matches around it.
     mark: usize,
     /// The types of what each matches.
     scrutinees: Vec[TyId],
     given: Branches,
-    /// Where, on the stack, those start that the type may leave no value: after the first arm of
+    /// Where, among them, those start that the type may leave no value: after the first arm of
     /// a loop's variant, `v(a)`, or the first loop.
     looped: Option[usize],
     /// Whether each is known.
@@ -62,7 +64,7 @@ struct Arms {
 }
 
 impl Arms {
-    /// Those from `at` on the stack on may leave the type no value, where none before do.
+    /// Those from `at` on may leave the type no value, where none before do.
     fn starts_looped(self: &mut Self, at: usize) {
         if self.looped is None {
             self.looped = Some(at)
@@ -80,16 +82,16 @@ impl ListWork for Arms {
     }
 
     fn loop_ends(self: &mut Self, checker: &mut Checker) {
-        self.starts_looped(checker.walk.stack.len())
+        self.starts_looped(checker.walk.arms.len())
     }
 
     fn left_starts(self: &mut Self, checker: &mut Checker) {
-        self.left.push((arms: checker.walk.stack.len(), looped: self.looped))
+        self.left.push((arms: checker.walk.arms.len(), looped: self.looped))
     }
 
     fn left_ends(self: &mut Self, checker: &mut Checker) {
         let (arms:, looped:) = self.left.pop() else { panic("it began") }
-        checker.walk.stack.truncate(arms)
+        checker.walk.arms.truncate(arms)
         self.looped = looped
     }
 }
@@ -163,12 +165,12 @@ fn let_(
                 return let_apart(checker, pattern, value, checker.error, node)
             }
             let value = place(checker, value, expect)
-            let ty = stated else checker.body.tys[value]
+            let ty = stated else checker.body.hir.tys[value]
             return let_apart(checker, pattern, value, ty, node)
         },
     }
     let value = checker.expr(value, expect)
-    let ty = stated else checker.body.tys[value]
+    let ty = stated else checker.body.hir.tys[value]
     let binding = checker.declare(name, ty, mutability)
     let pat = push_pat(checker, Pat.Binding(binding), ty, pattern)
     checker.push(Expr.Let(pat:, value:), checker.unit, node)
@@ -200,7 +202,7 @@ pub(parent) fn let_beside(
     let pat = pattern_beside(checker, pattern, Part.given(ty))
     let value = scrutinee(checker, value, &[pat])
     let expr = checker.push(Expr.Let(pat:, value:), checker.unit, node)
-    checker.body.matched.push(Matched.Let(expr))
+    checker.body.pending.matched.push(Matched.Let(expr))
     expr
 }
 
@@ -258,7 +260,7 @@ pub(parent) fn match_(
         values.push(scrutinee)
         tys.push(checker.ty(scrutinee))
     }
-    let mark = checker.walk.stack.len()
+    let mark = checker.walk.arms.len()
     mut run = Arms(
         values: arm_values,
         mark:,
@@ -275,44 +277,45 @@ pub(parent) fn match_(
     mut pats: Vec[PatId] = Vec.new(checker.heap)
     for nth in 0..values.len() {
         pats.clear()
-        for arm in &checker.walk.stack[mark..] {
-            pats.push(match checker.body.exprs[*arm] {
-                .Arm(pats: of_arm, ..) => checker.body.pat_lists.get(of_arm)[nth],
-                _ => panic("pushed as arms"),
-            })
+        for arm in &checker.walk.arms[mark..] {
+            pats.push(checker.body.hir.pat_lists.get(arm.pats)[nth])
         }
         let scrutinee = values[nth]
         values[nth] = pattern.scrutinee(checker, scrutinee, pats.as_slice())
     }
     let looped = looped.map(|looped| looped - mark)
-    let arms = checker.take_list(mark)
-    let scrutinees = checker.body.lists.push(values.as_slice())
+    let start = checker.body.hir.arms.len()
+    checker.body.hir.arms.push_all(&checker.walk.arms[mark..])
+    checker.walk.arms.truncate(mark)
+    let arms = Run.new(start, checker.body.hir.arms.len())
+    let scrutinees = checker.body.hir.lists.push(values.as_slice())
     if !is_known {
         return checker.push(Expr.Match(scrutinees:, arms:), checker.error, node)
     }
     let ty = given.ty(checker)
     let expr = checker.push(Expr.Match(scrutinees:, arms:), ty, node)
-    checker.body.matched.push(Matched.Match(expr:, looped:))
+    checker.body.pending.matched.push(Matched.Match(expr:, looped:))
     expr
 }
 
 /// An arm of a `match` that the compiler writes: `pat => value`.
-pub(parent) fn arm_of(checker: &mut Checker, pat: PatId, value: ExprId, node: NodeId) -> ExprId {
-    let pats = checker.body.pat_lists.push(&[pat])
-    let ty = checker.ty(value)
-    checker.push(Expr.Arm(pats:, guard: None, value:), ty, node)
+pub(parent) fn arm_of(checker: &mut Checker, pat: PatId, value: ExprId, node: NodeId) -> Arm {
+    let pats = checker.body.hir.pat_lists.push(&[pat])
+    Arm(pats:, guard: None, value:, node:)
 }
 
 /// A `match` that the compiler writes, of the type `ty`: `match scrutinee { arms }`.
 pub(parent) fn match_of(
     checker: &mut Checker,
     scrutinee: ExprId,
-    arms: &[ExprId],
+    arms: &[Arm],
     ty: TyId,
     node: NodeId,
 ) -> ExprId {
-    let scrutinees = checker.body.lists.push(&[scrutinee])
-    let arms = checker.body.lists.push(arms)
+    let scrutinees = checker.body.hir.lists.push(&[scrutinee])
+    let start = checker.body.hir.arms.len()
+    checker.body.hir.arms.push_all(arms)
+    let arms = Run.new(start, checker.body.hir.arms.len())
     checker.push(Expr.Match(scrutinees:, arms:), ty, node)
 }
 
@@ -344,20 +347,20 @@ fn arm(
 ) {
     let scope = checker.names.scope.locals_mark()
     let variants = checker.body.loop_variants
-    let bindings = checker.body.bindings.len()
+    let bindings = checker.body.hir.bindings.len()
     let pats = arm_patterns(checker, run.scrutinees.as_slice(), patterns, node)
     let is_of_loop = checker.body.loop_variants > variants
     let names_read = match run.values {
         .Written => Names.Read,
         .Places => Names.Unread,
     }
-    if names_read == Names.Unread && checker.body.bindings.len() > bindings {
-        let at = checker.names.at_token(checker.body.binding_tokens[bindings])
+    if names_read == Names.Unread && checker.body.hir.bindings.len() > bindings {
+        let at = checker.names.at_token(checker.body.hir.binding_tokens[bindings])
         checker.names.error(SemaError.Comptime(ComptimeError.ComptimeArmBinds(at))).drop()
     }
     let guard = match guard {
         Some(guard) => {
-            checker.walk.guards.push(Run.new(bindings, checker.body.bindings.len()))
+            checker.walk.guards.push(Run.new(bindings, checker.body.hir.bindings.len()))
             let guard = condition_of(checker, guard, names_read)
             checker.walk.guards.pop().drop()
             Some(guard)
@@ -367,18 +370,16 @@ fn arm(
     let value = match run.values {
         .Written => checker.expr(value, run.given.expect),
         .Places => {
-            let place = u64.from(checker.walk.stack.len() - run.mark)
+            let place = u64.from(checker.walk.arms.len() - run.mark)
             let ty = checker.names.intern(TyKind.Int(IntType.Usize))
             constant(checker, Value.Int(ty: IntType.Usize, bits: place), ty, value)
         },
     }
     checker.names.scope.leave(scope)
     run.given.add(checker, value)
-    let value_ty = checker.ty(value)
-    let arm = checker.push(Expr.Arm(pats:, guard:, value:), value_ty, node)
-    checker.walk.stack.push(arm)
+    checker.walk.arms.push(Arm(pats:, guard:, value:, node:))
     if is_of_loop {
-        run.starts_looped(checker.walk.stack.len())
+        run.starts_looped(checker.walk.arms.len())
     }
 }
 
@@ -411,7 +412,7 @@ fn arm_patterns(
         checker.walk.pat_stack.push(pat)
     }
     checker.walk.pat_names.truncate(names)
-    let pats = checker.body.pat_lists.push(&checker.walk.pat_stack[mark..])
+    let pats = checker.body.hir.pat_lists.push(&checker.walk.pat_stack[mark..])
     checker.walk.pat_stack.truncate(mark)
     pats
 }
@@ -500,14 +501,14 @@ fn is_(
     }
     if !bound.is_empty() {
         let binding = bound[0].binding
-        let token = checker.body.binding_tokens[binding.index()]
+        let token = checker.body.hir.binding_tokens[binding.index()]
         let at = checker.names.at_token(token)
         checker.names.error(SemaError.Pattern(PatternError.BoundUnread(at))).drop()
     }
     let scrutinee = scrutinee(checker, of, &[pat])
     let rest = rest_of(checker, pat, node)
     let expr = checker.push(Expr.Is(scrutinee:, pat:, rest:), checker.bool_ty, node)
-    checker.body.matched.push(Matched.Is(expr:, is_of_loop:))
+    checker.body.pending.matched.push(Matched.Is(expr:, is_of_loop:))
     expr
 }
 
@@ -558,7 +559,7 @@ pub(parent) fn return_(checker: &mut Checker, value: Option[NodeId], node: NodeI
     if value is None && !fits(checker, checker.unit, ret, checker.names.at(node)) {
         let at = checker.names.at(node)
         let holds_unit = match fallible(checker, ret) {
-            Some(fallible) => checker.resolved(fallible.value) == checker.unit,
+            Some(fallible) => resolved(checker, fallible.value) == checker.unit,
             None => false,
         }
         let error = if holds_unit {

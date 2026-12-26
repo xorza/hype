@@ -1,8 +1,7 @@
 use collections.id.Run
 use core.cmp.Ord
-use core.iter.Iterator
 use core.panic.panic
-use hir.{ExprId, Hir}
+use hir.{ExprId, Hir, Init}
 use program.Program
 use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
 use program.layouts.NO_BOUNDS
@@ -36,11 +35,11 @@ pub(parent) fn constant_data(
     env: Run,
     expr: ExprId,
 ) -> Option[GlobalId] {
-    match hir.exprs[expr] {
+    match hir.tables.exprs[expr] {
         .Global(global) => return Some(global),
-        .Struct(inits) if program.types[hir.tys[expr]] is .Closure(ClosureTy(def:, ..)) => {
+        .Struct(inits) if program.types[hir.tables.tys[expr]] is .Closure(ClosureTy(def:, ..)) => {
             // The run of one that waits lies in it, so each is a value of its own.
-            if !hir.lists.get(inits).is_empty() ||
+            if !inits.is_empty() ||
                     written_generic_count(program, def) > 0 ||
                     program.is_async(def) {
                 return None
@@ -53,7 +52,7 @@ pub(parent) fn constant_data(
         .Literal(..) | .Struct(..) | .Variant(..) | .ArrayOf(..) | .Ref(..) | .Unsize(..) => { },
         _ => return None,
     }
-    let ty = hir.tys[expr]
+    let ty = hir.tables.tys[expr]
     if !is_concrete(program, ty) {
         return None
     }
@@ -76,8 +75,8 @@ impl ConstantWriter {
     /// Writes `expr` `at` bytes into the value.
     fn write(self: &mut Self, expr: ExprId, at: u64) -> Result[(), NotConstant] {
         let hir = self.hir
-        let ty = hir.tys[expr]
-        match hir.exprs[expr] {
+        let ty = hir.tables.tys[expr]
+        match hir.tables.exprs[expr] {
             .Literal(value) => match self.program.types.values[value] {
                 .Param(..) => { fail NotConstant() },
                 value => self.value.write_value(self.program, at, value),
@@ -105,7 +104,7 @@ impl ConstantWriter {
                 if !is_slice {
                     fail NotConstant()
                 }
-                let pointee = self.program.pointee(hir.tys[array])
+                let pointee = self.program.pointee(hir.tables.tys[array])
                 let len = array_len(self.program, pointee) else {
                     panic("an array states its number of values")
                 }
@@ -117,8 +116,8 @@ impl ConstantWriter {
                 if self.program.types[ty] is .Closure(..) {
                     fail NotConstant()
                 }
-                for init in hir.lists.get(inits) {
-                    let (field:, value:) = self.init(*init)
+                for nth in inits {
+                    let Init(field:, value:) = hir.tables.inits[nth]
                     self.write(value, at + field_slot(self.program, ty, field).offset)?
                 }
             },
@@ -127,8 +126,8 @@ impl ConstantWriter {
                         Some(TagValue(offset:, scalar:, number:)) {
                     self.value.put(at + offset, scalar.size(), number)
                 }
-                for init in hir.lists.get(inits) {
-                    let (field:, value:) = self.init(*init)
+                for nth in inits {
+                    let Init(field:, value:) = hir.tables.inits[nth]
                     self.write(
                         value,
                         at + variant_field_slot(self.program, ty, variant, field).offset,
@@ -136,7 +135,7 @@ impl ConstantWriter {
                 }
             },
             .ArrayOf(items) => {
-                let items = hir.lists.get(items)
+                let items = hir.tables.lists.get(items)
                 for nth in 0..items.len() {
                     self.write(items[nth], at + field_slot(self.program, ty, nth).offset)?
                 }
@@ -148,16 +147,9 @@ impl ConstantWriter {
 
     /// The data `place` is, which a reference to it refers to.
     fn referent(self: &mut Self, place: ExprId) -> Result[GlobalId, NotConstant] {
-        if !is_copy(self.program, self.hir.tys[place], self.env) {
+        if !is_copy(self.program, self.hir.tables.tys[place], self.env) {
             fail NotConstant()
         }
         Ok(constant_data(self.program, self.hir, self.env, place) else { fail NotConstant() })
-    }
-
-    fn init(self: &Self, init: ExprId) -> (field: usize, value: ExprId) {
-        match self.hir.exprs[init] {
-            .Init(field:, value:) => (field:, value:),
-            _ => panic("a struct's value is set by its `Init`s"),
-        }
     }
 }

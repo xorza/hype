@@ -5,7 +5,7 @@ use collections.id.Run
 use core.alloc.Heap
 use core.marker.Copy
 use core.vec.Vec
-use hir.{ExprId, PatId}
+use hir.{Arm, ExprId, Init, PatId}
 use program.ty.{Arg, TupleField, TyId}
 use syntax.node.NodeId
 
@@ -14,6 +14,10 @@ use syntax.node.NodeId
 pub struct Walk {
     /// The expressions of the lists being built, the innermost last.
     pub stack: Vec[ExprId],
+    /// What the fields of the values being built are given, the innermost last.
+    pub inits: Vec[Init],
+    /// The arms of the `match`es being checked, the innermost last.
+    pub arms: Vec[Arm],
     /// Which fields the struct values being built have set, the innermost last.
     pub set_fields: Vec[bool],
     /// The call whose arguments are being checked, the innermost.
@@ -56,6 +60,8 @@ impl Walk {
     pub fn new(heap: Heap) -> Self {
         Walk(
             stack: Vec.new(heap),
+            inits: Vec.new(heap),
+            arms: Vec.new(heap),
             set_fields: Vec.new(heap),
             called: None,
             pat_stack: Vec.new(heap),
@@ -80,7 +86,10 @@ impl Walk {
     pub fn is_empty(self: &Self) -> bool {
         self.unsafe_depth == 0 &&
             self.stack.is_empty() &&
+            self.inits.is_empty() &&
+            self.arms.is_empty() &&
             self.set_fields.is_empty() &&
+            self.called is None &&
             self.pat_stack.is_empty() &&
             self.pat_slots.is_empty() &&
             self.pat_names.is_empty() &&

@@ -1,0 +1,234 @@
+//! What a body says of its regions: which outlive others, and the loans.
+
+use borrowck.checked_body.CheckedBody
+use borrowck.regions.{CONSTANT, PlaceRegions, RegionId, Regions}
+use collections.id.Id
+use collections.table.Table
+use core.cmp.Eq
+use core.map.Map
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
+use hir.Borrow
+use mir.{LocalId, Place, Point, Projection}
+use program.adt.{captures, variant_field_index}
+use program.adt_region.{TypeRegion, Variance, region_count, regions_of_type}
+use program.shape.OfRegion
+use program.ty.TyId
+use syntax.node.Mutability
+use types.regions.field_regions
+
+pub comptime LoanId = Id[Loan]
+
+/// A place a reference is made to, which it forbids others to use as it does while it may
+/// be used.
+@derive(Copy, Eq)
+pub struct Loan {
+    /// What is lent, as it is written.
+    pub place: Place,
+    /// How many of its steps lead to what is lent: all of them, but where it is matched behind a
+    /// pointer, which is held in place of what it leads to.
+    pub steps: usize,
+    /// The local the reference is written to, or into.
+    pub holder: LocalId,
+    pub borrow: Borrow,
+    /// The statement that makes the reference.
+    pub at: Point,
+    /// Where the reference may be used.
+    pub region: RegionId,
+}
+
+/// A region that lives at least as long as another, where a value of one goes to a place of
+/// the other.
+@derive(Copy, Eq)
+pub struct Outlives {
+    pub long: RegionId,
+    pub short: RegionId,
+    /// What gives the value to the place.
+    pub at: Point,
+}
+
+/// The type of a place, and its regions.
+@derive(Copy)
+pub struct TypedPlace { pub ty: TyId, pub regions: PlaceRegions }
+
+/// The regions and the loans of a body and what outlives what, while they are gathered.
+pub(parent) struct Constraints {
+    pub regions: Regions,
+    /// The locals', the loans' and the calls'.
+    pub region_count: usize,
+    pub all: Vec[Outlives],
+    /// In the order of what makes them.
+    pub loans: Table[Loan],
+    /// The region of each type parameter in scope, by its position: of what a value of it refers to,
+    /// which the body does not see. Such a value goes where a `dyn` or a `fn` hides it, and a call
+    /// takes references out of it.
+    pub params: Vec[(param: usize, region: RegionId)],
+    /// Each part of a local read so far. Two regions of what a part is of may be one of the part's, so
+    /// a read holds them to each other: the first does, for every other.
+    pub parts: Map[Place, TypedPlace],
+    /// What each region of the part being read is of.
+    pub(parent) found: Vec[OfRegion[usize]],
+}
+
+impl Constraints {
+    /// The regions of the locals' types, with no constraint.
+    pub(parent) fn new(of: CheckedBody) -> Self {
+        let heap = of.program.heap
+        let regions = Regions.new(of.program, of.mir)
+        Constraints(
+            region_count: regions.of_locals_count(),
+            regions: regions.move(),
+            all: Vec.new(heap),
+            loans: Table.new(heap),
+            params: Vec.new(heap),
+            parts: Map.new(heap),
+            found: Vec.new(heap),
+        )
+    }
+
+    /// A region of its own, for a loan or a generic argument of a call.
+    pub(parent) fn add(self: &mut Self) -> RegionId {
+        self.region_count += 1
+        RegionId.new(self.region_count - 1)
+    }
+
+    pub(parent) fn outlives(self: &mut Self, long: RegionId, short: RegionId, at: Point) {
+        if long != short && long != CONSTANT {
+            self.all.push(Outlives(long:, short:, at:))
+        }
+    }
+
+    /// A region of a value, `long`, goes to that of its place, `short`, as `variance` has it.
+    pub(parent) fn relate_one(
+        self: &mut Self,
+        long: RegionId,
+        short: RegionId,
+        variance: Variance,
+        at: Point,
+    ) {
+        self.outlives(long, short, at)
+        if variance == Variance.Invariant {
+            self.outlives(short, long, at)
+        }
+    }
+
+    /// A value of the type `ty`, with the regions `value`, goes to a place of the type with
+    /// the regions `place`, as a subtype under `outer`.
+    pub(parent) fn relate(
+        self: &mut Self,
+        of: CheckedBody,
+        ty: TyId,
+        value: PlaceRegions,
+        place: PlaceRegions,
+        outer: Variance,
+        at: Point,
+    ) {
+        mut nth = 0_usize
+        regions_of_type(of.program, ty, outer, |TypeRegion(variance:, ..)| {
+            let long = self.regions.nth(value, nth)
+            let short = self.regions.nth(place, nth)
+            self.relate_one(long, short, variance, at)
+            nth += 1
+        })
+        assert(nth == value.len())
+        assert(nth == place.len())
+    }
+
+    /// The type of a part of a value of the type `ty`, whose regions are `regions`, and the
+    /// part's regions, which are among them, or the constant data's. Those that one of the part's
+    /// is of are one, `at` which the part is read or written.
+    pub(parent) fn part(
+        self: &mut Self,
+        of: CheckedBody,
+        ty: TyId,
+        regions: PlaceRegions,
+        step: Projection,
+        at: Point,
+    ) -> TypedPlace {
+        let program = of.program
+        // A value an array is made of, at its position.
+        match program.types[ty], step {
+            .ArrayTy(elem:, ..), .Field(..) => { return TypedPlace(ty: elem, regions:) },
+            _, _ => { },
+        }
+        let part = Projection.ty_of(program, ty, &[step], &of.mir.env)
+        let position = match step {
+            .Field(field) => field,
+            .VariantField(variant:, field:) => { variant_field_index(program, ty, variant, field) },
+            // A value of an array, and a slice of it, has the array's.
+            .Index(..) | .Range(..) => return TypedPlace(ty: part, regions:),
+            .Deref => panic("what a reference refers to is no part of it"),
+        }
+        let captured = match program.types[ty] {
+            .Closure(..) => captures(program, ty),
+            _ => ty,
+        }
+        let start = self.regions.lists.len()
+        self.found.clear()
+        field_regions(program, captured, position, part, &mut self.found)
+        for nth in 0..self.found.len() {
+            let from = self.found[nth]
+            let region = match from.region {
+                Some(nth) => self.regions.nth(regions, nth),
+                None => CONSTANT,
+            }
+            let slot = start + from.position
+            if slot < self.regions.lists.len() {
+                let first = self.regions.lists[slot]
+                self.outlives(first, region, at)
+                self.outlives(region, first, at)
+            } else {
+                assert(slot == self.regions.lists.len())
+                self.regions.lists.push(region)
+            }
+        }
+        let len = self.regions.lists.len() - start
+        assert(len == region_count(program, part))
+        TypedPlace(ty: part, regions: PlaceRegions(start:, len:))
+    }
+
+    /// The type of a place and its regions. Each reference the place is reached through goes
+    /// to `derefs`, with its region and whether it is a `&mut`, the outermost first.
+    pub(parent) fn place(
+        self: &mut Self,
+        of: CheckedBody,
+        place: Place,
+        derefs: &mut Vec[(region: RegionId, mutability: Mutability)],
+        at: Point,
+    ) -> TypedPlace {
+        let program = of.program
+        let steps = of.mir.projection(place)
+        mut reached = TypedPlace(
+            ty: of.mir.locals[place.local].ty,
+            regions: self.regions.of_local(place.local),
+        )
+        for step in steps {
+            let TypedPlace(ty:, regions:) = reached
+            reached = match *step {
+                .Field(..) | .VariantField(..) | .Index(..) | .Range(..) => {
+                    self.part(of, ty, regions, *step, at)
+                },
+                .Deref => match program.types[ty] {
+                    .Ref(mutability:, pointee:) => {
+                        derefs.push((region: self.regions.nth(regions, 0), mutability:))
+                        TypedPlace(ty: pointee, regions: regions.inner())
+                    },
+                    // A pointer has no region of its own, and what is reached through it is
+                    // lent for as long as the code that does so says: no reference before
+                    // it bounds the loan, as rustc's supporting prefixes end at a raw
+                    // pointer's deref.
+                    .Ptr(pointee:, ..) => {
+                        derefs.clear()
+                        TypedPlace(ty: pointee, regions:)
+                    },
+                    _ => panic("only a reference and a pointer are read through"),
+                },
+            }
+        }
+        if !steps.is_empty() {
+            self.parts.insert(place, reached).drop()
+        }
+        reached
+    }
+}

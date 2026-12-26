@@ -1,7 +1,8 @@
 //! `.await()`, and the calls that may wait.
 
-use check.{Checker, Expect}
+use check.Checker
 use check.call.call
+use check.expect.Expect
 use hir.ExprId
 use program.def.DefKind
 use program.error.SemaError
@@ -24,7 +25,7 @@ pub(parent) fn await_(
     }
     let (callee:, asyncness:) = callee_of(checker, called) else {
         // A struct's value is written as a call too. One whose callee has an error is reported.
-        if !(checker.body.exprs[called] is .Call(..) | .CallFn(..) | .Error) {
+        if !(checker.body.hir.exprs[called] is .Call(..) | .CallFn(..) | .Error) {
             let at = checker.names.at(node)
             checker.names.error(SemaError.Check(CheckError.AwaitOfValue(at))).drop()
         }
@@ -62,7 +63,7 @@ fn callee_of(
     checker: &mut Checker,
     called: ExprId,
 ) -> Option[(callee: AwaitCallee, asyncness: Asyncness)] {
-    match checker.body.exprs[called] {
+    match checker.body.hir.exprs[called] {
         .Call(callee: def, ..) => {
             let signature = signature(&mut checker.names, def) catch _ { return None }
             Some((callee: AwaitCallee.Function(def), asyncness: signature.asyncness))

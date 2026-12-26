@@ -1,0 +1,495 @@
+//! What of a body waits for its end, when the types in it are known: what is asked again, and what is held to what.
+
+use check.Checker
+use check.call.{check_variadic, forget_args, forget_ty}
+use check.closure.{env_refusal, refuse_fn_of_closure, settle_called, settle_closures, settle_env}
+use check.comptime_value.settle_constant
+use check.expect.{Expect, Reach, Use}
+use check.fallible.{converted_by_from, fallible, wrapped_in}
+use check.fit.{fits, held_to, is_open, refusal}
+use check.literal.{Marks, settle}
+use check.matched.{Matched, settle_matched}
+use check.resolved.{resolved, resolved_args}
+use check.traits.{bound_unmet, goal_of, hides_other, infer_stated}
+use check.written_names.note_bindings
+use collections.id.Run
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.mem.replace
+use core.panic.{assert, unreachable}
+use core.vec.Vec
+use hir.{Env, Expr, ExprId}
+use program.def.DefId
+use program.error.SemaError
+use program.error.check_error.CheckError
+use program.error.place_error.PlaceError
+use program.error.trait_error.TraitError
+use program.goal.StatedPair
+use program.reported.Reported
+use program.ty.{ArgsId, DynTy, InferVar, NO_THREADS, ThreadMarks, ThreadTrait, TyId, VarKind}
+use resolve.MarkedArg
+use resolve.traits.conformance
+use resolve.types.marked_arg
+use source.span.Location
+use syntax.node.NodeId
+use types.ownership.{is_copy, is_must_close}
+use types.solve.{solve, solve_asked, thread_goal}
+use types.subst.fill
+use types.vtable.dyn_trait_ref
+
+/// What the body being checked has put off so far.
+pub struct Pending {
+    /// The `let`s with a pattern, the `match`es and the patterns of `is` of the body,
+    /// held to what they match once every literal has its value.
+    pub matched: Vec[Matched],
+    /// The generic arguments of the body that were left to infer.
+    pub inferred: Vec[Inferred],
+    /// The type arguments of the body that a parameter's marks are asked of once each is
+    /// known: each inferred one, and one a method takes from its receiver.
+    pub held: Vec[MarkedArg],
+    /// What was asked of a type of the body that a later statement may state.
+    pub asked: Vec[Asked],
+    /// The closures, by their positions in the body, of which it is asked how each is given its captures.
+    pub open_envs: Vec[usize],
+    /// The types taken as one that an argument not known yet decides.
+    pub put_off: Vec[PutOff],
+    /// The bounds of the body's calls.
+    pub obligations: Vec[Obligation],
+    /// The values taken as ones that go to another thread.
+    pub crossings: Vec[Crossing],
+    /// The values hidden behind a `dyn`.
+    pub hidings: Vec[Hiding],
+}
+
+impl Pending {
+    pub fn new(heap: Heap) -> Self {
+        Pending(
+            matched: Vec.new(heap),
+            inferred: Vec.new(heap),
+            held: Vec.new(heap),
+            asked: Vec.new(heap),
+            open_envs: Vec.new(heap),
+            put_off: Vec.new(heap),
+            obligations: Vec.new(heap),
+            crossings: Vec.new(heap),
+            hidings: Vec.new(heap),
+        )
+    }
+}
+
+/// Generic arguments of `def` left to infer where they are written at `node`: each is
+/// stated by the end of the body, or reported.
+@derive(Copy)
+pub struct Inferred { pub def: DefId, pub args: ArgsId, pub node: NodeId }
+
+/// What was done with a value whose type, `ty`, had an argument no statement before it states,
+/// taken to be allowed: asked again once the body's types are known.
+@derive(Copy)
+pub struct Asked { pub ty: TyId, pub at: Location, pub what: Question }
+
+/// Two types taken as one at `at`, of which one is or holds an associated type of an argument that no
+/// statement before states: compared again once the body's types are known.
+@derive(Copy, Eq)
+pub struct PutOff { pub found: TyId, pub expected: TyId, pub at: Location }
+
+/// What a type is asked where a value of it is used.
+@derive(Copy, Eq)
+pub enum Question {
+    Allowed(value: Use),
+    /// Whether the place this expression moves is copied: the move is the place then.
+    Moved(value: ExprId),
+    /// Whether it is no value, as a statement's is.
+    Discarded,
+    /// Whether this value, which the function returns, is wrapped in the `Some` or the `Ok` of what
+    /// it returns: `into`, taken to be it, is what is returned.
+    Returned(value: ExprId, into: ExprId),
+    /// Whether this error, which a `?` of the body returns, is of the type of the function's: where
+    /// it is not, `into`, taken to be it, is what `From.from` makes of it.
+    Converted(error: ExprId, into: ExprId),
+    /// How the closure at `closure` is given its captures: by value where a move of one among `exprs`
+    /// stays one, and else as its `env` says. Asked after each of those moves, and before what is asked
+    /// of its uses.
+    Env(closure: usize, exprs: Run),
+    /// Whether that closure is one that is given its captures as `env` says.
+    EnvTaken(closure: usize, env: Env),
+    /// Whether that closure, which a call finds in `place`, is given away as `moved` or lent: `into`, taken
+    /// to be the one, is what is called. `held` is how a place is reached that nothing may be moved out of.
+    EnvUsed(closure: usize, place: ExprId, moved: ExprId, held: Option[Reach], into: ExprId),
+}
+
+/// A bound of a function called, the `bound` of the program's `predicates`, which its
+/// arguments `args` at `node` are held to once the body's types are known.
+@derive(Copy)
+pub struct Obligation { pub bound: usize, pub callee: DefId, pub args: ArgsId, pub node: NodeId }
+
+/// A value of the type `ty` taken at `node` as one of a `fn` or a `dyn` that says `threads`,
+/// which it is held to once the body's types are known.
+@derive(Copy)
+pub struct Crossing { pub ty: TyId, pub threads: ThreadMarks, pub node: NodeId }
+
+/// A value of the type `ty` taken at `node` as a `dyn`, whose trait it is held to implement once
+/// the body's types are known.
+@derive(Copy)
+pub struct Hiding { pub ty: TyId, pub dyn_ty: DynTy, pub node: NodeId }
+
+/// Every type the body inferred, settled: its last statement's, then each expression's,
+/// binding's and pattern's, and what is read of each type found.
+pub(parent) fn settle_body(checker: &mut Checker) {
+    // What the body's value holds is the last statement there is.
+    settle(checker, Marks(literals: 0, negations: 0))
+    settle_put_off(checker)
+    settle_inferred(checker)
+    settle_put_off(checker)
+    settle_asked(checker)
+    assert(checker.body.pending.put_off.is_empty())
+    for expr in checker.body.hir.exprs.ids() {
+        let ty = settled(checker, checker.body.hir.tys[expr])
+        let ty = checker.bounded(ty, checker.body.hir.nodes[expr])
+        checker.body.hir.tys[expr] = ty
+        match checker.body.hir.exprs[expr] {
+            .Call(generics:, ..) => {
+                match settled_args(checker, generics) {
+                    Ok(resolved) => {
+                        let generics = match &mut checker.body.hir.exprs[expr] {
+                            .Call(generics:, ..) => generics,
+                            _ => unreachable(),
+                        }
+                        *generics = resolved
+                    },
+                    Err(_) => checker.body.hir.tys[expr] = checker.error,
+                }
+            },
+            .Constant(def:, generics:) => match settled_args(checker, generics) {
+                Ok(generics) => {
+                    checker.body.hir.exprs[expr] = Expr.Constant(def:, generics:)
+                    settle_constant(checker, expr, def, generics)
+                },
+                Err(_) => checker.body.hir.tys[expr] = checker.error,
+            },
+            _ => { },
+        }
+    }
+    check_variadic(checker)
+    for binding in checker.body.hir.bindings.ids() {
+        let ty = settled(checker, checker.body.hir.bindings[binding].ty)
+        checker.body.hir.bindings[binding].ty = ty
+    }
+    for pat in checker.body.hir.pats.ids() {
+        let ty = settled(checker, checker.body.hir.pat_tys[pat])
+        checker.body.hir.pat_tys[pat] = ty
+    }
+    settle_closures(checker)
+    refuse_fn_of_closure(checker)
+    // A missing bound can leave a field's associated type without a layout.
+    settle_obligations(checker)
+    // What is read of the fields of a type with arguments, from here on, is found once.
+    let env = checker.names.scope.env
+    let program = &mut *checker.names.program
+    for ty in &checker.body.hir.tys {
+        fill(program, *ty, &env)
+    }
+    for ty in &checker.body.hir.pat_tys {
+        fill(program, *ty, &env)
+    }
+    settle_matched(checker)
+    settle_hidings(checker)
+    settle_crossings(checker)
+    note_bindings(checker)
+}
+
+/// The type `ty` stands for as the body ends. A variable in it is what nothing states, which is
+/// told of, and makes the type an error: past this no type holds one.
+pub(parent) fn settled(checker: &mut Checker, ty: TyId) -> TyId {
+    let ty = resolved(checker, ty)
+    if checker.names.program.types.facts(ty).holds_infer {
+        checker.names.assert_reported().drop()
+        return checker.error
+    }
+    ty
+}
+
+/// As [`settled`], for generic arguments: an error where one is.
+fn settled_args(checker: &mut Checker, args: ArgsId) -> Result[ArgsId, Reported] {
+    let args = resolved_args(checker, args)?
+    if checker.names.program.types.args_facts(args).holds_infer {
+        fail checker.names.assert_reported()
+    }
+    args
+}
+
+/// Notes what was asked of `ty` at `at` and taken to be so, to be asked again at the
+/// body's end, where an argument in it is not known yet.
+pub(parent) fn ask(checker: &mut Checker, ty: TyId, at: Location, what: Question) {
+    if is_open(checker, ty) {
+        checker.body.pending.asked.push(Asked(ty:, at:, what:))
+    }
+}
+
+/// Compares again the types put off, for as long as one tells more of another. One that
+/// differs is reported where it was taken as the other.
+pub(parent) fn settle_put_off(checker: &mut Checker) {
+    loop {
+        settle_stated(checker)
+        let put_off = replace(&mut checker.body.pending.put_off, Vec.new(checker.heap))
+        for PutOff(found:, expected:, at:) in &put_off {
+            let found = resolved(checker, *found)
+            let expected = resolved(checker, *expected)
+            if !fits(checker, found, expected, *at) {
+                checker.names
+                    .error(SemaError.Check(CheckError.Mismatch(expected:, found:, at: *at)))
+                    .drop()
+                forget_ty(checker, found)
+                forget_ty(checker, expected)
+            }
+        }
+        // What is put off again is resolved, so each round but the last knows more of a type.
+        if checker.body.pending.put_off.as_slice() == put_off.as_slice() {
+            return
+        }
+    }
+}
+
+/// Asks each question of the body again, of the types as they are known now.
+pub(parent) fn settle_asked(checker: &mut Checker) {
+    for nth in 0..checker.body.pending.asked.len() {
+        let Asked(ty:, at:, what:) = checker.body.pending.asked[nth]
+        let ty = resolved(checker, ty)
+        if ty == checker.error {
+            continue
+        }
+        let error = match what {
+            .Moved(moved) => {
+                if is_copy(checker.names.program, ty, checker.names.scope.env) {
+                    match checker.body.hir.exprs[moved] {
+                        .Move(place) => {
+                            let taken = checker.body.hir.exprs[place]
+                            checker.body.hir.exprs[moved] = taken
+                        },
+                        _ => { },
+                    }
+                }
+                continue
+            },
+            .Returned(value:, into:) => {
+                let ret = checker.ty(into)
+                let fallible = fallible(checker, ret) else { continue }
+                let held = match wrapped_in(checker, value, ty, fallible) {
+                    Some(wrapped) => wrapped,
+                    None => held_to(checker, value, Expect.Ty(ret)),
+                }
+                let expr = checker.body.hir.exprs[held]
+                let ty = checker.body.hir.tys[held]
+                checker.body.hir.exprs[into] = expr
+                checker.body.hir.tys[into] = ty
+                continue
+            },
+            .Converted(error:, into:) => {
+                let made = checker.ty(into)
+                let held = if made == ty || made == checker.error {
+                    error
+                } else {
+                    converted_by_from(checker, error, made, checker.node(into))
+                }
+                let expr = checker.body.hir.exprs[held]
+                checker.body.hir.exprs[into] = expr
+                continue
+            },
+            .Env(closure:, exprs:) => {
+                settle_env(checker, closure, exprs)
+                continue
+            },
+            .EnvUsed(closure:, place:, moved:, held:, into:) => {
+                settle_called(checker, closure, place, moved, held, into)
+                continue
+            },
+            .EnvTaken(closure:, env:) => {
+                env_refusal(checker, closure, env, at) else { continue }
+            },
+            .Allowed(of) => { refusal(checker, ty, at, of) else { continue } },
+            .Discarded => if !(checker.kind(ty) is .Unit | .NeverTy) {
+                discarded(checker, ty, at)
+            } else {
+                continue
+            },
+        }
+        checker.names.error(error).drop()
+    }
+    checker.body.pending.asked.clear()
+}
+
+/// The error of a value of `ty` that a statement at `at` would lose.
+pub(parent) fn discarded(checker: &Checker, ty: TyId, at: Location) -> SemaError {
+    if is_must_close(checker.names.program, ty) {
+        // `.drop()` does not end it.
+        SemaError.Place(PlaceError.NotClosed(name: None, at:))
+    } else {
+        SemaError.Check(CheckError.UnusedResult(at))
+    }
+}
+
+/// What nothing states, of a generic argument left out.
+@derive(Copy)
+enum Free { Ty(var: InferVar), Value(index: usize) }
+
+/// Ends the body: each generic argument it left out is stated by now, or is reported,
+/// and is held to its parameter's marks.
+pub(parent) fn settle_inferred(checker: &mut Checker) {
+    // One beside an error is not told of: what is wrong there may have stated it. All are asked before any is told of, so
+    // the order they stand in says nothing.
+    mut beside_error = Vec.new(checker.heap)
+    for nth in 0..checker.body.pending.inferred.len() {
+        let args = checker.body.pending.inferred[nth].args
+        if resolved_args(checker, args) is Err(_) {
+            beside_error.push(args)
+        }
+    }
+    for args in &beside_error {
+        forget_args(checker, *args)
+    }
+    for nth in 0..checker.body.pending.inferred.len() {
+        let Inferred(def:, args:, node:) = checker.body.pending.inferred[nth]
+        let start = checker.names.program.defs.generics[def].start()
+        for position in 0..checker.names.program.types.args.get(args).len() {
+            let free = match checker.names.program.types.args.get(args)[position] {
+                .Ty(ty) => {
+                    let ty = checker.body.infer.resolve(&checker.names.program.types, ty)
+                    match checker.kind(ty) {
+                        .Infer(var) if var.kind == VarKind.Any => Some(Free.Ty(var)),
+                        _ => None,
+                    }
+                },
+                .Value(value) => {
+                    let values = &checker.names.program.types.values
+                    match match checker.body.infer.resolve_value(values, value) {
+                        Ok(value) => Ok(values[value]),
+                        Err(reported) => Err(reported),
+                    } {
+                        Ok(.Infer(index:, ..)) => Some(Free.Value(index)),
+                        _ => None,
+                    }
+                },
+            }
+            if free is Some(free) {
+                let slot = start + position
+                let name = checker.names.program.defs.generic_params[slot].name
+                let at = checker.names.at(node)
+                let error = SemaError.Check(CheckError.CannotInfer(name:, at:))
+                let reported = checker.names.error(error)
+                match free {
+                    .Ty(var) => checker.body.infer.bind(var, checker.error),
+                    .Value(index) => checker.body.infer.bind_value(index, Err(reported)),
+                }
+            }
+        }
+    }
+    checker.body.pending.inferred.clear()
+    // One left free is the error by now.
+    for nth in 0..checker.body.pending.held.len() {
+        mut held = checker.body.pending.held[nth]
+        held.ty = resolved(checker, held.ty)
+        marked_arg(&mut checker.names, held)
+    }
+    checker.body.pending.held.clear()
+}
+
+/// [`infer_stated`] of each call of the body, for as long as one tells of another. Each round makes a type
+/// known, of which there are as many as the body has.
+pub(parent) fn settle_stated(checker: &mut Checker) {
+    if !checker.names.program.traits.has_stated {
+        return
+    }
+    mut is_told = true
+    while is_told {
+        is_told = false
+        for nth in 0..checker.body.pending.obligations.len() {
+            let Obligation(callee:, args:, node:, ..) = checker.body.pending.obligations[nth]
+            let is_first = nth == 0 || checker.body.pending.obligations[nth - 1].node != node
+            is_told = is_first && infer_stated(checker, callee, args, node) || is_told
+        }
+    }
+}
+
+/// Holds each bound noted of a call to the arguments the body gives it, where the bounds
+/// of the function being checked hold.
+pub(parent) fn settle_obligations(checker: &mut Checker) {
+    let env = checker.names.scope.env
+    let obligations = replace(&mut checker.body.pending.obligations, Vec.new(checker.heap))
+    for obligation in &obligations {
+        let goal = goal_of(checker, *obligation) else { continue }
+        match solve_asked(checker.names.program, goal, env) {
+            Ok(_) => { },
+            Err(unmet) => { bound_unmet(checker, *obligation, unmet.move()) },
+        }
+    }
+    checker.body.pending.obligations = obligations.move()
+    checker.body.pending.obligations.clear()
+}
+
+/// Holds each value hidden behind a `dyn` to implement its trait.
+pub(parent) fn settle_hidings(checker: &mut Checker) {
+    let env = checker.names.scope.env
+    for nth in 0..checker.body.pending.hidings.len() {
+        let Hiding(ty:, dyn_ty:, node:) = checker.body.pending.hidings[nth]
+        let ty = resolved(checker, ty)
+        // What is an error, or holds one, is reported.
+        if checker.names.program.types.facts(ty).holds_error {
+            continue
+        }
+        let args = resolved_args(checker, dyn_ty.args) catch _ { continue }
+        let DynTy(def:, stated:, threads:, ..) = dyn_ty
+        let dyn_ty = DynTy(def:, args:, stated:, threads:)
+        let program = &mut *checker.names.program
+        let goal = dyn_trait_ref(program, ty, dyn_ty)
+        match solve(program, goal, env) {
+            Err(unmet) => {
+                let at = checker.names.at(node)
+                conformance.unmet(&mut checker.names, unmet.move(), at, None).drop()
+            },
+            Ok(_) => if hides_other(checker, ty, dyn_ty) is
+                    Some(StatedPair(item:, found:, stated:)) {
+                let at = checker.names.at(node)
+                let error = TraitError.StatedOther(ty:, item:, found:, stated:, at:)
+                checker.names.error(SemaError.Trait(error)).drop()
+            },
+        }
+    }
+    checker.body.pending.hidings.clear()
+}
+
+/// Notes that a value of `ty` is taken at `node` as one of a type that says `threads`.
+pub(parent) fn crosses(checker: &mut Checker, ty: TyId, threads: ThreadMarks, node: NodeId) {
+    if threads != NO_THREADS {
+        checker.body.pending.crossings.push(Crossing(ty:, threads:, node:))
+    }
+}
+
+/// Holds each value taken as one of a type that says `Send` or `Sync` to be so.
+pub(parent) fn settle_crossings(checker: &mut Checker) {
+    let env = checker.names.scope.env
+    for nth in 0..checker.body.pending.crossings.len() {
+        let Crossing(ty:, threads:, node:) = checker.body.pending.crossings[nth]
+        let ty = resolved(checker, ty)
+        if checker.names.program.types.facts(ty).holds_error {
+            continue
+        }
+        let listed = [ThreadTrait.Send, ThreadTrait.Sync]
+        for which in &listed {
+            let program = &mut *checker.names.program
+            if threads.has(*which) {
+                if thread_goal(program, *which, ty) is Some(goal) {
+                    match solve(program, goal, env) {
+                        Err(unmet) => {
+                            let at = checker.names.at(node)
+                            conformance.unmet(&mut checker.names, unmet.move(), at, None).drop()
+                            // What is in the way of one is most often in the way of the other.
+                            break
+                        },
+                        _ => { },
+                    }
+                }
+            }
+        }
+    }
+    checker.body.pending.crossings.clear()
+}
