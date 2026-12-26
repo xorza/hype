@@ -1,5 +1,5 @@
 //! What another program packed, and how a test unpacks it.
-@when(test) module
+@when(test || bench) module
 
 use adler32.Adler32
 use core.alloc.Heap

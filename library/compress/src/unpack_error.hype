@@ -1,6 +1,6 @@
 export enum UnpackError {
-    /// The byte at this place, counted from 0, or one of the few before it, is not what the format has there. Of zstd it is the block, or
-    /// the head, that ends there.
+    /// The byte at this place, counted from 0, or one of the few before it, is not what the format has there. Of zstd and xz it is the block, the
+    /// chunk or the head that ends there.
     Malformed(at: u64),
     /// The bytes are not those that were packed.
     WrongChecksum,
@@ -10,6 +10,6 @@ export enum UnpackError {
     TooLarge,
     /// So many of the last bytes would have to be kept to go on, and that is more than the program allows.
     WindowTooLarge(bytes: u64),
-    /// The format has it, and this library does not: a dictionary.
+    /// The format has it, and this library does not: of zstd a dictionary, and of xz another filter than LZMA2 and another sum than CRC-32 and CRC-64.
     Unsupported,
 }

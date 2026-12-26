@@ -13,6 +13,20 @@ In MB of what comes out in a second, the best of several runs, of files that `zs
 
 - **Tried and not kept**: two literals from one entry of the table, as our Deflate has it, is slower by a tenth to a fifth on the program, as its literals are few and each table costs one more pass. The last three distances in variables instead of an array: no change that shows.
 
+## Unpacking xz
+
+The same text, program and numbers, packed by preset 6, by ours and by `liblzma` 5.8.5 with its loop in assembly, in MB/s of what is given:
+
+| | bytes packed | ours | `liblzma` |
+|---|---|---|---|
+| text | 465,592 | 131 | 193 |
+| program | 2,330,700 | 164 | 284 |
+| numbers | 2,678,456 | 22 | 42 |
+
+Tried, for the text: the reader's three numbers by reference 14, by value 64; the literals with no branch 80; lengths and high bits of distances too 92, and their low bits 99; the bits of a distance that are as likely as not 109.
+
+Of 520 right files, of any of its ways, windows and sums, all gave the same as the tool `xz`. Of 9,000 cut and changed ones each was taken by both or by none, but for one that asks for a larger window than it was given. Of the 72 samples of XZ Utils six are not taken that `xz` takes: five by their filters and one by its SHA-256. `xz` takes a seventh with a sum that it does not know, and says that it did not check it, which here is an error.
+
 ## Packing
 
 What the three efforts make of the same text and program, and of 4 MB of small numbers around a middle, beside the levels 1, 3 and 9 of `libzstd` 1.6, each with a checksum:

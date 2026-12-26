@@ -28,6 +28,13 @@ impl Place {
         place
     }
 
+    /// Where the byte is that stands `distance` before `at`, of those that may be copied.
+    @inline
+    pub fn back(self: &Self, at: usize, distance: usize) -> usize {
+        let there = at - self.begin
+        if distance <= there { at - distance } else { self.past - (distance - there) }
+    }
+
     /// Copies what begins before the front of the room, at its end. False where that is farther back than the window or what was given.
     @cold
     pub fn repeat_past(

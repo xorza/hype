@@ -51,3 +51,16 @@ From [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878). `zstd.hype` is what a p
 - **Shares of states are given one by one to who saves the most by it**, which is the best there is, or a bit off it.
 - **A frame says how long it is and has a checksum**, as the tool `zstd` writes it. It asks a reader to keep 4 MiB at the most, of the 8 that every one has.
 - **What is packed is held to what our own reader gives, and that to `libzstd`**, and its size to the levels 1, 3 and 9: within two in a hundred.
+
+## xz
+
+Files of `.xz`, by [their format](https://tukaani.org/xz/xz-file-format.txt) and the [specification of LZMA](https://www.7-zip.org/sdk.html).
+
+`streams.hype` reads what stands around the bytes, streams of blocks of chunks and the index behind them, and `lzma.hype` a chunk. `unpacking.hype`, which it has together with zstd, keeps the room and the window.
+
+- **It is unpacked and not packed.** [Zig](https://ziglang.org/download/) gives its releases for Linux and macOS as `.tar.xz` alone, so what unpacks archives has to read it. What a program packs itself is better packed by zstd, which unpacks several times as fast. Refused: to leave it out, as Go and .NET do.
+- **Of its filters, LZMA2 alone**, which is what `xz` packs by unless told otherwise. Those for the code of a processor and `delta` are `Unsupported`, and the older `.lzma` is no file of it.
+- **CRC-32 and CRC-64 are checked, and SHA-256 is `Unsupported`**, as is a sum that the format has no name for yet. The format has a reader know CRC-32 and leaves the rest open; CRC-64 is what `xz` writes. Refused: to unpack and not check, which it allows with a warning that nobody would read; `hype.crypto` as a dependency of each program that reads a PNG.
+- **Streams that stand one after another are read, with the zeros between them**, and Python stops at those. The index is held to the blocks by how many there are and a sum over their sizes, as `liblzma` does, so that it takes no more memory the more there are.
+- **A bit of a literal, a length or a distance is read with no branch**, as `liblzma` does since 5.6, since what is packed well is not foreseen. The three numbers of a reader are given to a function and back by value: by reference they stay in memory, at a quarter of the speed. It unpacks at [more than half of `liblzma`'s speed](../../docs/research/2026-12-26-compression-measured.md#unpacking-xz).
+- **It is held to the samples of XZ Utils, and to what Python packs**, cut and changed, and to files put together by hand, by `test_data/xz.py`.

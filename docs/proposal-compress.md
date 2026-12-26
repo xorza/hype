@@ -78,14 +78,6 @@ export fn extract(heap: Heap, bytes: &[u8], folder: &Str, limits: ExtractLimits)
 - **Three efforts**, near the levels 1, 3 and 9 in size. Refused: 22 numbers. The search of level 19, a third smaller here at a hundredth of the speed, waits for a program.
 - **Checksums are checked, frames that stand one after another are all read, and one that needs a dictionary is an error.** Dictionaries wait for a program.
 
-**xz**
-
-- **It is unpacked and not packed.** [Zig](https://ziglang.org/download/) gives its releases for Linux and macOS as `.tar.xz` alone, and [Node](https://nodejs.org/dist/latest-v24.x/) beside `.tar.gz`, so `extract` has to read it. What a program packs itself is better packed by zstd, which unpacks many times as fast. Refused: to leave it out, as Go and .NET do.
-- **Of its filters, LZMA2 alone**, which is what `xz` packs by unless told otherwise. Those for the code of a processor and `delta` are `Unsupported`, and so is the older `.lzma`.
-- **CRC-32 and CRC-64 are checked, and SHA-256 is `Unsupported`.** The [format](https://tukaani.org/xz/xz-file-format.txt) has a reader know CRC-32 and leaves the rest open; CRC-64 is what `xz` writes. Refused: to unpack and not check, which it allows with a warning that nobody would read; `hype.crypto` as a dependency of each program that reads a PNG.
-- **Streams that stand one after another are read, with the zeros between them, and the index at the end is held to the blocks.**
-- **It is to unpack at half of `liblzma`'s speed or more.** A result below that is measured and shown before the next item.
-
 **Archives**
 
 - **One package for both formats**, as `extract` and `Entry` are of both.
@@ -107,10 +99,9 @@ export fn extract(heap: Heap, bytes: &[u8], folder: &Str, limits: ExtractLimits)
 
 ## The plan
 
-1. **xz unpacks**: held to the sample files of XZ Utils, the bad ones among them, and to what Python's `lzma` packs at each preset, cut and changed as those of zstd, and measured.
-2. **Tar**, read and written: files of GNU tar, `bsdtar` and Python; the file of CVE-2025-62518; every head changed at every byte.
-3. **Zip**, read and written: files of Python's `zipfile` and Info-ZIP's; the bomb; the cases that PyPI refuses; more than 65,535 files, and sizes past 4 GiB by a head alone.
-4. **`extract`**, with two private operations of `Fs`, for a link and for a file's time. Tests: a tar in each of the four ways, a window past the limit, each way out that Python's CVEs of 2025 took, and names that differ only by case on a disk that sees no difference.
+1. **Tar**, read and written: files of GNU tar, `bsdtar` and Python; the file of CVE-2025-62518; every head changed at every byte.
+2. **Zip**, read and written: files of Python's `zipfile` and Info-ZIP's; the bomb; the cases that PyPI refuses; more than 65,535 files, and sizes past 4 GiB by a head alone.
+3. **`extract`**, with two private operations of `Fs`, for a link and for a file's time. Tests: a tar in each of the four ways, a window past the limit, each way out that Python's CVEs of 2025 took, and names that differ only by case on a disk that sees no difference.
 
 ## Found
 

@@ -1,0 +1,31 @@
+//! [`xz`](https://tukaani.org/xz/xz-file-format.txt), as in a file `.xz`, of LZMA2 and no other filter.
+
+use core.alloc.Heap
+use core.vec.Vec
+use step.Step
+use unpack_error.UnpackError
+use unpacking.Unpacking
+use xz.streams.Streams
+
+/// What `bytes` were before they were packed. An error where that is more than `bytes_max`: 100 bytes may give 600 KiB. Of several files behind one another it is all they have.
+export fn unpack(heap: Heap, bytes: &[u8], bytes_max: usize) -> Result[Vec[u8], UnpackError] {
+    // The window is of what it gives, and takes no more room.
+    Unpacking.new(heap, Streams.new(heap, 0xffff_ffff_ffff_ffff)).whole(bytes, bytes_max)
+}
+
+/// Unpacks what comes piece by piece, and keeps as many of the last bytes as what was packed asks for.
+export struct Unpacker { unpacking: Unpacking[Streams] }
+
+impl Unpacker {
+    /// One of which no more than `window_max` bytes may be asked. `xz` packs for 8 MiB unless it is told otherwise, and for 64 at its best. It takes the memory
+    /// only as it is given what fills it.
+    export fn new(heap: Heap, window_max: usize) -> Unpacker {
+        Unpacker(unpacking: Unpacking.new(heap, Streams.new(heap, u64.from(window_max))))
+    }
+
+    /// What the next of `input` gives. Where that is nothing and it is not done, it took all of the input and needs more: a program whose input ends there was given
+    /// something that is cut short. Else what is left of the input is for the next call, also where nothing is left.
+    export fn step(self: &mut Self, input: &[u8]) -> Result[Step, UnpackError] {
+        self.unpacking.step(input)
+    }
+}
