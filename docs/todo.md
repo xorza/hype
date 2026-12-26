@@ -26,11 +26,6 @@
 - UI, with accessibility
 - audio output
 - regex, linear time
-- SQLite binding
-- file watching
-- temporary files
-- config and cache folders
-- zip, tar, zstd
 - WebSocket
 - time zones
 
