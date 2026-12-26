@@ -1,7 +1,7 @@
 # `hype.gpu`
 
-The GPU, by the system's own driver. [`examples/triangle`](../../examples/triangle/src/main.hype) is a whole program. Vulkan 1.4 on Linux is
-there; on macOS and Windows `Gpu.open` gives `NotSupported`, until each has its part of the
+The GPU, by the system's own driver. [`examples/triangle`](../../examples/triangle/src/main.hype) is a whole program. Vulkan 1.4 on Linux and
+Windows is there; on macOS `Gpu.open` gives `NotSupported`, until it has its part of the
 [proposal](../../docs/proposal-windows-and-gpu.md).
 
 - **The effect `Gpu` is what asks a device or waits for one**: to open it, to submit, to present. Making a pipeline and recording commands
@@ -45,10 +45,13 @@ there; on macOS and Windows `Gpu.open` gives `NotSupported`, until each has its 
 
 - **`MAILBOX` where there is one**: `hype.window` draws when the compositor asks for a picture, so nothing is to wait a second time. With
   `FIFO` a driver may wait in the call for a window that nobody sees.
-- **An earlier chain ends by the fences of `VK_KHR_swapchain_maintenance1`**, which say when the system is done with a picture, and a device without
-  it does not present. Refused: `vkDeviceWaitIdle` at each new size, as
-  [wgpu](https://github.com/gfx-rs/wgpu/blob/trunk/wgpu-hal/src/vulkan/swapchain/native.rs) does, by which the frame that has the new size waits for the
-  one before; a guess that some frames later nobody uses it, which nothing [promises](https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html).
+- **An earlier chain ends by the fences of `VK_KHR_swapchain_maintenance1`**, which say when the system is done with a picture. AMD's driver for Windows has
+  no such fences, and there it is told by a picture that the system gives again: it is done with what was presented before, as in
+  [Khronos' sample](https://docs.vulkan.org/samples/latest/samples/api/swapchain_recreation/README.html). While a window is resized none is given again, so each
+  fourth new size waits for the GPU there. Refused: no pictures on such a device; the second way on every device, as it is told far later; `vkDeviceWaitIdle`
+  at each new size, as [wgpu](https://github.com/gfx-rs/wgpu/blob/trunk/wgpu-hal/src/vulkan/swapchain/native.rs) does, by which the frame that has the new
+  size waits for the one before;
+  a guess that some frames later nobody uses it, which nothing [promises](https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html).
 - **Colors are standard or extended**, `ColorRange`: the second is 16-bit floats, linear, with 1 as white and more than that as brighter, which Metal, Windows and
   `VK_EXT_swapchain_colorspace` all have. Where a desktop has none, the swapchain is standard and says so. Refused: HDR10, by which each shader encodes its
   own output, and blending is wrong.

@@ -4,8 +4,8 @@ What the systems' libraries declare of windows and of the GPU, for `hype.window`
 sources are [here](../../docs/research/2026-12-26-windows-and-gpu.md). A program uses none of its modules: it lists `hype.platform` in its
 `allow_unsafe`, and that is all.
 
-`vulkan` is of every system. `linux/` is libwayland, its protocols, and how a library is opened as the program runs. On macOS and Windows
-`Loader.open` gives `NotSupported`, until each has its part of the [proposal](../../docs/proposal-windows-and-gpu.md).
+`vulkan` is of Linux and Windows. `linux/` is libwayland, its protocols, and how a library is opened as the program runs, and `windows/` the same of
+Windows. On macOS `Loader.open` gives `NotSupported`, until it has its part of the [proposal](../../docs/proposal-windows-and-gpu.md).
 
 - **One package, with a module for each library of a system**, as both others need a type that a window is presented by, and a program lists one name for
   `allow_unsafe`. Refused: a package for each system, as every package is checked on every machine anyway. Cost: a program that only computes on the GPU
@@ -21,7 +21,8 @@ sources are [here](../../docs/research/2026-12-26-windows-and-gpu.md). A program
   operator for each type.
 - **`tests/platform/layouts.py` holds each struct to C's headers**, its size and where each field is, in a job of CI. Refused: the same in the gate, which
   would need the headers on every machine.
-- **libvulkan is opened as the program runs**, so a machine without it gives an error. Declared by `extern`, the system would not start the program. libwayland
+- **Vulkan is opened as the program runs**, so a machine without it gives an error. Declared by `extern`, the system would not start the program. On Windows
+  it is taken from the system's folder alone, where each driver has it, so none that lies beside the program is run in its place. libwayland
   is declared: a program that opens windows does nothing without it, and one that does not never loads it.
 - **An event of Wayland is a variant of one enum, whichever object it is of**, as libwayland gives them all to one function by
   `wl_proxy_add_dispatcher`. Refused: a struct of functions for each interface, as C has, each of which casts its own pointer.

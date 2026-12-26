@@ -7,7 +7,7 @@ use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
-use device.{Device, FOREVER_NS, Presenting, listed}
+use device.{Device, FOREVER_NS, Presenting, WindowCommands, listed}
 use format.Format
 use gpu.Gpu
 use gpu_error.{GpuError, Lack, check}
@@ -55,6 +55,8 @@ export struct Swapchain {
     slots: Array[Slot, FRAMES_AHEAD],
     /// How many frames were begun, which numbers the one that is being drawn.
     frames: u64,
+    /// The system is done with what the frames before this number presented.
+    frames_released: u64,
     /// The place in `chain` of the picture that a frame was given and that was not presented yet.
     acquired: Option[usize],
     /// The system asked for another chain.
@@ -63,7 +65,12 @@ export struct Swapchain {
 
 /// What a frame uses, until the GPU is done with it.
 @derive(Copy)
-struct Slot { available: VkSemaphore, done_at: u64 }
+struct Slot {
+    available: VkSemaphore,
+    done_at: u64,
+    /// Once the GPU is done with it, the system is with what the frames before this number presented.
+    releases: u64,
+}
 
 /// The pictures of one size.
 struct Chain {
@@ -73,6 +80,8 @@ struct Chain {
     images: Vec[Image],
     /// The number of the last submission that used one of its pictures.
     done_at: u64,
+    /// The number after the last frame that presented one, or 0.
+    presented: u64,
 }
 
 struct Image {
@@ -82,9 +91,11 @@ struct Image {
     /// Makes it one to be shown.
     after: VkCommandBuffer,
     drawn: VkSemaphore,
-    /// Signaled once the system takes no more of `drawn`, where `is_presented`.
+    /// Signaled once the system takes no more of `drawn`, where the device has such fences and `is_presented`.
     released: VkFence,
     is_presented: bool,
+    /// The number after the last frame that presented it, or 0.
+    presented: u64,
 }
 
 /// What the colors of a window's pictures may be. They are linear for a shader in both, with the red, green and blue of sRGB.
@@ -164,6 +175,7 @@ impl Swapchain {
                     retired: Vec.new(device.heap),
                     slots: found.slots,
                     frames: 0,
+                    frames_released: 0,
                     acquired: None,
                     is_stale: false,
                 ),
@@ -185,6 +197,7 @@ impl Swapchain {
             self.give_back()?
         }
         self.device.wait(self.slot().done_at)?
+        self.frames_released = max(self.frames_released, self.slot().releases)
         self.end_retired(RETIRED_MAX)?
         if !is_same {
             self.replace_chain(size)?
@@ -221,6 +234,7 @@ impl Swapchain {
         let device = self.device
         let table = self.presenting.swapchain
         let number = self.frames
+        let has_fences = self.presenting.has_fences
         let handle = self.current().handle
         mut index = 0_u32
         unsafe {
@@ -242,12 +256,15 @@ impl Swapchain {
             self.acquired = Some(place)
             let image = &mut self.current_mut().images[place]
             image.picture.frame = Some(number)
-            if image.is_presented {
+            // The system gave it again, so it was done with it by the time that `available` is signaled, and with all before.
+            let releases = image.presented
+            if image.is_presented && has_fences {
                 let commands = &device.commands
                 check((commands.vkWaitForFences)(device.handle, 1, &image.released, 1, FOREVER_NS))?
                 check((commands.vkResetFences)(device.handle, 1, &image.released))?
-                image.is_presented = false
             }
+            image.is_presented = false
+            self.slot_mut().releases = releases
         }
         true
     }
@@ -287,7 +304,7 @@ impl Swapchain {
         let of_fence = vulkan.VkSwapchainPresentFenceInfoKHR(swapchainCount: 1, pFences: &released)
         let index = u32.from(place)
         let info = vulkan.VkPresentInfoKHR(
-            pNext: link(&of_fence),
+            pNext: if self.presenting.has_fences { link(&of_fence) } else { None },
             waitSemaphoreCount: 1,
             pWaitSemaphores: at(&drawn),
             swapchainCount: 1,
@@ -301,7 +318,13 @@ impl Swapchain {
         let is_refused = code == vulkan.VK_ERROR_OUT_OF_HOST_MEMORY ||
             code == vulkan.VK_ERROR_OUT_OF_DEVICE_MEMORY ||
             code == vulkan.VK_ERROR_DEVICE_LOST
-        self.current_mut().images[place].is_presented = !is_refused
+        if !is_refused {
+            let presented = self.frames
+            let chain = self.current_mut()
+            chain.presented = presented
+            chain.images[place].is_presented = true
+            chain.images[place].presented = presented
+        }
         self.window.presented()
         if code == vulkan.VK_ERROR_OUT_OF_DATE_KHR {
             return Ok(())
@@ -335,6 +358,9 @@ impl Swapchain {
                 width: max(min(size.width, can.maxImageExtent.width), can.minImageExtent.width),
                 height: max(min(size.height, can.maxImageExtent.height), can.minImageExtent.height),
             )
+            if extent.width == 0 || extent.height == 0 {
+                fail GpuError.CannotPresent(Lack.Size)
+            }
             // One is shown, one waits to be, and one is drawn to. A 0 is no limit.
             let count_max = if can.maxImageCount == 0 { 0xffff_ffff } else { can.maxImageCount }
             let info = vulkan.VkSwapchainCreateInfoKHR(
@@ -367,6 +393,7 @@ impl Swapchain {
                 size:,
                 images: Vec.new(device.heap),
                 done_at: 0,
+                presented: 0,
             )
             match self.fill(&mut chain, extent) {
                 Ok(_) => chain.move(),
@@ -424,6 +451,7 @@ impl Swapchain {
                     drawn: VkSemaphore(),
                     released: VkFence(),
                     is_presented: false,
+                    presented: 0,
                 )
                 let code = (commands.vkCreateImageView)(
                     device.handle,
@@ -436,10 +464,17 @@ impl Swapchain {
                 check(code)?
                 let image = &mut chain.images[at]
                 image.drawn = device.new_semaphore()?
-                let fence_info = vulkan.VkFenceCreateInfo()
-                check(
-                    (commands.vkCreateFence)(device.handle, &fence_info, None, &mut image.released),
-                )?
+                if self.presenting.has_fences {
+                    let fence_info = vulkan.VkFenceCreateInfo()
+                    check(
+                        (commands.vkCreateFence)(
+                            device.handle,
+                            &fence_info,
+                            None,
+                            &mut image.released,
+                        ),
+                    )?
+                }
                 record_change(
                     device,
                     image.before,
@@ -462,10 +497,18 @@ impl Swapchain {
     fn end_retired(self: &mut Self, count_max: usize) -> Result[(), GpuError] {
         while !self.retired.is_empty() {
             let must_wait = self.retired.len() >= count_max
-            if !is_released(self.device, &self.retired[0], must_wait)? {
-                return Ok(())
-            }
             let chain = self.retired.remove(0)
+            match self.is_released(&chain, must_wait) {
+                Ok(true) => { },
+                Ok(false) => {
+                    self.retired.insert(0, chain.move())
+                    return Ok(())
+                },
+                Err(error) => {
+                    self.retired.insert(0, chain.move())
+                    fail error
+                },
+            }
             unsafe { self.end_chain(chain.move()) }
         }
     }
@@ -485,6 +528,50 @@ impl Swapchain {
         }
     }
 
+    /// Whether the GPU and the system are done with each picture of `chain`.
+    fn is_released(self: &mut Self, chain: &Chain, must_wait: bool) -> Result[bool, GpuError] {
+        let device = self.device
+        if must_wait {
+            device.wait(chain.done_at)?
+        } else if device.done()? < chain.done_at {
+            return Ok(false)
+        }
+        if !self.presenting.has_fences {
+            if self.frames_released < chain.presented {
+                if !must_wait {
+                    return Ok(false)
+                }
+                // Nothing is promised to say it of a picture that is not given again, and no driver is known to need more.
+                device.wait_idle()?
+                self.frames_released = self.frames
+            }
+            return Ok(true)
+        }
+        for image in chain.images.iter() {
+            if !image.is_presented {
+                continue
+            }
+            let code = unsafe {
+                if must_wait {
+                    (device.commands.vkWaitForFences)(
+                        device.handle,
+                        1,
+                        &image.released,
+                        1,
+                        FOREVER_NS,
+                    )
+                } else {
+                    (device.commands.vkGetFenceStatus)(device.handle, image.released)
+                }
+            }
+            check(code)?
+            if code == vulkan.VK_NOT_READY {
+                return Ok(false)
+            }
+        }
+        true
+    }
+
     pub fn end(self: Self) {
         mut swapchain = self.move()
         let device = swapchain.device
@@ -496,11 +583,9 @@ impl Swapchain {
         if replace(&mut swapchain.chain, None) is Some(chain) {
             swapchain.retired.push(chain.move())
         }
-        for chain in swapchain.retired.iter() {
-            is_released(device, chain, true).drop()
-        }
         unsafe {
             while swapchain.retired.pop() is Some(chain) {
+                swapchain.is_released(&chain, true).drop()
                 swapchain.end_chain(chain.move())
             }
             for slot in &swapchain.slots {
@@ -516,48 +601,24 @@ impl Swapchain {
     }
 }
 
-/// Whether the GPU and the system are done with each picture of `chain`.
-fn is_released(device: &Device, chain: &Chain, must_wait: bool) -> Result[bool, GpuError] {
-    if must_wait {
-        device.wait(chain.done_at)?
-    } else if device.done()? < chain.done_at {
-        return Ok(false)
-    }
-    for image in chain.images.iter() {
-        if !image.is_presented {
-            continue
-        }
-        let code = unsafe {
-            if must_wait {
-                (device.commands.vkWaitForFences)(device.handle, 1, &image.released, 1, FOREVER_NS)
-            } else {
-                (device.commands.vkGetFenceStatus)(device.handle, image.released)
-            }
-        }
-        check(code)?
-        if code == vulkan.VK_NOT_READY {
-            return Ok(false)
-        }
-    }
-    true
-}
-
 unsafe fn new_surface(
     device: &Device,
     presenting: &Presenting,
     window: &Surface,
 ) -> Result[VkSurfaceKHR, GpuError] {
     mut surface = VkSurfaceKHR()
-    match window.system() {
-        .Wayland(display:, surface: of_window) => {
-            let table = presenting.wayland else { fail GpuError.CannotPresent(Lack.Surface) }
+    let code = match (commands: presenting.window, of: window.system()) {
+        (commands: .Wayland(table), of: .Wayland(display:, surface: of_window)) => {
             let info = vulkan.VkWaylandSurfaceCreateInfoKHR(display:, surface: of_window)
-            check(unsafe {
-                (table.vkCreateWaylandSurfaceKHR)(device.instance, &info, None, &mut surface)
-            })?
+            unsafe { (table.vkCreateWaylandSurfaceKHR)(device.instance, &info, None, &mut surface) }
+        },
+        (commands: .Win32(table), of: .Win32(program:, window: of_window)) => {
+            let info = vulkan.VkWin32SurfaceCreateInfoKHR(hinstance: program, hwnd: of_window)
+            unsafe { (table.vkCreateWin32SurfaceKHR)(device.instance, &info, None, &mut surface) }
         },
         _ => fail GpuError.CannotPresent(Lack.Surface),
     }
+    check(code)?
     surface
 }
 
@@ -619,7 +680,10 @@ unsafe fn of_surface(
             format:,
             present_mode:,
             alpha: opaque,
-            slots: [Slot(available: first, done_at: 0), Slot(available: second, done_at: 0)],
+            slots: [
+                Slot(available: first, done_at: 0, releases: 0),
+                Slot(available: second, done_at: 0, releases: 0),
+            ],
         )
     }
 }

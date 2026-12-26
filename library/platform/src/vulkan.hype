@@ -1505,6 +1505,16 @@ export struct VkWaylandSurfaceCreateInfoKHR {
 
 @layout(c)
 @derive(Copy)
+export struct VkWin32SurfaceCreateInfoKHR {
+    export sType: i32 = 1000009000,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export hinstance: isize,
+    export hwnd: isize,
+}
+
+@layout(c)
+@derive(Copy)
 export struct VkWriteDescriptorSet {
     export sType: i32 = 35,
     export pNext: Option[*u8] = None,
@@ -1605,6 +1615,17 @@ export struct WaylandCommands {
     export vkCreateWaylandSurfaceKHR: extern fn(
         VkInstance,
         *VkWaylandSurfaceCreateInfoKHR,
+        Option[*u8],
+        *mut VkSurfaceKHR,
+    ) -> i32,
+}
+
+/// What an instance with `VK_KHR_win32_surface` is asked.
+@derive(CommandTable, Copy)
+export struct Win32Commands {
+    export vkCreateWin32SurfaceKHR: extern fn(
+        VkInstance,
+        *VkWin32SurfaceCreateInfoKHR,
         Option[*u8],
         *mut VkSurfaceKHR,
     ) -> i32,

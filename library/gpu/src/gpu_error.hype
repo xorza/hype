@@ -34,7 +34,7 @@ export enum GpuError {
 @derive(Copy)
 @non_exhaustive
 export enum Lack {
-    /// `VK_KHR_swapchain_maintenance1`, or what it stands on.
+    /// `VK_KHR_swapchain`, or what it stands on.
     Swapchain,
     /// A way from this device to the kind of surface.
     Surface,
@@ -42,6 +42,8 @@ export enum Lack {
     Format,
     /// A picture with nothing seen through it.
     Opaque,
+    /// A size, as long as its window is minimized.
+    Size,
 }
 
 impl GpuError {
@@ -97,10 +99,11 @@ impl Show for GpuError {
 impl Show for Lack {
     fn show(self: &Self, out: &mut Writer) {
         out.write(match self {
-            .Swapchain => "there is no `VK_KHR_swapchain_maintenance1`",
+            .Swapchain => "there is no `VK_KHR_swapchain`",
             .Surface => "it takes no surface of this kind",
             .Format => "it has no format of 8 bits encoded as sRGB",
             .Opaque => "what is behind it would be seen",
+            .Size => "it has no size, as its window is minimized",
         })
     }
 }

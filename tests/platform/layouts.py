@@ -18,6 +18,12 @@ HEADERS = """
 #include <stdio.h>
 #define VK_USE_PLATFORM_WAYLAND_KHR
 #include <vulkan/vulkan.h>
+// What Vulkan's own header for Windows names of `windows.h`, which is on no other system.
+typedef void *HINSTANCE, *HWND, *HMONITOR, *HANDLE;
+typedef const unsigned short *LPCWSTR;
+typedef unsigned long DWORD;
+typedef struct SECURITY_ATTRIBUTES SECURITY_ATTRIBUTES;
+#include <vulkan/vulkan_win32.h>
 #include <wayland-util.h>
 """
 

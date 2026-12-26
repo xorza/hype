@@ -1,6 +1,7 @@
 //! A device of the machine, and what all that is made of it shares.
 
 use core.alloc.Heap
+use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.{Copy, Send, Sync}
 use core.{mem, target}
@@ -22,7 +23,7 @@ use platform.vulkan.{
     VkPhysicalDeviceMemoryProperties, VkPhysicalDeviceProperties2, VkPipeline, VkPipelineLayout,
     VkPipelineLayoutCreateInfo, VkPushConstantRange, VkQueue, VkQueueFamilyProperties, VkSemaphore,
     VkSemaphoreCreateInfo, VkSemaphoreSubmitInfo, VkSemaphoreTypeCreateInfo, VkSemaphoreWaitInfo,
-    VkSubmitInfo2, WaylandCommands,
+    VkSubmitInfo2, WaylandCommands, Win32Commands,
 }
 use platform.vulkan_loader.{LoadError, Loader, device_commands}
 use pointer.{at, link}
@@ -36,19 +37,24 @@ use tickets.Tickets
 export comptime ROOT_SIZE_MAX = 256_usize
 
 comptime VERSION_1_4 = 0x0040_4000_u32
-/// What a swapchain takes of the instance and of the device, each name with the zero that C ends it by.
-comptime SURFACE_EXTENSIONS: Array[&Str, 3] = [
+/// What a swapchain takes of the instance, each name with the zero that C ends it by.
+comptime SURFACE_EXTENSIONS: Array[&Str, 2] = [
     "VK_KHR_surface\0",
+    comptime match target.os {
+        .Windows => "VK_KHR_win32_surface\0",
+        _ => "VK_KHR_wayland_surface\0",
+    }
+]
+/// What `FENCES_EXTENSION` takes of the instance.
+comptime SURFACE_FENCES_EXTENSIONS: Array[&Str, 2] = [
     "VK_KHR_get_surface_capabilities2\0",
     "VK_KHR_surface_maintenance1\0",
 ]
 /// With it a surface tells of more than sRGB, and a range that is not the standard one is not there without it.
 comptime COLORS_EXTENSION = "VK_EXT_swapchain_colorspace\0"
-comptime WAYLAND_EXTENSION = "VK_KHR_wayland_surface\0"
-comptime SWAPCHAIN_EXTENSIONS: Array[&Str, 2] = [
-    "VK_KHR_swapchain\0",
-    "VK_KHR_swapchain_maintenance1\0",
-]
+comptime SWAPCHAIN_EXTENSION = "VK_KHR_swapchain\0"
+/// With it a present has a fence.
+comptime FENCES_EXTENSION = "VK_KHR_swapchain_maintenance1\0"
 
 /// A GPU that is open until `close`. Several threads may use one.
 @must_close
@@ -83,8 +89,22 @@ struct Prelude { recorder: Recorder, ticket: u64 }
 @derive(Copy)
 pub struct Presenting {
     pub surface: SurfaceCommands,
-    pub wayland: Option[WaylandCommands],
+    pub window: WindowCommands,
     pub swapchain: SwapchainCommands,
+    pub has_fences: bool,
+}
+
+/// What makes a surface of a window.
+@derive(Copy)
+pub enum WindowCommands { Wayland(commands: WaylandCommands), Win32(commands: Win32Commands) }
+
+/// What an instance or a device has for showing pictures.
+@derive(Copy, Eq)
+enum Presents {
+    No,
+    Yes,
+    /// It says of each picture when the system is done with it.
+    WithFences,
 }
 
 struct Queue {
@@ -115,9 +135,9 @@ impl Device {
         unsafe {
             let loader = Loader.open() catch error { fail GpuError.of_load(error) }
             let global: GlobalCommands = load(loader.commands(heap, VkInstance()))?
-            let (instance:, can_present:) = open_instance(heap, &global)?
+            let (instance:, presents:) = open_instance(heap, &global)?
             let commands: InstanceCommands = load(loader.commands(heap, instance))?
-            match open_on(heap, &loader, instance, commands, can_present) {
+            match open_on(heap, &loader, instance, commands, presents) {
                 Ok(device) => device.move(),
                 Err(error) => {
                     (commands.vkDestroyInstance)(instance, None)
@@ -556,23 +576,28 @@ fn load[T: Copy](loaded: Result[T, LoadError]) -> Result[T, GpuError] {
 unsafe fn open_instance(
     heap: Heap,
     global: &GlobalCommands,
-) -> Result[(instance: VkInstance, can_present: bool), GpuError] {
+) -> Result[(instance: VkInstance, presents: Presents), GpuError] {
     unsafe {
         let found = listed(heap, VkExtensionProperties(), |count, to| {
             (global.vkEnumerateInstanceExtensionProperties)(None, count, to)
         })?
         mut names: Vec[*u8] = Vec.new(heap)
-        comptime if target.os == Os.Linux {
-            names.push(WAYLAND_EXTENSION.as_bytes().as_ptr())
+        mut presents = Presents.No
+        if SURFACE_EXTENSIONS.iter().all(|it| has(found.as_slice(), *it)) {
+            presents = Presents.Yes
+            for name in &SURFACE_EXTENSIONS {
+                names.push(name.as_bytes().as_ptr())
+            }
+            if has(found.as_slice(), COLORS_EXTENSION) {
+                names.push(COLORS_EXTENSION.as_bytes().as_ptr())
+            }
+            if SURFACE_FENCES_EXTENSIONS.iter().all(|it| has(found.as_slice(), *it)) {
+                presents = Presents.WithFences
+                for name in &SURFACE_FENCES_EXTENSIONS {
+                    names.push(name.as_bytes().as_ptr())
+                }
+            }
         }
-        for name in &SURFACE_EXTENSIONS {
-            names.push(name.as_bytes().as_ptr())
-        }
-        if has(found.as_slice(), COLORS_EXTENSION) {
-            names.push(COLORS_EXTENSION.as_bytes().as_ptr())
-        }
-        let can_present = SURFACE_EXTENSIONS.iter().all(|it| has(found.as_slice(), *it)) &&
-            (target.os != Os.Linux || has(found.as_slice(), WAYLAND_EXTENSION))
         let application = VkApplicationInfo(
             applicationVersion: 0,
             engineVersion: 0,
@@ -580,12 +605,12 @@ unsafe fn open_instance(
         )
         let info = VkInstanceCreateInfo(
             pApplicationInfo: at(&application),
-            enabledExtensionCount: if can_present { u32.from(names.len()) } else { 0 },
+            enabledExtensionCount: u32.from(names.len()),
             ppEnabledExtensionNames: Some(names.as_slice().as_ptr()),
         )
         mut instance = VkInstance()
         check((global.vkCreateInstance)(&info, None, &mut instance))?
-        (instance:, can_present:)
+        (instance:, presents:)
     }
 }
 
@@ -621,7 +646,7 @@ unsafe fn open_on(
     loader: &Loader,
     instance: VkInstance,
     commands: InstanceCommands,
-    can_present: bool,
+    presents: Presents,
 ) -> Result[Device, GpuError] {
     unsafe {
         let all = listed(heap, VkPhysicalDevice(), |count, to| {
@@ -647,11 +672,16 @@ unsafe fn open_on(
         let extensions = listed(heap, VkExtensionProperties(), |count, to| {
             (commands.vkEnumerateDeviceExtensionProperties)(physical, None, count, to)
         })?
-        let can_present = can_present &&
-            SWAPCHAIN_EXTENSIONS.iter().all(|it| has(extensions.as_slice(), *it))
-        let handle = open_handle(&commands, physical, family, can_present)?
+        let presents = if !has(extensions.as_slice(), SWAPCHAIN_EXTENSION) {
+            Presents.No
+        } else if presents == Presents.WithFences && !has(extensions.as_slice(), FENCES_EXTENSION) {
+            Presents.Yes
+        } else {
+            presents
+        }
+        let handle = open_handle(&commands, physical, family, presents)?
         let device_table: DeviceCommands = load(device_commands(heap, &commands, handle))?
-        match Shared.new(heap, loader, instance, &commands, &device_table, handle, can_present) {
+        match Shared.new(heap, loader, instance, &commands, &device_table, handle, presents) {
             Ok(shared) => {
                 mut queue = VkQueue()
                 (device_table.vkGetDeviceQueue)(handle, family, 0, &mut queue)
@@ -724,7 +754,7 @@ unsafe fn open_handle(
     commands: &InstanceCommands,
     physical: VkPhysicalDevice,
     family: u32,
-    can_present: bool,
+    presents: Presents,
 ) -> Result[VkDevice, GpuError] {
     let priority = 1.0_f32
     let queue = VkDeviceQueueCreateInfo(
@@ -733,15 +763,16 @@ unsafe fn open_handle(
         pQueuePriorities: at(&priority),
     )
     mut features = Features.needed()
-    let names = [
-        SWAPCHAIN_EXTENSIONS[0].as_bytes().as_ptr(),
-        SWAPCHAIN_EXTENSIONS[1].as_bytes().as_ptr(),
-    ]
+    let names = [SWAPCHAIN_EXTENSION.as_bytes().as_ptr(), FENCES_EXTENSION.as_bytes().as_ptr()]
     let info = VkDeviceCreateInfo(
-        pNext: link(features.linked(can_present)),
+        pNext: link(features.linked(presents == Presents.WithFences)),
         queueCreateInfoCount: 1,
         pQueueCreateInfos: at(&queue),
-        enabledExtensionCount: if can_present { u32.from(names.len()) } else { 0 },
+        enabledExtensionCount: match presents {
+            .No => 0,
+            .Yes => 1,
+            .WithFences => 2,
+        },
         ppEnabledExtensionNames: Some(names.as_slice().as_ptr()),
     )
     mut handle = VkDevice()
@@ -766,19 +797,21 @@ impl Shared {
         instance_commands: &InstanceCommands,
         commands: &DeviceCommands,
         device: VkDevice,
-        can_present: bool,
+        presents: Presents,
     ) -> Result[Shared, GpuError] {
         unsafe {
-            let presenting = if can_present {
+            let presenting = if presents != Presents.No {
                 Some(
                     Presenting(
                         surface: load(loader.commands(heap, instance))?,
-                        wayland: if target.os == Os.Linux {
-                            Some(load(loader.commands(heap, instance))?)
-                        } else {
-                            None
+                        window: comptime match target.os {
+                            .Windows => WindowCommands.Win32(
+                                load(loader.commands(heap, instance))?,
+                            ),
+                            _ => WindowCommands.Wayland(load(loader.commands(heap, instance))?),
                         },
                         swapchain: load(device_commands(heap, instance_commands, device))?,
+                        has_fences: presents == Presents.WithFences,
                     ),
                 )
             } else {

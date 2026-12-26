@@ -10,6 +10,7 @@ use core.{slice, target}
 use core.string.String
 use linux.dynamic_library
 use vulkan.{InstanceCommands, VkDevice, VkInstance}
+use windows.system_library
 
 /// Why there is no table of Vulkan's commands.
 @derive(Copy)
@@ -44,7 +45,7 @@ impl Loader {
                 dynamic_library.find("libvulkan.so.1\0", "vkGetInstanceProcAddr\0")
             },
             .Macos => fail LoadError.NotSupported,
-            .Windows => fail LoadError.NotSupported,
+            .Windows => unsafe { system_library.find("vulkan-1.dll\0", "vkGetInstanceProcAddr\0") },
         }
         let address = found else { fail LoadError.NoVulkan }
         Loader(instance_command: unsafe { as_function(address) })

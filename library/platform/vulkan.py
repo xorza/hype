@@ -40,6 +40,10 @@ TABLES = {
         "What an instance with `VK_KHR_wayland_surface` is asked.",
         "vkCreateWaylandSurfaceKHR",
     ),
+    "Win32Commands": (
+        "What an instance with `VK_KHR_win32_surface` is asked.",
+        "vkCreateWin32SurfaceKHR",
+    ),
     "DeviceCommands": (
         "What a device of 1.4 is asked.",
         "vkAllocateCommandBuffers vkAllocateDescriptorSets vkAllocateMemory vkBeginCommandBuffer"
@@ -159,6 +163,8 @@ NUMBERS = {
     "VkDeviceSize": "u64",
     "VkFlags": "u32",
     "VkFlags64": "u64",
+    "HINSTANCE": "isize",
+    "HWND": "isize",
 }
 SIZES = {"u8": 1, "u16": 2, "u32": 4, "i32": 4, "f32": 4, "u64": 8, "i64": 8, "f64": 8, "usize": 8}
 # What is behind a pointer alone. No memory of the CPU is given to Vulkan, so its callbacks are never set.

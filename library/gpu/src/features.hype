@@ -3,7 +3,6 @@
 use core.iter.Iterator
 use core.mem.size_of
 use core.panic.assert
-use core.slice
 use platform.vulkan.{
     InstanceCommands, VkPhysicalDevice, VkPhysicalDeviceFeatures, VkPhysicalDeviceFeatures2,
     VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR, VkPhysicalDeviceVulkan11Features,
@@ -80,8 +79,12 @@ impl Features {
     }
 
     /// Has each name the next, and gives the first. They stay where they are for as long as that is used.
-    pub fn linked(self: &mut Self, with_presenting: bool) -> &mut VkPhysicalDeviceFeatures2 {
-        self.of_1_4.pNext = if with_presenting { link_mut(&mut self.of_presenting) } else { None }
+    pub fn linked(self: &mut Self, with_present_fences: bool) -> &mut VkPhysicalDeviceFeatures2 {
+        self.of_1_4.pNext = if with_present_fences {
+            link_mut(&mut self.of_presenting)
+        } else {
+            None
+        }
         self.of_1_3.pNext = link_mut(&mut self.of_1_4)
         self.of_1_2.pNext = link_mut(&mut self.of_1_3)
         self.of_1_1.pNext = link_mut(&mut self.of_1_2)
@@ -98,31 +101,52 @@ impl Features {
 
     /// Whether `had` has each flag that is set here, but for that of presenting.
     fn is_within(self: &Self, had: &Features) -> bool {
-        are_within(&self.all, &had.all) &&
-            are_within(&self.of_1_1, &had.of_1_1) &&
-            are_within(&self.of_1_2, &had.of_1_2) &&
-            are_within(&self.of_1_3, &had.of_1_3) &&
-            are_within(&self.of_1_4, &had.of_1_4)
+        self.all.is_within(&had.all) &&
+            self.of_1_1.is_within(&had.of_1_1) &&
+            self.of_1_2.is_within(&had.of_1_2) &&
+            self.of_1_3.is_within(&had.of_1_3) &&
+            self.of_1_4.is_within(&had.of_1_4)
     }
 }
 
-/// Each struct has flags of 32 bits after the two fields that say what it is and what comes next.
-fn are_within[T](needed: &T, had: &T) -> bool {
-    let needed = flags_of(needed)
-    let had = flags_of(had)
-    for at in 0..needed.len() {
-        if needed[at] != 0 && had[at] == 0 {
-            return false
+/// Flags that say what is needed, or what is there. It is field by field, as what is between the fields holds anything.
+trait Flags {
+    /// Whether `had` has each flag that is set here.
+    fn is_within(self: &Self, had: &Self) -> bool {
+        comptime for f in Self.fields {
+            if !self.get(f).is_within(&had.get(f)) {
+                return false
+            }
         }
+        true
     }
-    true
 }
 
-fn flags_of[T](features: &T) -> &[u32] {
-    let at: *T = features
-    let words: *u32 = at.cast()
-    // The first field takes 8 bytes with what is after it, and the second one as many.
-    unsafe { slice.from_parts(words.add(4), size_of[T]() / 4 - 4) }
+impl Flags for VkPhysicalDeviceFeatures { }
+impl Flags for VkPhysicalDeviceFeatures2 { }
+impl Flags for VkPhysicalDeviceVulkan11Features { }
+impl Flags for VkPhysicalDeviceVulkan12Features { }
+impl Flags for VkPhysicalDeviceVulkan13Features { }
+impl Flags for VkPhysicalDeviceVulkan14Features { }
+
+impl Flags for u32 {
+    fn is_within(self: &Self, had: &Self) -> bool {
+        *self == 0 || *had != 0
+    }
+}
+
+/// What a struct is, which is no flag.
+impl Flags for i32 {
+    fn is_within(self: &Self, _had: &Self) -> bool {
+        true
+    }
+}
+
+/// What comes next.
+impl Flags for Option[*mut u8] {
+    fn is_within(self: &Self, _had: &Self) -> bool {
+        true
+    }
 }
 
 test "a device has what is needed where no needed flag is missing" {
@@ -141,13 +165,15 @@ test "a device has what is needed where no needed flag is missing" {
     assert(!Features.needed().is_within(&had))
 }
 
-test "the flags are all that a struct has after what links it" {
-    mut features = VkPhysicalDeviceFeatures2()
-    features.features.robustBufferAccess = 5
-    features.features.inheritedQueries = 6
-    let flags = flags_of(&features)
-    // The 55 flags of Vulkan 1.0, and what fills up the last 8 bytes.
-    assert(flags.len() == 56)
-    assert(flags[0] == 5)
-    assert(flags[54] == 6)
+test "what a struct has after its last flag says nothing" {
+    mut needed = VkPhysicalDeviceVulkan14Features()
+    // 21 flags after 16 bytes, in a struct of a multiple of 8.
+    assert(size_of[VkPhysicalDeviceVulkan14Features]() == 104)
+    let at: *mut VkPhysicalDeviceVulkan14Features = &mut needed
+    let words: *mut u32 = at.cast()
+    unsafe { words.add(25).write(1) }
+    let had = VkPhysicalDeviceVulkan14Features()
+    assert(needed.is_within(&had))
+    unsafe { words.add(24).write(1) }
+    assert(!needed.is_within(&had))
 }
