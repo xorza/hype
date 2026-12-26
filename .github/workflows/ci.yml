@@ -111,13 +111,19 @@ jobs:
       - name: TinyCC on Windows
         if: matrix.os == 'windows-2025'
         env:
-          TINYCC: https://download.savannah.gnu.org/releases/tinycc/tcc-0.9.27-win64-bin.zip
-          SHA256: 34a721949a2583fdff725312da092fa0f5f1f284b702e6f811c6954714faabb2
+          TINYCC: https://download.savannah.gnu.org/releases/tinycc
         run: |
           cd "$RUNNER_TEMP"
-          curl --fail --silent --show-error --location --retry 5 --output tcc.zip "$TINYCC"
-          echo "$SHA256 *tcc.zip" | sha256sum --check
-          cmake -E tar xf tcc.zip
+          # The headers of Windows beyond the few that the compiler comes with are an archive of their own.
+          curl --fail --silent --show-error --location --retry 5 --remote-name-all \
+            "$TINYCC/tcc-0.9.27-win64-bin.zip" "$TINYCC/winapi-full-for-0.9.27.zip"
+          sha256sum --check <<'SUMS'
+          34a721949a2583fdff725312da092fa0f5f1f284b702e6f811c6954714faabb2 *tcc-0.9.27-win64-bin.zip
+          8915d4ea9e7e3252a0e54a15e754ec524c4c39746948d5f39fad10c23faa31aa *winapi-full-for-0.9.27.zip
+          SUMS
+          cmake -E tar xf tcc-0.9.27-win64-bin.zip
+          cmake -E tar xf winapi-full-for-0.9.27.zip
+          cp -r winapi-full-for-0.9.27/include/. tcc/include
           export PATH="$PWD/tcc:$PATH"
           cd "$GITHUB_WORKSPACE/compiler/c"
           cmake --preset tcc -G Ninja

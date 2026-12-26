@@ -472,8 +472,9 @@ bool host_write(HostFile file, Text bytes) {
     return true;
 }
 bool host_empty(HostFile file) {
-    FILE_END_OF_FILE_INFO end = {0};
-    return SetFileInformationByHandle((HANDLE)file.value, FileEndOfFileInfo, &end, sizeof(end)) ||
+    const HANDLE handle = (HANDLE)file.value;
+    return (SetFilePointerEx(handle, (LARGE_INTEGER){0}, NULL, FILE_BEGIN) &&
+            SetEndOfFile(handle)) ||
            failed(GetLastError());
 }
 bool host_mkdir(Arena *arena, const char *path) {

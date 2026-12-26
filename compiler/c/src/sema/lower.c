@@ -127,85 +127,97 @@ static Operand named_data(Builder *b, const Expr *e) {
     Operand stored = pointed_to(b->arena, (Operand){.type = ref, .slot = slot});
     return stored;
 }
-static Operand named_operand(Builder *b, const Expr *e) {
-    if (e->kind == GLOBAL) {
-        return copyable(e->type) ? named_data(b, e) : in_temp(b, e);
+static Operand constant_operand(Builder *b, const Expr *e) {
+    if (reference(e->type)) {
+        return (Operand){
+            .type = e->type, .slot = SIZE_MAX, .value = promote(b->checked, e), .literal = e};
     }
-    if (e->kind == PARAM_VALUE) {
-        return (Operand){.type = e->type, .slot = SIZE_MAX, .parameter = e->value.parameter};
+    return (Operand){.type = e->type, .slot = SIZE_MAX, .value = e->value.bits};
+}
+static Operand taken_operand(Builder *b, const Expr *e) {
+    b->mir->has_moves = true;
+    const Expr *base = e->first;
+    while (base->kind == PROJECT || base->kind == INDEX || base->kind == SLICE) {
+        base = base->first;
     }
-    if (e->kind == LITERAL) {
-        if (reference(e->type)) {
-            return (Operand){
-                .type = e->type, .slot = SIZE_MAX, .value = promote(b->checked, e), .literal = e};
-        }
-        return (Operand){.type = e->type, .slot = SIZE_MAX, .value = e->value.bits};
+    Operand taken = operand(b, e->first);
+    taken.moving = base->kind != GLOBAL || !copyable(base->type);
+    if (taken.use) {
+        taken.use = e;
     }
-    if (e->kind == TAKE) {
-        b->mir->has_moves = true;
-        const Expr *base = e->first;
-        while (base->kind == PROJECT || base->kind == INDEX || base->kind == SLICE) {
-            base = base->first;
-        }
-        Operand taken = operand(b, e->first);
-        taken.moving = base->kind != GLOBAL || !copyable(base->type);
-        if (taken.use) {
-            taken.use = e;
-        }
-        return taken;
+    return taken;
+}
+static Operand pointee_operand(Builder *b, const Expr *e) {
+    const bool apart = e->first->kind == TAKE || e->first->kind == LITERAL;
+    Operand base = apart ? in_temp(b, e->first) : operand(b, e->first);
+    base = pointed_to(b->arena, base);
+    if (base.use) {
+        base.use = e;
     }
-    if (e->kind == INDEX || e->kind == SLICE) {
-        return indexed(b, e);
+    return base;
+}
+static Operand member_operand(Builder *b, const Expr *e) {
+    const Operand base = e->first->kind == TAKE ? in_temp(b, e->first) : operand(b, e->first);
+    Operand member = project(b->arena, base, e->value.member);
+    if (member.use) {
+        member.use = e;
     }
-    if (e->kind == DEREF) {
-        Operand base = e->first->kind == TAKE || e->first->kind == LITERAL ? in_temp(b, e->first)
-                                                                           : operand(b, e->first);
+    return member;
+}
+static Operand captured_operand(Builder *b, const Expr *e) {
+    const Type env = b->function->params[0].type;
+    Operand base = {.slot = 1, .use = e, .type = env};
+    if (reference(env)) {
         base = pointed_to(b->arena, base);
-        if (base.use) {
-            base.use = e;
-        }
-        return base;
     }
-    if (e->kind == PROJECT) {
-        const Operand base = e->first->kind == TAKE ? in_temp(b, e->first) : operand(b, e->first);
-        Operand member = project(b->arena, base, e->value.member);
-        if (member.use) {
-            member.use = e;
-        }
-        return member;
+    const Member *m = record_of(base.type)->members;
+    while (m->capture != e->value.binding) {
+        ++m;
+        assert(m < record_of(base.type)->members + record_of(base.type)->count);
     }
-    if (e->kind == BINDING) {
-        if (captured(b, e->value.binding)) {
-            const Type env = b->function->params[0].type;
-            Operand base = {.slot = 1, .use = e, .type = env};
-            if (reference(env)) {
-                base = pointed_to(b->arena, base);
-            }
-            const Record *r = record_of(base.type);
-            for (size_t i = 0; i < r->count; i++) {
-                const Member *m = &r->members[i];
-                if (m->capture == e->value.binding) {
-                    Operand value = project(b->arena, base, m);
-                    if (!m->captured_by_value) {
-                        value = pointed_to(b->arena, value);
-                    }
-                    value.moving = false;
-                    return value;
-                }
-            }
-            assert(false);
-        }
-        if (e->value.binding->guard_slot) {
-            const Type lent = reference_to(b->arena, SHARED_REF, e->type);
-            return pointed_to(
-                b->arena, (Operand){.type = lent, .slot = e->value.binding->guard_slot, .use = e});
-        }
-        return (Operand){.type = e->type,
-                         .slot = e->value.binding->slot,
-                         .moving = !copyable(e->type),
-                         .use = e};
+    Operand value = project(b->arena, base, m);
+    if (!m->captured_by_value) {
+        value = pointed_to(b->arena, value);
     }
-    return in_temp(b, e);
+    value.moving = false;
+    return value;
+}
+static Operand binding_operand(Builder *b, const Expr *e) {
+    const Binding *binding = e->value.binding;
+    if (captured(b, binding)) {
+        return captured_operand(b, e);
+    }
+    if (binding->guard_slot) {
+        const Type lent = reference_to(b->arena, SHARED_REF, e->type);
+        return pointed_to(b->arena, (Operand){.type = lent, .slot = binding->guard_slot, .use = e});
+    }
+    return (Operand){
+        .type = e->type, .slot = binding->slot, .moving = !copyable(e->type), .use = e};
+}
+// Each form has a function of its own: expressions nest through this one, and a compiler that does
+// not optimize gives every form of a function room in its frame.
+static Operand named_operand(Builder *b, const Expr *e) {
+    switch (e->kind) {
+    case GLOBAL:
+        return copyable(e->type) ? named_data(b, e) : in_temp(b, e);
+    case PARAM_VALUE:
+        return (Operand){.type = e->type, .slot = SIZE_MAX, .parameter = e->value.parameter};
+    case LITERAL:
+        return constant_operand(b, e);
+    case TAKE:
+        return taken_operand(b, e);
+    case INDEX:
+    case SLICE:
+        return indexed(b, e);
+    case DEREF:
+        return pointee_operand(b, e);
+    case PROJECT:
+        return member_operand(b, e);
+    case BINDING:
+        return binding_operand(b, e);
+    default:
+        return in_temp(b, e);
+    }
 }
 Operand operand(Builder *b, const Expr *e) {
     const Operand named = named_operand(b, e);

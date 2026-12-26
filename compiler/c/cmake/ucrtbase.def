@@ -1,7 +1,9 @@
 LIBRARY ucrtbase.dll
 EXPORTS
+ceilf
+floorf
 fma
 fmaf
+sqrtf
 strtof
-trunc
 truncf

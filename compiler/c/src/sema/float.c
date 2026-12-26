@@ -97,7 +97,9 @@ uint64_t float_method(Builtin op, unsigned width, uint64_t a, uint64_t b, uint64
     case CEIL:
         return one_nan64(ceil(x));
     case TRUNC:
-        return one_nan64(trunc(x));
+        // `trunc` of TinyCC's `math.h` on Windows leaves its result on the stack of the x87, which
+        // is full after eight calls.
+        return one_nan64(x < 0 ? ceil(x) : floor(x));
     case MUL_ADD:
         break;
     default:

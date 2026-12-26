@@ -336,7 +336,8 @@ lowering half of `overload.c` becomes `lower_operator.c`. `check_field_visibilit
 - **What encodes an instruction is tested by a file that includes its file**, as those functions are `static`, and SQLite and the Linux kernel's
   [KUnit](https://docs.kernel.org/dev-tools/kunit/usage.html#testing-static-functions) name that way for them. The expected bytes are an assembler's, of the text written beside each. Refused:
   the functions made public for a test; the code of whole programs written down, thousands of lines blessed and read by nobody.
-- **TinyCC is held on Windows too, by its last release, whose hash CI states.** Refused: the sentence that tells how without a run of it.
+- **TinyCC is held on Windows too, by its last release, whose hash CI states.** The headers of Windows come from the archive that is
+  [released beside it](https://download.savannah.gnu.org/releases/tinycc/), as it holds a few alone. What its libraries lack is named in `cmake/*.def`. Refused: the sentence that tells how without a run of it.
 - **The interpreter is handed the calls of the system.** `interpret` runs whole programs and holds the backend to the
   checker's meaning, as `compiler/c/AGENTS.md` has it, so it stays; the calls belong to the driver, which owns I/O. Refused:
   the include of `driver/system.h`, which makes `sema` rest on the layer above it.
