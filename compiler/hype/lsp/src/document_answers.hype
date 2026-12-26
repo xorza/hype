@@ -1,0 +1,107 @@
+//! What is answered of a text alone, whatever its program is.
+
+use core.alloc.Heap
+use core.string.String
+use core.vec.Vec
+use document.Document
+use ide.folding.folds
+use ide.outline.{Symbol, outline}
+use ide.text_edit.format
+use position.{Encoding, Range, range}
+use protocol.{fold_kind, symbol_kind}
+use said.{Edit, answer, answer_null, edit}
+use serial.encode.Encode
+use serial.json.value.Json
+use serial.name.{JsonNames, JsonOmit, Spelling}
+use source.source_file.SourceFile
+
+/// The text in the one style, as the changes that make it.
+pub fn answer_formatted(
+    heap: Heap,
+    id: &Json,
+    document: &Document,
+    encoding: Encoding,
+    out: &mut String,
+) {
+    let text = document.source.text()
+    let ast = document.kind.parse(heap, text)
+    // A text with an error has no style, and its errors are told already.
+    if !ast.errors().is_empty() {
+        answer_null(heap, id, out)
+        return
+    }
+    mut edits: Vec[Edit] = Vec.new(heap)
+    if format(heap, document.source.name(), &ast, text) is Some(found) {
+        edits.push(edit(heap, &document.source, &found, encoding))
+    }
+    answer(heap, id, edits.move(), out)
+}
+
+/// What it declares, one in another.
+pub fn answer_outline(
+    heap: Heap,
+    id: &Json,
+    document: &Document,
+    encoding: Encoding,
+    out: &mut String,
+) {
+    let text = document.source.text()
+    let symbols = outline(heap, &document.kind.parse(heap, text), text)
+    let (all:, end:) = (all: symbols.as_slice(), end: symbols.len())
+    answer(heap, id, nested(heap, &document.source, all, 0, end, encoding), out)
+}
+
+/// The lines that may be folded.
+pub fn answer_folds(heap: Heap, id: &Json, document: &Document, out: &mut String) {
+    let ast = document.kind.parse(heap, document.source.text())
+    let folds = folds(heap, &document.source, ast.tokens())
+    mut ranges: Vec[FoldingRange] = Vec.new(heap)
+    for fold in &folds {
+        let kind = fold_kind(fold.kind)
+        ranges.push(FoldingRange(start_line: fold.first, end_line: fold.last, kind:))
+    }
+    answer(heap, id, ranges.move(), out)
+}
+
+@derive(Encode)
+@JsonNames(spelling: Spelling.Camel)
+struct FoldingRange { start_line: usize, end_line: usize, @JsonOmit kind: Option[&Str] }
+
+@derive(Encode)
+@JsonNames(spelling: Spelling.Camel)
+struct DocumentSymbol {
+    name: &Str,
+    kind: u8,
+    range: Range,
+    selection_range: Range,
+    @JsonOmit children: Option[Vec[DocumentSymbol]],
+}
+
+/// The symbols from `start` to `end`, those inside another within it.
+fn nested(
+    heap: Heap,
+    file: &SourceFile,
+    symbols: &[Symbol],
+    start: usize,
+    end: usize,
+    encoding: Encoding,
+) -> Vec[DocumentSymbol] from symbols {
+    mut all: Vec[DocumentSymbol] = Vec.new(heap)
+    mut at = start
+    while at < end {
+        let symbol = &symbols[at]
+        all.push(
+            DocumentSymbol(
+                name: symbol.name.as_str(),
+                kind: symbol_kind(symbol.kind),
+                range: range(file, symbol.at, encoding),
+                selection_range: range(file, symbol.name_at, encoding),
+                children: (symbol.end > at + 1).then(
+                    || nested(heap, file, symbols, at + 1, symbol.end, encoding),
+                ),
+            ),
+        )
+        at = symbol.end
+    }
+    all
+}

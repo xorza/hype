@@ -1,0 +1,247 @@
+//! What the editor takes, as it says when it starts the server.
+
+use asked.{Given, params}
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+use position.Encoding
+use protocol.Failure
+use serial.decode.Decode
+use serial.name.{JsonNames, Spelling}
+
+/// What it takes, all of it read once.
+@derive(Copy, Eq)
+pub struct Client {
+    pub encoding: Encoding = Encoding.Utf16,
+    /// Whether it takes the places an error is related to beside it, and not in its text.
+    pub has_related: bool = false,
+    /// Whether it takes a text that says where the cursor goes.
+    pub has_snippets: bool = false,
+    /// Whether it takes changes with the version of the text that each is of.
+    pub has_versions: bool = false,
+    /// Whether it takes actions, keeps what each is found by, and asks for its changes. One that does not would
+    /// need all of them at once.
+    pub resolves_actions: bool = false,
+    /// Whether it asks if a name may be changed before a person writes another.
+    pub prepares_renames: bool = false,
+    /// Whether it tells which files change on the disk.
+    pub tells_files: bool = false,
+    /// Whether it asks again for the colors, and for the hints, where it is asked to.
+    pub redraws_colors: bool = false,
+    pub redraws_hints: bool = false,
+}
+
+impl Client {
+    /// The one that says `message`, an `initialize`.
+    pub fn read(heap: Heap, message: &Str) -> Result[Client, Failure] {
+        let Started(capabilities: abilities) = params(heap, message)?
+        let is_utf8 = abilities.offers_utf8() == Some(true)
+        Ok(
+            Client(
+                encoding: if is_utf8 { Encoding.Utf8 } else { Encoding.Utf16 },
+                has_related: abilities.has_related() == Some(true),
+                has_snippets: abilities.has_snippets() == Some(true),
+                has_versions: abilities.has_versions() == Some(true),
+                resolves_actions: abilities.resolves_actions() == Some(true),
+                prepares_renames: abilities.prepares_renames() == Some(true),
+                tells_files: abilities.tells_files() == Some(true),
+                redraws_colors: abilities.redraws_colors() == Some(true),
+                redraws_hints: abilities.redraws_hints() == Some(true),
+            ),
+        )
+    }
+}
+
+@derive(Decode)
+struct Started { capabilities: Abilities }
+
+/// What the editor says that it can do. What it does not say it cannot.
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct Abilities {
+    general: Option[GeneralAbilities],
+    text_document: Option[TextAbilities],
+    workspace: Option[WorkspaceAbilities],
+}
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct GeneralAbilities { position_encodings: Option[Vec[String]] }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct TextAbilities {
+    publish_diagnostics: Option[ErrorAbilities],
+    completion: Option[CompletionAbilities],
+    code_action: Option[ActionAbilities],
+    rename: Option[RenameAbilities],
+}
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct ErrorAbilities { related_information: Option[bool] }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct CompletionAbilities { completion_item: Option[ItemAbilities] }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct ItemAbilities { snippet_support: Option[bool] }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct ActionAbilities {
+    code_action_literal_support: Given,
+    data_support: Option[bool],
+    resolve_support: Option[ResolveAbilities],
+}
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct RenameAbilities { prepare_support: Option[bool] }
+
+@derive(Decode)
+struct ResolveAbilities { properties: Vec[String] }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct WorkspaceAbilities {
+    workspace_edit: Option[EditAbilities],
+    did_change_watched_files: Option[WatchAbilities],
+    semantic_tokens: Option[RedrawAbilities],
+    inlay_hint: Option[RedrawAbilities],
+}
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct EditAbilities { document_changes: Option[bool] }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct WatchAbilities { dynamic_registration: Option[bool] }
+
+@derive(Decode)
+@JsonNames(spelling: Spelling.Camel)
+struct RedrawAbilities { refresh_support: Option[bool] }
+
+impl Abilities {
+    /// Whether the editor counts places in bytes too, which every one does in units of UTF-16.
+    fn offers_utf8(self: &Self) -> Option[bool] {
+        let encodings = self.general.as_ref()?.position_encodings.as_ref()?
+        Some(encodings.iter().any(|encoding| encoding.as_str() == "utf-8"))
+    }
+
+    fn has_related(self: &Self) -> Option[bool] {
+        self.text_document.as_ref()?.publish_diagnostics.as_ref()?.related_information
+    }
+
+    fn has_snippets(self: &Self) -> Option[bool] {
+        let completion = self.text_document.as_ref()?.completion.as_ref()?
+        completion.completion_item.as_ref()?.snippet_support
+    }
+
+    fn resolves_actions(self: &Self) -> Option[bool] {
+        let action = self.text_document.as_ref()?.code_action.as_ref()?
+        let resolved = &action.resolve_support.as_ref()?.properties
+        Some(
+            action.code_action_literal_support == Given.Here &&
+                action.data_support == Some(true) &&
+                resolved.iter().any(|one| one.as_str() == "edit"),
+        )
+    }
+
+    fn prepares_renames(self: &Self) -> Option[bool] {
+        self.text_document.as_ref()?.rename.as_ref()?.prepare_support
+    }
+
+    fn has_versions(self: &Self) -> Option[bool] {
+        self.workspace.as_ref()?.workspace_edit.as_ref()?.document_changes
+    }
+
+    fn tells_files(self: &Self) -> Option[bool] {
+        self.workspace.as_ref()?.did_change_watched_files.as_ref()?.dynamic_registration
+    }
+
+    fn redraws_colors(self: &Self) -> Option[bool] {
+        self.workspace.as_ref()?.semantic_tokens.as_ref()?.refresh_support
+    }
+
+    fn redraws_hints(self: &Self) -> Option[bool] {
+        self.workspace.as_ref()?.inlay_hint.as_ref()?.refresh_support
+    }
+}
+
+test "a client is what its `initialize` says" fn(heap: Heap) {
+    for (said:, client:) in &[
+        (said: "", client: Client()),
+        (
+            said: "\"general\":{\"positionEncodings\":[\"utf-16\",\"utf-8\"]}",
+            client: Client(encoding: Encoding.Utf8),
+        ),
+        (said: "\"general\":{\"positionEncodings\":[\"utf-32\"]}", client: Client()),
+        (
+            said: "\"textDocument\":{\"publishDiagnostics\":{\"relatedInformation\":true}}",
+            client: Client(has_related: true),
+        ),
+        (
+            said: "\"textDocument\":{\"publishDiagnostics\":{\"relatedInformation\":false}}",
+            client: Client(),
+        ),
+        (
+            said:
+                "\"textDocument\":{\"completion\":{\"completionItem\":{\"snippetSupport\":true}}}",
+            client: Client(has_snippets: true),
+        ),
+        (
+            said: "\"workspace\":{\"workspaceEdit\":{\"documentChanges\":true}}",
+            client: Client(has_versions: true),
+        ),
+        (
+            said:
+                "\"textDocument\":{\"codeAction\":{\"codeActionLiteralSupport\":{},\"dataSupport\":true,\"resolveSupport\":{\"properties\":[\"kind\",\"edit\"]}}}",
+            client: Client(resolves_actions: true),
+        ),
+        // One that lacks any of the three is offered none.
+        (
+            said:
+                "\"textDocument\":{\"codeAction\":{\"dataSupport\":true,\"resolveSupport\":{\"properties\":[\"edit\"]}}}",
+            client: Client(),
+        ),
+        (
+            said:
+                "\"textDocument\":{\"codeAction\":{\"codeActionLiteralSupport\":{},\"resolveSupport\":{\"properties\":[\"edit\"]}}}",
+            client: Client(),
+        ),
+        (
+            said:
+                "\"textDocument\":{\"codeAction\":{\"codeActionLiteralSupport\":{},\"dataSupport\":true,\"resolveSupport\":{\"properties\":[\"kind\"]}}}",
+            client: Client(),
+        ),
+        (
+            said: "\"textDocument\":{\"rename\":{\"prepareSupport\":true}}",
+            client: Client(prepares_renames: true),
+        ),
+        (
+            said: "\"workspace\":{\"didChangeWatchedFiles\":{\"dynamicRegistration\":true}}",
+            client: Client(tells_files: true),
+        ),
+        (
+            said: "\"workspace\":{\"semanticTokens\":{\"refreshSupport\":true}}",
+            client: Client(redraws_colors: true),
+        ),
+        (
+            said: "\"workspace\":{\"inlayHint\":{\"refreshSupport\":true}}",
+            client: Client(redraws_hints: true),
+        ),
+    ] {
+        let message = String.from(heap, "{\"params\":{\"capabilities\":{${said}}}}")
+        let read = Client.read(heap, message.as_str())
+        assert(read.move() is Ok(read) && read == *client)
+    }
+    assert(Client.read(heap, "{\"params\":{}}") is Err(.BadParams))
+}

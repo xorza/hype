@@ -1,10 +1,9 @@
+use client.Client
 use core.alloc.Heap
 use core.cmp.Eq
-use core.iter.Iterator
-use core.marker.Copy
 use core.string.String
 use core.vec.Vec
-use position.{Encoding, Range, range}
+use position.{Range, range}
 use protocol.{SEVERITY_ERROR, SEVERITY_WARNING}
 use said.FilePlace
 use serial.encode.Encode
@@ -14,18 +13,6 @@ use source.source_file.SourceFile
 use source.span.Span
 use syntax.ast.Ast
 use syntax.syntax_errors.in_order
-
-/// How an editor is told of an error.
-@derive(Copy)
-pub struct Style {
-    pub encoding: Encoding,
-    /// Whether it takes the places an error is related to beside it, and not in its text.
-    pub has_related: bool,
-    /// Whether it takes a text that says where the cursor goes.
-    pub has_snippets: bool,
-    /// Whether it takes changes with the version of the text that each is of.
-    pub has_versions: bool,
-}
 
 /// A `Diagnostic`.
 @derive(Encode, Eq)
@@ -47,14 +34,14 @@ enum ErrorSource { Hype }
 struct RelatedInformation { location: FilePlace, message: String }
 
 /// The errors of one file.
-pub struct ErrorList { heap: Heap, style: Style, errors: Vec[ToldError] }
+pub struct ErrorList { heap: Heap, client: Client, errors: Vec[ToldError] }
 
 /// A place that an error is related to.
 pub struct Related { pub uri: String, pub source: &SourceFile, pub at: Span, pub message: &Str }
 
 impl ErrorList {
-    pub fn new(heap: Heap, style: Style) -> ErrorList {
-        ErrorList(heap:, style:, errors: Vec.new(heap))
+    pub fn new(heap: Heap, client: Client) -> ErrorList {
+        ErrorList(heap:, client:, errors: Vec.new(heap))
     }
 
     /// Adds what is wrong at `at` in `source`.
@@ -66,7 +53,7 @@ impl ErrorList {
         message: String,
         related: &[Related],
     ) {
-        let (heap:, encoding:) = (heap: self.heap, encoding: self.style.encoding)
+        let (heap:, encoding:) = (heap: self.heap, encoding: self.client.encoding)
         mut places: Vec[RelatedInformation] = Vec.new(heap)
         for one in related {
             places.push(
@@ -111,12 +98,12 @@ impl ErrorList {
     ) {
         mut message = String.from(self.heap, diagnostic.message.as_str())
         for note in &diagnostic.notes {
-            if note.location is None || !self.style.has_related {
+            if note.location is None || !self.client.has_related {
                 message.append("\nnote: ")
                 message.append(note.message.as_str())
             }
         }
-        let count = if self.style.has_related { notes.len() } else { 0 }
+        let count = if self.client.has_related { notes.len() } else { 0 }
         self.add(source, at, diagnostic.severity, message.move(), &notes[..count])
     }
 

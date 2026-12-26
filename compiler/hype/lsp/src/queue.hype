@@ -1,0 +1,112 @@
+//! The questions that wait.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.mem.replace
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+use question.{Asked, HereQuestion, Question}
+use serial.json.value.Json
+
+/// Those whose program is not read yet, in the order they came in.
+pub struct Queue { heap: Heap, waiting: Vec[Question] }
+
+/// How many wait at most: more than an editor asks between two texts.
+pub comptime QUESTION_COUNT_MAX: usize = 256
+
+impl Queue {
+    pub fn new(heap: Heap) -> Queue {
+        Queue(heap:, waiting: Vec.new(heap))
+    }
+
+    /// Takes a question to the end of the line, or gives it back where as many wait as are kept.
+    pub fn push(self: &mut Self, question: Question) -> Result[(), Question] {
+        if self.waiting.len() == QUESTION_COUNT_MAX {
+            fail question.move()
+        }
+        self.waiting.push(question.move())
+        Ok(())
+    }
+
+    /// Takes out all that wait. Each that waits on is [put back](Self::put_back), in the same order.
+    pub fn take(self: &mut Self) -> Vec[Question] {
+        replace(&mut self.waiting, Vec.new(self.heap))
+    }
+
+    pub fn put_back(self: &mut Self, question: Question) {
+        assert(self.waiting.len() < QUESTION_COUNT_MAX)
+        self.waiting.push(question.move())
+    }
+
+    /// Takes out the request `id`. `None` where it has its answer.
+    pub fn cancel(self: &mut Self, id: &Json) -> Option[Question] {
+        let at = self.waiting.iter().position(|question| question.id == *id)?
+        Some(self.waiting.remove(at))
+    }
+
+    /// Takes out those of the document `name`.
+    pub fn end_of(self: &mut Self, name: &Str) -> Vec[Question] {
+        mut ended = Vec.new(self.heap)
+        for question in self.take() {
+            if question.asked.name() == Some(name) {
+                ended.push(question.move())
+            } else {
+                self.waiting.push(question.move())
+            }
+        }
+        ended
+    }
+}
+
+/// One of the document `name`, or of none.
+@when(test)
+fn question(heap: Heap, id: usize, name: Option[&Str]) -> Question {
+    let id = Json.Text(String.from(heap, "${id}"))
+    let asked = match name {
+        Some(name) => Asked.Here(name: String.from(heap, name), what: HereQuestion.Colors),
+        None => Asked.Symbols(String.new(heap)),
+    }
+    Question(id: id.move(), asked: asked.move())
+}
+
+@when(test)
+fn ids(heap: Heap, questions: &[Question]) -> String {
+    mut ids = String.new(heap)
+    for question in questions {
+        if &question.id is .Text(id) {
+            ids.append("${*id} ")
+        }
+    }
+    ids
+}
+
+test "as many questions wait as are kept" fn(heap: Heap) {
+    mut queue = Queue.new(heap)
+    for id in 0..QUESTION_COUNT_MAX {
+        assert(queue.push(question(heap, id, None)) is Ok(_))
+    }
+    let over = queue.push(question(heap, 999, None))
+    assert(over.move() is Err(question) && ids(heap, &[question.move()]).as_str() == "999 ")
+    assert(queue.take().len() == QUESTION_COUNT_MAX)
+    assert(queue.take().is_empty())
+}
+
+test "a question that is taken out leaves the others in their order" fn(heap: Heap) {
+    mut queue = Queue.new(heap)
+    for (id:, name:) in &[
+        (id: 1_usize, name: Some("a")),
+        (id: 2, name: Some("b")),
+        (id: 3, name: None),
+        (id: 4, name: Some("a")),
+        (id: 5, name: Some("b")),
+    ] {
+        assert(queue.push(question(heap, *id, *name)) is Ok(_))
+    }
+    let two = Json.Text(String.from(heap, "2"))
+    assert(queue.cancel(&two) is Some(_))
+    assert(queue.cancel(&two) is None)
+    assert(ids(heap, queue.end_of("a").as_slice()).as_str() == "1 4 ")
+    assert(queue.end_of("a").is_empty())
+    assert(ids(heap, queue.take().as_slice()).as_str() == "3 5 ")
+}

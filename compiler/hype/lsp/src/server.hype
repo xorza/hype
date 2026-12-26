@@ -3,44 +3,38 @@
 use abilities.{FILE_WATCH, Introduction}
 use asked.{
     Cancelled, Changed, FILE_CHANGED, FileChange, FilesChanged, Head, OfDocument, Opened,
-    OpenedText, Started, params,
+    OpenedText, params,
 }
 use checked.Checked
+use client.Client
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
-use core.mem.replace
 use core.string.String
-use core.vec.Vec
 use document.{Document, Homed, Place}
+use document_answers.{answer_folds, answer_formatted, answer_outline}
 use documents.Documents
-use error_list.Style
 use ide.change.changed
 use ide.completion.{AskedText, CURSOR_NAME, Completion, completion}
 use ide.file_kind.FileKind
-use ide.folding.folds
-use ide.outline.{Symbol, outline}
-use ide.text_edit.format
 use ide.trial.{Trial, Tried}
 use offers.completion_list
 use picked.Picked
-use position.{Encoding, Position, Range, offset, range}
-use protocol.{Failure, REQUEST_FAILED, fold_kind, symbol_kind}
+use position.{Position, offset}
+use protocol.{Failure, REQUEST_FAILED}
 use question.{Asked, AskedChanges, HereQuestion, Question}
-use said.{Edit, answer, answer_null, ask, edit, fail_request, refuse}
+use queue.Queue
+use said.{answer, answer_null, ask, fail_request, refuse}
 use search.answer_symbols
 use sema.drive.check_cursor
 use sema.drive.read.read_program
 use sema.program.Program
 use sema.program.limits.RUN
 use serial.decode.Decode
-use serial.encode.Encode
 use serial.json.value.Json
-use serial.name.{JsonNames, JsonOmit, Spelling}
 use source.report.Report
-use source.source_file.SourceFile
 use told.Told
 use uri
 use workspaces.{Listener, Workspaces, file_at}
@@ -48,23 +42,14 @@ use workspaces.{Listener, Workspaces, file_at}
 export struct Server {
     heap: Heap,
     stage: Stage,
-    style: Style,
-    /// Whether the editor tells which files change on the disk.
-    tells_files: bool,
-    /// Whether the editor asks again for the colors, and for the hints, where it is asked to.
-    redraws_colors: bool,
-    redraws_hints: bool,
-    /// How many times it was asked to.
+    client: Client,
+    /// How many times the editor was asked to ask again for what it draws.
     ask_count: usize,
     documents: Documents,
     workspaces: Workspaces,
     told: Told,
-    /// Those whose program is not read yet, in the order they came in.
-    questions: Vec[Question],
+    queue: Queue,
 }
-
-/// How many questions wait at most: more than an editor asks between two texts.
-pub comptime QUESTION_COUNT_MAX: usize = 256
 
 /// How often the files of a program are read again for a question before it is refused: once is what another tool wrote
 /// since, and more is one that goes on writing.
@@ -113,20 +98,12 @@ impl Server {
         Server(
             heap:,
             stage: Stage.New,
-            style: Style(
-                encoding: Encoding.Utf16,
-                has_related: false,
-                has_snippets: false,
-                has_versions: false,
-            ),
-            tells_files: false,
-            redraws_colors: false,
-            redraws_hints: false,
+            client: Client(),
             ask_count: 0,
             documents: Documents.new(heap),
             workspaces: Workspaces.new(heap),
             told: Told.new(heap),
-            questions: Vec.new(heap),
+            queue: Queue.new(heap),
         )
     }
 
@@ -175,9 +152,9 @@ impl Server {
     /// The program that the first question takes which has one of its own. What needs none is answered.
     fn trial(self: &mut Self, out: &mut String) -> Option[Work] {
         mut trial: Option[Work] = None
-        for question in replace(&mut self.questions, Vec.new(self.heap)) {
+        for question in self.queue.take() {
             if trial is Some(_) {
-                self.questions.push(question.move())
+                self.queue.put_back(question.move())
                 continue
             }
             let Question(id:, asked:) = question.move()
@@ -185,7 +162,7 @@ impl Server {
                 .Completion(name:, at:) => self.completion_trial(id.move(), name.move(), at, out),
                 .Changes(changes) => self.changes_trial(id.move(), changes.move(), out),
                 asked => {
-                    self.questions.push(Question(id: id.move(), asked: asked.move()))
+                    self.queue.put_back(Question(id: id.move(), asked: asked.move()))
                     None
                 },
             }
@@ -202,7 +179,7 @@ impl Server {
     ) -> Option[Work] {
         let heap = self.heap
         let document = self.documents.of_question(name.as_str())
-        let at = offset(&document.source, at, self.style.encoding)
+        let at = offset(&document.source, at, self.client.encoding)
         let asked = AskedText.new(heap, document.source.text(), at)
         match &document.place, &document.home, asked.move() {
             .Known(uri:, ..), .Folder(folder), Some(asked) if document.kind == FileKind.Module => {
@@ -241,7 +218,7 @@ impl Server {
         let document = self.documents.of_question(changes.name.as_str())
         let checked = match self.workspaces.checked(document, changes.picked.reach()) {
             .Waits => {
-                self.questions.push(Question(id: id.move(), asked: Asked.Changes(changes.move())))
+                self.queue.put_back(Question(id: id.move(), asked: Asked.Changes(changes.move())))
                 return None
             },
             .Alone => {
@@ -250,7 +227,7 @@ impl Server {
             },
             .Checked(checked) => checked,
         }
-        let picked = Picked.of(&id, &changes.picked, checked, &self.documents, self.style)
+        let picked = Picked.of(&id, &changes.picked, checked, &self.documents, self.client)
         let Picked(tried: Tried(changes: texts_changed, trial:, ..), answer:) =
             match picked.move() {
                 Ok(picked) => picked.move(),
@@ -336,7 +313,7 @@ impl Server {
         }
         mut listener = Listener(
             documents: &self.documents,
-            style: self.style,
+            client: self.client,
             told: &mut self.told,
             out:,
         )
@@ -357,7 +334,7 @@ impl Server {
         mut program = given.move() catch _ { return answer_null(self.heap, id, out) }
         let document = self.documents.of_question(name)
         if completion_in(&mut program, document, asked) is Some(completion) {
-            let list = completion_list(self.heap, &document.source, &completion, self.style)
+            let list = completion_list(self.heap, &document.source, &completion, self.client)
             answer(self.heap, id, list.move(), out)
         } else {
             answer_null(self.heap, id, out)
@@ -380,7 +357,7 @@ impl Server {
             return self.refuse(&id, FILES_CHANGED, out)
         }
         changes.outdated_count += 1
-        self.questions.push(Question(id: id.move(), asked: Asked.Changes(changes.move())))
+        self.queue.put_back(Question(id: id.move(), asked: Asked.Changes(changes.move())))
     }
 
     /// Gives the message `answer`, where the program that has the changes is what it is to be.
@@ -406,7 +383,7 @@ impl Server {
     export fn check(self: &mut Self, pause: &mut fn() -> bool, out: &mut String) {
         mut listener = Listener(
             documents: &self.documents,
-            style: self.style,
+            client: self.client,
             told: &mut self.told,
             out:,
         )
@@ -422,8 +399,8 @@ impl Server {
     fn ask_to_draw(self: &mut Self, out: &mut String) {
         let nothing: Option[()] = None
         for (is_known:, method:) in &[
-            (is_known: self.redraws_colors, method: "workspace/semanticTokens/refresh"),
-            (is_known: self.redraws_hints, method: "workspace/inlayHint/refresh"),
+            (is_known: self.client.redraws_colors, method: "workspace/semanticTokens/refresh"),
+            (is_known: self.client.redraws_hints, method: "workspace/inlayHint/refresh"),
         ] {
             if *is_known {
                 self.ask_count += 1
@@ -443,7 +420,7 @@ impl Server {
         if self.has_homes() {
             mut listener = Listener(
                 documents: &self.documents,
-                style: self.style,
+                client: self.client,
                 told: &mut self.told,
                 out:,
             )
@@ -462,7 +439,7 @@ impl Server {
         if document.home is .Alone {
             mut listener = Listener(
                 documents: &self.documents,
-                style: self.style,
+                client: self.client,
                 told: &mut self.told,
                 out:,
             )
@@ -514,7 +491,7 @@ impl Server {
             return Next.Exit(if self.stage == Stage.Ended { 0 } else { 1 })
         }
         if self.stage == Stage.Started {
-            if method == "initialized" && self.tells_files {
+            if method == "initialized" && self.client.tells_files {
                 self.ask_for_files(out)
             }
             // One that is not well formed has nobody to tell.
@@ -540,21 +517,40 @@ impl Server {
         if asked.move() is Some(asked) {
             return self.ask(Question(id: id.move(), asked: asked.move()), out)
         }
-        let done = match method {
-            "initialize" => self.start(&id, message, out),
-            "shutdown" => {
-                self.stage = Stage.Ended
-                answer_null(heap, &id, out)
-                Ok(())
-            },
-            "textDocument/formatting" => self.formatting(&id, message, out),
-            "textDocument/documentSymbol" => self.symbols(&id, message, out),
-            "textDocument/foldingRange" => self.folding(&id, message, out),
-            _ => Err(Failure.UnknownMethod),
-        }
-        if done is Err(failure) {
+        if self.serve(&id, method, message, out) is Err(failure) {
             fail_request(heap, &id, failure, out)
         }
+    }
+
+    /// Does what a request that asks nothing of a program is for.
+    fn serve(
+        self: &mut Self,
+        id: &Json,
+        method: &Str,
+        message: &Str,
+        out: &mut String,
+    ) -> Result[(), Failure] {
+        let (heap:, encoding:) = (heap: self.heap, encoding: self.client.encoding)
+        match method {
+            "initialize" => {
+                self.client = Client.read(heap, message)?
+                self.stage = Stage.Started
+                answer(heap, id, Introduction.new(heap, &self.client), out)
+            },
+            "shutdown" => {
+                self.stage = Stage.Ended
+                answer_null(heap, id, out)
+            },
+            "textDocument/formatting" => {
+                answer_formatted(heap, id, self.document(message)?, encoding, out)
+            },
+            "textDocument/documentSymbol" => {
+                answer_outline(heap, id, self.document(message)?, encoding, out)
+            },
+            "textDocument/foldingRange" => answer_folds(heap, id, self.document(message)?, out),
+            _ => { fail Failure.UnknownMethod },
+        }
+        Ok(())
     }
 
     /// Answers a question, or keeps it until it can be.
@@ -563,32 +559,33 @@ impl Server {
         if wrong is Some(failure) {
             return fail_request(self.heap, &question.id, failure, out)
         }
-        self.questions.push(question.move())
+        if self.queue.push(question.move()) is Err(question) {
+            return fail_request(self.heap, &question.id, Failure.TooMany, out)
+        }
         self.answer_questions(out)
     }
 
     /// Why a question is not taken.
     fn wrong(self: &Self, asked: &Asked) -> Option[Failure] {
-        if asked.name() is Some(name) {
-            let document = self.documents.get(name) else { return Some(Failure.BadParams) }
-            if asked is .Changes(AskedChanges(picked: .Action(version:, ..), ..)) &&
-                    *version != document.version {
-                return Some(Failure.Changed)
-            }
+        let document = self.documents.get(asked.name()?) else { return Some(Failure.BadParams) }
+        match asked {
+            .Changes(AskedChanges(picked: .Action(version:, ..), ..)) => {
+                (*version != document.version).then(|| Failure.Changed)
+            },
+            _ => None,
         }
-        (self.questions.len() == QUESTION_COUNT_MAX).then(|| Failure.TooMany)
     }
 
     /// Answers the questions whose program is read.
     fn answer_questions(self: &mut Self, out: &mut String) {
-        for question in replace(&mut self.questions, Vec.new(self.heap)) {
+        for question in self.queue.take() {
             let has_answer = match &question.asked {
                 .Here(name:, what:) => self.answer_here(&question.id, name.as_str(), what, out),
                 .Symbols(query) => self.answer_symbols(&question.id, query.as_str(), out),
                 .Completion(..) | .Changes(_) => false,
             }
             if !has_answer {
-                self.questions.push(question.move())
+                self.queue.put_back(question.move())
             }
         }
     }
@@ -605,7 +602,7 @@ impl Server {
             .Waits => { return false },
             .Alone => answer_null(self.heap, id, out),
             .Checked(checked) => {
-                let encoding = self.style.encoding
+                let encoding = self.client.encoding
                 let said = what.answer(id, name, checked, &self.documents, encoding, out)
                 if said.move() is Err(why) {
                     self.refuse(id, why.as_str(), out)
@@ -621,26 +618,21 @@ impl Server {
             return false
         }
         let programs = self.workspaces.programs() else { return false }
-        let encoding = self.style.encoding
+        let encoding = self.client.encoding
         answer_symbols(self.heap, id, query, programs.as_slice(), &self.documents, encoding, out)
         true
     }
 
     /// Ends the questions of a document whose text is another now: their places were in the one before.
     fn end_questions(self: &mut Self, name: &Str, out: &mut String) {
-        for question in replace(&mut self.questions, Vec.new(self.heap)) {
-            if question.asked.name() == Some(name) {
-                fail_request(self.heap, &question.id, Failure.Changed, out)
-            } else {
-                self.questions.push(question.move())
-            }
+        for question in self.queue.end_of(name) {
+            fail_request(self.heap, &question.id, Failure.Changed, out)
         }
     }
 
     /// Ends the request `id` where it waits still. One that has its answer says nothing.
     fn cancel(self: &mut Self, id: &Json, out: &mut String) {
-        if self.questions.iter().position(|question| question.id == *id) is Some(at) {
-            self.questions.remove(at).drop()
+        if self.queue.cancel(id) is Some(_) {
             fail_request(self.heap, id, Failure.Cancelled, out)
         }
     }
@@ -648,28 +640,6 @@ impl Server {
     /// Says to a person why what they ask for is not done.
     fn refuse(self: &Self, id: &Json, why: &Str, out: &mut String) {
         refuse(self.heap, id, REQUEST_FAILED, why, out)
-    }
-
-    fn start(self: &mut Self, id: &Json, message: &Str, out: &mut String) -> Result[(), Failure] {
-        let Started(capabilities: abilities) = params(self.heap, message)?
-        self.stage = Stage.Started
-        if abilities.offers_utf8() {
-            self.style.encoding = Encoding.Utf8
-        }
-        self.style.has_related = abilities.takes_related() == Some(true)
-        self.style.has_snippets = abilities.takes_snippets() == Some(true)
-        self.style.has_versions = abilities.takes_versions() == Some(true)
-        self.tells_files = abilities.tells_files() == Some(true)
-        self.redraws_colors = abilities.redraws_colors() == Some(true)
-        self.redraws_hints = abilities.redraws_hints() == Some(true)
-        let resolves_actions = abilities.resolves_actions() == Some(true)
-        answer(
-            self.heap,
-            id,
-            Introduction.new(self.heap, self.style.encoding, resolves_actions),
-            out,
-        )
-        Ok(())
     }
 
     /// Asks the editor to tell of the files that change on the disk, which it does only where it is asked.
@@ -717,7 +687,7 @@ impl Server {
             "textDocument/didSave" => {
                 let OfDocument(text_document:) = noticed(heap, message)?
                 let document = self.documents.get(text_document.uri.as_str())?
-                let is_known = self.tells_files &&
+                let is_known = self.client.tells_files &&
                     document.kind != FileKind.Manifest &&
                     self.workspaces.may_hold(document)
                 if !is_known {
@@ -751,46 +721,6 @@ impl Server {
             None => fail Failure.BadParams,
         }
     }
-
-    fn formatting(self: &Self, id: &Json, message: &Str, out: &mut String) -> Result[(), Failure] {
-        let document = self.document(message)?
-        let text = document.source.text()
-        let ast = document.kind.parse(self.heap, text)
-        // A text with an error has no style, and its errors are told already.
-        if !ast.errors().is_empty() {
-            answer_null(self.heap, id, out)
-            return Ok(())
-        }
-        mut edits: Vec[Edit] = Vec.new(self.heap)
-        if format(self.heap, document.source.name(), &ast, text) is Some(found) {
-            edits.push(edit(self.heap, &document.source, &found, self.style.encoding))
-        }
-        answer(self.heap, id, edits.move(), out)
-        Ok(())
-    }
-
-    fn symbols(self: &Self, id: &Json, message: &Str, out: &mut String) -> Result[(), Failure] {
-        let document = self.document(message)?
-        let text = document.source.text()
-        let symbols = outline(self.heap, &document.kind.parse(self.heap, text), text)
-        let encoding = self.style.encoding
-        let (all:, end:) = (all: symbols.as_slice(), end: symbols.len())
-        answer(self.heap, id, nested(self.heap, &document.source, all, 0, end, encoding), out)
-        Ok(())
-    }
-
-    fn folding(self: &Self, id: &Json, message: &Str, out: &mut String) -> Result[(), Failure] {
-        let document = self.document(message)?
-        let ast = document.kind.parse(self.heap, document.source.text())
-        let folds = folds(self.heap, &document.source, ast.tokens())
-        mut ranges: Vec[FoldingRange] = Vec.new(self.heap)
-        for fold in &folds {
-            let kind = fold_kind(fold.kind)
-            ranges.push(FoldingRange(start_line: fold.first, end_line: fold.last, kind:))
-        }
-        answer(self.heap, id, ranges.move(), out)
-        Ok(())
-    }
 }
 
 /// The parameters of a message that asks for no answer.
@@ -799,49 +729,6 @@ fn noticed[T: Decode](heap: Heap, message: &Str) -> Option[T] {
         Ok(params) => Some(params.move()),
         Err(_) => None,
     }
-}
-
-@derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
-struct FoldingRange { start_line: usize, end_line: usize, @JsonOmit kind: Option[&Str] }
-
-@derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
-struct DocumentSymbol {
-    name: &Str,
-    kind: u8,
-    range: Range,
-    selection_range: Range,
-    @JsonOmit children: Option[Vec[DocumentSymbol]],
-}
-
-/// The symbols from `start` to `end`, those inside another within it.
-fn nested(
-    heap: Heap,
-    file: &SourceFile,
-    symbols: &[Symbol],
-    start: usize,
-    end: usize,
-    encoding: Encoding,
-) -> Vec[DocumentSymbol] from symbols {
-    mut all: Vec[DocumentSymbol] = Vec.new(heap)
-    mut at = start
-    while at < end {
-        let symbol = &symbols[at]
-        all.push(
-            DocumentSymbol(
-                name: symbol.name.as_str(),
-                kind: symbol_kind(symbol.kind),
-                range: range(file, symbol.at, encoding),
-                selection_range: range(file, symbol.name_at, encoding),
-                children: (symbol.end > at + 1).then(
-                    || nested(heap, file, symbols, at + 1, symbol.end, encoding),
-                ),
-            ),
-        )
-        at = symbol.end
-    }
-    all
 }
 
 /// What may be written in the document, of a program that has the text of `asked` for it.

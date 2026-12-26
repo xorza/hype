@@ -515,8 +515,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| front-19 | `server.hype` by its parts | The server by its parts | - |
-| front-20 | Conversations with the server | Conversations hold the parts | front-19 |
+| front-20 | Conversations with the server | Conversations hold the parts | - |
 | front-24 | One machinery for the actions | One machinery for the actions | - |
 | c-19 | Layers, a move without a change | The layers of C, a move | - |
 | c-20 | `check.c` in nine files, a move without a change | `check.c` in nine files, a move | c-19 |
@@ -549,7 +548,7 @@ Each has its number before and after, measured on the final shape.
 | backend-30 | Shorter code for numbers on x86-64 | Shorter code on x86-64 | - |
 | backend-31 | Hold the sequences of the aarch64 assembler, and end a copy in one chunk | Shorter copies on aarch64 | - |
 | front-23 | Files are parsed on several threads | Files are parsed on threads, 130 ms of 2.1 s | - |
-| front-22 | Less waiting in the editor | The editor waits for one file and not for all | front-19 |
+| front-22 | Less waiting in the editor | The editor waits for one file and not for all | - |
 | core-std-22 | The scheduler with less in common | A wake without a second thread | - |
 | core-std-23 | Texts, maps and integers | Texts are compared by words, three times faster | - |
 | core-std-24 | Files and streams are read into their list | A file is read into its list, not copied twice | - |

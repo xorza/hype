@@ -1,6 +1,7 @@
 //! What is told of a text that is being written.
 
 use asked.{ActionData, TextDocument}
+use client.Client
 use core.alloc.Heap
 use core.iter.Iterator
 use core.ordered_map.OrderedMap
@@ -8,7 +9,6 @@ use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use documents.Documents
-use error_list.Style
 use ide.actions.Action
 use ide.change.Change
 use ide.completion.{Completion, Form, Item}
@@ -51,11 +51,11 @@ pub fn completion_list(
     heap: Heap,
     source: &SourceFile,
     completion: &Completion,
-    style: Style,
+    client: Client,
 ) -> CompletionList from completion {
     mut items: Vec[CompletionItem] = Vec.new(heap)
     for item in &completion.items {
-        items.push(offer(heap, source, completion.at, item, style))
+        items.push(offer(heap, source, completion.at, item, client))
     }
     CompletionList(is_incomplete: completion.is_incomplete, items: items.move())
 }
@@ -65,7 +65,7 @@ fn offer(
     source: &SourceFile,
     at: Span,
     item: &Item,
-    style: Style,
+    client: Client,
 ) -> CompletionItem from item {
     let name = item.name.as_str()
     let rank = match item.rank {
@@ -77,10 +77,10 @@ fn offer(
     let end = match item.form {
         .Nothing => "",
         .Empty => "()",
-        .Call => if style.has_snippets { "($0)" } else { "" },
+        .Call => if client.has_snippets { "($0)" } else { "" },
         .Label => ":",
     }
-    let has_cursor = item.form == Form.Call && style.has_snippets
+    let has_cursor = item.form == Form.Call && client.has_snippets
     CompletionItem(
         label: name,
         label_details: match &item.from {
@@ -93,11 +93,11 @@ fn offer(
         sort_text: String.from(heap, "${rank}${name}"),
         insert_text_format: has_cursor.then(|| SNIPPET),
         text_edit: Edit(
-            range: range(source, at, style.encoding),
+            range: range(source, at, client.encoding),
             new_text: String.from(heap, "${name}${end}"),
         ),
         additional_text_edits: match &item.used {
-            Some(used) => Some([edit(heap, source, used, style.encoding)]),
+            Some(used) => Some([edit(heap, source, used, client.encoding)]),
             None => None,
         },
     )
@@ -129,7 +129,7 @@ pub fn workspace_edit(
     program: &Program,
     changes: &[Change],
     documents: &Documents,
-    style: Style,
+    client: Client,
 ) -> WorkspaceEdit {
     let heap = program.heap
     mut files: Vec[TextDocumentEdit] = Vec.new(heap)
@@ -149,12 +149,12 @@ pub fn workspace_edit(
         let file = files.last_mut() else { panic("one was put there") }
         file.edits.push(
             Edit(
-                range: range(source, change.at, style.encoding),
+                range: range(source, change.at, client.encoding),
                 new_text: String.from(heap, change.text.as_str()),
             ),
         )
     }
-    if style.has_versions {
+    if client.has_versions {
         return WorkspaceEdit(document_changes: Some(files.move()), changes: None)
     }
     mut by_name: OrderedMap[String, Vec[Edit]] = OrderedMap.new(heap)

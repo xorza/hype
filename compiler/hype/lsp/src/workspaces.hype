@@ -1,6 +1,7 @@
 //! The programs behind the open files, and the errors told of them.
 
 use checked.{Checked, Reach}
+use client.Client
 use collections.table.Table
 use core.alloc.Heap
 use core.cmp.Eq
@@ -13,7 +14,7 @@ use core.string.String
 use core.vec.Vec
 use document.Document
 use documents.{Documents, uri_of}
-use error_list.{ErrorList, Related, Style}
+use error_list.{ErrorList, Related}
 use sema.drive.{check_file, check_more}
 use sema.drive.read.read_program
 use sema.program.Program
@@ -59,7 +60,7 @@ pub enum Standing {
 /// What telling takes beside a program.
 pub struct Listener {
     pub documents: &Documents,
-    pub style: Style,
+    pub client: Client,
     pub told: &mut Told,
     pub out: &mut String,
 }
@@ -74,7 +75,7 @@ impl Listener {
         by: Option[&Str],
     ) {
         let text = document.source.text()
-        mut errors = ErrorList.new(heap, self.style)
+        mut errors = ErrorList.new(heap, self.client)
         errors.add_syntax(&document.source, &document.kind.parse(heap, text))
         self.told.tell(name, by, document.version, errors.finish(), self.out)
     }
@@ -307,7 +308,7 @@ fn tell(heap: Heap, folder: &Str, program: &Program, stage: Stage, listener: &mu
         if !is_told {
             continue
         }
-        mut errors = ErrorList.new(heap, listener.style)
+        mut errors = ErrorList.new(heap, listener.client)
         for diagnostic in &diagnostics[start..next] {
             add_checked(heap, files, diagnostic, documents, &mut errors)
         }
@@ -366,7 +367,7 @@ fn tell_unread(heap: Heap, folder: &Str, report: &Report, listener: &mut Listene
     for file in files.ids() {
         let name = documents.name_of(&files[file]) else { continue }
         let document = documents.get(name.as_str())
-        mut errors = ErrorList.new(heap, listener.style)
+        mut errors = ErrorList.new(heap, listener.client)
         mut has_place = false
         for error in report.errors() {
             if file_of(error) == file {

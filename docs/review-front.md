@@ -539,16 +539,6 @@ None is open: each answer is among the decisions of section 2.
 
 A shared case is one that both compilers read. The bootstrap writes its expected file, and a change of a rule or of a text goes into both compilers in the batch that has the case.
 
-#### front-19. `server.hype` by its parts
-Files: `compiler/hype/lsp/src/server.hype`, `client.hype`, `message.hype`, `queue.hype`, `document_answers.hype` (new), `error_list.hype`, `told.hype`, `search.hype` (goes), `lsp/AGENTS.md`
-Needs: front-18      Waits for the owner: nothing
-- [ ] `compiler/hype/lsp/src/server.hype:674-761`, `:998-1041`: what the editor takes is in `Style`, in four fields and in nine functions. Target: `Client.of` and `Client.write_capabilities`.
-      Test: a table of `initialize` messages and the `Client` of each.
-- [ ] `compiler/hype/lsp/src/server.hype:390-409`, `:525-626`, `:764-797`, `:871-950`, `told.hype:100-120`: the head of a message is written in four places, and the line of questions in two lists with one bound. Target: `message.hype`, `Queue`, `document_answers.hype`.
-      Test: `Queue`: 256 pushes pass and the next is given back; `cancel` in the middle keeps the order; `end_of` takes those of one name alone.
-- [ ] `compiler/hype/lsp/src/server.hype:720`: `prepareProvider` is sent to an editor that did not say it takes it. Target: `prepareSupport` alone decides it, `true` where the editor does not say it, and the notes say what an editor has to take.
-      Test: without `prepareSupport` the capability is `"renameProvider":true`.
-
 #### front-20. Conversations with the server
 Files: `compiler/hype/lsp/src/messages.hype` (new, for tests), `tests.hype`, `tests/harness/tests/hype/lsp.rs`
 Needs: front-19      Waits for the owner: nothing
@@ -649,3 +639,4 @@ Needs: sema-bodies-15, sema-bodies-17, c-19      Waits for the owner: nothing
   file beside `src` has two paths as well, and the rule is said in fewer words. The decision is in `docs/DESIGN.md`.
 - **front-17**: `text_of` stays shared, as three modules ask an `Option[String]` for its text; a version is an `i32` and a changed file a `FileChange` since the messages are read by `hype.serial`.
 - **front-18**: `Asked` has `Completion` and `Changes` beside `Here` and `Symbols`, and no `Trial` around the two. `AskedChanges` go to the reader of the program and back without their question, so nothing that has them asks which kind it is.
+- **front-19**: no `message.hype`, as `said.hype` has the head of every message since `hype.serial` came; `Client.read` in place of `Client.of`, and what the server can do stays a struct in `abilities.hype`. `search.hype` stays, as it answers of the workspaces and not of a text, with no type of its own.

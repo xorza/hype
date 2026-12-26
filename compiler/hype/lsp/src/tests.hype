@@ -14,13 +14,14 @@ use core.vec.Vec
 use document.Homed
 use ide.file_kind.FileKind
 use position.Range
+use queue.QUESTION_COUNT_MAX
 use sema.program.Program
 use sema.program.package.{Chooser, PackageId, PackagePlace, Role}
 use serial.decode.Decode
 use serial.json
 use serial.json.value.Json
 use serial.name.{JsonNames, Spelling}
-use server.{Next, QUESTION_COUNT_MAX, Reason, Server, Work}
+use server.{Next, Reason, Server, Work}
 use source.report.Report
 use source.source_file.SourceFile
 use target.platform.Target
@@ -204,6 +205,23 @@ test "a request out of its time is an error" fn(heap: Heap) {
     // What asks for no answer gets none, known or not.
     for message in &["{\"method\":\"initialized\",\"params\":{}}", "{\"id\":1,\"result\":null}"] {
         assert(said(heap, &mut server, *message).is_empty())
+    }
+}
+
+test "only an editor that asks if a name may be changed is told that it can" fn(heap: Heap) {
+    for (abilities:, provider:) in &[
+        (abilities: "", provider: "\"renameProvider\":true,"),
+        (
+            abilities: "\"textDocument\":{\"rename\":{\"prepareSupport\":true}}",
+            provider: "\"renameProvider\":{\"prepareProvider\":true},",
+        ),
+    ] {
+        let start = String.from(
+            heap,
+            "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{${abilities}}}}",
+        )
+        let answer = said(heap, &mut Server.new(heap), start.as_str())
+        assert(answer.as_str().contains(*provider))
     }
 }
 

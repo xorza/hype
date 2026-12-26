@@ -1,10 +1,10 @@
 //! What a person picks from a menu, and what it writes once it is picked.
 
 use checked.Checked
+use client.Client
 use core.iter.Iterator
 use core.string.String
 use documents.Documents
-use error_list.Style
 use ide.actions.actions
 use ide.rename.rename
 use ide.trial.Tried
@@ -24,7 +24,7 @@ impl Picked {
         changes: &PickedChanges,
         checked: Checked,
         documents: &Documents,
-        style: Style,
+        client: Client,
     ) -> Result[Picked, String] {
         let Checked(program:, file:, folder:) = checked
         let heap = program.heap
@@ -32,19 +32,19 @@ impl Picked {
         mut answer = String.new(heap)
         let tried = match changes {
             .Rename(at:, name:) => {
-                let at = offset(source, *at, style.encoding)
+                let at = offset(source, *at, client.encoding)
                 let tried = rename(program, folder, file, at, name.as_str())?
-                let edit = workspace_edit(program, tried.changes.as_slice(), documents, style)
+                let edit = workspace_edit(program, tried.changes.as_slice(), documents, client)
                 said.answer(heap, id, edit.move(), &mut answer)
                 tried.move()
             },
             .Action(range:, title:, ..) => {
-                let actions = actions(program, file, span_of(source, *range, style.encoding))
+                let actions = actions(program, file, span_of(source, *range, client.encoding))
                 let action = actions.iter().find(|one| one.title == *title) else {
                     fail String.from(heap, "the program changed, and this is offered no more")
                 }
                 let tried = action.tried(program)?
-                let edit = workspace_edit(program, tried.changes.as_slice(), documents, style)
+                let edit = workspace_edit(program, tried.changes.as_slice(), documents, client)
                 let action = code_action(action, Some(edit.move()), None)
                 said.answer(heap, id, action.move(), &mut answer)
                 tried.move()

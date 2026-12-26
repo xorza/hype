@@ -53,6 +53,9 @@ the streams, the files and the clock. The times are
   its own, as rust-analyzer's, which each editor has to be taught; the parts that changed alone.
 - **An editor is told to ask for its colors and hints again once all is checked**, as they may be from before a change of
   another file, or before a body that reflects was checked.
+- **What an editor takes is read once, as it starts the server, and followed where the protocol makes it a condition**: `prepareProvider` goes only to one
+  with [`prepareSupport`](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocument_rename).
+  An editor has to take the outline as a tree (`hierarchicalDocumentSymbolSupport`) and all the kinds of names of 3.17. Refused: a second form of the outline and a second table of kinds, for editors that nobody named.
 - **UTF-8 positions where the client offers them, UTF-16 where not**, as every client has the second. The whole text comes
   at each change, not pieces.
 - **A message is a struct of what the server reads of it, or says in it**, by [`hype.serial`](../../../library/serial/AGENTS.md), which passes the members that no struct has. A

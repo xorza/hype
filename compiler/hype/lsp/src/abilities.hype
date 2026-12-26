@@ -1,12 +1,15 @@
 //! What the server can do, as it tells an editor that starts it.
 
+use client.Client
 use core.alloc.Heap
+use core.ordered_map.OrderedMap
+use core.string.String
 use core.vec.Vec
 use drawn.{COLOR_OPTIONS, SemanticTokensOptions}
 use ide.actions.ACTION_KINDS
-use position.Encoding
 use protocol.action_kind
 use serial.encode.Encode
+use serial.json.value.Json
 use serial.name.{JsonNames, JsonOmit, Spelling}
 
 /// An `InitializeResult`.
@@ -33,7 +36,8 @@ struct ServerCapabilities {
     inlay_hint_provider: bool = true,
     workspace_symbol_provider: bool = true,
     semantic_tokens_provider: SemanticTokensOptions = COLOR_OPTIONS,
-    rename_provider: RenameOptions = RenameOptions(),
+    /// `true`, or options, which an editor is only told that asks for them.
+    rename_provider: Json,
     @JsonOmit code_action_provider: Option[CodeActionOptions],
     completion_provider: TriggerOptions = TriggerOptions(trigger_characters: &["."]),
     signature_help_provider: TriggerOptions = TriggerOptions(trigger_characters: &["(", ","]),
@@ -46,10 +50,6 @@ struct TextDocumentSyncOptions { open_close: bool = true, change: u8 = 1, save: 
 
 @derive(Encode)
 @JsonNames(spelling: Spelling.Camel)
-struct RenameOptions { prepare_provider: bool = true }
-
-@derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
 struct CodeActionOptions { code_action_kinds: Vec[&Str], resolve_provider: bool = true }
 
 @derive(Encode)
@@ -58,18 +58,26 @@ struct TriggerOptions { trigger_characters: &[&Str] }
 
 impl Introduction {
     /// An editor that does not ask for the changes of an action once one is picked is offered none.
-    pub fn new(heap: Heap, encoding: Encoding, resolves_actions: bool) -> Introduction {
+    pub fn new(heap: Heap, client: &Client) -> Introduction {
         mut kinds: Vec[&Str] = Vec.new(heap)
         for kind in &ACTION_KINDS {
             kinds.push(action_kind(*kind))
         }
+        let rename = if client.prepares_renames {
+            mut options: OrderedMap[String, Json] = OrderedMap.new(heap)
+            options.insert(String.from(heap, "prepareProvider"), Json.Bool(true)).drop()
+            Json.Object(options.move())
+        } else {
+            Json.Bool(true)
+        }
         Introduction(
             capabilities: ServerCapabilities(
-                position_encoding: match encoding {
+                position_encoding: match client.encoding {
                     .Utf8 => "utf-8",
                     .Utf16 => "utf-16",
                 },
-                code_action_provider: resolves_actions.then(
+                rename_provider: rename.move(),
+                code_action_provider: client.resolves_actions.then(
                     move || CodeActionOptions(code_action_kinds: kinds.move()),
                 ),
             ),
