@@ -1,0 +1,40 @@
+//- package
+name = "corpus.shared_ways"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// Two ways on from one test that come to lead to the same place: what one knows there the other does
+// not.
+use std.out.Out
+
+@cold
+fn f(x: i32, y: bool) -> i32 {
+    if y || x != 5 {
+        if x == 5 {
+            return 1
+        }
+    }
+    if x == 7 { 2 } else { 3 }
+}
+
+@cold
+fn g(x: i32, y: bool) -> i32 {
+    loop {
+        if !y {
+            if x == 5 {
+                break
+            }
+        }
+        if x == 5 {
+            return 1
+        }
+        break
+    }
+    if x == 7 { 2 } else { 3 }
+}
+
+fn main()
+        uses Out {
+    Out.print("${f(7, false)} ${f(5, false)} ${f(5, true)} ${f(6, false)}")
+    Out.print("${g(7, false)} ${g(5, false)} ${g(5, true)} ${g(6, false)}")
+}
