@@ -49,15 +49,11 @@ impl Dominators {
     /// the order needs.
     pub fn find(self: &mut Self, function: &Function) -> bool {
         let count = function.blocks.len()
-        self.above.clear()
-        self.above.resize(count, ENTRY)
-        self.found.clear()
-        self.found.resize(count, None)
+        self.above.refill(count, ENTRY)
+        self.found.refill(count, None)
         self.found[ENTRY.index()] = Some(ENTRY)
-        self.depths.clear()
-        self.depths.resize(count, 0)
-        self.jumps.clear()
-        self.jumps.resize(count, ENTRY)
+        self.depths.refill(count, 0)
+        self.jumps.refill(count, ENTRY)
         loop {
             mut is_changed = false
             for block in function.blocks.ids() {
@@ -85,18 +81,15 @@ impl Dominators {
             }
         }
 
-        self.counts.clear()
-        self.counts.resize(count, 1)
+        self.counts.refill(count, 1)
         for nth in 1..count {
             let block = count - nth
             let above = self.above(BlockId.new(block)).index()
             let under = self.counts[block]
             self.counts[above] += under
         }
-        self.places.clear()
-        self.places.resize(count, 0)
-        self.next.clear()
-        self.next.resize(count, 1)
+        self.places.refill(count, 0)
+        self.next.refill(count, 1)
         for block in 1..count {
             let above = self.above(BlockId.new(block)).index()
             let place = self.next[above]

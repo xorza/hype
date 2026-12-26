@@ -63,8 +63,7 @@ impl ScopeTree {
         let count = function.scopes.len()
         let first = function.scopes.start()
         self.runs.clear()
-        self.lasts.clear()
-        self.lasts.resize(count, None)
+        self.lasts.refill(count, None)
         for nth in 0..rows.len() {
             let start = rows[nth].offset
             let end = if nth + 1 == rows.len() { function.code.end() } else { rows[nth + 1].offset }
@@ -106,10 +105,8 @@ impl ScopeTree {
     fn walk(self: &mut Self, object: &Object, function: &Function) {
         let first = function.scopes.start()
         let count = function.scopes.len()
-        self.inside.clear()
-        self.inside.resize(count, None)
-        self.next.clear()
-        self.next.resize(count, None)
+        self.inside.refill(count, None)
+        self.next.refill(count, None)
         mut at: Option[usize] = None
         // From the last on, so each is put before those after it.
         for scope in (0..count).rev() {

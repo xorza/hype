@@ -1,7 +1,9 @@
 //! Values found by a key.
 
 use alloc.{Alloc, Heap}
+use box.Box
 use cmp.Eq
+use fmt.{Show, Writer}
 use hash.{Hash, HashKey, Hasher}
 use intrinsics.random_word
 use iter.{DoubleEndedIterator, IntoIterator, Iterator}
@@ -10,6 +12,7 @@ use mem.replace
 use panic.{assert, panic}
 use slice
 use string.String
+use vec
 use vec.Vec
 
 /// A key as one is searched by: a `Map` of `String` is searched by a `&Str`. It hashes as the key
@@ -342,6 +345,47 @@ impl[A: Alloc] KeyOf[String[A]] for Str {
     }
 }
 
+/// So a list is looked for by the values of one, with none of its own to make.
+impl[T: Hash + Eq, A: Alloc] KeyOf[Vec[T, A]] for [T] {
+    fn is_key(self: &Self, key: &Vec[T, A]) -> bool {
+        key.as_slice() == self
+    }
+}
+
+impl[@unsized K: Hash + Eq, A: Alloc] KeyOf[Box[K, A]] for K {
+    fn is_key(self: &Self, key: &Box[K, A]) -> bool {
+        **key == *self
+    }
+}
+
+/// Maps are equal where each key of one is in the other with an equal value, whatever their order.
+impl[K: Hash + Eq, V: Eq, A: Alloc + Copy] Eq for Map[K, V, A] {
+    fn eq(self: &Self, other: &Self) -> bool {
+        self.len == other.len && self.iter().all(|(key:, value:)| other.get(key) == Some(value))
+    }
+}
+
+/// `{"a": 1, "b": 2}`, in the order the keys came in.
+impl[K: Show, V: Show, A: Alloc + Copy] Show for Map[K, V, A] {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put("{")
+        for (at:, item: (key:, value:)) in self.iter().enumerate() {
+            show_pair(at, &key, &value, out)
+        }
+        out.put("}")
+    }
+}
+
+/// Writes the pair of a map that stands at `at`, with the comma before it.
+pub fn show_pair(at: usize, key: &dyn Show, value: &dyn Show, out: &mut Writer) {
+    if at > 0 {
+        out.put(", ")
+    }
+    out.show(key)
+    out.put(": ")
+    out.show(value)
+}
+
 /// The entries of a map from one on.
 export struct Iter[K, V] { entries: slice.Iter[Option[Entry[K, V]]] }
 
@@ -408,6 +452,53 @@ impl[K, V, A: Alloc + Copy] IntoIterator for &mut Map[K, V, A] {
 
     fn into_iter(self: Self) -> IterMut[K, V] {
         self.iter_mut()
+    }
+}
+
+/// Each key and its value given away, in the order the keys came in.
+impl[K, V, A: Alloc + Copy] IntoIterator for Map[K, V, A] {
+    type IntoIter = Drain[K, V, A]
+
+    fn into_iter(self: Self) -> Drain[K, V, A] {
+        let Map(entries:, len:, ..) = self.move()
+        Drain(entries: entries.move().into_iter(), left: len)
+    }
+}
+
+/// The entries of a map given away.
+export struct Drain[K, V, A: Alloc] {
+    entries: vec.Drain[Option[Entry[K, V]], A],
+    /// How many keys are left: a place that is empty is none.
+    left: usize,
+}
+
+impl[K, V, A: Alloc] Iterator for Drain[K, V, A] {
+    type Item = (key: K, value: V)
+
+    fn next(self: &mut Self) -> Option[(key: K, value: V)] {
+        loop {
+            if self.entries.next()? is Some(entry) {
+                self.left -= 1
+                let Entry(key:, value:) = entry.move()
+                return Some((key: key.move(), value: value.move()))
+            }
+        }
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.left
+    }
+}
+
+impl[K, V, A: Alloc] DoubleEndedIterator for Drain[K, V, A] {
+    fn next_back(self: &mut Self) -> Option[(key: K, value: V)] {
+        loop {
+            if self.entries.next_back()? is Some(entry) {
+                self.left -= 1
+                let Entry(key:, value:) = entry.move()
+                return Some((key: key.move(), value: value.move()))
+            }
+        }
     }
 }
 

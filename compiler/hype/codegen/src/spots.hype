@@ -35,8 +35,7 @@ impl Spots {
 
     /// Makes room for a function of so many actions.
     pub fn start(self: &mut Self, actions: usize) {
-        self.actions.clear()
-        self.actions.resize(actions, NOWHERE)
+        self.actions.refill(actions, NOWHERE)
         self.blocks.clear()
         self.checks.clear()
         self.blocks_end = 0

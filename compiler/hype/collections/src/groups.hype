@@ -23,16 +23,14 @@ impl[T: Copy] Groups[T] {
     export fn fill(self: &mut Self, count: usize, blank: T, mut each: &mut fn(&mut fn(usize, T))) {
         // How many each key has, two places on, so that the sums are where they start, a place on.
         let starts = &mut self.starts
-        starts.clear()
-        starts.resize(count + 2, 0)
+        starts.refill(count + 2, 0)
         each(|key, _| starts[key + 2] += 1)
         for nth in 2..count + 2 {
             let before = starts[nth - 1]
             starts[nth] += before
         }
         let items = &mut self.items
-        items.clear()
-        items.resize(usize.from(starts[count + 1]), blank)
+        items.refill(usize.from(starts[count + 1]), blank)
         // Each start is moved to the end of its own, where the next one's is.
         each(|key, item| {
             let at = starts[key + 1]

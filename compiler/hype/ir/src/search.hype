@@ -81,8 +81,7 @@ impl Searcher {
     /// Changes the chains of so many cases at least, and those of which some are joined.
     fn run(self: &mut Self, function: &mut Function, tests_min: Option[usize]) -> bool {
         self.preds.find(function)
-        self.are_parts.clear()
-        self.are_parts.resize(function.blocks.len(), false)
+        self.are_parts.refill(function.blocks.len(), false)
         mut is_any = false
         for id in function.blocks.ids() {
             if self.are_parts[id.index()] {

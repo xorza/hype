@@ -35,8 +35,7 @@ impl Loops {
 
     pub fn find(self: &mut Self, function: &Function, preds: &Preds) {
         let count = function.blocks.len()
-        self.of.clear()
-        self.of.resize(count, None)
+        self.of.refill(count, None)
         self.list.clear()
         // An inner loop begins after the one around it.
         for from_last in 1..count + 1 {

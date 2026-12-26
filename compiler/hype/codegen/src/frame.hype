@@ -72,8 +72,7 @@ impl Frame {
     /// is inside the bound.
     pub fn lay_out(self: &mut Self, function: &Function, plan: &Plan, passed_size: u64) -> bool {
         mut end = passed_size
-        self.spills.clear()
-        self.spills.resize(function.insts.len(), None)
+        self.spills.refill(function.insts.len(), None)
         for value in &plan.spilled {
             let bytes = function.insts[*value].class.bytes()
             end = multiple_from(end, min(bytes, ALIGN))

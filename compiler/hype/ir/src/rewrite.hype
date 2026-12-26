@@ -157,8 +157,7 @@ impl Rewriter {
         let count = old.blocks.len()
         self.is_early = false
         self.writer.clear(old.insts.len())
-        self.origins.clear()
-        self.origins.resize(old.origins.len(), None)
+        self.origins.refill(old.origins.len(), None)
         self.origin(old, OWN).drop()
         self.preds.find(old)
         self.live.find(old, &self.preds)
@@ -168,22 +167,16 @@ impl Rewriter {
         self.joins.find(old, &self.preds, &self.dominators, &self.pieces)
         self.tracker.start(old)
 
-        self.order.clear()
-        self.order.resize(count, ENTRY)
+        self.order.refill(count, ENTRY)
         for block in old.blocks.ids() {
             self.order[self.dominators.places(block).start] = block
         }
-        self.now.clear()
-        self.now.resize(old.insts.len(), None)
-        self.slots.clear()
-        self.slots.resize(old.slots.len(), None)
-        self.held.clear()
-        self.held.resize(self.pieces.list.len(), None)
-        self.blocks.clear()
-        self.blocks.resize(count, None)
+        self.now.refill(old.insts.len(), None)
+        self.slots.refill(old.slots.len(), None)
+        self.held.refill(self.pieces.list.len(), None)
+        self.blocks.refill(count, None)
         self.ways.clear()
-        self.ways_of.clear()
-        self.ways_of.resize(count, None)
+        self.ways_of.refill(count, None)
 
         self.takes.clear()
         self.takes_of.clear()

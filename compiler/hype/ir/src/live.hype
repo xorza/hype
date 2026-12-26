@@ -32,13 +32,10 @@ impl Live {
 
     pub fn find(self: &mut Self, function: &Function, preds: &Preds) {
         let count = function.insts.len()
-        self.are.clear()
-        self.are.resize(count, false)
-        self.blocks.clear()
-        self.blocks.resize(count, ENTRY)
+        self.are.refill(count, false)
+        self.blocks.refill(count, ENTRY)
         self.writes.clear()
-        self.writes_of.clear()
-        self.writes_of.resize(function.slots.len(), None)
+        self.writes_of.refill(function.slots.len(), None)
         for id in function.blocks.ids() {
             let block = function.blocks[id]
             for nth in block.params {

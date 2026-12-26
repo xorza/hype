@@ -107,8 +107,7 @@ impl[M: Machine + Send] Compiler[M] {
             writer.clear()
             writer.write_all(job, items, &next)
         })
-        self.places.clear()
-        self.places.resize(items.len(), Place(writer: 0, index: 0))
+        self.places.refill(items.len(), Place(writer: 0, index: 0))
         for writer in 0..count {
             let functions = self.writers[writer].functions.as_slice()
             for index in 0..functions.len() {

@@ -159,10 +159,8 @@ impl Scopes {
         }
 
         self.of_rows.clear()
-        self.code.clear()
-        self.code.resize(self.list.len(), (start: size, end: 0))
-        self.body_ends.clear()
-        self.body_ends.resize(self.list.len(), 0)
+        self.code.refill(self.list.len(), (start: size, end: 0))
+        self.body_ends.refill(self.list.len(), 0)
         self.starts.clear()
         for nth in 0..rows.list.len() {
             let start = rows.list[nth].at

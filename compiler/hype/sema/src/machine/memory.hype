@@ -411,10 +411,8 @@ impl Memory {
         let life = self.begin_life()
         let size = usize.from(layout.size)
         let block = &mut self.heap[id.index()]
-        block.bytes.clear()
-        block.bytes.resize(size, 0)
-        block.is_set.clear()
-        block.is_set.resize(size, false)
+        block.bytes.refill(size, 0)
+        block.is_set.refill(size, false)
         block.pointers.clear()
         block.align = layout.align
         block.life = life

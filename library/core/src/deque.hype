@@ -277,3 +277,33 @@ impl[T, A: Alloc] IntoIterator for &mut Deque[T, A] {
         self.iter_mut()
     }
 }
+
+/// Each value given away, the first first.
+impl[T, A: Alloc] IntoIterator for Deque[T, A] {
+    type IntoIter = Drain[T, A]
+
+    fn into_iter(self: Self) -> Drain[T, A] {
+        Drain(deque: self.move())
+    }
+}
+
+/// The values of a deque given away.
+export struct Drain[T, A: Alloc] { deque: Deque[T, A] }
+
+impl[T, A: Alloc] Iterator for Drain[T, A] {
+    type Item = T
+
+    fn next(self: &mut Self) -> Option[T] {
+        self.deque.pop_front()
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.deque.len
+    }
+}
+
+impl[T, A: Alloc] DoubleEndedIterator for Drain[T, A] {
+    fn next_back(self: &mut Self) -> Option[T] {
+        self.deque.pop_back()
+    }
+}

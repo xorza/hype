@@ -98,16 +98,12 @@ impl Selected {
         self.linkage = target.linkage
         self.ops.clear()
         self.count_before(function)
-        self.needs.clear()
-        self.needs.resize(count, Needs.any())
-        self.ends.clear()
-        self.ends.resize(function.blocks.len(), Needs.any())
+        self.needs.refill(count, Needs.any())
+        self.ends.refill(function.blocks.len(), Needs.any())
         self.passes.clear()
         self.passed_size = 0
-        self.hints.clear()
-        self.hints.resize(count, None)
-        self.counts.clear()
-        self.counts.resize(count, 0)
+        self.hints.refill(count, None)
+        self.counts.refill(count, 0)
         self.take_params(target, function)
         for from_last in 1..function.blocks.len() + 1 {
             let block = BlockId.new(function.blocks.len() - from_last)
@@ -120,8 +116,7 @@ impl Selected {
     }
 
     fn count_before(self: &mut Self, function: &Function) {
-        self.counts_before.clear()
-        self.counts_before.resize(function.insts.len(), 0)
+        self.counts_before.refill(function.insts.len(), 0)
         for inst in &function.insts {
             self.ops.push(inst.op)
             for value in inst.op.operands().own() {

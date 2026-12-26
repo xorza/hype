@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 131 batches with 388 items in nine areas. No question for the owner is open.
+There are 130 batches with 385 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -12,7 +12,7 @@ There are 131 batches with 388 items in nine areas. No question for the owner is
 | `backend` | `ir`, `codegen` and `link` | 27 | 79 |
 | `front` | text, syntax, formatter, errors and the editor | 10 | 29 |
 | `driver` | the driver, manifests, collections and targets | 14 | 28 |
-| `core-std` | `library/core` and `library/std` | 9 | 41 |
+| `core-std` | `library/core` and `library/std` | 8 | 38 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
 | `harness` | tests, CI, editors and documents | 24 | 78 |
 
@@ -429,8 +429,6 @@ Between packages:
 | Reading a marker and its arguments, nine times | `syntax/src/ast.hype`, five files of `sema/src/program`, two of `sema/src/resolve` | `Marker` in `syntax`, a closed enum of the known ones in `sema` (sema-tables-9) |
 | "Its layout, or a panic" | four files of `ir`, `compiler/hype/sema/src/program/layouts.hype:33` | `known_layout`, exported by `sema` (backend-26) |
 | A second enum of systems | `compiler/hype/codegen/src/system.hype`, `compile.hype:31` | `target.platform.Os` (backend-8) |
-| Clear, then resize, 85 times | `codegen` 40, `ir` 38, five others | `Vec.refill` in `core` (core-std-17) |
-| `match` that maps an `Option`, 95 places | all | `Option.map` in `core` (core-std-17) |
 | `all_below` | `collections`, 11 calls | `(0..n).all` of `core`; the function goes (driver-24) |
 | `file_of` and the like for tests | `source`, `sema`, `ide` twice | `source`, for tests (front-25) |
 | `read_text` of a path, three times | `compiler/hype/driver/src/package_files.hype:185`, `driver/src/whole_file.hype:75`, `library/std/src/fs.hype:420` | in `driver` the first; in `std` its own |
@@ -512,7 +510,6 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| core-std-17 | The containers of `core` have one interface | What the containers offer; later batches use it | - |
 | core-std-19 | `tasks` no longer rests on `net` | `Tasks.serve` becomes `Net.serve`, a public name | - |
 | net-libs-18 | What a check of constant time allows is as small as it says | A check that allows too much; the keys below rest on it | - |
 | net-libs-19 | Keys are erased by a rule | Whether a key is erased is a promise | net-libs-18 |

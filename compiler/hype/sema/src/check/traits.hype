@@ -56,7 +56,7 @@ pub(parent) fn trait_method(
     let MethodName(at: name, written:) = method
     let symbol = checker.names.symbol(name)
     let found = trait_candidates(checker, ty, symbol)
-    let first = *found.as_slice().first()?
+    let first = *found.first()?
     if found.as_slice().get(1) is Some(second) {
         let at = checker.names.at_token(name)
         let first = checker.names.program.def_location(first.def)
@@ -222,7 +222,7 @@ pub(parent) fn trait_method_of_type(
     }
     let symbol = checker.names.symbol(method.at)
     let fitting = fitting_impls(checker, ty, symbol)
-    let own = *fitting.as_slice().first()?
+    let own = *fitting.first()?
     if fitting.len() > 1 {
         // No other type is named with an argument left out.
         let ty = checker.resolved(ty)

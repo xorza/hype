@@ -463,16 +463,6 @@ What other parts of the plan take from here:
 | `Variable.value` | `Option[&Str]` | driver-2 | `driver` |
 | `Child.write`, exports for the test runner, `read_file` in `std.fs` | not given | | |
 
-#### core-std-17. The containers of `core` have one interface
-Files: `core/{option,vec,deque,map,set,ordered_map}.hype`, the 95 matches in `library` and `compiler/hype`, `tests/run/{maps,rows,ordered_containers}.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `core/vec.hype:221`: `clear` and then `resize` stand as two lines at 85 places. Target: `Vec.refill` of 2.1. The callers, 81 in the backend, 2 in `collections` and 2 in `sema`, change with their files.
-      Test: `[1, 2, 3]` after `refill(2, 0)` is `[0, 0]` and asks for no memory; after `refill(5, 7)` it is five times 7; `refill(0, 1)` is empty.
-- [ ] `core/map.hype:325`, `core/ordered_map.hype:20`: a map whose key is a `Vec` or a `Box` is searched by an allocated copy alone. Target: `KeyOf[Vec[T, A]] for [T]`, `KeyOf[Box[K, A]] for K`, and the same two of `OrderOf`. Seen to check beside the impls there are.
-      Test: `tests/run/rows.hype:83` asks by a slice, with no allocation.
-- [ ] `core/map.hype:53`, `core/deque.hype:35`, `core/set.hype:15`: an owned key never comes out of a map again, `Vec` has no `first`, and the three maps have no `Eq` and no `Show`. Target: `Vec.first`; `IntoIterator` by value for `Map`, `Set`, `OrderedMap` and `Deque`; `Eq` and `Show` for the three maps, where a `Map` and a `Set` ignore the order.
-      Test: a `Map[String, u32]` becomes a list of its pairs in their order and frees each once; two `Map`s and two `Set`s filled in another order are equal, and with one value changed they are not.
-
 #### core-std-18. `fs`, `process` and `env` stand apart from `platform`
 Files: `std/{fs,process,env}.hype`, `std/{fs,process,env}/system.hype` (new), `std/platform/{child,variables}.hype` (new), `std/platform/*`
 Needs: core-std-2 to core-std-5      Waits for the owner: nothing

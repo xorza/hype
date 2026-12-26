@@ -71,10 +71,8 @@ impl Lives {
             })
         })
         self.found.clear()
-        self.seen.clear()
-        self.seen.resize(function.blocks.len(), None)
-        self.reach.clear()
-        self.reach.resize(function.insts.len(), 0)
+        self.seen.refill(function.blocks.len(), None)
+        self.reach.refill(function.insts.len(), 0)
         for id in function.blocks.ids() {
             let block = function.blocks[id]
             for nth in block.params.start()..block.insts.end() {

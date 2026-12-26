@@ -143,8 +143,7 @@ struct Aside {
 impl Aside {
     fn start(self: &mut Self, cells: usize) {
         self.found.clear()
-        self.lasts.clear()
-        self.lasts.resize(cells, None)
+        self.lasts.refill(cells, None)
     }
 
     /// Of the code that several checks in a row go to, one is made.
@@ -234,8 +233,7 @@ impl Locator {
         let function = known.function
         self.cells.clear()
         self.cells_of.clear()
-        self.cell_of.clear()
-        self.cell_of.resize(function.marks.len(), None)
+        self.cell_of.refill(function.marks.len(), None)
         for id in function.variables.ids() {
             let first = self.cells.len()
             if known.scopes.of_variables[id.index()] is None {
@@ -289,10 +287,8 @@ impl Locator {
         let function = known.function
         let count = function.blocks.len()
         self.arrivals.clear()
-        self.at_start.clear()
-        self.at_start.resize(count, None)
-        self.at_end.clear()
-        self.at_end.resize(count, None)
+        self.at_start.refill(count, None)
+        self.at_end.refill(count, None)
         for cell in 0..self.cells.len() {
             let Cell(variable: id, has_marks:, ..) = self.cells[cell]
             let variable = function.variables[id]
@@ -417,25 +413,16 @@ impl Locator {
         let blocks = function.blocks.len()
         let cells = self.cells.len()
         self.found.clear()
-        self.states.clear()
-        self.states.resize(cells, State.Gone)
-        self.open.clear()
-        self.open.resize(cells, None)
+        self.states.refill(cells, State.Gone)
+        self.open.refill(cells, None)
         self.aside.start(cells)
-        self.before.clear()
-        self.before.resize(cells, NO_CELL)
-        self.after.clear()
-        self.after.resize(cells, NO_CELL)
-        self.first_of.clear()
-        self.first_of.resize(function.insts.len(), NO_CELL)
-        self.regs.clear()
-        self.regs.resize(REGS_MAX, NO_VALUE)
-        self.reg_of.clear()
-        self.reg_of.resize(function.insts.len(), None)
-        self.ways.clear()
-        self.ways.resize(blocks * REGS_MAX, NO_VALUE)
-        self.has_way.clear()
-        self.has_way.resize(blocks, false)
+        self.before.refill(cells, NO_CELL)
+        self.after.refill(cells, NO_CELL)
+        self.first_of.refill(function.insts.len(), NO_CELL)
+        self.regs.refill(REGS_MAX, NO_VALUE)
+        self.reg_of.refill(function.insts.len(), None)
+        self.ways.refill(blocks * REGS_MAX, NO_VALUE)
+        self.has_way.refill(blocks, false)
         self.stale.clear()
         self.opening = None
 

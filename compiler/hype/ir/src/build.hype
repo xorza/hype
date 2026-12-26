@@ -160,8 +160,7 @@ impl Builder {
     fn lay_out_blocks(self: &mut Self, program: &Program, mir: &Mir) {
         self.order.clear()
         self.walk.clear()
-        self.blocks.clear()
-        self.blocks.resize(mir.blocks.len(), None)
+        self.blocks.refill(mir.blocks.len(), None)
         // Any id marks a block as met.
         self.blocks[FIRST.index()] = Some(ENTRY)
         self.walk.push((block: FIRST, taken: 0))

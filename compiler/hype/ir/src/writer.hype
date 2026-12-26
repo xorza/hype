@@ -151,8 +151,7 @@ impl Writer {
         for block in &mut self.blocks {
             block.end = resolve(block.end)
         }
-        self.stands.clear()
-        self.stands.resize(count, ENTRY)
+        self.stands.refill(count, ENTRY)
         for nth in (0..count).rev() {
             let on = self.leads_on(nth)
             let stand = match on {

@@ -1107,7 +1107,7 @@ fn method_of(
         panic("it has one of its own")
     })
     if may_call(checker, own) {
-        if trait_candidates(checker, ty, symbol).as_slice().first() is Some(given) {
+        if trait_candidates(checker, ty, symbol).first() is Some(given) {
             let given_by = given.def
             let at = checker.names.at_token(name)
             let own = checker.names.program.def_location(own)

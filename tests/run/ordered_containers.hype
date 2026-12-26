@@ -8,7 +8,8 @@ use core.alloc.Heap
 use core.cmp.{Eq, Ord}
 use core.deque.Deque
 use core.hash.{Hash, Hasher}
-use core.iter.{DoubleEndedIterator, Iterator}
+use core.iter.{DoubleEndedIterator, IntoIterator, Iterator}
+use core.map.Map
 use core.ops.Destroy
 use core.ordered_map.OrderedMap
 use core.panic.assert
@@ -197,10 +198,125 @@ fn ends(heap: Heap)
     Out.print(ended.load())
 }
 
+// Keys and values given away: in the order of each, from both ends, and each ended once.
+fn given(heap: Heap)
+        uses Out {
+    mut ages: Map[String, u32] = Map.new(heap)
+    for (name:, age:) in &[
+        (name: "kim", age: 41_u32),
+        (name: "bo", age: 7),
+        (name: "ann", age: 16),
+    ] {
+        ages.insert(String.from(heap, *name), *age).drop()
+    }
+    // A gap is no pair.
+    ages.remove("bo").drop()
+    ages.insert(String.from(heap, "cy"), 9).drop()
+    Out.print("${ages}")
+    mut pairs = ages.move().into_iter()
+    assert(pairs.left_min() == 3)
+    if pairs.next_back() is Some((key:, value:)) {
+        Out.print("last ${key} ${value}")
+    }
+    for (key:, value:) in pairs.move() {
+        Out.print("${key} ${value}")
+    }
+
+    let ended = Atomic.new(0_i64)
+    {
+        mut map: Map[u32, Counted] = Map.new(heap)
+        mut in_order: OrderedMap[u32, Counted] = OrderedMap.new(heap)
+        mut deque: Deque[Counted] = Deque.new(heap)
+        for key in 0..40_u32 {
+            map.insert(key, Counted(ended: &ended, by: 1)).drop()
+            in_order.insert(39 - key, Counted(ended: &ended, by: 100)).drop()
+            deque.push_front(Counted(ended: &ended, by: 10_000))
+        }
+        mut keys: Vec[u32] = Vec.new(heap)
+        for (key:, ..) in map.move() {
+            keys.push(key)
+        }
+        for nth in 0..40_u32 {
+            assert(keys[usize.from(nth)] == nth)
+        }
+        assert(ended.load() == 40)
+        keys.clear()
+        mut rest = in_order.move().into_iter()
+        assert(rest.left_min() == 40)
+        if rest.next_back() is Some((key:, ..)) {
+            assert(key == 39)
+        }
+        for _ in 0..3_u32 {
+            if rest.next() is Some((key:, ..)) {
+                keys.push(key)
+            }
+        }
+        assert(keys.as_slice() == &[0, 1, 2])
+        assert(ended.load() == 440)
+        mut some = deque.move().into_iter()
+        some.next().drop()
+        some.next_back().drop()
+        assert(some.left_min() == 38)
+        assert(ended.load() == 20_440)
+    }
+    // What nobody took ends with what gives it.
+    assert(ended.load() == 404_040)
+
+    mut names: Vec[String] = Vec.new(heap)
+    mut set: Set[String] = Set.new(heap)
+    for name in &["b", "a, c", "b"] {
+        set.insert(String.from(heap, *name)).drop()
+    }
+    Out.print("${set} ${set_of(heap, &[])}")
+    for name in set.move() {
+        names.push(name.move())
+    }
+    Out.print("${names}")
+}
+
+fn map_of(heap: Heap, pairs: &[(key: &Str, value: i32)]) -> Map[&Str, i32] {
+    mut map = Map.new(heap)
+    for (key:, value:) in pairs {
+        map.insert(*key, *value).drop()
+    }
+    map.move()
+}
+
+fn ordered_of(heap: Heap, pairs: &[(key: &Str, value: i32)]) -> OrderedMap[&Str, i32] {
+    mut map = OrderedMap.new(heap)
+    for (key:, value:) in pairs {
+        map.insert(*key, *value).drop()
+    }
+    map.move()
+}
+
+// Equal in whatever order they were filled, and not where a key or a value is another.
+fn compared(heap: Heap)
+        uses Out {
+    let one = [(key: "a", value: 1_i32), (key: "b", value: 2)]
+    let turned = [(key: "b", value: 2_i32), (key: "a", value: 1)]
+    let other = [(key: "b", value: 3_i32), (key: "a", value: 1)]
+    let another = [(key: "a", value: 1_i32), (key: "c", value: 2)]
+    assert(map_of(heap, &one) == map_of(heap, &turned))
+    assert(map_of(heap, &one) != map_of(heap, &other))
+    assert(map_of(heap, &one) != map_of(heap, &another))
+    assert(map_of(heap, &one) != map_of(heap, &one[..1]))
+    assert(ordered_of(heap, &one) == ordered_of(heap, &turned))
+    assert(ordered_of(heap, &one) != ordered_of(heap, &other))
+    assert(ordered_of(heap, &one) != ordered_of(heap, &another))
+    assert(ordered_of(heap, &one[..1]) != ordered_of(heap, &one))
+    assert(set_of(heap, &[1, 2, 3]) == set_of(heap, &[3, 1, 2]))
+    assert(set_of(heap, &[1, 2, 3]) != set_of(heap, &[3, 1, 4]))
+    assert(set_of(heap, &[1, 2]) != set_of(heap, &[1, 2, 3]))
+    Out.print("${map_of(heap, &turned)} ${ordered_of(heap, &turned)} ${ordered_of(heap, &[])}")
+}
+
 fn main(heap: Heap)
         uses Out {
     sets(heap)
     deques(heap)
     ordered(heap)
     ends(heap)
+    given(heap)
+    compared(heap)
 }

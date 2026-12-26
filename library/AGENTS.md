@@ -112,6 +112,9 @@ and the GPU, and [`window`](window/AGENTS.md) and [`gpu`](gpu/AGENTS.md) are wha
   [`BTreeMap`](https://doc.rust-lang.org/std/collections/struct.BTreeMap.html), walked from either end and by `iter_from(&key)` from a key on.
   Refused: a `Map` whose keys are sorted at each change. Cost: a key among 100,000 is found in 60 ns, where a `Map` takes 5. A key is searched by what stands among
   the keys as it does, an `OrderOf[K]`, so one of `String` by a `&Str`.
+- **What finds by a key is equal to another where both hold the same**, of a `Map` and a `Set` in whatever order they were filled, as Python's
+  [`dict`](https://docs.python.org/3/library/stdtypes.html#mapping-types-dict) and Rust's `HashMap`, and shows as `{"a": 1}`, a `Set` as `{"a"}`, the way both write them. Neither has a `Hash`
+  or an `Ord`, which two that are equal and filled in another order would have to share. `for` over one given away gives what it owns, a key too.
 - **A key is hashed by rustc's FxHash until a block of 512 places is full, and then by SipHash-1-3 with a key of the map's own**, which the system
   gives. Keys that someone chose to be slow, 30,000 of them, take 1.2 ms for 660, and others what they took: keys nobody chose fill no such
   block. No result depends on it, as a map goes through its keys in the order they came. .NET's

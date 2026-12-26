@@ -91,7 +91,7 @@ fn trait_ref_with(
 pub(parent) fn header_arg(resolver: &mut Resolver, arg: Arg, node: NodeId) -> Result[(), Reported] {
     mut named = Vec.new(resolver.program.heap)
     resolver.program.types.values_named(arg, &mut named)
-    let value = named.as_slice().first() else { return Ok(()) }
+    let value = named.first() else { return Ok(()) }
     let within = resolver.at(node)
     let at = match place_named(resolver.program, *value, within) {
         Some(nth) => location_named(resolver.program, *value, nth),

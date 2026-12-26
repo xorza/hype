@@ -69,10 +69,8 @@ impl Pieces {
     pub fn find(self: &mut Self, function: &Function, live: &Live) {
         self.list.clear()
         self.blocks.clear()
-        self.taken.clear()
-        self.taken.resize(function.insts.len(), None)
-        self.sums.clear()
-        self.sums.resize(function.insts.len(), None)
+        self.taken.refill(function.insts.len(), None)
+        self.sums.refill(function.insts.len(), None)
         self.slots.clear()
         let unused = Lent(is_lent: false, is_shared: false, first: None, count: 0)
         self.slots.resize(function.slots.len(), unused)

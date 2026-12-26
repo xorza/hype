@@ -73,7 +73,7 @@ impl[T] Tickets[T] {
     /// The oldest of what nothing names any more, given away.
     pub fn take_free(self: &mut Self) -> Option[T] {
         let oldest = self.retired.first() else { return None }
-        if self.live.as_slice().first() is Some(live) && live.ticket < oldest.before {
+        if self.live.first() is Some(live) && live.ticket < oldest.before {
             return None
         }
         match self.retired.pop_front() {

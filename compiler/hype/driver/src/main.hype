@@ -332,7 +332,7 @@ fn older_build(
             fail LoadError.OlderIsNew(String.from(heap, executable))
         }
     }
-    let package = match found.packages.as_slice().first() {
+    let package = match found.packages.first() {
         Some(package) => found.session.program.package_name(package.package),
         None => None,
     }

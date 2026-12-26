@@ -264,7 +264,7 @@ impl Taken {
 
     /// The `self` that it takes, where that is one of its inputs.
     fn receiver(self: &Self) -> Option[TokenId] {
-        let first = self.apart.inputs.as_slice().first()?
+        let first = self.apart.inputs.first()?
         let is_self = self.text_of(first.token) == "self"
         is_self.then(|| first.token)
     }

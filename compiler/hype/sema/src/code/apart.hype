@@ -195,7 +195,7 @@ impl Cut {
     /// Whether a `defer` of the same block stands before the statements: it runs before what they bind ends.
     fn is_after_defer(self: &Self) -> bool {
         let hir = self.hir()
-        let first = self.roots.as_slice().first() else { return false }
+        let first = self.roots.first() else { return false }
         let block = self.code.parents[*first] else { return false }
         match hir.exprs[block] {
             .Block(stmts:, ..) => for one in hir.lists.get(stmts) {
