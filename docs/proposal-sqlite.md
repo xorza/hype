@@ -10,21 +10,21 @@ It is what a program keeps more than a page of its own data in. Its C interface 
 
 ```
 @derive(Row)
-struct Person { id: i64, name: String, height: Option[f64] }
+struct Person { id: i64, name: String, height: Option<f64> }
 
-let people = Database.open(heap, "people.db", DatabaseOptions())?
-defer people.close()
-people.migrate(&[
+let people = Database.open{Sqlite}(heap, "people.db", DatabaseOptions())?
+defer people.close{Sqlite}()
+people.migrate{Sqlite, Tasks}(&[
     "CREATE TABLE person (id INTEGER PRIMARY KEY, name TEXT NOT NULL, height REAL) STRICT",
 ]).await()?
 
-people.change(|c| {
-    c.run("INSERT INTO person (name, height) VALUES (:name, :height)", &(name:, height: 1.8_f64))?;
-    c.run("DELETE FROM person WHERE id = :id", &(id:))
+people.change{Sqlite, Tasks}(|c| {
+    c.run{Sqlite}("INSERT INTO person (name, height) VALUES (:name, :height)", &(name:, height: 1.8_f64))?;
+    c.run{Sqlite}("DELETE FROM person WHERE id = :id", &(id:))
 }).await()?
 
-let tall: Vec[Person] = people.read(|c| {
-    c.rows(heap, "SELECT id, name, height FROM person WHERE height > :least", &(least: 1.7_f64))
+let tall: Vec<Person> = people.read{Sqlite, Tasks}(|c| {
+    c.rows{Sqlite}(heap, "SELECT id, name, height FROM person WHERE height > :least", &(least: 1.7_f64))
 }).await()?
 ```
 
@@ -34,29 +34,29 @@ let tall: Vec[Person] = people.read(|c| {
 @must_close
 export struct Database { … }                                       // shared by tasks
 impl Database {
-    export fn open(heap: Heap, path: &Str, options: DatabaseOptions) -> Result[Database, SqliteError] from Sqlite uses Sqlite
+    export fn open{Sqlite}(heap: Heap, path: &Str, options: DatabaseOptions) -> Result<Database, SqliteError> from Sqlite
     /// A transaction that writes: kept where `job` gives `Ok`, and undone else.
-    export async fn change[R: Send, E: From[SqliteError] + Send](self: &Self, job: &mut fn(&Connection) -> Result[R, E] + Send) -> Result[R, E]
+    export async fn change<R: Send, E: From<SqliteError> + Send>{Sqlite, Tasks}(self: &Self, job: &mut fn{dyn Sqlite}(&Connection) -> Result<R, E> + Send) -> Result<R, E>
     /// One state of the database, whatever is written meanwhile.
-    export async fn read[R: Send, E: From[SqliteError] + Send](self: &Self, job: &mut fn(&Connection) -> Result[R, E] + Send) -> Result[R, E]
+    export async fn read<R: Send, E: From<SqliteError> + Send>{Sqlite, Tasks}(self: &Self, job: &mut fn{dyn Sqlite}(&Connection) -> Result<R, E> + Send) -> Result<R, E>
     /// Runs each step that this file has not had yet.
-    export async fn migrate(self: &Self, steps: &[&Str]) -> Result[(), SqliteError]
-    export fn close(self: Self)
+    export async fn migrate{Sqlite, Tasks}(self: &Self, steps: &[&Str]) -> Result<(), SqliteError>
+    export fn close{Sqlite}(self: Self)
 }
 
 @must_close
 export struct Connection { … }                                     // one thread's, with no task
 impl Connection {
-    export fn open(…)  export fn in_memory(heap: Heap)  export fn close(self: Self)
-    export fn change(…)  export fn read(…)  export fn migrate(…)   // as above, with no `async`
-    export fn run[P](self: &Self, sql: &Str, values: &P) -> Result[Ran, SqliteError]       // Ran: rows changed, id of the last
-    export fn rows[T: Row, P](self: &Self, heap: Heap, sql: &Str, values: &P) -> Result[Vec[T], SqliteError]
-    export fn row[T: Row, P](self: &Self, heap: Heap, sql: &Str, values: &P) -> Result[Option[T], SqliteError]
-    export fn each[T: Row, P](self: &Self, heap: Heap, sql: &Str, values: &P, give: &mut fn(T) -> Result[(), SqliteError]) -> …
+    export fn open{Sqlite}(…)  export fn in_memory{Sqlite}(heap: Heap)  export fn close{Sqlite}(self: Self)
+    export fn change{Sqlite}(…)  export fn read{Sqlite}(…)  export fn migrate{Sqlite}(…)   // as above, with no `async`
+    export fn run<P>{Sqlite}(self: &Self, sql: &Str, values: &P) -> Result<Ran, SqliteError>       // Ran: rows changed, id of the last
+    export fn rows<T: Row, P>{Sqlite}(self: &Self, heap: Heap, sql: &Str, values: &P) -> Result<Vec<T>, SqliteError>
+    export fn row<T: Row, P>{Sqlite}(self: &Self, heap: Heap, sql: &Str, values: &P) -> Result<Option<T>, SqliteError>
+    export fn each<T: Row, P>{Sqlite}(self: &Self, heap: Heap, sql: &Str, values: &P, give: &mut fn(T) -> Result<(), SqliteError>) -> …
 }
 
 export trait Row { … }          // `@derive`: each column to the field of its name
-export trait Value { … }        // i8…i64, u8…u32, bool, f64, String, &Str, Vec[u8], &[u8], Option, Time, Uuid, an enum by `@derive`
+export trait Value { … }        // i8…i64, u8…u32, bool, f64, String, &Str, Vec<u8>, &[u8], Option, Time, Uuid, an enum by `@derive`
 export enum SqliteError { NoLibrary, WrongLibrary(version), Busy, Constraint(kind, text), BadSql(text, at), BadColumn(name, why),
     BadValue(name, why), Full, NotADatabase, Corrupt, Io(text), Stopped, Other(code, text) }
 export effect Sqlite { … }
@@ -71,7 +71,8 @@ export effect Sqlite { … }
 - **The package names it by address and hash**, by [`files`](proposal-package-files.md), so `hype build` puts it there and the repository does not grow.
 - **CI builds it from SQLite's own source, whose hash the build states**, for the six targets, and puts it on a release of this repository, `sqlite-3.55.0`. SQLite itself gives a built library for Windows alone, and in a zip. Refused: the builds of Dart's package, which has none for musl, and by which somebody else's machine is trusted for every program here.
 - **It is loaded as the program runs, from beside the executable and from nowhere else**, so one that is missing is `NoLibrary`, where an `extern` would keep the program from starting. Each function is declared once for the three systems, as Vulkan's are. One of another version, as is left behind by an update, is `WrongLibrary`.
-- **An effect of its own, `Sqlite`**, as the library opens files past `Fs`, and a signature shall say so. A test opens `in_memory`.
+- **An effect of its own, `Sqlite`**, as the library opens files past `Fs`, and a signature shall say so. Each method of a `Database` and of a `Connection` uses it, those of one `in_memory` too, as they ask the library that was loaded, and [a handle hides nothing from a signature](DESIGN.md#side-effects). What waits for a thread uses `Tasks`
+  beside it. A test opens `in_memory`. Refused: `change{Sqlite}` alone, with nothing at the calls in its closure, by which a function that is given a `&Connection` writes a file and its signature does not say so. Cost: a mark at each `c.run`.
 
 **What is asked and given**
 

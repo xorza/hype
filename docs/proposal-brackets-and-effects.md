@@ -27,6 +27,8 @@ let first = items[0]
 | `fn from_env(heap: Heap) -> Result[Self, Stop] uses Env, Terminal {` | `fn from_env{Env, Terminal}(heap: Heap) -> Result<Self, Stop> {` |
 | `async fn main() uses Fs, Net {` | `async fn main{Fs, Net}() {` |
 | `fn report(lines: &[Line]) uses dyn Out` | `fn report{dyn Out}(lines: &[Line])` |
+| `fn connect_at(path: &Str) -> Result[UnixStream, NetError] from Net uses Net` | `fn connect_at{Net}(path: &Str) -> Result<UnixStream, NetError> from Net` |
+| `test "a row is kept" fn(heap: Heap) uses Fs {` | `test "a row is kept" fn{Fs}(heap: Heap) {` |
 | `job: &mut async fn(T) uses dyn Clock, dyn Net + Send` | `job: &mut async fn{dyn Clock, dyn Net}(T) + Send` |
 | `impl[T: Sync] Log for Under[T] uses Log {` | `impl<T: Sync>{Log} Log for Under<T> {` |
 | `fn filled[T, comptime N: usize](x: T) -> Array[T, N]` | `fn filled<T, comptime N: usize>(x: T) -> Array<T, N>` |
@@ -45,17 +47,19 @@ let first = items[0]
 - **Each bracket has one job**: `( )` holds values, `{ }` a body or a set of names, as `use net.{Net, Address}` has it, `< >` types and what else a generic takes, `[ ]` the elements of an array and a place in one. Refused: types in `[ ]` as
   now, with effects in `{ }`, the least change and Go's and Scala's form, by which `[ ]` keeps two jobs; types in `[ ]` and effects in `< >`, where `file.close<Fs>()` reads as a type argument to who knows Rust, C++ or Java; types in `< >` and
   effects in `[ ]`, where `file.close[Fs]()` reads as a place in an array. Cost: nearly every file changes.
-- **`<` after a name opens type arguments where a list of them closes with a `>` that a `(`, a `.` or a `{` follows.** Anything else is "less than". The parser looks ahead and asks nothing of what the name is. Comparisons do not chain, so only a
+- **`<` after a name opens type arguments where a list of them closes with a `>` that is followed by a `(`, a `.`, a `{`, or by what no operand starts with: a `)`, a `]`, a `}`, a `,` or the end of the line.** Anything else is "less than", and a line may end in a `>` that closes a list. The parser looks ahead and asks nothing of what the name is. Comparisons do not chain, so only a
   comma makes a text that both could be: `g(a < b, c > (d))` is a call of `a`, and an error, as `a` is no function; the error says to put the comparison in parentheses. No line of the repository is one. [C#](https://github.com/dotnet/csharpstandard/blob/draft-v8/standard/lexical-structure.md#625-grammar-ambiguities)
-  decides by the token after the `>` too. Refused: `[ ]` for this reason, as [Go](https://github.com/golang/proposal/blob/master/design/43651-type-parameters.md#why-not-use-the-syntax-ft-like-c-and-java), whose `w < x, y > (z)` is the same case; a mark before the list, as Rust's `::<`, a second way to write
+  decides by the token after the `>` too, by much the same list. Refused: `[ ]` for this reason, as [Go](https://github.com/golang/proposal/blob/master/design/43651-type-parameters.md#why-not-use-the-syntax-ft-like-c-and-java), whose `w < x, y > (z)` is the same case; a mark before the list, as Rust's `::<`, a second way to write
   arguments; the space before the `<`, by which `i<n` is an error.
 - **The look ahead ends at the first token that no list of types holds**, and one that began inside another is not made again, so the parse stays linear in the file.
 - **A comparison or a shift among type arguments takes parentheses**, `Array<u8, (N >> 1)>`, so a `>` always closes the list. `>>`, `>=` and `>>=` are split where a list ends in them, as in `Vec<Vec<u8>>`.
+- **A function with its type arguments is a value, `apply(same<i32>)`**, as its bare name is. `DESIGN.md` refused `apply(same[i32])` until a program needs it, and [`gpu fn`](proposal-gpu-fn.md) does: `ComputePipeline.new(&device, blur<33>)` picks one of many shaders, which no closure can stand for. It holds for each function, so
+  that one kind has no rule of its own. [Go](https://go.dev/ref/spec#Instantiations), C# and Rust have it.
 - **`x[i]` is always a place**, so what a field's array holds is called as `table.each[1](4)`. `(button.on_click)()` keeps its parentheses, as a method may have the name.
 - **What is known as the program is compiled stands in `< >`, and what is not in `( )`**, for each function, those of reflection too: `p.field<"hp">()`, `x.get<f>()`, `f.attr<Range>()`. So a call shows which of its arguments are which, and no function has a rule of its own. It is the user's choice. `field`,
   `get`, `has` and `attr` stay the compiler's, as no signature says what type they give. Refused: `p.field("hp")` as now, where a rule that nothing shows refuses a variable; `fn field(comptime name: &Str)`, as [Zig](https://ziglang.org/documentation/0.17.1/#Compile-Time-Parameters) has it, a second way beside `<comptime N: usize>`, which a call
   does not show; a function that runs as the program is compiled alone, `comptime fn`, which spreads to its callers and is none for `field`, whose `p` is there only as the program runs. So `comptime` before a parameter in `( )` and before `fn` stay errors, and the first says that the parameter goes in `< >`. Cost: `()` with nothing in them.
-- **A value parameter of a function may be a text**, `fn embed_text<comptime PATH: &Str>()`, beside the integers of now. Two texts are one argument where their bytes are. Refused, until something needs it: a text as the parameter of a type.
+- **A value parameter of a function may be a text**, `fn embed_text<comptime PATH: &Str>()`, as [embedded files](proposal-embed.md) take it, beside the integers of now. Two texts are one argument where their bytes are. Refused, until something needs it: a text as the parameter of a type.
 - **Empty ones say nothing and are errors**, `Vec<>` and `load{}(url)`, as `A[]` is now.
 
 ### Effects
@@ -91,11 +95,11 @@ let first = items[0]
 
 ## Plan
 
-Both compilers change together, and the bootstrap builds `hype` from its source, so each parser takes both forms while the code is rewritten and the old one goes right after. It comes before the first release, and
-before the other proposals are built, whose examples are in the old form.
+Both compilers change together, and the bootstrap builds `hype` from its source, so each parser takes both forms while the code is rewritten and the old one goes right after. It comes after the [optimizer](proposal-optimizer.md) and the
+[compiler's cache](proposal-compiler-cache.md), whose code is rewritten with the rest, and before the first release and all else that is proposed. The examples of every proposal are in the new form already.
 
 1. **Types in `< >`, taken beside `[ ]`.** Both parsers, the four grammars of `editors/` and the TextMate ones. `Bracket` becomes two nodes, a place and a generic. Until batch 3 an old `f[T]` still gives the first, and the checker sorts it out as now. Tests: each token after a
-   `>`, `Vec<Vec<u8>>` before `=`, comparisons beside commas, `i<n`, and a file of nested `<` that is parsed in linear time.
+   `>`, `Vec<Vec<u8>>` before `=`, `apply(same<i32>)` and `let f = same<i32>` with nothing after it, comparisons beside commas, `i<n`, and a file of nested `<` that is parsed in linear time.
 2. **The code is rewritten**, alone in its commit. Brackets after a type's name, after `fn` and its name, after `impl`, and before a call's `(` hold types; after a field's or a variable's name they are a place. The compiler tells what a script gets wrong. Sources inside texts, as the tests of the editor's
    tools have, are gone through by hand.
 3. **`[ ]` holds no types.** The checker's code that tells the two apart goes, dumps, diagnostics and debug info write `Vec<u8>`, and an old `Vec[u8]` is an error that shows the new form.
@@ -106,6 +110,6 @@ before the other proposals are built, whose examples are in the old form.
    Tests, each with a package that gains an effect: a function, a method, a trait's method of a `T` and of a `dyn`, one that the trait gives, a closure in a field, a function by its bare name, a second effect, one beside `Net.connect`, a call under a `with`, one within the package,
    and one named and not used.
 7. **`local`**, taken beside `pub(parent)`; then the rewrite, alone in its commit; then the old form goes, with an error that shows the new one. Tests: a field named `local`, a field that is `local`, one that is both, and each kind of item.
-8. **The documents.** The rules above go to `DESIGN.md`, whose examples and those of the open proposals and each `AGENTS.md` are rewritten, and this file is deleted.
+8. **The documents.** The rules above go to `DESIGN.md`, whose examples and those of each `AGENTS.md` are rewritten, its refusal of `apply(same[i32])` goes, and this file is deleted.
 
 The time to parse the workspace is measured before batch 1 and after 3 and 6. A parse that is slower is looked into before the next batch.

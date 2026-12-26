@@ -2,7 +2,7 @@
 
 `SlotMap` of `core` owns values that come and go, and gives each an `Id` that is never taken for another's. `SideTable` holds more about some of them,
 by the same ids. They stand where another language has a counted reference, which [`DESIGN.md`](DESIGN.md) refuses. Nothing is built yet. The measurements and what other
-libraries do are in [the research](research/2026-12-27-slot-map.md). Types are written by the [brackets](proposal-brackets-and-effects.md); it can be built before them, in `[ ]`.
+libraries do are in [the research](research/2026-12-27-slot-map.md). Types are written by the [brackets](proposal-brackets-and-effects.md); it comes after them, but for the first step of its plan, which needs nothing of theirs.
 
 ```
 mut items: SlotMap<Item> = SlotMap.new(heap)

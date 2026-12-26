@@ -1,6 +1,6 @@
 # To the first release
 
-The first release of Hype, and what who takes it needs, in the order it is recommended to be taken in. What comes after is in the
+The first release of Hype, and what who takes it needs, in the order it is recommended to be taken in. What comes before it and after is in the
 [roadmap](roadmap.md), whose rules hold here too: an item leaves when it lands.
 
 ## The release
