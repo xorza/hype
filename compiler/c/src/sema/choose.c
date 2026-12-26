@@ -12,8 +12,14 @@ typedef struct {
     bool has_else;
 } Branches;
 
+// Whether the branches that are not chosen are left unchecked, as they may hold for no type but
+// theirs: in a turn, and in a function that reflects with the closures in it.
+static bool is_chosen_alone(const Checker *c) {
+    const Function *f = c->function;
+    return c->turn || (f && (f->reflecting || (f->enclosing && f->enclosing->reflecting)));
+}
 static Expr *chosen(Checker *c, const Node *n, Branches cases, Type want, Expect expect) {
-    if (c->turn || (c->function && c->function->reflecting)) {
+    if (is_chosen_alone(c)) {
         Expr *value = NULL;
         if (cases.picked == cases.count) {
             value = make_expr(c, n, LITERAL, unit, NULL);
@@ -80,8 +86,7 @@ static Branches branches(Checker *c, const Node *n, const Node *inner) {
         remaining = both(m, remaining, facts.missed);
         cases.values[cases.count++] = body;
         at = child(at, R_OTHERWISE);
-        if (at && cases.picked < cases.count &&
-            (c->turn || (c->function && c->function->reflecting))) {
+        if (at && cases.picked < cases.count && is_chosen_alone(c)) {
             cases.has_else = true;
             return cases;
         }
@@ -155,7 +160,7 @@ static void expand(Checker *c, ListBuilder *list, const Node *nodes, bool select
             for (size_t i = 0; i < cases.count; ++i) {
                 list->count = before;
                 const bool picked = (c->layout && c->layout->derived) || i == cases.picked;
-                if (!picked && (c->turn || (c->function && c->function->reflecting))) {
+                if (!picked && is_chosen_alone(c)) {
                     continue;
                 }
                 expand(c, list, child(cases.values[i], list->role), selected && picked);

@@ -1,0 +1,257 @@
+//- package
+name = "corpus.comptime_tags"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// An enum whose tag lies in what one variant holds is told at compile time as it is in a run, by a hash of
+// each variant's number and what it holds, where what the run holds is known to nobody. The numbers of the
+// other variants stand past the ends of what is held, on both sides of the bit of a sign.
+use core.marker.Copy
+use core.mem.hidden_address
+use std.out.Out
+
+/// The variant with bytes is the first, one between others and the last.
+enum One[T] { Held(value: T), A }
+enum Two[T] { A, Held(value: T), B }
+enum Many[T] {
+    V0,
+    V1,
+    V2,
+    V3,
+    V4,
+    V5,
+    V6,
+    V7,
+    V8,
+    V9,
+    V10,
+    V11,
+    V12,
+    V13,
+    V14,
+    V15,
+    V16,
+    V17,
+    V18,
+    V19,
+    V20,
+    V21,
+    V22,
+    V23,
+    V24,
+    V25,
+    V26,
+    V27,
+    V28,
+    V29,
+    V30,
+    V31,
+    V32,
+    V33,
+    V34,
+    V35,
+    V36,
+    V37,
+    V38,
+    V39,
+    V40,
+    V41,
+    V42,
+    V43,
+    V44,
+    V45,
+    V46,
+    V47,
+    V48,
+    V49,
+    V50,
+    V51,
+    V52,
+    V53,
+    V54,
+    V55,
+    V56,
+    V57,
+    V58,
+    V59,
+    V60,
+    V61,
+    V62,
+    V63,
+    V64,
+    Held(value: T),
+}
+
+/// The number a value is told by.
+trait Bits {
+    fn bits(self: &Self) -> u64
+}
+
+impl Bits for bool {
+    fn bits(self: &Self) -> u64 {
+        if *self { 1 } else { 0 }
+    }
+}
+
+impl Bits for char {
+    fn bits(self: &Self) -> u64 {
+        u64.from(u32.from(*self))
+    }
+}
+
+impl Bits for i7 {
+    fn bits(self: &Self) -> u64 {
+        u64.wrapping_from(*self)
+    }
+}
+
+impl Bits for u7 {
+    fn bits(self: &Self) -> u64 {
+        u64.wrapping_from(*self)
+    }
+}
+
+impl Bits for i63 {
+    fn bits(self: &Self) -> u64 {
+        u64.wrapping_from(*self)
+    }
+}
+
+impl Bits for &i63 {
+    fn bits(self: &Self) -> u64 {
+        (**self).bits()
+    }
+}
+
+comptime AT_COMPTIME = of_all(false)
+
+comptime KEPT: Array[Many[i7], 6] = [
+    Many.Held(-64),
+    Many.V0,
+    Many.V63,
+    Many.V64,
+    Many.Held(-1),
+    Many.Held(63),
+]
+comptime KEPT_WIDE: Array[Many[i63], 4] = [
+    Many.V64,
+    Many.Held(-4_611_686_018_427_387_904),
+    Many.V0,
+    Many.Held(4_611_686_018_427_387_903),
+]
+comptime KEPT_LETTERS: Array[Two[char], 3] = [Two.B, Two.Held('\u{10ffff}'), Two.A]
+
+fn gathered(hash: u64, bits: u64) -> u64 {
+    (hash ^ bits).wrapping_mul(1_099_511_628_211)
+}
+
+fn hide[T](place: &mut T) {
+    let at: *mut T = place
+    hidden_address(at.cast()).drop()
+}
+
+/// What the compiler computed of each enum, or its run did where `is_hidden`.
+fn of_all(is_hidden: bool) -> u64 {
+    mut flags = [false, true]
+    mut letters = ['\0', '\u{d7ff}', '\u{e000}', '\u{10fffe}', '\u{10ffff}']
+    mut signed = [-64_i7, -63, -2, -1, 0, 1, 62, 63]
+    mut unsigned = [0_u7, 1, 63, 64, 126, 127]
+    mut wide = [-4_611_686_018_427_387_904_i63, -1, 0, 4_611_686_018_427_387_903]
+    if is_hidden {
+        hide(&mut flags)
+        hide(&mut letters)
+        hide(&mut signed)
+        hide(&mut unsigned)
+        hide(&mut wide)
+    }
+    mut hash = 14_695_981_039_346_656_037_u64
+    hash = of_held(hash, is_hidden, &flags)
+    hash = of_held(hash, is_hidden, &letters)
+    hash = of_held(hash, is_hidden, &signed)
+    hash = of_held(hash, is_hidden, &unsigned)
+    hash = of_held(hash, is_hidden, &wide)
+    of_held(hash, is_hidden, &[&wide[0], &wide[3]])
+}
+
+fn of_held[T: Bits + Copy](hash: u64, is_hidden: bool, held: &[T]) -> u64 {
+    let hash = of_enum[One[T], T](hash, is_hidden, held)
+    let hash = of_enum[Two[T], T](hash, is_hidden, held)
+    of_enum[Many[T], T](hash, is_hidden, held)
+}
+
+/// Each variant of an enum, that with bytes once for each of the values.
+fn of_enum[E, T: Copy](hash: u64, is_hidden: bool, held: &[T]) -> u64 {
+    mut hash = hash
+    comptime for v in E.variants {
+        comptime if v.fields.len() == 0 {
+            mut made = v()
+            if is_hidden {
+                hide(&mut made)
+            }
+            hash = gathered(hash, told(&made))
+        } else {
+            for value in held {
+                mut made = v(value: *value)
+                if is_hidden {
+                    hide(&mut made)
+                }
+                hash = gathered(hash, told(&made))
+            }
+        }
+    }
+    hash
+}
+
+/// Whether it is the variant with bytes, asked of it alone and not of each other one.
+@cold
+fn is_held[E](of: &E) -> bool {
+    match of {
+        comptime for v in E.variants {
+            comptime if v.fields.len() > 0 {
+                v(_) => true,
+            }
+        }
+        _ => false,
+    }
+}
+
+/// The place of the variant it is among those of the enum, and what it holds.
+@cold
+fn told[E](of: &E) -> u64 {
+    let hash = if is_held(of) { 1_u64 } else { 0 }
+    match of {
+        comptime for v in E.variants {
+            v(held) => {
+                mut hash = gathered(hash, u64.from(v.index))
+                comptime for f in v.fields {
+                    hash = gathered(hash, held.get(f).bits())
+                }
+                hash
+            },
+        }
+    }
+}
+
+fn of_kept(kept: &[Many[i7]], wide: &[Many[i63]], letters: &[Two[char]]) -> u64 {
+    mut hash = 14_695_981_039_346_656_037_u64
+    for each in kept {
+        hash = gathered(hash, told(each))
+    }
+    for each in wide {
+        hash = gathered(hash, told(each))
+    }
+    for each in letters {
+        hash = gathered(hash, told(each))
+    }
+    hash
+}
+
+comptime OF_KEPT = of_kept(&KEPT, &KEPT_WIDE, &KEPT_LETTERS)
+
+fn main()
+        uses Out {
+    let in_run = of_all(true)
+    Out.print("${AT_COMPTIME:x} ${in_run:x} ${AT_COMPTIME == in_run}")
+    let of_kept = of_kept(&KEPT, &KEPT_WIDE, &KEPT_LETTERS)
+    Out.print("${OF_KEPT:x} ${of_kept:x} ${OF_KEPT == of_kept}")
+}

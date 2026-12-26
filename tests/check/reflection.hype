@@ -61,6 +61,15 @@ fn first[T, U: Zero](x: &T) -> U {
     comptime if T.is_copy { zero } else { U.zero() }
 }
 
+// A closure is of the function it stands in: what is chosen in it is checked alone.
+fn told[T](x: &T) -> &Str {
+    comptime IS_NUMBER = T.is_number
+    let number = |x: &T| {
+        comptime if IS_NUMBER { if *x == *x { "number" } else { "none" } } else { "other" }
+    }
+    number(x)
+}
+
 fn main() {
     let p = Point(x: 1, y: 2.0, tag: "p")
     names[Point]()
@@ -71,5 +80,7 @@ fn main() {
     arms(&Shape.Dot, Shape.Dot).drop()
     p.own()
     plain(3_u8).drop()
+    told(&p).drop()
+    told(&3_u8).drop()
     let zero: f32 = first(&p)
 }

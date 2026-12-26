@@ -1,0 +1,137 @@
+//- package
+name = "corpus.comptime_conversions"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// Each conversion between numbers gives at compile time what it gives in a run, by a hash of all results, where
+// the numbers of the run are known to nobody.
+use core.float.{f32_bits, f64_bits, f64_of}
+use core.mem.hidden_address
+use std.out.Out
+
+comptime AT_COMPTIME = of_all(false)
+
+fn gathered(hash: u64, bits: u64) -> u64 {
+    (hash ^ bits).wrapping_mul(1_099_511_628_211)
+}
+
+fn hide(words: &mut [u64]) {
+    hidden_address(words.as_mut_ptr().cast()).drop()
+}
+
+/// What the compiler computed of each conversion, or its run did where `is_hidden`.
+fn of_all(is_hidden: bool) -> u64 {
+    // The bounds of each integer and of what each float holds exactly, and what is beside them.
+    mut words: Array[u64, 32] = [
+        0, 1, 63, 64, 127, 128, 255, 256, 0xd7ff, 0xd800, 0xdfff, 0xe000, 0x10_ffff, 0x11_0000,
+        0xff_ffff, 0x100_0001, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff, 0x1_0000_0000,
+        0x20_0000_0000_0001, 0x7fff_ffff_ffff_ffff, 0x8000_0000_0000_0000, 0x8000_0000_0000_0001,
+        0xffff_ffff_7fff_ffff, 0xffff_ffff_8000_0000, 0xffff_ffff_ffff_ffbf, 0xffff_ffff_ffff_ffc0,
+        0xffff_ffff_ffff_ffff,
+        // An `f32` rounds the first down and the second up, by its last bit.
+        0x7fff_ffbf_ffff_ffff, 0x7fff_ffc0_0000_0000, 0xffff_ff80_0000_0000,
+    ]
+    // The same of floats, by their bits: a fraction beside each bound, zeros of both signs, the least and the
+    // largest of an `f32` and what rounds to them, infinities and a NaN.
+    mut floats = [
+        f64_bits(0.0),
+        f64_bits(-0.0),
+        f64_bits(0.99),
+        f64_bits(-0.99),
+        f64_bits(-1.0),
+        f64_bits(63.99),
+        f64_bits(64.0),
+        f64_bits(-64.99),
+        f64_bits(-65.0),
+        f64_bits(255.99),
+        f64_bits(256.0),
+        f64_bits(2_147_483_647.5),
+        f64_bits(2_147_483_648.0),
+        f64_bits(-2_147_483_648.5),
+        f64_bits(-2_147_483_649.0),
+        f64_bits(9_223_372_036_854_774_784.0),
+        f64_bits(9_223_372_036_854_775_808.0),
+        f64_bits(18_446_744_073_709_549_568.0),
+        f64_bits(18_446_744_073_709_551_616.0),
+        f64_bits(-9_223_372_036_854_775_808.0),
+        f64_bits(340_282_346_638_528_859_811_704_183_484_516_925_440.0),
+        f64_bits(340_282_356_779_733_623_858_607_532_500_980_858_880.0),
+        f64_bits(340_282_356_779_733_661_637_539_395_458_142_568_448.0),
+        // A half of the least `f32`, and what is just above it.
+        0x3690_0000_0000_0000,
+        0x3690_0000_0000_0001,
+        1,
+        0x7fef_ffff_ffff_ffff,
+        0x7ff0_0000_0000_0000,
+        0xfff0_0000_0000_0000,
+        0x7ff8_0000_0000_0000,
+    ]
+    if is_hidden {
+        hide(&mut words)
+        hide(&mut floats)
+    }
+    mut hash = 14_695_981_039_346_656_037_u64
+    for word in &words {
+        hash = of_value(hash, i7.wrapping_from(*word))
+        hash = of_value(hash, u8.wrapping_from(*word))
+        hash = of_value(hash, i32.wrapping_from(*word))
+        hash = of_value(hash, u64.wrapping_from(*word))
+    }
+    for bits in &floats {
+        let float = f64_of(*bits)
+        hash = of_value(hash, float)
+        if f32.checked_from(float) is Some(narrow) {
+            hash = of_value(hash, narrow)
+        }
+    }
+    hash
+}
+
+/// Gathers what a number is as each type.
+fn of_value[S](hash: u64, value: S) -> u64 {
+    mut hash = into[S, i7](hash, value)
+    hash = into[S, u8](hash, value)
+    hash = into[S, i32](hash, value)
+    hash = into[S, u64](hash, value)
+    hash = into[S, f32](hash, value)
+    hash = into[S, f64](hash, value)
+    comptime if S.name != "f32" && S.name != "f64" {
+        hash = into[S, char](hash, value)
+        for word in &[
+            u64.wrapping_from(i7.wrapping_from(value)),
+            u64.wrapping_from(u8.wrapping_from(value)),
+            u64.wrapping_from(i32.wrapping_from(value)),
+            u64.wrapping_from(value),
+        ] {
+            hash = gathered(hash, *word)
+        }
+    }
+    hash
+}
+
+fn into[S, T](hash: u64, value: S) -> u64 {
+    comptime NAME = T.name
+    let made = T.checked_from(value) else { return gathered(hash, 1) }
+    mut hash = hash
+    for number in &[made, T.from(value)] {
+        let number = *number
+        let bits = comptime if NAME == "f32" {
+            // Processors give a NaN of different bits.
+            if number == number { u64.from(f32_bits(number)) } else { 2 }
+        } else if NAME == "f64" {
+            if number == number { f64_bits(number) } else { 2 }
+        } else if NAME == "char" {
+            u64.from(u32.from(number))
+        } else {
+            u64.wrapping_from(number)
+        }
+        hash = gathered(hash, bits)
+    }
+    hash
+}
+
+fn main()
+        uses Out {
+    let in_run = of_all(true)
+    Out.print("${AT_COMPTIME:x} ${in_run:x} ${AT_COMPTIME == in_run}")
+}

@@ -1,0 +1,80 @@
+//- package
+name = "corpus.comptime_floats"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// Each operator of floats gives at compile time what it gives in a run, by a hash of all results, where the
+// numbers of the run are known to nobody.
+use core.float.{f32_bits, f32_of, f64_bits, f64_of}
+use core.mem.hidden_address
+use std.out.Out
+
+comptime AT_COMPTIME = of_all(false)
+
+fn gathered(hash: u64, bits: u64) -> u64 {
+    (hash ^ bits).wrapping_mul(1_099_511_628_211)
+}
+
+fn hide(words: &mut [u64]) {
+    hidden_address(words.as_mut_ptr().cast()).drop()
+}
+
+/// What the compiler computed of each operator, or its run did where `is_hidden`.
+fn of_all(is_hidden: bool) -> u64 {
+    // A zero of each sign, the least number, the largest that is not normal, the least that is, a third, one and
+    // what is beside it, a half and a number whose half is even, one with no fraction left, the largest, an
+    // infinity of each sign and a NaN.
+    mut narrow = [
+        0_u64, 0x8000_0000, 1, 0x007f_ffff, 0x0080_0000, 0x3eaa_aaab, 0x3f7f_ffff, 0x3f80_0000,
+        0xbf80_0001, 0x3f00_0000, 0xc020_0000, 0x4b80_0001, 0x7f7f_ffff, 0x7f80_0000, 0xff80_0000,
+        0x7fc0_0000,
+    ]
+    mut wide = [
+        0_u64, 0x8000_0000_0000_0000, 1, 0x000f_ffff_ffff_ffff, 0x0010_0000_0000_0000,
+        0x3fd5_5555_5555_5555, 0x3fef_ffff_ffff_ffff, 0x3ff0_0000_0000_0000, 0xbff0_0000_0000_0001,
+        0x3fe0_0000_0000_0000, 0xc004_0000_0000_0000, 0x4340_0000_0000_0001, 0x7fef_ffff_ffff_ffff,
+        0x7ff0_0000_0000_0000, 0xfff0_0000_0000_0000, 0x7ff8_0000_0000_0000,
+    ]
+    if is_hidden {
+        hide(&mut narrow)
+        hide(&mut wide)
+    }
+    let hash = of_type(14_695_981_039_346_656_037, &narrow, |bits| f32_of(u32.from(bits)))
+    of_type(hash, &wide, |bits| f64_of(bits))
+}
+
+fn of_type[T](hash: u64, words: &[u64], number: &fn(u64) -> T) -> u64 {
+    comptime IS_WIDE = T.name == "f64"
+    // Processors give a NaN of different bits.
+    let bits_of = |number: T| if number != number {
+        2
+    } else {
+        comptime if IS_WIDE { f64_bits(number) } else { u64.from(f32_bits(number)) }
+    }
+    mut hash = hash
+    for bits in words {
+        let a = number(*bits)
+        for made in &[-a, a.sqrt(), a.floor(), a.ceil(), a.trunc(), a.round(), a.abs()] {
+            hash = gathered(hash, bits_of(*made))
+        }
+        for bits in words {
+            let b = number(*bits)
+            for made in &[a + b, a - b, a * b, a / b, a.remainder(b)] {
+                hash = gathered(hash, bits_of(*made))
+            }
+            for is_so in &[a == b, a != b, a < b, a <= b, a > b, a >= b] {
+                hash = gathered(hash, if *is_so { 1 } else { 0 })
+            }
+            for bits in words {
+                hash = gathered(hash, bits_of(a.mul_add(b, number(*bits))))
+            }
+        }
+    }
+    hash
+}
+
+fn main()
+        uses Out {
+    let in_run = of_all(true)
+    Out.print("${AT_COMPTIME:x} ${in_run:x} ${AT_COMPTIME == in_run}")
+}
