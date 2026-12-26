@@ -8,7 +8,7 @@ use core.string.String
 use core.vec.Vec
 use h2.huffman
 use h2.table.{Field, Found, TABLE_MAX, Table}
-use syntax.hex
+use std.hex
 
 /// Why what was sent are no headers. What stands behind them can not be read either, as the two tables may differ.
 pub struct BadHeaders { }
@@ -242,12 +242,7 @@ fn put_text(out: &mut Vec[u8], text: &[u8]) {
 
 @when(test)
 fn bytes_of(heap: Heap, digits: &Str) -> Vec[u8] {
-    mut bytes = Vec.new(heap)
-    for nth in 0..digits.len() / 2 {
-        let byte = hex(&digits.as_bytes()[2 * nth..2 * nth + 2]) else { panic("two digits") }
-        bytes.push(u8.wrapping_from(byte))
-    }
-    bytes
+    hex.read(heap, digits) catch _ { panic("two digits a byte") }
 }
 
 /// The headers of `digits`, a line for each.

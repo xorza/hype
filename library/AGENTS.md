@@ -774,3 +774,22 @@ line for people, which `LineLog`, `FileLog` and `KeptLog` write.
 - **A terminal whose `TERM` is `dumb` or not set gives an error**, as sequences would stand there as text. Windows, where nothing sets it, is asked whether it takes them.
 - **Left out until a program needs one**: the mouse, lines with a history, a secret typed unseen, a key held or let go, and all that draws. Widgets are a package's, over this. A program that is stopped by `SIGSTOP`
   finds the terminal as the shell left it.
+
+## The small encodings
+
+`hex.hype`, `base64.hype` and `percent.hype` write bytes and text for another place and read them back, `uuid.hype` makes names. The facts are [here](../docs/research/2026-12-26-encodings-log-terminal.md).
+
+- **They are in `std`**, as the compiler, the language server, `hype.tls` and `hype.http` all need one of them. As Go. Refused: a package of its own, which each of those then depends on for a page of code.
+- **What is written is a `Show` over the bytes**, `hex.of(&digest)`. It goes into a line, a `String` or a file with one way to write it, and allocates nothing. Refused: a function that gives a `String`, a second way.
+- **One value has one text in base 64.** The `=` have to be there in `Standard` and may not be in `Url`, as tokens have it; bits that no byte has are 0; a space or a line end is an error. Refused: to read it loosely, by which two texts that differ are
+  [one value](https://eprint.iacr.org/2022/361). Cost: a text broken into lines is joined first.
+- **Base 16 is read in either case**, as people paste both. Two texts of one value are then possible, and a program that compares does so by the bytes.
+- **`percent.of` leaves letters, digits and `-._~`, and by `Keep.Slashes` the `/` too**, with capitals after the `%`, as [RFC 3986](https://www.rfc-editor.org/rfc/rfc3986#section-2.3). Refused: the eight sets of the URL Standard, one for each place, of which the wrong one is
+  easily picked: what is escaped too much is still read right.
+- **A `+` is a `+`.** That it is a space holds in what a form sends alone, which waits for a program.
+- **`Uuid.by_time` is the one for the key of a row**, with 12 bits of the time below the millisecond, so those of one thread come in order as far as the clock tells them apart. Nothing is kept between two calls. Refused: a counter, which is state for all of the program.
+  **`by_chance` is for an id that shall not tell when it was made.** Neither is a secret, as [the RFC](https://www.rfc-editor.org/rfc/rfc9562#section-8) has it: a token is made by `Random.fill`.
+- **No name `Uuid.new`**, by which nobody chooses. Versions 1, 3, 5, 6 and 8 are read and shown, as any 16 bytes are, and not made.
+- **A UUID is read with its hyphens, in either case, and in no other form.** Refused: braces and `urn:uuid:`, as [Go's package](https://pkg.go.dev/github.com/google/uuid) reads.
+- **`hype.tls` keeps its base 64**, translated and held to its source, which reads keys and looks nothing up by them.
+- **Left out until a program needs one**: base 32 and 58, a text written or read as it comes, vector code.

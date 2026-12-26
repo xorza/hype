@@ -1,0 +1,112 @@
+@when(test) module
+
+use clock.{Clock, Instant}
+use core.alloc.Heap
+use core.cmp.{Eq, Ord}
+use core.number.Parse
+use core.panic.{assert, panic}
+use core.string.String
+use random.Random
+use text_error.TextError
+use time.Time
+use uuid.Uuid
+
+/// One that stands still.
+struct Still { time: Time }
+
+impl Clock for Still {
+    fn now(self: &Self) -> Instant {
+        Instant(ns: 0)
+    }
+
+    fn time(self: &Self) -> Time {
+        self.time
+    }
+}
+
+struct Same { bits: u64 }
+
+impl Random for Same {
+    fn bits(self: &Self) -> u64 {
+        self.bits
+    }
+}
+
+/// The text of one made at `s` and `ns`, where each random byte is 0xff.
+fn made_at(heap: Heap, s: i64, ns: u32) -> String {
+    with Clock = Still(time: Time.from_unix(s, ns)) {
+        with Random = Same(bits: 0xffff_ffff_ffff_ffff) { String.from(heap, Uuid.by_time()) }
+    }
+}
+
+test "one by the time holds it before what is left to chance" fn(heap: Heap) {
+    let cases = [
+        // The time of the RFC's example of version 7, 0x017F22E279B0 ms.
+        (s: 1_645_557_742_i64, ns: 0_u32, text: "017f22e2-79b0-7000-bfff-ffffffffffff"),
+        // Half a millisecond is 2048 of 4096 parts, and 244 ns are 0.999 of one.
+        (s: 1_645_557_742, ns: 500_000, text: "017f22e2-79b0-7800-bfff-ffffffffffff"),
+        (s: 1_645_557_742, ns: 244, text: "017f22e2-79b0-7000-bfff-ffffffffffff"),
+        (s: 1_645_557_742, ns: 245, text: "017f22e2-79b0-7001-bfff-ffffffffffff"),
+        (s: 1_645_557_742, ns: 999_999_999, text: "017f22e2-7d97-7fff-bfff-ffffffffffff"),
+        (s: 0, ns: 0, text: "00000000-0000-7000-bfff-ffffffffffff"),
+        // Before 1970, and after the last one: 281474976710 s are 0xfffffffffd70 ms.
+        (s: -5, ns: 0, text: "00000000-0000-7000-bfff-ffffffffffff"),
+        (s: 281_474_976_711, ns: 0, text: "ffffffff-fd70-7000-bfff-ffffffffffff"),
+    ]
+    for (s:, ns:, text:) in &cases {
+        assert(made_at(heap, *s, *ns).as_str() == *text)
+    }
+}
+
+test "one by chance has nothing but its version set" fn(heap: Heap) {
+    let cases = [
+        (bits: 0_u64, text: "00000000-0000-4000-8000-000000000000"),
+        (bits: 0xffff_ffff_ffff_ffff, text: "ffffffff-ffff-4fff-bfff-ffffffffffff"),
+        (bits: 0x0807_0605_0403_0201, text: "01020304-0506-4708-8102-030405060708"),
+    ]
+    for (bits:, text:) in &cases {
+        with Random = Same(bits: *bits) {
+            assert(String.from(heap, Uuid.by_chance()).as_str() == *text)
+        }
+    }
+}
+
+test "a text is read in its one form" fn(heap: Heap) {
+    // The RFC's examples of the versions 1, 4 and 7, and the two of no version.
+    for text in &[
+        "c232ab00-9414-11ec-b3c8-9f6bdeced846",
+        "919108f7-52d1-4320-9bac-f847db4148a8",
+        "017f22e2-79b0-7cc3-98c4-dc0c0c07398f",
+        "00000000-0000-0000-0000-000000000000",
+        "ffffffff-ffff-ffff-ffff-ffffffffffff",
+    ] {
+        let id = Uuid.parse(*text) catch _ { panic("one of the RFC's") }
+        assert(String.from(heap, id).as_str() == *text)
+    }
+    let small = Uuid.parse("919108f7-52d1-4320-9bac-f847db4148a8") catch _ { panic("one") }
+    assert(Uuid.parse("919108F7-52D1-4320-9BAC-F847DB4148A8") == Ok(small))
+    assert(&small.as_bytes()[..4] == &[0x91_u8, 0x91, 0x08, 0xf7])
+    let wrong = [
+        (text: "", at: 0_usize),
+        (text: "919108f7", at: 8),
+        (text: "919108f752d143209bacf847db4148a8", at: 8),
+        (text: "{919108f7-52d1-4320-9bac-f847db4148a8}", at: 0),
+        (text: "919108f7-52d1-4320-9bac-f847db4148a", at: 35),
+        (text: "919108f7-52d1-4320-9bac-f847db4148a80", at: 36),
+        (text: "919108f7-52d1-4320-9bac-f847db4148ag", at: 35),
+        (text: "919108f7-52d1-4320-9bacf-847db4148a8", at: 23),
+    ]
+    for (text:, at:) in &wrong {
+        assert(Uuid.parse(*text) == Err(TextError(at: *at)))
+    }
+}
+
+test "they are in the order of their bytes" {
+    mut low: Array[u8, 16] = Array.filled(0)
+    mut high = low
+    low[15] = 0xff
+    high[14] = 1
+    assert(Uuid.from_bytes(low) < Uuid.from_bytes(high))
+    assert(Uuid.from_bytes(low) == Uuid.from_bytes(low))
+    assert(Uuid.from_bytes(low) != Uuid.from_bytes(high))
+}

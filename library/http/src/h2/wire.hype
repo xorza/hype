@@ -17,7 +17,7 @@ use h2.frame.{
     number_of, put_number,
 }
 use h2.hpack.{Decoder, Encoder}
-use syntax.hex
+use std.hex
 
 /// One end, which knows what the two have in their tables of headers.
 pub struct Wire { heap: Heap, encoder: Encoder, decoder: Decoder }
@@ -78,10 +78,7 @@ impl Wire {
         }
         mut payload: Vec[u8] = Vec.new(self.heap)
         if carried.strip_prefix("#") is Some(digits) {
-            for nth in 0..digits.len() / 2 {
-                let byte = hex(&digits.as_bytes()[2 * nth..2 * nth + 2]) else { panic("digits") }
-                payload.push(u8.wrapping_from(byte))
-            }
+            payload = hex.read(self.heap, digits) catch _ { panic("digits") }
         } else if carried.strip_prefix("*") is Some(count) {
             for _ in 0..number(count) {
                 payload.push(0x78)

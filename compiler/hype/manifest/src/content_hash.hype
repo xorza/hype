@@ -7,7 +7,7 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use hex
+use std.hex
 
 /// The hash of what a repository holds at one commit, `h1:` and 64 digits: that of the text of its
 /// [`ContentList`](content_list::ContentList). The form's name stands first, so another can follow.
@@ -24,7 +24,8 @@ impl ContentHash {
     /// The one whose `digits` these are.
     pub fn of_digits(digits: &Str) -> Option[Self] {
         mut hash = ContentHash(digest: Array.filled(0))
-        hex.read(digits, hash.digest.as_mut_slice()).then(|| hash)
+        hex.read_into(digits, hash.digest.as_mut_slice()) catch _ { return None }
+        Some(hash)
     }
 
     pub fn of_bytes(heap: Heap, bytes: &[u8]) -> Self {
@@ -37,15 +38,13 @@ impl ContentHash {
 
     /// Its digits alone, which name a folder on every system.
     export fn digits(self: &Self, heap: Heap) -> String {
-        let text = String.from(heap, *self)
-        String.from(heap, &text.as_str()[FORM.len()..])
+        String.from(heap, hex.of(self.digest.as_slice()))
     }
 }
 
 impl Show for ContentHash {
     fn show(self: &Self, out: &mut Writer) {
-        out.put(FORM)
-        hex.write(self.digest.as_slice(), out)
+        out.write("${FORM}${hex.of(self.digest.as_slice())}")
     }
 }
 

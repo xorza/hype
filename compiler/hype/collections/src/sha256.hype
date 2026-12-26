@@ -4,6 +4,7 @@ use core.alloc.Heap
 use core.panic.assert
 use core.string.String
 use core.vec.Vec
+use std.hex
 
 /// The fractional parts of the cube roots of the first 64 primes.
 comptime K: Array[u32, 64] = [
@@ -114,17 +115,10 @@ fn compress(state: &mut Array[u32, 8], block: &[u8], schedule: &mut Array[u32, 6
 }
 
 @when(test)
-fn hex(heap: Heap, message: &[u8]) -> String {
+fn digits(heap: Heap, message: &[u8]) -> String {
     mut out = Vec.new(heap)
     digest(heap, message, &mut out)
-    mut hex = String.new(heap)
-    for byte in &out {
-        if *byte < 16 {
-            hex.append("0")
-        }
-        hex.append("${*byte:x}")
-    }
-    hex
+    String.from(heap, hex.of(out.as_slice()))
 }
 
 /// The examples of FIPS 180-4's
@@ -140,7 +134,7 @@ test "a message hashes to its published digest" fn(heap: Heap) {
         ),
     ]
     for (text:, hash:) in &texts {
-        assert(hex(heap, text.as_bytes()).as_str() == *hash)
+        assert(digits(heap, text.as_bytes()).as_str() == *hash)
     }
     let runs = [
         (count: 55_usize, hash: "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318"),
@@ -149,6 +143,6 @@ test "a message hashes to its published digest" fn(heap: Heap) {
     ]
     for (count:, hash:) in &runs {
         let message = Vec.filled(heap, *count, 0x61_u8)
-        assert(hex(heap, message.as_slice()).as_str() == *hash)
+        assert(digits(heap, message.as_slice()).as_str() == *hash)
     }
 }

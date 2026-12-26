@@ -8,16 +8,11 @@ use core.string.String
 use core.vec.Vec
 use hash.{Hash, SIZE_MAX}
 use hmac.Hmac
+use std.hex.{of, read}
 
 /// The bytes that `text` writes in base 16.
 export fn unhex(heap: Heap, text: &Str) -> Vec[u8] {
-    let text = text.as_bytes()
-    assert(text.len() % 2 == 0)
-    mut bytes = Vec.new(heap)
-    for i in 0..text.len() / 2 {
-        bytes.push(digit(text[2 * i]) << 4 | digit(text[2 * i + 1]))
-    }
-    bytes
+    read(heap, text) catch _ { panic("two digits a byte") }
 }
 
 /// `bytes`, which are `N`.
@@ -32,16 +27,8 @@ export fn some[T](value: Option[T]) -> T {
     value.move() else { panic("there is no value") }
 }
 
-fn digit(byte: u8) -> u8 {
-    if byte <= 0x39 { byte - 0x30 } else { byte - 0x61 + 10 }
-}
-
 export fn hex(heap: Heap, bytes: &[u8]) -> String {
-    mut text = String.new(heap)
-    for byte in bytes {
-        text.append("${*byte >> 4:x}${*byte & 15:x}")
-    }
-    text
+    String.from(heap, of(bytes))
 }
 
 /// `len` bytes, each another than the one before.

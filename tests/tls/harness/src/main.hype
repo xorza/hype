@@ -10,6 +10,7 @@ use core.number.Parse
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
+use std.hex
 use std.input.In
 use std.out.Out
 use std.time.Time
@@ -69,19 +70,8 @@ fn certificates(heap: Heap, word: &Str) -> Option[Vec[Vec[u8]]] {
         return Some(all.move())
     }
     for one in word.split(",") {
-        let text = one.as_bytes()
-        if text.len() % 2 != 0 {
-            return None
-        }
-        mut bytes = Vec.new(heap)
-        for i in 0..text.len() / 2 {
-            bytes.push((digit(text[2 * i]) << 4) | digit(text[2 * i + 1]))
-        }
+        let bytes = hex.read(heap, one) catch _ { return None }
         all.push(bytes.move())
     }
     Some(all.move())
-}
-
-fn digit(byte: u8) -> u8 {
-    if byte <= 0x39 { byte - 0x30 } else { byte - 0x61 + 10 }
 }

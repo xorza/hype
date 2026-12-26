@@ -3,9 +3,10 @@
 use core.alloc.Heap
 use core.iter.Iterator
 use core.number.Parse
-use core.panic.{assert, panic}
+use core.panic.panic
 use core.string.String
 use core.vec.Vec
+use std.hex
 
 pub struct Request { pub operation: &Str, heap: Heap, arguments: Vec[&Str] }
 
@@ -29,17 +30,11 @@ impl Request {
     }
 
     pub fn bytes(self: &Self, at: usize) -> Vec[u8] {
-        mut bytes = Vec.new(self.heap)
         let text = self.arguments[at]
         if text == "-" {
-            return bytes.move()
+            return Vec.new(self.heap)
         }
-        let text = text.as_bytes()
-        assert(text.len() % 2 == 0)
-        for i in 0..text.len() / 2 {
-            bytes.push((digit(text[2 * i]) << 4) | digit(text[2 * i + 1]))
-        }
-        bytes
+        hex.read(self.heap, text) catch _ { panic("bytes were to be there") }
     }
 
     /// The bytes, where they are `N`.
@@ -51,15 +46,5 @@ impl Request {
         mut array = Array[u8, N].filled(0)
         array.as_mut_slice().copy_from(bytes.as_slice())
         Some(array)
-    }
-}
-
-fn digit(byte: u8) -> u8 {
-    if byte <= 0x39 { byte - 0x30 } else { byte - 0x61 + 10 }
-}
-
-pub fn push_hex(text: &mut String, bytes: &[u8]) {
-    for byte in bytes {
-        text.append("${*byte >> 4:x}${*byte & 15:x}")
     }
 }
