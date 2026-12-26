@@ -1,14 +1,13 @@
 use core.alloc.Heap
-use core.cmp.Ord
 use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use formatter.used_names.used_names
 use gap.Gap
 use syntax.ast.Ast
 use syntax.node.{NO_NODES, NodeId}
 use syntax.token.TokenKind
+use used_names.used_names
 
 /// Holds `formatted` to say what `text` does, whose tree is `ast`.
 pub fn assert_same(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) {

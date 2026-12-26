@@ -1,17 +1,14 @@
-use core.alloc.Heap
 use core.cmp.Ord
 use core.panic.panic
-use core.string.String
 use core.vec.Vec
+use derived.{derived, path_text}
 use formatter.Formatter
 use formatter.expression.value
 use formatter.item.attribute
 use formatter.run_line.RunLine
 use layout.{GroupKind, Op}
-use syntax.ast.Ast
-use syntax.node.{Node, NodeId, NodeList}
+use syntax.node.{NodeId, NodeList}
 use syntax.token.{TokenId, TokenKind}
-use syntax.tokens.token_text
 
 /// A `@derive(…)` of a run of them.
 struct Derive { traits: Vec[NodeId], line: RunLine }
@@ -28,7 +25,7 @@ pub(parent) fn write_attributes(f: &mut Formatter, attributes: NodeList, when: O
             write_when(f, marker)
             when = None
         }
-        let list = derived(f, attributes[nth]) else {
+        let list = derived(f.ast, f.text, attributes[nth]) else {
             attribute(f, attributes[nth])
             f.trailing()
             f.layout.push(Op.Hard(false))
@@ -42,7 +39,7 @@ pub(parent) fn write_attributes(f: &mut Formatter, attributes: NodeList, when: O
         attribute(f, attributes[nth])
         run.push(Derive(traits: traits.move(), line: RunLine.take(f, start)))
         let is_derive_next = nth + 1 < attributes.len() &&
-            derived(f, attributes[nth + 1]) is Some(_) &&
+            derived(f.ast, f.text, attributes[nth + 1]) is Some(_) &&
             !(when is Some(marker) && is_before(f, marker, attributes[nth + 1]))
         if is_derive_next && !f.is_commented() {
             continue
@@ -77,21 +74,6 @@ pub(parent) fn when(f: &mut Formatter, marker: NodeId) {
     f.take(TokenKind.LParen)
     value(f, condition)
     f.take(TokenKind.RParen)
-}
-
-/// The traits `attribute` names, where it is a `@derive(…)` of names alone.
-fn derived(f: &Formatter, attribute: NodeId) -> Option[NodeList] {
-    let marker = f.ast.marker(f.text, attribute)
-    let traits = marker.args?
-    if marker.name != Some("derive") || traits.is_empty() {
-        return None
-    }
-    for one in f.ast.list(traits) {
-        if !is_path(f.ast, *one) {
-            return None
-        }
-    }
-    Some(traits)
 }
 
 /// Neighbouring derives: those with no comment are one, where the first of them stands, and the
@@ -146,28 +128,4 @@ fn write_derive(f: &mut Formatter, traits: &[NodeId]) {
     f.layout.push(Op.Line(is_spaced: false, is_blank: false))
     f.layout.close(group, None)
     f.layout.push(Op.Token(TokenKind.RParen))
-}
-
-/// The names and the dots of a path.
-fn path_text(heap: Heap, ast: &Ast, text: &Str, path: NodeId) -> String {
-    let tokens = ast.tokens()
-    mut joined = String.new(heap)
-    for at in ast.first_token(path).index()..=ast.last_token(path).index() {
-        if tokens.kind_at(at) != TokenKind.Newline {
-            joined.append(token_text(tokens, text, TokenId.new(at)))
-        }
-    }
-    joined
-}
-
-/// Whether it is names with dots between them.
-fn is_path(ast: &Ast, path: NodeId) -> bool {
-    mut node = path
-    loop {
-        match ast.node(node) {
-            .Field(base:, ..) => { node = base },
-            .Name => { return true },
-            _ => { return false },
-        }
-    }
 }

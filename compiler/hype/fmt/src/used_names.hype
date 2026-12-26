@@ -1,0 +1,60 @@
+//! What a `use` names.
+
+use core.alloc.Heap
+use core.string.String
+use core.vec.Vec
+use syntax.ast.Ast
+use syntax.node.NodeId
+use syntax.token.{TokenId, TokenKind}
+use syntax.tokens.token_text
+
+/// What a `use` names: the names of the path before the last dot, and those after it.
+pub struct UsedNames { pub module: Vec[TokenId], pub names: Vec[TokenId] }
+
+/// What `item` names, where it is a `use`.
+pub fn used_names(heap: Heap, ast: &Ast, item: NodeId) -> Option[UsedNames] {
+    let (path:, list:) = match ast.node(item) {
+        .Use(path:, names:) => (path:, list: names),
+        _ => { return None },
+    }
+    let tokens = ast.tokens()
+    mut module = Vec.new(heap)
+    for at in ast.first_token(path).index()..=ast.last_token(path).index() {
+        if tokens.kind_at(at) == TokenKind.Ident {
+            module.push(TokenId.new(at))
+        }
+    }
+    mut names = Vec.new(heap)
+    if list.is_empty() {
+        names.push(module.pop()?)
+    }
+    for name in ast.list(list) {
+        names.push(ast.first_token(*name))
+    }
+    Some(UsedNames(module: module.move(), names: names.move()))
+}
+
+impl UsedNames {
+    /// Adds the whole path of each name to `into`.
+    pub fn push_paths(self: &Self, heap: Heap, ast: &Ast, text: &Str, into: &mut Vec[String]) {
+        for name in &self.names {
+            into.push(self.path(heap, ast, text, *name))
+        }
+    }
+
+    pub fn path(self: &Self, heap: Heap, ast: &Ast, text: &Str, name: TokenId) -> String {
+        mut path = self.module_text(heap, ast, text)
+        path.append(token_text(ast.tokens(), text, name))
+        path
+    }
+
+    /// The names of the module, a dot after each.
+    pub fn module_text(self: &Self, heap: Heap, ast: &Ast, text: &Str) -> String {
+        mut module = String.new(heap)
+        for name in &self.module {
+            module.append(token_text(ast.tokens(), text, *name))
+            module.append(".")
+        }
+        module
+    }
+}

@@ -5,10 +5,11 @@ use formatter.derives.{when, write_attributes}
 use formatter.expression.{block, expression, statement, value}
 use formatter.list.{Brackets, Items, between, comma_items, comma_list, empty, end_list, start_list}
 use formatter.run_line.RunLine
-use formatter.used_names.{UseLine, use_run, used_names}
+use formatter.use_run.{UseLine, use_run}
 use layout.{GroupKind, Mark, Op}
 use syntax.node.{NO_NODES, Node, NodeId, NodeList}
 use syntax.token.TokenKind
+use used_names.used_names
 
 pub(parent) fn file(f: &mut Formatter, docs: NodeList, when: Option[NodeId], items: NodeList) {
     write_docs(f, docs)

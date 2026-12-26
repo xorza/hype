@@ -1,0 +1,47 @@
+//! What a `@derive` names.
+
+use core.alloc.Heap
+use core.string.String
+use syntax.ast.Ast
+use syntax.node.{NodeId, NodeList}
+use syntax.token.{TokenId, TokenKind}
+use syntax.tokens.token_text
+
+/// The traits `attribute` names, where it is a `@derive(…)` of names alone.
+pub fn derived(ast: &Ast, text: &Str, attribute: NodeId) -> Option[NodeList] {
+    let marker = ast.marker(text, attribute)
+    let traits = marker.args?
+    if marker.name != Some("derive") || traits.is_empty() {
+        return None
+    }
+    for one in ast.list(traits) {
+        if !is_path(ast, *one) {
+            return None
+        }
+    }
+    Some(traits)
+}
+
+/// The names and the dots of a path.
+pub fn path_text(heap: Heap, ast: &Ast, text: &Str, path: NodeId) -> String {
+    let tokens = ast.tokens()
+    mut joined = String.new(heap)
+    for at in ast.first_token(path).index()..=ast.last_token(path).index() {
+        if tokens.kind_at(at) != TokenKind.Newline {
+            joined.append(token_text(tokens, text, TokenId.new(at)))
+        }
+    }
+    joined
+}
+
+/// Whether it is names with dots between them.
+fn is_path(ast: &Ast, path: NodeId) -> bool {
+    mut node = path
+    loop {
+        match ast.node(node) {
+            .Field(base:, ..) => { node = base },
+            .Name => { return true },
+            _ => { return false },
+        }
+    }
+}
