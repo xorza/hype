@@ -91,6 +91,11 @@ class Case:
     # What `hype.tls` ends with: the text of its error.
     error: str | None = None
 
+    def peer_status(self):
+        """What the other end ends with: an error where `hype.tls` has one, unless it made it, or is a server that waits for the next client."""
+        goes_on = self.peer == "openssl" and self.is_peer_server
+        return 1 if self.error is not None and "-cuts" not in self.options and not goes_on else 0
+
 
 RETRIED = "FullWithHelloRetryRequest"
 
@@ -245,7 +250,7 @@ def wrong_of_client(case, folder):
     # OpenSSL gives each line back from its end to its start.
     text = case.text[-2::-1] + "\n" if case.peer == "openssl" else case.text
     expected = "".join(f"{kind} {case.protocol or '-'}\n{text}\n" for kind in case.kinds)
-    return wrong_of(case, ran.returncode, ran.stdout, ran.stderr, expected, said)
+    return wrong_of(case, ran.returncode, ran.stdout, ran.stderr, expected, [server.returncode], said)
 
 
 def wrong_of_server(case, folder):
@@ -266,17 +271,15 @@ def wrong_of_server(case, folder):
     if case.error is None and came != case.text * len(case.kinds):
         return f"the client had {came[:200]!r}; {said[-600:]!r}; the server: {errors!r}"
     expected = "".join(f"{kind} {case.protocol or '-'} {'true' if case.shown else 'false'}\n" for kind in case.kinds)
-    return wrong_of(case, server.returncode, output, errors, expected, said)
+    return wrong_of(case, server.returncode, output, errors, expected, [client.returncode for client in ran], said)
 
 
-def wrong_of(case, status, output, errors, expected, said):
-    """What went wrong at the end of `hype.tls`, and nothing where it is as it is to be."""
-    if case.error is not None:
-        if status == 1 and case.error in errors:
-            return None
-    elif status == 0 and output == expected:
+def wrong_of(case, status, output, errors, expected, peer_statuses, said):
+    """What went wrong at the end of `hype.tls` or at the other, and nothing where it is as it is to be."""
+    is_right = status == 0 and output == expected if case.error is None else status == 1 and case.error in errors
+    if is_right and all(one == case.peer_status() for one in peer_statuses):
         return None
-    return f"status {status}, {output[:200]!r}, {errors[:400]!r}; the other end: {said[-600:]!r}"
+    return f"status {status}, {output[:200]!r}, {errors[:400]!r}; the other end: status {peer_statuses}, {said[-600:]!r}"
 
 
 def main():

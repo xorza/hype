@@ -129,11 +129,7 @@ fn by_hash[H: Hash](heap: Heap, new: H, asked: &Request) -> Option[Vec[u8]] {
             let salt = asked.bytes(2)
             let info = asked.bytes(3)
             hkdf.extract(new.clone(), key.as_slice(), salt.as_slice(), out.as_mut_slice())
-            let size = asked.number(4)
-            if size > 255 * out.len() {
-                return None
-            }
-            mut made = Vec.filled(heap, size, 0_u8)
+            mut made = Vec.filled(heap, asked.number(4), 0_u8)
             hkdf.expand(new.move(), out.as_slice(), info.as_slice(), made.as_mut_slice())
             return Some(made.move())
         },

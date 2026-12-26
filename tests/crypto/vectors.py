@@ -44,10 +44,12 @@ def hmac(name):
     return requests
 
 
-def hkdf(name):
+def hkdf(name, hash_size):
     def requests(_, test):
-        want = test["okm"] if test["result"] == "valid" else "error"
-        yield ["hkdf", name, test["ikm"], test["salt"], test["info"], test["size"]], is_bytes(want)
+        # More than 255 hashes is a mistake of the program that asks, and a panic, which gives no answer.
+        if test["size"] <= 255 * hash_size:
+            assert test["result"] == "valid", test
+            yield ["hkdf", name, test["ikm"], test["salt"], test["info"], test["size"]], is_bytes(test["okm"])
 
     return requests
 
@@ -151,7 +153,7 @@ FILES = {
     "chacha20_poly1305": aead(of_256="chacha20poly1305"),
     "aes_gcm": aead(of_128="aes_128_gcm", of_256="aes_256_gcm"),
     **{f"hmac_{name}": hmac(name) for name in HASHES},
-    **{f"hkdf_{name}": hkdf(name) for name in ["sha1", "sha256", "sha384", "sha512"]},
+    **{f"hkdf_{name}": hkdf(name, size) for name, size in [("sha1", 20), ("sha256", 32), ("sha384", 48), ("sha512", 64)]},
     "x25519": ecdh("x25519"),
     "ecdh_secp256r1_ecpoint": ecdh("p256"),
     "ecdh_secp384r1_ecpoint": ecdh("p384"),
@@ -183,7 +185,11 @@ def line(words):
 def all_requests(folder):
     """Each request with what its answer is to be, and where it is from."""
     for name, requests in FILES.items():
+        count = 0
         for group in fetched(name, pathlib.Path(folder))["testGroups"]:
             for test in group["tests"]:
                 for words, is_right in requests(group, test):
+                    count += 1
                     yield line(words), is_right, f"{name} {test['tcId']}: {test.get('comment', '')}"
+        if count == 0:
+            raise RuntimeError(f"no vector of {name} is asked for")

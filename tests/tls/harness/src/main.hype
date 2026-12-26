@@ -1,7 +1,7 @@
 //! Answers each line of the input with one of the output, as `tests/tls/peer` does with rustls. A line is what stands parted by
 //! spaces: the authorities that are trusted, the server's certificate, those it sends with it, the server's name, and the time in
-//! seconds from 1970. A certificate is in base 16, several are parted by commas, and `-` is none. The answer is `Ok`, or the name of
-//! the error.
+//! seconds from 1970. A certificate is in base 16, several are parted by commas, and `-` is none. The answer is `Ok`, the name of
+//! the error, or `error` where a certificate has an odd number of digits.
 
 use core.alloc.Heap
 use core.io_error.IoError
@@ -31,9 +31,9 @@ fn main(heap: Heap) -> Result[(), IoError]
 fn answer(heap: Heap, line: &Str) -> &Str from static {
     mut words = line.split(" ")
     mut word = || words.next() else panic("a line is too short")
-    let authorities = certificates(heap, word())
-    let end_entity = certificates(heap, word())
-    let intermediates = certificates(heap, word())
+    let authorities = certificates(heap, word()) else { return "error" }
+    let end_entity = certificates(heap, word()) else { return "error" }
+    let intermediates = certificates(heap, word()) else { return "error" }
     let name = ServerName.parse(word()) else { return "NoName" }
     let now = i64.parse(word()) catch _ { panic("a time is no number") }
 
@@ -62,20 +62,24 @@ fn name_of[E](error: &E) -> &Str from static {
     }
 }
 
-fn certificates(heap: Heap, word: &Str) -> Vec[Vec[u8]] {
+/// `None` where one is no whole number of bytes.
+fn certificates(heap: Heap, word: &Str) -> Option[Vec[Vec[u8]]] {
     mut all = Vec.new(heap)
     if word == "-" {
-        return all.move()
+        return Some(all.move())
     }
     for one in word.split(",") {
         let text = one.as_bytes()
+        if text.len() % 2 != 0 {
+            return None
+        }
         mut bytes = Vec.new(heap)
         for i in 0..text.len() / 2 {
             bytes.push((digit(text[2 * i]) << 4) | digit(text[2 * i + 1]))
         }
         all.push(bytes.move())
     }
-    all
+    Some(all.move())
 }
 
 fn digit(byte: u8) -> u8 {

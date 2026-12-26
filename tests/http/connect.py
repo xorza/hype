@@ -46,6 +46,7 @@ http {{
     server {{
         listen 127.0.0.1:{port} {tls};
         http2 {http2};
+        if ($server_protocol != "{protocol}") {{ return 505; }}
         location / {{
             proxy_pass {scheme}://behind;
             proxy_http_version 1.1;
@@ -225,7 +226,8 @@ def start_nginx(behind, talk, folder):
     files = {"certificate": folder / "end", "key": folder / "end-key", "authority": folder / "authority"}
     tls = "ssl" if talk.scheme == "https" else ""
     http2 = "on" if talk.version == 2 else "off"
-    (home / "conf").write_text(NGINX.format(home=home, behind=behind, port=port, scheme=talk.scheme, tls=tls, http2=http2, **files))
+    protocol = "HTTP/2.0" if talk.version == 2 else "HTTP/1.1"
+    (home / "conf").write_text(NGINX.format(home=home, behind=behind, port=port, scheme=talk.scheme, tls=tls, http2=http2, protocol=protocol, **files))
     nginx = Server(["nginx", "-e", "stderr", "-p", home, "-c", home / "conf"], port)
     until = time.monotonic() + TIMEOUT_SECONDS
     while nginx.process.poll() is None and time.monotonic() < until:
