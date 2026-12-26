@@ -36,6 +36,8 @@ bool host_open(Arena *arena, const char *path, OpenMode mode, HostFile *out);
 void host_close(HostFile file);
 bool host_read(HostFile file, char *room, size_t capacity, size_t *read_count);
 bool host_write(HostFile file, Text bytes);
+/* Leaves nothing of a file that is open. */
+bool host_empty(HostFile file);
 bool host_mkdir(Arena *arena, const char *path);
 bool host_remove(Arena *arena, const char *path);
 bool host_info(Arena *arena, const char *path, HostInfo *info);

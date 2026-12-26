@@ -223,6 +223,13 @@ bool host_write(HostFile file, Text bytes) {
     }
     return true;
 }
+bool host_empty(HostFile file) {
+    int done = 0;
+    do {
+        done = ftruncate((int)file.value, 0);
+    } while (done && errno == EINTR);
+    return !done;
+}
 bool host_mkdir(Arena *arena, const char *path) {
     (void)arena;
     return mkdir(path, 0777) == 0;

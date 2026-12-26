@@ -50,6 +50,8 @@ uint64_t posix_open(System *io, const char *path, uint64_t flags, uint64_t mode)
 bool change_path(System *io, const char *path, PathOperation op);
 bool path_info(System *io, const char *path, HostInfo *info);
 bool file_info(System *io, uint64_t number, HostInfo *info);
+/* Leaves nothing of a file that is open. */
+bool empty_file(System *io, uint64_t file);
 bool close_file(System *io, uint64_t file);
 uint64_t read_file(System *io, const Word *args);
 uint64_t write_bytes(System *io, const Word *args);
