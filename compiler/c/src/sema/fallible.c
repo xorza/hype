@@ -26,6 +26,11 @@ Expr *make_variant(Checker *c, const Node *n, Type type, size_t which, Expr *val
 Type result_type(const Checker *c) {
     return resolve_type(c->arena, c->function->result);
 }
+// Whether the function states a type that is wrong, which is told where it stands.
+static bool returns_wrong_type(const Checker *c) {
+    return !c->function->enclosing && !standalone_constant(c->function) &&
+           result_type(c).kind == UNKNOWN;
+}
 static bool missing_result(Checker *c, const Token *site) {
     Type type = result_type(c);
     if (!c->function->enclosing || (type.kind != UNKNOWN && type.kind != INFER_TYPE)) {
@@ -55,7 +60,7 @@ Expr *fail_expr(Checker *c, const Node *n) {
         const Type error = record_of(result)->members[1].type;
         Expr *given_error = check_as(c, required(n, R_VALUE), error, RETURNED);
         value = make_variant(c, n, result, 1, given_error);
-    } else if (!missing_result(c, n->first)) {
+    } else if (!returns_wrong_type(c) && !missing_result(c, n->first)) {
         diagnose(
             c->syntax,
             (Problem){.span = n->first->span,
@@ -236,7 +241,7 @@ Expr *split_fallible(Checker *c, const Node *n) {
     const Token *op = n->last;
     if (n->kind == N_TRY) {
         const Lang expected = option ? LI_OPTION : LI_RESULT;
-        if (missing_result(c, op)) {
+        if (returns_wrong_type(c) || missing_result(c, op)) {
             return make_expr(c, n, MATCH, (Type){.name = "?"}, NULL);
         }
         if (standalone_constant(c->function) || !holds(result_type(c), expected)) {

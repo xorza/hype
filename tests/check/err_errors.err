@@ -13,9 +13,6 @@ src/main.hype:32:13: error: `Error` does not implement `From[ParseError]`
 src/main.hype:38:23: error: `Absent` is not declared
 fn failed_result() -> Absent { fail missing_error }
                       ^^^^^^
-src/main.hype:38:32: error: `fail` returns an error, and what it leaves returns no `Result`
-fn failed_result() -> Absent { fail missing_error }
-                               ^^^^
 src/main.hype:38:37: error: `missing_error` is not declared
 fn failed_result() -> Absent { fail missing_error }
                                     ^^^^^^^^^^^^^
@@ -115,3 +112,9 @@ fn wrong_slice(b: &Array[i32, 2]) -> Option[&[u8]] { b }
 src/main.hype:149:62: error: expected `Option[&[i32]]`, found `Option[&Array[i32, 2]]`
 fn held_slice(b: Option[&Array[i32, 2]]) -> Option[&[i32]] { b }
                                                              ^
+src/main.hype:152:55: error: `Unknown` is not declared
+fn of_unknown(text: Result[i32, bool]) -> Result[i32, Unknown] {
+                                                      ^^^^^^^
+src/main.hype:156:51: error: `Unknown` is not declared
+fn of_unknown_value(value: Option[i32]) -> Option[Unknown] { value? }
+                                                  ^^^^^^^

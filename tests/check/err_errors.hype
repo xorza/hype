@@ -150,3 +150,10 @@ fn wrong_slice(b: &Array[i32, 2]) -> Option[&[u8]] { b }
 
 // An `Option` is none of what another holds, and is not taken apart to be one.
 fn held_slice(b: Option[&Array[i32, 2]]) -> Option[&[i32]] { b }
+
+// Where the type that a function states is wrong, that alone is told, and no `fail` or `?` in it.
+fn of_unknown(text: Result[i32, bool]) -> Result[i32, Unknown] {
+    if text is Err(_) { fail 1 }
+    text? + 1
+}
+fn of_unknown_value(value: Option[i32]) -> Option[Unknown] { value? }

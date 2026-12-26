@@ -17,6 +17,7 @@ mod bootstrap;
 mod compiler;
 mod debug_info;
 mod debugger;
+mod examples;
 mod formatter;
 mod host;
 mod libraries;
@@ -1118,9 +1119,14 @@ fn the_examples_run() {
         bootstrap(&examples, &["interpret", "tour"]),
         Run {
             end: End::Status(0),
-            // Eleven Fibonacci numbers, the areas 4 * 3 and 6 * 5, the largest square in
-            // 30, a square found, and the eight steps from 6 to 1.
-            stdout: String::from("0\n1\n1\n2\n3\n5\n8\n13\n21\n34\n55\n12\n30\n5\n1\n8\n"),
+            // 6, 3, 10, 5, 16, 8, 4, 2, 1. The room is 4 + 2 by 3 + 2, and 5 * 5 <= 30 < 6 * 6. The shapes
+            // are a circle of 3.14, the room and a square of 25.
+            stdout: String::from(
+                "fib 0 is 0\nfib 1 is 1\nfib 2 is 1\nfib 3 is 2\nfib 4 is 3\nfib 5 is 5\nfib 6 is 8\n\
+                 fib 7 is 13\nfib 8 is 21\nfib 9 is 34\nfib 10 is 55\n8 steps from 6 to 1\n\
+                 the room is 6 by 5, and a square of 5 fits its area\n\
+                 5by5 is no rectangle: NotANumber(4)\n3 shapes of 58.14 in all\n",
+            ),
             stderr: String::new(),
         }
     );

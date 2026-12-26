@@ -240,6 +240,10 @@ fn exit_result(
         if fallible(checker, ty) is Some(ret) && ret.item == item {
             return ret
         }
+        // The type it states is wrong, which is told where it stands.
+        if ty == checker.error {
+            return None
+        }
         if checker.kind(ty) is .Infer(..) {
             error = SemaError.Check(
                 if is_in_own_closure(checker) {
