@@ -104,6 +104,11 @@ The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on
 
 - **`MAILBOX` where there is one**: `hype.window` draws when the compositor asks for a picture, so nothing is to wait a second time. With
   `FIFO` a driver may wait in the call for a window that nobody sees.
+- **`IMMEDIATE` where there is no `MAILBOX` and the desktop composes the window**, which it says by `Surface.is_composed`, and `FIFO` where not. The user's choice. AMD's driver for Windows has no
+  `MAILBOX`, and by `FIFO` it waited 49 ms in `vkCreateSwapchainKHR` for a new size, at 32 pictures a second: the right picture was there after 93 ms, and by `IMMEDIATE` after 37. A picture that the
+  desktop composes is whole. A window that fills its monitor may go to the screen [past the desktop](https://devblogs.microsoft.com/directx/dxgi-flip-model/), where one
+  [may be torn](https://docs.vulkan.org/refpages/latest/refpages/source/VkPresentModeKHR.html). Refused: `IMMEDIATE` there too; `FIFO` alone, as
+  [Godot](https://github.com/godotengine/godot/blob/master/drivers/vulkan/rendering_device_driver_vulkan.cpp) falls back to.
 - **An earlier chain ends by the fences of `VK_KHR_swapchain_maintenance1`**, which say when the system is done with a picture. AMD's driver for Windows has
   no such fences, and there it is told by a picture that the system gives again: it is done with what was presented before, as in
   [Khronos' sample](https://docs.vulkan.org/samples/latest/samples/api/swapchain_recreation/README.html). While a window is resized none is given again, so each

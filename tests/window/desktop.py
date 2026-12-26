@@ -777,6 +777,27 @@ def play_pads(program):
     program.end()
 
 
+def play_composing(program):
+    """Text of a method of input, which `events` has one of its own for, as Windows tells of any."""
+    play_start(program)
+    # The program has nothing that is written in yet.
+    function_key(program, 1, True)
+    told = program.line(POINTER)
+    check(told is not None and told.startswith("the text is refused: "), f"told {told!r} of a text for nobody")
+    function_key(program, 1, False)
+    press(program, 7)
+    press(program, 1, "Composing にほん Some(Caret(start: 9, end: 9))")
+    press(program, 2, "Composing 日本 Some(Caret(start: 3, end: 3))")
+    press(program, 3, "Composing  None", "Text 日本")
+    press(program, 4, "Composing a😀 Some(Caret(start: 5, end: 5))")
+    press(program, 5, "Composing  None")
+    press(program, 1, "Composing にほん Some(Caret(start: 9, end: 9))")
+    # What is composed is given up with the place that it was for.
+    press(program, 8, "Composing  None")
+    program.expect_quiet()
+    program.end()
+
+
 def run(script, *command):
     program = Program(*command)
     try:
@@ -815,6 +836,7 @@ def main():
             (folder / name).touch()
         (folder / "sub").mkdir()
         run(lambda program: play_dialogs(program, folder), arguments[-1], "--shown", "--dialogs", str(folder))
+    run(play_composing, arguments[-1], "--shown", "--composes")
     if has_pads:
         run(play_pads, arguments[-1], "--shown", "--pads")
     print("each event is told")

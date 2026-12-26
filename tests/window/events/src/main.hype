@@ -13,6 +13,7 @@ use std.env.Env
 use std.out.Out
 use std.terminal.Terminal
 use std.threads.Threads
+use text_hand
 use window.cursor.Cursor
 use window.desktop.Desktop
 use window.desktop_error.DesktopError
@@ -32,6 +33,7 @@ struct Asked {
     @Arg(help: "Say that it presented") shown: bool,
     @Arg(help: "Take no files") no_files: bool,
     @Arg(help: "Listen to gamepads, and on Windows move one by the function keys") pads: bool,
+    @Arg(help: "On Windows compose text by the function keys") composes: bool,
     @Arg(help: "Show menus in the bar of a Mac") menus: bool,
     @Arg(help: "Ask for files of this folder by the function keys") dialogs: Option[String],
 }
@@ -68,6 +70,7 @@ fn main(heap: Heap) -> Result[u8, DesktopError]
         let waker = session.waker()
         mut is_woken = false
         mut pad: Array[u8, 32] = Array.filled(0)
+        mut hand: Option[*mut u8] = None
         // Draws without a pause and says nothing of it, from one F4 to the next.
         mut is_busy = false
         session.run(|session, event| {
@@ -114,8 +117,16 @@ fn main(heap: Heap) -> Result[u8, DesktopError]
                                 }
                                 return Ok(())
                             }
+                            if asked.composes && number < 6 {
+                                let result = text_hand.obey(heap, number, &mut hand)
+                                if result < 0 {
+                                    Out.print("the text is refused: ${result}")
+                                }
+                                return Ok(())
+                            }
                         } else {
                             let _ = &mut pad
+                            let _ = &mut hand
                         }
                         if number == 4 {
                             is_busy = !is_busy

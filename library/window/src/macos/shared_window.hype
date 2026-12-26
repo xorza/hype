@@ -61,7 +61,7 @@ impl SharedWindow {
             Surface.new(
                 SystemSurface.Metal((*at).layer.number),
                 at.cast(),
-                SurfaceCalls(presented: count_picture, release: release_window),
+                SurfaceCalls(presented: count_picture, is_composed:, release: release_window),
             )
         }
     }
@@ -95,6 +95,11 @@ extern fn count_picture(owner: *mut u8) {
         let show = (*at).methods.makeKeyAndOrderFront_
         (show.call)((*at).window, show.name, Id())
     }
+}
+
+/// Nobody asks: a `CAMetalLayer` has a pace of its own.
+extern fn is_composed(_owner: *mut u8) -> bool {
+    false
 }
 
 extern fn release_window(owner: *mut u8) {

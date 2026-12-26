@@ -1,0 +1,370 @@
+//! A method of input within the program, which writes as one that a person installed does: by the Text Services Framework, which
+//! `imm32` tells the window of. So nothing is turned on for the account, and nobody types.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.{Alloc, Heap}
+use core.iter.Iterator
+use core.mem.{align_of, size_of}
+use core.target
+use core.target.Os
+use platform.windows.imm32.{ImmGetContext, ImmReleaseContext}
+use platform.windows.ole32
+use platform.windows.ole32.{CLSCTX_INPROC_SERVER, CoCreateInstance, GUID}
+use platform.windows.utf16.wide
+
+unsafe extern "user32.dll" fn GetFocus() -> isize
+unsafe extern "imm32.dll" fn ImmSetOpenStatus(context: isize, is_open: i32) -> i32
+
+comptime CLSID_TF_ThreadMgr = GUID(
+    Data1: 0x529a_9e6b,
+    Data2: 0x6587,
+    Data3: 0x4f23,
+    Data4: [0xab, 0x9e, 0x9c, 0x7d, 0x68, 0x3e, 0x3c, 0x50],
+)
+comptime IID_ITfThreadMgr = GUID(
+    Data1: 0xaa80_e801,
+    Data2: 0x2021,
+    Data3: 0x11d2,
+    Data4: [0x93, 0xe0, 0, 0x60, 0xb0, 0x67, 0xb8, 0x6e],
+)
+comptime IID_ITfClientId = GUID(
+    Data1: 0xd60a_7b49,
+    Data2: 0x1b9f,
+    Data3: 0x4be2,
+    Data4: [0xb7, 0x02, 0x47, 0xe9, 0xdc, 0x05, 0xde, 0xc3],
+)
+comptime IID_ITfInsertAtSelection = GUID(
+    Data1: 0x55ce_16ba,
+    Data2: 0x3014,
+    Data3: 0x41c1,
+    Data4: [0x9c, 0xeb, 0xfa, 0xde, 0x14, 0x46, 0xac, 0x6c],
+)
+comptime IID_ITfContextComposition = GUID(
+    Data1: 0xd40c_8aae,
+    Data2: 0xac92,
+    Data3: 0x4fc7,
+    Data4: [0x9a, 0x11, 0x0e, 0xe0, 0xe2, 0x3a, 0xa3, 0x9b],
+)
+/// Its own. What the program itself writes is no composition to `imm32`, and what has a class is of a method of input.
+comptime CLASS = GUID(
+    Data1: 0x7a1f_3c52,
+    Data2: 0x1d44,
+    Data3: 0x4b0e,
+    Data4: [0x93, 0x5a, 0x21, 0x6c, 0x0f, 0x88, 0x5e, 0x17],
+)
+
+comptime TF_ES_SYNC = 1_u32
+comptime TF_ES_READWRITE = 6_u32
+comptime TF_IAS_QUERYONLY = 2_u32
+comptime TF_ANCHOR_START = 0_i32
+comptime TF_ANCHOR_END = 1_i32
+
+/// Of each table what is used has its type, and the rest is there for its place. The first three are those of every object of COM.
+@layout(c)
+struct ThreadMgr { table: *ThreadMgrTable }
+@layout(c)
+struct ThreadMgrTable {
+    QueryInterface: extern fn(*mut ThreadMgr, *GUID, *mut Option[*mut u8]) -> i32,
+    of_others: Array[usize, 2],
+    Activate: extern fn(*mut ThreadMgr, *mut u32) -> i32,
+    of_documents: Array[usize, 3],
+    GetFocus: extern fn(*mut ThreadMgr, *mut Option[*mut DocumentMgr]) -> i32,
+}
+@layout(c)
+struct ClientId { table: *ClientIdTable }
+@layout(c)
+struct ClientIdTable {
+    of_all: Array[usize, 3],
+    GetClientId: extern fn(*mut ClientId, *GUID, *mut u32) -> i32,
+}
+@layout(c)
+struct DocumentMgr { table: *DocumentMgrTable }
+@layout(c)
+struct DocumentMgrTable {
+    of_others: Array[usize, 6],
+    GetTop: extern fn(*mut DocumentMgr, *mut Option[*mut Context]) -> i32,
+}
+@layout(c)
+struct Context { table: *ContextTable }
+@layout(c)
+struct ContextTable {
+    QueryInterface: extern fn(*mut Context, *GUID, *mut Option[*mut u8]) -> i32,
+    of_others: Array[usize, 2],
+    RequestEditSession: extern fn(*mut Context, u32, *mut Object, u32, *mut i32) -> i32,
+    of_states: Array[usize, 2],
+    SetSelection: extern fn(*mut Context, u32, u32, *Selection) -> i32,
+}
+@layout(c)
+struct InsertAtSelection { table: *InsertAtSelectionTable }
+@layout(c)
+struct InsertAtSelectionTable {
+    of_all: Array[usize, 3],
+    InsertTextAtSelection: extern fn(
+        *mut InsertAtSelection,
+        u32,
+        u32,
+        usize,
+        i32,
+        *mut Option[*mut Range],
+    ) -> i32,
+}
+@layout(c)
+struct ContextComposition { table: *ContextCompositionTable }
+@layout(c)
+struct ContextCompositionTable {
+    of_all: Array[usize, 3],
+    StartComposition: extern fn(
+        *mut ContextComposition,
+        u32,
+        *mut Range,
+        *mut Object,
+        *mut Option[*mut Composition],
+    ) -> i32,
+}
+@layout(c)
+struct Composition { table: *CompositionTable }
+@layout(c)
+struct CompositionTable {
+    of_all: Array[usize, 3],
+    GetRange: extern fn(*mut Composition, *mut Option[*mut Range]) -> i32,
+    of_shifts: Array[usize, 2],
+    EndComposition: extern fn(*mut Composition, u32) -> i32,
+}
+@layout(c)
+struct Range { table: *RangeTable }
+@layout(c)
+struct RangeTable {
+    of_all: Array[usize, 4],
+    SetText: extern fn(*mut Range, u32, u32, *u16, i32) -> i32,
+    of_embedded: Array[usize, 4],
+    ShiftEnd: extern fn(*mut Range, u32, i32, *mut i32, usize) -> i32,
+    of_regions: Array[usize, 5],
+    Collapse: extern fn(*mut Range, u32, i32) -> i32,
+    of_places: Array[usize, 7],
+    Clone: extern fn(*mut Range, *mut Option[*mut Range]) -> i32,
+}
+/// `TF_SELECTION`, whose last two are its style.
+@layout(c)
+struct Selection { range: *mut Range, end: i32 = 0, is_interim: i32 = 0 }
+
+/// An `ITfEditSession` and an `ITfCompositionSink`, each of which has one function after those of every object.
+@layout(c)
+struct Object { table: *ObjectTable, hand: *mut TextHand }
+@layout(c)
+struct ObjectTable {
+    QueryInterface: extern fn(*mut Object, *GUID, *mut Option[*mut Object]) -> i32,
+    AddRef: extern fn(*mut Object) -> u32,
+    Release: extern fn(*mut Object) -> u32,
+    act: extern fn(*mut Object, u32) -> i32,
+}
+
+/// It is there until the program ends, as are the objects that it has of the system.
+struct TextHand {
+    heap: Heap,
+    session_table: ObjectTable,
+    sink_table: ObjectTable,
+    session: Object,
+    sink: Object,
+    of_thread: *mut ThreadMgr,
+    client: u32,
+    context: Option[*mut Context],
+    composition: Option[*mut Composition],
+    /// The function key that is obeyed.
+    number: u32,
+}
+
+/// Does what function key `number` stands for, and gives what the system says of it, which is below 0 where it refuses. `hand` is kept
+/// from one to the next.
+pub fn obey(heap: Heap, number: u32, hand: &mut Option[*mut u8]) -> i32 {
+    unsafe {
+        if hand is None {
+            *hand = match made(heap) {
+                Ok(made) => Some(made.cast()),
+                Err(result) => return result,
+            }
+        }
+        let hand = *hand else { return -1 }
+        let hand: *mut TextHand = hand.cast()
+        (*hand).number = number
+        mut document: Option[*mut DocumentMgr] = None
+        let of_thread = (*hand).of_thread
+        ((*(*of_thread).table).GetFocus)(of_thread, &mut document).drop()
+        let document = document else { return -1 }
+        ((*(*document).table).GetTop)(document, &mut (*hand).context).drop()
+        let context = (*hand).context else { return -1 }
+        mut of_session = 0_i32
+        let result = ((*(*context).table).RequestEditSession)(
+            context,
+            (*hand).client,
+            &mut (*hand).session,
+            TF_ES_SYNC | TF_ES_READWRITE,
+            &mut of_session,
+        )
+        if result < 0 { result } else { of_session }
+    }
+}
+
+unsafe fn made(heap: Heap) -> Result[*mut TextHand, i32] {
+    unsafe {
+        mut made: Option[*mut u8] = None
+        let class = CLSID_TF_ThreadMgr
+        let kind = IID_ITfThreadMgr
+        let result = CoCreateInstance(&class, 0, CLSCTX_INPROC_SERVER, &kind, &mut made)
+        let of_thread = made else { fail result }
+        let of_thread: *mut ThreadMgr = of_thread.cast()
+        mut client = 0_u32
+        let result = ((*(*of_thread).table).Activate)(of_thread, &mut client)
+        if result < 0 {
+            fail result
+        }
+        mut found: Option[*mut u8] = None
+        let kind = IID_ITfClientId
+        let result = ((*(*of_thread).table).QueryInterface)(of_thread, &kind, &mut found)
+        let clients = found else { fail result }
+        let clients: *mut ClientId = clients.cast()
+        let class = CLASS
+        let result = ((*(*clients).table).GetClientId)(clients, &class, &mut client)
+        if result < 0 {
+            fail result
+        }
+        // As a person turns a method of input on by its key.
+        let window = GetFocus()
+        let context = ImmGetContext(window)
+        ImmSetOpenStatus(context, 1).drop()
+        ImmReleaseContext(window, context).drop()
+        let hand: *mut TextHand = heap.alloc(size_of[TextHand](), align_of[TextHand]()).cast()
+        hand.write(
+            TextHand(
+                heap:,
+                session_table: ObjectTable(
+                    QueryInterface: query,
+                    AddRef: count,
+                    Release: count,
+                    act: edit,
+                ),
+                sink_table: ObjectTable(
+                    QueryInterface: query,
+                    AddRef: count,
+                    Release: count,
+                    act: be_ended,
+                ),
+                session: Object(table: &(*hand).session_table, hand:),
+                sink: Object(table: &(*hand).sink_table, hand:),
+                of_thread:,
+                client:,
+                context: None,
+                composition: None,
+                number: 0,
+            ),
+        )
+        hand
+    }
+}
+
+extern fn query(this: *mut Object, _kind: *GUID, given: *mut Option[*mut Object]) -> i32 {
+    unsafe { *given = Some(this) }
+    ole32.S_OK
+}
+
+/// Nobody counts who holds what stays until the end.
+extern fn count(_this: *mut Object) -> u32 {
+    1
+}
+
+/// The window has no text area any more.
+extern fn be_ended(this: *mut Object, _cookie: u32) -> i32 {
+    unsafe { (*(*this).hand).composition = None }
+    ole32.S_OK
+}
+
+extern fn edit(this: *mut Object, cookie: u32) -> i32 {
+    unsafe {
+        let hand = (*this).hand
+        match (*hand).number {
+            1 => (*hand).write(cookie, "にほん", 3),
+            2 => (*hand).write(cookie, "日本", 1),
+            3 => (*hand).end(cookie),
+            4 => (*hand).write(cookie, "a😀", 3),
+            5 => {
+                let result = (*hand).write(cookie, "", 0)
+                if result < 0 { result } else { (*hand).end(cookie) }
+            },
+            _ => ole32.S_OK,
+        }
+    }
+}
+
+impl TextHand {
+    /// Has `text` be what is composed, with the caret after `caret` units of UTF-16.
+    unsafe fn write(self: &mut Self, cookie: u32, text: &Str, caret: i32) -> i32 {
+        unsafe {
+            let context = self.context else { return -1 }
+            if self.composition is None {
+                let result = self.start(context, cookie)
+                if result < 0 {
+                    return result
+                }
+            }
+            let composition = self.composition else { return -1 }
+            mut range: Option[*mut Range] = None
+            ((*(*composition).table).GetRange)(composition, &mut range).drop()
+            let range = range else { return -1 }
+            let table = (*range).table
+            let units = wide(self.heap, text)
+            // `wide` ends it with a zero.
+            let len = i32.wrapping_from(units.len()) - 1
+            let result = ((*table).SetText)(range, cookie, 0, units.as_slice().as_ptr(), len)
+            if result < 0 {
+                return result
+            }
+            mut at: Option[*mut Range] = None
+            ((*table).Clone)(range, &mut at).drop()
+            let at = at else { return -1 }
+            mut moved = 0_i32
+            ((*table).Collapse)(at, cookie, TF_ANCHOR_START).drop()
+            ((*table).ShiftEnd)(at, cookie, caret, &mut moved, 0).drop()
+            ((*table).Collapse)(at, cookie, TF_ANCHOR_END).drop()
+            ((*(*context).table).SetSelection)(context, cookie, 1, &Selection(range: at))
+        }
+    }
+
+    unsafe fn start(self: &mut Self, context: *mut Context, cookie: u32) -> i32 {
+        unsafe {
+            let ask = (*(*context).table).QueryInterface
+            mut found: Option[*mut u8] = None
+            let kind = IID_ITfInsertAtSelection
+            let result = ask(context, &kind, &mut found)
+            let insert = found else { return result }
+            let insert: *mut InsertAtSelection = insert.cast()
+            mut range: Option[*mut Range] = None
+            let result = ((*(*insert).table).InsertTextAtSelection)(
+                insert,
+                cookie,
+                TF_IAS_QUERYONLY,
+                0,
+                0,
+                &mut range,
+            )
+            let range = range else { return result }
+            mut found: Option[*mut u8] = None
+            let kind = IID_ITfContextComposition
+            let result = ask(context, &kind, &mut found)
+            let compositions = found else { return result }
+            let compositions: *mut ContextComposition = compositions.cast()
+            ((*(*compositions).table).StartComposition)(
+                compositions,
+                cookie,
+                range,
+                &mut self.sink,
+                &mut self.composition,
+            )
+        }
+    }
+
+    unsafe fn end(self: &mut Self, cookie: u32) -> i32 {
+        let composition = self.composition else { return -1 }
+        self.composition = None
+        unsafe { ((*(*composition).table).EndComposition)(composition, cookie) }
+    }
+}

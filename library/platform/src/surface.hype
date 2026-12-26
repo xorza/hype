@@ -18,6 +18,9 @@ export struct Surface { system: SystemSurface, owner: *mut u8, calls: SurfaceCal
 export struct SurfaceCalls {
     /// A picture was presented.
     export presented: extern fn(*mut u8),
+    /// Whether the desktop draws the window together with all the others now, by which no picture is torn that is presented without a wait for
+    /// the screen.
+    export is_composed: extern fn(*mut u8) -> bool,
     /// Nobody presents any more. It is the last call.
     export release: extern fn(*mut u8),
 }
@@ -43,6 +46,11 @@ impl Surface {
     /// Whoever presents says so after each picture, by which the window knows that what it asked with it was sent.
     export fn presented(self: &Self) {
         unsafe { (self.calls.presented)(self.owner) }
+    }
+
+    /// Whether a picture that waits for nothing is shown whole. It changes as the window does.
+    export fn is_composed(self: &Self) -> bool {
+        unsafe { (self.calls.is_composed)(self.owner) }
     }
 
     export fn system(self: &Self) -> SystemSurface {

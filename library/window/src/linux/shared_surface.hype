@@ -59,7 +59,7 @@ impl SharedSurface {
             Surface.new(
                 system,
                 at.cast(),
-                SurfaceCalls(presented: count_picture, release: release_surface),
+                SurfaceCalls(presented: count_picture, is_composed:, release: release_surface),
             )
         }
     }
@@ -80,6 +80,11 @@ impl SharedSurface {
 extern fn count_picture(owner: *mut u8) {
     let at: *mut SharedSurface = owner.cast()
     unsafe { (*at).pictures += 1 }
+}
+
+/// A program of Wayland that presents without a wait asks to be torn, where that can be.
+extern fn is_composed(_owner: *mut u8) -> bool {
+    false
 }
 
 extern fn release_surface(owner: *mut u8) {

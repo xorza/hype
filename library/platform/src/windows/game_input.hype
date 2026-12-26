@@ -115,7 +115,13 @@ export struct IGameInputVtbl {
         *mut IGameInputDevice,
         *mut Option[*mut IGameInputReading],
     ) -> i32,
-    export GetPreviousReading: usize,
+    export GetPreviousReading: extern fn(
+        *mut IGameInput,
+        *mut IGameInputReading,
+        u32,
+        *mut IGameInputDevice,
+        *mut Option[*mut IGameInputReading],
+    ) -> i32,
     /// Of every device where the first number is 0. The function is called on a thread of GameInput's own.
     export RegisterReadingCallback: extern fn(
         *mut IGameInput,
@@ -143,7 +149,9 @@ export struct IGameInputReadingVtbl {
     export QueryInterface: usize,
     export AddRef: extern fn(*mut IGameInputReading) -> u32,
     export Release: extern fn(*mut IGameInputReading) -> u32,
-    export of_others: Array[usize, 15],
+    export GetInputKind: usize,
+    export GetTimestamp: extern fn(*mut IGameInputReading) -> u64,
+    export of_others: Array[usize, 13],
     export GetGamepadState: extern fn(*mut IGameInputReading, *mut GameInputGamepadState) -> bool,
     export GetRacingWheelState: usize,
     export GetRawReport: usize,

@@ -54,8 +54,11 @@ compositor with no screen that runs `examples/triangle`, resizes it as it draws,
 which picture was for which size. **`desktop.py`** does the same on the desktop of Windows, by what a person does there: it types, points, touches, resizes
 and minimizes, and reads the screen. It takes the keys and the pointer of whoever sits there for half a minute. With `--pads` it has `events` make a gamepad by
 [`IGameInputAutomation`](https://www.nuget.org/packages/Microsoft.GameInput) and move it, as GameInput takes a gamepad of tests in the process that listens alone.
+Text is composed by a method of input within `events` too, `text_hand.hype`, which writes by the
+[Text Services Framework](https://learn.microsoft.com/en-us/windows/win32/tsf/text-services-framework) under a class of its own, so Windows tells the window of it as of any. Refused: one of
+Microsoft's, which is turned on for the whole account, and whose words change with its dictionary.
 **`mac_desktop.py`** does it on a Mac, by `mac_hand.m`, a library in the program that gives AppKit the events. It needs nobody's leave and no screen, by
-`--ticks`. In CI it has no triangle either.
+`--ticks`. On a lit screen, as those of CI have, it counts the ticks of the pace too. In CI it has no triangle either.
 
 `terminal/` holds `std.terminal` to a terminal, in the jobs `graphics` and `desktop`: **`terminal.py`** types at a pseudo one, as a person does, and compares what the program there tells of
 in a file, as the terminal has the rest. It looks at what the terminal was sent, and whether it is as it was after the end, after a panic and after a signal. On Windows it goes by a

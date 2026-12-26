@@ -137,6 +137,7 @@ export comptime VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT: u64 = 65536
 export comptime VK_PIPELINE_STAGE_2_HOST_BIT: u64 = 16384
 export comptime VK_POLYGON_MODE_FILL: i32 = 0
 export comptime VK_PRESENT_MODE_FIFO_KHR: i32 = 2
+export comptime VK_PRESENT_MODE_IMMEDIATE_KHR: i32 = 0
 export comptime VK_PRESENT_MODE_MAILBOX_KHR: i32 = 1
 export comptime VK_PRIMITIVE_TOPOLOGY_LINE_LIST: i32 = 1
 export comptime VK_PRIMITIVE_TOPOLOGY_POINT_LIST: i32 = 0
