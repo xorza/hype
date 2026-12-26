@@ -18,3 +18,4 @@ zip, tar, zstd
 WebSocket
 time zones
 package and workspace hype - is it serialized or interpret?
+faster code, each seen in a profile of deflate or image: loads of single bytes joined by shifts as one load, `Array.filled(0)` by one fill, an enum just written in parts not copied by a wide load, what a failed `assert` does out of the way of a loop, `Simd.le_each` without two inversions

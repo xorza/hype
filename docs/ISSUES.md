@@ -15,6 +15,8 @@
 - **The compiler takes the error type of a closure from its first `?`**, also where the place of the call states another: in a function that gives
   `Result[(), B]`, `run(|| { a()?` and then `b() })` with `fn run[E](f: fn() -> Result[(), E]) -> Result[(), E]` is "expected `Result[(), B]`, found `Result[(), A]`". The bootstrap
   takes it. `DESIGN.md` says of the type of the first exit that it is refused.
+- **Two impls overlap where no type fits both**: beside `impl[T: Told] Told for &T`, an `impl Told for &Str` is "some type fits both", though a `T` that is not marked `@unsized` is
+  never a `Str`.
 - **The bootstrap lays out a tuple too small that holds the struct it stands in**: with `struct Shape { n: i32, all: Vec[(name: &Str, shape: Shape)] }` the interpreter stops at
   `shapes.all[0].shape.n` with "a byte that was never written is read". With a named struct in the tuple's place it does not.
 - **The dumps of the two compilers name the marker of a method differently**: that of `impl Own { @Arg(help: 1) fn of() { } }` is `main.Own.Arg` in the compiler's
