@@ -89,6 +89,17 @@ trait Up: Down { }
 
 trait Down: Up { }
 
+// Its arguments grow at each step, and its other bounds stand.
+trait Grows[T]: Grows[Twice[T]] + Flat { }
+
+struct Twice[T] { held: T }
+
+trait Flat {
+    fn flat(self: &Self)
+}
+
+fn flat[T: Grows[u8]](x: &T) { x.flat() }
+
 // What an impl holds that is not its trait's.
 struct Coin { }
 

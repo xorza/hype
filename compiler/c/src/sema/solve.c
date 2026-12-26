@@ -280,16 +280,8 @@ static Selection search(Arena *arena, const Bound *goal, size_t depth) {
         }
     }
     if (type.kind == DYN_TYPE) {
-        const Bound *bound = dynamic_bound(type, goal->trait);
-        if (bound) {
-            Generics requested = goal->args, actual = bound->args;
-            ++requested.args;
-            ++actual.args;
-            --requested.count;
-            --actual.count;
-            if (same_arguments(requested, actual)) {
-                return (Selection){.kind = ASSUMED};
-            }
+        if (object_supertrait(type, goal)) {
+            return (Selection){.kind = ASSUMED};
         }
     }
     if (type.kind == TYPE_PARAM) {

@@ -7,7 +7,9 @@ Type boxed_type(Type box);
 Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value);
 bool may_upcast(Type target, Type source);
 Type dynamic_type(Checker *c, const Node *n, TypeKind outer);
-const Bound *dynamic_bound(Type object, const Trait *trait);
+// The supertrait of an object, or its own trait, with the arguments of `wanted` after `Self`.
+const Bound *object_supertrait(Type object, const Bound *wanted);
+void settle_objects(Arena *arena, const Trait *trait);
 bool check_erasure(Checker *c, const Node *n, Type target, Type owner);
 Expr *erase_reference(Checker *c, const Node *n, Type want, Expr *value);
 size_t method_slot(const Function *callee);

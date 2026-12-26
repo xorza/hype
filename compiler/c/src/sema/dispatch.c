@@ -60,7 +60,8 @@ static Function *lookup_method(Checker *c, Type owner, const Token *at, const Bo
             trait = item->value.trait;
         }
         Function *f = method_of(trait, name);
-        if (!f || f == found || (!bounded && !candidate(c, trait, owner))) {
+        // Two bounds by one trait differ in their arguments, and which is meant is not known.
+        if (!f || (!bounded && (f == found || !candidate(c, trait, owner)))) {
             continue;
         }
         if (found) {
@@ -224,13 +225,7 @@ Function *resolve_method(Arena *arena, Function *instance) {
 Function *receiver_method(Checker *c, Type owner, const Token *at) {
     const char *name = copy_text(c->arena, spelling(c->syntax, at));
     if (owner.kind == DYN_TYPE) {
-        for (const Bound *b = bound_if_any(owner); b; b = b->next) {
-            Function *method = method_of(b->trait, name);
-            if (method) {
-                return method;
-            }
-        }
-        return NULL;
+        return lookup_method(c, owner, at, object_bound(owner));
     }
     Function *method = bound_method(c, owner, at);
     if (method || owner.kind == TYPE_PARAM) {

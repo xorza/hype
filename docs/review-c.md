@@ -382,34 +382,9 @@ Needs: nothing      Waits for the owner: nothing
 
 ### Hangs, aborts and other verdicts
 
-#### c-7. Supertraits are settled once
-Files: `sema/traits.c`, `sema/traits.h`, `sema/dynamic.c`, `sema/dynamic.h`, `sema/solve.c`, `sema/dispatch.c`, `sema/conformance.c`, `sema/check.c`, `tests/check/err_traits.hype`, `tests/check/dyn.hype`, `tests/run/dyn_args.hype`, `tests/check/err_method_names.hype`
-Needs: nothing      Waits for the owner: nothing      Twin: sema-tables-5, sema-tables-6
-
-- [ ] `sema/traits.c:195`: `trait Up[T]: Up[Wrap[T]]` never ends, as the list grows while it is walked, and the check for
-      circles runs later (`verify_traits`, `sema/conformance.c:491`). Target: `settle_supertraits` right after the loop at
-      `sema/check.c:2828`. The part of `verify_traits` for circles goes; `supertraits` (`sema/traits.c:230`) still sets the bound
-      of the trait on itself aside, as that is what lets the circle be told.
-      Test: that trait is one error, "`Up` is bounded by itself, through its own bounds", within the timeout of the
-      suite.
-- [ ] `sema/dynamic.c:26`: a `dyn` written above the traits copies direct supertraits alone, so `dyn Top` has no method of
-      the trait two above. Target: the same pass. `inherit` of a trait's own parameter leaves `trait_items`.
-      Test: one program with the function above the traits and one with it below, in `tests/check/dyn.hype`: both are
-      taken.
-- [ ] `sema/dynamic.c:18`, `:44`, `:176`, `:288`, `:339`, `sema/solve.c:278`: a supertrait is found by its trait, not by its
-      arguments. With `trait Both: Put[i32] + Put[u8]`, `&dyn Both` is not taken as `&dyn Put[u8]`. Target:
-      `object_supertrait(object, wanted)` at all of them, and in `method_slot`.
-      Test: `Put[i32].put` gives 1, `Put[u8].put` gives 2; through `&dyn Put[u8]` made from `&dyn Both` the call gives 2, in
-      `tests/run/dyn_args.hype`.
-- [ ] `sema/dispatch.c:226`: a method that two supertraits of a `dyn` give is the first one, in silence. `lookup_method` at
-      `:63` does the same for one trait with two arguments. Target: the error that two bounds of a parameter give today, at
-      both.
-      Test: `dyn Both` over two traits with a `go`: one error at `go` with both traits as notes. `T: Put[i32] + Put[u8]` with
-      `x.put(1_u8)`: one error at `put`.
-
 #### c-8. Every walk has a bound
 Files: `sema/solve.c`, `sema/effect_holds.c`, `sema/specialize.c`, `sema/type.h`, `sema/hir.h`, `sema/associated.c`, `tests/check/err_traits.hype`, `tests/check/traits.hype`, `tests/check/err_type_bounds.hype`
-Needs: c-7      Waits for the owner: nothing      Twin: sema-tables-25
+Needs: nothing      Waits for the owner: nothing      Twin: sema-tables-25
 
 - [ ] `sema/solve.c:392`: a proof that rests on an unfinished one is forgotten on the way out, so its sibling proves it
       again, 2^k times: 3.7 s for a chain of 20 structs. Target: `ProofSearch.held` keeps them until the root ends.
@@ -570,7 +545,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### c-16. One text for one error
 Files: `sema/solve.c`, `sema/dispatch.c`, `sema/condition.c`, `sema/record.c`, `sema/reflection.c`, `codegen/image.c`, `driver/main.c`, `compiler/c/tests/driver.cmake`, `compiler/c/tests/programs.cmake`, `tests/check/err_type_bounds.hype`, `tests/check/err_method_names.hype`, `tests/check/err_when.hype`, `tests/check/err_layout.hype`, `tests/check/err_hints.hype`, `tests/check/err_traits.hype`, `tests/check/err_reflection.hype`
-Needs: c-7, c-8      Waits for the owner: nothing
+Needs: c-8      Waits for the owner: nothing
 
 Both compilers refuse each program here, and the errors differ. C takes the text of `hype`: it names more of the cause, or keeps
 an order that the source gives.
@@ -650,7 +625,7 @@ Needs: c-14      Waits for the owner: nothing
 
 #### c-19. Layers, a move without a change
 Files: `sema/program.h` (new), `sema/hir.h`, `sema/mir.h`, `sema/interpret.h`, `sema/interpret.c`, `driver/system.c`, `sema/type.c`, `sema/callable.c`, `sema/scope.c`, `sema/record.c`, `sema/overload.c`, `sema/lower_operator.c` (new), `base/sha256.h`, `driver/program.h`
-Needs: c-7, c-10, c-15      Waits for the owner: nothing
+Needs: c-10, c-15      Waits for the owner: nothing
 
 - [ ] `sema/hir.h:2`, `sema/mir.h:2`, `base/sha256.h:2`: lower layers include higher ones. Target: `sema/program.h` as in
       section 2; `sha256(const unsigned char *, size_t, unsigned char[32])`.
@@ -674,7 +649,7 @@ Needs: c-10, c-19      Waits for the owner: nothing
 
 #### c-21. Instances are found by hash
 Files: `sema/intern.c` (new), `sema/intern.h` (new), `sema/type.c`, `sema/instance.c`, `sema/dynamic.c`, `sema/hir.h`
-Needs: c-6, c-7      Waits for the owner: nothing
+Needs: c-6      Waits for the owner: nothing
 
 - [ ] `sema/instance.c:485`, `:526`: `intern_record` and `function_instance` walk a list, 51 to 53 % and 4 % of a check of
       the driver, with 13 % in the comparisons. Target: `Checked.records` and `Checked.functions`, reached from
@@ -737,4 +712,6 @@ Needs: c-20      Waits for the owner: nothing
 - **c-4**: whether a pattern lends for change is read from its names where captures are collected, with no flag kept on the `match`. The bootstrap quotes the whole place that is changed, `s.a.n`, as `hype` does. A part that a pattern takes out of a capture is refused
   by `hype` for want of `.move()`, as the bootstrap has it: `move` before the closure alone does not make it right.
 - **c-5**: the last word of what is taken is touched too, for a call's arguments as for a frame, by one function of each processor.
+- **c-7**: a circle is cut at the bounds that lead back alone, and the trait keeps its others. A `dyn` that a trait's own bound names is made before the pass, and is given its supertraits again by it. A `dyn` handed
+  for one of a supertrait states none of its arguments, as in `hype`: the bootstrap took them from the first bound by the trait.
 - **c-12**: what a constant says is kept for each depth it is asked at, not once, as the limit of 16 names counts from the condition. `hype` keeps it too: 14 constants that each name the last three times took it 14 seconds.

@@ -227,9 +227,9 @@ static void infer_type(Generics g, Type pattern, Type actual) {
         return;
     }
     if (pattern.kind == DYN_TYPE) {
-        const Bound *bound = dynamic_bound(actual, object_bound(pattern)->trait);
-        if (bound) {
-            infer_arguments(g, trait_arguments(object_bound(pattern)), trait_arguments(bound));
+        const Bound *wanted = object_bound(pattern), *bound = bound_if_any(actual);
+        if (bound && bound->trait == wanted->trait) {
+            infer_arguments(g, trait_arguments(wanted), trait_arguments(bound));
         }
         return;
     }

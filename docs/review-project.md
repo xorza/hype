@@ -2,14 +2,14 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 188 batches with 571 items in ten areas. No question for the owner is open.
+There are 187 batches with 567 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `soundness` | rules of the language that are broken, in both compilers | 4 | 15 |
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 26 | 72 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 19 | 43 |
-| `c` | the bootstrap, `compiler/c` | 18 | 66 |
+| `c` | the bootstrap, `compiler/c` | 17 | 62 |
 | `backend` | `ir`, `codegen` and `link` | 33 | 87 |
 | `front` | text, syntax, formatter, errors and the editor | 21 | 72 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
@@ -506,8 +506,7 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| c-7 | Supertraits are settled once | C never ends on a trait bounded by itself; sema-tables-5 and -6 rest on it | - |
-| c-8 | Every walk has a bound | C takes exponential time, overflows its stack, or fills the memory | c-7 |
+| c-8 | Every walk has a bound | C takes exponential time, overflows its stack, or fills the memory | - |
 | sema-bodies-1 | `Never` and `extern fn` leave a type variable behind | A right program ends the compiler | - |
 | sema-bodies-3 | A `for` over a range nobody typed yet panics | The same | - |
 | sema-bodies-8 | A comptime run pays for what it moves | A comptime value of a few lines takes hours | - |
@@ -523,14 +522,14 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 | sema-bodies-6 | A side of `\|` beside another is told of | Both take a side of a pattern that nothing reaches | - |
 | sema-tables-2 | The scope of a reader is one value | One value for the scope, under the next three | - |
 | sema-tables-3 | A header is read one way | A header is read in two ways, with two answers | sema-tables-2 |
-| sema-tables-5 | "Not read yet" is not "none" | The errors depend on the order in the file | sema-tables-2, c-7 |
-| sema-tables-6 | A depth that is passed is told | A type that has a trait is told to lack it | sema-tables-5, c-7 |
+| sema-tables-5 | "Not read yet" is not "none" | The errors depend on the order in the file | sema-tables-2 |
+| sema-tables-6 | A depth that is passed is told | A type that has a trait is told to lack it | sema-tables-5 |
 | sema-tables-8 | The bootstrap takes a `dyn` with an operation by value | C refuses a right `dyn` | - |
 | sema-bodies-5 | One walk says whether two types could be one | Right programs are refused, as three arms are missing | - |
 | c-13 | The lexer | C takes a wrong number | - |
 | c-14 | The driver | What a program prints lands in its file, and warnings are lost | - |
 | c-15 | Places and forms | C refuses a right write, and tells one value twice | - |
-| c-16 | One text for one error | One text for one error, after the checks above are right | c-7, c-8 |
+| c-16 | One text for one error | One text for one error, after the checks above are right | c-8 |
 | front-7 | What is printed cannot drive a terminal | A name of a file drives the terminal, in both compilers | - |
 | front-9 | An error of a manifest has its place in the editor | An error of a manifest has no place; driver-12 rests on it | front-7 |
 | front-6 | The state of the server after each notice | The editor shows errors of a text that is gone | - |
@@ -651,7 +650,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | front-19 | `server.hype` by its parts | The server by its parts | front-18 |
 | front-20 | Conversations with the server | Conversations hold the parts | front-19 |
 | front-24 | One machinery for the actions | One machinery for the actions | front-15, front-16 |
-| c-19 | Layers, a move without a change | The layers of C, a move | c-7, c-10, c-15 |
+| c-19 | Layers, a move without a change | The layers of C, a move | c-10, c-15 |
 | c-20 | `check.c` in nine files, a move without a change | `check.c` in nine files, a move | c-10, c-19 |
 | harness-14 | CI runs every check, and each once | Each check of CI once, and what fails is kept | c-17, harness-5 |
 | harness-17 | `hype` is asked what the bootstrap is | `hype` is asked what the bootstrap is | harness-16 |
@@ -667,7 +666,7 @@ Each has its number before and after, measured on the final shape.
 |---|---|---|---|
 | driver-26 | A table is copied at its own size | Needed by the next one | - |
 | backend-14 | Keep a finished function in lists of its own size | 250 MiB less at the peak of a build | driver-26 |
-| c-21 | Instances are found by hash | Half of the time of the bootstrap | c-6, c-7 |
+| c-21 | Instances are found by hash | Half of the time of the bootstrap | c-6 |
 | c-22 | A type with nothing to put in stays as it is | The rest of the same walk | c-21 |
 | c-23 | Literals, copies and memory | Constants cost 4 % of the bootstrap's check | c-14, c-17 |
 | sema-tables-24 | The body of an instance is written once | Instances are 12 % of a check | sema-tables-17, driver-19 |

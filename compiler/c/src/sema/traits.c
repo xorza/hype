@@ -1,4 +1,5 @@
 #include "traits.h"
+#include "dynamic.h"
 #include "effects.h"
 #include "instance.h"
 #include <assert.h>
@@ -246,6 +247,81 @@ void supertraits(Checker *c, Trait *trait) {
     c->generics = (Generics){0};
     c->exposure = V_PRIVATE;
 }
+// Whether a bound leads to `to`, by the bounds of its trait and of theirs.
+static bool leads_to(const Bound *bound, const Trait *to) {
+    Trait *last = bound->trait;
+    last->reached_by = bound;
+    last->next_reached = NULL;
+    for (const Trait *t = last; t; t = t->next_reached) {
+        if (t == to) {
+            return true;
+        }
+        for (const Bound *b = t->supers; b; b = b->next) {
+            if (b->trait->reached_by != bound) {
+                last->next_reached = b->trait;
+                last = b->trait;
+                last->reached_by = bound;
+                last->next_reached = NULL;
+            }
+        }
+    }
+    return false;
+}
+static void find_circles(Checker *c, const Item *item) {
+    const Trait *trait = item->value.trait;
+    bool circular = false;
+    for (Bound *b = trait->supers; b; b = b->next) {
+        b->circular = leads_to(b, trait);
+        circular = circular || b->circular;
+    }
+    if (circular) {
+        diagnose(&item->module->syntax,
+                 (Problem){.span = item->at->span,
+                           .text = combine(c->arena, "`", item->name,
+                                           "` is bounded by itself, through its own bounds")});
+    }
+}
+static void cut_circles(Trait *trait) {
+    Bound *own = trait->generics.params[0]->bounds;
+    for (Bound **at = &own->next; *at;) {
+        if ((*at)->circular) {
+            *at = (*at)->next;
+        } else {
+            at = &(*at)->next;
+        }
+    }
+    trait->supers = own->next;
+}
+static void settle_bounds(Arena *arena, Trait *trait) {
+    Parameter *self = trait->generics.params[0];
+    inherit(arena, self);
+    trait->supers = self->bounds->next;
+}
+typedef enum { FIND_CIRCLES, CUT_CIRCLES, SETTLE_BOUNDS, SETTLE_OBJECTS, SETTLED } SettleStep;
+// Has each trait hold all its supertraits, with no circle among them, and each `dyn` that a bound
+// names. After it neither changes.
+void settle_supertraits(Checker *c) {
+    for (SettleStep step = FIND_CIRCLES; step < SETTLED; ++step) {
+        for (Package *p = c->checked->program->first; p; p = p->following) {
+            for (Module *m = p->modules; m; m = m->next) {
+                for (const Item *item = m->scope->first; item; item = item->next) {
+                    if (item->node->kind != N_TRAIT) {
+                        continue;
+                    }
+                    if (step == FIND_CIRCLES) {
+                        find_circles(c, item);
+                    } else if (step == CUT_CIRCLES) {
+                        cut_circles(item->value.trait);
+                    } else if (step == SETTLE_BOUNDS) {
+                        settle_bounds(c->arena, item->value.trait);
+                    } else {
+                        settle_objects(c->arena, item->value.trait);
+                    }
+                }
+            }
+        }
+    }
+}
 static Function *new_method(Checker *c, const Node *n, const char *prefix, Generics args,
                             Type owner) {
     const char *name = name_at(c, token_of(n, R_NAME));
@@ -298,7 +374,6 @@ bool repeated_member(Checker *c, const Node *parent, const Node *node) {
 }
 void trait_items(Checker *c, Trait *trait) {
     Generics g = trait->generics;
-    inherit(c->arena, g.params[0]);
     read_bounds(c, g, 1);
     const Item *item = trait->item;
     Function **tail = &trait->methods;

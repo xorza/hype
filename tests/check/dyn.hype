@@ -48,3 +48,25 @@ fn lent(square: &mut Square) -> i64 {
     let shape: &dyn Shape = square
     shape.area()
 }
+
+// Written above the traits it names, `dyn Top` has what the trait two above it declares, and so has
+// one that a trait's own bound names.
+fn low_of(top: &dyn Top) -> u8 { top.low() }
+
+trait Takes: Taking[&dyn Top] { }
+
+trait Taking[T] {
+    fn take(self: &Self, value: T)
+}
+
+fn given(takes: &dyn Takes, top: &dyn Top) { takes.take(top) }
+
+trait Top: Middle { }
+
+trait Middle: Low { }
+
+trait Low {
+    fn low(self: &Self) -> u8
+}
+
+fn low_below(top: &dyn Top) -> u8 { top.low() }

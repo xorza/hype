@@ -15,13 +15,40 @@ struct ObjectType {
     ObjectType *next;
 };
 
-const Bound *dynamic_bound(Type object, const Trait *trait) {
+const Bound *object_supertrait(Type object, const Bound *wanted) {
     for (const Bound *b = bound_if_any(object); b; b = b->next) {
-        if (b->trait == trait) {
+        if (b->trait == wanted->trait &&
+            same_arguments(trait_arguments(b), trait_arguments(wanted))) {
             return b;
         }
     }
     return NULL;
+}
+static bool has_supertrait(Type object, const Trait *trait) {
+    for (const Bound *b = bound_if_any(object); b; b = b->next) {
+        if (b->trait == trait) {
+            return true;
+        }
+    }
+    return false;
+}
+static void add_supertraits(Arena *arena, ObjectType *object) {
+    object->bound.next = NULL;
+    Bound *tail = &object->bound;
+    for (const Bound *s = object->bound.trait->supers; s; s = s->next) {
+        const Bound sup = {.trait = s->trait,
+                           .args = substitute_arguments(arena, object->bound.args, s->args)};
+        if (!object_supertrait(object->type, &sup)) {
+            tail->next = NEW(arena, Bound, 1);
+            tail = tail->next;
+            *tail = sup;
+        }
+    }
+}
+void settle_objects(Arena *arena, const Trait *trait) {
+    for (ObjectType *p = trait->objects; p; p = p->next) {
+        add_supertraits(arena, p);
+    }
 }
 Type object_type(Arena *arena, Bound bound) {
     Trait *trait = bound.trait;
@@ -31,7 +58,6 @@ Type object_type(Arena *arena, Bound bound) {
         }
     }
     ObjectType *p = NEW(arena, ObjectType, 1);
-    bound.next = NULL;
     *p = (ObjectType){.bound = bound, .next = trait->objects};
     p->type = (Type){.kind = DYN_TYPE,
                      .name = combine(arena, "dyn ", bound_name(arena, &bound), ""),
@@ -39,16 +65,7 @@ Type object_type(Arena *arena, Bound bound) {
                      .nested = argument_types(bound.args),
                      .variable = open_argument(bound.args)};
     trait->objects = p;
-    Bound *tail = &p->bound;
-    for (const Bound *s = trait->supers; s; s = s->next) {
-        if (dynamic_bound(p->type, s->trait)) {
-            continue;
-        }
-        tail->next = NEW(arena, Bound, 1);
-        tail = tail->next;
-        *tail =
-            (Bound){.trait = s->trait, .args = substitute_arguments(arena, bound.args, s->args)};
-    }
+    add_supertraits(arena, p);
     return p->type;
 }
 
@@ -212,13 +229,15 @@ size_t method_slot(const Function *callee) {
     if (!callee || !callee->trait || callee->owner.kind != DYN_TYPE) {
         return 0;
     }
+    const Bound *held = object_supertrait(
+        callee->owner, &(Bound){.trait = callee->trait, .args = callee->generics});
     size_t slot = TABLE_METHODS;
     for (const Bound *bound = bound_if_any(callee->owner); bound; bound = bound->next) {
         for (Function *f = bound->trait->methods; f; f = f->next_method) {
             if (!in_table(f)) {
                 continue;
             }
-            if (f == callee->origin) {
+            if (bound == held && f == callee->origin) {
                 return slot;
             }
             ++slot;
@@ -323,8 +342,9 @@ VTable *prepare_table(Checked *checked, const Function *caller, Instruction *i) 
             return NULL;
         }
         size_t slot = table_count(owner);
+        const Bound *sup = object_supertrait(owner, object_bound(object));
         for (const Bound *b = object_bound(owner)->next; b; b = b->next, slot++) {
-            if (b->trait == object_bound(object)->trait) {
+            if (b == sup) {
                 i->kind = UPCAST_TYPE;
                 i->data.constant = slot * 8;
                 return NULL;
@@ -375,8 +395,7 @@ bool may_upcast(Type target, Type source) {
     if (source.kind != DYN_TYPE || target.kind != DYN_TYPE) {
         return false;
     }
-    const Bound *sup = dynamic_bound(source, object_bound(target)->trait);
-    return sup && same_arguments(sup->args, object_bound(target)->args);
+    return object_supertrait(source, object_bound(target)) != NULL;
 }
 Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
     const Type from = value->type;
@@ -417,8 +436,8 @@ Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
             }
         }
         if (target.kind == DYN_TYPE && bound_if_any(given) != bound_if_any(target) &&
-            dynamic_bound(given, object_bound(target)->trait)) {
-            if (!may_upcast(target, given)) {
+            has_supertrait(given, object_bound(target)->trait)) {
+            if (!target.variable && !may_upcast(target, given)) {
                 (void)check_erasure(c, n, target, given);
                 return make_expr(c, n, ERASE, unknown, value);
             }
