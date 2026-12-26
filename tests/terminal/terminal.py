@@ -5,8 +5,10 @@ left once it ended, however it did.
     hype build tests/terminal --output build/keys && tests/terminal/terminal.py build/keys
 """
 
+import faulthandler
 import os
 import signal
+import subprocess
 import sys
 import tempfile
 import time
@@ -18,6 +20,8 @@ else:
 
 # As long as a loaded machine may take to do any one thing.
 PATIENCE_S = 10
+# As long as all of it may take. Then it says where it stands still.
+WHOLE_S = 180
 IS_WINDOWS = os.name == "nt"
 
 FULL = ("\x1b[?1049h", "\x1b[?1049l")
@@ -181,12 +185,8 @@ def elsewhere(program):
             fail("a terminal that knows no sequences was sent one")
     handle, told = tempfile.mkstemp()
     os.close(handle)
-    pipe = os.pipe()
-    if os.fork() == 0:
-        for stream in range(3):
-            os.dup2(pipe[1], stream)
-        os.execv(program, [program, told])
-    os.wait()
+    pipe = subprocess.PIPE
+    subprocess.run([program, told], stdin=pipe, stdout=pipe, stderr=pipe, start_new_session=True, timeout=PATIENCE_S)
     with open(told, encoding="utf-8") as file:
         lines = file.read().splitlines()
     if lines != ["no size", "Plain", "no size", "Plain", "there is no terminal"]:
@@ -195,13 +195,14 @@ def elsewhere(program):
 
 
 def main():
+    faulthandler.dump_traceback_later(WHOLE_S, exit=True)
     program = os.path.abspath(sys.argv[1])
     cases = [keys, full, panics]
     if not IS_WINDOWS:
         cases += [keys_of_a_terminal, stopped, elsewhere]
     for case in cases:
         case(program)
-        print(f"{case.__name__}: ok")
+        print(f"{case.__name__}: ok", flush=True)
 
 
 if __name__ == "__main__":

@@ -55,8 +55,9 @@ class Terminal:
     def hang_up(self):
         self.is_over.set()
         self.reader.join()
-        os.close(self.kept)
+        # In the other order macOS waits in the last close of the program's end for somebody to read what was written there.
         os.close(self.side)
+        os.close(self.kept)
 
     def wait(self, for_s):
         """The status it ended with, below zero that of a signal."""
