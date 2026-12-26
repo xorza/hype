@@ -28,7 +28,8 @@ use linux.toplevel.Toplevel
 use monitor.{Monitor, MonitorId}
 use placed.{end_placed, room}
 use platform.linux.{system, wayland, wayland_protocol}
-use platform.linux.wayland.{bind, text, wl_argument, wl_message}
+use platform.linux.system.text
+use platform.linux.wayland.{bind, wl_argument, wl_message}
 use platform.linux.wayland_protocol.{Object, WlDisplay, WlRegistry, WlRegistryEvent}
 use platform.surface.{Pixels, Surface}
 use pointer.Place

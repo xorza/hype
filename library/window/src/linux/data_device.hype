@@ -13,8 +13,7 @@ use linux.drag.Drag
 use linux.listener.Listener
 use linux.offer.Offer
 use linux.toplevel.Toplevel
-use platform.linux.system.pollfd
-use platform.linux.wayland.text
+use platform.linux.system.{pollfd, text}
 use platform.linux.wayland_protocol
 use platform.linux.wayland_protocol.{Object, WlDataDevice, WlDataDeviceManager}
 use pointer.Place

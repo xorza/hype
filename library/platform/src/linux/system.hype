@@ -3,7 +3,7 @@
 @when(target.os == Os.Linux) module
 
 use core.marker.Copy
-use core.target
+use core.{slice, target}
 use core.target.Os
 
 /// Waits until one of the files is ready, or `timeout_ms` are over where that is not below 0.
@@ -67,4 +67,15 @@ export fn monotonic_ns() -> u64 {
     mut now = timespec(tv_sec: 0, tv_nsec: 0)
     unsafe { clock_gettime(CLOCK_MONOTONIC, &mut now) }.drop()
     u64.from(now.tv_sec) * 1_000_000_000 + u64.from(now.tv_nsec)
+}
+
+/// The text that a zero ends, or nothing where it is no UTF-8, as no name used here is.
+export unsafe fn text(from: *u8) -> &Str {
+    unsafe {
+        mut len = 0_usize
+        while from.add(len).read() != 0 {
+            len += 1
+        }
+        Str.from_bytes(slice.from_parts(from, len)) else ""
+    }
 }
