@@ -793,11 +793,11 @@ async fn write_slowly(exchange: &Exchange)
 }
 
 /// Has the answer waited for once all is written, or beside that, and gives its status or why there is none.
-async fn slowly_asked(heap: Heap, client: &Client, is_beside: bool) -> String
+pub async fn slowly_asked(heap: Heap, client: &Client, address: &Str, is_beside: bool) -> String
         uses Clock, Net, Random, Tasks {
     let exchange = client.start(
         Method.Post,
-        &url(heap, "http://a/"),
+        &url(heap, address),
         &Headers.new(heap),
         Length.Known(2),
     ).await() catch error { panic("${error}") }
@@ -825,7 +825,7 @@ test "an answer that is still to come is waited for anew behind the request" fn(
         for is_beside in &[true, false] {
             met(heap, ClientLimits(), steps, async |client| {
                 let start = Clock.now()
-                assert(slowly_asked(heap, client, *is_beside).await().as_str() == end)
+                assert(slowly_asked(heap, client, "http://a/", *is_beside).await().as_str() == end)
                 let waited = Clock.now() - start
                 assert(waited >= Duration(ns: end_s * SECOND.ns))
                 assert(waited < Duration(ns: (end_s + 1) * SECOND.ns))

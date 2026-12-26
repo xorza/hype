@@ -68,7 +68,7 @@ pub struct Inbound {
     /// How much it may still send.
     pub left: i64,
     /// How much was read of what it sent, and is not given back.
-    owed: i64,
+    pub owed: i64,
 }
 
 impl Inbound {

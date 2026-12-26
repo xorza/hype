@@ -4,6 +4,7 @@
 @when(test) module
 
 use client.{Client, Exchange}
+use client_test.slowly_asked
 use core.alloc.Heap
 use core.cmp.min
 use core.marker.{Send, Sync}
@@ -567,24 +568,151 @@ test "a client asks no server that has said it goes away" fn(heap: Heap)
 @cases(5)
 test "a server that says nothing is waited for as long as was said" fn(heap: Heap)
         uses Random, Tasks {
+    for (says:, length:) in &[
+        (says: "SETTINGS 0", length: 0_usize),
+        // More than there is room for at first, and one byte for which there is none.
+        (says: "SETTINGS 0", length: 100_000),
+        (says: "SETTINGS 0 4=0", length: 1),
+    ] {
+        alone(
+            heap,
+            async |listener| {
+                let config = ServerConfig.new(heap, certificate(heap))
+                mut end = End.accepted(heap, listener, &config).await()
+                defer end.close()
+                end.say(*says).await()
+                while end.next().await() is Some(_) { }
+            },
+            async |client| {
+                let since = Clock.now()
+                let body = Vec.filled(heap, *length, 1_u8)
+                let url = url(heap, "https://a/")
+                let method = if *length == 0 { Method.Get } else { Method.Post }
+                let answer = client.send(
+                    method,
+                    &url,
+                    &Headers.new(heap),
+                    body.as_slice(),
+                ).await() catch why {
+                    assert(why == HttpError.Net(NetError.TimedOut))
+                    let waited = Clock.now() - since
+                    assert(waited > Duration(ns: 60 * SECOND.ns))
+                    assert(waited < Duration(ns: 61 * SECOND.ns))
+                    return
+                }
+                answer.close()
+                panic("nobody answered")
+            },
+        )
+    }
+}
+
+@cases(5)
+test "a body whose write was stopped is over, and not taken for a whole one" fn(heap: Heap)
+        uses Random, Tasks {
     alone(
         heap,
         async |listener| {
             let config = ServerConfig.new(heap, certificate(heap))
             mut end = End.accepted(heap, listener, &config).await()
             defer end.close()
-            end.say("SETTINGS 0").await()
-            while end.next().await() is Some(_) { }
+            end.say("SETTINGS 0 4=3").await()
+            end.wait_for_requests(1).await()
+            end.say(ANSWER.replace(heap, "ID", "1").as_str()).await()
+            mut of_stream = String.new(heap)
+            while end.next().await() is Some(line) {
+                if line.as_str().starts_with("DATA") || line.as_str().starts_with("RESET") {
+                    of_stream.append(line.as_str())
+                }
+            }
+            assert(of_stream.as_str() == "DATA 3 abc\nRESET 3 8\n")
         },
         async |client| {
-            let since = Clock.now()
-            let got = got(heap, client, Method.Get).await()
-            assert(got == String.from(heap, HttpError.Net(NetError.TimedOut)))
-            let waited = Clock.now() - since
-            assert(waited > Duration(ns: 60 * SECOND.ns))
-            assert(waited < Duration(ns: 61 * SECOND.ns))
+            // By then it has read how much room there is.
+            assert(got(heap, client, Method.Get).await().as_str() == "hello")
+            let url = url(heap, "https://a/")
+            let exchange = client.start(
+                Method.Post,
+                &url,
+                &Headers.new(heap),
+                Length.Unknown,
+            ).await() catch why { panic("${why}") }
+            defer exchange.close()
+            let written = Tasks.timeout(
+                SECOND,
+                async || exchange.write("abcd".as_bytes()).await(),
+            ).await()
+            assert(written is Err(_))
+            assert(exchange.finish().await() is Err(_))
+            assert(exchange.answer().await() is Err(_))
         },
     )
+}
+
+test "a connection of which nothing is heard is not asked again" fn(heap: Heap)
+        uses Random, Tasks {
+    alone(
+        heap,
+        async |listener| {
+            let config = ServerConfig.new(heap, certificate(heap))
+            mut first = End.accepted(heap, listener, &config).await()
+            defer first.close()
+            first.say("SETTINGS 0").await()
+            first.wait_for_requests(1).await()
+            first.say(ANSWER.replace(heap, "ID", "1").as_str()).await()
+            mut second = End.accepted(heap, listener, &config).await()
+            defer second.close()
+            second.say("SETTINGS 0").await()
+            second.wait_for_requests(1).await()
+            second.say(ANSWER.replace(heap, "ID", "1").as_str()).await()
+            while second.next().await() is Some(_) { }
+        },
+        async |client| {
+            let late = String.from(heap, HttpError.Net(NetError.TimedOut))
+            assert(got(heap, client, Method.Get).await().as_str() == "hello")
+            assert(got(heap, client, Method.Get).await() == late)
+            assert(got(heap, client, Method.Get).await().as_str() == "hello")
+        },
+    )
+}
+
+@cases(5)
+test "an answer that is still to come is waited for anew behind the request" fn(heap: Heap)
+        uses Random, Tasks {
+    // It has a body of two bytes that is written in 70 s.
+    for (says:, end:, end_s:) in &[
+        (says: ANSWER, end: "200", end_s: 70_i64),
+        (says: "", end: "the time is up", end_s: 130),
+    ] {
+        for is_beside in &[true, false] {
+            alone(
+                heap,
+                async |listener| {
+                    let config = ServerConfig.new(heap, certificate(heap))
+                    mut end = End.accepted(heap, listener, &config).await()
+                    defer end.close()
+                    end.say("SETTINGS 0").await()
+                    end.wait_for_requests(1).await()
+                    end.say("HEADERS 1 :status=100").await()
+                    while end.next().await() is Some(line) {
+                        if line.as_str().starts_with("DATA+end 1") {
+                            end.say(says.replace(heap, "ID", "1").as_str()).await()
+                        }
+                    }
+                },
+                async |client| {
+                    let since = Clock.now()
+                    assert(
+                        slowly_asked(heap, client, "https://a/", *is_beside).await().as_str() ==
+                            *end,
+                    )
+                    let waited = Clock.now() - since
+                    assert(waited > Duration(ns: *end_s * SECOND.ns))
+                    assert(waited < Duration(ns: (*end_s + 1) * SECOND.ns))
+                },
+            )
+        }
+    }
 }
 
 @cases(10)
