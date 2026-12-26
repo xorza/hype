@@ -6,6 +6,7 @@ use layout.print_layout
 use platform.linux.wayland
 use std.out.Out
 use vulkan_structs
+use win32_structs
 
 fn main(heap: Heap)
         uses Out {
@@ -15,5 +16,8 @@ fn main(heap: Heap)
         print_layout[wayland.wl_array](heap)
         print_layout[wayland.wl_interface](heap)
         print_layout[wayland.wl_message](heap)
+    }
+    comptime if target.os == Os.Windows {
+        win32_structs.print_structs(heap)
     }
 }

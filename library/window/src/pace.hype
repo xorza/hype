@@ -30,6 +30,16 @@ impl Pace {
         self.is_due || self.is_asked && self.is_shown
     }
 
+    /// Whether somebody wants a picture, whenever the compositor does.
+    pub fn is_wanted(self: &Self) -> bool {
+        self.is_due || self.is_asked
+    }
+
+    /// Whether the compositor is still to say that it wants the next picture.
+    pub fn is_waiting(self: &Self) -> bool {
+        !self.is_shown
+    }
+
     /// Whether the program that was told to draw presented a picture, of which there were `pictures` by now. The compositor says
     /// nothing of a window that never had one, so one that has none yet is told to draw whenever it asks.
     pub fn end_draw(self: &mut Self, pictures: u64) -> bool {
@@ -72,12 +82,16 @@ test "a window that has no picture yet draws whenever it asks" {
 test "a picture waits for the last one, but not where the size is another" {
     mut pace = Pace.new()
     assert(!pace.is_now())
+    assert(!pace.is_wanted())
     pace.ask()
     assert(pace.is_now())
+    assert(!pace.is_waiting())
     pace.draw()
     assert(!pace.is_now())
+    assert(pace.is_waiting())
     // Asked for while the last one is not shown yet.
     pace.ask()
+    assert(pace.is_wanted())
     assert(!pace.is_now())
     pace.show()
     assert(pace.is_now())

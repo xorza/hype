@@ -1,0 +1,31 @@
+//! Those of Win32.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.target
+use core.target.Os
+use layout.print_layout
+use platform.windows.{dwmapi, imm32, user32}
+use std.out.Out
+
+pub fn print_structs(heap: Heap)
+        uses Out {
+    print_layout[dwmapi.DWM_TIMING_INFO](heap)
+    print_layout[imm32.CANDIDATEFORM](heap)
+    print_layout[imm32.COMPOSITIONFORM](heap)
+    print_layout[user32.POINT](heap)
+    print_layout[user32.RECT](heap)
+    print_layout[user32.MSG](heap)
+    print_layout[user32.WNDCLASSEXW](heap)
+    print_layout[user32.MINMAXINFO](heap)
+    print_layout[user32.WINDOWPLACEMENT](heap)
+    print_layout[user32.MONITORINFOEXW](heap)
+    print_layout[user32.TRACKMOUSEEVENT](heap)
+    print_layout[user32.POINTER_INFO](heap)
+    print_layout[user32.DISPLAYCONFIG_PATH_INFO](heap)
+    print_layout[user32.DISPLAYCONFIG_MODE_INFO](heap)
+    print_layout[user32.DISPLAYCONFIG_DEVICE_INFO_HEADER](heap)
+    print_layout[user32.DISPLAYCONFIG_SOURCE_DEVICE_NAME](heap)
+    print_layout[user32.DISPLAYCONFIG_TARGET_DEVICE_NAME](heap)
+}

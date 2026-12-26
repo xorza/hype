@@ -1,0 +1,41 @@
+//! What is used of `kernel32.dll`, by the names of its headers. `std` declares what it uses itself.
+
+@when(target.os == Os.Windows) module
+
+use core.target
+use core.target.Os
+
+export comptime CREATE_WAITABLE_TIMER_HIGH_RESOLUTION = 2_u32
+export comptime TIMER_ALL_ACCESS = 0x1f0003_u32
+export comptime INFINITE = 0xffff_ffff_u32
+export comptime WAIT_OBJECT_0 = 0_u32
+export comptime GMEM_MOVEABLE = 2_u32
+export comptime ERROR_CLASS_ALREADY_EXISTS = 1410_u32
+
+export unsafe extern "kernel32.dll" fn CloseHandle(handle: isize) -> i32
+export unsafe extern "kernel32.dll" fn CreateWaitableTimerExW(
+    security: usize,
+    name: usize,
+    flags: u32,
+    access: u32,
+) -> isize
+export unsafe extern "kernel32.dll" fn GetLastError() -> u32
+/// The file of the program where `name` is 0.
+export unsafe extern "kernel32.dll" fn GetModuleHandleW(name: usize) -> isize
+export unsafe extern "kernel32.dll" fn GlobalAlloc(flags: u32, size: usize) -> isize
+export unsafe extern "kernel32.dll" fn GlobalFree(memory: isize) -> isize
+export unsafe extern "kernel32.dll" fn GlobalLock(memory: isize) -> Option[*mut u16]
+export unsafe extern "kernel32.dll" fn GlobalSize(memory: isize) -> usize
+export unsafe extern "kernel32.dll" fn GlobalUnlock(memory: isize) -> i32
+export unsafe extern "kernel32.dll" fn QueryPerformanceCounter(count: *mut i64) -> i32
+export unsafe extern "kernel32.dll" fn QueryPerformanceFrequency(count: *mut i64) -> i32
+/// `due` is in units of 100 ns, from now on where it is below 0.
+export unsafe extern "kernel32.dll" fn SetWaitableTimer(
+    timer: isize,
+    due: *i64,
+    period_ms: i32,
+    routine: usize,
+    argument: usize,
+    wakes: i32,
+) -> i32
+export unsafe extern "kernel32.dll" fn WaitForSingleObject(handle: isize, ms: u32) -> u32

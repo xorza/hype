@@ -1,0 +1,225 @@
+//! What a method of input writes, by `imm32`, which each of them answers to.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.cmp.{Eq, max, min}
+use core.deque.Deque
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use core.target
+use core.target.Os
+use core.vec.Vec
+use event.Event
+use geometry.Points
+use platform.windows.imm32
+use platform.windows.imm32.{
+    CANDIDATEFORM, COMPOSITIONFORM, ImmAssociateContextEx, ImmGetCompositionStringW, ImmGetContext,
+    ImmNotifyIME, ImmReleaseContext, ImmSetCandidateWindow, ImmSetCompositionWindow, SetInputScope,
+}
+use platform.windows.user32.{POINT, RECT}
+use platform.windows.utf16.narrow
+use pointer.Place
+use text_area.{Caret, TextArea, TextPurpose}
+use window.WindowId
+
+/// A `TextArea` as the system is told of it: the caret in pixels.
+@derive(Copy, Eq)
+pub struct KeptArea { caret: RECT, scope: i32 }
+
+impl KeptArea {
+    pub fn new(area: &TextArea, scale: f64) -> KeptArea {
+        let right = area.place.x + area.size.width
+        let bottom = area.place.y + area.size.height
+        KeptArea(
+            caret: RECT(
+                left: i32.from((area.place.x * scale).floor()),
+                top: i32.from((area.place.y * scale).floor()),
+                right: i32.from((right * scale).ceil()),
+                bottom: i32.from((bottom * scale).ceil()),
+            ),
+            scope: scope_of(area.purpose),
+        )
+    }
+}
+
+/// The number of an `InputScope`.
+fn scope_of(purpose: TextPurpose) -> i32 {
+    match purpose {
+        .Text | .Terminal => 0,
+        .Url => 1,
+        .Email => 5,
+        .Number => 29,
+        .Password => 31,
+        .Phone => 32,
+        .Pin => 64,
+    }
+}
+
+/// Lets a method of input write in the window where it has a text area, and in no other.
+pub unsafe fn show(window: isize, area: Option[KeptArea]) {
+    unsafe {
+        let area = area else {
+            with_context(window, |context| {
+                ImmNotifyIME(context, imm32.NI_COMPOSITIONSTR, imm32.CPS_CANCEL, 0).drop()
+            })
+            ImmAssociateContextEx(window, 0, 0).drop()
+            return
+        }
+        ImmAssociateContextEx(window, 0, imm32.IACE_DEFAULT).drop()
+        SetInputScope(window, area.scope).drop()
+        place(window, area)
+    }
+}
+
+/// Has what is offered to the person stand beside the caret.
+pub unsafe fn place(window: isize, area: KeptArea) {
+    let at = POINT(x: area.caret.left, y: area.caret.top)
+    with_context(window, |context| unsafe {
+        let composition = COMPOSITIONFORM(dwStyle: imm32.CFS_POINT, ptCurrentPos: at)
+        ImmSetCompositionWindow(context, &composition).drop()
+        let candidates = CANDIDATEFORM(
+            dwStyle: imm32.CFS_EXCLUDE,
+            ptCurrentPos: at,
+            rcArea: area.caret,
+        )
+        ImmSetCandidateWindow(context, &candidates).drop()
+    })
+}
+
+fn with_context(window: isize, act: &mut fn(isize)) {
+    unsafe {
+        let context = ImmGetContext(window)
+        if context != 0 {
+            act(context)
+            ImmReleaseContext(window, context).drop()
+        }
+    }
+}
+
+/// What a method of input has so far in the window of the keys.
+pub struct Composition { heap: Heap, is_shown: bool }
+
+impl Composition {
+    pub fn new(heap: Heap) -> Composition {
+        Composition(heap:, is_shown: false)
+    }
+
+    /// Tells what a `WM_IME_COMPOSITION` brings, whose `lparam` is `what`.
+    pub unsafe fn take(
+        self: &mut Self,
+        what: isize,
+        handle: isize,
+        window: WindowId,
+        events: &mut Deque[Event],
+    ) {
+        let what = u32.wrapping_from(what)
+        let heap = self.heap
+        mut text: Option[String] = None
+        mut composing: Option[(text: String, caret: Caret)] = None
+        with_context(handle, |context| unsafe {
+            if what & imm32.GCS_RESULTSTR != 0 {
+                text = Some(narrow(heap, units_of(heap, context, imm32.GCS_RESULTSTR).as_slice()))
+            }
+            if what & imm32.GCS_COMPSTR != 0 {
+                let units = units_of(heap, context, imm32.GCS_COMPSTR)
+                let looks = bytes_of(heap, context, imm32.GCS_COMPATTR)
+                let cursor = ImmGetCompositionStringW(context, imm32.GCS_CURSORPOS, None, 0)
+                let caret = caret_in(heap, units.as_slice(), looks.as_slice(), cursor)
+                composing = Some((text: narrow(heap, units.as_slice()), caret:))
+            }
+        })
+        if text.move() is Some(text) && !text.is_empty() {
+            self.end(window, events)
+            events.push_back(Event.Text(window:, text: text.move()))
+        }
+        match composing.move() {
+            Some((text:, caret:)) if !text.is_empty() => {
+                self.is_shown = true
+                events.push_back(Event.Composing(window:, text: text.move(), caret: Some(caret)))
+            },
+            Some(_) => self.end(window, events),
+            // With neither of the two it is given up.
+            None => {
+                if what & imm32.GCS_RESULTSTR == 0 {
+                    self.end(window, events)
+                }
+            },
+        }
+    }
+
+    /// Nothing is composed any more.
+    pub fn end(self: &mut Self, window: WindowId, events: &mut Deque[Event]) {
+        if self.is_shown {
+            self.is_shown = false
+            events.push_back(Event.Composing(window:, text: String.new(self.heap), caret: None))
+        }
+    }
+}
+
+unsafe fn bytes_of(heap: Heap, context: isize, index: u32) -> Vec[u8] {
+    unsafe {
+        let size = ImmGetCompositionStringW(context, index, None, 0)
+        if size <= 0 {
+            return Vec.new(heap)
+        }
+        mut bytes = Vec.filled(heap, usize.from(size), 0_u8)
+        let to = bytes.as_mut_slice().as_mut_ptr()
+        let written = ImmGetCompositionStringW(context, index, Some(to), u32.from(size))
+        bytes.truncate(if written > 0 { usize.from(written) } else { 0 })
+        bytes.move()
+    }
+}
+
+unsafe fn units_of(heap: Heap, context: isize, index: u32) -> Vec[u16] {
+    let bytes = unsafe { bytes_of(heap, context, index) }
+    mut units = Vec.filled(heap, bytes.len() / 2, 0_u16)
+    for at in 0..units.len() {
+        units[at] = u16.from(bytes[at * 2]) | u16.from(bytes[at * 2 + 1]) << 8
+    }
+    units.move()
+}
+
+/// The part that the person is choosing for, by the look of each unit, or the place of the cursor.
+fn caret_in(heap: Heap, units: &[u16], looks: &[u8], cursor: i32) -> Caret {
+    let is_chosen = |at: usize| {
+        looks[at] == imm32.ATTR_TARGET_CONVERTED || looks[at] == imm32.ATTR_TARGET_NOTCONVERTED
+    }
+    let len = min(units.len(), looks.len())
+    mut start = 0_usize
+    while start < len && !is_chosen(start) {
+        start += 1
+    }
+    mut end = start
+    while end < len && is_chosen(end) {
+        end += 1
+    }
+    if start == end {
+        start = min(usize.from(max(cursor, 0)), units.len())
+        end = start
+    }
+    let bytes_before = |at: usize| narrow(heap, &units[..at]).len()
+    Caret(start: bytes_before(start), end: bytes_before(end))
+}
+
+test "a caret is the part that is chosen for, or the cursor" fn(heap: Heap) {
+    // `ね`, `ん` and `a`: 3 bytes, 3 and 1.
+    let units = [0x306d_u16, 0x3093, 0x61]
+    assert(caret_in(heap, &units, &[0_u8, 0, 0], 1) == Caret(start: 3, end: 3))
+    assert(caret_in(heap, &units, &[0_u8, 0, 0], 3) == Caret(start: 7, end: 7))
+    assert(caret_in(heap, &units, &[2_u8, 1, 1], 0) == Caret(start: 3, end: 7))
+    assert(caret_in(heap, &units, &[3_u8, 2, 2], 3) == Caret(start: 0, end: 3))
+    assert(caret_in(heap, &units, &[], -1) == Caret(start: 0, end: 0))
+}
+
+test "a text area is the caret in whole pixels, all of it" {
+    let area = TextArea(
+        place: Place(x: 10.75, y: 20.0),
+        size: Points(width: 1.25, height: 16.0),
+        purpose: TextPurpose.Email,
+    )
+    // 10.75 * 1.5 is 16.125, 12 * 1.5 is 18, 20 * 1.5 is 30 and 36 * 1.5 is 54.
+    let caret = RECT(left: 16, top: 30, right: 18, bottom: 54)
+    assert(KeptArea.new(&area, 1.5) == KeptArea(caret:, scope: 5))
+}

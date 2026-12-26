@@ -1,0 +1,87 @@
+//! Texts as Windows has them.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.assert
+use core.string.String
+use core.target
+use core.target.Os
+use core.vec.Vec
+
+comptime CP_UTF8 = 65001_u32
+
+unsafe extern "kernel32.dll" fn MultiByteToWideChar(
+    page: u32,
+    flags: u32,
+    from: *u8,
+    from_len: i32,
+    to: *mut u16,
+    to_len: i32,
+) -> i32
+unsafe extern "kernel32.dll" fn WideCharToMultiByte(
+    page: u32,
+    flags: u32,
+    from: *u16,
+    from_len: i32,
+    to: *mut u8,
+    to_len: i32,
+    unknown: usize,
+    is_unknown_used: usize,
+) -> i32
+
+/// The units of `text`, and a zero after them.
+export fn wide(heap: Heap, text: &Str) -> Vec[u16] {
+    // Each unit takes a byte of UTF-8 at least.
+    mut units = Vec.filled(heap, text.len() + 1, 0_u16)
+    if !text.is_empty() {
+        let len = unsafe {
+            MultiByteToWideChar(
+                CP_UTF8,
+                0,
+                text.as_bytes().as_ptr(),
+                i32.from(text.len()),
+                units.as_mut_slice().as_mut_ptr(),
+                i32.from(text.len()),
+            )
+        }
+        assert(len > 0)
+        units.truncate(usize.from(len) + 1)
+    }
+    units.move()
+}
+
+/// The text of `units`, up to the first zero among them. Half a character is U+FFFD.
+export fn narrow(heap: Heap, units: &[u16]) -> String {
+    let len = units.iter().position(|it| *it == 0) else units.len()
+    // Each unit is 3 bytes of UTF-8 at most.
+    mut bytes = Vec.filled(heap, len * 3, 0_u8)
+    if len > 0 {
+        let count = unsafe {
+            WideCharToMultiByte(
+                CP_UTF8,
+                0,
+                units.as_ptr(),
+                i32.from(len),
+                bytes.as_mut_slice().as_mut_ptr(),
+                i32.from(len * 3),
+                0,
+                0,
+            )
+        }
+        assert(count > 0)
+        bytes.truncate(usize.from(count))
+    }
+    String.from_bytes(bytes.move()) else String.new(heap)
+}
+
+test "a text goes to UTF-16 and back, and half a character does not" fn(heap: Heap) {
+    assert(wide(heap, "").as_slice() == &[0_u16])
+    let units = wide(heap, "aé😀")
+    assert(units.as_slice() == &[0x61_u16, 0xe9, 0xd83d, 0xde00, 0])
+    assert(narrow(heap, units.as_slice()).as_str() == "aé😀")
+    assert(narrow(heap, &units.as_slice()[..3]).as_str() == "aé\u{fffd}")
+    assert(narrow(heap, &[0x61_u16, 0, 0x62]).as_str() == "a")
+    assert(narrow(heap, &[]).as_str() == "")
+}

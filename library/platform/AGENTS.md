@@ -26,4 +26,6 @@ Windows. On macOS `Loader.open` gives `NotSupported`, until it has its part of t
   is declared: a program that opens windows does nothing without it, and one that does not never loads it.
 - **An event of Wayland is a variant of one enum, whichever object it is of**, as libwayland gives them all to one function by
   `wl_proxy_add_dispatcher`. Refused: a struct of functions for each interface, as C has, each of which casts its own pointer.
+- **Win32 is written by hand, by the names of its headers**, a module for each library: what is used is little, and its metadata, from which
+  `windows-rs` is written, is a file of its own to keep. A handle is an `isize`, a number of which the lower half counts.
 - **`std` keeps its own declarations**, as it cannot depend on a package above it.

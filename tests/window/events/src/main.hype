@@ -1,7 +1,9 @@
 // Presents nothing, prints each event, and does what a function key says. It draws once more as it is woken, which two threads
-// do at once.
+// do at once. With an argument it says that it presented, as a desktop shows no window before that, nor has the pointer in it.
 use core.alloc.Heap
+use core.panic.panic
 use core.string.String
+use std.env.Env
 use std.out.Out
 use std.threads.Threads
 use window.cursor.Cursor
@@ -16,7 +18,9 @@ use window.text_area.{Around, Caret, TextArea, TextPurpose}
 use window.window.{Window, WindowOptions}
 
 fn main(heap: Heap) -> Result[(), DesktopError]
-        uses Desktop, Out, Threads {
+        uses Desktop, Env, Out, Threads {
+    let args = Env.args() catch _ { panic("an argument is not UTF-8") }
+    let is_shown = args.len() > 1
     Desktop.run(heap, |session| {
         let window = session.open(&WindowOptions(title: "Events", app: "org.example.Events"))?
         defer window.close(session)
@@ -31,6 +35,9 @@ fn main(heap: Heap) -> Result[(), DesktopError]
         session.run(|session, event| {
             match event {
                 .Redraw(_) => {
+                    if is_shown {
+                        window.surface(session).presented()
+                    }
                     if is_busy {
                         window.ask_redraw(session)
                         return Ok(())

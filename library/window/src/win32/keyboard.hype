@@ -1,0 +1,257 @@
+//! The keyboard, as the windows are told of it.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.deque.Deque
+use core.marker.Copy
+use core.string.String
+use core.target
+use core.target.Os
+use event.Event
+use keyboard.{Key, KeyCode, KeyPress, KeyState, Modifiers, NamedKey}
+use platform.windows.user32
+use platform.windows.user32.{GetKeyState, GetKeyboardLayout, MSG, MapVirtualKeyExW, PeekMessageW}
+use win32.keys.{code_of, named_of}
+use win32.layout.{Layout, Level, character, forget_start}
+use window.WindowId
+
+comptime VK_SHIFT = 0x10_u32
+comptime VK_CONTROL = 0x11_u32
+comptime VK_MENU = 0x12_u32
+comptime VK_CAPITAL = 0x14_u32
+comptime VK_LWIN = 0x5b_u32
+comptime VK_RWIN = 0x5c_u32
+comptime VK_LSHIFT = 0xa0_u32
+comptime VK_RSHIFT = 0xa1_u32
+comptime VK_LCONTROL = 0xa2_u32
+comptime VK_RCONTROL = 0xa3_u32
+comptime VK_LMENU = 0xa4_u32
+comptime VK_RMENU = 0xa5_u32
+/// A method of input took the key.
+comptime VK_PROCESSKEY = 0xe5_u32
+/// A program typed a character by it, which comes as one.
+comptime VK_PACKET = 0xe7_u32
+comptime SCAN_SHIFT_LEFT = 0x2a_u32
+comptime SCAN_SHIFT_RIGHT = 0x36_u32
+comptime EXTENDED = 0x100_u32
+
+pub struct Keyboard {
+    heap: Heap,
+    layout: Layout,
+    /// The keys whose going down was told, a bit for each by its scan code and `EXTENDED`.
+    down: Array[u64, 8],
+    /// AltGr is held, for which Windows says Control and Alt.
+    has_alt_graph: bool,
+    /// The first half of a character, or 0.
+    first: u16,
+}
+
+/// What Windows says of a key in one message.
+@derive(Copy)
+pub struct KeyMessage { key: u32, scan: u32, is_up: bool }
+
+impl KeyMessage {
+    pub unsafe fn new(wparam: usize, lparam: isize, layout: isize) -> KeyMessage {
+        let key = u32.from(wparam & 0xff)
+        let bits = u32.wrapping_from(lparam)
+        mut scan = bits >> 16 & 0x1ff
+        // A program that presses keys may leave it out.
+        if scan & 0xff == 0 {
+            let found = unsafe { MapVirtualKeyExW(key, user32.MAPVK_VK_TO_VSC_EX, layout) }
+            scan = found & 0xff | if found & 0xff00 != 0 { EXTENDED } else { 0 }
+        }
+        KeyMessage(key:, scan:, is_up: bits >> 31 != 0)
+    }
+
+    /// The number of the key that tells left from right, where there are two.
+    fn side(self: Self) -> u32 {
+        let is_right = self.scan & EXTENDED != 0
+        match self.key {
+            _ if self.key == VK_SHIFT => side_of_shift(self.scan),
+            _ if self.key == VK_CONTROL => if is_right { VK_RCONTROL } else { VK_LCONTROL },
+            _ if self.key == VK_MENU => if is_right { VK_RMENU } else { VK_LMENU },
+            _ => self.key,
+        }
+    }
+}
+
+/// Whether the message is of the Control that Windows says goes down or up before AltGr does, as it says that at once with it.
+/// Windows may call a window's function in this one.
+pub unsafe fn is_of_alt_graph(message: KeyMessage, window: isize, time: u32) -> bool {
+    if message.key != VK_CONTROL || message.scan & EXTENDED != 0 {
+        return false
+    }
+    mut next = MSG()
+    let is_there = unsafe {
+        PeekMessageW(&mut next, window, user32.WM_KEYDOWN, user32.WM_SYSKEYUP, user32.PM_NOREMOVE)
+    }
+    is_there != 0 &&
+        next.wParam == usize.from(VK_MENU) &&
+        next.lParam >> 24 & 1 != 0 &&
+        next.time == time
+}
+
+impl Keyboard {
+    pub fn new(heap: Heap) -> Keyboard {
+        Keyboard(
+            heap:,
+            layout: Layout.new(heap),
+            down: Array.filled(0),
+            has_alt_graph: false,
+            first: 0,
+        )
+    }
+
+    pub fn layout(self: &Self) -> isize {
+        self.layout.handle()
+    }
+
+    /// The keys go to a window from now on, or the person took another layout.
+    pub unsafe fn read_layout(self: &mut Self) {
+        unsafe { self.layout.set(GetKeyboardLayout(0)) }
+    }
+
+    /// The keys go to no window any more.
+    pub unsafe fn leave(self: &mut Self) {
+        self.down = Array.filled(0)
+        self.has_alt_graph = false
+        self.first = 0
+        unsafe { forget_start(self.layout.handle()) }
+    }
+
+    /// Takes a message that `is_of_alt_graph`. As AltGr goes up it comes before that is told, which is still AltGr's.
+    pub fn take_alt_graph(self: &mut Self, message: KeyMessage) {
+        if !message.is_up {
+            self.has_alt_graph = true
+        }
+    }
+
+    pub unsafe fn take(
+        self: &mut Self,
+        message: KeyMessage,
+        window: WindowId,
+        events: &mut Deque[Event],
+    ) {
+        if message.key == VK_PROCESSKEY || message.key == VK_PACKET {
+            return
+        }
+        // Windows says nothing of one that goes up while the other is down.
+        if message.is_up && message.key == VK_SHIFT {
+            for scan in &[SCAN_SHIFT_LEFT, SCAN_SHIFT_RIGHT] {
+                let is_up = unsafe { !is_held(side_of_shift(*scan)) }
+                if is_up && self.is_down(*scan) {
+                    self.tell(KeyMessage(key: VK_SHIFT, scan: *scan, is_up: true), window, events)
+                }
+            }
+            return
+        }
+        // Windows keeps to itself that this one goes down.
+        let is_print_screen = named_of(message.key) == Some(NamedKey.PrintScreen)
+        if message.is_up && is_print_screen && !self.is_down(message.scan) {
+            let of_down = KeyMessage(key: message.key, scan: message.scan, is_up: false)
+            self.tell(of_down, window, events)
+        }
+        self.tell(message, window, events)
+    }
+
+    fn tell(self: &mut Self, message: KeyMessage, window: WindowId, events: &mut Deque[Event]) {
+        let KeyMessage(key:, scan:, is_up:, ..) = message
+        let was_down = self.is_down(scan)
+        // It went down in another window.
+        if is_up && !was_down {
+            return
+        }
+        // One that is held to change what others do does not repeat.
+        if !is_up && was_down && is_modifier(key) {
+            return
+        }
+        self.set_down(scan, !is_up)
+        let state = if is_up {
+            KeyState.Released
+        } else if was_down {
+            KeyState.Repeated
+        } else {
+            KeyState.Pressed
+        }
+        let modifiers = self.modifiers(message)
+        let caps_lock = unsafe { GetKeyState(i32.from(VK_CAPITAL)) } & 1 != 0
+        let level = Level(shift: modifiers.shift, alt_graph: self.has_alt_graph, caps_lock:)
+        let is_alt_graph = key == VK_MENU && scan & EXTENDED != 0 && self.has_alt_graph
+        let alt_graph = Key.Named(NamedKey.AltGraph)
+        let press = KeyPress(
+            state:,
+            key: if is_alt_graph { alt_graph } else { self.layout.key(key, &level) },
+            shortcut: if is_alt_graph { alt_graph } else { self.layout.shortcut(key) },
+            code: code_of(scan & 0xff, scan & EXTENDED != 0),
+            modifiers:,
+        )
+        if is_alt_graph && is_up {
+            self.has_alt_graph = false
+        }
+        events.push_back(Event.Key(window:, press:))
+    }
+
+    /// What is held beside the key of `message`, which counts itself as it goes up and not as it goes down.
+    fn modifiers(self: &Self, message: KeyMessage) -> Modifiers {
+        let own = message.side()
+        let held = |side: u32| if side == own { message.is_up } else { unsafe { is_held(side) } }
+        // Of AltGr, whose character is all that it changes.
+        let is_plain = !self.has_alt_graph
+        Modifiers(
+            shift: held(VK_LSHIFT) || held(VK_RSHIFT),
+            control: is_plain && held(VK_LCONTROL) || held(VK_RCONTROL),
+            alt: held(VK_LMENU) || is_plain && held(VK_RMENU),
+            logo: held(VK_LWIN) || held(VK_RWIN),
+        )
+    }
+
+    /// Takes one unit of what was typed.
+    pub fn type_unit(self: &mut Self, unit: u16, window: WindowId, events: &mut Deque[Event]) {
+        if unit & 0xfc00 == 0xd800 {
+            self.first = unit
+            return
+        }
+        let first = self.first
+        self.first = 0
+        let typed = if unit & 0xfc00 == 0xdc00 {
+            character(first, unit)
+        } else {
+            character(unit, 0)
+        }
+        let typed = typed else { return }
+        let none = KeyMessage(key: 0, scan: 0, is_up: false)
+        let Modifiers(control:, alt:, logo:, ..) = self.modifiers(none)
+        // Enter, Backspace and their like are keys, and a shortcut types nothing.
+        if typed.is_control() || control || alt || logo {
+            return
+        }
+        events.push_back(Event.Text(window:, text: String.from(self.heap, typed)))
+    }
+
+    fn is_down(self: &Self, scan: u32) -> bool {
+        self.down[usize.from(scan / 64)] >> u64.from(scan % 64) & 1 != 0
+    }
+
+    fn set_down(self: &mut Self, scan: u32, is_down: bool) {
+        let word = &mut self.down[usize.from(scan / 64)]
+        let bit = 1_u64 << u64.from(scan % 64)
+        *word = if is_down { *word | bit } else { *word & !bit }
+    }
+}
+
+fn side_of_shift(scan: u32) -> u32 {
+    if scan == SCAN_SHIFT_LEFT { VK_LSHIFT } else { VK_RSHIFT }
+}
+
+fn is_modifier(key: u32) -> bool {
+    match named_of(key) {
+        Some(.Shift | .Control | .Alt | .Logo | .CapsLock | .NumLock | .ScrollLock) => true,
+        _ => false,
+    }
+}
+
+/// Whether the key was down as the message was sent that is read now.
+unsafe fn is_held(key: u32) -> bool {
+    unsafe { GetKeyState(i32.from(key)) < 0 }
+}

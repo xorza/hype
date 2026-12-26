@@ -1,0 +1,38 @@
+//! Whether the person has programs light or dark, which a title bar follows.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.target
+use core.target.Os
+use platform.windows.advapi32.{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW}
+use platform.windows.dwmapi.{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute}
+use platform.windows.utf16.wide
+
+comptime PATH = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"
+
+/// Where a program [finds it](https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/apply-windows-themes) that has no
+/// WinRT. Light where nothing is said.
+pub fn is_dark(heap: Heap) -> bool {
+    let path = wide(heap, PATH)
+    let name = wide(heap, "AppsUseLightTheme")
+    mut is_light = 1_u32
+    mut size = 4_u32
+    let code = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            path.as_slice().as_ptr(),
+            name.as_slice().as_ptr(),
+            RRF_RT_REG_DWORD,
+            0,
+            &mut is_light,
+            &mut size,
+        )
+    }
+    code == 0 && is_light == 0
+}
+
+pub fn set_dark(window: isize, is_dark: bool) {
+    let value = if is_dark { 1_u32 } else { 0 }
+    unsafe { DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE, &value, 4) }.drop()
+}

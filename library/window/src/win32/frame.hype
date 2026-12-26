@@ -1,0 +1,124 @@
+//! One window: what the system said of it, and what its program was told.
+
+@when(target.os == Os.Windows) module
+
+use core.cmp.max
+use core.marker.Copy
+use core.target
+use core.target.Os
+use cursor.Cursor
+use event.Event
+use geometry.Points
+use pace.Pace
+use platform.surface.Pixels
+use platform.windows.user32
+use platform.windows.user32.{AdjustWindowRectExForDpi, POINT, RECT, WINDOWPLACEMENT}
+use pointer.Place
+use win32.shared_window.SharedWindow
+use win32.text_input.KeptArea
+use window.{WindowId, WindowState}
+
+/// The dots of an inch where a point is a pixel.
+comptime DPI_OF_ONE = 96.0_f64
+
+pub struct Frame {
+    pub id: WindowId,
+    pub handle: isize,
+    pub shared: *mut SharedWindow,
+    pub pixels: Pixels,
+    pub dpi: u32,
+    /// The least size of what the program draws.
+    pub least: Points,
+    /// What the pointer looks like over it.
+    pub cursor: Cursor,
+    /// Where the person types in it.
+    pub text_area: Option[KeptArea],
+    pub state: WindowState,
+    /// What it goes back to, while it is fullscreen.
+    pub before: Option[Before],
+    pub pace: Pace,
+    /// The size and the scale the program knows of.
+    pub told: (pixels: Pixels, scale: f64),
+    pub is_close_asked: bool,
+    /// Nobody sees it, and it has no size.
+    pub is_minimized: bool,
+}
+
+@derive(Copy)
+pub struct Before { pub style: isize, pub placement: WINDOWPLACEMENT }
+
+impl Frame {
+    pub fn scale(self: &Self) -> f64 {
+        scale_of(self.dpi)
+    }
+
+    /// The place of a pixel, by its number to the right and down.
+    pub fn place(self: &Self, at: POINT) -> Place {
+        let scale = self.scale()
+        Place(x: f64.from(at.x) / scale, y: f64.from(at.y) / scale)
+    }
+
+    pub fn point(self: &Self, place: Place) -> POINT {
+        let scale = self.scale()
+        POINT(x: i32.from((place.x * scale).floor()), y: i32.from((place.y * scale).floor()))
+    }
+
+    /// Another size was given to it, or another way that it is shown.
+    pub fn resize(self: &mut Self, pixels: Pixels, is_maximized: bool) {
+        self.is_minimized = false
+        self.pixels = pixels
+        if !self.state.is_fullscreen {
+            self.state.is_maximized = is_maximized
+        }
+        self.pace.demand()
+    }
+
+    /// What the program is to be told next.
+    pub fn next_event(self: &mut Self) -> Option[Event] {
+        if self.is_close_asked {
+            self.is_close_asked = false
+            return Some(Event.CloseAsked(self.id))
+        }
+        let now = (pixels: self.pixels, scale: self.scale())
+        if self.is_resized() {
+            self.told = now
+            return Some(Event.Resized(window: self.id, size: now.pixels, scale: now.scale))
+        }
+        if !self.can_draw() {
+            return None
+        }
+        self.pace.draw()
+        Some(Event.Redraw(self.id))
+    }
+
+    pub fn has_event(self: &Self) -> bool {
+        self.is_close_asked || self.is_resized() || self.can_draw()
+    }
+
+    pub fn wants_draw(self: &Self) -> bool {
+        !self.is_minimized && self.pace.is_wanted()
+    }
+
+    fn can_draw(self: &Self) -> bool {
+        !self.is_minimized && self.pace.is_now()
+    }
+
+    fn is_resized(self: &Self) -> bool {
+        self.pixels != self.told.pixels || self.scale() != self.told.scale
+    }
+}
+
+pub fn scale_of(dpi: u32) -> f64 {
+    f64.from(dpi) / DPI_OF_ONE
+}
+
+/// How large a window with a title bar and edges is whose program draws `content`.
+pub fn outer_size(content: Points, dpi: u32) -> POINT {
+    let scale = scale_of(dpi)
+    mut rect = RECT(
+        right: max(i32.from((content.width * scale).round()), 1),
+        bottom: max(i32.from((content.height * scale).round()), 1),
+    )
+    unsafe { AdjustWindowRectExForDpi(&mut rect, user32.WS_OVERLAPPEDWINDOW, 0, 0, dpi).drop() }
+    POINT(x: rect.right - rect.left, y: rect.bottom - rect.top)
+}

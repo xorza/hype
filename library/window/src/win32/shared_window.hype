@@ -1,0 +1,70 @@
+//! A window of the system, which is there until the last who holds it lets go: one that was closed may still be presented to.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.target
+use core.target.Os
+use placed.{end_placed, place}
+use platform.surface.{Surface, SurfaceCalls, SystemSurface}
+use platform.windows.dwmapi.{DWMWA_CLOAK, DwmSetWindowAttribute}
+use platform.windows.kernel32.GetModuleHandleW
+use platform.windows.user32.DestroyWindow
+
+// It does not leave the program's first thread, so the count is a plain number.
+pub struct SharedWindow {
+    heap: Heap,
+    window: isize,
+    holders: usize,
+    /// How many pictures it was given.
+    pub pictures: u64,
+}
+
+impl SharedWindow {
+    /// Holds `window`, which nobody else destroys. It is not seen before its first picture.
+    pub unsafe fn new(heap: Heap, window: isize) -> *mut SharedWindow {
+        unsafe { cloak(window, true) }
+        place(heap, SharedWindow(heap:, window:, holders: 1, pictures: 0))
+    }
+
+    /// One more who holds it.
+    pub unsafe fn lent(at: *mut SharedWindow) -> Surface {
+        unsafe {
+            (*at).holders += 1
+            Surface.new(
+                SystemSurface.Win32(program: GetModuleHandleW(0), window: (*at).window),
+                at.cast(),
+                SurfaceCalls(presented: count_picture, release: release_window),
+            )
+        }
+    }
+
+    pub unsafe fn release(at: *mut SharedWindow) {
+        unsafe {
+            (*at).holders -= 1
+            if (*at).holders == 0 {
+                DestroyWindow((*at).window).drop()
+                end_placed((*at).heap, at)
+            }
+        }
+    }
+}
+
+unsafe fn cloak(window: isize, is_cloaked: bool) {
+    let value = if is_cloaked { 1_u32 } else { 0 }
+    unsafe { DwmSetWindowAttribute(window, DWMWA_CLOAK, &value, 4) }.drop()
+}
+
+extern fn count_picture(owner: *mut u8) {
+    let at: *mut SharedWindow = owner.cast()
+    unsafe {
+        if (*at).pictures == 0 {
+            cloak((*at).window, false)
+        }
+        (*at).pictures += 1
+    }
+}
+
+extern fn release_window(owner: *mut u8) {
+    unsafe { SharedWindow.release(owner.cast()) }
+}

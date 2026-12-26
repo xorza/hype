@@ -1,0 +1,156 @@
+//! The monitors that the desktop is on.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.mem.size_of
+use core.string.String
+use core.target
+use core.target.Os
+use core.vec.Vec
+use monitor.{Monitor, MonitorId}
+use platform.surface.Pixels
+use platform.windows.user32
+use platform.windows.user32.{
+    DISPLAYCONFIG_DEVICE_INFO_HEADER, DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_PATH_INFO,
+    DISPLAYCONFIG_SOURCE_DEVICE_NAME, DISPLAYCONFIG_TARGET_DEVICE_NAME, DisplayConfigGetDeviceInfo,
+    EnumDisplayMonitors, GetDisplayConfigBufferSizes, GetMonitorInfoW, MONITORINFOEXW,
+    MonitorFromWindow, QueryDisplayConfig, RECT,
+}
+use platform.windows.utf16.narrow
+
+/// How often in a row the system may say that there are more monitors than it just said.
+comptime ATTEMPTS_MAX = 4_u32
+
+/// Windows' handles have 32 bits that mean something, in programs of 64 bits too.
+pub fn id_of(handle: isize) -> MonitorId {
+    MonitorId(number: u32.wrapping_from(handle))
+}
+
+pub fn on(window: isize) -> isize {
+    unsafe { MonitorFromWindow(window, user32.MONITOR_DEFAULTTONEAREST) }
+}
+
+pub fn list(heap: Heap) -> Vec[Monitor] {
+    let paths = paths_of(heap)
+    mut monitors = Vec.new(heap)
+    for handle in &handles(heap) {
+        let info = info_of(*handle) else { continue }
+        let name = narrow(heap, info.szDevice.as_slice())
+        let path = paths.iter().find(|it| unsafe { is_of(*it, &info) })
+        let (description:, refresh_hz:) = match path {
+            Some(path) => (
+                description: unsafe { friendly_name(heap, path) },
+                refresh_hz: refresh_of(path),
+            ),
+            None => (description: String.new(heap), refresh_hz: 0.0),
+        }
+        monitors.push(
+            Monitor(
+                id: id_of(*handle),
+                name: name.move(),
+                description: description.move(),
+                size: size_of_rect(info.rcMonitor),
+                refresh_hz:,
+            ),
+        )
+    }
+    monitors.move()
+}
+
+/// None where it is gone.
+pub fn handle_of(heap: Heap, id: MonitorId) -> Option[isize] {
+    for handle in &handles(heap) {
+        if id_of(*handle) == id {
+            return Some(*handle)
+        }
+    }
+    None
+}
+
+pub fn info_of(handle: isize) -> Option[MONITORINFOEXW] {
+    mut info = MONITORINFOEXW()
+    if unsafe { GetMonitorInfoW(handle, &mut info) } == 0 { None } else { Some(info) }
+}
+
+fn size_of_rect(rect: RECT) -> Pixels {
+    Pixels(width: u32.from(rect.right - rect.left), height: u32.from(rect.bottom - rect.top))
+}
+
+fn handles(heap: Heap) -> Vec[isize] {
+    mut found: Vec[isize] = Vec.new(heap)
+    let at: *mut Vec[isize] = &mut found
+    unsafe { EnumDisplayMonitors(0, 0, take_monitor, at.cast()) }.drop()
+    found.move()
+}
+
+extern fn take_monitor(handle: isize, _context: isize, _rect: *RECT, given: *mut u8) -> i32 {
+    let found: *mut Vec[isize] = given.cast()
+    unsafe { (*found).push(handle) }
+    1
+}
+
+/// Which picture goes to which output, or nothing where the system says nothing of it, as of a desktop that is shown elsewhere.
+fn paths_of(heap: Heap) -> Vec[DISPLAYCONFIG_PATH_INFO] {
+    for _ in 0..ATTEMPTS_MAX {
+        mut path_count = 0_u32
+        mut mode_count = 0_u32
+        let flags = user32.QDC_ONLY_ACTIVE_PATHS
+        unsafe {
+            if GetDisplayConfigBufferSizes(flags, &mut path_count, &mut mode_count) != 0 {
+                break
+            }
+            mut paths = Vec.filled(heap, usize.from(path_count), DISPLAYCONFIG_PATH_INFO())
+            mut modes = Vec.filled(heap, usize.from(mode_count), DISPLAYCONFIG_MODE_INFO())
+            let code = QueryDisplayConfig(
+                flags,
+                &mut path_count,
+                paths.as_mut_slice().as_mut_ptr(),
+                &mut mode_count,
+                modes.as_mut_slice().as_mut_ptr(),
+                0,
+            )
+            if code == 0 {
+                paths.truncate(usize.from(path_count))
+                return paths.move()
+            }
+        }
+    }
+    Vec.new(heap)
+}
+
+unsafe fn is_of(path: &DISPLAYCONFIG_PATH_INFO, info: &MONITORINFOEXW) -> bool {
+    mut source = DISPLAYCONFIG_SOURCE_DEVICE_NAME(
+        header: DISPLAYCONFIG_DEVICE_INFO_HEADER(
+            type: user32.DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+            size: u32.from(size_of[DISPLAYCONFIG_SOURCE_DEVICE_NAME]()),
+            adapterId: path.source_adapterId,
+            id: path.source_id,
+        ),
+    )
+    let at: *mut DISPLAYCONFIG_SOURCE_DEVICE_NAME = &mut source
+    let is_told = unsafe { DisplayConfigGetDeviceInfo(at.cast()) == 0 }
+    is_told && source.viewGdiDeviceName == info.szDevice
+}
+
+unsafe fn friendly_name(heap: Heap, path: &DISPLAYCONFIG_PATH_INFO) -> String {
+    mut target = DISPLAYCONFIG_TARGET_DEVICE_NAME(
+        header: DISPLAYCONFIG_DEVICE_INFO_HEADER(
+            type: user32.DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+            size: u32.from(size_of[DISPLAYCONFIG_TARGET_DEVICE_NAME]()),
+            adapterId: path.target_adapterId,
+            id: path.target_id,
+        ),
+    )
+    let at: *mut DISPLAYCONFIG_TARGET_DEVICE_NAME = &mut target
+    if unsafe { DisplayConfigGetDeviceInfo(at.cast()) } != 0 {
+        return String.new(heap)
+    }
+    narrow(heap, target.monitorFriendlyDeviceName.as_slice())
+}
+
+fn refresh_of(path: &DISPLAYCONFIG_PATH_INFO) -> f64 {
+    let below = path.target_refreshRate_Denominator
+    if below == 0 { 0.0 } else { f64.from(path.target_refreshRate_Numerator) / f64.from(below) }
+}

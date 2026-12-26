@@ -3,7 +3,7 @@
 Three packages in `library/`: `hype.platform`, what the systems' libraries declare; `hype.window`, windows and input, as winit; `hype.gpu`, as wgpu.
 The facts, the measurements and the probes behind this are [here](research/2026-12-26-windows-and-gpu.md).
 
-**Linux with Wayland and Vulkan is done. Windows and macOS are stubs that say `NotSupported`**, and [what is next](#what-is-next) says where each begins. What
+**Linux with Wayland and Windows are done, by Vulkan. macOS is a stub that says `NotSupported`**, and [what is next](#what-is-next) says where it begins. What
 is built has its decisions in the `AGENTS.md` of its package, which win over this plan where the two differ: [`platform`](../library/platform/AGENTS.md),
 [`window`](../library/window/AGENTS.md), [`gpu`](../library/gpu/AGENTS.md).
 
@@ -87,14 +87,13 @@ only computes names no window.
 
 ## What is next
 
-The numbers are those of the first plan, by which its commits and reports name them. 3 and 4 need nothing of each other, and each is done on its own
-system.
+The numbers are those of the first plan, by which its commits and reports name them.
 
-### What both begin with
+### What macOS begins with
 
 - **`hype.window`**: `library/window/src/windows.hype` is the trait `Windows`, all that a system does for a session. `system.hype` picks the system,
-  in `connect` and in `Alarm`, by which another thread wakes the loop. `linux/desktop.hype` is the one there is. A folder `windows/` or `macos/`
-  stands beside `linux/`, each of its files under `@when(target.os == …) module`.
+  in `connect` and in `Alarm`, by which another thread wakes the loop. A folder `macos/`
+  stands beside `linux/` and `win32/`, each of its files under `@when(target.os == …) module`.
 - **`hype.platform`**: a variant of `SystemSurface` in `surface.hype` for what the system presents to, and a folder of the system's declarations.
 - **The shared part does not change for one system alone.** Where the trait or an event does not fit, the change is made for all of them, with its
   reason.
@@ -102,21 +101,13 @@ system.
 - **Finished means** that `examples/triangle` turns, is resized without old or stretched frames and closes; that `tests/window/events` tells of the
   same input by the same events as on Linux; that the tests of the packages pass; and that `hype check` is clean for each of the other systems, by
   `--target`.
-- **`tests/window/compositor.py` is of Wayland.** Each system needs a way of its own to have its windows opened, sized and given input by a program,
-  in CI too.
+- **`tests/window/compositor.py` is of Wayland, and `desktop.py` of Windows.** macOS needs a way of its own to have its windows opened, sized and given
+  input by a program, in CI too.
 
 ### 3. Windows
 
-- **`hype.window` over `user32`**: a loop that goes on while a window is [moved or
-  resized](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-entersizemove), so the program is called from the window's own function. Declared
-  by hand, as `std` does in `library/std/src/platform/kernel32.hype`.
-- **`hype.gpu` is there but for its ends**: `Loader.open` in `library/platform/src/vulkan_loader.hype` with `LoadLibraryW` and `vulkan-1.dll`; the
-  extension and the table of the surface in `library/gpu/src/device.hype`, where `VK_KHR_wayland_surface` is; and `new_surface` in `swapchain.hype`.
-  `library/platform/vulkan.py` lists the names that are declared, so `VkWin32SurfaceCreateInfoKHR` is added there. `tests/gpu` needs no window, so it
-  is the first thing to pass.
 - **The manifest's key** for a program with no console.
-- **To look at**: whether old frames show during a resize, as [reported](research/2026-12-26-windows-and-gpu.md#vulkan) of one driver; whether
-  `MAILBOX` and `VK_KHR_swapchain_maintenance1` are there on each maker's driver, without which a device does not present.
+- **CI**: `tests/window/desktop.py` and `tests/platform/layouts.py` run on a machine with Windows, and no job runs them.
 
 ### 4. macOS
 
@@ -161,8 +152,15 @@ Taken as the batches were done. Each is in the `AGENTS.md` of its package with w
 - **The window has the pace, and the swapchain waits for nothing**: `MAILBOX`, and a draw for each
   [`wl_surface.frame`](https://wayland.app/protocols/wayland#wl_surface:request:frame).
 - **An earlier swapchain ends by its present fences**, of
-  [`VK_KHR_swapchain_maintenance1`](https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html), with which no resize waits for the GPU. A device
-  without the extension does not present.
+  [`VK_KHR_swapchain_maintenance1`](https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html), with which no resize waits for the GPU. AMD's
+  driver for Windows has none, and there it ends once a later picture was given again.
+- **The loop on Windows waits for messages and for a timer of the compositor's next picture**, and tells the program from within the window function
+  while the person resizes. A window is [cloaked](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute) until its
+  first picture.
+- **Text is composed on Windows by [`imm32`](https://learn.microsoft.com/en-us/windows/win32/intl/input-method-manager)**, and not by the Text
+  Services Framework, some thirty interfaces of COM. It is not tried with a method of input yet, as the machine at hand has none.
+- **A minimized window gives a picture that nobody sees**, and no error.
+- **On Windows no old and no stretched picture is seen during a resize** on AMD's driver, by what `desktop.py` reads off the screen.
 - **On GNOME the package draws the title bar itself**, dark and with no title in it, as letters take a rasterizer that there is none of. Refused:
   [libdecor](https://gitlab.freedesktop.org/libdecor/libdecor), which brings GTK into the program.
 - **What draws, computes and copies runs in turn, and `overlap` is the word that it need not**, for all three alike.

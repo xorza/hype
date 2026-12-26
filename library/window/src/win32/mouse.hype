@@ -1,0 +1,195 @@
+//! The pointer, as the windows are told of it.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.deque.Deque
+use core.marker.Copy
+use core.panic.assert
+use core.target
+use core.target.Os
+use cursor.Cursor
+use event.Event
+use platform.windows.user32.{LoadCursorW, SetCursor}
+use pointer.{Button, Place, Scroll}
+use window.WindowId
+
+/// In the order of the bits of `Mouse.down`.
+comptime BUTTONS: Array[Button, 5] = [
+    Button.Left,
+    Button.Right,
+    Button.Middle,
+    Button.Back,
+    Button.Forward,
+]
+/// What a wheel says for a notch.
+comptime NOTCH = 120.0_f64
+
+pub struct Mouse {
+    over: Option[Over],
+    /// The buttons that are held in the window that the pointer is of, a bit for each.
+    down: u32,
+}
+
+@derive(Copy)
+struct Over { window: WindowId, place: Place }
+
+impl Mouse {
+    pub fn new() -> Mouse {
+        Mouse(over: None, down: 0)
+    }
+
+    pub fn is_over(self: &Self, window: WindowId) -> bool {
+        self.over is Some(over) && over.window == window
+    }
+
+    pub fn has_buttons(self: &Self) -> bool {
+        self.down != 0
+    }
+
+    /// Whether the pointer came into the window. Windows says a place again whenever a window changed.
+    pub fn move_to(
+        self: &mut Self,
+        window: WindowId,
+        place: Place,
+        events: &mut Deque[Event],
+    ) -> bool {
+        let is_new = !self.is_over(window)
+        if self.over is Some(over) && over.window != window {
+            self.leave(over.window, events)
+        }
+        if is_new || self.over is Some(over) && over.place != place {
+            self.over = Some(Over(window:, place:))
+            events.push_back(Event.PointerMoved(window:, place:))
+        }
+        is_new
+    }
+
+    pub fn leave(self: &mut Self, window: WindowId, events: &mut Deque[Event]) {
+        if self.is_over(window) {
+            self.let_go(window, events)
+            self.over = None
+            events.push_back(Event.PointerLeft(window))
+        }
+    }
+
+    pub fn press(
+        self: &mut Self,
+        window: WindowId,
+        button: Button,
+        is_down: bool,
+        events: &mut Deque[Event],
+    ) {
+        let bit = bit_of(button)
+        // One that went down elsewhere goes up here.
+        if !is_down && self.down & bit == 0 {
+            return
+        }
+        self.down = if is_down { self.down | bit } else { self.down & !bit }
+        events.push_back(Event.Pressed(window:, button:, is_down:))
+    }
+
+    /// The system tells the window of its buttons no longer, as when another one comes before it.
+    pub fn let_go(self: &mut Self, window: WindowId, events: &mut Deque[Event]) {
+        for button in &BUTTONS {
+            self.press(window, *button, false, events)
+        }
+    }
+
+    /// The window is closed.
+    pub fn forget(self: &mut Self, window: WindowId) {
+        if self.is_over(window) {
+            *self = Mouse.new()
+        }
+    }
+}
+
+fn bit_of(button: Button) -> u32 {
+    for at in 0..BUTTONS.len() {
+        if BUTTONS[at] == button {
+            return 1_u32 << u32.from(at)
+        }
+    }
+    0
+}
+
+/// What a wheel that says `delta` scrolls. Away from the person is up, which Windows says by a number above 0.
+pub fn scroll_of(delta: i16, is_sideways: bool) -> Scroll {
+    let notches = f64.from(delta) / NOTCH
+    if is_sideways {
+        Scroll.Notches(x: notches, y: 0.0)
+    } else {
+        Scroll.Notches(x: 0.0, y: 0.0 - notches)
+    }
+}
+
+pub fn show(cursor: Cursor) {
+    unsafe {
+        let shape = match number_of(cursor) {
+            Some(number) => LoadCursorW(0, number),
+            None => 0,
+        }
+        SetCursor(shape).drop()
+    }
+}
+
+/// The number of the system's own cursor that says the same, or the nearest to it, as Windows has fewer than CSS. None for the one that
+/// is not seen.
+fn number_of(cursor: Cursor) -> Option[usize] {
+    let number = match cursor {
+        .Hidden => return None,
+        .Default | .ContextMenu | .Copy | .Alias => 32512_usize,
+        .Text | .VerticalText => 32513,
+        .Wait => 32514,
+        .Crosshair | .Cell | .ZoomIn | .ZoomOut => 32515,
+        .NwResize | .SeResize | .NwseResize => 32642,
+        .NeResize | .SwResize | .NeswResize => 32643,
+        .EResize | .WResize | .EwResize | .ColResize => 32644,
+        .NResize | .SResize | .NsResize | .RowResize => 32645,
+        .Move | .AllScroll => 32646,
+        .NoDrop | .NotAllowed => 32648,
+        .Pointer | .Grab | .Grabbing => 32649,
+        .Progress => 32650,
+        .Help => 32651,
+    }
+    Some(number)
+}
+
+@when(test)
+fn id(number: u64) -> WindowId {
+    WindowId(number:)
+}
+
+test "a window is told of each new place, and of the buttons that it was told of" fn(heap: Heap) {
+    mut mouse = Mouse.new()
+    mut events: Deque[Event] = Deque.new(heap)
+    let place = Place(x: 1.0, y: 2.0)
+    // One that went down over another program.
+    mouse.press(id(1), Button.Left, false, &mut events)
+    assert(events.is_empty())
+    assert(mouse.move_to(id(1), place, &mut events))
+    assert(!mouse.move_to(id(1), place, &mut events))
+    assert(!mouse.move_to(id(1), Place(x: 1.0, y: 3.0), &mut events))
+    mouse.press(id(1), Button.Forward, true, &mut events)
+    assert(mouse.has_buttons())
+    mouse.leave(id(2), &mut events)
+    mouse.leave(id(1), &mut events)
+    assert(!mouse.has_buttons())
+    let expected = [
+        Event.PointerMoved(window: id(1), place:),
+        Event.PointerMoved(window: id(1), place: Place(x: 1.0, y: 3.0)),
+        Event.Pressed(window: id(1), button: Button.Forward, is_down: true),
+        Event.Pressed(window: id(1), button: Button.Forward, is_down: false),
+        Event.PointerLeft(id(1)),
+    ]
+    for event in &expected {
+        assert(events.pop_front().as_ref() == Some(event))
+    }
+    assert(events.is_empty())
+}
+
+test "a wheel says parts of a notch, down and to the right above 0" {
+    assert(scroll_of(120, false) == Scroll.Notches(x: 0.0, y: -1.0))
+    assert(scroll_of(-60, false) == Scroll.Notches(x: 0.0, y: 0.5))
+    assert(scroll_of(180, true) == Scroll.Notches(x: 1.5, y: 0.0))
+}

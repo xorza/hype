@@ -1,0 +1,72 @@
+//! The fingers on a screen, as the windows are told of them.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.deque.Deque
+use core.iter.Iterator
+use core.marker.Copy
+use core.target
+use core.target.Os
+use core.vec.Vec
+use event.Event
+use pointer.{Place, TouchPhase}
+use window.WindowId
+
+pub struct Touch { fingers: Vec[Finger] }
+
+@derive(Copy)
+struct Finger { number: u32, window: WindowId, place: Place }
+
+impl Touch {
+    pub fn new(heap: Heap) -> Touch {
+        Touch(fingers: Vec.new(heap))
+    }
+
+    pub fn tell(
+        self: &mut Self,
+        number: u32,
+        window: WindowId,
+        phase: TouchPhase,
+        place: Place,
+        events: &mut Deque[Event],
+    ) {
+        let known = self.fingers.iter().position(|it| it.number == number)
+        let finger = Finger(number:, window:, place:)
+        match phase {
+            .Down => {
+                if known is None {
+                    self.fingers.push(finger)
+                }
+            },
+            .Moved => {
+                let at = known else { return }
+                // Windows says it of a finger that is held still too.
+                if self.fingers[at].place == place {
+                    return
+                }
+                self.fingers[at] = finger
+            },
+            .Up | .Cancelled => {
+                let at = known else { return }
+                self.fingers.remove(at).drop()
+            },
+        }
+        events.push_back(Event.Touched(window:, finger: i32.wrapping_from(number), phase:, place:))
+    }
+
+    /// The system took the finger away, and says no place.
+    pub fn cancel(self: &mut Self, number: u32, events: &mut Deque[Event]) {
+        if self.fingers.iter().find(|it| it.number == number) is Some(finger) {
+            let Finger(window:, place:, ..) = *finger
+            self.tell(number, window, TouchPhase.Cancelled, place, events)
+        }
+    }
+
+    /// The window is closed.
+    pub fn forget(self: &mut Self, window: WindowId) {
+        while self.fingers.iter().position(|it| it.window == window) is Some(at) {
+            self.fingers.remove(at).drop()
+        }
+    }
+}
