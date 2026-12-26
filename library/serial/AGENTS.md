@@ -79,7 +79,7 @@ Its bytes are in the documentation of `saved.hype`, with what may change in a ty
 - **The schema stands in each file or message.** Left out until a program needs it: a hash in its place for many short messages, as Avro has.
 - **A type that holds itself is known by `T.id`**, a number that two types share only where they are one, as Rust's [`TypeId`](https://doc.rust-lang.org/std/any/struct.TypeId.html). Refused: its name, which two modules may both have, and by
   which a file would be read wrong.
-- **The bytes of the first version are in `saved/first_version.hype`** and never written anew: a change of the format gets a version of its own and reads them still.
+- **The format may change, and an old file is then not read**, as [no version promises anything](../../docs/DESIGN.md#packages). `saved/first_version.hype` holds bytes written down, so a change is seen and not made by accident. That a program reads what an earlier form *of its own types* wrote is what the format is for, and stays.
 
 **Hype's syntax**
 

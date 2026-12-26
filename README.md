@@ -8,6 +8,11 @@ state and comptime metaprogramming. Its compiler, `hype`, is one executable with
 [`DESIGN.md`](docs/DESIGN.md) is the language, [`compiler/hype/ARCHITECTURE.md`](compiler/hype/ARCHITECTURE.md) the shape
 of its compiler, and the [roadmap](docs/roadmap.md) what comes next.
 
+## No promises
+
+Hype is a hobby project. No version promises anything about the next: the language, the library, the manifests, the file formats and the commands
+change whenever a better way is found, with no notice and no way to keep the old one. Expect an update to break your program.
+
 ## Build
 
 The compiler is written in Hype. A bootstrap in C builds the first `hype`, which then builds itself, into

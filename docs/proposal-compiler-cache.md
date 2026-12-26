@@ -19,7 +19,7 @@ A build of a small program spends 0 to 3 ms on the program, and nearly all of it
 $ hype cache
 /home/mona/.cache/hype
 made by the compiler    1.2 GB of 5 GB
-fetched packages        12 MB, outside the limit
+fetched                 12 MB, outside the limit
 $ hype cache --limit 10GB
 $ hype cache --clear
 $ hype test --rerun
@@ -45,7 +45,7 @@ Nothing else is new to a person: `check`, `build`, `run`, `test` and `bench` pri
 | Code whose test passed | The keys of the code that passed tests reach, 4,096 at most, the newest | The compiler, the target, the package |
 | A package's checked form | Declarations, bodies as generic `Mir`, comptime values | The package's key |
 
-**A package's key** is the SHA-256 of: the compiler's build id; the target; whether a program, tests or benches are built; the package's name; the hash of its files, its manifest among them; the value of each of its options; the name and key
+**A package's key** is the SHA-256 of: the compiler's build id; the target; whether a program, tests or benches are built; the package's name; the hash of its files, its manifest among them, and its [`assets/`](proposal-embed.md) once there are any; the value of each of its options; the name and key
 of each of its dependencies; and whether it is asked for or a dependency. One that is asked for has the text of its workspace's file too. Packages depend on each other in no circle, so each key is made after those it needs.
 
 **A function's key** is the SHA-256 of the compiler's build id, the target, and the function's sealed form: all that its machine code is written from.
@@ -66,24 +66,24 @@ In the driver:
 
 ```text
 made_store.hype     struct MadeStore { heap, root: String, compiler: BuildId, limit: u64, written: u64 }
-                      open(heap) -> Option[MadeStore]           None: limit 0, no build id, a folder that cannot be made
-                      take(self, kind: MadeKind, name: Key) -> Option[Vec[u8]]      a miss for whatever is wrong
+                      open(heap) -> Option<MadeStore>           None: limit 0, no build id, a folder that cannot be made
+                      take(self, kind: MadeKind, name: Key) -> Option<Vec<u8>>      a miss for whatever is wrong
                       keep(self, kind: MadeKind, name: Key, bytes: &[u8])           what fails is told to nobody
-                      files(self, group: Key) -> Vec[Key]                           the function files of one package
+                      files(self, group: Key) -> Vec<Key>                           the function files of one package
                       end(self)                                                     the total, and the trim where it is due
-build_id.hype       of_this_compiler() -> Option[BuildId]                           from the head of its own executable
+build_id.hype       of_this_compiler() -> Option<BuildId>                           from the head of its own executable
 made_key.hype       struct Key { digest: Digest }; KeyWriter puts each part after its length, so no two lists run together
-made_trim.hype      leaving(entries: &[MadeEntry], limit: u64) -> Vec[usize]        no I/O: which leave
+made_trim.hype      leaving(entries: &[MadeEntry], limit: u64) -> Vec<usize>        no I/O: which leave
 cache_run.hype      hype cache
 package_texts.hype  the files of each package, read and hashed, not parsed: the first half of today's loader
-package_key.hype    keys(graph, texts, build: BuildKey) -> Vec[Key]                 by the node of the graph
-package_proof.hype  struct PackageProof { effects: Vec[ProvenEffect], tests: Vec[ProvenTest] }
+package_key.hype    keys(graph, texts, build: BuildKey) -> Vec<Key>                 by the node of the graph
+package_proof.hype  struct PackageProof { effects: Vec<ProvenEffect>, tests: Vec<ProvenTest> }
 built_program.hype  struct BuiltProgram { key: Key, executable: Written, debug: Written }; Written { size, modified }
-passed_tests.hype   struct PassedTests { names: Vec[String] }; struct PassedCode { keys: Vec[Key] }
+passed_tests.hype   struct PassedTests { names: Vec<String> }; struct PassedCode { keys: Vec<Key> }
 ```
 
-- **`sema` is told which packages are proven, and gives what it proved**: `Program.proven: Set[PackageId]`, which `is_brought` asks beside `core`, and `proofs: Vec[PackageProof]` after the check. It does no I/O and knows no key.
-- **`codegen` has `SealedFunction`**, in a file of its own: the form, a table of what it names, and each fact that is asked of the program today. `Compiler.compile` is given a `&dyn CodeStore`, which the driver implements over the store: `take(key) -> Option[Stencil]`, `keep(key, &Stencil)`.
+- **`sema` is told which packages are proven, and gives what it proved**: `Program.proven: Set<PackageId>`, which `is_brought` asks beside `core`, and `proofs: Vec<PackageProof>` after the check. It does no I/O and knows no key.
+- **`codegen` has `SealedFunction`**, in a file of its own: the form, a table of what it names, and each fact that is asked of the program today. `Compiler.compile` is given a `&dyn CodeStore`, which the driver implements over the store: `take(key) -> Option<Stencil>`, `keep(key, &Stencil)`.
 - **A `Stencil` is what a thread writes for one function today**: bytes, links, lines, scopes, variables, spans, saved registers, returns. Where it names something, it has the place in the sealed form's table and no id of a program.
 - **Entries are written with `hype.serial`'s `packed`**, which the compiler's `lsp` has already. Refused: a form by hand.
 
@@ -108,6 +108,7 @@ What is kept:
   list of these kept by hand beside the key, which the next one asked for would be missing from.
 - **A stencil names things by their place in the sealed form's table**, as Cranelift's do, and the table's entries go into the key by their paths and contents. So nothing kept has an id of the program that made it. Lines are counted from the start of the function they are of; the text of a panic's line has its number, so a
   function that may panic is written anew when it moves.
+- **`test_assert` needs nothing of the cache**: whether tests are built is in each key of a package, and in a function's by its form.
 - **A cache never changes what is built.** The bytes of an executable are those of a build with nothing kept, and no option of the optimizer depends on it.
 - **The numbers of `T.id` and the ids of tables are never kept as such**: a checked form names what is outside its package and counts what is inside, as Clang's [modules](https://clang.llvm.org/docs/PCHInternals.html) and rustc's metadata do, and is decoded as
   it is asked for. Refused: a picture of the whole `Program`, which is quicker to write and read, but is shared only by projects with the same dependencies in the same order.
@@ -146,7 +147,7 @@ The folder and its limit:
   look in and to trim.
 - **5 GB, as ccache has, and `hype cache --limit` for another**, in MB or GB of 1,000, kept in a file of that folder, so it holds for every project and shell. A limit of 0 keeps nothing, which is how the cache is turned off. Refused: a variable beside
   it, a second way to say one thing; a share of the disk, as Xcode's, which nobody foresees.
-- **Fetched packages do not count, and are never taken away by it**, as their repository may be gone and a build may have no network. `--clear` leaves them too. Refused: one limit for both, as what cannot be made again would leave for what can.
+- **What was fetched, packages and [files by address](proposal-package-files.md), does not count, and is never taken away by it**, as the place it came from may be gone and a build may have no network. `--clear` leaves them too. Refused: one limit for both, as what cannot be made again would leave for what can.
 - **There is no index.** An entry's name is its key, so to find one is to open a file, and its size and the time of its last use are what the file system has of it. Go, ccache and Bazel's cache on disk do so. Refused: a database of what was used when, as [Cargo](https://github.com/rust-lang/cargo/blob/rust-1.80.0/src/cargo/core/global_cache_tracker.rs) has in
   SQLite for its packages, which needs a lock and a dependency, and is wrong once somebody takes a file away.
 - **What was used longest ago leaves first, until four fifths of the limit are left.** Refused: an age, as Go's 5 days, by which a cache within its limit still loses what somebody comes back to.
@@ -159,7 +160,7 @@ The folder and its limit:
   Refused: a process left behind, which outlives the command that a person sees end. The limit may be passed by what the commands that run at that moment write.
 - **An entry is written beside its place and moved there, and nothing is locked**, as with fetched packages. Two commands may make one entry twice, and it is the same. One that is taken away under another command is a miss; on Windows one that
   is open stays until the next time.
-- **Functions lie together, a file a build for each package**: what of a package's functions the build made anew. A function is of the package that depends on the others among those of its definition and its type arguments: `Vec[World]` is `app`'s, `Vec[u8]` is `std`'s or `core`'s, whoever asks for it. Where neither depends on the other, it is of its definition's.
+- **Functions lie together, a file a build for each package**: what of a package's functions the build made anew. A function is of the package that depends on the others among those of its definition and its type arguments: `Vec<World>` is `app`'s, `Vec<u8>` is `std`'s or `core`'s, whoever asks for it. Where neither depends on the other, it is of its definition's.
   So what projects share lies in the shared files, and they do not fill with what is one project's.
 - **A package has 8 such files at most, of 16 MB together**: the next build that adds one joins them, first what it used, then the newest, until 16 MB are full. Refused: a file a function, 4,155 to open for the compiler; one file for all, as a database, which needs a lock and gives no room back as entries leave.
 - **Such a file begins with the list of its functions**: each one's key, place and hash, and a hash of the list. Only the list and what is taken are hashed, as 16 MB would take 80 ms.
@@ -185,7 +186,8 @@ A wrong hit gives a wrong program and says nothing, which is why Rust had to tur
 
 ## The plan
 
-Each step leaves the gate green. Those marked *shape* change nothing that a person sees. The numbers of the table above are measured again after 4, 6, 7 and 8, and a step that does not pay is not taken further.
+Each step leaves the gate green. Those marked *shape* change nothing that a person sees. The numbers of the table above are measured again after 4, 6, 7 and 8, and a step that does not pay is not taken further. Steps 6 and 7 come after steps 3 and 4 of the
+[optimizer](proposal-optimizer.md), as both change the same files.
 
 1. **The order of the checks.** What a program reaches, then the rest of each dependency, a package at a time; the types told to a debugger. The bootstrap checks in the order it does now, so `check --dump mir` prints instances by their paths, in both compilers. Its test: a build with every
    dependency said to be proven has the bytes of one with none.
@@ -194,7 +196,7 @@ Each step leaves the gate green. Those marked *shape* change nothing that a pers
 4. **A package found right, and a program already built.** The keys, the proofs and their effects, the record of an executable. An unchanged `check` or `build` reads and hashes the files and is done. The harness's tests of the section above.
 5. **Tests that passed, by their package's key**, and `--rerun`.
 6. **Machine code by the function.** First, as *shape*, `SealedFunction`, with code generation reading nothing else; then the stencils, their files and how they join. It saves up to 0.7 s of the compiler's build.
-7. **The optimizing.** A function's key before it is made of its first form, of whether each callee is called once or is part of a ring, of its size, and of the finished keys of those callees that may go into it. These come first already, a layer at a time. That is up to 1.4 s more.
+7. **The optimizing.** A function's key before it is made of its first form, of whether each callee is called once or is part of a ring, of its size, and of the finished keys of those callees that may go into it. These come first already, and still do where the [optimizer](proposal-optimizer.md) has no layer wait for another. That is up to 1.4 s more.
 8. **Tests that passed, by the code they reach**: the keys of every function and the contents of all data and tables from the test on. After 6.
 9. **The checked form of a package.** Before it is built, what of the 1.5 s of checks and the 0.3 of parsing and declarations it saves is measured on `std` alone, with the time to decode it, and its shape is proposed then. Files parsed by several threads are tried first, as that needs no cache.
 

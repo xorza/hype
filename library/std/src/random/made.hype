@@ -365,7 +365,7 @@ test "zeros make the simplest value" fn(heap: Heap) {
     assert(simplest[Sum](heap).as_str() == "Number(0)")
 }
 
-test "a seed makes the same values for good" fn(heap: Heap) {
+test "a seed makes the same values" fn(heap: Heap) {
     assert(made_of[bool](heap, 8, 4).as_str() == "[false, true, true, false]")
     assert(made_of[i8](heap, 8, 12).as_str() == "[-1, 74, -2, 3, 0, 0, -20, 0, -3, 101, -13, -15]")
     assert(made_of[u8](heap, 8, 8).as_str() == "[1, 20, 0, 255, 12, 4, 6, 4]")

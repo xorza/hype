@@ -31,7 +31,7 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   newest release upstream has changed, once a day in CI, and no version is released while it lists one: the change is carried over, or read and found
   not to matter, and the line has the newer commit then. Refused: the main branch upstream, where most changes are no release yet.
 - **`export` is what a program names, and `pub` what a package's own files share**: `platform`, the pools, `big` and
-  `decimal` export nothing, so a version may change them.
+  `decimal` export nothing, so no program depends on them.
 - **An `export enum` that a system, a protocol or a later feature may extend is `@non_exhaustive`**, as `OpenMode`, `FileKind`, `Streams` and
   the errors, as Rust's [`ErrorKind`](https://doc.rust-lang.org/std/io/enum.ErrorKind.html). One that stays closed though it looks as if it may grow says why in its comment, as `Ended`, `ChildRead`, `Ip` and `Ordering`; so does
   `StopError`, as a `_` outside would drop the child that a case gives back. Refused: open unless marked closed, against the
@@ -210,7 +210,7 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   generator passed by hand, as [Go](https://go.dev/blog/randv2) and [Rust](https://docs.rs/rand/latest/rand/) part them, two ways to ask for a number;
   a buffer of the system's numbers, global state. Cost: a caller can hand a library that makes a key numbers that can be guessed, and each of the
   system's is a call to it.
-- **A `SeededRandom` is [SplitMix64](https://doi.org/10.1145/2660193.2660195), and its numbers and what is made of them stay as they are for good.** Its state is
+- **A `SeededRandom` is [SplitMix64](https://doi.org/10.1145/2660193.2660195).** Its state is
   one count, so threads share it with no lock. Refused: PCG and xoshiro, as [NumPy](https://numpy.org/doc/stable/reference/random/bit_generators/index.html) and
   Rust have, whose state of 128 bits and more asks for one; a choice of generators. Cost: no number comes twice in 2^64, which a simulation of
   some 2^32 draws could tell from chance.
@@ -307,8 +307,8 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   [Eisel and Lemire's](https://arxiv.org/abs/2101.11408) reading, for as many, with the slow way still beside
   it. Of a text's digits 768 are read, and whether one after them is not zero.
 - **`sin`, `exp`, `ln`, `pow` and the others of a float give the exact result, rounded once**, so every system and the compiler give one
-  number, and no later version changes it. They are methods of `core`, as they ask the system for nothing. Refused:
-  [musl's](https://git.musl-libc.org/cgit/musl/tree/src/math), off by less than one place in the last digit, where a better version changes what programs
+  number, however it is worked out. They are methods of `core`, as they ask the system for nothing. Refused:
+  [musl's](https://git.musl-libc.org/cgit/musl/tree/src/math), off by less than one place in the last digit, where a better way to work it out changes what programs
   compute; the system's, which differ.
 - **Those of an `f32` are [CORE-MATH](https://core-math.gitlabpages.inria.fr/)'s**, under its MIT license, computed in `f64`.
 - **Those of an `f16` are the `f64`'s, rounded again**, which is the exact result [rounded once for every

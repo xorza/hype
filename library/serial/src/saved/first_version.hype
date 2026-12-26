@@ -1,5 +1,4 @@
-//! Files as the first version of the format has them. A later version that changes the format still reads these bytes, which are never
-//! written anew.
+//! Files as the format has them now, written down, so that a change of the format is seen.
 @when(test) module
 
 use core.alloc.Heap
