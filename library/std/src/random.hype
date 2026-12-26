@@ -5,7 +5,7 @@ use core.cmp.{Eq, Ord}
 use core.iter.{DoubleEndedIterator, Iterator}
 use core.marker.Copy
 use core.ops.Rem
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.sync.Atomic
 
 /// Where random numbers come from. The system's, with which a program starts, nobody can guess, so keys and
@@ -61,16 +61,20 @@ impl Random {
     }
 }
 
+/// How often a number of 64 bits is asked for at the most. Each is passed over less than once in two, so by chance none comes to it.
+comptime TRIES_MAX = 128_u32
+
 /// As likely each: of the numbers of 64 bits, the last that make no whole run of `end` are passed over, so 0 gives 0.
 fn below_word(end: u64) -> u64
         uses Random {
     let last = 0xffff_ffff_ffff_ffff - 0_u64.wrapping_sub(end) % end
-    loop {
+    for _ in 0..TRIES_MAX {
         let bits = Random.bits()
         if bits <= last {
             return bits % end
         }
     }
+    panic("the source of random numbers gives none that fits")
 }
 
 /// Numbers that all follow from the first, the seed: `with Random = SeededRandom.new(7)`. One seed gives the

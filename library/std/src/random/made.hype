@@ -51,7 +51,7 @@ fn made[T: Made](heap: Heap) -> T
     T.made(heap)
 }
 
-/// One value more, of a list and of a text: 7 times in 8, so there are 7 as often as not, and never for a zero.
+/// One value more, of a list and of a text: 7 times in 8, so there are 7 on average, and never for a zero.
 fn is_more() -> bool
         uses Random {
     Random.below(8_u8) != 0

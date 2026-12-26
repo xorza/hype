@@ -26,29 +26,41 @@ comptime S_PER_DAY = 86_400_i64
 comptime DAYS_PER_ERA = 146_097_i64
 /// From the first of March of the year 0 to the start of 1970.
 comptime DAYS_BEFORE_1970 = 719_468_i64
-/// A year up to here, either way, is one a `Time` can be of.
-comptime YEAR_MAX = 292_000_000_000_i64
+/// The least and the most seconds of a `Time`, the most whole days there are either way, and a year
+/// past those of all, either way: 1970 and 400 more.
+comptime LEAST_S = -0x7fff_ffff_ffff_ffff_i64 - 1
+comptime MOST_S = 0x7fff_ffff_ffff_ffff_i64
+comptime DAYS_MAX = MOST_S / S_PER_DAY
+comptime YEAR_END = DAYS_MAX / DAYS_PER_ERA * 400 + 2370
 
 impl Date {
-    /// The start of a day: `None` where the calendar has no such one, as of the 30th of February.
+    /// The start of a day: `None` where the calendar has no such one, as of the 30th of February, or no `Time` is of it, as some
+    /// 292 billion years from now.
     export fn new(year: i64, month: u8, day: u8) -> Option[Date] {
-        let is_there = -YEAR_MAX <= year &&
-            year <= YEAR_MAX &&
-            1 <= month &&
-            month <= 12 &&
-            1 <= day &&
-            day <= days_of(year, month)
-        is_there.then(|| Date(year:, month:, day:, hour: 0, minute: 0, second: 0, ns: 0))
+        Date.checked(Date(year:, month:, day:, hour: 0, minute: 0, second: 0, ns: 0))
     }
 
     /// The same day at a time: `None` where a day has no such one, as at 24:00:00.
     export fn at(self: Self, hour: u8, minute: u8, second: u8) -> Option[Date] {
-        if hour > 23 || minute > 59 || second > 59 {
-            return None
-        }
-        Some(
+        Date.checked(
             Date(year: self.year, month: self.month, day: self.day, hour:, minute:, second:, ns: 0),
         )
+    }
+
+    /// The date, where the calendar and the clock have it and a `Time` is of it.
+    fn checked(date: Date) -> Option[Date] {
+        let is_there = 1 <= date.month &&
+            date.month <= 12 &&
+            1 <= date.day &&
+            date.day <= days_of(date.year, date.month) &&
+            date.hour <= 23 &&
+            date.minute <= 59 &&
+            date.second <= 59
+        if !is_there {
+            return None
+        }
+        let _ = date.unix_s()?
+        Some(date)
     }
 
     /// [Counted](https://howardhinnant.github.io/date_algorithms.html#civil_from_days) in years that start in
@@ -73,6 +85,15 @@ impl Date {
     }
 
     export fn time(self: Self) -> Time {
+        let s = self.unix_s() else { panic("a `Time` is of each date") }
+        Time.from_unix(s, self.ns)
+    }
+
+    /// The seconds from the start of 1970, where a `Time` has so many.
+    fn unix_s(self: Self) -> Option[i64] {
+        if self.year < -YEAR_END || self.year > YEAR_END {
+            return None
+        }
         let month = i64.from(self.month)
         let year = self.year - if month <= 2 { 1 } else { 0 }
         let (whole: era, left: in_era) = floored(year, 400)
@@ -91,7 +112,12 @@ impl Date {
         } else {
             (days:, in_day:)
         }
-        Time.from_unix(days * S_PER_DAY + in_day, self.ns)
+        if days.abs() > DAYS_MAX {
+            return None
+        }
+        let whole = days * S_PER_DAY
+        let is_there = if in_day < 0 { whole >= LEAST_S - in_day } else { whole <= MOST_S - in_day }
+        is_there.then(|| whole + in_day)
     }
 
     export fn year(self: Self) -> i64 {
@@ -125,7 +151,8 @@ impl Date {
         self.ns
     }
 
-    /// The date a text is, one in UTC, which ends in `Z`. A part of a second has nine digits at most.
+    /// The date a text is, one in UTC, which ends in `Z`. A part of a second has nine digits at most, with zeros at its end or
+    /// without: `.250Z` is `.25Z`.
     export fn parse(text: &Str) -> Option[Date] {
         let (before: day, after: rest) = text.strip_suffix("Z")?.split_once("T")?
         let (sign:, digits:) = match day.strip_prefix("-") {
@@ -149,7 +176,7 @@ impl Date {
             }
             size
         } else {
-            // As few digits as it takes, and a year that has its sign: each date has one text.
+            // As few digits as it takes, and a year that has its sign: each day has one text.
             let is_short = year.len() == 6 || year.len() > 6 && !year.starts_with("0")
             if !is_short || sign > 0 && size <= 9999 || size == 0 {
                 return None
@@ -168,9 +195,7 @@ impl Date {
         if parts.next() is Some(_) {
             return None
         }
-        mut date = Date.new(year, month, day)?.at(hour, minute, second)?
-        date.ns = ns
-        Some(date)
+        Date.checked(Date(year:, month:, day:, hour:, minute:, second:, ns:))
     }
 }
 
@@ -300,10 +325,30 @@ test "a date and its text" fn(heap: Heap) {
         assert(Date.parse(*text) == Some(time.date()))
         assert(time.date().time() == time)
     }
-    // The least and the most a `Time` holds.
-    for s in &[-9_223_372_036_854_775_807_i64 - 1, 9_223_372_036_854_775_807] {
-        assert(Time.from_unix(*s, 0).date().time() == Time.from_unix(*s, 0))
+    // Of one with zeros at its end.
+    assert(Date.parse("2000-02-29T00:00:00.250Z") == Date.parse("2000-02-29T00:00:00.25Z"))
+    assert(Date.parse("2000-02-29T00:00:00.000Z") == Date.new(2000, 2, 29))
+}
+
+test "the first and the last date are those of a time" fn(heap: Heap) {
+    for (s:, text:, past:) in &[
+        (s: LEAST_S, text: "-292277022657-01-27T08:29:52Z", past: "-292277022657-01-27T08:29:51Z"),
+        (s: MOST_S, text: "+292277026596-12-04T15:30:07Z", past: "+292277026596-12-04T15:30:08Z"),
+    ] {
+        let time = Time.from_unix(*s, 0)
+        assert(String.from(heap, "${time}").as_str() == *text)
+        assert(Date.parse(*text) == Some(time.date()))
+        assert(time.date().time() == time)
+        assert(Date.parse(*past) is None)
     }
+    // The first day has no start, and the last no end.
+    assert(Date.new(-292_277_022_657, 1, 27) is None)
+    assert(Date.new(-292_277_022_657, 1, 28) is Some(_))
+    let last = Date.new(292_277_026_596, 12, 4) else { panic("it has a start") }
+    assert(last.at(15, 30, 7) is Some(_))
+    assert(last.at(23, 59, 59) is None)
+    assert(Date.new(292_277_026_596, 12, 5) is None)
+    assert(Date.new(292_277_026_597, 1, 1) is None)
 }
 
 test "of two dates the later is more" {
@@ -321,7 +366,8 @@ test "what is no date" {
     assert(Date.new(2024, 2, 29) is Some(_))
     assert(Date.new(2026, 2, 29) is None)
     assert(Date.new(1900, 2, 29) is None)
-    assert(Date.new(9_223_372_036_854_775_807, 1, 1) is None)
+    assert(Date.new(MOST_S, 1, 1) is None)
+    assert(Date.new(LEAST_S, 1, 1) is None)
     for text in &[
         "",
         "Z",
