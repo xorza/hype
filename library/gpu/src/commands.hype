@@ -5,12 +5,12 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.ops.Destroy
 use core.panic.panic
-use data.GpuData
-use device.{Device, Garbage, ROOT_SIZE_MAX, Recorder}
+use device.{Device, Garbage, Recorder}
+use draw_pass.DrawPass
 use format.Format
 use gpu_error.{GpuError, check}
 use picture.Picture
-use pipeline.{COLORS_MAX, DrawPipeline, Formats}
+use pipeline.{COLORS_MAX, Formats}
 use platform.vulkan
 use pointer.at
 
@@ -123,7 +123,7 @@ impl Commands {
             (commands.vkCmdSetViewport)(buffer, 0, 1, &viewport)
             (commands.vkCmdSetScissor)(buffer, 0, 1, &area)
         }
-        mut pass = DrawPass(device: self.device, buffer:, formats:, has_pipeline: false)
+        mut pass = DrawPass.new(self.device, buffer, formats)
         draw(&mut pass)
         unsafe { (commands.vkCmdEndRendering)(buffer) }
     }
@@ -176,74 +176,5 @@ impl Destroy for Commands {
         if !self.is_submitted {
             self.device.give_up(self.recorder, self.ticket)
         }
-    }
-}
-
-/// How many bytes a root has, asked as the program is compiled, which is when one that is too large is refused.
-fn root_size[R: GpuData]() -> usize {
-    let size = R.layout().size
-    if size > ROOT_SIZE_MAX {
-        panic("a draw is given ${ROOT_SIZE_MAX} bytes at most, and the rest by an address")
-    }
-    size
-}
-
-/// Gives the shaders of what comes next the bytes of `root`.
-fn set_root[R: GpuData](device: &Device, buffer: vulkan.VkCommandBuffer, root: &R) {
-    comptime SIZE = root_size[R]()
-    mut bytes: Array[u8, ROOT_SIZE_MAX] = Array.filled(0)
-    root.write(&mut bytes[..SIZE])
-    // Whole words, the rest of the last of them 0.
-    push(device, buffer, &bytes[..(SIZE + 3) / 4 * 4])
-}
-
-fn push(device: &Device, buffer: vulkan.VkCommandBuffer, words: &[u8]) {
-    if words.is_empty() {
-        return
-    }
-    unsafe {
-        (device.commands.vkCmdPushConstants)(
-            buffer,
-            device.layout,
-            vulkan.VK_SHADER_STAGE_ALL,
-            0,
-            u32.from(words.len()),
-            words.as_ptr(),
-        )
-    }
-}
-
-/// A pass that is being recorded, in which one draw follows another: where they cover each other, the later one is on top.
-export struct DrawPass {
-    device: &Device,
-    buffer: vulkan.VkCommandBuffer,
-    formats: Formats,
-    has_pipeline: bool,
-}
-
-impl DrawPass {
-    export fn set_pipeline(self: &mut Self, pipeline: &DrawPipeline) {
-        if pipeline.formats != self.formats {
-            panic(
-                "the pipeline `${pipeline.label}` draws to pictures of other formats than the pass has",
-            )
-        }
-        self.has_pipeline = true
-        unsafe {
-            (self.device.commands.vkCmdBindPipeline)(
-                self.buffer,
-                vulkan.VK_PIPELINE_BIND_POINT_GRAPHICS,
-                pipeline.handle,
-            )
-        }
-    }
-
-    /// Draws a triangle for each three of `vertices`, whose shaders read `root` as their push constants.
-    export fn draw[R: GpuData](self: &mut Self, root: &R, vertices: u32) {
-        if !self.has_pipeline {
-            panic("a draw needs a pipeline, which `set_pipeline` sets")
-        }
-        set_root(self.device, self.buffer, root)
-        unsafe { (self.device.commands.vkCmdDraw)(self.buffer, vertices, 1, 0, 0) }
     }
 }
