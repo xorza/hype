@@ -50,16 +50,21 @@ impl Severity {
 /// What a diagnostic is about.
 @derive(Copy, Eq)
 export enum Place {
+    /// Nothing that has a name, as the command as a whole.
+    Nowhere,
     /// A file itself, as its name: no line of it is shown.
     File(file: FileId),
     Span(at: Location),
 }
 
-/// The order errors print in: file by file, what is about a file itself before what is in it, and
-/// that by place.
+/// The order errors print in: what is about no file first, then file by file, what is about a file itself
+/// before what is in it, and that by place.
 impl Ord for Place {
     fn cmp(self: &Self, other: &Self) -> Ordering {
         match *self, *other {
+            .Nowhere, .Nowhere => Ordering.Equal,
+            .Nowhere, _ => Ordering.Less,
+            _, .Nowhere => Ordering.Greater,
             .File(file), .File(to) => file.cmp(&to),
             .File(file), .Span(at) => first_of(file.cmp(&at.file), Ordering.Less),
             .Span(at), .File(file) => first_of(at.file.cmp(&file), Ordering.Greater),
@@ -95,9 +100,15 @@ impl Eq for Diagnostic {
 }
 
 impl Diagnostic {
+    /// An error with no note.
+    export fn error(heap: Heap, place: Place, message: String) -> Diagnostic {
+        Diagnostic(severity: Severity.Error, message: message.move(), place:, notes: Vec.new(heap))
+    }
+
     /// Appends `path:line:col: error: message`, or `warning` by its severity, the source line and
     /// a line of carets under the span, then each note the same way under `note`. Lines and
-    /// columns print from 1. What is about a file itself is `path: error: message` alone.
+    /// columns print from 1. What is about a file itself is `path: error: message` alone, and what is about
+    /// none `error: message`.
     ///
     /// Of a span that runs past its first line, that line's part is marked; an empty span gets one
     /// caret. A tab prints as four spaces, and a character nobody would see as its escape, in a
@@ -109,6 +120,10 @@ impl Diagnostic {
     export fn render(self: &Self, files: &Table[SourceFile], out: &mut String) {
         let label = self.severity.label()
         match self.place {
+            .Nowhere => {
+                out.append("${label}: ")
+                push_line(self.message.as_str(), out)
+            },
             .File(file) => {
                 out.append("${Untrusted(text: files[file].name())}: ${label}: ")
                 push_line(self.message.as_str(), out)
@@ -444,12 +459,7 @@ test "the name of a file moves no cursor" fn(heap: Heap) {
     mut files = Table.new(heap)
     let file = files.push(file_of(heap, "a\x1b]0;x\x07.hype", "ab"))
     let rendered = |place: Place| {
-        let diagnostic = Diagnostic(
-            severity: Severity.Error,
-            message: String.from(heap, "wrong"),
-            place:,
-            notes: Vec.new(heap),
-        )
+        let diagnostic = Diagnostic.error(heap, place, String.from(heap, "wrong"))
         mut out = String.new(heap)
         diagnostic.render(&files, &mut out)
         out
@@ -460,4 +470,5 @@ test "the name of a file moves no cursor" fn(heap: Heap) {
             "a\\u{001B}]0;x\\u{0007}.hype:1:2: error: wrong\nab\n ^\n",
     )
     assert(rendered(Place.File(file)).as_str() == "a\\u{001B}]0;x\\u{0007}.hype: error: wrong\n")
+    assert(rendered(Place.Nowhere).as_str() == "error: wrong\n")
 }

@@ -1,7 +1,11 @@
 use core.cmp.Eq
 use core.marker.Copy
+use core.string.String
 use ir.error.Unbuilt
+use sema.program.Program
 use sema.program.instance.InstanceId
+use sema.program.names.instance_name
+use source.diagnostic.{Diagnostic, Place}
 use target.platform.Target
 
 /// A program with nothing wrong that is no code.
@@ -15,4 +19,42 @@ export enum CodegenError {
     FrameTooLarge(instance: InstanceId),
     /// A function with more code than its branches reach across.
     FunctionTooLarge(instance: InstanceId),
+}
+
+impl CodegenError {
+    /// The error as a reader sees it, at the name of the function it is about.
+    export fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+        let heap = program.heap
+        match *self {
+            .Unsupported(target) => Diagnostic.error(
+                heap,
+                Place.Nowhere,
+                String.from(heap, "no code is generated for `${target}` yet"),
+            ),
+            .Unbuilt(cause) => cause.diagnostic(program),
+            .FrameTooLarge(instance) => {
+                let instance = program.instances[instance]
+                let name = instance_name(program, instance)
+                Diagnostic.error(
+                    heap,
+                    Place.Span(program.def_location(instance.def)),
+                    String.from(heap, "`${name}` holds 16 MiB of locals or more"),
+                )
+            },
+            .FunctionTooLarge(instance) => {
+                let instance = program.instances[instance]
+                // As far as a branch of it reaches.
+                let most = match program.target.arch {
+                    .Aarch64 => "128 MiB",
+                    .X86_64 => "2 GiB",
+                }
+                let name = instance_name(program, instance)
+                Diagnostic.error(
+                    heap,
+                    Place.Span(program.def_location(instance.def)),
+                    String.from(heap, "`${name}` is more than ${most} of code"),
+                )
+            },
+        }
+    }
 }

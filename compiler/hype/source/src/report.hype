@@ -6,7 +6,8 @@ use core.cmp.{Ord, Ordering}
 use core.panic.assert
 use core.string.String
 use core.vec.Vec
-use diagnostic.{Diagnostic, Place, Severity}
+use diagnostic.{Diagnostic, Note, Place}
+use hidden_char.Untrusted
 use source_file.{FileId, SourceFile, file_of}
 use span.{Location, Span}
 
@@ -22,8 +23,54 @@ impl Report {
     export fn of_path(heap: Heap, path: String, message: String) -> Report {
         mut report = Report.new(heap)
         let place = Place.File(report.file(SourceFile.of_name(heap, path.move())))
-        let severity = Severity.Error
-        report.add(Diagnostic(severity:, message: message.move(), place:, notes: Vec.new(heap)))
+        report.add(Diagnostic.error(heap, place, message.move()))
+        report
+    }
+
+    /// The one error `message` about no file.
+    export fn nowhere(heap: Heap, message: String) -> Report {
+        mut report = Report.new(heap)
+        report.add(Diagnostic.error(heap, Place.Nowhere, message.move()))
+        report
+    }
+
+    /// Adds a remark with no place to each of its errors.
+    export fn remark(self: &mut Self, heap: Heap, message: &Str) {
+        for error in &mut self.errors {
+            error.notes.push(Note(message: String.from(heap, message), location: None))
+        }
+    }
+
+    /// Its errors as those of the file at `path`, for a reader who is shown no other: the name of the file
+    /// that one is about starts its message.
+    export fn told_of(self: Self, heap: Heap, path: String) -> Report {
+        let Report(files:, errors:) = self.move()
+        mut report = Report.new(heap)
+        let to = report.file(SourceFile.of_name(heap, path.move()))
+        for error in errors.move() {
+            let Diagnostic(severity:, message:, place: of, notes:) = error.move()
+            let about = match of {
+                .Nowhere => None,
+                .File(file) => Some(file),
+                .Span(at) => Some(at.file),
+            }
+            mut told = String.new(heap)
+            if about is Some(file) {
+                let name = files[file].name()
+                if name != report.files[to].name() {
+                    told.append("${Untrusted(text: name)}: ")
+                }
+            }
+            told.append(message.as_str())
+            report.add(
+                Diagnostic(
+                    severity:,
+                    message: told.move(),
+                    place: Place.File(to),
+                    notes: notes.move(),
+                ),
+            )
+        }
         report
     }
 
@@ -71,22 +118,16 @@ test "errors are in the order of their places" fn(heap: Heap) {
         (message: "1", place: at(first, 1)),
         (message: "4", place: at(first, 2)),
         (message: "0", place: Place.File(first)),
+        (message: "-", place: Place.Nowhere),
         (message: "2", place: at(first, 1)),
     ] {
-        report.add(
-            Diagnostic(
-                severity: Severity.Error,
-                message: String.from(heap, *message),
-                place: *place,
-                notes: Vec.new(heap),
-            ),
-        )
+        report.add(Diagnostic.error(heap, *place, String.from(heap, *message)))
     }
     mut order = String.new(heap)
     for error in report.errors() {
         order.append(error.message.as_str())
     }
-    assert(order.as_str() == "012345")
+    assert(order.as_str() == "-012345")
 }
 
 test "a file of which the name alone is known prints with its message" fn(heap: Heap) {
@@ -94,4 +135,26 @@ test "a file of which the name alone is known prints with its message" fn(heap: 
     mut out = String.new(heap)
     report.render(&mut out)
     assert(out.as_str() == "a/b: error: it is gone\n")
+}
+
+test "an error about no file, or about another, is told of the file it is shown in" fn(heap: Heap) {
+    let text = |text: &Str| String.from(heap, text)
+    let shown = |report: Report| {
+        mut out = String.new(heap)
+        report.render(&mut out)
+        out
+    }
+    mut nowhere = Report.nowhere(heap, text("no `git`"))
+    nowhere.remark(heap, "it fetches")
+    assert(shown(nowhere.move()).as_str() == "error: no `git`\nnote: it fetches\n")
+    mut nowhere = Report.nowhere(heap, text("no `git`"))
+    nowhere.remark(heap, "it fetches")
+    assert(
+        shown(nowhere.told_of(heap, text("p"))).as_str() ==
+            "p: error: no `git`\nnote: it fetches\n",
+    )
+    let of_it = Report.of_path(heap, text("p"), text("gone"))
+    assert(shown(of_it.told_of(heap, text("p"))).as_str() == "p: error: gone\n")
+    let of_other = Report.of_path(heap, text("q"), text("gone"))
+    assert(shown(of_other.told_of(heap, text("p"))).as_str() == "p: error: q: gone\n")
 }

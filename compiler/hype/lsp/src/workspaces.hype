@@ -6,6 +6,7 @@ use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
+use core.panic.panic
 use core.path.is_absolute
 use core.set.Set
 use core.string.String
@@ -341,11 +342,11 @@ fn add_checked(
         let message = note.message.as_str()
         notes.push(Related(uri: uri.move(), source:, at: at.span, message:))
     }
-    let (file:, span:) = match diagnostic.place {
-        .File(file) => (file:, span: Span.new(0, 0)),
-        .Span(at) => (file: at.file, span: at.span),
+    let span = match diagnostic.place {
+        .Nowhere | .File(_) => Span.new(0, 0),
+        .Span(at) => at.span,
     }
-    errors.add_checked(&files[file], span, diagnostic, notes.as_slice())
+    errors.add_checked(&files[file_of(diagnostic)], span, diagnostic, notes.as_slice())
 }
 
 /// Tells the syntax errors of the open files of a folder that its program has not, as one that is no
@@ -422,6 +423,7 @@ pub fn file_at(program: &Program, named: &Str) -> Option[FileId] {
 
 fn file_of(diagnostic: &Diagnostic) -> FileId {
     match diagnostic.place {
+        .Nowhere => { panic("an editor is told of files alone") },
         .File(file) => file,
         .Span(at) => at.file,
     }

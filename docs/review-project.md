@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 139 batches with 419 items in nine areas. No question for the owner is open.
+There are 138 batches with 415 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -10,7 +10,7 @@ There are 139 batches with 419 items in nine areas. No question for the owner is
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 11 | 29 |
 | `c` | the bootstrap, `compiler/c` | 8 | 23 |
 | `backend` | `ir`, `codegen` and `link` | 27 | 79 |
-| `front` | text, syntax, formatter, errors and the editor | 13 | 40 |
+| `front` | text, syntax, formatter, errors and the editor | 12 | 36 |
 | `driver` | the driver, manifests, collections and targets | 14 | 28 |
 | `core-std` | `library/core` and `library/std` | 14 | 61 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
@@ -512,9 +512,8 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| front-10 | One model for all errors | Errors of the backend get a place, and tests hold the form | - |
 | front-13 | The formatter's lines and comments | The one style must not change after the release | - |
-| front-21 | One file, one module | Whether a module may be a link | front-10 |
+| front-21 | One file, one module | Whether a module may be a link | - |
 | core-std-11 | Conditions on a caller are said by the types | What `std` may count on, and what its types say | - |
 | core-std-12 | `Out` writes bytes | The signature of `Out` | - |
 | core-std-13 | Errors, open enums and what an implementation is handed | Open enums and errors of waits; no word helps later | core-std-12 |
@@ -607,7 +606,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | harness-17 | `hype` is asked what the bootstrap is | `hype` is asked what the bootstrap is | harness-16 |
 | harness-18 | What an executable states of itself | What an executable says of itself | harness-16 |
 | harness-20 | One package for what the test programs share | The helpers of the test programs once | harness-16 |
-| front-26 | A chain is as long as it likes | A sum of 255 numbers is refused, against the document | front-10, sema-bodies-15, sema-bodies-17, c-19 |
+| front-26 | A chain is as long as it likes | A sum of 255 numbers is refused, against the document | sema-bodies-15, sema-bodies-17, c-19 |
 
 ### Wave 5. Speed and memory
 
@@ -665,7 +664,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | harness-25 | What the removal left behind | Words about what is gone | - |
 | harness-26 | A line of the library is no part of a case | An edit of the library changes no case | harness-12 |
 | harness-28 | Programs in strings of CMake become cases | Programs in strings become cases | - |
-| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4, c-7 to c-16, front-10 to front-12, front-21, harness-16 |
+| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4, c-7 to c-16 to front-12, front-21, harness-16 |
 | driver-20 | An interner is read one way | A change of names over all of `sema`, when it is quiet | driver-19 |
 | driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23, driver-25, driver-26 |
 | front-25 | Cleanup | What nothing uses in the editor | front-14, front-24 |

@@ -29,7 +29,7 @@ use sema.program.instance.InstanceId
 use sema.program.names.test_name
 use sema.program.package.PackageId
 use session.Session
-use source.hidden_char.Untrusted
+use source.report.Report
 use source.source_file.SourceFile
 use std.clock.Clock
 use std.env.Env
@@ -38,7 +38,7 @@ use std.input.In
 use std.out.Out
 use std.process.Processes
 use std.threads.Threads
-use streams.{print_all, tell}
+use streams.{print_all, tell, tell_report}
 use syntax.ast.Ast
 use syntax.node.TestKind
 use syntax.syntax_errors.render_errors
@@ -56,7 +56,7 @@ fn main(heap: Heap) -> u8
     let args = match Env.args() {
         Ok(args) => args,
         Err(error) => {
-            tell(String.from(heap, "error: ${error}\n").as_str())
+            tell_report(heap, &Report.nowhere(heap, String.from(heap, "${error}")))
             return NO_COMMAND
         },
     }
@@ -71,13 +71,13 @@ fn main(heap: Heap) -> u8
         Ok(.Format(package:, mode:)) => {
             match format_packages(heap, package, mode) {
                 Ok(is_well) => if is_well { 0 } else { FAILURE },
-                Err(error) => not_read(heap, &error),
+                Err(error) => not_read(heap, error.move()),
             }
         },
         Ok(.FormatInput) => {
             match format_input(heap) {
                 Ok(is_well) => if is_well { 0 } else { FAILURE },
-                Err(error) => not_read(heap, &error),
+                Err(error) => not_read(heap, error.move()),
             }
         },
         Ok(.Add(wanted)) => ended(heap, add(heap, wanted)),
@@ -86,7 +86,8 @@ fn main(heap: Heap) -> u8
         Ok(.Help) => { ended(heap, print_all(heap, USAGE)) },
         Ok(.Syntax(files:, is_manifest:)) => syntax(heap, files, is_manifest),
         Err(error) => {
-            tell(String.from(heap, "error: ${error}\n\n").as_str())
+            tell_report(heap, &Report.nowhere(heap, String.from(heap, "${error}")))
+            tell("\n")
             tell(USAGE)
             NO_COMMAND
         },
@@ -101,7 +102,7 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
     let hir = (dump == Some(Dump.Hir)).then(|| &mut form)
     let packages = match asked.packages(heap, package, Reader.Command) {
         Ok(packages) => packages.move(),
-        Err(error) => return not_read(heap, &error),
+        Err(error) => return not_read(heap, error.move()),
     }
     let (session:, roots:) = checked(heap, packages.as_slice(), target, None, hir.move()) else {
         return FAILURE
@@ -116,8 +117,9 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
             match Functions.build(heap, &session.program, entry, Verify.Every) {
                 Ok(functions) => functions.dump(&session.program, &mut form),
                 Err(error) => {
-                    let error = executable.unbuilt(heap, &session.program, error)
-                    tell(String.from(heap, "${error}\n").as_str())
+                    mut told = String.new(heap)
+                    error.diagnostic(&session.program).render(session.program.files(), &mut told)
+                    tell(told.as_str())
                     return FAILURE
                 },
             }
@@ -129,18 +131,16 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
 /// Prints why a command did not do its work, where it did not, and gives the status.
 fn ended(heap: Heap, done: Result[(), LoadError]) -> u8
         uses Out {
-    match &done {
+    match done.move() {
         Ok(_) => 0,
-        Err(error) => not_read(heap, error),
+        Err(error) => not_read(heap, error.move()),
     }
 }
 
 /// Prints what was not read or written, and gives the status of that.
-fn not_read(heap: Heap, error: &LoadError) -> u8
+fn not_read(heap: Heap, error: LoadError) -> u8
         uses Out {
-    mut told = String.new(heap)
-    error.render(&mut told)
-    tell(told.as_str())
+    tell_report(heap, &error.report(heap))
     FAILURE
 }
 
@@ -159,7 +159,7 @@ fn checked(
     let roots = match session.load(packages, Reader.Command) {
         Ok(roots) => roots.move(),
         Err(error) => {
-            not_read(heap, &error).drop()
+            not_read(heap, error.move()).drop()
             return None
         },
     }
@@ -181,12 +181,12 @@ fn build(heap: Heap, folder: &Str, target: Target, output: Option[&Str], verify:
     if output is Some(_) {
         match asked.program(heap, folder) {
             Ok(package) => packages.push(package.move()),
-            Err(error) => return not_read(heap, &error),
+            Err(error) => return not_read(heap, error.move()),
         }
     } else {
         match asked.programs(heap, folder) {
             Ok(found) => { packages = found.move() },
-            Err(error) => return not_read(heap, &error),
+            Err(error) => return not_read(heap, error.move()),
         }
     }
     // Each is a program of its own, so an executable is the same bytes whether its package is built
@@ -217,7 +217,7 @@ fn build_package(
     let entry = session.program.entry(root) else {
         let folder = package_files.folder_of(package)
         let main = path.join(heap, folder, "src/main.hype")
-        tell(String.from(heap, "${Untrusted.of(&main)}: error: no `fn main`\n").as_str())
+        tell_report(heap, &Report.of_path(heap, main.move(), String.from(heap, "no `fn main`")))
         return None
     }
     let output = match output {
@@ -225,7 +225,7 @@ fn build_package(
         None => match destination.of_program(heap, &session.program, root) {
             Ok(output) => output.move(),
             Err(error) => {
-                not_read(heap, &error).drop()
+                not_read(heap, error.move()).drop()
                 return None
             },
         },
@@ -246,7 +246,9 @@ fn write_executable(
     match executable.write(heap, &session.program, entry, output.as_str(), verify) {
         Ok(_) => Some(output.move()),
         Err(error) => {
-            tell(String.from(heap, "${error}\n").as_str())
+            mut told = String.new(heap)
+            error.render(heap, &session.program, &mut told)
+            tell(told.as_str())
             None
         },
     }
@@ -258,7 +260,7 @@ fn run(heap: Heap, folder: &Str, args: &[&Str]) -> u8
         uses Clock, Env, Fs, Out, Processes, Threads {
     let package = match asked.program(heap, folder) {
         Ok(package) => package.move(),
-        Err(error) => return not_read(heap, &error),
+        Err(error) => return not_read(heap, error.move()),
     }
     let output = build_package(heap, package.move(), host(), None, Verify.Skip) else {
         return FAILURE
@@ -266,14 +268,14 @@ fn run(heap: Heap, folder: &Str, args: &[&Str]) -> u8
     match executable.run(heap, output.as_str(), args) {
         Ok(status) => status,
         Err(error) => {
-            tell(String.from(heap, "${error}\n").as_str())
+            tell_report(heap, &error.report(heap))
             FAILURE
         },
     }
 }
 
 comptime CORE_ALONE: &Str =
-    "error: `hype.core` has nothing that says which of its tests to run: they run with those of a workspace that has `hype.std` too\n"
+    "`hype.core` has nothing that says which of its tests to run: they run with those of a workspace that has `hype.std` too"
 
 /// Runs the tests of the packages of `folder` whose name holds `only`. The
 /// status is a failure where one fails, or where none has such a name.
@@ -284,7 +286,7 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], options: TestOptions) -> u
     let packages = built_tests(heap, found.move()) else { return FAILURE }
     match test_run.run(heap, packages.as_slice(), left_out, options) {
         Ok(is_passed) => if is_passed { 0 } else { FAILURE },
-        Err(error) => not_read(heap, &error),
+        Err(error) => not_read(heap, error.move()),
     }
 }
 
@@ -297,14 +299,14 @@ fn bench(heap: Heap, folder: &Str, only: Option[&Str], against: Option[&Str]) ->
     let older = match against {
         Some(executable) => match older_build(heap, &found, executable, only else "") {
             Ok(older) => Some(older.move()),
-            Err(error) => return not_read(heap, &error),
+            Err(error) => return not_read(heap, error.move()),
         },
         None => None,
     }
     let packages = built_tests(heap, found.move()) else { return FAILURE }
     match bench_run.run(heap, packages.as_slice(), older.as_ref()) {
         Ok(is_passed) => if is_passed { 0 } else { FAILURE },
-        Err(error) => not_read(heap, &error),
+        Err(error) => not_read(heap, error.move()),
     }
 }
 
@@ -355,7 +357,7 @@ fn found_tests(heap: Heap, folder: &Str, only: Option[&Str], kind: TestKind) -> 
     let folders = match asked.packages(heap, folder, Reader.Command) {
         Ok(folders) => folders.move(),
         Err(error) => {
-            not_read(heap, &error).drop()
+            not_read(heap, error.move()).drop()
             return None
         },
     }
@@ -369,7 +371,7 @@ fn found_tests(heap: Heap, folder: &Str, only: Option[&Str], kind: TestKind) -> 
             if kind == TestKind.Test &&
                     session.program.core == Some(root) &&
                     session.program.has_tests(root) {
-                tell(CORE_ALONE)
+                tell_report(heap, &Report.nowhere(heap, String.from(heap, CORE_ALONE)))
                 return None
             }
             continue
@@ -398,7 +400,8 @@ fn found_tests(heap: Heap, folder: &Str, only: Option[&Str], kind: TestKind) -> 
         packages.push(FoundPackage(package: root, of: of.move(), entry: tests.entry))
     }
     if only is Some(only) && packages.is_empty() {
-        tell(String.from(heap, "error: no ${kind.word()}'s name holds `${only}`\n").as_str())
+        let message = String.from(heap, "no ${kind.word()}'s name holds `${only}`")
+        tell_report(heap, &Report.nowhere(heap, message.move()))
         return None
     }
     Some(FoundTests(session: session.move(), packages: packages.move(), left_out:))
@@ -423,12 +426,12 @@ fn syntax(heap: Heap, files: &[&Str], is_manifest: bool) -> u8
     for path in files {
         let source = match package_files.read(heap, String.from(heap, *path), Reader.Command) {
             Ok(source) => source.move(),
-            Err(error) => return not_read(heap, &error),
+            Err(error) => return not_read(heap, error.move()),
         }
         mut out = String.new(heap)
         describe(heap, source.move(), is_manifest, &mut out)
         if print_all(heap, out.as_str()) is Err(error) {
-            return not_read(heap, &error)
+            return not_read(heap, error.move())
         }
     }
     0

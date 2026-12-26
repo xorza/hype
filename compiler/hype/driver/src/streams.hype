@@ -7,6 +7,7 @@ use core.string.String
 use core.sync.Mutex
 use load_error.LoadError
 use package_files.of_path
+use source.report.Report
 use std.out.Out
 
 /// Writes `text` to the standard error. A stream that is closed, as a pipe whose reader left, has
@@ -14,6 +15,14 @@ use std.out.Out
 pub fn tell(text: &Str)
         uses Out {
     Out.write_error(text).drop()
+}
+
+/// Tells what is wrong as it prints.
+pub fn tell_report(heap: Heap, report: &Report)
+        uses Out {
+    mut told = String.new(heap)
+    report.render(&mut told)
+    tell(told.as_str())
 }
 
 /// Writes `text`, which the command was run for, to the standard output: a part of it is no success.

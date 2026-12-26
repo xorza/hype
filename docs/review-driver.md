@@ -716,4 +716,3 @@ Needs: driver-1 to driver-23, driver-25, driver-26: it is the last of this area 
 - **driver-10.** The tries of a search are a value, `Tries`, that has the least so far and whether one was cut, in the place of two out-parameters.
 - **driver-11.** `ModuleFile.of` makes a module of a file and holds how deep it lies, for a folder on the disk and for a repository. A label given to `add` is not held to be free before the
   fetch where a dependency is of the same repository, as it may be the package itself, which has an answer of its own. A path in `workspace.hype` is held by `PackageGraph.require_workspace`, beside `require`.
-- **driver-12.** `BuildError.NoFile` has no path, as the text is made where the output is known; front-10 gives each its own.

@@ -91,21 +91,27 @@ Imports system_imports(const Checked *checked, const bool *reachable, const char
     }
     return (Imports){names, count, by_index};
 }
+// Tells what a program is no executable for, at the name of the function it is about.
+static void refuse(Program *p, const Function *of, const char *before, const char *name,
+                   const char *after) {
+    const char *text = combine(p->arena, before, name, after);
+    const Text message = {text, strlen(text)};
+    const Token *at = of->enclosing ? of->node->first : token_of(of->node, R_NAME);
+    render(&of->module->syntax->file, at->span, "error", message, &p->diagnostics);
+}
 static bool supported_call(Program *p, const Function *caller, Intrinsic op) {
-    Buffer *error = &p->diagnostics;
     if ((op == SYSCALL || op == CLONE || op == CLONE_CHILD) && p->target.os != OS_LINUX) {
-        write_string(error, "error: `");
-        write_string(error, caller->qualified);
-        write_string(error, "` makes a system call, which an executable for ");
-        write_string(error, p->target.os == OS_MACOS ? "macOS" : "Windows");
-        write_string(error, " asks through its library\n");
+        refuse(p, caller, "`", caller->qualified,
+               p->target.os == OS_MACOS ? "` makes a system call, which an executable for macOS "
+                                          "asks through its library"
+                                        : "` makes a system call, which an executable for "
+                                          "Windows asks through its library");
         return false;
     }
     if (op == THREAD_ENTRY && p->target.os == OS_LINUX) {
-        write_string(error, "error: `");
-        write_string(error, caller->qualified);
-        write_string(error, "` asks for `thread_entry`, and Linux starts a thread by a system call "
-                            "that takes no function\n");
+        refuse(p, caller, "`", caller->qualified,
+               "` asks for `thread_entry`, and Linux starts a thread by a system call that takes "
+               "no function");
         return false;
     }
     return true;
@@ -146,10 +152,8 @@ static const bool *reachable_functions(const Checked *checked) {
         }
         const Mir *mir = queue[i]->mir;
         if (mir && mir->frame_size >= (size_t)16 * 1024 * 1024) {
-            Buffer *error = &checked->program->diagnostics;
-            write_string(error, "error: `");
-            write_string(error, queue[i]->qualified);
-            write_string(error, "` holds 16 MiB of locals or more\n");
+            refuse(checked->program, queue[i], "`", queue[i]->qualified,
+                   "` holds 16 MiB of locals or more");
             return NULL;
         }
         for (const BasicBlock *b = mir ? mir->blocks : NULL; b; b = b->next) {
@@ -209,10 +213,10 @@ bool executable(const Checked *checked, Buffer *image) {
     }
     for (const Function *f = checked->functions; f; f = f->next) {
         if (t.os == OS_LINUX && reachable[f->index] && external_function(f)) {
-            write_string(error, "error: an external function names its library on Linux, as "
-                                "`extern \"libc.so.6\"`, and `");
-            write_string(error, f->name);
-            write_string(error, "` names none\n");
+            refuse(p, f,
+                   "an external function names its library on Linux, as `extern \"libc.so.6\"`, "
+                   "and `",
+                   f->name, "` names none");
             return false;
         }
     }

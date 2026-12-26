@@ -466,14 +466,8 @@ fn a_release_that_is_not_kept_is_an_error_of_the_manifest() {
     let mut server = Server::start();
     server.send(&opened(&root, "src/main.hype", "fn main() { }\n"));
     let package = root.join("package.hype");
-    let named = package.to_str().unwrap().replace('\\', "/");
-    let why = format!(
-        "{named}: error: `https://example.org/a` at v1.0.0 is not fetched: `hype check` fetches it"
-    );
-    assert_eq!(
-        server.next().replace("\\\\", "/"),
-        told(&uri(&package), None, &[(0, 0, 0, &why)])
-    );
+    let why = "`https://example.org/a` at v1.0.0 is not fetched: `hype check` fetches it";
+    assert_eq!(server.next(), told(&uri(&package), None, &[(0, 0, 0, why)]));
     assert_eq!(
         server.next(),
         told(&uri(&root.join("src/main.hype")), Some(1), &[])

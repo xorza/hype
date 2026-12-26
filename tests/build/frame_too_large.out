@@ -1,3 +1,5 @@
 --- stderr
-error: `main.main` holds 16 MiB of locals or more
+frame_too_large/src/main.hype:28:4: error: `main.main` holds 16 MiB of locals or more
+fn main() {
+   ^^^^
 --- status 1

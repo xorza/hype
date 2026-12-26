@@ -3,10 +3,9 @@
 use collections.table.Table
 use core.alloc.Heap
 use core.cmp.Ord
-use core.fmt.{Show, Writer}
 use core.io_error.IoError
 use core.iter.Iterator
-use core.panic.{assert, panic}
+use core.panic.assert
 use core.string.String
 use core.vec.Vec
 use edit_error.EditError
@@ -62,105 +61,142 @@ pub enum LoadError {
 }
 
 impl LoadError {
-    /// Appends the error as it prints: its line, or those of a report.
-    pub fn render(self: &Self, out: &mut String) {
-        if self is .Manifest(report) {
-            return report.render(out)
-        }
-        self.write_line(&mut Writer.new(|piece| out.append(piece)))
-        out.append("\n")
-    }
-
-    /// A path or a name may hold a character that drives the terminal, or that ends the line, so each is
-    /// [`Untrusted`].
-    fn write_line(self: &Self, out: &mut Writer) {
-        match self {
-            .Io(path:, cause:) => out.write("${Untrusted.of(path)}: error: ${*cause}"),
+    /// The error as a reader sees it. A path or a name may hold a character that drives the terminal, or that
+    /// ends the line, so each is [`Untrusted`].
+    pub fn report(self: Self, heap: Heap) -> Report {
+        match self.move() {
+            .Manifest(report) => report.move(),
+            .Io(path:, cause:) => {
+                Report.of_path(heap, path.move(), String.from(heap, "${cause}"))
+            },
             .Source(path:, ..) => {
-                out.write("${Untrusted.of(path)}: error: the file is 4 GiB or larger")
+                Report.of_path(heap, path.move(), String.from(heap, "the file is 4 GiB or larger"))
             },
-            .TooDeep(path) => {
-                out.write("${Untrusted.of(path)}: error: folders are nested too deep")
-            },
+            .TooDeep(path) => Report.of_path(
+                heap,
+                path.move(),
+                String.from(heap, "folders are nested too deep"),
+            ),
             .Cycle(manifest:, folders:) => {
-                out.write("${Untrusted.of(manifest)}: error: the package depends on itself: ")
+                mut message = String.from(heap, "the package depends on itself: ")
                 for nth in 0..folders.len() {
                     if nth > 0 {
-                        out.put(" -> ")
+                        message.append(" -> ")
                     }
                     // The current folder is the empty path.
-                    let folder = &folders[nth]
-                    out.write(
-                        "${Untrusted(text: if folder.is_empty() { "." } else { folder.as_str() })}",
+                    let folder = folders[nth].as_str()
+                    message.append(
+                        "${Untrusted(text: if folder.is_empty() { "." } else { folder })}",
                     )
                 }
+                Report.of_path(heap, manifest.move(), message.move())
             },
-            .Manifest(_) => panic("a report is of several lines"),
             .StrayMember(workspace:, member:) => {
-                out.write(
-                    "${Untrusted.of(workspace)}: error: the member `${Untrusted.of(member)}` is behind a link, or in a workspace of its own",
+                let message = String.from(
+                    heap,
+                    "the member `${Untrusted.of(&member)}` is behind a link, or in a workspace of its own",
                 )
+                Report.of_path(heap, workspace.move(), message.move())
             },
-            .NoProgram(workspace) => {
-                out.write("${Untrusted.of(workspace)}: error: no member has a `src/main.hype`")
-            },
-            .SeveralPrograms(workspace:, programs:) => {
-                out.write("${Untrusted.of(workspace)}: error: several members have a program:")
-                for nth in 0..programs.len() {
-                    out.put(if nth == 0 { "" } else { "," })
-                    out.write(" `${Untrusted.of(&programs[nth])}`")
-                }
-                out.put(": the command takes the folder of one")
-            },
-            .SameExecutable(workspace:, name:, first:, second:) => out.write(
-                "${Untrusted.of(workspace)}: error: the executables of `${Untrusted.of(first)}` and `${Untrusted.of(second)}` are both `${Untrusted.of(name)}`: an `executable` in the manifest of one names it another way",
+            .NoProgram(workspace) => Report.of_path(
+                heap,
+                workspace.move(),
+                String.from(heap, "no member has a `src/main.hype`"),
             ),
-            .Conflict(root:, conflict:) => out.write("${Untrusted.of(root)}: error: ${*conflict}"),
+            .SeveralPrograms(workspace:, programs:) => {
+                mut message = String.from(heap, "several members have a program: ")
+                list(programs.as_slice(), &mut message)
+                message.append(": the command takes the folder of one")
+                Report.of_path(heap, workspace.move(), message.move())
+            },
+            .SameExecutable(workspace:, name:, first:, second:) => {
+                let message = String.from(
+                    heap,
+                    "the executables of `${Untrusted.of(&first)}` and `${Untrusted.of(&second)}` are both `${Untrusted.of(&name)}`: an `executable` in the manifest of one names it another way",
+                )
+                Report.of_path(heap, workspace.move(), message.move())
+            },
+            .Conflict(root:, conflict:) => {
+                Report.of_path(heap, root.move(), String.from(heap, "${conflict}"))
+            },
             .Changed(path:, folder:) => {
-                out.write(
-                    "${Untrusted.of(path)}: error: this is not what was fetched: without the folder `${Untrusted.of(folder)}` it is fetched again",
+                let message = String.from(
+                    heap,
+                    "this is not what was fetched: without the folder `${Untrusted.of(&folder)}` it is fetched again",
                 )
+                Report.of_path(heap, path.move(), message.move())
             },
-            .WrittenSince(path) => {
-                out.write(
-                    "${Untrusted.of(path)}: error: another program wrote the file, which is left as it is",
-                )
-            },
+            .WrittenSince(path) => Report.of_path(
+                heap,
+                path.move(),
+                String.from(heap, "another program wrote the file, which is left as it is"),
+            ),
             .Release(by:, repository:, at:, cause:) => {
-                out.write("${Untrusted.of(by)}: error: `${Untrusted.of(repository)}` ")
-                if *at is Some(at) {
-                    out.write("at ${at} ")
+                mut message = String.from(heap, "`${Untrusted.of(&repository)}` ")
+                if at is Some(at) {
+                    message.append("at ${at} ")
                 }
-                out.write("${*cause}")
+                message.append("${cause}")
+                mut report = Report.of_path(heap, by.move(), message.move())
+                cause.remark(heap, &mut report)
+                report
             },
-            .Edit(path:, cause:) => out.write("${Untrusted.of(path)}: error: ${*cause}"),
-            .NoBenches(executable) => out.write(
-                "${Untrusted.of(executable)}: error: this tells no benches: `hype bench` of the older code builds one that does",
+            .Edit(path:, cause:) => {
+                mut report = Report.of_path(heap, path.move(), String.from(heap, "${cause}"))
+                cause.remark(heap, &mut report)
+                report
+            },
+            .NoBenches(executable) => Report.of_path(
+                heap,
+                executable.move(),
+                String.from(
+                    heap,
+                    "this tells no benches: `hype bench` of the older code builds one that does",
+                ),
             ),
             .SeveralBenched(folders) => {
-                out.put(
-                    "error: `--against` takes an older build of one package, and several have benches:",
+                mut message = String.from(
+                    heap,
+                    "`--against` takes an older build of one package, and several have benches: ",
                 )
-                for nth in 0..folders.len() {
-                    out.put(if nth == 0 { "" } else { "," })
-                    out.write(" `${Untrusted.of(&folders[nth])}`")
-                }
+                list(folders.as_slice(), &mut message)
+                Report.nowhere(heap, message.move())
             },
-            .OlderIsNew(executable) => out.write(
-                "${Untrusted.of(executable)}: error: this run writes the file: a copy under another name stays the older build",
+            .OlderIsNew(executable) => Report.of_path(
+                heap,
+                executable.move(),
+                String.from(
+                    heap,
+                    "this run writes the file: a copy under another name stays the older build",
+                ),
             ),
-            .NoGit => {
-                out.put(
-                    "error: no `git` in the folders of `PATH`: a package of a repository is fetched by it",
-                )
-            },
-            .NoCache(variable) => out.write(
-                "error: neither `HYPE_CACHE` nor `${Untrusted.of(variable)}` is set, so there is no place for what is fetched",
+            .NoGit => Report.nowhere(
+                heap,
+                String.from(
+                    heap,
+                    "no `git` in the folders of `PATH`: a package of a repository is fetched by it",
+                ),
             ),
-            .Variable(name) => out.write(
-                "error: the variable `${Untrusted.of(name)}` is not UTF-8",
+            .NoCache(variable) => Report.nowhere(
+                heap,
+                String.from(
+                    heap,
+                    "neither `HYPE_CACHE` nor `${Untrusted.of(&variable)}` is set, so there is no place for what is fetched",
+                ),
+            ),
+            .Variable(name) => Report.nowhere(
+                heap,
+                String.from(heap, "the variable `${Untrusted.of(&name)}` is not UTF-8"),
             ),
         }
+    }
+}
+
+/// Appends each of `names`, a comma between them.
+fn list(names: &[String], message: &mut String) {
+    for nth in 0..names.len() {
+        message.append(if nth == 0 { "" } else { ", " })
+        message.append("`${Untrusted.of(&names[nth])}`")
     }
 }
 
@@ -177,33 +213,116 @@ pub fn broken(heap: Heap, source: SourceFile, ast: &Ast, errors: &[ManifestError
     LoadError.Manifest(report.move())
 }
 
-test "a path in an error moves no cursor and ends no line" fn(heap: Heap) {
-    let path = || String.from(heap, "a\x1b]0;x\x07\n")
-    let shown = |error: LoadError| {
-        mut text = String.new(heap)
-        error.render(&mut text)
-        text
+test "each error prints as a line, and below it what it leaves out" fn(heap: Heap) {
+    let text = |text: &Str| String.from(heap, text)
+    let folders = |all: &[&Str]| all.iter().map(|one| text(*one)).collect(heap)
+    let cases: Vec[(error: LoadError, shown: &Str)] = Vec.from(
+        heap,
+        [
+            (
+                error: LoadError.Io(path: text("p"), cause: IoError.NotFound),
+                shown: "p: error: no such file or folder\n",
+            ),
+            (error: LoadError.TooDeep(text("p")), shown: "p: error: folders are nested too deep\n"),
+            (
+                error: LoadError.Cycle(manifest: text("p"), folders: folders(&["", "a", ""])),
+                shown: "p: error: the package depends on itself: . -> a -> .\n",
+            ),
+            (
+                error: LoadError.StrayMember(workspace: text("w"), member: text("m")),
+                shown: "w: error: the member `m` is behind a link, or in a workspace of its own\n",
+            ),
+            (
+                error: LoadError.NoProgram(text("w")),
+                shown: "w: error: no member has a `src/main.hype`\n",
+            ),
+            (
+                error: LoadError.SeveralPrograms(
+                    workspace: text("w"),
+                    programs: folders(&["a", "b"]),
+                ),
+                shown:
+                    "w: error: several members have a program: `a`, `b`: the command takes the folder of one\n",
+            ),
+            (
+                error: LoadError.SameExecutable(
+                    workspace: text("w"),
+                    name: text("n"),
+                    first: text("a"),
+                    second: text("b"),
+                ),
+                shown:
+                    "w: error: the executables of `a` and `b` are both `n`: an `executable` in the manifest of one names it another way\n",
+            ),
+            (
+                error: LoadError.Changed(path: text("p"), folder: text("f")),
+                shown:
+                    "p: error: this is not what was fetched: without the folder `f` it is fetched again\n",
+            ),
+            (
+                error: LoadError.WrittenSince(text("p")),
+                shown: "p: error: another program wrote the file, which is left as it is\n",
+            ),
+            (
+                error: LoadError.Release(
+                    by: text("p"),
+                    repository: text("r"),
+                    at: None,
+                    cause: ReleaseError.Git(text("a\nb")),
+                ),
+                shown: "p: error: `r` is not fetched\nnote: a\nnote: b\n",
+            ),
+            (
+                error: LoadError.Edit(
+                    path: text("p"),
+                    cause: EditError.Several(
+                        repository: text("r"),
+                        folders: folders(&["a", "b/c"]),
+                    ),
+                ),
+                shown:
+                    "p: error: `r` has several packages, and the command takes the folder of one\nnote: one is in `a`\nnote: one is in `b/c`\n",
+            ),
+            (
+                error: LoadError.NoBenches(text("p")),
+                shown:
+                    "p: error: this tells no benches: `hype bench` of the older code builds one that does\n",
+            ),
+            (
+                error: LoadError.SeveralBenched(folders(&["a", "b"])),
+                shown:
+                    "error: `--against` takes an older build of one package, and several have benches: `a`, `b`\n",
+            ),
+            (
+                error: LoadError.OlderIsNew(text("p")),
+                shown:
+                    "p: error: this run writes the file: a copy under another name stays the older build\n",
+            ),
+            (
+                error: LoadError.NoGit,
+                shown:
+                    "error: no `git` in the folders of `PATH`: a package of a repository is fetched by it\n",
+            ),
+            (
+                error: LoadError.NoCache(text("HOME")),
+                shown:
+                    "error: neither `HYPE_CACHE` nor `HOME` is set, so there is no place for what is fetched\n",
+            ),
+            (error: LoadError.Variable(text("V")), shown: "error: the variable `V` is not UTF-8\n"),
+            // A path in it moves no cursor and ends no line.
+            (
+                error: LoadError.Io(path: text("a\x1b]0;x\x07\n"), cause: IoError.NotFound),
+                shown: "a\\u{001B}]0;x\\u{0007}\\u{000A}: error: no such file or folder\n",
+            ),
+            (
+                error: LoadError.Cycle(manifest: text("p"), folders: folders(&["\n"])),
+                shown: "p: error: the package depends on itself: \\u{000A}\n",
+            ),
+        ],
+    )
+    for (error:, shown:) in cases.move() {
+        mut out = String.new(heap)
+        error.report(heap).render(&mut out)
+        assert(out.as_str() == shown)
     }
-    let unread = shown(LoadError.Io(path: path(), cause: IoError.NotFound))
-    assert(unread.as_str() == "a\\u{001B}]0;x\\u{0007}\\u{000A}: error: no such file or folder\n")
-    let cycle = shown(
-        LoadError.Cycle(
-            manifest: String.from(heap, "package.hype"),
-            folders: Vec.from(heap, [String.new(heap), path(), String.new(heap)]),
-        ),
-    )
-    assert(
-        cycle.as_str() ==
-            "package.hype: error: the package depends on itself: . -> a\\u{001B}]0;x\\u{0007}\\u{000A} -> .\n",
-    )
-    // The lines a message has itself stay.
-    let several = EditError.Several(
-        repository: String.from(heap, "r"),
-        folders: Vec.from(heap, [path()]),
-    )
-    let edit = shown(LoadError.Edit(path: String.from(heap, "p"), cause: several.move()))
-    assert(
-        edit.as_str() ==
-            "p: error: `r` has several packages, and the command takes the folder of one:\n    a\\u{001B}]0;x\\u{0007}\\u{000A}\n",
-    )
 }

@@ -113,6 +113,7 @@ pub fn program(
     match read.move() {
         Ok(_) => Ok(session.into_program()),
         Err(.Manifest(report)) => fail report.move(),
+        // What it is about may be a file that no editor shows, or none.
         Err(error) => {
             let workspace = package_files.workspace(heap, folder)
             let has_workspace = exists(heap, workspace.as_str()) catch _ { false }
@@ -121,10 +122,7 @@ pub fn program(
             } else {
                 package_files.manifest(heap, folder)
             }
-            mut text = String.new(heap)
-            error.render(&mut text)
-            let message = String.from(heap, text.as_str().trim_end())
-            fail Report.of_path(heap, path.move(), message.move())
+            fail error.report(heap).told_of(heap, path.move())
         },
     }
 }

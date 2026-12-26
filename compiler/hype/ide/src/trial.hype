@@ -80,7 +80,7 @@ fn told_count(program: &Program, file: &Str, message: &Str) -> usize {
         .diagnostics()
         .iter()
         .filter(|of| of.message.as_str() == message && match of.place {
-            .File(_) => false,
+            .Nowhere | .File(_) => false,
             .Span(at) => program.files()[at.file].name() == file,
         })
         .count()

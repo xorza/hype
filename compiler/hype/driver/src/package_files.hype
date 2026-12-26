@@ -246,7 +246,7 @@ test "a file that another program wrote is left as it is" fn(heap: Heap) -> Resu
     mut told = String.new(heap)
     match replace(heap, path, "ours", "new") {
         Ok(()) => panic("it is theirs"),
-        Err(error) => error.render(&mut told),
+        Err(error) => error.report(heap).render(&mut told),
     }
     let left = read_text(heap, path)?
     Fs.remove(path)?

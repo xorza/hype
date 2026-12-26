@@ -1,7 +1,9 @@
+use core.alloc.Heap
 use core.fmt.{Show, Writer}
 use core.string.String
 use core.vec.Vec
 use source.hidden_char.Untrusted
+use source.report.Report
 
 /// Why a manifest is not changed.
 pub enum EditError {
@@ -21,6 +23,18 @@ pub enum EditError {
     Several(repository: String, folders: Vec[String]),
     /// No dependency has the name.
     NoDependency(label: String),
+}
+
+impl EditError {
+    /// Adds what its line leaves out to a report of it.
+    pub fn remark(self: &Self, heap: Heap, report: &mut Report) {
+        if self is .Several(folders:, ..) {
+            for folder in folders {
+                let line = String.from(heap, "one is in `${Untrusted.of(folder)}`")
+                report.remark(heap, line.as_str())
+            }
+        }
+    }
 }
 
 impl Show for EditError {
@@ -52,13 +66,10 @@ impl Show for EditError {
             .NoVersion(repository) => out.write(
                 "`${Untrusted.of(repository)}` has no tag of a version, as `v1.4.0`: `--at` takes a commit",
             ),
-            .Several(repository:, folders:) => {
+            .Several(repository:, ..) => {
                 out.write(
-                    "`${Untrusted.of(repository)}` has several packages, and the command takes the folder of one:",
+                    "`${Untrusted.of(repository)}` has several packages, and the command takes the folder of one",
                 )
-                for folder in folders {
-                    out.write("\n    ${Untrusted.of(folder)}")
-                }
             },
             .NoDependency(label) => out.write(
                 "no dependency has the name `${Untrusted.of(label)}`",

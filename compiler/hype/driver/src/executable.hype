@@ -6,53 +6,69 @@ use core.alloc.Heap
 use core.io_error.IoError
 use core.path
 use core.string.String
-use ir.error.Unbuilt
 use ir.verify.Verify
 use link.error.LinkError
 use link.object.Output
 use sema.program.Program
 use sema.program.instance.InstanceId
-use sema.program.names.instance_name
-use source.hidden_char.Untrusted
+use source.report.Report
 use std.clock.Clock
 use std.fs.{FileInfo, Fs, OpenMode}
-use std.process.{Child, Command, Processes}
+use std.process.{Child, Command, Ended, Processes}
 use std.threads.Threads
-use target.platform.Os
 use whole_file
 
 /// Why a program with nothing wrong is no executable.
-enum BuildError {
+pub enum BuildError {
     Codegen(cause: CodegenError),
     Link(cause: LinkError),
-    Output(cause: IoError),
+    /// A file at `path` is not written.
+    Output(path: String, cause: IoError),
     /// The place of the executable is that of a device or a pipe.
-    NoFile,
+    NoFile(path: String),
 }
 
-/// Compiles the program from `entry` and writes its executable to `output`, and before it what a
-/// debugger reads, beside it. With anything in the way, that is the error, as it prints.
-pub fn write(
-    heap: Heap,
-    program: &Program,
-    entry: InstanceId,
-    output: &Str,
-    verify: Verify,
-) -> Result[(), String]
-        uses Clock, Fs, Threads {
-    match written(heap, program, entry, output, verify) {
-        Ok(_) => Ok(()),
-        Err(.Codegen(cause)) => fail described(heap, program, cause),
-        Err(.Link(cause)) => fail String.from(heap, "error: ${cause}"),
-        Err(.Output(cause)) => fail String.from(
-            heap,
-            "${Untrusted(text: output)}: error: ${cause}",
-        ),
-        Err(.NoFile) => fail String.from(heap, "${Untrusted(text: output)}: error: is no file"),
+impl BuildError {
+    /// Appends the error as it prints: what `program` is refused for is told at its place in it.
+    pub fn render(self: &Self, heap: Heap, program: &Program, out: &mut String) {
+        let of = |path: &String| String.from(heap, path.as_str())
+        let report = match self {
+            .Codegen(cause) => return cause.diagnostic(program).render(program.files(), out),
+            .Link(cause) => Report.nowhere(heap, String.from(heap, "${*cause}")),
+            .Output(path:, cause:) => Report.of_path(
+                heap,
+                of(path),
+                String.from(heap, "${*cause}"),
+            ),
+            .NoFile(path) => Report.of_path(heap, of(path), String.from(heap, "is no file")),
+        }
+        report.render(out)
     }
 }
 
-fn written(
+/// Why a program that was started has no status to give.
+pub enum RunError {
+    /// `program` is not started, or not waited for.
+    Start(program: String, cause: IoError),
+    Ended(ended: Ended),
+}
+
+impl RunError {
+    pub fn report(self: Self, heap: Heap) -> Report {
+        match self.move() {
+            .Start(program:, cause:) => {
+                Report.of_path(heap, program.move(), String.from(heap, "${cause}"))
+            },
+            .Ended(ended) => {
+                Report.nowhere(heap, String.from(heap, "the program was ended: ${ended}"))
+            },
+        }
+    }
+}
+
+/// Compiles the program from `entry` and writes its executable to `output`, and before it what a
+/// debugger reads, beside it.
+pub fn write(
     heap: Heap,
     program: &Program,
     entry: InstanceId,
@@ -60,10 +76,12 @@ fn written(
     verify: Verify,
 ) -> Result[(), BuildError]
         uses Clock, Fs, Threads {
-    let name = path.name(output) else { fail BuildError.Output(IoError.InvalidPath) }
+    let name = path.name(output) else {
+        fail BuildError.Output(path: String.from(heap, output), cause: IoError.InvalidPath)
+    }
     // What is written is moved there, and no device is to be gone for it. What else is wrong the writing tells.
     if Fs.info(output) is Ok(FileInfo(kind: .Other, ..)) {
-        fail BuildError.NoFile
+        fail BuildError.NoFile(String.from(heap, output))
     }
     let linked = match compile(heap, program, entry, verify) {
         Ok(object) => match object.link(
@@ -81,16 +99,18 @@ fn written(
         Err(cause) => fail BuildError.Codegen(cause),
     }
     let debug = path.join(heap, path.parent(output) else "", linked.debug_path.as_str())
-    output_of(Fs.make_folders(path.parent(debug.as_str()) else ""))?
-    output_of(whole_file.write(heap, debug.as_str(), linked.debug.as_slice(), OpenMode.Write))?
+    let debug = debug.as_str()
+    let folder = path.parent(debug) else ""
+    output_of(heap, folder, Fs.make_folders(folder))?
+    let written = whole_file.write(heap, debug, linked.debug.as_slice(), OpenMode.Write)
+    output_of(heap, debug, written)?
     // Another run may start the one that is there.
     let bytes = linked.executable.as_slice()
-    output_of(whole_file.write(heap, output, bytes, OpenMode.WriteProgram))
+    output_of(heap, output, whole_file.write(heap, output, bytes, OpenMode.WriteProgram))
 }
 
-/// Runs an executable to its end with `args` and this program's streams, and gives its status. Where it
-/// has none, that is the error, as it prints.
-pub fn run(heap: Heap, program: &Str, args: &[&Str]) -> Result[u8, String]
+/// Runs an executable to its end with `args` and this program's streams, and gives its status.
+pub fn run(heap: Heap, program: &Str, args: &[&Str]) -> Result[u8, RunError]
         uses Processes {
     let ended = match Child.start(&Command(program:, args:)) {
         Ok(child) => child.wait(),
@@ -103,76 +123,15 @@ pub fn run(heap: Heap, program: &Str, args: &[&Str]) -> Result[u8, String]
                 .Exited(status) => if status <= 0xff { return Ok(u8.from(status)) },
                 .Killed(..) => (),
             }
-            fail String.from(heap, "error: the program was ended: ${ended}")
+            fail RunError.Ended(ended)
         },
-        Err(cause) => fail String.from(heap, "${Untrusted(text: program)}: error: ${cause}"),
+        Err(cause) => fail RunError.Start(program: String.from(heap, program), cause: cause.move()),
     }
 }
 
-fn output_of(result: Result[(), IoError]) -> Result[(), BuildError] {
+fn output_of(heap: Heap, path: &Str, result: Result[(), IoError]) -> Result[(), BuildError] {
     match result {
         Ok(_) => Ok(()),
-        Err(cause) => fail BuildError.Output(cause.move()),
-    }
-}
-
-/// Why there is no code, as it prints, with no line end.
-fn described(heap: Heap, program: &Program, error: CodegenError) -> String {
-    match error {
-        .Unsupported(target) => String.from(
-            heap,
-            "error: no code is generated for `${target}` yet",
-        ),
-        .Unbuilt(cause) => unbuilt(heap, program, cause),
-        .FrameTooLarge(instance) => {
-            let instance = instance_name(program, program.instances[instance])
-            String.from(heap, "error: `${instance}` holds 16 MiB of locals or more")
-        },
-        .FunctionTooLarge(instance) => {
-            let instance = instance_name(program, program.instances[instance])
-            // As far as a branch of it reaches.
-            let most = match program.target.arch {
-                .Aarch64 => "128 MiB",
-                .X86_64 => "2 GiB",
-            }
-            String.from(heap, "error: `${instance}` is more than ${most} of code")
-        },
-    }
-}
-
-/// Why a function has no code for the target, as it prints, with no line end.
-pub fn unbuilt(heap: Heap, program: &Program, error: Unbuilt) -> String {
-    match error {
-        .NoSyscall(caller) => {
-            let system = if program.target.os == Os.Macos { "macOS" } else { "Windows" }
-            let caller = instance_name(program, program.instances[caller])
-            String.from(
-                heap,
-                "error: `${caller}` makes a system call, which an executable for ${system} asks through its library",
-            )
-        },
-        .NoThreadEntry(caller) => {
-            let caller = instance_name(program, program.instances[caller])
-            String.from(
-                heap,
-                "error: `${caller}` asks for `thread_entry`, and Linux starts a thread by a system call that takes no function",
-            )
-        },
-        .NoRuntime(callee) => String.from(
-            heap,
-            "error: an executable's `${program.name(callee)}` calls a function of the standard library, which no package declares",
-        ),
-        .NoExtern(callee) => String.from(
-            heap,
-            "error: an external function names its library on Linux, as `extern \"libc.so.6\"`, and `${program.name(callee)}` names none",
-        ),
-        .TwoLibraries(callee:, other:) => String.from(
-            heap,
-            "error: `${program.name(callee)}` is of `${program.library_of(callee) else { "" }}` and of `${program.library_of(other) else { "" }}`, and Linux looks a name up in every library, so one would run for both",
-        ),
-        .OneFile(callee:, other:) => String.from(
-            heap,
-            "error: `${program.name(callee)}` is of `${program.library_of(callee) else { "" }}` and `${program.name(other)}` of `${program.library_of(other) else { "" }}`, and musl loads one library of a file's name",
-        ),
+        Err(cause) => fail BuildError.Output(path: String.from(heap, path), cause: cause.move()),
     }
 }

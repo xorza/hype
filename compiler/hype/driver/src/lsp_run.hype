@@ -9,13 +9,14 @@ use lsp.framing.Frames
 use lsp.server.{Next, Server, Work}
 use manifest.content_hash.ContentHash
 use reader.Reader
+use source.report.Report
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
 use std.input.In
 use std.out.Out
 use std.process.Processes
-use streams.tell
+use streams.tell_report
 
 /// Answers an editor until it ends, and gives the status of the process. An input that ends, or that no
 /// message can be read from, is an editor that is gone.
@@ -35,7 +36,8 @@ pub fn serve(heap: Heap) -> u8
         let message = match frames.next() {
             Ok(message) => message.move(),
             Err(error) => {
-                tell(String.from(heap, "error: no message can be read: ${error}\n").as_str())
+                let message = String.from(heap, "no message can be read: ${error}")
+                tell_report(heap, &Report.nowhere(heap, message.move()))
                 return GONE
             },
         }

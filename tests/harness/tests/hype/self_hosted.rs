@@ -1071,8 +1071,16 @@ fn never_called() { unsafe { unused() } }
     assert_eq!(libraries[1].1, ["_WSASetLastError", "_WSAGetLastError"]);
     assert_eq!(libraries[2].1, ["_BCryptCloseAlgorithmProvider"]);
 
-    let of_linux = "--- stderr\nerror: an external function names its library on Linux, as \
-                    `extern \"libc.so.6\"`, and `GetTickCount64` names none\n--- status 1\n";
+    let of_linux = format!(
+        "\
+--- stderr
+{}/src/main.hype:2:18: error: an external function names its library on Linux, as `extern \"libc.so.6\"`, and `GetTickCount64` names none
+unsafe extern fn GetTickCount64() -> u64
+                 ^^^^^^^^^^^^^^
+--- status 1
+",
+        program.name
+    );
     assert_eq!(built("x86_64-linux"), of_linux);
 }
 

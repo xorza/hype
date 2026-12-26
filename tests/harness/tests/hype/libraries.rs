@@ -113,14 +113,30 @@ fn main() {
     }
     // A name is looked up in every library, so one of the two would run for both.
     let twice = program("twice", TWICE);
-    let refused = "--- stderr\nerror: `f` is of `libb.so` and of `liba.so`, and Linux looks a name up in \
-                   every library, so one would run for both\n--- status 1\n";
+    let refused = "\
+--- stderr
+twice/src/other.hype:1:28: error: `f` is of `libb.so` and of `liba.so`, and Linux looks a name up in every library, so one would run for both
+unsafe extern \"libb.so\" fn f()
+                           ^
+twice/src/main.hype:3:28: note: the other is here
+unsafe extern \"liba.so\" fn f()
+                           ^
+--- status 1
+";
     assert_eq!(built(&twice, "x86_64-linux"), refused);
     // glibc is asked for each by its whole path, and musl by the name of the file.
     let folders = program("folders", FOLDERS);
     assert_eq!(built(&folders, "x86_64-linux"), "--- status 0\n");
-    let refused = "--- stderr\nerror: `g` is of `$ORIGIN/b/libf.so` and `f` of `$ORIGIN/a/libf.so`, and musl loads \
-                   one library of a file's name\n--- status 1\n";
+    let refused = "\
+--- stderr
+folders/src/main.hype:2:38: error: `g` is of `$ORIGIN/b/libf.so` and `f` of `$ORIGIN/a/libf.so`, and musl loads one library of a file's name
+unsafe extern \"$ORIGIN/b/libf.so\" fn g()
+                                     ^
+folders/src/main.hype:1:38: note: the other is here
+unsafe extern \"$ORIGIN/a/libf.so\" fn f()
+                                     ^
+--- status 1
+";
     assert_eq!(built(&folders, "x86_64-linux-musl"), refused);
     for target in &*LINUX_HOSTS {
         let ran = ended(&mut calls.native_of(target), &calls.above);

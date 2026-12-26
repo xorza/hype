@@ -1,6 +1,8 @@
 === aarch64-linux: build
 --- stderr
-error: an external function names its library on Linux, as `extern "libc.so.6"`, and `getpid` names none
+extern_linux/src/main.hype:7:18: error: an external function names its library on Linux, as `extern "libc.so.6"`, and `getpid` names none
+unsafe extern fn getpid() -> i32
+                 ^^^^^^
 --- status 1
 === aarch64-macos: build
 --- status 0
@@ -9,7 +11,9 @@ error: an external function names its library on Linux, as `extern "libc.so.6"`,
 --- status 0
 === x86_64-linux: build
 --- stderr
-error: an external function names its library on Linux, as `extern "libc.so.6"`, and `getpid` names none
+extern_linux/src/main.hype:7:18: error: an external function names its library on Linux, as `extern "libc.so.6"`, and `getpid` names none
+unsafe extern fn getpid() -> i32
+                 ^^^^^^
 --- status 1
 === x86_64-windows: build
 --- status 0

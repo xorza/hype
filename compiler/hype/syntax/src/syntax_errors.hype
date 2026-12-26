@@ -7,9 +7,7 @@ use core.cmp.Ord
 use core.string.String
 use core.vec.Vec
 use error.SyntaxError
-use source.diagnostic.{Diagnostic, Place, Severity}
 use source.source_file.{FileId, SourceFile}
-use source.span.Location
 
 /// Appends the errors of a file, whose tree is `ast`, as they print, in the order of the text.
 export fn render_errors(
@@ -20,13 +18,7 @@ export fn render_errors(
     out: &mut String,
 ) {
     for error in &in_order(heap, ast.errors()) {
-        let diagnostic = Diagnostic(
-            severity: Severity.Error,
-            message: error.kind.message(heap),
-            place: Place.Span(Location(file:, span: error.at)),
-            notes: Vec.new(heap),
-        )
-        diagnostic.render(files, out)
+        error.diagnostic(heap, file).render(files, out)
     }
 }
 

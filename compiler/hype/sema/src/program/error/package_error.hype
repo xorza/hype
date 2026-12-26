@@ -5,7 +5,7 @@ use core.string.String
 use core.vec.Vec
 use manifest.error.ManifestError
 use program.Program
-use program.error.{note, text_at, told}
+use program.error.{note, text_at}
 use program.module.{FOLDER, ModuleId}
 use program.package.{PackageId, Symbol}
 use source.diagnostic.{Diagnostic, Place, Severity}
@@ -67,7 +67,7 @@ pub enum PackageError {
 impl PackageError {
     pub(parent) fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
         mut notes = Vec.new(program.heap)
-        let (message:, location:) = match *self {
+        let (message:, place:) = match *self {
             .Manifest(file:, error:) => return error.diagnostic(program.heap, file),
             .PackageTwice(package:, first:) => {
                 let (name:, at:) = named(program, package)
@@ -77,7 +77,7 @@ impl PackageError {
                         program.heap,
                         "another package of this build has the name `${name}`",
                     ),
-                    location: at,
+                    place: Place.Span(at),
                 )
             },
             .UnsafeNotAllowed(package:, file:, list:, taken:) => {
@@ -86,15 +86,12 @@ impl PackageError {
                     program.heap,
                     "`${name}` may have `unsafe` code, which this file allows only to the packages it lists, as `allow_unsafe = [\"${name}\"]`",
                 )
-                return Diagnostic(
-                    severity: Severity.Error,
-                    message: message.move(),
-                    place: match list {
-                        Some(span) => Place.Span(Location(file:, span:)),
-                        None => Place.File(file),
-                    },
-                    notes: note(program, "it is taken here", taken),
-                )
+                notes = note(program, "it is taken here", taken)
+                let place = match list {
+                    Some(span) => Place.Span(Location(file:, span:)),
+                    None => Place.File(file),
+                }
+                (message: message.move(), place:)
             },
             .UnsafeOfOthers(package:, list:, taken:) => {
                 notes = note(program, "it is taken here", taken)
@@ -104,7 +101,7 @@ impl PackageError {
                         program.heap,
                         "`${name}` may have `unsafe` code, and only other packages say where it comes from: a dependency or a pin of what is built has to name its repository",
                     ),
-                    location: list,
+                    place: Place.Span(list),
                 )
             },
             .EffectNotAllowed(package:, effect_name:, file:, list:, used:) => {
@@ -119,15 +116,12 @@ impl PackageError {
                     program.heap,
                     "`${name}` uses `${effect_name}`, which this file allows only to the packages it lists, as `${shown}`",
                 )
-                return Diagnostic(
-                    severity: Severity.Error,
-                    message: message.move(),
-                    place: match list {
-                        Some(span) => Place.Span(Location(file:, span:)),
-                        None => Place.File(file),
-                    },
-                    notes: note(program, "it is used here", used),
-                )
+                notes = note(program, "it is used here", used)
+                let place = match list {
+                    Some(span) => Place.Span(Location(file:, span:)),
+                    None => Place.File(file),
+                }
+                (message: message.move(), place:)
             },
             .EffectOfOthers(package:, effect_name:, list:, taken:) => {
                 notes = note(program, "it is taken here", taken)
@@ -137,7 +131,7 @@ impl PackageError {
                         program.heap,
                         "`${name}` uses `${program.symbols.text(effect_name)}`, and only other packages say where it comes from: a dependency or a pin of what is built has to name its repository",
                     ),
-                    location: list,
+                    place: Place.Span(list),
                 )
             },
             .ModuleName(module:, part:) => {
@@ -145,43 +139,28 @@ impl PackageError {
                     program.heap,
                     "`${program.symbols.text(part)}` names no module: a file or a folder under `${FOLDER}` is named as a name is written, and no keyword",
                 )
-                return Diagnostic(
-                    severity: Severity.Error,
-                    message: message.move(),
-                    place: Place.File(program.module(module).file()),
-                    notes: notes.move(),
-                )
+                (message: message.move(), place: Place.File(program.module(module).file()))
             },
             .OptionsModule(module) => {
                 let message = String.from(
                     program.heap,
                     "the module `options` is the options that `package.hype` declares, so no file is it too",
                 )
-                return Diagnostic(
-                    severity: Severity.Error,
-                    message: message.move(),
-                    place: Place.File(program.module(module).file()),
-                    notes: notes.move(),
-                )
+                (message: message.move(), place: Place.File(program.module(module).file()))
             },
             .CoreModule(module) => {
                 let message = String.from(
                     program.heap,
                     "`core` starts a path in the package that every other one sees, so no module of a package's own is named so",
                 )
-                return Diagnostic(
-                    severity: Severity.Error,
-                    message: message.move(),
-                    place: Place.File(program.module(module).file()),
-                    notes: notes.move(),
-                )
+                (message: message.move(), place: Place.File(program.module(module).file()))
             },
             .OptionUnknown(at:, package:) => (
                 message: String.from(
                     program.heap,
                     "`${named(program, package).name}` has no option `${text_at(program, at)}`",
                 ),
-                location: at,
+                place: Place.Span(at),
             ),
             .OptionTwice(at:, first:) => {
                 notes = note(program, "the first is here", first)
@@ -190,7 +169,7 @@ impl PackageError {
                         program.heap,
                         "the option `${text_at(program, at)}` is set twice",
                     ),
-                    location: at,
+                    place: Place.Span(at),
                 )
             },
             .OptionOfDependency(at) => (
@@ -198,7 +177,7 @@ impl PackageError {
                     program.heap,
                     "the options of a dependency are set by the package that is built, or by its workspace: another one takes them as they are",
                 ),
-                location: at,
+                place: Place.Span(at),
             ),
             .DependencyNamesModule(at:, module:) => {
                 let file = program.files()[program.module(module).file()].name()
@@ -206,7 +185,7 @@ impl PackageError {
                     program.heap,
                     "the dependency `${text_at(program, at)}` has the name the module in `${file}` starts with",
                 )
-                (message: message.move(), location: at)
+                (message: message.move(), place: Place.Span(at))
             },
             .SharesModuleName(at:, module:) => {
                 let file = program.files()[program.module(module).file()].name()
@@ -215,11 +194,11 @@ impl PackageError {
                         program.heap,
                         "`${text_at(program, at)}` is also the module in `${file}`",
                     ),
-                    location: at,
+                    place: Place.Span(at),
                 )
             },
         }
-        told(message.move(), location, notes.move())
+        Diagnostic(severity: Severity.Error, message: message.move(), place:, notes: notes.move())
     }
 }
 

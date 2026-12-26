@@ -402,7 +402,7 @@ fn git_opens_no_window_and_runs_no_hook() {
     let run = ended(&mut command, &remotes.root);
     assert_eq!(run.end, End::Status(1), "{}", run.stderr);
     assert!(
-        run.stderr.contains("v1.0.0 is not fetched\n    fatal: "),
+        run.stderr.contains("v1.0.0 is not fetched\nnote: fatal: "),
         "{}",
         run.stderr
     );
@@ -673,14 +673,14 @@ fn a_release_that_cannot_be_used_says_why() {
     };
     let inner = other("a", "a", "v1.0.0", &hash).replace("name:", "path: \"no/such\", name:");
     let stated = format!(
-        "holds something else than is stated: its hash is\n    {hash}, and not\n    {zeros}"
+        "holds something else than is stated\nnote: its hash is {hash}\nnote: and not {zeros}"
     );
     let name = "`, a name that not every system can have beside the others";
     let cases = [
         (other("a", "a", "v1.0.0", &zeros), stated),
         (
             other("a", "a", "v1.0.1", &hash),
-            String::from("is not fetched\n    fatal: couldn't find remote ref refs/tags/v1.0.1"),
+            String::from("is not fetched\nnote: fatal: couldn't find remote ref refs/tags/v1.0.1"),
         ),
         (
             inner,
@@ -1354,8 +1354,8 @@ fn a_package_that_cannot_be_added_changes_nothing() {
     refused(
         &["https://example.org/several"],
         "several` v1.0.0",
-        "`https://example.org/several` has several packages, and the command takes the folder of one:\n    \
-         b\n    lib/a",
+        "`https://example.org/several` has several packages, and the command takes the folder of one\n\
+         note: one is in `b`\nnote: one is in `lib/a`",
     );
     refused(
         &["https://example.org/several", "lib"],

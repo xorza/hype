@@ -24,12 +24,8 @@ export struct SyntaxError { export kind: SyntaxErrorKind, export at: Span }
 impl SyntaxError {
     /// The error as a reader sees it, in the file it is of.
     export fn diagnostic(self: Self, heap: Heap, file: FileId) -> Diagnostic {
-        Diagnostic(
-            severity: Severity.Error,
-            message: self.kind.message(heap),
-            place: Place.Span(Location(file:, span: self.at)),
-            notes: Vec.new(heap),
-        )
+        let place = Place.Span(Location(file:, span: self.at))
+        Diagnostic.error(heap, place, self.kind.message(heap))
     }
 }
 
