@@ -296,6 +296,7 @@ static void constrain(Loans *loans, Point *point) {
     }
     if (i->kind == ASSEMBLE) {
         field_values(loans, i);
+        join_made(loans, i);
         return;
     }
     if (i->args[0].slot == SIZE_MAX) {

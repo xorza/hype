@@ -2,11 +2,11 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 246 batches with 780 items in ten areas. No question for the owner is open.
+There are 245 batches with 775 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
-| `soundness` | rules of the language that are broken, in both compilers | 8 | 27 |
+| `soundness` | rules of the language that are broken, in both compilers | 7 | 22 |
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 29 | 82 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 21 | 49 |
 | `c` | the bootstrap, `compiler/c` | 24 | 80 |
@@ -499,7 +499,6 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| soundness-6 | A destructor says what its type says | A destructor stores a reference that ends too early | - |
 | soundness-11 | Which trait has a `dyn` | Two kinds of `dyn` end either compiler, or pass the check and fail to build | - |
 | soundness-13 | Reflection and bounds by what is meant | A generic body gives the wrong text, and an effect the wrong call | - |
 | soundness-14 | A closure holds the effect it needs, passed or not | A function with an effect leaves with no `uses` to show it | - |

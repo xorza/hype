@@ -11,7 +11,7 @@ use borrowck.contract.{Assumed, ContractScratch, Signed, SignedValue, Stated, st
 use borrowck.effects.check_effects
 use borrowck.instance.{declared, declared_region, param_region}
 use borrowck.regions.{CONSTANT, Element, PlaceRegions, Points, Region, RegionId, Regions}
-use borrowck.same_regions.{Erased, Joined, Same, SameRegions, erased_by}
+use borrowck.same_regions.{Erased, Joined, Same, SameRegions, erased_by, made_by}
 use borrowck.withs.check_withs
 use collections.bit_set.BitSet
 use collections.id.{Id, Run}
@@ -421,6 +421,15 @@ impl Borrowck {
                                 at,
                             )
                             self.regions.relate(program, ty, given, field, Variance.Covariant, at)
+                        }
+                        if made_by(program, each) is Some(Instance(def:, args:)) {
+                            // The type's own region stands before those of its arguments.
+                            let own = if program.adt_regions.contains(&def) { 1_usize } else { 0 }
+                            mut regions = Vec.new(heap)
+                            for nth in own..dest.len() {
+                                regions.push(self.regions.nth(dest, nth))
+                            }
+                            self.join(self.same.of_call(def, args), regions.as_slice(), at)
                         }
                     },
                     .Repeat(ty: whole, value: operand) => {
@@ -852,11 +861,16 @@ impl Borrowck {
         }
     }
 
-    /// Holds each bound of a call that writes a reference to be met for any.
+    /// Holds each bound of a call, or of a value made, that writes a reference to be met for any.
     fn check_same(self: &Self, errors: &mut Vec[SemaError]) {
         let mir = self.mir
         for block in mir.blocks.ids() {
             for statement in 0..mir.statements(block).len() {
+                let made = made_by(self.program, mir.statements(block)[statement])
+                if made is Some(Instance(def:, args:)) {
+                    let same = self.same.of_call(def, args)
+                    self.check_narrow(same, self.node(Point(block:, statement:)), errors)
+                }
                 let erased = erased_by(self.program, mir, mir.statements(block)[statement])
                 if erased is Some(erased) && self.same.of_erased(erased) is Some(same) {
                     self.check_narrow(same, self.node(Point(block:, statement:)), errors)

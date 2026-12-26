@@ -51,7 +51,7 @@ pub fn find_adt_regions(program: &mut Program) {
 
 /// Finds how the fields of each generic struct and enum hold its type parameters, once
 /// every one's fields are read. A parameter that none uses may be used by its `unsafe` code in
-/// any way, so it is invariant, as one in `marked` is.
+/// any way, so it is invariant, as one in `marked` and one that a bound names are.
 pub fn find_held_params(program: &mut Program, marked: &[ExactParam]) {
     hold_all_params(program)
     mut is_known = Vec.new(program.heap)
@@ -67,6 +67,7 @@ pub fn find_held_params(program: &mut Program, marked: &[ExactParam]) {
             held.invariant = held.invariant || !held.is_used
         }
     }
+    hold_bounded_params(program)
     hold_all_params(program)
     for ExactParam(param:, at:) in marked {
         if is_known[*param] && program.generic_params[*param].held.invariant {
@@ -77,6 +78,29 @@ pub fn find_held_params(program: &mut Program, marked: &[ExactParam]) {
         program.generic_params[*param].held.invariant = true
     }
     hold_all_params(program)
+}
+
+/// Makes invariant each parameter that a bound of its struct or its enum names: a value keeps the
+/// lifetimes it was made with, for which the bound was met, wherever it is moved.
+fn hold_bounded_params(program: &mut Program) {
+    for def in program.defs.ids() {
+        if adt_fields(program, def) is None {
+            continue
+        }
+        let start = program.generics[def].start()
+        mut named: Vec[usize] = Vec.new(program.heap)
+        for nth in program.bounds[def] {
+            let args = program.predicates[nth].trait_ref.args
+            for arg in program.types.args.get(args) {
+                if *arg is .Ty(ty) {
+                    params_in(program, ty, |param| named.push(param))
+                }
+            }
+        }
+        for param in &named {
+            program.generic_params[start + *param].held.invariant = true
+        }
+    }
 }
 
 /// Adds to what each generic struct and enum holds of its type parameters what its fields say.

@@ -58,7 +58,7 @@ fn left_kept(either: &Either[&i64, &i64]) {
 }
 
 // `@exact` where the parameter is so with no word: one that no field uses, one behind a `*mut`,
-// one that a `fn` takes, and one of a type that has it so.
+// one that a `fn` takes, one of a type that has it so, and one that a bound names.
 struct Unused[@exact T] { index: u32 }
 
 struct Pointed[@exact T] { at: *mut T }
@@ -68,6 +68,8 @@ struct Taken[@exact T] { put: &fn(T) }
 struct Held[@exact T] { id: Id[T], put: Hidden[T] }
 
 struct ByTrait[@exact T] { draw: &dyn Into[T] }
+
+struct ByBound[@exact T, I: Into[T]] { value: T, by: I }
 
 trait Into[T] { fn into(self: &Self, x: T) }
 

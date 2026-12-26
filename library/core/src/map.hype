@@ -24,7 +24,7 @@ export trait KeyOf[K]: Hash {
 /// however many there are.
 ///
 /// A key that is removed leaves its place empty until as many are empty as are not.
-export struct Map[K, V, A = Heap] {
+export struct Map[K, V, A: Alloc = Heap] {
     entries: Vec[Option[Entry[K, V]], A],
     /// How many of the entries are there.
     len: usize,

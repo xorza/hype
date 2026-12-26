@@ -118,6 +118,13 @@ pub enum TraitError {
     DestroyOfBuiltin(ty: TyId, at: Location),
     /// An impl of `Destroy` for `ty`, a must-close type. `at` is the header.
     DestroyOfMustClose(ty: TyId, at: Location),
+    /// An impl of `Destroy` for some values of `def`: `at` is an argument that is no parameter of
+    /// the impl's, or one that stands there twice.
+    DestroyOfSome(def: DefId, at: Location),
+    /// An impl of `Destroy` for `def` whose parameter at `at` takes fewer types than `def`'s does.
+    DestroyOfFewer(def: DefId, at: Location),
+    /// An impl of `Destroy` for `def` that asks `trait_ref`, at `at`, which `def` does not state.
+    DestroyAsksMore(def: DefId, trait_ref: TraitRef, at: Location),
     /// A `dyn` of the trait `dyn_def`, whose function `function`, or one of a trait it
     /// builds on, a table cannot hold, as `why` says.
     NotDynCompatible(dyn_def: DefId, function: DefId, why: DynWhy, at: Location),
@@ -503,6 +510,34 @@ impl TraitError {
                 ),
                 location: at,
             ),
+            .DestroyOfSome(def:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "a destructor runs for every `${program.name(def)}`, so each argument here is a parameter of the impl's, written once",
+                ),
+                location: at,
+            ),
+            .DestroyOfFewer(def:, at:) => {
+                notes = note(program, "declared here", program.def_location(def))
+                (
+                    message: String.from(
+                        program.heap,
+                        "a destructor runs for every `${program.name(def)}`, so this parameter is marked as the one of `${program.name(def)}` is",
+                    ),
+                    location: at,
+                )
+            },
+            .DestroyAsksMore(def:, trait_ref:, at:) => {
+                notes = note(program, "declared here", program.def_location(def))
+                let ty = ty_phrase(program, self_arg(program, trait_ref))
+                (
+                    message: String.from(
+                        program.heap,
+                        "a destructor runs for every `${program.name(def)}`, which does not state that ${ty} implements ${trait_name(program, trait_ref)}",
+                    ),
+                    location: at,
+                )
+            },
             .NotDynCompatible(dyn_def:, function:, why:, at:) => {
                 notes = note(program, "declared here", program.def_location(function))
                 let does = match why {

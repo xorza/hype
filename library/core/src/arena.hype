@@ -14,7 +14,7 @@ comptime GROWTH_MAX = 0x20_0000_usize
 /// Memory of another allocator that many values share and that goes back at once where the
 /// arena ends: what is freed before lies unused until then. Containers take a `&` to it, as
 /// `Vec.new(&arena)`, so none outlives it.
-export struct Arena[A = Heap] {
+export struct Arena[A: Alloc = Heap] {
     /// Where it is in its runs, apart from the arena, as an allocator is lent with `&`.
     cursor: *mut Cursor,
     alloc: A,
@@ -38,7 +38,7 @@ impl[A: Alloc] Arena[A] {
 }
 
 // Its runs go where it goes. Two threads that share it would cut from one run at once.
-unsafe impl[A: Send] Send for Arena[A] { }
+unsafe impl[A: Alloc + Send] Send for Arena[A] { }
 
 unsafe impl[A: Alloc] Alloc for Arena[A] {
     fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {

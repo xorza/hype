@@ -1,0 +1,115 @@
+//- package
+name = "hype.core"
+//- main
+// A destructor runs for every value of its type, and may rely on what the type states, and no more.
+@lang(copy)
+pub trait Copy { }
+@lang(destroy)
+pub trait Destroy { fn destroy(self: &mut Self) }
+
+trait Name { fn name(self: &Self) -> i64 }
+trait Title: Name { fn title(self: &Self) -> i64 }
+
+// For some arguments alone: one written twice, one that is a type, one by its default, and a
+// value.
+struct Both[A, B] { from: A, to: &mut B }
+impl[T: Copy] Destroy for Both[T, T] { fn destroy(self: &mut Self) { *self.to = self.from } }
+struct Tagged[T] { tag: T }
+impl Destroy for Tagged[i64] { fn destroy(self: &mut Self) { } }
+struct Kept[T, A = i64] { held: T, by: A }
+impl[T] Destroy for Kept[T] { fn destroy(self: &mut Self) { } }
+struct Block[comptime N: usize] { bytes: Array[u8, N] }
+impl Destroy for Block[4] { fn destroy(self: &mut Self) { } }
+
+// It asks more than its type: a bound, a trait that builds on the one stated, fewer types.
+struct Held[T] { value: T }
+impl[T: Name] Destroy for Held[T] { fn destroy(self: &mut Self) { } }
+struct Titled[T: Name] { value: T }
+impl[T: Title] Destroy for Titled[T] { fn destroy(self: &mut Self) { } }
+struct Place[@must_close T] { value: *mut T }
+impl[T] Destroy for Place[T] { fn destroy(self: &mut Self) { } }
+struct Wide[@unsized T] { value: &T }
+impl[T] Destroy for Wide[T] { fn destroy(self: &mut Self) { } }
+
+// It asks what its type states, by other names and in another order, or less.
+struct Named[A: Title, B, comptime N: usize] { first: A, second: B, bytes: Array[u8, N] }
+impl[comptime M: usize, S, T: Title + Name] Destroy for Named[T, S, M] {
+    fn destroy(self: &mut Self) { }
+}
+
+trait Put[T] { fn put(self: &mut Self, value: T) }
+// What the bounds of a type ask holds where a value of it is made, lifetimes included, and until it
+// ends, as its destructor goes by them.
+struct Slot[X] { to: &mut X }
+impl[X: Copy] Put[X] for Slot[X] { fn put(self: &mut Self, value: X) { *self.to = value } }
+
+struct Late[T: Copy, P: Put[T]] { from: T, sink: P }
+impl[T: Copy, P: Put[T]] Destroy for Late[T, P] {
+    fn destroy(self: &mut Self) { self.sink.put(self.from) }
+}
+fn made() {
+    mut kept = &0_u8
+    {
+        let short = 1_u8
+        let late = Late(from: &short, sink: Slot(to: &mut kept))
+    }
+    let read = *kept
+}
+// Moved to a variable, it has the lifetimes it was made with.
+fn moved() {
+    let long = 0_u8
+    mut kept = &long
+    {
+        let short = 1_u8
+        let first = Late(from: &long, sink: Slot(to: &mut kept))
+        mut late = first.move()
+        late.from = &short
+    }
+    let read = *kept
+}
+
+// One type whose two lifetimes its trait makes one, by a bound with no argument.
+trait Run { fn run(self: &mut Self) }
+struct Two[A, B] { from: A, to: &mut B }
+impl[X: Copy] Run for Two[X, X] { fn run(self: &mut Self) { *self.to = self.from } }
+struct Runs[R: Run] { it: R }
+impl[R: Run] Destroy for Runs[R] { fn destroy(self: &mut Self) { self.it.run() } }
+fn ran() {
+    let long = 0_u8
+    mut kept = &long
+    {
+        let short = 1_u8
+        let first = Runs(it: Two(from: &long, to: &mut kept))
+        mut runs = first.move()
+        runs.it.from = &short
+    }
+    let read = *kept
+}
+
+enum Either[T: Copy, P: Put[T]] { Held(from: T, sink: P), Empty }
+impl[T: Copy, P: Put[T]] Destroy for Either[T, P] {
+    fn destroy(self: &mut Self) {
+        match self {
+            .Held(from:, sink:) => sink.put(*from),
+            .Empty => { },
+        }
+    }
+}
+fn chosen() {
+    mut kept = &0_u8
+    {
+        let short = 1_u8
+        let late = Either.Held(from: &short, sink: Slot(to: &mut kept))
+    }
+    let read = *kept
+}
+
+@derive(Copy)
+struct View { n: &u8 }
+struct Any[P: Put[View]] { sink: P }
+// A bound that writes a reference asks it of any.
+fn any(slot: Slot[View]) {
+    let held = Any(sink: slot.move())
+}
+
+fn main() { }

@@ -61,9 +61,9 @@ src/main.hype:78:16: error: `*u8` does not implement `Send`
 src/main.hype:78:16: note: this closure captures `channel`
     Tasks.join(async || channel.close(), async || locked.lock(|_| 1_u8)).await().drop()
                ^^^^^
-../library/std/src/channel.hype:48:31: note: required by this impl
-unsafe impl[T: Send, A: Send] Sync for Channel[T, A] { }
-                              ^^^^
+../library/std/src/channel.hype:48:39: note: required by this impl
+unsafe impl[T: Send, A: Alloc + Send] Sync for Channel[T, A] { }
+                                      ^^^^
 src/main.hype:78:42: error: `*u8` does not implement `Send`
     Tasks.join(async || channel.close(), async || locked.lock(|_| 1_u8)).await().drop()
                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

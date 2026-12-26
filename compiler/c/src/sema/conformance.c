@@ -212,6 +212,62 @@ void resolve_impls(Checker *c) {
     c->checked->block_tail = link;
 }
 
+// The impl's parameter that an argument of its header is.
+static const Parameter *header_parameter(Generics own, const Argument *arg) {
+    const Parameter *p = arg->symbol ? arg->symbol : parameter_if_any(arg->type);
+    return p && p->index < own.count && own.params[p->index] == p ? p : NULL;
+}
+static void destructor_error(Checker *c, const Node *at, const Item *owner, const char *text) {
+    diagnose(c->syntax, (Problem){.span = span_of(at),
+                                  .text = text,
+                                  .note_file = &owner->module->syntax.file,
+                                  .note_span = token_of(owner->node, R_NAME)->span,
+                                  .note = "declared here"});
+}
+// No call asks what a destructor does where a value ends, so it is one of every value of its type:
+// each argument is a parameter of its own, written once, which asks no more than the type's does.
+static void check_destructor(Checker *c, const Implementation *impl, Type type) {
+    const Item *item = record_of(type)->item;
+    const Generics given = record_of(type)->generics;
+    const Generics declared = item->value.record->generics;
+    const char *every = combine(c->arena, "a destructor runs for every `", item->name, "`, ");
+    Generics own = fresh_arguments(c->arena, impl->generics);
+    const Node *written = required(impl->node, R_TY);
+    const Node *arg = written->kind == N_BRACKET ? child(written, R_ARGS) : NULL;
+    for (size_t i = 0; i < declared.count; ++i) {
+        const Parameter *mine = header_parameter(own, &given.args[i]);
+        if (!mine || own.args[mine->index].type.kind != UNKNOWN) {
+            check_error(c, arg ? arg : written,
+                        combine(c->arena, every,
+                                "so each argument here is a parameter of the impl's, ",
+                                "written once"));
+            return;
+        }
+        own.args[mine->index] = declared.args[i];
+        const Parameter *asked = declared.params[i];
+        if ((asked->unsized && !mine->unsized) || (asked->must_close && !mine->must_close)) {
+            const char *text =
+                combine(c->arena, every, "so this parameter is marked as the one of `", item->name);
+            destructor_error(c, mine->node, item, combine(c->arena, text, "` is", ""));
+            return;
+        }
+        arg = arg ? arg->next : NULL;
+    }
+    for (size_t i = 0; i < own.count; ++i) {
+        for (const Bound *bound = own.params[i]->bounds; bound; bound = bound->next) {
+            Bound need = *bound;
+            need.args = substitute_arguments(c->arena, own, bound->args);
+            if (select_impl(c->arena, &need).kind == MISSING) {
+                const char *text = combine(c->arena, every, "which does not state that `",
+                                           bound->args.args[0].type.name);
+                text = combine(c->arena, text, "` implements `", bound_name(c->arena, bound));
+                destructor_error(c, bound->at, item, combine(c->arena, text, "`", ""));
+                return;
+            }
+        }
+    }
+}
+
 static void check_header(Checker *c, const Implementation *impl) {
     const Bound *header = &impl->header;
     const Trait *trait = header->trait;
@@ -250,6 +306,8 @@ static void check_header(Checker *c, const Implementation *impl) {
                         combine(c->arena, "`", owner.name,
                                 "` is must-close, so it has no destructor: it is closed by a call "
                                 "written for it"));
+        } else {
+            check_destructor(c, impl, owner);
         }
     } else if (trait->lang != LI_COPY && must_close(owner) &&
                !trait->generics.params[0]->must_close) {

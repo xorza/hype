@@ -79,7 +79,7 @@ impl MarkerError {
             .ExactAlready(at) => (
                 message: String.from(
                     program.heap,
-                    "the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, or no field uses it",
+                    "the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, a bound names it, or no field uses it",
                 ),
                 location: at,
             ),

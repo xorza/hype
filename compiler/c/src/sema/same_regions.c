@@ -524,6 +524,11 @@ static void plan_erasure(Plan *plan, const Instruction *i) {
     record(plan, &c, env, i);
 }
 
+static bool made_record(const Instruction *i) {
+    const Type type = i->at->type;
+    return type.kind == STRUCT_TYPE || type.kind == ENUM_TYPE;
+}
+
 // Impl selection interns types in the program arena. Finish it before the
 // per-body lifetime graph starts using the arena as temporary storage.
 void plan_regions(Loans *loans) {
@@ -538,6 +543,8 @@ void plan_regions(Loans *loans) {
                 }
             } else if (i->kind == ERASE_TYPE && i->args[0].slot != SIZE_MAX) {
                 plan_erasure(&plan, i);
+            } else if (i->kind == ASSEMBLE && i->dest != SIZE_MAX && made_record(i)) {
+                plan_call(&plan, record_of(i->at->type)->generics, i);
             }
         }
     }
@@ -553,6 +560,26 @@ void join_call(Loans *loans, const Instruction *call, Lifetime **groups) {
         Lifetime *left = &groups[join->left.argument][join->left.position];
         Lifetime *right = &groups[join->right.argument][join->right.position];
         relate(loans, left, right, true, call);
+        loans->joins = join->next;
+    }
+}
+
+// The type's own region stands before those of its arguments.
+static Lifetime *made_region(Loans *loans, const Instruction *i, Position p) {
+    const Type type = i->at->type;
+    size_t pos = p.position + (own_region(type) ? 1U : 0U);
+    for (size_t j = 0; j < p.argument; ++j) {
+        pos += region_count(record_of(type)->generics.args[j].type);
+    }
+    return place_lifetime(loans, i->dest, i->field, pos);
+}
+
+void join_made(Loans *loans, const Instruction *i) {
+    while (loans->joins && loans->joins->at == i) {
+        const RegionJoin *join = loans->joins;
+        Lifetime *left = made_region(loans, i, join->left);
+        Lifetime *right = made_region(loans, i, join->right);
+        relate(loans, left, right, true, i);
         loans->joins = join->next;
     }
 }

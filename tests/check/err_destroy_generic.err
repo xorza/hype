@@ -1,0 +1,63 @@
+src/main.hype:13:35: error: a destructor runs for every `Both`, so each argument here is a parameter of the impl's, written once
+impl[T: Copy] Destroy for Both[T, T] { fn destroy(self: &mut Self) { *self.to = self.from } }
+                                  ^
+src/main.hype:15:25: error: a destructor runs for every `Tagged`, so each argument here is a parameter of the impl's, written once
+impl Destroy for Tagged[i64] { fn destroy(self: &mut Self) { } }
+                        ^^^
+src/main.hype:17:21: error: a destructor runs for every `Kept`, so each argument here is a parameter of the impl's, written once
+impl[T] Destroy for Kept[T] { fn destroy(self: &mut Self) { } }
+                    ^^^^^^^
+src/main.hype:19:24: error: a destructor runs for every `Block`, so each argument here is a parameter of the impl's, written once
+impl Destroy for Block[4] { fn destroy(self: &mut Self) { } }
+                       ^
+src/main.hype:23:9: error: a destructor runs for every `Held`, which does not state that `T` implements `Name`
+impl[T: Name] Destroy for Held[T] { fn destroy(self: &mut Self) { } }
+        ^^^^
+src/main.hype:22:8: note: declared here
+struct Held[T] { value: T }
+       ^^^^
+src/main.hype:25:9: error: a destructor runs for every `Titled`, which does not state that `T` implements `Title`
+impl[T: Title] Destroy for Titled[T] { fn destroy(self: &mut Self) { } }
+        ^^^^^
+src/main.hype:24:8: note: declared here
+struct Titled[T: Name] { value: T }
+       ^^^^^^
+src/main.hype:27:6: error: a destructor runs for every `Place`, so this parameter is marked as the one of `Place` is
+impl[T] Destroy for Place[T] { fn destroy(self: &mut Self) { } }
+     ^
+src/main.hype:26:8: note: declared here
+struct Place[@must_close T] { value: *mut T }
+       ^^^^^
+src/main.hype:29:6: error: a destructor runs for every `Wide`, so this parameter is marked as the one of `Wide` is
+impl[T] Destroy for Wide[T] { fn destroy(self: &mut Self) { } }
+     ^
+src/main.hype:28:8: note: declared here
+struct Wide[@unsized T] { value: &T }
+       ^^^^
+src/main.hype:51:31: error: `short` ends while a reference to it is still used
+        let late = Late(from: &short, sink: Slot(to: &mut kept))
+                              ^^^^^^
+src/main.hype:52:5: note: it ends here
+    }
+    ^
+src/main.hype:63:21: error: `short` ends while a reference to it is still used
+        late.from = &short
+                    ^^^^^^
+src/main.hype:64:5: note: it ends here
+    }
+    ^
+src/main.hype:81:24: error: `short` ends while a reference to it is still used
+        runs.it.from = &short
+                       ^^^^^^
+src/main.hype:82:5: note: it ends here
+    }
+    ^
+src/main.hype:99:38: error: `short` ends while a reference to it is still used
+        let late = Either.Held(from: &short, sink: Slot(to: &mut kept))
+                                     ^^^^^^
+src/main.hype:100:5: note: it ends here
+    }
+    ^
+src/main.hype:109:16: error: `Slot[View]` implements `Put[View]` for one reference alone, and a bound that writes a reference asks it of any
+    let held = Any(sink: slot.move())
+               ^^^^^^^^^^^^^^^^^^^^^^
