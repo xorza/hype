@@ -315,8 +315,8 @@ and the GPU, and [`window`](window/AGENTS.md) and [`gpu`](gpu/AGENTS.md) are wha
 - **One of these that changes is run against [MPFR](https://www.mpfr.org/)**: one of an `f32` for each of the 2^32 there are, which takes seconds, and the others
   for some million random numbers of each kind and CORE-MATH's lists of the hardest. The case `tests/run/float_functions` has sums of the results of
   each and the hardest ones, by MPFR. Refused: a proof of each step, kept beside it.
-- **Windows is asked through `kernel32.dll`, and for the network `ws2_32.dll` and `mswsock.dll`**, each loaded by a
-  program that uses it alone. The library splits the
+- **Windows is asked through `kernel32.dll`, for the network and a wait through `ws2_32.dll`, `mswsock.dll` and [`ntdll.dll`](#the-network), and for random
+  numbers through `bcryptprimitives.dll`**, as [Rust's `std`](https://github.com/rust-lang/rust/pull/121337) does. Each is loaded by a program that uses it alone. The library splits the
   command line itself. Refused: `CommandLineToArgvW`, which loads `shell32.dll` into every program that
   reads its arguments.
 - **A program's arguments and environment are made UTF-8 on Windows at the first use of `Env`**, into the

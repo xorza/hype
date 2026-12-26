@@ -94,7 +94,7 @@ touches no network, and the `Mux` reads and writes for it.
   body going out as the answer is read, for which it would refer to the body, and no function could make a body and return the answer to it. Cost: `send` of a
   long body to a server that gives it back as it comes waits for 60 s, then fails.
 - **What is waited for the start of an answer is 60 s from the end of the request, or from the last that said that it is still to come**,
-  as [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout) waits as a client, for which the plan names no number. Refused: no
+  as [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout) waits as a client. Refused: no
   bound, as Go's, for which a program that forgot one hangs.
 - **No header is added that a program did not give**, as `user-agent`, by which a program tells of itself what it did not mean to.
 - **A client closes a connection with no word to the server**, where the [RFC](https://www.rfc-editor.org/rfc/rfc9112#section-9.8) demands one, as `close`
@@ -133,7 +133,7 @@ touches no network, and the `Mux` reads and writes for it.
   version, 417 for an expectation other than `100-continue`, 414 and 431 for what is too long, 408 for what is late. The connection ends behind it, as nobody
   knows where the next request starts. Refused: a hook by which the program answers these, until one asks for it.
 - **An answer has a `date` where the program gave none**, as the [RFC](https://www.rfc-editor.org/rfc/rfc9110#section-6.6.1) asks of who has a clock. It is
-  the one header that is added.
+  the one header added that a program may give itself.
 - **A connection that ends with something unread is read on for 5 s and 256 KiB at most**, once this end has said that it writes no more, as the last answer
   is [lost](https://www.rfc-editor.org/rfc/rfc9112#section-9.6-9) otherwise. nginx's
   [`lingering_close`](https://nginx.org/en/docs/http/ngx_http_core_module.html#lingering_close) waits 5 s for each piece, and 30 s in all.

@@ -18,8 +18,7 @@ static const MarkerSpec specs[MARK_COUNT] = {
                      "`@layout(c)` stands on a struct: an enum's layout is the compiler's"},
     [MARK_DEPRECATED] = {"deprecated", false,
                          "`@deprecated` stands on what the package names: a function, a type, a "
-                         "trait, an effect, a `comptime` binding of a module, a field or a "
-                         "variant"},
+                         "trait, an effect, a `comptime` binding, a field or a variant"},
     [MARK_CASES] = {"cases", false, "`@cases` stands on a test"},
     [MARK_MUST_CLOSE] = {"must_close", true,
                          "`@must_close` stands on a struct, an enum, a trait or a type parameter"},

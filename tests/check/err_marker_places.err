@@ -133,7 +133,7 @@ struct Params[@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown 
 src/main.hype:29:49: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
 struct Params[@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U] { t: T, u: U }
                                                 ^^^^^
-src/main.hype:29:55: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant
+src/main.hype:29:55: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding, a field or a variant
 struct Params[@exact @inline T, @non_exhaustive @Skip @deprecated("x") @unknown U] { t: T, u: U }
                                                       ^^^^^^^^^^^^^^^^
 src/main.hype:29:72: error: the compiler has no marker `@unknown`, and one of the program's own is a struct, named with a capital
@@ -175,7 +175,7 @@ src/main.hype:34:25: error: no such marker stands here: a program's own is of a 
 src/main.hype:34:31: error: `@lang` stands on an item, and on an `impl` block of a built-in type
     @must_close @inline @Skip @lang @deprecated("x") type Out
                               ^^^^^
-src/main.hype:34:37: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant
+src/main.hype:34:37: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding, a field or a variant
     @must_close @inline @Skip @lang @deprecated("x") type Out
                                     ^^^^^^^^^^^^^^^^
 src/main.hype:35:5: error: `@inline` hints how fast a function should be, and stands on one with a body
@@ -241,7 +241,7 @@ fn uses_own() -> bool { Marked.own() }
 src/main.hype:46:1: error: `@inline` hints how fast a function should be, and stands on one with a body
 @inline @deprecated("x") @must_close
 ^^^^^^^
-src/main.hype:46:9: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant
+src/main.hype:46:9: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding, a field or a variant
 @inline @deprecated("x") @must_close
         ^^^^^^^^^^^^^^^^
 src/main.hype:46:26: error: `@must_close` stands on a struct, an enum, a trait or a type parameter
@@ -250,7 +250,7 @@ src/main.hype:46:26: error: `@must_close` stands on a struct, an enum, a trait o
 src/main.hype:48:36: error: `Out` is bounded and marked where its trait declares it, and an impl states its type alone: `type Out = ...`
     @unsized @deprecated("x") type Out = i32
                                    ^^^
-src/main.hype:49:5: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant
+src/main.hype:49:5: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding, a field or a variant
     @deprecated("x") @must_close fn same(self: &Self) -> i32 { 1 }
     ^^^^^^^^^^^^^^^^
 src/main.hype:49:22: error: `@must_close` stands on a struct, an enum, a trait or a type parameter
