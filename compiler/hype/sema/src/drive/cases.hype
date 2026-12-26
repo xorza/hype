@@ -36,8 +36,11 @@ pub fn stated_cases(program: &mut Program, def: DefId) -> Result[Option[u32], Re
     let file = program.def_file(def)
     let marker = marker_of(program, def) else { return None }
     let wrong = SemaError.Marker(MarkerError.CasesForm(program.node_location(file, marker)))
-    let stated = match program.asts[file].marker(program.files[file].text(), marker).args {
-        Some(args) if args.len() == 1 => program.asts[file].list(args)[0],
+    let stated = match program.sources
+        .ast(file)
+        .marker(program.sources.files()[file].text(), marker)
+        .args {
+        Some(args) if args.len() == 1 => program.sources.ast(file).list(args)[0],
         _ => fail program.report(wrong),
     }
     let module = program.defs[def].module
@@ -51,7 +54,7 @@ pub fn stated_cases(program: &mut Program, def: DefId) -> Result[Option[u32], Re
 /// The `@cases` of the test `def`, the first where there are more.
 fn marker_of(program: &Program, def: DefId) -> Option[NodeId] {
     let file = program.def_file(def)
-    let ast = &program.asts[file]
+    let ast = program.sources.ast(file)
     let attributes = match ast.node(program.defs[def].node) {
         .Test(attributes:, ..) => attributes,
         _ => return None,
@@ -101,11 +104,15 @@ pub fn value_names(program: &mut Program, def: DefId, count: usize) -> Vec[Value
     let file = program.def_file(def)
     mut names = Vec.new(program.heap)
     for nth in 0..count {
-        let name = match program.asts[file].node(param(program, def, nth)) {
+        let name = match program.sources.ast(file).node(param(program, def, nth)) {
             .Param(name:, ..) => name,
             _ => panic("a tree with no error holds whole parameters"),
         }
-        let text = token_text(program.asts[file].tokens(), program.files[file].text(), name)
+        let text = token_text(
+            program.sources.ast(file).tokens(),
+            program.sources.files()[file].text(),
+            name,
+        )
         let name = Value.Text(program.symbols.intern(text))
         names.push(program.types.values.intern(name))
     }
@@ -113,7 +120,7 @@ pub fn value_names(program: &mut Program, def: DefId, count: usize) -> Vec[Value
 }
 
 fn param(program: &Program, def: DefId, nth: usize) -> NodeId {
-    let ast = &program.asts[program.def_file(def)]
+    let ast = program.sources.ast(program.def_file(def))
     match ast.node(program.defs[def].node) {
         .Test(params:, ..) => ast.list(params)[nth],
         _ => panic("a test is given its values"),

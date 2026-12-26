@@ -67,7 +67,7 @@ impl MarkerKind {
 
     /// The marker of `file` that `attribute` is.
     pub fn of(program: &Program, file: FileId, attribute: NodeId) -> Self {
-        MarkerKind.read(&program.asts[file], program.files[file].text(), attribute)
+        MarkerKind.read(program.sources.ast(file), program.sources.files()[file].text(), attribute)
     }
 }
 
@@ -158,7 +158,7 @@ pub fn check_markers(program: &mut Program, file: FileId, attributes: NodeList, 
     // One of a kind at most.
     mut firsts: Vec[(kind: MarkerKind, at: Location)] = Vec.new(program.heap)
     for nth in 0..attributes.len() {
-        let attribute = program.asts[file].list(attributes)[nth]
+        let attribute = program.sources.ast(file).list(attributes)[nth]
         let kind = MarkerKind.of(program, file, attribute)
         let at = program.node_location(file, attribute)
         if !marked.takes(kind) {

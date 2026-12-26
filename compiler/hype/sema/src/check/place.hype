@@ -14,7 +14,7 @@ use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
 use hir.{Binding, BindingId, Borrow, Expr, ExprId}
-use program.{NO_ARGS, adt}
+use program.adt
 use program.adt.adt_fields
 use program.def.{DefId, DefKind}
 use program.error.{FieldsOwner, SemaError}
@@ -26,6 +26,7 @@ use program.error.resolve_error.{Expected, ResolveError}
 use program.lang.LangItem
 use program.member_key.MemberKey
 use program.ty.{TyId, TyKind}
+use program.types.NO_ARGS
 use resolve.{Named, types}
 use resolve.reflection.reflected
 use resolve.signatures.signature

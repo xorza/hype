@@ -8,7 +8,7 @@ use core.vec.Vec
 use hir.{Expr, ExprId}
 use program.def.DefId
 use program.ty.{Arg, TyId}
-use syntax.node.{BinaryOp, Node, NodeId}
+use syntax.node.NodeId
 use syntax.number_literal.NumberLiteral
 
 /// A number written with no type, which it takes from where the value stands.
@@ -149,7 +149,7 @@ impl Open {
     /// The number written at `literal`, which `whole` is with its sign.
     fn number(self: &mut Self, literal: NodeId, whole: NodeId) -> Said {
         let code = self.code
-        let file = &code.program.files[code.file]
+        let file = &code.program.sources.files()[code.file]
         let number = NumberLiteral.read(file.slice(code.ast().span(file.text(), literal))) else {
             return Said.Type
         }

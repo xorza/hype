@@ -816,8 +816,6 @@ Three things hold for all of them:
 Files: `program.hype`, new `program/{sources,adts,traits,solver}.hype`, `program/types.hype`, their readers
 Needs: nothing      Waits for the owner: nothing
 No change in behaviour. Two commits: `Sources` and `Types` first, the readers of `asts` and `files` are many and mechanical.
-- [ ] `program.hype:102`, `program.hype:666`: target `Sources`, whose `add_module` takes a tree that the loader has parsed, with `known_tree` for one of the program before and `unreadable` for how to parse, and `effects`, `result_sources` and `positions` in `Types`, whose `new` interns the empty lists that `program.hype:783` interns by hand.
-      Test: the suites as they are.
 - [ ] `program.hype:102`: target `Adts`, `Traits` and `Solver`. `Solver.set_impls` clears the solutions, in place of `resolve/traits.hype:597`.
       Test: the suites as they are.
 
@@ -957,6 +955,7 @@ Needs: nothing      Waits for the owner: nothing
 
 - **sema-tables-10.** `Frame`, `Spot`, `Wait` and `WaitOf` are in `program/frame.hype`, as the tables hold them, and `wait_of` is in `mir/held.hype`, as it reads a `Mir`. What tells a type's regions in their order went down to `program/adt_region.hype`, and `param_arg` to `program/generic_param.hype`. The list of `layers.rs` also holds the tables' uses of `Hir`, `Mir` and the walk of `drive.instances`, which `Program` keeps.
 - **sema-tables-11.** What was `Program.comptime_value` is `comptime_of` of `check/comptime_value.hype`, where a `comptime_value` of an expression stands already; `check` and its steps are `drive.hype`, the reading of declarations `drive/read.hype`, `keep_mir` and `callee_types` functions of `mir.hype`, and what the compiler makes as data `types/globals.hype`.
+- **sema-tables-14, `Sources`.** `Program.add_module` still parses the file, by `Trees.take`: what a loader needs to hand a tree over, `known_tree` and `unreadable`, comes with front-23, which is what uses it. The rows of files, trees and modules are private to `Sources`, which adds a file with its tree and its module at once.
 - **sema-tables-12.** What names an associated type before the bounds are read is an error that nobody is told of yet, as the type is read again: `Reported.put_off` stands for it, and `Resolver.assert_reported` tells the two apart. An error of a body that is told only as the body ends, such as a bound that is not met, is owed till then (`Told.owe`), and the end of the check holds that it was told. `Program.has_syntax_error` goes to `Sources` with sema-tables-14.
 - **sema-tables-1.** The type of a field is told of at the field's name, as one that holds itself is. A written type and a constant have a text of their own: "this type is written with more than 65536 types",
   at the innermost that is, and "`Grid.N` is asked here of a type written with more than 65536 types". In C the walk without an end was not one loop: an instance found its fields when it was named, also what

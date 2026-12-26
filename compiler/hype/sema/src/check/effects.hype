@@ -249,8 +249,8 @@ pub(parent) fn pass_effects(
 ) {
     let callee = EffectCallee.Function(def)
     mut param = first
-    for nth in 0..checker.names.program.effects.get(effects).len() {
-        let used = checker.names.program.effects.get(effects)[nth]
+    for nth in 0..checker.names.program.types.effects.get(effects).len() {
+        let used = checker.names.program.types.effects.get(effects)[nth]
         let result = match used.passing {
             .Nothing => {
                 let held = hold_in_force(checker, used.def, callee, node)

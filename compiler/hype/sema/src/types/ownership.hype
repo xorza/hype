@@ -1,18 +1,17 @@
 //! What the end of a value of a type runs, and whether one is copied.
 
-use collections.id.{NO_RUN, Run}
+use collections.id.Run
 use core.cmp.Eq
 use core.iter.Iterator
 use core.panic.panic
 use core.set.Set
 use core.vec.Vec
 use program.{Params, Program, adt}
-use program.adt.{adt_field_ty, adt_fields, captures}
+use program.adt.{adt_fields, captures}
 use program.def.DefId
 use program.destroys.Destroys
 use program.lang.LangItem
 use program.must_close.MustClose
-use program.trait_ref.TraitRef
 use program.ty.{Arg, Closing, Sizing, TyId}
 use types.solve.solve
 
@@ -191,7 +190,8 @@ fn acts_with(program: &Program, ty: TyId, params: Params, seen: &mut Set[DefId])
     match program.types[ty] {
         .Adt(def:, args:) => {
             let own = program.destroys.get(&def) == Some(&Destroys.Own)
-            let is_of_core = program.core == Some(program.modules[program.defs[def].module].package)
+            let is_of_core = program.sources.core ==
+                Some(program.sources.modules[program.defs[def].module].package)
             if own && !is_of_core {
                 return true
             }

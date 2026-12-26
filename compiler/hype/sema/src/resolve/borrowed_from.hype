@@ -102,7 +102,7 @@ pub(parent) fn named_sources(
         nodes.push(written)
     }
     sources.as_mut_slice().sort_by(|a, b| a.param().cmp(&b.param()))
-    Ok(Some(resolver.program.result_sources.intern(sources.as_slice())))
+    Ok(Some(resolver.program.types.result_sources.intern(sources.as_slice())))
 }
 
 /// The parameter or the effect of the name at `node`, by its position.
@@ -195,7 +195,7 @@ pub(parent) fn declared_sources(
 ) -> Result[Id[[ResultSource]], Reported] {
     let meant = sources_meant(resolver.program, written, ret, of)
     let is_known = meant.len() <= 1
-    let meant = resolver.program.result_sources.intern(meant.as_slice())
+    let meant = resolver.program.types.result_sources.intern(meant.as_slice())
     let named = named else { return Ok(meant) }
     if !(is_known && named == meant) {
         return Ok(named)
@@ -214,7 +214,7 @@ pub(parent) fn reports_several(
     sources: Id[[ResultSource]],
 ) -> bool {
     let is_said = !returned.from.is_empty() ||
-        resolver.program.result_sources.get(sources).len() <= 1
+        resolver.program.types.result_sources.get(sources).len() <= 1
     let ret = returned.ret else { return false }
     if is_said {
         return false
@@ -241,7 +241,7 @@ pub(parent) fn fn_from(
     let named = named_sources(resolver, from, params, ret)?
     for nth in 0..names.len() {
         let name = names[nth] else { continue }
-        let sources = resolver.program.result_sources.get(named else { NO_SOURCES })
+        let sources = resolver.program.types.result_sources.get(named else { NO_SOURCES })
         if !sources.iter().any(|source| source.param() == nth) {
             let at = resolver.at_token(name)
             fail resolver.error(SemaError.Borrow(BorrowError.From(why: FromWhy.Unnamed, at:)))

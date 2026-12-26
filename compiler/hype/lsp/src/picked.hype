@@ -95,7 +95,7 @@ impl Picked {
         style: Style,
     ) -> Result[Picked, String] {
         let Checked(program:, file:, folder:) = checked
-        let source = &program.files()[file]
+        let source = &program.sources.files()[file]
         mut json = JsonWriter.new(program.heap)
         let tried = match question {
             .OfPlace(at:, what: .Rename(name)) => {

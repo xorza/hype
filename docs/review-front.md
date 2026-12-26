@@ -349,7 +349,7 @@ impl Server {
 /// That of `driver`, which gets the field `ast` here.
 pub struct LoadedFile { pub path: Vec[String], pub file: SourceFile, pub ast: Option[Ast] }
 
-// what `Program` offers after sema-tables-14; `Unreadable` is that of `syntax/src/ast.hype`
+// what `Program` gets here, from `Sources.trees`; `Unreadable` is that of `syntax/src/ast.hype`
 export fn known_tree(self: &mut Self, file: &SourceFile) -> Option[Ast]
 export fn unreadable(self: &Self) -> Unreadable
 export fn add_module(self: &mut Self, package: PackageId, path: &[&Str], file: SourceFile, ast: Ast) -> ModuleId

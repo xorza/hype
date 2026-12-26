@@ -12,7 +12,7 @@ use drive.specialize.{signature_with, specialize}
 use mir.{BlockId, Callee, Mir, Statement, keep_mir, virtual_callee}
 use mir.operators.{of_drop, of_operator}
 use mir.prepare.prepare
-use program.{NO_ARGS, Program}
+use program.Program
 use program.def.DefId
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError
@@ -24,6 +24,7 @@ use program.limits.INSTANCE_DEPTH_MAX
 use program.reported.Reported
 use program.signature.Signature
 use program.ty.{Arg, ArgsId, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind, TysId}
+use program.types.NO_ARGS
 use program.used_effect.written_count
 use program.vtable.VTable
 use syntax.node.NodeId

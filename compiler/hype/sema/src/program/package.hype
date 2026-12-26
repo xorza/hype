@@ -65,7 +65,7 @@ export enum Role {
 
 /// The rules that a build of `package` goes by: its workspace's, or its own.
 pub(parent) fn rules_of(program: &Program, package: PackageId) -> Result[&RootRules, Reported] {
-    let package = &program.packages[package]
+    let package = &program.sources.packages[package]
     match package.place.workspace {
         Some(file) => Ok(program.workspace(file)?.rules()),
         None => Ok(package.manifest()?.rules() else { panic("no workspace lists it") }),

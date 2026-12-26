@@ -104,7 +104,7 @@ pub fn regions_of_type(program: &Program, ty: TyId, outer: Variance, each: &mut 
             for TypeRegion(variance:, of:) in given.move() {
                 each(TypeRegion(variance: outer.or(variance), of:))
             }
-            for _ in program.positions.get(fn_ty.given_params) {
+            for _ in program.types.positions.get(fn_ty.given_params) {
                 each(TypeRegion(variance: Variance.Invariant, of: ty))
             }
         },
@@ -152,7 +152,7 @@ fn behind(program: &Program, mutability: Mutability, pointee: TyId, outer: Varia
 
 /// How each region of a `fn`'s result that is the same at each call relates.
 pub fn given_regions(program: &Program, fn_ty: FnTy) -> Vec[TypeRegion] {
-    let given = program.positions.get(fn_ty.given)
+    let given = program.types.positions.get(fn_ty.given)
     if given.is_empty() {
         return Vec.new(program.heap)
     }

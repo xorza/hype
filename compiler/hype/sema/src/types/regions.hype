@@ -463,8 +463,8 @@ pub fn asked_regions(program: &Program, ty: TyId) -> Run {
     let (start:, of:) = lent_regions(program, ty)
     match program.types[of] {
         .Fn(fn_ty) => {
-            let first = start + 1 + program.positions.get(fn_ty.given).len()
-            Run.new(first, first + program.positions.get(fn_ty.given_params).len())
+            let first = start + 1 + program.types.positions.get(fn_ty.given).len()
+            Run.new(first, first + program.types.positions.get(fn_ty.given_params).len())
         },
         .Dyn(..) => Run.new(start + 1, start + region_count(program, of)),
         _ => Run.new(0, 0),
@@ -479,9 +479,9 @@ fn declared_given(
     fn_ty: FnTy,
 ) -> Vec[(region: DeclaredRegion, nth: usize)] {
     mut found: Vec[(region: DeclaredRegion, nth: usize)] = Vec.new(program.heap)
-    let of_result = program.positions.get(declared.given)
+    let of_result = program.types.positions.get(declared.given)
     push_given(program, declared.ret, fn_ty.ret, of_result, 0, &mut found).drop()
-    let of_params = program.positions.get(declared.given_params)
+    let of_params = program.types.positions.get(declared.given_params)
     let params = program.types.lists.get(fn_ty.params)
     mut next = 0_usize
     for nth in 0..params.len() {

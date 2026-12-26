@@ -55,7 +55,7 @@ export fn check_file(program: &mut Program, file: FileId, pause: &mut fn() -> bo
         // They were checked with the rest.
         _ => return true,
     }
-    let module = program.file_modules[file] else { return true }
+    let module = program.sources.module_of(file) else { return true }
     mut checker = Checker.new(program, module)
     for index in next..end {
         let def = DefId.new(index)
@@ -77,7 +77,7 @@ export fn check_cursor(program: &mut Program, file: FileId, offset: usize) {
         .Bodies(end:, ..) => end,
         _ => return,
     }
-    let module = program.file_modules[file] else { return }
+    let module = program.sources.module_of(file) else { return }
     mut checker = Checker.new(program, module)
     for index in 0..end {
         let def = checker.names.program.defs[DefId.new(index)]
@@ -102,7 +102,7 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
                 return true
             },
             .Bodies(next:, end:) => {
-                let first = program.modules.ids().next() else { unreachable() }
+                let first = program.sources.modules.ids().next() else { unreachable() }
                 let next = Checker.new(program, first).run(next, end, pause)
                 if next is Some(next) {
                     program.progress = Progress.Bodies(next:, end:)
@@ -116,7 +116,7 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
                     return false
                 }
                 entries(program)
-                if program.modules.ids().next() is Some(first) {
+                if program.sources.modules.ids().next() is Some(first) {
                     refuse_dyns(&mut Resolver.new(program, first), 0)
                 }
                 mut roots = Vec.new(program.heap)
@@ -166,7 +166,7 @@ fn two_modules(heap: Heap) -> (program: Program, b: FileId) {
     "
     program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)).drop()
     let b = program.add_module(package, &["b"], file_of(heap, "src/b.hype", b))
-    let b = program.module(b).file
+    let b = program.sources.modules[b].file
     (program: program.move(), b:)
 }
 
@@ -183,7 +183,7 @@ test "a program with a syntax error is checked no further" fn(heap: Heap) {
     let main = program.add_module(package, &["main"], file_of(heap, "src/main.hype", main))
     read_program(&mut program, RUN)
     assert(program.progress is .Stopped)
-    let main = program.module(main).file
+    let main = program.sources.modules[main].file
     assert(check_file(&mut program, main, || panic("nothing is checked")))
     assert(check_more(&mut program, || panic("nothing is checked")))
     assert(program.progress is .Stopped)

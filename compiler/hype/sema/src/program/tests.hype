@@ -9,7 +9,7 @@ use drive.{check, check_into}
 use program.Program
 use program.limits.{Limits, RUN}
 use program.package.{Chooser, PackageId, PackagePlace, Role}
-use source.source_file.{SourceFile, file_of}
+use source.source_file.file_of
 use target.platform.Target
 
 /// A program of one package with no file but its manifest.
@@ -34,7 +34,7 @@ fn add_package(program: &mut Program, manifest: &Str) -> PackageId {
 pub fn rendered(program: &Program) -> String {
     mut errors = String.new(program.heap)
     for diagnostic in &program.diagnostics() {
-        diagnostic.render(program.files(), &mut errors)
+        diagnostic.render(program.sources.files(), &mut errors)
     }
     errors
 }

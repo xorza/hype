@@ -8,7 +8,7 @@ use core.map.Map
 use core.marker.Copy
 use core.panic.{panic, unreachable}
 use core.vec.Vec
-use program.{NO_ITEMS, Program}
+use program.Program
 use program.adt.adt_fields
 use program.adt_region.region_count
 use program.audience.{Audience, audience_of, with_args, with_def}
@@ -34,6 +34,7 @@ use program.trait_ref.{
     Asked, Bound, BoundedAssoc, BoundsOf, NO_STATED, Stated, TraitRef, UnreadBound,
 }
 use program.ty.{Arg, ArgsId, AssocTy, Closing, Marks, Sizing, ThreadTrait, TyId, TyKind}
+use program.types.NO_ITEMS
 use program.used_effect.{is_effect, is_shared_effect, outer_generic_count}
 use resolve.{Behind, Named, Resolver, Wanted, traits, types}
 use resolve.borrowed_from.{Returned, reports_several}
@@ -288,7 +289,7 @@ fn assoc_value(resolver: &mut Resolver, def: DefId, block: ImplId, header: Trait
 
 /// Who sees what the impl `block` of `header` states: whoever sees its trait and every type of it.
 fn audience_of_impl(program: &Program, block: ImplId, header: TraitRef) -> Audience {
-    let package = program.modules[program.impls[block].module].package
+    let package = program.sources.modules[program.impls[block].module].package
     let audience = with_def(program, Audience.Everyone, header.def, package)
     with_args(program, audience, header.args, package)
 }
@@ -376,7 +377,7 @@ fn assume_copied(resolver: &mut Resolver, of: BoundsOf) {
         resolver.program.heap,
         &resolver.program.predicates[stated.start()..stated.end()],
     )
-    let node = resolver.program.asts[resolver.scope.file].root()
+    let node = resolver.program.sources.ast(resolver.scope.file).root()
     for ty in copied.move() {
         let args = resolver.program.types.args.intern(&[Arg.Ty(ty)])
         let trait_ref = resolver.program.trait_ref(copy, args)
@@ -981,7 +982,7 @@ fn destroys_every(resolver: &mut Resolver, block: ImplId, def: DefId, args: Args
 /// the argument is left out.
 fn destroyed_arg(program: &Program, block: ImplId, nth: usize) -> NodeId {
     let ImplBlock(module:, node:, ..) = program.impls[block]
-    let ast = &program.asts[program.modules[module].file]
+    let ast = program.sources.ast(program.sources.modules[module].file)
     let ty = match ast.node(node) {
         .Impl(ty:, ..) => ty,
         _ => node,

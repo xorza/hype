@@ -26,7 +26,7 @@ pub enum Audience {
 pub fn audience(program: &Program, module: ModuleId, visibility: Visibility) -> Audience {
     match visibility {
         .Private => Audience.Module,
-        .Parent => Audience.Under(program.modules[module].parent),
+        .Parent => Audience.Under(program.sources.modules[module].parent),
         .Package => Audience.Package,
         .Exported => Audience.Everyone,
     }
@@ -43,7 +43,7 @@ pub fn audience_of(program: &Program, def: DefId) -> Audience {
 pub fn audience_of_member(program: &Program, def: DefId) -> Audience {
     let declared = audience_of(program, def)
     let OwnerRef(owner:, args:) = owner_ref(program, def) else { return declared }
-    let package = program.modules[program.defs[def].module].package
+    let package = program.sources.modules[program.defs[def].module].package
     let audience = match owner {
         .Adt(owner) | .Effect(owner) => with_def(program, declared, owner, package),
         .Builtin(..) | .Integer | .StrTy | .Slice | .ArrayTy | .Ptr(..) => declared,
@@ -58,10 +58,12 @@ export fn sees(
     module: ModuleId,
     visibility: Visibility,
 ) -> bool {
-    let is_in_package = program.modules[from].package == program.modules[module].package
+    let is_in_package = program.sources.modules[from].package ==
+        program.sources.modules[module].package
     match audience(program, module, visibility) {
         .Module => from == module,
-        .Under(path) => is_in_package && is_under(program, program.modules[from].path, path),
+        .Under(path) => is_in_package &&
+            is_under(program, program.sources.modules[from].path, path),
         .Package => is_in_package,
         .Everyone => true,
     }
@@ -125,7 +127,7 @@ fn narrow(program: &Program, ty: TyId, package: PackageId, audience: &mut Audien
 /// Who of `audience` sees `def` too. One of another package than `package` is seen by everyone: no
 /// other is named there.
 pub fn with_def(program: &Program, audience: Audience, def: DefId, package: PackageId) -> Audience {
-    if program.modules[program.defs[def].module].package == package {
+    if program.sources.modules[program.defs[def].module].package == package {
         both(program, audience, audience_of(program, def))
     } else {
         audience

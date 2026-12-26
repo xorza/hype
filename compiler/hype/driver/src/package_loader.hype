@@ -119,7 +119,9 @@ fn declare(loader: PackageLoader, program: &mut Program) -> Vec[PackageId]
         let from = *id else { continue }
         // One with something wrong, which the check reports, has no needs.
         for (at: nth, item: need) in graph.nodes[node].needs.iter().enumerate() {
-            let manifest = program.package(from).manifest() catch _ { panic("it has needs") }
+            let manifest = program.sources.packages[from].manifest() catch _ {
+                panic("it has needs")
+            }
             let name = manifest.dependencies()[nth].name
             program.add_dependency(from, name, id_of(*need))
         }
@@ -382,11 +384,13 @@ test "the files of a program are in the order its packages need each other" fn(h
         match loaded.move() {
             Ok(roots) => {
                 assert(roots.len() == 1)
-                let manifest = program.package(roots[0]).manifest() catch _ { panic("it is read") }
+                let manifest = program.sources.packages[roots[0]].manifest() catch _ {
+                    panic("it is read")
+                }
                 assert(manifest.name().text.as_str() == "mona.app")
                 mut core_count = 0_usize
-                for id in program.files().ids() {
-                    let name = program.files()[id].name()
+                for id in program.sources.files().ids() {
+                    let name = program.sources.files()[id].name()
                     if name.starts_with("hype.core/") {
                         core_count += 1
                         continue

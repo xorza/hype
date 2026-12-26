@@ -10,7 +10,6 @@ use host.host
 use ide.file_kind.FileKind
 use lsp.document.Homed
 use lsp.uri
-use manifest.package.MANIFEST_FILE
 use manifest.workspace.WORKSPACE_FILE
 use package_files
 use package_files.exists
@@ -79,8 +78,8 @@ fn package_of_module(heap: Heap, path: &Str) -> Option[&Str]
 /// `texts` are by the URIs of their paths.
 pub fn is_on_disk(heap: Heap, program: &Program, texts: &Map[String, String]) -> bool
         uses Fs {
-    for file in program.files().ids() {
-        let source = &program.files()[file]
+    for file in program.sources.files().ids() {
+        let source = &program.sources.files()[file]
         // The text of a `core` that is brought is the compiler's own, whatever its file has.
         if program.is_brought_file(file) ||
                 texts.contains(uri.of_path(heap, source.name()).as_str()) {

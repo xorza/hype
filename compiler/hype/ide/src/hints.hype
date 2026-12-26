@@ -9,11 +9,11 @@ use core.vec.Vec
 use names.{colon_of_short, names_of}
 use sema.program.Program
 use sema.program.names.ty_name
-use sema.program.record.{Meaning, TokenKey}
+use sema.program.record.TokenKey
 use sema.program.ty.TyKind
 use source.source_file.FileId
 use source.span.Span
-use syntax.node.{Node, NodeId}
+use syntax.node.NodeId
 use syntax.token.{TokenId, TokenKind}
 
 /// What is shown right after a name, where the text has nothing.
@@ -38,8 +38,8 @@ export fn hints(program: &Program, file: FileId, within: Span) -> Vec[Hint] {
     let names = names_of(program, file) else { return hints }
     let editor = program.editor.as_ref() else { return hints }
     let record = &editor.record
-    let tokens = program.ast(file).tokens()
-    let text = program.files()[file].text()
+    let tokens = program.sources.ast(file).tokens()
+    let text = program.sources.files()[file].text()
     let typed = typed_names(program, file)
     for name in names {
         let binding = match name.meaning {
@@ -85,7 +85,7 @@ fn hint(heap: Heap, at: usize, ty: String) -> Hint {
 /// The names of a file whose types are written beside them.
 fn typed_names(program: &Program, file: FileId) -> Set[TokenId] {
     mut typed: Set[TokenId] = Set.new(program.heap)
-    let ast = program.ast(file)
+    let ast = program.sources.ast(file)
     for nth in 0..ast.node_count() {
         let pattern = match ast.node(NodeId.new(nth)) {
             .Param(name:, ..) => {

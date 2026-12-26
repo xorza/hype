@@ -6,12 +6,12 @@ use core.string.String
 use core.vec.Vec
 use rewrite.{Piece, Rewrite}
 use selected.Selected
-use sema.code.{Code, Named, NamedRead}
+use sema.code.{Code, Named}
 use sema.code.open_numbers.open_numbers
 use sema.program.Program
 use source.source_file.FileId
 use source.span.{Location, Span}
-use syntax.node.{Node, NodeId}
+use syntax.node.NodeId
 use type_text.type_text
 
 /// The value that a selection is, which may be a `let` before `statement`.
@@ -26,8 +26,8 @@ struct Value {
 /// The selected value as a `let`, where it may be one.
 fn value(program: &Program, file: FileId, selection: Span) -> Option[Value] {
     let selected = Selected.new(program, file, selection)?
-    let ast = program.ast(file)
-    let text = program.files()[file].text()
+    let ast = program.sources.ast(file)
+    let text = program.sources.files()[file].text()
     let around = selected.statement()?
     let statement = around.nodes(ast)[0]
     let code = Code.around(program, file, ast.span(text, statement))?
@@ -56,8 +56,8 @@ pub fn take_out_value(
 ) -> Option[()] {
     let heap = program.heap
     let Value(node:, statement:, named:, is_open:) = value(program, file, selection)?
-    let ast = program.ast(file)
-    let text = program.files()[file].text()
+    let ast = program.sources.ast(file)
+    let text = program.sources.files()[file].text()
     let at = ast.span(text, node)
     let statement = ast.span(text, statement)
     let around = Location(file:, span: rewrite.item_around(statement))

@@ -11,7 +11,9 @@ use syntax.node.NodeId
 /// `owner` or in it, one of the program's own: a comptime value of the module it is written in.
 pub(parent) fn own_marker(resolver: &mut Resolver, owner: DefId, of: NodeId, attribute: NodeId) {
     let file = resolver.scope.file
-    let marker = resolver.program.asts[file].marker(resolver.program.files[file].text(), attribute)
+    let marker = resolver.program.sources
+        .ast(file)
+        .marker(resolver.program.sources.files()[file].text(), attribute)
     let name = resolver.symbol(resolver.last_token(marker.path))
     let known = condition_of(resolver.program, owner)
     let marker = resolver.program.push_comptime(owner, name, attribute, known)

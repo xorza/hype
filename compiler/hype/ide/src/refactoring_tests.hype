@@ -1322,7 +1322,7 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
 
 test "a name that an action wrote stands for the one it wrote" fn(heap: Heap) {
     let before = program(heap, "fn f(a: u8) -> u8 { a }\n", "")
-    let module = before.file_modules[MAIN] else { panic("it is a module") }
+    let module = before.sources.module_of(MAIN) else { panic("it is a module") }
     mut rewrite = Rewrite.new(&before, MAIN, module)
     let name = rewrite.new_name("a", &[Location(file: MAIN, span: Span.new(0, 20))])
     let word = |text: &Str| Piece.Text(String.from(heap, text))

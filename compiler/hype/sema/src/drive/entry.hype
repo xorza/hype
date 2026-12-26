@@ -13,7 +13,7 @@ use drive.instances.instantiate
 use mir.{Mir, keep_mir}
 use mir.operators.{CaseArgs, StartOf, of_async_start, of_cases, of_start, of_tests}
 use mir.prepare.prepare
-use program.{NO_ARGS, NO_EFFECTS, NO_ITEMS, NO_POSITIONS, Program}
+use program.Program
 use program.bench.bench_ty
 use program.condition.{ALWAYS, condition_of, is_test_there}
 use program.def.{Def, DefId, DefKind, Parent}
@@ -32,6 +32,7 @@ use program.names.{args_ty, item_name, test_kind, test_name}
 use program.package.{PackageId, PathId}
 use program.signature.{Arity, Signature}
 use program.ty.{Arg, ArgsId, ClosureTy, DynTy, NO_THREADS, TupleField, TyId, TyKind, TysId}
+use program.types.{NO_ARGS, NO_EFFECTS, NO_ITEMS, NO_POSITIONS}
 use program.used_effect.{Passing, UsedEffect, written_count, written_generic_count}
 use source.span.Location
 use syntax.node.{Asyncness, Mutability, Safety, TestKind, Visibility}
@@ -71,7 +72,7 @@ struct Started {
 pub(parent) fn entries(program: &mut Program) {
     let main = program.symbols.intern("main")
     let path = program.paths.intern(&[main])
-    for package in program.packages.ids() {
+    for package in program.sources.packages.ids() {
         let def = main_function(program, package, path, main) else {
             executable_of_nothing(program, package)
             continue
@@ -89,19 +90,19 @@ pub(parent) fn entries(program: &mut Program) {
         let Started(instance:, result: ends, ..) = entry_instance(program, Entry.Main, def) else {
             continue
         }
-        program.packages[package].entry = Some(instance)
+        program.sources.packages[package].entry = Some(instance)
         let error = match ends {
             Some(.Fallible(error)) => Some(error),
             _ => None,
         }
         if !program.has_error() && (error is Some(_) || program.is_async(def)) {
             let started = start(program, Entry.Main, instance, error, None)
-            program.packages[package].entry = Some(started)
+            program.sources.packages[package].entry = Some(started)
         }
     }
     mut tests: Vec[DefId] = Vec.new(program.heap)
-    for module in program.modules.ids() {
-        for (value: def, ..) in &program.modules[module].tests {
+    for module in program.sources.modules.ids() {
+        for (value: def, ..) in &program.sources.modules[module].tests {
             tests.push(*def)
         }
     }
@@ -110,7 +111,7 @@ pub(parent) fn entries(program: &mut Program) {
     mut started = Vec.new(program.heap)
     for def in &tests {
         let def = *def
-        let package = program.modules[program.defs[def].module].package
+        let package = program.sources.modules[program.defs[def].module].package
         let kind = test_kind(program, def) else { panic("each was declared as one") }
         if kind == TestKind.Bench && bench_ty(program) is None {
             // Once, as it is of the program and of no one bench.
@@ -128,7 +129,7 @@ pub(parent) fn entries(program: &mut Program) {
             Some(Started(instance:, result: Some(ends), runs:, has_effects:)) => {
                 if !program.has_error() &&
                         kind == built &&
-                        program.packages[package].is_built() &&
+                        program.sources.packages[package].is_built() &&
                         is_test_there(program, def) {
                     let error = match ends {
                         .Status => None,
@@ -146,7 +147,7 @@ pub(parent) fn entries(program: &mut Program) {
             _ => { },
         }
     }
-    for package in program.packages.ids() {
+    for package in program.sources.packages.ids() {
         mut own: Vec[TestRun] = Vec.new(program.heap)
         for run in &started {
             if run.package == package {
@@ -155,7 +156,7 @@ pub(parent) fn entries(program: &mut Program) {
         }
         if !own.is_empty() {
             let tests = start_tests(program, own.as_slice())
-            program.packages[package].tests = tests.move()
+            program.sources.packages[package].tests = tests.move()
         }
     }
 }
@@ -167,14 +168,14 @@ fn main_function(
     path: PathId,
     name: Symbol,
 ) -> Option[DefId] {
-    let module = *program.packages[package].modules.get(&path)?
-    let def = *program.modules[module].items.get(&name)?
+    let module = *program.sources.packages[package].modules.get(&path)?
+    let def = *program.sources.modules[module].items.get(&name)?
     (program.defs[def].kind == DefKind.Fn).then(|| def)
 }
 
 /// Reports a name of an executable in the manifest of `package`, which has no `fn main`.
 fn executable_of_nothing(program: &mut Program, package: PackageId) {
-    let package = &program.packages[package]
+    let package = &program.sources.packages[package]
     let file = package.manifest_file
     if package.manifest() is Ok(manifest) && manifest.executable_at() is Some(span) {
         let at = Location(file:, span:)
@@ -275,8 +276,10 @@ fn default_implementations(
         .Main | .Bench => None,
         .Test => cases_ty(program),
     }
-    for nth in 0..program.effects.get(signature.effects).len() {
-        let UsedEffect(def: effect_def, passing:) = program.effects.get(signature.effects)[nth]
+    for nth in 0..program.types.effects.get(signature.effects).len() {
+        let UsedEffect(def: effect_def, passing:) = program.types.effects.get(signature.effects)[
+            nth,
+        ]
         if passing == Passing.Table {
             program.report(SemaError.Effect(EffectError.EntryDyn(entry:, effect_def:, at:))).drop()
             is_whole = false
@@ -466,7 +469,8 @@ fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option[Tests] {
     let listed = [LangItem.IsTest, LangItem.NoTest]
     for item in &listed {
         if program.lang.get(*item) is None {
-            if program.core != Some(program.modules[program.defs[at].module].package) {
+            if program.sources.core !=
+                    Some(program.sources.modules[program.defs[at].module].package) {
                 let by = LangUse.Test
                 let at = program.def_location(at)
                 program.report(SemaError.Lang(LangError.LangMissing(item: *item, by:, at:))).drop()
@@ -542,7 +546,7 @@ fn settle_own(
                 safety: Safety.Safe,
                 asyncness:,
                 arity: Arity.Fixed,
-                result_from: program.result_sources.intern(&[]),
+                result_from: program.types.result_sources.intern(&[]),
                 given: NO_POSITIONS,
             ),
         ),

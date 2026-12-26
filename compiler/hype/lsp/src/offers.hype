@@ -7,7 +7,7 @@ use core.string.String
 use documents.Documents
 use error_list.Style
 use ide.change.Change
-use ide.completion.{Completion, Form, Item, Rank}
+use ide.completion.{Completion, Form, Item}
 use ide.parameters.Parameters
 use ide.text_edit.TextEdit
 use json_writer.JsonWriter
@@ -130,7 +130,7 @@ pub fn write_changes(
     }
     mut last: Option[FileId] = None
     for change in changes {
-        let source = &program.files()[change.file]
+        let source = &program.sources.files()[change.file]
         if last != Some(change.file) {
             if last is Some(_) {
                 close_file(style, json)

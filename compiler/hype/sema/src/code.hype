@@ -11,7 +11,7 @@ use program.Program
 use program.adt_region.region_count
 use program.def.{Def, DefId, DefKind}
 use program.record.CheckedBody
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
@@ -103,15 +103,15 @@ impl Code {
     /// The body in `file` that holds `at`. `None` where none does, or where something is wrong with it, and of a function
     /// that asks what its parameters are, whose names stand for others in each instance.
     export fn around(program: &Program, file: FileId, at: Span) -> Option[Code] {
-        let module = program.file_modules[file]?
-        let text = program.files[file].text()
+        let module = program.sources.module_of(file)?
+        let text = program.sources.files()[file].text()
         let bodies = &program.editor.as_ref()?.record.bodies
         for (key: def, value: body) in bodies {
             let Def(kind:, module: of, node:, parent:, ..) = program.defs[*def]
             if of != module || kind != DefKind.Fn || parent is .Body(_) {
                 continue
             }
-            let around = program.asts[file].span(text, node)
+            let around = program.sources.ast(file).span(text, node)
             if around.start() <= at.start() && at.end() <= around.end() {
                 return Some(Code.new(program, *def, body))
             }
@@ -149,12 +149,12 @@ impl Code {
 
     /// Whether `def` is of the package that the body is of.
     pub fn is_of_package(self: &Self, def: DefId) -> bool {
-        let of = |def: DefId| self.program.modules[self.program.defs[def].module].package
+        let of = |def: DefId| self.program.sources.modules[self.program.defs[def].module].package
         of(def) == of(self.def)
     }
 
     pub fn ast(self: &Self) -> &Ast from inner(self) {
-        &self.program.asts[self.file]
+        self.program.sources.ast(self.file)
     }
 
     /// What the value written at `node` is as a `let` before `statement`, one of the statements of `block`.

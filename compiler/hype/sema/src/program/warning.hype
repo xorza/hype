@@ -52,10 +52,10 @@ fn message(program: &Program, kind: WarningKind) -> String {
 
 /// Keeps `warning` where a module of the package being built holds it.
 pub fn warn(program: &mut Program, warning: Warning) {
-    let module = program.file_modules[warning.at.file] else {
+    let module = program.sources.module_of(warning.at.file) else {
         panic("what is told of is in a module")
     }
-    if program.packages[program.modules[module].package].is_built() {
+    if program.sources.packages[program.sources.modules[module].package].is_built() {
         program.told.warn(warning)
     }
 }

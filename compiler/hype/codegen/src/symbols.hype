@@ -280,7 +280,7 @@ impl Symbols {
             return *inlinee
         }
         let at = program.def_location(program.instances[instance].def)
-        let start = program.files[at.file].line_col(at.span.start())
+        let start = program.sources.files()[at.file].line_col(at.span.start())
         let source = self.source(program, at.file)
         let declared = SourcePlace(source:, line: start.line + 1, col: start.col + 1)
         let name = instance_path(program, program.instances[instance])

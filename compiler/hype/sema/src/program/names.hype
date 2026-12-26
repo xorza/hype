@@ -33,7 +33,7 @@ use value.panic_kind.PanicKind
 /// of the machine that built it, as Go's `-trimpath` records a file by its module
 /// ([`go build`](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies)).
 export fn run_file(program: &Program, file: FileId) -> RunFile {
-    RunFile(program:, module: program.file_modules[file] else {
+    RunFile(program:, module: program.sources.module_of(file) else {
         panic("what runs is in a module's file")
     })
 }
@@ -41,7 +41,10 @@ export fn run_file(program: &Program, file: FileId) -> RunFile {
 /// A place in a function that ran, as all that is said of a run names it:
 /// `path:line:col`.
 pub fn run_place(program: &Program, at: Location) -> RunPlace {
-    RunPlace(file: run_file(program, at.file), at: program.files[at.file].line_col(at.span.start()))
+    RunPlace(
+        file: run_file(program, at.file),
+        at: program.sources.files()[at.file].line_col(at.span.start()),
+    )
 }
 
 /// The line a panic at a place prints, without its end: `path:line:col: panic: ` and
@@ -297,9 +300,9 @@ pub struct RunPlace { pub(parent) file: RunFile, pub(parent) at: LineCol }
 impl Show for RunFile {
     fn show(self: &Self, out: &mut Writer) {
         let RunFile(program:, module:) = *self
-        program.package_prefix(program.modules[module].package, PathKind.File, out)
+        program.package_prefix(program.sources.modules[module].package, PathKind.File, out)
         out.put(FOLDER)
-        for part in program.paths.get(program.modules[module].path) {
+        for part in program.paths.get(program.sources.modules[module].path) {
             out.write("/${program.symbols.text(*part)}")
         }
         out.write(".${EXTENSION}")
@@ -325,9 +328,9 @@ export struct DefPath {
 impl Show for DefPath {
     fn show(self: &Self, out: &mut Writer) {
         let module = self.program.defs[self.def].module
-        let package = self.program.modules[module].package
+        let package = self.program.sources.modules[module].package
         self.program.package_prefix(package, PathKind.Definition, out)
-        for part in self.program.paths.get(self.program.modules[module].path) {
+        for part in self.program.paths.get(self.program.sources.modules[module].path) {
             out.write("${self.program.symbols.text(*part)}.")
         }
         ItemName(program: self.program, def: self.def, naming: self.naming).show(out)
@@ -338,10 +341,10 @@ impl Show for DefPath {
 pub fn test_kind(program: &Program, def: DefId) -> Option[TestKind] {
     // What starts one has its node, and a name of its own.
     let Def(module:, name:, node:, ..) = program.defs[def]
-    if program.modules[module].tests.get(&name) != Some(&def) {
+    if program.sources.modules[module].tests.get(&name) != Some(&def) {
         return None
     }
-    match program.asts[program.def_file(def)].node(node) {
+    match program.sources.ast(program.def_file(def)).node(node) {
         .Test(kind:, ..) => Some(kind),
         _ => None,
     }
@@ -356,7 +359,7 @@ impl Show for TestName {
     fn show(self: &Self, out: &mut Writer) {
         let program = self.program
         let Def(module:, name:, ..) = program.defs[self.def]
-        let path = program.paths.get(program.modules[module].path)
+        let path = program.paths.get(program.sources.modules[module].path)
         for nth in 0..path.len() {
             out.put(if nth == 0 { "" } else { "." })
             out.put(program.symbols.text(path[nth]))
@@ -599,10 +602,11 @@ impl Show for TyName {
                 let params = &all[..written]
                 let passed = &all[written..]
                 // A type has no names for its parameters: they are told by their positions.
-                let sources = program.result_sources.get(result_from)
+                let sources = program.types.result_sources.get(result_from)
                 // What is written so with no `from`, and one of nothing but what is given, which
                 // none says.
-                let is_given = region_count(program, ret) == program.positions.get(given).len()
+                let is_given = region_count(program, ret) ==
+                    program.types.positions.get(given).len()
                 let is_unsaid = is_given ||
                     is_by_rule(program, sources, params, ret, ResultOf.Function)
                 let from = if is_unsaid { &sources[..0] } else { sources }
@@ -668,7 +672,7 @@ impl Show for TyName {
                         (start: " given result(", regions: given),
                         (start: " given params(", regions: given_params),
                     ] {
-                        let regions = program.positions.get(*regions)
+                        let regions = program.types.positions.get(*regions)
                         for nth in 0..regions.len() {
                             out.write("${if nth == 0 { *start } else { ", " }}${regions[nth]}")
                         }

@@ -119,7 +119,9 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
                 Ok(functions) => functions.dump(&session.program, &mut form),
                 Err(error) => {
                     mut told = String.new(heap)
-                    error.diagnostic(&session.program).render(session.program.files(), &mut told)
+                    error
+                        .diagnostic(&session.program)
+                        .render(session.program.sources.files(), &mut told)
                     tell(told.as_str())
                     return FAILURE
                 },
@@ -395,7 +397,7 @@ fn found_tests(heap: Heap, folder: &Str, only: Option[&Str], kind: TestKind) -> 
         let tests = session.program.tests(root) else {
             // It has no benches, as what times one is `std`'s.
             if kind == TestKind.Test &&
-                    session.program.core == Some(root) &&
+                    session.program.sources.core == Some(root) &&
                     session.program.has_tests(root) {
                 tell_report(heap, &Report.nowhere(heap, String.from(heap, CORE_ALONE)))
                 return None

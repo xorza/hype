@@ -52,7 +52,7 @@ use mir.elaborate.Elaborator
 use mir.lower.{Branches, Lowerer, Root}
 use mir.move_paths.MovePaths
 use mir.prepare.prepare
-use program.{NO_ARGS, Program}
+use program.Program
 use program.def.{Def, DefId, DefKind}
 use program.effect_packages.note_effect_use
 use program.error.SemaError
@@ -74,6 +74,7 @@ use program.trait_ref.BoundedAssoc
 use program.ty.{
     Arg, ArgsId, AssocTy, DynTy, FnTy, InferVar, TupleField, TyId, TyKind, TysId, VarKind,
 }
+use program.types.NO_ARGS
 use program.used_effect.{Passing, written_count}
 use resolve.{Named, Resolver}
 use resolve.dyn_types.refuse_dyns
@@ -524,8 +525,8 @@ impl Checker {
         // package without one, so the answer does not hang on who calls it.
         if reflects(self.names.program, def) {
             let at = self.names.at_token(name)
-            for nth in 0..self.names.program.effects.get(signature.effects).len() {
-                let used = self.names.program.effects.get(signature.effects)[nth]
+            for nth in 0..self.names.program.types.effects.get(signature.effects).len() {
+                let used = self.names.program.types.effects.get(signature.effects)[nth]
                 note_effect_use(self.names.program, def, used.def, at)
             }
             return
@@ -541,7 +542,7 @@ impl Checker {
                 let first = written_count(self.names.program, signature)
                 let passed = Vec.from_slice(
                     self.heap,
-                    self.names.program.effects.get(signature.effects),
+                    self.names.program.types.effects.get(signature.effects),
                 )
                 mut nth_next = first
                 for used in &passed {
@@ -786,7 +787,7 @@ impl Checker {
             let at = match self.names.node(ended) {
                 .Block(..) => {
                     let file = self.names.program.def_file(def)
-                    self.names.at_token(self.names.program.asts[file].last_token(ended))
+                    self.names.at_token(self.names.program.sources.ast(file).last_token(ended))
                 },
                 _ => self.names.at(ended),
             }
@@ -870,7 +871,7 @@ impl Checker {
             let usefulness = Usefulness(
                 program: self.names.program,
                 env: self.names.scope.env,
-                package: self.names.program.modules[self.names.scope.module].package,
+                package: self.names.program.sources.modules[self.names.scope.module].package,
                 pats: &self.body.pats,
                 tys: &self.body.pat_tys,
                 lists: &self.body.pat_lists,

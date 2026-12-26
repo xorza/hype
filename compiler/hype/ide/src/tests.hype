@@ -8,14 +8,13 @@ use core.cmp.Eq
 use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.string.String
-use core.vec.Vec
 use hints.hints
 use hover.hover
 use names.{definitions, type_definitions, uses_in_file}
 use sema.drive.check
 use sema.program.Program
 use sema.program.package.{Chooser, PackagePlace, Role}
-use source.source_file.{FileId, SourceFile, file_of}
+use source.source_file.{FileId, file_of}
 use source.span.{Location, Span}
 use syntax.token.TokenKind
 use target.platform.Target
@@ -47,7 +46,7 @@ pub comptime MAIN: FileId = FileId.new(1)
 
 fn append_places(program: &Program, places: &[Location], out: &mut String) {
     for place in places {
-        let source = &program.files()[place.file]
+        let source = &program.sources.files()[place.file]
         let at = source.line_col(place.span.start())
         out.append(" ")
         if place.file != MAIN {
@@ -59,8 +58,8 @@ fn append_places(program: &Program, places: &[Location], out: &mut String) {
 
 /// The names of `main`, a line for each line of the text that has one, each with where it is declared.
 fn declared(program: &Program) -> String {
-    let source = &program.files()[MAIN]
-    let tokens = program.ast(MAIN).tokens()
+    let source = &program.sources.files()[MAIN]
+    let tokens = program.sources.ast(MAIN).tokens()
     mut out = String.new(program.heap)
     mut line = 0_usize
     for token in tokens.ids() {
@@ -137,7 +136,7 @@ test "each name is declared at one place" fn(heap: Heap) {
     let program = program(heap, main, shapes)
     mut errors = String.new(heap)
     for diagnostic in &program.diagnostics() {
-        diagnostic.render(program.files(), &mut errors)
+        diagnostic.render(program.sources.files(), &mut errors)
     }
     let missing = "main:26:22: error: `missing` is not declared"
     assert(errors.as_str().lines().next() == Some(missing))
@@ -419,7 +418,7 @@ test "each name is shown as what it is" fn(heap: Heap) {
         unsafe extern "c" let held: Num
     "
     let program = program(heap, main, shapes)
-    let source = &program.files()[MAIN]
+    let source = &program.sources.files()[MAIN]
     mut lines = String.new(heap)
     mut line = 0_usize
     for color in &colors(&program, MAIN) {
@@ -516,7 +515,7 @@ test "a binding with no type has a hint" fn(heap: Heap) {
 
 /// The lines of the module `main` that have a hint in `within`, each up to the hint.
 fn hinted(program: &Program, within: Span) -> String {
-    let source = &program.files()[MAIN]
+    let source = &program.sources.files()[MAIN]
     mut lines = String.new(program.heap)
     for hint in &hints(program, MAIN, within) {
         let line = source.line_col(hint.at).line

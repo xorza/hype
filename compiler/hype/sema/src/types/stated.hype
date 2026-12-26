@@ -4,11 +4,12 @@
 use collections.id.Run
 use core.panic.panic
 use core.vec.Vec
-use program.{NO_ITEMS, Program}
+use program.Program
 use program.def.Parent
 use program.goal.{StatedPair, self_arg}
 use program.trait_ref.{Asked, Bound, Stated, TraitRef}
 use program.ty.{ArgsId, AssocTy, DynTy, ItemsId, TyId}
+use program.types.NO_ITEMS
 use types.closure.subst_tys
 use types.solve.{is_self, normalize_in, own_assoc_bounds, with_self, with_supertraits}
 use types.subst.subst_args_in

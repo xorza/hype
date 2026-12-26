@@ -11,13 +11,13 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use hir.{Expr, ExprId}
-use program.{NO_ARGS, NO_ITEMS}
 use program.error.SemaError
 use program.error.check_error.{CheckError, FormatPart}
 use program.error.lang_error.LangUse
 use program.lang.{FillKind, LangItem, PieceKind}
 use program.reported.Reported
 use program.ty.{DynTy, NO_THREADS, TyId, TyKind}
+use program.types.{NO_ARGS, NO_ITEMS}
 use resolve.lang.lang_def
 use resolve.types.reference
 use syntax.node.{Mutability, NodeId, NodeList}

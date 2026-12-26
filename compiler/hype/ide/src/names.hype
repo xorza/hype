@@ -6,14 +6,14 @@ use core.panic.panic
 use core.set.Set
 use core.vec.Vec
 use sema.program.Program
-use sema.program.def.{Def, DefId, DefKind}
+use sema.program.def.DefId
 use sema.program.member_key.NodeKey
 use sema.program.record.{Meaning, NameUse}
-use sema.program.ty.{TyId, TyKind}
+use sema.program.ty.TyId
 use source.source_file.FileId
 use source.span.{Location, Span}
 use syntax.ast.Ast
-use syntax.node.{Mutability, Node, NodeId}
+use syntax.node.{Mutability, NodeId}
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.Tokens
 
@@ -23,7 +23,7 @@ pub struct Named { pub at: Span, pub meanings: Vec[Meaning] }
 
 /// The name at `offset` in a file of `program`. `None` where there is none, or one that nothing is known of.
 pub fn named(program: &Program, file: FileId, offset: usize) -> Option[Named] {
-    let token = name_token(program.ast(file), offset)?
+    let token = name_token(program.sources.ast(file), offset)?
     let at = program.token_location(file, token).span
     if offset > at.end() {
         return None
@@ -76,10 +76,15 @@ export fn definitions(program: &Program, file: FileId, offset: usize) -> Vec[Loc
 pub fn declared_at(program: &Program, meaning: Meaning) -> Option[Location] {
     Some(match meaning {
         .Declared(node) => {
-            program.token_location(node.file, declared_name(program.ast(node.file), node.node))
+            program.token_location(
+                node.file,
+                declared_name(program.sources.ast(node.file), node.node),
+            )
         },
         .Binding(place) => program.token_location(place.file, place.token),
-        .Module(module) => { Location(file: program.module(module).file(), span: Span.new(0, 0)) },
+        .Module(module) => {
+            Location(file: program.sources.modules[module].file(), span: Span.new(0, 0))
+        },
         .Undeclared => return None,
     })
 }
@@ -177,7 +182,7 @@ export fn uses_in_file(program: &Program, file: FileId, offset: usize) -> Vec[Sp
         }
     }
     starts.as_mut_slice().sort()
-    let tokens = program.ast(file).tokens()
+    let tokens = program.sources.ast(file).tokens()
     for start in &starts {
         let place = program.token_location(file, tokens.at(*start)).span
         // Both of what a short name stands for may be meant.

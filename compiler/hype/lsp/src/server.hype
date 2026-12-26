@@ -253,10 +253,10 @@ impl Server {
             },
         }
         let Checked(program:, folder:, ..) = checked
-        let file_count = program.files().len()
+        let file_count = program.sources.files().len()
         mut texts = self.documents.texts()
-        for one in program.files().ids() {
-            let source = &program.files()[one]
+        for one in program.sources.files().ids() {
+            let source = &program.sources.files()[one]
             if changed(heap, changes.as_slice(), one, source.text()) is Some(text) {
                 texts.insert(uri.of_path(heap, source.name()), text.move()).drop()
             }
@@ -322,7 +322,7 @@ impl Server {
                 let program = given.move() catch _ {
                     return self.refuse(question.id.as_str(), FILES_CHANGED, out)
                 }
-                if program.files().len() != file_count {
+                if program.sources.files().len() != file_count {
                     return self.outdated(folder, program.move(), question.move(), out)
                 }
                 let id = question.id.as_str()

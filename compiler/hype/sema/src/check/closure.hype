@@ -24,7 +24,6 @@ use core.panic.{assert, panic, unreachable}
 use core.string.String
 use core.vec.Vec
 use hir.{Binding, BindingId, Borrow, CaptureBy, Captured, ClosureBody, Env, Expr, ExprId, Role}
-use program.NO_POSITIONS
 use program.audience.Audience
 use program.closures.ClosureEffect
 use program.def.{Def, DefId, DefKind, Parent}
@@ -42,6 +41,7 @@ use program.ty.{
     ArgsId, ClosureTy, FnHead, FnTy, NO_THREADS, ThreadMarks, TupleField, TyId, TyKind, TysId,
     VarKind,
 }
+use program.types.NO_POSITIONS
 use program.used_effect.{
     Passing, UsedEffect, effect_of_pair, effect_pair, fn_written_count, passed_effect,
     passed_effects, written_count,
@@ -283,7 +283,7 @@ fn fn_found(checker: &mut Checker, params: Run, ret: TyId) -> FnTy {
     FnTy(
         head: FnHead(
             asyncness: Asyncness.Plain,
-            result_from: program.result_sources.intern(sources.as_slice()),
+            result_from: program.types.result_sources.intern(sources.as_slice()),
             threads: NO_THREADS,
         ),
         params:,
@@ -396,8 +396,8 @@ pub(parent) fn function_value(
         // What the function gives back of what it is lent, the type taken says is none of it.
         let given = settled_given(checker, taken.fn_ty.ret, taken.fn_ty.given)
         let program = &*checker.names.program
-        if !program.positions.get(given).is_empty() &&
-                !program.result_sources.get(signature.result_from).is_empty() {
+        if !program.types.positions.get(given).is_empty() &&
+                !program.types.result_sources.get(signature.result_from).is_empty() {
             let at = checker.names.at(node)
             checker.names
                 .error(SemaError.Borrow(BorrowError.FnGivesArgument(function: def, at:)))
@@ -458,8 +458,8 @@ fn extern_fn_value(
     let generics = item_args(checker, def, StatedArgs.Unstated, node) catch _ {
         return checker.error_expr(node)
     }
-    for nth in 0..checker.names.program.effects.get(signature.effects).len() {
-        let used = checker.names.program.effects.get(signature.effects)[nth]
+    for nth in 0..checker.names.program.types.effects.get(signature.effects).len() {
+        let used = checker.names.program.types.effects.get(signature.effects)[nth]
         if hold_in_force(checker, used.def, EffectCallee.Function(def), node) is Err(_) {
             forget_args(checker, generics)
             return checker.error_expr(node)
@@ -488,7 +488,7 @@ fn fn_of(
         params.push(effect_pair(program, *effect_def))
     }
     mut sources = Vec.new(checker.heap)
-    for source in program.result_sources.get(signature.result_from) {
+    for source in program.types.result_sources.get(signature.result_from) {
         sources.push(match passed_effect(program, signature, source.param()) {
             None => *source,
             Some(passed) => {
@@ -499,7 +499,7 @@ fn fn_of(
     }
     sources.as_mut_slice().sort_by(|a, b| a.param().cmp(&b.param()))
     let params = program.types.lists.intern(params.as_slice())
-    let result_from = program.result_sources.intern(sources.as_slice())
+    let result_from = program.types.result_sources.intern(sources.as_slice())
     let fn_ty = FnTy(
         head: FnHead(asyncness: signature.asyncness, result_from:, threads:),
         params:,
@@ -534,7 +534,7 @@ fn other_fn(checker: &mut Checker, found: FnTy, expected: FnTy, node: NodeId) ->
 /// what it captures.
 fn is_lent_by_effects(checker: &Checker, signature: Signature) -> bool {
     let program = &*checker.names.program
-    let sources = program.result_sources.get(signature.result_from)
+    let sources = program.types.result_sources.get(signature.result_from)
     !sources.is_empty() &&
         sources.iter().all(|source| passed_effect(program, signature, source.param()) is Some(_))
 }
@@ -543,8 +543,8 @@ fn is_lent_by_effects(checker: &Checker, signature: Signature) -> bool {
 /// taken as says: what a parameter refers to outlives the parameter.
 fn borrows_within(checker: &Checker, signature: Signature, fn_ty: FnTy) -> bool {
     let program = &*checker.names.program
-    let said = program.result_sources.get(fn_ty.head.result_from)
-    for source in program.result_sources.get(signature.result_from) {
+    let said = program.types.result_sources.get(fn_ty.head.result_from)
+    for source in program.types.result_sources.get(signature.result_from) {
         // What each is passed for an effect stands where its own list has it.
         let param = match passed_effect(program, signature, source.param()) {
             None => Some(source.param()),
@@ -577,7 +577,7 @@ fn written_fn(checker: &mut Checker, fn_ty: FnTy, count: usize) -> FnTy {
     let program = &mut *checker.names.program
     let written = Vec.from_slice(checker.heap, &program.types.lists.get(fn_ty.params)[..count])
     mut sources = Vec.new(checker.heap)
-    for source in program.result_sources.get(fn_ty.head.result_from) {
+    for source in program.types.result_sources.get(fn_ty.head.result_from) {
         if source.param() < count {
             sources.push(*source)
         }
@@ -585,7 +585,7 @@ fn written_fn(checker: &mut Checker, fn_ty: FnTy, count: usize) -> FnTy {
     FnTy(
         head: FnHead(
             asyncness: fn_ty.head.asyncness,
-            result_from: program.result_sources.intern(sources.as_slice()),
+            result_from: program.types.result_sources.intern(sources.as_slice()),
             threads: fn_ty.head.threads,
         ),
         params: program.types.lists.intern(written.as_slice()),
@@ -1295,9 +1295,9 @@ pub(parent) fn settle_closures(checker: &mut Checker) {
                 passed.push(UsedEffect(def:, passing: Passing.Table))
             }
         }
-        let effects = program.effects.intern(passed.as_slice())
+        let effects = program.types.effects.intern(passed.as_slice())
         let sources = past_captures(program, result_from)
-        let result_from = program.result_sources.intern(sources.as_slice())
+        let result_from = program.types.result_sources.intern(sources.as_slice())
         let params = program.types.lists.intern(tys.as_slice())
         program.signatures[def] = Lazy.Done(
             Ok(

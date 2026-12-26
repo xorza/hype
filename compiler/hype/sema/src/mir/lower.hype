@@ -18,15 +18,15 @@ use mir.{
 }
 use mir.constant_writer.constant_data
 use mir.move_paths.{Effect, MovePaths}
-use program.{NO_ARGS, NO_ITEMS, Program}
+use program.Program
 use program.adt.field
 use program.adt_region.region_count
 use program.def.DefId
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
-use program.lang_operator.LangOperator
 use program.names.{run_place, ty_phrase}
 use program.ty.{Arg, ArgsId, DynTy, NO_THREADS, TyId, TyKind}
+use program.types.{NO_ARGS, NO_ITEMS}
 use source.source_file.FileId
 use source.span.Span
 use syntax.node.{Mutability, NodeId, RangeLimits}
@@ -522,17 +522,17 @@ impl Lowerer {
     fn is_named(self: &Self, binding: BindingId) -> bool {
         let Binding(name:, role:, ..) = self.hir.bindings[binding]
         let token = self.hir.binding_tokens[binding.index()]
-        let tokens = self.program.asts[self.file].tokens()
+        let tokens = self.program.sources.ast(self.file).tokens()
         role == Role.Named &&
             tokens.get(token).kind == TokenKind.Ident &&
-            token_text(tokens, self.program.files[self.file].text(), token) ==
+            token_text(tokens, self.program.sources.files()[self.file].text(), token) ==
                 self.program.symbols.text(name)
     }
 
     /// Where the names of `bindings`, which one pattern declares, stand for them, up to `end`.
     fn known_after(self: &Self, bindings: &[BindingId], end: usize) -> Span {
-        let tokens = self.program.asts[self.file].tokens()
-        let text = self.program.files[self.file].text()
+        let tokens = self.program.sources.ast(self.file).tokens()
+        let text = self.program.sources.files()[self.file].text()
         mut start = 0_usize
         for binding in bindings {
             start = max(start, tokens.span(text, self.hir.binding_tokens[binding.index()]).end())
@@ -542,7 +542,7 @@ impl Lowerer {
 
     /// The same of a `let` at `node`, whose value does not know them, or of the `for` that it was made for.
     fn known_after_let(self: &Self, bindings: &[BindingId], node: NodeId, end: usize) -> Span {
-        match self.program.asts[self.file].node(node) {
+        match self.program.sources.ast(self.file).node(node) {
             .For(..) => self.known_after(bindings, end),
             _ => Span.new(self.span(node).end(), end),
         }

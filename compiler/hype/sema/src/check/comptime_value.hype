@@ -17,7 +17,7 @@ use drive.instances.{RunBy, reach_instances}
 use hir.{Expr, ExprId}
 use machine.Machine
 use mir.{Mir, keep_mir}
-use program.{NO_ARGS, Program}
+use program.Program
 use program.audience.{Audience, audience_of_member}
 use program.comptime_value.{Comptime, ComptimeOf, ComptimeValue}
 use program.condition.ConditionId
@@ -37,6 +37,7 @@ use program.reflected.Reflected
 use program.reported.Reported
 use program.signature.{Signature, signature_of_constant}
 use program.ty.{ArgsId, TyId, TyKind}
+use program.types.NO_ARGS
 use resolve.conditions.{known_in_arms, known_where}
 use resolve.impl_constant.defaulted_ty
 use resolve.reflection.{holds, reflected}

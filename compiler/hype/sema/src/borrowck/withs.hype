@@ -125,7 +125,7 @@ pub(parent) fn check_withs(
 /// Whether the body declares the effect: a function by its `uses`, a closure by that of its `fn`
 /// type.
 fn declares(borrowck: &Borrowck, effect_def: DefId) -> bool {
-    let effects = borrowck.program.effects.get(borrowck.body.signature.effects)
+    let effects = borrowck.program.types.effects.get(borrowck.body.signature.effects)
     effects.iter().any(|used| used.def == effect_def)
 }
 
@@ -156,7 +156,7 @@ fn calls_asking(borrowck: &mut Borrowck, heap: Heap) -> Vec[Ask] {
                     Run.new(0, 1)
                 } else {
                     let signature = program.signature(def)
-                    for used in program.effects.get(signature.effects) {
+                    for used in program.types.effects.get(signature.effects) {
                         asked.push(used.def)
                     }
                     Run.new(0, written_count(program, signature))
@@ -322,9 +322,9 @@ fn given_to_closure(
     let (start:, fn_ty:) = fn_regions(program, mir.place_ty(program, place)) else {
         panic("a closure is taken as a `fn`")
     }
-    let params = program.positions.get(fn_ty.given_params)
+    let params = program.types.positions.get(fn_ty.given_params)
     let nth = params.iter().position(|given| *given == position)?
-    let before = program.positions.get(fn_ty.given).len() + nth
+    let before = program.types.positions.get(fn_ty.given).len() + nth
     let (regions:, ..) = borrowck.place(place, at)
     given.push(borrowck.regions.nth(regions, start + 1 + before))
     Some(given.move())

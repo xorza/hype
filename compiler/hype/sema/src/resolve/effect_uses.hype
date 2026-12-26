@@ -140,7 +140,7 @@ pub(parent) fn read_uses(
         resolver.program.generic_params[hidden.start() + nth] = ordered[nth].param
     }
     effects.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
-    let read = resolver.program.effects.intern(effects.as_slice())
+    let read = resolver.program.types.effects.intern(effects.as_slice())
     resolver.program.used_effects.insert(def, Ok(read)).drop()
     mut nth_next = first
     for used in &effects {
@@ -192,8 +192,8 @@ pub(parent) fn effect_params_of(
     tys: &mut Vec[TyId],
 ) {
     mut nth = written_generic_count(resolver.program, def)
-    for slot in 0..resolver.program.effects.get(effects).len() {
-        let UsedEffect(def:, passing:) = resolver.program.effects.get(effects)[slot]
+    for slot in 0..resolver.program.types.effects.get(effects).len() {
+        let UsedEffect(def:, passing:) = resolver.program.types.effects.get(effects)[slot]
         tys.push(match passing {
             .Nothing => continue,
             .Direct => {
@@ -246,7 +246,8 @@ pub(parent) fn effect_default(resolver: &mut Resolver, block: ImplId, header: Tr
         _ => { panic("a written block's node is its `impl`") },
     }
     let file = resolver.scope.file
-    let marker = resolver.program.asts[file]
+    let marker = resolver.program.sources
+        .ast(file)
         .list(attributes)
         .iter()
         .find(|marker| MarkerKind.of(resolver.program, file, **marker) == MarkerKind.Default)

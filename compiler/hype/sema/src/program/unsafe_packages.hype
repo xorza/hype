@@ -36,7 +36,7 @@ fn hold_to_unsafe_list(
     let file = listing.file
     for taken in &listing.taken(program) {
         let package = taken.package
-        let manifest = program.packages[package].manifest() catch _ { continue }
+        let manifest = program.sources.packages[package].manifest() catch _ { continue }
         if manifest.unsafe_code() == UnsafeCode.Refused {
             continue
         }

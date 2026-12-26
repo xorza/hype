@@ -9,7 +9,7 @@ use program.Program
 use program.adt.{adt_fields, captures, fields}
 use program.adt_region.region_count
 use program.def.{DefId, DefKind}
-use program.ty.{Arg, ArgsId, DynTy, FnTy, TyId, TyKind}
+use program.ty.{ArgsId, DynTy, FnTy, TyId, TyKind}
 use program.used_effect.{effect_of_pair, is_effect, written_generic_count}
 
 /// What a value may ask an effect through, and a region of its type that leads to it: its own, or
@@ -120,7 +120,7 @@ impl EffectHolds {
     /// whoever wrote it declares.
     fn walk_fn(self: &Self, fn_ty: FnTy, first: usize, found: &mut Vec[EffectHold]) {
         let program = self.program
-        let given = program.positions.get(fn_ty.given)
+        let given = program.types.positions.get(fn_ty.given)
         let of_type = |position: usize| match given.iter().position(|given| *given == position) {
             Some(nth) => first + 1 + nth,
             None => first,
@@ -175,7 +175,7 @@ fn trait_may_ask(program: &Program, def: DefId, effect_def: DefId, seen: &mut Ve
             continue
         }
         let signature = program.signature(*item)
-        let effects = program.effects.get(signature.effects)
+        let effects = program.types.effects.get(signature.effects)
         if effects.iter().any(|used| used.def == effect_def) ||
                 may_ask(program, signature.ret, effect_def, seen) {
             return true

@@ -1,9 +1,10 @@
 use collections.id.Id
 use core.cmp.Eq
 use core.marker.Copy
-use program.{NO_EFFECTS, NO_POSITIONS, Program}
+use program.Program
 use program.result_source.{NO_SOURCES, ResultSource}
 use program.ty.{PositionsId, TyId, TysId}
+use program.types.{NO_EFFECTS, NO_POSITIONS}
 use program.used_effect.EffectsId
 use syntax.node.{Asyncness, Safety}
 

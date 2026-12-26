@@ -58,7 +58,7 @@ pub fn given_through(
         return given
     }
     let found = given_in(program, declared, given, ret)
-    program.positions.intern(found.as_slice())
+    program.types.positions.intern(found.as_slice())
 }
 
 /// What [`Self::given_through`] finds, before it is kept.
@@ -85,7 +85,7 @@ pub fn given_params_through(
         return given
     }
     let found = given_params_in(program, declared, given, params)
-    program.positions.intern(found.as_slice())
+    program.types.positions.intern(found.as_slice())
 }
 
 /// What [`Self::given_params_through`] finds, before it is kept.
@@ -117,7 +117,7 @@ struct GivenRegions {
 impl GivenRegions {
     fn new(program: &Program, before: PositionsId) -> Self {
         GivenRegions(
-            before: program.positions.get(before),
+            before: program.types.positions.get(before),
             given: Vec.new(program.heap),
             declared_count: 0,
             count: 0,

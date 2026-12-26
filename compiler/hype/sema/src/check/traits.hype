@@ -12,7 +12,7 @@ use core.marker.Copy
 use core.mem.replace
 use core.panic.panic
 use core.vec.Vec
-use program.{NO_ITEMS, Program}
+use program.Program
 use program.def.{Def, DefId, DefKind}
 use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.CheckError
@@ -25,9 +25,10 @@ use program.module.ModuleId
 use program.reported.Reported
 use program.trait_ref.{Asked, NO_STATED, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, NO_THREADS, ThreadMarks, ThreadTrait, TyId, VarKind}
+use program.types.NO_ITEMS
 use program.used_effect.is_effect
 use resolve.traits
-use syntax.node.{NodeId, NodeList}
+use syntax.node.NodeId
 use syntax.token.TokenId
 use types.solve.{
     assoc_bounds, impls_of, is_given, iterator_bound, may_hold, solve, solve_asked, thread_goal,
@@ -773,7 +774,7 @@ pub(parent) fn is_in_scope(program: &Program, module: ModuleId, def: DefId) -> b
     if program.defs[def].module == module {
         return true
     }
-    for (value: import, ..) in &program.modules[module].imports {
+    for (value: import, ..) in &program.sources.modules[module].imports {
         match import.target {
             Ok(.Def(found)) => if found == def { return true },
             _ => { },

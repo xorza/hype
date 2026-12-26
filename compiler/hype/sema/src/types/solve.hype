@@ -8,7 +8,7 @@ use core.panic.{assert, panic}
 use core.path.name
 use core.set.Set
 use core.vec.Vec
-use program.{NO_ARGS, Program}
+use program.Program
 use program.adt.captures
 use program.def.DefId
 use program.goal.{Goal, SOLVE_DEPTH_MAX, Source, Step, Unmet, UnmetWhy, self_arg}
@@ -22,7 +22,7 @@ use program.progress.Read
 use program.reported.Reported
 use program.trait_ref.{Asked, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, Closing, ClosureTy, Sizing, ThreadTrait, TyId, TyKind}
-use program.types.DEPTH_MAX
+use program.types.{DEPTH_MAX, NO_ARGS}
 use program.used_effect.is_shared_effect
 use syntax.number_type.IntType
 use types.closure.{fill_closure, given_in, given_params_in}
@@ -882,14 +882,14 @@ fn match_ty(program: &Program, pattern: TyId, target: TyId, bindings: &mut [Opti
                 }) &&
                 match_ty(program, declared.ret, fn_ty.ret, bindings) &&
                 given_in(program, declared.ret, declared.given, fn_ty.ret).as_slice() ==
-                    program.positions.get(fn_ty.given) &&
+                    program.types.positions.get(fn_ty.given) &&
                 given_params_in(
                     program,
                     declared.params,
                     declared.given_params,
                     fn_ty.params,
                 ).as_slice() ==
-                    program.positions.get(fn_ty.given_params)
+                    program.types.positions.get(fn_ty.given_params)
         },
         .ExternFn(params:, ret:), .ExternFn(params: to, ret: to_ret) => {
             let count = program.types.lists.get(params).len()

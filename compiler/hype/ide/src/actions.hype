@@ -20,9 +20,8 @@ use sema.program.missing.{Missing, MissingField, missing}
 use sema.program.module.ModuleId
 use sema.program.package.PackageId
 use source.source_file.FileId
-use source.span.{Location, Span}
-use syntax.node.{Node, NodeId}
-use syntax.token.{TokenId, TokenKind}
+use source.span.Span
+use syntax.token.TokenKind
 use take_function.take_out_function
 use take_out.take_out_value
 use trial.{Trial, Tried}
@@ -179,7 +178,7 @@ impl Refactoring {
 /// What may be written in `file` where `selection` is, whose bodies are checked.
 export fn actions(program: &Program, file: FileId, selection: Span) -> Vec[Action] {
     mut offers = Offers(program:, file:, actions: Vec.new(program.heap))
-    let module = program.file_modules[file] else { return offers.actions }
+    let module = program.sources.module_of(file) else { return offers.actions }
     for missing in missing(program, file, selection) {
         let start = offers.actions.len()
         offers.missing(module, missing.move())
@@ -202,8 +201,8 @@ impl Offers {
     fn missing(self: &mut Self, module: ModuleId, missing: Missing) {
         let program = self.program
         let heap = program.heap
-        let ast = program.ast(self.file)
-        let text = program.files()[self.file].text()
+        let ast = program.sources.ast(self.file)
+        let text = program.sources.files()[self.file].text()
         let Missing(at:, message:, what:, ..) = missing.move()
         // What a program says of itself may be made at a place where nothing of the kind is written.
         let is_written = match &what {
@@ -313,14 +312,14 @@ impl Offers {
     /// Offers a line for each item and each module that has the name at `at`, those of the package first.
     fn bring_in(self: &mut Self, module: ModuleId, at: Span, message: &Str) {
         let program = self.program
-        let tokens = program.ast(self.file).tokens()
+        let tokens = program.sources.ast(self.file).tokens()
         let token = tokens.at(at.start())
         // It is looked for in what is before the dot.
         if token.index() > 0 && tokens.kind_at(token.index() - 1) == TokenKind.Dot {
             return
         }
-        let name = program.files()[self.file].slice(at)
-        let own = program.module(module).package
+        let name = program.sources.files()[self.file].slice(at)
+        let own = program.sources.modules[module].package
         self.of_package(module, own, name, message)
         for (package:, ..) in &packages_named(program, own) {
             self.of_package(module, *package, name, message)
@@ -330,13 +329,13 @@ impl Offers {
     fn of_package(self: &mut Self, from: ModuleId, package: PackageId, name: &Str, message: &Str) {
         let program = self.program
         let symbol = program.symbols.find(name) else { return }
-        for (key: path, value: module) in &program.package(package).modules {
+        for (key: path, value: module) in &program.sources.packages[package].modules {
             if *module == from {
                 continue
             }
             let names = program.paths.get(*path)
             let is_named = names.last() == Some(&symbol)
-            let has_name = match program.module(*module).items.get(&symbol) {
+            let has_name = match program.sources.modules[*module].items.get(&symbol) {
                 Some(def) => sees(program, from, *module, program.defs[*def].visibility),
                 None => false,
             }

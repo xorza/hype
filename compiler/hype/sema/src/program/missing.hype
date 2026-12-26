@@ -1,20 +1,16 @@
 //! What is not written where the check finds an error by that, for an editor that offers to write it.
 
-use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.assert
 use core.string.String
 use core.vec.Vec
 use program.Program
 use program.def.{Def, DefId, DefKind}
-use program.error.SemaError
-use program.limits.RUN
 use program.member_key.MemberKey
 use source.diagnostic.Diagnostic
 use source.source_file.FileId
-use source.span.{Location, Span}
+use source.span.Span
 use value.symbol.Symbol
 
 /// What is missing at `at` of a file, where the check tells `message`.
@@ -104,7 +100,7 @@ export fn missing(program: &Program, file: FileId, within: Span) -> Vec[Missing]
         let is_here = at.file == file &&
             at.span.start() <= within.end() &&
             at.span.end() >= within.start() &&
-            !program.asts[file].is_broken(at.span)
+            !program.sources.ast(file).is_broken(at.span)
         if !is_here || program.told.of_instances().iter().any(|of| of.errors.contains(nth)) {
             continue
         }
@@ -153,7 +149,7 @@ fn declaring(program: &Program, user: DefId, effect_def: DefId) -> Option[DefId]
     }
     match program.signatures[declared] {
         .Done(Ok(signature)) => {
-            program.effects
+            program.types.effects
                 .get(signature.effects)
                 .iter()
                 .any(|used| used.def == effect_def)

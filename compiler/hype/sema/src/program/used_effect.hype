@@ -7,11 +7,12 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
-use program.{NO_ARGS, NO_ITEMS, Program}
+use program.Program
 use program.def.{DefId, DefKind}
 use program.generic_param.ParamOrigin
 use program.signature.Signature
 use program.ty.{BOTH_THREADS, DynTy, NO_THREADS, ThreadMarks, TyId, TyKind, TysId}
+use program.types.{NO_ARGS, NO_ITEMS}
 use syntax.node.{Mutability, Visibility}
 
 pub comptime EffectsId = Id[[UsedEffect]]
@@ -53,7 +54,7 @@ pub fn is_shared_effect(program: &Program, effect_def: DefId) -> bool {
         if key.def != effect_def {
             continue
         }
-        let ast = &program.asts[program.module(program.defs[*def].module).file()]
+        let ast = program.sources.ast(program.sources.modules[program.defs[*def].module].file())
         let params = match ast.node(program.defs[*def].node) {
             .Fn(params:, ..) => params,
             _ => continue,
@@ -79,7 +80,7 @@ pub fn is_shared_effect(program: &Program, effect_def: DefId) -> bool {
 /// effect, which any module implements.
 pub fn operation_visibility(program: &Program, def: DefId) -> Visibility {
     let declared = program.defs[def].module
-    let ast = &program.asts[program.module(declared).file()]
+    let ast = program.sources.ast(program.sources.modules[declared].file())
     match ast.node(program.defs[def].node) {
         .Fn(visibility:, ..) => visibility,
         _ => panic("an operation is a function"),
@@ -149,7 +150,7 @@ pub fn passed_effect(program: &Program, signature: Signature, nth: usize) -> Opt
 /// parameters.
 pub fn passed_effects(program: &Program, effects: EffectsId) -> Vec[DefId] {
     mut passed = Vec.new(program.heap)
-    for used in program.effects.get(effects) {
+    for used in program.types.effects.get(effects) {
         if used.passing != Passing.Nothing {
             passed.push(used.def)
         }

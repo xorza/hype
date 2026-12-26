@@ -1,11 +1,9 @@
 //! One run of the compiler over a program.
 
 use core.alloc.Heap
-use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use load_error.LoadError
-use manifest.package.Manifest
 use package_graph.PackageGraph
 use package_loader
 use sema.program.Program
@@ -50,7 +48,7 @@ impl Session {
     pub fn report(self: &Self, out: &mut String) -> usize {
         mut error_count = 0_usize
         for diagnostic in self.program.diagnostics() {
-            diagnostic.render(self.program.files(), out)
+            diagnostic.render(self.program.sources.files(), out)
             if diagnostic.severity == Severity.Error {
                 error_count += 1
             }

@@ -2,7 +2,7 @@
 
 @when(test) module
 
-use completion.{AskedText, CURSOR_NAME, Completion, Form, ItemKind, Rank, completion}
+use completion.{AskedText, CURSOR_NAME, Completion, ItemKind, Rank, completion}
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
@@ -59,7 +59,7 @@ fn add_lib(heap: Heap, program: &mut Program) {
         chooser: Chooser.Root,
         release: None,
     )
-    let built = program.module(ModuleId.new(0)).package
+    let built = program.sources.modules[ModuleId.new(0)].package
     let lib = program.add_package(file_of(heap, "lib/package.hype", "name = \"a.lib\""), place)
     program.add_module(lib, &["api"], file_of(heap, "lib/api", API)).drop()
     let name = program.symbols.intern("lib")

@@ -12,7 +12,6 @@ use sema.program.def.{DefId, Parent}
 use sema.program.member_key.NodeKey
 use sema.program.missing.MissingField
 use sema.program.record.{Meaning, TokenKey}
-use sema.program.ty.TyKind
 use source.source_file.FileId
 use source.span.{Location, Span}
 use syntax.node.{Node, NodeId}
@@ -22,12 +21,12 @@ use syntax.tokens.{Tokens, token_text}
 /// Puts a comma after the last of `written` where it has none, so that more may be written after it.
 pub fn end_list(program: &Program, file: FileId, written: &[NodeId], rewrite: &mut Rewrite) {
     let last = written.last() else { return }
-    let ast = program.ast(file)
+    let ast = program.sources.ast(file)
     let last = ast.last_token(*last)
     let kind = ast.tokens().kind_at(last.index() + 1)
     // The colon of a field written short is after its last token.
     if kind != TokenKind.Comma {
-        let end = ast.tokens().span(program.files()[file].text(), last).end()
+        let end = ast.tokens().span(program.sources.files()[file].text(), last).end()
         rewrite.put(Span.new(end, end), String.from(program.heap, ","))
     }
 }
@@ -40,8 +39,8 @@ pub fn write_arms(
     rewrite: &mut Rewrite,
 ) -> Result[(), String] {
     let heap = program.heap
-    let ast = program.ast(file)
-    let text = program.files()[file].text()
+    let ast = program.sources.ast(file)
+    let text = program.sources.files()[file].text()
     let editor = program.editor.as_ref() else { panic("an editor's program has one") }
     let record = &editor.record
     let arms = record.missing_arms.get(Location(file:, span: at)) else {
@@ -77,7 +76,7 @@ pub fn value_at(
     file: FileId,
     at: Span,
 ) -> Option[(node: NodeId, fields: &[NodeId])] {
-    let ast = program.ast(file)
+    let ast = program.sources.ast(file)
     for nth in 0..ast.node_count() {
         let node = NodeId.new(nth)
         let fields = match ast.node(node) {
@@ -85,7 +84,7 @@ pub fn value_at(
             .Tuple(fields) => ast.list(fields),
             _ => { continue },
         }
-        if ast.span(program.files()[file].text(), node) == at {
+        if ast.span(program.sources.files()[file].text(), node) == at {
             return Some((node:, fields:))
         }
     }
@@ -101,7 +100,7 @@ pub fn write_fields(
     rewrite: &mut Rewrite,
 ) -> Result[(), String] {
     let heap = program.heap
-    let ast = program.ast(file)
+    let ast = program.sources.ast(file)
     let (node:, fields: written) = value_at(program, file, at) else { panic("it was offered") }
     end_list(program, file, written, rewrite)
     mut more = String.new(heap)
@@ -130,8 +129,8 @@ pub fn write_effect(
 ) -> Result[(), String] {
     let heap = program.heap
     let file = program.def_file(user)
-    let ast = program.ast(file)
-    let text = program.files()[file].text()
+    let ast = program.sources.ast(file)
+    let text = program.sources.files()[file].text()
     let name = program.name(used)
     let (effects:, body:, is_plain:) = match ast.node(program.defs[user].node) {
         .Fn(used_effects:, body: Some(body), ..) => (
@@ -161,8 +160,8 @@ pub fn write_effect(
 /// What makes the binding that is named first at `name` a `mut`. `None` where the language has no such form.
 pub fn mut_of(program: &Program, file: FileId, name: Span) -> Option[(at: Span, text: String)] {
     let heap = program.heap
-    let ast = program.ast(file)
-    let text = program.files()[file].text()
+    let ast = program.sources.ast(file)
+    let text = program.sources.files()[file].text()
     let tokens = ast.tokens()
     let token = tokens.at(name.start())
     let before = (at: Span.new(name.start(), name.start()), text: String.from(heap, "mut "))
@@ -267,11 +266,11 @@ pub fn impl_at(
     file: FileId,
     at: Span,
 ) -> Option[(node: NodeId, header: NodeId, items: &[NodeId])] {
-    let ast = program.ast(file)
+    let ast = program.sources.ast(file)
     for nth in 0..ast.node_count() {
         let node = NodeId.new(nth)
         if ast.node(node) is .Impl(implemented: Some(header), items:, ..) &&
-                ast.span(program.files()[file].text(), header) == at {
+                ast.span(program.sources.files()[file].text(), header) == at {
             return Some((node:, header:, items: ast.list(items)))
         }
     }
@@ -287,8 +286,8 @@ pub fn write_functions(
     rewrite: &mut Rewrite,
 ) -> Result[(), String] {
     let heap = program.heap
-    let ast = program.ast(file)
-    let text = program.files()[file].text()
+    let ast = program.sources.ast(file)
+    let text = program.sources.files()[file].text()
     let (node:, header:, items:) = impl_at(program, file, at) else { panic("it was offered") }
     let args = match ast.node(header) {
         .Bracket(args:, ..) => ast.list(args),
@@ -298,7 +297,7 @@ pub fn write_functions(
         .Trait(of) => of,
         _ => panic("a trait declares it"),
     }
-    let declared = program.ast(program.def_file(of))
+    let declared = program.sources.ast(program.def_file(of))
     let params = match declared.node(program.defs[of].node) {
         .Trait(generics:, ..) => declared.list(generics),
         _ => &[],
@@ -345,7 +344,7 @@ struct Signature {
 impl Signature {
     fn function(self: &mut Self, def: DefId) -> Result[(), String] {
         let file = self.program.def_file(def)
-        let ast = self.program.ast(file)
+        let ast = self.program.sources.ast(file)
         let node = self.program.defs[def].node
         let name = match ast.node(node) {
             .Fn(name:, ..) => name,
@@ -362,8 +361,8 @@ impl Signature {
     /// Writes the tokens from `first` to `last`, each name of the trait's module so that it stands for the same.
     fn tokens(self: &mut Self, file: FileId, first: TokenId, last: TokenId) -> Result[(), String] {
         let program = self.program
-        let ast = program.ast(file)
-        let text = program.files()[file].text()
+        let ast = program.sources.ast(file)
+        let text = program.sources.files()[file].text()
         let tokens = ast.tokens()
         mut nth = first.index()
         while nth <= last.index() {
@@ -396,8 +395,8 @@ impl Signature {
         meaning: Option[Meaning],
     ) -> Result[(), String] {
         let program = self.program
-        let ast = program.ast(file)
-        let name = token_text(ast.tokens(), program.files()[file].text(), token)
+        let ast = program.sources.ast(file)
+        let name = token_text(ast.tokens(), program.sources.files()[file].text(), token)
         if meaning is Some(.Declared(node)) && name != "Self" {
             for nth in 0..self.params.len() {
                 if node != NodeKey(file:, node: self.params[nth]) {
@@ -421,7 +420,7 @@ impl Signature {
 
 /// The token past the modules that the path at `nth` starts with, one or more.
 pub fn past_modules(program: &Program, file: FileId, nth: usize) -> usize {
-    let ast = program.ast(file)
+    let ast = program.sources.ast(file)
     mut nth = nth
     // Each is two tokens on.
     loop {
@@ -444,13 +443,13 @@ fn meaning_at(program: &Program, file: FileId, start: usize) -> Option[Meaning] 
 
 /// The function of `core` that stands where something is still to be written, or that this one has none.
 fn not_implemented(program: &Program) -> Result[DefId, String] {
-    if program.core is Some(core) {
-        for (key: path, value: module) in &program.package(core).modules {
+    if program.sources.core is Some(core) {
+        for (key: path, value: module) in &program.sources.packages[core].modules {
             let names = program.paths.get(*path)
             if names.len() != 1 || program.text(names[0]) != "panic" {
                 continue
             }
-            for (key: name, value: def) in &program.module(*module).items {
+            for (key: name, value: def) in &program.sources.modules[*module].items {
                 if program.text(*name) == "not_implemented" {
                     return *def
                 }

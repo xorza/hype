@@ -92,7 +92,7 @@ pub fn compute_conditions(program: &mut Program) {
         let Stated(module:, node:, known:, of:) = *each
         let def = program.push_computed(module, Parent.Module, name, node)
         program.conditions.set_def(def, known)
-        let at = program.node_location(program.modules[module].file, node)
+        let at = program.node_location(program.sources.modules[module].file, node)
         // What is wrong with it is reported.
         match comptime_of(program, def, at, &[]) {
             Ok(Comptime(value: .Value(value), ..)) => {

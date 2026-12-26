@@ -376,7 +376,7 @@ pub enum Reflecting {
 /// What a message calls the `comptime` item `def`: a `comptime if`'s condition and a `comptime
 /// match` have no name of their own.
 fn computed_name(program: &Program, def: DefId) -> String {
-    let ast = &program.asts[program.def_file(def)]
+    let ast = program.sources.ast(program.def_file(def))
     match ast.node(program.defs[def].node) {
         .Comptime(inner) if ast.node(inner) is .Match(..) => {
             String.from(program.heap, "what this matches")

@@ -4,7 +4,7 @@ use collections.id.items_of
 use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
-use program.{NO_ARGS, Program, adt}
+use program.{Program, adt}
 use program.adt.{adt_fields, fields, option_inner, variants}
 use program.builtin.Builtin
 use program.def.{DefId, DefKind}
@@ -18,11 +18,12 @@ use program.member_key.{MemberKey, OwnedName}
 use program.reported.Reported
 use program.signature.Signature
 use program.ty.{Arg, TyId, TyKind}
+use program.types.NO_ARGS
 use resolve.{Resolver, signatures}
 use resolve.adts.enum_variants
 use resolve.signatures.{is_job, signature}
 use source.span.Location
-use syntax.node.{Asyncness, Mutability, NodeId, Safety}
+use syntax.node.{Asyncness, Mutability, Safety}
 use syntax.number_type.{IntType, U32, U64, U8}
 use syntax.token.TokenId
 use types.ownership.is_unsized
@@ -461,7 +462,7 @@ fn is_bench_of(resolver: &mut Resolver, def: DefId, signature: Signature) -> boo
     let program = &*resolver.program
     program.generics[def].is_empty() &&
         is_plain_struct(program, signature.ret) &&
-        program.effects.get(signature.effects).is_empty() &&
+        program.types.effects.get(signature.effects).is_empty() &&
         program.types.lists.get(signature.params) == &[heap]
 }
 
@@ -498,7 +499,7 @@ fn is_of_cases(resolver: &mut Resolver, item: LangItem, def: DefId, signature: S
     let is_next = resolver.intern(TyKind.Bool)
     let program = &*resolver.program
     let params = program.types.lists.get(signature.params)
-    is_struct && program.effects.get(signature.effects).is_empty() && match item {
+    is_struct && program.types.effects.get(signature.effects).is_empty() && match item {
         .TestCases => program.generics[def].is_empty() && params == &[heap, text, count],
         .NextCase => {
             program.generics[def].is_empty() && params == &[lent] && signature.ret == is_next

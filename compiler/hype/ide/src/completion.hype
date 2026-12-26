@@ -5,7 +5,7 @@ use core.cmp.{Eq, Ord, Ordering}
 use core.fmt.Show
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.{assert, panic}
+use core.panic.panic
 use core.set.Set
 use core.string.String
 use core.vec.Vec
@@ -15,16 +15,15 @@ use sema.program.{Program, builtin}
 use sema.program.adt.variants
 use sema.program.audience.sees
 use sema.program.builtin.Builtin
-use sema.program.cursor.{OfferedField, OfferedFunction, OfferedLocal, Sense, Slot}
-use sema.program.def.{DefId, DefKind}
+use sema.program.cursor.{OfferedField, OfferedFunction, OfferedLocal, Sense}
+use sema.program.def.DefId
 use sema.program.member_key.NodeKey
-use sema.program.module.{Entity, ModuleId}
+use sema.program.module.ModuleId
 use sema.program.names.ty_name
 use sema.program.package.{PackageId, PathId}
 use sema.value.symbol.Symbol
 use source.source_file.FileId
 use source.span.Span
-use syntax.node.Node
 use syntax.token.TokenKind
 use text_edit.TextEdit
 use used_lines.{UsedLines, packages_named, path_before}
@@ -148,7 +147,7 @@ export fn completion(
     text: &Str,
 ) -> Option[Completion] {
     let slot = program.editor.as_ref()?.cursor.as_ref()?.slot.as_ref()?
-    let module = program.file_modules[file]?
+    let module = program.sources.module_of(file)?
     let typed = &text[asked.word.start()..asked.cursor]
     let after = &text[asked.word.end()..]
     mut offers = Offers(
@@ -159,7 +158,7 @@ export fn completion(
         has_colon: after.starts_with(':'),
         lines: UsedLines.new(
             program.heap,
-            program.ast(file),
+            program.sources.ast(file),
             asked.text.as_str(),
             asked.word.start(),
         ),
@@ -245,7 +244,7 @@ impl Offers {
     }
 
     fn document(self: &mut Self, node: NodeKey) {
-        let docs = docs_of(self.program.ast(node.file).node(node.node))
+        let docs = docs_of(self.program.sources.ast(node.file).node(node.node))
         let docs = docs_text(self.program, node.file, docs)
         self.last().docs = docs.move()
     }
@@ -301,7 +300,7 @@ impl Offers {
 
     /// Whether the module declares or brings in something by the name.
     fn names_one(self: &Self, name: Symbol) -> bool {
-        let module = self.program.module(self.module)
+        let module = &self.program.sources.modules[self.module]
         module.items.contains(&name) || module.imports.contains(&name)
     }
 
@@ -330,7 +329,7 @@ impl Offers {
         }
         self.plain(program.name(def), kind, rank)
         let node = NodeKey(file: program.def_file(def), node: of.node)
-        let ast = program.ast(node.file)
+        let ast = program.sources.ast(node.file)
         if ast.node(of.node) is .Fn(params:, ..) {
             if form == Form.Call && !self.has_parens {
                 self.last().form = if params.len() == 0 { Form.Empty } else { Form.Call }
@@ -345,9 +344,9 @@ impl Offers {
     /// Has the one added last be told by its declaration.
     fn declaration(self: &mut Self, node: NodeKey) {
         let program = self.program
-        let text = program.files()[node.file].text()
+        let text = program.sources.files()[node.file].text()
         mut detail = String.new(program.heap)
-        declaration(program.heap, program.ast(node.file), text, node.node, &mut detail)
+        declaration(program.heap, program.sources.ast(node.file), text, node.node, &mut detail)
         self.last().detail = in_one_line(program.heap, detail.as_str())
     }
 
@@ -360,7 +359,7 @@ impl Offers {
     /// The items of a module that this one may name.
     fn items_of(self: &mut Self, module: ModuleId, rank: Rank, form: Form) {
         let program = self.program
-        for (value: def, ..) in &program.module(module).items {
+        for (value: def, ..) in &program.sources.modules[module].items {
             if self.sees(*def) {
                 self.item(*def, rank, form)
             }
@@ -370,8 +369,8 @@ impl Offers {
     /// What a `use` may name after `path`, of the package `package`.
     fn used(self: &mut Self, package: PackageId, path: PathId) {
         let program = self.program
-        let own = program.module(self.module).package
-        let imports = &program.module(self.module).imports
+        let own = program.sources.modules[self.module].package
+        let imports = &program.sources.modules[self.module].imports
         let before = program.paths.get(path)
         mut seen: Set[Symbol] = Set.new(program.heap)
         if package == own && before.is_empty() {
@@ -379,7 +378,7 @@ impl Offers {
                 self.plain(*name, ItemKind.Module, Rank.Module)
             }
         }
-        for (key: one, value: module) in &program.package(package).modules {
+        for (key: one, value: module) in &program.sources.packages[package].modules {
             let names = program.paths.get(*one)
             if *module != self.module && names.len() > before.len() && names.starts_with(before) {
                 let next = names[before.len()]
@@ -388,8 +387,8 @@ impl Offers {
                 }
             }
         }
-        if program.package(package).modules.get(&path) is Some(module) {
-            for (key: name, value: def) in &program.module(*module).items {
+        if program.sources.packages[package].modules.get(&path) is Some(module) {
+            for (key: name, value: def) in &program.sources.modules[*module].items {
                 if self.sees(*def) && !imports.contains(name) {
                     self.item(*def, Rank.Near, Form.Nothing)
                 }
@@ -412,7 +411,7 @@ impl Offers {
                 self.last().detail = String.from(program.heap, ty_name(program, holds.ty))
             }
         }
-        let module = program.module(self.module)
+        let module = &program.sources.modules[self.module]
         for (key: name, value: def) in &module.items {
             if seen.insert(*name) && self.may_be(*def, sense) {
                 self.item(*def, Rank.Module, Form.Call)
@@ -466,15 +465,15 @@ impl Offers {
     /// The items that a `use` may bring in, whose names the typed letters are in, those of the package first.
     fn away(self: &Self, seen: &Set[Symbol], sense: Sense) -> Vec[Away] {
         let program = self.program
-        let own = program.module(self.module).package
+        let own = program.sources.modules[self.module].package
         mut packages = Vec.from(program.heap, [own])
         for (package:, ..) in &packages_named(program, own) {
             packages.push(*package)
         }
         mut away: Vec[Away] = Vec.new(program.heap)
         for package in &packages {
-            for (value: module, ..) in &program.package(*package).modules {
-                for (key: symbol, value: def) in &program.module(*module).items {
+            for (value: module, ..) in &program.sources.packages[*package].modules {
+                for (key: symbol, value: def) in &program.sources.modules[*module].items {
                     let name = program.text(*symbol)
                     let fit = fit(name, self.typed) else { continue }
                     if self.sees(*def) && !seen.contains(symbol) && self.may_be(*def, sense) {

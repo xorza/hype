@@ -138,9 +138,9 @@ impl BorrowError {
                 )
             },
             .SeveralSources(file:, params:, ret:, sources:) => {
-                let ast = &program.asts[file]
+                let ast = program.sources.ast(file)
                 let written = ast.list(params)
-                let sources = program.result_sources.get(sources)
+                let sources = program.types.result_sources.get(sources)
                 mut names = String.new(program.heap)
                 for place in 0..sources.len() {
                     let param = written[sources[place].param()]

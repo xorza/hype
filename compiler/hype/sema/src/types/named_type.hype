@@ -1,8 +1,9 @@
 use core.iter.Iterator
 use core.mem.replace
 use core.vec.Vec
-use program.{NO_ARGS, Program}
+use program.Program
 use program.named_values.NamedType
+use program.types.NO_ARGS
 use resolve.Resolver
 use resolve.types.hold_elsewhere
 use types.subst.subst_args

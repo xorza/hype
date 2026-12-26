@@ -24,13 +24,13 @@ pub fn of_tests(heap: Heap, program: &Program, package: PackageId, kind: TestKin
 }
 
 fn manifest_of(program: &Program, package: PackageId) -> &Manifest {
-    program.package(package).manifest() catch _ { panic("a program with no error") }
+    program.sources.packages[package].manifest() catch _ { panic("a program with no error") }
 }
 
 fn folder_of(program: &Program, package: PackageId) -> &Str {
-    let package = program.package(package)
+    let package = &program.sources.packages[package]
     let stated = package.workspace() else package.manifest_file
-    parent(program.files()[stated].name()) else ""
+    parent(program.sources.files()[stated].name()) else ""
 }
 
 /// Windows runs no file whose name does not end in `.exe`.

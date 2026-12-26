@@ -3,7 +3,7 @@
 use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
-use program.{NO_EFFECTS, NO_POSITIONS, Program}
+use program.Program
 use program.adt.option_inner
 use program.audience.audience_of_member
 use program.bodied_intrinsic.BodiedIntrinsic
@@ -22,6 +22,7 @@ use program.reported.Reported
 use program.result_source.{NO_SOURCES, result_of}
 use program.signature.{Arity, Signature}
 use program.ty.{FnHead, FnTy, ParamTy, TyId, TyKind}
+use program.types.{NO_EFFECTS, NO_POSITIONS}
 use program.used_effect.{operation_of, passed_effects}
 use resolve.Resolver
 use resolve.adts.is_c_field
@@ -35,7 +36,7 @@ use resolve.reflection.holds
 use resolve.scope.{Scope, SelfOf}
 use resolve.types.{reference, ty}
 use syntax.function.Function
-use syntax.node.{Asyncness, Linkage, Mutability, NodeId, Safety}
+use syntax.node.{Asyncness, Linkage, Mutability, Safety}
 use syntax.number_type.IntType
 use syntax.token.TokenKind
 use types.layouts.elem
@@ -260,8 +261,11 @@ pub(parent) fn intrinsic(
         Some(.Ty(target)) => Intrinsic.find(Some(target.owner), name),
         Some(.Impl(..) | .Trait) => None,
     }
-    let package = resolver.program.modules[resolver.scope.module].package
-    if found is None && has_body && self_of is None && resolver.program.core == Some(package) {
+    let package = resolver.program.sources.modules[resolver.scope.module].package
+    if found is None &&
+            has_body &&
+            self_of is None &&
+            resolver.program.sources.core == Some(package) {
         if BodiedIntrinsic.find(name) is Some(bodied) {
             resolver.program.intrinsics.insert_bodied(def, bodied)
         }

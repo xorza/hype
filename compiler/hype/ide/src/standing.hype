@@ -43,7 +43,11 @@ impl Standing {
         mut known = Known(program:, sorted: Vec.new(heap))
         mut next = 0_usize
         mut done = 0_usize
-        for start in &names_in(heap, program.ast(file), program.files()[file].text()) {
+        for start in &names_in(
+            heap,
+            program.sources.ast(file),
+            program.sources.files()[file].text(),
+        ) {
             while next < edits.len() && edits[next].at.start() <= *start {
                 standing.write(&mut known, &edits[next])
                 done = edits[next].at.end()
@@ -84,7 +88,7 @@ impl Standing {
                 .Declares(name) => self.names.push(Expected.Declares(*name)),
                 .Reads(name) => self.names.push(Expected.Reads(*name)),
                 .Kept(file:, at:) => {
-                    let tokens = program.ast(*file).tokens()
+                    let tokens = program.sources.ast(*file).tokens()
                     mut nth = tokens.at(at.start()).index()
                     while nth < tokens.count() {
                         let start = tokens.get(TokenId.new(nth)).start
@@ -111,7 +115,11 @@ impl Standing {
     /// Where a name of `after`, the program with the file in its other form, stands for another thing, if one does.
     pub fn differs_at(self: &Self, after: &Program) -> Option[usize] {
         let heap = after.heap
-        let starts = names_in(heap, after.ast(self.file), after.files()[self.file].text())
+        let starts = names_in(
+            heap,
+            after.sources.ast(self.file),
+            after.sources.files()[self.file].text(),
+        )
         mut known = Known(program: after, sorted: Vec.new(heap))
         for nth in 0..starts.len() {
             // Another count is of names that the style writes in another way.
@@ -149,7 +157,11 @@ impl Standing {
 
     /// The first error of `after` whose place, in `file`, names nothing but what an action wrote.
     pub fn error_in_written(self: &Self, after: &Program, file: FileId) -> Option[String] {
-        let starts = names_in(after.heap, after.ast(file), after.files()[file].text())
+        let starts = names_in(
+            after.heap,
+            after.sources.ast(file),
+            after.sources.files()[file].text(),
+        )
         // Another count is of names that the style writes in another way.
         if starts.len() != self.names.len() {
             return None

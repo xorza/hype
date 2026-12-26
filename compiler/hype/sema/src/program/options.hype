@@ -48,8 +48,8 @@ impl Options {
 /// Reads which options are set: by the package that is built, of what it depends on, or by the
 /// workspace of what is built, of any package. For a program whose items are declared.
 pub fn set_options(program: &mut Program) {
-    for from in program.packages.ids() {
-        let package = &program.packages[from]
+    for from in program.sources.packages.ids() {
+        let package = &program.sources.packages[from]
         let manifest = package.manifest() catch _ { continue }
         let file = package.manifest_file
         let role = package.place.role
@@ -73,13 +73,13 @@ pub fn set_options(program: &mut Program) {
     }
     for nth in 0..program.options.shared.len() {
         let Shared(workspace:, name:, package:) = program.options.shared[nth]
-        let is_built = program.packages
+        let is_built = program.sources.packages
             .iter()
             .any(|of| of.is_built() && of.place.workspace == Some(workspace))
         if !is_built {
             continue
         }
-        let stated = match program.workspaces.get(&workspace) {
+        let stated = match program.sources.workspaces.get(&workspace) {
             Some(Ok(stated)) => stated,
             _ => { continue },
         }
@@ -98,7 +98,7 @@ pub fn set_options(program: &mut Program) {
 /// Sets `option` of `package`, as `file` states it.
 fn set_option(program: &mut Program, file: FileId, package: PackageId, option: PackageOption) {
     // What is wrong with the manifest is reported.
-    let manifest = program.packages[package].manifest() catch _ { return }
+    let manifest = program.sources.packages[package].manifest() catch _ { return }
     let at = Location(file:, span: option.at)
     if !manifest.options().iter().any(|declared| declared.name == option.name) {
         program.report(SemaError.Package(PackageError.OptionUnknown(at:, package:))).drop()
@@ -107,7 +107,7 @@ fn set_option(program: &mut Program, file: FileId, package: PackageId, option: P
     // One with a name of the language's is reported, and is not declared.
     let def = option_def(program, package, option.name) else { return }
     let declared = NodeKey(
-        file: program.packages[package].manifest_file,
+        file: program.sources.packages[package].manifest_file,
         node: program.defs[def].node,
     )
     program.note(file, option.at.start(), Meaning.Declared(declared))
@@ -120,9 +120,9 @@ fn set_option(program: &mut Program, file: FileId, package: PackageId, option: P
 }
 
 fn option_def(program: &Program, package: PackageId, name: Symbol) -> Option[DefId] {
-    let package = &program.packages[package]
+    let package = &program.sources.packages[package]
     for (value: module, ..) in &package.modules {
-        let module = &program.modules[*module]
+        let module = &program.sources.modules[*module]
         if module.file == package.manifest_file {
             return Some(*module.items.get(&name)?)
         }

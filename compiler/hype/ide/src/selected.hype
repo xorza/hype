@@ -10,7 +10,7 @@ use sema.program.Program
 use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
-use syntax.node.{Node, NodeId}
+use syntax.node.NodeId
 use syntax.token.TokenId
 use syntax.tokens.Tokens
 
@@ -40,8 +40,8 @@ impl Statements {
 impl Selected {
     /// What `at` holds, less the spaces at its ends. `None` where that cuts a token or a comment, or is no token.
     pub fn new(program: &Program, file: FileId, at: Span) -> Option[Selected] {
-        let text = program.files()[file].text()
-        let tokens = program.ast(file).tokens()
+        let text = program.sources.files()[file].text()
+        let tokens = program.sources.ast(file).tokens()
         let chosen = &text[at.start()..at.end()]
         let start = at.start() + (chosen.len() - chosen.trim_start().len())
         let end = at.end() - (chosen.len() - chosen.trim_end().len())
@@ -67,7 +67,7 @@ impl Selected {
     }
 
     fn ast(self: &Self) -> &Ast from inner(self) {
-        self.program.ast(self.file)
+        self.program.sources.ast(self.file)
     }
 
     /// The nodes that are all of it, those inside others among them.

@@ -13,7 +13,6 @@ use sema.program.module.ModuleId
 use sema.program.package.PackageId
 use source.span.Span
 use syntax.ast.Ast
-use syntax.node.Node
 use text_edit.{TextEdit, difference}
 
 /// The `use` lines at the top of a file, whole lines, or the place where they would be.
@@ -85,10 +84,10 @@ impl UsedLines {
 /// The packages beside `own` whose names a `use` in it starts with: those its manifest states, and `core`.
 pub fn packages_named(program: &Program, own: PackageId) -> Vec[(name: &Str, package: PackageId)] {
     mut packages: Vec[(name: &Str, package: PackageId)] = Vec.new(program.heap)
-    for (key: name, value: package) in &program.package(own).dependencies {
+    for (key: name, value: package) in &program.sources.packages[own].dependencies {
         packages.push((name: program.text(*name), package: *package))
     }
-    if program.core is Some(core) && core != own {
+    if program.sources.core is Some(core) && core != own {
         packages.push((name: "core", package: core))
     }
     packages
@@ -97,8 +96,8 @@ pub fn packages_named(program: &Program, own: PackageId) -> Vec[(name: &Str, pac
 /// The path of a module as a `use` of the module `from` writes it, with a dot after it. `None` of a package that
 /// its package does not depend on.
 pub fn path_before(program: &Program, from: ModuleId, module: ModuleId) -> Option[String] {
-    let own = program.module(from).package
-    let to = program.module(module).package
+    let own = program.sources.modules[from].package
+    let to = program.sources.modules[module].package
     mut path = String.new(program.heap)
     if own != to {
         for (name:, package:) in &packages_named(program, own) {
@@ -119,7 +118,7 @@ pub fn path_before(program: &Program, from: ModuleId, module: ModuleId) -> Optio
 /// The path of a module in its package.
 pub fn path_of(program: &Program, module: ModuleId) -> String {
     mut path = String.new(program.heap)
-    for name in program.paths.get(program.module(module).path) {
+    for name in program.paths.get(program.sources.modules[module].path) {
         if !path.is_empty() {
             path.append(".")
         }

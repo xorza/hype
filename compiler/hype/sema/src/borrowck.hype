@@ -616,7 +616,7 @@ impl Borrowck {
             _ => { panic("it is a closure's type") },
         }
         let given = match program.types[to] {
-            .Fn(fn_ty) => program.positions.get(fn_ty.given),
+            .Fn(fn_ty) => program.types.positions.get(fn_ty.given),
             _ => { panic("a closure is taken as a `fn`") },
         }
         // One whose body is wrong has none.
@@ -669,8 +669,8 @@ impl Borrowck {
         let program = self.program
         let (start:, fn_ty:) = fn_regions(program, ty) else { panic("a `fn` takes more alone") }
         let (fn_ty: narrow, ..) = fn_regions(program, to) else { panic("it is taken as a `fn`") }
-        let before = program.positions.get(fn_ty.given_params)
-        let after = program.positions.get(narrow.given_params)
+        let before = program.types.positions.get(fn_ty.given_params)
+        let after = program.types.positions.get(narrow.given_params)
         let taken = asked_regions(program, to)
         mut nth = 0_usize
         mut pairs: Vec[(long: usize, short: usize)] = Vec.new(program.heap)
@@ -807,7 +807,7 @@ impl Borrowck {
             _ => 1,
         }
         let in_given = given_regions(program, fn_ty)
-        let given = program.positions.get(fn_ty.given)
+        let given = program.types.positions.get(fn_ty.given)
         mut others = in_given.iter()
         mut nth_next = first
         for position in given {
@@ -818,7 +818,7 @@ impl Borrowck {
             let short = self.regions.nth(results, *position)
             self.regions.relate_one(long, short, region.variance, at)
         }
-        let given = program.positions.get(fn_ty.given_params)
+        let given = program.types.positions.get(fn_ty.given_params)
         if given.is_empty() {
             return
         }
@@ -1198,7 +1198,7 @@ impl Borrowck {
         if self.is_given(position) {
             return &[ResultSource.Inner(0)]
         }
-        self.program.result_sources.get(self.body.signature.result_from)
+        self.program.types.result_sources.get(self.body.signature.result_from)
     }
 
     /// What the body may assume of its universal regions: what the signature that a caller knows it by
@@ -1217,7 +1217,7 @@ impl Borrowck {
             }).drop()
         }
         let signature = self.body.signature
-        for position in program.positions.get(signature.given) {
+        for position in program.types.positions.get(signature.given) {
             let short = self.regions.nth(self.regions.of_local(RESULT), *position)
             for long in self.regions.listed(self.captured_regions()) {
                 stated.push(Stated(long: *long, short:))
@@ -1312,7 +1312,7 @@ impl Borrowck {
             regions.push((region:, of: ClosureRegion.Captured(position)))
         }
         let results = self.regions.of_local(RESULT)
-        for position in self.program.positions.get(self.body.signature.given) {
+        for position in self.program.types.positions.get(self.body.signature.given) {
             let region = self.regions.nth(results, *position)
             regions.push((region:, of: ClosureRegion.Given(*position)))
         }
@@ -1353,7 +1353,7 @@ impl Borrowck {
     /// Whether the region at a position of the result's is of what a closure gives at each call
     /// alike: of what it captures by reference, which its first parameter holds.
     fn is_given(self: &Self, position: usize) -> bool {
-        self.program.positions.get(self.body.signature.given).contains(&position)
+        self.program.types.positions.get(self.body.signature.given).contains(&position)
     }
 
     /// The function as it is declared, of an instance the one it is of.
@@ -1388,7 +1388,7 @@ impl Borrowck {
         let signature = program.signature(def)
         let params = &program.types.lists.get(signature.params)[..written_count(program, signature)]
         let of = result_of(program, def, signature.has_receiver)
-        let sources = program.result_sources.get(signature.result_from)
+        let sources = program.types.result_sources.get(signature.result_from)
         if !is_by_rule(program, sources, params, signature.ret, of) {
             return if sources.is_empty() { ResultRule.Static } else { ResultRule.From }
         }
@@ -1890,7 +1890,7 @@ impl Borrowck {
     fn is_text(self: &Self, loan: LoanId) -> bool {
         let Loan(place:, at:, ..) = self.loans[loan]
         match self.lowered.find_read(at, place) {
-            Some(node) => self.program.asts[self.file].node(node) is .StrLiteral(..),
+            Some(node) => self.program.sources.ast(self.file).node(node) is .StrLiteral(..),
             None => false,
         }
     }
@@ -1918,7 +1918,7 @@ impl Borrowck {
     /// Where what ends at a node ends: its last token, the `}` of a block or the end of a
     /// statement.
     fn end_location(self: &Self, node: NodeId) -> Location {
-        let last = self.program.asts[self.file].last_token(node)
+        let last = self.program.sources.ast(self.file).last_token(node)
         self.program.token_location(self.file, last)
     }
 

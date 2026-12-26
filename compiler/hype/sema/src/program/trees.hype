@@ -1,9 +1,8 @@
 use core.alloc.Heap
 use core.cmp.Eq
-use core.iter.{IntoIterator, Iterator}
 use core.map.Map
 use core.mem.replace
-use core.panic.{assert, panic}
+use core.panic.assert
 use core.string.String
 use drive.check
 use program.Program
@@ -24,22 +23,10 @@ impl Trees {
         Trees(files: Map.new(heap), unreadable:)
     }
 
-    /// Those of a program that ends here.
-    pub(parent) fn of(heap: Heap, program: Program) -> Trees {
-        mut trees = Trees.new(heap, program.trees.unreadable)
-        let (files:, asts:, modules:) = program.into_sources()
-        mut asts = asts.into_values().into_iter()
-        mut modules = modules.into_values().into_iter()
-        for file in files.into_rows() {
-            let ast = asts.next() else { panic("a file has a tree") }
-            let module = modules.next() else { panic("a file is a module's or not") }
-            // A manifest's is of another grammar.
-            if module is Some(_) {
-                let name = String.from(heap, file.name())
-                trees.files.insert(name.move(), (file: file.move(), ast: ast.move())).drop()
-            }
-        }
-        trees
+    /// Adds the tree of the module `file`.
+    pub(parent) fn push(self: &mut Self, heap: Heap, file: SourceFile, ast: Ast) {
+        let name = String.from(heap, file.name())
+        self.files.insert(name.move(), (file: file.move(), ast: ast.move())).drop()
     }
 
     /// The tree of the module `file`, which is taken from here where the text is the same.
@@ -69,9 +56,9 @@ test "a program read again has the errors of the new texts" fn(heap: Heap) {
     for one in &texts {
         (mut program:, let package:) = empty_program(heap)
         if replace(&mut before, None) is Some(before) {
-            program.trees = Trees.of(heap, before.move())
+            program.sources.trees = before.sources.into_trees(heap)
             // The manifest's is not among them.
-            assert(program.trees.files.len() == 2)
+            assert(program.sources.trees.files.len() == 2)
         }
         program.add_module(package, &["main"], file_of(heap, "src/main.hype", one.main)).drop()
         program.add_module(package, &["b"], file_of(heap, "src/b.hype", "pub fn b() { }")).drop()

@@ -9,7 +9,7 @@ use core.vec.Vec
 use program.Program
 use program.adt.{adt_fields, fields}
 use program.audience.{Audience, audience_of}
-use program.def.{Def, DefId, DefKind}
+use program.def.{DefId, DefKind}
 use program.deprecated.read_deprecated
 use program.error.SemaError
 use program.error.marker_error.MarkerError
@@ -143,8 +143,8 @@ fn markers(resolver: &mut Resolver, def: DefId, attributes: NodeList) -> Result[
             .MustClose => resolver.program.must_close.insert(def, MustClose.Marked).drop(),
             .NonExhaustive => resolver.program.non_exhaustive.insert(def),
             .Layout if resolver.program.defs[def].kind == DefKind.Struct => {
-                let ast = &resolver.program.asts[file]
-                if !is_c_layout(ast, resolver.program.files[file].text(), attribute) {
+                let ast = resolver.program.sources.ast(file)
+                if !is_c_layout(ast, resolver.program.sources.files()[file].text(), attribute) {
                     let error = MarkerError.LayoutMarker(resolver.at(attribute))
                     result = Err(resolver.error(SemaError.Marker(error)))
                 }

@@ -7,7 +7,7 @@ use check.comptime_value.comptime_of
 use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
-use program.{NO_ARGS, Program}
+use program.Program
 use program.adt.adt_fields
 use program.def.DefId
 use program.error.SemaError
@@ -17,6 +17,7 @@ use program.progress.Read
 use program.reported.Reported
 use program.signature.{FnTypes, Signature}
 use program.ty.{Arg, TyId, TyKind}
+use program.types.NO_ARGS
 use source.span.Location
 use syntax.number_type.IntType
 use types.named_type.hold_named
@@ -114,7 +115,7 @@ pub fn settle_fields(program: &mut Program, def: DefId) {
             continue
         }
         let file = program.def_file(def)
-        let node = match program.asts[file].node(field.node) {
+        let node = match program.sources.ast(file).node(field.node) {
             .FieldDecl(ty:, ..) => ty,
             _ => { panic("a field's node is its declaration") },
         }

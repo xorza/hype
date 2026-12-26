@@ -76,7 +76,7 @@ impl Scope {
     pub fn of_module(program: &Program, module: ModuleId) -> Scope {
         Scope(
             module:,
-            file: program.modules[module].file,
+            file: program.sources.modules[module].file,
             self_of: None,
             reading: None,
             env: Run.new(0, 0),

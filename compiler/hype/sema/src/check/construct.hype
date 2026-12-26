@@ -14,7 +14,7 @@ use core.mem.replace
 use core.panic.{panic, unreachable}
 use core.vec.Vec
 use hir.{Binding, Expr, ExprId}
-use program.{NO_ARGS, adt}
+use program.adt
 use program.adt.{adt_fields, field_count, variant_fields, variants}
 use program.audience.{audience, sees}
 use program.def.{Def, DefId}
@@ -28,6 +28,7 @@ use program.missing.{FieldGiven, MissingField}
 use program.record.Meaning
 use program.reported.Reported
 use program.ty.{ArgsId, NO_MARKS, TupleField, TyId, TyKind, VarKind}
+use program.types.NO_ARGS
 use resolve.{MarkedArg, adts}
 use resolve.derived.written_name
 use source.span.Location

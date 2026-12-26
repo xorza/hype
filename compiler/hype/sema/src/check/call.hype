@@ -31,7 +31,6 @@ use core.cmp.min
 use core.mem.replace
 use core.panic.{assert, panic, unreachable}
 use hir.{Borrow, Expr, ExprId}
-use program.{NO_ARGS, NO_EFFECTS}
 use program.audience.{Audience, sees}
 use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind}
@@ -48,6 +47,7 @@ use program.signature.{Arity, Signature}
 use program.ty.{
     Arg, ArgsId, AssocTy, Closing, DynTy, FnTy, Marks, NO_MARKS, Sizing, TyId, TyKind, VarKind,
 }
+use program.types.{NO_ARGS, NO_EFFECTS}
 use program.used_effect.{operation_of, outer_generic_count, written_count, written_generic_count}
 use program.warning.{Warning, WarningKind, warn}
 use resolve.{MarkedArg, Named, traits, types}

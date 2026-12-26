@@ -27,8 +27,8 @@ pub fn reflects(program: &Program, def: DefId) -> bool {
         return false
     }
     let file = program.def_file(def)
-    let ast = &program.asts[file]
-    let text = program.files[file].text()
+    let ast = program.sources.ast(file)
+    let text = program.sources.files()[file].text()
     let body = match ast.node(program.defs[def].node) {
         .Fn(body: Some(body), ..) |
         .ComptimeLet(value: body, ..) |

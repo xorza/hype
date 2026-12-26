@@ -109,7 +109,7 @@ pub(parent) fn state_contract(
     assert(signed.params.len() == params.len())
     scratch.written.clear()
     if signed.groups.is_empty() {
-        let given = program.positions.get(signed.given)
+        let given = program.types.positions.get(signed.given)
         for position in 0..signed.result.regions.len() {
             if !given.contains(&position) {
                 scratch.written.push(position)
@@ -144,7 +144,7 @@ pub(parent) fn state_contract(
         Variance.Covariant,
         |each| scratch.in_type.push(each),
     )
-    for source in program.result_sources.get(signed.sources) {
+    for source in program.types.result_sources.get(signed.sources) {
         let nth = source.param()
         let value = signed.params[nth].as_ref() else { continue }
         // A borrow of the value lasts no longer than what the value refers to.

@@ -54,7 +54,7 @@ impl Checked {
 
     fn text(self: &Self) -> &Str {
         let def = instance(&self.program, self.entry).def
-        self.program.files()[self.program.def_file(def)].text()
+        self.program.sources.files()[self.program.def_file(def)].text()
     }
 
     fn at_offset(self: &Self, found: Option[usize], text: &Str) -> Location {

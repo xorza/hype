@@ -11,7 +11,7 @@ use mir.{
     BlockId, Callee, Case, Mir, Operand, Place, Projection, RESULT, Rvalue, Statement, Terminator,
     WHOLE,
 }
-use program.{NO_ARGS, Program}
+use program.Program
 use program.adt.{result_variants, variant_field_ty}
 use program.bench.bench_ty
 use program.def.DefId
@@ -21,6 +21,7 @@ use program.instance.{Instance, InstanceId}
 use program.lang.{FillKind, LangItem, PieceKind}
 use program.lang_operator.LangOperator
 use program.ty.{Arg, ArgsId, TyId, TyKind}
+use program.types.NO_ARGS
 use syntax.node.{Mutability, NodeId}
 use syntax.number_type.{IntType, U8}
 use types.layouts.position

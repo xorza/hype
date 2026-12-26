@@ -33,7 +33,6 @@ use source.span.Location
 use syntax.node.{Mutability, NodeId}
 use types.closure.{given_params_through, given_through}
 use types.ownership.{is_copy, is_must_close, is_unsized}
-use types.solve.solve
 use types.vtable.dyn_traits
 use value.{Value, ValueId}
 
@@ -493,7 +492,7 @@ fn is_unmarked_to(checker: &mut Checker, found: TyId, expected: TyId, at: Locati
     // `from` with the marks of `to`, and taking the references that `to` does, is `to`.
     let from = match checker.kind(from), checker.kind(to) {
         .Fn(from), .Fn(to) => if from.head.threads.cover(to.head.threads) {
-            let positions = &checker.names.program.positions
+            let positions = &checker.names.program.types.positions
             let given = positions.get(to.given_params)
             let takes_more = positions.get(from.given_params).iter().all(|at| given.contains(at))
             TyKind.Fn(

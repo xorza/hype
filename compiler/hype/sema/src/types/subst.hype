@@ -6,7 +6,7 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
-use program.{NO_ARGS, Program}
+use program.Program
 use program.adt.{adt_fields, captures}
 use program.comptime_value.{Comptime, ComptimeOf}
 use program.error.SemaError
@@ -14,6 +14,7 @@ use program.error.instance_error.InstanceError
 use program.error.resolve_error.ResolveError
 use program.filled.Filled
 use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, TupleField, TyId, TyKind}
+use program.types.NO_ARGS
 use types.closure.{fill_closure, subst_fn, subst_tys}
 use types.layouts.lay_out
 use types.named_values.def_named

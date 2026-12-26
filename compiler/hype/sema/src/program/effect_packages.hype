@@ -15,7 +15,6 @@ use program.listing.{Listing, Taken, listings}
 use program.package.{PackageId, rules_of}
 use program.warning.{Warning, WarningKind}
 use source.span.Location
-use syntax.node.Node
 use value.symbol.Symbol
 
 /// A package that uses an effect of another, by the effect's name, as a list has it.
@@ -26,10 +25,10 @@ pub struct EffectUse { package: PackageId, effect_name: Symbol }
 /// count, as nobody else runs one.
 pub fn note_effect_use(program: &mut Program, user: DefId, effect_def: DefId, at: Location) {
     let Def(module:, node:, ..) = program.defs[user]
-    let package = program.modules[module].package
+    let package = program.sources.modules[module].package
     let Def(module: declared, name: effect_name, ..) = program.defs[effect_def]
-    if program.modules[declared].package == package ||
-            program.asts[program.def_file(user)].node(node) is .Test(..) {
+    if program.sources.modules[declared].package == package ||
+            program.sources.ast(program.def_file(user)).node(node) is .Test(..) {
         return
     }
     let key = EffectUse(package:, effect_name:)
@@ -86,7 +85,7 @@ fn hold_to_effect_list(
 ) {
     let package = taken.package
     let file = listing.file
-    let manifest = program.packages[package].manifest() catch _ { return }
+    let manifest = program.sources.packages[package].manifest() catch _ { return }
     mut found: Vec[(effect_name: Symbol, at: Location)] = Vec.new(program.heap)
     for (key: used, value: at) in &program.told.effect_uses {
         if used.package == package {
@@ -136,7 +135,7 @@ fn tell_unused(
         let effect_name = list.effect_name
         for taken in taken {
             let package = taken.package
-            let manifest = program.packages[package].manifest() catch _ { continue }
+            let manifest = program.sources.packages[package].manifest() catch _ { continue }
             if program.told.effect_uses.contains(&EffectUse(package:, effect_name:)) {
                 continue
             }

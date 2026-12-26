@@ -10,7 +10,6 @@ use sema.drive.{check, check_file}
 use sema.drive.read.read_program
 use sema.program.Program
 use sema.program.limits.RUN
-use source.diagnostic.{Diagnostic, Place}
 use standing.Standing
 
 /// Changes, in the order of the files and of the places in each, and what the program with them is held to.
@@ -30,7 +29,7 @@ impl Trial {
     /// Of what the file of `standing` tells by `message`.
     pub fn written(program: &Program, standing: Standing, message: &Str) -> Trial {
         let heap = program.heap
-        let file = String.from(heap, program.files()[standing.file].name())
+        let file = String.from(heap, program.sources.files()[standing.file].name())
         let count = told_count(program, file.as_str(), message)
         Trial.Written(
             standing: standing.move(),
@@ -50,10 +49,10 @@ impl Trial {
             },
             .Written(standing:, file: name, message:, count:) => {
                 read_program(after, RUN)
-                let file = after
+                let file = after.sources
                     .files()
                     .ids()
-                    .find(|one| after.files()[*one].name() == name.as_str())
+                    .find(|one| after.sources.files()[*one].name() == name.as_str())
                 let file = file else { return None }
                 check_file(after, file, || false).drop()
                 if told_count(after, name.as_str(), message.as_str()) >= *count {
@@ -83,7 +82,7 @@ fn told_count(program: &Program, file: &Str, message: &Str) -> usize {
         .iter()
         .filter(|of| of.message.as_str() == message && match of.place {
             .Nowhere | .File(_) => false,
-            .Span(at) => program.files()[at.file].name() == file,
+            .Span(at) => program.sources.files()[at.file].name() == file,
         })
         .count()
 }

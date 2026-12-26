@@ -82,7 +82,7 @@ impl CppName {
     /// An item by its module's path.
     fn put_path(self: Self, def: DefId, out: &mut Writer) {
         let program = self.program
-        let module = &program.modules[program.defs[def].module]
+        let module = &program.sources.modules[program.defs[def].module]
         if program.package_name(module.package) is Some(name) {
             for part in name.split('.') {
                 put_name(part, out)

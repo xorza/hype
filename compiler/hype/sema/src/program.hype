@@ -60,15 +60,15 @@ use program.package.{Package, PackageId, PackagePlace}
 use program.progress.{Progress, Read}
 use program.record.Meaning
 use program.reported.Reported
-use program.result_source.ResultSource
 use program.shape.Shape
 use program.signature.{Arity, Signature}
+use program.sources.Sources
 use program.told.Told
 use program.trait_ref.{Bound, BoundedAssoc, BoundsOf, TraitRef, UnreadBound}
 use program.trees.Trees
-use program.ty.{ArgsId, AssocTy, DynTy, FnTy, ItemsId, PositionsId, TupleField, TyId, TyKind, TysId}
-use program.types.Types
-use program.used_effect.{EffectsId, UsedEffect}
+use program.ty.{ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind}
+use program.types.{NO_ARGS, Types}
+use program.used_effect.EffectsId
 use program.variant.Variant
 use program.vtable.Tables
 use program.warning.warning_diagnostics
@@ -90,22 +90,10 @@ export struct Program {
     export heap: Heap,
     /// What the program is compiled for, which `target_os()` and `target_arch()` give it.
     export target: Target,
-    export files: Table[SourceFile],
-    /// The tree of each file, parsed as the file is added.
-    pub asts: SideTable[SourceFile, Ast],
-    /// Whether the syntax of some file is wrong.
-    has_syntax_error: bool,
-    /// The module each file is the text of: none for a manifest.
-    export file_modules: SideTable[SourceFile, Option[ModuleId]],
+    export sources: Sources,
     /// Every name, and the text of every string literal.
     export symbols: StrInterner,
     export paths: SliceInterner[Symbol],
-    export packages: Table[Package],
-    /// The package that every other one sees by the name `core`: the first of its name.
-    export core: Option[PackageId],
-    /// The workspaces its packages are members of, by their files.
-    pub workspaces: Map[FileId, Result[Workspace, Reported]],
-    pub modules: Table[Module],
     export defs: Table[Def],
     export impls: Table[ImplBlock],
     /// The function of each name that a type's `impl` blocks declare.
@@ -157,8 +145,6 @@ export struct Program {
     /// The library items the compiler must find, each where a package declares it.
     pub lang: LangItems,
     pub lang_shapes: LangShapes,
-    /// The effects each function uses, and none, the first list.
-    pub effects: SliceInterner[UsedEffect],
     /// The effects of each function that declares any, read with the bounds.
     pub used_effects: Map[DefId, Result[EffectsId, Reported]],
     /// The bound of each effect's implementation by the effect, in `predicates`: what the
@@ -178,10 +164,6 @@ export struct Program {
     pub impl_generics: SideTable[ImplBlock, Run],
     /// What each function's declaration states, read when first asked for.
     export signatures: SideTable[Def, Lazy[Signature]],
-    /// Each function's run of the parameters its result depends on, by `Signature`.
-    pub result_sources: SliceInterner[ResultSource],
-    /// Each list of regions of a `fn`'s result, or of its parameters, that `FnTy` names.
-    pub positions: SliceInterner[usize],
     /// The fields of every struct read so far, each struct's a run in the order declared.
     pub fields: Vec[Field],
     /// Each struct's run of `fields`, read when first asked for.
@@ -273,30 +255,9 @@ export struct Program {
     export builds: Option[TestKind],
     pub defaults_taken: Vec[DefaultTaken],
     pub progress: Progress,
-    /// Those of the program this one is read after, less those that are taken.
-    pub trees: Trees,
     /// What an editor asks, where the program is one's.
     export editor: Option[Editor],
 }
-
-/// The arguments of a definition with no generic parameters: the first list, as
-/// [`read_program`](read_program) interns it first.
-pub comptime NO_ARGS: ArgsId = Id.new(0)
-
-/// The associated types of a `dyn` that states none: the first list, as
-/// [`read_program`](read_program) interns it first.
-pub comptime NO_ITEMS: ItemsId = Id.new(0)
-
-/// No types: the first list, as [`read_program`](read_program) interns it first.
-pub comptime NO_TYS: TysId = Id.new(0)
-
-/// The effects of a function that uses none: the first list, as
-/// [`read_program`](read_program) interns it first.
-pub comptime NO_EFFECTS: EffectsId = Id.new(0)
-
-/// The given regions of a `fn` type as it is written: the first list, as
-/// [`read_program`](read_program) interns it first.
-pub comptime NO_POSITIONS: PositionsId = Id.new(0)
 
 impl Program {
     /// A program with no package yet, compiled for `target`.
@@ -304,16 +265,9 @@ impl Program {
         Program(
             heap:,
             target:,
-            files: Table.new(heap),
-            asts: SideTable.new(heap),
-            has_syntax_error: false,
-            file_modules: SideTable.new(heap),
+            sources: Sources.new(heap, Trees.new(heap, Unreadable.Kept)),
             symbols: StrInterner.new(heap),
             paths: SliceInterner.new(heap),
-            packages: Table.new(heap),
-            core: None,
-            workspaces: Map.new(heap),
-            modules: Table.new(heap),
             defs: Table.new(heap),
             impls: Table.new(heap),
             methods: Map.new(heap),
@@ -340,7 +294,6 @@ impl Program {
             solutions: Map.new(heap),
             lang: LangItems.new(heap),
             lang_shapes: LangShapes.new(heap),
-            effects: SliceInterner.new(heap),
             used_effects: Map.new(heap),
             effect_bounds: Map.new(heap),
             effect_defaults: Map.new(heap),
@@ -350,8 +303,6 @@ impl Program {
             generics: SideTable.new(heap),
             impl_generics: SideTable.new(heap),
             signatures: SideTable.new(heap),
-            result_sources: SliceInterner.new(heap),
-            positions: SliceInterner.new(heap),
             fields: Vec.new(heap),
             struct_fields: SideTable.new(heap),
             field_indices: Map.new(heap),
@@ -396,7 +347,6 @@ impl Program {
             builds: None,
             defaults_taken: Vec.new(heap),
             progress: Progress.Unread,
-            trees: Trees.new(heap, Unreadable.Kept),
             editor: None,
         )
     }
@@ -406,24 +356,12 @@ impl Program {
     /// one, whose files may have other texts now.
     export fn for_editor(heap: Heap, target: Target, before: Option[Program]) -> Program {
         mut program = Program.new(heap, target)
-        program.trees = match before.move() {
-            Some(before) => Trees.of(heap, before.move()),
+        program.sources.trees = match before.move() {
+            Some(before) => before.sources.into_trees(heap),
             None => Trees.new(heap, Unreadable.LeftOut),
         }
         program.editor = Some(Editor.new(heap))
         program
-    }
-
-    /// Its files, the tree of each, and the module it is of.
-    pub fn into_sources(
-        self: Self,
-    ) -> (
-        files: Table[SourceFile],
-        asts: SideTable[SourceFile, Ast],
-        modules: SideTable[SourceFile, Option[ModuleId]],
-    ) {
-        let Program(files:, asts:, file_modules:, ..) = self.move()
-        (files: files.move(), asts: asts.move(), modules: file_modules.move())
     }
 
     /// What the program is compiled for.
@@ -435,17 +373,17 @@ impl Program {
     export fn add_workspace(self: &mut Self, file: SourceFile) -> FileId {
         assert(self.progress is .Unread)
         let ast = Ast.parse_manifest(self.heap, file.text())
-        let file = self.files.push(file.move())
-        let text = self.files[file].text()
+        let file = self.sources.add(file.move(), ast.move(), None)
+        let text = self.sources.files()[file].text()
+        let ast = self.sources.ast(file)
         mut errors = Vec.new(self.heap)
-        let workspace = Workspace.read(self.heap, &ast, text, &mut self.symbols, &mut errors)
+        let workspace = Workspace.read(self.heap, ast, text, &mut self.symbols, &mut errors)
         self.add_manifest_errors(file, errors.as_slice())
-        self.add_ast(file, ast.move(), None)
         let stated = match workspace.move() {
             Some(workspace) => Ok(workspace.move()),
             None => Err(self.assert_reported()),
         }
-        self.workspaces.insert(file, stated.move()).drop()
+        self.sources.workspaces.insert(file, stated.move()).drop()
         file
     }
 
@@ -460,38 +398,31 @@ impl Program {
     export fn add_package(self: &mut Self, manifest: SourceFile, place: PackagePlace) -> PackageId {
         assert(self.progress is .Unread)
         let ast = Ast.parse_manifest(self.heap, manifest.text())
-        let file = self.files.push(manifest.move())
-        let text = self.files[file].text()
+        let file = self.sources.add(manifest.move(), ast.move(), None)
+        let text = self.sources.files()[file].text()
+        let ast = self.sources.ast(file)
         let standing = match place.workspace {
             None => Standing.Alone,
-            Some(workspace) => match self.workspaces.get(&workspace) {
+            Some(workspace) => match self.sources.workspaces.get(&workspace) {
                 Some(Ok(workspace)) => Standing.Member(Some(workspace)),
                 Some(Err(_)) => Standing.Member(None),
                 None => { panic("the file of a workspace") },
             },
         }
         mut errors = Vec.new(self.heap)
-        let manifest = Manifest.read(
-            self.heap,
-            &ast,
-            text,
-            standing,
-            &mut self.symbols,
-            &mut errors,
-        )
+        let manifest = Manifest.read(self.heap, ast, text, standing, &mut self.symbols, &mut errors)
         self.add_manifest_errors(file, errors.as_slice())
-        self.add_ast(file, ast.move(), None)
         let manifest = match manifest.move() {
             Some(manifest) => Ok(manifest.move()),
             None => Err(self.assert_reported()),
         }
         let first = match &manifest {
-            Ok(manifest) => self.package_named(manifest.name().text.as_str()),
+            Ok(manifest) => self.sources.package_named(manifest.name().text.as_str()),
             Err(_) => None,
         }
         let is_core = &manifest is Ok(manifest) && manifest.name().text.as_str() == CORE_PACKAGE
         let declares_options = &manifest is Ok(manifest) && !manifest.options().is_empty()
-        let package = self.packages.push(
+        let package = self.sources.packages.push(
             Package(
                 manifest: manifest.move(),
                 manifest_file: file,
@@ -505,13 +436,14 @@ impl Program {
         if first is Some(first) {
             self.report(SemaError.Package(PackageError.PackageTwice(package:, first:))).drop()
         } else if is_core {
-            self.core = Some(package)
+            self.sources.core = Some(package)
         }
         if declares_options {
-            let path = [self.symbols.intern(OPTIONS)]
-            let module = self.push_module(package, &path, file)
-            let path = self.modules[module].path
-            self.packages[package].modules.insert(path, module).drop()
+            let path = self.paths.intern(&[self.symbols.intern(OPTIONS)])
+            let parent = self.paths.intern(&[])
+            let options = Module.new(self.heap, package, path, parent, file)
+            let module = self.sources.modules.push(options.move())
+            self.sources.packages[package].modules.insert(path, module).drop()
         }
         package
     }
@@ -523,23 +455,12 @@ impl Program {
         self.options.shared.push(Shared(workspace:, name:, package:))
     }
 
-    /// The first package that declares `name`, where one does.
-    fn package_named(self: &Self, name: &Str) -> Option[PackageId] {
-        for id in self.packages.ids() {
-            if self.packages[id].manifest() is Ok(manifest) &&
-                    manifest.name().text.as_str() == name {
-                return Some(id)
-            }
-        }
-        None
-    }
-
     /// States that `from` reaches `to` by the name `name`, one of the dependencies its
     /// manifest names, as the driver found it.
     export fn add_dependency(self: &mut Self, from: PackageId, name: Symbol, to: PackageId) {
         assert(self.progress is .Unread)
         assert(from != to)
-        let previous = self.packages[from].dependencies.insert(name, to)
+        let previous = self.sources.packages[from].dependencies.insert(name, to)
         assert(previous is None)
     }
 
@@ -555,15 +476,22 @@ impl Program {
     ) -> ModuleId {
         assert(self.progress is .Unread)
         assert(!path.is_empty())
-        let ast = self.trees.take(self.heap, &file)
-        let file = self.files.push(file.move())
+        let ast = self.sources.trees.take(self.heap, &file)
         let names = path
         mut symbols: Vec[Symbol] = Vec.new(self.heap)
         for name in names {
             symbols.push(self.symbols.intern(*name))
         }
-        let module = self.push_module(package, symbols.as_slice(), file)
-        self.add_ast(file, ast.move(), Some(module))
+        let path = self.paths.intern(symbols.as_slice())
+        let parent = self.paths.intern(&symbols[..symbols.len() - 1])
+        let module = self.sources.add_module(
+            self.heap,
+            file.move(),
+            ast.move(),
+            package,
+            path,
+            parent,
+        )
         for nth in 0..symbols.len() {
             let part = symbols[nth]
             let name = &names[nth]
@@ -574,13 +502,14 @@ impl Program {
         if names[0] == CORE {
             self.report(SemaError.Package(PackageError.CoreModule(module))).drop()
         }
-        let path = self.modules[module].path
-        if self.packages[package].modules.get(&path) is Some(first) {
+        if self.sources.packages[package].modules.get(&path) is Some(first) {
             // A package has one module at a path.
-            assert(self.modules[*first].file == self.packages[package].manifest_file)
+            assert(
+                self.sources.modules[*first].file == self.sources.packages[package].manifest_file,
+            )
             self.report(SemaError.Package(PackageError.OptionsModule(module))).drop()
         } else {
-            self.packages[package].modules.insert(path, module).drop()
+            self.sources.packages[package].modules.insert(path, module).drop()
         }
         module
     }
@@ -589,29 +518,29 @@ impl Program {
     /// are checked as they are reached, since an error in one would be of the compiler and not of
     /// the program, and no dump has them.
     pub fn is_brought(self: &Self, def: DefId) -> bool {
-        self.core is Some(core) &&
-            self.modules[self.defs[def].module].package == core &&
-            !self.packages[core].is_built()
+        self.sources.core is Some(core) &&
+            self.sources.modules[self.defs[def].module].package == core &&
+            !self.sources.packages[core].is_built()
     }
 
     /// Whether a file is of a `core` that the compiler [brings](Self::is_brought).
     export fn is_brought_file(self: &Self, file: FileId) -> bool {
-        let core = self.core else { return false }
-        let is_of_core = match self.file_modules[file] {
-            Some(module) => self.modules[module].package == core,
-            None => self.packages[core].manifest_file == file,
+        let core = self.sources.core else { return false }
+        let is_of_core = match self.sources.module_of(file) {
+            Some(module) => self.sources.modules[module].package == core,
+            None => self.sources.packages[core].manifest_file == file,
         }
-        is_of_core && !self.packages[core].is_built()
+        is_of_core && !self.sources.packages[core].is_built()
     }
 
     /// The files of `core`, each one's path in the package before its text, the manifest first.
     pub fn core_files(self: &Self) -> Vec[String] {
         let heap = self.heap
         mut files = Vec.new(heap)
-        let core = self.core else { return files }
-        let core = &self.packages[core]
+        let core = self.sources.core else { return files }
+        let core = &self.sources.packages[core]
         files.push(String.from(heap, MANIFEST_FILE))
-        files.push(String.from(heap, self.files[core.manifest_file].text()))
+        files.push(String.from(heap, self.sources.files()[core.manifest_file].text()))
         for (key: path, value: module) in &core.modules {
             mut shown = String.from(heap, FOLDER)
             for name in self.paths.get(*path) {
@@ -619,34 +548,11 @@ impl Program {
             }
             shown.append(".${EXTENSION}")
             files.push(shown.move())
-            files.push(String.from(heap, self.files[self.modules[*module].file].text()))
+            files.push(
+                String.from(heap, self.sources.files()[self.sources.modules[*module].file].text()),
+            )
         }
         files
-    }
-
-    /// Declares the module at `path` of a package, whose items `file` holds.
-    fn push_module(self: &mut Self, package: PackageId, path: &[Symbol], file: FileId) -> ModuleId {
-        let parent = self.paths.intern(&path[..path.len() - 1])
-        let path = self.paths.intern(path)
-        self.modules.push(
-            Module(
-                package:,
-                path:,
-                parent:,
-                file:,
-                items: Map.new(self.heap),
-                tests: Map.new(self.heap),
-                imports: Map.new(self.heap),
-            ),
-        )
-    }
-
-    fn add_ast(self: &mut Self, file: FileId, ast: Ast, module: Option[ModuleId]) {
-        self.has_syntax_error = self.has_syntax_error || !ast.errors().is_empty()
-        let row = self.asts.push(ast.move())
-        assert(row == file)
-        let row = self.file_modules.push(module)
-        assert(row == file)
     }
 
     /// Whether `read` of the declarations is, and what comes before it.
@@ -746,7 +652,7 @@ impl Program {
 
     /// Whether something is wrong with the program, as far as it is checked.
     pub fn has_error(self: &Self) -> bool {
-        self.has_syntax_error || !self.told.errors().is_empty()
+        self.sources.has_syntax_error() || !self.told.errors().is_empty()
     }
 
     /// What `of`, named at `at`, computes: what `compute` gives, asked for once.
@@ -805,7 +711,7 @@ impl Program {
     /// How many levels the tree of `def` has.
     pub fn def_height(self: &Self, def: DefId) -> usize {
         let Def(module:, node:, ..) = self.defs[def]
-        self.asts[self.modules[module].file].height(node)
+        self.sources.ast(self.sources.modules[module].file).height(node)
     }
 
     /// Reports that what `def` computes, or its type, needs itself, named at `at`.
@@ -867,8 +773,8 @@ impl Program {
         if self.editor is None || def.kind == DefKind.Closure {
             return
         }
-        let file = self.modules[def.module].file
-        let ast = &self.asts[file]
+        let file = self.sources.modules[def.module].file
+        let ast = self.sources.ast(file)
         // The condition of a `comptime if` or an `@when`, and a marker's value.
         if ast.node(def.node) is .Comptime(..) | .If(..) | .Attribute(..) | .When(..) {
             return
@@ -887,19 +793,21 @@ impl Program {
     /// package has one. For a program that is checked.
     export fn entry(self: &Self, package: PackageId) -> Option[InstanceId] {
         assert(self.progress is .Done)
-        self.packages[package].entry
+        self.sources.packages[package].entry
     }
 
     /// The tests of a package, where it is the one being built and has one. For a program that
     /// is checked.
     export fn tests(self: &Self, package: PackageId) -> Option[&Tests] {
         assert(self.progress is .Done)
-        self.packages[package].tests.as_ref()
+        self.sources.packages[package].tests.as_ref()
     }
 
     /// Whether a module of a package has a test or a bench, whatever runs it.
     export fn has_tests(self: &Self, package: PackageId) -> bool {
-        self.modules.iter().any(|module| module.package == package && !module.tests.is_empty())
+        self.sources.modules
+            .iter()
+            .any(|module| module.package == package && !module.tests.is_empty())
     }
 
     /// The name an item is declared under.
@@ -908,25 +816,13 @@ impl Program {
     }
 
     /// Every file added, manifests among them, in the order they were.
-    export fn files(self: &Self) -> &Table[SourceFile] {
-        &self.files
-    }
-
-    export fn ast(self: &Self, file: FileId) -> &Ast {
-        &self.asts[file]
-    }
-
     /// What a workspace's file states, by the file.
     export fn workspace(self: &Self, file: FileId) -> Result[&Workspace, Reported] {
-        match self.workspaces.get(&file) {
+        match self.sources.workspaces.get(&file) {
             Some(Ok(workspace)) => Ok(workspace),
             Some(Err(reported)) => fail *reported,
             None => { panic("the file of a workspace") },
         }
-    }
-
-    export fn package(self: &Self, package: PackageId) -> &Package {
-        &self.packages[package]
     }
 
     /// Writes what a path in `package` starts with: the name it declares, as `hype.std/`, and
@@ -935,7 +831,7 @@ impl Program {
     pub fn package_prefix(self: &Self, package: PackageId, path: PathKind, out: &mut Writer) {
         let name = self.package_name(package) else { return }
         out.put(name)
-        if path == PathKind.File && self.packages[package].place.release is Some(release) {
+        if path == PathKind.File && self.sources.packages[package].place.release is Some(release) {
             out.write("@${self.symbols.text(release)}")
         }
         out.put("/")
@@ -943,21 +839,17 @@ impl Program {
 
     /// The name that a package declares, or `None` for the one package being built.
     export fn package_name(self: &Self, package: PackageId) -> Option[&Str] {
-        let is_the_one = self.packages
+        let is_the_one = self.sources.packages
             .ids()
-            .all(|id| (id == package) == (self.packages[id].is_built()))
+            .all(|id| (id == package) == (self.sources.packages[id].is_built()))
         if is_the_one {
             return None
         }
-        Some(match self.packages[package].manifest() {
+        Some(match self.sources.packages[package].manifest() {
             Ok(manifest) => manifest.name().text.as_str(),
             // Such a program does not run: an error alone names what is in it.
             Err(_) => "{error}",
         })
-    }
-
-    export fn module(self: &Self, module: ModuleId) -> &Module {
-        &self.modules[module]
     }
 
     /// Every error and every warning of the program as a reader sees it, in the one order they
@@ -965,10 +857,8 @@ impl Program {
     /// syntax's before the rest and the warnings last.
     export fn diagnostics(self: &Self) -> Vec[Diagnostic] {
         mut diagnostics = Vec.new(self.heap)
-        mut others = self.asts.iter()
-        for file in self.files.ids() {
-            let ast = others.next() else { break }
-            for error in ast.errors() {
+        for file in self.sources.files().ids() {
+            for error in self.sources.ast(file).errors() {
                 let item = error.diagnostic(self.heap, file)
                 diagnostics.push(item.move())
             }
@@ -1013,8 +903,10 @@ impl Program {
     /// The names in items with a syntax error, which may declare what is found nowhere else.
     pub fn broken_names(self: &Self) -> Set[&Str] {
         mut names = Set.new(self.heap)
-        for file in self.files.ids() {
-            for name in self.asts[file].broken_names(self.heap, self.files[file].text()) {
+        for file in self.sources.files().ids() {
+            for name in self.sources
+                .ast(file)
+                .broken_names(self.heap, self.sources.files()[file].text()) {
                 names.insert(name).drop()
             }
         }
@@ -1025,7 +917,7 @@ impl Program {
     fn is_broken(self: &Self, place: Place) -> bool {
         match place {
             .Nowhere | .File(_) => false,
-            .Span(at) => self.asts[at.file].is_broken(at.span),
+            .Span(at) => self.sources.ast(at.file).is_broken(at.span),
         }
     }
 
@@ -1198,7 +1090,7 @@ impl Program {
 
     /// How the function or the test `def` is called.
     export fn linkage(self: &Self, def: DefId) -> Linkage {
-        match self.asts[self.def_file(def)].node(self.defs[def].node) {
+        match self.sources.ast(self.def_file(def)).node(self.defs[def].node) {
             .Fn(linkage:, ..) => linkage,
             _ => Linkage.Own,
         }
@@ -1220,13 +1112,13 @@ impl Program {
     /// The library the declaration of an external function or variable names, or `None` for one of the system's.
     export fn library_of(self: &Self, def: DefId) -> Option[&Str] {
         let def = &self.defs[def]
-        let file = self.modules[def.module].file
-        let ast = &self.asts[file]
+        let file = self.sources.modules[def.module].file
+        let ast = self.sources.ast(file)
         let library = match ast.node(def.node) {
             .Fn(library:, ..) | .ExternLet(library:, ..) => library?,
             _ => panic("another item is of no library"),
         }
-        let source = &self.files[file]
+        let source = &self.sources.files()[file]
         source.slice(ast.tokens().span(source.text(), library))
     }
 
@@ -1299,7 +1191,7 @@ impl Program {
     /// a function, at the brace that ends it.
     export fn step_location(self: &Self, def: DefId, node: NodeId) -> Location {
         let file = self.def_file(def)
-        let ast = &self.asts[file]
+        let ast = self.sources.ast(file)
         match ast.node(node) {
             .Block(..) => self.token_location(file, ast.last_token(node)),
             _ => self.node_location(file, node),
@@ -1334,12 +1226,12 @@ impl Program {
 
     /// Whether an item of a trait, `def`, is a function with a body.
     pub fn has_default(self: &Self, def: DefId) -> bool {
-        self.asts[self.def_file(def)].node(self.defs[def].node) is .Fn(body: Some(_), ..)
+        self.sources.ast(self.def_file(def)).node(self.defs[def].node) is .Fn(body: Some(_), ..)
     }
 
     /// The file a definition is declared in.
     export fn def_file(self: &Self, def: DefId) -> FileId {
-        self.modules[self.defs[def].module].file
+        self.sources.modules[self.defs[def].module].file
     }
 
     /// Whether `ty`, of a signature or a field of the lang item `item`, is the one `shape`
@@ -1427,28 +1319,28 @@ impl Program {
     }
 
     pub fn node_location(self: &Self, file: FileId, node: NodeId) -> Location {
-        let span = self.asts[file].span(self.files[file].text(), node)
+        let span = self.sources.ast(file).span(self.sources.files()[file].text(), node)
         Location(file:, span:)
     }
 
     export fn token_location(self: &Self, file: FileId, token: TokenId) -> Location {
-        let span = self.asts[file].tokens().span(self.files[file].text(), token)
+        let span = self.sources.ast(file).tokens().span(self.sources.files()[file].text(), token)
         Location(file:, span:)
     }
 
     /// Where a definition's name is written.
     export fn def_location(self: &Self, def: DefId) -> Location {
         let file = self.def_file(def)
-        self.token_location(file, self.defs[def].name_token(&self.asts[file]))
+        self.token_location(file, self.defs[def].name_token(self.sources.ast(file)))
     }
 
     /// Where the header of an impl of a trait is shown: the trait a derive names, or the
     /// written impl's trait.
     pub fn header_location(self: &Self, block: ImplId) -> Location {
         let ImplBlock(module:, node:, of:) = self.impls[block]
-        let file = self.modules[module].file
+        let file = self.sources.modules[module].file
         let shown = match of {
-            .Trait(derived: None, ..) => match self.asts[file].node(node) {
+            .Trait(derived: None, ..) => match self.sources.ast(file).node(node) {
                 .Impl(implemented: Some(implemented), ..) => implemented,
                 _ => node,
             },
@@ -1461,7 +1353,7 @@ impl Program {
     /// is none.
     pub fn trait_safety(self: &Self, def: DefId) -> Safety {
         let Def(module:, node:, ..) = self.defs[def]
-        match self.asts[self.modules[module].file].node(node) {
+        match self.sources.ast(self.sources.modules[module].file).node(node) {
             .Trait(safety:, ..) => safety,
             _ => Safety.Safe,
         }
@@ -1469,7 +1361,7 @@ impl Program {
 
     /// Whether a package of it opens windows.
     export fn is_windowed(self: &Self) -> bool {
-        for package in &self.packages {
+        for package in &self.sources.packages {
             if package.manifest() is Ok(manifest) && manifest.is_windowed() {
                 return true
             }
@@ -1480,7 +1372,7 @@ impl Program {
     /// The first macOS that it runs on, where a package of it says one: the latest of them.
     export fn macos(self: &Self) -> Option[u16] {
         mut latest = None
-        for package in &self.packages {
+        for package in &self.sources.packages {
             if package.manifest() is Ok(manifest) && manifest.macos() is Some(version) {
                 latest = Some(max(version, latest else 0))
             }
@@ -1491,7 +1383,7 @@ impl Program {
     /// Whether the package of `module` does not allow unsafe code.
     pub fn is_unsafe_refused(self: &Self, module: ModuleId) -> bool {
         // A manifest that is wrong states nothing, so nothing is refused by it.
-        match self.packages[self.modules[module].package].manifest() {
+        match self.sources.packages[self.sources.modules[module].package].manifest() {
             Ok(manifest) => manifest.unsafe_code() == UnsafeCode.Refused,
             Err(_) => false,
         }
@@ -1499,8 +1391,8 @@ impl Program {
 
     /// Where a field's name is written. `owner` is its struct.
     pub fn field_location(self: &Self, owner: DefId, field: &Field) -> Location {
-        let file = self.modules[self.defs[owner].module].file
-        let name = match self.asts[file].node(field.node) {
+        let file = self.sources.modules[self.defs[owner].module].file
+        let name = match self.sources.ast(file).node(field.node) {
             .FieldDecl(name:, ..) => name,
             _ => { panic("a field's node is its declaration") },
         }

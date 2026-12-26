@@ -2,7 +2,7 @@
 //! or the default of a field, states.
 
 use core.panic.panic
-use program.{NO_ARGS, adt}
+use program.adt
 use program.audience.{Audience, audience_of_member, sees}
 use program.builtin.Builtin
 use program.def.{Def, DefId}
@@ -17,11 +17,12 @@ use program.progress.Read
 use program.reported.Reported
 use program.signature.{Signature, signature_of_constant}
 use program.ty.{TyId, TyKind}
+use program.types.NO_ARGS
 use resolve.Resolver
 use resolve.adts.struct_fields
 use resolve.effect_uses.effect_named
 use resolve.scope.Scope
-use resolve.type_names.{Head, head}
+use resolve.type_names.head
 use resolve.types.ty
 use syntax.node.{Node, NodeId}
 use syntax.token.TokenId

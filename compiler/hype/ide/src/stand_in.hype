@@ -11,7 +11,6 @@ use sema.program.Program
 use sema.program.names.ty_source
 use slot.{Parents, is_open}
 use source.source_file.FileId
-use source.span.Span
 use syntax.ast.Ast
 use syntax.node.{NO_NODES, Node, NodeId, UnaryOp}
 use syntax.token.TokenKind
@@ -33,19 +32,19 @@ struct Met { place: NodeId, node: NodeId, meant: Meant }
 
 impl StandIn {
     fn ast(self: &Self) -> &Ast from inner(self) {
-        self.program.ast(self.file)
+        self.program.sources.ast(self.file)
     }
 
     fn text_of(self: &Self, node: NodeId) -> &Str from inner(self) {
-        let file = &self.program.files()[self.file]
+        let file = &self.program.sources.files()[self.file]
         file.slice(self.ast().span(file.text(), node))
     }
 
     /// Writes it in `file` where `name` is read. `None` where it would not be on the one line of a text.
     pub fn at(self: &Self, file: FileId, parents: &Parents, name: NodeId) -> Option[Placed] {
         let heap = self.program.heap
-        let ast = self.program.ast(file)
-        let text = self.program.files()[file].text()
+        let ast = self.program.sources.ast(file)
+        let text = self.program.sources.files()[file].text()
         let Met(place:, node:, meant:) = self.met(ast, parents, name)
         if parents.is_in_text(ast, place) && self.text_of(node).contains("\n") {
             return None
@@ -88,7 +87,7 @@ impl StandIn {
             .Lent(.Mutable) => out.push(Piece.Text(String.from(heap, "&mut "))),
             .AsWritten | .Moved => { },
         }
-        let text = self.program.files()[self.file].text()
+        let text = self.program.sources.files()[self.file].text()
         let typed = typed(self.program, self.file, self.numbers)
         splice(self.file, self.ast().span(text, node), typed.move(), out)
         if meant == Meant.Moved {
@@ -126,8 +125,8 @@ impl StandIn {
 /// Each of `numbers`, which are in `file`, with its type.
 pub fn typed(program: &Program, file: FileId, numbers: &[OpenNumber]) -> Vec[Edit] {
     let heap = program.heap
-    let ast = program.ast(file)
-    let file = &program.files()[file]
+    let ast = program.sources.ast(file)
+    let file = &program.sources.files()[file]
     mut edits = Vec.new(heap)
     for OpenNumber(node:, ty:, ..) in numbers {
         let at = ast.span(file.text(), *node)

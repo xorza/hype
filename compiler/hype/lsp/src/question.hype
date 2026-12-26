@@ -231,7 +231,7 @@ impl Question {
         json: &mut JsonWriter,
     ) -> Result[(), String] {
         let Checked(program:, file:, folder:) = checked
-        let source = &program.files()[file]
+        let source = &program.sources.files()[file]
         let (at:, what:) = match &self.kind {
             .Colors => {
                 write_colors(source, colors(program, file).as_slice(), encoding, json)
@@ -332,7 +332,7 @@ fn write_locations(
 ) {
     json.open_list()
     for place in places {
-        let source = &program.files()[place.file]
+        let source = &program.sources.files()[place.file]
         let uri = name_of(program.heap, documents, source) else { continue }
         json.open_object()
         json.name("uri")

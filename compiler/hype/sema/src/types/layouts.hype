@@ -516,8 +516,8 @@ pub fn is_returned_by_c(program: &Program, ty: TyId) -> bool {
 /// is asked of the structs it holds before their fields are read.
 pub fn has_c_layout(program: &Program, def: DefId) -> bool {
     let file = program.def_file(def)
-    let ast = &program.asts[file]
-    let text = program.files[file].text()
+    let ast = program.sources.ast(file)
+    let text = program.sources.files()[file].text()
     let attributes = match ast.node(program.defs[def].node) {
         .Struct(attributes:, ..) => attributes,
         _ => { return false },

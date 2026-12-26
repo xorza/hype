@@ -14,7 +14,6 @@ use slot.Parents
 use source.source_file.FileId
 use source.span.Span
 use stand_in.{Placed, StandIn, read_at, unwrapped}
-use syntax.node.Node
 
 /// Puts the value of the `let` whose name is selected, there or where it is read.
 pub fn put_value(
@@ -30,8 +29,8 @@ pub fn put_value(
     }
     let code = Code.around(program, file, at)?
     let Put(statement:, value:, reads:, ..) = put(&code, token)?
-    let ast = program.ast(file)
-    let text = program.files()[file].text()
+    let ast = program.sources.ast(file)
+    let text = program.sources.files()[file].text()
     let node = unwrapped(ast, value)
     let is_told = ast.node(statement) is .Let(ty: Some(_), ..)
     let numbers = if is_told { open_numbers(&code, node) } else { Vec.new(program.heap) }

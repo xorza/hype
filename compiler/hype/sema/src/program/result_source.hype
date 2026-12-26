@@ -36,8 +36,7 @@ pub enum ResultOf {
     Operation,
 }
 
-/// The sources of a result that refers to nothing lent: the first list, as
-/// [`read_program`](program.read_program) interns it first.
+/// The sources of a result that refers to nothing lent, the first list of [`Types`](program.types.Types).
 pub comptime NO_SOURCES: Id[[ResultSource]] = Id.new(0)
 
 impl ResultSource {
@@ -112,7 +111,7 @@ pub fn is_by_rule(
 /// The parameters a closure's function depends on by `sources`, those of its `fn` type: one
 /// further each, after its captures.
 pub fn past_captures(program: &Program, sources: Id[[ResultSource]]) -> Vec[ResultSource] {
-    let past = program.result_sources
+    let past = program.types.result_sources
         .get(sources)
         .iter()
         .map(|source| source.at(source.param() + 1))
