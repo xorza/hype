@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Writes `src/png/suite.hype`: the files of PngSuite, and of each what the decoder below makes of it, which is written from the
-specification to be plain and not quick.
+specification to be plain and not quick. Or `src/jpeg/suite.hype`: files that `cjpeg` writes, and what `djpeg` makes of each, both
+of libjpeg-turbo, whose pixels are to be had.
 
-    test_data.py <PngSuite, unpacked> > src/png/suite.hype
+    test_data.py png <PngSuite, unpacked> > src/png/suite.hype
+    test_data.py jpeg > src/jpeg/suite.hype
 
 PngSuite is from http://www.schaik.com/pngsuite/, by Willem van Schaik, who lets it be copied for any purpose.
 """
@@ -10,7 +12,9 @@ PngSuite is from http://www.schaik.com/pngsuite/, by Willem van Schaik, who lets
 import base64
 import pathlib
 import struct
+import subprocess
 import sys
+import tempfile
 import zlib
 
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -103,24 +107,19 @@ WRONG = {
 }
 
 
-def main():
+def tell(name, file, wanted):
+    print(f'    Case(name: "{name}", wanted: "{wanted}", file: "{base64.b64encode(file).decode()}"),')
+
+
+def png_suite(folder):
     print('''//! PngSuite, by [Willem van Schaik](http://www.schaik.com/pngsuite/): "Permission to use, copy, modify and distribute these images for any purpose and without fee is hereby
 //! granted." By `test_data.py`, with what its decoder makes of each.
 @when(test) module
 
-use core.marker.Copy
-
-@derive(Copy)
-pub struct Case {
-    pub name: &Str,
-    /// Its width, height, numbers a pixel and bits a number, the Adler-32 of them all, the higher byte first, and what the colors are. Or the error.
-    pub wanted: &Str,
-    /// In base 64.
-    pub file: &Str,
-}
+use suite.Case
 
 pub comptime SUITE: &[Case] = &[''')
-    for path in sorted(pathlib.Path(sys.argv[1]).glob("*.png")):
+    for path in sorted(pathlib.Path(folder).glob("*.png")):
         file = path.read_bytes()
         if path.stem in WRONG:
             wanted = WRONG[path.stem]
@@ -128,9 +127,74 @@ pub comptime SUITE: &[Case] = &[''')
             width, height, count, bits, samples, said = decode(file)
             text = b"".join(n.to_bytes(bits // 8, "big") for n in samples)
             wanted = f"{width}x{height}x{count} {bits} {zlib.adler32(text)} {said}"
-        print(f'    Case(name: "{path.stem}", wanted: "{wanted}", file: "{base64.b64encode(file).decode()}"),')
+        tell(path.stem, file, wanted)
+    print("]")
+
+
+def drawn(width, height, count):
+    """A slope, with edges and with noise, so that there are frequencies of each kind."""
+    numbers, seed = bytearray(), 1
+    for y in range(height):
+        for x in range(width):
+            for nth in range(count):
+                seed = seed * 1103515245 + 12345 & 0x7FFFFFFF
+                noise = seed >> 16 & 63 if x > y else 0
+                edge = 90 if (x // 5 + y // 7 + nth) % 3 == 0 else 0
+                numbers.append((x * 5 + y * 3 + nth * 40 + noise + edge) % 256)
+    return b"P%d\n%d %d\n255\n" % (5 if count == 1 else 6, width, height) + bytes(numbers)
+
+
+# How each is written: its size, how many numbers a pixel has, and what `cjpeg` is told.
+WRITTEN = {
+    "gray": (17, 11, 1, ""),
+    "gray progressive": (33, 20, 1, "-progressive"),
+    "full": (17, 9, 3, "-sample 1x1"),
+    "halves across": (35, 18, 3, "-sample 2x1"),
+    "halves down": (18, 35, 3, "-sample 1x2"),
+    "halves both ways": (35, 35, 3, "-sample 2x2"),
+    "halves of an even size": (32, 32, 3, "-sample 2x2"),
+    "quarters": (37, 21, 3, "-sample 4x1"),
+    "quarters and halves": (37, 21, 3, "-sample 4x2"),
+    "colors with more than the brightness": (21, 19, 3, "-sample 1x1,2x2,1x2"),
+    "one pixel": (1, 1, 3, "-sample 2x2"),
+    "three samples of two halves": (3, 5, 3, "-sample 2x2"),
+    "five pixels wide": (5, 3, 3, "-sample 2x1"),
+    "best": (24, 24, 3, "-quality 100 -sample 1x1"),
+    "worst": (40, 24, 3, "-quality 3"),
+    "two bytes a divisor": (24, 24, 3, "-quality 1"),
+    "restarts": (50, 34, 3, "-restart 2B"),
+    "restarts progressive": (50, 34, 3, "-progressive -restart 1B"),
+    "progressive": (50, 34, 3, "-progressive"),
+    "progressive full": (40, 40, 3, "-progressive -sample 1x1 -quality 95"),
+    "a scan each": (35, 20, 3, "-scans"),
+    "red green blue": (20, 20, 3, "-rgb"),
+    "red green blue progressive": (20, 20, 3, "-rgb -progressive"),
+}
+# The components one after the other.
+SCANS = b"0;\n1;\n2;\n"
+
+
+def jpeg_suite():
+    print("""//! JPEG files, by `test_data.py`: `cjpeg` of libjpeg-turbo wrote them, and each is to be what its `djpeg` makes of it.
+@when(test) module
+
+use suite.Case
+
+pub comptime SUITE: &[Case] = &[""")
+    for name, (width, height, count, told) in WRITTEN.items():
+        words = told.split()
+        with tempfile.NamedTemporaryFile() as scans:
+            scans.write(SCANS)
+            scans.flush()
+            if words == ["-scans"]:
+                words.append(scans.name)
+            file = subprocess.run(["cjpeg", *words], input=drawn(width, height, count), capture_output=True, check=True).stdout
+        read = subprocess.run(["djpeg", "-pnm"], input=file, capture_output=True, check=True).stdout
+        size, numbers = read.split(b"\n255\n", 1)
+        assert size == b"P%d\n%d %d" % (5 if count == 1 else 6, width, height)
+        tell(name, file, f"{width}x{height}x{count} 8 {zlib.adler32(numbers)} Unsaid")
     print("]")
 
 
 if __name__ == "__main__":
-    main()
+    png_suite(sys.argv[2]) if sys.argv[1] == "png" else jpeg_suite()

@@ -1,0 +1,92 @@
+use core.iter.Iterator
+use jpeg.bits.Bits
+
+/// A Huffman code, by [C](https://www.w3.org/Graphics/JPEG/itu-t81.pdf) of the standard.
+pub struct Codes {
+    /// By the next `QUICK` bits: the symbol above 8 bits that say how long its code is. 0 for a longer one.
+    quick: Array[u16, 512],
+    /// By the same, where the number that a symbol of a frequency says the length of is among those bits: it above 16 bits, of which the upper 8 are how
+    /// many zeros are before it, and the lower how long both are. 0 for others.
+    numbers: Array[i32, 512],
+    /// By the length of a code: one more than the last code of it, as if it were 16 bits long.
+    ends: Array[u32, 17],
+    /// What added to a code of this length is the place of its symbol.
+    places: Array[i32, 17],
+    symbols: Array[u8, 256],
+}
+
+comptime QUICK = 9_u32
+
+impl Codes {
+    /// By how many codes of each length there are, from 1 on, and the symbols in the order of their codes. None where there are more codes than fit.
+    pub fn new(counts: &[u8], symbols: &[u8]) -> Option[Codes] {
+        mut codes = Codes(
+            quick: Array.filled(0),
+            numbers: Array.filled(0),
+            ends: Array.filled(0),
+            places: Array.filled(0),
+            symbols: Array.filled(0),
+        )
+        mut code = 0_u32
+        mut place = 0_usize
+        for len in 1..17_u32 {
+            let count = usize.from(counts[usize.from(len) - 1])
+            codes.places[usize.from(len)] = i32.from(place) - i32.from(code)
+            for _ in 0..count {
+                if place == symbols.len() || code == 1 << len {
+                    return None
+                }
+                codes.symbols[place] = symbols[place]
+                if len <= QUICK {
+                    let first = usize.from(code << QUICK - len)
+                    for bits in first..first + (1 << usize.from(QUICK - len)) {
+                        codes.quick[bits] = u16.from(symbols[place]) << 8 | u16.from(len)
+                    }
+                }
+                code += 1
+                place += 1
+            }
+            codes.ends[usize.from(len)] = code << 16 - len
+            code <<= 1
+        }
+        for bits in 0..1_u32 << QUICK {
+            let at = usize.from(bits)
+            let len = u32.from(codes.quick[at] & 0xff)
+            let zeros = i32.from(codes.quick[at] >> 12)
+            let size = u32.from(codes.quick[at] >> 8 & 15)
+            if len > 0 && size > 0 && len + size <= QUICK {
+                let number = Bits.of(u64.from(bits) << 64 - u64.from(QUICK - len)).number(size)
+                codes.numbers[at] = number << 16 | zeros << 8 | i32.from(len + size)
+            }
+        }
+        Some(codes.move())
+    }
+
+    /// The next number of a frequency and how many zeros are before it, if both are short enough to be known at once.
+    pub fn number(self: &Self, bits: &mut Bits) -> Option[(zeros: usize, number: i32)] {
+        let known = self.numbers[usize.from(bits.peek(QUICK))]
+        if known == 0 {
+            return None
+        }
+        bits.skip(u32.wrapping_from(known & 0xff))
+        Some((zeros: usize.wrapping_from(known >> 8 & 0xff), number: known >> 16))
+    }
+
+    /// The next symbol. At least 16 bits have to be held. None where no code starts so.
+    pub fn read(self: &Self, bits: &mut Bits) -> Option[u8] {
+        let quick = self.quick[usize.from(bits.peek(QUICK))]
+        if quick != 0 {
+            bits.skip(u32.from(quick & 0xff))
+            return Some(u8.wrapping_from(quick >> 8))
+        }
+        let next = bits.peek(16)
+        for len in QUICK + 1..17 {
+            if next < self.ends[usize.from(len)] {
+                bits.skip(len)
+                let place = i32.from(next >> 16 - len) + self.places[usize.from(len)]
+                return Some(self.symbols[usize.from(place)])
+            }
+        }
+        None
+    }
+}

@@ -1,0 +1,56 @@
+//! JPEG, by [ITU-T T.81](https://www.w3.org/Graphics/JPEG/itu-t81.pdf) and [JFIF](https://www.w3.org/Graphics/JPEG/jfif3.pdf).
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.vec.Vec
+use image.{Channels, Image, Samples}
+use image_error.ImageError
+use jpeg.colors.{SPARE, put_colors, put_pixels}
+use jpeg.file.File
+use jpeg.frame.Frame
+use jpeg.widen.Widener
+use read_limits.ReadLimits
+
+/// The picture of a file, gray or in color. Its samples are those that libjpeg-turbo gives by its defaults, to the bit. One that Exif says was turned is turned back.
+export fn read(heap: Heap, bytes: &[u8], limits: &ReadLimits) -> Result[Image, ImageError] {
+    let file = File.read(heap, bytes, limits)?
+    let frame = &file.frame
+    let channels = if frame.parts.len() == 1 { Channels.Gray } else { Channels.Rgb }
+    let samples = samples_of(heap, frame, file.is_rgb)
+    let (width:, height:) = file.turn.size_of(frame.width, frame.height)
+    let upright = file.turn.back(heap, samples.move(), frame.width, frame.height, channels.count())
+    mut image = Image.new(width, height, channels, Samples.Bits8(upright.move()))
+    image.color = file.color.move()
+    image.move()
+}
+
+fn samples_of(heap: Heap, frame: &Frame, is_rgb: bool) -> Vec[u8] {
+    let count = frame.parts.len()
+    let row_len = usize.from(frame.width) * count
+    mut wideners: Vec[Widener] = Vec.new(heap)
+    for part in &frame.parts {
+        wideners.push(Widener.new(heap, frame, part))
+    }
+    let width = usize.from(frame.width)
+    mut samples = Vec.filled(heap, row_len * usize.from(frame.height) + SPARE, 0_u8)
+    for y in 0..usize.from(frame.height) {
+        for (at:, item: part) in frame.parts.iter().enumerate() {
+            wideners[at].read(part, y)
+        }
+        let into = &mut samples.as_mut_slice()[y * row_len..]
+        let first = wideners[0].row.as_slice()
+        if count == 1 {
+            (&mut into[..row_len]).copy_from(&first[..row_len])
+            continue
+        }
+        let second = wideners[1].row.as_slice()
+        let third = wideners[2].row.as_slice()
+        if is_rgb {
+            put_colors(first, second, third, width, into)
+        } else {
+            put_pixels(first, second, third, width, into)
+        }
+    }
+    samples.truncate(row_len * usize.from(frame.height))
+    samples.move()
+}

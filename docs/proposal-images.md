@@ -41,9 +41,6 @@ export enum ImageError { NotThisFormat, Malformed(at: usize), CutShort, TooLarge
 - **`read` gives what the file holds, and `into_rgba8` what a GPU takes.** Refused: always four bytes, as [stb_image](https://github.com/nothings/stb/blob/master/stb_image.h) is mostly used, by which 16 bits are lost without a word.
 - **The picture is upright**: where Exif says that it was turned, `read` turns it, as [browsers do](https://www.w3.org/TR/css-images-3/#the-image-orientation). Refused: a field that says it, which who does not know of it shows a photo on its side by.
 - **A file that is broken or cut short is an error, and no part of a picture.** What PNG calls ancillary is passed over where it is wrong, as its third edition asks. Refused: what is there and gray for the rest, as browsers show, which is right where a person waits.
-- **JPEG**: baseline and progressive, of 8 bits, gray and color. CMYK, 12 bits, arithmetic coding and the lossless kind are `Unsupported`.
-- **A JPEG's pixels are those of libjpeg-turbo with its defaults, to the bit**, though no standard asks it. Those are integers, so it can be had, and each test is an equality where it would else be a tolerance. Refused: another rounding, as
-  `zune-jpeg` has, which nothing could be held to. Cost: some speedups are not ours to take.
 - **A PNG is written by the filter that gives each row the least sum**, and by one filter for `Fast`. **A JPEG is written as baseline, with half the colors each way below a quality of 90**, and the tables made for the picture.
 
 ## Changed
@@ -54,7 +51,6 @@ export enum ImageError { NotThisFormat, Malformed(at: usize), CutShort, TooLarge
 
 ## The plan
 
-5. **JPEG read**, baseline and then progressive, to the bit of `djpeg`.
 6. **JPEG written**, read back by `djpeg`.
 7. **`hype.http` asks for gzip and unpacks it**, by its own option, as `content-length` is then another. `tests/http` has a server that packs.
 

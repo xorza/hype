@@ -1,0 +1,97 @@
+use core.alloc.Heap
+use core.cmp.max
+use core.vec.Vec
+use jpeg.transform.Steps
+
+/// The size of a picture and what it is made of, by [B.2.2](https://www.w3.org/Graphics/JPEG/itu-t81.pdf) of the standard.
+pub struct Frame {
+    pub width: u32,
+    pub height: u32,
+    pub is_progressive: bool,
+    /// The most of any component, across and down.
+    pub across: u32,
+    pub down: u32,
+    pub parts: Vec[Component],
+}
+
+/// One of the numbers of each pixel, in blocks of 8 by 8.
+pub struct Component {
+    pub id: u8,
+    /// How many blocks across and down stand in each unit of the picture.
+    pub across: u32,
+    pub down: u32,
+    /// Which of the tables divided it, and that one as it was when its first scan came, in the order of the rows.
+    pub table: u8,
+    pub steps: Option[Steps],
+    /// How many samples there are, without what fills the last blocks.
+    pub width: usize,
+    pub height: usize,
+    /// How many blocks lie in a row, and how many rows of them there are, with those that fill the last units.
+    pub blocks_across: usize,
+    pub blocks_down: usize,
+    /// By the order they are coded in, how many low bits of each frequency are still to come. `UNSENT` of one of which there is nothing.
+    pub missing: Array[u8, 64],
+    /// The samples, `blocks_across * 8` in a row.
+    pub samples: Vec[u8],
+    /// Of a progressive picture what is known so far, 64 for each block, in the order of the rows.
+    pub known: Vec[i16],
+}
+
+pub comptime UNSENT = 255_u8
+
+impl Frame {
+    /// How many units stand across and down.
+    pub fn units(self: &Self) -> (across: usize, down: usize) {
+        (
+            across: usize.from((self.width + self.across * 8 - 1) / (self.across * 8)),
+            down: usize.from((self.height + self.down * 8 - 1) / (self.down * 8)),
+        )
+    }
+
+    /// Says the size of each component, and gives how many blocks they have together.
+    pub fn measure(self: &mut Self) -> usize {
+        for part in &self.parts {
+            self.across = max(self.across, part.across)
+            self.down = max(self.down, part.down)
+        }
+        let units = self.units()
+        mut blocks = 0_usize
+        for part in &mut self.parts {
+            part.width = usize.from((self.width * part.across + self.across - 1) / self.across)
+            part.height = usize.from((self.height * part.down + self.down - 1) / self.down)
+            part.blocks_across = units.across * usize.from(part.across)
+            part.blocks_down = units.down * usize.from(part.down)
+            blocks += part.blocks_across * part.blocks_down
+        }
+        blocks
+    }
+
+    pub fn make_room(self: &mut Self) {
+        for part in &mut self.parts {
+            let blocks = part.blocks_across * part.blocks_down
+            part.samples.resize(blocks * 64, 0)
+            if self.is_progressive {
+                part.known.resize(blocks * 64, 0)
+            }
+        }
+    }
+}
+
+impl Component {
+    pub fn new(heap: Heap, id: u8, across: u32, down: u32, table: u8) -> Component {
+        Component(
+            id:,
+            across:,
+            down:,
+            table:,
+            steps: None,
+            width: 0,
+            height: 0,
+            blocks_across: 0,
+            blocks_down: 0,
+            missing: Array.filled(UNSENT),
+            samples: Vec.new(heap),
+            known: Vec.new(heap),
+        )
+    }
+}

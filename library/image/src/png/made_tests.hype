@@ -15,8 +15,6 @@ use png.parts.SIGNATURE
 use png.read
 use png.suite.SUITE
 use read_limits.ReadLimits
-use std.base64
-use std.base64.Alphabet
 
 comptime GRAY = 0_u8
 comptime PALETTE = 3_u8
@@ -73,9 +71,7 @@ test "each bit counts, and none that is wrong stops the program" fn(heap: Heap) 
     // With the checksums right again each gives some picture or an error.
     for nth in 0..SUITE.len() / 7 {
         let case = SUITE[nth * 7]
-        mut file = base64.read(heap, case.file, Alphabet.Standard) catch _ {
-            panic("the suite is in base 64")
-        }
+        mut file = case.bytes(heap)
         let len = file.len()
         for third in 3..len / 3 {
             let at = third * 3

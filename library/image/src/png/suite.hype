@@ -2,16 +2,7 @@
 //! granted." By `test_data.py`, with what its decoder makes of each.
 @when(test) module
 
-use core.marker.Copy
-
-@derive(Copy)
-pub struct Case {
-    pub name: &Str,
-    /// Its width, height, numbers a pixel and bits a number, the Adler-32 of them all, the higher byte first, and what the colors are. Or the error.
-    pub wanted: &Str,
-    /// In base 64.
-    pub file: &Str,
-}
+use suite.Case
 
 pub comptime SUITE: &[Case] = &[
     Case(

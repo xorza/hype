@@ -1,0 +1,315 @@
+//! What the bits of a scan say of its blocks.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
+use jpeg.bits.Bits
+use jpeg.codes.Codes
+use jpeg.frame.{Component, Frame}
+use jpeg.transform.{put_block, put_flat}
+
+/// What stands before the bits, by B.2.3 of the standard.
+pub struct Scan {
+    pub parts: Vec[ScanPart],
+    /// The first and the last frequency that it has, in the order that they are coded.
+    pub first: usize,
+    pub last: usize,
+    /// How many of the low bits were known to be missing before, 0 in the first scan of these, and how many are after it.
+    pub before: u32,
+    pub after: u32,
+}
+
+/// A component, by its place, and which codes it has.
+@derive(Copy)
+pub struct ScanPart { pub component: usize, pub dc: usize, pub ac: usize }
+
+/// The codes that a file has said by then.
+pub struct Tables {
+    pub dc: Array[Option[Codes], 4],
+    pub ac: Array[Option[Codes], 4],
+    /// After how many units a marker stands. 0 for none.
+    pub restart: u32,
+}
+
+/// The place in a block, row by row, of each frequency as they are coded.
+pub comptime ZIGZAG: Array[u8, 64] = [
+    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20,
+    13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59,
+    52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
+]
+
+comptime NOTHING: Array[i16, 64] = Array.filled(0)
+
+/// What goes on from one block to the next.
+struct State {
+    bits: Bits,
+    /// The last first frequency of each component.
+    dc: Array[i32, 4],
+    /// How many blocks have nothing more in this scan.
+    empty: u32,
+}
+
+/// Reads the scan whose bits start at `at`, and gives where the next marker is. None where it is malformed.
+pub fn read_scan(
+    frame: &mut Frame,
+    scan: &Scan,
+    tables: &Tables,
+    bytes: &[u8],
+    at: usize,
+) -> Option[usize] {
+    mut state = State(bits: Bits.new(bytes, at), dc: Array.filled(0), empty: 0)
+    // A scan of one component has no more blocks than its samples need, and one after the other.
+    let (across:, down:) = if scan.parts.len() == 1 {
+        let part = &frame.parts[scan.parts[0].component]
+        (across: (part.width + 7) / 8, down: (part.height + 7) / 8)
+    } else {
+        frame.units()
+    }
+    mut left = tables.restart
+    mut marker = 0_usize
+    for y in 0..down {
+        for x in 0..across {
+            if tables.restart > 0 {
+                if left == 0 {
+                    let found = state.bits.marker()
+                    if state.bits.is_past() ||
+                            found + 1 >= bytes.len() ||
+                            usize.from(bytes[found + 1]) != 0xd0 + marker {
+                        return None
+                    }
+                    marker = (marker + 1) % 8
+                    state = State(bits: Bits.new(bytes, found + 2), dc: Array.filled(0), empty: 0)
+                    left = tables.restart
+                }
+                left -= 1
+            }
+            for part in &scan.parts {
+                let component = &mut frame.parts[part.component]
+                if scan.parts.len() == 1 {
+                    state.block(component, scan, *part, tables, x, y)?
+                    continue
+                }
+                let across = usize.from(component.across)
+                let down = usize.from(component.down)
+                for v in 0..down {
+                    for h in 0..across {
+                        state.block(component, scan, *part, tables, x * across + h, y * down + v)?
+                    }
+                }
+            }
+        }
+    }
+    if state.bits.is_past() { None } else { Some(state.bits.marker()) }
+}
+
+impl State {
+    /// Reads the block at a place of its component. None where it is malformed.
+    fn block(
+        self: &mut Self,
+        component: &mut Component,
+        scan: &Scan,
+        part: ScanPart,
+        tables: &Tables,
+        x: usize,
+        y: usize,
+    ) -> Option[()] {
+        let place = y * component.blocks_across + x
+        if component.known.is_empty() {
+            let steps = component.steps.as_ref()?
+            mut block = NOTHING
+            let last = self.whole(&mut block, part, tables)?
+            let stride = component.blocks_across * 8
+            let into = &mut component.samples.as_mut_slice()[y * 8 * stride + x * 8..]
+            if last == 0 {
+                put_flat(block[0], steps[0], into, stride)
+            } else {
+                put_block(&block, steps, into, stride)
+            }
+            return Some(())
+        }
+        let block = &mut component.known.as_mut_slice()[place * 64..place * 64 + 64]
+        if scan.first == 0 {
+            if scan.before == 0 {
+                let dc = self.first(part, tables)?
+                block[0] = i16.wrapping_from(dc << i32.from(scan.after))
+            } else if self.bits.take_filled(1) == 1 {
+                block[0] |= 1 << i16.from(scan.after)
+            }
+            Some(())
+        } else if scan.before == 0 {
+            self.others(block, scan, tables.ac[part.ac].as_ref()?)
+        } else {
+            self.finer(block, scan, tables.ac[part.ac].as_ref()?)
+        }
+    }
+
+    /// The first frequency, which stands as what it differs by from that of the block before.
+    fn first(self: &mut Self, part: ScanPart, tables: &Tables) -> Option[i32] {
+        self.bits.fill()
+        let len = tables.dc[part.dc].as_ref()?.read(&mut self.bits)?
+        if len > 15 {
+            return None
+        }
+        let dc = self.dc[part.component].wrapping_add(self.bits.number(u32.from(len)))
+        self.dc[part.component] = dc
+        Some(dc)
+    }
+
+    /// A block of a picture that is not progressive, and the last of its frequencies that is there.
+    fn whole(
+        self: &mut Self,
+        block: &mut Array[i16, 64],
+        part: ScanPart,
+        tables: &Tables,
+    ) -> Option[usize] {
+        block[0] = i16.wrapping_from(self.first(part, tables)?)
+        let codes = tables.ac[part.ac].as_ref()?
+        mut at = 0_usize
+        while at < 63 {
+            self.bits.fill()
+            if codes.number(&mut self.bits) is Some((zeros:, number:)) {
+                at += zeros + 1
+                if at > 63 {
+                    return None
+                }
+                block[usize.from(ZIGZAG[at])] = i16.wrapping_from(number)
+                continue
+            }
+            let symbol = codes.read(&mut self.bits)?
+            let len = u32.from(symbol & 15)
+            if len == 0 {
+                if symbol != 0xf0 {
+                    break
+                }
+                at += 16
+                continue
+            }
+            at += usize.from(symbol >> 4) + 1
+            if at > 63 {
+                return None
+            }
+            block[usize.from(ZIGZAG[at])] = i16.wrapping_from(self.bits.number(len))
+        }
+        if at > 63 { None } else { Some(at) }
+    }
+
+    fn others(self: &mut Self, block: &mut [i16], scan: &Scan, codes: &Codes) -> Option[()] {
+        if self.empty > 0 {
+            self.empty -= 1
+            return Some(())
+        }
+        mut at = scan.first
+        while at <= scan.last {
+            self.bits.fill()
+            if codes.number(&mut self.bits) is Some((zeros:, number:)) {
+                at += zeros
+                if at > scan.last {
+                    return None
+                }
+                block[usize.from(ZIGZAG[at])] = i16.wrapping_from(number << i32.from(scan.after))
+                at += 1
+                continue
+            }
+            let symbol = codes.read(&mut self.bits)?
+            let run = u32.from(symbol >> 4)
+            let len = u32.from(symbol & 15)
+            if len == 0 {
+                if run < 15 {
+                    self.empty = self.run(run) - 1
+                    return Some(())
+                }
+                at += 16
+                continue
+            }
+            at += usize.from(run)
+            if at > scan.last {
+                return None
+            }
+            block[usize.from(ZIGZAG[at])] = i16.wrapping_from(
+                self.bits.number(len) << i32.from(scan.after),
+            )
+            at += 1
+        }
+        Some(())
+    }
+
+    /// How many blocks have nothing more, this one among them.
+    fn run(self: &mut Self, len: u32) -> u32 {
+        (1 << len) + if len > 0 { self.bits.take_filled(len) } else { 0 }
+    }
+
+    /// One bit more of each frequency that is known, and those that are 1 or -1 by it.
+    fn finer(self: &mut Self, block: &mut [i16], scan: &Scan, codes: &Codes) -> Option[()] {
+        let bit = 1_i16 << i16.from(scan.after)
+        mut at = scan.first
+        if self.empty == 0 {
+            while at <= scan.last {
+                self.bits.fill()
+                let symbol = codes.read(&mut self.bits)?
+                mut run = u32.from(symbol >> 4)
+                let new = match symbol & 15 {
+                    0 if run < 15 => {
+                        self.empty = self.run(run)
+                        break
+                    },
+                    0 => 0_i16,
+                    1 => if self.bits.take(1) == 1 { bit } else { -bit },
+                    _ => return None,
+                }
+                // It is as many places that were 0 further.
+                while at <= scan.last {
+                    let place = usize.from(ZIGZAG[at])
+                    if block[place] != 0 {
+                        self.refine(&mut block[place], bit)
+                    } else if run == 0 {
+                        block[place] = new
+                        at += 1
+                        break
+                    } else {
+                        run -= 1
+                    }
+                    at += 1
+                }
+            }
+        }
+        if self.empty > 0 {
+            for nth in at..scan.last + 1 {
+                let place = usize.from(ZIGZAG[nth])
+                if block[place] != 0 {
+                    self.refine(&mut block[place], bit)
+                }
+            }
+            self.empty -= 1
+        }
+        Some(())
+    }
+
+    fn refine(self: &mut Self, known: &mut i16, bit: i16) {
+        if self.bits.take_filled(1) == 1 && *known & bit == 0 {
+            *known = known.wrapping_add(if *known > 0 { bit } else { -bit })
+        }
+    }
+}
+
+/// Makes the samples of a progressive picture, once all of its scans are read. None where a component had none.
+pub fn finish(frame: &mut Frame) -> Option[()] {
+    for part in &mut frame.parts {
+        let steps = part.steps.as_ref()?
+        let stride = part.blocks_across * 8
+        for y in 0..part.blocks_down {
+            for x in 0..part.blocks_across {
+                let at = (y * part.blocks_across + x) * 64
+                mut block = NOTHING
+                block.as_mut_slice().copy_from(&part.known.as_slice()[at..at + 64])
+                put_block(
+                    &block,
+                    steps,
+                    &mut part.samples.as_mut_slice()[y * 8 * stride + x * 8..],
+                    stride,
+                )
+            }
+        }
+    }
+    Some(())
+}

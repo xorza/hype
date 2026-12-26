@@ -1,59 +1,11 @@
 //! PNG, held to PngSuite.
 @when(test) module
 
-use color.Color
 use core.alloc.Heap
-use core.panic.{assert, panic}
-use core.string.String
-use core.vec.Vec
-use deflate.adler32.Adler32
-use image.{Image, Samples}
 use png.read
 use png.suite.SUITE
-use read_limits.ReadLimits
-use std.base64
-use std.base64.Alphabet
-
-/// What the suite says of a picture.
-fn told(heap: Heap, image: &Image) -> String {
-    mut sum = Adler32.new()
-    let bits = match image.samples() {
-        .Bits8(samples) => {
-            sum.add(samples.as_slice())
-            8_u32
-        },
-        .Bits16(samples) => {
-            for sample in samples {
-                sum.add(&[u8.wrapping_from(*sample >> 8), u8.wrapping_from(*sample & 0xff)])
-            }
-            16
-        },
-    }
-    let color = match &image.color {
-        .Unsaid => String.from(heap, "Unsaid"),
-        .Srgb => String.from(heap, "Srgb"),
-        .Profile(_) => String.from(heap, "Profile"),
-        .Gamma(power) => String.from(heap, "Gamma ${*power:.4}"),
-        .Coded(cicp) => String.from(heap, "${*cicp}"),
-    }
-    String.from(
-        heap,
-        "${image.width()}x${image.height()}x${image.channels().count()} ${bits} ${sum.get()} ${color}",
-    )
-}
+use suite.hold
 
 test "each picture of PngSuite is what its specification says" fn(heap: Heap) {
-    for case in SUITE {
-        let file = base64.read(heap, case.file, Alphabet.Standard) catch _ {
-            panic("the suite is in base 64")
-        }
-        let name = case.name
-        let found = match read(heap, file.as_slice(), &ReadLimits()) {
-            Ok(image) => told(heap, &image),
-            Err(error) => String.from(heap, "${error}"),
-        }
-        let wanted = case.wanted
-        let said = String.from(heap, "${name}: ${found}")
-        assert(said.as_str() == String.from(heap, "${name}: ${wanted}").as_str())
-    }
+    hold(heap, SUITE, &read)
 }

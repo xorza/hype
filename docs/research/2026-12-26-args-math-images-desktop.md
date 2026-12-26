@@ -101,6 +101,20 @@ text and programs up to 1% smaller and pictures 1 to 7%. Copies of three bytes, 
 
 What it took from a first 66 MB/s: Paeth's filter by bytes alone, a pixel a turn in one vector. `Fast` with that one filter for all rows is as small as every row by its best, so it is the one it has.
 
+### JPEG, measured
+
+2026-12-26, on the same core, beside libjpeg-turbo 3.2.1, in MB of pixels a second. A photo of 2,400 by 1,600, and one of 11 megapixels as its author wrote it, at 0.93 bytes a pixel.
+
+| | quality 85, half colors | the same, progressive | quality 95, all colors | the large one |
+|-|-|-|-|-|
+| read, `hype.image` | 546 | 233 | 295 | 190 |
+| read, libjpeg-turbo without its assembly | 690 | 362 | 392 | 255 |
+| read, libjpeg-turbo | 1,435 | 510 | 692 | 361 |
+
+The pixels are the same in these, in 660 files that `cjpeg` made, of 16 ways to sample, 10 sizes, and 4 qualities, and in 139 others that were at hand.
+
+What it took from a first 95 MB/s: the transform's turns by whole vectors, the colors by eight with no check for overflow, and a table that gives a short code and its number at once.
+
 ## The desktop
 
 - **Files that are dropped**: Wayland by `wl_data_device`, which is bound already, and `text/uri-list`. Windows by

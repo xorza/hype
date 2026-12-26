@@ -11,7 +11,7 @@ export enum ImageError {
     Malformed(at: usize),
     /// The end is missing.
     CutShort,
-    /// It has more pixels than `ReadLimits` allow.
+    /// It asks for more than `ReadLimits` allow.
     TooLarge,
     Unsupported(what: Unsupported),
 }
@@ -21,4 +21,16 @@ export enum ImageError {
 export enum Unsupported {
     /// A part of a PNG that says it is needed, and that no version of the format so far has.
     PngChunk,
+    /// A JPEG that is coded by arithmetic and not by Huffman's codes.
+    JpegArithmetic,
+    /// One without loss, or in layers.
+    JpegLossless,
+    /// One with other than 8 bits a sample.
+    JpegBits,
+    /// One of two or of four colors, as printers have it.
+    JpegColors,
+    /// One that says how high it is only after its first scan.
+    JpegLateHeight,
+    /// One whose components are not a whole number of times as large as each other.
+    JpegSampling,
 }

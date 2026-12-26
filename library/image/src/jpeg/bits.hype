@@ -1,0 +1,119 @@
+use core.simd.Simd
+
+/// Reads the bits of a scan, the highest of each byte first.
+pub struct Bits {
+    bytes: &[u8],
+    /// The next byte that is not held. It stops at a marker.
+    at: usize,
+    /// The next bits, the first one the highest. What is below those that count is either 0 or what comes next.
+    held: u64,
+    count: u32,
+    /// How many of those that are held are behind the last one there is.
+    made_up: u32,
+}
+
+comptime HIGHS = 0x8080_8080_8080_8080_u64
+comptime ONES = 0x0101_0101_0101_0101_u64
+
+impl Bits {
+    /// Bits that are held, and none after them.
+    pub fn of(held: u64) -> Bits {
+        Bits(bytes: &[], at: 0, held:, count: 64, made_up: 0)
+    }
+
+    pub fn new(bytes: &[u8], at: usize) -> Bits {
+        Bits(bytes:, at:, held: 0, count: 0, made_up: 0)
+    }
+
+    /// Holds at least 32 bits, of which those after the end are 0.
+    pub fn fill(self: &mut Self) {
+        if self.count < 32 {
+            self.fill_more()
+        }
+    }
+
+    fn fill_more(self: &mut Self) {
+        if self.bytes.len() - self.at >= 16 {
+            let word = Simd[u64, 2].from_bits(Simd[u8, 16].load(&self.bytes[self.at..]).reversed())
+                .to_array()[1]
+            // Whether any byte is 0xff.
+            if (!word).wrapping_sub(ONES) & word & HIGHS == 0 {
+                self.held |= word >> u64.from(self.count)
+                let taken = (63 - self.count) / 8
+                self.at += usize.from(taken)
+                self.count += taken * 8
+                return
+            }
+        }
+        while self.count <= 56 {
+            let byte = self.next()
+            self.held |= u64.from(byte) << 56 - u64.from(self.count)
+            self.count += 8
+        }
+    }
+
+    fn next(self: &mut Self) -> u8 {
+        if self.at < self.bytes.len() {
+            let byte = self.bytes[self.at]
+            if byte != 0xff {
+                self.at += 1
+                return byte
+            }
+            // A 0 behind it says that it is no marker.
+            if self.at + 1 < self.bytes.len() && self.bytes[self.at + 1] == 0 {
+                self.at += 2
+                return byte
+            }
+        }
+        self.made_up += 8
+        0
+    }
+
+    /// The next bits as a number, from 1 to 16 of them.
+    pub fn peek(self: &Self, count: u32) -> u32 {
+        u32.wrapping_from(self.held >> 64 - u64.from(count))
+    }
+
+    pub fn skip(self: &mut Self, count: u32) {
+        self.held <<= u64.from(count)
+        self.count -= count
+    }
+
+    /// The next bits, from 1 to 16 of them, which have to be held.
+    pub fn take(self: &mut Self, count: u32) -> u32 {
+        let bits = self.peek(count)
+        self.skip(count)
+        bits
+    }
+
+    /// The next bits as a number that is below 0 where the first of them is 0, by F.2.2.1 of the standard. From 0 to 15 of them have to be held.
+    pub fn number(self: &mut Self, len: u32) -> i32 {
+        let is_above = i32.wrapping_from(self.held >> 63)
+        // One more shift, as none is by all 64.
+        let bits = i32.wrapping_from(self.held >> 1 >> 63 - u64.from(len))
+        self.skip(len)
+        bits.wrapping_sub((1 << i32.wrapping_from(len)).wrapping_sub(1) & is_above.wrapping_sub(1))
+    }
+
+    pub fn take_filled(self: &mut Self, count: u32) -> u32 {
+        self.fill()
+        self.take(count)
+    }
+
+    /// Whether more was taken than there is.
+    pub fn is_past(self: &Self) -> bool {
+        self.made_up > self.count
+    }
+
+    /// Where the next marker is, or the end. What a writer left before it is passed over, as libjpeg does.
+    pub fn marker(self: &Self) -> usize {
+        mut at = self.at
+        while at + 1 < self.bytes.len() {
+            if self.bytes[at] == 0xff && self.bytes[at + 1] != 0 && self.bytes[at + 1] != 0xff {
+                return at
+            }
+            at += 1
+        }
+        self.bytes.len()
+    }
+}

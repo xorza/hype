@@ -1,0 +1,59 @@
+//! From brightness and two differences to red, green and blue, by the whole numbers of libjpeg's [`jdcolor.c`](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/src/jdcolor.c).
+
+use core.simd.Simd
+
+comptime Eight = Simd[i32, 8]
+
+/// How many bytes more than the row's each slice has.
+pub comptime SPARE = 32_usize
+
+/// Which bytes make eight numbers of 32 bits of as many of 8.
+comptime LOWEST: Array[u8, 32] = [
+    0, 255, 255, 255, 1, 255, 255, 255, 2, 255, 255, 255, 3, 255, 255, 255, 4, 255, 255, 255, 5,
+    255, 255, 255, 6, 255, 255, 255, 7, 255, 255, 255,
+]
+/// Three bytes of each four.
+comptime THREES: Array[u8, 16] = [0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 255, 255, 255, 255]
+
+/// Writes a row of `width` pixels.
+pub fn put_pixels(ys: &[u8], cbs: &[u8], crs: &[u8], width: usize, into: &mut [u8]) {
+    mut x = 0_usize
+    while x < width {
+        let y = eight(&ys[x..])
+        let cb = eight(&cbs[x..]).wrapping_sub(Eight.filled(128))
+        let cr = eight(&crs[x..]).wrapping_sub(Eight.filled(128))
+        // In 65,536ths: 1.402, 0.34414 with 0.71414, and 1.772. None is near the bounds of 32 bits.
+        let by = |of: Eight, number: i32| of.wrapping_mul(Eight.filled(number))
+        let half = Eight.filled(32_768)
+        let red = y.wrapping_add(by(cr, 91_881).wrapping_add(half) >> 16)
+        let green = y.wrapping_add(
+            by(cb, -22_554).wrapping_add(by(cr, -46_802)).wrapping_add(half) >> 16,
+        )
+        let blue = y.wrapping_add(by(cb, 116_130).wrapping_add(half) >> 16)
+        put_eight(red, green, blue, &mut into[x * 3..])
+        x += 8
+    }
+}
+
+/// The same where the components are the colors.
+pub fn put_colors(reds: &[u8], greens: &[u8], blues: &[u8], width: usize, into: &mut [u8]) {
+    mut x = 0_usize
+    while x < width {
+        put_eight(eight(&reds[x..]), eight(&greens[x..]), eight(&blues[x..]), &mut into[x * 3..])
+        x += 8
+    }
+}
+
+fn eight(bytes: &[u8]) -> Eight {
+    Eight.from_bits(Simd[u8, 16].load(bytes).lookup(Simd.of(LOWEST)))
+}
+
+fn put_eight(red: Eight, green: Eight, blue: Eight, into: &mut [u8]) {
+    let clamped = |color: Eight| color.max(Eight.filled(0)).min(Eight.filled(255))
+    let pixels = Simd[u8, 32].from_bits(clamped(red) | clamped(green) << 8 | clamped(blue) << 16)
+        .to_array()
+    for half in 0..2_usize {
+        let four = Simd[u8, 16].load(&pixels.as_slice()[half * 16..])
+        four.lookup(Simd.of(THREES)).store(&mut into[half * 12..])
+    }
+}

@@ -1,0 +1,415 @@
+use color.Color
+use core.alloc.Heap
+use core.iter.Iterator
+use core.mem.replace
+use core.vec.Vec
+use image_error.{ImageError, Unsupported}
+use jpeg.bits.Bits
+use jpeg.codes.Codes
+use jpeg.frame.{Component, Frame, UNSENT}
+use jpeg.scan.{Scan, ScanPart, Tables, ZIGZAG, finish, read_scan}
+use jpeg.transform.Steps
+use read_limits.ReadLimits
+use turn.{Turn, UPRIGHT}
+
+/// What a file has, all of its scans read.
+pub struct File {
+    pub frame: Frame,
+    /// Whether its components are red, green and blue as they stand.
+    pub is_rgb: bool,
+    pub turn: Turn,
+    pub color: Color,
+}
+
+/// What is known by a place in the file.
+struct Reader {
+    heap: Heap,
+    bytes: &[u8],
+    limits: &ReadLimits,
+    frame: Option[Frame],
+    scan_count: u32,
+    tables: Tables,
+    /// What the frequencies were divided by, row by row.
+    steps: Array[Option[Steps], 4],
+    is_jfif: bool,
+    /// What Adobe's programs say of the colors.
+    adobe: Option[u8],
+    turn: Turn,
+    /// The parts of an ICC profile, by the number of each and where it lies, and how many it is to have.
+    profile: Vec[(nth: u8, start: usize, end: usize)],
+    profile_count: u8,
+}
+
+impl File {
+    pub fn read(heap: Heap, bytes: &[u8], limits: &ReadLimits) -> Result[File, ImageError] {
+        if !bytes.starts_with(&[0xff, 0xd8]) {
+            fail if bytes.len() == 1 && bytes[0] == 0xff {
+                ImageError.CutShort
+            } else {
+                ImageError.NotThisFormat
+            }
+        }
+        mut reader = Reader(
+            heap:,
+            bytes:,
+            limits:,
+            frame: None,
+            scan_count: 0,
+            tables: Tables(dc: [None, None, None, None], ac: [None, None, None, None], restart: 0),
+            steps: Array.filled(None),
+            is_jfif: false,
+            adobe: None,
+            turn: UPRIGHT,
+            profile: Vec.new(heap),
+            profile_count: 0,
+        )
+        mut at = 2_usize
+        loop {
+            // A marker may have any number of 0xff before it.
+            let start = at
+            while at < bytes.len() && bytes[at] == 0xff {
+                at += 1
+            }
+            if at == bytes.len() {
+                fail ImageError.CutShort
+            }
+            let marker = bytes[at]
+            at += 1
+            if at - start < 2 || marker == 0 {
+                fail ImageError.Malformed(start)
+            }
+            match marker {
+                0xd9 => return reader.end(start),
+                // It stands alone, and says nothing.
+                0x01 => continue,
+                _ if marker >= 0xd0 && marker <= 0xd8 => fail ImageError.Malformed(start),
+                _ => (),
+            }
+            if bytes.len() - at < 2 {
+                fail ImageError.CutShort
+            }
+            let len = usize.from(number(&bytes[at..]))
+            if len < 2 {
+                fail ImageError.Malformed(start)
+            }
+            if bytes.len() - at < len {
+                fail ImageError.CutShort
+            }
+            let data = &bytes[at + 2..at + len]
+            at += len
+            if marker == 0xda {
+                at = reader.scan(start, data, at)?
+            } else {
+                reader.segment(start, marker, data, at)?
+            }
+        }
+    }
+}
+
+/// The higher byte first.
+fn number(bytes: &[u8]) -> u16 {
+    u16.from(bytes[0]) << 8 | u16.from(bytes[1])
+}
+
+impl Reader {
+    fn segment(
+        self: &mut Self,
+        start: usize,
+        marker: u8,
+        data: &[u8],
+        end: usize,
+    ) -> Result[(), ImageError] {
+        let is_right = match marker {
+            0xc4 => self.codes(data) is Some(_),
+            0xdb => self.divisors(data) is Some(_),
+            0xdd => {
+                if data.len() == 2 {
+                    self.tables.restart = u32.from(number(data))
+                }
+                data.len() == 2
+            },
+            0xc0 | 0xc1 | 0xc2 => return self.start(start, marker == 0xc2, data),
+            _ if marker >= 0xc3 && marker <= 0xcf => fail ImageError.Unsupported(
+                if marker == 0xc9 || marker == 0xca || marker == 0xcc {
+                    Unsupported.JpegArithmetic
+                } else {
+                    Unsupported.JpegLossless
+                },
+            ),
+            0xe0 => {
+                self.is_jfif = self.is_jfif || data.starts_with("JFIF\0".as_bytes())
+                true
+            },
+            0xe1 => {
+                if data.starts_with("Exif\0\0".as_bytes()) {
+                    self.turn = Turn.of_exif(&data[6..])
+                }
+                true
+            },
+            0xe2 => {
+                if data.len() >= 14 && data.starts_with("ICC_PROFILE\0".as_bytes()) {
+                    self.profile.push((nth: data[12], start: end - data.len() + 14, end:))
+                    self.profile_count = data[13]
+                }
+                true
+            },
+            0xee => {
+                if data.len() >= 12 && data.starts_with("Adobe".as_bytes()) {
+                    self.adobe = Some(data[11])
+                }
+                true
+            },
+            // Words, and what programs keep for themselves.
+            _ => true,
+        }
+        if !is_right {
+            fail ImageError.Malformed(start)
+        }
+    }
+
+    /// Takes tables of codes, by B.2.4.2.
+    fn codes(self: &mut Self, data: &[u8]) -> Option[()] {
+        mut at = 0_usize
+        while at < data.len() {
+            if data.len() - at < 17 {
+                return None
+            }
+            let counts = &data[at + 1..at + 17]
+            mut count = 0_usize
+            for of_len in counts {
+                count += usize.from(*of_len)
+            }
+            let place = usize.from(data[at] & 15)
+            if place > 3 || count > 256 || data.len() - at - 17 < count {
+                return None
+            }
+            let codes = Codes.new(counts, &data[at + 17..at + 17 + count])?
+            match data[at] >> 4 {
+                0 => self.tables.dc[place] = Some(codes.move()),
+                1 => self.tables.ac[place] = Some(codes.move()),
+                _ => return None,
+            }
+            at += 17 + count
+        }
+        Some(())
+    }
+
+    /// Takes tables of what the frequencies were divided by, by B.2.4.1.
+    fn divisors(self: &mut Self, data: &[u8]) -> Option[()] {
+        mut at = 0_usize
+        while at < data.len() {
+            let place = usize.from(data[at] & 15)
+            let size = usize.from(data[at] >> 4) + 1
+            at += 1
+            if place > 3 || size > 2 || data.len() - at < 64 * size {
+                return None
+            }
+            mut steps: Steps = Array.filled(0)
+            for nth in 0..64_usize {
+                steps[usize.from(ZIGZAG[nth])] = if size == 1 {
+                    i32.from(data[at + nth])
+                } else {
+                    i32.from(number(&data[at + nth * 2..]))
+                }
+            }
+            self.steps[place] = Some(steps)
+            at += 64 * size
+        }
+        Some(())
+    }
+
+    /// Takes the size and the components.
+    fn start(
+        self: &mut Self,
+        start: usize,
+        is_progressive: bool,
+        data: &[u8],
+    ) -> Result[(), ImageError] {
+        if self.frame is Some(_) || data.len() < 6 || data.len() != 6 + usize.from(data[5]) * 3 {
+            fail ImageError.Malformed(start)
+        }
+        let height = u32.from(number(&data[1..]))
+        let width = u32.from(number(&data[3..]))
+        if width == 0 {
+            fail ImageError.Malformed(start)
+        }
+        if data[0] != 8 {
+            fail ImageError.Unsupported(Unsupported.JpegBits)
+        }
+        if height == 0 {
+            fail ImageError.Unsupported(Unsupported.JpegLateHeight)
+        }
+        if data[5] != 1 && data[5] != 3 {
+            fail ImageError.Unsupported(Unsupported.JpegColors)
+        }
+        if u64.from(width) * u64.from(height) > self.limits.pixels_max {
+            fail ImageError.TooLarge
+        }
+        mut frame = Frame(
+            width:,
+            height:,
+            is_progressive:,
+            across: 1,
+            down: 1,
+            parts: Vec.new(self.heap),
+        )
+        for nth in 0..usize.from(data[5]) {
+            let part = &data[6 + nth * 3..9 + nth * 3]
+            let across = u32.from(part[1] >> 4)
+            let down = u32.from(part[1] & 15)
+            if across == 0 || across > 4 || down == 0 || down > 4 || part[2] > 3 {
+                fail ImageError.Malformed(start)
+            }
+            frame.parts.push(Component.new(self.heap, part[0], across, down, part[2]))
+        }
+        let blocks = frame.measure()
+        // A pixel between samples in any other way has no filter.
+        if frame.parts
+            .iter()
+            .any(|part| frame.across % part.across != 0 || frame.down % part.down != 0) {
+            fail ImageError.Unsupported(Unsupported.JpegSampling)
+        }
+        // A block takes a bit at the least.
+        if blocks / 8 > self.bytes.len() {
+            fail ImageError.CutShort
+        }
+        frame.make_room()
+        self.frame = Some(frame.move())
+    }
+
+    fn color(self: &Self) -> Color {
+        if self.profile_count == 0 || self.profile.len() != usize.from(self.profile_count) {
+            return Color.Unsaid
+        }
+        mut whole: Vec[u8] = Vec.new(self.heap)
+        for nth in 0..self.profile_count {
+            // One that is there twice stands for one that is not.
+            let part = self.profile.iter().position(|part| part.nth == nth + 1) else {
+                return Color.Unsaid
+            }
+            whole.push_all(&self.bytes[self.profile[part].start..self.profile[part].end])
+        }
+        Color.Profile(whole.move())
+    }
+
+    /// Reads a scan, whose bits start at `at`, and gives where they end.
+    fn scan(self: &mut Self, start: usize, data: &[u8], at: usize) -> Result[usize, ImageError] {
+        let frame = self.frame.as_mut() else { fail ImageError.Malformed(start) }
+        let scan = scan_of(self.heap, frame, data) else { fail ImageError.Malformed(start) }
+        self.scan_count += 1
+        if self.scan_count > self.limits.scans_max {
+            fail ImageError.TooLarge
+        }
+        for part in &scan.parts {
+            let component = &mut frame.parts[part.component]
+            if component.steps is None {
+                component.steps = self.steps[usize.from(component.table)]
+            }
+            if component.steps is None {
+                fail ImageError.Malformed(start)
+            }
+            // Each bit comes once, and the high ones first.
+            for nth in scan.first..scan.last + 1 {
+                if component.missing[nth] != if scan.before == 0 {
+                    UNSENT
+                } else {
+                    u8.from(scan.before)
+                } {
+                    fail ImageError.Malformed(start)
+                }
+                component.missing[nth] = u8.from(scan.after)
+            }
+        }
+        read_scan(frame, &scan, &self.tables, self.bytes, at) else {
+            fail if is_open(self.bytes, at) {
+                ImageError.CutShort
+            } else {
+                ImageError.Malformed(start)
+            }
+        }
+    }
+
+    fn end(self: &mut Self, start: usize) -> Result[File, ImageError] {
+        mut frame = replace(&mut self.frame, None) else { fail ImageError.Malformed(start) }
+        for part in &frame.parts {
+            if part.steps is None {
+                fail ImageError.Malformed(start)
+            }
+        }
+        if frame.is_progressive {
+            finish(&mut frame) else { fail ImageError.Malformed(start) }
+        }
+        let is_named_rgb = frame.parts.len() == 3 &&
+            frame.parts[0].id == 0x52 &&
+            frame.parts[1].id == 0x47 &&
+            frame.parts[2].id == 0x42
+        File(
+            is_rgb: !self.is_jfif && match self.adobe {
+                Some(colors) => colors == 0,
+                None => is_named_rgb,
+            },
+            frame: frame.move(),
+            turn: self.turn,
+            color: self.color(),
+        )
+    }
+}
+
+/// Whether nothing ends the scan whose bits start at a place.
+fn is_open(bytes: &[u8], start: usize) -> bool {
+    mut at = start
+    loop {
+        at = Bits.new(bytes, at).marker()
+        if at == bytes.len() {
+            return true
+        }
+        if bytes[at + 1] & 0xf8 != 0xd0 {
+            return false
+        }
+        at += 2
+    }
+}
+
+/// What stands before the bits of a scan, by B.2.3.
+fn scan_of(heap: Heap, frame: &Frame, data: &[u8]) -> Option[Scan] {
+    if data.is_empty() || data[0] == 0 || data[0] > 4 || data.len() != 4 + usize.from(data[0]) * 2 {
+        return None
+    }
+    let count = usize.from(data[0])
+    let end = &data[1 + count * 2..]
+    mut scan = Scan(
+        parts: Vec.new(heap),
+        first: usize.from(end[0]),
+        last: usize.from(end[1]),
+        before: u32.from(end[2] >> 4),
+        after: u32.from(end[2] & 15),
+    )
+    mut blocks = 0_u32
+    for nth in 0..count {
+        let id = data[1 + nth * 2]
+        let tables = data[2 + nth * 2]
+        let component = frame.parts.iter().position(|part| part.id == id)?
+        if scan.parts.iter().any(|part| part.component == component) ||
+                tables >> 4 > 3 ||
+                tables & 15 > 3 {
+            return None
+        }
+        blocks += frame.parts[component].across * frame.parts[component].down
+        scan.parts.push(
+            ScanPart(component:, dc: usize.from(tables >> 4), ac: usize.from(tables & 15)),
+        )
+    }
+    if count > 1 && blocks > 10 {
+        return None
+    }
+    let is_right = if frame.is_progressive {
+        let is_of_first = scan.first == 0 && scan.last == 0
+        let is_of_others = count == 1 && scan.first > 0 && scan.first <= scan.last && scan.last < 64
+        (is_of_first || is_of_others) &&
+            scan.after < 14 &&
+            (scan.before == 0 || scan.before == scan.after + 1)
+    } else {
+        scan.first == 0 && scan.last == 63 && scan.before == 0 && scan.after == 0
+    }
+    if is_right { Some(scan.move()) } else { None }
+}
