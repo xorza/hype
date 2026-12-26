@@ -88,6 +88,21 @@ pub enum TraitError {
     /// A name after a type, `T.Item`, that the traits of two of the type's bounds each declare as an
     /// associated type. `at` is the name.
     AssocOfTwo(ty: TyId, first: TraitRef, second: TraitRef, at: Location),
+    /// An impl at `at` of a trait for `ty`, a `dyn` that has the trait itself.
+    ImplOfDyn(ty: TyId, at: Location),
+    /// One for `ty`, a parameter that takes a `dyn` of the trait, which states the trait's `item`.
+    ImplOfAnyDyn(ty: TyId, item: DefId, at: Location),
+    /// An associated type stated of `trait_def`, which has none of the name at `at`, and builds on no
+    /// trait that has.
+    StatedUnknown(trait_def: DefId, at: Location),
+    /// One stated of `trait_def`, which builds on two traits that have one of the name at `at`.
+    StatedOfTwo(trait_def: DefId, first: DefId, second: DefId, at: Location),
+    /// The associated type `item` stated at `at`, and at `before` in the same list.
+    StatedTwice(item: DefId, at: Location, before: Location),
+    /// A value of `ty`, whose associated type `item` is `found`, where `stated` is asked for.
+    StatedOther(ty: TyId, item: DefId, found: TyId, stated: TyId, at: Location),
+    /// An associated type stated, at `at`, where no `dyn` is written.
+    StatedElsewhere(at: Location),
     /// A trait a type does not have, `goal`, at `at`: what a bound written at `bound_at` asks
     /// for, where one does, through the steps at `unmet_chains[chain_start..chain_end]`, the
     /// outermost first.
@@ -387,6 +402,56 @@ impl TraitError {
                 message: String.from(
                     program.heap,
                     "two bounds of ${ty_phrase(program, ty)} have an associated type `${text_at(program, at)}`, ${trait_name(program, first)} and ${trait_name(program, second)}, and nothing tells which is meant",
+                ),
+                location: at,
+            ),
+            .ImplOfDyn(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${ty_phrase(program, ty)} has `${text_at(program, at)}` from what is behind it, and takes no impl of it",
+                ),
+                location: at,
+            ),
+            .ImplOfAnyDyn(ty:, item:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${ty_phrase(program, ty)} may be a `dyn` of the trait, which states its own `${program.name(item)}`: a parameter with no `@unsized` is none",
+                ),
+                location: at,
+            ),
+            .StatedUnknown(trait_def:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "`${def_path(program, trait_def)}` has no associated type `${text_at(program, at)}`, and builds on no trait that has one",
+                ),
+                location: at,
+            ),
+            .StatedOfTwo(trait_def:, first:, second:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "`${def_path(program, trait_def)}` has two associated types `${text_at(program, at)}`, of `${def_path(program, first)}` and `${def_path(program, second)}`, and nothing tells which is meant",
+                ),
+                location: at,
+            ),
+            .StatedTwice(item:, at:, before:) => {
+                notes = note(program, "stated here", before)
+                let message = String.from(
+                    program.heap,
+                    "the associated type `${program.name(item)}` is stated already",
+                )
+                (message: message.move(), location: at)
+            },
+            .StatedOther(ty:, item:, found:, stated:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "`${program.name(item)}` of ${ty_phrase(program, ty)} is ${ty_phrase(program, found)}, and ${ty_phrase(program, stated)} is stated",
+                ),
+                location: at,
+            ),
+            .StatedElsewhere(at) => (
+                message: String.from(
+                    program.heap,
+                    "only an associated type of a `dyn`'s trait is stated, as in `dyn Iterator[Item = i32]`",
                 ),
                 location: at,
             ),

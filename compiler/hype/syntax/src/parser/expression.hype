@@ -372,6 +372,12 @@ fn ends_open_range(parser: &Parser) -> bool {
 /// `a..`, `..b` or `..=b`.
 fn index_argument(parser: &mut Parser) -> NodeId {
     let start = parser.pos()
+    if parser.at(TokenKind.Ident) && parser.nth(1) == TokenKind.Eq {
+        let name = parser.bump()
+        parser.skip()
+        let value = ty(parser)
+        return parser.finish(start, Node.StatedType(name:, value:))
+    }
     if range_limits(parser.kind()) is Some(limits) {
         parser.skip()
         let end = binary(parser, RANGE.tighter())
@@ -384,6 +390,22 @@ fn index_argument(parser: &mut Parser) -> NodeId {
     parser.skip()
     let limits = RangeLimits.HalfOpen
     parser.finish(start, Node.Range(start: Some(value), end: None, limits:))
+}
+
+/// Reports each stated type among `args` that an argument follows.
+fn refuse_stated_first(parser: &mut Parser, args: NodeList) {
+    mut end = 0_usize
+    for nth in 0..args.len() {
+        if !(parser.node(parser.list(args)[nth]) is .StatedType(..)) {
+            end = nth
+        }
+    }
+    for nth in 0..end {
+        let arg = parser.list(args)[nth]
+        if parser.node(arg) is .StatedType(..) {
+            parser.error_at(parser.first_token(arg), SyntaxErrorKind.StatedBeforeArgument)
+        }
+    }
 }
 
 /// Reports a `!` that `lhs`, the left side of a comparison, starts with.
@@ -465,6 +487,7 @@ pub(parent) fn postfix(parser: &mut Parser) -> NodeId {
                     Naming.Pattern,
                     |parser| parser.comma_list(TokenKind.RBracket, index_argument),
                 )
+                refuse_stated_first(parser, args)
                 Node.Bracket(base: node, args:)
             },
             .Dot => {

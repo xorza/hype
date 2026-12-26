@@ -1,0 +1,148 @@
+//- package
+name = "corpus.err_dyn_stated_regions"
+//- main
+// What a `dyn` states for an associated type keeps the lifetimes that what is behind it has there,
+// each its own.
+use core.alloc.Heap
+use core.iter.Iterator
+use core.vec.Vec
+
+fn ended(heap: Heap) -> u8 {
+    let kept = {
+        let bytes = Vec.from(heap, [1_u8, 2])
+        mut it = bytes.iter()
+        let items: &mut dyn Iterator[Item = &u8] = &mut it
+        items.next()
+    }
+    *(kept else &0_u8)
+}
+fn living(heap: Heap) -> u8 {
+    let bytes = Vec.from(heap, [1_u8, 2])
+    let kept = {
+        mut it = bytes.iter()
+        let items: &mut dyn Iterator[Item = &u8] = &mut it
+        items.next()
+    }
+    *(kept else &0_u8)
+}
+fn ended_generic(heap: Heap) -> u8 {
+    let kept = {
+        let bytes = Vec.from(heap, [1_u8, 2])
+        mut it = bytes.iter()
+        first_of(&mut it)
+    }
+    *(kept else &0_u8)
+}
+fn living_generic(heap: Heap) -> u8 {
+    let bytes = Vec.from(heap, [1_u8, 2])
+    let kept = {
+        mut it = bytes.iter()
+        first_of(&mut it)
+    }
+    *(kept else &0_u8)
+}
+fn first_of[T](it: &mut dyn Iterator[Item = T]) -> Option[T] { it.next() }
+
+trait Tagged { type Tag
+    fn tag(self: &Self) -> Self.Tag }
+trait Labelled: Tagged { }
+trait Paired[T] { type A
+    type B
+    fn a(self: &Self) -> Self.A
+    fn b(self: &Self) -> Self.B
+    fn t(self: &Self) -> T }
+struct Two { a: &u8, b: &u16 }
+struct Of[X, Y, Z] { a: X, b: Y, c: Z }
+use core.marker.Copy
+impl[X: Copy, Y: Copy, Z: Copy] Paired[Z] for Of[X, Y, Z] {
+    type A = X
+    type B = Y
+    fn a(self: &Self) -> X { self.a }
+    fn b(self: &Self) -> Y { self.b }
+    fn t(self: &Self) -> Z { self.c }
+}
+struct Crate[T] { it: T }
+impl[T: Copy] Tagged for Crate[T] { type Tag = T
+    fn tag(self: &Self) -> T { self.it } }
+impl[T: Copy] Labelled for Crate[T] { }
+
+fn b_of(x: &u8) -> &u8 {
+    let short = 1_u8
+    let of = Of(a: &short, b: x, c: &short)
+    let it: &dyn Paired[&u8, B = &u8, A = &u8] = &of
+    it.b()
+}
+fn a_of(x: &u8) -> &u8 {
+    let short = 1_u8
+    let of = Of(a: &short, b: x, c: x)
+    let it: &dyn Paired[&u8, A = &u8, B = &u8] = &of
+    it.a()
+}
+fn t_of(x: &u8) -> &u8 {
+    let short = 1_u8
+    let of = Of(a: &short, b: &short, c: x)
+    let it: &dyn Paired[&u8, A = &u8, B = &u8] = &of
+    it.t()
+}
+fn super_ok(x: &u8) -> &u8 {
+    let held = Crate(it: x)
+    let it: &dyn Labelled[Tag = &u8] = &held
+    let up: &dyn Tagged[Tag = &u8] = it
+    up.tag()
+}
+fn super_bad(x: &u8) -> &u8 {
+    let short = 1_u8
+    let held = Crate(it: &short)
+    let it: &dyn Labelled[Tag = &u8] = &held
+    let up: &dyn Tagged[Tag = &u8] = it
+    up.tag()
+}
+fn tag_of[@unsized T: Tagged](it: &T) -> T.Tag { it.tag() }
+fn by_generic(x: &u8) -> &u8 {
+    let held = Crate(it: x)
+    let it: &dyn Labelled[Tag = &u8] = &held
+    tag_of(it)
+}
+fn by_generic_bad(x: &u8) -> &u8 {
+    let short = 1_u8
+    let held = Crate(it: &short)
+    let it: &dyn Labelled[Tag = &u8] = &held
+    tag_of(it)
+}
+// An impl that writes a reference of its own gives constant data, which a `dyn` takes and gives too.
+trait Change { type From
+    type To
+    fn change(self: &Self, from: Self.From) -> Self.To }
+struct Same { }
+impl Change for Same { type From = &u8
+    type To = &u8
+    fn change(self: &Self, from: &u8) -> &u8 { from } }
+fn constant_ok() -> &u8 {
+    let same = Same()
+    let by: &dyn Change[From = &u8, To = &u8] = &same
+    by.change(&5)
+}
+fn constant_bad() -> u8 {
+    let same = Same()
+    let by: &dyn Change[From = &u8, To = &u8] = &same
+    let kept = {
+        let short = 1_u8
+        by.change(&short)
+    }
+    *kept
+}
+// What is given for each reference is of no one that a `dyn` could state.
+trait Give[X] { type Given
+    fn give(self: &Self, x: X) -> Self.Given }
+trait GiveAny: Give[&u8] { }
+impl Give[&u8] for Same { type Given = &u8
+    fn give(self: &Self, x: &u8) -> &u8 { x } }
+impl GiveAny for Same { }
+fn any_bad(by: &Same) {
+    let _: &dyn GiveAny[Given = &u8] = by
+}
+fn one_ok(by: &Same, x: &u8) -> &u8 from x {
+    let by: &dyn Give[&u8, Given = &u8] = by
+    by.give(x)
+}
+fn main() { }

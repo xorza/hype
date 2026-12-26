@@ -1,6 +1,7 @@
 #include "inference.h"
 #include "instance.h"
 #include "same_regions.h"
+#include "stated_types.h"
 #include "traits.h"
 #include <string.h>
 
@@ -106,30 +107,20 @@ Type impl_type(const Implementation *impl, Association *assoc) {
     assoc->resolving = false;
     return assoc->type;
 }
-void check_association(Checker *c, const Implementation *impl, Association *assoc,
-                       const Node *decl) {
-    const Type type = assoc->type;
-    if (type.kind == UNKNOWN) {
-        return;
-    }
-    const Type stated = project_type(&impl->header, assoc->name, decl);
-    const Token *at = token_of(assoc->node, R_NAME);
+bool hold_association(Checker *c, const Bound *of, Type type, const Node *decl, const Node *at) {
+    const Module *m = of->trait->item->module;
+    const char *name = copy_text(c->arena, spelling(m->syntax, token_of(decl, R_NAME)));
+    const Type stated = project_type(of, name, decl);
     if (unsized(type) && type.kind != FUNCTION_TYPE && !type_parameter(stated)->unsized) {
-        const Item *item = impl->header.trait->item;
         const char *start = combine(c->arena, "`", type.name, "` has no size of its own, and `");
         diagnose(c->syntax,
-                 (Problem){.span = at->span,
-                           .note_file = &item->module->syntax->file,
+                 (Problem){.span = token_of(at, R_NAME)->span,
+                           .note_file = &m->syntax->file,
                            .note_span = token_of(decl, R_NAME)->span,
                            .note = "declared here",
                            .text = combine(
-                               c->arena, start, assoc->name,
+                               c->arena, start, name,
                                "` is no such type: one that may be is declared `@unsized type`")});
-    }
-    if (type_parameter(stated)->bounds) {
-        const Bound *general = impl->header.trait->generics.params[0]->bounds;
-        const Type projected = project_type(general, assoc->name, decl);
-        assoc->declared_bounds = type_parameter(projected)->bounds;
     }
     bool valid = true;
     for (const Bound *b = type_parameter(stated)->bounds; b; b = b->next) {
@@ -138,11 +129,33 @@ void check_association(Checker *c, const Implementation *impl, Association *asso
             need.args = fresh_arguments(c->arena, b->args);
             memcpy(need.args.args, b->args.args, b->args.count * sizeof(Argument));
             need.args.args[0].type = type;
-            if (!check_requirement(c, assoc->node, &need)) {
+            if (!check_requirement(c, at, &need)) {
                 valid = false;
             }
         }
     }
+    return valid;
+}
+void refuse_must_close(Checker *c, Type type, const Node *at) {
+    if (must_close(type)) {
+        const Token *name = token_of(at, R_NAME);
+        const char *prefix =
+            combine(c->arena, "`", copy_text(c->arena, spelling(c->syntax, name)), "` is `");
+        diagnose(c->syntax,
+                 (Problem){.span = name->span,
+                           .text = combine(c->arena, prefix, type.name,
+                                           "`, which is must-close, and a body generic over the "
+                                           "trait may drop it")});
+    }
+}
+void check_association(Checker *c, const Implementation *impl, Association *assoc,
+                       const Node *decl) {
+    if (assoc->type.kind == UNKNOWN) {
+        return;
+    }
+    const bool valid = hold_association(c, &impl->header, assoc->type, decl, assoc->node);
+    const Bound *general = impl->header.trait->generics.params[0]->bounds;
+    assoc->declared_bounds = type_parameter(project_type(general, assoc->name, decl))->bounds;
     if (valid && assoc->declared_bounds) {
         check_associated_regions(c, impl, assoc);
     }
@@ -240,6 +253,12 @@ Type specialize_assoc(Arena *arena, const Parameter *param, Generics args) {
             return declared_type(&c, item);
         }
         return type;
+    }
+    if (type.kind == DYN_TYPE) {
+        const Type stated = stated_type(type, param->node);
+        if (stated.kind != UNKNOWN) {
+            return stated;
+        }
     }
     ImplMatch match = {0};
     if (type.kind == TYPE_PARAM) {

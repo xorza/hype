@@ -19,7 +19,7 @@ use program.names.def_path
 use program.signature.Signature
 use program.solve.{is_self, self_arg, with_supertraits}
 use program.trait_ref.TraitRef
-use program.ty.{Arg, ArgsId, DynTy, FnHead, FnTy, TyId, TyKind}
+use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnHead, FnTy, TyId, TyKind}
 use program.types.Types
 use program.used_effect.{is_effect, written_generic_count}
 use syntax.node.Asyncness
@@ -184,11 +184,26 @@ export fn first_slot(program: &Program) -> usize {
     }
 }
 
+/// How many of the arguments of `dyn_ty` are its trait's.
+pub fn trait_arg_count(program: &Program, dyn_ty: DynTy) -> usize {
+    program.types.args.get(dyn_ty.args).len() - program.types.items.get(dyn_ty.stated).len()
+}
+
+/// The type that `dyn_ty` states for the associated type `item`, where it does.
+pub fn stated_ty(program: &Program, dyn_ty: DynTy, item: DefId) -> Option[TyId] {
+    let nth = program.types.items.get(dyn_ty.stated).position(&item)?
+    let args = program.types.args.get(dyn_ty.args)
+    match args[trait_arg_count(program, dyn_ty) + nth] {
+        .Ty(ty) => Some(ty),
+        .Value(_) => panic("an associated type is a type"),
+    }
+}
+
 /// The trait of `dyn_ty` with `self_ty` for its `Self`.
 pub fn dyn_trait_ref(program: &mut Program, self_ty: TyId, dyn_ty: DynTy) -> TraitRef {
     mut args = Vec.new(program.heap)
     args.push(Arg.Ty(self_ty))
-    args.push_all(program.types.args.get(dyn_ty.args))
+    args.push_all(&program.types.args.get(dyn_ty.args)[..trait_arg_count(program, dyn_ty)])
     let args = program.types.args.intern(args.as_slice())
     program.trait_ref(dyn_ty.def, args)
 }
@@ -239,41 +254,67 @@ fn trait_signature(program: &Program, item: DefId) -> Option[Signature] {
     }
 }
 
+/// Whether a function of a trait takes its `self` by value: no `dyn` has a slot for it.
+fn takes_value(program: &Program, signature: Signature) -> bool {
+    signature.has_receiver && is_self(program, program.types.lists.get(signature.params)[0])
+}
+
 /// The first of what the trait of `dyn_ty` and those it builds on declare that a `dyn` cannot have,
 /// and why, as Rust's dyn compatibility rules say: a function that takes `self` by value is not
 /// called through a `dyn`, and is no obstacle.
 pub fn dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[NoDyn] {
-    if program.dyn_refusals.get(&dyn_ty.def) is Some(found) {
+    let dyn_ty = dyn_ty.unmarked()
+    if program.dyn_refusals.get(&dyn_ty) is Some(found) {
         return *found
     }
     let found = find_dyn_refusal(program, dyn_ty)
-    program.dyn_refusals.insert(dyn_ty.def, found).drop()
+    program.dyn_refusals.insert(dyn_ty, found).drop()
     found
 }
 
 fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[NoDyn] {
     for held in dyn_traits(program, dyn_ty) {
-        if gives_self(program, held.def) {
-            return Some(NoDyn.SelfGiven(held.def))
+        if trait_refusal(program, held.def, Some(dyn_ty)) is Some(why) {
+            return Some(why)
         }
-        for (key:, value: item) in &program.trait_items {
-            if key.def != held.def {
-                continue
-            }
-            if program.defs[*item].kind == DefKind.AssocType {
+    }
+    None
+}
+
+/// Whether the trait of `of` has a `dyn`, once that states what it has to.
+pub fn has_dyn(program: &mut Program, of: TraitRef) -> bool {
+    let held = with_supertraits(program, Vec.from(program.heap, [of]))
+    held.iter().all(|held| trait_refusal(program, held.def, None) is None)
+}
+
+/// Why `dyn_ty` has none by its trait `def`: `None` for `dyn_ty` is one that states every type.
+fn trait_refusal(program: &Program, def: DefId, dyn_ty: Option[DynTy]) -> Option[NoDyn] {
+    if gives_self(program, def) {
+        return Some(NoDyn.SelfGiven(def))
+    }
+    for (key:, value: item) in &program.trait_items {
+        if key.def != def {
+            continue
+        }
+        if program.defs[*item].kind == DefKind.AssocType {
+            if dyn_ty is Some(dyn_ty) && stated_ty(program, dyn_ty, *item) is None {
                 return Some(NoDyn.AssocType(*item))
             }
-            if program.defs[*item].kind != DefKind.Fn {
-                continue
-            }
-            let signature = trait_signature(program, *item) else { continue }
-            // An effect's is called with the room of the largest implementation, which are known.
-            if signature.asyncness == Asyncness.Async && !is_effect(program, held.def) {
-                return Some(NoDyn.Function(def: *item, why: DynWhy.Async))
-            }
-            if dyn_why(program, key.def, *item, signature) is Some(why) {
-                return Some(NoDyn.Function(def: *item, why:))
-            }
+            continue
+        }
+        if program.defs[*item].kind != DefKind.Fn {
+            continue
+        }
+        let signature = trait_signature(program, *item) else { continue }
+        if takes_value(program, signature) {
+            continue
+        }
+        // An effect's is called with the room of the largest implementation, which are known.
+        if signature.asyncness == Asyncness.Async && !is_effect(program, def) {
+            return Some(NoDyn.Function(def: *item, why: DynWhy.Async))
+        }
+        if dyn_why(program, key.def, *item, signature) is Some(why) {
+            return Some(NoDyn.Function(def: *item, why:))
         }
     }
     None
@@ -302,25 +343,42 @@ pub fn dyn_why(
 ) -> Option[DynWhy] {
     let params = program.types.lists.get(signature.params)
     let written = written_generic_count(program, item)
-    if written != program.generics[owner].len() {
+    if takes_value(program, signature) {
+        None
+    } else if written != program.generics[owner].len() {
         Some(DynWhy.Generic)
     } else if written != program.generics[item].len() {
         Some(DynWhy.Effect)
     } else if !signature.has_receiver {
         Some(DynWhy.NoSelf)
-    } else if is_self(program, params[0]) {
-        None
     } else {
         mut others = params[1..].iter()
-        (others.any(|ty| names_self(program, *ty)) || names_self(program, signature.ret)).then(
-            || DynWhy.SelfType,
-        )
+        let is_named = others.any(|ty| names_self(program, Arg.Ty(*ty))) ||
+            names_self(program, Arg.Ty(signature.ret))
+        is_named.then(|| DynWhy.SelfType)
     }
 }
 
-/// Whether a type of a trait's declaration names its `Self`, the first parameter.
-fn names_self(program: &Program, ty: TyId) -> bool {
-    program.types.holds_param(Arg.Ty(ty), 0)
+/// Whether an argument in a trait's declaration names its `Self`, the first parameter, but for an
+/// associated type of it, which a `dyn` states.
+fn names_self(program: &Program, arg: Arg) -> bool {
+    if !program.types.holds_param(arg, 0) {
+        return false
+    }
+    let ty = match arg {
+        .Ty(ty) => ty,
+        .Value(_) => { return true },
+    }
+    match program.types[ty] {
+        .Param(_) => true,
+        .Assoc(AssocTy(args:, ..)) => {
+            let args = program.types.args.get(args)
+            let is_own = args[0] is .Ty(of) && is_self(program, of)
+            let from = if is_own { 1_usize } else { 0 }
+            args[from..].iter().any(|arg| names_self(program, *arg))
+        },
+        _ => program.types.any_part(ty, |part| names_self(program, part)),
+    }
 }
 
 /// The position in a table of `dyn_ty` of the function `def` of the trait of `args`.

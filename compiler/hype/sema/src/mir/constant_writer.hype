@@ -5,6 +5,7 @@ use core.panic.panic
 use hir.{ExprId, Hir}
 use program.Program
 use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
+use program.filled.NO_BOUNDS
 use program.layouts.{array_len, field_slot, layout, tag, variant_field_slot}
 use program.ownership.is_copy
 use program.subst.{fill, is_concrete}
@@ -56,7 +57,7 @@ pub(parent) fn constant_data(
     if !is_concrete(program, ty) {
         return None
     }
-    fill(program, ty)
+    fill(program, ty, &NO_BOUNDS)
     let size = layout(program, ty)?.size
     mut value = {
         let value = Constant.zeroed(program.heap, size)

@@ -643,21 +643,6 @@ Needs: driver-26, for `Table.fitted`      Waits for the owner: nothing
 
 ### Other bugs
 
-#### backend-15. Show no variable in a scratch register
-Files: `codegen/src/locate.hype`, `codegen/src/locate/tests.hype`, `codegen/src/scopes.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `codegen/src/locate.hype:723`, `:736`: a ring of moves keeps one value in a scratch register for an instruction. The locator then names that register as the value's place and never leaves it, as no instruction is said to lose it. A debugger shows a wrong number after a call that passes two arguments exchanged: 7 for 5 in gdb. Target: a scratch register is never a value's place. `is_home` is asked in `give`, in the search of `lose` and in the loop of
-      `start_block` at `:488`. Test: in `codegen/src/locate/tests.hype` a plan with `r11 <- rdi`, `rdi <- rsi`, `rsi <- r11` and a call. The spans of `a`, which came in `rdi`: `rdi` up to one byte into the second move, nothing up to the end of the third, `rsi` up to one byte into the call, then nothing.
-- [ ] `codegen/src/locate.hype:590`, `:667`: `act` and `go_aside` each say what a step does to the registers. Target: `change`, asked by both. Test: the plan above with the ring on the way that stands apart gives the next block `a` in `rsi`.
-- [ ] `codegen/src/locate/tests.hype:138`: 972 lines are held by one straight line. Target: a table of plans with their spans: a loop, two ways that meet with a value in one register and in two, a value written to memory, a block's parameter in memory, a check of two instructions, and a scope in a scope. A test in `codegen/src/scopes.hype` of two nested blocks with a call that was put in place.
-
-#### backend-16. Tell Windows' debuggers of a variable behind an address in memory
-Files: `link/src/pdb/variables.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `link/src/pdb/variables.hype:267`: a variable that is reached by an address has a record only while the address is in a register. Once the address is written to the frame, the variable is "optimized out". In a program with eight calls, 160 of 192 bytes of code are covered, and on Linux all of them. Target: `Said.Behind(base: CountsFrom.Frame, offset: offset + FRAME_RECORD_LEN, past:)`, written as `S_DEFRANGE_REGISTER_REL_INDIR` with
-      `rbp`, whose code goes through `add_framed`. LLVM reads that record as [`*(Register + BasePointerOffset) + OffsetInUDT`](https://llvm.org/doxygen/classllvm_1_1codeview_1_1DefRangeRegisterRelIndirSym.html), which is what the register form here writes. Test: the test "a variable is told of by each place of each part" gets a place `At(Address(base: .Caller, offset: -40, loads: [16, 0, 0], load_count: 1))`: the
-      record has kind 0x1177, register 334, offset -24 and 16 past it. By reading for the debugger itself: that needs Windows, by `cargo gate-debug`.
-
 #### backend-18. Say that debug info is too large, and leave room for its length
 Files: `link/src/dwarf.hype`, `link/src/dwarf/functions.hype`, `link/src/dwarf/types.hype`, `link/src/dwarf/frames.hype`, `link/src/file.hype`
 Needs: backend-7      Waits for the owner: nothing

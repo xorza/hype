@@ -2,6 +2,7 @@
 #include "dynamic.h"
 #include "effects.h"
 #include "instance.h"
+#include "stated_types.h"
 #include <assert.h>
 #include <string.h>
 
@@ -80,17 +81,34 @@ Bound read_bound(Checker *c, Type self, const Node *n, TraitUse use) {
     check_exposure(c->module, name->last, c->exposure, item);
     Trait *trait = item->value.trait;
     const size_t needed = trait->generics.count - 1;
-    const size_t written = n->kind == N_BRACKET ? node_count(child(n, R_ARGS)) : 0;
+    const Node *list = n->kind == N_BRACKET ? child(n, R_ARGS) : NULL;
+    size_t written = 0;
+    for (const Node *arg = list; arg; arg = arg->next) {
+        if (arg->kind != N_STATED_TYPE) {
+            ++written;
+        } else if (use != BEHIND_DYN) {
+            stated_elsewhere(c, arg);
+            return (Bound){0};
+        }
+    }
     if (written != needed) {
         wrong_generic_count(c, n, trait->item->name, needed, needed, written);
         return (Bound){0};
     }
     Generics args = fresh_arguments(c->arena, trait->generics);
     args.args[0].type = self;
-    if (!read_arguments(c, n, trait->item->name, args, 1, needed)) {
-        return (Bound){0};
+    bool valid = true;
+    size_t i = 1;
+    for (const Node *arg = list; arg; arg = arg->next) {
+        if (arg->kind != N_STATED_TYPE) {
+            const bool read =
+                read_argument(c, arg, trait->item->name, args.params[i], &args.args[i]);
+            valid = read && valid;
+            ++i;
+        }
     }
-    return (Bound){.trait = trait, .args = args, .at = n, .module = c->module};
+    Bound bound = {.trait = trait, .args = args, .at = n, .module = c->module};
+    return valid && read_stated(c, n, &bound) ? bound : (Bound){0};
 }
 Type thread_type(Arena *arena, Type type, ThreadMarks marks) {
     if (marks != LOCAL_ONLY && type.kind != UNKNOWN) {
@@ -432,6 +450,7 @@ void settle_supertraits(Checker *c) {
     for (size_t i = 0; i < count; ++i) {
         settle_objects(c->arena, traits[i]);
     }
+    c->checked->supers_ready = true;
 }
 static Function *new_method(Checker *c, const Node *n, const char *prefix, Generics args,
                             Type owner) {

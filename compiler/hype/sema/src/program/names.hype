@@ -225,7 +225,7 @@ fn push_args_defs(program: &Program, args: &[Arg], out: &mut Vec[DefId]) {
 
 /// Generic arguments as a program writes them, `[i32, 4]`: nothing for none.
 pub fn args_text(program: &Program, args: ArgsId) -> ArgsText {
-    ArgsText(program:, args: program.types.args.get(args), naming: Naming.Name)
+    ArgsText(program:, args: program.types.args.get(args), stated: &[], naming: Naming.Name)
 }
 
 /// A value a body names, as a program writes it.
@@ -412,7 +412,9 @@ impl Show for ItemName {
         // The body of one instance alone, and the fields of one type.
         if program.defs[self.def].kind is .Fn | .Struct {
             if specialized(program, self.def) is Some(Instance(args:, ..)) {
-                ArgsText(program:, args: program.types.args.get(args), naming:).show(out)
+                ArgsText(program:, args: program.types.args.get(args), stated: &[], naming:).show(
+                    out,
+                )
             }
         }
     }
@@ -426,7 +428,7 @@ impl Show for InstancePath {
     fn show(self: &Self, out: &mut Writer) {
         let InstancePath(program:, instance: Instance(def:, args:), naming:) = *self
         DefPath(program:, def:, naming:).show(out)
-        ArgsText(program:, args: program.types.args.get(args), naming:).show(out)
+        ArgsText(program:, args: program.types.args.get(args), stated: &[], naming:).show(out)
     }
 }
 
@@ -454,7 +456,13 @@ impl Naming {
 
 /// Generic arguments, shown as a program writes them.
 @derive(Copy)
-pub struct ArgsText { pub(parent) program: &Program, pub(parent) args: &[Arg], naming: Naming }
+pub struct ArgsText {
+    pub(parent) program: &Program,
+    pub(parent) args: &[Arg],
+    /// The associated types that the last of `args` are stated for.
+    stated: &[DefId],
+    naming: Naming,
+}
 
 impl Show for ArgsText {
     fn show(self: &Self, out: &mut Writer) {
@@ -462,6 +470,10 @@ impl Show for ArgsText {
         for nth in 0..args.len() {
             let arg = args[nth]
             out.put(if nth == 0 { "[" } else { ", " })
+            let first_stated = args.len() - self.stated.len()
+            if nth >= first_stated {
+                out.write("${self.program.name(self.stated[nth - first_stated])} = ")
+            }
             match arg {
                 .Ty(ty) => {
                     let tail = Tail.InList
@@ -512,6 +524,7 @@ impl TyName {
         ArgsText(
             program: self.program,
             args: self.program.types.args.get(args),
+            stated: &[],
             naming: self.naming,
         )
     }
@@ -561,10 +574,12 @@ impl Show for TyName {
                 }
                 out.write("*${word}${self.part_before(pointee, self.tail)}")
             },
-            .Dyn(DynTy(def:, args:, threads:)) => {
+            .Dyn(DynTy(def:, args:, stated:, threads:)) => {
                 out.put("dyn ")
                 self.def(def, out)
-                self.args(args).show(out)
+                mut args = self.args(args)
+                args.stated = self.program.types.items.get(stated)
+                args.show(out)
                 // One of an effect is both with no mark.
                 if !is_effect(self.program, def) {
                     threads.show(out)
@@ -685,12 +700,12 @@ impl Show for TyName {
             },
             .Adt(def:, args:) => {
                 self.def(def, out)
-                let ArgsText(program:, args:, naming:) = self.args(args)
+                let ArgsText(program:, args:, naming:, ..) = self.args(args)
                 let count = match naming {
                     .Source => stated_count(program, def, args),
                     _ => args.len(),
                 }
-                ArgsText(program:, args: &args[..count], naming:).show(out)
+                ArgsText(program:, args: &args[..count], stated: &[], naming:).show(out)
             },
             .Param(param) => out.put(self.program.symbols.text(param.name)),
             .Assoc(assoc) => {
@@ -756,6 +771,6 @@ impl Show for TraitName {
         let TraitName(program:, of:, naming:) = *self
         naming.def(program, of.def, out)
         let args = program.types.args.get(of.args)
-        ArgsText(program:, args: &args[1..], naming:).show(out)
+        ArgsText(program:, args: &args[1..], stated: &[], naming:).show(out)
     }
 }

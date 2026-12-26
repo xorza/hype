@@ -22,8 +22,8 @@ use core.vec.Vec
 use hir.{Expr, Pat, PatId}
 use program.Program
 use program.adt.{
-    adt_fields, field_count, field_name, field_ty, variant_field_ty, variant_fields, variant_name,
-    variants_of,
+    adt_fields, field_count, field_name, field_ty_in, variant_field_ty_in, variant_fields,
+    variant_name, variants_of,
 }
 use program.def.{DefId, DefKind}
 use program.lang.LangItem
@@ -84,6 +84,8 @@ pub(parent) struct Arm { pub pats: &[PatId], pub is_guarded: bool }
 /// The patterns of one body, read for the check of each of its `match`es and `let`s.
 pub(parent) struct Usefulness {
     pub program: &Program,
+    /// The bounds in force in the body.
+    pub env: Run,
     /// The one the body is of, which knows every variant of its own enums.
     pub package: PackageId,
     pub pats: &Table[Pat],
@@ -298,6 +300,30 @@ struct Check {
 struct TooComplex { }
 
 impl Usefulness {
+    /// The types of the fields of a constructor of `ty`.
+    fn field_tys(self: &Self, heap: Heap, ty: TyId, ctor: Ctor) -> Vec[TyId] {
+        let program = self.program
+        mut found: Vec[TyId] = Vec.new(heap)
+        match ctor {
+            .Variant(variant) => {
+                for field in 0..variant_fields(program, ty, variant).len() {
+                    found.push(variant_field_ty_in(program, ty, variant, field, &self.env))
+                }
+            },
+            .Single => match program.types[ty] {
+                .Adt(..) | .Tuple(..) => {
+                    for field in 0..field_count(program, ty) {
+                        found.push(field_ty_in(program, ty, field, &self.env))
+                    }
+                },
+                .Ref(pointee:, ..) => found.push(pointee),
+                _ => { },
+            },
+            _ => { },
+        }
+        found
+    }
+
     /// Checks a `match`'s arms, in their order, or the pattern of a `let`, against values of
     /// `tys`: each arm and each side of `|` in it no value reaches, then values none of the arms
     /// matches. The arms from `looped` on may be reached by none, and a loop's variants are those
@@ -446,7 +472,7 @@ impl Check {
         match witness {
             .Wild | .Unlisted | .Later(_) => self.flat(ty, FlatKind.Wild),
             .Ctor(ctor:, fields:, ..) => {
-                let tys = field_tys(self.of.program, self.heap, ty, *ctor)
+                let tys = self.of.field_tys(self.heap, ty, *ctor)
                 mut inner: Vec[usize] = Vec.new(self.heap)
                 for nth in 0..fields.len() {
                     inner.push(self.flat_of(&fields[nth], tys[nth]))
@@ -829,7 +855,7 @@ impl Check {
             .Incomplete(None) => Witness.Wild,
             .Endless => Witness.Unlisted,
             .Incomplete(Some(ctor)) => {
-                let fields = (0..field_tys(self.of.program, self.heap, ty, ctor).len())
+                let fields = (0..self.of.field_tys(self.heap, ty, ctor).len())
                     .map(|_| Witness.Wild)
                     .collect(self.heap)
                 Witness.Ctor(ctor:, ty:, fields: fields.move())
@@ -1019,7 +1045,7 @@ impl Check {
     /// A `_` for each field of a constructor of `ty`.
     fn wilds(self: &mut Self, ty: TyId, ctor: Ctor) -> Vec[usize] {
         mut found = Vec.new(self.heap)
-        for ty in &field_tys(self.of.program, self.heap, ty, ctor) {
+        for ty in &self.of.field_tys(self.heap, ty, ctor) {
             found.push(self.flat(*ty, FlatKind.Wild))
         }
         found
@@ -1034,29 +1060,6 @@ fn canonical(ty: FloatType, bits: u64) -> u64 {
         .F64 => f64_of(bits) == 0.0,
     }
     if is_zero { 0 } else { bits }
-}
-
-/// The types of the fields of a constructor of `ty`.
-fn field_tys(program: &Program, heap: Heap, ty: TyId, ctor: Ctor) -> Vec[TyId] {
-    mut found: Vec[TyId] = Vec.new(heap)
-    match ctor {
-        .Variant(variant) => {
-            for field in 0..variant_fields(program, ty, variant).len() {
-                found.push(variant_field_ty(program, ty, variant, field))
-            }
-        },
-        .Single => match program.types[ty] {
-            .Adt(..) | .Tuple(..) => {
-                for field in 0..field_count(program, ty) {
-                    found.push(field_ty(program, ty, field))
-                }
-            },
-            .Ref(pointee:, ..) => found.push(pointee),
-            _ => { },
-        },
-        _ => { },
-    }
-    found
 }
 
 /// A witness as a pattern is written, and the first enum in it that may gain a variant.

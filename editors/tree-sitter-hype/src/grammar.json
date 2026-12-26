@@ -4370,8 +4370,41 @@
           },
           "named": true,
           "value": "range"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "stated_type"
         }
       ]
+    },
+    "stated_type": {
+      "type": "PREC",
+      "value": 1,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "FIELD",
+            "name": "name",
+            "content": {
+              "type": "SYMBOL",
+              "name": "name"
+            }
+          },
+          {
+            "type": "STRING",
+            "value": "="
+          },
+          {
+            "type": "FIELD",
+            "name": "value",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_operand"
+            }
+          }
+        ]
+      }
     },
     "_open_range": {
       "type": "CHOICE",

@@ -66,7 +66,8 @@ typedef struct {
 } Selection;
 Trait *declare_trait(Arena *arena, const Item *item, Lang kind);
 void define_trait(Checker *c, Item *item);
-typedef enum { TRAIT_ONLY, EFFECT_ONLY, TRAIT_OR_EFFECT } TraitUse;
+// One behind a `dyn` may be written with associated types that it states.
+typedef enum { TRAIT_ONLY, EFFECT_ONLY, TRAIT_OR_EFFECT, BEHIND_DYN } TraitUse;
 Bound read_bound(Checker *c, Type self, const Node *n, TraitUse use);
 void read_bounds(Checker *c, Generics args, size_t first);
 void supertraits(Checker *c, Trait *trait);
@@ -88,6 +89,10 @@ void associated_bounds(Checker *c, Parameter *p, const Node *node);
 void check_association(Checker *c, const Implementation *impl, Association *assoc,
                        const Node *decl);
 Type impl_type(const Implementation *impl, Association *assoc);
+// Holds `type`, which is given at `at` for the associated type that `decl` declares, to what the
+// trait of `of` says of it.
+bool hold_association(Checker *c, const Bound *of, Type type, const Node *decl, const Node *at);
+void refuse_must_close(Checker *c, Type type, const Node *at);
 Type thread_type(Arena *arena, Type type, ThreadMarks marks);
 bool thread_marks(Checker *c, const Node *n, ThreadMarks *out);
 bool check_threads(Checker *c, const Node *n, Type type, ThreadMarks marks);

@@ -38,6 +38,7 @@ use program.error.instance_error.RingStep
 use program.error.package_error.PackageError
 use program.error.trait_error.NoDyn
 use program.field.Field
+use program.filled.{Filled, NO_BOUNDS}
 use program.frame.Frame
 use program.generic_param.GenericParam
 use program.impl_block.{ImplBlock, ImplId}
@@ -66,7 +67,7 @@ use program.specialize.InstanceErrors
 use program.subst.fill
 use program.trait_ref.{Bound, BoundedAssoc, BoundsOf, TraitRef, UnreadBound}
 use program.trees.Trees
-use program.ty.{ArgsId, AssocTy, DynTy, FnTy, PositionsId, TupleField, TyId, TyKind, TysId}
+use program.ty.{ArgsId, AssocTy, DynTy, FnTy, ItemsId, PositionsId, TupleField, TyId, TyKind, TysId}
 use program.types.Types
 use program.unsafe_packages.hold_to_unsafe_lists
 use program.used_effect.{EffectsId, UsedEffect}
@@ -224,10 +225,10 @@ export struct Program {
     /// The type of each field of a struct or an enum with arguments, its arguments put in
     /// for its parameters, as a run of `substituted`, in the order of its fields' run: a type
     /// a body holds, and every one it holds by value.
-    pub field_tys: Map[TyId, Run],
+    pub field_tys: Map[Filled, Run],
     /// Each struct and enum [`fill`](Self::fill) met whose fields are an error, or that holds
     /// one of those by value.
-    pub broken_tys: Set[TyId],
+    pub broken_tys: Set[Filled],
     pub substituted: Vec[TyId],
     /// How each struct and enum of no parameter that has a layout lies. Any other type has
     /// its own by what it is: [`layout`](Self::layout) gives both.
@@ -264,7 +265,7 @@ export struct Program {
     pub dyns_written: Vec[DynWritten],
     /// Whether each trait a `dyn` is written of is one a table holds every function of, and
     /// where not, the first function it cannot hold and why.
-    pub dyn_refusals: Map[DefId, Option[NoDyn]],
+    pub dyn_refusals: Map[DynTy, Option[NoDyn]],
     /// The trait's function that each function of an impl gives, for what the impl has the trait's
     /// parameters stand for: what a caller knows it by.
     pub trait_fns: Map[DefId, Instance],
@@ -375,6 +376,10 @@ pub comptime INSTANCE_COUNT_MAX: usize = 1 << 20
 /// The arguments of a definition with no generic parameters: the first list, as
 /// [`read_program`](read_program) interns it first.
 pub comptime NO_ARGS: ArgsId = Id.new(0)
+
+/// The associated types of a `dyn` that states none: the first list, as
+/// [`read_program`](read_program) interns it first.
+pub comptime NO_ITEMS: ItemsId = Id.new(0)
 
 /// The effects of a function that uses none: the first list, as
 /// [`read_program`](read_program) interns it first.
@@ -796,6 +801,8 @@ impl Program {
         self.limits = limits
         let no_args = self.types.args.intern(&[])
         assert(no_args == NO_ARGS)
+        let no_items = self.types.items.intern(&[])
+        assert(no_items == NO_ITEMS)
         let no_effects = self.effects.intern(&[])
         assert(no_effects == NO_EFFECTS)
         let no_positions = self.positions.intern(&[])
@@ -837,7 +844,7 @@ impl Program {
         for def in nested.move() {
             let args = NO_ARGS
             let ty = self.types.intern(TyKind.Adt(def:, args:))
-            fill(self, ty)
+            fill(self, ty, &NO_BOUNDS)
         }
         refuse_dyns(&mut Resolver.new(self, first), 0)
         settle_values(&mut Resolver.new(self, first))
@@ -1536,7 +1543,7 @@ impl Program {
     fn push_list(self: &mut Self, elem: TyId, len: u64, values: &Constant) -> GlobalId {
         let len = self.types.values.intern(Value.Int(ty: IntType.Usize, bits: len))
         let array = self.types.intern(TyKind.ArrayTy(elem:, len:))
-        fill(self, array)
+        fill(self, array, &NO_BOUNDS)
         self.push_global(None, array, values)
     }
 
@@ -1554,7 +1561,7 @@ impl Program {
         let array = self.push_list(text, u64.from(texts.len()), &value)
         mut value = Constant(bytes: Vec.new(self.heap), links: Vec.new(self.heap))
         push_wide(&mut value, LinkTarget.Global(array), texts.len())
-        fill(self, ty)
+        fill(self, ty, &NO_BOUNDS)
         self.push_global(None, ty, &value)
     }
 

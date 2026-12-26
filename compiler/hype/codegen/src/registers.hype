@@ -176,6 +176,12 @@ impl Registers {
         if class == Class.Word { self.general.as_slice() } else { self.floats.as_slice() }
     }
 
+    /// Whether a value may stay in it from one step to the next: a scratch register is written by the instructions of
+    /// any step, which say nothing of that.
+    pub fn is_home(self: &Self, reg: AnyReg) -> bool {
+        reg != self.scratch && reg != self.float_scratch
+    }
+
     /// Those that a function called so gives back as it found them.
     pub fn given_back(self: &Self, linkage: Linkage) -> RegSet {
         match linkage {

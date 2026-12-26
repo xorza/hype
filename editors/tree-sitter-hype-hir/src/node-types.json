@@ -64,6 +64,10 @@
           "named": true
         },
         {
+          "type": "stated_type",
+          "named": true
+        },
+        {
           "type": "string",
           "named": true
         },
@@ -1222,6 +1226,76 @@
     }
   },
   {
+    "type": "stated_type",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "type",
+            "named": true
+          }
+        ]
+      },
+      "value": {
+        "multiple": true,
+        "required": true,
+        "types": [
+          {
+            "type": ".",
+            "named": false
+          },
+          {
+            "type": "args",
+            "named": true
+          },
+          {
+            "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "fn_type",
+            "named": true
+          },
+          {
+            "type": "impl",
+            "named": true
+          },
+          {
+            "type": "implementation",
+            "named": true
+          },
+          {
+            "type": "package",
+            "named": true
+          },
+          {
+            "type": "pointer",
+            "named": true
+          },
+          {
+            "type": "record",
+            "named": true
+          },
+          {
+            "type": "reference",
+            "named": true
+          },
+          {
+            "type": "slice",
+            "named": true
+          },
+          {
+            "type": "type",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "unit",
     "named": true,
     "fields": {}
@@ -1236,6 +1310,10 @@
   },
   {
     "type": " -> ",
+    "named": false
+  },
+  {
+    "type": " = ",
     "named": false
   },
   {

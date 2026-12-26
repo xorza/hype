@@ -6,7 +6,9 @@ use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use program.Program
-use program.adt.{field_count, field_ty, is_enum, variant_field_ty, variant_fields, variant_symbol}
+use program.adt.{
+    field_count, field_ty_in, is_enum, variant_field_ty_in, variant_fields, variant_symbol,
+}
 use program.builtin.Builtin
 use program.def.{DefId, DefKind}
 use program.error.SemaError
@@ -231,10 +233,13 @@ pub fn field_type(resolver: &mut Resolver, of: FieldsIn, nth: usize) -> TyId {
         .Param(..) => { return ty },
         _ => { },
     }
-    fill(resolver.program, ty)
+    let env = resolver.scope.env
+    fill(resolver.program, ty, &env)
     match of {
-        .Ty(ty) => field_ty(resolver.program, ty, nth),
-        .Variant(of:, nth: variant) => { variant_field_ty(resolver.program, of, variant, nth) },
+        .Ty(ty) => field_ty_in(resolver.program, ty, nth, &env),
+        .Variant(of:, nth: variant) => {
+            variant_field_ty_in(resolver.program, of, variant, nth, &env)
+        },
     }
 }
 

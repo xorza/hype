@@ -3,6 +3,7 @@
 #include "comptime.h"
 #include "dynamic.h"
 #include "instance.h"
+#include "stated_types.h"
 #include "traits.h"
 #include <assert.h>
 #include <string.h>
@@ -278,7 +279,8 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
         }
         return true;
     }
-    if (bound_if_any(a) ? !bound_if_any(b) || object_bound(a)->trait != object_bound(b)->trait
+    if (bound_if_any(a) ? !bound_if_any(b) || object_bound(a)->trait != object_bound(b)->trait ||
+                              !same_stated(object_bound(a)->args, object_bound(b)->args)
                         : !record_if_any(a) || !record_if_any(b) ||
                               named_record(a)->item != named_record(b)->item) {
         return false;

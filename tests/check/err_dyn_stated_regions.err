@@ -1,0 +1,39 @@
+src/main.hype:10:18: error: `bytes` ends while a reference to it is still used
+        mut it = bytes.iter()
+                 ^^^^^
+src/main.hype:13:5: note: it ends here
+    }
+    ^
+src/main.hype:28:18: error: `bytes` ends while a reference to it is still used
+        mut it = bytes.iter()
+                 ^^^^^
+src/main.hype:30:5: note: it ends here
+    }
+    ^
+src/main.hype:74:20: error: the result refers to `short`, which ends with the call
+    let of = Of(a: &short, b: x, c: x)
+                   ^^^^^^
+src/main.hype:77:1: note: it ends here
+}
+^
+src/main.hype:92:26: error: the result refers to `short`, which ends with the call
+    let held = Crate(it: &short)
+                         ^^^^^^
+src/main.hype:96:1: note: it ends here
+}
+^
+src/main.hype:105:26: error: the result refers to `short`, which ends with the call
+    let held = Crate(it: &short)
+                         ^^^^^^
+src/main.hype:108:1: note: it ends here
+}
+^
+src/main.hype:127:19: error: `short` ends, and a reference to it is given for a type that an `impl` gives as one to constant data
+        by.change(&short)
+                  ^^^^^^
+src/main.hype:128:5: note: it ends here
+    }
+    ^
+src/main.hype:139:40: error: `Same` implements `Give[&u8]` for one reference alone, and a bound that writes a reference asks it of any
+    let _: &dyn GiveAny[Given = &u8] = by
+                                       ^^

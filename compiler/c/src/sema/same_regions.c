@@ -1,6 +1,7 @@
 #include "same_regions.h"
 #include "dynamic.h"
 #include "instance.h"
+#include "stated_types.h"
 #include <assert.h>
 
 typedef struct {
@@ -11,6 +12,8 @@ typedef struct RegionJoin RegionJoin;
 struct RegionJoin {
     const Instruction *at;
     Position left, right;
+    // Whether `right` is one with constant data, and `left` says nothing.
+    bool constant;
     RegionJoin *next;
 };
 
@@ -26,7 +29,7 @@ struct Class {
     Position root;
     const Bound *any;
     Part *parts;
-    bool at_impl;
+    bool at_impl, constant;
     Class *next;
 };
 typedef struct {
@@ -100,6 +103,7 @@ static bool merge(Class *a, Class *b) {
     }
     b->parent = a;
     a->size += b->size;
+    a->constant = a->constant || b->constant;
     if (a->root.argument == SIZE_MAX) {
         a->root = b->root;
     }
@@ -163,6 +167,7 @@ static Class *every(Classes *c, SourceRegion source, Part *parts) {
     }
     Class *group = add(c);
     group->parts = parts;
+    group->constant = !parts;
     Composite *e = NEW(c->arena, Composite, 1);
     *e = (Composite){.parameter = source.parameter,
                      .type = source.associated,
@@ -320,7 +325,7 @@ static void match_header(Classes *c, const Goal *goal, Selection found) {
 static void dynamic_goal(Classes *c, const Goal *goal, Type type) {
     if (goal->use != ERASED) {
         const Bound *object = object_bound(type);
-        Generics args = fresh_arguments(c->arena, object->args);
+        Generics args = fresh_arguments(c->arena, object->trait->generics);
         args.args[0].type = type;
         for (size_t j = 1; j < args.count; ++j) {
             args.args[j] = object->args.args[j];
@@ -469,11 +474,13 @@ static void record(Plan *plan, Classes *classes, Environment env, const Instruct
     for (size_t arg = 0; arg < env.args.count; ++arg) {
         const size_t count = env.regions[arg].count;
         for (size_t pos = 0; pos < count; ++pos) {
-            const Position first = leader(env.regions[arg].items[pos])->root;
-            if (first.argument != arg || first.position != pos) {
+            const Class *of = leader(env.regions[arg].items[pos]);
+            if (of->constant || of->root.argument != arg || of->root.position != pos) {
                 RegionJoin *join = NEW(classes->arena, RegionJoin, 1);
-                *join = (RegionJoin){
-                    .at = i, .left = first, .right = {.argument = arg, .position = pos}};
+                *join = (RegionJoin){.at = i,
+                                     .left = of->root,
+                                     .right = {.argument = arg, .position = pos},
+                                     .constant = of->constant};
                 *plan->tail = join;
                 plan->tail = &join->next;
             }
@@ -499,6 +506,27 @@ static void plan_call(Plan *plan, Generics arguments, const Instruction *i) {
     record(plan, &c, env, i);
 }
 
+// Joins the regions of what an object states with those that the type behind it has there: `of`
+// asks its trait, or one that this builds on, of that type.
+static void join_stated(Classes *c, Generics stated, Environment regions, Goal *of) {
+    const Item *item = of->bound.trait->item;
+    for (size_t i = stated.count; is_stated(stated.params[i - 1]); --i) {
+        for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
+            if (n != stated.params[i - 1]->node) {
+                continue;
+            }
+            const Type own = project_type(of->bound.trait->generics.params[0]->bounds,
+                                          stated.params[i - 1]->name, n);
+            for (size_t j = 0; j < regions.regions[i - 1].count; ++j) {
+                const SourceRegion source = {.parameter = type_parameter(own),
+                                             .position = j,
+                                             .associated = stated.args[i - 1].type};
+                (void)merge(regions.regions[i - 1].items[j], from_region(c, of->env, source, of));
+            }
+        }
+    }
+}
+
 static void plan_erasure(Plan *plan, const Instruction *i) {
     const Type type = i->at->type;
     const Type object = element_if_any(type) ? *element_of(type) : type;
@@ -520,6 +548,14 @@ static void plan_erasure(Plan *plan, const Instruction *i) {
     }
     const Environment env = roots(&c, need.args);
     Goal goal = {.bound = need, .env = env, .use = REQUIRED};
+    goal.bound.args = own_arguments(&need);
+    goal.env.args = goal.bound.args;
+    join_stated(&c, need.args, env, &goal);
+    if (is_stated(need.args.params[need.args.count - 1])) {
+        for (const Bound *s = need.trait->supers; s; s = s->next) {
+            join_stated(&c, need.args, env, instantiate(&c, goal.env, s, REQUIRED, (Type){0}));
+        }
+    }
     enqueue_goal(&c, &goal);
     record(plan, &c, env, i);
 }
@@ -559,7 +595,7 @@ void join_call(Loans *loans, const Instruction *call, Lifetime **groups) {
         const RegionJoin *join = loans->joins;
         Lifetime *left = &groups[join->left.argument][join->left.position];
         Lifetime *right = &groups[join->right.argument][join->right.position];
-        relate(loans, left, right, true, call);
+        relate(loans, join->constant ? &loans->constant : left, right, true, call);
         loans->joins = join->next;
     }
 }
@@ -579,7 +615,7 @@ void join_made(Loans *loans, const Instruction *i) {
         const RegionJoin *join = loans->joins;
         Lifetime *left = made_region(loans, i, join->left);
         Lifetime *right = made_region(loans, i, join->right);
-        relate(loans, left, right, true, i);
+        relate(loans, join->constant ? &loans->constant : left, right, true, i);
         loans->joins = join->next;
     }
 }
@@ -603,7 +639,7 @@ void join_erasure(Loans *loans, const Instruction *i) {
         const RegionJoin *join = loans->joins;
         Lifetime *left = erased_region(loans, i, join->left);
         Lifetime *right = erased_region(loans, i, join->right);
-        relate(loans, left, right, true, i);
+        relate(loans, join->constant ? &loans->constant : left, right, true, i);
         loans->joins = join->next;
     }
 }

@@ -27,8 +27,12 @@ module.exports = (word) => ({
 
   _braced: (_) => /\{[a-z]+(#[0-9]+)?\}/,
 
-  // The arguments of a type and of a call: a type, or a value with no type after it.
-  args: ($) => seq("[", commas(choice($._type, $._plain_value)), "]"),
+  // The arguments of a type and of a call: a type, or a value with no type after it; behind those of
+  // a `dyn`'s trait, what it states.
+  args: ($) => seq("[", commas(choice($._type, $._plain_value, $.stated_type)), "]"),
+
+  // `Item = i32`
+  stated_type: ($) => seq(field("name", alias(word($), $.type)), " = ", field("value", $._type)),
 
   // `&mut Player`, and `&&u8` for a reference to one.
   reference: ($) => seq("&", optional(seq("mut", " ")), field("pointee", $._type)),

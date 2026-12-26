@@ -41,6 +41,7 @@ typedef enum {
     SINK,
     PIECES,
     PIECE_REF,
+    FILL,
     FORMAT,
     SHOWN,
     PARSED,
@@ -95,6 +96,10 @@ typedef struct {
 #define FORMATTED(label, type)                                                                     \
     {                                                                                              \
         .name = (label), .params = {{"value", type}, {"width", SIZE_FORM}}                         \
+    }
+#define NUMBER(label, type)                                                                        \
+    {                                                                                              \
+        .name = (label), .params = {{"value", type}, {"width", SIZE_FORM}, {"fill", FILL}}         \
     }
 #define FUNCTION(ret, ...)                                                                         \
     {                                                                                              \
@@ -175,16 +180,18 @@ static const LangShape shapes[LI_COUNT] = {
     [LI_WRITER] = {.parts = {{.name = "sink", .result = SINK},
                              {.name = "is_inside", .result = BOOL_FORM}}},
     [LI_FMT] = {.parts = {{.name = "pieces", .result = PIECES}}},
+    [LI_FILL] = {.parts = {{.name = "Spaces"}, {.name = "Zeros"}}},
     [LI_PIECE] = {.parts = {FORMATTED("Text", TEXT),
-                            FORMATTED("Signed", I64_FORM),
-                            FORMATTED("Unsigned", U64_FORM),
-                            FORMATTED("Hex", U64_FORM),
-                            FORMATTED("F16", F32_FORM),
-                            FORMATTED("F32", F32_FORM),
-                            FORMATTED("F64", F64_FORM),
+                            NUMBER("Signed", I64_FORM),
+                            NUMBER("Unsigned", U64_FORM),
+                            NUMBER("Hex", U64_FORM),
+                            NUMBER("F16", F32_FORM),
+                            NUMBER("F32", F32_FORM),
+                            NUMBER("F64", F64_FORM),
                             {.name = "Fixed",
                              .params = {{"value", F64_FORM},
                                         {"width", SIZE_FORM},
+                                        {"fill", FILL},
                                         {"precision", SIZE_FORM}}},
                             FORMATTED("Bool", BOOL_FORM),
                             FORMATTED("Char", CHAR_FORM),
@@ -259,6 +266,7 @@ static const char *form_name(const LangShape *shape, Form form) {
                                          [SINK] = "&mut fn(&Str)",
                                          [PIECES] = "&[Piece]",
                                          [PIECE_REF] = "&Piece",
+                                         [FILL] = "Fill",
                                          [FORMAT] = "Fmt",
                                          [SHOWN] = "&dyn Show",
                                          [PARSED] = "Result[Self, Self.Error]",
@@ -452,6 +460,8 @@ static bool matches(Form form, Type type, size_t first) {
                item_type(*element_of(*element_of(type)), LI_PIECE, 0);
     case PIECE_REF:
         return type.kind == SHARED_REF && item_type(*element_of(type), LI_PIECE, 0);
+    case FILL:
+        return item_type(type, LI_FILL, 0);
     case FORMAT:
         return item_type(type, LI_FMT, 0);
     case SHOWN:
@@ -535,8 +545,10 @@ static bool aggregate_shape(const Record *record, const LangShape *shape) {
     }
     return true;
 }
+/* Where the compiler calls a function, `unsafe` could stand at no call. */
 static bool function_shape(const Function *f, const Part *part, size_t first) {
-    if (f->arity != slots(part) || !matches(part->result, f->result, first)) {
+    if (tag_of(f->node, R_SAFETY) == V_UNSAFE || f->arity != slots(part) ||
+        !matches(part->result, f->result, first)) {
         return false;
     }
     for (size_t i = 0; i < f->arity; ++i) {
@@ -615,8 +627,7 @@ static ShapeCheck check_shape(Checked *checked, const Item *item, Lang which) {
     }
     Function *f = item->value.function;
     signature(checked, f);
-    if (f->generics.count != parameters_of(shape) || tag_of(f->node, R_SAFETY) == V_UNSAFE ||
-        !function_shape(f, shape->parts, 0)) {
+    if (f->generics.count != parameters_of(shape) || !function_shape(f, shape->parts, 0)) {
         return SHAPE_WRONG;
     }
     const Item *alloc = checked->lang.items[LI_RUNTIME_ALLOC];

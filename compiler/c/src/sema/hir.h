@@ -281,7 +281,8 @@ typedef struct {
     Implementation *blocks, **block_tail;
     struct TypeUse *uses;
     struct ArgumentUse *arguments;
-    bool headers_ready, holdings_ready;
+    struct StatedUse *stated_uses;
+    bool supers_ready, headers_ready, holdings_ready;
     LangItems lang;
     Function *functions, *entry, **tail, *builtin_methods, *text_eq, *drop_in_place;
     Function *bodies, **body_tail;

@@ -1,0 +1,135 @@
+src/main.hype:58:18: error: `dyn Tagged` does not say what its `Tag` is
+fn unsaid(none: &dyn Tagged, one: &dyn Two[B = u8], above: &dyn Labelled) { }
+                 ^^^^^^^^^^
+src/main.hype:14:10: note: declared here
+    type Tag
+         ^^^
+src/main.hype:58:36: error: `dyn Two` does not say what its `A` is
+fn unsaid(none: &dyn Tagged, one: &dyn Two[B = u8], above: &dyn Labelled) { }
+                                   ^^^^^^^^^^^^^^^
+src/main.hype:25:10: note: declared here
+    type A
+         ^
+src/main.hype:58:61: error: `dyn Labelled` does not say what its `Tag` is
+fn unsaid(none: &dyn Tagged, one: &dyn Two[B = u8], above: &dyn Labelled) { }
+                                                            ^^^^^^^^^^^^
+src/main.hype:14:10: note: declared here
+    type Tag
+         ^^^
+src/main.hype:59:30: error: `main.Tagged` has no associated type `Tog`, and builds on no trait that has one
+fn unknown(name: &dyn Tagged[Tog = i32], ty: &dyn Tagged[Tag = Nothing]) { }
+                             ^^^
+src/main.hype:59:64: error: `Nothing` is not declared
+fn unknown(name: &dyn Tagged[Tog = i32], ty: &dyn Tagged[Tag = Nothing]) { }
+                                                               ^^^^^^^
+src/main.hype:60:41: error: the associated type `Tag` is stated already
+fn twice(tagged: &dyn Tagged[Tag = i32, Tag = i64]) { }
+                                        ^^^
+src/main.hype:60:30: note: stated here
+fn twice(tagged: &dyn Tagged[Tag = i32, Tag = i64]) { }
+                             ^^^
+src/main.hype:61:28: error: `main.Twice` has two associated types `Tag`, of `main.Tagged` and `main.Counted`, and nothing tells which is meant
+fn of_two(both: &dyn Twice[Tag = i32]) { }
+                           ^^^
+src/main.hype:62:26: error: `Conv` takes 1 generic argument, and 0 are written
+fn miscounted(conv: &dyn Conv[Out = i32]) { }
+                         ^^^^^^^^^^^^^^^
+src/main.hype:68:32: error: `i32` does not implement `Named`
+fn unbounded(one: &dyn Counted[Tag = i32], two: &dyn Counted[Tag = Str]) { }
+                               ^^^
+src/main.hype:20:27: note: required by this bound
+trait Counted { type Tag: Named }
+                          ^^^^^
+src/main.hype:68:62: error: `Str` has no size of its own, and `Tag` is no such type: one that may be is declared `@unsized type`
+fn unbounded(one: &dyn Counted[Tag = i32], two: &dyn Counted[Tag = Str]) { }
+                                                             ^^^
+src/main.hype:20:22: note: declared here
+trait Counted { type Tag: Named }
+                     ^^^
+src/main.hype:68:62: error: `Str` does not implement `Named`
+fn unbounded(one: &dyn Counted[Tag = i32], two: &dyn Counted[Tag = Str]) { }
+                                                             ^^^
+src/main.hype:20:27: note: required by this bound
+trait Counted { type Tag: Named }
+                          ^^^^^
+src/main.hype:69:31: error: `Tag` is `File`, which is must-close, and a body generic over the trait may drop it
+fn closed(tagged: &dyn Tagged[Tag = File]) { }
+                              ^^^
+src/main.hype:70:37: error: `T` does not implement `Show`
+fn unbounded_param[T](x: &dyn Shown[Of = T]) { }
+                                    ^^
+src/main.hype:67:24: note: required by this bound
+trait Shown { type Of: Show }
+                       ^^^^
+src/main.hype:72:67: error: `Of` is `File`, which is must-close, and a body generic over the trait may drop it
+struct Holds[T] { tagged: &dyn Tagged[Tag = T], shown: &dyn Shown[Of = File] }
+                                                                  ^^
+src/main.hype:72:67: error: `File` does not implement `Show`
+struct Holds[T] { tagged: &dyn Tagged[Tag = T], shown: &dyn Shown[Of = File] }
+                                                                  ^^
+src/main.hype:67:24: note: required by this bound
+trait Shown { type Of: Show }
+                       ^^^^
+src/main.hype:75:25: error: only an associated type of a `dyn`'s trait is stated, as in `dyn Iterator[Item = i32]`
+fn elsewhere(list: &Vec[T = u8], array: Array[u8, N = 4]) { }
+                        ^^^^^^
+src/main.hype:75:51: error: only an associated type of a `dyn`'s trait is stated, as in `dyn Iterator[Item = i32]`
+fn elsewhere(list: &Vec[T = u8], array: Array[u8, N = 4]) { }
+                                                  ^^^^^
+src/main.hype:76:36: error: only an associated type of a `dyn`'s trait is stated, as in `dyn Iterator[Item = i32]`
+fn indexed(xs: &[i32]) -> i32 { xs[i = i32] }
+                                   ^^^^^^^
+src/main.hype:77:22: error: only an associated type of a `dyn`'s trait is stated, as in `dyn Iterator[Item = i32]`
+trait Bare[T: Tagged[Tag = i32]] { }
+                     ^^^^^^^^^
+src/main.hype:82:39: error: `Tag` of `Crate` is `i64`, and `i32` is stated
+    let one: &dyn Tagged[Tag = i32] = it
+                                      ^^
+src/main.hype:83:39: error: `Tag` of `dyn Labelled[Tag = i64]` is `i64`, and `i32` is stated
+    let two: &dyn Tagged[Tag = i32] = labelled
+                                      ^^^^^^^^
+src/main.hype:85:42: error: expected `&dyn Labelled[Tag = i32]`, found `&dyn Labelled[Tag = i64]`
+    let four: &dyn Labelled[Tag = i32] = labelled
+                                         ^^^^^^^^
+src/main.hype:86:38: error: `Out` of `Crate` is `u8`, and `i32` is stated
+    let five: &dyn Both[Out = i32] = it
+                                     ^^
+src/main.hype:88:54: error: `Tag` of `Crate` is `i64`, and `i32` is stated
+fn boxed(heap: Heap) -> Box[dyn Tagged[Tag = i32]] { Box.new(heap, Crate(side: 1)) }
+                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:89:79: error: `Tag` of `dyn Labelled[Tag = i64]` is `i64`, and `i32` is stated
+fn boxed_up(of: Box[dyn Labelled[Tag = i64]]) -> Box[dyn Tagged[Tag = i32]] { of.move() }
+                                                                              ^^
+src/main.hype:92:15: error: `Tag` of `Crate` is `i64`, and `i32` is stated
+    read[i32](it).drop()
+              ^^
+src/main.hype:102:57: error: expected `i32`, found `&dyn Sub[Zed = i32, Own = i64]`
+fn ordered(it: &dyn Sub[Own = i64, Zed = i32]) -> i32 { it }
+                                                        ^^
+src/main.hype:105:14: error: `Missing` is not declared
+trait Wrong: Missing + Low { type Own }
+             ^^^^^^^
+src/main.hype:108:69: error: `main.Sub` has no associated type `Other`, and builds on no trait that has one
+trait Early: Takes[&dyn Sub[Own = i64, Zed = i32]] + Takes[&dyn Sub[Other = i64]] { }
+                                                                    ^^^^^
+src/main.hype:113:49: error: `dyn Iterator[Item = i32]` is reached through a reference alone, and a function that takes `self` by value is not called through one
+fn mapped(it: &mut dyn Iterator[Item = i32]) { (*it).map(|x| x + 1_i32).drop() }
+                                                ^^^
+src/main.hype:114:18: error: `dyn Puts` calls its trait's functions through a table, and `main.Puts.put` has parameters of its own
+fn puts(it: &mut dyn Puts) { }
+                 ^^^^^^^^
+src/main.hype:112:17: note: declared here
+trait Puts { fn put[T](self: &mut Self, value: T) }
+                ^^^
+src/main.hype:136:6: error: `dyn Over[Of = i32]` has `Rooted` from what is behind it, and takes no impl of it
+impl Rooted for dyn Over[Of = i32] {
+     ^^^^^^
+src/main.hype:140:6: error: `dyn Plain` has `Plain` from what is behind it, and takes no impl of it
+impl Plain for dyn Plain { fn plain(self: &Self) { } }
+     ^^^^^
+src/main.hype:143:6: error: `dyn Gen[u16, Of = u8]` has `Gen[u16]` from what is behind it, and takes no impl of it
+impl Gen[u16] for dyn Gen[u16, Of = u8] { type Of = i32 }
+     ^^^^^^^^
+src/main.hype:144:25: error: `T` may be a `dyn` of the trait, which states its own `Of`: a parameter with no `@unsized` is none
+impl[@unsized T: Plain] Given[i32] for T { type Of = i32 }
+                        ^^^^^^^^^^

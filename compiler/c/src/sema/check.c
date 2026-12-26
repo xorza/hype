@@ -11,6 +11,7 @@
 #include "names.h"
 #include "reflection.h"
 #include "regions.h"
+#include "stated_types.h"
 #include "traits.h"
 #include <assert.h>
 #include <stdlib.h>
@@ -279,6 +280,9 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
         if (type.kind != UNKNOWN && !item_named(c->module, name)) {
             return type;
         }
+    } else if (n->kind == N_STATED_TYPE) {
+        stated_elsewhere(c, n);
+        return unknown;
     } else if (n->kind != N_FIELD && n->kind != N_BRACKET) {
         check_error(c, n, "expected a type");
         return unknown;
@@ -829,7 +833,7 @@ static void bound_arguments(const Trait *trait, Generics g) {
             stated = b;
         }
     }
-    for (size_t i = 1; stated && i < stated->args.count; ++i) {
+    for (size_t i = 1; stated && i < g.count && i < trait->generics.count; ++i) {
         g.args[i] = stated->args.args[i];
     }
 }
@@ -2369,7 +2373,11 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
     default:
         break;
     }
-    check_error(c, n, "expected a value");
+    if (n->kind == N_STATED_TYPE) {
+        stated_elsewhere(c, n);
+    } else {
+        check_error(c, n, "expected a value");
+    }
     return make_expr(c, n, LITERAL, unknown, NULL);
 }
 

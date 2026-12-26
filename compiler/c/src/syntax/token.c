@@ -246,6 +246,8 @@ static void message(const Syntax *s, Problem problem, Buffer *out) {
                                      "parentheses: `(-2.5).floor()` or `-(2.5.floor())`"),
         [ERR_ASSIGNMENT_AS_VALUE] =
             "an assignment gives no value: it is a statement, or all that an arm or a closure does",
+        [ERR_STATED_BEFORE_ARGUMENT] =
+            "an associated type is stated after the arguments, as in `Trait[i32, Item = u8]`",
         [ERR_AFTER_BLOCK] =
             ("nothing goes on after the `}` of an expression: put the expression in "
              "parentheses, or give it a name"),

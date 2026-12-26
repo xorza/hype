@@ -11,11 +11,11 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use hir.{Expr, ExprId}
-use program.NO_ARGS
+use program.{NO_ARGS, NO_ITEMS}
 use program.error.SemaError
 use program.error.check_error.{CheckError, FormatPart}
 use program.error.lang_error.LangUse
-use program.lang.{LangItem, PieceKind}
+use program.lang.{FillKind, LangItem, PieceKind}
 use program.ownership.is_unsized
 use program.reported.Reported
 use program.ty.{DynTy, NO_THREADS, TyId, TyKind}
@@ -30,22 +30,33 @@ use value.conversion.{Conversion, ConvertTy}
 /// How a substitution's value is written: `5`, `.2`, `x`, or a width before one of the two.
 @derive(Copy, Eq)
 struct Format {
-    /// The fewest characters it takes.
-    width: Option[u16],
+    width: Option[Width],
     /// The digits after a float's point.
     precision: Option[u16],
     /// An integer in base 16.
     is_hex: bool,
 }
 
+/// The fewest characters a value takes, and what brings it to them.
+@derive(Copy, Eq)
+struct Width { least: u16, fill: FillKind }
+
 impl Format {
     /// Reads what stands after the `:`, or `None` where it is no format.
     fn read(text: &Str) -> Option[Self] {
         mut rest = text
-        mut width: Option[u16] = None
+        mut width: Option[Width] = None
         if digit_count(rest) > 0 {
-            width = Some(count_of(rest)?)
-            rest = &rest[digit_count(rest)..]
+            let (fill:, digits:) = match rest.strip_prefix('0') {
+                Some(digits) => (fill: FillKind.Zeros, digits:),
+                None => (fill: FillKind.Spaces, digits: rest),
+            }
+            // One zero says it.
+            if digits.starts_with('0') {
+                return None
+            }
+            width = Some(Width(least: count_of(digits)?, fill:))
+            rest = &digits[digit_count(digits)..]
         }
         mut precision: Option[u16] = None
         if rest.strip_prefix('.') is Some(digits) {
@@ -172,6 +183,8 @@ fn substitution(
     }
     let unfit = if format.width is Some(_) && kind == PieceKind.Value {
         Some(FormatPart.Width)
+    } else if format.width is Some(Width(fill: .Zeros, ..)) && kind is .Text | .Bool | .Char {
+        Some(FormatPart.Zeros)
     } else if format.precision is Some(_) && !(kind is .F16 | .F32 | .F64) {
         Some(FormatPart.Precision)
     } else if format.is_hex && !(kind is .Signed | .Unsigned) {
@@ -196,6 +209,7 @@ fn substitution(
                 DynTy(
                     def: def else { panic("a `Piece` holds a `&dyn Show`") },
                     args: NO_ARGS,
+                    stated: NO_ITEMS,
                     threads: NO_THREADS,
                 ),
             ),
@@ -225,11 +239,13 @@ fn substitution(
     if of == shown && kind == PieceKind.Text {
         value = borrowed(checker, value)
     }
-    let width = format_count(checker, format.width else 0, node)
+    let Width(least:, fill:) = format.width else Width(least: 0, fill: FillKind.Spaces)
+    let width = format_count(checker, least, node)
     if format.precision is Some(precision) {
         let value = convert(checker, Conversion.Exact, value, NumberType.Float(FloatType.F64), node)
         let precision = format_count(checker, precision, node)
-        return piece(checker, PieceKind.Fixed, &[value, width, precision], node)
+        let fill = filled(checker, fill, node)
+        return piece(checker, PieceKind.Fixed, &[value, width, fill, precision], node)
     }
     let kind = if format.is_hex { PieceKind.Hex } else { kind }
     if format.is_hex {
@@ -249,6 +265,8 @@ fn substitution(
     }
     if kind.number(&checker.names.program.lang_shapes) is Some(number) {
         value = convert(checker, Conversion.Exact, value, number, node)
+        let fill = filled(checker, fill, node)
+        return piece(checker, kind, &[value, width, fill], node)
     }
     Ok(piece(checker, kind, &[value, width], node))
 }
@@ -278,6 +296,13 @@ fn format_count(checker: &mut Checker, count: u16, node: NodeId) -> ExprId {
     let value = Value.Int(ty: IntType.Usize, bits: u64.from(count))
     let ty = checker.names.intern(TyKind.Int(IntType.Usize))
     constant(checker, value, ty, node)
+}
+
+/// The library's `Fill` of the variant `fill`.
+fn filled(checker: &mut Checker, fill: FillKind, node: NodeId) -> ExprId {
+    let ty = lang_ty(checker, LangItem.Fill)
+    let inits = checker.take_list(checker.walk.stack.len())
+    checker.push(Expr.Variant(variant: fill.variant_index(), inits:), ty, node)
 }
 
 /// The library's `Piece` of the variant `kind`, of the values `fields`.
@@ -327,20 +352,42 @@ fn count_of(text: &Str) -> Option[u16] {
 }
 
 test "a format is a width, a precision and a base" {
+    let spaces = |least: u16| Some(Width(least:, fill: FillKind.Spaces))
+    let zeros = |least: u16| Some(Width(least:, fill: FillKind.Zeros))
     let cases = [
-        (text: "5", width: Some(5_u16), precision: None, is_hex: false),
+        (text: "5", width: spaces(5), precision: None, is_hex: false),
         (text: ".2", width: None, precision: Some(2_u16), is_hex: false),
         (text: "x", width: None, precision: None, is_hex: true),
-        (text: "8.3", width: Some(8), precision: Some(3), is_hex: false),
-        (text: "8x", width: Some(8), precision: None, is_hex: true),
-        (text: "0", width: Some(0), precision: None, is_hex: false),
-        (text: "65535", width: Some(65_535), precision: None, is_hex: false),
+        (text: "8.3", width: spaces(8), precision: Some(3), is_hex: false),
+        (text: "8x", width: spaces(8), precision: None, is_hex: true),
+        (text: "10", width: spaces(10), precision: None, is_hex: false),
+        (text: "05", width: zeros(5), precision: None, is_hex: false),
+        (text: "08.2", width: zeros(8), precision: Some(2), is_hex: false),
+        (text: "010x", width: zeros(10), precision: None, is_hex: true),
+        (text: ".0", width: None, precision: Some(0), is_hex: false),
+        (text: ".02", width: None, precision: Some(2), is_hex: false),
+        (text: "65535", width: spaces(65_535), precision: None, is_hex: false),
     ]
     for (text:, width:, precision:, is_hex:) in &cases {
         let format = Format(width: *width, precision: *precision, is_hex: *is_hex)
         assert(Format.read(*text) == Some(format))
     }
-    let wrong = ["65536", ".65536", "", ".", "X", "x8", "-5", " 5", "5 ", "8.3.1"]
+    let wrong = [
+        "65536",
+        ".65536",
+        "",
+        ".",
+        "X",
+        "x8",
+        "-5",
+        " 5",
+        "5 ",
+        "8.3.1",
+        "0",
+        "005",
+        "0.2",
+        "0x",
+    ]
     for text in &wrong {
         assert(Format.read(*text) is None)
     }

@@ -15,7 +15,7 @@ use mir.{
 use mir.dataflow.{Dataflow, State, may_hold, may_lack, step}
 use mir.move_paths.{Effect, MovePath, MovePathId, MovePaths}
 use program.Program
-use program.adt.{field_count, field_ty, is_enum}
+use program.adt.{field_count, field_ty_in, is_enum}
 use program.ownership.needs_drop
 use program.ty.{TyId, TyKind}
 use syntax.node.NodeId
@@ -183,7 +183,7 @@ impl Elaborator {
         let holds = may_hold(state, path)
         let lacks = may_lack(state, path)
         for field in 0..field_count(self.program, ty) {
-            let field_ty = field_ty(self.program, ty, field)
+            let field_ty = field_ty_in(self.program, ty, field, &self.mir.env)
             if !needs_drop(self.program, field_ty) {
                 continue
             }

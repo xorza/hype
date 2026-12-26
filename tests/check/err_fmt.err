@@ -22,54 +22,75 @@ src/main.hype:14:17: error: digits after the point are for a float, and this is 
 src/main.hype:14:27: error: `x` is for an integer, and this is `char`
     take("${true:.1} ${'a':x}")
                           ^^
-src/main.hype:19:14: error: a format is a width, `5`, the digits after a float's point, `.2`, both, `8.2`, or base 16, `x`, with a width before it or none; a number of it is at most 65535
+src/main.hype:15:14: error: zeros before a width are for a number, and this is `&Str`
+    take("${t:05} ${true:05} ${'a':05} ${v:05}")
+             ^^^
+src/main.hype:15:25: error: zeros before a width are for a number, and this is `bool`
+    take("${t:05} ${true:05} ${'a':05} ${v:05}")
+                        ^^^
+src/main.hype:15:35: error: zeros before a width are for a number, and this is `char`
+    take("${t:05} ${true:05} ${'a':05} ${v:05}")
+                                  ^^^
+src/main.hype:15:43: error: a width is for a number, a `bool`, a `char` and a text, and this is `T`
+    take("${t:05} ${true:05} ${'a':05} ${v:05}")
+                                          ^^^
+src/main.hype:20:14: error: a format is a width, `5`, or `05` for zeros before a number, the digits after a float's point, `.2`, both, `8.2`, or base 16, `x`, with a width before it or none; a number of it is at most 65535
     take("${n:}")
              ^
-src/main.hype:20:14: error: a format is a width, `5`, the digits after a float's point, `.2`, both, `8.2`, or base 16, `x`, with a width before it or none; a number of it is at most 65535
+src/main.hype:21:14: error: a format is a width, `5`, or `05` for zeros before a number, the digits after a float's point, `.2`, both, `8.2`, or base 16, `x`, with a width before it or none; a number of it is at most 65535
     take("${n:d}")
              ^^
-src/main.hype:21:14: error: a format is a width, `5`, the digits after a float's point, `.2`, both, `8.2`, or base 16, `x`, with a width before it or none; a number of it is at most 65535
+src/main.hype:22:14: error: a format is a width, `5`, or `05` for zeros before a number, the digits after a float's point, `.2`, both, `8.2`, or base 16, `x`, with a width before it or none; a number of it is at most 65535
     take("${n: 5}")
              ^^^
-src/main.hype:22:14: error: a format is a width, `5`, the digits after a float's point, `.2`, both, `8.2`, or base 16, `x`, with a width before it or none; a number of it is at most 65535
+src/main.hype:23:14: error: a format is a width, `5`, or `05` for zeros before a number, the digits after a float's point, `.2`, both, `8.2`, or base 16, `x`, with a width before it or none; a number of it is at most 65535
     take("${n:65536}")
              ^^^^^^
-src/main.hype:27:13: error: `Dull` does not implement `Show`
+src/main.hype:24:14: error: a format is a width, `5`, or `05` for zeros before a number, the digits after a float's point, `.2`, both, `8.2`, or base 16, `x`, with a width before it or none; a number of it is at most 65535
+    take("${n:0} ${n:005} ${n:0x}")
+             ^^
+src/main.hype:24:21: error: a format is a width, `5`, or `05` for zeros before a number, the digits after a float's point, `.2`, both, `8.2`, or base 16, `x`, with a width before it or none; a number of it is at most 65535
+    take("${n:0} ${n:005} ${n:0x}")
+                    ^^^^
+src/main.hype:24:30: error: a format is a width, `5`, or `05` for zeros before a number, the digits after a float's point, `.2`, both, `8.2`, or base 16, `x`, with a width before it or none; a number of it is at most 65535
+    take("${n:0} ${n:005} ${n:0x}")
+                             ^^^
+src/main.hype:29:13: error: `Dull` does not implement `Show`
     take("${d}")
             ^
-src/main.hype:28:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:30:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     take("${1}")
             ^
-src/main.hype:29:13: error: `missing` is not declared
+src/main.hype:31:13: error: `missing` is not declared
     take("${missing} ${()}")
             ^^^^^^^
-src/main.hype:29:24: error: `()` does not implement `Show`
+src/main.hype:31:24: error: `()` does not implement `Show`
     take("${missing} ${()}")
                        ^^
-src/main.hype:33:21: error: a `Fmt` refers to the values of its literal and is held in no field: a `String` keeps the text
+src/main.hype:35:21: error: a `Fmt` refers to the values of its literal and is held in no field: a `String` keeps the text
 struct Kept { text: Fmt }
                     ^^^
-src/main.hype:34:24: error: a `Fmt` refers to the values of its literal and is held in no field: a `String` keeps the text
+src/main.hype:36:24: error: a `Fmt` refers to the values of its literal and is held in no field: a `String` keeps the text
 struct Nested { texts: (all: &[Fmt], n: i32) }
                        ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:35:25: error: a `Fmt` refers to the values of its literal and is held in no field: a `String` keeps the text
+src/main.hype:37:25: error: a `Fmt` refers to the values of its literal and is held in no field: a `String` keeps the text
 enum Held { Text(value: Fmt) }
                         ^^^
-src/main.hype:39:16: error: `"${n}"` ends while a reference to it is still used
+src/main.hype:41:16: error: `"${n}"` ends while a reference to it is still used
     let text = "${n}"
                ^^^^^^
-src/main.hype:39:5: note: a text with `${…}` ends with its statement: `String.from` keeps it
+src/main.hype:41:5: note: a text with `${…}` ends with its statement: `String.from` keeps it
     let text = "${n}"
     ^^^^^^^^^^^^^^^^^
-src/main.hype:43:30: error: the result refers to `"${n}"`, which ends with the call
+src/main.hype:45:30: error: the result refers to `"${n}"`, which ends with the call
 fn returned(n: i32) -> Fmt { "${n}" }
                              ^^^^^^
-src/main.hype:43:30: note: a text with `${…}` ends with its statement: `String.from` keeps it
+src/main.hype:45:30: note: a text with `${…}` ends with its statement: `String.from` keeps it
 fn returned(n: i32) -> Fmt { "${n}" }
                              ^^^^^^
-src/main.hype:45:40: error: `Never` does not implement `Show`
+src/main.hype:47:40: error: `Never` does not implement `Show`
 fn impossible(value: &Never) { take("${value}") }
                                        ^^^^^
-src/fmt.hype:29:24: note: required by this impl
+src/fmt.hype:32:24: note: required by this impl
 impl[@unsized T: Show] Show for &T {
                        ^^^^

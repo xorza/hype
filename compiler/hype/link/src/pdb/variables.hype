@@ -83,12 +83,18 @@ struct Range { start: usize, end: usize }
 enum Said {
     General(number: u8),
     Float(number: u8),
-    /// So far from where a general register points.
-    Past(number: u8, offset: i64),
-    /// So far from where the frame pointer does, once the function has its own.
-    InFrame(offset: i64),
-    /// So far from the address that is so far from where a general register points.
-    Behind(number: u8, offset: i64, past: i32),
+    /// So far from where a register points.
+    Past(base: Pointer, offset: i64),
+    /// So far from the address that is so far from where a register points.
+    Behind(base: Pointer, offset: i64, past: i32),
+}
+
+/// A register that points to memory.
+@derive(Copy, Eq)
+enum Pointer {
+    General(number: u8),
+    /// The frame pointer, once the function has its own.
+    Frame,
 }
 
 impl Variables {
@@ -170,7 +176,7 @@ impl Variables {
                 self.end_ranges(function, last, part, size)
                 last = now
             }
-            if now is Some(Said.InFrame(_)) {
+            if now is Some(.Past(base: .Frame, ..) | .Behind(base: .Frame, ..)) {
                 self.add_framed(start, end, returns)
             } else if now is Some(_) {
                 self.add(start, end)
@@ -259,15 +265,19 @@ fn said(place: Place) -> Option[Said] {
     match place {
         .Reg(kind: .General, number:) => Some(Said.General(number)),
         .Reg(kind: .Float, number:) => Some(Said.Float(number)),
-        .At(Address(base:, offset:, load_count: 0, ..)) => match base {
-            .Reg(number) => Some(Said.Past(number:, offset:)),
-            .Caller => Some(Said.InFrame(offset + FRAME_RECORD_LEN)),
-            .Datum(_) | .Function(_) => None,
+        .At(Address(base:, offset:, loads:, load_count:)) => {
+            let (base:, offset:) = match base {
+                .Reg(number) => (base: Pointer.General(number), offset:),
+                .Caller => (base: Pointer.Frame, offset: offset + FRAME_RECORD_LEN),
+                .Datum(_) | .Function(_) => return None,
+            }
+            match load_count {
+                0 => Some(Said.Past(base:, offset:)),
+                1 => Some(Said.Behind(base:, offset:, past: loads[0])),
+                _ => None,
+            }
         },
-        .At(Address(base: .Reg(number), offset:, loads:, load_count: 1)) => {
-            Some(Said.Behind(number:, offset:, past: loads[0]))
-        },
-        _ => None,
+        .Address(_) | .Const(_) => None,
     }
 }
 
@@ -280,8 +290,10 @@ impl Said {
                 let number = usize.from(number)
                 if number < 8 { FIRST_XMM + number } else { FIRST_HIGH_XMM + number - 8 }
             },
-            .Past(number:, ..) | .Behind(number:, ..) => GENERAL[usize.from(number)],
-            .InFrame(_) => GENERAL[RBP],
+            .Past(base:, ..) | .Behind(base:, ..) => match base {
+                .General(number) => GENERAL[usize.from(number)],
+                .Frame => GENERAL[RBP],
+            },
         }
         let past = match self {
             .General(_) | .Float(_) => {
@@ -296,7 +308,7 @@ impl Said {
                 }
                 return start
             },
-            .Past(offset:, ..) | .InFrame(offset) | .Behind(offset:, ..) => offset,
+            .Past(offset:, ..) | .Behind(offset:, ..) => offset,
         }
         let behind = match self {
             .Behind(past:, ..) => Some(past),
@@ -399,6 +411,28 @@ test "a variable is told of by each place of each part" fn(heap: Heap) {
                 heap,
                 [22, 0, 0x77, 0x11, 0x4d, 1, 0, 0, 8, 0, 0, 0, 16, 0, 0, 0, 6, 0, 0, 0, 1, 0, 4, 0],
             ),
+        ),
+        // 16 past the address that is in the function's frame.
+        (
+            kind: local,
+            size: 8,
+            spans: Vec.from(heap, [shown(0, 64, all, at(Base.Caller, -40, 1))]),
+            flags: 0,
+            places: Vec.from(
+                heap,
+                [
+                    26, 0, 0x77, 0x11, 0x4e, 1, 0, 0, 0xe8, 0xff, 0xff, 0xff, 16, 0, 0, 0, 6, 0, 0,
+                    0, 1, 0, 60, 0, 28, 0, 1, 0,
+                ],
+            ),
+        ),
+        // Two addresses on the way have no record.
+        (
+            kind: local,
+            size: 8,
+            spans: Vec.from(heap, [shown(4, 8, all, at(Base.Caller, -40, 2))]),
+            flags: 0,
+            places: Vec.new(heap),
         ),
         // More code than a record tells of.
         (

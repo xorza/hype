@@ -175,15 +175,9 @@ src/main.hype:213:5: error: nothing here states the argument of `T`: a call stat
 src/main.hype:214:34: error: `dyn Two` does not implement `Gives[i64]`
     let other: &dyn Gives[i64] = two
                                  ^^^
-src/main.hype:226:22: error: `dyn Logged` calls its trait's functions through a table, and `main.Logged.store` uses an effect with no `dyn`, compiled for each
-fn uses_log(logged: &dyn Logged, alike: &dyn Alike, kept: &dyn Kept) { }
-                     ^^^^^^^^^^
-src/main.hype:220:19: note: declared here
-trait Logged { fn store(self: Self, other: Self) uses Log }
-                  ^^^^^
-src/main.hype:226:42: error: `dyn Alike` calls its trait's functions through a table, and `main.Alike.alike` uses an effect with no `dyn`, compiled for each
+src/main.hype:227:42: error: `dyn Alike` calls its trait's functions through a table, and `main.Alike.alike` uses an effect with no `dyn`, compiled for each
 fn uses_log(logged: &dyn Logged, alike: &dyn Alike, kept: &dyn Kept) { }
                                          ^^^^^^^^^
-src/main.hype:222:18: note: declared here
+src/main.hype:223:18: note: declared here
 trait Alike { fn alike(self: &Self, other: &Self) uses Log }
                  ^^^^^

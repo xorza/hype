@@ -13,7 +13,7 @@ use core.string.String
 use core.vec.Vec
 use hir.Borrow
 use program.{Program, instances}
-use program.adt.{field_name, field_ty, variant_field_ty, variant_fields, variant_name}
+use program.adt.{field_name, field_ty_in, variant_field_ty_in, variant_fields, variant_name}
 use program.closure.{subst_fn, subst_tys}
 use program.comptime_value.{Global, GlobalId, dump_global}
 use program.def.DefId
@@ -54,6 +54,8 @@ export struct Mir {
     export param_count: usize,
     /// What a closure's body reads of its captures, whose names no local has.
     export captured: Vec[Captured],
+    /// The bounds in force, by which the types of its places go. None is in a body that runs.
+    pub env: Run,
 }
 
 /// Statements that run one after another, then one way on.
@@ -201,13 +203,14 @@ export enum Projection {
 }
 
 impl Projection {
-    /// The type of what the steps `projection` reach from a value of the type `ty`.
-    pub fn ty_of(program: &Program, mut ty: TyId, projection: &[Self]) -> TyId {
+    /// The type of what the steps `projection` reach from a value of the type `ty`, where the bounds `env`
+    /// hold.
+    pub fn ty_of(program: &Program, mut ty: TyId, projection: &[Self], env: &Run) -> TyId {
         for step in projection {
             ty = match *step {
-                .Field(field) => field_ty(program, ty, field),
+                .Field(field) => field_ty_in(program, ty, field, env),
                 .VariantField(variant:, field:) => {
-                    variant_field_ty(program, ty, variant, field)
+                    variant_field_ty_in(program, ty, variant, field, env)
                 },
                 .Deref => program.pointee(ty),
                 .Index(..) => elem(program, ty),
@@ -326,7 +329,7 @@ impl Mir {
     /// The type of what a closure captured as the `nth` of its names.
     export fn captured_ty(self: &Self, program: &Program, nth: usize) -> TyId {
         let place = self.captured[nth].place
-        Projection.ty_of(program, self.locals[place.local].ty, self.projection(place))
+        Projection.ty_of(program, self.locals[place.local].ty, self.projection(place), &self.env)
     }
 
     /// The local of the parameter at a position.
@@ -454,7 +457,7 @@ impl Mir {
             if step == Projection.Deref && program.types[ty] is .Ptr(..) {
                 return Some(nth)
             }
-            ty = Projection.ty_of(program, ty, &self.projection(place)[nth..nth + 1])
+            ty = Projection.ty_of(program, ty, &self.projection(place)[nth..nth + 1], &self.env)
         }
         None
     }
@@ -462,7 +465,7 @@ impl Mir {
     /// The type of what a place holds.
     export fn place_ty(self: &Self, program: &Program, place: Place) -> TyId {
         let projection = self.projections.get(place.projection)
-        Projection.ty_of(program, self.locals[place.local].ty, projection)
+        Projection.ty_of(program, self.locals[place.local].ty, projection, &self.env)
     }
 
     /// Whether a place is what a reference or a pointer refers to, whole.
@@ -575,6 +578,7 @@ impl Mir {
             cases: self.cases.copied(heap),
             param_count: self.param_count,
             captured: Vec.from_slice(heap, self.captured.as_slice()),
+            env: self.env,
         )
     }
 
@@ -867,7 +871,7 @@ impl Mir {
                 .Index(local) => { text.append("[_${local.index()}]") },
                 .Range(start:, end:) => { text.append("[_${start.index()}.._${end.index()}]") },
             }
-            ty = Projection.ty_of(program, ty, &[part])
+            ty = Projection.ty_of(program, ty, &[part], &self.env)
         }
         out.append(text.move())
     }

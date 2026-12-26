@@ -82,13 +82,36 @@ impl Writer {
 
     /// Writes the spaces that bring `len` characters to `width`.
     export fn pad(self: &mut Self, width: usize, len: usize) {
+        self.fill(width, len, " ")
+    }
+
+    /// Writes what stands before a number's digits, which with a `-` are `len` characters.
+    pub fn begin_number(self: &mut Self, is_negative: bool, width: usize, len: usize, fill: Fill) {
+        if fill is .Spaces {
+            self.pad(width, len)
+        }
+        if is_negative {
+            self.put("-")
+        }
+        if fill is .Zeros {
+            self.fill(width, len, "0")
+        }
+    }
+
+    fn fill(self: &mut Self, width: usize, len: usize, by: &Str) {
         mut at = len
         while at < width {
-            self.put(" ")
+            self.put(by)
             at += 1
         }
     }
 }
+
+/// What a number is brought to its width by: spaces before it, or zeros after its sign.
+@lang(fill)
+export enum Fill { Spaces, Zeros }
+
+impl Copy for Fill { }
 
 /// A string literal with its substitutions, `"${name}: ${hp}"`, which borrows their values.
 @lang(fmt)
@@ -102,15 +125,15 @@ impl Copy for Fmt { }
 @lang(piece)
 export enum Piece {
     Text(value: &Str, width: usize),
-    Signed(value: i64, width: usize),
-    Unsigned(value: u64, width: usize),
-    Hex(value: u64, width: usize),
+    Signed(value: i64, width: usize, fill: Fill),
+    Unsigned(value: u64, width: usize, fill: Fill),
+    Hex(value: u64, width: usize, fill: Fill),
     /// An `f16`, as the `f32` that has its number.
-    F16(value: f32, width: usize),
-    F32(value: f32, width: usize),
-    F64(value: f64, width: usize),
+    F16(value: f32, width: usize, fill: Fill),
+    F32(value: f32, width: usize, fill: Fill),
+    F64(value: f64, width: usize, fill: Fill),
     /// With `precision` digits after its point.
-    Fixed(value: f64, width: usize, precision: usize),
+    Fixed(value: f64, width: usize, fill: Fill, precision: usize),
     Bool(value: bool, width: usize),
     Char(value: char, width: usize),
     Value(value: &dyn Show),
@@ -263,19 +286,25 @@ fn show_piece(piece: &Piece, out: &mut Writer) {
                 out.pad(width, count_chars(value))
             }
         },
-        .Signed(value:, width:) => {
+        .Signed(value:, width:, fill:) => {
             let bits = u64.wrapping_from(value)
             let is_negative = value < 0
             let magnitude = if is_negative { 0_u64.wrapping_sub(bits) } else { bits }
-            show_integer(magnitude, is_negative, 10, width, out)
+            show_integer(magnitude, is_negative, 10, width, fill, out)
         },
-        .Unsigned(value:, width:) => show_integer(value, false, 10, width, out),
-        .Hex(value:, width:) => show_integer(value, false, 16, width, out),
-        .F16(value:, width:) => float.show_shortest(float.of_f16(value), width, out),
-        .F32(value:, width:) => float.show_shortest(float.of_f32(value), width, out),
-        .F64(value:, width:) => float.show_shortest(float.of_f64(value), width, out),
-        .Fixed(value:, width:, precision:) => {
-            float.show_fixed(float.of_f64(value), precision, width, out)
+        .Unsigned(value:, width:, fill:) => { show_integer(value, false, 10, width, fill, out) },
+        .Hex(value:, width:, fill:) => show_integer(value, false, 16, width, fill, out),
+        .F16(value:, width:, fill:) => {
+            float.show_shortest(float.of_f16(value), width, fill, out)
+        },
+        .F32(value:, width:, fill:) => {
+            float.show_shortest(float.of_f32(value), width, fill, out)
+        },
+        .F64(value:, width:, fill:) => {
+            float.show_shortest(float.of_f64(value), width, fill, out)
+        },
+        .Fixed(value:, width:, fill:, precision:) => {
+            float.show_fixed(float.of_f64(value), precision, width, fill, out)
         },
         .Bool(value:, width:) => {
             let text = if value { "true" } else { "false" }
@@ -305,7 +334,14 @@ fn put_char(value: char, out: &mut Writer) {
     out.put(encode(value, &mut bytes))
 }
 
-fn show_integer(magnitude: u64, is_negative: bool, base: u64, width: usize, out: &mut Writer) {
+fn show_integer(
+    magnitude: u64,
+    is_negative: bool,
+    base: u64,
+    width: usize,
+    fill: Fill,
+    out: &mut Writer,
+) {
     // `u64`'s largest number has 20 digits.
     mut bytes: Array[u8, 20] = Array.filled(0)
     mut start = bytes.len()
@@ -320,10 +356,8 @@ fn show_integer(magnitude: u64, is_negative: bool, base: u64, width: usize, out:
         }
     }
     let digits = &bytes[start..]
-    out.pad(width, digits.len() + if is_negative { 1 } else { 0 })
-    if is_negative {
-        out.put("-")
-    }
+    let len = digits.len() + if is_negative { 1 } else { 0 }
+    out.begin_number(is_negative, width, len, fill)
     // Each is an ASCII digit or letter.
     out.put(unsafe { Str.from_bytes_unchecked(digits) })
 }

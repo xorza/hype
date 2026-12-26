@@ -25,7 +25,28 @@ err_brackets.hype:7:9: error: expected an expression, found `]`
 err_brackets.hype:8:11: error: expected an expression, found `]`
     x[1..=]
           ^
-err_brackets.hype:11:10: error: expected an expression, found `)`
+err_brackets.hype:11:24: error: an associated type is stated after the arguments, as in `Trait[i32, Item = u8]`
+fn stated(a: &dyn Into[Error = i32, u8], b: &dyn Into[A = i32, u8, B = u8, u16]) {
+                       ^^^^^
+err_brackets.hype:11:55: error: an associated type is stated after the arguments, as in `Trait[i32, Item = u8]`
+fn stated(a: &dyn Into[Error = i32, u8], b: &dyn Into[A = i32, u8, B = u8, u16]) {
+                                                      ^
+err_brackets.hype:11:68: error: an associated type is stated after the arguments, as in `Trait[i32, Item = u8]`
+fn stated(a: &dyn Into[Error = i32, u8], b: &dyn Into[A = i32, u8, B = u8, u16]) {
+                                                                   ^
+err_brackets.hype:13:10: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
+    xs[i += 1]
+         ^^
+err_brackets.hype:14:11: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
+    xs[*i = 1]
+          ^
+err_brackets.hype:15:14: error: expected `,` or `]`, found `=`
+    xs[i = j = k]
+             ^
+err_brackets.hype:16:12: error: these parentheses hold nothing apart: leave them out
+    xs[i = (Item)]
+           ^
+err_brackets.hype:19:10: error: expected an expression, found `)`
 fn g() { ) }
          ^
 
@@ -75,6 +96,63 @@ File
               Range limits=Closed
                 start: Int 1
                 end: Error ]
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=stated
+      params:
+        Param mutability=Shared name=a
+          ty: Unary op=Ref
+            operand: Dyn
+              ty: Bracket
+                base: Name Into
+                args:
+                  StatedType name=Error
+                    value: Name i32
+                  Name u8
+        Param mutability=Shared name=b
+          ty: Unary op=Ref
+            operand: Dyn
+              ty: Bracket
+                base: Name Into
+                args:
+                  StatedType name=A
+                    value: Name i32
+                  Name u8
+                  StatedType name=B
+                    value: Name u8
+                  Name u16
+      body: Block
+        statements:
+          Bracket
+            base: Name xs
+            args:
+              Binary op=Eq
+                lhs: Name i
+                rhs: Int 1
+              StatedType name=j
+                value: Int 2
+          Bracket
+            base: Name xs
+            args:
+              Binary op=AddAssign
+                lhs: Name i
+                rhs: Int 1
+          Bracket
+            base: Name xs
+            args:
+              Binary op=Assign
+                lhs: Unary op=Deref
+                  operand: Name i
+                rhs: Int 1
+          Bracket
+            base: Name xs
+            args:
+              StatedType name=i
+                value: Name j
+          Bracket
+            base: Name xs
+            args:
+              StatedType name=i
+                value: Paren
+                  inner: Name Item
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=g
       body: Block
         statements:

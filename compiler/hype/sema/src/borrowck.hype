@@ -418,6 +418,7 @@ impl Borrowck {
                                 whole,
                                 dest,
                                 step,
+                                &mir.env,
                                 at,
                             )
                             self.regions.relate(program, ty, given, field, Variance.Covariant, at)
@@ -440,6 +441,7 @@ impl Borrowck {
                                 whole,
                                 dest,
                                 step,
+                                &mir.env,
                                 at,
                             )
                             self.regions.relate(program, ty, given, elem, Variance.Covariant, at)
@@ -851,13 +853,17 @@ impl Borrowck {
         }
     }
 
-    /// Has each of `regions` that `same` says is one with another live as long as it.
+    /// Has each of `regions` that `same` says is one with another, or with constant data, live as long
+    /// as it.
     fn join(self: &mut Self, same: &Same, regions: &[RegionId], at: Point) {
         for joined in &same.joined {
             let region = regions[joined.region.index()]
             let first = regions[joined.first.index()]
             self.regions.outlives(region, first, at)
             self.regions.outlives(first, region, at)
+        }
+        for region in &same.constant {
+            self.regions.outlives(regions[region.index()], CONSTANT, at)
         }
     }
 
@@ -1740,7 +1746,7 @@ impl Borrowck {
                 }
                 is_through = is_through || steps[nth] == Projection.Deref
             }
-            ty = Projection.ty_of(self.program, ty, &steps[nth..nth + 1])
+            ty = Projection.ty_of(self.program, ty, &steps[nth..nth + 1], &self.mir.env)
         }
         is_owned && is_through
     }

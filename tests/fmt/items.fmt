@@ -231,6 +231,14 @@ fn borrows_one_a_line(
     first_parameter: &Parameter,
     second_parameter: &Parameter,
 ) -> &Parameter from first_parameter { }
+fn stated(a: &dyn Iterator[Item = i32], b: &dyn Pair[i32, A = &[u8], B = Vec[T]]) { }
+fn stated_on_lines(
+    a_parameter_of_it: &mut dyn ATraitWithALongName[
+        AnArgument,
+        First = TheFirstTypeOfIt,
+        Second = TheSecond,
+    ],
+) { }
 fn types(
     f: &fn(&T, i32) -> bool uses dyn Out + Send + Sync,
     g: async fn(),

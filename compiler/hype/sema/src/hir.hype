@@ -336,9 +336,9 @@ pub enum LogicOp { And, Or }
 
 /// Whether `ty` is a type whose values a body may hold: neither an error nor one whose fields
 /// are.
-fn is_known(program: &Program, ty: TyId) -> bool {
+fn is_known(program: &Program, ty: TyId, env: &Run) -> bool {
     assert(!program.types.facts(ty).names_value)
-    program.types[ty] != TyKind.Error && !is_broken(program, ty)
+    program.types[ty] != TyKind.Error && !is_broken(program, ty, env)
 }
 
 /// What stands before the name of a function that may wait.
@@ -348,12 +348,12 @@ fn async_word(program: &Program, def: DefId) -> &Str from static {
 
 impl Hir {
     /// Whether nothing in the body stands where an error is reported, so every expression
-    /// and binding has its type. `ret` is what the function returns.
-    pub fn is_whole(self: &Self, program: &Program, ret: TyId) -> bool {
-        is_known(program, ret) &&
-            self.tys.iter().all(|ty| is_known(program, *ty)) &&
-            self.pat_tys.iter().all(|ty| is_known(program, *ty)) &&
-            self.bindings.iter().all(|binding| is_known(program, binding.ty)) &&
+    /// and binding has its type. `ret` is what the function returns, where the bounds `env` hold.
+    pub fn is_whole(self: &Self, program: &Program, ret: TyId, env: &Run) -> bool {
+        is_known(program, ret, env) &&
+            self.tys.iter().all(|ty| is_known(program, *ty, env)) &&
+            self.pat_tys.iter().all(|ty| is_known(program, *ty, env)) &&
+            self.bindings.iter().all(|binding| is_known(program, binding.ty, env)) &&
             self.exprs.iter().all(|expr| *expr != Expr.Error)
     }
 

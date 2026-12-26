@@ -29,7 +29,7 @@ use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, Sizing, ThreadTrait, TyId, TyKind}
 use program.types.DEPTH_MAX
 use program.used_effect.is_shared_effect
-use program.vtable.{dyn_refusal, dyn_slot, dyn_traits}
+use program.vtable.{dyn_refusal, dyn_slot, dyn_traits, stated_ty}
 use syntax.number_type.IntType
 use value.{Value, ValueId}
 
@@ -914,6 +914,7 @@ fn match_ty(program: &Program, pattern: TyId, target: TyId, bindings: &mut [Opti
             ),
         .Dyn(dyn_ty), .Dyn(to) => {
             dyn_ty.def == to.def &&
+                dyn_ty.stated == to.stated &&
                 dyn_ty.threads == to.threads &&
                 match_args(
                     program,
@@ -1056,6 +1057,7 @@ impl Sides {
             .Closure(ClosureTy(def:, args:)), .Closure(ClosureTy(def: other, args: other_args)) =>
                 def == other && of.unify_args(args, other_args, holes, inner),
             .Dyn(dyn_ty), .Dyn(other) => dyn_ty.def == other.def &&
+                dyn_ty.stated == other.stated &&
                 dyn_ty.threads == other.threads &&
                 of.unify_args(dyn_ty.args, other.args, holes, inner),
             .Ref(mutability:, pointee:), .Ref(mutability: other, pointee: other_pointee) =>
@@ -1311,6 +1313,10 @@ pub fn normalize(program: &mut Program, assoc: AssocTy) -> TyId {
         // The one associated type of an operator's trait is what it gives, of the type of
         // its operands.
         return self_arg(program, goal)
+    }
+    if program.types[self_arg(program, goal)] is .Dyn(dyn_ty) &&
+            stated_ty(program, dyn_ty, assoc.item) is Some(ty) {
+        return ty
     }
     // What a parameter's is, its bounds or its argument say.
     let is_open = program.types[self_arg(program, goal)] is .Param(..) | .Assoc(..) | .Infer(..)

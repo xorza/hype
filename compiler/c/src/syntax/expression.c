@@ -245,6 +245,12 @@ static Node *index_arg(Parser *p) {
         return MAKE(p, start, RANGE, CHILD_OF(START, NULL), CHILD_OF(END, end),
                     TAG_OF(LIMITS, limits));
     }
+    if (peek(p) == T_IDENT && nth(p, 1) == T_EQ) {
+        bump(p);
+        bump(p);
+        Node *stated = ty(p);
+        return MAKE(p, start, STATED_TYPE, TOKEN_OF(NAME, start), CHILD_OF(VALUE, stated));
+    }
     Node *value = expression(p);
     if (!open_end(p)) {
         return value;
@@ -252,6 +258,18 @@ static Node *index_arg(Parser *p) {
     bump(p);
     return MAKE(p, start, RANGE, CHILD_OF(START, value), CHILD_OF(END, NULL),
                 TAG_OF(LIMITS, V_HALF_OPEN));
+}
+// Reports each stated type among `args` that an argument follows.
+static void refuse_stated_first(Parser *p, const Node *args) {
+    const Node *last = NULL;
+    for (const Node *arg = args; arg; arg = arg->next) {
+        last = arg->kind == N_STATED_TYPE ? last : arg;
+    }
+    for (const Node *arg = args; last && arg != last; arg = arg->next) {
+        if (arg->kind == N_STATED_TYPE) {
+            problem(p, arg->first, ERR_STATED_BEFORE_ARGUMENT);
+        }
+    }
 }
 static bool worded_pattern(const Parser *p) {
     if (peek(p) != T_IDENT && peek(p) != T_LP) {
@@ -373,6 +391,7 @@ Node *postfix(Parser *p) {
             p->naming = PLAIN_PATTERN;
             Node *args = commas(p, T_RB, index_arg);
             p->naming = around;
+            refuse_stated_first(p, args);
             node = MAKE(p, start, BRACKET, CHILD_OF(BASE, node), LIST_OF(ARGS, args));
         } else if (eat(p, T_DOT)) {
             if (peek(p) == T_AWAIT) {

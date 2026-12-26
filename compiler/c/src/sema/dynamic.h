@@ -5,6 +5,8 @@
 Type object_type(Arena *arena, Bound bound);
 Type boxed_type(Type box);
 Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value);
+// Whether the trait has a `dyn`, once that states what it has to.
+bool has_dyn(Checker *c, const Trait *trait);
 bool may_upcast(Type target, Type source);
 Type dynamic_type(Checker *c, const Node *n, TypeKind outer);
 // The supertrait of an object, or its own trait, with the arguments of `wanted` after `Self`.

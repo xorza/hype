@@ -12,8 +12,8 @@ use core.marker.Copy
 use core.mem.replace
 use core.panic.panic
 use core.vec.Vec
-use program.Program
-use program.def.{Def, DefId, DefKind}
+use program.{NO_ITEMS, Program}
+use program.def.{Def, DefId, DefKind, Parent}
 use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.CheckError
 use program.error.trait_error.TraitError
@@ -24,14 +24,14 @@ use program.module.ModuleId
 use program.package.Symbol
 use program.reported.Reported
 use program.solve.{
-    Unmet, assoc_bounds, impls_of, is_given, iterator_bound, may_hold, self_arg, solve, thread_goal,
-    with_supertraits,
+    Unmet, assoc_bounds, impls_of, is_given, iterator_bound, may_hold, normalize_in, self_arg,
+    solve, thread_goal, with_supertraits,
 }
 use program.subst.{subst, subst_args}
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, NO_THREADS, ThreadMarks, ThreadTrait, TyId, VarKind}
 use program.used_effect.is_effect
-use program.vtable.dyn_trait_ref
+use program.vtable.{dyn_trait_ref, stated_ty}
 use resolve.traits
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
@@ -621,18 +621,57 @@ pub(parent) fn settle_hidings(checker: &mut Checker) {
             continue
         }
         let args = checker.resolved_args(dyn_ty.args) catch _ { continue }
+        let DynTy(def:, stated:, threads:, ..) = dyn_ty
+        let dyn_ty = DynTy(def:, args:, stated:, threads:)
         let program = &mut *checker.names.program
-        let dyn_ty = DynTy(def: dyn_ty.def, args:, threads: dyn_ty.threads)
         let goal = dyn_trait_ref(program, ty, dyn_ty)
         match solve(program, goal, env) {
             Err(unmet) => {
                 let at = checker.names.at(node)
                 traits.unmet(&mut checker.names, unmet.move(), at, None).drop()
             },
-            Ok(_) => { },
+            Ok(_) => if stated_other(checker, ty, dyn_ty, node) is Some((item:, found:, stated:)) {
+                let at = checker.names.at(node)
+                let error = TraitError.StatedOther(ty:, item:, found:, stated:, at:)
+                checker.names.error(SemaError.Trait(error)).drop()
+            },
         }
     }
     checker.body.hidings.clear()
+}
+
+/// The first associated type that `dyn_ty` states and `ty`, which is hidden behind it at `node`, has
+/// as another type. What is not known yet of either becomes what the other says.
+pub(parent) fn stated_other(
+    checker: &mut Checker,
+    ty: TyId,
+    dyn_ty: DynTy,
+    node: NodeId,
+) -> Option[(item: DefId, found: TyId, stated: TyId)] {
+    if dyn_ty.stated == NO_ITEMS {
+        return None
+    }
+    let env = checker.names.scope.env
+    let at = checker.names.at(node)
+    let program = &mut *checker.names.program
+    let of = Vec.from(checker.heap, [dyn_trait_ref(program, ty, dyn_ty)])
+    for held in with_supertraits(program, of.move()) {
+        for nth in 0..checker.names.program.types.items.get(dyn_ty.stated).len() {
+            let program = &mut *checker.names.program
+            let item = program.types.items.get(dyn_ty.stated)[nth]
+            if program.defs[item].parent != Parent.Trait(held.def) {
+                continue
+            }
+            let stated = stated_ty(program, dyn_ty, item) else { continue }
+            let found = normalize_in(program, AssocTy(item:, args: held.args), &env)
+            if !is_same(checker, found, stated, at) {
+                let found = checker.resolved(found)
+                let stated = checker.resolved(stated)
+                return Some((item:, found:, stated:))
+            }
+        }
+    }
+    None
 }
 
 /// Notes that a value of `ty` is taken at `node` as one of a type that says `threads`.

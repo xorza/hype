@@ -1,0 +1,3 @@
+src/main.hype:6:10: error: `@lang(box_get)` marks an item of another shape: `box_get` is the function `fn box_get[@unsized T, A](of: &Box[T, A]) -> &T`
+async fn box_get[@unsized T, A](of: &Box[T, A]) -> &T { unsafe { &*of.pointer } }
+         ^^^^^^^

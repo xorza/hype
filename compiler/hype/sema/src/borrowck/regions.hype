@@ -185,13 +185,14 @@ impl Regions {
 
     /// The type of a part of a value of the type `ty`, whose regions are `regions`, and the
     /// part's regions, which are among them, or the constant data's. Those that one of the part's
-    /// is of are one, `at` which the part is read or written.
+    /// is of are one, `at` which the part is read or written, in a body where the bounds `env` hold.
     pub(parent) fn part(
         self: &mut Self,
         program: &Program,
         ty: TyId,
         regions: PlaceRegions,
         step: Projection,
+        env: &Run,
         at: Point,
     ) -> (ty: TyId, regions: PlaceRegions) {
         // A value an array is made of, at its position.
@@ -199,7 +200,7 @@ impl Regions {
             .ArrayTy(elem:, ..), .Field(..) => { return (ty: elem, regions:) },
             _, _ => { },
         }
-        let part = Projection.ty_of(program, ty, &[step])
+        let part = Projection.ty_of(program, ty, &[step], env)
         let position = match step {
             .Field(field) => field,
             .VariantField(variant:, field:) => { variant_field_index(program, ty, variant, field) },
@@ -258,7 +259,7 @@ impl Regions {
         for step in mir.projection(place) {
             match *step {
                 .Field(..) | .VariantField(..) | .Index(..) | .Range(..) => {
-                    let given = self.part(program, ty, regions, *step, at)
+                    let given = self.part(program, ty, regions, *step, &mir.env, at)
                     ty = given.ty
                     regions = given.regions
                 },

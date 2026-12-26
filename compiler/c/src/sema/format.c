@@ -7,7 +7,7 @@ static const Type unknown = {.name = "?"};
 
 typedef struct {
     unsigned width, precision;
-    bool has_width, fixed, hex;
+    bool has_width, zeros, fixed, hex;
 } Format;
 
 typedef enum {
@@ -48,7 +48,10 @@ static bool read_format(Text spec, Format *f) {
     }
     if (spec.data[at] >= '0' && spec.data[at] <= '9') {
         f->has_width = true;
-        if (!digits(spec, &at, &f->width)) {
+        f->zeros = spec.data[at] == '0';
+        at += f->zeros;
+        /* One zero says it. */
+        if ((at < spec.length && spec.data[at] == '0') || !digits(spec, &at, &f->width)) {
             return false;
         }
     }
@@ -64,6 +67,15 @@ static bool read_format(Text spec, Format *f) {
         ++at;
     }
     return at == spec.length;
+}
+
+static bool is_number(PieceKind kind) {
+    return kind >= P_SIGNED && kind <= P_FIXED;
+}
+
+/* How many fields the variant of a piece has. */
+static size_t fields_of(PieceKind kind) {
+    return kind == P_VALUE ? 1U : kind == P_FIXED ? 4U : is_number(kind) ? 3U : 2U;
 }
 
 static PieceKind piece_kind(Type type) {
@@ -106,7 +118,7 @@ bool lower_show(Checked *checked, Mir *mir, Instruction *call) {
         return false;
     }
     const Variant *v = &record_of(part)->variants[kind];
-    if (v->count != 2) {
+    if (v->count != fields_of(kind)) {
         return false;
     }
     Arena *arena = checked->program->arena;
@@ -130,9 +142,17 @@ bool lower_show(Checked *checked, Mir *mir, Instruction *call) {
     const size_t slot = add_local(arena, mir, part, NULL);
     Expr *part_expr = make_expr(&c, call->at->node, VARIANT, part, NULL);
     part_expr->value.variant = v;
-    Operand *fields = NEW(arena, Operand, 2);
+    Operand *fields = NEW(arena, Operand, 3);
     fields[0] = value;
     fields[1] = (Operand){.type = primitive("usize"), .slot = SIZE_MAX};
+    if (is_number(kind)) {
+        const Type fill = record_of(part)->members[v->start + 2].type;
+        const size_t spaces = add_local(arena, mir, fill, NULL);
+        Expr *made = make_expr(&c, call->at->node, VARIANT, fill, NULL);
+        made->value.variant = &record_of(fill)->variants[0];
+        emit(&b, (Instruction){.kind = ASSEMBLE, .at = made, .dest = spaces});
+        fields[2] = (Operand){.type = fill, .slot = spaces};
+    }
     emit(&b, (Instruction){.kind = ASSEMBLE, .at = part_expr, .args = fields, .dest = slot});
     const size_t address = add_local(arena, mir, ref, NULL);
     Expr *borrowed = make_expr(&c, call->at->node, BORROW, ref, part_expr);
@@ -164,9 +184,15 @@ static Expr *piece(Checker *c, const Node *n, Type type, PieceKind kind, Expr *v
         Expr *width = count(c, n, fmt.width);
         value->next = width;
         width->label = &record_of(type)->members[v->start + 1];
-        if (kind == P_FIXED) {
-            width->next = count(c, n, fmt.precision);
-            width->next->label = &record_of(type)->members[v->start + 2];
+        if (is_number(kind)) {
+            const Member *field = &record_of(type)->members[v->start + 2];
+            Expr *fill = make_variant(c, n, field->type, fmt.zeros ? 1 : 0, NULL);
+            width->next = fill;
+            fill->label = field;
+            if (kind == P_FIXED) {
+                fill->next = count(c, n, fmt.precision);
+                fill->next->label = &record_of(type)->members[v->start + 3];
+            }
         }
     }
     return make_variant(c, n, type, kind, value);
@@ -191,14 +217,18 @@ static Expr *substitution(Checker *c, const Node *p, Type type) {
         if (!read_format(spelling(c->syntax, spec), &fmt)) {
             diagnose(c->syntax,
                      (Problem){.span = spec->span,
-                               .text = "a format is a width, `5`, the digits after a float's "
-                                       "point, `.2`, both, `8.2`, or base 16, `x`, with a width "
-                                       "before it or none; a number of it is at most 65535"});
+                               .text =
+                                   "a format is a width, `5`, or `05` for zeros before a number, "
+                                   "the digits after a float's point, `.2`, both, `8.2`, or "
+                                   "base 16, `x`, with a width before it or none; a number of "
+                                   "it is at most 65535"});
             return NULL;
         }
         const char *why = NULL;
         if (fmt.has_width && kind == P_VALUE) {
             why = "a width is for a number, a `bool`, a `char` and a text, and this is `";
+        } else if (fmt.zeros && !is_number(kind)) {
+            why = "zeros before a width are for a number, and this is `";
         } else if (fmt.fixed && kind != P_F32 && kind != P_F64) {
             why = "digits after the point are for a float, and this is `";
         } else if (fmt.hex && kind != P_SIGNED && kind != P_UNSIGNED) {
@@ -259,7 +289,7 @@ static bool valid_shape(Type fmt, Type part) {
     }
     for (size_t k = 0; k < P_COUNT; k++) {
         const Variant *v = &record_of(part)->variants[k];
-        if (v->count != (k == P_VALUE ? 1U : k == P_FIXED ? 3U : 2U)) {
+        if (v->count != fields_of((PieceKind)k)) {
             return false;
         }
     }

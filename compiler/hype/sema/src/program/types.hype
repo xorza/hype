@@ -6,6 +6,7 @@ use core.cmp.{Eq, max, min}
 use core.marker.Copy
 use core.ops.Index
 use core.vec.Vec
+use program.def.DefId
 use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, ParamTy, TupleField, TyId, TyKind}
 use value.{Value, ValueId}
 
@@ -92,6 +93,7 @@ export struct Types {
     pub lists: SliceInterner[TyId],
     pub tuples: SliceInterner[TupleField],
     pub args: SliceInterner[Arg],
+    pub items: SliceInterner[DefId],
     pub values: Interner[Value],
 }
 
@@ -103,6 +105,7 @@ impl Types {
             lists: SliceInterner.new(heap),
             tuples: SliceInterner.new(heap),
             args: SliceInterner.new(heap),
+            items: SliceInterner.new(heap),
             values: Interner.new(heap),
         )
     }

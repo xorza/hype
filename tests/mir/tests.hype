@@ -26,16 +26,19 @@ pub struct Writer { sink: &mut fn(&Str), is_inside: bool }
 @lang(fmt)
 pub struct Fmt { pieces: &[Piece] }
 
+@lang(fill)
+pub enum Fill { Spaces, Zeros }
+
 @lang(piece)
 pub enum Piece {
     Text(value: &Str, width: usize),
-    Signed(value: i64, width: usize),
-    Unsigned(value: u64, width: usize),
-    Hex(value: u64, width: usize),
-    F16(value: f32, width: usize),
-    F32(value: f32, width: usize),
-    F64(value: f64, width: usize),
-    Fixed(value: f64, width: usize, precision: usize),
+    Signed(value: i64, width: usize, fill: Fill),
+    Unsigned(value: u64, width: usize, fill: Fill),
+    Hex(value: u64, width: usize, fill: Fill),
+    F16(value: f32, width: usize, fill: Fill),
+    F32(value: f32, width: usize, fill: Fill),
+    F64(value: f64, width: usize, fill: Fill),
+    Fixed(value: f64, width: usize, fill: Fill, precision: usize),
     Bool(value: bool, width: usize),
     Char(value: char, width: usize),
     Value(value: &dyn Show),

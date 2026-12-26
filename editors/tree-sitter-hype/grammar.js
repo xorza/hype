@@ -609,7 +609,10 @@ module.exports = grammar({
       ),
 
     // `Parser.index_argument`: an end of a range in the brackets of an index may be left out.
-    _index_argument: ($) => choice($._expression, alias($._open_range, $.range)),
+    _index_argument: ($) => choice($._expression, alias($._open_range, $.range), $.stated_type),
+
+    // An associated type that a trait is written with, `Item = i32` of `dyn Iterator[Item = i32]`.
+    stated_type: ($) => prec(1, seq(field("name", $.name), "=", field("value", $._operand))),
 
     _open_range: ($) =>
       choice(

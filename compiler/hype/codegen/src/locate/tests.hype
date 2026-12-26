@@ -10,8 +10,8 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use draft.Draft
 use frame.Frame
-use ir.function.{BlockId, ENTRY, End, Function, Slot}
-use ir.inst.{Class, ValueId}
+use ir.function.{BlockId, End, Function, Slot}
+use ir.inst.{Class, Cond, ValueId}
 use ir.variable.{Base, Bytes, Home, Mark, Named, Reach, Shown, Variable}
 use link.frame.RegKind
 use link.variable
@@ -20,111 +20,279 @@ use locate.{Known, Locator}
 use machine.Machine
 use plan.{Action, Held, Plan}
 use registers.{AnyReg, Needs, RegSet}
+use rows.{CodePlace, Rows}
 use scopes.Scopes
 use select.Selected
 use sema.value.bin_op.BinOp
 use sema.value.panic_kind.PanicKind
+use source.span.Span
 use spots.{BlockSpot, Spot, Spots}
 use system.System
 use x86_64.assembler.X64Assembler
 
-/// `rax`, which gives a result, `rbx`, which a call keeps, and `rdi`, which passes an argument.
+/// `rax` and `rcx`, which a call loses, `rbx`, which it keeps, `rsi` and `rdi`, which pass arguments, and
+/// `r11`, the scratch register.
 comptime RAX: usize = 0
+
+comptime RCX: usize = 1
 
 comptime RBX: usize = 3
 
+comptime RSI: usize = 6
+
 comptime RDI: usize = 7
 
-/// Where the code that panics starts and ends.
-comptime ASIDE: usize = 24
+comptime R11: usize = 11
 
-comptime SIZE: usize = 34
+/// How many bytes each step takes: what begins the function or writes a block's parameters to memory, an
+/// action, a branch, a return, and the code that a check goes to. A jump goes to the next block and has none.
+comptime STEP: usize = 4
 
-/// A function with a slot of 8 bytes, whose code is as [`plan`] has it:
-///
-/// ```text
-/// 0(v0):
-///     v1 = v0 + v0        checked, in rbx
-///     call                loses rax and rdi
-///     v3 = v1 + v1        in rax
-///     jump 1(v3)
-/// 1(v4):
-///     return v4
-/// ```
-fn drafted(heap: Heap) -> Function {
-    mut draft = Draft.new(heap)
-    draft.block(&[Class.Word]).drop()
-    let first = draft.int(BinOp.Add, ValueId.new(0), ValueId.new(0))
-    draft.call(&[]).drop()
-    let second = draft.int(BinOp.Add, first, first)
-    draft.jump(1, &[second])
-    draft.block(&[Class.Word]).drop()
-    let values = draft.function.push_list(&[ValueId.new(4)])
-    draft.end(End.Return(values))
-    draft.function.slots.push(Slot(size: 8, align: 8)).drop()
-    draft.function.move()
+/// A function with its plan, written a step at a time.
+struct Case {
+    heap: Heap,
+    function: Function,
+    plan: Plan,
+    selected: Selected,
+    spots: Spots,
+    checks: Vec[Check],
+    rows: Rows,
+    /// Where each variable's name stands for it, by its index.
+    names: Vec[Option[Span]],
+    marks: Vec[MarkIn],
+    /// Where the next step starts.
+    size: usize,
 }
 
-fn plan(heap: Heap, function: &Function) -> (plan: Plan, spots: Spots) {
-    let rax = AnyReg.of(RAX)
-    let rbx = AnyReg.of(RBX)
-    let rdi = AnyReg.of(RDI)
-    mut plan = Plan.new(heap)
-    plan.start(function)
-    plan.held.push(Held(reg: rdi, value: ValueId.new(0)))
-    plan.held.push(Held(reg: rdi, value: ValueId.new(4)))
-    plan.starts[0] = Run.new(0, 1)
-    plan.starts[1] = Run.new(1, 2)
-    plan.given[1] = Some(rbx)
-    plan.given[3] = Some(rax)
-    plan.saved.push(rbx)
-    mut spots = Spots.new(heap)
-    spots.start(4)
-    let steps = [
-        (action: Action.Inst(ValueId.new(1)), start: 4_usize, end: 8_usize),
-        (action: Action.Inst(ValueId.new(2)), start: 8, end: 13),
-        (action: Action.Inst(ValueId.new(3)), start: 13, end: 17),
-        (action: Action.Move(to: rdi, from: rax, class: Class.Word), start: 17, end: 20),
-    ]
-    for nth in 0..steps.len() {
-        plan.actions.push(steps[nth].action)
-        spots.actions[nth] = Spot(start: steps[nth].start, end: steps[nth].end)
+struct MarkIn { block: usize, mark: Mark }
+
+/// Where some bytes of a variable are told to be.
+struct Told { variable: usize, start: usize, end: usize, from: usize, size: usize, place: Place }
+
+impl Case {
+    /// Of a function that is drafted, whose instructions lose nothing yet.
+    fn new(heap: Heap, function: Function) -> Self {
+        mut plan = Plan.new(heap)
+        plan.start(&function)
+        mut selected = Selected.new(heap)
+        for inst in &function.insts {
+            selected.ops.push(inst.op)
+            selected.needs.push(Needs.any())
+        }
+        mut rows = Rows.new(heap)
+        rows.push(0, CodePlace(call: None, source: 0))
+        Case(
+            heap:,
+            function: function.move(),
+            plan: plan.move(),
+            selected: selected.move(),
+            spots: Spots.new(heap),
+            checks: Vec.new(heap),
+            rows: rows.move(),
+            names: Vec.new(heap),
+            marks: Vec.new(heap),
+            size: 0,
+        )
     }
-    plan.blocks[0] = Run.new(0, 3)
-    plan.ways[0] = Run.new(3, 4)
-    plan.blocks[1] = Run.new(4, 4)
-    spots.blocks.push(BlockSpot(start: 0, body: 4, end: 17))
-    spots.blocks.push(BlockSpot(start: 20, body: 20, end: 20))
-    spots.blocks_end = ASIDE
-    spots.checks.push(Spot(start: ASIDE, end: SIZE))
-    (plan: plan.move(), spots: spots.move())
-}
 
-/// Adds a variable of the function, and marks of it: before which instruction, and what the bytes are.
-fn add(
-    function: &mut Function,
-    size: u64,
-    reach: Reach,
-    home: Option[Base],
-    marks: &[(before: usize, from: u64, size: u64, shown: Shown)],
-) {
-    let id = function.variables.push(
-        Variable(
-            instance: Id.new(0),
-            call: None,
-            named: Named.Captured(0),
-            size:,
-            reach:,
-            home: match home {
-                Some(base) => Some(Home(base:, offset: 0)),
-                None => None,
+    /// The register each of these values is given in.
+    fn given(self: &mut Self, values: &[(value: usize, reg: usize)]) {
+        for (value:, reg:) in values {
+            self.plan.given[*value] = Some(AnyReg.of(*reg))
+        }
+    }
+
+    fn loses(self: &mut Self, value: usize, regs: &[usize]) {
+        for reg in regs {
+            self.selected.needs[value].lost.add(AnyReg.of(*reg))
+        }
+    }
+
+    fn step(self: &mut Self) -> Spot {
+        let start = self.size
+        self.size += STEP
+        Spot(start:, end: self.size)
+    }
+
+    fn actions(self: &mut Self, steps: &[Action]) -> Run {
+        let start = self.plan.actions.len()
+        for action in steps {
+            self.plan.actions.push(*action)
+            let spot = self.step()
+            self.spots.actions.push(spot)
+        }
+        Run.new(start, self.plan.actions.len())
+    }
+
+    /// Writes the next block: what the registers hold as it begins, its actions, and the moves of the way on
+    /// that stand after its end.
+    fn block(
+        self: &mut Self,
+        held: &[(reg: usize, value: usize)],
+        steps: &[Action],
+        moves: &[Action],
+    ) {
+        let nth = self.spots.blocks.len()
+        let start = self.size
+        let first = self.plan.held.len()
+        for (reg:, value:) in held {
+            self.plan.held.push(Held(reg: AnyReg.of(*reg), value: ValueId.new(*value)))
+        }
+        self.plan.starts[nth] = Run.new(first, self.plan.held.len())
+        let block = self.function.blocks[BlockId.new(nth)]
+        mut is_written = false
+        for param in block.params {
+            is_written = is_written ||
+                self.plan.is_in_memory[param] && self.plan.given[param] is Some(_)
+        }
+        if nth == 0 || is_written {
+            self.step().drop()
+        }
+        let body = self.size
+        let run = self.actions(steps)
+        self.plan.blocks[nth] = run
+        self.spots.blocks.push(BlockSpot(start:, body:, end: self.size))
+        let way = match block.end {
+            .Jump(..) | .Stop => 0_usize,
+            .Return(..) => {
+                self.step().drop()
+                0
             },
-        ),
-    )
-    for (before:, from:, size:, shown:) in marks {
-        let bytes = Bytes(offset: *from, size: *size)
-        function.marks.push(Mark(before: *before, variable: id, bytes:, shown: *shown))
+            .Branch(yes:, ..) => {
+                self.step().drop()
+                if yes.index() == nth + 1 { 0 } else { 1 }
+            },
+        }
+        let run = self.actions(moves)
+        self.plan.ways[2 * nth + way] = run
+        self.spots.blocks_end = self.size
     }
+
+    /// Writes the moves of a way that stand after the blocks.
+    fn aside(self: &mut Self, block: usize, way: usize, moves: &[Action]) {
+        let run = self.actions(moves)
+        self.plan.ways[2 * block + way] = run
+    }
+
+    /// Writes the code that a check goes to, which is of the instructions from `first` to `last`.
+    fn check(self: &mut Self, first: usize, last: usize) {
+        self.checks.push(
+            Check(
+                kind: PanicKind.Overflow,
+                origin: Id.new(0),
+                label: Code.new(self.heap).label(),
+                first: ValueId.new(first),
+                last: ValueId.new(last),
+            ),
+        )
+        let spot = self.step()
+        self.spots.checks.push(spot)
+    }
+
+    /// Adds a variable, and marks of it: in which block and before which instruction, and what the bytes are.
+    fn add(
+        self: &mut Self,
+        size: u64,
+        reach: Reach,
+        home: Option[Home],
+        marks: &[(block: usize, before: usize, from: u64, size: u64, shown: Shown)],
+    ) {
+        let variable = self.function.variables.push(
+            Variable(
+                instance: Id.new(0),
+                call: None,
+                named: Named.Captured(0),
+                size:,
+                reach:,
+                home:,
+            ),
+        )
+        self.names.push(None)
+        for (block:, before:, from:, size:, shown:) in marks {
+            let bytes = Bytes(offset: *from, size: *size)
+            let mark = Mark(before: *before, variable:, bytes:, shown: *shown)
+            self.marks.push(MarkIn(block: *block, mark:))
+        }
+    }
+
+    /// Adds a variable of 8 bytes, all of which its marks tell of.
+    fn word(self: &mut Self, marks: &[(block: usize, before: usize, shown: Shown)]) {
+        mut all = Vec.new(self.heap)
+        for (block:, before:, shown:) in marks {
+            all.push((block: *block, before: *before, from: 0_u64, size: 8_u64, shown: *shown))
+        }
+        self.add(8, Reach.Own, None, all.as_slice())
+    }
+
+    fn locate(self: &mut Self) -> Locator {
+        self.marks.as_mut_slice().sort_by(|a, b| {
+            match a.block.cmp(&b.block) {
+                .Equal => a.mark.before.cmp(&b.mark.before),
+                order => order,
+            }
+        })
+        mut next = 0_usize
+        for nth in 0..self.function.blocks.len() {
+            let start = next
+            while next < self.marks.len() && self.marks[next].block == nth {
+                self.function.marks.push(self.marks[next].mark)
+                next += 1
+            }
+            self.function.blocks[BlockId.new(nth)].marks = Run.new(start, next)
+        }
+        mut frame = Frame.new(self.heap)
+        assert(frame.lay_out(&self.function, &self.plan, 0))
+        let registers = X64Assembler.registers(self.heap, System.Linux)
+        let scopes = Scopes.of_names(
+            self.heap,
+            &self.function,
+            self.names.as_slice(),
+            &self.rows,
+            &[],
+            self.size,
+            self.spots.blocks_end,
+        )
+        let known = Known(
+            function: &self.function,
+            selected: &self.selected,
+            registers: &registers,
+            plan: &self.plan,
+            frame: &frame,
+            spots: &self.spots,
+            scopes: &scopes,
+            checks: self.checks.as_slice(),
+            size: self.size,
+        )
+        mut locator = Locator.new(self.heap)
+        // One that is used again forgets the function before.
+        locator.fill(known)
+        locator.fill(known)
+        locator
+    }
+}
+
+fn is_told(locator: &Locator, expected: &[Told]) {
+    mut nth = 0_usize
+    mut from = 0_usize
+    for located in &locator.variables {
+        for span in &locator.spans[from..located.spans_end] {
+            assert(nth < expected.len())
+            let Told(variable: id, start:, end:, from:, size:, place:) = &expected[nth]
+            assert(located.variable.index() == *id)
+            let bytes = variable.Bytes(offset: *from, size: *size)
+            if *span != ShownSpan(start: *start, end: *end, bytes:, place: *place) {
+                panic("${nth}: ${span.start} to ${span.end}, and not ${*start} to ${*end}")
+            }
+            nth += 1
+        }
+        from = located.spans_end
+    }
+    assert(nth == expected.len())
+}
+
+/// The 8 bytes of a variable.
+fn whole(variable: usize, start: usize, end: usize, place: Place) -> Told {
+    Told(variable:, start:, end:, from: 0, size: 8, place:)
 }
 
 fn reg(number: usize) -> Place {
@@ -135,125 +303,374 @@ fn past(base: variable.Base, offset: i64) -> Address {
     Address(base:, offset:, loads: [0, 0, 0], load_count: 0)
 }
 
+fn value(index: usize) -> Shown {
+    Shown.Value(ValueId.new(index))
+}
+
+fn inst(index: usize) -> Action {
+    Action.Inst(ValueId.new(index))
+}
+
+fn moved(to: usize, from: usize) -> Action {
+    Action.Move(to: AnyReg.of(to), from: AnyReg.of(from), class: Class.Word)
+}
+
+fn sum(draft: &mut Draft, lhs: usize, rhs: usize) {
+    draft.int(BinOp.Add, ValueId.new(lhs), ValueId.new(rhs)).drop()
+}
+
+fn give_back(draft: &mut Draft) {
+    let none = draft.function.push_list(&[])
+    draft.end(End.Return(none))
+}
+
+fn branch(draft: &mut Draft, lhs: usize, rhs: usize, yes: usize, no: usize) {
+    draft.branch(Cond.Lt, ValueId.new(lhs), ValueId.new(rhs), (yes:, no:))
+}
+
 test "a variable is where the values are that its marks name" fn(heap: Heap) {
-    mut function = drafted(heap)
-    let v0 = Shown.Value(ValueId.new(0))
-    let v1 = Shown.Value(ValueId.new(1))
-    let v3 = Shown.Value(ValueId.new(3))
-    let own = Reach.Own
+    // 0(v0): v1 = v0 + v0, which is checked, a call, v3 = v1 + v1, and a jump to 1(v3).
+    // 1(v4): return.
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.Word]).drop()
+    sum(&mut draft, 0, 0)
+    draft.call(&[]).drop()
+    sum(&mut draft, 1, 1)
+    draft.jump(1, &[ValueId.new(3)])
+    draft.block(&[Class.Word]).drop()
+    give_back(&mut draft)
+    draft.function.slots.push(Slot(size: 8, align: 8)).drop()
+    mut case = Case.new(heap, draft.function.move())
+    case.given(&[(value: 1, reg: RBX), (value: 3, reg: RAX)])
+    case.loses(2, &[RAX, RDI])
+    case.plan.saved.push(AnyReg.of(RBX))
+    let steps = [inst(1), inst(2), inst(3)]
+    case.block(&[(reg: RDI, value: 0)], steps.as_slice(), &[moved(RDI, RAX)])
+    case.block(&[(reg: RDI, value: 4)], &[], &[])
+    case.check(1, 1)
+
     // From the first instruction on, before the body even, to one byte into the call, which loses it.
-    add(&mut function, 8, own, None, &[(before: 1, from: 0, size: 8, shown: v0)])
+    case.word(&[(block: 0, before: 1, shown: value(0))])
     // Over the call and into the next block, up to where the caller has its register back.
-    add(&mut function, 8, own, None, &[(before: 2, from: 0, size: 8, shown: v1)])
+    case.word(&[(block: 0, before: 2, shown: value(1))])
     // In its slot always.
-    add(&mut function, 8, own, Some(Base.Slot(Id.new(0))), &[])
+    case.add(8, Reach.Own, Some(Home(base: Base.Slot(Id.new(0)), offset: 0)), &[])
     // In two parts, both gone at the end of the first block.
     let parts = [
-        (before: 3_usize, from: 0_u64, size: 8_u64, shown: Shown.Const(7)),
-        (before: 3, from: 8, size: 8, shown: v1),
-        (before: 4, from: 0, size: 16, shown: Shown.Nowhere),
+        (block: 0_usize, before: 3_usize, from: 0_u64, size: 8_u64, shown: Shown.Const(7)),
+        (block: 0, before: 3, from: 8, size: 8, shown: value(1)),
+        (block: 0, before: 4, from: 0, size: 16, shown: Shown.Nowhere),
     ]
-    add(&mut function, 16, own, None, &parts)
+    case.add(16, Reach.Own, None, &parts)
     // A number, which the code that panics shows too.
-    add(&mut function, 8, own, None, &[(before: 1, from: 0, size: 8, shown: Shown.Const(9))])
+    case.word(&[(block: 0, before: 1, shown: Shown.Const(9))])
     // Where a jump copies a value, it is still in the register it was given in.
-    add(&mut function, 8, own, None, &[(before: 4, from: 0, size: 8, shown: v3)])
+    case.word(&[(block: 0, before: 4, shown: value(3))])
     // Of no bytes.
-    add(&mut function, 0, own, None, &[])
+    case.add(0, Reach.Own, None, &[])
     // 24 bytes past where a value points, all of them.
-    let through = Reach.Through(24)
-    add(&mut function, 40, through, None, &[(before: 2, from: 0, size: 8, shown: v1)])
-    // The marks of a block stand by the instructions.
-    function.marks.as_mut_slice().sort_by(|a, b| a.before.cmp(&b.before))
-    function.blocks[ENTRY].marks = Run.new(0, function.marks.len())
-    function.blocks[BlockId.new(1)].marks = Run.new(function.marks.len(), function.marks.len())
+    let points = [(block: 0_usize, before: 2_usize, from: 0_u64, size: 8_u64, shown: value(1))]
+    case.add(40, Reach.Through(24), None, &points)
 
-    let (plan:, spots:) = plan(heap, &function)
-    let registers = X64Assembler.registers(heap, System.Linux)
-    mut selected = Selected.new(heap)
-    for inst in &function.insts {
-        selected.ops.push(inst.op)
-        selected.needs.push(Needs.any())
-    }
-    selected.needs[2].lost = RegSet.of(&[AnyReg.of(RAX), AnyReg.of(RDI)])
-    mut frame = Frame.new(heap)
-    assert(frame.lay_out(&function, &plan, 0))
-    let checks = [
-        Check(
-            kind: PanicKind.Overflow,
-            origin: Id.new(0),
-            label: Code.new(heap).label(),
-            first: ValueId.new(1),
-            last: ValueId.new(1),
-        ),
-    ]
-    let scopes = Scopes.of_one(heap, function.variables.len())
-    mut locator = Locator.new(heap)
-    let known = Known(
-        function: &function,
-        selected: &selected,
-        registers: &registers,
-        plan: &plan,
-        frame: &frame,
-        spots: &spots,
-        scopes: &scopes,
-        checks: checks.as_slice(),
-        size: SIZE,
-    )
-    // One that is used again forgets the function before.
-    locator.fill(known)
-    locator.fill(known)
-
+    let locator = case.locate()
+    assert(locator.variables.as_slice().iter().all(|located| located.scope is None))
     // The slot is at the stack pointer. Above it are 8 bytes of nothing or of `rbx`, and the 16 of the
     // caller's frame pointer and of the address to return to: 32 in all.
     let slot = Place.At(past(variable.Base.Caller, -32))
-    let expected = [
-        (
-            variable: 0_usize,
-            start: 0_usize,
-            end: 9_usize,
-            from: 0_usize,
-            size: 8_usize,
-            place: reg(RDI),
-        ),
-        (variable: 1, start: 8, end: 21, from: 0, size: 8, place: reg(RBX)),
-        (variable: 2, start: 0, end: SIZE, from: 0, size: 8, place: slot),
-        (variable: 3, start: 13, end: 17, from: 0, size: 8, place: Place.Const(7)),
-        (variable: 3, start: 13, end: 17, from: 8, size: 8, place: reg(RBX)),
-        (variable: 4, start: 4, end: ASIDE, from: 0, size: 8, place: Place.Const(9)),
-        (variable: 4, start: ASIDE, end: SIZE, from: 0, size: 8, place: Place.Const(9)),
-        (variable: 5, start: 17, end: ASIDE, from: 0, size: 8, place: reg(RAX)),
-        (
-            variable: 6,
-            start: 0,
-            end: SIZE,
-            from: 0,
-            size: 0,
-            place: Place.At(past(variable.Base.Caller, 0)),
-        ),
-        (
-            variable: 7,
-            start: 8,
-            end: 21,
-            from: 0,
-            size: 40,
-            place: Place.At(past(variable.Base.Reg(u8.from(RBX)), 24)),
-        ),
-    ]
-    mut nth = 0_usize
-    mut from = 0_usize
-    for located in &locator.variables {
-        assert(located.scope is None)
-        for span in &locator.spans[from..located.spans_end] {
-            let (variable: id, start:, end:, from:, size:, place:) = expected[nth]
-            assert(located.variable.index() == id)
-            let bytes = variable.Bytes(offset: from, size:)
-            if *span != ShownSpan(start:, end:, bytes:, place:) {
-                panic("${id}: ${span.start} to ${span.end}, and not ${start} to ${end}")
-            }
-            nth += 1
-        }
-        from = located.spans_end
+    let nowhere = Place.At(past(variable.Base.Caller, 0))
+    let through = Place.At(past(variable.Base.Reg(u8.from(RBX)), 24))
+    is_told(
+        &locator,
+        &[
+            whole(0, 0, 9, reg(RDI)),
+            whole(1, 8, 21, reg(RBX)),
+            whole(2, 0, 28, slot),
+            whole(3, 12, 16, Place.Const(7)),
+            Told(variable: 3, start: 12, end: 16, from: 8, size: 8, place: reg(RBX)),
+            whole(4, 4, 24, Place.Const(9)),
+            whole(4, 24, 28, Place.Const(9)),
+            whole(5, 16, 24, reg(RAX)),
+            Told(variable: 6, start: 0, end: 28, from: 0, size: 0, place: nowhere),
+            Told(variable: 7, start: 8, end: 21, from: 0, size: 40, place: through),
+        ],
+    )
+}
+
+test "no variable is told to be in a scratch register" fn(heap: Heap) {
+    // A call that takes the two parameters the other way round, so that a ring of moves goes by `r11`.
+    let ring = [moved(R11, RDI), moved(RDI, RSI), moved(RSI, R11)]
+    let held = [(reg: RDI, value: 0_usize), (reg: RSI, value: 1)]
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.Word, Class.Word]).drop()
+    draft.call(&[ValueId.new(1), ValueId.new(0)]).drop()
+    give_back(&mut draft)
+    mut case = Case.new(heap, draft.function.move())
+    case.loses(2, &[RAX, RSI, RDI])
+    case.block(&held, &[ring[0], ring[1], ring[2], inst(2)], &[])
+    case.word(&[(block: 0, before: 2, shown: value(0))])
+    case.word(&[(block: 0, before: 2, shown: value(1))])
+    // The moves are at 4, 8 and 12, and the call at 16.
+    is_told(
+        &case.locate(),
+        &[
+            whole(0, 0, 9, reg(RDI)),
+            whole(0, 16, 17, reg(RSI)),
+            whole(1, 0, 13, reg(RSI)),
+            whole(1, 13, 17, reg(RDI)),
+        ],
+    )
+
+    // The same ring on the way to the second block, whose moves stand apart.
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.Word, Class.Word]).drop()
+    branch(&mut draft, 0, 1, 1, 2)
+    draft.block(&[]).drop()
+    give_back(&mut draft)
+    draft.block(&[]).drop()
+    give_back(&mut draft)
+    mut case = Case.new(heap, draft.function.move())
+    case.block(&held, &[], &[])
+    case.block(&[], &[], &[])
+    case.block(&[], &[], &[])
+    case.aside(0, 1, &ring)
+    case.word(&[(block: 0, before: 2, shown: value(0))])
+    case.word(&[(block: 0, before: 2, shown: value(1))])
+    // The second block is at 12, and the blocks end at 16.
+    is_told(
+        &case.locate(),
+        &[
+            whole(0, 0, 12, reg(RDI)),
+            whole(0, 12, 16, reg(RSI)),
+            whole(1, 0, 12, reg(RSI)),
+            whole(1, 12, 16, reg(RDI)),
+        ],
+    )
+}
+
+test "a loop has what its first way there and its last turn agree of" fn(heap: Heap) {
+    // 0(v0): jump to 1(v0).
+    // 1(v1): v2 = v1 + v0, and on to 1(v2) or 2.
+    // 2: return.
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.Word]).drop()
+    draft.jump(1, &[ValueId.new(0)])
+    draft.block(&[Class.Word]).drop()
+    sum(&mut draft, 1, 0)
+    branch(&mut draft, 2, 0, 1, 2)
+    draft.block(&[]).drop()
+    give_back(&mut draft)
+    mut case = Case.new(heap, draft.function.move())
+    case.given(&[(value: 2, reg: RAX)])
+    case.plan.saved.push(AnyReg.of(RBX))
+    case.block(&[(reg: RDI, value: 0)], &[], &[moved(RBX, RDI)])
+    case.block(&[(reg: RBX, value: 1), (reg: RDI, value: 0)], &[inst(2)], &[])
+    case.block(&[], &[], &[])
+    case.aside(1, 0, &[moved(RBX, RAX)])
+    // The parameter of the loop, which the block after it has too, up to where the caller has `rbx` back.
+    case.word(&[(block: 1, before: 2, shown: value(1))])
+    // One from before the loop.
+    case.word(&[(block: 0, before: 1, shown: value(0))])
+    // One that is another number at the end of a turn than before the first.
+    case.word(
+        &[
+            (block: 0, before: 1, shown: Shown.Const(1)),
+            (block: 1, before: 3, shown: Shown.Const(2)),
+        ],
+    )
+    // The loop is at 8, its branch at 12, the block after it at 16, and the blocks end at 20.
+    is_told(
+        &case.locate(),
+        &[
+            whole(0, 8, 17, reg(RBX)),
+            whole(1, 0, 20, reg(RDI)),
+            whole(2, 4, 8, Place.Const(1)),
+            whole(2, 12, 20, Place.Const(2)),
+        ],
+    )
+}
+
+test "where two ways meet a value is in the register that both have it in" fn(heap: Heap) {
+    // 0(v0, v1): on to 1 or 2.
+    // 1: v2 = v0 + v0, and a jump to 3.
+    // 2: a call, and a jump to 3.
+    // 3: return.
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.Word, Class.Word]).drop()
+    branch(&mut draft, 0, 1, 1, 2)
+    draft.block(&[]).drop()
+    sum(&mut draft, 0, 0)
+    draft.jump(3, &[])
+    draft.block(&[]).drop()
+    draft.call(&[]).drop()
+    draft.jump(3, &[])
+    draft.block(&[]).drop()
+    give_back(&mut draft)
+    mut case = Case.new(heap, draft.function.move())
+    case.given(&[(value: 2, reg: RCX)])
+    case.loses(3, &[RSI])
+    case.block(&[(reg: RDI, value: 0), (reg: RSI, value: 1)], &[], &[])
+    case.block(&[], &[inst(2)], &[])
+    case.block(&[], &[moved(RAX, RSI), inst(3)], &[])
+    case.block(&[(reg: RDI, value: 0)], &[], &[])
+    case.word(&[(block: 0, before: 2, shown: value(0))])
+    // In `rsi` by the one way and in `rax` by the other, so the last block has it nowhere.
+    case.word(&[(block: 0, before: 2, shown: value(1))])
+    // The second way is at 12, its call at 16, and the last block at 20.
+    is_told(
+        &case.locate(),
+        &[whole(0, 0, 24, reg(RDI)), whole(1, 0, 17, reg(RSI)), whole(1, 17, 20, reg(RAX))],
+    )
+}
+
+test "a value that has memory is there from where it is written on" fn(heap: Heap) {
+    // The memory is at the stack pointer, 16 bytes under the 16 of the frame pointer and of the address to
+    // return to.
+    let memory = past(variable.Base.Caller, -32)
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.Word]).drop()
+    sum(&mut draft, 0, 0)
+    draft.call(&[]).drop()
+    give_back(&mut draft)
+    mut case = Case.new(heap, draft.function.move())
+    case.given(&[(value: 1, reg: RAX)])
+    case.plan.spill(ValueId.new(1))
+    case.loses(2, &[RAX])
+    case.block(&[(reg: RDI, value: 0)], &[inst(1), inst(2)], &[])
+    case.word(&[(block: 0, before: 2, shown: value(1))])
+    is_told(&case.locate(), &[whole(0, 8, 16, Place.At(memory))])
+
+    // A parameter is in its register until the block has written it.
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.Word]).drop()
+    sum(&mut draft, 0, 0)
+    give_back(&mut draft)
+    mut case = Case.new(heap, draft.function.move())
+    case.given(&[(value: 0, reg: RDI), (value: 1, reg: RAX)])
+    case.plan.spill(ValueId.new(0))
+    case.block(&[(reg: RDI, value: 0)], &[inst(1)], &[])
+    case.add(8, Reach.Own, Some(Home(base: Base.Value(ValueId.new(0)), offset: 8)), &[])
+    mut behind = memory
+    behind.loads[0] = 8
+    behind.load_count = 1
+    is_told(
+        &case.locate(),
+        &[
+            whole(0, 0, 4, Place.At(past(variable.Base.Reg(u8.from(RDI)), 8))),
+            whole(0, 4, 12, Place.At(behind)),
+        ],
+    )
+
+    // 0(v0): jump to 1(v0).
+    // 1(v1): v2 = v1 + v0, and on to 2 or 3.
+    // 2: v3 = v1 + v1, and a jump to 1(v3).
+    // 3: return.
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.Word]).drop()
+    draft.jump(1, &[ValueId.new(0)])
+    draft.block(&[Class.Word]).drop()
+    sum(&mut draft, 1, 0)
+    branch(&mut draft, 2, 0, 2, 3)
+    draft.block(&[]).drop()
+    sum(&mut draft, 1, 1)
+    draft.jump(1, &[ValueId.new(3)])
+    draft.block(&[]).drop()
+    give_back(&mut draft)
+    mut case = Case.new(heap, draft.function.move())
+    let param = ValueId.new(1)
+    case.given(&[(value: 2, reg: RCX), (value: 3, reg: RAX)])
+    case.plan.spill(param)
+    let first = [Action.Store(value: param, from: AnyReg.of(RDI))]
+    case.block(&[(reg: RDI, value: 0)], &[], first.as_slice())
+    case.block(&[(reg: RDI, value: 0)], &[inst(2)], &[])
+    case.block(&[], &[inst(3)], &[Action.Store(value: param, from: AnyReg.of(RAX))])
+    case.block(&[], &[], &[])
+    case.word(&[(block: 1, before: 2, shown: value(1))])
+    // The next one is written at 20, at the end of the turn, and the last block is at 24.
+    is_told(
+        &case.locate(),
+        &[whole(0, 8, 21, Place.At(memory)), whole(0, 24, 28, Place.At(memory))],
+    )
+}
+
+test "where a check fails is told what was so before its first instruction" fn(heap: Heap) {
+    // v2 = v0 + v1 and v3 = v2 + v0, with one check of both.
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.Word, Class.Word]).drop()
+    sum(&mut draft, 0, 1)
+    sum(&mut draft, 2, 0)
+    give_back(&mut draft)
+    mut case = Case.new(heap, draft.function.move())
+    case.given(&[(value: 2, reg: RAX), (value: 3, reg: RCX)])
+    case.block(&[(reg: RDI, value: 0), (reg: RBX, value: 1)], &[inst(2), inst(3)], &[])
+    case.check(2, 3)
+    // The panic that is called loses `rdi`, and keeps `rbx`.
+    case.word(&[(block: 0, before: 2, shown: value(0))])
+    case.word(&[(block: 0, before: 2, shown: value(1))])
+    // From between the two on.
+    case.word(&[(block: 0, before: 3, shown: Shown.Const(5))])
+    // The return is at 12, and the check goes to 16.
+    is_told(
+        &case.locate(),
+        &[
+            whole(0, 0, 16, reg(RDI)),
+            whole(1, 0, 16, reg(RBX)),
+            whole(1, 16, 20, reg(RBX)),
+            whole(2, 8, 16, Place.Const(5)),
+        ],
+    )
+}
+
+test "a variable is told of in the code of its scope" fn(heap: Heap) {
+    // The bytes 10 to 50 of the source are a block, and in it 20 to 40 are another. Of three instructions the
+    // first and the last are in the outer one, and the second in the inner one, with a check of each of
+    // the last two.
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.Word]).drop()
+    for _ in 0_usize..3 {
+        sum(&mut draft, 0, 0)
     }
-    assert(nth == expected.len())
+    give_back(&mut draft)
+    mut case = Case.new(heap, draft.function.move())
+    case.block(&[(reg: RDI, value: 0)], &[inst(1), inst(2), inst(3)], &[])
+    case.check(2, 2)
+    case.check(3, 3)
+    let places = [(at: 4_usize, source: 12_usize), (at: 8, source: 22), (at: 12, source: 45)]
+    for (at:, source:) in &places {
+        case.rows.push(*at, CodePlace(call: None, source: *source))
+    }
+    case.rows.push(20, CodePlace(call: None, source: 22))
+    case.rows.push(24, CodePlace(call: None, source: 45))
+    // The inner one's stands first, and is the last told of.
+    case.word(
+        &[
+            (block: 0, before: 1, shown: Shown.Const(3)),
+            (block: 0, before: 2, shown: Shown.Const(4)),
+        ],
+    )
+    case.word(&[(block: 0, before: 1, shown: Shown.Const(2))])
+    case.word(&[(block: 0, before: 1, shown: Shown.Const(1))])
+    case.names[0] = Some(Span.new(20, 40))
+    case.names[1] = Some(Span.new(10, 50))
+    let locator = case.locate()
+    let expected = [
+        (variable: 2_usize, scope: None),
+        (variable: 1, scope: Some(0_usize)),
+        (variable: 0, scope: Some(1)),
+    ]
+    assert(locator.variables.len() == expected.len())
+    for nth in 0..expected.len() {
+        assert(locator.variables[nth].variable.index() == expected[nth].variable)
+        assert(locator.variables[nth].scope == expected[nth].scope)
+    }
+    is_told(
+        &locator,
+        &[
+            whole(2, 4, 20, Place.Const(1)),
+            whole(2, 20, 28, Place.Const(1)),
+            whole(1, 4, 20, Place.Const(2)),
+            whole(1, 20, 28, Place.Const(2)),
+            whole(0, 8, 20, Place.Const(4)),
+            whole(0, 20, 24, Place.Const(4)),
+        ],
+    )
 }

@@ -126,6 +126,7 @@ add_library(compiler OBJECT
     src/sema/dispatch.c
     src/sema/dynamic.c
     src/sema/solve.c
+    src/sema/stated_types.c
     src/sema/mir.c
     src/sema/moves.c
     src/sema/paths.c

@@ -151,11 +151,11 @@ test "a name is changed wherever it stands for the same" fn(heap: Heap) {
         ),
         (
             text:
-                "use shapes.Area\nstruct S { }\nimpl Area for S { type Unit = u8 }\nfn f[A: Area](a: A.Un|it) { a.drop() }\n",
+                "use shapes.Area\nstruct S { }\nimpl Area for S { type Unit = u8 }\nfn f[A: Area](a: A.Un|it) { a.drop() }\nfn g(a: &dyn Area[Unit = u8]) { }\n",
             shapes: "pub trait Area { type Unit }\n",
             name: "Of",
             renamed:
-                "use shapes.Area\nstruct S { }\nimpl Area for S { type Of = u8 }\nfn f[A: Area](a: A.Of) { a.drop() }\n--\npub trait Area { type Of }\n",
+                "use shapes.Area\nstruct S { }\nimpl Area for S { type Of = u8 }\nfn f[A: Area](a: A.Of) { a.drop() }\nfn g(a: &dyn Area[Of = u8]) { }\n--\npub trait Area { type Of }\n",
         ),
         (
             text:

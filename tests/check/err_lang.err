@@ -4,7 +4,7 @@ trait Sub[Rhs] {
 src/fourth.hype:11:12: error: `@lang(fmt)` marks an item of another shape: `Fmt` is a struct with the fields `pieces: &[Piece]`
 pub struct Fmt { pieces: &Str }
            ^^^
-src/fourth.hype:13:10: error: `@lang(piece)` marks an item of another shape: `Piece` has the variants `Text`, with `value: &Str` and `width: usize`, `Signed`, with `value: i64` and `width: usize`, `Unsigned`, with `value: u64` and `width: usize`, `Hex`, with `value: u64` and `width: usize`, `F16`, with `value: f32` and `width: usize`, `F32`, with `value: f32` and `width: usize`, `F64`, with `value: f64` and `width: usize`, `Fixed`, with `value: f64`, `width: usize` and `precision: usize`, `Bool`, with `value: bool` and `width: usize`, `Char`, with `value: char` and `width: usize`, and `Value`, with `value: &dyn Show`
+src/fourth.hype:13:10: error: `@lang(piece)` marks an item of another shape: `Piece` has the variants `Text`, with `value: &Str` and `width: usize`, `Signed`, with `value: i64`, `width: usize` and `fill: Fill`, `Unsigned`, with `value: u64`, `width: usize` and `fill: Fill`, `Hex`, with `value: u64`, `width: usize` and `fill: Fill`, `F16`, with `value: f32`, `width: usize` and `fill: Fill`, `F32`, with `value: f32`, `width: usize` and `fill: Fill`, `F64`, with `value: f64`, `width: usize` and `fill: Fill`, `Fixed`, with `value: f64`, `width: usize`, `fill: Fill` and `precision: usize`, `Bool`, with `value: bool` and `width: usize`, `Char`, with `value: char` and `width: usize`, and `Value`, with `value: &dyn Show`
 pub enum Piece { Text(value: &Str, width: i64), Value(value: &dyn Show) }
          ^^^^^
 src/fourth.hype:15:12: error: `@lang(writer)` marks an item of another shape: `Writer` is a struct with the fields `sink: &mut fn(&Str)` and `is_inside: bool`
@@ -196,6 +196,12 @@ fn wait_thread(argument: *mut u8) { }
 src/other.hype:98:4: error: `@lang(runtime_start)` marks an item of another shape: `runtime_start` is the function `fn runtime_start()`
 fn runtime_start() -> u8 { 0 }
    ^^^^^^^^^^^^^
+src/other.hype:101:11: error: `@lang(mul)` marks an item of another shape: `Mul[Rhs]` is a trait with the associated type `Output` and the function `mul(self: Self, rhs: Rhs) -> Self.Output`, and any other item is a function with a default
+pub trait Mul[Rhs] {
+          ^^^
+src/other.hype:108:11: error: `@lang(box_get)` marks an item of another shape: `box_get` is the function `fn box_get[@unsized T, A](of: &Box[T, A]) -> &T`
+unsafe fn box_get[@unsized T, A](of: &Box[T, A]) -> &T { unsafe { &*of.pointer } }
+          ^^^^^^^
 src/third.hype:1:6: error: `Option` is the language's name, and a program cannot declare it
 enum Option { A }
      ^^^^^^

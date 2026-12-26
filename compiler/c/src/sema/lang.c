@@ -72,6 +72,7 @@ static const Spec specs[LI_COUNT] = {
     [LI_SHOW] = {"show", "Show", N_TRAIT},
     [LI_WRITER] = {"writer", "Writer", N_STRUCT},
     [LI_FMT] = {"fmt", "Fmt", N_STRUCT},
+    [LI_FILL] = {"fill", "Fill", N_ENUM},
     [LI_PIECE] = {"piece", "Piece", N_ENUM},
     [LI_SHOW_PIECE] = {"show_piece", NULL, N_FN},
     [LI_PANIC_AT] = {"panic_at", NULL, N_FN},
