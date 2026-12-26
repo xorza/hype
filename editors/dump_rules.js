@@ -74,8 +74,11 @@ module.exports = (word) => ({
 
   static: (_) => "static",
 
+  // `dyn Shape + Send + Sync`: what is known of the value behind it stands last.
   dyn: ($) =>
-    prec.right(seq("dyn", " ", $._trait, optional($.args))),
+    prec.right(
+      seq("dyn", " ", $._trait, optional($.args), repeat(seq(" + ", field("marker", alias(word($), $.type))))),
+    ),
 
   // `Out` or `main.Out`, and `corpus.lib/main.Out` of a dependency.
   _trait: ($) =>

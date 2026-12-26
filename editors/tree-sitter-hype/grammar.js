@@ -352,7 +352,7 @@ module.exports = grammar({
     _uses: ($) =>
       seq("uses", field("uses", $.used_effect), repeat(seq(",", field("uses", $.used_effect)))),
 
-    // `UsesOf.FnType`: a comma goes on before `impl` or `dyn`. Right: an effect that is a
+    // `UsesOf.FnType`: a comma goes on before `dyn`. Right: an effect that is a
     // function type with effects of its own takes the commas.
     _type_uses: ($) =>
       prec.right(

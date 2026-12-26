@@ -88,8 +88,8 @@ pub struct Marks {
 pub enum UsesOf {
     /// A function: its effects go on past every comma.
     Function,
-    /// A function type, which may stand in a list: a comma is the effects' only before `impl`
-    /// or `dyn`, so `f: fn() uses dyn Out, n: i32` is two parameters and
+    /// A function type, which may stand in a list: a comma is the effects' only before
+    /// `dyn`, so `f: fn() uses dyn Out, n: i32` is two parameters and
     /// `Box[fn() uses dyn Out, dyn Net]` one type.
     FnType,
 }

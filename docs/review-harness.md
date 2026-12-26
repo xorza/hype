@@ -262,20 +262,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `tests/tls/timing/main.hype`: `base64.decode_secret` never runs with one either. Target: `by_pem`, a key read from marked PEM. Test: as above.
 - [ ] `tests/crypto/timing.sh`: nothing shows that a mark arrives. Target: `timing leaks` branches on one marked byte; it runs first and must end with 1. Test: that run.
 
-#### harness-8. The editors do what their documents say
-Files: `editors/zed/`, `editors/vscode/package.json`, `editors/AGENTS.md`, `editors/check_grammars.py`, `editors/tree-sitter-hype/grammar.js`, `compiler/hype/syntax/src/parser.hype`, `tests/syntax/blocks.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `editors/zed/src/lib.rs:15-29`: with a path in the settings Zed starts that program itself and never asks the extension, so the documented setting starts `hype` with no word, a usage error. Target: the extension reads no settings and gives `worktree.which("hype")` with `lsp`; `editors/AGENTS.md:51-52` shows
-      the setting with `"arguments": ["lsp"]`. Test: by hand in Zed with that setting.
-- [ ] `editors/vscode/package.json:14`: the floor `^1.151.0` has no reason. Target: `^1.64.0`, the first with all that the extension names; the sentence in `editors/AGENTS.md` goes. Test: it installs in 1.64.
-- [ ] `editors/zed/languages/hype/outline.scm`, `config.toml:4`: associated types are not in the outline, and Enter does not go on with `///`. Target: `(assoc_type "type" @context name: (name) @name) @item`; `["// ", "/// ", "//! "]`.
-      Test: `check_zed_queries` compiles it.
-- [ ] `editors/check_grammars.py:494`: the names that need no `use` are copied by hand, and the copy has a `Type` that the language has not. Target: `check_word_lists` holds each name of `NAMES` in `compiler/hype/sema/src/program/builtin.hype:27` but `Self` to both editors.
-      Test: a name taken out of `highlights.scm` fails.
-- [ ] `editors/tree-sitter-hype/grammar.js:355`, `compiler/hype/syntax/src/parser.hype:91-92`: "before `impl` or `dyn`", and `dyn` alone is taken. Target: "before `dyn`".
-- [ ] `tests/syntax/blocks.hype`: no block opens on the line that closes another. Target: the case. VS Code colors one line of it wrong, which `editors/AGENTS.md` states and the TextMate comparison leaves out.
-      Test: the `.ast` from both compilers, and `check_grammars.py` reads the file a second time with CR LF.
-
 #### harness-12. What a manifest and a workspace mean has shared cases
 Files: `compiler/c/tests/fixture.c`, `tests/harness/src/fixture.rs`, `program.rs`, `tests/check/`, `tests/AGENTS.md`
 Needs: nothing      Waits for the owner: nothing
@@ -356,7 +342,7 @@ Needs: harness-16      Waits for the owner: nothing
 
 #### harness-21. One grammar
 Files: `editors/`
-Needs: harness-8      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `editors/tree-sitter-hype-{ast,hir,mir}/`, `editors/dump_rules.js`, their TextMate grammars, queries, pins and checks do not read a real dump, as `Call [T].first`, `dyn Clock + Sync` or `MulAdd(_1, _2, _3)`. Target: deleted, `.err` with them. Test: `check_grammars.py` is green and reads nothing of `sema`; both extensions have one language.
 - [ ] `editors/tree-sitter-hype/src/scanner.c:244`: a closed block leaves its indent in the state, so equal places have unequal states. Target: `*scanner = (Scanner){.margin = scanner->margin};`, with the next change of the scanner and not alone. Test: the corpus parses as before.
 - [ ] `editors/tree-sitter-hype/src/parser.c`: 17.9 MB. Target: `tree-sitter generate --report-states-for-rule -` first, and the rule it names is written with fewer states. Needs tree-sitter.

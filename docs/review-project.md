@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 121 batches with 354 items in nine areas. No question for the owner is open.
+There are 120 batches with 348 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -14,7 +14,7 @@ There are 121 batches with 354 items in nine areas. No question for the owner is
 | `driver` | the driver, manifests, collections and targets | 14 | 28 |
 | `core-std` | `library/core` and `library/std` | 7 | 36 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 4 | 18 |
-| `harness` | tests, CI, editors and documents | 20 | 64 |
+| `harness` | tests, CI, editors and documents | 19 | 58 |
 
 "Hype" is `compiler/hype`, "C" is `compiler/c`. A place is `path:line` in the tree at commit `b7d0f43e`. "By reading" marks what no run has shown.
 
@@ -509,7 +509,6 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| harness-8 | The editors do what their documents say | The extensions do what they say | - |
 
 ### Wave 4. Structure
 
@@ -638,7 +637,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | harness-6 | The same inputs by a seed, and inputs that were missing | Inputs that were missing, and the same by a seed | harness-5 |
 | harness-7 | The times of secrets are held for what TLS signs with | Secrets that were never marked | - |
 | harness-19 | One `hype` by more than one way | The same bytes by more than one way | harness-14 to harness-16 |
-| harness-21 | One grammar | The grammars that nobody uses go | harness-8 |
+| harness-21 | One grammar | The grammars that nobody uses go | - |
 | harness-22 | Pins that are one fact | One fact, one pin | harness-4 |
 | harness-24 | The documents say one thing once | The documents say one thing once | - |
 | harness-25 | What the removal left behind | Words about what is gone | - |

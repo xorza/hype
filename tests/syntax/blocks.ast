@@ -56,6 +56,24 @@ File
                 LineEnd
                 Subst
                   value: Name last
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=of_two
+      body: Block
+        statements:
+          Let
+            pattern: Name both
+            value: Call
+              callee: Name joined
+              args:
+                Str
+                  pieces:
+                    StrText first
+                Str
+                  pieces:
+                    StrText second, 
+                    Subst
+                      value: Name of
+                    StrText  it
+                Int 2
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=of_tabs
       body: Block
         statements:

@@ -42,6 +42,6 @@ json/parse.<Array[(a: u8, b: Str), 3] as From[&dyn Shape[T]]>.from(?: fn(&T, i32
       captures: Variant Convert: Self
       Comptime: Comptime json/world.map.TABLE: [Convert]
     Eq: AddWrapping: isize
-main.*mut T.at(self: *mut T) -> dyn Shape[u8, Item = &dyn Named[Tag = i32]]
+main.*mut T.at(self: *mut T) -> dyn Shape[u8, Item = &dyn Named[Tag = i32] + Send + Sync]
   captures &mut captures, ?#1, &name
   Return: Never

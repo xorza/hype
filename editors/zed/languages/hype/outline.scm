@@ -36,6 +36,10 @@
   "trait" @context
   name: (name) @name) @item
 
+(assoc_type
+  "type" @context
+  name: (name) @name) @item
+
 (effect
   ["export" "pub"]? @context
   "effect" @context

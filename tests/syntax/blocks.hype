@@ -26,6 +26,14 @@ fn main() {
         ${last}
     "
 }
+fn of_two() {
+    // The line that closes one opens the other.
+    let both = joined("
+        first
+    ", "
+        second, ${of} it
+    ", 2)
+}
 fn of_tabs() {
 	let tabs = "
 		a
