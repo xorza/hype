@@ -277,3 +277,7 @@ unsafe extern fn called_with_a_long_name(
         uses Out {
     a
 }
+impl A {
+    use b
+    use a
+}

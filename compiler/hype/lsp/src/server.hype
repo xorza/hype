@@ -474,10 +474,16 @@ impl Server {
         self.workspaces.change()
     }
 
-    /// Takes the message `text`, and appends what the server says to it to `out`.
-    export fn receive(self: &mut Self, text: &Str, out: &mut String) -> Next {
+    /// Takes a message, and appends what the server says to it to `out`. One that is no text is answered
+    /// as one that is no JSON, and the next is read.
+    export fn receive(self: &mut Self, message: &[u8], out: &mut String) -> Next {
         let heap = self.heap
-        let json = Json.parse(heap, text) else {
+        let parsed = if Str.from_bytes(message) is Some(text) {
+            Json.parse(heap, text)
+        } else {
+            None
+        }
+        let json = parsed.move() else {
             self.fail_request("null", Failure.NoJson, out)
             return Next.Message
         }

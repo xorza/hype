@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 191 batches with 578 items in ten areas. No question for the owner is open.
+There are 188 batches with 571 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -11,7 +11,7 @@ There are 191 batches with 578 items in ten areas. No question for the owner is 
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 19 | 43 |
 | `c` | the bootstrap, `compiler/c` | 18 | 66 |
 | `backend` | `ir`, `codegen` and `link` | 33 | 87 |
-| `front` | text, syntax, formatter, errors and the editor | 24 | 79 |
+| `front` | text, syntax, formatter, errors and the editor | 21 | 72 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
 | `core-std` | `library/core` and `library/std` | 14 | 61 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
@@ -506,9 +506,6 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| front-1 | No text hangs the parser or ends it | A text hangs the parser, the formatter and the editor | - |
-| front-3 | No text ends the language server | A text ends the language server | - |
-| front-2 | The formatter takes what parses | A right program ends the formatter | - |
 | c-7 | Supertraits are settled once | C never ends on a trait bounded by itself; sema-tables-5 and -6 rest on it | - |
 | c-8 | Every walk has a bound | C takes exponential time, overflows its stack, or fills the memory | c-7 |
 | sema-bodies-1 | `Never` and `extern fn` leave a type variable behind | A right program ends the compiler | - |
@@ -538,9 +535,9 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 | front-9 | An error of a manifest has its place in the editor | An error of a manifest has no place; driver-12 rests on it | front-7 |
 | front-6 | The state of the server after each notice | The editor shows errors of a text that is gone | - |
 | front-8 | What `git` says | The words of `git` are given to the wrong thing | - |
-| front-12 | The order of errors, and the look ahead | An error is told late or twice, and a file of brackets is slow | front-1 |
+| front-12 | The order of errors, and the look ahead | An error is told late or twice, and a file of brackets is slow | - |
 | front-15 | Actions that are offered and then refused, or write the wrong thing | An action is offered and then refused | - |
-| front-16 | What the editor shows | The editor leaves out the best name | front-3 |
+| front-16 | What the editor shows | The editor leaves out the best name | - |
 | driver-6 | A test has one name, wherever it is run | One test has two names, so other cases run | - |
 | driver-7 | What a try is given ends | A smaller case is given numbers without end | - |
 | driver-8 | Files for what two modules share | Two files, for the next one | driver-6 |
@@ -564,9 +561,9 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 | sema-bodies-10 | One NaN for every host | One source gives one program on every host | - |
 | sema-bodies-11 | A returned value is held to what the `Option` holds | A rule of the language that is not written | sema-bodies-5 |
 | sema-tables-9 | One reader of markers | What a marker written twice means | - |
-| front-11 | One spelling: parentheses and `-> ()` in both parsers | Two spellings of one thing are taken | front-3 |
+| front-11 | One spelling: parentheses and `-> ()` in both parsers | Two spellings of one thing are taken | - |
 | front-10 | One model for all errors | Errors of the backend get a place, and tests hold the form | front-9 |
-| front-13 | The formatter's lines and comments | The one style must not change after the release | front-2 |
+| front-13 | The formatter's lines and comments | The one style must not change after the release | - |
 | front-21 | One file, one module | Whether a module may be a link | front-10 |
 | core-std-11 | Conditions on a caller are said by the types | What `std` may count on, and what its types say | - |
 | core-std-12 | `Out` writes bytes | The signature of `Out` | - |
@@ -718,7 +715,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | harness-25 | What the removal left behind | Words about what is gone | - |
 | harness-26 | A line of the library is no part of a case | An edit of the library changes no case | harness-12 |
 | harness-28 | Programs in strings of CMake become cases | Programs in strings become cases | - |
-| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, soundness-18, soundness-19, sema-tables-3 to sema-tables-6, sema-tables-8, sema-tables-9, sema-bodies-1 to sema-bodies-4, sema-bodies-6, sema-bodies-10, sema-bodies-11, c-7 to c-16, front-1, front-7, front-10 to front-12, front-21, harness-16 |
+| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, soundness-18, soundness-19, sema-tables-3 to sema-tables-6, sema-tables-8, sema-tables-9, sema-bodies-1 to sema-bodies-4, sema-bodies-6, sema-bodies-10, sema-bodies-11, c-7 to c-16, front-7, front-10 to front-12, front-21, harness-16 |
 | driver-20 | An interner is read one way | A change of names over all of `sema`, when it is quiet | driver-19 |
 | driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23, driver-25, driver-26 |
 | front-25 | Cleanup | What nothing uses in the editor | front-14, front-24 |

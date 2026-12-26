@@ -10,7 +10,7 @@ use error.{SyntaxError, SyntaxErrorKind}
 use escape.Escape
 use hidden.{Hidden, hidden_at}
 use lexer.block
-use lexer.block.{Block, Opened}
+use lexer.block.{Block, Opened, Reach}
 use number.Number
 use scan
 use source.hidden_char.BYTE_ORDER_MARK
@@ -333,10 +333,12 @@ impl Lexer {
         self.is_at(0, '"') && self.is_at(1, '"') && self.is_at(2, '"')
     }
 
-    /// Three quotes, and the text up to three more, as another language has it.
+    /// Three quotes, and the text up to three more, as another language has it. In a substitution
+    /// they are looked for on its line alone: further on `pos` would be past the string around it.
     fn triple(self: &mut Self) -> TokenKind {
         let start = self.pos
-        self.pos = block.triple_end(self.text, start)
+        let reach = if self.mode is .Code { Reach.Lines } else { Reach.Line }
+        self.pos = block.triple_end(self.text, start, reach)
         self.error(SyntaxErrorKind.TripleQuotes, start, start + block.TRIPLE.len())
         TokenKind.Invalid
     }
@@ -363,6 +365,7 @@ impl Lexer {
     }
 
     fn block_piece(self: &mut Self, within: Block) -> TokenKind {
+        assert(self.pos <= within.close)
         if self.pos == within.close {
             self.pos += 1
             self.mode = Mode.Code
@@ -414,6 +417,7 @@ impl Lexer {
     /// Takes text up to a substitution or where `ends` says. A brace and a `$` alone are text.
     fn text_run(self: &mut Self, ends: &fn(&Lexer) -> bool) {
         while !ends(self) && !self.is_at_subst() {
+            assert(!self.is_at_end())
             if self.is_at(0, '\\') { self.escape() } else { self.pos += 1 }
         }
     }

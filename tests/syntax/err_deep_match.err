@@ -1,0 +1,129 @@
+err_deep_match.hype:3:1: error: the arms of a `comptime match` are written out, with no `comptime` among them
+comptime match x {
+^^^^^^^^
+err_deep_match.hype:3:10: error: a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`
+comptime match x {
+         ^^^^^
+err_deep_match.hype:4:1: error: the arms of a `comptime match` are written out, with no `comptime` among them
+comptime match x {
+^^^^^^^^
+err_deep_match.hype:4:10: error: a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`
+comptime match x {
+         ^^^^^
+err_deep_match.hype:12:1: error: the arms of a `comptime match` are written out, with no `comptime` among them
+comptime match x {
+^^^^^^^^
+err_deep_match.hype:12:10: error: a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`
+comptime match x {
+         ^^^^^
+err_deep_match.hype:13:1: error: the arms of a `comptime match` are written out, with no `comptime` among them
+comptime match x {
+^^^^^^^^
+err_deep_match.hype:13:10: error: a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`
+comptime match x {
+         ^^^^^
+err_deep_match.hype:14:1: error: the arms of a `comptime match` are written out, with no `comptime` among them
+comptime match x {
+^^^^^^^^
+err_deep_match.hype:14:10: error: a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`
+comptime match x {
+         ^^^^^
+err_deep_match.hype:15:1: error: the arms of a `comptime match` are written out, with no `comptime` among them
+comptime match x {
+^^^^^^^^
+err_deep_match.hype:15:10: error: a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`
+comptime match x {
+         ^^^^^
+err_deep_match.hype:16:1: error: the arms of a `comptime match` are written out, with no `comptime` among them
+comptime match x {
+^^^^^^^^
+err_deep_match.hype:16:10: error: a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`
+comptime match x {
+         ^^^^^
+err_deep_match.hype:17:1: error: the arms of a `comptime match` are written out, with no `comptime` among them
+comptime match x {
+^^^^^^^^
+err_deep_match.hype:17:10: error: a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`
+comptime match x {
+         ^^^^^
+err_deep_match.hype:18:1: error: the arms of a `comptime match` are written out, with no `comptime` among them
+comptime match x {
+^^^^^^^^
+err_deep_match.hype:18:10: error: a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`
+comptime match x {
+         ^^^^^
+err_deep_match.hype:19:1: error: the arms of a `comptime match` are written out, with no `comptime` among them
+comptime match x {
+^^^^^^^^
+err_deep_match.hype:19:10: error: a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`
+comptime match x {
+         ^^^^^
+err_deep_match.hype:20:1: error: the arms of a `comptime match` are written out, with no `comptime` among them
+comptime match x {
+^^^^^^^^
+err_deep_match.hype:20:10: error: a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`
+comptime match x {
+         ^^^^^
+err_deep_match.hype:21:1: error: the arms of a `comptime match` are written out, with no `comptime` among them
+comptime match x {
+^^^^^^^^
+err_deep_match.hype:21:10: error: a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`
+comptime match x {
+         ^^^^^
+err_deep_match.hype:22:1: error: the arms of a `comptime match` are written out, with no `comptime` among them
+comptime match x {
+^^^^^^^^
+err_deep_match.hype:22:10: error: a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`
+comptime match x {
+         ^^^^^
+err_deep_match.hype:23:1: error: the arms of a `comptime match` are written out, with no `comptime` among them
+comptime match x {
+^^^^^^^^
+err_deep_match.hype:23:10: error: a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`
+comptime match x {
+         ^^^^^
+err_deep_match.hype:24:1: error: the arms of a `comptime match` are written out, with no `comptime` among them
+comptime match x {
+^^^^^^^^
+err_deep_match.hype:24:10: error: a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`
+comptime match x {
+         ^^^^^
+err_deep_match.hype:24:16: error: nested deeper than 256 levels, a chain of operators counted by its length
+comptime match x {
+               ^
+
+File
+  items:
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=few
+      body: Block
+        statements:
+          Comptime
+            inner: Match
+              scrutinees:
+                Name x
+              arms:
+                Comptime
+                  inner: Match
+                    scrutinees:
+                      Name x
+                    arms:
+                      Comptime
+                        inner: Match
+                          scrutinees:
+                            Name x
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=deep
+      body: Block
+        statements:
+          Paren
+            inner: Paren
+              inner: Paren
+                inner: Paren
+                  inner: Paren
+                    inner: Paren
+                      inner: Paren
+                        inner: Paren
+                          inner: Paren
+                            inner: Paren
+                              inner: Paren
+                                inner: Paren
+                                  inner: Error

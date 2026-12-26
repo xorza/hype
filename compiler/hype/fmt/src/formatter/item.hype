@@ -22,7 +22,7 @@ pub(parent) fn file(f: &mut Formatter, docs: NodeList, when: Option[NodeId], ite
             f.line_end()
         }
     }
-    write_items(f, items)
+    write_file_items(f, items)
 }
 
 /// `@when(condition) module`.
@@ -32,8 +32,8 @@ fn write_when_module(f: &mut Formatter, marker: NodeId) {
     f.take(TokenKind.Ident)
 }
 
-/// Items, each from a line of its own.
-fn write_items(f: &mut Formatter, items: NodeList) {
+/// The items of a file, each from a line of its own, and each run of `use` in order.
+fn write_file_items(f: &mut Formatter, items: NodeList) {
     let items = f.ast.list(items)
     let heap = f.heap
     mut run: Vec[UseLine] = Vec.new(heap)
@@ -57,6 +57,17 @@ fn write_items(f: &mut Formatter, items: NodeList) {
         }
         use_run(f, run.move())
         run = Vec.new(heap)
+    }
+}
+
+/// The items of a body, each from a line of its own. A `use` among them is the checker's to refuse.
+fn write_items(f: &mut Formatter, items: NodeList) {
+    let items = f.ast.list(items)
+    for nth in 0..items.len() {
+        if nth > 0 {
+            f.line_end()
+        }
+        item(f, items[nth])
     }
 }
 

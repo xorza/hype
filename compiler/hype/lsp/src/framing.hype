@@ -30,8 +30,8 @@ impl Frames {
         self.bytes.push_all(bytes)
     }
 
-    /// Takes the next message, where all of it is there.
-    export fn next(self: &mut Self) -> Result[Option[String], FrameError] {
+    /// Takes the bytes of the next message, where all of it is there.
+    export fn next(self: &mut Self) -> Result[Option[Vec[u8]], FrameError] {
         let bytes = self.bytes.as_slice()
         let start = header_end(bytes) else {
             if bytes.len() > HEADER_BYTES_MAX {
@@ -43,8 +43,7 @@ impl Frames {
         if bytes.len() - start < len {
             return Ok(None)
         }
-        let text = Str.from_bytes(&bytes[start..start + len]) else { fail FrameError.NotUtf8 }
-        let message = String.from(self.heap, text)
+        let message: Vec[u8] = Vec.from_slice(self.heap, &bytes[start..start + len])
         let rest: Vec[u8] = Vec.from_slice(self.heap, &bytes[start + len..])
         self.bytes = rest.move()
         Ok(Some(message.move()))
@@ -101,11 +100,11 @@ test "messages come in pieces" fn(heap: Heap) {
         frames.push(&stream.as_bytes()[cut..])
         let first = if early is Ok(Some(_)) { early.move() } else { frames.next() }
         match &first {
-            Ok(Some(text)) => assert(text.as_str() == "{}"),
+            Ok(Some(message)) => assert(message.as_slice() == "{}".as_bytes()),
             _ => panic("a first message"),
         }
         match frames.next() {
-            Ok(Some(text)) => assert(text.as_str() == "\"é"),
+            Ok(Some(message)) => assert(message.as_slice() == "\"é".as_bytes()),
             _ => panic("a second message"),
         }
         assert(frames.next() is Ok(None))
@@ -129,8 +128,8 @@ test "a stream that says no length ends" fn(heap: Heap) {
         }
     }
     mut frames = Frames.new(heap)
-    frames.push("Content-Length: 1\r\n\r\n".as_bytes())
     frames.push(&[0xff])
+    frames.push(": 1\r\n\r\n".as_bytes())
     assert(frames.next() is Err(.NotUtf8))
 }
 

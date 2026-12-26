@@ -1535,19 +1535,7 @@ impl Parser {
     /// Whether the last of the list that starts at `mark` is a `comptime` block of more of it,
     /// which needs no comma after it.
     fn ends_in_comptime(self: &Self, mark: usize) -> bool {
-        if self.scratch.len() == mark {
-            return false
-        }
-        let inner = match self.node(self.scratch[self.scratch.len() - 1]) {
-            .Comptime(inner) => self.node(inner),
-            _ => return false,
-        }
-        let body = match inner {
-            .If(then:, ..) => then,
-            .For(body:, ..) => body,
-            _ => return false,
-        }
-        self.node(body) is .Members(..) | .Fields(..) | .Arms(..)
+        self.scratch.len() > mark && self.ast.is_more_of_list(self.scratch[self.scratch.len() - 1])
     }
 
     /// Items between commas in braces, each on lines of its own or not. A `comptime` block

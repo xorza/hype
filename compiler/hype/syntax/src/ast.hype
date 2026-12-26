@@ -186,6 +186,21 @@ impl Ast {
         self.lists.get(list)
     }
 
+    /// Whether an item of a list is a `comptime` block of more of it, which needs no comma after it,
+    /// and not one value, which a `comptime` is too.
+    export fn is_more_of_list(self: &Self, item: NodeId) -> bool {
+        let inner = match self.node(item) {
+            .Comptime(inner) => self.node(inner),
+            _ => return false,
+        }
+        let body = match inner {
+            .If(then:, ..) => then,
+            .For(body:, ..) => body,
+            _ => return false,
+        }
+        self.node(body) is .Members(..) | .Fields(..) | .Arms(..)
+    }
+
     export fn first_token(self: &Self, id: NodeId) -> TokenId {
         self.first_tokens[id.index()]
     }

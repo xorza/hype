@@ -1,0 +1,52 @@
+fn few() {
+comptime match x {
+comptime match x {
+comptime match x {
+}
+}
+}
+}
+fn deep() {
+    ((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((
+comptime match x {
+comptime match x {
+comptime match x {
+comptime match x {
+comptime match x {
+comptime match x {
+comptime match x {
+comptime match x {
+comptime match x {
+comptime match x {
+comptime match x {
+comptime match x {
+comptime match x {
+comptime match x {
+comptime match x {
+comptime match x {
+comptime match x {
+comptime match x {
+comptime match x {
+comptime match x {
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+}
+))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+}

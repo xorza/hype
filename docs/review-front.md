@@ -621,32 +621,6 @@ None is open: each answer is among the decisions of section 2.
 
 A shared case is one that both compilers read. The bootstrap writes its expected file, and a change of a rule or of a text goes into both compilers in the batch that has the case.
 
-#### front-1. No text hangs the parser or ends it
-Files: `compiler/hype/syntax/src/lexer.hype`, `lexer/block.hype`, `parser/expression.hype`, `compiler/c/src/syntax/lexer.c`, `tests/syntax/`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/syntax/src/lexer.hype:337`: `triple` looks for closing quotes to the end of the file, also inside `${…}`, so `pos` passes the end of the block around it and `text_run` adds 1 to `pos` for ever. `check`, `fmt` and the language server hang. Target: a `"""` token ends on its line in every mode; only the run of the whole text in `Mode.Code` moves `pos` past the closing quotes below, as `Opened.Open(next)` does. `text_run` (`:415`) asserts `self.pos < self.text.len()`, `block_piece` (`:365`) asserts `self.pos <= within.close`. C has the rule (`compiler/c/src/syntax/lexer.c:334`, `!l->quote`) and gets a comment that says why.
-      Test: rows of `tests/syntax/err_blocks.hype`: `let a = "\n  ${"""\n"\n"""\n` has errors at 2:3, 2:5 and 4:1, as C gives them today; and `"${"""` in a string of one line with a `"""` three lines below. There the two differ today, `hype` with one error at 2:16 and C with five from 2:13; both give what C gives.
-- [ ] `compiler/hype/syntax/src/parser/expression.hype:897`: `picked_arm` goes on into the next `comptime match` without counting it, so a file of nested ones runs `hype` out of stack. C counts (`compiler/c/src/syntax/expression.c:592`). Target: the branch for a `comptime` runs in `parser.nested`. Not in `match_expression`, which would count an ordinary `match` once more than C does.
-      Test: `tests/syntax/err_deep_match.hype`: 300 times `comptime match x { ` and their braces: `TooDeep` at the same place in both, after what each level gets today. Three levels give the errors of today.
-
-#### front-2. The formatter takes what parses
-Files: `compiler/hype/fmt/src/formatter/expression.hype`, `formatter/list.hype`, `formatter/item.hype`, `syntax/src/ast.hype`, `syntax/src/parser.hype`, `tests/fmt/`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/fmt/src/formatter/expression.hype:468`: the parameters of a closure are written by hand. A comment after the last one ends the line before the closing `|`, the result does not parse, and `fmt` panics. A long list never breaks. Target: `comma_list(f, TokenKind.Pipe, params, Brackets.Tight, Items.ClosureParam)`.
-      Test: `tests/fmt/expressions.hype` gets `xs.fold(0, |a, b, // the item` / `| a + b)`, and a closure whose parameters take 104 columns on one line: each comes out on a line of its own with a comma after the last.
-- [ ] `compiler/hype/fmt/src/formatter/list.hype:103`: each `comptime` in a list is taken for more of the list, so a value `comptime if` in an array, a tuple or brackets loses its comma: a panic. Target: `Ast.is_more_of_list`, read by `Parser.ends_in_comptime` (`syntax/src/parser.hype:1537`) and `comma_items`.
-      Test: `[comptime if BIG { 64 } else { 16 }, 3]`, `(comptime if BIG { 1 } else { 2 }, 3)` and `Map[comptime if A { X } else { Y }, V]` stay as they are.
-- [ ] `compiler/hype/fmt/src/formatter/item.hype:36`: runs of `use` are sorted in the body of an `impl` too, where `same` lets no order differ: a panic on `use b` before `use a`. Such a `use` is an error of the check. Target: `file` alone sorts and joins; a body writes each `use` as it stands.
-      Test: `impl A {\n    use b\n    use a\n}` comes out unchanged.
-
-#### front-3. No text ends the language server
-Files: `compiler/hype/ide/src/hover.hype`, `compiler/hype/lsp/src/framing.hype`, `driver/src/lsp_run.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/ide/src/hover.hype:155`: the depth of a line is counted in bytes by `trim_start`, which takes every space of Unicode. A parameter on its own line after two U+3000 is cut inside a character, and the server panics. Target: one helper that counts spaces and tabs, for both places.
-      Test: a row of `a hover shows what is declared`: a method at depth 4 with such a parameter line gives its declaration, the line with both characters kept.
-- [ ] `compiler/hype/lsp/src/framing.hype:46`: a message that is not UTF-8 ends the server, though its length is known and the next starts behind it. Target: `next() -> Result[Option[Frame], FrameError]`; the bytes are taken first; the server answers `-32700` with the id `null` and goes on. `NotUtf8` in a header stays an error.
-      Test: in `framing.hype`, a body `ff` of length 1 and then `{}` give `NotUtf8`, then `Message("{}")`, then `None`; in `lsp/src/tests.hype`, the answer has the code -32700.
-
 #### front-6. The state of the server after each notice
 Files: `compiler/hype/lsp/src/server.hype`, `documents.hype`, `workspaces.hype`, `protocol.hype`, `compiler/hype/lsp/AGENTS.md`
 Needs: nothing      Waits for the owner: nothing
@@ -701,7 +675,7 @@ Needs: front-9      Waits for the owner: nothing
 
 #### front-11. One spelling: parentheses and `-> ()` in both parsers
 Files: `compiler/hype/syntax/src/parser.hype`, `parser/expression.hype`, `ide/src/hover.hype`, `compiler/c/src/syntax/item.c`, `expression.c`, `tests/syntax/err_spellings.*`
-Needs: front-3      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/hype/syntax/src/parser.hype:1099`, `compiler/c/src/syntax/item.c:408`: `test "x" fn() -> () { }` is accepted. Target: `refuse_unit` for the result, in both.
       Test: a row for `test` and one for `bench` in `err_spellings.hype`.
 - [ ] `compiler/hype/syntax/src/parser/expression.hype:940`, `:953`, `:975`, `compiler/c/src/syntax/expression.c:629`, `:647`, `:738`: `|(x)| x`, `|x: (i32)| x` and `fn() -> (i32)` are accepted, though parentheses around the whole of a pattern or a type are an error. Target: `refuse_parens` in all three, in both. In the result of a function type they stay around a `dyn` and around another function type, as `+`, `uses` and `from` could go on behind them.
@@ -711,7 +685,7 @@ Needs: front-3      Waits for the owner: nothing
 
 #### front-12. The order of errors, and the look ahead
 Files: `compiler/hype/syntax/src/lexer.hype`, `parser.hype`, `ast.hype`, `parser/expression.hype`, `compiler/hype/syntax/AGENTS.md`, `compiler/c/src/syntax/expression.c`
-Needs: front-1      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/hype/syntax/src/lexer.hype:71`: hidden characters are reported before all other errors, so `claim_lexed` (`parser.hype:598`) stops too soon and no item counts as broken. The editor then tells errors that follow from a syntax error. Target: the errors are sorted by place where a hidden character was found; `claim_lexed` asserts the order.
       Test: in `ast.hype`, a text with a wrong escape in `a` and U+202E in `b` has two broken items.
 - [ ] `compiler/hype/syntax/src/parser/expression.hype:125`, `compiler/c/src/syntax/expression.c:256`: the look ahead for `let` and `mut` in a pattern goes on over line ends while a bracket is open, so a file of open brackets takes 3.5 times as long for twice the lines. Target: a line end answers "no".
@@ -721,7 +695,7 @@ Needs: front-1      Waits for the owner: nothing
 
 #### front-13. The formatter's lines and comments
 Files: `compiler/hype/fmt/src/formatter.hype`, `printer.hype`, `formatter/expression.hype`, `formatter/item.hype`, `tests/fmt/`
-Needs: front-2      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/hype/fmt/src/printer.hype:286`: a last argument that ends in an empty block is measured up to the wrong line end, so the line stays at 101 columns for good. Target: `Until.Tail(at, end)`, taken where `at < next && next < end`.
       Test: a line of 100 columns stays, the same with one letter more breaks into a line for each argument.
 - [ ] `compiler/hype/fmt/src/formatter.hype:143`: `skip` leaves the end of the last token behind, so a comment after `width:` / `width, // in cells` moves to the next field. Target: `pass`; `skip` goes.
@@ -763,7 +737,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### front-16. What the editor shows
 Files: `compiler/hype/ide/src/completion.hype`, `fit.hype` (new), `symbols.hype`, `hover.hype`, `folding.hype`, `used_lines.hype`
-Needs: front-3      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/hype/ide/src/completion.hype:434`: the first 100 names of other modules are offered, not the best. In a large package the exact name of `core` is never among them. Target: `fit.hype` from `symbols.hype`; all names are ranked, 100 kept, and only those get their `use`.
       Test: 120 names that hold `o…s` and one `Os` in the package read last: `Os` is the first of the 100.
 - [ ] `compiler/hype/ide/src/completion.hype:323`, `hover.hype:125`: a constant is shown with its whole value; one line of 219,527 characters was sent. Target: a value over one line or over `VALUE_LEN_MAX` (120) characters is written ` = …`, in both.
@@ -878,3 +852,5 @@ Needs: front-10, sema-bodies-15, sema-bodies-17, c-19      Waits for the owner: 
 
 - **front-4.** `may_leave` asks for what a value refers to too: `g(&seen(1))` was offered to be taken out, and gave a program that is refused. A `with` between counts for an argument that the body of a function reads as well.
 - **front-5.** All files of the program that are not open are compared with the disk, and how many there are, and not only those that get a change: a use that another tool wrote in another file was found before for an editor that watches nothing. The trial reads them all as it is.
+- **front-1.** The nested `comptime match` of the case stands in 240 parentheses, as 300 of them give a tree of 334 KB.
+- **front-3.** A message is given to the server as bytes, with no type for one that is no text: `Server.receive` answers it as it answers one that is no JSON.
