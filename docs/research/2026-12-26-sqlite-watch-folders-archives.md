@@ -1,6 +1,6 @@
 # SQLite, file watching, temporary files, a program's folders and archives
 
-2026-12-26. For the proposals on [SQLite](../proposal-sqlite.md), [watching files](../proposal-watch.md), [temporary files](../proposal-temporary-files.md),
+2026-12-26. For the proposals on [SQLite](../proposal-sqlite.md), [watching files](../proposal-watch.md), [temporary files](../../library/AGENTS.md#temporary-folders-and-files-that-are-replaced-whole),
 [a program's folders](../../library/AGENTS.md#the-folders-of-a-program), [archives](../proposal-archives.md) and [files of a package](../proposal-package-files.md).
 
 ## What was tried

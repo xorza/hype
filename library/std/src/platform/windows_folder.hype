@@ -373,6 +373,21 @@ pub(parent) unsafe fn itself(path: &Str) -> Result[Itself, IoError] {
     unsafe {
         let file = open_at(path, FILE_READ_ATTRIBUTES, Wanted.File)?
         defer kernel32.CloseHandle(file).drop()
+        itself_of(file)
+    }
+}
+
+/// Whether an open file, or what is no file of a disk and has no number, is what is at `path`.
+pub(parent) unsafe fn is_at(file: isize, path: *u16) -> bool {
+    unsafe {
+        let there = open_itself(path, FILE_READ_ATTRIBUTES) else { return false }
+        defer kernel32.CloseHandle(there).drop()
+        itself_of(there) == itself_of(file)
+    }
+}
+
+unsafe fn itself_of(file: isize) -> Result[Itself, IoError] {
+    unsafe {
         let kind = kind_of(file)?
         // A `BY_HANDLE_FILE_INFORMATION`.
         mut words: Array[u32, 13] = Array.filled(0)

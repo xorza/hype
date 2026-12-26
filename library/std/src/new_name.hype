@@ -1,0 +1,88 @@
+//! Names that nothing has yet.
+
+use core.alloc.Heap
+use core.io_error.IoError
+use core.panic.{assert, panic}
+use core.path.join
+use core.string.String
+use core.vec.Vec
+use random.Random
+use random.handed.HandedRandom
+
+/// How many names are tried at the most. Of 80 bits by chance none is taken twice, but a `Random` that a test hands out may give one again.
+comptime TRIES_MAX = 100_u32
+
+/// The digits of base 32 by [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648#section-6) as small letters, as some disks
+/// tell no case apart.
+comptime DIGITS: &Str = "abcdefghijklmnopqrstuvwxyz234567"
+comptime DIGIT_COUNT = 16_usize
+
+/// Has `make` make something in `folder` at a path that nothing is at, for which it gives `AlreadyExists` otherwise. The name is `start` and
+/// 80 bits that nobody can guess.
+pub fn make_anew[T](
+    heap: Heap,
+    folder: &Str,
+    start: &Str,
+    make: &mut fn(&Str) -> Result[T, IoError],
+) -> Result[(path: String, made: T), IoError]
+        uses Random {
+    for _ in 0..TRIES_MAX {
+        mut bits: Array[u8, 10] = Array.filled(0)
+        Random.fill(bits.as_mut_slice())
+        mut name = String.from(heap, start)
+        for nth in 0..DIGIT_COUNT {
+            name.append(digit(&bits, nth))
+        }
+        let path = join(heap, folder, name.as_str())
+        match make(path.as_str()) {
+            Ok(made) => return Ok((path: path.move(), made: made.move())),
+            Err(.AlreadyExists) => { },
+            Err(why) => fail why,
+        }
+    }
+    fail IoError.AlreadyExists
+}
+
+/// The nth 5 bits, the lowest first.
+fn digit(bits: &Array[u8, 10], nth: usize) -> &Str from static {
+    let at = nth * 5
+    let next = if at / 8 + 1 < 10 { u32.from(bits[at / 8 + 1]) } else { 0 }
+    let digit = usize.from((u32.from(bits[at / 8]) | next << 8) >> u32.from(at % 8) & 31)
+    &DIGITS[digit..digit + 1]
+}
+
+test "a name is 80 bits, and one that is taken is passed over" fn(heap: Heap) {
+    // Two numbers a name, of which the 6th bit alone is the second digit's lowest.
+    with Random = HandedRandom.new(&[0, 0, !0, !0, 0x20, 0]) {
+        mut asked: Vec[String] = Vec.new(heap)
+        let made = make_anew(heap, "a", "b-", |path| {
+            asked.push(String.from(heap, path))
+            if asked.len() < 3 {
+                fail IoError.AlreadyExists
+            }
+            Ok(asked.len())
+        })
+        let made = made.move() catch _ { panic("the third is free") }
+        assert(made.path.as_str() == "a/b-abaaaaaaaaaaaaaa")
+        assert(made.made == 3)
+        assert(asked[0].as_str() == "a/b-aaaaaaaaaaaaaaaa")
+        assert(asked[1].as_str() == "a/b-7777777777777777")
+    }
+}
+
+test "what always fails is told, and at once where it is no name that is taken" fn(heap: Heap) {
+    with Random = HandedRandom.new(&[]) {
+        for (error:, tries:) in &[
+            (error: IoError.AlreadyExists, tries: 100_u32),
+            (error: IoError.NoSpace, tries: 1),
+        ] {
+            mut count = 0_u32
+            let made = make_anew(heap, "", "", |_| {
+                count += 1
+                if count > 1000 { Ok(()) } else { fail *error }
+            })
+            assert(made is Err(why) && why == *error)
+            assert(count == *tries)
+        }
+    }
+}

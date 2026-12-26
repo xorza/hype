@@ -18,8 +18,8 @@ of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it say
   editor and neither a file taken away nor one cut short.
 - **A source, a manifest and an executable are written beside their place and moved there**, so whoever opens one has what was
   there or all of the new one, and a full disk loses nothing. A source that another program wrote since it was read stays.
-  Refused: written over in place, as `rustfmt` does, where a write that fails leaves a file cut. Cost: the new file has the mode of a
-  new one.
+  Refused: written over in place, as `rustfmt` does, where a write that fails leaves a file cut. What a person writes goes by
+  `Fs.replace`, which keeps its mode and flushes it; an executable can be made again and is not flushed.
 - **What is kept is written beside its place and moved there**, so two runs at once do no harm. Refused: a lock, which the
   library has none of, and which a run that was killed leaves.
 - **What the system refuses is an error at once**, as a wait hides what is wrong. Refused: to ask again for a while, as

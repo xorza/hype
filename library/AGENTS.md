@@ -829,3 +829,25 @@ line for people, which `LineLog`, `FileLog` and `KeptLog` write.
 - **Nothing is made**, so a program that only looks for settings leaves no empty folder behind.
 - **`program` is one name of a folder**, and one with a `/` or a `\` in it is a panic on every system. Refused: an organization and a qualifier beside it, as `directories` asks for, which two of three systems do not use.
 - **Left out until a program needs one**: the folder for sockets, `$XDG_RUNTIME_DIR`, which macOS and Windows have none of; those of the whole machine; pictures, downloads and the like.
+
+## Temporary folders, and files that are replaced whole
+
+`temp.hype` has `TempFolder`, and `fs.hype` has `Fs.replace`. The facts are [here](../docs/research/2026-12-26-sqlite-watch-folders-archives.md#temporary-files).
+
+- **A folder is the one temporary thing**, and a file is a file in it. The folder is its owner's alone, so names inside need not be hard to guess and another program can be handed them. Refused: a temporary file of its own, as each library has too, by which there are two types, four questions of who
+  removes it, and a path in a folder that all users share.
+- **It is made for its owner alone, by a name with 80 bits of `Random`**, and a name that is taken is passed over, 100 times at most. A `Random` that can be guessed costs nothing but tries, as a folder that is there is never taken for ours: so the compiler, whose bootstrap has no `Random` of the
+  system's, goes by a `SeededRandom` of the clock.
+- **`close` removes all of it and gives no error**, as `File.close`, so `defer` stands alone. Cost: on Windows a file that another program holds stays, unseen.
+- **A panic or a kill leaves it there**, as nothing is unwound. The system's cleaner takes it days later. Refused: a list of what to remove, kept for a signal, which is global state and helps against no kill.
+- **`TMPDIR`, then `/tmp`**, where it is a path from the root; on macOS the user's own folder where the variable is missing; on Windows what `GetTempPathW` gives, which reads variables of its own. Refused:
+  [`GetTempPath2W`](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-gettemppath2w), which keeps a service out of a folder that others write to and which not every Windows 10 has: ours is safe there by its rights and its name.
+- **On Windows its rights are the owner's, the system's and an administrator's**, as [Python's](https://docs.python.org/3/library/os.html#os.mkdir) of the mode `0o700`. What is moved out of it keeps them, as a file there has the rights it was made with, so the compiler builds an executable in a folder of its own.
+- **`replace` takes a closure**, and whether it gives an error says whether the file is replaced. Refused: a `NewFile` with `commit` and `close`, of which a `defer` can call only the one that throws the work away; a second function that takes bytes.
+- **It flushes the file before the move.** That is 0.7 ms here against 0.03, and without it a power cut may leave an empty file. On macOS it asks for a barrier, `F_BARRIERFSYNC`, as the order alone matters. Refused: to flush the folder too, by which the *new* file is certain to be there; that is a database's need.
+- **The new file is read, written and run by whom the old one was, and a link stays a link**: what it leads to is replaced. So a script stays one that can be run, and settings that are linked from elsewhere stay linked. On Windows the new file has the rights of its folder and is hidden where the old one was, and other
+  names of the old file keep the old text on every system.
+- **One that the program may not write is not replaced**, though its folder may be written, so a file that a person marked to be read alone stays, as with `OpenMode.Write`. Refused: to replace it, as Go's [`renameio`](https://pkg.go.dev/github.com/google/renameio/v2) does. What is no file is `AlreadyExists`, as in `rename`, or a
+  link to `/dev/null` would cost the device; and a link to nothing is `NotFound`.
+- **`Fs.real_path` opens the file again where the path that the system tells does not lead to it.** Linux and Windows are asked by an open file, and one that was replaced meanwhile is said to be at `a (deleted)` or in a folder of the disk's own.
+- **Left out**: a file with no name, `O_TMPFILE`, which is of use once a file is read back from a place in it; a buffer that moves to the disk when it grows.

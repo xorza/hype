@@ -9,6 +9,7 @@ use core.string.String
 use core.sync.Atomic
 use std.clock.{Clock, Instant}
 use std.fs.{File, Fs, OpenMode}
+use std.random.{Random, SeededRandom}
 use std.threads.Threads
 use std.time.Time
 
@@ -30,12 +31,11 @@ pub fn write(heap: Heap, path: &Str, bytes: &[u8], mode: OpenMode) -> Result[(),
     written.move()
 }
 
-/// As `write`, over a file whose text was `before`: `false`, and nothing written, where it has another since.
-/// Through a link it is the file that this leads to, which may hold `text` already by its other name.
+/// Writes `text` over a file whose text was `before`: `false`, and nothing written, where it has another since. By another name, as a
+/// link's, it may hold `text` already.
 pub fn replace(heap: Heap, path: &Str, before: &Str, text: &Str) -> Result[bool, IoError]
         uses Clock, Fs {
-    let real = Fs.real_path(heap, path)?
-    let file = File.open(real.as_str(), OpenMode.Read)?
+    let file = File.open(path, OpenMode.Read)?
     let now = file.read_text(heap)
     file.close()
     let now = now.move()?
@@ -45,9 +45,10 @@ pub fn replace(heap: Heap, path: &Str, before: &Str, text: &Str) -> Result[bool,
     if now.as_str() != before {
         return Ok(false)
     }
-    // One that may not be written over is not put aside either.
-    File.open(real.as_str(), OpenMode.Append)?.close()
-    write(heap, real.as_str(), text.as_bytes(), OpenMode.Write)?
+    // The bootstrap has no `Random` of the system's, and a name that another run has is passed over.
+    with Random = SeededRandom.new(u64.wrapping_from(Clock.now().ns)) {
+        Fs.replace(heap, path, |file| file.write(text.as_bytes()))?
+    }
     Ok(true)
 }
 

@@ -3,15 +3,19 @@
 use clock.{Clock, Duration}
 use core.alloc.{Alloc, Heap}
 use core.cmp.Eq
+use core.convert.From
 use core.fmt.Show
 use core.io_error.IoError
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.path
+use core.path.parent
 use core.string.String
 use core.vec.Vec
+use new_name.make_anew
 use platform.remove_tree.remove_tree
 use platform.system
+use random.Random
 use reading.{all_bytes, all_text}
 use threads.Threads
 use time.Time
@@ -66,6 +70,20 @@ export effect Fs {
 
     fn close(self: &Self, file: i32)
 
+    /// Returns once what a file was given is on the disk before whatever is written after.
+    fn flush(self: &Self, file: i32) -> Result[(), IoError]
+
+    /// As `open` by `WriteNew`, for a file that is to take the place of what is at `old`: with the rights of the file that is
+    /// there. It is `AlreadyExists` where that is no file, `NoPermission` where the program may not write it, and `NotFound` where it
+    /// is a link to nothing.
+    fn open_for(self: &Self, path: &Str, old: &Str) -> Result[i32, IoError]
+
+    /// Makes a folder that no other user may look into, in one that is there.
+    pub fn make_own_folder(self: &Self, path: &Str) -> Result[(), IoError]
+
+    /// Where the system has what a program makes for a while, where no variable of the program's says so.
+    pub fn temp_folder(self: &Self, heap: Heap) -> Result[String, IoError]
+
     /// What is at a path, or what a link there leads to.
     export fn info(self: &Self, path: &Str) -> Result[FileInfo, IoError]
 
@@ -117,6 +135,61 @@ impl Fs {
         let is_there = made is Err(_) && Fs.info(folder) is Ok(info) && info.kind == FileKind.Folder
         if is_there { Ok(()) } else { made.move() }
     }
+
+    /// Has the file at `path` hold what `write` writes, all of it. Where `write` or anything after it fails, it holds what it held.
+    /// After a power cut it holds the one or the other, and whoever has it open meanwhile reads what it held.
+    ///
+    /// It keeps who may read, write and run it, and it is made where there is none. Of a link, what it leads to is replaced.
+    /// `AlreadyExists` where there is what is no file, and `NoPermission` where the program may not write it.
+    export fn replace[E: From[IoError]](
+        heap: Heap,
+        path: &Str,
+        write: &mut fn(&File) -> Result[(), E] uses dyn Fs,
+    ) -> Result[(), E]
+            uses Fs, Random {
+        let real = match Fs.real_path(heap, path) {
+            Err(.NotFound) => String.from(heap, path),
+            real => real.move()?,
+        }
+        let real = real.as_str()
+        // Beside it, as a file is moved at once on one disk alone.
+        let (path: new, made: number) = make_anew(
+            heap,
+            parent(real) else "",
+            ".new-",
+            |new| Fs.open_for(new, real),
+        )?
+        let done = write_and_move(File(number:, fs: Fs), new.as_str(), real, write)
+        if done is Err(_) {
+            Fs.remove(new.as_str()).drop()
+        }
+        done.move()
+    }
+}
+
+/// `file` is the one at `new`.
+fn write_and_move[E: From[IoError]](
+    file: File,
+    new: &Str,
+    path: &Str,
+    write: &mut fn(&File) -> Result[(), E] uses dyn Fs,
+) -> Result[(), E]
+        uses Fs {
+    let written = write_to_disk(&file, write)
+    // Windows moves none that is open.
+    file.close()
+    written.move()?
+    Ok(Fs.rename(new, path)?)
+}
+
+fn write_to_disk[E: From[IoError]](
+    file: &File,
+    write: &mut fn(&File) -> Result[(), E] uses dyn Fs,
+) -> Result[(), E]
+        uses Fs {
+    write(file)?
+    // Else the disk may have the new name before what the file holds, and an empty file after a power cut.
+    Ok(file.fs.flush(file.number)?)
 }
 
 struct SystemFs { }
@@ -137,6 +210,36 @@ impl Fs for SystemFs {
 
     fn close(self: &Self, file: i32) {
         unsafe { system.close(file) }
+    }
+
+    fn flush(self: &Self, file: i32) -> Result[(), IoError] {
+        unsafe { system.flush(file) }
+    }
+
+    fn open_for(self: &Self, path: &Str, old: &Str) -> Result[i32, IoError] {
+        unsafe {
+            // First whether there is anything, or a file that another makes meanwhile is taken for a link to nothing.
+            if system.itself(old) == Err(IoError.NotFound) {
+                return system.open(path, OpenMode.WriteNew)
+            }
+            if system.info(old)?.kind != FileKind.File {
+                fail IoError.AlreadyExists
+            }
+            system.open_like(path, old)
+        }
+    }
+
+    fn make_own_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+        unsafe { system.make_own_folder(path) }
+    }
+
+    fn temp_folder(self: &Self, heap: Heap) -> Result[String, IoError] {
+        mut folder: Option[String] = None
+        unsafe { system.temp_folder(|path| folder = text_of(heap, path)) }?
+        match folder.move() {
+            Some(folder) => Ok(folder.move()),
+            None => fail IoError.NotUtf8,
+        }
     }
 
     fn info(self: &Self, path: &Str) -> Result[FileInfo, IoError] {
@@ -649,14 +752,16 @@ test "a path no system has is told so by each" fn(heap: Heap) -> Result[(), IoEr
     assert(Fs.list(heap, "") == Err(IoError.NotFound))
 }
 
-fn write_text(path: &Str, text: &Str) -> Result[(), IoError]
+@when(test)
+pub fn write_text(path: &Str, text: &Str) -> Result[(), IoError]
         uses Fs {
     let file = File.open(path, OpenMode.Write)?
     defer file.close()
     file.write(text.as_bytes())
 }
 
-fn read_whole(heap: Heap, path: &Str) -> Result[String, IoError]
+@when(test)
+pub fn read_whole(heap: Heap, path: &Str) -> Result[String, IoError]
         uses Fs {
     let file = File.open(path, OpenMode.Read)?
     defer file.close()

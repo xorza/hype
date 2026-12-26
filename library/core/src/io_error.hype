@@ -1,6 +1,7 @@
 //! Why the system did not do what a program asked of it.
 
 use cmp.Eq
+use convert.From
 use fmt.{Show, Writer}
 use marker.Copy
 
@@ -33,6 +34,13 @@ export enum IoError {
 }
 
 impl Copy for IoError { }
+
+/// So what takes any error that this one becomes, as `Fs.replace`, takes this one.
+impl From[IoError] for IoError {
+    fn from(why: IoError) -> IoError {
+        why
+    }
+}
 
 impl Show for IoError {
     fn show(self: &Self, out: &mut Writer) {

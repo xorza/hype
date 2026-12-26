@@ -47,6 +47,9 @@ pub(parent) fn is_allowed[T](asked: Result[T, IoError]) -> Result[bool, IoError]
     }
 }
 
+/// The bits of a mode that say who may read, write and run.
+pub(parent) comptime PERMISSIONS = 0o777_u16
+
 /// The file that has nothing and keeps nothing, with a zero after it.
 pub(parent) comptime NOTHING = "/dev/null\0"
 

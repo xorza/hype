@@ -130,7 +130,10 @@ bool linux_call(System *io, const Word *args, Word *result) {
         }
         change_path(io, path_at(io, a), DELETE_FILE);
     } else if (call == (arm ? 291U : 332U)) {
-        statx(io, path_at(io, a), a[4]);
+        // `AT_EMPTY_PATH`, of a file that `real_path` holds open.
+        const bool is_open = number(io, a[2]) & 0x1000U;
+        const char *path = is_open ? inspected_path(io, number(io, a[0])) : path_at(io, a);
+        statx(io, path, a[4]);
     } else if (call == (arm ? 78U : 267U)) {
         result->bits = fd_path(io, path_at(io, a), a[2], number(io, a[3]));
     } else {
