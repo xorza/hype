@@ -12,7 +12,6 @@ use error.{Form, ManifestError, ManifestFile}
 use folder_path.is_inward
 use package_list.PackageList
 use portable_name.PortableNames
-use source.span.Span
 use syntax.ast.Ast
 use syntax.node.NodeId
 
@@ -37,7 +36,6 @@ export struct Workspace {
 export struct Member {
     /// Its folder from the workspace's, with a `/` between names, or `ROOT`.
     export path: String,
-    pub at: Span,
 }
 
 /// A key of a workspace's file.
@@ -154,7 +152,7 @@ impl Member {
                     path != ROOT && !names.add(path) {
                 reader.error(ManifestError.DuplicateMember(at))
             } else {
-                members.push(Member(path: String.from(reader.heap, path), at:))
+                members.push(Member(path: String.from(reader.heap, path)))
             }
         }
         members

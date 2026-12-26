@@ -17,8 +17,9 @@ use manifest.content_hash.ContentHash
 use manifest.dependency.Dependency
 use manifest.error.ManifestError
 use manifest.folder_path.within
-use manifest.package.{CORE_PACKAGE, MANIFEST_FILE, Manifest, Standing}
+use manifest.package.{CORE_PACKAGE, MANIFEST_FILE, Manifest}
 use manifest.release.Origin
+use manifest.standing.Standing
 use manifest.workspace.{ROOT, WORKSPACE_FILE, Workspace}
 use package_files
 use package_files.{exists, nearest_workspace, read, read_as}

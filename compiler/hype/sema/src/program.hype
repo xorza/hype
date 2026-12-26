@@ -16,7 +16,8 @@ use core.string.String
 use core.vec.Vec
 use manifest.dependency.CORE
 use manifest.error.ManifestError
-use manifest.package.{CORE_PACKAGE, MANIFEST_FILE, Manifest, Standing, UnsafeCode}
+use manifest.package.{CORE_PACKAGE, MANIFEST_FILE, Manifest, UnsafeCode}
+use manifest.standing.Standing
 use manifest.workspace.Workspace
 use mir.{Callee, Mir}
 use mir.destroy.Destroyer

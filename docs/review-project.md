@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 112 batches with 325 items in nine areas. No question for the owner is open.
+There are 111 batches with 323 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -11,7 +11,7 @@ There are 112 batches with 325 items in nine areas. No question for the owner is
 | `c` | the bootstrap, `compiler/c` | 7 | 18 |
 | `backend` | `ir`, `codegen` and `link` | 25 | 75 |
 | `front` | text, syntax, formatter, errors and the editor | 10 | 29 |
-| `driver` | the driver, manifests, collections and targets | 14 | 28 |
+| `driver` | the driver, manifests, collections and targets | 13 | 26 |
 | `core-std` | `library/core` and `library/std` | 7 | 36 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 4 | 18 |
 | `harness` | tests, CI, editors and documents | 14 | 44 |
@@ -516,8 +516,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| driver-13 | `Standing` in a file of its own | A type out of its file, no change | - |
-| driver-14 | The manifest's types say what they hold | The manifest's types hold their rules | driver-13 |
+| driver-14 | The manifest's types say what they hold | The manifest's types hold their rules | - |
 | driver-15 | The choice is settled once | The choice is worked out once and not twice | driver-14 |
 | driver-16 | A manifest is read, wrong or not there | A manifest is read in one way | driver-15 |
 | driver-17 | The member that is `core` is found in one pass | One pass in place of one for each member | - |

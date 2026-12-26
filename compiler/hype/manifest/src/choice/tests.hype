@@ -13,8 +13,9 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use error.ManifestError
-use package.{Manifest, Standing}
+use package.Manifest
 use release.{At, Origin}
+use standing.Standing
 use syntax.ast.Ast
 
 /// A package of a repository, and what it depends on: `b`s and paths, a space between.

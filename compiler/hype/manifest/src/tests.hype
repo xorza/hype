@@ -10,12 +10,13 @@ use core.string.String
 use core.vec.Vec
 use dependency.Source
 use error.{Form, ManifestError}
-use package.{Manifest, Standing}
+use package.Manifest
 use package_name.PackageName
 use release.{At, CommitId, Origin, Release}
 use source.diagnostic.Place
 use source.source_file.FileId
 use source.span.Span
+use standing.Standing
 use syntax.ast.Ast
 use version.Version
 use workspace.Workspace

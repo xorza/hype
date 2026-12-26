@@ -601,15 +601,9 @@ End-to-end tests of `hype` live in `tests/harness/tests/hype/` and run by `cargo
 
 The order is that of `Needs`. driver-25 and driver-26 stand where they belong, before what waits for them.
 
-#### driver-13. `Standing` in a file of its own
-Files: `manifest/{package,standing,dependency,workspace}.hype`, `driver/package_graph.hype`, `driver/destination.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] No behaviour changes. `Standing` (`manifest/package.hype:62`) to `standing.hype`, so `dependency` no longer names `package`.
-- [ ] `manifest/workspace.hype:40`: `Member.at` is written and never read. Target: delete it.
-
 #### driver-14. The manifest's types say what they hold
 Files: `manifest/{root_rules,package,workspace,entries,dependency,package_option,effect_lists,release}.hype`, `driver/{package_graph,command,listing,releases,git}.hype`, `compiler/hype/sema/src/program/{package,effect_packages,unsafe_packages}.hype`
-Needs: driver-13      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `manifest/package.hype:37-40`, `manifest/workspace.hype:29-32`: the same three keys are stored and read twice, a member's empty pins look like stated ones, and three callers choose between the two files. Target: `RootRules`, `rules_of` in `sema`, `PackageGraph.rules` in the driver.
       Test: `manifest/tests.hype`: a member's `rules()` is `None`, a lone package's with no key is `Some` with nothing in it. The errors of `tests/manifest` stay, as they are sorted by place (`driver/load_error.hype:152`).
 - [ ] `manifest/dependency.hype:67-83`, `package_option.hype:30-46`, `effect_lists.hype:34-50`: one walk of a named tuple, written three times. Target: `Reader.each_field`.

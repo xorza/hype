@@ -8,7 +8,8 @@ use core.string.String
 use core.vec.Vec
 use load_error.LoadError
 use manifest.error.ManifestError
-use manifest.package.{Manifest, Standing}
+use manifest.package.Manifest
+use manifest.standing.Standing
 use manifest.workspace.Workspace
 use package_files
 use package_files.{exists, has_program}

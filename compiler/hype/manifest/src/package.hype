@@ -16,9 +16,9 @@ use package_list.PackageList
 use package_name.PackageName
 use package_option.PackageOption
 use source.span.Span
+use standing.Standing
 use syntax.ast.Ast
 use version.Version
-use workspace.Workspace
 
 /// The name of a package's manifest.
 export comptime MANIFEST_FILE: &Str = "package.hype"
@@ -63,14 +63,6 @@ export enum UnsafeCode {
     /// What a manifest without the `unsafe` key states.
     Refused,
     Allowed,
-}
-
-/// Whether a workspace lists a package.
-@derive(Copy)
-export enum Standing {
-    Alone,
-    /// It does: `None` where the workspace's own file has errors, so what it shares is not known.
-    Member(workspace: Option[&Workspace]),
 }
 
 /// A key of a package's manifest.

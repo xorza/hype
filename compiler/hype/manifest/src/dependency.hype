@@ -6,10 +6,10 @@ use core.string.String
 use core.vec.Vec
 use entries.Reader
 use error.{Form, ManifestError}
-use package.Standing
 use package_option.PackageOption
 use release.Release
 use source.span.Span
+use standing.Standing
 use syntax.node.{Node, NodeId}
 use syntax.tokens.token_text
 
