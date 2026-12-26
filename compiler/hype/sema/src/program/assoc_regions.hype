@@ -21,13 +21,13 @@ pub struct ArgRegions[R] {
     pub regions: Vec[R],
     /// Those of the body's own type parameters the type holds, which are of no reference it
     /// writes.
-    pub lent: Vec[R],
+    pub hidden: Vec[R],
 }
 
 impl[R] ArgRegions[R] {
     /// An argument as itself, whatever a body hides in it.
     pub fn new(heap: Heap, arg: Arg, regions: Vec[R]) -> ArgRegions[R] {
-        ArgRegions(arg:, regions: regions.move(), lent: Vec.new(heap))
+        ArgRegions(arg:, regions: regions.move(), hidden: Vec.new(heap))
     }
 }
 

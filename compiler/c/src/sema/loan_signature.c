@@ -123,6 +123,7 @@ static const char *result_rule(Signature s, size_t position, const Parameter *hi
                              ? ""
                              : ", unless `from` after its type names others";
     if (has_receiver(f)) {
+        assert(f->params);
         const char *rule = reference(f->params[0].type)
                                ? "`, and a method's result depends on `self` alone"
                                : "`, and the result of a method that takes `self` by value depends "
@@ -130,6 +131,7 @@ static const char *result_rule(Signature s, size_t position, const Parameter *hi
         return combine(s.loans->arena, rule, unless, "");
     }
     for (size_t i = 0; i < f->arity; ++i) {
+        assert(f->params);
         if (f->params[i].source != NO_BORROW) {
             return combine(
                 s.loans->arena,
@@ -251,44 +253,71 @@ static void violation(Signature s, Violation **prior, const Lifetime *longer,
     diagnose(loans->syntax, (Problem){.span = span_of(node), .text = message});
 }
 
-static bool may_hide(Signature s, const Lifetime *shorter, ParamRegions p) {
-    Loans *loans = s.loans;
-    const Type type = loans->locals[shorter->slot].local->type;
-    const bool hides = region_info(type, shorter->position).hides;
-    if (shorter->slot) {
-        return hides && !p.lent;
+// Whether a caller, by the signature it knows, hands over a value of the parameter. A closure is
+// part of the function it is written in, whose own signature says it.
+static bool handed(Signature s, const Parameter *parameter) {
+    const Function *f = s.loans->function;
+    const Contract contract = s.contract;
+    if (!contract.declaration) {
+        return handed_parameter(f->enclosing ? f->enclosing : f, parameter);
     }
-    const ResultOrigin origin = result_origin(s, shorter->position);
-    if (hides || origin == BY_PARAMETER || origin == BY_ASSOCIATION) {
-        return hides;
-    }
-    const Function *f = loans->function;
-    for (size_t i = 0; i < f->arity; ++i) {
-        const Binding *b = &f->params[i];
-        if ((origin == BY_CAPTURE ? !i : b->source != NO_BORROW) &&
-            holds_parameter(b->type, p.parameter)) {
+    for (size_t i = 0; i < contract.arguments.count; ++i) {
+        if (handed_parameter(contract.declaration, contract.arguments.params[i]) &&
+            holds_parameter(contract.arguments.args[i].type, parameter)) {
             return true;
         }
     }
     return false;
 }
 
-static void check_hidden(Signature s, Violation **prior, ParamRegions p, Lifetime *longer) {
-    if (!longer || !longer->first) {
+// Whether a caller holds the region to what a value of the parameter refers to: behind a `dyn` or a
+// `fn` that the signature writes, where it hands such a value over, or gets one back; and in a
+// result whose sources hold one.
+static bool caller_holds(Signature s, const Lifetime *shorter, const Parameter *parameter) {
+    Loans *loans = s.loans;
+    const Function *f = loans->function;
+    const Type type = loans->locals[shorter->slot].local->type;
+    const Function *declaration = s.contract.declaration;
+    if (declaration) {
+        const Type declared =
+            shorter->slot ? declaration->params[shorter->slot - 1].type : declaration->result;
+        const SourceRegion source = declared_region(declared, type, shorter->position);
+        if (source.parameter || source.position == SIZE_MAX) {
+            return false;
+        }
+    }
+    if (region_info(type, shorter->position).hides) {
+        return !shorter->slot || handed(s, parameter);
+    }
+    if (shorter->slot) {
+        return false;
+    }
+    const bool captured = result_origin(s, shorter->position) == BY_CAPTURE;
+    for (size_t i = 0; i < f->arity; ++i) {
+        const Binding *b = &f->params[i];
+        if ((captured ? !i : b->source != NO_BORROW) && holds_parameter(b->type, parameter)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void check_hidden(Signature s, Violation **prior, ParamRegion p) {
+    if (!p.region->first) {
         return;
     }
     Loans *loans = s.loans;
-    const size_t found = reach(loans, longer, NULL);
+    const size_t found = reach(loans, p.region, NULL);
     if (loans->constant.visited == found) {
-        violation(s, prior, longer, &loans->constant, p.parameter);
+        violation(s, prior, p.region, &loans->constant, p.parameter);
         return;
     }
-    for (size_t i = longer == p.lent ? 1U : 0U; i <= loans->function->arity; ++i) {
+    for (size_t i = 0; i <= loans->function->arity; ++i) {
         const LocalInfo *local = &loans->locals[i];
         for (size_t j = 0; j < local->count; ++j) {
             const Lifetime *region = &local->regions[j];
-            if (region->visited == found && (longer == p.lent || !may_hide(s, region, p))) {
-                violation(s, prior, longer, region, p.parameter);
+            if (region->visited == found && !caller_holds(s, region, p.parameter)) {
+                violation(s, prior, p.region, region, p.parameter);
                 return;
             }
         }
@@ -305,36 +334,55 @@ static bool of_closure(Signature s, const Lifetime *region) {
     return region->slot == 1 && f->enclosing && (region->position || !reference(f->params[0].type));
 }
 
-// How the closure relates what it gives at each call to what it captured, for the body it is
-// written in: that one says what each is of.
+typedef struct {
+    Loans *loans;
+    Arena *scratch;
+    ClosureTie *ties;
+} ClosureTies;
+static void tie_region(ClosureTies *t, Lifetime *longer, ClosureRegion of) {
+    Loans *loans = t->loans;
+    const Signature s = {.loans = loans, .contract = body_contract(loans->function)};
+    if (!longer->first) {
+        return;
+    }
+    const size_t first = reference(loans->function->params[0].type) ? 1U : 0U;
+    const size_t found = reach(loans, longer, NULL);
+    for (size_t i = 0; i < 2; ++i) {
+        for (size_t j = 0; j < loans->locals[i].count; ++j) {
+            const Lifetime *shorter = &loans->locals[i].regions[j];
+            if ((i && of.kind == CAPTURED_REGION) || shorter == longer ||
+                shorter->visited != found || !of_closure(s, shorter)) {
+                continue;
+            }
+            const ClosureTie *next = t->ties;
+            t->ties = NEW(t->scratch, ClosureTie, 1);
+            *t->ties =
+                (ClosureTie){.longer = of,
+                             .shorter = {i ? CAPTURED_REGION : GIVEN_REGION, i ? j - first : j},
+                             .next = next};
+        }
+    }
+}
+
+// How the closure relates what it captured and what it gives at each call, and what it hides there,
+// for the body it is written in: that one says what each is of, and its signature has to show it.
 const ClosureTie *given_ties(Loans *loans, Arena *scratch) {
     const Signature s = {.loans = loans, .contract = body_contract(loans->function)};
     const size_t first = reference(loans->function->params[0].type) ? 1U : 0U;
-    ClosureTie *ties = NULL;
+    ClosureTies t = {.loans = loans, .scratch = scratch};
     for (size_t i = 0; i < 2; ++i) {
         for (size_t j = 0; j < loans->locals[i].count; ++j) {
-            Lifetime *longer = &loans->locals[i].regions[j];
-            if (!longer->first || !of_closure(s, longer)) {
-                continue;
-            }
-            const size_t found = reach(loans, longer, NULL);
-            for (size_t k = 0; k < 2; ++k) {
-                for (size_t n = 0; n < loans->locals[k].count; ++n) {
-                    const Lifetime *shorter = &loans->locals[k].regions[n];
-                    if ((i && k) || shorter == longer || shorter->visited != found ||
-                        !of_closure(s, shorter)) {
-                        continue;
-                    }
-                    const ClosureTie *next = ties;
-                    ties = NEW(scratch, ClosureTie, 1);
-                    *ties = (ClosureTie){.longer = {!i, i ? j - first : j},
-                                         .shorter = {!k, k ? n - first : n},
-                                         .next = next};
-                }
+            Lifetime *region = &loans->locals[i].regions[j];
+            if (of_closure(s, region)) {
+                tie_region(&t, region,
+                           (ClosureRegion){i ? CAPTURED_REGION : GIVEN_REGION, i ? j - first : j});
             }
         }
     }
-    return ties;
+    for (size_t i = 0; i < loans->param_count; ++i) {
+        tie_region(&t, loans->params[i].region, (ClosureRegion){PARAM_REGION, i});
+    }
+    return t.ties;
 }
 
 typedef struct Reached Reached;
@@ -448,9 +496,7 @@ void check_signature(Loans *loans) {
         }
     }
     for (size_t i = 0; i < loans->param_count; ++i) {
-        const ParamRegions p = loans->params[i];
-        check_hidden(s, &prior, p, p.lent);
-        check_hidden(s, &prior, p, p.taken);
+        check_hidden(s, &prior, loans->params[i]);
     }
     check_result(s, prior);
 }

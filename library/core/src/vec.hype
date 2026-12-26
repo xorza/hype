@@ -25,7 +25,7 @@ comptime FILLED_MAX = 1024_usize
 /// Values of one type, one after another in memory of `alloc`, which it asks for more as they
 /// come. `Vec[T]` is on the heap, whose allocator has no byte, and `Vec[T, &Arena]` on an
 /// arena, which it cannot outlive.
-export struct Vec[T, A = Heap] {
+export struct Vec[T, A: Alloc = Heap] {
     start: *mut T,
     len: usize,
     /// How many values the memory at `start` holds: none is asked for before the first.
@@ -34,8 +34,8 @@ export struct Vec[T, A = Heap] {
 }
 
 // A list owns its values and its allocator alone, as a struct that holds them.
-unsafe impl[T: Send, A: Send] Send for Vec[T, A] { }
-unsafe impl[T: Sync, A: Sync] Sync for Vec[T, A] { }
+unsafe impl[T: Send, A: Alloc + Send] Send for Vec[T, A] { }
+unsafe impl[T: Sync, A: Alloc + Sync] Sync for Vec[T, A] { }
 
 impl[T, A: Alloc] Vec[T, A] {
     /// A list of no value, which holds no memory yet.
@@ -358,7 +358,7 @@ impl[T, A: Alloc] IntoIterator for Vec[T, A] {
 }
 
 /// The values of a list given away, from `next` to before `end`, and its memory.
-export struct Drain[T, A] { list: Vec[T, A], next: usize, end: usize }
+export struct Drain[T, A: Alloc] { list: Vec[T, A], next: usize, end: usize }
 
 impl[T, A: Alloc] Iterator for Drain[T, A] {
     type Item = T

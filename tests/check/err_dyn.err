@@ -121,3 +121,39 @@ src/main.hype:161:19: error: `dyn Generic` calls its trait's functions through a
 src/main.hype:13:8: note: declared here
     fn map[T](self: &Self, value: T) -> T
        ^^^
+src/main.hype:183:26: error: `dyn Both` calls its trait's functions through a table, and `main.Both` asks a trait that is given its `Self`
+fn given_self(both: &mut dyn Both, over: &dyn Over, beside: &dyn Beside[Square], called: &dyn Called) { }
+                         ^^^^^^^^
+src/main.hype:172:7: note: declared here
+trait Both: Put[Self] { }
+      ^^^^
+src/main.hype:183:43: error: `dyn Over` calls its trait's functions through a table, and `main.Both` asks a trait that is given its `Self`
+fn given_self(both: &mut dyn Both, over: &dyn Over, beside: &dyn Beside[Square], called: &dyn Called) { }
+                                          ^^^^^^^^
+src/main.hype:172:7: note: declared here
+trait Both: Put[Self] { }
+      ^^^^
+src/main.hype:183:62: error: `dyn Beside` calls its trait's functions through a table, and `main.Beside` asks a trait that is given its `Self`
+fn given_self(both: &mut dyn Both, over: &dyn Over, beside: &dyn Beside[Square], called: &dyn Called) { }
+                                                             ^^^^^^^^^^^^^^^^^^
+src/main.hype:174:7: note: declared here
+trait Beside[T: Put[Self]] { fn beside(self: &Self, of: T) }
+      ^^^^^^
+src/main.hype:183:91: error: `dyn Called` calls its trait's functions through a table, and `main.Called` asks a trait that is given its `Self`
+fn given_self(both: &mut dyn Both, over: &dyn Over, beside: &dyn Beside[Square], called: &dyn Called) { }
+                                                                                          ^^^^^^^^^^
+src/main.hype:175:7: note: declared here
+trait Called: Put[&fn(Self)] { }
+      ^^^^^^
+src/main.hype:184:20: error: `dyn Tagged` does not say what its `Tag` is
+fn unsaid(tagged: &dyn Tagged, labelled: &dyn Labelled) { }
+                   ^^^^^^^^^^
+src/main.hype:177:10: note: declared here
+    type Tag
+         ^^^
+src/main.hype:184:43: error: `dyn Labelled` does not say what its `Tag` is
+fn unsaid(tagged: &dyn Tagged, labelled: &dyn Labelled) { }
+                                          ^^^^^^^^^^^^
+src/main.hype:177:10: note: declared here
+    type Tag
+         ^^^

@@ -164,3 +164,22 @@ fn generic_early() -> usize {
 comptime MADE = made_early()
 comptime GENERIC = generic_early()
 struct Sized { made: Array[u8, MADE], generic: Array[u8, GENERIC] }
+
+// Nor has one a trait that asks a trait given its `Self`, as no implementation is one for the `dyn`
+// itself, or a trait with a type that each implementation states. So does a trait that builds on
+// such a one, and not one that is given another type, its own `dyn` too.
+trait Put[T] { fn put(self: &mut Self, value: T) }
+trait Both: Put[Self] { }
+trait Over: Both { }
+trait Beside[T: Put[Self]] { fn beside(self: &Self, of: T) }
+trait Called: Put[&fn(Self)] { }
+trait Tagged {
+    type Tag
+    fn tag(self: &Self) -> i64
+}
+trait Labelled: Tagged { }
+trait Counts: Put[i64] { }
+trait Chained: Put[&dyn Chained] { }
+fn given_self(both: &mut dyn Both, over: &dyn Over, beside: &dyn Beside[Square], called: &dyn Called) { }
+fn unsaid(tagged: &dyn Tagged, labelled: &dyn Labelled) { }
+fn given_another(counts: &mut dyn Counts, chained: &mut dyn Chained) { counts.put(1) }

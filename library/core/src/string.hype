@@ -8,7 +8,7 @@ use hash.{Hash, Hasher}
 use vec.Vec
 
 /// UTF-8 in memory of an allocator, as `Vec` holds its values.
-export struct String[A = Heap] { bytes: Vec[u8, A] }
+export struct String[A: Alloc = Heap] { bytes: Vec[u8, A] }
 
 impl[A: Alloc] String[A] {
     /// A text of no byte, which holds no memory yet.

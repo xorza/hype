@@ -13,7 +13,7 @@ use ops.Destroy
 /// `Box[fn(i32) -> i32]` is taken, a `Box` of a type that implements the trait, or of a closure,
 /// is taken too.
 @lang(box)
-export struct Box[@unsized T, A = Heap] { pointer: *mut T, alloc: A }
+export struct Box[@unsized T, A: Alloc = Heap] { pointer: *mut T, alloc: A }
 
 impl[T, A: Alloc] Box[T, A] {
     export fn new(alloc: A, value: T) -> Box[T, A] {
@@ -59,8 +59,8 @@ impl[@unsized T, A: Alloc] Box[T, A] {
 }
 
 // A `Box` owns its value and its allocator alone, as a struct that holds both.
-unsafe impl[@unsized T: Send, A: Send] Send for Box[T, A] { }
-unsafe impl[@unsized T: Sync, A: Sync] Sync for Box[T, A] { }
+unsafe impl[@unsized T: Send, A: Alloc + Send] Send for Box[T, A] { }
+unsafe impl[@unsized T: Sync, A: Alloc + Sync] Sync for Box[T, A] { }
 
 impl[@unsized T: Eq, A: Alloc] Eq for Box[T, A] {
     fn eq(self: &Self, other: &Self) -> bool {
@@ -98,11 +98,11 @@ impl[@unsized T, A: Alloc] Destroy for Box[T, A] {
 }
 
 @lang(box_get)
-fn box_get[@unsized T, A](of: &Box[T, A]) -> &T {
+fn box_get[@unsized T, A: Alloc](of: &Box[T, A]) -> &T {
     unsafe { &*of.pointer }
 }
 
 @lang(box_get_mut)
-fn box_get_mut[@unsized T, A](of: &mut Box[T, A]) -> &mut T {
+fn box_get_mut[@unsized T, A: Alloc](of: &mut Box[T, A]) -> &mut T {
     unsafe { &mut *of.pointer }
 }

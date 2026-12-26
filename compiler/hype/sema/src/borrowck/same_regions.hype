@@ -42,9 +42,10 @@ pub struct Same {
 @derive(Copy, Eq)
 pub(parent) struct Joined { pub region: RegionId, pub first: RegionId }
 
-/// What each call and each `dyn` of the bodies read so far goes by.
+/// What each call, each value made and each `dyn` of the bodies read so far goes by.
 pub struct SameRegions {
-    /// By the function and its generic arguments.
+    /// By the function that is called, or the struct or the enum that is made, and its generic
+    /// arguments.
     calls: Map[Instance, Same],
     /// By the type of the value and the `dyn` it is made.
     erased: Map[Erased, Same],
@@ -239,6 +240,9 @@ impl SameRegions {
                 self.read_call(program, Instance(def:, args:))
             }
             for statement in mir.statements(block) {
+                if made_by(program, *statement) is Some(made) {
+                    self.read_call(program, made)
+                }
                 let erased = erased_by(program, mir, *statement) else { continue }
                 if program.types[erased.to] is .Dyn(dyn_ty) && !self.erased.contains(&erased) {
                     let trait_ref = dyn_trait_ref(program, erased.from, dyn_ty)
@@ -275,16 +279,28 @@ impl SameRegions {
         self.calls.insert(callee, same.move()).drop()
     }
 
-    /// What a call of `def` with the generic arguments `args` goes by.
+    /// What a call of `def` with the generic arguments `args` goes by, or a value of it made.
     pub(parent) fn of_call(self: &Self, def: DefId, args: ArgsId) -> &Same {
         self.calls.get(&Instance(def:, args:)) else {
-            panic("each call of a body is read before its borrows are checked")
+            panic("what a body calls and makes is read before its borrows are checked")
         }
     }
 
     /// What a value hidden behind a `dyn` goes by: `None` of a `fn`.
     pub(parent) fn of_erased(self: &Self, erased: Erased) -> Option[&Same] {
         self.erased.get(&erased)
+    }
+}
+
+/// The struct or the enum with bounds of its own that a statement makes a value of, with its
+/// arguments: what they ask is held there, as a call holds what its function asks.
+pub(parent) fn made_by(program: &Program, statement: Statement) -> Option[Instance] {
+    match statement {
+        .Assign(value: .Aggregate(ty:, ..) | .Variant(ty:, ..), ..) => match program.types[ty] {
+            .Adt(def:, args:) if !program.bounds[def].is_empty() => Some(Instance(def:, args:)),
+            _ => None,
+        },
+        _ => None,
     }
 }
 

@@ -12,12 +12,12 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use program.Program
 use program.def.{DefId, DefKind}
-use program.error.trait_error.DynWhy
+use program.error.trait_error.{DynWhy, NoDyn}
 use program.instance.InstanceId
 use program.intrinsic.Intrinsic
 use program.names.def_path
 use program.signature.Signature
-use program.solve.{is_self, with_supertraits}
+use program.solve.{is_self, self_arg, with_supertraits}
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, DynTy, FnHead, FnTy, TyId, TyKind}
 use program.types.Types
@@ -226,10 +226,10 @@ fn trait_signature(program: &Program, item: DefId) -> Option[Signature] {
     }
 }
 
-/// The first function of the trait of `dyn_ty`, or of a trait it builds on, that a table
-/// cannot hold, and why, as Rust's dyn compatibility rules say: one that takes `self` by
-/// value is not called through a `dyn`, and is no obstacle.
-pub fn dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[(def: DefId, why: DynWhy)] {
+/// The first of what the trait of `dyn_ty` and those it builds on declare that a `dyn` cannot have,
+/// and why, as Rust's dyn compatibility rules say: a function that takes `self` by value is not
+/// called through a `dyn`, and is no obstacle.
+pub fn dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[NoDyn] {
     if program.dyn_refusals.get(&dyn_ty.def) is Some(found) {
         return *found
     }
@@ -238,23 +238,45 @@ pub fn dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[(def: DefId, 
     found
 }
 
-fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[(def: DefId, why: DynWhy)] {
+fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[NoDyn] {
     for held in dyn_traits(program, dyn_ty) {
+        if gives_self(program, held.def) {
+            return Some(NoDyn.SelfGiven(held.def))
+        }
         for (key:, value: item) in &program.trait_items {
-            if key.def != held.def || program.defs[*item].kind != DefKind.Fn {
+            if key.def != held.def {
+                continue
+            }
+            if program.defs[*item].kind == DefKind.AssocType {
+                return Some(NoDyn.AssocType(*item))
+            }
+            if program.defs[*item].kind != DefKind.Fn {
                 continue
             }
             let signature = trait_signature(program, *item) else { continue }
             // An effect's is called with the room of the largest implementation, which are known.
             if signature.asyncness == Asyncness.Async && !is_effect(program, held.def) {
-                return Some((def: *item, why: DynWhy.Async))
+                return Some(NoDyn.Function(def: *item, why: DynWhy.Async))
             }
             if dyn_why(program, key.def, *item, signature) is Some(why) {
-                return Some((def: *item, why:))
+                return Some(NoDyn.Function(def: *item, why:))
             }
         }
     }
     None
+}
+
+/// Whether a trait states a bound by a trait that is given its `Self`, beside the type it bounds.
+fn gives_self(program: &Program, def: DefId) -> bool {
+    for nth in program.bounds[def] {
+        let bound = program.predicates[nth].trait_ref
+        let own = if is_self(program, self_arg(program, bound)) { 1_usize } else { 0 }
+        mut given = program.types.args.get(bound.args)[own..].iter()
+        if given.any(|arg| program.types.holds_param(*arg, 0)) {
+            return true
+        }
+    }
+    false
 }
 
 /// Why a table cannot hold the function `item`, of `signature`, of the trait or the effect

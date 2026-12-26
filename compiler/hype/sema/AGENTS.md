@@ -111,7 +111,10 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 - **What a caller takes of a result is what the body is held to.** An exact region of a
   parameter given by value is the result's own, both ways, but for two references of different types, which are never the same
   one. Refused: both ways for every exact region, which makes a reference's own lifetime that of what is behind it.
-- **How a closure ties what it gives to what it captured is told by its body**, which is checked first, to where it is taken as a `fn`, as rustc's
+- **A type parameter in scope has one region, of what a value of it refers to**, which the body does not see: where a `dyn` or a `fn` hides the value, and
+  where a call takes a reference out of it. What it reaches of the signature is held to the signature that a caller knows, an impl's to its trait's. Rust has no
+  such check, as a `Box<dyn Trait>` there is [`'static`](https://doc.rust-lang.org/reference/lifetime-elision.html#default-trait-object-lifetimes) unless it says less.
+- **How a closure ties what it gives, and what it hides, to what it captured is told by its body**, which is checked first, to where it is taken as a `fn`, as rustc's
   [closure requirements](https://rustc-dev-guide.rust-lang.org/borrow-check/region-inference/closure-constraints.html) are.
   Refused: a guess by the types where it is taken, which refuses closures that keep the two apart.
 - **What is matched is held by a loan of a kind of its own, `Borrow.Matched`**, while a later value or a guard runs: no reference that leads

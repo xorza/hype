@@ -16,6 +16,7 @@ void abandon_inference(Type type);
 bool known_for(Checker *c, Type type, Lang trait, const Node *at);
 void type_needed(Checker *c, Type type, const Node *at);
 bool contains_projection(Type type);
+bool mentions_parameter(Type type, const Parameter *p);
 bool unresolved_projection(Type type);
 typedef enum {
     GIVE_VALUE,

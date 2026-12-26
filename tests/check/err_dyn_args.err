@@ -61,3 +61,39 @@ src/main.hype:159:5: note: it ends here
 src/main.hype:168:13: error: `Sum` does not implement `Put[i64]`
     sink_of(sum, 1_i64)
             ^^^
+src/main.hype:176:37: error: a reference from `T` is stored in what `self` reaches, which no signature can show: the function returns a new value instead
+    fn put(self: &mut Self, x: T) { self.kept = Box.new(self.heap, x.move()) }
+                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:181:37: error: a reference from `T` is stored in what `self` reaches, which no signature can show: the function returns a new value instead
+    fn put(self: &mut Self, x: T) { self.kept = Box.new(self.heap, move || x.area()) }
+                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:191:52: error: the result refers to `T`, and the trait's signature, which a caller goes by, does not show that
+    fn make(self: &Self, x: T) -> Box[dyn Shape] { Box.new(self.heap, x.move()) }
+                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:199:13: error: a reference from `T` is stored in what `self` reaches, which no signature can show: the function returns a new value instead
+        run(move || self.kept = Box.new(self.heap, x.move()))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:214:30: error: `short` ends while a reference to it is still used
+    keep(shelf, Side(length: &short))
+                             ^^^^^^
+src/main.hype:215:1: note: it ends here
+}
+^
+src/main.hype:219:36: error: `short` ends while a reference to it is still used
+    keep_later(shelf, Side(length: &short))
+                                   ^^^^^^
+src/main.hype:220:1: note: it ends here
+}
+^
+src/main.hype:229:5: error: a reference from `T` is stored in what `names` reaches, which no signature can show: the function returns a new value instead
+    *names = held.name()
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:229:14: error: `held` ends while a reference to it is still used
+    *names = held.name()
+             ^^^^
+src/main.hype:230:1: note: it ends here
+}
+^
+src/main.hype:233:5: error: a reference from `T` is stored in what `names` reaches, which no signature can show: the function returns a new value instead
+    *names = held.inner_name()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^

@@ -18,7 +18,7 @@ comptime ROOM_MIN = 4_usize
 /// Values in the memory of an allocator, which is a ring: the first may stand anywhere, and the one
 /// after the last place is at the start. So a value comes and goes at either end in the same time,
 /// however many there are.
-export struct Deque[T, A = Heap] {
+export struct Deque[T, A: Alloc = Heap] {
     start: *mut T,
     /// The place of the first.
     first: usize,
@@ -29,8 +29,8 @@ export struct Deque[T, A = Heap] {
 }
 
 // A deque owns its values and its allocator alone, as a struct that holds them.
-unsafe impl[T: Send, A: Send] Send for Deque[T, A] { }
-unsafe impl[T: Sync, A: Sync] Sync for Deque[T, A] { }
+unsafe impl[T: Send, A: Alloc + Send] Send for Deque[T, A] { }
+unsafe impl[T: Sync, A: Alloc + Sync] Sync for Deque[T, A] { }
 
 impl[T, A: Alloc] Deque[T, A] {
     /// A deque of no value, which holds no memory yet.
@@ -203,7 +203,7 @@ impl[T, A: Alloc] IndexMut[usize] for Deque[T, A] {
     }
 }
 
-export struct Iter[T, A] { deque: &Deque[T, A], next: usize, end: usize }
+export struct Iter[T, A: Alloc] { deque: &Deque[T, A], next: usize, end: usize }
 
 impl[T, A: Alloc] Iterator for Iter[T, A] {
     type Item = &T
@@ -231,7 +231,7 @@ impl[T, A: Alloc] DoubleEndedIterator for Iter[T, A] {
     }
 }
 
-export struct IterMut[T, A] { deque: &mut Deque[T, A], next: usize, end: usize }
+export struct IterMut[T, A: Alloc] { deque: &mut Deque[T, A], next: usize, end: usize }
 
 impl[T, A: Alloc] Iterator for IterMut[T, A] {
     type Item = &mut T

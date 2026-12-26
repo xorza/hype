@@ -62,11 +62,15 @@ impl[K, V] Copy for Place[K, V] { }
 /// Values, each under a key of its own, which are gone through in the order of the keys, from any
 /// one on. A key is found by some two comparisons for each doubling of how many there are: what
 /// needs no order is faster in a `Map`. A [B-tree](https://en.wikipedia.org/wiki/B-tree).
-export struct OrderedMap[K, V, A = Heap] { root: Option[*mut Node[K, V]], len: usize, alloc: A }
+export struct OrderedMap[K, V, A: Alloc = Heap] {
+    root: Option[*mut Node[K, V]],
+    len: usize,
+    alloc: A,
+}
 
 // A map owns its keys, its values and its allocator alone, as a struct that holds them.
-unsafe impl[K: Send, V: Send, A: Send] Send for OrderedMap[K, V, A] { }
-unsafe impl[K: Sync, V: Sync, A: Sync] Sync for OrderedMap[K, V, A] { }
+unsafe impl[K: Send, V: Send, A: Alloc + Send] Send for OrderedMap[K, V, A] { }
+unsafe impl[K: Sync, V: Sync, A: Alloc + Sync] Sync for OrderedMap[K, V, A] { }
 
 impl[K: Ord, V, A: Alloc] OrderedMap[K, V, A] {
     export fn new(alloc: A) -> OrderedMap[K, V, A] {
@@ -624,9 +628,9 @@ impl[K, V] Places[K, V] {
 
 // Each iterator holds the map beside the places it walks: pointers alone would let it outlive the nodes.
 
-export struct Iter[K, V, A] { map: &OrderedMap[K, V, A], places: Places[K, V] }
+export struct Iter[K, V, A: Alloc] { map: &OrderedMap[K, V, A], places: Places[K, V] }
 
-impl[K, V, A] Iterator for Iter[K, V, A] {
+impl[K, V, A: Alloc] Iterator for Iter[K, V, A] {
     type Item = (key: &K, value: &V)
 
     fn next(self: &mut Self) -> Option[(key: &K, value: &V)] {
@@ -639,16 +643,16 @@ impl[K, V, A] Iterator for Iter[K, V, A] {
     }
 }
 
-impl[K, V, A] DoubleEndedIterator for Iter[K, V, A] {
+impl[K, V, A: Alloc] DoubleEndedIterator for Iter[K, V, A] {
     fn next_back(self: &mut Self) -> Option[(key: &K, value: &V)] {
         let place = self.places.next_back()?
         Some(unsafe { (key: &*key_at(place), value: &*value_at(place)) })
     }
 }
 
-export struct IterMut[K, V, A] { map: &mut OrderedMap[K, V, A], places: Places[K, V] }
+export struct IterMut[K, V, A: Alloc] { map: &mut OrderedMap[K, V, A], places: Places[K, V] }
 
-impl[K, V, A] Iterator for IterMut[K, V, A] {
+impl[K, V, A: Alloc] Iterator for IterMut[K, V, A] {
     type Item = (key: &K, value: &mut V)
 
     fn next(self: &mut Self) -> Option[(key: &K, value: &mut V)] {
@@ -662,7 +666,7 @@ impl[K, V, A] Iterator for IterMut[K, V, A] {
     }
 }
 
-impl[K, V, A] DoubleEndedIterator for IterMut[K, V, A] {
+impl[K, V, A: Alloc] DoubleEndedIterator for IterMut[K, V, A] {
     fn next_back(self: &mut Self) -> Option[(key: &K, value: &mut V)] {
         let place = self.places.next_back()?
         // No value is given twice.
@@ -671,9 +675,9 @@ impl[K, V, A] DoubleEndedIterator for IterMut[K, V, A] {
 }
 
 /// The keys from one on, each with its value.
-export struct IterFrom[K, V, A] { map: &OrderedMap[K, V, A], next: Option[Place[K, V]] }
+export struct IterFrom[K, V, A: Alloc] { map: &OrderedMap[K, V, A], next: Option[Place[K, V]] }
 
-impl[K, V, A] Iterator for IterFrom[K, V, A] {
+impl[K, V, A: Alloc] Iterator for IterFrom[K, V, A] {
     type Item = (key: &K, value: &V)
 
     fn next(self: &mut Self) -> Option[(key: &K, value: &V)] {

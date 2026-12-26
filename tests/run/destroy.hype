@@ -8,6 +8,7 @@ dependencies = (std: (path: "../library/std"))
 // block's bindings for one of its last expression; where its place is given another. A
 // value's own runs first, then its fields', in the order declared.
 use core.iter.Iterator
+use core.marker.Copy
 use core.ops.Destroy
 use std.out.Out
 
@@ -60,11 +61,10 @@ fn take(loud: Loud, say: &fn(i64)) {
     say(100)
 }
 
-// A type parameter's value ends as its argument's does, and a destructor of an impl for some
-// arguments runs for those alone.
+// A type parameter's value ends as its argument's does.
 struct Boxed[T] { held: T }
-struct Tagged[T] { tag: T, say: &fn(i64) }
-impl Destroy for Tagged[i64] {
+struct Tagged { tag: i64, say: &fn(i64) }
+impl Destroy for Tagged {
     fn destroy(self: &mut Self) {
         (self.say)(self.tag)
     }
@@ -137,11 +137,10 @@ fn all(say: &fn(i64)) {
     }
     // 100, 101: the parameter ends where `take` returns, and nothing here
     take(Loud(n: 101, say:), say)
-    // 110, 111, then 120 and no more: a `Tagged[bool]` has no destructor
+    // 110, 111, then 120
     end(Boxed(held: Loud(n: 111, say:)), say)
     {
         let tagged = Tagged(tag: 120_i64, say:)
-        let other = Tagged(tag: true, say:)
     }
     // A closure's capture where its statement ends, then a tuple's part: 130, 131, 132
     {
@@ -183,6 +182,61 @@ fn all(say: &fn(i64)) {
     conditional(Some(Loud(n: 201, say:)), false, say)
     conditional(Some(Loud(n: 202, say:)), true, say)
     conditional(None, true, say)
+    // 210, 211, 210
+    puts_last(say)
+}
+
+// A destructor relies on what its type states of its arguments, and names them as it likes: here that
+// a sink keeps a `T`, which what it is given outlives.
+trait Put[T] {
+    fn put(self: &mut Self, value: T)
+}
+
+struct Slot[X] { to: &mut X }
+
+impl[X: Copy] Put[X] for Slot[X] {
+    fn put(self: &mut Self, value: X) {
+        *self.to = value
+    }
+}
+
+struct Late[T: Copy, P: Put[T]] { from: T, sink: P }
+
+impl[A: Copy, B: Put[A]] Destroy for Late[A, B] {
+    fn destroy(self: &mut Self) {
+        self.sink.put(self.from)
+    }
+}
+
+enum Either[T: Copy, P: Put[T]] { Held(from: T, sink: P), Empty }
+
+impl[T: Copy, P: Put[T]] Destroy for Either[T, P] {
+    fn destroy(self: &mut Self) {
+        match self {
+            .Held(from:, sink:) => sink.put(*from),
+            .Empty => { },
+        }
+    }
+}
+
+fn puts_last(say: &fn(i64)) {
+    let first = 210_i64
+    let second = 211_i64
+    mut kept = &0_i64
+    {
+        let late = Late(from: &first, sink: Slot(to: &mut kept))
+    }
+    say(*kept)
+    {
+        let made = Late(from: &first, sink: Slot(to: &mut kept))
+        mut late = made.move()
+        late.from = &second
+    }
+    say(*kept)
+    {
+        let either = Either.Held(from: &first, sink: Slot(to: &mut kept))
+    }
+    say(*kept)
 }
 
 trait Source {

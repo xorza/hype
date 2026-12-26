@@ -48,7 +48,7 @@ pub(parent) struct SignedValue {
     pub ty: TyId,
     pub regions: &[RegionId],
     /// Those of what a value of a type parameter in `ty` refers to, which no type shows.
-    pub taken: Vec[RegionId],
+    pub hidden: Vec[RegionId],
 }
 
 /// What `state_contract` fills and reads for one value at a time, kept between calls.
@@ -152,7 +152,7 @@ pub(parent) fn state_contract(
                 }
             }
             if !is_lent {
-                for long in &value.taken {
+                for long in &value.hidden {
                     out.push(Stated(long: *long, short:))
                 }
             }
@@ -222,7 +222,7 @@ fn state_declared(
                         for long in &group.regions {
                             out.push(Stated(long: *long, short: regions[position]))
                         }
-                        for long in &group.lent {
+                        for long in &group.hidden {
                             out.push(Stated(long: *long, short: regions[position]))
                         }
                     }
@@ -389,7 +389,7 @@ test "a call and a body are told the same of a signature" fn(heap: Heap) {
         let value = |ty: TyId, run: Run| SignedValue(
             ty:,
             regions: &regions.as_slice()[run.start()..run.end()],
-            taken: Vec.new(heap),
+            hidden: Vec.new(heap),
         )
         let of_param = Vec.from_slice(heap, &regions.as_slice()[5..])
         let arg = Arg.Ty(tys[1])

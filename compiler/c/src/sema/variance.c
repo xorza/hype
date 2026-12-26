@@ -128,7 +128,18 @@ static size_t inspect_record(Record *r) {
     return added;
 }
 
-typedef enum { PROPAGATE, UNUSED, MARKED } Round;
+// A value keeps the lifetimes it was made with, for which the bound was met, wherever it is moved.
+static size_t bounded_parameters(Generics owner, const Parameter *param) {
+    size_t added = 0;
+    for (const Bound *bound = param->bounds; bound; bound = bound->next) {
+        for (size_t i = 0; i < bound->args.count; ++i) {
+            added += held_parameters(owner, bound->args.args[i].type, (Held){.invariant = true});
+        }
+    }
+    return added;
+}
+
+typedef enum { PROPAGATE, UNMARKED, MARKED } Round;
 static size_t visit_records(Program *program, Round round) {
     size_t added = 0;
     for (const Package *p = program->first; p; p = p->following) {
@@ -147,8 +158,9 @@ static size_t visit_records(Program *program, Round round) {
                 }
                 for (size_t i = 0; i < r->generics.count; ++i) {
                     Parameter *param = r->generics.params[i];
-                    if (round == UNUSED) {
+                    if (round == UNMARKED) {
                         added += add_fact(&param->invariant, !param->used);
+                        added += bounded_parameters(r->generics, param);
                     } else if (param->exact) {
                         if (param->invariant) {
                             diagnose(
@@ -157,7 +169,8 @@ static size_t visit_records(Program *program, Round round) {
                                           .text =
                                               "the parameter is exact with no `@exact`: a field "
                                               "has it behind a `&mut` or a `*mut`, in a `fn` that "
-                                              "takes it or in a `dyn`, or no field uses it"});
+                                              "takes it or in a `dyn`, a bound names it, or no "
+                                              "field uses it"});
                         }
                         added += add_fact(&param->invariant, true);
                     }
@@ -177,7 +190,7 @@ static void propagate(Program *program) {
 void analyze_regions(Program *program) {
     propagate(program);
     // A cycle through another type cannot supply evidence for its own marker.
-    if (visit_records(program, UNUSED)) {
+    if (visit_records(program, UNMARKED)) {
         propagate(program);
     }
     if (visit_records(program, MARKED)) {

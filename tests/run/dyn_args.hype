@@ -103,6 +103,54 @@ fn longest(sources: &[&dyn Source[&Str]]) -> &Str {
     found
 }
 
+// What a function is handed goes behind a `dyn` of what it is lent, in its body and in a closure's; an
+// impl's does where its trait hands over a value of the type that holds it.
+trait Solid: Shape {
+    fn height(self: &Self) -> i64
+}
+trait Shape {
+    fn area(self: &Self) -> i64
+}
+struct Block { side: &i64, height: i64 }
+impl Shape for Block {
+    fn area(self: &Self) -> i64 {
+        *self.side * *self.side
+    }
+}
+impl Solid for Block {
+    fn height(self: &Self) -> i64 {
+        self.height
+    }
+}
+
+struct Shelf { kept: Box[dyn Shape], heap: Heap }
+impl Shelf {
+    fn area(self: &Self) -> i64 {
+        self.kept.area()
+    }
+}
+fn keep[T: Shape](shelf: &mut Shelf, x: T) {
+    shelf.kept = Box.new(shelf.heap, x.move())
+}
+fn run(f: fn()) {
+    f()
+}
+fn keep_later[T: Shape](shelf: &mut Shelf, x: T) {
+    run(move || shelf.kept = Box.new(shelf.heap, x.move()))
+}
+fn lower(solid: Box[dyn Solid]) -> Box[dyn Shape] {
+    solid
+}
+
+trait Moved {
+    fn move_to(self: Self, shelf: &mut Shelf)
+}
+impl[T: Shape] Moved for Last[T] {
+    fn move_to(self: Self, shelf: &mut Shelf) {
+        shelf.kept = Box.new(shelf.heap, self.value.move())
+    }
+}
+
 comptime COMPUTED: i64 = {
     let six = 6_i64
     let seven = 7_i64
@@ -146,4 +194,16 @@ fn main(heap: Heap)
         sink.put(Named(name: "abcde", log: &mut later))
     }
     Out.print("${log} ${later}")
+
+    // 3 * 3, 5 * 5, 4 * 4 and 2 * 2.
+    let sides = [3_i64, 5, 4, 2]
+    mut shelf = Shelf(kept: Box.new(heap, Block(side: &sides[3], height: 1)), heap:)
+    keep(&mut shelf, Block(side: &sides[0], height: 1))
+    Out.print("${shelf.area()}")
+    keep_later(&mut shelf, Block(side: &sides[1], height: 1))
+    Out.print("${shelf.area()}")
+    Last(value: Block(side: &sides[2], height: 1), puts: 0).move_to(&mut shelf)
+    Out.print("${shelf.area()}")
+    let solid: Box[dyn Solid] = Box.new(heap, Block(side: &sides[3], height: 7))
+    Out.print("${solid.height()} ${lower(solid.move()).area()}")
 }

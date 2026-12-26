@@ -83,9 +83,9 @@ static void hidden_arguments(InstanceRegions instance, Lifetime *into, Side side
         }
         if (instance.call) {
             for (size_t j = 0; j < loans->param_count; ++j) {
-                const ParamRegions p = loans->params[j];
-                if (p.lent && holds_parameter(type, p.parameter)) {
-                    add_constraint(loans, p.lent, into, instance.call);
+                const ParamRegion p = loans->params[j];
+                if (holds_parameter(type, p.parameter)) {
+                    add_constraint(loans, p.region, into, instance.call);
                 }
             }
         }
@@ -218,9 +218,9 @@ static void relate_sources(Loans *loans, const Instruction *call, const Function
             continue;
         }
         for (size_t j = 0; j < loans->param_count; ++j) {
-            const ParamRegions p = loans->params[j];
+            const ParamRegion p = loans->params[j];
             if (holds_parameter(arg.type, p.parameter)) {
-                add_constraint(loans, p.taken, into, call);
+                add_constraint(loans, p.region, into, call);
             }
         }
     }

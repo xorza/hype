@@ -10,7 +10,7 @@ use marker.Copy
 
 /// Values, no two of them equal, which are gone through in the order they first came in: the keys of
 /// a `Map`, found as those are.
-export struct Set[T, A = Heap] { values: Map[T, (), A] }
+export struct Set[T, A: Alloc = Heap] { values: Map[T, (), A] }
 
 impl[T: Hash + Eq, A: Alloc + Copy] Set[T, A] {
     export fn new(alloc: A) -> Set[T, A] {
@@ -91,7 +91,7 @@ impl[T] DoubleEndedIterator for Iter[T] {
 }
 
 /// The values that are in `other`, or those that are not.
-export struct Among[T, A] { values: Iter[T], other: &Set[T, A], is_in: bool }
+export struct Among[T, A: Alloc] { values: Iter[T], other: &Set[T, A], is_in: bool }
 
 impl[T: Hash + Eq, A: Alloc + Copy] Iterator for Among[T, A] {
     type Item = &T
@@ -106,7 +106,7 @@ impl[T: Hash + Eq, A: Alloc + Copy] Iterator for Among[T, A] {
     }
 }
 
-export struct Union[T, A] { values: Iter[T], others: Among[T, A] }
+export struct Union[T, A: Alloc] { values: Iter[T], others: Among[T, A] }
 
 impl[T: Hash + Eq, A: Alloc + Copy] Iterator for Union[T, A] {
     type Item = &T

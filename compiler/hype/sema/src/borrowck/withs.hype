@@ -413,10 +413,7 @@ fn outside(borrowck: &mut Borrowck, heap: Heap, effect_def: DefId) -> Outside {
             origins.push((region: loan.region, of: AskedOf.Param))
         }
     }
-    for (region:, ..) in &borrowck.lent {
-        origins.push((region: *region, of: AskedOf.Param))
-    }
-    for (region:, ..) in &borrowck.taken {
+    for (region:, ..) in &borrowck.params {
         origins.push((region: *region, of: AskedOf.Param))
     }
     for regions in hidden_params(borrowck, heap) {

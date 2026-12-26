@@ -990,7 +990,7 @@ pub fn is_written_alike(program: &Program, a: TyId, b: TyId, count: usize) -> bo
     // Each parameter stands for itself alone.
     for nth in 0..count {
         if holes.a[nth] is Some(bound) &&
-                (bound.side != Side.B || hole(program, bound.arg) != Some(nth)) {
+                (bound.side != Side.B || param_index(program, bound.arg) != Some(nth)) {
             return false
         }
     }
@@ -1014,10 +1014,10 @@ impl Sides {
         if a == b {
             return true
         }
-        if hole(program, a.arg) is Some(index) {
+        if param_index(program, a.arg) is Some(index) {
             return bind(program, index, a.side, b, holes)
         }
-        if hole(program, b.arg) is Some(index) {
+        if param_index(program, b.arg) is Some(index) {
             return bind(program, index, b.side, a, holes)
         }
         let (x:, y:) = match a.arg, b.arg {
@@ -1119,8 +1119,8 @@ fn names_value(program: &Program, arg: Arg) -> bool {
     arg is .Value(value) && program.types.values[value] is .Named(..)
 }
 
-/// The parameter an argument is, as a hole of a unification.
-fn hole(program: &Program, arg: Arg) -> Option[usize] {
+/// The position of the parameter that an argument is.
+pub fn param_index(program: &Program, arg: Arg) -> Option[usize] {
     match arg {
         .Ty(ty) => match program.types[ty] {
             .Param(param) => Some(param.index),
@@ -1136,7 +1136,7 @@ fn hole(program: &Program, arg: Arg) -> Option[usize] {
 /// An argument, or what its hole is bound to, followed to the end.
 fn bound_hole(program: &Program, mut arg: Sided, holes: &mut Holes) -> Sided {
     for _ in 0..=SOLVE_DEPTH_MAX {
-        let index = hole(program, arg.arg) else { return arg }
+        let index = param_index(program, arg.arg) else { return arg }
         match holes.of(arg.side)[index] {
             Some(bound) => arg = bound,
             None => return arg,
@@ -1165,7 +1165,7 @@ fn holds_hole(
         return true
     }
     let arg = bound_hole(program, arg, holes)
-    if hole(program, arg.arg) is Some(index) {
+    if param_index(program, arg.arg) is Some(index) {
         return index == wanted.index && arg.side == wanted.side
     }
     let ty = match arg.arg {

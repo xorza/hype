@@ -1113,7 +1113,7 @@ Needs: sema-tables-11; for the warning also backend-37, core-std-18, driver-24, 
 
 #### sema-tables-29. The slots of a table have a test of their own
 Files: `types/vtable.hype`
-Needs: sema-tables-11, soundness-11      Waits for the owner: nothing
+Needs: sema-tables-11      Waits for the owner: nothing
 - [ ] `program/vtable.hype:195`: nothing holds that a table's slots are those that a call counts. Target: a test.
       Test: a trait with `a`, `b[T]`, `c(self: Self)` and `d` over a supertrait with `s`: for each function in the table, the instance at `dyn_slot` of it is its own.
 

@@ -74,10 +74,12 @@ typedef struct {
     const Instruction *reserved;
 } LocalInfo;
 
+// What a value of a type parameter in scope refers to, which the body does not see: such a value
+// goes where a `dyn` or a `fn` hides it, and a call takes references out of it.
 typedef struct {
     const Parameter *parameter;
-    Lifetime *lent, *taken;
-} ParamRegions;
+    Lifetime *region;
+} ParamRegion;
 
 typedef struct {
     Arena *arena;
@@ -89,7 +91,7 @@ typedef struct {
     const Instruction *at;
     Loan *first, **tail;
     struct RegionJoin *joins;
-    ParamRegions *params;
+    ParamRegion *params;
     size_t param_count;
     size_t searches;
 } Loans;
@@ -119,10 +121,11 @@ struct ClosureUse {
     const ClosureUse *next;
 };
 
-// A region of what a closure captured, by its position in the closure's type, or of its result,
-// which each call gives alike.
+// A region of what a closure captured, by its position in the closure's type, of its result, which
+// each call gives alike, or of a type parameter of the function it is written in, by its place
+// among `Loans.params`.
 typedef struct {
-    bool given;
+    enum { CAPTURED_REGION, GIVEN_REGION, PARAM_REGION } kind;
     size_t position;
 } ClosureRegion;
 // That one of them outlives another in the closure's body.

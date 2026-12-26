@@ -30,7 +30,7 @@ use program.reported.Reported
 use program.signature.{FnTypes, Signature}
 use program.solve.{
     Step, Unmet, assoc_bounds, impls_of, is_self, is_written_alike, normalize, overlaps,
-    overlaps_builtin, own_assoc_bounds, self_arg, solve, thread_goal, with_supertraits,
+    overlaps_builtin, own_assoc_bounds, param_index, self_arg, solve, thread_goal, with_supertraits,
 }
 use program.specialize.specialized
 use program.subst.{subst, subst_args, subst_args_in, subst_in}
@@ -780,13 +780,12 @@ pub fn impl_types(resolver: &mut Resolver) {
 }
 
 /// Holds an impl of `Destroy` to a struct or an enum that is not must-close, which then
-/// has a destructor: for each value its arguments give it, where the impl's header and
-/// bounds fit them.
+/// has a destructor: of every value of it, as where one ends no call asks what the impl does.
 fn destroy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     let self_ty = self_arg(resolver.program, header)
     let at = resolver.program.header_location(block)
-    let def = match resolver.program.types[self_ty] {
-        .Adt(def:, ..) => def,
+    let (def:, args:) = match resolver.program.types[self_ty] {
+        .Adt(def:, args:) => (def:, args:),
         _ => {
             resolver.error(SemaError.Trait(TraitError.DestroyOfBuiltin(ty: self_ty, at:))).drop()
             return
@@ -797,6 +796,71 @@ fn destroy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
         return
     }
     resolver.program.destroys.insert(def, Destroys.Own).drop()
+    destroys_every(resolver, block, def, args)
+}
+
+/// Holds the impl `block` of `Destroy` for `def[args]` to every value of `def`: each argument is a
+/// parameter of the impl's that stands there once, and none asks more than the one of `def` does.
+fn destroys_every(resolver: &mut Resolver, block: ImplId, def: DefId, args: ArgsId) {
+    let given = resolver.program.impl_generics[block]
+    let declared = resolver.program.generics[def]
+    resolver.generic_scope = declared
+    mut own: Vec[Option[Arg]] = Vec.filled(resolver.program.heap, given.len(), None)
+    for nth in 0..declared.len() {
+        let arg = resolver.program.types.args.get(args)[nth]
+        let index = param_index(resolver.program, arg)
+        if index is Some(index) && own[index] is None {
+            let param = resolver.param_arg(nth) catch _ { return }
+            own[index] = Some(param)
+            let params = &resolver.program.generic_params
+            let taken = params[given.start() + index]
+            if !taken.kind.takes_all_of(params[declared.start() + nth].kind) {
+                let at = resolver.at(taken.node)
+                resolver.error(SemaError.Trait(TraitError.DestroyOfFewer(def:, at:))).drop()
+                return
+            }
+        } else {
+            let at = resolver.at(destroyed_arg(resolver.program, block, nth))
+            resolver.error(SemaError.Trait(TraitError.DestroyOfSome(def:, at:))).drop()
+            return
+        }
+    }
+    mut to = Vec.new(resolver.program.heap)
+    for arg in &own {
+        let arg = *arg else { panic("each parameter of an impl stands in its header") }
+        to.push(arg)
+    }
+    let to = resolver.program.types.args.intern(to.as_slice())
+    let env = resolver.program.bounds[def]
+    for nth in resolver.program.impl_bounds[block] {
+        let Bound(trait_ref:, node:) = resolver.program.predicates[nth]
+        let args = subst_args(resolver.program, trait_ref.args, to)
+        if solve(resolver.program, TraitRef(def: trait_ref.def, args:), env) is Err(_) {
+            let at = resolver.at(node)
+            resolver
+                .error(SemaError.Trait(TraitError.DestroyAsksMore(def:, trait_ref:, at:)))
+                .drop()
+            return
+        }
+    }
+}
+
+/// Where the argument at `nth` of the type that the impl `block` is for is written: the type where
+/// the argument is left out.
+fn destroyed_arg(program: &Program, block: ImplId, nth: usize) -> NodeId {
+    let ImplBlock(module:, node:, ..) = program.impls[block]
+    let ast = &program.asts[program.modules[module].file]
+    let ty = match ast.node(node) {
+        .Impl(ty:, ..) => ty,
+        _ => node,
+    }
+    match ast.node(ty) {
+        .Bracket(args:, ..) => match ast.list(args).get(nth) {
+            Some(arg) => *arg,
+            None => ty,
+        },
+        _ => ty,
+    }
 }
 
 /// Reports a trait not met, at `at`, with the chain of what asked for it and the bound

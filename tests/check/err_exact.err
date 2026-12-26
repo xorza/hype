@@ -28,36 +28,39 @@ src/main.hype:57:22: error: `near` ends while a reference to it is still used
 src/main.hype:58:1: note: it ends here
 }
 ^
-src/main.hype:62:15: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, or no field uses it
+src/main.hype:62:15: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, a bound names it, or no field uses it
 struct Unused[@exact T] { index: u32 }
               ^^^^^^
-src/main.hype:64:16: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, or no field uses it
+src/main.hype:64:16: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, a bound names it, or no field uses it
 struct Pointed[@exact T] { at: *mut T }
                ^^^^^^
-src/main.hype:66:14: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, or no field uses it
+src/main.hype:66:14: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, a bound names it, or no field uses it
 struct Taken[@exact T] { put: &fn(T) }
              ^^^^^^
-src/main.hype:68:13: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, or no field uses it
+src/main.hype:68:13: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, a bound names it, or no field uses it
 struct Held[@exact T] { id: Id[T], put: Hidden[T] }
             ^^^^^^
-src/main.hype:70:16: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, or no field uses it
+src/main.hype:70:16: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, a bound names it, or no field uses it
 struct ByTrait[@exact T] { draw: &dyn Into[T] }
                ^^^^^^
-src/main.hype:78:10: error: `@exact` stands on a type parameter of a struct or an enum
+src/main.hype:72:16: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, a bound names it, or no field uses it
+struct ByBound[@exact T, I: Into[T]] { value: T, by: I }
+               ^^^^^^
+src/main.hype:80:10: error: `@exact` stands on a type parameter of a struct or an enum
 fn exact[@exact T](x: T) { }
          ^^^^^^
-src/main.hype:80:13: error: `@exact` stands on a type parameter of a struct or an enum
+src/main.hype:82:13: error: `@exact` stands on a type parameter of a struct or an enum
 trait Exact[@exact T] { }
             ^^^^^^
-src/main.hype:82:6: error: `@exact` stands on a type parameter of a struct or an enum
+src/main.hype:84:6: error: `@exact` stands on a type parameter of a struct or an enum
 impl[@exact T] Plain[T] { }
      ^^^^^^
-src/main.hype:84:1: error: `@exact` stands on a type parameter of a struct or an enum
+src/main.hype:86:1: error: `@exact` stands on a type parameter of a struct or an enum
 @exact
 ^^^^^^
-src/main.hype:87:18: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
+src/main.hype:89:18: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
 struct Misplaced[@unsized.move() T, @exact() U] { x: T, y: U }
                  ^^^^^^^^^^^^^^^
-src/main.hype:87:37: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
+src/main.hype:89:37: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
 struct Misplaced[@unsized.move() T, @exact() U] { x: T, y: U }
                                     ^^^^^^^^

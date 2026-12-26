@@ -13,7 +13,7 @@ use tasks.waiters.{Waiter, Waiters}
 
 /// A queue of values, of a length that does not change, that tasks wait at: to put one in where it is
 /// full, and to take one out where it is empty. Each is served in the order it came.
-export struct Channel[T, A = Heap] { state: Mutex[State[T, A]] }
+export struct Channel[T, A: Alloc = Heap] { state: Mutex[State[T, A]] }
 
 /// Why a `Channel` took a value no more, or gave none.
 @derive(Copy, Eq)
@@ -32,7 +32,7 @@ impl Show for ChannelError {
     }
 }
 
-struct State[T, A] {
+struct State[T, A: Alloc] {
     /// The values from `first` on, round its end.
     values: Vec[Option[T], A],
     first: usize,
@@ -44,8 +44,8 @@ struct State[T, A] {
 }
 
 // One task at a time has the state, and a value goes from one to another.
-unsafe impl[T: Send, A: Send] Send for Channel[T, A] { }
-unsafe impl[T: Send, A: Send] Sync for Channel[T, A] { }
+unsafe impl[T: Send, A: Alloc + Send] Send for Channel[T, A] { }
+unsafe impl[T: Send, A: Alloc + Send] Sync for Channel[T, A] { }
 
 impl[T, A: Alloc] Channel[T, A] {
     /// One that holds `length` values. Where that is 0 a value goes from a task to a task, each of which
