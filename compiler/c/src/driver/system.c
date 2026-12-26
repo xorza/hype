@@ -257,7 +257,10 @@ bool file_info(System *io, uint64_t file, HostInfo *info) {
     if (!slot) {
         return false;
     }
-    if (slot->kind != SLOT_FILE) {
+    if (slot->kind == SLOT_PATH) {
+        return path_info(io, slot->as.path, info);
+    }
+    if (slot->kind == SLOT_FOLDER) {
         *info = (HostInfo){.mode = MODE_DIRECTORY};
         return true;
     }

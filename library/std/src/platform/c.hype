@@ -88,6 +88,10 @@ pub(parent) unsafe extern fn pthread_create(
     argument: *mut u8,
 ) -> i32
 pub(parent) unsafe extern fn pthread_join(thread: u64, result: usize) -> i32
+@when(test)
+pub(parent) unsafe extern fn pthread_kill(thread: u64, signal: i32) -> i32
+@when(test)
+pub(parent) unsafe extern fn pthread_self() -> u64
 pub(parent) unsafe extern fn pthread_threadid_np(thread: usize, id: *mut u64) -> i32
 pub(parent) unsafe extern fn read(file: i32, into: *mut u8, len: usize) -> isize
 pub(parent) unsafe extern fn readdir_r(folder: usize, entry: *mut u8, found: *mut usize) -> i32

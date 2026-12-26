@@ -6,7 +6,6 @@ use core.cmp.max
 use core.io_error.IoError
 use core.target
 use core.target.Os
-use fs.OpenMode
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.{c, macos, posix, system}
 use platform.text_list.TextList
@@ -19,7 +18,6 @@ comptime POSIX_SPAWN_SETSIGDEF = 0x4_i16
 /// A `sigset_t`, where a signal is the bit of its number less one: `SIGPIPE` is 13.
 comptime SIGPIPE_ALONE = 0x1000_u32
 comptime F_GETFD = 1_i32
-comptime F_DUPFD_CLOEXEC = 67_i32
 comptime F_SETFL = 4_i32
 comptime O_NONBLOCK = 4_i32
 comptime FIONREAD = 0x4004667f_u64
@@ -136,52 +134,31 @@ fn current_folder() -> Result[Buffer, IoError] {
     Ok(path.move())
 }
 
-pub(parent) unsafe fn empty_input() -> Result[i32, IoError] {
-    past_streams(unsafe { macos.open("/dev/null", OpenMode.Read) }?)
+/// A pipe that holds `bytes`, which has room for as many as there may be.
+pub(parent) unsafe fn input_of(bytes: &[u8]) -> Result[i32, IoError] {
+    unsafe {
+        let pipe = new_pipe()?
+        defer macos.close(pipe.to)
+        if fill(pipe.to, bytes) is Err(why) {
+            macos.close(pipe.from)
+            fail why
+        }
+        Ok(pipe.from)
+    }
+}
+
+/// Writes all of `bytes` to a new pipe, with no wait for a reader, as there is none yet.
+unsafe fn fill(pipe: i32, bytes: &[u8]) -> Result[(), IoError] {
+    unsafe { macos.done(c.fcntl(pipe, F_SETFL, O_NONBLOCK)) }?
+    let count = posix.whole(|| macos.result(unsafe { c.write(pipe, bytes.as_ptr(), bytes.len()) }))?
+    if count == bytes.len() { Ok(()) } else { fail IoError.NoSpace }
 }
 
 /// No other child gets it, as each is given the files that are named for it alone.
 pub(parent) unsafe fn new_pipe() -> Result[Pipe, IoError] {
     mut ends = [0_i32, 0]
     unsafe { macos.done(c.pipe(ends.as_mut_slice().as_mut_ptr())) }?
-    match past_streams(ends[1]) {
-        Ok(to) => Ok(Pipe(from: ends[0], to:)),
-        Err(why) => {
-            unsafe { macos.close(ends[0]) }
-            fail why
-        },
-    }
-}
-
-/// A pipe whose `from` is a child's input. A write to `to` that finds no room is an error.
-pub(parent) unsafe fn input_pipe() -> Result[Pipe, IoError] {
-    mut ends = [0_i32, 0]
-    unsafe { macos.done(c.pipe(ends.as_mut_slice().as_mut_ptr())) }?
-    let to = ends[1]
-    if unsafe { macos.done(c.fcntl(to, F_SETFL, O_NONBLOCK)) } is Err(why) {
-        unsafe { macos.close(ends[0]) }
-        unsafe { macos.close(to) }
-        fail why
-    }
-    match past_streams(ends[0]) {
-        Ok(from) => Ok(Pipe(from:, to:)),
-        Err(why) => {
-            unsafe { macos.close(to) }
-            fail why
-        },
-    }
-}
-
-/// The file by a number that is no stream's, which one has where this program was started with
-/// less than three: the child would put a stream in its place.
-fn past_streams(file: i32) -> Result[i32, IoError] {
-    if file > 2 {
-        return Ok(file)
-    }
-    let moved = unsafe { c.fcntl(file, F_DUPFD_CLOEXEC, 3_i32) }
-    let given = if moved < 0 { Err(unsafe { macos.error() }) } else { Ok(moved) }
-    unsafe { macos.close(file) }
-    given.move()
+    Ok(Pipe(from: ends[0], to: ends[1]))
 }
 
 pub(parent) unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError] {
@@ -202,7 +179,7 @@ pub(parent) unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[
 }
 
 pub(parent) unsafe fn is_ready(file: i32) -> Result[bool, IoError] {
-    mut asked = [posix.pollfd(file)]
+    mut asked = [posix.pollfd(file, posix.POLLIN)]
     while !poll(asked.as_mut_slice(), 0)? { }
     Ok(posix.is_said(asked[0]))
 }
@@ -227,9 +204,8 @@ pub(parent) unsafe fn unread(pipe: i32) -> Result[usize, IoError] {
 
 pub(parent) unsafe fn wait(process: i64) -> Result[Ended, IoError] {
     mut status = 0_i32
-    if unsafe { c.waitpid(i32.from(process), &mut status, 0) } < 0 {
-        fail unsafe { macos.error() }
-    }
+    let at: *mut i32 = &mut status
+    posix.whole(|| macos.result(unsafe { isize.from(c.waitpid(i32.from(process), at, 0)) }))?.drop()
     Ok(posix.ended(status))
 }
 

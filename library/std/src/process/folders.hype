@@ -1,0 +1,49 @@
+//! The folders a `PATH` lists.
+
+use core.alloc.Heap
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+
+/// The folders of a list whose parts `part` separates, an empty one passed over. Where that is the `;` of Windows, quotes
+/// around a part keep it from ending one and are none of it.
+pub fn folders_of(heap: Heap, list: &Str, part: u8) -> Vec[String] {
+    let bytes = list.as_bytes()
+    mut folders = Vec.new(heap)
+    mut folder: Vec[u8] = Vec.new(heap)
+    mut is_quoted = false
+    for at in 0..bytes.len() + 1 {
+        if at < bytes.len() && (is_quoted || bytes[at] != part) {
+            if part == 0x3b && bytes[at] == 0x22 {
+                is_quoted = !is_quoted
+            } else {
+                folder.push(bytes[at])
+            }
+            continue
+        }
+        if !folder.is_empty() {
+            // It is cut at a character of one byte alone.
+            folders.push(String.from(heap, unsafe { Str.from_bytes_unchecked(folder.as_slice()) }))
+            folder.clear()
+        }
+    }
+    folders.move()
+}
+
+test "a list of folders is parted, but inside of quotes on Windows" fn(heap: Heap) {
+    let lists: Array[(list: &Str, part: u8, folders: &[&Str]), 6] = [
+        (list: "\"C:\\a;b\";C:\\c", part: 0x3b, folders: &["C:\\a;b", "C:\\c"]),
+        (list: ";C:\\é;;\"\";C:\\\"a b\"\\c;", part: 0x3b, folders: &["C:\\é", "C:\\a b\\c"]),
+        (list: "\"C:\\a;b", part: 0x3b, folders: &["C:\\a;b"]),
+        (list: ":/a:\"/b:/c\"::/d;e", part: 0x3a, folders: &["/a", "\"/b", "/c\"", "/d;e"]),
+        (list: "", part: 0x3a, folders: &[]),
+        (list: "/a", part: 0x3a, folders: &["/a"]),
+    ]
+    for (list:, part:, folders:) in &lists {
+        let found = folders_of(heap, *list, *part)
+        assert(found.len() == folders.len())
+        for at in 0..found.len() {
+            assert(found[at].as_str() == folders[at])
+        }
+    }
+}

@@ -6,14 +6,17 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // An external function reached on Windows is one of `kernel32.dll`, called by its rule: more
 // arguments than registers, and a result whose upper half says nothing. Elsewhere its branch is
-// not compiled.
+// not compiled. What a path leads to is asked by some of them.
+use core.io_error.IoError
+use std.fs.{FileKind, Fs}
 use std.out.Out
+use core.panic.assert
 use core.target
 use core.target.Os
 
 unsafe extern fn CompareStringOrdinal(a: *u16, a_len: i32, b: *u16, b_len: i32, ignore_case: i32) -> i32
 
-fn main() uses Out {
+fn main() -> Result[(), IoError] uses Fs, Out {
     comptime if target.os == Os.Windows {
         let a = [0x61_u16, 0x62]
         let b = [0x41_u16, 0x42]
@@ -24,4 +27,6 @@ fn main() uses Out {
         Out.print(unsafe { CompareStringOrdinal(a, 2, b, 2, 0) })
     }
     Out.print(2_i64)
+    assert(Fs.info(".")?.kind == FileKind.Folder)
+    assert(Fs.info("corpus.no_such") is Err(.NotFound))
 }

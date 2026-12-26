@@ -122,8 +122,12 @@ unsafe fn time_of(at: *mut i64) -> Time {
 
 fn open_by(path: &Str, flags: i32, mode: i32) -> Result[i32, IoError] {
     let path = posix.zero_ended(path.as_bytes())
-    let file = unsafe { c.open(path.as_slice().as_ptr(), flags | O_CLOEXEC, mode) }
-    if file < 0 { fail unsafe { error() } } else { Ok(file) }
+    let path = path.as_slice().as_ptr()
+    Ok(
+        i32.from(
+            posix.whole(|| result(unsafe { isize.from(c.open(path, flags | O_CLOEXEC, mode)) }))?,
+        ),
+    )
 }
 
 pub(parent) unsafe fn info(path: &Str) -> Result[FileInfo, IoError] {
@@ -346,11 +350,36 @@ pub(parent) unsafe fn done(given: i32) -> Result[(), IoError] {
 
 pub(parent) unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
     let len = into.len()
-    result(unsafe { c.read(file, into.as_mut_ptr(), len) })
+    let start = into.as_mut_ptr()
+    waited(file, posix.POLLIN, || result(unsafe { c.read(file, start, len) }))
 }
 
 pub(parent) unsafe fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
-    result(unsafe { c.write(file, bytes.as_ptr(), bytes.len()) })
+    waited(file, posix.POLLOUT, || {
+        result(unsafe { c.write(file, bytes.as_ptr(), bytes.len()) })
+    })
+}
+
+/// As `whole`, of a file that another program may have set not to wait: for that one this waits.
+fn waited(
+    file: i32,
+    event: u64,
+    call: &mut fn() -> Result[usize, IoError],
+) -> Result[usize, IoError] {
+    loop {
+        let given = posix.whole(call)
+        // `EAGAIN`.
+        if given != Err(IoError.Other(35)) {
+            return given
+        }
+        let asked = posix.pollfd(file, event)
+        posix
+            .whole(|| {
+                mut asked = asked
+                result(unsafe { isize.from(c.poll(&mut asked, 1, -1)) })
+            })?
+            .drop()
+    }
 }
 
 pub(parent) unsafe fn start() {
@@ -388,6 +417,27 @@ pub unsafe fn action_of(signal: i32) -> Array[u64, 4] {
 
 pub unsafe fn set_action(signal: i32, action: &Array[u64, 4]) {
     unsafe { c.sigaction(signal, Some(action.as_slice().as_ptr()), None) }.drop()
+}
+
+@when(test)
+pub(parent) unsafe fn never_wait(file: i32) {
+    unsafe { c.fcntl(file, 4, 4_i32) }.drop()
+}
+
+/// Has `SIGUSR1` call `entry`, and the system call that it cuts short not begin again.
+@when(test)
+pub(parent) unsafe fn on_cut(entry: u64) {
+    unsafe { set_action(30, &[entry, 0, 0, 0]) }
+}
+
+@when(test)
+pub(parent) unsafe fn this_thread() -> u64 {
+    unsafe { c.pthread_self() }
+}
+
+@when(test)
+pub(parent) unsafe fn cut_short(thread: u64) {
+    unsafe { c.pthread_kill(thread, 30) }.drop()
 }
 
 pub(parent) unsafe fn forget_faults() {
@@ -506,7 +556,7 @@ pub(parent) unsafe fn halt() -> Never {
 }
 
 /// What a call gave: a failure is -1, and the error's number is kept apart.
-fn result(given: isize) -> Result[usize, IoError] {
+pub(parent) fn result(given: isize) -> Result[usize, IoError] {
     if given < 0 { fail unsafe { error() } } else { Ok(usize.from(given)) }
 }
 

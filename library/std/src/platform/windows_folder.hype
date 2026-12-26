@@ -409,13 +409,40 @@ pub(parent) unsafe fn close_folder(folder: usize) {
     unsafe { kernel32.CloseHandle(isize.wrapping_from(folder)) }.drop()
 }
 
+/// Makes a file a program of the system's store, as `IO_REPARSE_TAG_APPEXECLINK`, with nothing said of which.
+@when(test)
+pub(parent) unsafe fn make_alias(path: &Str) -> Result[(), IoError] {
+    // The tag, the length of what follows the 8th byte, and a version alone.
+    unsafe { set_link(path, &[0x8000001b_u32, 4, 3]) }
+}
+
+@when(test)
+unsafe fn set_link(path: &Str, data: &[u32]) -> Result[(), IoError] {
+    unsafe {
+        let file = open_at(path, GENERIC_WRITE, Wanted.Folder)?
+        defer kernel32.CloseHandle(file).drop()
+        mut returned = 0_u32
+        let len = 8 + (data[1] & 0xffff)
+        let from = data.as_ptr().cast()
+        let is_set = kernel32.DeviceIoControl(
+            file,
+            FSCTL_SET_REPARSE_POINT,
+            from,
+            len,
+            0,
+            0,
+            &mut returned,
+            0,
+        )
+        if is_set == 0 { fail error(last_error()) } else { Ok(()) }
+    }
+}
+
 /// A junction, which every account may make, where a link takes a right.
 @when(test)
 pub(parent) unsafe fn make_link(to: &Str, path: &Str) -> Result[(), IoError] {
     unsafe {
         system.make_folder(path)?
-        let file = open_at(path, GENERIC_WRITE, Wanted.Folder)?
-        defer kernel32.CloseHandle(file).drop()
         // A `REPARSE_DATA_BUFFER` of a mount point: the tag, the length from the 8th byte on, where the path starts and
         // its bytes, the same of the path that is shown, none, and the two, each with a zero after it.
         mut buffer = new_buffer()
@@ -436,18 +463,7 @@ pub(parent) unsafe fn make_link(to: &Str, path: &Str) -> Result[(), IoError] {
         units.add(2).write(bytes + 12)
         units.add(5).write(bytes)
         units.add(6).write(bytes + 2)
-        mut returned = 0_u32
-        let is_set = kernel32.DeviceIoControl(
-            file,
-            FSCTL_SET_REPARSE_POINT,
-            start,
-            u32.from(bytes) + 20,
-            0,
-            0,
-            &mut returned,
-            0,
-        )
-        if is_set == 0 { fail error(last_error()) } else { Ok(()) }
+        set_link(path, slice.from_parts(start.cast(), SIZE / 4))
     }
 }
 

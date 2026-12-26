@@ -13,10 +13,10 @@ use core.target.Os
 use platform.buffer.new_buffer
 use platform.{kernel32, system, windows}
 use platform.windows.{
-    ERROR_ACCESS_DENIED, ERROR_BROKEN_PIPE, GENERIC_READ, GENERIC_WRITE, INFINITE, OPEN_EXISTING,
-    SHARE_ALL, WidePath, error, handle, last_error, new_wide_path, variable_order,
+    ERROR_ACCESS_DENIED, ERROR_BROKEN_PIPE, FILE_TYPE_PIPE, GENERIC_READ, GENERIC_WRITE, INFINITE,
+    OPEN_EXISTING, SHARE_ALL, WidePath, error, handle, last_error, variable_order,
 }
-use platform.windows_command.{WideText, is_batch}
+use platform.windows_command.WideText
 use process.{ChildFiles, Command, Ended, INPUT_MAX, Pipe, Ready, Started, whole_ms}
 
 comptime EXTENDED_STARTUPINFO_PRESENT = 0x80000_u32
@@ -38,7 +38,6 @@ comptime NAMES_MAX = 100_i64
 comptime ERROR_FILENAME_EXCED_RANGE = 206_i32
 comptime ERROR_DIRECTORY = 267_u32
 comptime ERROR_IO_PENDING = 997_u32
-comptime FILE_TYPE_PIPE = 3_u32
 comptime WAIT_OBJECT_0 = 0_u32
 comptime WAIT_FAILED = 0xffffffff_u32
 
@@ -52,9 +51,6 @@ pub(parent) unsafe fn start(
     command: &Command,
     streams: Option[Array[i32, 3]],
 ) -> Result[Started, IoError] {
-    if is_batch(command.program) {
-        fail IoError.InvalidPath
-    }
     mut line = WideText.line(command)
     if line.len > LINE_MAX {
         fail IoError.Other(ERROR_FILENAME_EXCED_RANGE)
@@ -70,15 +66,14 @@ pub(parent) unsafe fn start(
     started
 }
 
-/// Starts it, with the handles it inherits left in `inherited`, a handle of its own for each stream there
-/// is.
+/// Starts it, with the handles it inherits left in `inherited`, one of its own for each stream.
 fn start_with(
     command: &Command,
     line: &mut WideText,
     streams: Option[Array[i32, 3]],
     inherited: &mut Array[isize, 3],
 ) -> Result[Started, IoError] {
-    mut program = new_wide_path(command.program)?
+    mut program = WidePath.of_program(command.program)?
     mut folder = WidePath.of_child_folder(command.folder else "")?
     let vars = WideText.vars(command, variable_order)
     let folder: *u16 = folder.start()
@@ -87,14 +82,6 @@ fn start_with(
         inherited[stream] = match &streams {
             Some(streams) => inheritable(handle(streams[stream]))?,
             None => inheritable(handle(i32.from(stream)))?,
-        }
-    }
-    mut given = [0_isize, 0, 0]
-    mut count = 0_usize
-    for one in &*inherited {
-        if *one != 0 {
-            given[count] = *one
-            count += 1
         }
     }
     unsafe {
@@ -106,13 +93,11 @@ fn start_with(
             fail error(last_error())
         }
         defer kernel32.DeleteProcThreadAttributeList(list)
-        if count > 0 {
-            let handles = given.as_slice().as_ptr()
-            let len = count * size_of[isize]()
-            let attribute = PROC_THREAD_ATTRIBUTE_HANDLE_LIST
-            if kernel32.UpdateProcThreadAttribute(list, 0, attribute, handles, len, 0, 0) == 0 {
-                fail error(last_error())
-            }
+        let handles = inherited.as_slice().as_ptr()
+        let len = 3 * size_of[isize]()
+        let attribute = PROC_THREAD_ATTRIBUTE_HANDLE_LIST
+        if kernel32.UpdateProcThreadAttribute(list, 0, attribute, handles, len, 0, 0) == 0 {
+            fail error(last_error())
         }
         // A `STARTUPINFOEXW`: its size first, the flags in the second half of the eighth word, the
         // three handles in the eleventh and after, and the list last.
@@ -130,7 +115,7 @@ fn start_with(
             line.start,
             0,
             0,
-            if count > 0 { 1 } else { 0 },
+            1,
             EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
             vars.start,
             folder,
@@ -152,12 +137,8 @@ fn start_with(
     }
 }
 
-/// A second handle of what `from` is of, which a child may inherit: 0 where this program was started
-/// without one.
+/// A second handle of what `from` is of, which a child may inherit.
 fn inheritable(from: isize) -> Result[isize, IoError] {
-    if from == 0 || from == -1 {
-        return Ok(0)
-    }
     mut to = 0_isize
     unsafe {
         let this = kernel32.GetCurrentProcess()
@@ -169,19 +150,24 @@ fn inheritable(from: isize) -> Result[isize, IoError] {
     Ok(to)
 }
 
-pub(parent) unsafe fn empty_input() -> Result[i32, IoError] {
-    open(WidePath.as_written("NUL").start(), GENERIC_READ)
-}
-
-/// A pipe whose `from` is a child's input, with room for all it may be given. One with no name, as a child reads
-/// its input by calls that wait.
-pub(parent) unsafe fn input_pipe() -> Result[Pipe, IoError] {
+/// A pipe that holds `bytes`, with room for as many as there may be. One with no name, as a child reads its input by calls
+/// that wait.
+pub(parent) unsafe fn input_of(bytes: &[u8]) -> Result[i32, IoError] {
     mut from = 0_isize
     mut to = 0_isize
-    if unsafe { kernel32.CreatePipe(&mut from, &mut to, 0, INPUT_SIZE) } == 0 {
-        fail error(unsafe { last_error() })
+    unsafe {
+        if kernel32.CreatePipe(&mut from, &mut to, 0, INPUT_SIZE) == 0 {
+            fail error(last_error())
+        }
+        let from = i32.wrapping_from(from)
+        let to = i32.wrapping_from(to)
+        defer windows.close(to)
+        if system.write(to, bytes) is Err(why) {
+            windows.close(from)
+            fail why
+        }
+        Ok(from)
     }
-    Ok(Pipe(from: i32.wrapping_from(from), to: i32.wrapping_from(to)))
 }
 
 fn open(path: *u16, access: u32) -> Result[i32, IoError] {

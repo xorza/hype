@@ -86,8 +86,7 @@ pub unsafe fn start() {
         comptime match target.os {
             .Linux => linux.start(),
             .Macos => macos.start(),
-            // No signal is sent there, and no file has a stream's number.
-            .Windows => { },
+            .Windows => windows.start(),
         }
         let entry = fault_entry()
         if entry != 0 {
@@ -281,15 +280,20 @@ pub(parent) unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
     Ok(unsafe { info(path) }?.kind == FileKind.Folder)
 }
 
+/// What the name of a program's file ends with.
+pub comptime PROGRAM_END: &Str = if target.os == Os.Windows { ".exe" } else { "" }
+/// What parts the folders of `PATH`.
+pub comptime FOLDERS_PART: u8 = if target.os == Os.Windows { 0x3b } else { 0x3a }
+
 pub unsafe fn is_program(path: &Str) -> Result[bool, IoError] {
     unsafe {
-        if is_folder(path)? {
-            return Ok(false)
-        }
         comptime match target.os {
-            .Linux => linux.may_run(path),
-            .Macos => macos.may_run(path),
-            .Windows => Ok(true),
+            .Linux => Ok(!is_folder(path)? && linux.may_run(path)?),
+            .Macos => Ok(!is_folder(path)? && macos.may_run(path)?),
+            .Windows => {
+                check_path(path)?
+                windows.may_run(path)
+            },
         }
     }
 }
@@ -526,7 +530,8 @@ pub unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError]
     }
 }
 
-/// Fills `into` from its start and gives how many bytes were read: 0 at the end.
+/// Fills `into` from its start and gives how many bytes were read: 0 at the end. It waits for a file that another program set
+/// not to wait too, and so does `write`.
 pub unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
     let len = min(into.len(), PIECE_MAX)
     let into = &mut into[..len]
@@ -782,24 +787,16 @@ pub unsafe fn start_child(
 pub unsafe fn input_of(bytes: &[u8]) -> Result[i32, IoError] {
     unsafe {
         if bytes.is_empty() {
-            return comptime match target.os {
-                .Linux => linux_child.empty_input(),
-                .Macos => macos_child.empty_input(),
-                .Windows => windows_child.empty_input(),
+            return comptime if target.os == Os.Windows {
+                open("NUL", OpenMode.Read)
+            } else {
+                open("/dev/null", OpenMode.Read)
             }
         }
-        let pipe = comptime match target.os {
-            .Linux => linux_child.input_pipe()?,
-            .Macos => macos_child.input_pipe()?,
-            .Windows => windows_child.input_pipe()?,
-        }
-        defer close(pipe.to)
-        match write(pipe.to, bytes) {
-            Ok(_) => Ok(pipe.from),
-            Err(why) => {
-                close(pipe.from)
-                fail why
-            },
+        comptime match target.os {
+            .Linux => linux_child.input_of(bytes),
+            .Macos => macos_child.input_of(bytes),
+            .Windows => windows_child.input_of(bytes),
         }
     }
 }

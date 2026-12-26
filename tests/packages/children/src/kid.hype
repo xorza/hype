@@ -3,7 +3,7 @@
 use core.alloc.Heap
 use core.io_error.IoError
 use core.number.Parse
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.ptr.dangling
 use core.target
 use core.target.Os
@@ -54,6 +54,16 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
                 Err(_) => "none",
             }
             Out.print("input ${count}, file 7 ${seven}")
+        },
+        "bare" => {
+            // With no streams it reads and writes nothing, and no file it opens is one of them.
+            let file = File.open("bare", OpenMode.Write)?
+            defer file.close()
+            Out.print("out")
+            Out.write_error("error")?
+            mut room = [0_u8, 0, 0, 0]
+            assert(In.read(&mut room) == Ok(0))
+            return Ok(5)
         },
         "echo" => {
             mut room: Array[u8, 1000] = Array.filled(0)

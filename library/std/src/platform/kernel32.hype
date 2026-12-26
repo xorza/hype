@@ -146,6 +146,11 @@ pub unsafe extern fn GetQueuedCompletionStatusEx(
     ms: u32,
     is_alertable: i32,
 ) -> i32
+pub(parent) unsafe extern fn GetProcessAffinityMask(
+    process: isize,
+    own: *mut u64,
+    all: *mut u64,
+) -> i32
 pub(parent) unsafe extern fn GetStdHandle(stream: u32) -> isize
 pub(parent) unsafe extern fn GetSystemTimePreciseAsFileTime(into: *mut u64)
 pub(parent) unsafe extern fn InitializeProcThreadAttributeList(
@@ -195,6 +200,7 @@ pub(parent) unsafe extern fn SetFileInformationByHandle(
     from: *u8,
     size: u32,
 ) -> i32
+pub(parent) unsafe extern fn SetStdHandle(stream: u32, file: isize) -> i32
 pub(parent) unsafe extern fn SetThreadStackGuarantee(size: *mut u32) -> i32
 pub unsafe extern fn Sleep(ms: u32)
 pub(parent) unsafe extern fn TerminateProcess(process: isize, status: u32) -> i32

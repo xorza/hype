@@ -1,6 +1,7 @@
 //! Starts itself as a child in each way there is, by the name of what the child is to do. It says
 //! what it has seen, one line each.
 
+use bare.status_of_bare
 use core.alloc.Heap
 use core.io_error.IoError
 use core.panic.{assert, panic}
@@ -53,6 +54,13 @@ fn main(heap: Heap) -> Result[u8, IoError]
     assert(given.output.as_str() == "input 0, file 7 none\n")
     Out.print("no other file")
     inputs(heap, this)?
+
+    comptime if target.os == Os.Windows {
+        assert(status_of_bare(heap, this, "bare") == 5)
+        let file = File.open("bare", OpenMode.Read)?
+        defer file.close()
+        assert(file.read_all(heap)?.is_empty())
+    }
 
     let child = start(this, &["say"], None, Streams.Shared)?
     assert(child.wait()? == Ended.Exited(0))
@@ -339,7 +347,7 @@ fn not_started(this: &Str) -> Result[(), IoError]
         assert(why_not(this, &[], Some("no such folder"), *streams) == IoError.NotFound)
     }
     // `cmd.exe` would run it, whether or not it is there.
-    for program in &["a.bat", "a.CMD", "a.bat. ."] {
+    for program in &["a.bat", "a.CMD", "a.bat. .", "a.bat/.", "a.bat/x/..", "A.BAT "] {
         let why = why_not(*program, &[], None, Streams.Read(&[]))
         let is_windows = target.os == Os.Windows
         assert(why == (if is_windows { IoError.InvalidPath } else { IoError.NotFound }))

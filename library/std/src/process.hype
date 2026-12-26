@@ -14,6 +14,7 @@ use env.{Env, VarError}
 use fs.Fs
 use platform.buffer.new_buffer
 use platform.system
+use process.folders.folders_of
 
 /// A program to start.
 export struct Command {
@@ -189,12 +190,11 @@ export enum StopError {
 /// over, or a file of the current one would be taken for a program.
 export fn find_program(heap: Heap, name: &Str) -> Result[Option[String], VarError]
         uses Env, Fs {
-    let is_windows = target.os == Os.Windows
-    let file = String.from(heap, "${name}${if is_windows { ".exe" } else { "" }}")
-    let folders = Env.var("PATH")? else { return Ok(None) }
-    for folder in folders.split(if is_windows { ';' } else { ':' }) {
-        if path.is_absolute(folder) {
-            let whole = path.join(heap, folder, file.as_str())
+    let file = String.from(heap, "${name}${system.PROGRAM_END}")
+    let list = Env.var("PATH")? else { return Ok(None) }
+    for folder in &folders_of(heap, list, system.FOLDERS_PART) {
+        if path.is_absolute(folder.as_str()) {
+            let whole = path.join(heap, folder.as_str(), file.as_str())
             if Fs.is_program(whole.as_str()) == Ok(true) {
                 return Ok(Some(whole.move()))
             }

@@ -1,0 +1,52 @@
+//! A program of Windows that is started with no standard streams, as a service is.
+
+use core.alloc.Heap
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+
+unsafe extern fn CloseHandle(handle: isize) -> i32
+unsafe extern fn CreateProcessW(
+    program: usize,
+    line: *mut u16,
+    process_security: usize,
+    thread_security: usize,
+    inherits: i32,
+    flags: u32,
+    environment: usize,
+    folder: usize,
+    startup: *mut u64,
+    created: *mut u64,
+) -> i32
+unsafe extern fn GetExitCodeProcess(process: isize, status: *mut u32) -> i32
+unsafe extern fn WaitForSingleObject(handle: isize, ms: u32) -> u32
+
+comptime DETACHED_PROCESS = 8_u32
+comptime STARTF_USESTDHANDLES = 0x100_u64
+
+/// Starts `program`, whose path is of ASCII, with one argument and no streams, and gives its status.
+pub fn status_of_bare(heap: Heap, program: &Str, arg: &Str) -> u32 {
+    mut line = Vec.new(heap)
+    for byte in String.from(heap, "\"${program}\" ${arg}\0").as_str().as_bytes() {
+        line.push(u16.from(*byte))
+    }
+    // A `STARTUPINFOW`, whose three handles are zero, and a `PROCESS_INFORMATION`.
+    mut startup: Array[u64, 13] = Array.filled(0)
+    startup[0] = 104
+    startup[7] = STARTF_USESTDHANDLES << 32
+    mut created = [0_u64, 0, 0]
+    mut status = 0_u32
+    unsafe {
+        let line = line.as_mut_slice().as_mut_ptr()
+        let startup = startup.as_mut_slice().as_mut_ptr()
+        let given = created.as_mut_slice().as_mut_ptr()
+        let is_started = CreateProcessW(0, line, 0, 0, 1, DETACHED_PROCESS, 0, 0, startup, given)
+        assert(is_started != 0)
+        let process = isize.wrapping_from(created[0])
+        CloseHandle(isize.wrapping_from(created[1])).drop()
+        assert(WaitForSingleObject(process, 0xffffffff) == 0)
+        assert(GetExitCodeProcess(process, &mut status) != 0)
+        CloseHandle(process).drop()
+    }
+    status
+}

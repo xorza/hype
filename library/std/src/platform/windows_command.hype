@@ -1,6 +1,7 @@
 //! What a program on Windows starts another with: its command line and its environment, as texts of
 //! UTF-16. It asks nothing of the system, so its tests run on any.
 
+use core.alloc.Heap
 use core.cmp.{Ord, Ordering}
 use core.iter.Iterator
 use core.ops.Destroy
@@ -168,21 +169,30 @@ fn name_of(text: &[u8]) -> &[u8] {
     if end < text.len() { &text[..end] } else { text }
 }
 
-/// Whether the system runs `cmd.exe` for a program: by the end of its name, less the spaces and full
-/// stops that no name ends with. How that splits a line is
-/// [met by no quoting](https://blog.rust-lang.org/2024/04/09/cve-2024-24576/).
-pub(parent) fn is_batch(program: &Str) -> bool {
-    let bytes = program.as_bytes()
-    mut len = bytes.len()
-    while len > 0 && (bytes[len - 1] == 0x20 || bytes[len - 1] == 0x2e) {
+/// Whether the system runs `cmd.exe` for a program: by the end of its path, less the spaces and full
+/// stops that no name ends with.
+pub(parent) fn is_batch(program: &[u16]) -> bool {
+    mut len = program.len()
+    while len > 0 && (program[len - 1] == 0x20 || program[len - 1] == 0x2e) {
         len -= 1
     }
     if len < 4 {
         return false
     }
-    // Four bytes that part a character are no end of such a name.
-    let end = Str.from_bytes(&bytes[len - 4..len]) else { return false }
-    end.eq_ignoring_ascii_case(".bat") || end.eq_ignoring_ascii_case(".cmd")
+    let end = &program[len - 4..len]
+    is_end(end, ".bat") || is_end(end, ".cmd")
+}
+
+/// Whether units are the letters of `end`, whatever case they are in.
+fn is_end(units: &[u16], end: &Str) -> bool {
+    for at in 0..end.len() {
+        let unit = units[at]
+        let small = if unit >= 0x41 && unit <= 0x5a { unit | 0x20 } else { unit }
+        if small != u16.from(end.as_bytes()[at]) {
+            return false
+        }
+    }
+    true
 }
 
 /// What a command line is written of is what the library reads from it.
@@ -226,12 +236,13 @@ test "a line is quoted by the rules of C" {
     }
 }
 
-test "a batch file is told by the end of its name" {
+test "a batch file is told by the end of its name" fn(heap: Heap) {
+    let units = |name: &Str| Units.new(name.as_bytes()).collect(heap)
     for name in &[".bat", "a.bat", "a\\b.CmD", "a.BAT. ."] {
-        assert(is_batch(*name))
+        assert(is_batch(units(*name).as_slice()))
     }
     for name in &["", "bat", "a.bat.exe", "a.bats", "a.com", "a.batx ", ". .", "é.ba", "😀a"] {
-        assert(!is_batch(*name))
+        assert(!is_batch(units(*name).as_slice()))
     }
 }
 

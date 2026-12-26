@@ -31,7 +31,8 @@ comptime OPENAT = number(56, 257)
 comptime FACCESSAT = number(48, 269)
 comptime CLOSE = number(57, 3)
 comptime GETDENTS64 = number(61, 217)
-comptime LSEEK = number(62, 8)
+pub(parent) comptime LSEEK = number(62, 8)
+comptime PPOLL = number(73, 271)
 comptime READ = number(63, 0)
 comptime WRITE = number(64, 1)
 comptime READLINKAT = number(78, 267)
@@ -190,7 +191,7 @@ fn below(
     let folder = usize.wrapping_from(folder)
     let path = posix.zero_ended(path)
     let path = path.as_slice().as_ptr().address()
-    result(unsafe { syscall(number, folder, path, a, b, c, 0) })
+    posix.whole(|| result(unsafe { syscall(number, folder, path, a, b, c, 0) }))
 }
 
 pub(parent) unsafe fn info(path: &Str) -> Result[FileInfo, IoError] {
@@ -411,12 +412,46 @@ pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), 
 pub(parent) unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
     let len = into.len()
     let start = into.as_mut_ptr().address()
-    result(unsafe { syscall(READ, usize.wrapping_from(file), start, len, 0, 0, 0) })
+    let number = usize.wrapping_from(file)
+    waited(file, posix.POLLIN, || result(unsafe { syscall(READ, number, start, len, 0, 0, 0) }))
 }
 
 pub(parent) unsafe fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
     let start = bytes.as_ptr().address()
-    result(unsafe { syscall(WRITE, usize.wrapping_from(file), start, bytes.len(), 0, 0, 0) })
+    let len = bytes.len()
+    let number = usize.wrapping_from(file)
+    waited(file, posix.POLLOUT, || result(unsafe { syscall(WRITE, number, start, len, 0, 0, 0) }))
+}
+
+/// As `whole`, of a file that another program may have set not to wait: for that one this waits.
+fn waited(
+    file: i32,
+    event: u64,
+    call: &mut fn() -> Result[usize, IoError],
+) -> Result[usize, IoError] {
+    loop {
+        let given = posix.whole(call)
+        // `EAGAIN`.
+        if given != Err(IoError.Other(11)) {
+            return given
+        }
+        unsafe { poll(&mut [posix.pollfd(file, event)], None) }?
+    }
+}
+
+/// Waits until one of the files has something to say, or `ns` have passed.
+pub(parent) unsafe fn poll(asked: &mut [u64], ns: Option[i64]) -> Result[(), IoError] {
+    let count = asked.len()
+    let start = asked.as_mut_ptr().address()
+    // A `timespec`: the seconds, then the nanoseconds past them. The kernel writes the time that is left there.
+    mut time = [0_i64, 0]
+    mut time_at = 0_usize
+    if ns is Some(ns) {
+        time = [ns / 1_000_000_000, ns % 1_000_000_000]
+        let at: *mut Array[i64, 2] = &mut time
+        time_at = at.address()
+    }
+    posix.whole(|| result(unsafe { syscall(PPOLL, start, count, time_at, 0, 0, 0) }))?.drop()
 }
 
 pub(parent) unsafe fn start() {
@@ -451,6 +486,30 @@ pub unsafe fn action_of(signal: usize) -> Array[u64, 4] {
 pub unsafe fn set_action(signal: usize, action: &Array[u64, 4]) {
     let at = action.as_slice().as_ptr().address()
     unsafe { syscall(RT_SIGACTION, signal, at, 0, 8, 0, 0) }.drop()
+}
+
+@when(test)
+pub(parent) unsafe fn never_wait(file: i32) {
+    unsafe { syscall(FCNTL, usize.from(file), 4, 0x800, 0, 0, 0) }.drop()
+}
+
+/// Has `SIGUSR1` call `entry`, and the system call that it cuts short not begin again.
+@when(test)
+pub(parent) unsafe fn on_cut(entry: u64) {
+    unsafe { set_action(10, &[entry, SA_RESTORER, u64.from(signal_return()), 0]) }
+}
+
+@when(test)
+pub(parent) unsafe fn this_thread() -> u64 {
+    unsafe { thread_id() }
+}
+
+@when(test)
+pub(parent) unsafe fn cut_short(thread: u64) {
+    unsafe {
+        let process = usize.from(syscall(number(172, 39), 0, 0, 0, 0, 0, 0))
+        syscall(number(131, 234), process, usize.from(thread), 10, 0, 0, 0).drop()
+    }
 }
 
 /// Has each request to stop wait that is made of this thread, and gives which signals waited before, for `let_through`.
@@ -567,19 +626,14 @@ pub(parent) unsafe fn wait_signal(word: *mut u64) {
 
 /// How many processors the program may run on.
 pub(parent) unsafe fn processors() -> usize {
-    // A bit each, of 1024 at most, as the C library has them.
-    mut bits: Array[u64, 16] = Array.filled(0)
-    let at: *mut Array[u64, 16] = &mut bits
-    unsafe { syscall(SCHED_GETAFFINITY, 0, 128, at.address(), 0, 0, 0) }.drop()
+    // A bit each, of as many as a kernel is built for at most: with less room it gives an error.
+    mut bits: Array[u64, 128] = Array.filled(0)
+    let at: *mut Array[u64, 128] = &mut bits
+    unsafe { syscall(SCHED_GETAFFINITY, 0, 1024, at.address(), 0, 0, 0) }.drop()
     mut count = 0_usize
     for word in &bits {
-        mut left = *word
-        while left != 0 {
-            left &= left - 1
-            count += 1
-        }
+        count += usize.from(word.count_ones())
     }
-    // More processors than there are bits is an error, which leaves them zero.
     if count == 0 { 1 } else { count }
 }
 

@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 227 batches with 730 items in ten areas. No question for the owner is open.
+There are 225 batches with 720 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -13,7 +13,7 @@ There are 227 batches with 730 items in ten areas. No question for the owner is 
 | `backend` | `ir`, `codegen` and `link` | 33 | 87 |
 | `front` | text, syntax, formatter, errors and the editor | 26 | 88 |
 | `driver` | the driver, manifests, collections and targets | 26 | 55 |
-| `core-std` | `library/core` and `library/std` | 22 | 116 |
+| `core-std` | `library/core` and `library/std` | 20 | 106 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 22 | 79 |
 | `harness` | tests, CI, editors and documents | 28 | 99 |
 
@@ -499,8 +499,6 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| core-std-4 | The standard streams | A stream that does not wait, or is not there, ends a program | - |
-| core-std-5 | Children and programs | A batch file starts with arguments that nobody checked | core-std-4 |
 | driver-1 | Nothing of a person or of another `git` is run or asked | A script or a hook of somebody else runs | - |
 | driver-2 | A child without a variable, and `git` without those of another repository | `git` writes into the repository of the caller | driver-1 |
 | driver-3 | The cache holds what it was given | The cache holds what nobody gave it | - |
@@ -605,7 +603,7 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 | front-13 | The formatter's lines and comments | The one style must not change after the release | front-2 |
 | front-21 | One file, one module | Whether a module may be a link | front-10 |
 | core-std-11 | Conditions on a caller are said by the types | What `std` may count on, and what its types say | core-std-6 |
-| core-std-12 | `Out` writes bytes | The signature of `Out` | core-std-4 |
+| core-std-12 | `Out` writes bytes | The signature of `Out` | - |
 | core-std-13 | Errors, open enums and what an implementation is handed | Open enums and errors of waits; no word helps later | c-11, core-std-6, core-std-12 |
 | core-std-14 | Names, texts and small impls of `std` | Names of `std` | core-std-7 |
 | core-std-16 | What the language gives: `Hash`, `Ord`, and two intrinsics | What the language derives | - |

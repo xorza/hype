@@ -484,8 +484,9 @@ and all that waits goes on by `Task.call`.
 - **Linux has a handler that ends the wait of the poller, macOS tells of the signal in its `kqueue`, and Windows calls a function.** Refused:
   `signalfd`, for which every thread has to hold the signal back, those of a C library too. On macOS a handler that does nothing keeps the
   system from ending the program. Refused there: the signal ignored, which it then is in a child too.
-- **No other call notices it**: the handlers have `SA_RESTART`, and the wait for a child, which [is not begun
-  again](https://man7.org/linux/man-pages/man7/signal.7.html), is asked again for the time left. On Linux a child is started with the signals held
+- **No other call notices it, nor a signal whose handler a loaded library has**: the handlers have `SA_RESTART`, and a call that one without it
+  cuts short is begun again, as [Go does](https://github.com/golang/go/issues/38033), with a wait for a child, which [never is by
+  itself](https://man7.org/linux/man-pages/man7/signal.7.html). On Linux a child is started with the signals held
   back until it has the system's own way, as it runs in this program's memory.
 - **After the window is closed Windows ends the program in 5 s, or as soon as the function it called returns**, so that never does, as
   [Go's](https://github.com/golang/go/blob/go1.24.0/src/runtime/os_windows.go).
@@ -610,13 +611,18 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   `Duration`, which starts again with each piece.
 - `Streams` is `Shared` or `Read(input)`: this program's three streams, or an input of the bytes given and both outputs read. Refused: each
   stream chosen by itself, and writing to a child's input as it runs, until a program needs one.
-- An input has 65,536 bytes at most, what a pipe holds on [Linux](https://man7.org/linux/man-pages/man7/pipe.7.html) and macOS, and more is an
-  `InvalidArgument`. So all of it is in the pipe before the child starts, and neither `start` nor `read` waits for the child to take it. Refused: the
-  rest written by `read`, which then has the input to keep, and by a thread; a file, as it is written to a disk.
+- An input has 65,536 bytes at most, what a pipe holds on macOS and Windows, and more is an
+  `InvalidArgument`. So all of it is there before the child starts, and neither `start` nor `read` waits for the child to take it. On Linux it is a file in
+  memory, as [a new pipe of a person with many is small](https://man7.org/linux/man-pages/man7/pipe.7.html). Refused: the
+  rest written by `read`, which then has the input to keep, and by a thread; a file on a disk.
+- **A program has its three standard streams from its start on each system**: one it was started without has nothing and keeps nothing, by
+  `/dev/null` or `NUL`. So no file it opens has a stream's number, and a service of Windows may print.
+- **A stream that another program set not to wait is waited for**, as a program that shares it with this one does so for both. Refused: the error of the system,
+  by which `Out.print` ends a program for what another did.
 - A child gets the files it is told and no other, on each system, whatever other threads open meanwhile.
 - `program` is a path from this program's folder, whatever `folder` the child gets, and is a file's as it stands:
   Windows adds no `.exe`. Refused: a bare name looked for in `PATH` by the same field, which Windows looks for in the
-  current folder first. `find_program(heap, name)` looks through `PATH` and adds the `.exe`, and passes over a folder
+  current folder first. `find_program(heap, name)` looks through `PATH`, whose folders may stand in quotes on Windows, and adds the `.exe`, and passes over a folder
   that is not named from the root, as Go's [`LookPath`](https://pkg.go.dev/os/exec#LookPath) refuses one.
 - The `folder` a child gets on Windows is made whole and never marked, which [it does not take there](https://bugs.python.org/issue36213), and
   one of more than 258 units is an `InvalidPath`. Cost: `hype test` runs no test of a package in such a folder.

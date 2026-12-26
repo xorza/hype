@@ -9,7 +9,7 @@ use core.cmp.{Eq, Ordering, max}
 use core.io_error.IoError
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.{slice, target}
 use core.string.String
 use core.target.Os
@@ -23,8 +23,9 @@ use platform.console_text.{CTRL_Z, read_console_text}
 use platform.{kernel32, system, windows_folder, windows_start}
 use platform.system.{FAULT_STACK, Tried, Wanted}
 use platform.utf16.{Units, Utf8Writer}
+use platform.windows_command.is_batch
 use platform.windows_path.{
-    Marked, is_given_as_it_is, is_separator, mark_of, start_of_names, without_mark,
+    Marked, is_given_as_it_is, is_marked, is_separator, mark_of, start_of_names, without_mark,
 }
 use time.Time
 
@@ -46,6 +47,7 @@ comptime MOVEFILE_REPLACE_EXISTING = 1_u32
 comptime FILE_END_OF_FILE_INFO = 6_u32
 /// Of a file on a disk, and of a folder.
 comptime FILE_TYPE_DISK = 1_u32
+pub(parent) comptime FILE_TYPE_PIPE = 3_u32
 comptime INVALID_ATTRIBUTES = 0xffffffff_u32
 
 comptime MEM_COMMIT_RESERVE = 0x3000_u32
@@ -184,6 +186,21 @@ impl WidePath {
             wide.make_whole()?
         }
         if wide.len > CHILD_FOLDER_MAX { fail IoError.InvalidPath } else { Ok(wide.move()) }
+    }
+
+    /// The program a child is. `cmd.exe` would run a batch file, whose arguments it splits as
+    /// [no quoting meets](https://blog.rust-lang.org/2024/04/09/cve-2024-24576/), so one is an `InvalidPath`, by the name that
+    /// the system comes to.
+    pub(parent) fn of_program(path: &Str) -> Result[WidePath, IoError] {
+        mut wide = WidePath.as_written(path)
+        if wide.len > 0 && !is_marked(wide.as_units()) {
+            wide.make_whole()?
+        }
+        if is_batch(wide.as_units()) {
+            fail IoError.InvalidPath
+        }
+        wide.mark()?
+        Ok(wide.move())
     }
 
     /// Makes a path whole where it is long, or may be so from the folder the program is in, and marks one that is
@@ -377,6 +394,16 @@ pub(parent) unsafe fn info(path: &Str) -> Result[FileInfo, IoError] {
     }
 }
 
+/// Every file may, as none is marked. One that is a program of the system's store is opened by the loader alone.
+pub(parent) unsafe fn may_run(path: &Str) -> Result[bool, IoError] {
+    match unsafe { info(path) } {
+        Ok(info) => Ok(info.kind != FileKind.Folder),
+        // `ERROR_CANT_ACCESS_FILE`.
+        Err(.Other(1920)) => Ok(true),
+        Err(why) => fail why,
+    }
+}
+
 /// The time a `FILETIME` is: a number of 100 nanoseconds from the start of 1601.
 fn time_of(filetime: u64) -> Time {
     let s = i64.from(filetime / 10_000_000) - 11_644_473_600
@@ -552,15 +579,22 @@ pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), 
 
 pub(parent) unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
     let len = u32.from(into.len())
+    let file = handle(file)
     mut count = 0_u32
     let read: *mut u32 = &mut count
-    let is_read = unsafe { kernel32.ReadFile(handle(file), into.as_mut_ptr(), len, Some(read), 0) }
-    if is_read == 0 {
-        let code = unsafe { last_error() }
-        // A pipe whose other end is closed is at its end.
-        return if code == ERROR_BROKEN_PIPE { Ok(0) } else { fail error(code) }
+    loop {
+        unsafe {
+            if kernel32.ReadFile(file, into.as_mut_ptr(), len, Some(read), 0) == 0 {
+                let code = last_error()
+                // A pipe whose other end is closed is at its end.
+                return if code == ERROR_BROKEN_PIPE { Ok(0) } else { fail error(code) }
+            }
+            // Another program may write nothing to a pipe, which ends a read and is not the end.
+            if read.read() > 0 || len == 0 || kernel32.GetFileType(file) != FILE_TYPE_PIPE {
+                return Ok(usize.from(read.read()))
+            }
+        }
     }
-    Ok(usize.from(count))
 }
 
 pub(parent) unsafe fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
@@ -668,8 +702,17 @@ pub(parent) unsafe fn wait_signal(word: *mut u64) {
 
 /// How many processors the program may run on.
 pub(parent) unsafe fn processors() -> usize {
-    let count = unsafe { kernel32.GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) }
-    if count == 0 { 1 } else { usize.from(count) }
+    mut own = 0_u64
+    mut all = 0_u64
+    unsafe {
+        let this = kernel32.GetCurrentProcess()
+        // Those the program is bound to, of up to 64. Both are zero where it has more.
+        if kernel32.GetProcessAffinityMask(this, &mut own, &mut all) != 0 && own != 0 {
+            return usize.from(own.count_ones())
+        }
+        let count = kernel32.GetActiveProcessorCount(ALL_PROCESSOR_GROUPS)
+        if count == 0 { 1 } else { usize.from(count) }
+    }
 }
 
 /// Has Windows call `entry` at each exception, before what a library has it call.
@@ -740,15 +783,34 @@ unsafe fn read_units(console: isize, into: &mut [u16]) -> Result[usize, IoError]
     if is_read == 0 { fail error(unsafe { last_error() }) } else { Ok(usize.from(count)) }
 }
 
-/// The handle of an open file or of a standard stream, `STD_INPUT_HANDLE`, `STD_OUTPUT_HANDLE`
-/// or `STD_ERROR_HANDLE`.
-pub(parent) fn handle(file: i32) -> isize {
-    match file {
-        0 => unsafe { kernel32.GetStdHandle(0xfffffff6) },
-        1 => unsafe { kernel32.GetStdHandle(0xfffffff5) },
-        2 => unsafe { kernel32.GetStdHandle(0xfffffff4) },
-        _ => isize.from(file),
+/// `STD_INPUT_HANDLE`, `STD_OUTPUT_HANDLE` and `STD_ERROR_HANDLE`.
+comptime STREAMS = [0xfffffff6_u32, 0xfffffff5, 0xfffffff4]
+
+/// Gives the program a file that has nothing and keeps nothing for each standard stream it was started without, as a
+/// service is.
+pub(parent) unsafe fn start() {
+    for stream in &STREAMS {
+        unsafe {
+            let given = kernel32.GetStdHandle(*stream)
+            if given != 0 && given != -1 {
+                continue
+            }
+            mut path = WidePath.as_written("NUL")
+            let access = GENERIC_READ | GENERIC_WRITE
+            let file = kernel32.CreateFileW(path.start(), access, SHARE_ALL, 0, OPEN_EXISTING, 0, 0)
+            if file == -1 || kernel32.SetStdHandle(*stream, file) == 0 {
+                panic("a standard stream is closed, and `NUL` does not open")
+            }
+        }
     }
+}
+
+/// The handle of an open file or of a standard stream.
+pub(parent) fn handle(file: i32) -> isize {
+    if file < 0 || file > 2 {
+        return isize.from(file)
+    }
+    unsafe { kernel32.GetStdHandle(STREAMS[usize.from(file)]) }
 }
 
 pub(parent) unsafe fn last_error() -> u32 {
@@ -904,4 +966,34 @@ test "a device is no file" fn()
         uses Fs {
     let device = FileInfo(kind: FileKind.Other, size: 0, modified: Time.from_unix(0, 0))
     assert(Fs.info("NUL") == Ok(device))
+}
+
+test "a write of nothing to a pipe is not its end" {
+    mut from = 0_isize
+    mut to = 0_isize
+    unsafe {
+        assert(kernel32.CreatePipe(&mut from, &mut to, 0, 0) != 0)
+        let from = i32.wrapping_from(from)
+        let to = i32.wrapping_from(to)
+        mut room = [0_u8, 0]
+        assert(write(to, &[]) == Ok(0))
+        assert(write(to, "a".as_bytes()) == Ok(1))
+        assert(read(from, &mut room) == Ok(1))
+        assert(room[0] == 0x61)
+        assert(write(to, &[]) == Ok(0))
+        close(to)
+        assert(read(from, &mut room) == Ok(0))
+        close(from)
+    }
+}
+
+// As each program of the system's store has in a folder of `PATH`.
+test "a program that the loader alone opens may be run" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    make_empty(heap, "build/fs-alias")?
+    write_text("build/fs-alias/a", "")?
+    unsafe { windows_folder.make_alias("build/fs-alias/a") }?
+    assert(Fs.info("build/fs-alias/a") is Err(_))
+    assert(Fs.is_program("build/fs-alias/a") == Ok(true))
+    Fs.remove_all(heap, "build/fs-alias")
 }

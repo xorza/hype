@@ -24,13 +24,13 @@ pub(parent) fn is_separator(unit: u16) -> bool {
     unit == 0x2f || unit == 0x5c
 }
 
-fn has_mark(path: &[u16]) -> bool {
+pub(parent) fn is_marked(path: &[u16]) -> bool {
     path.len() >= 4 && (&path[..4] == &MARK || &path[..4] == &INNER_MARK)
 }
 
 /// Whether the system is given a path as it is: one that is empty or marked, and a short one that says where it is.
 pub(parent) fn is_given_as_it_is(path: &[u16]) -> bool {
-    if path.is_empty() || has_mark(path) {
+    if path.is_empty() || is_marked(path) {
         return true
     }
     let is_share = path.len() > 1 && is_separator(path[0]) && is_separator(path[1])
@@ -44,7 +44,7 @@ pub(parent) struct Marked { pub mark: &[u16], pub replaced: usize }
 /// The mark of a path that the system made whole, which is none of a short one.
 pub(parent) fn mark_of(whole: &[u16]) -> Marked {
     let none = Marked(mark: &[], replaced: 0)
-    if whole.len() + 1 < LONG || has_mark(whole) {
+    if whole.len() + 1 < LONG || is_marked(whole) {
         return none
     }
     if whole[1] == COLON && whole[2] == BACKSLASH {
@@ -62,7 +62,7 @@ pub(parent) fn mark_of(whole: &[u16]) -> Marked {
 
 /// Where the names of a path start: in a marked one after its root, no part of which the system tells of as of a file.
 pub(parent) fn start_of_names(path: &[u16]) -> usize {
-    if !has_mark(path) {
+    if !is_marked(path) {
         return 0
     }
     let is_share = path.len() >= 8 && &path[4..8] == &SHARE_MARK[4..]
