@@ -13,7 +13,6 @@
 
 ## Libraries
 
-- list with versioned ids, a stale one is caught
 - fonts and text layout
 - UI, with accessibility
 - audio output
