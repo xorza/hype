@@ -213,7 +213,7 @@ static Function *start_entry(Checked *checked, Function *entry) {
 }
 static Operand *test_name(Builder *b, const Function *test, Type type) {
     const Text name = spelling(test->module->syntax, token_of(test->node, R_NAME));
-    const char *module = qualified_module(b->arena, b->checked, test->module);
+    const char *module = module_path(b->arena, test->module);
     const char *text = combine(b->arena, module, ": ", copy_text(b->arena, name));
     Expr *literal = source(b, LITERAL, type);
     literal->value.text = (Text){text, strlen(text)};

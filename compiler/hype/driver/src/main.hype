@@ -43,7 +43,7 @@ use syntax.node.TestKind
 use syntax.syntax_errors.render_errors
 use target.platform.Target
 use test_run
-use test_run.{PackageTest, PackageTests, TestOptions}
+use test_run.{PackageTest, PackageTests, TestLabel, TestOptions}
 use update_run.update
 
 /// The status of a command that failed, and that of a command line that is none.
@@ -329,7 +329,11 @@ fn older_build(
             fail LoadError.OlderIsNew(String.from(heap, executable))
         }
     }
-    OlderBuild.read(heap, executable, only)
+    let package = match found.packages.as_slice().first() {
+        Some(package) => found.session.program.package_name(package.package),
+        None => None,
+    }
+    OlderBuild.read(heap, executable, package, only)
 }
 
 /// The tests or the benches of some packages that are to run.
@@ -341,7 +345,7 @@ struct FoundTests {
 }
 
 /// The tests of a package, whose executable is not written yet, and what it starts at.
-struct FoundPackage { of: PackageTests, entry: InstanceId }
+struct FoundPackage { package: PackageId, of: PackageTests, entry: InstanceId }
 
 /// Checks the packages of `folder` and finds their tests, or their benches, whose name holds `only`. `None` with
 /// anything wrong, or where none has such a name, which is printed.
@@ -369,13 +373,15 @@ fn found_tests(heap: Heap, folder: &Str, only: Option[&Str], kind: TestKind) -> 
             }
             continue
         }
+        let package = session.program.package_name(root)
         mut listed: Vec[PackageTest] = Vec.new(heap)
         for test in &tests.tests {
             let name = String.from(heap, test_name(&session.program, test.def))
-            if name.as_str().contains(only else "") {
+            let label = TestLabel.new(heap, package, name.move())
+            if label.shown.as_str().contains(only else "") {
                 let runs = test.runs
                 let has_effects = test.has_effects
-                listed.push(PackageTest(name: name.move(), runs:, has_effects:))
+                listed.push(PackageTest(label: label.move(), runs:, has_effects:))
             } else {
                 left_out += 1
             }
@@ -388,7 +394,7 @@ fn found_tests(heap: Heap, folder: &Str, only: Option[&Str], kind: TestKind) -> 
             executable: destination.of_tests(heap, &session.program, root, kind),
             folder: String.from(heap, folders[nth].as_str()),
         )
-        packages.push(FoundPackage(of: of.move(), entry: tests.entry))
+        packages.push(FoundPackage(package: root, of: of.move(), entry: tests.entry))
     }
     if only is Some(only) && packages.is_empty() {
         tell(String.from(heap, "error: no ${kind.word()}'s name holds `${only}`\n").as_str())
@@ -402,7 +408,7 @@ fn built_tests(heap: Heap, found: FoundTests) -> Option[Vec[PackageTests]]
         uses Clock, Fs, Out, Threads {
     let FoundTests(session:, packages: found, ..) = found.move()
     mut packages: Vec[PackageTests] = Vec.new(heap)
-    for FoundPackage(of:, entry:) in found.move() {
+    for FoundPackage(of:, entry:, ..) in found.move() {
         let output = String.from(heap, of.executable.as_str())
         write_executable(heap, &session, entry, output.move(), Verify.Skip)?.drop()
         packages.push(of.move())

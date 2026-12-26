@@ -108,6 +108,7 @@ void check_impl_parameters(Checker *c, Generics used);
 bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out);
 void wrong_generic_count(Checker *c, const Node *at, const char *name, size_t min, size_t max,
                          size_t written);
+const char *module_path(Arena *arena, const Module *module);
 const char *qualified_module(Arena *arena, const Checked *checked, const Module *module);
 const char *qualified_name(Arena *arena, const Checked *checked, const Module *module,
                            const char *identifier);

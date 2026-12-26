@@ -181,7 +181,7 @@ fn a_failure_is_made_smaller() {
     let folder = package_beside("tests-smaller", "properties");
     let ran = |only: &str, more: &[&str], expected: &str| {
         let args = [&["test", "--only", only][..], more].concat();
-        let expected = format!("{expected}\n1 of 1 test failed, 8 not run\n");
+        let expected = format!("{expected}\n1 of 1 test failed, 10 not run\n");
         assert_eq!(hype(&folder, &args), gave(1, &expected, ""));
     };
     let expected = "\
@@ -217,7 +217,7 @@ fn a_case_of_a_test_runs_alone() {
         hype(&folder, &["test", "--only", "is itself"]),
         gave(
             0,
-            "test main: an order is itself ... ok\n\n1 test passed, 8 not run\n",
+            "test main: an order is itself ... ok\n\n1 test passed, 10 not run\n",
             ""
         )
     );
@@ -246,19 +246,31 @@ fn a_case_of_a_test_runs_alone() {
         }
     );
     // The same numbers handed over: how many the values are made of, those, and the test's own.
-    let given = |values: &[u64], own: &[u64]| {
+    let given = |place: &str, values: &[u64], own: &[u64]| {
         let count = [values.len() as u64];
         let words = count.iter().chain(values).chain(own);
         let bytes: Vec<u8> = words.flat_map(|word| word.to_le_bytes()).collect();
-        let place = "main: a number at a place picked in the list is below 1000";
         fed(
             Command::new(&program).args([place, "numbers"]),
             &folder,
             &bytes,
         )
     };
-    assert_eq!(given(&[], &[]), printed("list: []\n"));
-    assert_eq!(given(&[1], &[]), printed("list: [0]\nat 0\n"));
+    let place = "main: a number at a place picked in the list is below 1000";
+    assert_eq!(given(place, &[], &[]), printed("list: []\n"));
+    assert_eq!(given(place, &[1], &[]), printed("list: [0]\nat 0\n"));
+    // One that zeros never end is ended, at the same place for its values and for what it asks for itself.
+    let ran = given("main: a die is a 5 in the end", &[], &[]);
+    assert_eq!(
+        (ran.end, ran.stdout.as_str()),
+        (End::Status(101), "65536 throws\n")
+    );
+    let made = given("main: a made die is a 5 in the end", &[], &[]);
+    assert_eq!((made.end, made.stdout.as_str()), (End::Status(101), ""));
+    let told =
+        ": panic: a case asks for more than 65536 numbers: zeros have to make one that ends\n";
+    assert!(ran.stderr.ends_with(told), "{}", ran.stderr);
+    assert_eq!(ran.stderr, made.stderr);
 }
 
 const BENCHED: &str = r#"//- package
@@ -432,6 +444,38 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
         hype(&root, &["test", "--only", "mona.lib/"]),
         printed("test mona.lib/number: counts ... ok\n\n1 test passed, 1 not run\n")
     );
+
+    // The executable is asked by the name that a test has in its package, whatever the run is of.
+    let tests = root
+        .join("build")
+        .join(*HOST)
+        .join(executable_name("mona.app.test", *HOST));
+    let ran = ended(Command::new(tests).arg("main: runs"), &root);
+    assert_eq!(ran, printed(""));
+
+    // Its numbers are its own too, so it fails in one case with one value.
+    let app = root.join("app/src/main.hype");
+    let code = fs::read_to_string(&app).unwrap();
+    let failing = "\n@cases(100)\ntest \"is low\" fn(a: u8) { assert(a < 200) }\n";
+    fs::write(&app, format!("use core.panic.assert\n{code}{failing}")).unwrap();
+    let [alone, among] = [(".", "mona.app/"), ("app", "")].map(|(folder, package)| {
+        let run = hype(&root, &["test", folder, "--only", "is low"]);
+        assert_eq!(run.end, End::Status(1));
+        run.stdout
+            .lines()
+            .take(3)
+            .collect::<Vec<_>>()
+            .join("\n")
+            .replace(&format!("test {package}main"), "test main")
+            .replace("mona.app/src", "src")
+    });
+    assert_eq!(alone, among);
+    assert!(
+        alone.starts_with("test main: is low ... failed at case "),
+        "{alone}"
+    );
+    assert!(alone.contains("\n    a: 200\n"), "{alone}");
+    fs::write(&app, code).unwrap();
 
     // An older build is of one package.
     for file in ["app/src/main.hype", "libs/lib/src/number.hype"] {

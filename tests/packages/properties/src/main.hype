@@ -123,3 +123,36 @@ test "a throw is the same in each run" fn()
 test "a list is empty" fn(list: Vec[u8]) {
     assert(list.is_empty())
 }
+
+/// Throws of a die until it is a 5. The last one that a case of zeros has is told.
+fn five()
+        uses Out, Random {
+    mut count = 0_u32
+    while Random.below(6_u8) != 5 {
+        count += 1
+        if count == 65536 {
+            Out.print("65536 throws")
+        }
+    }
+}
+
+/// What a die comes to that is thrown until it is a 5.
+@derive(Show)
+struct Five { }
+
+impl Made for Five {
+    fn made(heap: Heap) -> Self
+            uses Random {
+        while Random.below(6_u8) != 5 { }
+        Five()
+    }
+}
+
+@cases(100)
+test "a die is a 5 in the end" fn()
+        uses Out, Random {
+    five()
+}
+
+@cases(100)
+test "a made die is a 5 in the end" fn(five: Five) { }

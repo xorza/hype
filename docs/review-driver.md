@@ -601,22 +601,9 @@ End-to-end tests of `hype` live in `tests/harness/tests/hype/` and run by `cargo
 
 The order is that of `Needs`. driver-25 and driver-26 stand where they belong, before what waits for them.
 
-#### driver-6. A test has one name, wherever it is run
-Files: `compiler/hype/sema/src/program/{names,entry}.hype`, `driver/main.hype`, `driver/test_run.hype`, `driver/bench_run.hype`, `compiler/c/src/sema/entry.c`, `compiler/hype/driver/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/sema/src/program/names.hype:361`: a test is `main: runs` where its package is checked alone and `mona.app/main: runs` in the workspace. The name gives the seed, so its cases are others, and an older build of benches from the one is not found in the other. Target: `TestName` writes the module and the text. `PackageTests` gets `package`, from `Program.package_name`, and `shown` is what is printed and what `--only` is matched with.
-      The twin: `compiler/c/src/sema/entry.c:216`, the module's path without its package.
-      Test: the workspace of `a_workspace_runs_its_program_and_the_tests_of_its_members` with a `@cases(100)` that fails: one case number and one value, from the root and by `hype test app`. `build/<target>/mona.app.test "main: runs"` gives 0. `run_and_test.rs:417-433` stays, as the printed names do. A dump of MIR of a workspace's tests changes alike in both compilers, which `self_hosted.rs:627` holds over this repository; `tests/mir/tests.mir`, of one package, stays.
-
-#### driver-7. What a try is given ends
-Files: `library/std/src/random/cases.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `library/std/src/random/cases.hype:61-67`: numbers handed over for the test's own `Random` are followed by zeros without end, so `while Random.below(6) != 5` never ends. Only those of values are bounded. Target: `Numbers.next` over the three sources. The panic: "a case asks for more than 65536 numbers: zeros have to make one that ends".
-      Test: `Handed([1])` gives 1, then 65,535 zeros, and panics at the next, for values and for the test's own; `Drawn` gives 4,096 numbers and zeros and panics at the same place; `Endless` gives 65,537 numbers. In `driver/case_search.hype` the fixture `Handed` gives the same zeros and needs no bound.
-
 #### driver-8. Files for what two modules share
 Files: `driver/test_report.hype`, `driver/test_run.hype`, `driver/outcome.hype`, `driver/package_tests.hype`, `driver/test_process.hype`
-Needs: driver-6      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] No behaviour changes. `Outcome`, `Tail` and `readable` to `outcome.hype`; `PackageTests` and `PackageTest` to `package_tests.hype`; `SLOW_S` to `test_process.hype`; `SMALLER_S` to `case_search.hype`, which the report and the run both read. `bench_run` then takes nothing from `test_run`.
       Test: those of `test_report.hype` that are of `Tail` go with it.
 
@@ -633,7 +620,7 @@ Needs: driver-8      Waits for the owner: nothing
 
 #### driver-10. A try has an end of its own
 Files: `driver/{failed_case,test_report}.hype`, `compiler/hype/driver/AGENTS.md`
-Needs: driver-7, driver-9      Waits for the owner: nothing
+Needs: driver-9      Waits for the owner: nothing
 - [ ] `driver/failed_case.hype:114-125`: a try is stopped only when the 10 seconds of the whole run are over, so one that loops takes them all, from the failures after it too. Target: `find` measures the run of the case alone. A try ends after ten times that, 1 s at least, is killed and counts as passed, and `is_cut` says so: "a try that ran far longer was stopped, so a smaller one may fail too".
       Test: a script where a first number below 10 never ends and one of 10 or more fails, with a clock that steps 100 ms a question: `Found(end: Least, is_cut: true)` and the first number 10. Today `TimeUp`. With no try cut the line is absent.
 
@@ -766,3 +753,6 @@ Needs: driver-1 to driver-23, driver-25, driver-26: it is the last of this area 
 - **driver-1.** `TooManyFiles` is `TooManyNames`, "has more files or tags than `git` lists in 64 MiB", as the tags of a repository are read by the same call. `is_refused` takes the heap, for the text of an id.
 - **driver-2.** `git` in a hook has a test of its own, `the_repository_of_a_hook_is_left_alone`, whose variables are read from `git rev-parse --local-env-vars`, so a new one of `git`'s is in it by itself.
 - **driver-4.** The name of a file in `commits/` is of the repository, the tag and the hash alone, given to `keep_commit` one by one: a repository is fetched with no folder of a package named.
+- **driver-6**: a test has a `TestLabel`, its name and what is printed of it, made once, and an older build has one for each bench too.
+  `PackageTests` has no name of a package, as nothing else reads one.
+- **driver-7**: the panic counts what a case asks for its values and what it asks for itself each by itself, as they are two lists.

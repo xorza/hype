@@ -61,6 +61,9 @@ line a test. What a test is, is [`DESIGN.md`](../../../docs/DESIGN.md#attributes
   reported in the order they are declared: 1 is for tests that share a file or a port. Refused: one at a time, as Go's
   default within a package, where the slowest tests add up. Cost: two tests that write one file fail now and then, and
   tests that mostly wait gain nothing from more jobs than processors.
+- **A test is named by its module and its text, and in a run of several packages printed after its package's name**,
+  `mona.app/world.map: a row is read`. The executable is asked by the first alone, which its numbers come from too, so a failure
+  in the workspace is the same one in the package alone. Refused: the printed name for all three, by which each run has cases of its own.
 - `--only <text>` runs the tests whose name, as it is printed, `world.map: a row is read`, holds the text. A text no
   name holds is an error, as a misspelled one would pass; a package with no tests is none. Refused: a regular
   expression, an engine for what a part of a name does.

@@ -2500,14 +2500,18 @@ static Expr *hold(Checker *c, const Node *n, Expr *e, Type want, Expect expect) 
     return e;
 }
 
-const char *qualified_module(Arena *arena, const Checked *checked, const Module *module) {
-    const Package *package = module->scope->package;
+const char *module_path(Arena *arena, const Module *module) {
     char *path = copy_text(arena, (Text){module->name, strlen(module->name)});
     for (char *s = path; *s; s++) {
         if (*s == '/') {
             *s = '.';
         }
     }
+    return path;
+}
+const char *qualified_module(Arena *arena, const Checked *checked, const Module *module) {
+    const Package *package = module->scope->package;
+    const char *path = module_path(arena, module);
     return !package->manifest.name || (checked->built == 1 && package->built)
                ? path
                : combine(arena, package->manifest.name, "/", path);

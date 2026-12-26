@@ -18,18 +18,24 @@ use streams.{Printed, print_all, tell}
 use test_process
 use test_process.{Overdue, TestPlace}
 use test_report.Outcome
-use test_run.{PackageTest, PackageTests, SLOW_S}
+use test_run.{PackageTest, PackageTests, SLOW_S, TestLabel}
 
 /// The benches of an older build.
 pub struct OlderBuild {
     /// Runs the bench its one argument names.
     executable: String,
-    names: Vec[String],
+    benches: Vec[TestLabel],
 }
 
 impl OlderBuild {
-    /// Asks the executable at `path` for the names of its benches, and keeps those that hold `only`.
-    pub fn read(heap: Heap, path: &Str, only: &Str) -> Result[OlderBuild, LoadError]
+    /// Asks the executable at `path` for the names of its benches, and keeps those that hold `only` as they
+    /// are printed, after the name of the `package` where the run is of several.
+    pub fn read(
+        heap: Heap,
+        path: &Str,
+        package: Option[&Str],
+        only: &Str,
+    ) -> Result[OlderBuild, LoadError]
             uses Processes {
         let place = TestPlace(executable: path, folder: ".")
         let given = of_path(
@@ -38,22 +44,23 @@ impl OlderBuild {
             run_to_end(heap, place, &[], None, &mut || { Overdue.WaitUntil(None) }),
         )?
         let text = given.output.text(heap)
-        mut names: Vec[String] = Vec.new(heap)
+        mut benches: Vec[TestLabel] = Vec.new(heap)
         mut has_some = false
         for name in told(text.as_str()) {
             has_some = true
-            if name.contains(only) {
-                names.push(String.from(heap, name))
+            let label = TestLabel.new(heap, package, String.from(heap, name))
+            if label.shown.as_str().contains(only) {
+                benches.push(label.move())
             }
         }
         if !has_some || !given.is_passed() || !given.output.is_whole() {
             fail LoadError.NoBenches(String.from(heap, path))
         }
-        Ok(OlderBuild(executable: String.from(heap, path), names: names.move()))
+        Ok(OlderBuild(executable: String.from(heap, path), benches: benches.move()))
     }
 
     fn has(self: &Self, name: &Str) -> bool {
-        self.names.iter().any(|own| own.as_str() == name)
+        self.benches.iter().any(|own| own.name.as_str() == name)
     }
 }
 
@@ -70,7 +77,7 @@ pub fn run(
     mut count = 0_usize
     for package in packages {
         for bench in &package.tests {
-            let own = bench.name.as_str().chars().count()
+            let own = bench.label.shown.as_str().chars().count()
             width = if own > width { own } else { width }
             count += 1
         }
@@ -78,12 +85,13 @@ pub fn run(
     mut failed = 0_usize
     for package in packages {
         for bench in &package.tests {
-            let name = bench.name.as_str()
+            let name = bench.label.name.as_str()
+            let shown = bench.label.shown.as_str()
             let before = match older {
                 Some(older) if older.has(name) => Some(older.executable.as_str()),
                 _ => None,
             }
-            let found = turns(heap, package, name, before)
+            let found = turns(heap, package, &bench.label, before)
             let text = match &found {
                 Ok((now:, before: turns)) => {
                     let older = if older is None {
@@ -93,11 +101,11 @@ pub fn run(
                     } else {
                         Older.Had(turns.as_slice())
                     }
-                    line(heap, name, width, now.as_slice(), older)
+                    line(heap, shown, width, now.as_slice(), older)
                 },
                 Err(why) => {
                     failed += 1
-                    failure(heap, name, why)
+                    failure(heap, shown, why)
                 },
             }
             print_all(heap, text.as_str())?
@@ -118,12 +126,12 @@ enum End {
     NotRun(cause: IoError),
 }
 
-/// What the turns of the bench `name` found, and of an older build at the path `older`, where there is one: the two
+/// What the turns of the bench `label` found, and of an older build at the path `older`, where there is one: the two
 /// go in turns as old, new, new and old, so what grows warm or tires in between is of both.
 fn turns(
     heap: Heap,
     package: &PackageTests,
-    name: &Str,
+    label: &TestLabel,
     older: Option[&Str],
 ) -> Result[(now: Vec[Turn], before: Vec[Turn]), Failure]
         uses Clock, Out, Processes {
@@ -138,8 +146,8 @@ fn turns(
             folder: package.folder.as_str(),
         )
         let failure = |end: End| Failure(is_older: of_older is Some(_), end: end.move())
-        let given = run_to_end(heap, place, &[name], late, &mut || {
-            tell(String.from(heap, "bench ${name} has run for ${SLOW_S} s\n").as_str())
+        let given = run_to_end(heap, place, &[label.name.as_str()], late, &mut || {
+            tell(String.from(heap, "bench ${label.shown} has run for ${SLOW_S} s\n").as_str())
             late = None
             Overdue.WaitUntil(None)
         })
@@ -197,13 +205,13 @@ fn summary(
     }
     if older is Some(older) {
         mut gone = 0_usize
-        for name in &older.names {
+        for old in &older.benches {
             let is_there = packages
                 .iter()
-                .any(|package| package.tests.iter().any(|bench| bench.name == *name))
+                .any(|package| package.tests.iter().any(|bench| bench.label.name == old.name))
             if !is_there {
                 text.append(if gone == 0 { "\nin the older build alone: " } else { ", " })
-                text.append(name.as_str())
+                text.append(old.shown.as_str())
                 gone += 1
             }
         }
@@ -281,7 +289,7 @@ test "benches run in turns with an older build" fn(heap: Heap)
         .iter()
         .map(
             |name| PackageTest(
-                name: String.from(heap, *name),
+                label: TestLabel.new(heap, Some("p"), String.from(heap, *name)),
                 runs: TestRuns.Alike,
                 has_effects: false,
             ),
@@ -296,27 +304,29 @@ test "benches run in turns with an older build" fn(heap: Heap)
     let started = Mutex.new(String.new(heap))
     with Out = &printed {
         with Processes = Scripted(started: &started) {
-            assert(OlderBuild.read(heap, "new", "") is Err(.NoBenches(_)))
+            assert(OlderBuild.read(heap, "new", Some("p"), "") is Err(.NoBenches(_)))
             started.lock(|started| started.clear())
-            let older = OlderBuild.read(heap, "old", "") catch _ { panic("it tells its benches") }
+            let older = OlderBuild.read(heap, "old", Some("p"), "p/a") catch _ {
+                panic("it tells its benches")
+            }
             assert(run(heap, &[package.move()], Some(&older)) is Ok(false))
         }
     }
     let expected = "
-        bench a: b has run for 60 s
-        a: b          12.0 ns ±0%     0 allocations     was  15.0 ns ±0%     2 allocations     -20.0%
-        bench a: new has run for 60 s
-        a: new        12.0 ns ±0%     0 allocations     new
-        bench a: ends has run for 60 s
-        bench a: ends ... failed
+        bench p/a: b has run for 60 s
+        p/a: b          12.0 ns ±0%     0 allocations     was  15.0 ns ±0%     2 allocations     -20.0%
+        bench p/a: new has run for 60 s
+        p/a: new        12.0 ns ±0%     0 allocations     new
+        bench p/a: ends has run for 60 s
+        bench p/a: ends ... failed
             it has timed nothing: neither `run` nor `run_on` of its `Bench` was called
-        bench a: fails has run for 60 s
-        bench a: fails ... failed
+        bench p/a: fails has run for 60 s
+        bench p/a: fails ... failed
             no
-        bench a: missing ... failed
+        bench p/a: missing ... failed
             not run: no such file or folder
 
-        in the older build alone: a: gone
+        in the older build alone: p/a: gone
 
         3 of 5 benches failed
 

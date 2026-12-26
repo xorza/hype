@@ -31,8 +31,28 @@ pub struct PackageTests {
     pub folder: String,
 }
 
-pub struct PackageTest {
+/// How a test or a bench is called.
+pub struct TestLabel {
+    /// By which the executable of its package runs it, `world.map: a row is read`. It gives the test's numbers, so they
+    /// are the same wherever it runs.
     pub name: String,
+    /// What is printed, and what `--only` is held against: the name, after that of the package where the run is of
+    /// several, `mona.app/world.map: a row is read`.
+    pub shown: String,
+}
+
+impl TestLabel {
+    pub fn new(heap: Heap, package: Option[&Str], name: String) -> TestLabel {
+        let shown = match package {
+            Some(package) => String.from(heap, "${package}/${name}"),
+            None => String.from(heap, name.as_str()),
+        }
+        TestLabel(name: name.move(), shown: shown.move())
+    }
+}
+
+pub struct PackageTest {
+    pub label: TestLabel,
     pub runs: TestRuns,
     /// It uses an effect beside its own numbers, by which two that run at once may meet.
     pub has_effects: bool,
@@ -74,7 +94,7 @@ pub fn run(
         )
         for test in &package.tests {
             tests.push(Listed(place:, test:))
-            names.push(String.from(heap, test.name.as_str()))
+            names.push(String.from(heap, test.label.shown.as_str()))
         }
     }
     let report = Mutex.new(TestReport.new(heap, names.move(), left_out, options.seed))
@@ -144,7 +164,7 @@ impl Listed {
         report: &Mutex[TestReport],
     ) -> Result[Outcome, IoError]
             uses Clock, Out, Processes {
-        let name = self.test.name.as_str()
+        let name = self.test.label.name.as_str()
         let until = Clock.now() + Duration(ns: SLOW_S * 1_000_000_000)
         mut slow = || {
             report.lock(|report| tell(report.slow(at, SLOW_S).as_str()))
@@ -159,7 +179,7 @@ impl Listed {
     }
 
     fn seed(self: Self, options: TestOptions) -> u64 {
-        options.seed else CaseNumbers.seed(self.test.name.as_str())
+        options.seed else CaseNumbers.seed(self.test.label.name.as_str())
     }
 
     fn count(self: Self, options: TestOptions) -> u64 {
@@ -173,7 +193,7 @@ impl Listed {
         let jobs = options.jobs else TRIES_MAX
         CaseTest(
             place: self.place,
-            name: self.test.name.as_str(),
+            name: self.test.label.name.as_str(),
             seed: self.seed(options),
             count: self.count(options),
             width: if self.test.has_effects {
@@ -224,7 +244,7 @@ test "a test that takes long is named once" fn(heap: Heap)
         .iter()
         .map(
             |name| PackageTest(
-                name: String.from(heap, *name),
+                label: TestLabel.new(heap, Some("p"), String.from(heap, *name)),
                 runs: TestRuns.Alike,
                 has_effects: false,
             ),
@@ -244,11 +264,11 @@ test "a test that takes long is named once" fn(heap: Heap)
         }
     }
     let expected = "
-        test a has run for 60 s
-        test a ... ok
-        test b has run for 60 s
-        test b ... ok
-        test c ... failed
+        test p/a has run for 60 s
+        test p/a ... ok
+        test p/b has run for 60 s
+        test p/b ... ok
+        test p/c ... failed
             not run: no such file or folder
 
         1 of 3 tests failed, 2 not run
