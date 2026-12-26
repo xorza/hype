@@ -64,7 +64,7 @@ pub(parent) fn lower_struct(
         let operand = lowerer.operand_stack[mark + nth]
         lowerer.operand_stack[declared] = operand
     }
-    let fields = lowerer.builder.operands.intern(&lowerer.operand_stack[mark + inits.len()..])
+    let fields = lowerer.builder.operands.push(&lowerer.operand_stack[mark + inits.len()..])
     lowerer.operand_stack.truncate(mark)
     let ty = lowerer.ty(expr)
     let value = match hir.tables.exprs[expr] {
@@ -85,7 +85,7 @@ pub(parent) fn lower_array(
     let mark = lowerer.operand_stack.len()
     push_operands(lowerer, heap, items.len(), |nth| items[nth])
     let place = lowerer.place_of(dest, expr)
-    let fields = lowerer.builder.operands.intern(&lowerer.operand_stack[mark..])
+    let fields = lowerer.builder.operands.push(&lowerer.operand_stack[mark..])
     lowerer.operand_stack.truncate(mark)
     let ty = lowerer.ty(expr)
     lowerer.builder.push(place, Rvalue.Aggregate(ty:, fields:), lowerer.hir.tables.nodes[expr])
@@ -191,7 +191,7 @@ fn lower_box_unsized(
     let from = lowerer.builder.part(held, Projection.Field(1))
     lowerer.builder.push(alloc, Rvalue.Use(Operand.Copy(from)), node)
     lowerer.builder.deinit(held, node)
-    let fields = lowerer.builder.operands.intern(&[Operand.Copy(pointer), Operand.Move(alloc)])
+    let fields = lowerer.builder.operands.push(&[Operand.Copy(pointer), Operand.Move(alloc)])
     let place = lowerer.place_of(dest, expr)
     lowerer.builder.push(place, Rvalue.Aggregate(ty:, fields:), node)
 }

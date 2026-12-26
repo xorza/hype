@@ -73,7 +73,7 @@ pub(parent) fn lower_assert(lowerer: &mut Lowerer, heap: Heap, cond: ExprId, cal
     }
     let failed = lowerer.builder.block()
     let next = lowerer.builder.block()
-    let cases = lowerer.builder.cases.intern(&[Case(value: 0, target: failed)])
+    let cases = lowerer.builder.cases.push(&[Case(value: 0, target: failed)])
     let switch = Terminator.Switch(value: Operand.Copy(holds), cases:, otherwise: next)
     lowerer.builder.end(switch, node)
     lowerer.builder.enter(failed)

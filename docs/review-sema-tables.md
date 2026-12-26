@@ -828,20 +828,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `program.hype:853`: a goal is kept with the run of the bounds in scope, and no bounds are another run for each definition. So 17,904 answers are kept for 7,087 goals. Target: `keep_bounds(&[])` gives `NO_RUN`, and `solve` takes `NO_RUN` where nothing in the goal's arguments is a parameter or an associated type.
       Test: in `types/solve.hype`, `u32: Copy` asked in two functions, one with bounds, gives one row of `solutions`; `T: Copy` in the two gives two.
 
-#### sema-tables-24. The body of an instance is written once
-Files: `mir.hype`, `program/instances.hype`, `program.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `mir.hype:558`: a generic body is copied by interning each of its lists, and `substitute` interns each list again. Target: `Mir.instance_of`: tables reserved for the generic's length, projections and cases copied as they are, each list of operands interned once with the arguments in. What `copied` of the interner itself costs is driver-19.
-      Test: the `.mir` files as they are. The time of a check of `compiler/hype/driver` before and after is noted in `docs/research/`: instances are 12 % of it.
-- [ ] `program.hype:1605`: the index of each list stays with a finished body, though nothing is added to it. Target: `keep` turns it into its rows, and gives back what its lists hold too much.
-      Test: the peak of a check of `compiler/hype/driver`, 316 MiB before. The indexes held 3 MiB and the slack 54.
-
-#### sema-tables-25. The limit of instances is one of memory
-Files: `program.hype`, `program/tests.hype`
-Needs: sema-tables-24      Waits for the owner: nothing
-- [ ] `program.hype:369`: 3.6 GB are in use before `TooManyInstances` is told. Target: the number that is picked, with the bytes it was measured at in its comment.
-      Test: the test of the limit as it is; the peak of `fn g[T](x: T) { g(L(t: x))  g(R(t: x)) }` when the error is told, under 1 GB. C has no count at all: c-8 gives it the same number first, and no shared case has it, as each compiler works for seconds until it is told.
-
 #### sema-tables-26. Small things in `resolve/`
 Files: `resolve.hype`, `resolve/{types,signatures,imports,type_names,conditions}.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -908,3 +894,4 @@ Needs: nothing      Waits for the owner: nothing
 - **sema-tables-20.** A row holds the fields of a tuple and a closure too, each at its offset, so one function finds a field of any of them. What a type with a parameter in it holds goes by the bounds in force, so
   such rows are found by both, beside the dense ones. A type that has no layout says why, `Nowhere` or `TooLarge`, in place of a second map. A type that only the rooms of the runs in it make too large is reported, on which the build panicked.
 - **sema-tables-21.** `LANG_ITEMS` is gone in place of having the count for its length: each row of `LangShapes` holds its item, and the rows are as many as `LangItem.COUNT`. The functions of a lang trait are rows of the same `FnShape`, held to it by the same `is_declared`, so one that takes no `self` where the language calls it on a value is told of, by the bootstrap too. A function with a body that a backend has instructions for has no row: its body says what it is.
+- **sema-tables-24**: operands and cases are in plain lists, `Slices`, with no table by their hash, as nothing asks whether two are one; places have one while a body is lowered and lent, where a place is found by its id. So an instance is a copy of the generic body with the arguments put in where they stand, and no list is interned, where the target interned each once. What is kept is a copy in lists of its size. A check of the compiler takes 417 MiB where it took 500.

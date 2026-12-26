@@ -2,6 +2,7 @@
 
 use collections.id.{Run, items_of}
 use collections.interner.SliceInterner
+use collections.slices.Slices
 use collections.table.Table
 use core.alloc.Heap
 use core.iter.Iterator
@@ -40,9 +41,9 @@ pub(parent) struct BodyBuilder {
     waiting: usize,
     pub(parent) locals: Table[Local],
     pub(parent) projections: SliceInterner[Projection],
-    pub(parent) operands: SliceInterner[Operand],
+    pub(parent) operands: Slices[Operand],
     /// By the blocks' numbers before the unreached are left out.
-    pub(parent) cases: SliceInterner[Case],
+    pub(parent) cases: Slices[Case],
     /// The block statements go to.
     current: BlockId,
     /// The projection of a place being built.
@@ -90,8 +91,8 @@ impl BodyBuilder {
             waiting: 0,
             locals: Table.new(heap),
             projections: projections.move(),
-            operands: SliceInterner.new(heap),
-            cases: SliceInterner.new(heap),
+            operands: Slices.new(heap),
+            cases: Slices.new(heap),
             current: ENTRY,
             projection: Vec.new(heap),
         )
@@ -154,7 +155,7 @@ impl BodyBuilder {
         node: NodeId,
     ) {
         let next = self.block()
-        let cases = self.cases.intern(&[Case(value: bits, target: next)])
+        let cases = self.cases.push(&[Case(value: bits, target: next)])
         let switch = Terminator.Switch(value:, cases:, otherwise: fail_)
         self.end(switch, node)
         self.enter(next)
@@ -182,7 +183,7 @@ impl BodyBuilder {
         next: BlockId,
         node: NodeId,
     ) {
-        let args = self.operands.intern(args)
+        let args = self.operands.push(args)
         self.end(Terminator.Call(callee:, args:, dest:, next:), node)
     }
 
@@ -294,7 +295,7 @@ impl BodyBuilder {
         mut blocks = Table.new(heap)
         mut statements = Vec.new(heap)
         mut nodes = Vec.new(heap)
-        mut cases = SliceInterner.new(heap)
+        mut cases = Slices.new(heap)
         mut case_list = Vec.new(heap)
         mut reads = Vec.new(heap)
         for id in &self.entered {
@@ -332,7 +333,7 @@ impl BodyBuilder {
             statements: statements.move(),
             nodes: nodes.move(),
             locals: self.locals.move(),
-            projections: self.projections.move(),
+            projections: self.projections.into_slices(),
             operands: self.operands.move(),
             cases: cases.move(),
             param_count:,
@@ -373,7 +374,7 @@ impl BodyBuilder {
         self: &Self,
         terminator: Terminator,
         numbers: &[BlockId],
-        cases: &mut SliceInterner[Case],
+        cases: &mut Slices[Case],
         list: &mut Vec[Case],
     ) -> Terminator {
         match terminator {
@@ -386,7 +387,7 @@ impl BodyBuilder {
                 }
                 Terminator.Switch(
                     value:,
-                    cases: cases.intern(list.as_slice()),
+                    cases: cases.push(list.as_slice()),
                     otherwise: numbers[otherwise.index()],
                 )
             },

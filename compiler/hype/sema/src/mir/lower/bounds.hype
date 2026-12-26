@@ -115,7 +115,7 @@ fn check_edge(lowerer: &mut Lowerer, of: Place, position: LocalId, len: LocalId,
     lowerer.builder.push(is_end, value, node)
     let inside = lowerer.builder.block()
     let next = lowerer.builder.block()
-    let cases = lowerer.builder.cases.intern(&[Case(value: 1, target: next)])
+    let cases = lowerer.builder.cases.push(&[Case(value: 1, target: next)])
     let switch = Terminator.Switch(value: Operand.Copy(is_end), cases:, otherwise: inside)
     lowerer.builder.end(switch, node)
 

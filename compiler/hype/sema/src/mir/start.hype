@@ -204,7 +204,7 @@ pub fn of_async_start(
     if cases is Some(_) {
         fields.push(Operand.Copy(Place.whole(Mir.param(0))))
     }
-    let fields = builder.operands.intern(fields.as_slice())
+    let fields = builder.operands.push(fields.as_slice())
     let erased = Rvalue.Erase(operand: Operand.Move(lent), ty: program.pointee(job_ty))
     builder.push(status, Rvalue.Use(status_of(program, 0)), node)
     builder.push(captured, Rvalue.Ref(borrow: Borrow.Mutable, place: status), node)
@@ -276,7 +276,7 @@ pub fn of_cases(
     builder.switch_to(Operand.Copy(is_more), 1, passed, node)
     builder.push(lent, Rvalue.Ref(borrow: Borrow.Shared, place: held), node)
     builder.call(Callee.Instance(case), &[Operand.Copy(lent)], status, node)
-    let cases = builder.cases.intern(&[Case(value: 0, target: next)])
+    let cases = builder.cases.push(&[Case(value: 0, target: next)])
     let switch = Terminator.Switch(value: Operand.Copy(status), cases:, otherwise: ended)
     builder.end(switch, node)
 

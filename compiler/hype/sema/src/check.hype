@@ -445,7 +445,7 @@ impl Checker {
             let instance = instance else { program.instances.name(Instance(def:, args: NO_ARGS)) }
             keep_mir(program, instance, mir.move(), signature)
         } else {
-            program.instances.keep_generic(def, mir.move())
+            program.instances.keep_generic(program.heap, def, &mir)
         }
     }
 

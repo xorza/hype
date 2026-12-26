@@ -206,7 +206,7 @@ pub(parent) fn lower_chosen(
     }
     let bits = u64.from(nth)
     let value = lowerer.program.types.values.intern(Value.Int(ty: IntType.Usize, bits:))
-    let cases = lowerer.builder.cases.intern(cases.as_slice())
+    let cases = lowerer.builder.cases.push(cases.as_slice())
     let value = Operand.Const(value)
     lowerer.builder.end(Terminator.Switch(value:, cases:, otherwise: blocks[0]), node)
     let join = lowerer.builder.block()

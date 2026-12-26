@@ -1,6 +1,6 @@
 use collections.bit_set.BitSet
 use collections.id.Run
-use collections.interner.SliceInterner
+use collections.slices.Slices
 use collections.table.Table
 use core.alloc.Heap
 use core.iter.{DoubleEndedIterator, Iterator}
@@ -55,7 +55,7 @@ pub struct Elaborator {
     statements: Vec[Statement],
     nodes: Vec[NodeId],
     /// By the blocks' new numbers.
-    cases: SliceInterner[Case],
+    cases: Slices[Case],
     /// The cases of a switch, while they are numbered again.
     case_list: Vec[Case],
     /// A place's way in from its local, while the place is built.
@@ -101,7 +101,7 @@ impl Elaborator {
             added: Vec.new(program.heap),
             statements: Vec.new(program.heap),
             nodes: Vec.new(program.heap),
-            cases: SliceInterner.new(program.heap),
+            cases: Slices.new(program.heap),
             case_list: Vec.new(program.heap),
             projection: Vec.new(program.heap),
             on:,
@@ -205,7 +205,7 @@ impl Elaborator {
         self.projection.clear()
         self.projection.push_all(self.mir.projection(of))
         self.projection.push(Projection.Field(field))
-        Place(local: of.local, projection: self.mir.projections.intern(self.projection.as_slice()))
+        Place(local: of.local, projection: self.mir.projections.push(self.projection.as_slice()))
     }
 
     fn flag(self: &Self, path: MovePathId) -> Option[LocalId] {
@@ -323,7 +323,7 @@ impl Elaborator {
                     }
                     Terminator.Switch(
                         value:,
-                        cases: self.cases.intern(self.case_list.as_slice()),
+                        cases: self.cases.push(self.case_list.as_slice()),
                         otherwise: self.number(otherwise),
                     )
                 },
@@ -367,7 +367,7 @@ impl Elaborator {
         self.mir.blocks = blocks.move()
         self.mir.statements = replace(&mut self.statements, Vec.new(heap))
         self.mir.nodes = replace(&mut self.nodes, Vec.new(heap))
-        self.mir.cases = replace(&mut self.cases, SliceInterner.new(heap))
+        self.mir.cases = replace(&mut self.cases, Slices.new(heap))
     }
 
     /// The end of a block whose `Drop` became `steps`, on the way to `next`: of the path
@@ -403,7 +403,7 @@ impl Elaborator {
                     let flag = self.flag(flag)
                     let flag = flag else { panic("a path a step reads the flag of has one") }
                     let dropped = self.add(Added(cleared: None, terminator: drop, node:))
-                    let cases = self.cases.intern(&[Case(value: 0, target: after)])
+                    let cases = self.cases.push(&[Case(value: 0, target: after)])
                     Terminator.Switch(
                         value: Operand.Copy(Place.whole(flag)),
                         cases:,

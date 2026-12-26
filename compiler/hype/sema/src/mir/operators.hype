@@ -172,11 +172,11 @@ impl Operators {
                 let ty = self.program.types.intern(TyKind.Adt(def:, args: NO_ARGS))
                 let fill = self.mir.push_local(ty)
                 let variant = FillKind.Spaces.variant_index()
-                let made = Rvalue.Variant(ty:, variant:, fields: self.mir.operands.intern(&[]))
+                let made = Rvalue.Variant(ty:, variant:, fields: self.mir.operands.push(&[]))
                 statements.push(Statement.Assign(place: fill, value: made))
-                self.mir.operands.intern(&[value, width, Operand.Copy(fill)])
+                self.mir.operands.push(&[value, width, Operand.Copy(fill)])
             },
-            None => self.mir.operands.intern(&[value, width]),
+            None => self.mir.operands.push(&[value, width]),
         }
         let made = Rvalue.Variant(ty:, variant: kind.variant_index(), fields:)
         statements.push(Statement.Assign(place: piece, value: made))
@@ -186,7 +186,7 @@ impl Operators {
         statements.push(Statement.Assign(place: lent, value: reference))
         let call = Terminator.Call(
             callee: Callee.Item(def: show_piece, args: NO_ARGS),
-            args: self.mir.operands.intern(&[Operand.Copy(lent), out]),
+            args: self.mir.operands.push(&[Operand.Copy(lent), out]),
             dest: written.dest,
             next: written.next,
         )
@@ -199,7 +199,7 @@ impl Operators {
         let def = self.program.lang.get(LangItem.Ordering)
         let def = def else { panic("a checked `Ord` gives an `Ordering`") }
         let ty = self.program.types.intern(TyKind.Adt(def:, args: NO_ARGS))
-        let fields = self.mir.operands.intern(&[])
+        let fields = self.mir.operands.push(&[])
         let less = {
             let value = Rvalue.Variant(ty:, variant: 0, fields:)
             self.assign(written.dest, value, written)
@@ -229,7 +229,7 @@ impl Operators {
         written: Written,
     ) -> BlockId {
         let holds = self.mir.push_local(bool_ty)
-        let cases = self.mir.cases.intern(&[Case(value: 1, target: then)])
+        let cases = self.mir.cases.push(&[Case(value: 1, target: then)])
         let switch = Terminator.Switch(value: Operand.Copy(holds), cases:, otherwise:)
         let test = Statement.Assign(place: holds, value: cond)
         self.mir.push_block(&[test], switch, written.node)

@@ -1,6 +1,6 @@
 use collections.bit_set.BitSet
 use collections.id.{Id, Run}
-use collections.interner.SliceInterner
+use collections.slices.Slices
 use collections.table.Table
 use core.alloc.Heap
 use core.cmp.{Eq, Ord}
@@ -49,9 +49,9 @@ export struct Mir {
     export nodes: Vec[NodeId],
     /// The result, then the parameters in their order, then every binding and temporary.
     export locals: Table[Local],
-    pub projections: SliceInterner[Projection],
-    pub operands: SliceInterner[Operand],
-    pub cases: SliceInterner[Case],
+    pub projections: Slices[Projection],
+    pub operands: Slices[Operand],
+    pub cases: Slices[Case],
     export param_count: usize,
     /// What a closure's body reads of its captures, whose names no local has.
     export captured: Vec[Captured],
@@ -348,7 +348,7 @@ impl Mir {
     pub fn project(self: &mut Self, heap: Heap, place: Place, step: Projection) -> Place {
         mut projection = Vec.from_slice(heap, self.projections.get(place.projection))
         projection.push(step)
-        Place(local: place.local, projection: self.projections.intern(projection.as_slice()))
+        Place(local: place.local, projection: self.projections.push(projection.as_slice()))
     }
 
     /// A local of the type `ty` a pass adds, whose storage is the call's, as a flag's is.
@@ -485,8 +485,11 @@ impl Mir {
         let steps = self.projections.get(place.projection)
         let last = steps.len() - 1
         assert(steps[last] == Projection.Deref)
+        if last == 0 {
+            return Place.whole(place.local)
+        }
         let before = Vec.from_slice(heap, &steps[..last])
-        Place(local: place.local, projection: self.projections.intern(before.as_slice()))
+        Place(local: place.local, projection: self.projections.push(before.as_slice()))
     }
 
     /// Each place a statement or a block's end names, read or written: as itself, and as
@@ -579,16 +582,12 @@ impl Mir {
         }
     }
 
-    /// A body of its own, which may change apart from this one.
+    /// A body of its own, which may change apart from this one, in lists of its size.
     pub fn copied(self: &Self, heap: Heap) -> Mir {
         mut blocks = Table.new(heap)
-        for block in &self.blocks {
-            blocks.push(*block).drop()
-        }
+        blocks.copy_from(&self.blocks)
         mut locals = Table.new(heap)
-        for local in &self.locals {
-            locals.push(*local).drop()
-        }
+        locals.copy_from(&self.locals)
         Mir(
             blocks: blocks.move(),
             statements: Vec.from_slice(heap, self.statements.as_slice()),
@@ -627,17 +626,8 @@ impl Mir {
             let ty = subst(program, self.locals[local].ty, args)
             self.locals[local].ty = ty
         }
-        // Each list is interned anew, as two may now be one.
-        let old = replace(&mut self.operands, SliceInterner.new(program.heap))
-        mut lists: Vec[OperandsId] = Vec.new(program.heap)
-        for nth in 0..old.len() {
-            lists.push({
-                mut list: Vec[Operand] = Vec.new(program.heap)
-                for operand in old.get(OperandsId.new(nth)) {
-                    list.push(constant(program, *operand, args))
-                }
-                self.operands.intern(list.as_slice())
-            })
+        for operand in self.operands.items_mut() {
+            *operand = constant(program, *operand, args)
         }
         for nth in 0..self.statements.len() {
             let (to:, rvalue:) = match self.statements[nth] {
@@ -667,10 +657,7 @@ impl Mir {
                     operand: constant(program, operand, args),
                     to:,
                 ),
-                .Aggregate(ty:, fields:) => Rvalue.Aggregate(
-                    ty: subst(program, ty, args),
-                    fields: lists[fields.index()],
-                ),
+                .Aggregate(ty:, fields:) => Rvalue.Aggregate(ty: subst(program, ty, args), fields:),
                 .Repeat(ty:, value:) => Rvalue.Repeat(
                     ty: subst(program, ty, args),
                     value: constant(program, value, args),
@@ -678,7 +665,7 @@ impl Mir {
                 .Variant(ty:, variant:, fields:) => Rvalue.Variant(
                     ty: subst(program, ty, args),
                     variant:,
-                    fields: lists[fields.index()],
+                    fields:,
                 ),
                 .Unsize(operand) => Rvalue.Unsize(constant(program, operand, args)),
                 .Erase(operand:, ty:) => Rvalue.Erase(operand:, ty: subst(program, ty, args)),
@@ -722,8 +709,7 @@ impl Mir {
                 .Switch(value:, ..) | .Assert(cond: value, ..) => {
                     *value = constant(program, *value, args)
                 },
-                .Call(callee:, args: operands, ..) => {
-                    *operands = lists[(*operands).index()]
+                .Call(callee:, ..) => {
                     *callee = match *callee {
                         .Item(def:, args: inner) => Callee.Item(
                             def:,
@@ -750,7 +736,7 @@ impl Mir {
 pub fn keep_mir(program: &mut Program, instance: InstanceId, mut mir: Mir, signature: Signature) {
     Operators.run(program, &mut mir)
     Destroyer.run(program, &mut mir)
-    program.instances.keep(instance, mir.move(), signature)
+    program.instances.keep(program.heap, instance, &mir, signature)
 }
 
 /// What a call of a body that runs gives and gets.
@@ -859,7 +845,7 @@ test "the operands of a value are given in the order they are written" fn(heap: 
     let one = Operand.Copy(place(1))
     let two = Operand.Move(place(2))
     let three = Operand.Const(ValueId.new(3))
-    let fields = builder.operands.intern(&[three, one, two])
+    let fields = builder.operands.push(&[three, one, two])
     builder.end(Terminator.Return, NodeId.new(0))
     let (mir:, ..) = builder.move().finish(heap, 0, Vec.new(heap), Run.new(0, 0))
     let operands = |value: Rvalue| {

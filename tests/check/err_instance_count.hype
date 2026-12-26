@@ -1,0 +1,11 @@
+// Each instance makes two more, so the bound on how deep they are made inside one another holds nothing.
+struct A[T] { }
+
+struct B[T] { }
+
+fn f[T]() {
+    f[A[T]]()
+    f[B[T]]()
+}
+
+fn main() { f[u8]() }

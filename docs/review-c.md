@@ -366,7 +366,6 @@ Batches of other areas that touch the same thing in both compilers:
 | batch | twin | what they share | which goes first |
 |---|---|---|---|
 | c-7 | sema-tables-5, sema-tables-6 | both need `settle_supertraits`; the second adds its limit of 4,096 traits | c-7, then sema-tables-5, then sema-tables-6 |
-| c-8 | sema-tables-25 | the number of instances | c-8. No shared case has the number, so the suites are green between them |
 | c-11 | sema-bodies-6 | `sema/coverage.c`, the sides of an or-pattern | either; the item on the sides is whole in sema-bodies-6 |
 | c-12 | sema-tables-4 | `sema/condition.c`, what `is` tells | either; each has its own cases, and `hype` passes those of c-12 today |
 | c-14 | driver-12 | an output that is no file | either; the words are "is no file", and each has its own test |

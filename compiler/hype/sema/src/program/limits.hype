@@ -37,8 +37,9 @@ pub comptime INSTANCE_DEPTH_MAX: usize = 128
 
 /// How many instances a program has at most. The depth holds no number, as two calls a
 /// level reach 2^128 under it: past this one a program is an error, not a check that
-/// runs out of memory.
-pub comptime INSTANCE_COUNT_MAX: usize = 1 << 20
+/// runs out of memory. A function that calls itself with two structs of its parameter takes 1 GiB
+/// up to here, and the compiler has 30,000 instances.
+pub comptime INSTANCE_COUNT_MAX: usize = 1 << 18
 
 /// How many comptime values wait on each other at most: as deep as instances are made,
 /// for the same reason.

@@ -12,7 +12,8 @@ use core.slice.Iter
 use core.string.String
 use core.sync.Atomic
 use core.vec.Vec
-use id.{Id, Run, items_of}
+use id.{Id, Run}
+use slices.Slices
 use table.Table
 
 /// A hash table of row indices alone, for a container that keeps its rows in a buffer of its own:
@@ -91,10 +92,6 @@ impl IdTable {
         }
         self.slots[place] = slot
     }
-
-    fn copied(self: &Self, heap: Heap) -> IdTable {
-        IdTable(slots: Vec.from_slice(heap, self.slots.as_slice()), len: self.len)
-    }
 }
 
 /// The bits of a hash that a slot keeps: the high ones, the best mixed.
@@ -163,48 +160,37 @@ impl[T: Hash + Eq] IntoIterator for &Interner[T] {
     }
 }
 
-/// Each distinct slice once, all of them in one buffer: equal slices get one id.
-export struct SliceInterner[T] { items: Vec[T], runs: Vec[Run], index: IdTable, heap: Heap }
+/// Each distinct slice once: equal slices get one id.
+export struct SliceInterner[T] { slices: Slices[T], index: IdTable, heap: Heap }
 
 impl[T: Hash + Eq + Copy] SliceInterner[T] {
     export fn new(heap: Heap) -> SliceInterner[T] {
-        SliceInterner(items: Vec.new(heap), runs: Vec.new(heap), index: IdTable.new(heap), heap:)
+        SliceInterner(slices: Slices.new(heap), index: IdTable.new(heap), heap:)
     }
 
     export fn intern(self: &mut Self, slice: &[T]) -> Id[[T]] {
         let hash = hash_of(slice)
-        if self.index.find(hash, |index| self.row(index) == slice) is Some(index) {
+        if self.index.find(hash, |index| self.get(Id[[T]].new(index)) == slice) is Some(index) {
             return Id.new(index)
         }
-        let start = self.items.len()
-        self.items.push_all(slice)
-        let index = self.runs.len()
-        self.runs.push(Run.new(start, self.items.len()))
-        self.index.insert(self.heap, hash, index)
-        Id.new(index)
+        let id = self.slices.push(slice)
+        self.index.insert(self.heap, hash, id.index())
+        id
     }
 
-    /// Another that gives the same ids.
-    export fn copied(self: &Self, heap: Heap) -> SliceInterner[T] {
-        SliceInterner(
-            items: Vec.from_slice(heap, self.items.as_slice()),
-            runs: Vec.from_slice(heap, self.runs.as_slice()),
-            index: self.index.copied(heap),
-            heap:,
-        )
+    /// The slices, each under its id.
+    export fn into_slices(self: Self) -> Slices[T] {
+        let SliceInterner(slices:, ..) = self.move()
+        slices.move()
     }
 
     /// How many slices there are.
     export fn len(self: &Self) -> usize {
-        self.runs.len()
+        self.slices.len()
     }
 
     export fn get(self: &Self, id: Id[[T]]) -> &[T] {
-        self.row(id.index())
-    }
-
-    fn row(self: &Self, index: usize) -> &[T] {
-        items_of(self.items.as_slice(), self.runs[index])
+        self.slices.get(id)
     }
 }
 
@@ -307,17 +293,14 @@ test "a value is hashed once each time it is interned" fn(heap: Heap) {
     assert(values.len() == 1000)
     assert(slices.len() == 1000)
 
-    // A copy hashes nothing, gives the same ids, and grows by itself.
-    mut copy = slices.copied(heap)
+    let slices = slices.move().into_slices()
     assert(count.load() == 4001)
-    assert(copy.len() == 1000)
-    assert(copy.intern(&[Counted(value: 7, count: &count)]).index() == 7)
-    assert(copy.intern(&[absent]).index() == 1000)
     assert(slices.len() == 1000)
-    assert(slices.intern(&[absent, absent]).index() == 1000)
-    assert(copy.intern(&[absent, absent]).index() == 1001)
-    assert(copy.get(Id.new(1000)).len() == 1)
-    assert(slices.get(Id.new(1000)).len() == 2)
+    for value in 0_u32..1000 {
+        let slice = slices.get(Id.new(usize.from(value)))
+        assert(slice.len() == 1)
+        assert(slice[0].value == value)
+    }
 }
 
 test "a text has the id of its first time" fn(heap: Heap) {

@@ -107,14 +107,15 @@ impl Instances {
         row.body = InstanceBody.Checking(signature)
     }
 
-    /// Keeps the body of `id`, a function of `signature` where no more was said as it was begun.
-    pub fn keep(self: &mut Self, id: InstanceId, mir: Mir, signature: Signature) {
+    /// Keeps the body of `id`, a function of `signature` where no more was said as it was begun. It is a copy
+    /// in lists of its size, as is every body kept: those of `mir` have room to grow by.
+    pub fn keep(self: &mut Self, heap: Heap, id: InstanceId, mir: &Mir, signature: Signature) {
         let signature = match self.rows[id].body {
             .Named => signature,
             .Checking(signature) => signature,
             .Made(_) | .Failed(_) => panic("an instance is made once"),
         }
-        let made = self.made.push(MadeInstance(instance: id, mir: mir.move(), signature:))
+        let made = self.made.push(MadeInstance(instance: id, mir: mir.copied(heap), signature:))
         self.rows[id].body = InstanceBody.Made(made)
     }
 
@@ -145,8 +146,8 @@ impl Instances {
         }
     }
 
-    pub fn keep_generic(self: &mut Self, def: DefId, mir: Mir) {
-        let before = self.generic.insert(def, mir.move())
+    pub fn keep_generic(self: &mut Self, heap: Heap, def: DefId, mir: &Mir) {
+        let before = self.generic.insert(def, mir.copied(heap))
         assert(before is None)
     }
 
@@ -198,9 +199,9 @@ test "an instance is named, checked, and then made or given up" fn(heap: Heap) {
     assert(instances.body(ids[0]) == InstanceBody.Named)
     instances.begin(ids[0], signature)
     assert(instances.body(ids[0]) == InstanceBody.Checking(signature))
-    instances.keep(ids[0], main.mir.copied(heap), signature)
+    instances.keep(heap, ids[0], &main.mir, signature)
     // One that nothing checks by itself is made as it is.
-    instances.keep(ids[2], main.mir.copied(heap), signature)
+    instances.keep(heap, ids[2], &main.mir, signature)
     assert(instances.body(ids[2]) == InstanceBody.Made(Id.new(1)))
     assert(instances.made_of(ids[1]) is None)
     assert(instances.made().len() == 2)

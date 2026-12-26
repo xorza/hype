@@ -158,7 +158,7 @@ fn target_of(lowerer: &mut Lowerer, asked: Intrinsic, ty: TyId) -> Rvalue {
     let Target(arch:, os:, ..) = lowerer.program.target()
     let is_os = asked == Intrinsic.TargetOs
     let variant = if is_os { os.variant_index() } else { arch.variant_index() }
-    Rvalue.Variant(ty:, variant:, fields: lowerer.builder.operands.intern(&[]))
+    Rvalue.Variant(ty:, variant:, fields: lowerer.builder.operands.push(&[]))
 }
 
 /// The type an argument is, where it is no value.

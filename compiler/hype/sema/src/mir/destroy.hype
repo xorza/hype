@@ -152,7 +152,7 @@ impl Destroyer {
         let to = self.mir.push_local(reference)
         let result = self.mir.push_local(unit)
         let lend = Statement.Assign(place: to, value: Rvalue.Ref(borrow: Borrow.Mutable, place:))
-        let args = self.mir.operands.intern(&[Operand.Move(to)])
+        let args = self.mir.operands.push(&[Operand.Move(to)])
         let call = Terminator.Call(
             callee: Callee.Item(def: self.destroy, args: generics),
             args:,
@@ -165,7 +165,7 @@ impl Destroyer {
     /// The end of a value whose type a `dyn` or a `fn` hides, where `holder` says it is: the
     /// function of its table that ends one.
     fn erased(self: &mut Self, holder: Place, next: BlockId, node: NodeId) -> BlockId {
-        let args = self.mir.operands.intern(&[Operand.Copy(holder)])
+        let args = self.mir.operands.push(&[Operand.Copy(holder)])
         let unit = self.program.types.intern(TyKind.Unit)
         let no_params = self.program.types.lists.intern(&[])
         let call = Terminator.Call(
@@ -219,7 +219,7 @@ impl Destroyer {
         let read = Statement.Assign(place: tag, value: Rvalue.Discriminant(place))
         let switch = Terminator.Switch(
             value: Operand.Copy(tag),
-            cases: self.mir.cases.intern(cases.as_slice()),
+            cases: self.mir.cases.push(cases.as_slice()),
             otherwise: next,
         )
         self.mir.push_block(&[read], switch, node)
@@ -262,7 +262,7 @@ impl Destroyer {
         test_block.statements = Run.new(start, start + 1)
         test_block.terminator = Terminator.Switch(
             value: Operand.Copy(is_below),
-            cases: self.mir.cases.intern(&[Case(value: 1, target: body)]),
+            cases: self.mir.cases.push(&[Case(value: 1, target: body)]),
             otherwise: next,
         )
         let begin = Statement.Assign(place: at, value: Rvalue.Use(zero))

@@ -1,0 +1,69 @@
+//! Slices, all of them in one buffer.
+
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+use id.{Id, Run, items_of}
+
+/// Slices of `T` under typed ids, in the order they came, so one costs no allocation of its own.
+export struct Slices[T] { items: Vec[T], runs: Vec[Run] }
+
+impl[T: Copy] Slices[T] {
+    export fn new(heap: Heap) -> Slices[T] {
+        Slices(items: Vec.new(heap), runs: Vec.new(heap))
+    }
+
+    export fn push(self: &mut Self, slice: &[T]) -> Id[[T]] {
+        let start = self.items.len()
+        self.items.push_all(slice)
+        let id = Id.new(self.runs.len())
+        self.runs.push(Run.new(start, self.items.len()))
+        id
+    }
+
+    export fn get(self: &Self, id: Id[[T]]) -> &[T] {
+        items_of(self.items.as_slice(), self.runs[id.index()])
+    }
+
+    /// How many slices there are.
+    export fn len(self: &Self) -> usize {
+        self.runs.len()
+    }
+
+    /// The items of every slice, one's after those of the one before it.
+    export fn items_mut(self: &mut Self) -> &mut [T] {
+        self.items.as_mut_slice()
+    }
+
+    /// Others under the same ids, in room for those alone.
+    export fn copied(self: &Self, heap: Heap) -> Slices[T] {
+        Slices(
+            items: Vec.from_slice(heap, self.items.as_slice()),
+            runs: Vec.from_slice(heap, self.runs.as_slice()),
+        )
+    }
+}
+
+test "a slice is had by its id, and a copy grows by itself" fn(heap: Heap) {
+    mut slices: Slices[u8] = Slices.new(heap)
+    let first = slices.push(&[3, 5])
+    let none = slices.push(&[])
+    let equal = slices.push(&[3, 5])
+    assert(slices.len() == 3)
+    assert(first != equal)
+    assert(slices.get(none).is_empty())
+
+    mut copy = slices.copied(heap)
+    let last = copy.push(&[7])
+    for item in copy.items_mut() {
+        *item += 1
+    }
+    assert(copy.len() == 4)
+    assert(copy.get(first) == &[4, 6])
+    assert(copy.get(none).is_empty())
+    assert(copy.get(equal) == &[4, 6])
+    assert(copy.get(last) == &[8])
+    assert(slices.len() == 3)
+    assert(slices.get(equal) == &[3, 5])
+}

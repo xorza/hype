@@ -56,7 +56,7 @@ pub(parent) fn condition(
             let value = lower_operand(lowerer, heap, cond)
             let next = lowerer.builder.block()
             let out = if lowerer.scopes.mark() > mark { lowerer.builder.block() } else { fail_ }
-            let cases = lowerer.builder.cases.intern(&[Case(value: 0, target: out)])
+            let cases = lowerer.builder.cases.push(&[Case(value: 0, target: out)])
             lowerer.builder.end(Terminator.Switch(value:, cases:, otherwise: next), node)
             if out != fail_ {
                 lowerer.builder.enter(out)
@@ -125,7 +125,7 @@ pub(parent) fn lower_logic(
         .And => (on_false: join, on_true: rhs_block),
         .Or => (on_false: rhs_block, on_true: join),
     }
-    let cases = lowerer.builder.cases.intern(&[Case(value: 0, target: on_false)])
+    let cases = lowerer.builder.cases.push(&[Case(value: 0, target: on_false)])
     let switch = Terminator.Switch(value: Operand.Copy(place), cases:, otherwise: on_true)
     lowerer.builder.end(switch, node)
     lowerer.builder.enter(rhs_block)
