@@ -827,12 +827,6 @@ Three things hold for all of them:
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
 
-#### sema-tables-8. The bootstrap takes a `dyn` with an operation by value
-Files: `compiler/c/src/sema/dynamic.c`, `tests/check/err_dyn.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/c/src/sema/dynamic.c:69`: an operation that takes `self` by value and names `Self` again makes the trait one with no `dyn`, against `DESIGN.md`, "one that takes `self` by value is no obstacle". Target: after the test for parameters of its own, `return NULL` where `self` is no reference: the test of `in_table`, in one helper for both.
-      Test: `fn joined(self: Self, other: Self) -> Self` in `trait Shape` of `err_dyn.hype` and in its impls. `err_dyn.err` changes in its line numbers alone. Shared case.
-
 #### sema-tables-9. One reader of markers
 Files: `compiler/hype/syntax/src/ast.hype`, new `program/marker.hype`, `program/{hint,lang,layout_marker,deprecated,cases}.hype`, `resolve/{collect,markers,adts,signatures,generics,traits,lang}.hype`, `tests/check/err_markers.hype`; `compiler/c/src/sema/{lang,record,methods}.c`
 Needs: nothing      Waits for the owner: nothing

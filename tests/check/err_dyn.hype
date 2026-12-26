@@ -7,6 +7,7 @@ use core.marker.Send
 trait Shape {
     fn area(self: &Self) -> i64
     fn consume(self: Self) -> i64
+    fn joined(self: Self, other: Self) -> Self
 }
 
 trait Generic {
@@ -28,6 +29,7 @@ struct Square { side: i64 }
 impl Shape for Square {
     fn area(self: &Self) -> i64 { self.side }
     fn consume(self: Self) -> i64 { self.side }
+    fn joined(self: Self, other: Self) -> Self { other }
 }
 
 impl Generic for Square {
@@ -211,3 +213,14 @@ fn stated(one: &dyn One, two: &dyn Two) {
     none(one)
     let other: &dyn Gives[i64] = two
 }
+
+effect Log { fn put(self: &Self) }
+
+// An effect with no `dyn` is a parameter of its own, and is told of before what else is wrong.
+trait Logged { fn store(self: Self, other: Self) uses Log }
+
+trait Alike { fn alike(self: &Self, other: &Self) uses Log }
+
+trait Kept { fn keep(self: Self, other: Self) -> (own: Self, count: u8) uses dyn Log }
+
+fn uses_log(logged: &dyn Logged, alike: &dyn Alike, kept: &dyn Kept) { }

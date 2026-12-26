@@ -69,13 +69,28 @@ Type object_type(Arena *arena, Bound bound) {
     return p->type;
 }
 
+// Whether `self` is a reference, by which a value that is behind a `dyn` is reached.
+static bool lends_self(const Node *self) {
+    const Node *type = required(self, R_TY);
+    return type->kind == N_UNARY &&
+           (tag_of(type, R_OP) == V_REF || tag_of(type, R_OP) == V_REF_MUT);
+}
 static const char *unavailable(const Syntax *syntax, const Node *method) {
     const Node *first = child(method, R_PARAMS);
     if (child(method, R_GENERICS)) {
         return "` has parameters of its own";
     }
+    for (const Node *use = child(method, R_USES); use; use = use->next) {
+        if (tag_of(use, R_FORM) != V_DYN) {
+            return "` uses an effect with no `dyn`, compiled for each";
+        }
+    }
     if (!first || !equals(spelling(syntax, token_of(first, R_NAME)), "self")) {
         return "` takes no `self`";
+    }
+    // One that takes `self` by value has no slot, so nothing else of it is asked.
+    if (!lends_self(first)) {
+        return NULL;
     }
     const Node *ret = child(method, R_RET);
     const Node *last = first;
@@ -85,11 +100,6 @@ static const char *unavailable(const Syntax *syntax, const Node *method) {
     for (const Token *t = first->last + 1; t <= (ret ? ret : last)->last; t++) {
         if (t->kind == T_IDENT && equals(spelling(syntax, t), "Self")) {
             return "` names `Self` past its `self`";
-        }
-    }
-    for (const Node *use = child(method, R_USES); use; use = use->next) {
-        if (tag_of(use, R_FORM) != V_DYN) {
-            return "` uses an effect with no `dyn`, compiled for each";
         }
     }
     return NULL;
@@ -218,12 +228,7 @@ Expr *erase_reference(Checker *c, const Node *n, Type want, Expr *value) {
 
 static bool in_table(const Function *f) {
     const Node *self = child(f->node, R_PARAMS);
-    if (!self || child(f->node, R_GENERICS)) {
-        return false;
-    }
-    const Node *type = required(self, R_TY);
-    return type->kind == N_UNARY &&
-           (tag_of(type, R_OP) == V_REF || tag_of(type, R_OP) == V_REF_MUT);
+    return self && !child(f->node, R_GENERICS) && lends_self(self);
 }
 size_t method_slot(const Function *callee) {
     if (!callee || !callee->trait || callee->owner.kind != DYN_TYPE) {

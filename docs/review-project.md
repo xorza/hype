@@ -2,12 +2,12 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 165 batches with 494 items in ten areas. No question for the owner is open.
+There are 164 batches with 493 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `soundness` | rules of the language that are broken, in both compilers | 4 | 15 |
-| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 22 | 53 |
+| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 21 | 52 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 14 | 32 |
 | `c` | the bootstrap, `compiler/c` | 8 | 23 |
 | `backend` | `ir`, `codegen` and `link` | 29 | 83 |
@@ -506,7 +506,6 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-tables-8 | The bootstrap takes a `dyn` with an operation by value | C refuses a right `dyn` | - |
 | sema-bodies-5 | One walk says whether two types could be one | Right programs are refused, as three arms are missing | - |
 | front-7 | What is printed cannot drive a terminal | A name of a file drives the terminal, in both compilers | - |
 | front-9 | An error of a manifest has its place in the editor | An error of a manifest has no place; driver-12 rests on it | front-7 |
@@ -533,7 +532,7 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 |---|---|---|---|
 | soundness-15 | What the compiler calls is plain, and what `@exact` is for | A program may not rest on what the compiler calls in secret | - |
 | soundness-16 | A zero before a width is written | `${n:05}` gives spaces where every reader expects zeros | - |
-| soundness-18 | A `dyn` states its associated types | `dyn Iterator[Item = i32]`, which is an error until then | sema-tables-8 |
+| soundness-18 | A `dyn` states its associated types | `dyn Iterator[Item = i32]`, which is an error until then | - |
 | soundness-19 | A bound states an associated type | `I: Iterator[Item = i32]`, which no generic function can ask for today | soundness-18 |
 | sema-bodies-10 | One NaN for every host | One source gives one program on every host | - |
 | sema-bodies-11 | A returned value is held to what the `Option` holds | A rule of the language that is not written | sema-bodies-5 |
@@ -692,7 +691,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | harness-25 | What the removal left behind | Words about what is gone | - |
 | harness-26 | A line of the library is no part of a case | An edit of the library changes no case | harness-12 |
 | harness-28 | Programs in strings of CMake become cases | Programs in strings become cases | - |
-| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, soundness-18, soundness-19, sema-tables-3 to sema-tables-6, sema-tables-8, sema-tables-9, sema-bodies-1 to sema-bodies-4, sema-bodies-10, sema-bodies-11, c-7 to c-16, front-7, front-10 to front-12, front-21, harness-16 |
+| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, soundness-18, soundness-19, sema-tables-3 to sema-tables-6, sema-tables-9, sema-bodies-1 to sema-bodies-4, sema-bodies-10, sema-bodies-11, c-7 to c-16, front-7, front-10 to front-12, front-21, harness-16 |
 | driver-20 | An interner is read one way | A change of names over all of `sema`, when it is quiet | driver-19 |
 | driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23, driver-25, driver-26 |
 | front-25 | Cleanup | What nothing uses in the editor | front-14, front-24 |
