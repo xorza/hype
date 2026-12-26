@@ -9,6 +9,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <dlfcn.h>
+#include <execinfo.h>
 #include <objc/runtime.h>
 
 static NSString *layout = @"com.apple.keylayout.US";
@@ -396,8 +397,26 @@ static void obey(NSString *line) {
 
 static void keep_cursor(id self, SEL name, NSRect rect, NSCursor *cursor) { shown = cursor; }
 
+// The machines of CI write no report of a crash.
+static void tell_fault(int number, siginfo_t *info, void *context) {
+    void *calls[64];
+    dprintf(STDOUT_FILENO, "= signal %d at %p\n", number, info->si_addr);
+    backtrace_symbols_fd(calls, backtrace(calls, 64), STDOUT_FILENO);
+    raise(number);
+}
+
+static void hear_faults(void) {
+    static char room[1 << 16];
+    stack_t stack = {.ss_sp = room, .ss_size = sizeof room};
+    sigaltstack(&stack, NULL);
+    struct sigaction act = {.sa_sigaction = tell_fault, .sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESETHAND};
+    int faults[] = {SIGSEGV, SIGBUS, SIGILL, SIGTRAP, SIGABRT};
+    for (size_t nth = 0; nth < sizeof faults / sizeof *faults; nth++) sigaction(faults[nth], &act, NULL);
+}
+
 __attribute__((constructor)) static void start(void) {
     setvbuf(stdout, NULL, _IOLBF, 0);
+    hear_faults();
     method_setImplementation(class_getInstanceMethod(NSView.class, @selector(addCursorRect:cursor:)), (IMP)keep_cursor);
     Method next = class_getInstanceMethod(CAMetalLayer.class, @selector(nextDrawable));
     next_picture = (id (*)(id, SEL))method_setImplementation(next, (IMP)keep_picture);
