@@ -1,0 +1,64 @@
+use choice.NODES_MAX
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.string.String
+use release.At
+use source.hidden_char.Untrusted
+use version.Version
+
+/// Manifests that ask for what cannot be given together.
+@derive(Eq)
+export enum Conflict {
+    /// One name, from two places.
+    TwoOrigins(name: String, first: String, first_by: String, second: String, second_by: String),
+    /// One package at one commit, with two hashes.
+    TwoHashes(name: String, at: At, first_by: String, second_by: String),
+    /// A package that declares another name than it is asked for by.
+    OtherName(name: String, found: String, by: String),
+    /// A package that states another version than its tag.
+    OtherVersion(name: String, at: At, found: Option[Version]),
+    /// A path that leads out of the repository its manifest is in.
+    OutsideRepository(path: String, by: String),
+    /// A folder's package of a version below one asked for.
+    OldFolder(name: String, folder: String, version: Version, asked: Version, by: String),
+    /// A package pinned twice.
+    TwoPins(name: String),
+    /// A package asked for at commits of which none has all the others in its history.
+    NoLatest(name: String, first: At, second: At),
+    TooMany,
+}
+
+impl Show for Conflict {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .TwoOrigins(name:, first:, first_by:, second:, second_by:) => out.write(
+                "`${name}` comes from two places, and a pin chooses one: ${Untrusted.of(first)}, which `${Untrusted.of(first_by)}` names, and ${Untrusted.of(second)}, which `${Untrusted.of(second_by)}` does",
+            ),
+            .TwoHashes(name:, at:, first_by:, second_by:) => out.write(
+                "`${name}` at ${at} has another hash in `${Untrusted.of(first_by)}` than in `${Untrusted.of(second_by)}`",
+            ),
+            .OtherName(name:, found:, by:) => out.write(
+                "`${Untrusted.of(by)}` names a package `${name}`, which declares the name `${found}`",
+            ),
+            .OtherVersion(name:, at:, found: Some(found)) => {
+                out.write("`${name}` at ${at} states the version ${found}")
+            },
+            .OtherVersion(name:, at:, found: None) => {
+                out.write("`${name}` at ${at} states no version")
+            },
+            .OutsideRepository(path:, by:) => {
+                out.write(
+                    "`${Untrusted.of(path)}` in `${Untrusted.of(by)}` leads out of its repository",
+                )
+            },
+            .OldFolder(name:, folder:, version:, asked:, by:) => out.write(
+                "`${name}` in `${Untrusted.of(folder)}` is of the version ${version}, and `${Untrusted.of(by)}` asks for ${asked}",
+            ),
+            .TwoPins(name) => out.write("`${name}` is pinned twice"),
+            .NoLatest(name:, first:, second:) => out.write(
+                "`${name}` is asked for at ${first} and at ${second}, and neither has the other in its history",
+            ),
+            .TooMany => { out.write("the build needs more than ${NODES_MAX} packages") },
+        }
+    }
+}

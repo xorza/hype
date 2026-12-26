@@ -9,7 +9,7 @@ use core.panic.assert
 use core.string.String
 use core.vec.Vec
 use edit_error.EditError
-use manifest.choice.Conflict
+use manifest.choice.conflict.Conflict
 use manifest.error.ManifestError
 use manifest.release.At
 use release_error.ReleaseError

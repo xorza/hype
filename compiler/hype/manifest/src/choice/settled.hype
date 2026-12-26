@@ -1,0 +1,20 @@
+use core.cmp.Eq
+use core.map.Map
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
+use release.Origin
+
+/// The releases that were read, in the order they were, and what each name stands for.
+export struct Settled { export releases: Vec[SettledRelease], export names: Map[String, Taken] }
+
+export struct SettledRelease {
+    export origin: Origin,
+    /// Of each dependency, in the order its manifest names them. Empty where that has errors, which the check
+    /// reports.
+    export needs: Vec[Taken],
+}
+
+/// What a build has under a name: a package in a folder, by the node its caller gave, or the `nth` of the releases.
+@derive(Copy, Eq)
+export enum Taken { Folder(node: usize), Release(nth: usize) }

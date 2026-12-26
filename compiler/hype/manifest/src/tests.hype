@@ -237,6 +237,13 @@ test "a workspace has the pins of its members" fn(heap: Heap) {
     assert(allow_effects is None)
     assert(pins.len() == 1)
     assert(pins[0].source == path)
+    // What a workspace with an error shares is not known, so nothing is said of what is taken from it.
+    let text = "name = \"mona.a\"\ndependencies = (std: workspace, c: (path: \"../c\"))"
+    let ast = Ast.parse_manifest(heap, text)
+    let standing = Standing.Member(None)
+    let manifest = Manifest.read(heap, &ast, text, standing, &mut symbols, &mut errors)
+    assert(errors.is_empty())
+    assert(manifest is Some(_))
     // A member has none to state, which is not to say that it states none.
     let text = "name = \"mona.a\""
     let ast = Ast.parse_manifest(heap, text)

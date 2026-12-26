@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 110 batches with 320 items in nine areas. No question for the owner is open.
+There are 109 batches with 317 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -11,7 +11,7 @@ There are 110 batches with 320 items in nine areas. No question for the owner is
 | `c` | the bootstrap, `compiler/c` | 7 | 18 |
 | `backend` | `ir`, `codegen` and `link` | 25 | 75 |
 | `front` | text, syntax, formatter, errors and the editor | 10 | 29 |
-| `driver` | the driver, manifests, collections and targets | 12 | 23 |
+| `driver` | the driver, manifests, collections and targets | 11 | 20 |
 | `core-std` | `library/core` and `library/std` | 7 | 36 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 4 | 18 |
 | `harness` | tests, CI, editors and documents | 14 | 44 |
@@ -441,7 +441,7 @@ Inside a package, where the area carries it:
 | Text of the runtime of both architectures | `codegen/src/runtime.hype` (backend-28) | `backend` |
 | CRC-32, twice | `link/src/crc32.hype` (backend-35) | `backend` |
 | Members of a workspace, found by three | `PackageGraph` (driver-18) | `driver` |
-| `rules` and lists by label in `manifest` | one reader each (driver-14) | `driver` |
+
 | `kqueue`, `fcntl` and UTF-16 constants | `platform/kqueue.hype`, `platform/linux.hype`, `platform/utf16.hype` (core-std-18) | `core-std` |
 | The way a task joins a line and waits, four times | `Waiters.wait` (core-std-20) | `core-std` |
 | `COUNTED_MORE` (`headers.hype:44`, `h2/table.hype:12`); `misbehaved` | one each | `net-libs` |
@@ -515,8 +515,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| driver-15 | The choice is settled once | The choice is worked out once and not twice | - |
-| driver-16 | A manifest is read, wrong or not there | A manifest is read in one way | driver-15 |
+| driver-16 | A manifest is read, wrong or not there | A manifest is read in one way | - |
 | driver-17 | The member that is `core` is found in one pass | One pass in place of one for each member | - |
 | driver-18 | A command has one list of its packages | One list, for the loader | driver-16, driver-17 |
 | driver-25 | Files are read first and declared after | Reads first and declares after; front-23 needs it | driver-18 |

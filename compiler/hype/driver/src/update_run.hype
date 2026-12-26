@@ -13,7 +13,7 @@ use core.vec.Vec
 use edit_error.EditError
 use listing.{Listing, Stating}
 use load_error.LoadError
-use manifest.choice.Conflict
+use manifest.choice.conflict.Conflict
 use manifest.content_hash.ContentHash
 use manifest.dependency.StatedBy
 use manifest.manifest_edit.{Moved, with_releases}

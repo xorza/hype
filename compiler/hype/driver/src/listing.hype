@@ -9,7 +9,7 @@ use core.vec.Vec
 use edit_error.EditError
 use folder.Folder
 use load_error.LoadError
-use manifest.choice.Conflict
+use manifest.choice.conflict.Conflict
 use manifest.dependency.Dependency
 use manifest.package.{MANIFEST_FILE, Manifest}
 use manifest.release.Origin

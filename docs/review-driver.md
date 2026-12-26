@@ -601,18 +601,9 @@ End-to-end tests of `hype` live in `tests/harness/tests/hype/` and run by `cargo
 
 The order is that of `Needs`. driver-25 and driver-26 stand where they belong, before what waits for them.
 
-#### driver-15. The choice is settled once
-Files: `manifest/choice.hype`, `manifest/choice/{roots,settled,tests}.hype`, `driver/package_graph.hype`, `driver/releases.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] First the tests that are missing, over today's code: a release that its own workspace states is found by the workspace's folder; a manifest with errors has no needs and stops nothing; 1,024 packages are taken and the 1,025th is `TooMany`; a package in a folder with a version, asked for at a commit, is taken with no `OldFolder`; `Standing.Member(None)` reports nothing of `workspace`.
-- [ ] `manifest/choice.hype:386-413`, `driver/package_graph.hype:716-805`: four accessors hold only after `settle`, and the driver walks each release's dependencies a second time, with four panics. The two walks differ, which is the cause of driver-5. Target: `Roots`, `Choice.settle(self: Self, …) -> Settled`. `follow` writes each release's needs as it goes, by node, and `settle` turns them into `Taken`.
-      Test: `choice/tests.hype` compares whole values of `Settled`: a neighbour by path, a name that a pin takes, a name that a folder takes, and a neighbour whose manifest has errors, which is `Release(nth)`.
-- [ ] `driver/package_graph.hype:461-472`: two `Releases`, each with a cache of its own, as two closures each need one. Target: one `Asker` with `read` and `holds`.
-      Test: a build that asks for a history opens the cache once: counted by the fixture for `Fs`.
-
 #### driver-16. A manifest is read, wrong or not there
 Files: `driver/{package_graph,package_loader,listing,destination}.hype`
-Needs: driver-15      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `driver/package_graph.hype:60-73,99`: `source`, `manifest` and `needs` together say in which state a node is, `UNKNOWN` is a node that is none, and ten `panic(` stand where the types say too little. Target: `ManifestFile`, `Asked`, and `needs` written by `take` alone, also where nothing is chosen. `require` tells `Wrong.report` and parses nothing again. `WorkspaceNode.stated` keeps its report too.
       Test: a manifest with an error is parsed once: `hype check` of it tells each error once and in one order, for the root, for a member and for a release.
 
@@ -700,3 +691,7 @@ Needs: driver-1 to driver-23, driver-25, driver-26: it is the last of this area 
 - **driver-10.** The tries of a search are a value, `Tries`, that has the least so far and whether one was cut, in the place of two out-parameters.
 - **driver-11.** `ModuleFile.of` makes a module of a file and holds how deep it lies, for a folder on the disk and for a repository. A label given to `add` is not held to be free before the
   fetch where a dependency is of the same repository, as it may be the package itself, which has an answer of its own. A path in `workspace.hype` is held by `PackageGraph.require_workspace`, beside `require`.
+- **driver-14.** A member that states a key of its workspace has the one error, of the key, and its value is not read, by the bootstrap too.
+- **driver-15.** There is no trait `Repositories`: the methods of one ask no effect that it does not declare, and `manifest` declares none. The choice goes in two steps, each of which takes the one before:
+  `Choice.read` gives `Candidates`, and `Candidates.settle` gives `Settled`. Each takes one closure, so one `Releases` serves both, and no count of what is opened is left to test.
+  `Conflict` and `Candidates` have files of their own.
