@@ -1,0 +1,65 @@
+//! PNG, by its [third edition](https://www.w3.org/TR/png-3/).
+
+use core.alloc.Heap
+use core.vec.Vec
+use deflate.format.{Effort, Format}
+use deflate.unpacker.Unpacker
+use image.{Image, Samples}
+use image_error.ImageError
+use png.canvas.{Canvas, Sample}
+use png.parts.Parts
+use png.writer.write_file
+use read_limits.ReadLimits
+
+/// The picture of a file. A palette is given as its colors, and fewer than 8 bits as 8. Where a file has an animation this is its still picture. One that Exif says was turned
+/// is turned back.
+export fn read(heap: Heap, bytes: &[u8], limits: &ReadLimits) -> Result[Image, ImageError] {
+    let parts = Parts.of(heap, bytes, limits)?
+    let header = parts.layout.header
+    let samples = if header.depth == 16 {
+        Samples.Bits16(samples_of(heap, &parts)?)
+    } else {
+        Samples.Bits8(samples_of(heap, &parts)?)
+    }
+    let (width:, height:) = parts.turn.size_of(header.width, header.height)
+    mut image = Image.new(width, height, parts.layout.channels(), samples.move())
+    image.color = parts.color.move()
+    image.move()
+}
+
+/// The file of a picture, with all of its bits. A `Color.Gamma` that is not over 0, or is so far from 1 that PNG has no number for it, is a panic. The same picture gives the same bytes everywhere, and may give others by another version of this package.
+export fn write(heap: Heap, image: &Image, effort: Effort) -> Vec[u8] {
+    write_file(heap, image, effort)
+}
+
+fn samples_of[T: Sample](heap: Heap, parts: &Parts) -> Result[Vec[T], ImageError] {
+    let header = parts.layout.header
+    let count = parts.layout.channels().count()
+    mut canvas = Canvas[T].new(heap, &parts.layout)
+    mut unpacker = Unpacker.new(heap, Format.Zlib)
+    for chunk in &parts.data {
+        mut read = 0_usize
+        loop {
+            let step = unpacker.step(&chunk.data[read..]) catch _ {
+                fail ImageError.Malformed(chunk.at)
+            }
+            read += step.read
+            if !canvas.take(step.bytes) || step.is_done && !canvas.is_done() {
+                fail ImageError.Malformed(chunk.at)
+            }
+            if step.is_done {
+                return parts.turn.back(
+                    heap,
+                    canvas.into_samples(),
+                    header.width,
+                    header.height,
+                    count,
+                )
+            }
+            if step.bytes.is_empty() {
+                break
+            }
+        }
+    }
+    fail ImageError.CutShort
+}

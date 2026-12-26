@@ -1,0 +1,24 @@
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+
+/// Why bytes give no picture. Nothing is given of one that is broken in part.
+@derive(Copy, Eq, Show)
+export enum ImageError {
+    /// They do not start as this format does.
+    NotThisFormat,
+    /// What starts at this byte, counted from 0, or lies in the data that does, is not what the format has there.
+    Malformed(at: usize),
+    /// The end is missing.
+    CutShort,
+    /// It has more pixels than `ReadLimits` allow.
+    TooLarge,
+    Unsupported(what: Unsupported),
+}
+
+/// What a right file may ask for that is not read here.
+@derive(Copy, Eq, Show)
+export enum Unsupported {
+    /// A part of a PNG that says it is needed, and that no version of the format so far has.
+    PngChunk,
+}

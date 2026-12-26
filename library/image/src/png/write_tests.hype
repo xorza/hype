@@ -1,0 +1,135 @@
+//! What is written, held to what `read` makes of it.
+@when(test) module
+
+use color.{Cicp, Color}
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use core.vec.Vec
+use deflate.format.{Effort, Format}
+use image.{Channels, Image, Samples}
+use png.chunk.{Chunk, ChunkKind}
+use png.{read, write}
+use png.suite.SUITE
+use read_limits.ReadLimits
+use std.base64
+use std.base64.Alphabet
+
+comptime EFFORTS: Array[Effort, 3] = [Effort.Fast, Effort.Default, Effort.Best]
+
+fn is_same(a: &Image, b: &Image) -> bool {
+    let is_same = match a.samples(), b.samples() {
+        .Bits8(a), .Bits8(b) => a.as_slice() == b.as_slice(),
+        .Bits16(a), .Bits16(b) => a.as_slice() == b.as_slice(),
+        _, _ => false,
+    }
+    is_same && a.width() == b.width() && a.height() == b.height() && a.channels() == b.channels()
+}
+
+fn read_back(heap: Heap, image: &Image, effort: Effort) -> Image {
+    read(heap, write(heap, image, effort).as_slice(), &ReadLimits()) catch error {
+        panic("${error}")
+    }
+}
+
+/// What is packed, each row with its filter.
+fn raw_of(heap: Heap, image: &Image, effort: Effort) -> Vec[u8] {
+    let file = write(heap, image, effort)
+    mut at = 8_usize
+    while Chunk.read(file.as_slice(), at) is Ok(chunk) {
+        if chunk.kind == ChunkKind.Data {
+            return Format.Zlib.unpack(heap, chunk.data, 1_000_000) catch _ {
+                panic("it was packed")
+            }
+        }
+        at = chunk.end()
+    }
+    panic("it has no data")
+}
+
+test "every picture of PngSuite is written and read back" fn(heap: Heap) {
+    for case in SUITE {
+        let file = base64.read(heap, case.file, Alphabet.Standard) catch _ {
+            panic("the suite is in base 64")
+        }
+        if read(heap, file.as_slice(), &ReadLimits()) is Ok(image) {
+            for effort in &EFFORTS {
+                assert(is_same(&read_back(heap, &image, *effort), &image))
+            }
+        }
+    }
+}
+
+test "pictures of every width and kind are read back" fn(heap: Heap) {
+    for channels in &[Channels.Gray, Channels.GrayAlpha, Channels.Rgb, Channels.Rgba] {
+        for width in 1..40_u32 {
+            let count = usize.from(width) * 3 * channels.count()
+            mut narrow: Vec[u8] = Vec.new(heap)
+            mut wide: Vec[u16] = Vec.new(heap)
+            for nth in 0..count {
+                narrow.push(u8.wrapping_from(nth * nth))
+                wide.push(u16.wrapping_from(nth * 2_477))
+            }
+            let narrow = Image.new(width, 3, *channels, Samples.Bits8(narrow.move()))
+            let wide = Image.new(width, 3, *channels, Samples.Bits16(wide.move()))
+            for effort in &EFFORTS {
+                assert(is_same(&read_back(heap, &narrow, *effort), &narrow))
+                assert(is_same(&read_back(heap, &wide, *effort), &wide))
+            }
+        }
+    }
+}
+
+test "each row has the filter that leaves the least" fn(heap: Heap) {
+    // Twenty pixels, so that some are of a vector and some after it.
+    mut samples: Vec[u8] = Vec.new(heap)
+    mut wanted: Vec[u8] = Vec.new(heap)
+    // One value is 20 * 1 from 0 as it stands, and 1 by the pixel before.
+    samples.resize(20, 1)
+    wanted.push_all(&[1, 1])
+    wanted.resize(21, 0)
+    // A step of 3 a pixel is 3 by the pixel before.
+    for x in 0_u8..20 {
+        samples.push(x * 3)
+    }
+    wanted.push_all(&[1, 0])
+    wanted.resize(42, 3)
+    // The row above and 2 more: 40 by it, where by the pixel before it is 2 + 19 * 3, and by the mean and by Paeth more than 40.
+    for x in 0_u8..20 {
+        samples.push(x * 3 + 2)
+    }
+    wanted.push(2)
+    wanted.resize(63, 2)
+    // Nothing is least as it stands, and the first of those that leave as little is taken.
+    samples.resize(80, 0)
+    wanted.resize(84, 0)
+    let image = Image.new(20, 4, Channels.Gray, Samples.Bits8(samples.move()))
+    let raw = raw_of(heap, &image, Effort.Default)
+    assert(raw.as_slice() == wanted.as_slice())
+    let fast = raw_of(heap, &image, Effort.Fast)
+    for y in 0..4_usize {
+        assert(fast[y * 21] == 4)
+    }
+}
+
+test "what the colors are is written" fn(heap: Heap) {
+    let icc: Vec[u8] = Vec.from_slice(heap, &[1, 2, 3, 4])
+    let coded = Cicp(primaries: 9, transfer: 16, matrix: 0, is_full_range: true)
+    mut image = Image.new(1, 1, Channels.Gray, Samples.Bits8(Vec.from_slice(heap, &[7])))
+    assert(read_back(heap, &image, Effort.Default).color is Color.Unsaid)
+    image.color = Color.Srgb
+    assert(read_back(heap, &image, Effort.Default).color is Color.Srgb)
+    // 100,000 / 2.2 is 45,455 to the nearest.
+    image.color = Color.Gamma(2.2)
+    assert(
+        read_back(heap, &image, Effort.Default).color is Color.Gamma(power) &&
+            power == 100_000.0 / 45_455.0,
+    )
+    image.color = Color.Profile(icc.move())
+    let profiled = read_back(heap, &image, Effort.Default)
+    assert(match &profiled.color {
+        .Profile(icc) => icc.as_slice() == &[1, 2, 3, 4],
+        _ => false,
+    })
+    image.color = Color.Coded(coded)
+    assert(read_back(heap, &image, Effort.Default).color is Color.Coded(cicp) && cicp == coded)
+}

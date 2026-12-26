@@ -1,0 +1,8 @@
+use core.marker.Copy
+
+/// What a file may ask for. It is held against the size that its head says, before room is made for the picture.
+@derive(Copy)
+export struct ReadLimits {
+    /// 268 million, which are 1 GiB as four bytes each.
+    export pixels_max: u64 = 268_435_456,
+}

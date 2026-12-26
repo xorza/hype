@@ -1,0 +1,109 @@
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use png.chunk.number
+
+/// What stands in `IHDR`.
+@derive(Copy)
+pub struct Header {
+    pub width: u32,
+    pub height: u32,
+    /// How many bits a sample or the number of a color takes.
+    pub depth: u8,
+    pub kind: Kind,
+    pub is_interlaced: bool,
+}
+
+@derive(Copy, Eq)
+pub enum Kind { Gray, Rgb, Palette, GrayAlpha, Rgba }
+
+/// A part of a picture, of which every so many pixels of every so many rows are there, from a place on.
+@derive(Copy)
+pub struct Pass { pub x: u32, pub y: u32, pub step_x: u32, pub step_y: u32 }
+
+comptime WHOLE: &[Pass] = &[Pass(x: 0, y: 0, step_x: 1, step_y: 1)]
+/// By [8.1](https://www.w3.org/TR/png-3/#8Interlace).
+comptime ADAM7: &[Pass] = &[
+    Pass(x: 0, y: 0, step_x: 8, step_y: 8),
+    Pass(x: 4, y: 0, step_x: 8, step_y: 8),
+    Pass(x: 0, y: 4, step_x: 4, step_y: 8),
+    Pass(x: 2, y: 0, step_x: 4, step_y: 4),
+    Pass(x: 0, y: 2, step_x: 2, step_y: 4),
+    Pass(x: 1, y: 0, step_x: 2, step_y: 2),
+    Pass(x: 0, y: 1, step_x: 1, step_y: 2),
+]
+
+impl Header {
+    /// None where the format has no such.
+    pub fn of(data: &[u8]) -> Option[Header] {
+        if data.len() != 13 {
+            return None
+        }
+        let width = number(&data[..4])
+        let height = number(&data[4..8])
+        if width == 0 || width > 0x7fff_ffff || height == 0 || height > 0x7fff_ffff {
+            return None
+        }
+        let depth = data[8]
+        let kind = match data[9] {
+            0 => Kind.Gray,
+            2 => Kind.Rgb,
+            3 => Kind.Palette,
+            4 => Kind.GrayAlpha,
+            6 => Kind.Rgba,
+            _ => return None,
+        }
+        let is_depth = match depth {
+            1 | 2 | 4 => kind == Kind.Gray || kind == Kind.Palette,
+            8 => true,
+            16 => kind != Kind.Palette,
+            _ => false,
+        }
+        if !is_depth || data[10] != 0 || data[11] != 0 || data[12] > 1 {
+            return None
+        }
+        Some(Header(width:, height:, depth:, kind:, is_interlaced: data[12] == 1))
+    }
+
+    /// How many bits a pixel takes.
+    pub fn pixel_bits(self: Self) -> usize {
+        let count = match self.kind {
+            .Gray | .Palette => 1_usize,
+            .GrayAlpha => 2,
+            .Rgb => 3,
+            .Rgba => 4,
+        }
+        count * usize.from(self.depth)
+    }
+
+    pub fn passes(self: Self) -> &[Pass] {
+        if self.is_interlaced { ADAM7 } else { WHOLE }
+    }
+
+    /// How many bytes a row of so many pixels takes, without its filter.
+    pub fn row_len(self: Self, width: u32) -> usize {
+        (usize.from(width) * self.pixel_bits() + 7) / 8
+    }
+
+    /// How many bytes there are before they are packed.
+    pub fn raw_len(self: Self) -> usize {
+        mut len = 0_usize
+        for pass in self.passes() {
+            let (width:, height:) = pass.size_in(self)
+            if width > 0 {
+                len += usize.from(height) * (1 + self.row_len(width))
+            }
+        }
+        len
+    }
+}
+
+impl Pass {
+    /// How many of the pixels in a row are of it, and how many of the rows.
+    pub fn size_in(self: Self, header: Header) -> (width: u32, height: u32) {
+        (
+            width: (header.width + self.step_x - 1 - self.x) / self.step_x,
+            height: (header.height + self.step_y - 1 - self.y) / self.step_y,
+        )
+    }
+}

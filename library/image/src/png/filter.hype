@@ -1,0 +1,194 @@
+//! What each row was made smaller by, by [9.2](https://www.w3.org/TR/png-3/#9Filter-types).
+
+use core.cmp.min
+use core.panic.assert
+use core.simd.Simd
+
+/// How many bytes each of the rows has after its last, which are read and written with it.
+pub comptime SPARE = 16_usize
+
+/// What a row was, by its bytes and the row above it, which is all 0 for the first. All three are as long, the spare bytes among them. Whether there is such a filter.
+pub fn undo(filter: u8, bytes: &[u8], above: &[u8], row: &mut [u8], pixel_len: usize) -> bool {
+    assert(bytes.len() == row.len())
+    assert(above.len() == row.len())
+    match filter {
+        0 => row.copy_from(bytes),
+        1 => undo_by[Sub](bytes, above, row, pixel_len),
+        2 => undo_by[Up](bytes, above, row, SPARE),
+        3 => undo_by[Average](bytes, above, row, pixel_len),
+        4 => undo_by[Paeth](bytes, above, row, pixel_len),
+        _ => return false,
+    }
+    true
+}
+
+comptime Bytes = Simd[u8, 16]
+
+/// What a filter takes a byte to be before the difference is added.
+trait Guess {
+    /// By those of the pixel before, of the one above it, and of the one before that.
+    fn of(left: Bytes, up: Bytes, up_left: Bytes) -> Bytes
+}
+
+/// No filter.
+struct Zero { }
+
+struct Sub { }
+
+struct Up { }
+
+struct Average { }
+
+struct Paeth { }
+
+/// Takes `step` bytes in a turn, of the 16 that each turn reads and writes.
+fn undo_by[G: Guess](bytes: &[u8], above: &[u8], row: &mut [u8], step: usize) {
+    mut left = Bytes.filled(0)
+    mut up_left = Bytes.filled(0)
+    mut at = 0_usize
+    while row.len() - at >= SPARE {
+        let up = Bytes.load(&above[at..])
+        left = Bytes.load(&bytes[at..]).wrapping_add(G.of(left, up, up_left))
+        left.store(&mut row[at..])
+        up_left = up
+        at += step
+    }
+}
+
+impl Guess for Zero {
+    fn of(left: Bytes, up: Bytes, up_left: Bytes) -> Bytes {
+        Bytes.filled(0)
+    }
+}
+
+impl Guess for Sub {
+    fn of(left: Bytes, up: Bytes, up_left: Bytes) -> Bytes {
+        left
+    }
+}
+
+impl Guess for Up {
+    fn of(left: Bytes, up: Bytes, up_left: Bytes) -> Bytes {
+        up
+    }
+}
+
+impl Guess for Average {
+    /// Half the sum, rounded down, with no bit over 8.
+    fn of(left: Bytes, up: Bytes, up_left: Bytes) -> Bytes {
+        (left & up).wrapping_add((left ^ up) >> 1)
+    }
+}
+
+impl Guess for Paeth {
+    /// The one nearest to `left + up - up_left`, and of those as near the first in this order.
+    fn of(left: Bytes, up: Bytes, up_left: Bytes) -> Bytes {
+        let up_over = up.saturating_sub(up_left)
+        let up_under = up_left.saturating_sub(up)
+        let left_over = left.saturating_sub(up_left)
+        let left_under = up_left.saturating_sub(left)
+        // How far each is from it, which for `left` is how far `up` is from `up_left`.
+        let by_left = up_over | up_under
+        let by_up = left_over | left_under
+        // `up_left` is as far as both together where they are on one side of it, and so never the nearest. Else it is as far as they differ.
+        let is_between = (up_over.min(left_over) | up_under.min(left_under)).eq_each(
+            Bytes.filled(0),
+        )
+        let by_both = is_between.select(
+            by_left.saturating_sub(by_up) | by_up.saturating_sub(by_left),
+            Bytes.filled(255),
+        )
+        let of_two = by_up.min(by_both).eq_each(by_up).select(up, up_left)
+        by_left.min(by_up.min(by_both)).eq_each(by_left).select(left, of_two)
+    }
+}
+
+/// How many bytes a row that is to be filtered has before its first, all 0, for the pixel before that.
+pub comptime BEFORE = 8_usize
+
+/// Sets `into` to what is left of a row by a filter, up to 15 bytes more, and gives how far those of the row are from 0 together, each as a number with a sign. The row and the one above it have `BEFORE` bytes
+/// before them and `SPARE` after, and `into` has the latter.
+pub fn apply(filter: u8, row: &[u8], above: &[u8], pixel_len: usize, into: &mut [u8]) -> u64 {
+    match filter {
+        0 => apply_by[Zero](row, above, pixel_len, into),
+        1 => apply_by[Sub](row, above, pixel_len, into),
+        2 => apply_by[Up](row, above, pixel_len, into),
+        3 => apply_by[Average](row, above, pixel_len, into),
+        _ => apply_by[Paeth](row, above, pixel_len, into),
+    }
+}
+
+fn apply_by[G: Guess](row: &[u8], above: &[u8], pixel_len: usize, into: &mut [u8]) -> u64 {
+    let len = into.len() - SPARE
+    assert(row.len() == BEFORE + len + SPARE)
+    assert(above.len() == row.len())
+    let row_left = &row[BEFORE - pixel_len..]
+    let above_left = &above[BEFORE - pixel_len..]
+    mut sums = Simd[u32, 4].filled(0)
+    mut at = 0_usize
+    while at < len {
+        let guess = G.of(
+            Bytes.load(&row_left[at..]),
+            Bytes.load(&above[BEFORE + at..]),
+            Bytes.load(&above_left[at..]),
+        )
+        let rest = Bytes.load(&row[BEFORE + at..]).wrapping_sub(guess)
+        rest.store(&mut into[at..])
+        if len - at >= 16 {
+            let far = Simd[u16, 8].from_bits(rest.min(Bytes.filled(0).wrapping_sub(rest)))
+            let pairs = Simd[u32, 4].from_bits((far & Simd.filled(0xff)) + (far >> 8))
+            sums += (pairs & Simd.filled(0xffff)) + (pairs >> 16)
+        }
+        at += 16
+    }
+    mut sum = 0_u64
+    for part in &sums.to_array() {
+        sum += u64.from(*part)
+    }
+    for byte in &into[len - len % 16..len] {
+        sum += u64.from(min(*byte, 0_u8.wrapping_sub(*byte)))
+    }
+    sum
+}
+
+test "the guess of Paeth is that of the specification" {
+    for left in 0..256_i32 {
+        for up in 0..256_i32 {
+            for start in 0..16_i32 {
+                // Each distance from the least to the most, in 16 steps of 16 and one more.
+                let up_left = Bytes.of(places()) + Bytes.filled(u8.wrapping_from(start))
+                let found = Paeth.of(
+                    Bytes.filled(u8.wrapping_from(left)),
+                    Bytes.filled(u8.wrapping_from(up)),
+                    up_left,
+                )
+                    .to_array()
+                for nth in 0..16_usize {
+                    assert(
+                        i32.from(found[nth]) ==
+                            nearest(left, up, i32.wrapping_from(nth) * 16 + start),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@when(test)
+fn places() -> Array[u8, 16] {
+    mut places: Array[u8, 16] = Array.filled(0)
+    for nth in 0..16_usize {
+        places[nth] = u8.wrapping_from(nth * 16)
+    }
+    places
+}
+
+/// As the specification writes it.
+@when(test)
+fn nearest(a: i32, b: i32, c: i32) -> i32 {
+    let p = a + b - c
+    let pa = (p - a).abs()
+    let pb = (p - b).abs()
+    let pc = (p - c).abs()
+    if pa <= pb && pa <= pc { a } else if pb <= pc { b } else { c }
+}

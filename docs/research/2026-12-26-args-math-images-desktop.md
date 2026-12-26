@@ -79,11 +79,27 @@ instructions, in 3% less time, and is 6.6% smaller.
 
 | | text, 1 | text, 6 | text, 9 | program, 1 | program, 6 | program, 9 | photo, 1 | photo, 6 | photo, 9 |
 |-|-|-|-|-|-|-|-|-|-|
-| `hype.deflate` | 26.3, 92 | 23.9, 49 | 23.5, 19 | 38.0, 78 | 35.3, 41 | 35.0, 17 | 36.9, 38 | 37.1, 20 | 37.2, 8 |
+| `hype.deflate` | 26.1, 86 | 23.7, 45 | 23.4, 20 | 37.8, 68 | 35.4, 35 | 35.1, 15 | 36.7, 32 | 36.7, 22 | 36.7, 13 |
 | zlib-ng 2 | 35.7, 326 | 23.6, 91 | 23.5, 43 | 47.0, 264 | 35.4, 71 | 34.5, 24 | 68.8, 252 | 42.5, 39 | 42.3, 7 |
 | libdeflate | 26.3, 239 | 23.5, 113 | 23.1, 37 | 38.0, 201 | 34.7, 91 | 34.3, 26 | 43.8, 275 | 39.8, 39 | 39.5, 14 |
 
-Half of zlib-ng's speed by `Default`, most of it spent where the chain of places goes through memory. The photo is smaller, as a copy is taken there only if it saves bits.
+Half of zlib-ng's speed by `Default`, most of it spent where the chain of places goes through memory. The photo is smaller, as a copy is taken there only if it saves bits. To price each byte by itself, and not all of them by their mean, made
+text and programs up to 1% smaller and pictures 1 to 7%. Copies of three bytes, which zlib and libdeflate find too, gave 0.2 to 1.5% more for a tenth of the time, and are left out.
+
+### PNG, measured
+
+2026-12-26, on the same core, beside libpng 1.6 on zlib-ng, in MB of pixels a second. Pictures of 2,400 by 1,600: a photo, the same with an alpha, a drawing of a few shapes, and the photo with 200 colors, read from a palette and written without.
+
+| | photo | with alpha | drawing | 200 colors |
+|-|-|-|-|-|
+| read, `hype.image` | 348 | 333 | 1,501 | 670 |
+| read, libpng | 234 | 262 | 2,434 | 1,105 |
+| written, `Fast` | 4,544 KB, 30 | 5,012 KB, 28 | 17.2 KB, 267 | 2,316 KB, 65 |
+| written, `Default` | 4,519 KB, 19 | 4,982 KB, 16 | 17.5 KB, 237 | 2,293 KB, 32 |
+| written, libpng, level 1 and one filter | 7,757 KB, 187 | 9,209 KB, 230 | 126 KB, 4,588 | 3,285 KB, 315 |
+| written, libpng, level 6 | 4,882 KB, 29 | 5,497 KB, 33 | 17.4 KB, 311 | 2,243 KB, 71 |
+
+What it took from a first 66 MB/s: Paeth's filter by bytes alone, a pixel a turn in one vector. `Fast` with that one filter for all rows is as small as every row by its best, so it is the one it has.
 
 ## The desktop
 

@@ -1,0 +1,273 @@
+//! PNG, held to files that are made here, as PngSuite has no such.
+@when(test) module
+
+use color.{Cicp, Color}
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.vec.Vec
+use deflate.crc32.Crc32
+use deflate.format.{Effort, Format}
+use image.{Channels, Image, Samples}
+use image_error.{ImageError, Unsupported}
+use png.chunk.{Chunk, put_chunk}
+use png.parts.SIGNATURE
+use png.read
+use png.suite.SUITE
+use read_limits.ReadLimits
+use std.base64
+use std.base64.Alphabet
+
+comptime GRAY = 0_u8
+comptime PALETTE = 3_u8
+
+/// The start of a file, up to its first chunk after the header: 8 bytes, and the 25 of the header.
+fn start(heap: Heap, width: u8, height: u8, depth: u8, kind: u8) -> Vec[u8] {
+    mut file: Vec[u8] = Vec.from_slice(heap, SIGNATURE)
+    put_chunk(&mut file, "IHDR", &[0, 0, 0, width, 0, 0, 0, height, depth, kind, 0, 0, 0])
+    file.move()
+}
+
+/// Adds the rows, each with its filter before it, and the end.
+fn end(heap: Heap, file: &mut Vec[u8], rows: &[u8]) {
+    put_chunk(file, "IDAT", Format.Zlib.pack(heap, rows, Effort.Default).as_slice())
+    put_chunk(file, "IEND", &[])
+}
+
+fn read_all(heap: Heap, file: &Vec[u8]) -> Result[Image, ImageError] {
+    read(heap, file.as_slice(), &ReadLimits())
+}
+
+fn picture(heap: Heap, file: &Vec[u8]) -> Image {
+    read_all(heap, file) catch error { panic("${error}") }
+}
+
+fn bytes_of(image: &Image) -> &[u8] {
+    match image.samples() {
+        .Bits8(samples) => samples.as_slice(),
+        .Bits16(_) => panic("it has 16 bits"),
+    }
+}
+
+test "a file cut anywhere is cut short" fn(heap: Heap) {
+    mut file = start(heap, 2, 2, 8, GRAY)
+    end(heap, &mut file, &[0, 1, 2, 0, 3, 4])
+    assert(bytes_of(&picture(heap, &file)) == &[1, 2, 3, 4])
+    for len in 1..file.len() {
+        assert(read(heap, &file.as_slice()[..len], &ReadLimits()) is Err(ImageError.CutShort))
+    }
+    assert(read(heap, &[], &ReadLimits()) is Err(ImageError.NotThisFormat))
+}
+
+test "each bit counts, and none that is wrong stops the program" fn(heap: Heap) {
+    mut file = start(heap, 3, 2, 8, PALETTE)
+    put_chunk(&mut file, "PLTE", &[1, 2, 3, 4, 5, 6])
+    end(heap, &mut file, &[0, 0, 1, 0, 1, 1, 0, 1])
+    for at in 0..file.len() {
+        for bit in 0_u8..8 {
+            file[at] ^= 1 << bit
+            assert(read_all(heap, &file) is Err(_))
+            file[at] ^= 1 << bit
+        }
+    }
+    // With the checksums right again each gives some picture or an error.
+    for nth in 0..SUITE.len() / 7 {
+        let case = SUITE[nth * 7]
+        mut file = base64.read(heap, case.file, Alphabet.Standard) catch _ {
+            panic("the suite is in base 64")
+        }
+        let len = file.len()
+        for third in 3..len / 3 {
+            let at = third * 3
+            let was = file[at]
+            for byte in &[0_u8, 1, 0xff] {
+                file[at] = *byte
+                sum_up(&mut file)
+                match read(heap, file.as_slice(), &ReadLimits(pixels_max: 10_000)) {
+                    Ok(image) => assert(image.width() > 0),
+                    Err(_) => (),
+                }
+            }
+            file[at] = was
+            sum_up(&mut file)
+        }
+    }
+}
+
+/// Sets the checksum of each chunk as far as they can be followed.
+fn sum_up(file: &mut Vec[u8]) {
+    mut at = 8_usize
+    while Chunk.read(file.as_slice(), at) is Ok(chunk) {
+        let next = chunk.end()
+        mut crc = Crc32.new()
+        crc.add(&file.as_slice()[at + 4..next - 4])
+        let sum = crc.get()
+        for nth in 0..4_usize {
+            file[next - 4 + nth] = u8.wrapping_from(sum >> 24 - u32.from(nth) * 8)
+        }
+        at = next
+    }
+}
+
+test "no room is made for what is too large, or cannot be there" fn(heap: Heap) {
+    mut file = start(heap, 4, 3, 8, GRAY)
+    end(heap, &mut file, &[0, 1, 2, 3, 4, 0, 5, 6, 7, 8, 0, 9, 10, 11, 12])
+    assert(read(heap, file.as_slice(), &ReadLimits(pixels_max: 12)) is Ok(_))
+    assert(read(heap, file.as_slice(), &ReadLimits(pixels_max: 11)) is Err(ImageError.TooLarge))
+    // 16,384 by 16,384, in a file of under 100 bytes.
+    file[18] = 0x40
+    file[19] = 0
+    file[22] = 0x40
+    file[23] = 0
+    sum_up(&mut file)
+    assert(read_all(heap, &file) is Err(ImageError.CutShort))
+}
+
+test "parts stand in their order, and a needed one is known" fn(heap: Heap) {
+    let rows = Format.Zlib.pack(heap, &[0, 7], Effort.Fast)
+    let whole = rows.as_slice()
+    // The header ends at 33. An empty chunk has 12 bytes.
+    for (kinds:, wanted:) in &[
+        (kinds: (&["IDAT", "tEXt", "IEND"]).as_slice(), wanted: None),
+        (kinds: &["tEXt", "IDAT", "IEND"], wanted: None),
+        (kinds: &["IDAT", "tEXt", "none", "IEND"], wanted: None),
+        (kinds: &["IEND"], wanted: Some(ImageError.Malformed(33))),
+        (kinds: &["tEXt", "IHDR", "IDAT", "IEND"], wanted: Some(ImageError.Malformed(45))),
+        (
+            kinds: &["IDAT", "tEXt", "IDAT", "IEND"],
+            wanted: Some(ImageError.Malformed(33 + 12 + whole.len() + 12)),
+        ),
+        (
+            kinds: &["tEXt", "Need", "IDAT", "IEND"],
+            wanted: Some(ImageError.Unsupported(Unsupported.PngChunk)),
+        ),
+    ] {
+        mut file = start(heap, 1, 1, 8, GRAY)
+        for kind in *kinds {
+            put_chunk(&mut file, *kind, if *kind == "IDAT" { whole } else { &[] })
+        }
+        match read_all(heap, &file) {
+            Ok(image) => {
+                assert(*wanted == None)
+                assert(bytes_of(&image) == &[7])
+            },
+            Err(error) => assert(*wanted == Some(error)),
+        }
+    }
+}
+
+test "the data may lie in many chunks, and one more row is passed over" fn(heap: Heap) {
+    let packed = Format.Zlib.pack(heap, &[0, 1, 2, 1, 3, 4, 0, 9, 9], Effort.Default)
+    mut file = start(heap, 2, 2, 8, GRAY)
+    for at in 0..packed.len() {
+        put_chunk(&mut file, "IDAT", &packed.as_slice()[at..at + 1])
+        put_chunk(&mut file, "IDAT", &[])
+    }
+    put_chunk(&mut file, "IEND", &[])
+    // By `Sub`, 4 is 3 + 4.
+    assert(bytes_of(&picture(heap, &file)) == &[1, 2, 3, 7])
+    for rows in &[(&[0_u8, 1, 2, 0, 3]).as_slice(), &[0, 1, 2, 5, 3, 4]] {
+        mut file = start(heap, 2, 2, 8, GRAY)
+        end(heap, &mut file, *rows)
+        // A row that is missing a pixel, and a filter that there is not.
+        assert(read_all(heap, &file) is Err(ImageError.Malformed(33)))
+    }
+}
+
+test "a color past the palette is black" fn(heap: Heap) {
+    for (alphas:, channels:, wanted:) in &[
+        (
+            alphas: None,
+            channels: Channels.Rgb,
+            wanted: (&[4_u8, 5, 6, 1, 2, 3, 0, 0, 0]).as_slice(),
+        ),
+        (
+            alphas: Some((&[9_u8]).as_slice()),
+            channels: Channels.Rgba,
+            wanted: &[4, 5, 6, 255, 1, 2, 3, 9, 0, 0, 0, 255],
+        ),
+        // More alphas than colors are none.
+        (
+            alphas: Some((&[9, 9, 9]).as_slice()),
+            channels: Channels.Rgb,
+            wanted: &[4, 5, 6, 1, 2, 3, 0, 0, 0],
+        ),
+    ] {
+        mut file = start(heap, 3, 1, 2, PALETTE)
+        put_chunk(&mut file, "PLTE", &[1, 2, 3, 4, 5, 6])
+        if *alphas is Some(alphas) {
+            put_chunk(&mut file, "tRNS", alphas)
+        }
+        // 1, 0 and 3 by two bits each.
+        end(heap, &mut file, &[0, 0b0100_1100])
+        let image = picture(heap, &file)
+        assert(image.channels() == *channels)
+        assert(bytes_of(&image) == *wanted)
+    }
+    mut file = start(heap, 3, 1, 2, PALETTE)
+    end(heap, &mut file, &[0, 0])
+    assert(read_all(heap, &file) is Err(ImageError.Malformed(33)))
+}
+
+test "one gray is clear, by the bits that it has" fn(heap: Heap) {
+    mut file = start(heap, 4, 1, 2, GRAY)
+    // 0xfffe has 2 in its two bits.
+    put_chunk(&mut file, "tRNS", &[0xff, 0xfe])
+    end(heap, &mut file, &[0, 0b0001_1011])
+    let image = picture(heap, &file)
+    assert(image.channels() == Channels.GrayAlpha)
+    assert(bytes_of(&image) == &[0, 255, 85, 255, 170, 0, 255, 255])
+}
+
+test "what says most of the colors is taken, in whatever order they stand" fn(heap: Heap) {
+    let profile = Format.Zlib.pack(heap, &[5, 6, 7], Effort.Default)
+    mut named: Vec[u8] = Vec.from_slice(heap, &[0x61, 0, 0])
+    named.push_all(profile.as_slice())
+    // By 100,000 / 45,455.
+    let gamma = (kind: "gAMA", data: (&[0_u8, 0, 0xb1, 0x8f]).as_slice())
+    let srgb = (kind: "sRGB", data: (&[0_u8]).as_slice())
+    let icc = (kind: "iCCP", data: named.as_slice())
+    let coded = (kind: "cICP", data: (&[9_u8, 16, 0, 1]).as_slice())
+    let said = [gamma, srgb, icc, coded]
+    for count in 0..5_usize {
+        for is_turned in &[false, true] {
+            mut file = start(heap, 1, 1, 8, GRAY)
+            for nth in 0..count {
+                let (kind:, data:) = said[if *is_turned { count - 1 - nth } else { nth }]
+                put_chunk(&mut file, kind, data)
+            }
+            end(heap, &mut file, &[0, 1])
+            assert(match &picture(heap, &file).color {
+                .Unsaid => count == 0,
+                .Gamma(power) => count == 1 && *power == 100_000.0 / 45_455.0,
+                .Srgb => count == 2,
+                .Profile(icc) => count == 3 && icc.as_slice() == &[5, 6, 7],
+                .Coded(cicp) => count == 4 &&
+                    *cicp == Cicp(primaries: 9, transfer: 16, matrix: 0, is_full_range: true),
+            })
+        }
+    }
+    // One that is broken says nothing.
+    mut file = start(heap, 1, 1, 8, GRAY)
+    put_chunk(&mut file, "sRGB", &[0])
+    put_chunk(&mut file, "iCCP", &[0x61, 0, 0, 1, 2, 3])
+    end(heap, &mut file, &[0, 1])
+    assert(picture(heap, &file).color is Color.Srgb)
+}
+
+test "a picture that was turned is turned back" fn(heap: Heap) {
+    mut file = start(heap, 3, 2, 8, GRAY)
+    end(heap, &mut file, &[0, 2, 4, 6, 0, 1, 3, 5])
+    // After the data and before the end, as it may stand.
+    file.truncate(file.len() - 12)
+    put_chunk(
+        &mut file,
+        "eXIf",
+        &[0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0],
+    )
+    put_chunk(&mut file, "IEND", &[])
+    let image = picture(heap, &file)
+    assert(image.width() == 2)
+    assert(image.height() == 3)
+    assert(bytes_of(&image) == &[1, 2, 3, 4, 5, 6])
+}

@@ -1,0 +1,112 @@
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+use deflate.crc32.Crc32
+use image_error.ImageError
+
+/// A part of a file, by [5.3](https://www.w3.org/TR/png-3/#5Chunk-layout).
+@derive(Copy)
+pub struct Chunk {
+    /// Where it starts in the file.
+    pub at: usize,
+    pub kind: ChunkKind,
+    pub data: &[u8],
+    /// Whether its checksum is that of its bytes.
+    pub is_whole: bool,
+}
+
+/// What the four letters of a chunk say.
+@derive(Copy, Eq)
+pub enum ChunkKind {
+    Header,
+    Palette,
+    Data,
+    End,
+    Clear,
+    Cicp,
+    Profile,
+    Srgb,
+    Gamma,
+    Exif,
+    /// One that is not known here. A picture can be shown without it if it is ancillary.
+    Other(is_ancillary: bool),
+}
+
+impl ChunkKind {
+    fn of(letters: &[u8]) -> ChunkKind {
+        match Str.from_bytes(letters) {
+            Some("IHDR") => ChunkKind.Header,
+            Some("PLTE") => ChunkKind.Palette,
+            Some("IDAT") => ChunkKind.Data,
+            Some("IEND") => ChunkKind.End,
+            Some("tRNS") => ChunkKind.Clear,
+            Some("cICP") => ChunkKind.Cicp,
+            Some("iCCP") => ChunkKind.Profile,
+            Some("sRGB") => ChunkKind.Srgb,
+            Some("gAMA") => ChunkKind.Gamma,
+            Some("eXIf") => ChunkKind.Exif,
+            _ => ChunkKind.Other(letters[0] & 0x20 != 0),
+        }
+    }
+}
+
+/// What a chunk has beside its data.
+comptime AROUND = 12_usize
+
+impl Chunk {
+    /// The one that starts at `at`.
+    pub fn read(bytes: &[u8], at: usize) -> Result[Chunk, ImageError] {
+        if bytes.len() - at < AROUND {
+            fail ImageError.CutShort
+        }
+        let len = number(&bytes[at..at + 4])
+        if len > 0x7fff_ffff {
+            fail ImageError.Malformed(at)
+        }
+        if bytes.len() - at - AROUND < usize.from(len) {
+            fail ImageError.CutShort
+        }
+        let end = at + 8 + usize.from(len)
+        mut crc = Crc32.new()
+        crc.add(&bytes[at + 4..end])
+        Chunk(
+            at:,
+            kind: ChunkKind.of(&bytes[at + 4..at + 8]),
+            data: &bytes[at + 8..end],
+            is_whole: crc.get() == number(&bytes[end..end + 4]),
+        )
+    }
+
+    /// Where the next one starts.
+    pub fn end(self: Self) -> usize {
+        self.at + AROUND + self.data.len()
+    }
+}
+
+/// Writes a chunk of four letters.
+pub fn put_chunk(file: &mut Vec[u8], kind: &Str, data: &[u8]) {
+    assert(kind.len() == 4)
+    put_number(file, u32.from(data.len()))
+    mut crc = Crc32.new()
+    crc.add(kind.as_bytes())
+    crc.add(data)
+    file.push_all(kind.as_bytes())
+    file.push_all(data)
+    put_number(file, crc.get())
+}
+
+pub fn put_number(file: &mut Vec[u8], number: u32) {
+    for nth in 0_u32..4 {
+        file.push(u8.wrapping_from(number >> 24 - nth * 8))
+    }
+}
+
+/// The highest byte first, as every number of a file is.
+pub fn number(bytes: &[u8]) -> u32 {
+    assert(bytes.len() == 4)
+    u32.from(bytes[0]) << 24 |
+        u32.from(bytes[1]) << 16 |
+        u32.from(bytes[2]) << 8 |
+        u32.from(bytes[3])
+}
