@@ -101,7 +101,7 @@ pub(parent) fn hold(lowerer: &mut Lowerer, subjects: &[Subject], held: &mut Vec[
     for subject in subjects {
         if subject.taking == Taking.Read {
             let lent = lowerer.lent_ty(subject.ty)
-            let lent = lowerer.builder.flag_local(lent)
+            let lent = lowerer.builder.local(lent)
             lowerer.builder.note_read(subject.place, subject.read_node)
             let value = Rvalue.Ref(borrow: Borrow.Matched, place: subject.place)
             lowerer.builder.push(lent, value, subject.read_node)
@@ -113,7 +113,7 @@ pub(parent) fn hold(lowerer: &mut Lowerer, subjects: &[Subject], held: &mut Vec[
 fn release(lowerer: &mut Lowerer, held: &[Held]) {
     for Held(lent:, subject:) in held {
         let read = lowerer.lent_ty(subject.ty)
-        let read = lowerer.builder.flag_local(read)
+        let read = lowerer.builder.local(read)
         lowerer.builder.push(read, Rvalue.Use(Operand.Copy(*lent)), subject.read_node)
     }
 }
@@ -254,10 +254,10 @@ fn lower_guard(
         let ty = lowerer.hir.tables.bindings[binding].ty
         // A binding that is a reference is one to the part in the guard too.
         let place = if pats.iter().any(|pat| is_lent(lowerer, *pat, binding)) {
-            lowerer.builder.flag_local(ty)
+            lowerer.builder.local(ty)
         } else {
             let lent = lowerer.lent_ty(ty)
-            let lent = lowerer.builder.flag_local(lent)
+            let lent = lowerer.builder.local(lent)
             lowerer.builder.part(lent, Projection.Deref)
         }
         hold_elsewhere(lowerer, binding, place)

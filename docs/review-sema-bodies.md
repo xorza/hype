@@ -593,21 +593,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `machine/memory.hype:578-596`, `:728-740`: `write_pointer` takes the old pointer out by `write` and puts the new one in, so the list moves twice. Target: `put(at, size, bits)` writes the bytes, and `write` and `write_pointer` each call `replace_pointers` once.
       Test: `stand_at(d, &[0, 8, 24, 32])` and the rest of that test stay as they are.
 
-#### sema-bodies-16. Starts, dumps and the walk over operands
-Files: `mir/start.hype`, `mir/dump.hype` (new), `mir/operators.hype`, `mir.hype`, `program/entry.hype`, `mir/move_paths.hype`, `borrowck.hype`, `borrowck/liveness.hype`, `borrowck/effects.hype`
-Needs: sema-bodies-15      Waits for the owner: nothing
-
-- [ ] `mir/operators.hype:280-603`: what a run starts at stands beside the operators, and names its blocks by sums (`first + 1` to `first + 5`, `3 * nth + 1`). Target: `mir/start.hype`; each block is `builder.block()`. `of_operator` and `of_drop` stay.
-      Test: `tests/mir/main_result.mir` and `tests.mir`, unchanged.
-- [ ] `mir.hype:725-1076`: 350 lines of a dump stand in the file of the type. Target: `mir/dump.hype`. sema-tables-22 is the same for `hir.hype` (area `sema-tables`); one shape for both.
-      Test: `tests/mir`, unchanged.
-- [ ] `mir.hype:488-519`, `borrowck.hype:1535-1564`, `mir/move_paths.hype:241-270`, `borrowck/liveness.hype:226-259`: four matches say what the operands of an `Rvalue` are. Target: `Mir.each_operand`; each walk keeps its arms for `Ref`, `Own`, `Discriminant` and `Len`. `Operand.place` for the matches that open one.
-      Test: a `test` in `mir.hype`: `Binary(a, b)` gives a then b, `Aggregate` of three its three in order, `Len(p)` none.
-- [ ] `borrowck.hype:1849`: `Borrowck.node` is `Mir.node_of` line for line, and `borrowck.hype:530-531` and `borrowck/effects.hype:52-53` build a block's end by hand. Target: `node` goes; the two take `mir.end_of(block)`.
-      Test: `tests/check/err_borrows.err` and `err_effect_borrows.err`, unchanged.
-- [ ] `mir/lower.hype:103-110`: `find_read` scans every read of the body, for each `Deinit`. Target: `reads.count_before(|read| read.at < at)` and then the run of that point; `Point` implements `Ord`, by its block and then its statement, and `finish` asserts the order.
-      Test: a `test` in `mir/lowered.hype`: reads at the points 0, 2, 2 and 5; the second of point 2 is found by its place, point 3 gives `None`.
-
 #### sema-bodies-18. The borrow check is split into files
 Files: `borrowck.hype`, `borrowck/constraints.hype`, `signature.hype`, `loans.hype`, `blame.hype` (new)
 Needs: sema-bodies-16, which change the same file      Waits for the owner: nothing
@@ -661,7 +646,8 @@ Needs: nothing      Waits for the owner: nothing
   not known that are one, both now tell of the first.
 - **sema-bodies-14**: what each use of an open closure asks is one of two, `EnvTaken` where it is taken as a `fn` and `EnvUsed` where it is called, as a closure that calls an open one is open itself. The bootstrap had the same guess and died of it on an assertion, and is settled alike.
   It also gave a closure away through a `&` to it, so one that ends what it captured ran twice: a call of one is now held to what any other move out of a place is.
-- - **sema-bodies-15**: a statement or the end of a block takes the reads that no operand still waits with, by `wait_reads` and `resume_reads` in place of `push_ahead`, as the fix of soundness-4 has it. What only touches the lists of `Scopes` is a method of it. A name that a local would hide got another: `lower_place`, `lower_operand`, `test_pattern`, `exit_to`. The operations that one statement writes are lowered by one function, `lower_operation`.
+- **sema-bodies-15**: a statement or the end of a block takes the reads that no operand still waits with, by `wait_reads` and `resume_reads` in place of `push_ahead`, as the fix of soundness-4 has it. What only touches the lists of `Scopes` is a method of it. A name that a local would hide got another: `lower_place`, `lower_operand`, `test_pattern`, `exit_to`. The operations that one statement writes are lowered by one function, `lower_operation`.
+- **sema-bodies-16**: `Program.dump_mir`, which writes every body, went to `mir/dump.hype` too, so that `program` does not use the printer. A walk that has no arm for a new `Rvalue` is not told: `each_operand` is, which has no `_`. `BodyBuilder` has `call` and `drop_place`, by which the lowering, the starts and the bodies of `mir/operators.hype` write both.
 
 ## Decisions
 

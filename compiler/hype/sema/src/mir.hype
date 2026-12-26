@@ -3,7 +3,7 @@ use collections.id.{Id, Run}
 use collections.interner.SliceInterner
 use collections.table.Table
 use core.alloc.Heap
-use core.cmp.Eq
+use core.cmp.{Eq, Ord}
 use core.hash.Hash
 use core.iter.Iterator
 use core.marker.Copy
@@ -11,6 +11,7 @@ use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
 use hir.Borrow
+use mir.body_builder.BodyBuilder
 use mir.destroy.Destroyer
 use mir.operators.Operators
 use program.Program
@@ -222,7 +223,7 @@ impl Projection {
 }
 
 /// A statement of a block, or the block's end where `statement` is how many it has.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Ord)
 pub struct Point { pub block: BlockId, pub statement: usize }
 
 @derive(Copy, Eq, Hash)
@@ -233,6 +234,16 @@ export enum Operand {
     /// or `.drop()`, which end a place whatever its type.
     Move(value: Place),
     Const(value: ValueId),
+}
+
+impl Operand {
+    /// The place it reads, where it is no constant.
+    export fn place(self: Self) -> Option[Place] {
+        match self {
+            .Copy(place) | .Move(place) => Some(place),
+            .Const(..) => None,
+        }
+    }
 }
 
 @derive(Copy, Eq)
@@ -485,38 +496,11 @@ impl Mir {
             match *statement {
                 .Assign(place:, value: rvalue) => {
                     self.visit_place(place, each)
+                    self.each_operand(rvalue, |operand| self.visit_operand(operand, each))
                     match rvalue {
-                        .Use(value) |
-                        .Unary(operand: value, ..) |
-                        .Convert(operand: value, ..) |
-                        .Unsize(value) |
-                        .Pointer(value) |
-                        .Cast(value) |
-                        .Address(value) |
-                        .FromAddress(value) |
-                        .MeasureOf(pointer: value, ..) |
-                        .Repeat(value:, ..) |
-                        .Erase(operand: value, ..) => { self.visit_operand(value, each) },
-                        .MulAdd(floats) => {
-                            for float in &floats {
-                                self.visit_operand(*float, each)
-                            }
-                        },
-                        .Binary(lhs:, rhs:, ..) |
-                        .Offset(pointer: lhs, count: rhs, ..) |
-                        .Parts(pointer: lhs, len: rhs) |
-                        .Distance(pointer: lhs, origin: rhs) => {
-                            self.visit_operand(lhs, each)
-                            self.visit_operand(rhs, each)
-                        },
-                        .Measure(..) | .Lend(..) | .LendConstant(..) | .Function(..) => { },
                         .Ref(place:, ..) | .Own(place:, ..) | .Discriminant(place) | .Len(place) =>
                             self.visit_place(place, each),
-                        .Aggregate(fields:, ..) | .Variant(fields:, ..) => {
-                            for value in self.operands.get(fields) {
-                                self.visit_operand(*value, each)
-                            }
-                        },
+                        _ => { },
                     }
                 },
                 .Deinit(place) => self.visit_place(place, each),
@@ -540,6 +524,48 @@ impl Mir {
         }
     }
 
+    /// Hands `each` the operands of `value`, in the order they are written. What refers to a place, or
+    /// asks of one with no operand, a `Ref`, an `Own`, a `Discriminant` and a `Len`, has none: each
+    /// walk reads that its own way.
+    pub fn each_operand(self: &Self, value: Rvalue, mut each: &mut fn(Operand)) {
+        match value {
+            .Use(operand) |
+            .Unary(operand:, ..) |
+            .Convert(operand:, ..) |
+            .Unsize(operand) |
+            .Pointer(operand) |
+            .Cast(operand) |
+            .Address(operand) |
+            .FromAddress(operand) |
+            .MeasureOf(pointer: operand, ..) |
+            .Repeat(value: operand, ..) |
+            .Erase(operand:, ..) => each(operand),
+            .MulAdd(floats) => for float in &floats {
+                each(*float)
+            },
+            .Binary(lhs:, rhs:, ..) |
+            .Offset(pointer: lhs, count: rhs, ..) |
+            .Parts(pointer: lhs, len: rhs) |
+            .Distance(pointer: lhs, origin: rhs) => {
+                each(lhs)
+                each(rhs)
+            },
+            .Aggregate(fields:, ..) | .Variant(fields:, ..) => {
+                for operand in self.operands.get(fields) {
+                    each(*operand)
+                }
+            },
+            .Ref(..) |
+            .Own(..) |
+            .Discriminant(..) |
+            .Len(..) |
+            .Measure(..) |
+            .Lend(..) |
+            .LendConstant(..) |
+            .Function(..) => { },
+        }
+    }
+
     fn visit_place(self: &Self, place: Place, mut each: &mut fn(Place)) {
         each(place)
         for local in self.index_locals(place) {
@@ -548,9 +574,8 @@ impl Mir {
     }
 
     fn visit_operand(self: &Self, operand: Operand, mut each: &mut fn(Place)) {
-        match operand {
-            .Copy(place) | .Move(place) => { self.visit_place(place, each) },
-            .Const(..) => { },
+        if operand.place() is Some(place) {
+            self.visit_place(place, each)
         }
     }
 
@@ -587,10 +612,7 @@ impl Mir {
                 .Assign(place: to, value: .Erase(operand:, ty:)) => (to:, operand:, ty:),
                 _ => { continue },
             }
-            let from = match operand {
-                .Copy(from) | .Move(from) => from,
-                _ => { panic("a reference erased is no constant") },
-            }
+            let from = operand.place() else { panic("a reference erased is no constant") }
             if program.pointee(self.place_ty(program, from)) == ty {
                 self.statements[nth] = Statement.Assign(place: to, value: Rvalue.Use(operand))
             }
@@ -828,4 +850,32 @@ pub fn virtual_callee(
     all.push(first)
     all.push_all(program.types.lists.get(params))
     Callee.Virtual(asyncness:, params: program.types.lists.intern(all.as_slice()), ret:, slot:)
+}
+
+test "the operands of a value are given in the order they are written" fn(heap: Heap) {
+    mut builder = BodyBuilder.new(heap)
+    let ty = TyId.new(0)
+    let place = |nth: usize| Place.whole(LocalId.new(nth))
+    let one = Operand.Copy(place(1))
+    let two = Operand.Move(place(2))
+    let three = Operand.Const(ValueId.new(3))
+    let fields = builder.operands.intern(&[three, one, two])
+    builder.end(Terminator.Return, NodeId.new(0))
+    let (mir:, ..) = builder.move().finish(heap, 0, Vec.new(heap), Run.new(0, 0))
+    let operands = |value: Rvalue| {
+        mut found = Vec.new(heap)
+        mir.each_operand(value, |operand| found.push(operand))
+        found
+    }
+    let sum = Rvalue.Binary(op: BinOp.Add, lhs: two, rhs: one)
+    assert(operands(sum).as_slice() == &[two, one])
+    assert(operands(Rvalue.Aggregate(ty:, fields:)).as_slice() == &[three, one, two])
+    assert(operands(Rvalue.MulAdd([one, three, two])).as_slice() == &[one, three, two])
+    assert(operands(Rvalue.Use(three)).as_slice() == &[three])
+    assert(operands(Rvalue.Len(place(1))).is_empty())
+    assert(operands(Rvalue.Ref(borrow: Borrow.Shared, place: place(1))).is_empty())
+
+    assert(one.place() == Some(place(1)))
+    assert(two.place() == Some(place(2)))
+    assert(three.place() is None)
 }

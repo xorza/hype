@@ -6,8 +6,8 @@ use collections.id.{NO_RUN, Run}
 use collections.sparse_map.SparseMap
 use collections.sparse_maps.SparseMaps
 use core.alloc.Heap
-use core.cmp.{Eq, Ord}
-use core.iter.{DoubleEndedIterator, Iterator}
+use core.cmp.Ord
+use core.iter.DoubleEndedIterator
 use core.panic.assert
 use core.vec.Vec
 use mir.{Block, BlockId, Local, LocalId, Mir, Operand, Place, Point, Projection, Statement}
@@ -223,39 +223,12 @@ impl Liveness {
             .Deinit(..) => return,
         }
         self.write(place)
+        self.mir.each_operand(value, |operand| self.read(operand))
         match value {
-            .Use(operand) |
-            .Unary(operand:, ..) |
-            .Convert(operand:, ..) |
-            .Unsize(operand) |
-            .Pointer(operand) |
-            .Cast(operand) |
-            .Address(operand) |
-            .FromAddress(operand) |
-            .MeasureOf(pointer: operand, ..) |
-            .Repeat(value: operand, ..) |
-            .Erase(operand:, ..) => self.read(operand),
-            .MulAdd(floats) => {
-                for float in &floats {
-                    self.read(*float)
-                }
-            },
-            .Binary(lhs:, rhs:, ..) |
-            .Offset(pointer: lhs, count: rhs, ..) |
-            .Parts(pointer: lhs, len: rhs) |
-            .Distance(pointer: lhs, origin: rhs) => {
-                self.read(lhs)
-                self.read(rhs)
-            },
-            .Measure(..) | .Lend(..) | .LendConstant(..) | .Function(..) => { },
             .Ref(place:, ..) | .Own(place:, ..) | .Discriminant(place) | .Len(place) => {
                 self.use_place(place)
             },
-            .Aggregate(fields:, ..) | .Variant(fields:, ..) => {
-                for operand in self.mir.operands(fields) {
-                    self.read(*operand)
-                }
-            },
+            _ => { },
         }
     }
 
@@ -283,9 +256,8 @@ impl Liveness {
     }
 
     fn read(self: &mut Self, operand: Operand) {
-        match operand {
-            .Copy(place) | .Move(place) => self.use_place(place),
-            .Const(..) => { },
+        if operand.place() is Some(place) {
+            self.use_place(place)
         }
     }
 }

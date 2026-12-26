@@ -1,15 +1,12 @@
-use collections.interner.SliceInterner
-use collections.table.Table
 use collections.variant_index.VariantIndex
 use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.{assert, panic}
+use core.panic.panic
 use core.vec.Vec
 use hir.Borrow
-use mir.{
-    BlockId, Callee, Case, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator, WHOLE,
-}
+use mir.{BlockId, Callee, Case, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator}
+use mir.body_builder.BodyBuilder
 use program.Program
 use program.def.DefId
 use program.instance.Instance
@@ -246,10 +243,7 @@ impl Operators {
 
     /// The place a reference to a number, `operand`, refers to.
     fn lent(self: &mut Self, heap: Heap, operand: Operand) -> Place {
-        let reference = match operand {
-            .Copy(reference) | .Move(reference) => reference,
-            _ => { panic("a reference to a number is no constant") },
-        }
+        let reference = operand.place() else { panic("a reference to a number is no constant") }
         self.mir.project(heap, reference, Projection.Deref)
     }
 }
@@ -258,52 +252,27 @@ impl Operators {
 /// and the result `ret`: a call of itself, which [`Operators`] writes as the operator.
 /// What a `dyn`'s table holds of it.
 pub fn of_operator(heap: Heap, called: Instance, params: &[TyId], ret: TyId, node: NodeId) -> Mir {
-    mut mir = empty(heap, params.len())
-    let dest = mir.push_local(ret)
-    let args = params.iter().map(|param| Operand.Move(mir.push_local(*param))).collect(heap)
-    let args = mir.operands.intern(args.as_slice())
-    let next = BlockId.new(1)
-    let call = Terminator.Call(
-        callee: Callee.Item(def: called.def, args: called.args),
-        args:,
-        dest:,
-        next:,
-    )
-    mir.push_block(&[], call, node).drop()
-    mir.push_block(&[], Terminator.Return, node).drop()
-    mir
+    mut builder = BodyBuilder.new(heap)
+    let dest = builder.local(ret)
+    let args = params.iter().map(|param| Operand.Move(builder.local(*param))).collect(heap)
+    let callee = Callee.Item(def: called.def, args: called.args)
+    builder.call(callee, args.as_slice(), dest, node)
+    builder.end(Terminator.Return, node)
+    let (mir:, ..) = builder.move().finish(heap, params.len(), Vec.new(heap), NO_BOUNDS)
+    mir.move()
 }
 
 /// The body of `drop_in_place` of a pointer of the type `pointer`, which a table calls:
 /// what it points to ends.
 pub fn of_drop(heap: Heap, pointer: TyId, unit: TyId, node: NodeId) -> Mir {
-    mut mir = empty(heap, 1)
-    mir.push_local(unit).drop()
-    let pointer = mir.push_local(pointer)
-    let place = mir.project(heap, pointer, Projection.Deref)
-    let next = BlockId.new(1)
-    mir.push_block(&[], Terminator.Drop(place:, next:), node).drop()
-    mir.push_block(&[], Terminator.Return, node).drop()
-    mir
-}
-
-/// A body of no block yet, which takes `param_count` parameters.
-pub(parent) fn empty(heap: Heap, param_count: usize) -> Mir {
-    mut projections = SliceInterner.new(heap)
-    let whole = projections.intern(&[])
-    assert(whole == WHOLE)
-    Mir(
-        blocks: Table.new(heap),
-        statements: Vec.new(heap),
-        nodes: Vec.new(heap),
-        locals: Table.new(heap),
-        projections: projections.move(),
-        operands: SliceInterner.new(heap),
-        cases: SliceInterner.new(heap),
-        param_count:,
-        captured: Vec.new(heap),
-        env: NO_BOUNDS,
-    )
+    mut builder = BodyBuilder.new(heap)
+    builder.local(unit).drop()
+    let pointer = builder.local(pointer)
+    let dropped = builder.part(pointer, Projection.Deref)
+    builder.drop_place(dropped, node)
+    builder.end(Terminator.Return, node)
+    let (mir:, ..) = builder.move().finish(heap, 1, Vec.new(heap), NO_BOUNDS)
+    mir.move()
 }
 
 /// The library item a value is shown by.

@@ -5,7 +5,7 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 use hir.ExprId
-use mir.{BlockId, Callee, Case, Operand, Place, Rvalue, Terminator}
+use mir.{Callee, Case, Operand, Place, Rvalue, Terminator}
 use mir.lower.Lowerer
 use mir.lower.calls.call_item
 use mir.lower.operands.{lower_operand, operand_in_temp, push_operands}
@@ -178,29 +178,19 @@ fn comparison_of(lowerer: &Lowerer, cond: ExprId) -> Option[Comparison] {
     }
 }
 
-/// Ends the block with the panic that `call` is, with the `Fmt` `message`: a call of the
-/// library's `panic_at`, which does not go on to `next` and gives `dest` no value.
+/// The panic that `call` is, with the `Fmt` `message`: a call of the library's `panic_at`, which does
+/// not come back and gives `dest` no value.
 pub(parent) fn lower_panic(
     lowerer: &mut Lowerer,
     heap: Heap,
     message: Operand,
     call: ExprId,
     dest: Place,
-    next: BlockId,
 ) {
-    let node = lowerer.hir.tables.nodes[call]
     let place = panic_place(lowerer, heap, call)
-    let program = &mut *lowerer.program
-    let panic_at = program.lang.get(LangItem.PanicAt)
-    let args = lowerer.builder.operands.intern(&[place, message])
-    let call = Terminator.Call(
-        callee: Callee.Item(
-            def: panic_at else { panic("a library's `panic` is declared with it") },
-            args: NO_ARGS,
-        ),
-        args:,
-        dest:,
-        next:,
-    )
-    lowerer.builder.end(call, node)
+    let def = lowerer.program.lang.get(LangItem.PanicAt) else {
+        panic("a library's `panic` is declared with it")
+    }
+    let callee = Callee.Item(def:, args: NO_ARGS)
+    lowerer.builder.call(callee, &[place, message], dest, lowerer.hir.tables.nodes[call])
 }

@@ -944,9 +944,8 @@ impl Machine {
                 self.memory.write(to, USIZE.size(), len)?
             },
             .Erase(operand:, ty:) => {
-                let reference = match operand {
-                    .Copy(reference) | .Move(reference) => reference,
-                    _ => { panic("a reference made a `dyn`'s is no constant") },
+                let reference = operand.place() else {
+                    panic("a reference made a `dyn`'s is no constant")
                 }
                 let reference = self.place(program, mir, locals, reference)?
                 let pointer = self.memory.read_pointer(reference.at)?
@@ -966,9 +965,8 @@ impl Machine {
                 self.write_second(to, u64.from(table.index()))?
             },
             .Unsize(operand) => {
-                let reference = match operand {
-                    .Copy(reference) | .Move(reference) => reference,
-                    _ => { panic("a reference to an array is no constant") },
+                let reference = operand.place() else {
+                    panic("a reference to an array is no constant")
                 }
                 let reference = self.place(program, mir, locals, reference)?
                 let array = program.pointee(reference.ty)
@@ -1021,19 +1019,13 @@ impl Machine {
             // A pointer of the run has no address: the number is the pointer still, which a
             // system call takes, and undefined where it is computed with.
             .Address(operand) => {
-                let place = match operand {
-                    .Copy(place) | .Move(place) => place,
-                    _ => { panic("a pointer is no constant") },
-                }
+                let place = operand.place() else { panic("a pointer is no constant") }
                 let from = self.place(program, mir, locals, place)?
                 let pointer = self.memory.read_pointer(from.at)?
                 self.memory.write_pointer(to, pointer)?
             },
             .Offset(step:, pointer:, count:) => {
-                let pointer = match pointer {
-                    .Copy(pointer) | .Move(pointer) => pointer,
-                    _ => { panic("a pointer is no constant") },
-                }
+                let pointer = pointer.place() else { panic("a pointer is no constant") }
                 let pointer = self.place(program, mir, locals, pointer)?
                 let (bits: count, ..) = self.scalar(program, mir, locals, count)?
                 let stride = stride(program, program.pointee(pointer.ty))
@@ -1042,10 +1034,7 @@ impl Machine {
                 self.memory.write_pointer(to, moved)?
             },
             .MeasureOf(measure:, pointer:, ty:) => {
-                let pointer = match pointer {
-                    .Copy(pointer) | .Move(pointer) => pointer,
-                    _ => { panic("a pointer is no constant") },
-                }
+                let pointer = pointer.place() else { panic("a pointer is no constant") }
                 let at = self.place(program, mir, locals, pointer)?.at
                 let layout = Machine.measured(program, ty, Some(self.second_word_at(at)?))?
                 let bits = match measure {
@@ -1065,17 +1054,11 @@ impl Machine {
             },
             .Distance(pointer:, origin:) => {
                 let pointer = {
-                    let place = match pointer {
-                        .Copy(place) | .Move(place) => place,
-                        _ => { panic("a pointer is no constant") },
-                    }
+                    let place = pointer.place() else { panic("a pointer is no constant") }
                     self.place(program, mir, locals, place)
                 }
                 let origin = {
-                    let place = match origin {
-                        .Copy(place) | .Move(place) => place,
-                        _ => { panic("a pointer is no constant") },
-                    }
+                    let place = origin.place() else { panic("a pointer is no constant") }
                     self.place(program, mir, locals, place)
                 }
                 let pointer = pointer?
@@ -1093,10 +1076,7 @@ impl Machine {
             },
             // Its bytes as they are: one of no values may be made of a number.
             .Parts(pointer:, len:) => {
-                let pointer = match pointer {
-                    .Copy(pointer) | .Move(pointer) => pointer,
-                    _ => { panic("a pointer is no constant") },
-                }
+                let pointer = pointer.place() else { panic("a pointer is no constant") }
                 let pointer = self.place(program, mir, locals, pointer)?
                 self.memory.write_pointer(to, self.memory.read_pointer(pointer.at)?)?
                 let (bits: len, ..) = self.scalar(program, mir, locals, len)?
@@ -1238,10 +1218,7 @@ impl Machine {
         locals: usize,
         operand: Operand,
     ) -> Result[Pointer, Undefined] {
-        let pointer = match operand {
-            .Copy(pointer) | .Move(pointer) => pointer,
-            _ => { panic("a pointer is no constant") },
-        }
+        let pointer = operand.place() else { panic("a pointer is no constant") }
         let pointer = self.place(program, mir, locals, pointer)?
         self.memory.read_pointer(pointer.at)
     }
@@ -1254,10 +1231,7 @@ impl Machine {
         locals: usize,
         reference: Operand,
     ) -> Result[VTableId, Undefined] {
-        let reference = match reference {
-            .Copy(reference) | .Move(reference) => reference,
-            _ => { panic("a reference to a `dyn` is no constant") },
-        }
+        let reference = reference.place() else { panic("a reference to a `dyn` is no constant") }
         let Located(at:, ty:, ..) = self.place(program, mir, locals, reference)?
         let ty = match program.types[ty] {
             .Ref(pointee:, ..) | .Ptr(pointee:, ..) => pointee,
@@ -1288,10 +1262,7 @@ impl Machine {
         to: Pointer,
         ty: TyId,
     ) -> Result[(), Undefined] {
-        let owner = match owner {
-            .Copy(owner) | .Move(owner) => owner,
-            _ => { panic("a `fn` is no constant") },
-        }
+        let owner = owner.place() else { panic("a `fn` is no constant") }
         let owner = self.place(program, mir, locals, owner)?.at
         let from = self.memory.read_pointer(owner)?
         self.memory.copy(from, to, Machine.size(program, ty))

@@ -516,11 +516,8 @@ impl Borrowck {
                     .FromAddress(..) => { },
                 }
             }
-            let run = &mir.blocks[block].statements
-            let at = Point(block:, statement: run.end() - run.start())
-            match mir.blocks[block].terminator {
-                .Call(callee:, args:, dest:, ..) => { self.call(heap, callee, args, dest, at) },
-                _ => { },
+            if mir.blocks[block].terminator is .Call(callee:, args:, dest:, ..) {
+                self.call(heap, callee, args, dest, mir.end_of(block))
             }
         }
     }
@@ -871,11 +868,11 @@ impl Borrowck {
                 let made = made_by(self.program, mir.statements(block)[statement])
                 if made is Some(Instance(def:, args:)) {
                     let same = self.same.of_call(def, args)
-                    self.check_narrow(same, self.node(Point(block:, statement:)), errors)
+                    self.check_narrow(same, self.mir.node_of(Point(block:, statement:)), errors)
                 }
                 let erased = erased_by(self.program, mir, mir.statements(block)[statement])
                 if erased is Some(erased) && self.same.of_erased(erased) is Some(same) {
-                    self.check_narrow(same, self.node(Point(block:, statement:)), errors)
+                    self.check_narrow(same, self.mir.node_of(Point(block:, statement:)), errors)
                 }
             }
             if mir.blocks[block].terminator is .Call(callee: .Item(def:, args:), ..) &&
@@ -921,7 +918,7 @@ impl Borrowck {
                         continue
                     }
                     reported.push(Told(holder:, owner:))
-                    let at = self.location(self.node(self.blame(heap, *long, short).last))
+                    let at = self.location(self.mir.node_of(self.blame(heap, *long, short).last))
                     let stored = self.holder_name(holder)
                     // An effect is passed after the parameters written, and named by `from`
                     // where nothing changes its implementation.
@@ -990,7 +987,7 @@ impl Borrowck {
                 }
                 if !reported.contains(&reached) {
                     reported.push(reached)
-                    let at = self.location(self.node(self.blame(heap, long, short).first))
+                    let at = self.location(self.mir.node_of(self.blame(heap, long, short).first))
                     errors.push(SemaError.Borrow(BorrowError.ResultReaches(at:, reached:)))
                 }
             }
@@ -1019,7 +1016,7 @@ impl Borrowck {
                 if self.may_hold(short, *param, handed.contains(param)) {
                     continue
                 }
-                let at = self.location(self.node(self.blame(heap, *long, short).last))
+                let at = self.location(self.mir.node_of(self.blame(heap, *long, short).last))
                 if self.regions.local_of(short) == RESULT {
                     let rule = match self.result_rule(short) {
                         .Assoc | .Param => ResultRule.Unseen,
@@ -1072,7 +1069,7 @@ impl Borrowck {
         from: Symbol,
         errors: &mut Vec[SemaError],
     ) {
-        let at = self.location(self.node(self.blame(heap, region, CONSTANT).last))
+        let at = self.location(self.mir.node_of(self.blame(heap, region, CONSTANT).last))
         let is_reported = errors.iter().any(|error| match *error {
             .Borrow(.NotConstant(at: other, ..)) => other == at,
             _ => false,
@@ -1594,36 +1591,8 @@ impl Borrowck {
             },
             .StorageLive(..) => return,
         }
+        self.mir.each_operand(value, |operand| self.used(at, read(operand), state, each))
         match value {
-            .Use(operand) |
-            .Unary(operand:, ..) |
-            .Convert(operand:, ..) |
-            .Unsize(operand) |
-            .Pointer(operand) |
-            .Cast(operand) |
-            .Address(operand) |
-            .FromAddress(operand) |
-            .MeasureOf(pointer: operand, ..) |
-            .Repeat(value: operand, ..) |
-            .Erase(operand:, ..) => self.used(at, read(operand), state, each),
-            .MulAdd(floats) => {
-                for float in &floats {
-                    self.used(at, read(*float), state, each)
-                }
-            },
-            .Binary(lhs:, rhs:, ..) |
-            .Offset(pointer: lhs, count: rhs, ..) |
-            .Parts(pointer: lhs, len: rhs) |
-            .Distance(pointer: lhs, origin: rhs) => {
-                self.used(at, read(lhs), state, each)
-                self.used(at, read(rhs), state, each)
-            },
-            .Measure(..) | .Lend(..) | .LendConstant(..) | .Function(..) => { },
-            .Aggregate(fields:, ..) | .Variant(fields:, ..) => {
-                for field in self.mir.operands(fields) {
-                    self.used(at, read(*field), state, each)
-                }
-            },
             .Discriminant(place) | .Len(place) => {
                 self.used(at, deep(place, UseKind.Read), state, each)
             },
@@ -1641,6 +1610,7 @@ impl Borrowck {
                 }
                 self.used(at, deep(lent, kind), state, each)
             },
+            _ => { },
         }
         self.used(at, shallow(place, UseKind.Assign), state, each)
         self.kill(place, state)
@@ -1863,9 +1833,9 @@ impl Borrowck {
         let is_temporary = place.local.index() > self.mir.param_count &&
             self.mir.locals[place.local].name is None
         let ended = if is_temporary {
-            Ended.Statement(at: self.location(self.node(at)), is_text: self.is_text(loan))
+            Ended.Statement(at: self.location(self.mir.node_of(at)), is_text: self.is_text(loan))
         } else {
-            Ended.Scope(self.end_location(self.node(at)))
+            Ended.Scope(self.end_location(self.mir.node_of(at)))
         }
         let is_uncopied = self.lowered.uncopied.contains(&place.local)
         let uncopied = is_uncopied.then(|| self.mir.locals[place.local].ty)
@@ -1881,7 +1851,7 @@ impl Borrowck {
                 let own = self.loans[own]
                 self.lowered.read(own.at, own.place)
             },
-            .Assign | .Destroy => self.node(at),
+            .Assign | .Destroy => self.mir.node_of(at),
             _ => self.lowered.read(at, used.place),
         }
     }
@@ -1899,20 +1869,9 @@ impl Borrowck {
         let Loan(place:, borrow:, at:, ..) = self.loans[loan]
         Lent(
             place: self.lowered.find_read(at, place).map(|node| self.location(node)),
-            at: self.location(self.node(at)),
+            at: self.location(self.mir.node_of(at)),
             mutability: borrow.mutability(),
         )
-    }
-
-    /// Where the statement or the block's end at a point is written.
-    pub fn node(self: &Self, at: Point) -> NodeId {
-        let block = &self.mir.blocks[at.block]
-        let run = &block.statements
-        if at.statement < run.end() - run.start() {
-            self.mir.nodes[run.start() + at.statement]
-        } else {
-            block.node
-        }
     }
 
     /// Where what ends at a node ends: its last token, the `}` of a block or the end of a

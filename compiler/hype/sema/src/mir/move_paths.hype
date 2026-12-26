@@ -4,7 +4,6 @@ use collections.table.{Ids, Table}
 use core.alloc.Heap
 use core.cmp.{Eq, Ord, Ordering, min}
 use core.hash.Hash
-use core.iter.{IntoIterator, Iterator}
 use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic}
@@ -235,36 +234,8 @@ impl MovePaths {
             },
             .StorageLive(..) | .StorageDead(..) => return,
         }
+        mir.each_operand(value, |operand| read(mir, operand, each))
         match value {
-            .Use(operand) |
-            .Unary(operand:, ..) |
-            .Convert(operand:, ..) |
-            .Unsize(operand) |
-            .Pointer(operand) |
-            .Cast(operand) |
-            .Address(operand) |
-            .FromAddress(operand) |
-            .MeasureOf(pointer: operand, ..) |
-            .Repeat(value: operand, ..) |
-            .Erase(operand:, ..) => read(mir, operand, each),
-            .MulAdd(floats) => {
-                for float in &floats {
-                    read(mir, *float, each)
-                }
-            },
-            .Binary(lhs:, rhs:, ..) |
-            .Offset(pointer: lhs, count: rhs, ..) |
-            .Parts(pointer: lhs, len: rhs) |
-            .Distance(pointer: lhs, origin: rhs) => {
-                read(mir, lhs, each)
-                read(mir, rhs, each)
-            },
-            .Measure(..) | .Lend(..) | .LendConstant(..) | .Function(..) => { },
-            .Aggregate(fields:, ..) | .Variant(fields:, ..) => {
-                for field in mir.operands(fields) {
-                    read(mir, *field, each)
-                }
-            },
             .Ref(place:, ..) | .Discriminant(place) | .Len(place) => give(
                 mir,
                 Effect.Read(place),
@@ -274,6 +245,7 @@ impl MovePaths {
             .Own(place:, ..) if mir.is_behind(place) => give(mir, Effect.Read(place), each),
             // The `fn` owns the closure from here, where it stays.
             .Own(place:, ..) => give(mir, Effect.Move(place), each),
+            _ => { },
         }
         give(mir, Effect.Write(place), each)
     }

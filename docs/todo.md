@@ -36,5 +36,3 @@
 - no wide copy of a fresh enum
 - failed `assert` out of loops
 - `Simd.le_each` without inversions
-
-pub (parent)

@@ -14,7 +14,7 @@ use mir.lower.operands.{
     push_operands, push_values, read, reads_loan,
 }
 use mir.lower.places.lower_place
-use mir.lower.scopes.{drop_place, temp}
+use mir.lower.scopes.temp
 use program.ty.{ArgsId, TyId, TyKind}
 use syntax.node.Mutability
 use types.ownership.{is_copy, needs_drop}
@@ -292,7 +292,7 @@ pub(parent) fn lower_assign(
         if made is Some(_) {
             check_again(lowerer, place, node)
         }
-        drop_place(lowerer, place, node)
+        lowerer.builder.drop_place(place, node)
         let value = made else lower_operand(lowerer, heap, value)
         lowerer.builder.push(place, Rvalue.Use(value), node)
     } else if place.projection == WHOLE &&

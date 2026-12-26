@@ -156,17 +156,8 @@ fn end_local(lowerer: &mut Lowerer, local: LocalId, node: NodeId) {
 /// The value a local holds ends, where its type has one that does.
 fn drop_local(lowerer: &mut Lowerer, local: LocalId, node: NodeId) {
     if needs_drop(lowerer.program, lowerer.builder.locals[local].ty) {
-        drop_place(lowerer, Place.whole(local), node)
+        lowerer.builder.drop_place(Place.whole(local), node)
     }
-}
-
-/// The value a place holds ends. Whether it holds one there is decided later, by
-/// [`Elaborator`](crate::mir::elaborate::Elaborator), which counts on the block entered
-/// here following the drop with no other way to it.
-pub(parent) fn drop_place(lowerer: &mut Lowerer, place: Place, node: NodeId) {
-    let next = lowerer.builder.block()
-    lowerer.builder.end(Terminator.Drop(place:, next:), node)
-    lowerer.builder.enter(next)
 }
 
 /// Ends the locals that began after the first `mark` did, the last first, on a way out

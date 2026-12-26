@@ -2,11 +2,10 @@
 
 use core.panic.{assert, panic}
 use hir.{Borrow, Hir, Pat, PatId}
-use mir.{BlockId, Callee, Operand, Place, Projection, Rvalue, Terminator}
+use mir.{BlockId, Callee, Operand, Place, Projection, Rvalue}
 use mir.lower.Lowerer
 use mir.lower.bindings.{binding_place, local_of}
 use mir.lower.matches.Taking
-use mir.lower.scopes.drop_place
 use program.def.DefId
 use program.ty.{ArgsId, TyKind}
 use syntax.node.NodeId
@@ -135,20 +134,11 @@ fn text_equals(
     let text_ty = lowerer.program.types.intern(TyKind.StrTy)
     let reference = lowerer.lent_ty(text_ty)
     let bool_ty = lowerer.program.types.intern(TyKind.Bool)
-    let lent = lowerer.builder.flag_local(reference)
+    let lent = lowerer.builder.local(reference)
     lowerer.lend_to(lent, place, read_node, node)
-    let is_equal = lowerer.builder.flag_local(bool_ty)
+    let is_equal = lowerer.builder.local(bool_ty)
     let args = [Operand.Copy(lent), Operand.Const(text)]
-    let args = lowerer.builder.operands.intern(&args)
-    let next = lowerer.builder.block()
-    let call = Terminator.Call(
-        callee: Callee.Item(def: callee, args: generics),
-        args:,
-        dest: is_equal,
-        next:,
-    )
-    lowerer.builder.end(call, node)
-    lowerer.builder.enter(next)
+    lowerer.builder.call(Callee.Item(def: callee, args: generics), &args, is_equal, node)
     is_equal
 }
 
@@ -211,7 +201,7 @@ pub(parent) fn bind(
             let reference = match taking {
                 .Read => place,
                 .Apart => {
-                    let held = lowerer.builder.flag_local(hir.tables.pat_tys[pat])
+                    let held = lowerer.builder.local(hir.tables.pat_tys[pat])
                     lowerer.builder.note_read(place, read_node)
                     let value = Rvalue.Use(Operand.Move(place))
                     lowerer.builder.push(held, value, hir.tables.pat_nodes[pat])
@@ -265,7 +255,7 @@ pub(parent) fn end_taken(
         .Wild | .Literal(..) | .Text(..) => {
             if hir.tables.pats[pat] == Pat.Wild && needs_drop(lowerer.program, ty) {
                 lowerer.builder.note_read(place, read_node)
-                drop_place(lowerer, place, node)
+                lowerer.builder.drop_place(place, node)
             } else if is_top {
                 lowerer.builder.note_read(place, read_node)
                 lowerer.builder.deinit(place, node)
@@ -319,7 +309,7 @@ pub(parent) fn test_pattern(
                     let bool_ty = bool_ty else {
                         panic("`bool` is interned before a body is checked")
                     }
-                    let is_equal = lowerer.builder.flag_local(bool_ty)
+                    let is_equal = lowerer.builder.local(bool_ty)
                     lowerer.builder.note_read(place, read_node)
                     let value = Rvalue.Binary(
                         op: BinOp.Eq,
@@ -342,7 +332,7 @@ pub(parent) fn test_pattern(
         },
         .Fields(fields) => fields,
         .Variant(variant:, fields:) => {
-            let tag = lowerer.builder.flag_local(position_ty(lowerer.program, ty))
+            let tag = lowerer.builder.local(position_ty(lowerer.program, ty))
             lowerer.builder.note_read(place, read_node)
             lowerer.builder.push(tag, Rvalue.Discriminant(place), node)
             lowerer.builder.switch_to(Operand.Copy(tag), u64.from(variant), fail_, node)

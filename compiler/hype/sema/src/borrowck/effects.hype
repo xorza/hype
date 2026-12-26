@@ -9,7 +9,6 @@ use borrowck.regions.PlaceRegions
 use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
-use core.path.name
 use core.vec.Vec
 use mir.{ENTRY, Point}
 use mir.lowered.{Given, Implementation}
@@ -50,8 +49,7 @@ pub(parent) fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut V
         match mir.blocks[block].terminator {
             .Call(callee: .Item(def:, ..), args:, ..) => {
                 if operation_of(program, def) is Some(effect_def) {
-                    let run = &mir.blocks[block].statements
-                    let at = Point(block:, statement: run.end() - run.start())
+                    let at = mir.end_of(block)
                     for arg in &mir.operands(args)[1..] {
                         match *arg {
                             .Copy(place) | .Move(place) => {
@@ -83,7 +81,7 @@ pub(parent) fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut V
         let (regions:, ..) = borrowck.place(place, at)
         if held(borrowck, heap, origins.as_slice(), regions, Refused.One(effect_def)) is
                 Some(held) {
-            let at = borrowck.location(borrowck.node(at))
+            let at = borrowck.location(borrowck.mir.node_of(at))
             errors.push(SemaError.Effect(EffectError.OperationReached(effect_def:, held:, at:)))
         }
     }

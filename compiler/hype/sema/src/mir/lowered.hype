@@ -1,10 +1,14 @@
 //! What a body is lowered to, and what an error about it points at.
 
+use collections.id.Run
+use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
+use core.panic.assert
 use core.vec.Vec
-use mir.{LocalId, Mir, Place, Point, Projection}
+use mir.{BlockId, ENTRY, LocalId, Mir, Place, Point, Projection, Terminator}
+use mir.body_builder.BodyBuilder
 use mir.move_paths.MovePaths
 use program.Program
 use program.def.DefId
@@ -63,8 +67,12 @@ impl Lowered {
 
     /// Where the read of `place` at a point is written, where the body names the place.
     pub fn find_read(self: &Self, at: Point, place: Place) -> Option[NodeId] {
-        for read in &self.reads {
-            if read.at == at && read.place == place {
+        let first = self.reads.as_slice().count_before(|read| read.at < at)
+        for read in &self.reads[first..] {
+            if read.at != at {
+                break
+            }
+            if read.place == place {
                 return Some(read.node)
             }
         }
@@ -134,4 +142,42 @@ pub enum Root {
     Function(ret: TyId),
     /// The closure at a position of its closures.
     Closure(value: usize),
+}
+
+test "a read is found by its point and its place" fn(heap: Heap) {
+    let place = |nth: usize| Place.whole(LocalId.new(nth))
+    let at = |statement: usize| Point(block: ENTRY, statement:)
+    mut builder = BodyBuilder.new(heap)
+    builder.end(Terminator.Return, NodeId.new(0))
+    let (mir:, ..) = builder.move().finish(heap, 0, Vec.new(heap), Run.new(0, 0))
+    let lowered = Lowered(
+        mir: mir.move(),
+        reads: Vec.from(
+            heap,
+            [
+                Read(at: at(0), place: place(1), node: NodeId.new(10)),
+                Read(at: at(2), place: place(1), node: NodeId.new(11)),
+                Read(at: at(2), place: place(2), node: NodeId.new(12)),
+                Read(at: at(5), place: place(2), node: NodeId.new(13)),
+                Read(
+                    at: Point(block: BlockId.new(1), statement: 0),
+                    place: place(1),
+                    node: NodeId.new(14),
+                ),
+            ],
+        ),
+        given: Vec.new(heap),
+        implementations: Vec.new(heap),
+        uncopied: Vec.new(heap),
+        has_unchosen: false,
+    )
+    assert(lowered.find_read(at(0), place(1)) == Some(NodeId.new(10)))
+    assert(lowered.find_read(at(2), place(2)) == Some(NodeId.new(12)))
+    assert(lowered.find_read(at(5), place(2)) == Some(NodeId.new(13)))
+    assert(lowered.find_read(at(3), place(2)) is None)
+    // A read of another place there, and of this one elsewhere.
+    assert(lowered.find_read(at(0), place(2)) is None)
+    assert(lowered.find_read(at(5), place(1)) is None)
+    let next = Point(block: BlockId.new(1), statement: 0)
+    assert(lowered.find_read(next, place(1)) == Some(NodeId.new(14)))
 }

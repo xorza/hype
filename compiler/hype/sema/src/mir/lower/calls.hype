@@ -8,7 +8,7 @@ use mir.lower.{Dest, Lowerer}
 use mir.lower.asserts.{lower_assert, lower_panic}
 use mir.lower.intrinsics.{behind, lower_intrinsic}
 use mir.lower.operands.{push_operands, push_values}
-use mir.lower.scopes.{drop_place, forget}
+use mir.lower.scopes.forget
 use program.def.DefId
 use program.intrinsic.Intrinsic
 use program.ty.ArgsId
@@ -65,9 +65,7 @@ pub(parent) fn lower_call(
             let message = lowerer.operand_stack[mark]
             lowerer.operand_stack.truncate(mark)
             let dest = lowerer.place_of(dest, expr)
-            let next = lowerer.builder.block()
-            lower_panic(lowerer, heap, message, expr, dest, next)
-            lowerer.builder.enter(next)
+            lower_panic(lowerer, heap, message, expr, dest)
             lowerer.stop_after_never(expr)
         } else if intrinsic == Some(Intrinsic.Write) {
             let items = &lowerer.operand_stack[mark..]
@@ -91,7 +89,7 @@ pub(parent) fn lower_call(
             let pointer = lowerer.operand_stack[mark]
             lowerer.operand_stack.truncate(mark)
             let ended = behind(lowerer, pointer, node)
-            drop_place(lowerer, ended, node)
+            lowerer.builder.drop_place(ended, node)
         } else if intrinsic is Some(intrinsic) && !intrinsic.is_call() {
             let value = lower_intrinsic(lowerer, intrinsic, generics, mark, expr)
             lowerer.operand_stack.truncate(mark)
@@ -120,10 +118,7 @@ pub(parent) fn lower_call_fn(
         0 => callee,
         _ => args[nth - 1],
     })
-    let args = lowerer.builder.operands.intern(&lowerer.operand_stack[mark..])
-    lowerer.operand_stack.truncate(mark)
     let dest = lowerer.place_of(dest, expr)
-    let next = lowerer.builder.block()
     let callee = match lowerer.program.types[lowerer.ty(callee)] {
         .Fn(fn_ty) => Callee.Fn(fn_ty),
         .ExternFn(params:, ret:) => Callee.Pointer(params:, ret:),
@@ -133,9 +128,8 @@ pub(parent) fn lower_call_fn(
         },
         _ => panic("another type is called through no `fn`"),
     }
-    let call = Terminator.Call(callee:, args:, dest:, next:)
-    lowerer.builder.end(call, node)
-    lowerer.builder.enter(next)
+    lowerer.builder.call(callee, &lowerer.operand_stack[mark..], dest, node)
+    lowerer.operand_stack.truncate(mark)
     lowerer.stop_after_never(expr)
 }
 
@@ -149,10 +143,6 @@ pub(parent) fn call_item(
     dest: Place,
     node: NodeId,
 ) {
-    let operands = lowerer.builder.operands.intern(&lowerer.operand_stack[mark..])
+    lowerer.builder.call(Callee.Item(def:, args:), &lowerer.operand_stack[mark..], dest, node)
     lowerer.operand_stack.truncate(mark)
-    let next = lowerer.builder.block()
-    let call = Terminator.Call(callee: Callee.Item(def:, args:), args: operands, dest:, next:)
-    lowerer.builder.end(call, node)
-    lowerer.builder.enter(next)
 }

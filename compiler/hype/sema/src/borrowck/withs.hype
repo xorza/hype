@@ -242,10 +242,7 @@ fn calls_asking(borrowck: &mut Borrowck, heap: Heap) -> Vec[Ask] {
 
 /// Whether `operand` is what is in force for an effect, by the effect's name.
 fn is_in_force(borrowck: &Borrowck, operand: Operand) -> bool {
-    let place = match operand {
-        .Copy(place) | .Move(place) => place,
-        .Const(_) => return false,
-    }
+    let place = operand.place() else { return false }
     borrowck.lowered.given.iter().any(|one| one.given is .Effect(_) && one.place == place)
 }
 

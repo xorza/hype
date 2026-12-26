@@ -10,8 +10,8 @@ use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
 use mir.{
-    Block, BlockId, Captured, Case, ENTRY, Local, LocalId, Mir, Operand, Place, Point, Projection,
-    Rvalue, Statement, Terminator, WHOLE,
+    Block, BlockId, Callee, Captured, Case, ENTRY, Local, LocalId, Mir, Operand, Place, Point,
+    Projection, Rvalue, Statement, Terminator, WHOLE,
 }
 use mir.lowered.Read
 use program.ty.TyId
@@ -160,6 +160,41 @@ impl BodyBuilder {
         self.enter(next)
     }
 
+    /// Calls `callee`, and goes on in a block of its own.
+    pub(parent) fn call(
+        self: &mut Self,
+        callee: Callee,
+        args: &[Operand],
+        dest: Place,
+        node: NodeId,
+    ) {
+        let next = self.block()
+        self.call_then(callee, args, dest, next, node)
+        self.enter(next)
+    }
+
+    /// Calls `callee`, which goes on to `next`.
+    pub(parent) fn call_then(
+        self: &mut Self,
+        callee: Callee,
+        args: &[Operand],
+        dest: Place,
+        next: BlockId,
+        node: NodeId,
+    ) {
+        let args = self.operands.intern(args)
+        self.end(Terminator.Call(callee:, args:, dest:, next:), node)
+    }
+
+    /// The value a place holds ends. Whether it holds one there is decided later, by the
+    /// `Elaborator`, which counts on the block entered here following the drop with no other way
+    /// to it.
+    pub(parent) fn drop_place(self: &mut Self, place: Place, node: NodeId) {
+        let next = self.block()
+        self.end(Terminator.Drop(place:, next:), node)
+        self.enter(next)
+    }
+
     pub(parent) fn push(self: &mut Self, place: Place, value: Rvalue, node: NodeId) {
         self.settle_reads()
         self.statements.push(Statement.Assign(place:, value:))
@@ -223,8 +258,8 @@ impl BodyBuilder {
         self.pending.truncate(self.waiting)
     }
 
-    /// A local for a value a pattern needs beside what it matches, whose storage is the call's.
-    pub(parent) fn flag_local(self: &mut Self, ty: TyId) -> Place {
+    /// A local that no scope ends, as its storage is the call's.
+    pub(parent) fn local(self: &mut Self, ty: TyId) -> Place {
         Place.whole(self.locals.push(Local(ty:, name: None, known: None)))
     }
 
@@ -288,6 +323,9 @@ impl BodyBuilder {
                     .push(Block(statements: Run.new(start, statements.len()), terminator:, node:))
                     .drop()
             }
+        }
+        for nth in 1..reads.len() {
+            assert(reads[nth - 1].at <= reads[nth].at)
         }
         let mir = Mir(
             blocks: blocks.move(),
@@ -374,9 +412,9 @@ test "a block that nothing reaches is left out, and a read has the point of what
 ) {
     mut builder = BodyBuilder.new(heap)
     let ty = TyId.new(0)
-    let result = builder.flag_local(ty)
-    let one = builder.flag_local(ty)
-    let other = builder.flag_local(ty)
+    let result = builder.local(ty)
+    let one = builder.local(ty)
+    let other = builder.local(ty)
     let use_of = |place: Place| Rvalue.Use(Operand.Copy(place))
 
     // The read of `one` waits for the statement after the one that is written first.
