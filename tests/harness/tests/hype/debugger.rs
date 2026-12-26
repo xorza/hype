@@ -109,7 +109,7 @@ up
 ";
 
 /// Commands to gdb over `debugger/shown.hype`, and what it answers to those that are asked for that.
-const GDB_SHOWS: [(&str, &str); 45] = [
+const GDB_SHOWS: [(&str, &str); 48] = [
     ("set confirm off", ""),
     ("set pagination off", ""),
     ("set debuginfod enabled off", ""),
@@ -160,11 +160,15 @@ const GDB_SHOWS: [(&str, &str); 45] = [
     ("print x", "$20 = 3"),
     ("print a", "$21 = 5"),
     ("print by", "$22 = 7"),
+    // Behind an address that is in memory.
+    ("continue", ""),
+    ("up", ""),
+    ("print wide.d", "$23 = 44"),
     ("continue", ""),
 ];
 
 /// The same of LLDB.
-const LLDB_SHOWS: [(&str, &str); 39] = [
+const LLDB_SHOWS: [(&str, &str); 42] = [
     ("breakpoint set --name main.stop", ""),
     ("run", ""),
     ("up", ""),
@@ -213,10 +217,13 @@ const LLDB_SHOWS: [(&str, &str); 39] = [
     ("frame variable a", "(long) a = 5"),
     ("frame variable by", "(long) by = 7"),
     ("continue", ""),
+    ("up", ""),
+    ("frame variable wide.d", "(long) wide.d = 44"),
+    ("continue", ""),
 ];
 
 /// The same of `dbgeng.dll`, which shows an enum and a text by the rules that the PDB has for them.
-const ENGINE_SHOWS: [(&str, &str); 53] = [
+const ENGINE_SHOWS: [(&str, &str); 57] = [
     (".lines", ""),
     ("l+t", ""),
     ("bp pong!main.stop", ""),
@@ -292,6 +299,11 @@ const ENGINE_SHOWS: [(&str, &str); 53] = [
     ("dx a", "a                : 5 [Type: __int64]"),
     ("dx by", "by               : 7 [Type: __int64]"),
     ("bc *", ""),
+    // Behind an address that is in memory.
+    ("bp pong!main.stop", ""),
+    ("g", ""),
+    ("gu", ""),
+    ("dx wide.d", "wide.d           : 44 [Type: __int64]"),
     ("g", ""),
 ];
 
