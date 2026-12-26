@@ -1,7 +1,7 @@
 use any_reg.AnyReg
 use arguments.Convention
 use core.vec.Vec
-use ir.inst.Class
+use link.frame.RegKind
 use reg_set.RegSet
 use syntax.node.Linkage
 
@@ -40,9 +40,12 @@ pub struct Registers {
 }
 
 impl Registers {
-    /// Those that hold a value of a class.
-    pub fn bank(self: &Self, class: Class) -> &[AnyReg] {
-        if class == Class.Word { self.general.as_slice() } else { self.floats.as_slice() }
+    /// Those of a kind that hold values.
+    pub fn bank(self: &Self, kind: RegKind) -> &[AnyReg] {
+        match kind {
+            .General => self.general.as_slice(),
+            .Float => self.floats.as_slice(),
+        }
     }
 
     /// Whether a value may stay in it from one step to the next: a scratch register is written by the instructions of

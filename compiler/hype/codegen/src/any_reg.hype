@@ -1,7 +1,8 @@
 use core.cmp.Eq
 use core.fmt.Show
 use core.marker.Copy
-use core.panic.assert
+use core.panic.{assert, panic}
+use ir.inst.Class
 use link.frame.RegKind
 use reg.{FpReg, Reg}
 
@@ -13,6 +14,15 @@ pub struct AnyReg { number: u8 }
 /// How many there may be of each kind: the stack pointer of aarch64 is the 33rd general one, and is
 /// never given to a value.
 comptime KIND_COUNT: u8 = 32
+
+/// The kind of register that holds a value of a class.
+pub fn kind_of(class: Class) -> RegKind {
+    match class {
+        .Word => RegKind.General,
+        .F16 | .F32 | .F64 | .V128 | .V256 => RegKind.Float,
+        .Nothing => panic("no register holds what is no value"),
+    }
+}
 
 /// How many registers there may be.
 pub comptime REGS_MAX: usize = 64
@@ -37,8 +47,12 @@ impl AnyReg {
         usize.from(self.number)
     }
 
+    pub fn kind(self: Self) -> RegKind {
+        if self.number < KIND_COUNT { RegKind.General } else { RegKind.Float }
+    }
+
     pub fn is_float(self: Self) -> bool {
-        self.number >= KIND_COUNT
+        self.kind() == RegKind.Float
     }
 
     /// The general one it is.
@@ -57,10 +71,29 @@ impl AnyReg {
 impl AnyReg {
     /// As the debug info names it.
     pub fn kind_and_number(self: Self) -> (kind: RegKind, number: u8) {
-        if self.is_float() {
-            (kind: RegKind.Float, number: self.fp().number)
-        } else {
-            (kind: RegKind.General, number: self.reg().number)
-        }
+        (kind: self.kind(), number: self.number % KIND_COUNT)
+    }
+}
+
+test "an integer is in a general register, and a float and a vector in one of the others" {
+    for (class:, kind:) in &[
+        (class: Class.Word, kind: RegKind.General),
+        (class: Class.F16, kind: RegKind.Float),
+        (class: Class.F32, kind: RegKind.Float),
+        (class: Class.F64, kind: RegKind.Float),
+        (class: Class.V128, kind: RegKind.Float),
+        (class: Class.V256, kind: RegKind.Float),
+    ] {
+        assert(kind_of(*class) == *kind)
+    }
+    // The last of the general ones, and the first and the last of the others.
+    for (index:, kind:, number:) in &[
+        (index: 31_usize, kind: RegKind.General, number: 31_u8),
+        (index: 32, kind: RegKind.Float, number: 0),
+        (index: 63, kind: RegKind.Float, number: 31),
+    ] {
+        let found = AnyReg.of(*index).kind_and_number()
+        assert(found.kind == *kind)
+        assert(found.number == *number)
     }
 }

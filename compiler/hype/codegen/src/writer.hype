@@ -22,6 +22,7 @@ use names.{Item, Names}
 use plan.Plan
 use registers.Registers
 use rows.{CodePlace, Rows}
+use runtime.write_main
 use scopes.Scopes
 use select.{Selected, Target}
 use sema.program.Program
@@ -323,7 +324,7 @@ impl[M: Machine] Writer[M] {
             },
             .Main => {
                 let main = self.main(job)
-                self.asm.write_main(main)
+                write_main(&mut self.asm, main, job.registers.results[0])
             },
             .Panic => {
                 let lock = program.panic_lock().map(|lock| self.names.function(Item.Instance(lock)))

@@ -114,9 +114,6 @@ pub trait Machine {
     /// Where the system starts the program, with the stack it made.
     fn write_start(self: &mut Self, names: &mut Names, system: Os, start: Start)
 
-    /// What the C library calls as its `main`, on Linux: the program's, whose status it returns.
-    fn write_main(self: &mut Self, main: Main)
-
     /// What a failed check runs: prints the text whose address and length are the first two arguments
     /// to the standard error, and ends the program. It calls `lock` first, where there is one, which
     /// does not return where another thread panics.

@@ -6,9 +6,9 @@ use aarch64.inst.{
     sign_of,
 }
 use aarch64.reg.{FP, LR, SP, X0, X16, X17, X9, ZR}
-use aarch64.runtime.{Runtime, linux, write_main}
+use aarch64.runtime.{Runtime, linux}
 use aarch64.vector
-use any_reg.AnyReg
+use any_reg.{AnyReg, kind_of}
 use arguments.{Convention, NoRoom, PastParams, RegisterOrder, StackSlots}
 use checks.Site
 use code.{Code, Label}
@@ -26,6 +26,7 @@ use ir.inst
 use ir.inst.{Access, Class, EvenTiming, Op, Test, ValueId}
 use ir.simplify.{constant, may_panic}
 use link.file.put_u32_at
+use link.frame.RegKind
 use link.parts.FUNCTION_ALIGN
 use link.relocation.RelocationKind
 use machine.{
@@ -237,7 +238,7 @@ impl Machine for A64Assembler {
 
     fn test_needs(self: &Self, function: &Function, test: Test) -> Needs {
         mut needs = Needs.any()
-        if function.insts[test.rhs].class == Class.Word {
+        if kind_of(function.insts[test.rhs].class) == RegKind.General {
             if constant(function, test.rhs) is Some(rhs) && is_imm_either(rhs) {
                 needs.operands[1] = Need.Inside
             }
@@ -578,10 +579,6 @@ impl Machine for A64Assembler {
         runtime.start(start)
     }
 
-    fn write_main(self: &mut Self, main: Main) {
-        write_main(self, main)
-    }
-
     fn write_panic(self: &mut Self, names: &mut Names, system: Os, lock: Option[Id[Named]]) {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.panic(lock)
@@ -790,7 +787,7 @@ impl A64Assembler {
             Some(ty) => Extension.of(ty),
             None => Extension.Zero,
         }
-        let is_float = access.class() != Class.Word
+        let is_float = kind_of(access.class()) == RegKind.Float
         if from.index is Some(index) {
             let base = word(places[0])
             let is_scaled = index.by != 1
@@ -1184,7 +1181,7 @@ impl A64Assembler {
     /// Compares what a test does: the condition that holds of the flags where the test does.
     fn flags(self: &mut Self, function: &Function, test: Test, places: Places) -> Cond {
         let class = function.insts[test.lhs].class
-        if class == Class.Word {
+        if kind_of(class) == RegKind.General {
             self.sum(ImmOp.Subs, ZR, word(places[0]), places[1])
             return Cond.of(test.cond)
         }

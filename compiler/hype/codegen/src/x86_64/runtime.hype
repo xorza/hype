@@ -5,9 +5,10 @@
 use any_reg.AnyReg
 use collections.id.Id
 use core.panic.panic
-use machine.{Machine, Main, Mem, Start, Status}
+use machine.{Machine, Main, Mem, Start}
 use names.{Named, Names}
 use reg.Reg
+use runtime.{EXIT_PANIC, NOT_MOVED, STDERR, pass_line, run}
 use target.platform.Os
 use width.Width
 use x86_64.assembler.X64Assembler
@@ -18,34 +19,10 @@ use x86_64.runtime.{floor, linux, windows}
 /// One function of the runtime as it is written.
 pub(parent) struct Runtime { pub asm: &mut X64Assembler, pub names: &mut Names, pub system: Os }
 
-comptime STDERR: u64 = 2
-
-/// The status of a program that panicked, as `DESIGN.md` states it.
-comptime EXIT_PANIC: u64 = 101
-
 /// What is still to write, in registers the system keeps.
 comptime BYTES: Reg = RBX
 
 comptime LEN: Reg = R12
-
-/// Runs the program's `main` and leaves its status in `rax`.
-fn run(asm: &mut X64Assembler, main: Main) {
-    let Main(runtime:, function:, status:) = main
-    if runtime is Some(runtime) {
-        asm.call(runtime)
-    }
-    asm.call(function)
-    if status == Status.Zero {
-        asm.mov_imm(RAX, 0)
-    }
-}
-
-/// The function that is the program's `main` to the C library.
-pub(parent) fn write_main(asm: &mut X64Assembler, main: Main) {
-    asm.enter(&[], 0)
-    run(asm, main)
-    asm.leave(&[])
-}
 
 impl Runtime {
     /// The bytes a function here needs of the stack to ask the system.
@@ -85,14 +62,14 @@ impl Runtime {
         }
         match then {
             .Run(main) => {
-                run(self.asm, main)
+                run(self.asm, main, AnyReg.general(RAX))
                 self.exit()
             },
             .Library(main) => linux.start_library(self.asm, self.names, main),
         }
         if self.system == Os.Linux {
             self.asm.code.bind(not_moved)
-            self.end_told(linux.NOT_MOVED)
+            self.end_told(NOT_MOVED)
         }
         self.asm.code.bind(lacking)
         self.end_told(floor.LACKING)
@@ -101,8 +78,7 @@ impl Runtime {
     /// Prints a line to the standard error and ends the program.
     fn end_told(self: &mut Self, line: &Str) {
         let line = self.names.text(line)
-        self.asm.address_of(RDI, line.name)
-        self.asm.mov_imm(RSI, line.len)
+        pass_line(self.asm, line, &[AnyReg.general(RDI), AnyReg.general(RSI)])
         self.end_panicked()
     }
 

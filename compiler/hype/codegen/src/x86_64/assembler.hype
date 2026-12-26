@@ -1,6 +1,6 @@
 //! x86-64: what its instructions ask of the registers, and the instructions of each step.
 
-use any_reg.AnyReg
+use any_reg.{AnyReg, kind_of}
 use arguments.{Convention, NoRoom, PastParams, RegisterOrder, StackSlots}
 use checks.Site
 use code.{Code, Label}
@@ -17,6 +17,7 @@ use ir.function.Function
 use ir.inst.{Access, Address, Class, Op, Test, ValueId}
 use ir.simplify.{constant, may_panic}
 use link.file.put_u32_at
+use link.frame.RegKind
 use link.parts.FUNCTION_ALIGN
 use link.relocation.RelocationKind
 use machine.{
@@ -40,7 +41,7 @@ use x86_64.inst.{BinaryOp, Block, Cond, CountOp, Inst, RoundMode, ShiftOp, Unary
 use x86_64.reg.{
     R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM0, XMM15,
 }
-use x86_64.runtime.{Runtime, linux, write_main}
+use x86_64.runtime.{Runtime, linux}
 use x86_64.vector.{SECOND_TEMP, TO_F16, TO_F32}
 
 /// The instructions of one function, and the branches in them that wait for their labels.
@@ -251,7 +252,7 @@ impl Machine for X64Assembler {
             .Load(from:, ..) => needs.operands[0] = base_need(function, from.base),
             .Store(access:, to:, value:) => {
                 needs.operands[0] = base_need(function, to.base)
-                let is_held = function.insts[value].class == Class.Word &&
+                let is_held = kind_of(function.insts[value].class) == RegKind.General &&
                     constant(function, value) is Some(_) &&
                     (access.bytes() < 8 || held(function, value) is Some(_))
                 if is_held {
@@ -292,7 +293,8 @@ impl Machine for X64Assembler {
 
     fn test_needs(self: &Self, function: &Function, test: Test) -> Needs {
         mut needs = Needs.any()
-        if function.insts[test.rhs].class == Class.Word && held(function, test.rhs) is Some(_) {
+        if kind_of(function.insts[test.rhs].class) == RegKind.General &&
+                held(function, test.rhs) is Some(_) {
             needs.operands[1] = Need.Inside
         }
         needs
@@ -706,10 +708,6 @@ impl Machine for X64Assembler {
     fn write_start(self: &mut Self, names: &mut Names, system: Os, start: Start) {
         mut runtime = Runtime(asm: self, names:, system:)
         runtime.start(start)
-    }
-
-    fn write_main(self: &mut Self, main: Main) {
-        write_main(self, main)
     }
 
     fn write_panic(self: &mut Self, names: &mut Names, system: Os, lock: Option[Id[Named]]) {
@@ -1174,7 +1172,7 @@ impl X64Assembler {
     /// Compares what a test does: when it holds, by the flags.
     fn flags(self: &mut Self, function: &Function, test: Test, places: Places) -> Holds {
         let class = function.insts[test.lhs].class
-        if class == Class.Word {
+        if kind_of(class) == RegKind.General {
             let lhs = word(places[0])
             let is_masked = match self.masked {
                 Some((reg:, at:)) => {

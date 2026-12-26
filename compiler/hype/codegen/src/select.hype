@@ -1,4 +1,4 @@
-use any_reg.AnyReg
+use any_reg.{AnyReg, kind_of}
 use arguments.{ArgLoc, Arguments}
 use collections.id.Run
 use core.alloc.Heap
@@ -136,7 +136,7 @@ impl Selected {
                 mut arguments = Arguments.of(&registers.hype)
                 for param in function.blocks[ENTRY].params {
                     let class = function.insts[ValueId.new(param)].class
-                    let loc = arguments.next(&registers.hype, class, class.bytes())
+                    let loc = arguments.next(class, class.bytes())
                     self.incoming.push(loc)
                 }
             },
@@ -267,12 +267,15 @@ impl Selected {
         mut words = 0_usize
         mut floats = 0_usize
         for value in function.list(values) {
-            let to = if function.insts[*value].class == Class.Word {
-                words += 1
-                registers.results[words - 1]
-            } else {
-                floats += 1
-                registers.float_results[floats - 1]
+            let to = match kind_of(function.insts[*value].class) {
+                .General => {
+                    words += 1
+                    registers.results[words - 1]
+                },
+                .Float => {
+                    floats += 1
+                    registers.float_results[floats - 1]
+                },
             }
             self.passes.push(Pass(value: *value, to: ArgLoc.Reg(to)))
         }
@@ -280,29 +283,33 @@ impl Selected {
 
     /// Finds where each value travels that a function called as C's are is given, in the order the form has them,
     /// and gives what those past its parameters go on from.
-    fn pass_to_c(self: &mut Self, target: Target, params: &[TyId], ret: TyId) -> Arguments {
+    fn pass_to_c(
+        self: &mut Self,
+        target: Target,
+        params: &[TyId],
+        ret: TyId,
+    ) -> Arguments from target {
         let Target(program:, registers:, ..) = target
-        let convention = &registers.external
-        mut arguments = Arguments.of(convention)
+        mut arguments = Arguments.of(&registers.external)
         self.to_c.clear()
         if self.leaves.passed(program, Linkage.Extern, Way.Returned, ret) is .ByAddress {
             self.to_c.push(match registers.result_address {
                 Some(reg) => ArgLoc.Reg(reg),
-                None => arguments.next(convention, Class.Word, 8),
+                None => arguments.next(Class.Word, 8),
             })
         }
         for param in params {
             match self.leaves.passed(program, Linkage.Extern, Way.Given, *param) {
-                .ByAddress => self.to_c.push(arguments.next(convention, Class.Word, 8)),
+                .ByAddress => self.to_c.push(arguments.next(Class.Word, 8)),
                 .Apart(parts) => {
                     let parts = &self.leaves.list[parts.start()..parts.end()]
                     if repr(program, *param) == Repr.Aggregate {
-                        arguments.next_struct(convention, parts, &mut self.to_c)
+                        arguments.next_struct(parts, &mut self.to_c)
                         continue
                     }
                     for part in parts {
                         let access = part.access
-                        self.to_c.push(arguments.next(convention, access.class(), access.bytes()))
+                        self.to_c.push(arguments.next(access.class(), access.bytes()))
                     }
                 },
             }
@@ -320,7 +327,7 @@ impl Selected {
                 mut arguments = Arguments.of(&registers.hype)
                 for value in args {
                     let class = function.insts[*value].class
-                    let to = arguments.next(&registers.hype, class, class.bytes())
+                    let to = arguments.next(class, class.bytes())
                     self.passes.push(Pass(value: *value, to:))
                 }
                 size = arguments.stack_size
@@ -332,14 +339,13 @@ impl Selected {
                     .Pointer(ty:, ..) => program.extern_fn_types(ty),
                     _ => panic("the others are called as Hype's are"),
                 }
-                let convention = &registers.external
                 mut arguments = self.pass_to_c(target, params, ret)
                 for nth in 0..self.to_c.len() {
                     self.passes.push(Pass(value: args[nth], to: self.to_c[nth]))
                 }
                 for value in &args[self.to_c.len()..] {
                     let class = function.insts[*value].class
-                    let (loc:, also:) = arguments.next_variadic(convention, class)
+                    let (loc:, also:) = arguments.next_variadic(class)
                     self.passes.push(Pass(value: *value, to: loc))
                     if also is Some(also) {
                         self.passes.push(Pass(value: *value, to: ArgLoc.Reg(also)))
@@ -420,12 +426,15 @@ pub fn scaled(function: &Function, value: ValueId) -> Option[Scaled] {
 fn result(registers: &Registers, function: &Function, call: ValueId, nth: u32) -> AnyReg {
     let first = call.index() + 1
     let last = first + usize.from(nth)
-    let is_word = function.insts[ValueId.new(last)].class == Class.Word
+    let kind = kind_of(function.insts[ValueId.new(last)].class)
     mut before = 0_usize
     for other in first..last {
-        if (function.insts[ValueId.new(other)].class == Class.Word) == is_word {
+        if kind_of(function.insts[ValueId.new(other)].class) == kind {
             before += 1
         }
     }
-    if is_word { registers.results[before] } else { registers.float_results[before] }
+    match kind {
+        .General => registers.results[before],
+        .Float => registers.float_results[before],
+    }
 }

@@ -1,0 +1,44 @@
+//! What both architectures do alike around the program's `main` and at a panic.
+
+use any_reg.AnyReg
+use machine.{Machine, Main, Status}
+use names.NamedLine
+
+/// The number of the standard error's file, of Linux and of macOS.
+pub comptime STDERR: u64 = 2
+
+/// The status of a program that panicked, as `DESIGN.md` states it.
+pub comptime EXIT_PANIC: u64 = 101
+
+/// What `mprotect` of Linux is asked for.
+pub comptime PROT_READ: u64 = 1
+
+pub comptime PROT_WRITE: u64 = 2
+
+pub comptime NOT_MOVED: &Str = "the system does not let the program write its own addresses\n"
+
+/// Runs the program's `main` and leaves its status in `result`, where a function returns a number.
+pub fn run[M: Machine](asm: &mut M, main: Main, result: AnyReg) {
+    let Main(runtime:, function:, status:) = main
+    if runtime is Some(runtime) {
+        asm.call(runtime)
+    }
+    asm.call(function)
+    if status == Status.Zero {
+        asm.constant(result, 0)
+    }
+}
+
+/// Writes what the C library calls as its `main`, on Linux: the program's, whose status it returns.
+pub fn write_main[M: Machine](asm: &mut M, main: Main, result: AnyReg) {
+    asm.enter(&[], 0)
+    run(asm, main, result)
+    asm.leave(&[])
+}
+
+/// Leaves where a line is and how long in the first two of the registers that pass integers, for what
+/// prints it.
+pub fn pass_line[M: Machine](asm: &mut M, line: NamedLine, integers: &[AnyReg]) {
+    asm.address_of(integers[0].reg(), line.name)
+    asm.constant(integers[1], line.len)
+}

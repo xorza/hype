@@ -573,13 +573,6 @@ Needs: backend-8      Waits for the owner: nothing
       comes. `Functions` ends between the two, so 139 MiB are gone before the object grows. The join asserts that it took every function of the list. Test: with a `Threads` that runs its calls backwards, the object of a small program is the same, field by field, as with one that runs them in order. The bytes of `hype` are the same before and after.
 - [ ] `codegen/src/compiler.hype:121`: `join` puts saved registers and returns into the object, then the function, then its relocations. The object gives a function whatever was put before it, so another order gives them to the next one with no error. Target: `Symbols.add(program, function: WrittenFunction, resolved:)`, with `Symbols.object` private and `finish` giving it.
 
-#### backend-27. Give a call its convention, and a register its kind
-Files: `codegen/src/{arguments,select,allocate,registers,any_reg}.hype`, `codegen/src/x86_64/assembler.hype`, `codegen/src/aarch64/assembler.hype`
-Needs: backend-11      Waits for the owner: nothing
-- [ ] `codegen/src/arguments.hype:99`: each call gives the convention again, and may give another than the counters are of. Target: `Arguments` of section 2, which borrows it. Test: those of `codegen/src/arguments.hype`, with the argument gone.
-- [ ] `codegen/src/allocate.hype:199`: `release` leaves the value in `held`, so the guard "no register is free" in `farthest` cannot fire once a register was used. Target: `release` sets `self.held[reg.index()] = NO_VALUE`.
-- [ ] `codegen/src/registers.hype:176` and 16 more places: which kind of register holds a class is asked as `class == Class.Word`, and `F64` stands for floats and vectors. Target: `kind_of`, `AnyReg.kind` and `Registers.bank(kind)`. `enter_loop` goes over the two kinds. Test: `kind_of` of each class.
-
 #### backend-28. Write the common part of the runtime once
 Files: `codegen/src/runtime.hype`, `codegen/src/aarch64/runtime.hype`, `codegen/src/x86_64/runtime.hype`, both `runtime/linux.hype`, both `assembler.hype`
 Needs: backend-8      Waits for the owner: nothing

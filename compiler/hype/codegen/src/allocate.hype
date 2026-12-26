@@ -9,7 +9,7 @@
 //! A block begins with what one before it leaves in the registers. Every other way there moves its
 //! own to where the block has them.
 
-use any_reg.{AnyReg, REGS_MAX}
+use any_reg.{AnyReg, REGS_MAX, kind_of}
 use arguments.ArgLoc
 use collections.id.{NO_RUN, Run, items_of}
 use core.alloc.Heap
@@ -20,6 +20,7 @@ use core.vec.Vec
 use ir.function.{BlockId, ENTRY, Function}
 use ir.inst.{Class, Op, ValueId}
 use ir.preds.Preds
+use link.frame.RegKind
 use lives.{Lives, end_place, place}
 use loops.{Loop, Loops}
 use moves.{From, Moves, Scratch, To}
@@ -189,6 +190,7 @@ impl Allocator {
         }
         self.occupied.remove(reg)
         let value = self.held[reg.index()] else { panic("a register that is occupied holds one") }
+        self.held[reg.index()] = NO_VALUE
         self.homes[value.index()] = NO_REG
         Some(value)
     }
@@ -315,22 +317,21 @@ impl Allocating {
     fn enter_loop(self: &mut Self, around: Loop) {
         let end = end_place(self.function, around.last)
         let has_call = self.next_call() is Some(call) && call < end
-        for class in &[Class.Word, Class.F64] {
-            let is_word = *class == Class.Word
+        for kind in &[RegKind.General, RegKind.Float] {
             mut most = 0_usize
             for block in around.header.index()..around.last.index() + 1 {
                 mut count = 0_usize
                 for value in self.by.lives.entering(BlockId.new(block)) {
-                    if (self.function.insts[*value].class == Class.Word) == is_word {
+                    if kind_of(self.function.insts[*value].class) == *kind {
                         count += 1
                     }
                 }
                 most = max(most, count)
             }
-            let is_full = most + LOOP_SPARE > self.registers.bank(*class).len()
+            let is_full = most + LOOP_SPARE > self.registers.bank(*kind).len()
             for nth in 0..self.by.lives.entering(around.header).len() {
                 let value = self.by.lives.entering(around.header)[nth]
-                if (self.function.insts[value].class == Class.Word) != is_word {
+                if kind_of(self.function.insts[value].class) != *kind {
                     continue
                 }
                 let is_read = match self.next_read(value) {
@@ -353,7 +354,7 @@ impl Allocating {
                     },
                 }
                 let to = if is_read || !is_full {
-                    self.free(*class, NO_REGS, None, is_lost)
+                    self.free(*kind, NO_REGS, None, is_lost)
                 } else {
                     None
                 }
@@ -396,12 +397,12 @@ impl Allocating {
                     hint = Some(held.reg)
                 }
             }
-            let class = function.insts[value].class
+            let kind = kind_of(function.insts[value].class)
             let crosses = self.crosses(value)
-            let to = match self.free(class, NO_REGS, hint, crosses) {
+            let to = match self.free(kind, NO_REGS, hint, crosses) {
                 Some(to) => to,
                 None => {
-                    let farthest = self.farthest(class, NO_REGS)
+                    let farthest = self.farthest(kind, NO_REGS)
                     let held = self.by.held[farthest.index()] else { panic("it is occupied") }
                     if self.distance(held) <= self.distance(value) {
                         self.plan.spill(value)
@@ -455,7 +456,7 @@ impl Allocating {
                     hint = reads[0]
                 }
                 let crosses = self.crosses(value)
-                self.take(inst.class, NO_REGS, hint, crosses)
+                self.take(kind_of(inst.class), NO_REGS, hint, crosses)
             },
         }
         self.plan.given[value.index()] = Some(to)
@@ -561,7 +562,7 @@ impl Allocating {
         let from = self.source(value)
         let class = self.function.insts[value].class
         let crosses = self.crosses(value)
-        let to = self.take(class, taken, self.by.hints[value.index()], crosses)
+        let to = self.take(kind_of(class), taken, self.by.hints[value.index()], crosses)
         if from is Some(from) {
             self.by.moves.push(To.Reg(to), from, class)
         }
@@ -621,7 +622,7 @@ impl Allocating {
                 continue
             }
             let crosses = self.crosses(value)
-            match self.free(inst.class, taken, None, crosses) {
+            match self.free(kind_of(inst.class), taken, None, crosses) {
                 Some(to) => {
                     self.by.moves.push(To.Reg(to), From.Reg(from), inst.class)
                     self.by.hold(value, to)
@@ -640,17 +641,17 @@ impl Allocating {
         }
     }
 
-    /// A register for a value of a class, but one of `avoid`: a free one, or that of the value read
+    /// A register of a kind for a value, but one of `avoid`: a free one, or that of the value read
     /// farthest ahead.
     fn take(
         self: &mut Self,
-        class: Class,
+        kind: RegKind,
         avoid: RegSet,
         hint: Option[AnyReg],
         is_kept_best: bool,
     ) -> AnyReg {
-        let to = self.free(class, avoid, hint, is_kept_best) else {
-            let to = self.farthest(class, avoid)
+        let to = self.free(kind, avoid, hint, is_kept_best) else {
+            let to = self.farthest(kind, avoid)
             let value = self.by.release(to) else { panic("it is occupied") }
             if !self.function.insts[value].op.is_remade() {
                 self.plan.spill(value)
@@ -661,11 +662,11 @@ impl Allocating {
         to
     }
 
-    /// A free register, but one of `avoid`: the one hinted at, unless a call loses it that the value
-    /// is read after, or one of the kind that suits, or any.
+    /// A free register of a kind, but one of `avoid`: the one hinted at, unless a call loses it that the value
+    /// is read after, or one that suits, or any.
     fn free(
         self: &Self,
-        class: Class,
+        kind: RegKind,
         avoid: RegSet,
         hint: Option[AnyReg],
         is_kept_best: bool,
@@ -674,12 +675,12 @@ impl Allocating {
         let taken = self.by.occupied.with_all(avoid)
         if hint is Some(hint) &&
                 !taken.has(hint) &&
-                hint.is_float() == (class != Class.Word) &&
+                hint.kind() == kind &&
                 (!is_kept_best || kept.has(hint)) {
             return Some(hint)
         }
         mut other: Option[AnyReg] = None
-        for reg in self.registers.bank(class) {
+        for reg in self.registers.bank(kind) {
             if !taken.has(*reg) {
                 if kept.has(*reg) == is_kept_best {
                     return Some(*reg)
@@ -693,11 +694,11 @@ impl Allocating {
     }
 
     /// The register, none of `avoid`, whose value is read farthest ahead, where each other one of the
-    /// class holds one too.
-    fn farthest(self: &mut Self, class: Class, avoid: RegSet) -> AnyReg {
+    /// kind holds one too.
+    fn farthest(self: &mut Self, kind: RegKind, avoid: RegSet) -> AnyReg {
         mut found: Option[(reg: AnyReg, distance: u64)] = None
-        for nth in 0..self.registers.bank(class).len() {
-            let reg = self.registers.bank(class)[nth]
+        for nth in 0..self.registers.bank(kind).len() {
+            let reg = self.registers.bank(kind)[nth]
             if avoid.has(reg) {
                 continue
             }

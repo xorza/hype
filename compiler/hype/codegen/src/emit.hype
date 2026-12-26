@@ -15,6 +15,7 @@ use needs.{Need, Needs}
 use plan.{Action, Plan, Reads}
 use registers.Registers
 use rows.{CodeCall, CodePlace}
+use runtime.pass_line
 use select.Selected
 use sema.program.Program
 use sema.program.def.DefId
@@ -423,9 +424,7 @@ impl[M: Machine] Emitter[M] {
             let at = self.program.location(self.program.instances[instance].def, node)
             self.row(check.origin)
             let line = self.names.line(self.program, check.kind, at)
-            let integers = &self.registers.hype.integers
-            self.asm.address_of(integers[0].reg(), line.name)
-            self.asm.constant(integers[1], line.len)
+            pass_line(self.asm, line, self.registers.hype.integers.as_slice())
             let panic = self.names.function(Item.Panic)
             self.asm.call(panic)
             self.buffers.spots.checks.push(Spot(start:, end: self.here()))
