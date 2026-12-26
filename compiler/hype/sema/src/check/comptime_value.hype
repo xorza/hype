@@ -5,7 +5,6 @@ use check.marker.marker_value
 use check.statement.{ArmValues, match_}
 use collections.id.NO_RUN
 use core.alloc.Heap
-use core.cmp.min
 use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
@@ -44,6 +43,7 @@ use resolve.reflection.{holds, reflected}
 use resolve.scope.{Local, Scope}
 use resolve.type_names.{head, is_wrong_type_name}
 use resolve.types
+use source.readable.readable
 use syntax.node.{Asyncness, NodeId, NodeList, TestKind}
 use syntax.number_type.IntType
 use value.Value
@@ -679,30 +679,4 @@ fn picking(checker: &mut Checker, node: NodeId) -> DefId {
     let def = checker.names.program.push_comptime(owner, keyword, node, checker.names.scope.known)
     checker.names.scope.outer_scope(&mut checker.scope)
     def
-}
-
-/// What a run wrote as text: a byte that is a part of no character as U+FFFD.
-fn readable(heap: Heap, bytes: &[u8]) -> String {
-    if Str.from_bytes(bytes) is Some(text) {
-        return String.from(heap, text)
-    }
-    mut whole = String.new(heap)
-    mut at = 0_usize
-    while at < bytes.len() {
-        mut end = at + 1
-        while end < min(at + 4, bytes.len()) && Str.from_bytes(&bytes[at..end]) is None {
-            end += 1
-        }
-        match Str.from_bytes(&bytes[at..end]) {
-            Some(character) => {
-                whole.append(character)
-                at = end
-            },
-            None => {
-                whole.append('\u{fffd}')
-                at += 1
-            },
-        }
-    }
-    whole
 }

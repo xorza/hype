@@ -621,26 +621,6 @@ None is open: each answer is among the decisions of section 2.
 
 A shared case is one that both compilers read. The bootstrap writes its expected file, and a change of a rule or of a text goes into both compilers in the batch that has the case.
 
-#### front-6. The state of the server after each notice
-Files: `compiler/hype/lsp/src/server.hype`, `documents.hype`, `workspaces.hype`, `protocol.hype`, `compiler/hype/lsp/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/lsp/src/server.hype:838`: a search that waits is never answered when the last file closes, as `didClose` calls `follow` alone. Target: `settle(out)`, called by `housed` and `didClose`; no other place calls either half.
-      Test: `didOpen`, `workspace/symbol` 7, `didClose`: 7 is answered with `[]`; the same with a change before the search.
-- [ ] `compiler/hype/lsp/src/server.hype:810`: opening or closing a manifest changes its text as typing does, but the homes are asked again only for `didChange`. A file stays in a workspace that names it no more. Target: `texts_changed(name, kind, out)` for the three.
-      Test: `workspace.hype` with `"b"` added and not saved homes `b/src/m.hype` in `/w`; closed, `m.hype` is housed again; opened after `m.hype`, too.
-- [ ] `compiler/hype/lsp/src/documents.hype:37`: of two documents of one file, `texts` takes the one opened last and `at` the first, so errors and edits are told of a text they are not in. Target: `Documents.standing_for`, used by both.
-      Test: one file open under two names, the second with a line added at the top: its errors go to the second, the first gets its syntax alone.
-- [ ] `compiler/hype/lsp/src/server.hype:808`: `$/cancelRequest` is dropped, though the question still waits: a rename that was given up is answered after 6 s in the case that was run. Target: it is read before the document is looked for; the question goes, with `Failure.Cancelled`. An id that is not there says nothing. The bullet of `AGENTS.md` says "nothing that runs is cancelled".
-      Test: a rename and its cancel before `work`: the answer is -32800 and `work` gives no `Read` for it; a cancel of an answered id gives no output.
-
-#### front-8. What `git` says
-Files: `compiler/hype/driver/src/git.hype`, `release_error.hype`, `test_report.hype`, `driver/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/driver/src/git.hype:429`: `said` keeps ASCII alone, so a message in another language is cut to its punctuation. Target: the decoder `readable` of `test_report.hype:149-172`, then `Untrusted` for each line; the line of `AGENTS.md` says "shown by its number". Refused: `LC_ALL=C` for the child, which takes the person's language.
-      Test: the bytes `d3 90 1b 5b 41 ff 0a` give `Ӑ\u{001B}[A` and U+FFFD, on one line.
-- [ ] `compiler/hype/driver/src/git.hype:278`, `:325`: "a name that is not UTF-8" is given as the name of a file, and the compiler's own words as those of `git`. Target: `ReleaseError.NameNotText(shown)` and `ReleaseError.GitListing`, made with driver-1 of `driver`, which changes the same place.
-      Test: each variant's sentence, and a tree with the name `ff` gives `NameNotText("\u{FFFD}")`.
-
 #### front-10. One model for all errors
 Files: `compiler/hype/source/src/diagnostic.hype`, `ir/src/error.hype`, `ir/package.hype`, `codegen/src/error.hype`, `driver/src/executable.hype`, `load_error.hype`, `release_error.hype`, `main.hype`, `sema/src/program/error/package_error.hype`, `syntax/src/syntax_errors.hype`; `compiler/c/src/codegen/image.c`; `tests/build/`, `tests/target/`
 Needs: nothing      Waits for the owner: nothing
@@ -735,7 +715,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### front-17. The files of `lsp`, moved
 Files: `compiler/hype/lsp/src/question.hype`, `workspaces.hype`, `picked.hype`, `offers.hype`, `position.hype`, `documents.hype`, `checked.hype` (new), `document.hype`, `told.hype`
-Needs: front-6      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/hype/lsp/src/workspaces.hype:365`, `:15`, `question.hype:24`, `:319`, `picked.hype:16`: four modules import each other in two rings. Target: `Documents.name_of`; `Checked` and `Reach` in `checked.hype`; `span_of` in `position.hype`; `AskedActions`, `write_actions` and `open_action` in `offers.hype`. No change in behaviour.
       Test: the tests that exist; no import of `workspaces` in `question` and none of `question` in `workspaces`.
 - [ ] `compiler/hype/lsp/src/document.hype:13`, `question.hype:191`, `server.hype:1008`: a version is kept as text and `"2"` is compared with a number. Target: `Option[i32]`, read in `version_of`; `FileChange`; `text_of` and `kept` are private to `told`.
@@ -841,3 +821,6 @@ Needs: front-10, sema-bodies-15, sema-bodies-17, c-19      Waits for the owner: 
   for driver-12, which gives the other errors theirs. `LoadError` prints by `render`, with its line end, and no longer
   by `Show`. `workspaces.name_of` gives the `Option`, not a method of `Documents`, and `file_at` looks past a file in
   no folder too. `file_of(heap, name, text)`, of front-25, came with it.
+- **front-6**: a question about a document that another stands for is answered as one of a file in no program, beside
+  the target: its places were looked up in the other text.
+- **front-8**: the decoder is `source.readable`, for `sema` too, which had a copy.

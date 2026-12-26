@@ -9,6 +9,7 @@ use core.mem.replace
 use core.panic.assert
 use core.string.String
 use core.vec.Vec
+use source.readable.readable
 use std.process.Ended
 
 /// How a run of a test ended, with the ends of what it wrote.
@@ -144,37 +145,6 @@ impl Tail {
             out.append("    ${line}\n")
         }
     }
-}
-
-/// Bytes as a text, a `\u{fffd}` in the place of each that is of no character.
-fn readable(heap: Heap, bytes: &[u8]) -> String {
-    mut text = String.new(heap)
-    mut at = 0_usize
-    while at < bytes.len() {
-        let first = bytes[at]
-        let len = if first < 0xc0 {
-            1_usize
-        } else if first < 0xe0 {
-            2
-        } else if first < 0xf0 {
-            3
-        } else {
-            4
-        }
-        let end = at + len
-        let read = if end <= bytes.len() { Str.from_bytes(&bytes[at..end]) } else { None }
-        match read {
-            Some(character) => {
-                text.append(character)
-                at = end
-            },
-            None => {
-                text.append('\u{fffd}')
-                at += 1
-            },
-        }
-    }
-    text.move()
 }
 
 /// The two statuses a program ends with by itself where something is wrong, as it says: that of a

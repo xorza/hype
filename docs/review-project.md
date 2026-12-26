@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 161 batches with 485 items in ten areas. No question for the owner is open.
+There are 159 batches with 479 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -11,7 +11,7 @@ There are 161 batches with 485 items in ten areas. No question for the owner is 
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 13 | 31 |
 | `c` | the bootstrap, `compiler/c` | 8 | 23 |
 | `backend` | `ir`, `codegen` and `link` | 29 | 83 |
-| `front` | text, syntax, formatter, errors and the editor | 19 | 65 |
+| `front` | text, syntax, formatter, errors and the editor | 17 | 59 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
 | `core-std` | `library/core` and `library/std` | 14 | 61 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
@@ -506,8 +506,6 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| front-6 | The state of the server after each notice | The editor shows errors of a text that is gone | - |
-| front-8 | What `git` says | The words of `git` are given to the wrong thing | - |
 | front-12 | The order of errors, and the look ahead | An error is told late or twice, and a file of brackets is slow | - |
 | front-15 | Actions that are offered and then refused, or write the wrong thing | An action is offered and then refused | - |
 | front-16 | What the editor shows | The editor leaves out the best name | - |
@@ -619,7 +617,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | net-libs-16 | The state of a connection is one value | Five atomics become one value | - |
 | net-libs-17 | Tests of HTTP and of TLS 1.2 on what is there | The helpers of the tests, on the final names | - |
 | front-14 | The formatter's check of itself | The formatter's check compares trees | front-13 |
-| front-17 | The files of `lsp`, moved | The files of `lsp`, moves alone | front-6 |
+| front-17 | The files of `lsp`, moved | The files of `lsp`, moves alone | - |
 | front-18 | Two kinds of question | Two kinds of question | front-17 |
 | front-19 | `server.hype` by its parts | The server by its parts | front-18 |
 | front-20 | Conversations with the server | Conversations hold the parts | front-19 |

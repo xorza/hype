@@ -18,6 +18,7 @@ use manifest.release.{At, CommitId}
 use manifest.version.Version
 use package_files.is_passed_over
 use release_error.ReleaseError
+use source.readable.readable
 use std.env.Env
 use std.fs.Fs
 use std.process.{Child, Command, Ended, Processes, Streams, Variable, find_program}
@@ -306,7 +307,7 @@ impl Git {
         }
         let output = self.asked(scratch, args.as_slice())?
         if output.len() != len {
-            fail ReleaseError.Git(String.from(self.heap, "`git show` prints more than the files"))
+            fail ReleaseError.GitListing
         }
         mut start = 0_usize
         for file in listed {
@@ -400,7 +401,7 @@ impl Git {
             }
         }
         let ended = child.wait()?
-        Ok(Ok(Given(ended:, output: output.move(), error: said(heap, error.as_slice()))))
+        Ok(Ok(Given(ended:, output: output.move(), error: readable(heap, error.as_slice()))))
     }
 }
 
@@ -428,7 +429,9 @@ fn listed_in(heap: Heap, output: &[u8]) -> Result[Vec[Listed], ReleaseError] {
             continue
         }
         let line = Str.from_bytes(line) else {
-            fail ReleaseError.FileName(String.from(heap, "a name that is not UTF-8"))
+            let line = readable(heap, line)
+            let (after: path, ..) = line.as_str().split_once('\t') else { continue }
+            fail ReleaseError.NameNotText(String.from(heap, path))
         }
         let (before: about, after: path) = line.split_once('\t') else { continue }
         mut words = about.split_whitespace()
@@ -465,18 +468,6 @@ fn is_refused(heap: Heap, error: &Str, commits: &[At]) -> bool {
         .Tag(_) => false,
         .Commit(commit) => error.contains(String.from(heap, commit).as_str()),
     })
-}
-
-/// What a command wrote as its errors. A server's words are among them, so what would move a terminal's
-/// cursor or color it is left out.
-fn said(heap: Heap, bytes: &[u8]) -> String {
-    mut kept: Vec[u8] = Vec.new(heap)
-    for byte in bytes {
-        if *byte == 0x0a || (*byte >= 0x20 && *byte < 0x7f) {
-            kept.push(*byte)
-        }
-    }
-    String.from_bytes(kept.move()) else { panic("each is ASCII") }
 }
 
 fn is_set(name: &Str) -> bool
@@ -520,7 +511,10 @@ test "the files of a list are those of code whose names every system can have" f
     assert(paths_in(heap, &twice) is Err(.FileName(path)) && path.as_str() == "A.hype")
     mut bytes = Vec.from_slice(heap, "100644 blob 0a 3\t?.hype\0".as_bytes())
     bytes[17] = 0xff
-    assert(listed_in(heap, bytes.as_slice()) is Err(.FileName(_)))
+    assert(
+        listed_in(heap, bytes.as_slice()) is Err(.NameNotText(shown)) &&
+            shown.as_str() == "\u{fffd}.hype",
+    )
 }
 
 test "the files of a list have less than 64 MiB in all" fn(heap: Heap) {
@@ -555,8 +549,4 @@ test "a commit is refused by an error that names it" fn(heap: Heap) {
     }
     assert(!is_refused(heap, "fatal: Could not resolve host: example.org", &commits))
     assert(!is_refused(heap, "", &commits))
-}
-
-test "what git says moves no cursor" fn(heap: Heap) {
-    assert(said(heap, "a\u{1b}[2J\nb\r\u{7f}é".as_bytes()).as_str() == "a[2J\nb")
 }
