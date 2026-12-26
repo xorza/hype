@@ -2,8 +2,8 @@
 //! and of the certificate of whom it trusts to say who a client is, each of which may be empty: without the first it speaks no
 //! TLS, and without the last it asks no client who it is.
 //!
-//! `/hello` is a line, `/redirect` leads there, `/who` tells the port that is asked from and how many certificates the client
-//! showed, `/back` gives the body back once all of it has come, and `/echo` as it comes, with its length as the trailer `sum`.
+//! `/hello` is a line, `/heard` the same once all of the body has come, `/redirect` leads to the first, `/who` tells the port that is
+//! asked from and how many certificates the client showed, `/back` gives the body back once all of it has come, and `/echo` as it comes, with its length as the trailer `sum`.
 
 use core.alloc.Heap
 use core.panic.panic
@@ -83,6 +83,14 @@ async fn answer(heap: Heap, request: Request) -> Result[(), HttpError]
     mut request = request.move()
     match request.path() {
         "/hello" => request.answer(Status.OK, "hello\n".as_bytes()).await(),
+        "/heard" => {
+            let body = request.body.read_all(heap, BODY_MAX).await() catch error {
+                request.close()
+                fail error
+            }
+            body.drop()
+            request.answer(Status.OK, "hello\n".as_bytes()).await()
+        },
         "/redirect" => {
             request.answer_headers.add("location", "/hello") catch _ { panic("it is one") }
             request.answer(Status.FOUND, "".as_bytes()).await()

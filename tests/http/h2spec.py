@@ -34,8 +34,9 @@ def main():
     subprocess.run(["go", "build", "-o", folder / "h2spec", tool], cwd=connect.HERE / "h2spec", check=True)
     connect.make_certificates(folder)
     server = connect.Server(connect.server_command("hype", True, False, folder))
-    # What it asks for is to have a body.
-    asked = ["-t", "-k", "-h", "127.0.0.1", "-p", server.port, "-P", "/hello"]
+    # What it asks for is to have a body, and is not to be there before all of what is asked: behind its answer a server passes over
+    # what is wrong with the rest.
+    asked = ["-t", "-k", "-h", "127.0.0.1", "-p", server.port, "-P", "/heard"]
     try:
         ran = subprocess.run([folder / "h2spec", *asked], capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
     finally:
