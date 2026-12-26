@@ -376,16 +376,9 @@ Needs: nothing      Waits for the owner: nothing
       Test: refused, at `&short`: `let first = Late(from: &long, …)`, `mut late = first.move()`, `late.from = &short`; the same with a `struct Late[T, S: Get[T]] { source: S, to: &mut T }` whose `source` is put anew. Accepted: `late.from = &other` of one that outlives `kept`. `@exact` on such a parameter is an error, as on one behind a `&mut`.
 - [ ] `docs/DESIGN.md:146`, `:614`, `:769`: Target: the two sentences of batch 6. Test: none, a document.
 
-#### soundness-9. One contract for the caller and the body
-Files: `borrowck/contract.hype`, `borrowck.hype`, `borrowck/instance.hype`, `compiler/hype/sema/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `borrowck.hype:832`, `borrowck/instance.hype:63`, `borrowck.hype:1252`: what a signature states is worked out twice, with the same walk over `declared_regions` written out in each, and the two are kept alike by a comment. Batches 10 and 17 would each change both. Target: `state_contract` makes the list of `Stated`; `call` turns it into constraints, and `check_signature` walks it from each `long`. `known_by_params`, `know_source` and the loop to a
-      fixed point go. No change of behaviour. Test: every existing `.err` and `.mir` is unchanged. A unit test in `contract.hype`: the list for `fn f[T](a: &mut Vec[T], b: T) -> &T from a`, written out, is the same for a call and for the body once the regions are renamed.
-- [ ] `compiler/hype/sema/AGENTS.md:99`: nor do they say that a signature is read once for both sides. Target: under "Mir", the decision "A contract is a list of `Stated`" of section 2. Test: none, a document.
-
 #### soundness-10. An impl tells what its trait tells
 Files: `borrowck.hype`, `borrowck/contract.hype`, `loan_signature.c`, `loans.c`, `docs/DESIGN.md`, `tests/check/err_dyn_args.hype`, `tests/run/dyn_args.hype`
-Needs: soundness-9      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `borrowck.hype:258`, `borrowck.hype:1054`, `loan_signature.c:271`, `loans.c:302`: `impl[T: Shape] Sink[T] for Shelf { fn put(self: &mut Self, x: T) { self.shapes.push(Box.new(self.heap, x.move())) } }` hides an `x` in a `dyn` of `self`, and the trait's `put` says nothing of it, so a caller drops what `x` refers to and the shelf reads it. The impl's own signature is asked, and not the trait's. The same for a value given as an associated type,
       `impl[T: Shape] Make[T] for Boxer { type Out = Box[dyn Shape] … }`. Target: every type parameter in scope has a `ParamRegion`; a universal region it reaches, the result's too, is an error unless the *declared* type writes a `dyn` or a `fn` there (`Written(hides: true)`) and the declared signature hands over a parameter with that type parameter in it. A closure keeps the rule it has.
       Test: refused in `err_dyn_args.hype`: both impls, at the value that is hidden, with the message for a parameter stored in another; an `impl[T: Shape] Sink[T]` that keeps a `Box[fn()]` over `x`. Accepted in `dyn_args.hype`, with what each prints: `impl[T] Sink[T] for Slot[T]`; `fn put[T: Shape](shelf: &mut Shelf, x: T)`, which stays refused at the caller where `x` ends first; `fn boxed(solid: Box[dyn Solid]) -> Box[dyn Base]`.

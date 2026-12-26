@@ -425,9 +425,9 @@ pub fn given_regions(program: &Program, fn_ty: FnTy) -> Vec[TypeRegion] {
     if given.is_empty() {
         return Vec.new(program.heap)
     }
-    mut variances = Vec.new(program.heap)
-    regions_of_type(program, fn_ty.ret, Variance.Covariant, |each| { variances.push(each) })
-    let found = given.iter().map(|position| variances[*position]).collect(program.heap)
+    mut regions = Vec.new(program.heap)
+    regions_of_type(program, fn_ty.ret, Variance.Covariant, |each| { regions.push(each) })
+    let found = given.iter().map(|position| regions[*position]).collect(program.heap)
     found
 }
 

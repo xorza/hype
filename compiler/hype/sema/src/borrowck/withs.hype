@@ -25,7 +25,7 @@ use program.error.SemaError
 use program.error.effect_error.EffectError
 use program.package.Symbol
 use program.regions.{fn_regions, region_count}
-use program.ty.{FnTy, TyId}
+use program.ty.FnTy
 use program.used_effect.{
     effect_of_pair, fn_written_count, is_shared_effect, operation_of, written_count,
 }

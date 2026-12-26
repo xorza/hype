@@ -105,7 +105,10 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 - **A use of a place says how deep it goes, one of three, and what ends a value asks a question of its own**, as rustc's
   [`AccessDepth` and `PlaceConflictBias`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_borrowck/src/places_conflict.rs).
   Refused: a flag where two places are compared, which leaves its callers to know the side to err to.
-- **What a caller takes of a result is what the body is held to**, by one function, `source_ties`, for both. An exact region of a
+- **A contract is a list of `Stated`, made by one function for both sides**, `state_contract`: a call makes each a constraint, and a body
+  walks the list from each region of its signature. The body's list never goes to its constraints, by which it would prove itself right.
+  Refused: a second reading for the body, into sets joined until none changes, that a comment keeps alike.
+- **What a caller takes of a result is what the body is held to.** An exact region of a
   parameter given by value is the result's own, both ways, but for two references of different types, which are never the same
   one. Refused: both ways for every exact region, which makes a reference's own lifetime that of what is behind it.
 - **How a closure ties what it gives to what it captured is told by its body**, which is checked first, to where it is taken as a `fn`, as rustc's
