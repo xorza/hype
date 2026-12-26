@@ -2,15 +2,13 @@
 
 use asked.{
     ActionContext, ActionData, OfActions, OfDocument, OfPlace, OfRange, OfReferences, OfRename,
-    PickedAction, TextDocument, params,
+    OfSearch, PickedAction, TextDocument, params,
 }
 use checked.{Checked, Reach}
 use core.alloc.Heap
 use core.cmp.Eq
-use core.panic.panic
 use core.string.String
 use core.vec.Vec
-use document.Document
 use documents.Documents
 use drawn.{drawn_colors, drawn_hints}
 use ide.actions.{ActionKind, actions}
@@ -31,18 +29,22 @@ use serial.json.value.Json
 use source.span.Location
 use told.text_of
 
-/// A request about a document, which waits where the document's program is not read yet.
-export struct Question {
-    pub id: Json,
-    pub kind: QuestionKind,
-    /// The document's name.
-    pub name: String,
-    /// How often the files of its program were others on the disk than it was answered of.
-    pub outdated_count: u8,
+/// A request that waits where a program is not read yet.
+pub struct Question { pub id: Json, pub asked: Asked }
+
+/// What a request asks. That of a document ends as the document has another text.
+pub enum Asked {
+    /// Of the document `name`, which the program of its text answers.
+    Here(name: String, what: HereQuestion),
+    /// What may be written at a place of the document `name`, which takes a program of its own: the text with a name there.
+    Completion(name: String, at: Position),
+    Changes(asked: AskedChanges),
+    /// What the open workspaces declare.
+    Symbols(query: String),
 }
 
 @derive(Eq)
-pub enum QuestionKind {
+pub enum HereQuestion {
     /// What each name is.
     Colors,
     /// The types that are not written, of the names between two places.
@@ -50,15 +52,6 @@ pub enum QuestionKind {
     OfPlace(at: Position, what: PlaceQuestion),
     /// What may be written between two places.
     Actions(range: Range, only: Option[Vec[String]]),
-    /// The changes of the action with this title, one of those between two places of the text that the editor calls
-    /// `version`. They are tried in a program of its own.
-    Action(
-        range: Range,
-        title: String,
-        version: Option[i32],
-        /// What is checked before it is known what it does.
-        reach: Reach,
-    ),
 }
 
 @derive(Eq)
@@ -71,33 +64,62 @@ pub enum PlaceQuestion {
     /// Whether the name may be changed.
     Renamable,
     References(has_declaration: bool),
-    /// Of what may be written, which takes a program of its own: the text with a name at the place.
-    Completion,
-    /// Of another name, which is tried in a program of its own.
-    Rename(name: String),
 }
 
-impl QuestionKind {
+/// Changes that a person picked, which are tried in a program of their own before they are said.
+export struct AskedChanges {
+    /// The document's name.
+    pub name: String,
+    pub picked: PickedChanges,
+    /// How often the files of its program were others on the disk than it was answered of.
+    pub outdated_count: u8,
+}
+
+pub enum PickedChanges {
+    /// Another name for what stands at a place.
+    Rename(at: Position, name: String),
+    /// Those of the action with this title, one of those between two places of the text that the editor calls
+    /// `version`.
+    Action(
+        range: Range,
+        title: String,
+        version: Option[i32],
+        /// What is checked before it is known what it does.
+        reach: Reach,
+    ),
+}
+
+impl PickedChanges {
+    /// What is checked before they are known.
+    pub fn reach(self: &Self) -> Reach {
+        match self {
+            .Rename(..) => Reach.Program,
+            .Action(reach:, ..) => *reach,
+        }
+    }
+}
+
+impl Asked {
     /// What `method` asks with the parameters in `message`. `None` where it is no method of these, and an error where
     /// the parameters lack what it takes.
-    pub fn of_method(
-        heap: Heap,
-        method: &Str,
-        message: &Str,
-    ) -> Result[Option[AskedQuestion], Failure] {
+    pub fn of_method(heap: Heap, method: &Str, message: &Str) -> Result[Option[Asked], Failure] {
         let what = match method {
+            "workspace/symbol" => {
+                let OfSearch(query:) = params(heap, message)?
+                return Ok(Some(Asked.Symbols(query.move())))
+            },
             "textDocument/semanticTokens/full" => {
                 let OfDocument(text_document:) = params(heap, message)?
-                return asked(text_document.move(), QuestionKind.Colors)
+                return here(text_document.move(), HereQuestion.Colors)
             },
             "textDocument/inlayHint" => {
                 let OfRange(text_document:, range:) = params(heap, message)?
-                return asked(text_document.move(), QuestionKind.Hints(range))
+                return here(text_document.move(), HereQuestion.Hints(range))
             },
             "textDocument/codeAction" => {
                 let OfActions(text_document:, range:, context:) = params(heap, message)?
                 let ActionContext(only:) = context.move()
-                return asked(text_document.move(), QuestionKind.Actions(range:, only: only.move()))
+                return here(text_document.move(), HereQuestion.Actions(range:, only: only.move()))
             },
             "codeAction/resolve" => {
                 let PickedAction(title:, kind:, data:) = params(heap, message)?
@@ -106,10 +128,20 @@ impl QuestionKind {
                 let is_fix = text_of(&kind) == Some(action_kind(ActionKind.Fix))
                 let reach = if is_fix { Reach.File } else { Reach.Program }
                 let version = text_document.version
-                return asked(
+                return changes(
                     text_document.move(),
-                    QuestionKind.Action(range:, title: title.move(), version:, reach:),
+                    PickedChanges.Action(range:, title: title.move(), version:, reach:),
                 )
+            },
+            "textDocument/rename" => {
+                let OfPlace(text_document:, position: at) = params(heap, message)?
+                let OfRename(new_name: name) = params(heap, message)?
+                return changes(text_document.move(), PickedChanges.Rename(at:, name: name.move()))
+            },
+            "textDocument/completion" => {
+                let OfPlace(text_document:, position: at) = params(heap, message)?
+                let TextDocument(uri: name, ..) = text_document.move()
+                return Ok(Some(Asked.Completion(name: name.move(), at:)))
             },
             "textDocument/hover" => PlaceQuestion.Hover,
             "textDocument/definition" => PlaceQuestion.Definition,
@@ -117,43 +149,35 @@ impl QuestionKind {
             "textDocument/documentHighlight" => PlaceQuestion.Uses,
             "textDocument/signatureHelp" => PlaceQuestion.Parameters,
             "textDocument/prepareRename" => PlaceQuestion.Renamable,
-            "textDocument/completion" => PlaceQuestion.Completion,
             "textDocument/references" => {
                 let OfReferences(context:) = params(heap, message)?
                 PlaceQuestion.References(context.include_declaration)
             },
-            "textDocument/rename" => {
-                let OfRename(new_name:) = params(heap, message)?
-                PlaceQuestion.Rename(new_name.move())
-            },
             _ => return Ok(None),
         }
-        let OfPlace(text_document:, position:) = params(heap, message)?
-        asked(text_document.move(), QuestionKind.OfPlace(at: position, what: what.move()))
+        let OfPlace(text_document:, position: at) = params(heap, message)?
+        here(text_document.move(), HereQuestion.OfPlace(at:, what: what.move()))
     }
 
-    /// What it is answered from. `None` of one that has a program of its own.
-    pub fn reach(self: &Self) -> Option[Reach] {
+    /// The document it is of.
+    pub fn name(self: &Self) -> Option[&Str] {
         match self {
-            .Colors | .Hints(..) | .Actions(..) => Some(Reach.File),
-            .Action(..) => None,
-            .OfPlace(what:, ..) => match what {
-                .Hover | .Definition | .TypeDefinition | .Uses | .Parameters | .Renamable => {
-                    Some(Reach.File)
-                },
-                .References(_) => Some(Reach.Program),
-                .Completion | .Rename(_) => None,
-            },
+            .Here(name:, ..) | .Completion(name:, ..) => Some(name.as_str()),
+            .Changes(asked) => Some(asked.name.as_str()),
+            .Symbols(_) => None,
         }
     }
 }
 
-/// What a request asks, and of which document.
-pub struct AskedQuestion { pub uri: String, pub kind: QuestionKind }
+fn here(document: TextDocument, what: HereQuestion) -> Result[Option[Asked], Failure] {
+    let TextDocument(uri: name, ..) = document.move()
+    Ok(Some(Asked.Here(name: name.move(), what: what.move())))
+}
 
-fn asked(document: TextDocument, kind: QuestionKind) -> Result[Option[AskedQuestion], Failure] {
-    let TextDocument(uri:, ..) = document.move()
-    Ok(Some(AskedQuestion(uri: uri.move(), kind: kind.move())))
+fn changes(document: TextDocument, picked: PickedChanges) -> Result[Option[Asked], Failure] {
+    let TextDocument(uri: name, ..) = document.move()
+    let asked = AskedChanges(name: name.move(), picked: picked.move(), outdated_count: 0)
+    Ok(Some(Asked.Changes(asked.move())))
 }
 
 /// A `Hover`.
@@ -167,25 +191,30 @@ struct DocumentHighlight { range: Range }
 @derive(Encode)
 struct Placeholder { range: Range, placeholder: &Str }
 
-impl Question {
-    /// The document it is of.
-    pub fn document(self: &Self, documents: &Documents) -> &Document from documents {
-        documents.get(self.name.as_str()) else { panic("the questions of a document end with it") }
+impl HereQuestion {
+    /// What is checked before it is answered.
+    pub fn reach(self: &Self) -> Reach {
+        match self {
+            .OfPlace(what: .References(_), ..) => Reach.Program,
+            .Colors | .Hints(..) | .OfPlace(..) | .Actions(..) => Reach.File,
+        }
     }
 
-    /// Appends the answer of a kind that has a reach to `out`, `null` where there is nothing to say, or gives why there
-    /// is none.
+    /// Appends the answer to the request `id` about the document `name` to `out`, `null` where there is nothing to say,
+    /// or gives why there is none.
     pub fn answer(
         self: &Self,
+        id: &Json,
+        name: &Str,
         checked: Checked,
         documents: &Documents,
         encoding: Encoding,
         out: &mut String,
     ) -> Result[(), String] {
         let Checked(program:, file:, folder:) = checked
-        let (heap:, id:) = (heap: program.heap, id: &self.id)
+        let heap = program.heap
         let source = &program.sources.files()[file]
-        let (at:, what:) = match &self.kind {
+        let (at:, what:) = match self {
             .Colors => {
                 let colors = colors(program, file)
                 let drawn = drawn_colors(heap, source, colors.as_slice(), encoding)
@@ -201,15 +230,14 @@ impl Question {
             .Actions(range:, only:) => {
                 let actions = actions(program, file, span_of(source, *range, encoding))
                 let asked = AskedActions(
-                    name: self.name.as_str(),
-                    version: self.document(documents).version,
+                    name:,
+                    version: documents.of_question(name).version,
                     range: *range,
                     only: only.as_ref(),
                 )
                 answer(heap, id, offered(heap, actions.as_slice(), &asked), out)
                 return Ok(())
             },
-            .Action(..) => panic("it is answered of a program of its own"),
             .OfPlace(at:, what:) => (at: offset(source, *at, encoding), what:),
         }
         match what {
@@ -257,7 +285,6 @@ impl Question {
                 let places = file_places(program, places.as_slice(), documents, encoding)
                 answer(heap, id, places.move(), out)
             },
-            .Completion | .Rename(_) => panic("it is answered of a program of its own"),
         }
         Ok(())
     }

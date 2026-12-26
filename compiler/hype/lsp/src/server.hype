@@ -2,17 +2,16 @@
 
 use abilities.{FILE_WATCH, Introduction}
 use asked.{
-    Cancelled, Changed, FILE_CHANGED, FileChange, FilesChanged, Head, OfDocument, OfSearch, Opened,
+    Cancelled, Changed, FILE_CHANGED, FileChange, FilesChanged, Head, OfDocument, Opened,
     OpenedText, Started, params,
 }
-use checked.{Checked, Reach}
+use checked.Checked
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
 use core.mem.replace
-use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use document.{Document, Homed, Place}
@@ -27,11 +26,11 @@ use ide.text_edit.format
 use ide.trial.{Trial, Tried}
 use offers.completion_list
 use picked.Picked
-use position.{Encoding, Range, offset, range}
+use position.{Encoding, Position, Range, offset, range}
 use protocol.{Failure, REQUEST_FAILED, fold_kind, symbol_kind}
-use question.{AskedQuestion, Question, QuestionKind}
+use question.{Asked, AskedChanges, HereQuestion, Question}
 use said.{Edit, answer, answer_null, ask, edit, fail_request, refuse}
-use search.Search
+use search.answer_symbols
 use sema.drive.check_cursor
 use sema.drive.read.read_program
 use sema.program.Program
@@ -62,7 +61,6 @@ export struct Server {
     told: Told,
     /// Those whose program is not read yet, in the order they came in.
     questions: Vec[Question],
-    searches: Vec[Search],
 }
 
 /// How many questions wait at most: more than an editor asks between two texts.
@@ -91,12 +89,12 @@ export enum Work {
 /// What a program is read for.
 export enum Reason {
     Check,
-    /// To answer `question`: the text of its document is `asked`'s.
-    Completion(question: Question, asked: AskedText),
-    /// To hold it to `trial`, as it has the changes that `question` asks for, whose places are in the `file_count` files of
+    /// To answer the request `id` for what may be written: the text of its document `name` is `asked`'s.
+    Completion(id: Json, name: String, asked: AskedText),
+    /// To hold it to `trial`, as it has the changes that the request `id` asks for, whose places are in the `file_count` files of
     /// the program before. Those have to be on the disk as they are there, or it is [`outdated`](Server::outdated). `answer`
     /// is what is said then.
-    Trial(question: Question, trial: Trial, answer: String, file_count: usize),
+    Trial(id: Json, changes: AskedChanges, trial: Trial, answer: String, file_count: usize),
 }
 
 @derive(Copy, Eq)
@@ -129,7 +127,6 @@ impl Server {
             workspaces: Workspaces.new(heap),
             told: Told.new(heap),
             questions: Vec.new(heap),
-            searches: Vec.new(heap),
         )
     }
 
@@ -183,13 +180,12 @@ impl Server {
                 self.questions.push(question.move())
                 continue
             }
-            trial = match &question.kind {
-                .OfPlace(what: .Completion, ..) => self.completion_trial(question.move(), out),
-                .OfPlace(what: .Rename(_), ..) | .Action(..) => {
-                    self.changes_trial(question.move(), out)
-                },
-                _ => {
-                    self.questions.push(question.move())
+            let Question(id:, asked:) = question.move()
+            trial = match asked.move() {
+                .Completion(name:, at:) => self.completion_trial(id.move(), name.move(), at, out),
+                .Changes(changes) => self.changes_trial(id.move(), changes.move(), out),
+                asked => {
+                    self.questions.push(Question(id: id.move(), asked: asked.move()))
                     None
                 },
             }
@@ -197,13 +193,16 @@ impl Server {
         trial
     }
 
-    fn completion_trial(self: &mut Self, question: Question, out: &mut String) -> Option[Work] {
+    fn completion_trial(
+        self: &mut Self,
+        id: Json,
+        name: String,
+        at: Position,
+        out: &mut String,
+    ) -> Option[Work] {
         let heap = self.heap
-        let document = question.document(&self.documents)
-        let at = match &question.kind {
-            .OfPlace(at:, what: .Completion) => offset(&document.source, *at, self.style.encoding),
-            _ => { panic("a question of what may be written") },
-        }
+        let document = self.documents.of_question(name.as_str())
+        let at = offset(&document.source, at, self.style.encoding)
         let asked = AskedText.new(heap, document.source.text(), at)
         match &document.place, &document.home, asked.move() {
             .Known(uri:, ..), .Folder(folder), Some(asked) if document.kind == FileKind.Module => {
@@ -215,12 +214,16 @@ impl Server {
                         folder: String.from(heap, folder.as_str()),
                         before: self.workspaces.lend(folder.as_str()),
                         texts: texts.move(),
-                        reason: Reason.Completion(question: question.move(), asked: asked.move()),
+                        reason: Reason.Completion(
+                            id: id.move(),
+                            name: name.move(),
+                            asked: asked.move(),
+                        ),
                     ),
                 )
             },
             _, _, _ => {
-                answer_null(heap, &question.id, out)
+                answer_null(heap, &id, out)
                 None
             },
         }
@@ -228,39 +231,40 @@ impl Server {
 
     /// The program that has the changes a question asks for. Where too little is checked to know them, it goes on to
     /// wait.
-    fn changes_trial(self: &mut Self, question: Question, out: &mut String) -> Option[Work] {
+    fn changes_trial(
+        self: &mut Self,
+        id: Json,
+        changes: AskedChanges,
+        out: &mut String,
+    ) -> Option[Work] {
         let heap = self.heap
-        let id = &question.id
-        let reach = match &question.kind {
-            .Action(reach:, ..) => *reach,
-            _ => Reach.Program,
-        }
-        let document = question.document(&self.documents)
-        let checked = match self.workspaces.checked(document, reach) {
+        let document = self.documents.of_question(changes.name.as_str())
+        let checked = match self.workspaces.checked(document, changes.picked.reach()) {
             .Waits => {
-                self.questions.push(question.move())
+                self.questions.push(Question(id: id.move(), asked: Asked.Changes(changes.move())))
                 return None
             },
             .Alone => {
-                self.refuse(id, "the file is in no package that can be read", out)
+                self.refuse(&id, "the file is in no package that can be read", out)
                 return None
             },
             .Checked(checked) => checked,
         }
-        let picked = Picked.of(&question, checked, &self.documents, self.style)
-        let Picked(tried: Tried(changes:, trial:, ..), answer:) = match picked.move() {
-            Ok(picked) => picked.move(),
-            Err(why) => {
-                self.refuse(id, why.as_str(), out)
-                return None
-            },
-        }
+        let picked = Picked.of(&id, &changes.picked, checked, &self.documents, self.style)
+        let Picked(tried: Tried(changes: texts_changed, trial:, ..), answer:) =
+            match picked.move() {
+                Ok(picked) => picked.move(),
+                Err(why) => {
+                    self.refuse(&id, why.as_str(), out)
+                    return None
+                },
+            }
         let Checked(program:, folder:, ..) = checked
         let file_count = program.sources.files().len()
         mut texts = self.documents.texts()
         for one in program.sources.files().ids() {
             let source = &program.sources.files()[one]
-            if changed(heap, changes.as_slice(), one, source.text()) is Some(text) {
+            if changed(heap, texts_changed.as_slice(), one, source.text()) is Some(text) {
                 texts.insert(uri.of_path(heap, source.name()), text.move()).drop()
             }
         }
@@ -271,7 +275,8 @@ impl Server {
                 folder: folder.move(),
                 texts: texts.move(),
                 reason: Reason.Trial(
-                    question: question.move(),
+                    id: id.move(),
+                    changes: changes.move(),
                     trial: trial.move(),
                     answer: answer.move(),
                     file_count:,
@@ -318,18 +323,15 @@ impl Server {
     ) {
         match reason.move() {
             .Check => { },
-            .Completion(question:, asked:) => {
-                return self.complete(folder, &question, &asked, given.move(), out)
+            .Completion(id:, name:, asked:) => {
+                return self.complete(folder, &id, name.as_str(), &asked, given.move(), out)
             },
-            .Trial(question:, trial:, answer:, file_count:) => {
-                let program = given.move() catch _ {
-                    return self.refuse(&question.id, FILES_CHANGED, out)
-                }
+            .Trial(id:, changes:, trial:, answer:, file_count:) => {
+                let program = given.move() catch _ { return self.refuse(&id, FILES_CHANGED, out) }
                 if program.sources.files().len() != file_count {
-                    return self.outdated(folder, program.move(), question.move(), out)
+                    return self.outdated(folder, program.move(), id.move(), changes.move(), out)
                 }
-                let id = &question.id
-                return self.finish_trial(folder, id, &trial, answer.as_str(), program.move(), out)
+                return self.finish_trial(folder, &id, &trial, answer.as_str(), program.move(), out)
             },
         }
         mut listener = Listener(
@@ -346,37 +348,39 @@ impl Server {
     fn complete(
         self: &mut Self,
         folder: &Str,
-        question: &Question,
+        id: &Json,
+        name: &Str,
         asked: &AskedText,
         given: Result[Program, Report],
         out: &mut String,
     ) {
-        mut program = given.move() catch _ { return answer_null(self.heap, &question.id, out) }
-        let document = question.document(&self.documents)
+        mut program = given.move() catch _ { return answer_null(self.heap, id, out) }
+        let document = self.documents.of_question(name)
         if completion_in(&mut program, document, asked) is Some(completion) {
             let list = completion_list(self.heap, &document.source, &completion, self.style)
-            answer(self.heap, &question.id, list.move(), out)
+            answer(self.heap, id, list.move(), out)
         } else {
-            answer_null(self.heap, &question.id, out)
+            answer_null(self.heap, id, out)
         }
         self.workspaces.take_back(folder, program.move())
     }
 
-    /// Takes back the program of a folder, whose files are others on the disk now: `question` waits for them to be read
-    /// again.
+    /// Takes back the program of a folder, whose files are others on the disk now: the request `id` for `changes` waits for
+    /// them to be read again.
     export fn outdated(
         self: &mut Self,
         folder: &Str,
         program: Program,
-        mut question: Question,
+        id: Json,
+        mut changes: AskedChanges,
         out: &mut String,
     ) {
         self.workspaces.take_back(folder, program.move())
-        if question.outdated_count == OUTDATED_COUNT_MAX {
-            return self.refuse(&question.id, FILES_CHANGED, out)
+        if changes.outdated_count == OUTDATED_COUNT_MAX {
+            return self.refuse(&id, FILES_CHANGED, out)
         }
-        question.outdated_count += 1
-        self.questions.push(question.move())
+        changes.outdated_count += 1
+        self.questions.push(Question(id: id.move(), asked: Asked.Changes(changes.move())))
     }
 
     /// Gives the message `answer`, where the program that has the changes is what it is to be.
@@ -530,11 +534,11 @@ impl Server {
         if wrong is Some(failure) {
             return fail_request(heap, &id, failure, out)
         }
-        let question = QuestionKind.of_method(heap, method, message) catch failure {
+        let asked = Asked.of_method(heap, method, message) catch failure {
             return fail_request(heap, &id, failure, out)
         }
-        if question.move() is Some(AskedQuestion(uri:, kind:)) {
-            return self.ask(id.move(), uri.move(), kind.move(), out)
+        if asked.move() is Some(asked) {
+            return self.ask(Question(id: id.move(), asked: asked.move()), out)
         }
         let done = match method {
             "initialize" => self.start(&id, message, out),
@@ -543,7 +547,6 @@ impl Server {
                 answer_null(heap, &id, out)
                 Ok(())
             },
-            "workspace/symbol" => return self.search(id.move(), message, out),
             "textDocument/formatting" => self.formatting(&id, message, out),
             "textDocument/documentSymbol" => self.symbols(&id, message, out),
             "textDocument/foldingRange" => self.folding(&id, message, out),
@@ -554,78 +557,79 @@ impl Server {
         }
     }
 
-    /// Answers a question of the document `name`, or keeps it until it can be.
-    fn ask(self: &mut Self, id: Json, name: String, kind: QuestionKind, out: &mut String) {
-        let document = self.documents.get(name.as_str()) else {
-            return fail_request(self.heap, &id, Failure.BadParams, out)
+    /// Answers a question, or keeps it until it can be.
+    fn ask(self: &mut Self, question: Question, out: &mut String) {
+        let wrong = self.wrong(&question.asked)
+        if wrong is Some(failure) {
+            return fail_request(self.heap, &question.id, failure, out)
         }
-        if self.is_full() {
-            return fail_request(self.heap, &id, Failure.TooMany, out)
-        }
-        if &kind is .Action(version:, ..) && *version != document.version {
-            return fail_request(self.heap, &id, Failure.Changed, out)
-        }
-        self.questions.push(
-            Question(id: id.move(), kind: kind.move(), name: name.move(), outdated_count: 0),
-        )
+        self.questions.push(question.move())
         self.answer_questions(out)
     }
 
-    /// Whether as many wait as are kept.
-    fn is_full(self: &Self) -> bool {
-        self.questions.len() + self.searches.len() == QUESTION_COUNT_MAX
-    }
-
-    /// Answers what the workspaces declare, or keeps the question until they are read.
-    fn search(self: &mut Self, id: Json, message: &Str, out: &mut String) {
-        let OfSearch(query:) = params(self.heap, message) catch failure {
-            return fail_request(self.heap, &id, failure, out)
+    /// Why a question is not taken.
+    fn wrong(self: &Self, asked: &Asked) -> Option[Failure] {
+        if asked.name() is Some(name) {
+            let document = self.documents.get(name) else { return Some(Failure.BadParams) }
+            if asked is .Changes(AskedChanges(picked: .Action(version:, ..), ..)) &&
+                    *version != document.version {
+                return Some(Failure.Changed)
+            }
         }
-        if self.is_full() {
-            return fail_request(self.heap, &id, Failure.TooMany, out)
-        }
-        self.searches.push(Search(id: id.move(), asked: query.move()))
-        self.answer_questions(out)
-    }
-
-    fn answer_searches(self: &mut Self, out: &mut String) {
-        if self.searches.is_empty() || !self.has_homes() {
-            return
-        }
-        let programs = self.workspaces.programs() else { return }
-        for search in &self.searches {
-            let encoding = self.style.encoding
-            search.answer(self.heap, programs.as_slice(), &self.documents, encoding, out)
-        }
-        self.searches.clear()
+        (self.questions.len() == QUESTION_COUNT_MAX).then(|| Failure.TooMany)
     }
 
     /// Answers the questions whose program is read.
     fn answer_questions(self: &mut Self, out: &mut String) {
-        self.answer_searches(out)
         for question in replace(&mut self.questions, Vec.new(self.heap)) {
-            let reach = question.kind.reach() else {
-                self.questions.push(question.move())
-                continue
+            let has_answer = match &question.asked {
+                .Here(name:, what:) => self.answer_here(&question.id, name.as_str(), what, out),
+                .Symbols(query) => self.answer_symbols(&question.id, query.as_str(), out),
+                .Completion(..) | .Changes(_) => false,
             }
-            match self.workspaces.checked(question.document(&self.documents), reach) {
-                .Waits => self.questions.push(question.move()),
-                .Alone => answer_null(self.heap, &question.id, out),
-                .Checked(checked) => {
-                    let encoding = self.style.encoding
-                    let said = question.answer(checked, &self.documents, encoding, out)
-                    if said.move() is Err(why) {
-                        self.refuse(&question.id, why.as_str(), out)
-                    }
-                },
+            if !has_answer {
+                self.questions.push(question.move())
             }
         }
+    }
+
+    /// Whether what the program of the document `name` answers has its answer now.
+    fn answer_here(
+        self: &mut Self,
+        id: &Json,
+        name: &Str,
+        what: &HereQuestion,
+        out: &mut String,
+    ) -> bool {
+        match self.workspaces.checked(self.documents.of_question(name), what.reach()) {
+            .Waits => { return false },
+            .Alone => answer_null(self.heap, id, out),
+            .Checked(checked) => {
+                let encoding = self.style.encoding
+                let said = what.answer(id, name, checked, &self.documents, encoding, out)
+                if said.move() is Err(why) {
+                    self.refuse(id, why.as_str(), out)
+                }
+            },
+        }
+        true
+    }
+
+    /// Whether what the workspaces declare is known, and said.
+    fn answer_symbols(self: &Self, id: &Json, query: &Str, out: &mut String) -> bool {
+        if !self.has_homes() {
+            return false
+        }
+        let programs = self.workspaces.programs() else { return false }
+        let encoding = self.style.encoding
+        answer_symbols(self.heap, id, query, programs.as_slice(), &self.documents, encoding, out)
+        true
     }
 
     /// Ends the questions of a document whose text is another now: their places were in the one before.
     fn end_questions(self: &mut Self, name: &Str, out: &mut String) {
         for question in replace(&mut self.questions, Vec.new(self.heap)) {
-            if question.name.as_str() == name {
+            if question.asked.name() == Some(name) {
                 fail_request(self.heap, &question.id, Failure.Changed, out)
             } else {
                 self.questions.push(question.move())
@@ -637,12 +641,8 @@ impl Server {
     fn cancel(self: &mut Self, id: &Json, out: &mut String) {
         if self.questions.iter().position(|question| question.id == *id) is Some(at) {
             self.questions.remove(at).drop()
-        } else if self.searches.iter().position(|search| search.id == *id) is Some(at) {
-            self.searches.remove(at).drop()
-        } else {
-            return
+            fail_request(self.heap, id, Failure.Cancelled, out)
         }
-        fail_request(self.heap, id, Failure.Cancelled, out)
     }
 
     /// Says to a person why what they ask for is not done.

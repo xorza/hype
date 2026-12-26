@@ -2,7 +2,6 @@
 
 use checked.Checked
 use core.iter.Iterator
-use core.panic.panic
 use core.string.String
 use documents.Documents
 use error_list.Style
@@ -11,16 +10,18 @@ use ide.rename.rename
 use ide.trial.Tried
 use offers.{code_action, workspace_edit}
 use position.{offset, span_of}
-use question.Question
+use question.PickedChanges
 use said
+use serial.json.value.Json
 
 /// The changes that a person picked, and the message that is said once they are tried.
 pub struct Picked { pub tried: Tried, pub answer: String }
 
 impl Picked {
-    /// What `question` asks to be changed, or why nothing is. The places are in the texts as they are.
+    /// What the request `id` asks to be changed, or why nothing is. The places are in the texts as they are.
     pub fn of(
-        question: &Question,
+        id: &Json,
+        changes: &PickedChanges,
         checked: Checked,
         documents: &Documents,
         style: Style,
@@ -29,12 +30,12 @@ impl Picked {
         let heap = program.heap
         let source = &program.sources.files()[file]
         mut answer = String.new(heap)
-        let tried = match &question.kind {
-            .OfPlace(at:, what: .Rename(name)) => {
+        let tried = match changes {
+            .Rename(at:, name:) => {
                 let at = offset(source, *at, style.encoding)
                 let tried = rename(program, folder, file, at, name.as_str())?
                 let edit = workspace_edit(program, tried.changes.as_slice(), documents, style)
-                said.answer(heap, &question.id, edit.move(), &mut answer)
+                said.answer(heap, id, edit.move(), &mut answer)
                 tried.move()
             },
             .Action(range:, title:, ..) => {
@@ -45,10 +46,9 @@ impl Picked {
                 let tried = action.tried(program)?
                 let edit = workspace_edit(program, tried.changes.as_slice(), documents, style)
                 let action = code_action(action, Some(edit.move()), None)
-                said.answer(heap, &question.id, action.move(), &mut answer)
+                said.answer(heap, id, action.move(), &mut answer)
                 tried.move()
             },
-            _ => { panic("a question that changes nothing") },
         }
         Ok(Picked(tried: tried.move(), answer: answer.move()))
     }

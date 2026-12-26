@@ -1,6 +1,7 @@
 use core.alloc.Heap
 use core.iter.Iterator
 use core.map.{Iter, Map}
+use core.panic.panic
 use core.path.is_absolute
 use core.string.String
 use document.{Document, Home, Place}
@@ -17,6 +18,11 @@ impl Documents {
 
     pub fn get(self: &Self, name: &Str) -> Option[&Document] {
         self.files.get(name)
+    }
+
+    /// The document that a question which waits is of.
+    pub fn of_question(self: &Self, name: &Str) -> &Document {
+        self.get(name) else { panic("the questions of a document end with it") }
     }
 
     pub fn get_mut(self: &mut Self, name: &Str) -> Option[&mut Document] {

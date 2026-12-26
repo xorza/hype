@@ -87,11 +87,11 @@ fn do_work(heap: Heap, server: &mut Server, core: ContentHash, work: Work, out: 
         .Read(folder:, before:, texts:, reason:) => {
             let folder = folder.as_str()
             match reason.move(), before.move() {
-                .Trial(question:, ..), Some(program) if !editor.is_on_disk(
+                .Trial(id:, changes:, ..), Some(program) if !editor.is_on_disk(
                     heap,
                     &program,
                     &server.texts(),
-                ) => server.outdated(folder, program.move(), question.move(), out),
+                ) => server.outdated(folder, program.move(), id.move(), changes.move(), out),
                 reason, before => {
                     let reader = Reader.Editor(texts: &texts, core:)
                     let given = editor.program(heap, folder, before.move(), reader)

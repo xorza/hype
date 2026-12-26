@@ -539,12 +539,6 @@ None is open: each answer is among the decisions of section 2.
 
 A shared case is one that both compilers read. The bootstrap writes its expected file, and a change of a rule or of a text goes into both compilers in the batch that has the case.
 
-#### front-18. Two kinds of question
-Files: `compiler/hype/lsp/src/question.hype`, `picked.hype`, `server.hype`
-Needs: front-17      Waits for the owner: nothing
-- [ ] `compiler/hype/lsp/src/question.hype:43`: one enum holds the questions of the text's program and those with a program of their own. An `Option` and four panics tell them apart, and a kind that one `match` forgets waits for ever. Target: `Asked`, `HereQuestion`, `TrialQuestion` and `PickedChange` as in 2.1.
-      Test: the conversations that exist.
-
 #### front-19. `server.hype` by its parts
 Files: `compiler/hype/lsp/src/server.hype`, `client.hype`, `message.hype`, `queue.hype`, `document_answers.hype` (new), `error_list.hype`, `told.hype`, `search.hype` (goes), `lsp/AGENTS.md`
 Needs: front-18      Waits for the owner: nothing
@@ -654,3 +648,4 @@ Needs: sema-bodies-15, sema-bodies-17, c-19      Waits for the owner: nothing
 - **front-21**: each link to a module or to a folder of them is refused, and not only one that leads out of the package or to another module: one to a
   file beside `src` has two paths as well, and the rule is said in fewer words. The decision is in `docs/DESIGN.md`.
 - **front-17**: `text_of` stays shared, as three modules ask an `Option[String]` for its text; a version is an `i32` and a changed file a `FileChange` since the messages are read by `hype.serial`.
+- **front-18**: `Asked` has `Completion` and `Changes` beside `Here` and `Symbols`, and no `Trial` around the two. `AskedChanges` go to the reader of the program and back without their question, so nothing that has them asks which kind it is.

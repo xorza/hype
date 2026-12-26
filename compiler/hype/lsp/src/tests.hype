@@ -3,7 +3,6 @@
 @when(test) module
 
 use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.Iterator
 use core.map.Map
 use core.number.Parse
@@ -1004,10 +1003,10 @@ fn said_outdated(heap: Heap, server: &mut Server, disks: &[Disk], message: &Str)
     mut nth = 0_usize
     while server.work(&mut out) is Some(work) {
         match work.move() {
-            .Read(folder:, before: Some(before), reason: .Trial(question:, ..), ..) if nth + 1 <
+            .Read(folder:, before: Some(before), reason: .Trial(id:, changes:, ..), ..) if nth + 1 <
                     disks.len() => {
                 nth += 1
-                server.outdated(folder.as_str(), before.move(), question.move(), &mut out)
+                server.outdated(folder.as_str(), before.move(), id.move(), changes.move(), &mut out)
             },
             work => done(heap, server, &disks[nth], work.move(), &mut out),
         }

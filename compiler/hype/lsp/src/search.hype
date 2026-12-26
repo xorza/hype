@@ -1,4 +1,4 @@
-//! A question of what the open workspaces declare, which is of no document.
+//! What the open workspaces declare.
 
 use core.alloc.Heap
 use core.string.String
@@ -13,38 +13,35 @@ use serial.encode.Encode
 use serial.json.value.Json
 use serial.name.{JsonNames, Spelling}
 
-/// One that waits where a program is not read yet. No change ends it, as it has no place in a text.
-pub struct Search { pub id: Json, pub asked: String }
-
 @derive(Encode)
 @JsonNames(spelling: Spelling.Camel)
 struct SymbolInformation { name: &Str, kind: u8, container_name: &Str, location: FilePlace }
 
-impl Search {
-    pub fn answer(
-        self: &Self,
-        heap: Heap,
-        programs: &[&Program],
-        documents: &Documents,
-        encoding: Encoding,
-        out: &mut String,
-    ) {
-        let found = found(heap, programs, self.asked.as_str())
-        mut all: Vec[SymbolInformation] = Vec.new(heap)
-        for one in &found {
-            let uri = documents.name_of(one.source) else { continue }
-            all.push(
-                SymbolInformation(
-                    name: one.name.as_str(),
-                    kind: symbol_kind(one.kind),
-                    container_name: one.module.as_str(),
-                    location: FilePlace(
-                        uri: uri.move(),
-                        range: range(one.source, one.name_at, encoding),
-                    ),
+/// Answers the request `id` for what `query` names.
+pub fn answer_symbols(
+    heap: Heap,
+    id: &Json,
+    query: &Str,
+    programs: &[&Program],
+    documents: &Documents,
+    encoding: Encoding,
+    out: &mut String,
+) {
+    let found = found(heap, programs, query)
+    mut all: Vec[SymbolInformation] = Vec.new(heap)
+    for one in &found {
+        let uri = documents.name_of(one.source) else { continue }
+        all.push(
+            SymbolInformation(
+                name: one.name.as_str(),
+                kind: symbol_kind(one.kind),
+                container_name: one.module.as_str(),
+                location: FilePlace(
+                    uri: uri.move(),
+                    range: range(one.source, one.name_at, encoding),
                 ),
-            )
-        }
-        answer(heap, &self.id, all.move(), out)
+            ),
+        )
     }
+    answer(heap, id, all.move(), out)
 }
