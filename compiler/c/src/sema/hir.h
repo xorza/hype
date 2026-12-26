@@ -181,6 +181,8 @@ struct Function {
     size_t arity, index, impl_count;
     Binding *params;
     Expr *body;
+    // What a closure's code needs in force and passes to nothing, which it captures all the same.
+    Expr *held;
     Trait *trait, *effect_owner;
     Effects effects;
     const Implementation *implementation, *default_of;

@@ -2,10 +2,13 @@
 name = "corpus.err_called_by_c"
 unsafe = true
 //- main
+use core.alloc.Heap
+use core.box.Box
 effect Out { fn print(self: &Self, n: i32) }
 struct Quiet { }
 impl Out for Quiet { fn print(self: &Self, n: i32) { } }
 struct Pair { a: i32, b: i32 }
+struct Handed { out: &dyn Out }
 
 // What it takes and returns, and what it may not be.
 @layout(c)
@@ -28,6 +31,27 @@ extern fn calls(n: i32) uses Out { passed(n) }
 extern fn lends(n: i32) uses Out { let out = &Out }
 extern fn undeclared(n: i32) { prints(n) }
 fn passed(n: i32) uses Out { Out.print(n) }
+
+// A closure holds the implementation in force, which C hands none of, though none is passed.
+unsafe extern fn says(n: i32) uses Out
+fn runs(f: &fn(i32)) { f(1) }
+extern fn in_closure(n: i32) uses Out { runs(|m| unsafe { says(m) }) }
+extern fn in_closure_by_reference(handed: *Handed) uses Out {
+    let out = unsafe { (*handed).out }
+    runs(|m| out.print(m))
+}
+extern fn in_closure_as_value(n: i32) uses Out {
+    runs(|m| {
+        let f = says
+        unsafe { f(m) }
+    })
+}
+fn value_kept(heap: Heap) -> Box[fn(i32)] uses Out {
+    Box.new(heap, |m| {
+        let f = says
+        unsafe { f(m) }
+    })
+}
 
 fn past(point: Point) { unsafe { tell(1, point.move()) } }
 

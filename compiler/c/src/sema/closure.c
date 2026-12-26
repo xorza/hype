@@ -125,6 +125,9 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
     const Node *n = f->node;
     Captures captures = {.arena = arena, .function = f};
     collect(&captures, f->body, READ_CAPTURE, f->body);
+    for (const Expr *held = f->held; held; held = held->next) {
+        collect(&captures, held, READ_CAPTURE, held);
+    }
     f->qualified = closure_name(arena, parent);
     if (parent->origin) {
         f->generics = (Generics){0};

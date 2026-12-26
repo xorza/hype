@@ -28,8 +28,15 @@ unsafe extern fn prints(into: *mut u8, n: i32) uses Out {
         (*into).out.print(n)
         asks()
     }
-    with Out = Quiet() { Out.print(n) }
+    with Out = Quiet() {
+        Out.print(n)
+        gives(|m| unsafe { says(m) })
+    }
+    unsafe { says(n) }
 }
+
+unsafe extern fn says(n: i32) uses Out
+fn gives(f: &fn(i32)) { f(1) }
 
 fn runs(f: &fn(i64) -> i64) -> i64 { f(1) }
 

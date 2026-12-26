@@ -362,21 +362,6 @@ by the bootstrap after each batch: a count over the repository found nothing tha
 
 Each case below is one package. "Refused" cases end in `tests/check/*.err`, with the place given; "accepted" ones in `tests/run/*.out`, with the status.
 
-#### soundness-13. Reflection and bounds by what is meant
-Files: `program/specialize.hype`, `resolve/reflection.hype`, `check/traits.hype`, `reflection.c`, `traits.c`, `tests/run/reflection.hype`, `tests/run/effects.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `program/specialize.hype:39`, `reflection.c:71`: a body that writes `(T).name` or `(T).is_number` is not seen to read a type's reflection, so it is compiled once with the parameter itself, and gives the wrong text: both compilers end with status 3. Target: `ParamsNamed.param_at(node)`, which goes through `.Paren`, is asked by the reads of a property and of a marker; C's `parameter_field` goes through `N_PAREN`. `read_of` panics where the type
-      is still a parameter outside an instance, but for `declared_members`. Test: accepted in `reflection.hype`: `fn wrapped[T]() -> &Str { (T).name }` gives `i64` and `bool`, `((T)).is_number` gives `true` and `false`, and `(T).has(X)` what `T.has(X)` gives.
-- [ ] `check/traits.hype:348`, `traits.c:139`: in an instance, the bounds of the hidden parameter of an effect are taken for the program's own. So in `fn read[T](x: &T, fake: &Fake) -> i64 uses Clock`, whose body has a `comptime for`, `fake.now()` calls `Clock.now` and not the method of `Fake`: -1 is expected and both give the clock's. Target: `bounds_on` passes over a bound whose trait `is_effect`, as `bounds_of` does over the bounds of
-      an effect's parameter. Test: accepted in `effects.hype`: `fake.now()` is -1 under `with Clock = Other()` and under `with Clock = Fake(at: 7)`. A `T: Named` keeps its `name()` in the same body.
-
-#### soundness-14. A closure holds the effect it needs, passed or not
-Files: `check/effects.hype`, `check/closure.hype`, `effects.c`, `docs/DESIGN.md`, `tests/check/err_effect_references.hype`, `tests/check/err_called_by_c.hype`, `tests/check/called_by_c.hype`, `tests/run/effects.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `check/effects.hype:236`, `effects.c:300`: a closure that calls an `unsafe extern fn … uses Out` captures nothing, as nothing is passed. So `fn made(heap: Heap) -> Box[fn(i32)] uses Out { Box.new(heap, |n| says(n)) }` gives out a function that prints wherever it is called, with no `uses` to show it. Both compilers take it, seen by a run; over a Hype function that `uses Out` both refuse the same. Target: with a binding in force inside a closure, `capture` holds it for `.Nothing` too, and nothing is
-      passed; with none, in an `extern fn` with a body, the closure is an error: "no `Out` is in force in a function that C calls, for this closure to hold". That is Hype's alone, as C leaves out each file with a function that C calls. C: the same capture at `EXTERNAL_EFFECT`. Test: refused in `err_effect_references.hype`, at the closure, for `says` and for a Hype function `wraps`, in the same words. Accepted in `effects.hype`: `fn made() -> …` in which the closure is called before the function ends, and a `Box[fn(i32) uses dyn Out]`. In `err_called_by_c.hype`: refused, the closure `|m| unsafe { says(m) }` in an `extern fn called(n: i32) uses Out`; accepted in `called_by_c.hype`, the same under a `with Out = Quiet()`, and `says(n)` called by the body itself.
-- [ ] `docs/DESIGN.md:67`: Target: the sentence of batch 14. Test: none, a document.
-
 #### soundness-15. What the compiler calls is plain, and what `@exact` is for
 Files: `resolve/lang.hype`, `lang_shape.c`, `docs/DESIGN.md`, `tests/check/err_lang.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -423,3 +408,5 @@ Needs: soundness-18      Waits for the owner: nothing
 - **soundness-6**: each parameter that a bound names is exact, where the target left out one of a bound with no argument beside `Self`: an `impl[X] Run for Two[X, X]` makes two lifetimes one there too, and a destructor stored a reference that had ended.
   A destructor's parameter is also held to the marks of its type's, `@must_close` and `@unsized`, without which values of some types ended with no destructor.
 - **soundness-11**: a trait that bounds one of its parameters by a trait given `Self` has no `dyn` either, `trait Beside[T: Put[Self]]`, as in Rust; the target asked only the traits it builds on.
+- **soundness-14**: a closure also holds what is in force for an operation called on a reference and for an external function named as a value, where the target had a call of one alone: each let out a function that prints with no `uses` to show it.
+- **soundness-13**: `read_of` does not panic for a parameter: the members of a derived struct as it is declared may ask it for any name. It gives `Reflected.OfParam` for what an instance alone has, which no body takes as a value.

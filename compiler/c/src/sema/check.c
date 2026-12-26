@@ -1039,7 +1039,7 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
     Expr *base = site.receiver;
     signature(c->checked, f);
     if (is_effect(f->trait)) {
-        (void)effect_receiver(c, n, f);
+        (void)hold_effect(c, n, f, f->trait);
     }
     if (!f->trait || is_effect(f->trait)) {
         if (!check_visibility(c->module, at, f->module, f->node, token_of(f->node, R_NAME))) {
