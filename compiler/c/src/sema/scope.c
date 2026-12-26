@@ -151,8 +151,9 @@ static Tag exposure_of_type(Type type, Tag outer) {
         for (size_t i = 0; i < record_of(type)->count; i++) {
             outer = exposure_of_type(record_of(type)->members[i].type, outer);
         }
-    } else if (record_if_any(type) && record_of(type)->item) {
-        return exposure_of_args(record_of(type)->generics, with_item(record_of(type)->item, outer));
+    } else if (record_if_any(type) && named_record(type)->item) {
+        return exposure_of_args(named_record(type)->generics,
+                                with_item(named_record(type)->item, outer));
     }
     return outer;
 }
@@ -221,7 +222,7 @@ bool visible_from(const Module *from, const Module *owner, const Node *item) {
 }
 bool check_field_visibility(Checker *c, Type type, const Member *field, Span at,
                             FieldAccess access) {
-    const Module *owner = record_of(type)->item->module;
+    const Module *owner = named_record(type)->item->module;
     const Module *from = c->module;
     const Function *body = c->function;
     if (body && body->default_of && same_type(type, body->owner)) {
@@ -509,10 +510,10 @@ void resolve(Checked *checked) {
 }
 
 bool is_lang(Type type, Lang kind) {
-    if (!record_if_any(type) || !record_of(type)->item) {
+    if (!record_if_any(type) || !named_record(type)->item) {
         return false;
     }
-    const Item *item = record_of(type)->item;
+    const Item *item = named_record(type)->item;
     const Scope *scope = item->module->scope;
     return scope->lang->items[kind] == item;
 }

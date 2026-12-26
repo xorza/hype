@@ -87,6 +87,7 @@ Type impl_type(const Implementation *impl, Association *assoc) {
                                                        "` names needs itself")});
         return unknown;
     }
+    arena_keep(m->syntax.arena);
     assoc->resolving = true;
     Function owner = {.owner = impl->header.args.args[0].type,
                       .implementation = impl,
@@ -98,16 +99,10 @@ Type impl_type(const Implementation *impl, Association *assoc) {
                  .syntax = &m->syntax,
                  .generics = impl->generics,
                  .function = &owner,
-                 .exposure = exposure_of_args(impl->header.args,
-                                              tag_of(impl->header.trait->item->node, R_VISIBILITY)),
-                 .reserved_type = value};
+                 .exposure = exposure_of_args(
+                     impl->header.args, tag_of(impl->header.trait->item->node, R_VISIBILITY))};
     assoc->type = type_expression(&c, value);
     assoc->resolving = false;
-    // Substituting a field can ask for this very type. Publish its name before its fields.
-    const Record *r = record_if_any(assoc->type);
-    if (r && r->item && r->state == UNREAD) {
-        (void)record_instance(c.arena, r->item->value.record, r->generics);
-    }
     return assoc->type;
 }
 void check_association(Checker *c, const Implementation *impl, Association *assoc,

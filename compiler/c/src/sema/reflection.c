@@ -1,5 +1,4 @@
 #include "reflection.h"
-#include "instance.h"
 #include "traits.h"
 #include <string.h>
 
@@ -177,8 +176,7 @@ Reflected read_reflected(Checker *c, const Node *n) {
                             "` is an enum: which fields a value of it has, its variant says")});
                 return (Reflected){.kind = INVALID_REFLECTION};
             }
-            return (Reflected){.kind = REFLECT_FIELDS,
-                               .owner = materialize_argument(c->arena, type)};
+            return (Reflected){.kind = REFLECT_FIELDS, .owner = type};
         }
         if (property(c, n, "variants")) {
             return (Reflected){.kind = REFLECT_VARIANTS, .owner = type};
@@ -237,7 +235,7 @@ Type reflected_type(Checker *c, const Node *n) {
     return value.kind == REFLECT_TYPE ? value.owner : unknown;
 }
 static size_t list_count(Reflected list) {
-    const Record *record = record_if_any(list.owner);
+    const Record *record = whole_record(list.owner);
     if (!record) {
         return 0;
     }

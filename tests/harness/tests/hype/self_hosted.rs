@@ -17,7 +17,9 @@ use harness::{
 };
 
 use crate::bootstrap::{BOOTSTRAP, bootstrap};
-use crate::compiler::{COMPILER, PACKAGE, checkers, hype, scratch_left_in};
+#[cfg(unix)]
+use crate::compiler::scratch_left_in;
+use crate::compiler::{COMPILER, PACKAGE, checkers, hype};
 use crate::host::{HOST, LINUX_HOSTS, TARGETS, WINDOWS, executable_name, mark_of_hype};
 use crate::program::Program;
 use crate::random_program::RandomPrograms;

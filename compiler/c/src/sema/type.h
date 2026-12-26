@@ -66,7 +66,7 @@ struct Type {
     uint32_t nested;
     ThreadMarks threads;
     union {
-        const Record *record;
+        Record *record;
         const Type *element;
         const ArrayType *array;
         const Parameter *parameter;
@@ -87,6 +87,7 @@ struct ArrayType {
     const Parameter *parameter;
 };
 
+// The record a type names, whose fields may not be known: `record_of` finds them.
 static inline const Record *record_if_any(Type type) {
     switch (type.kind) {
     case STRUCT_TYPE:
@@ -97,7 +98,7 @@ static inline const Record *record_if_any(Type type) {
         return NULL;
     }
 }
-static inline const Record *record_of(Type type) {
+static inline const Record *named_record(Type type) {
     const Record *record = record_if_any(type);
     if (!record) {
         abort();
@@ -225,8 +226,9 @@ struct Record {
     Layout layout;
     Spare spare;
     EnumTag tag;
-    bool needs_drop, has_destructor, holds_destructor, holds_ref, must_close, holds_open,
-        non_exhaustive, c_layout;
+    // Of a declaration: an instance holds what it and its arguments do.
+    bool holds_destructor, holds_ref, holds_open;
+    bool needs_drop, has_destructor, must_close, non_exhaustive, c_layout;
     DerivedFields *derived;
     bool recursive, incomplete, invalid_fields, invariant, hides;
     // Of one that is TOO_LARGE: the declaration of a struct or an enum in it tells of it.
@@ -241,7 +243,25 @@ struct Record {
     Generics generics;
     Record *instances;
     enum { UNREAD, ORDERING_LAYOUT, LAYOUT_ORDERED, READING, COMPLETE } state;
+    bool unfilled;
 };
+
+// Finds the fields of an instance, or lays out a tuple or a declaration with parameters.
+void fill(Record *record);
+// The record of a type with what its fields say. An instance is filled when it is first asked for,
+// as what stands behind a pointer may have no end:
+//     struct Tree[T] { next: Option[&Tree[(a: T, b: T)]] }
+static inline const Record *whole_record(Type type) {
+    const Record *record = record_if_any(type);
+    if (record && record->unfilled) {
+        fill(type.data.record);
+    }
+    return record;
+}
+static inline const Record *record_of(Type type) {
+    (void)named_record(type);
+    return whole_record(type);
+}
 
 Type primitive(const char *name);
 const char *type_phrase(Arena *arena, Type type);

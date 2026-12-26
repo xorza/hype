@@ -255,7 +255,6 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
                       .type = value->type,
                       .at = b->at,
                       .index = i};
-        r->holds_ref = r->holds_ref || holds_reference(m->type);
         r->needs_drop = r->needs_drop || needs_drop(m->type);
         value->label = m;
         *tail = value;
@@ -525,7 +524,7 @@ static Expr *called_once(Checker *c, const Node *n, Expr *value, const Function 
 }
 
 Type closure_as(Checker *c, const Node *n, Type closure, Type target, TypeKind passing) {
-    const Function *f = record_of(closure)->closure;
+    const Function *f = named_record(closure)->closure;
     Type actual = f->callable;
     if (target.threads != LOCAL_ONLY && actual.threads != target.threads) {
         (void)check_threads(c, n, closure, target.threads);
@@ -560,10 +559,11 @@ Type closure_as(Checker *c, const Node *n, Type closure, Type target, TypeKind p
 Expr *coerce_closure(Checker *c, const Node *n, Expr *value, Type want) {
     const Type closure = without_reference(value->type);
     const Type target = without_reference(want);
-    if (!record_if_any(closure) || !record_of(closure)->closure || target.kind != FUNCTION_TYPE) {
+    if (!record_if_any(closure) || !named_record(closure)->closure ||
+        target.kind != FUNCTION_TYPE) {
         return value;
     }
-    const Function *f = record_of(closure)->closure;
+    const Function *f = named_record(closure)->closure;
     const Type fitted = closure_as(c, n, closure, target, want.kind);
     if (signature_of(fitted) != signature_of(target)) {
         want = reference(want) ? reference_to(c->arena, want.kind, fitted) : fitted;
@@ -581,10 +581,10 @@ Expr *coerce_closure(Checker *c, const Node *n, Expr *value, Type want) {
 }
 Expr *closure_receiver(Checker *c, const Node *n, Expr *value) {
     const Type type = without_reference(value->type);
-    if (!record_if_any(type) || !record_of(type)->closure) {
+    if (!record_if_any(type) || !named_record(type)->closure) {
         return value;
     }
-    const Function *f = record_of(type)->closure;
+    const Function *f = named_record(type)->closure;
     Type want = f->callable;
     Type env = f->params[0].type;
     if (reference(env)) {

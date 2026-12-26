@@ -153,13 +153,13 @@ const char *qualified_type(Arena *arena, const Checked *checked, Type type, Type
     if (bound_if_any(type)) {
         item = object_bound(type)->trait->item;
         original = trait_arguments(object_bound(type));
-    } else if (record_if_any(type) && record_of(type)->item) {
-        item = record_of(type)->item;
-        original = record_of(type)->generics;
+    } else if (record_if_any(type) && named_record(type)->item) {
+        item = named_record(type)->item;
+        original = named_record(type)->generics;
     } else {
         return type.name;
     }
-    const char *head = is_closure(type) ? symbol_path(arena, record_of(type)->closure, checked)
+    const char *head = is_closure(type) ? symbol_path(arena, named_record(type)->closure, checked)
                                         : qualified_name(arena, checked, item->module, item->name);
     const char *name = qualified_instance(arena, checked, head, original, naming);
     if (!bound_if_any(type)) {
@@ -244,7 +244,7 @@ static void infer_type(Generics g, Type pattern, Type actual) {
         return;
     }
     if (!record_if_any(pattern) || !record_if_any(actual) ||
-        record_of(pattern)->item != record_of(actual)->item) {
+        named_record(pattern)->item != named_record(actual)->item) {
         return;
     }
     if (pattern.kind == TUPLE_TYPE) {
@@ -257,7 +257,7 @@ static void infer_type(Generics g, Type pattern, Type actual) {
         }
         return;
     }
-    infer_arguments(g, record_of(pattern)->generics, record_of(actual)->generics);
+    infer_arguments(g, named_record(pattern)->generics, named_record(actual)->generics);
 }
 void infer(Generics g, Type pattern, Type actual) {
     if (actual.kind != NEVER) {
@@ -319,7 +319,7 @@ Type substitute(Arena *arena, Generics g, Type pattern) {
         if (!arg) {
             return pattern;
         }
-        return arg->type.kind == UNKNOWN ? unknown : materialize_argument(arena, arg->type);
+        return arg->type;
     }
     if (element_if_any(pattern)) {
         Type item = substitute(arena, g, *element_of(pattern));
@@ -350,16 +350,12 @@ Type substitute(Arena *arena, Generics g, Type pattern) {
         }
         return tuple_type(arena, fields, count);
     }
-    if (record_if_any(pattern) && record_of(pattern)->generics.count) {
-        Generics args = substitute_arguments(arena, g, record_of(pattern)->generics);
+    if (record_if_any(pattern) && named_record(pattern)->generics.count) {
+        Generics args = substitute_arguments(arena, g, named_record(pattern)->generics);
         if (!inferred(args)) {
             return unknown;
         }
-        Record *master = record_of(pattern)->item->value.record;
-        if (master->derived && record_of(pattern)->state == UNREAD) {
-            return reserve_instance(arena, master, args);
-        }
-        return record_instance(arena, master, args);
+        return record_instance(arena, named_record(pattern)->item->value.record, args);
     }
     return pattern;
 }
@@ -397,27 +393,72 @@ static FieldLayout field_layout(Type type, size_t depth) {
     }
     return found;
 }
-static void find_cycle(Arena *arena, Record *master, Record *record) {
-    for (size_t i = 0; i < record->count; i++) {
-        Member *field = &master->members[i];
-        if (field_layout(record->members[i].type, 0) != RECURSIVE_LAYOUT) {
-            continue;
-        }
-        record->recursive = true;
-        record->layout = (Layout){.alignment = 1};
-        if (master->expanding == 1 && !field->cycle_reported && field->at &&
-            field_layout(field->type, 0) == PROJECTED_LAYOUT) {
-            field->cycle_reported = true;
-            const char *message =
-                combine(arena, "this field makes `", record->name,
-                        "` hold itself, by what an `impl` gives for its associated type");
+// Whether the member at `index` holds a value of the record itself, or others without an end.
+static bool holds_itself(Arena *arena, Record *master, Record *record, size_t index) {
+    const Type type = record->members[index].type;
+    if (layout_of(type).state == LAID_OUT || field_layout(type, 0) != RECURSIVE_LAYOUT) {
+        return false;
+    }
+    record->recursive = true;
+    Member *field = &master->members[index];
+    if (master->expanding == 1 && !field->cycle_reported && field->at &&
+        field_layout(field->type, 0) == PROJECTED_LAYOUT) {
+        field->cycle_reported = true;
+        const char *message =
+            combine(arena, "this field makes `", record->name,
+                    "` hold itself, by what an `impl` gives for its associated type");
+        diagnose(&master->item->module->syntax,
+                 (Problem){.span = field->at->span, .text = message});
+    }
+    return true;
+}
+static void find_members(Arena *arena, Record *master, Record *record) {
+    if (master->derived) {
+        derived_fields(record);
+    } else {
+        record->members = NEW(arena, Member, master->count);
+    }
+    for (size_t i = 0; i < master->count; i++) {
+        Member *m = &record->members[i];
+        *m = master->members[i];
+        // One that holds itself has no end, so nothing asks for the rest of its fields.
+        m->type = record->recursive ? unknown : substitute(arena, record->generics, m->type);
+        if (m->type.nested >= TYPE_LIMIT) {
             diagnose(&master->item->module->syntax,
-                     (Problem){.span = field->at->span, .text = message});
+                     (Problem){.span = m->at->span,
+                               .text = "the type of this is written with more than 65536 types"});
+            m->type = unknown;
+        }
+        record->needs_drop = record->needs_drop || needs_drop(m->type);
+        if (!record->recursive && holds_itself(arena, master, record, i)) {
+            record->layout = (Layout){.alignment = 1};
         }
     }
 }
-static void fill(Arena *arena, Record *master, Record *record) {
-    if (record->state != UNREAD || master->state != COMPLETE) {
+static void fill_tuple(Record *record) {
+    record->unfilled = false;
+    for (size_t i = 0; i < record->count; i++) {
+        const Type type = record->members[i].type;
+        record->needs_drop = record->needs_drop || needs_drop(type);
+        // A tuple can be written before what it holds is declared.
+        record->unfilled = record->unfilled || !layout_of(type).alignment;
+    }
+    if (!record->unfilled) {
+        (void)layout_fields(record);
+    }
+}
+void fill(Record *record) {
+    if (!record->item) {
+        fill_tuple(record);
+        return;
+    }
+    Record *master = record->item->value.record;
+    if (record == master) {
+        record->unfilled = false;
+        (void)layout_fields(record);
+        return;
+    }
+    if (master->state != COMPLETE) {
         return;
     }
     // A pointer can name this instance before one of its by-value arguments has a layout.
@@ -430,10 +471,14 @@ static void fill(Arena *arena, Record *master, Record *record) {
     if (master->expanding >= 128 || argument_types(record->generics) >= TYPE_LIMIT) {
         record->layout = (Layout){.alignment = 1};
         record->recursive = master->expanding >= 128;
+        record->unfilled = false;
         record->state = COMPLETE;
         return;
     }
+    Arena *arena = master->item->module->syntax.arena;
+    arena_keep(arena);
     ++master->expanding;
+    record->unfilled = false;
     record->state = READING;
     record->count = master->count;
     record->variant_count = master->variant_count;
@@ -441,38 +486,14 @@ static void fill(Arena *arena, Record *master, Record *record) {
     record->non_exhaustive = master->non_exhaustive;
     record->c_layout = master->c_layout;
     record->invalid_fields = master->invalid_fields;
-    record->must_close = master->must_close;
     record->derived = master->derived;
     record->closure = master->closure;
-    for (size_t i = 0; i < record->generics.count; ++i) {
-        if (holds_reference(record->generics.args[i].type)) {
-            record->holds_ref = true;
-            break;
-        }
-    }
-    if (master->derived) {
-        derived_fields(record);
-    } else {
-        record->members = NEW(arena, Member, master->count);
-    }
-    for (size_t i = 0; i < master->count; i++) {
-        Member *m = &record->members[i];
-        *m = master->members[i];
-        m->type = substitute(arena, record->generics, m->type);
-        record->holds_ref = record->holds_ref || holds_reference(m->type);
-        record->holds_open = record->holds_open || must_close(m->type);
-        record->needs_drop = record->needs_drop || needs_drop(m->type);
-    }
-    if (layout_fields(record) != LAID_OUT) {
-        find_cycle(arena, master, record);
+    find_members(arena, master, record);
+    if (!record->recursive) {
+        (void)layout_fields(record);
     }
     record->state = COMPLETE;
     --master->expanding;
-}
-void fill_instances(Arena *arena, Record *master) {
-    for (Record *r = master->instances; r; r = r->instances) {
-        fill(arena, master, r);
-    }
 }
 static Record *intern_record(Arena *arena, Record *master, Generics args) {
     assert(master);
@@ -481,39 +502,26 @@ static Record *intern_record(Arena *arena, Record *master, Generics args) {
         r = r->instances;
     }
     if (!r) {
+        arena_keep(arena);
         r = NEW(arena, Record, 1);
         *r = (Record){.item = master->item,
                       .generics = args,
                       .name = instance_name(arena, master->item->name, args),
+                      .derived = master->derived,
+                      .closure = master->closure,
+                      .unfilled = true,
                       .instances = master->instances};
         master->instances = r;
     }
     return r;
 }
-static Type instance_type(const Record *r) {
+Type record_instance(Arena *arena, Record *master, Generics args) {
+    Record *r = intern_record(arena, master, args);
     return (Type){.kind = r->item->node->kind == N_ENUM ? ENUM_TYPE : STRUCT_TYPE,
                   .data.record = r,
                   .name = r->name,
                   .nested = argument_types(r->generics),
                   .variable = open_argument(r->generics)};
-}
-// A call that only names a type need not run the loops that build its fields.
-Type materialize_argument(Arena *arena, Type type) {
-    const Record *r = record_if_any(type);
-    if (r && r->state == UNREAD && r->item && r->item->value.record->derived) {
-        return record_instance(arena, r->item->value.record, r->generics);
-    }
-    return type;
-}
-Type reserve_instance(Arena *arena, Record *master, Generics args) {
-    return instance_type(intern_record(arena, master, args));
-}
-Type record_instance(Arena *arena, Record *master, Generics args) {
-    Record *r = intern_record(arena, master, args);
-    if (r != master) {
-        fill(arena, master, r);
-    }
-    return instance_type(r);
 }
 Function *function_instance(Arena *arena, Function *master, Generics args) {
     assert(!master->origin);

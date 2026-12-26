@@ -52,13 +52,6 @@ bool reference(Type type) {
 bool pointer(Type type) {
     return type.kind == RAW_PTR || type.kind == MUT_PTR;
 }
-bool holds_reference(Type type) {
-    while (type.kind == ARRAY_TYPE || type.kind == SLICE_TYPE || pointer(type)) {
-        type = *element_of(type);
-    }
-    return reference(type) || type.kind == FUNCTION_TYPE || type.kind == DYN_TYPE ||
-           (record_if_any(type) && record_of(type)->holds_ref);
-}
 static const Type *inner_type(Arena *arena, Type type) {
     Type *p = NEW(arena, Type, 1);
     *p = type;
@@ -143,17 +136,8 @@ bool copyable(Type type) {
     return !unsized(type) && type.kind != MUT_REF;
 }
 bool has_destructor(Type type) {
-    return record_if_any(type) && record_of(type)->item &&
-           record_of(type)->item->value.record->has_destructor;
-}
-bool must_close(Type type) {
-    while (type.kind == ARRAY_TYPE) {
-        type = *element_of(type);
-    }
-    if (type.kind == TYPE_PARAM) {
-        return type_parameter(type)->must_close;
-    }
-    return record_if_any(type) && (record_of(type)->must_close || record_of(type)->holds_open);
+    return record_if_any(type) && named_record(type)->item &&
+           named_record(type)->item->value.record->has_destructor;
 }
 bool needs_drop(Type type) {
     while (type.kind == ARRAY_TYPE) {
@@ -286,7 +270,7 @@ const Member *member_of(Type type, const char *name) {
 
 Type tuple_type(Arena *arena, Member *members, size_t count) {
     Record *record = NEW(arena, Record, 1);
-    *record = (Record){.count = count, .members = members, .state = COMPLETE};
+    *record = (Record){.count = count, .members = members, .state = COMPLETE, .unfilled = true};
     uint32_t nested = 0;
     Variable *variable = NULL;
     for (size_t i = 0; i < count && nested < TYPE_LIMIT; i++) {
@@ -297,6 +281,7 @@ Type tuple_type(Arena *arena, Member *members, size_t count) {
     }
     if (nested >= TYPE_LIMIT) {
         record->layout = (Layout){.alignment = 1};
+        record->unfilled = false;
         return (Type){
             .kind = TUPLE_TYPE, .data.record = record, .name = "(…)", .nested = TYPE_LIMIT};
     }
@@ -310,14 +295,10 @@ Type tuple_type(Arena *arena, Member *members, size_t count) {
         write_string(&name, field->name);
         write_string(&name, ": ");
         write_string(&name, nested_type_name(field->type));
-        record->needs_drop = record->needs_drop || needs_drop(field->type);
-        record->holds_ref = record->holds_ref || holds_reference(field->type);
-        record->holds_open = record->holds_open || must_close(field->type);
         field->index = i;
     }
     repeat(&name, ')', 1);
     repeat(&name, 0, 1);
-    (void)layout_fields(record);
     return (Type){.kind = TUPLE_TYPE,
                   .name = name.data,
                   .data.record = record,

@@ -241,9 +241,9 @@ static bool matches(const Function *f, Form form, Type actual) {
         return is_lang(actual, LI_FMT);
     case OPTION_PTR:
     case OPTION_T_PTR:
-        return is_lang(actual, LI_OPTION) && record_of(actual)->generics.count == 1 &&
+        return is_lang(actual, LI_OPTION) && named_record(actual)->generics.count == 1 &&
                matches(f, form == OPTION_PTR ? BYTE_MUT_PTR : T_MUT_PTR,
-                       record_of(actual)->generics.args[0].type);
+                       named_record(actual)->generics.args[0].type);
     case WORD:
     case SIGNED_WORD:
     case U64_ARG:

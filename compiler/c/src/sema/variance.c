@@ -57,7 +57,7 @@ static size_t held_parameters(Generics owner, Type type, Held path) {
             added += held_parameters(owner, record_of(type)->members[j].type, path);
         }
     } else if (record_if_any(type)) {
-        const Generics args = record_of(type)->generics;
+        const Generics args = named_record(type)->generics;
         for (size_t j = 0; j < args.count; ++j) {
             const Parameter *p = args.params[j];
             const Held through = {.used = path.used && p->used,
@@ -82,7 +82,7 @@ static bool destroys_with(Type type, Parameters params) {
         return true;
     }
     const Record *r = record_if_any(type);
-    if (!r || r->recursive || type.nested >= TYPE_LIMIT) {
+    if (!r) {
         return false;
     }
     if (type.kind == TUPLE_TYPE || r->closure) {
@@ -107,6 +107,40 @@ static bool destroys_with(Type type, Parameters params) {
 bool may_destroy(Type type) {
     return destroys_with(type, WITH_ARGUMENTS);
 }
+static bool closes(Type type, Parameters params) {
+    while (type.kind == ARRAY_TYPE) {
+        type = *element_of(type);
+    }
+    if (type.kind == TYPE_PARAM) {
+        return params == WITH_ARGUMENTS && type_parameter(type)->must_close;
+    }
+    // No closure captures a must-close value.
+    const Record *r = record_if_any(type);
+    if (!r || r->closure) {
+        return false;
+    }
+    if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < r->count; ++i) {
+            if (closes(r->members[i].type, params)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    const Record *definition = r->item->value.record;
+    if (definition->must_close || definition->holds_open) {
+        return true;
+    }
+    for (size_t i = 0; i < r->generics.count; ++i) {
+        if (r->generics.params[i]->by_value && closes(r->generics.args[i].type, params)) {
+            return true;
+        }
+    }
+    return false;
+}
+bool must_close(Type type) {
+    return closes(type, WITH_ARGUMENTS);
+}
 static size_t inspect_record(Record *r) {
     const Member *fields = r->derived ? r->derived->members : r->members;
     const size_t count = r->derived ? r->derived->count : r->count;
@@ -117,6 +151,7 @@ static size_t inspect_record(Record *r) {
             added += held_parameters(r->generics, type, (Held){.used = true, .by_value = true});
         }
         added += add_fact(&r->holds_destructor, destroys_with(type, IGNORE_PARAMETERS));
+        added += add_fact(&r->holds_open, closes(type, IGNORE_PARAMETERS));
         const size_t regions = region_count(type);
         added += add_fact(&r->holds_ref, regions != 0);
         for (size_t j = 0; j < regions && !(r->invariant && r->hides); ++j) {

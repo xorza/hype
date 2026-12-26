@@ -287,7 +287,7 @@ static VTable *table_for(Checked *checked, Type object, Type owner) {
     if (object.kind == FUNCTION_TYPE) {
         assert(is_closure(owner));
         t->methods[TABLE_METHODS] =
-            function_instance(arena, record_of(owner)->closure, record_of(owner)->generics);
+            function_instance(arena, named_record(owner)->closure, named_record(owner)->generics);
         return t;
     }
     size_t slot = TABLE_METHODS;

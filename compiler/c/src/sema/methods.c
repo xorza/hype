@@ -16,9 +16,9 @@ static bool builtin_owner(Type a, Type b) {
     return element_if_any(b) || same_type(a, b);
 }
 Function *associated_item(const Checked *checked, Type type, const char *name) {
-    const bool nominal = record_if_any(type) && record_of(type)->item;
+    const bool nominal = record_if_any(type) && named_record(type)->item;
     Function *head =
-        nominal ? record_of(type)->item->value.record->methods : checked->builtin_methods;
+        nominal ? named_record(type)->item->value.record->methods : checked->builtin_methods;
     for (Function *f = head; f; f = f->next_method) {
         if (!nominal && !builtin_owner(type, f->owner)) {
             continue;
@@ -143,7 +143,9 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
                             "is for a struct or an enum of its own module"));
         return false;
     }
-    const Item *item = effect ? effect->item : record_if_any(owner) ? record_of(owner)->item : NULL;
+    const Item *item = effect                 ? effect->item
+                       : record_if_any(owner) ? named_record(owner)->item
+                                              : NULL;
     if (item && mark == BUILTIN_IMPL) {
         check_error(c, ty,
                     "`@lang` marks a block of a built-in type: the functions of a struct, an enum "

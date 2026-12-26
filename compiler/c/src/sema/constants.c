@@ -30,7 +30,7 @@ bool promotable(const Expr *e) {
         if (e->first || !is_closure(e->type)) {
             return false;
         }
-        const Function *root = record_of(e->type)->closure->enclosing;
+        const Function *root = named_record(e->type)->closure->enclosing;
         return root->origin || root->generics.count == root->effects.direct;
     }
     if (e->kind == GLOBAL) {

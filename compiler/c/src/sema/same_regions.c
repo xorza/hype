@@ -544,7 +544,7 @@ void plan_regions(Loans *loans) {
             } else if (i->kind == ERASE_TYPE && i->args[0].slot != SIZE_MAX) {
                 plan_erasure(&plan, i);
             } else if (i->kind == ASSEMBLE && i->dest != SIZE_MAX && made_record(i)) {
-                plan_call(&plan, record_of(i->at->type)->generics, i);
+                plan_call(&plan, named_record(i->at->type)->generics, i);
             }
         }
     }
@@ -569,7 +569,7 @@ static Lifetime *made_region(Loans *loans, const Instruction *i, Position p) {
     const Type type = i->at->type;
     size_t pos = p.position + (own_region(type) ? 1U : 0U);
     for (size_t j = 0; j < p.argument; ++j) {
-        pos += region_count(record_of(type)->generics.args[j].type);
+        pos += region_count(named_record(type)->generics.args[j].type);
     }
     return place_lifetime(loans, i->dest, i->field, pos);
 }

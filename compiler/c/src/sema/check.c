@@ -39,8 +39,8 @@ static bool numeric(Type type) {
 }
 
 const char *declared_name(Type type) {
-    return record_if_any(type) && record_of(type)->item && !record_of(type)->derived
-               ? record_of(type)->item->name
+    return record_if_any(type) && named_record(type)->item && !record_of(type)->derived
+               ? named_record(type)->item->name
                : type.name;
 }
 const Member *find_member(Checker *c, Type type, const Token *at) {
@@ -56,7 +56,7 @@ const Member *find_member(Checker *c, Type type, const Token *at) {
     }
     const Member *field = member_of(type, name);
     if (field && field->declaration) {
-        note_use(c->module, at, record_of(type)->item->module, field->at);
+        note_use(c->module, at, named_record(type)->item->module, field->at);
         check_field_visibility(c, type, field, at->span, WRITTEN_FIELD);
     } else if (!field && type.kind != UNKNOWN) {
         const char *prefix = unbound_number(type)
@@ -173,7 +173,18 @@ static Type type_path(Checker *c, Type root, const Node *path) {
     return left.kind == UNKNOWN ? unknown : associated_type(c, left, path);
 }
 
+static Type any_size_behind(Checker *c, const Node *n, TypeKind outer);
+
+// One past the limit is unknown from here on, so no walk of a type meets one.
 static Type behind(Checker *c, const Node *n, TypeKind outer) {
+    const Type type = any_size_behind(c, n, outer);
+    if (type.nested >= TYPE_LIMIT) {
+        check_error(c, n, "this type is written with more than 65536 types");
+        return unknown;
+    }
+    return type;
+}
+static Type any_size_behind(Checker *c, const Node *n, TypeKind outer) {
     if (!n) {
         return unknown;
     }
@@ -252,7 +263,7 @@ static Type behind(Checker *c, const Node *n, TypeKind outer) {
                 check_error(c, n, "expected a type");
                 return unknown;
             }
-            return materialize_argument(c->arena, c->generics.args[param->index].type);
+            return c->generics.args[param->index].type;
         }
         const Type type = primitive(name);
         if (type.kind != UNKNOWN && !item_named(c->module, name)) {
@@ -574,8 +585,8 @@ bool arguments(Checker *c, const Node *n, size_t arity) {
     return argument_count(c, n, arity, FIXED_ARITY);
 }
 static bool c_pointer(Type type) {
-    if (is_lang(type, LI_OPTION) && record_of(type)->generics.count == 1) {
-        type = record_of(type)->generics.args[0].type;
+    if (is_lang(type, LI_OPTION) && named_record(type)->generics.count == 1) {
+        type = named_record(type)->generics.args[0].type;
     }
     return pointer(type) && !unsized(*element_of(type));
 }
@@ -748,8 +759,8 @@ void signature(Checked *checked, Function *f) {
     Checker c = signature_context(checked, f);
     check_hints(c.syntax, f->node);
     const size_t before = c.syntax->error_count;
-    if (record_if_any(f->owner) && record_of(f->owner)->item) {
-        const Item *item = record_of(f->owner)->item;
+    if (record_if_any(f->owner) && named_record(f->owner)->item) {
+        const Item *item = named_record(f->owner)->item;
         (void)declared_type(&c, item, item->node);
     }
     declare(&c, f);
@@ -820,9 +831,9 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     if (id->kind == N_FIELD && !receiver && f->owner.name && !f->trait) {
         const Node *base = required(id, R_BASE);
         const char *name =
-            record_if_any(f->owner) ? record_of(f->owner)->item->name : text(c, base->first);
+            record_if_any(f->owner) ? named_record(f->owner)->item->name : text(c, base->first);
         if (base->kind == N_BRACKET && record_if_any(f->owner)) {
-            site.owner = infer_instance(c, base, record_of(f->owner)->item->value.record);
+            site.owner = infer_instance(c, base, named_record(f->owner)->item->value.record);
             if (site.owner.kind == UNKNOWN) {
                 return failed_call(c, n);
             }
@@ -833,18 +844,14 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         if (base->kind == N_NAME && equals(spelling(c->syntax, base->first), "Self")) {
             infer(g, f->owner, c->function->owner);
         } else if ((site.owner.kind == ARRAY_TYPE && element_if_any(site.owner)) ||
-                   (record_if_any(site.owner) && record_of(site.owner)->item &&
-                    record_if_any(site.owner) != record_of(site.owner)->item->value.record)) {
+                   (record_if_any(site.owner) && named_record(site.owner)->item &&
+                    record_if_any(site.owner) != named_record(site.owner)->item->value.record)) {
             infer(g, f->owner, site.owner);
         }
     }
     if (callee->kind == N_BRACKET) {
-        const Node *outer = c->call_arguments;
-        c->call_arguments = f->intrinsic == NO_INTRINSIC ? callee : NULL;
-        const bool valid = read_arguments(c, callee, f->name, g, f->impl_count,
-                                          g.count - f->impl_count - f->effects.direct);
-        c->call_arguments = outer;
-        if (!valid) {
+        if (!read_arguments(c, callee, f->name, g, f->impl_count,
+                            g.count - f->impl_count - f->effects.direct)) {
             return make_expr(c, n, CALL, unknown, NULL);
         }
     }
@@ -853,8 +860,8 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         infer(g, f->params[0].type, receiver->type);
     }
     if (id->kind == N_FIELD && !f->trait && record_if_any(f->owner) && record_if_any(site.owner) &&
-        record_of(site.owner)->item &&
-        (receiver || record_if_any(site.owner) != record_of(site.owner)->item->value.record ||
+        named_record(site.owner)->item &&
+        (receiver || record_if_any(site.owner) != named_record(site.owner)->item->value.record ||
          required(id, R_BASE)->kind == N_BRACKET ||
          equals(spelling(c->syntax, id->first), "Self")) &&
         !accepts_owner(c, token_of(id, R_NAME), f, site.owner, g)) {
@@ -1021,7 +1028,7 @@ static bool inferred_receiver(const Function *f) {
     if (!f->impl_count || !record_if_any(f->owner)) {
         return false;
     }
-    Generics g = record_of(f->owner)->generics;
+    Generics g = named_record(f->owner)->generics;
     for (size_t i = 0; i < g.count; ++i) {
         const Argument arg = g.args[i];
         const Parameter *p = arg.type.kind == TYPE_PARAM ? parameter_if_any(arg.type) : arg.symbol;
@@ -1393,7 +1400,7 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
     return builtin_expr(c, n, op, type, value);
 }
 static bool known_fields(Checker *c, const Node *at, Type type) {
-    const Record *record = record_if_any(type);
+    const Record *record = whole_record(type);
     if (!record || !record->derived) {
         return true;
     }
@@ -1417,7 +1424,7 @@ static Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     const Variant *variant = ctor.variant;
     Expr *value = make_expr(c, n, variant ? VARIANT : STRUCT, type, NULL);
     value->value.variant = variant;
-    const Record *record = record_if_any(type);
+    const Record *record = whole_record(type);
     if (!record) {
         if (type.kind != UNKNOWN) {
             check_error(c, ctor.base,
@@ -1455,7 +1462,7 @@ static Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         }
         type = record_instance(c->arena, record->item->value.record, g);
         value->type = type;
-        record = record_if_any(type);
+        record = whole_record(type);
         if (!known_fields(c, n, type)) {
             value->type = unknown;
             return value;
@@ -1563,7 +1570,7 @@ static Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
                 value->type = resolve_type(c->arena, found);
             }
         }
-        g = record_of(value->type)->generics;
+        g = named_record(value->type)->generics;
         if (!value->type.variable) {
             require_bounds(c, n, g);
         }
@@ -2098,7 +2105,7 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
                 const Type inside = success_type(want);
                 const Node *arg = child(n, R_ARGS);
                 if (arg && !same_type(inside, want) && record_if_any(inside) &&
-                    record_of(inside)->item == record_of(ctor.type)->item) {
+                    named_record(inside)->item == named_record(ctor.type)->item) {
                     const Type supplied = hint(c, arg);
                     if (arg->kind == N_INT || arg->kind == N_FLOAT ||
                         (supplied.kind != UNKNOWN && !same_type(supplied, inside))) {
@@ -2231,7 +2238,7 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
         if (!known_for(c, base->type, LI_NONE, of)) {
             return make_expr(c, n, PROJECT, unknown, base);
         }
-        if (is_lang(base->type, LI_BOX) && record_of(base->type)->item->module != c->module) {
+        if (is_lang(base->type, LI_BOX) && named_record(base->type)->item->module != c->module) {
             base = through_boxes(c, base);
         }
         if (!known_fields(c, n, base->type)) {
@@ -2894,16 +2901,8 @@ bool check(Checked *checked) {
             }
         }
     }
-    for (Package *p = program->first; p; p = p->following) {
-        for (Module *m = p->modules; m; m = m->next) {
-            for (Item *item = m->scope->first; item; item = item->next) {
-                if (item->node->kind == N_STRUCT || item->node->kind == N_ENUM) {
-                    fill_instances(c->arena, item->value.record);
-                }
-            }
-        }
-    }
     analyze_regions(program);
+    check_argument_uses(c);
     for (Function *f = checked->functions; f; f = f->next) {
         if ((f->node->kind == N_FN || f->node->kind == N_TEST) &&
             (child(f->node, R_GENERICS) || child(f->node, R_USES)) && !f->package->embedded &&
@@ -2964,7 +2963,7 @@ bool check(Checked *checked) {
             f->default_of = impl;
             f->called_at = impl->header.at;
             enqueue(checked, f);
-            instantiate_body(checked, f);
+            (void)instantiate_body(checked, f);
             check_bodies(checked, f->next);
         }
     }
@@ -3012,6 +3011,11 @@ void check_body(Checked *checked, Function *f) {
     }
     if (!f->result.name || !body || f->unread_signature) {
         return;
+    }
+    // What is wrong with the fields of an instance is told of where a body takes or gives one.
+    (void)whole_record(f->result);
+    for (size_t i = 0; i < f->arity; ++i) {
+        (void)whole_record(f->params[i].type);
     }
     f->checking = true;
     c->function = f;

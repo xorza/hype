@@ -27,8 +27,8 @@ void check_default(Checker *c, Implementation *impl) {
     }
     Trait *trait = impl->header.trait;
     const Type owner = impl->header.args.args[0].type;
-    if (!is_effect(trait) || owner.kind != STRUCT_TYPE || record_of(owner)->generics.count ||
-        child(record_of(owner)->item->node, R_MEMBERS)) {
+    if (!is_effect(trait) || owner.kind != STRUCT_TYPE || named_record(owner)->generics.count ||
+        child(named_record(owner)->item->node, R_MEMBERS)) {
         check_error(c, attr,
                     "`@default` marks an impl of an effect for a struct with no fields and no "
                     "generic parameters, which a program starts with");
@@ -42,7 +42,7 @@ void check_default(Checker *c, Implementation *impl) {
                                       .note = "the first is here"});
         return;
     }
-    const Item *effect = trait->item, *item = record_of(owner)->item;
+    const Item *effect = trait->item, *item = named_record(owner)->item;
     const BuildCondition *known = known_at(effect->module, effect->at);
     if (!implies(known, known_at(item->module, item->at)) ||
         !implies(known, known_at(c->module, impl->header.at->first))) {

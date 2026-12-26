@@ -221,3 +221,21 @@ trait Holds[T] { }
 fn holds[T: Holds[Cached[Count]]](value: &T) { }
 
 fn main() { }
+
+// Each field gives a larger type, so neither walk of them ends: one is told of.
+trait Next {
+    type A
+    type B
+}
+struct Left[T] { t: T }
+struct Right[T] { t: T }
+struct Endless[T: Next] { a: T.A, b: T.B }
+impl[T] Next for Left[T] {
+    type A = Endless[Left[Left[T]]]
+    type B = Endless[Right[Left[T]]]
+}
+impl[T] Next for Right[T] {
+    type A = Endless[Left[Right[T]]]
+    type B = Endless[Right[Right[T]]]
+}
+fn endless(n: Endless[Left[u8]]) { }

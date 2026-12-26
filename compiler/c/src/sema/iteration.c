@@ -28,7 +28,7 @@ Expr *range_value(Checker *c, const Node *n, Type want) {
     if (!start) {
         bound = primitive("usize");
     } else if (is_lang(want, lang)) {
-        bound = record_of(want)->generics.args[0].type;
+        bound = named_record(want)->generics.args[0].type;
     } else if (end && hint(c, start).kind == UNKNOWN) {
         bound = hint(c, end);
     }
@@ -199,7 +199,7 @@ Expr *for_loop(Checker *c, const Node *n) {
     Type type = value->type;
     if (!known_for(c, type, LI_INTO_ITERATOR, source) ||
         ((is_lang(type, LI_RANGE) || is_lang(type, LI_RANGE_INCLUSIVE)) &&
-         unbound_number(record_of(type)->generics.args[0].type))) {
+         unbound_number(named_record(type)->generics.args[0].type))) {
         return make_expr(c, n, LOOP, unknown, NULL);
     }
     Binding *outer = c->bindings;

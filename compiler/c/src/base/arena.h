@@ -7,14 +7,17 @@ typedef struct Chunk Chunk;
 typedef struct {
     Chunk *head;
     jmp_buf *exhausted;
+    size_t kept;
 } Arena;
 
 void *arena_take(Arena *arena, size_t count, size_t size);
 typedef struct {
     Chunk *head;
-    size_t remaining;
+    size_t remaining, kept;
 } ArenaMark;
 ArenaMark arena_mark(const Arena *arena);
+// What is made from here on stays: no mark set before goes back any more.
+void arena_keep(Arena *arena);
 void arena_rewind(Arena *arena, ArenaMark mark);
 void arena_clear(Arena *arena);
 #define NEW(arena, type, count) arena_take((arena), (count), sizeof(type))

@@ -21,7 +21,7 @@ static void trait_error(Checker *c, const Trait *trait, Span at, const char *mes
 static void check_copy(Checker *c, const Implementation *impl) {
     const Node *at = impl->header.at;
     const Type type = impl->header.args.args[0].type;
-    const Record *record = record_if_any(type);
+    const Record *record = whole_record(type);
     if (!record || !record->item) {
         check_error(
             c, at,
@@ -78,8 +78,8 @@ static bool permitted(const Implementation *impl) {
         if (type.kind == TYPE_PARAM) {
             return false;
         }
-        if (record_if_any(type) && record_of(type)->item &&
-            record_of(type)->item->module == impl->module) {
+        if (record_if_any(type) && named_record(type)->item &&
+            named_record(type)->item->module == impl->module) {
             return true;
         }
     }
@@ -116,7 +116,7 @@ static void check_overlap(Checker *c, const Implementation *impl) {
     for (const Implementation *other = trait->impls; other; other = other->next) {
         const Type peer = other->header.args.args[0].type;
         if (record_if_any(owner) && record_if_any(peer) &&
-            record_of(owner)->item != record_of(peer)->item) {
+            named_record(owner)->item != named_record(peer)->item) {
             continue;
         }
         if (overlapping_headers(c->arena, other, impl)) {
@@ -165,8 +165,8 @@ static void insert_impl(Checker *c, Implementation *impl) {
     trait->impl_tail = &impl->next;
     trait->solutions = NULL;
     const Type owner = impl->header.args.args[0].type;
-    if (trait->lang == LI_DESTROY && record_if_any(owner) && record_of(owner)->item) {
-        record_of(owner)->item->value.record->has_destructor = true;
+    if (trait->lang == LI_DESTROY && record_if_any(owner) && named_record(owner)->item) {
+        named_record(owner)->item->value.record->has_destructor = true;
     }
 }
 
@@ -227,8 +227,8 @@ static void destructor_error(Checker *c, const Node *at, const Item *owner, cons
 // No call asks what a destructor does where a value ends, so it is one of every value of its type:
 // each argument is a parameter of its own, written once, which asks no more than the type's does.
 static void check_destructor(Checker *c, const Implementation *impl, Type type) {
-    const Item *item = record_of(type)->item;
-    const Generics given = record_of(type)->generics;
+    const Item *item = named_record(type)->item;
+    const Generics given = named_record(type)->generics;
     const Generics declared = item->value.record->generics;
     const char *every = combine(c->arena, "a destructor runs for every `", item->name, "`, ");
     Generics own = fresh_arguments(c->arena, impl->generics);

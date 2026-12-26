@@ -1,0 +1,27 @@
+//- package
+name = "corpus.endless_types"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+//! A struct whose references name ever larger types, of which a program holds as many as it writes.
+
+use std.out.Out
+
+struct Left[T] { t: T }
+struct Right[T] { t: T }
+struct Tree[T] { value: T, left: Option[&Tree[Left[T]]], right: Option[&Tree[Right[T]]] }
+
+fn main()
+        uses Out {
+    let deep = Tree(value: Right(t: Left(t: 3_u8)), left: None, right: None)
+    let below = Tree(value: Left(t: 2_u8), left: None, right: Some(&deep))
+    let tree = Tree(value: 1_u8, left: Some(&below), right: None)
+    mut sum = tree.value
+    if tree.left is Some(left) {
+        sum += left.value.t
+        if left.right is Some(right) {
+            sum += right.value.t.t
+        }
+    }
+    Out.print(sum)
+}

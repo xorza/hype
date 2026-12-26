@@ -11,6 +11,8 @@ use mir.{Mir, Rvalue, Statement}
 use program.{NO_EFFECTS, NO_POSITIONS, Program}
 use program.comptime_value.{Comptime, ComptimeOf, Constant, GlobalId}
 use program.def.DefId
+use program.error.SemaError
+use program.error.instance_error.InstanceError
 use program.instance.{Instance, InstanceId}
 use program.instances.instantiate
 use program.layouts.layout
@@ -21,6 +23,7 @@ use program.signature.{Arity, Signature}
 use program.specialize.InstanceErrors
 use program.subst.{fill, subst}
 use program.ty.TyId
+use program.types.NODES_MAX
 use resolve.Resolver
 use resolve.impl_constant.stated_constant
 use source.span.Location
@@ -68,6 +71,9 @@ pub fn constant(
     at: Location,
 ) -> Result[Comptime, Reported] {
     let Instance(def:, args:) = program.instances[instance]
+    if program.types.args_facts(args).node_count > NODES_MAX {
+        fail program.report(SemaError.Instance(InstanceError.ConstantTooLarge(def:, at:)))
+    }
     program.computed(ComptimeOf.Instance(instance), at, |program| {
         let ty = constant_ty(program, def, at)?
         if program.bodies[def] == Lazy.Running {

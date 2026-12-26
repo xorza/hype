@@ -403,7 +403,7 @@ static void instruction(Buffer *out, const Instruction *i, const Checked *checke
         repeat(out, ')', 1);
         break;
     case ASSEMBLE: {
-        const Record *tuple = record_if_any(i->at->type);
+        const Record *tuple = whole_record(i->at->type);
         if ((i->at->type.kind == STRUCT_TYPE && i->at->kind != CLOSURE) || i->at->kind == VARIANT) {
             write_string(out, i->at->type.name);
         }

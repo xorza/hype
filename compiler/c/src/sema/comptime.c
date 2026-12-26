@@ -43,7 +43,7 @@ void collect_constant(Checked *checked, const Item *item) {
     value->function = f;
     enqueue(checked, f);
 }
-void collect_defaults(Checked *checked, const Record *record) {
+void collect_defaults(Checked *checked, Record *record) {
     if (record->invalid_fields) {
         for (const Item *item = record->defaults; item; item = item->next) {
             Constant *value = item->value.constant;
@@ -114,7 +114,7 @@ static bool prepare_function(Checker *c, Function *caller, Function *f, const In
         f->depth = caller->depth + 1;
         f->caller = caller;
         f->called_at = call->at->node;
-        instantiate_body(c->checked, f);
+        (void)instantiate_body(c->checked, f);
         if (f->invalid) {
             return false;
         }
@@ -411,7 +411,7 @@ static void evaluate(Checker *c) {
             f->invalid = true;
             return;
         }
-        instantiate_body(c->checked, f);
+        (void)instantiate_body(c->checked, f);
     } else {
         check_value(c);
         if ((!f->origin && f->generics.count) || f->invalid) {
@@ -593,9 +593,9 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
     check_visibility(c->module, id, f->module, f->node, at);
     check_available(c->module, id, f->module, f->node);
     const Node *base = required(n, R_BASE);
-    const Item *type = record_if_any(owner) ? record_of(owner)->item : NULL;
+    const Item *type = record_if_any(owner) ? named_record(owner)->item : NULL;
     if (base->kind == N_BRACKET && type) {
-        Generics g = fresh_arguments(c->arena, record_of(owner)->generics);
+        Generics g = fresh_arguments(c->arena, named_record(owner)->generics);
         if (!read_arguments(c, base, type->name, g, 0, g.count) ||
             !complete_arguments(c, base, g)) {
             return make_expr(c, n, LITERAL, unknown, NULL);
@@ -604,7 +604,7 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
     }
     Generics g = fresh_arguments(c->arena, f->generics);
     const bool implicit = type && record_if_any(owner) == type->value.record &&
-                          record_of(owner)->generics.count && base->kind == N_NAME &&
+                          named_record(owner)->generics.count && base->kind == N_NAME &&
                           !equals(spelling(c->syntax, base->first), "Self");
     if (!implicit) {
         infer(g, f->owner, owner);
@@ -643,6 +643,12 @@ Expr *constant_instance(Checker *c, const Node *n, Function *f, Generics g) {
         compute_item(c, f->constant->item, n);
     }
     if (f->invalid || f->result.kind == UNKNOWN) {
+        return make_expr(c, n, LITERAL, unknown, NULL);
+    }
+    if (argument_types(g) > TYPE_LIMIT) {
+        check_error(c, n,
+                    combine(c->arena, "`", f->name,
+                            "` is asked here of a type written with more than 65536 types"));
         return make_expr(c, n, LITERAL, unknown, NULL);
     }
     Function *instance = function_instance(c->arena, f, g);
@@ -708,7 +714,7 @@ static MemberConstant member_constant(Checker *c, const Node *n) {
             c->indirect = indirect;
         }
     }
-    if ((!record_if_any(owner) || !record_of(owner)->item) && owner.kind != SIGNED &&
+    if ((!record_if_any(owner) || !named_record(owner)->item) && owner.kind != SIGNED &&
         owner.kind != UNSIGNED) {
         return (MemberConstant){0};
     }
@@ -741,7 +747,7 @@ Expr *associated_value(Checker *c, const Node *n) {
     const Token *id = token_of(n, R_NAME);
     const char *member = copy_text(c->arena, spelling(c->syntax, id));
     const char *start =
-        combine(c->arena, "`", record_of(owner)->item->name, "` has no `comptime` value `");
+        combine(c->arena, "`", named_record(owner)->item->name, "` has no `comptime` value `");
     diagnose(c->syntax, (Problem){.span = id->span, .text = combine(c->arena, start, member, "`")});
     return make_expr(c, n, LITERAL, unknown, NULL);
 }

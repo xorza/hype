@@ -28,7 +28,7 @@ static bool names_format(Type type) {
             }
         }
     } else if (record_if_any(type)) {
-        const Generics g = record_of(type)->generics;
+        const Generics g = named_record(type)->generics;
         for (size_t i = 0; i < g.count; i++) {
             if (names_format(g.args[i].type)) {
                 return true;
@@ -112,7 +112,6 @@ static void set_field_type(Checker *c, Record *record, Member *member, Type type
     if (member) {
         member->type = type;
         record->holds_ref = record->holds_ref || holds_reference(type);
-        record->holds_open = record->holds_open || must_close(type);
     }
 }
 static void read_fields(Declaration *declaration, Variant *variant, const Node *members) {
@@ -259,7 +258,7 @@ static void uses_layout(Generics g, Type type) {
             uses_layout(g, record_of(type)->members[i].type);
         }
     } else if (record_if_any(type)) {
-        const Generics nested = record_of(type)->generics;
+        const Generics nested = named_record(type)->generics;
         for (size_t i = 0; i < nested.count; i++) {
             if (!nested.params[i]->indirect) {
                 uses_layout(g, nested.args[i].type);
@@ -291,7 +290,7 @@ static void finish_cycles(Checked *checked, const Record *record, const FieldCyc
         }
     }
 }
-static Type declaration_type(const Record *record) {
+static Type declaration_type(Record *record) {
     return (Type){.kind = record->item->node->kind == N_ENUM ? ENUM_TYPE : STRUCT_TYPE,
                   .name = record->name,
                   .data.record = record,
@@ -363,7 +362,6 @@ static void start_declaration(Declaration *declaration, Declaration *parent, Che
     if (record->invalid_fields) {
         record->layout = (Layout){.alignment = 1};
         record->state = COMPLETE;
-        fill_instances(c->arena, record);
         return;
     }
     if (n->kind == N_ENUM) {
@@ -422,7 +420,8 @@ static void start_declaration(Declaration *declaration, Declaration *parent, Che
         if (record->derived) {
             declared_fields(inner, record->derived, members, visibility);
             for (size_t i = 0; i < record->derived->count; ++i) {
-                record->holds_ref |= holds_reference(record->derived->members[i].type);
+                record->holds_ref =
+                    record->holds_ref || holds_reference(record->derived->members[i].type);
             }
         } else {
             read_fields(declaration, NULL, members);
@@ -443,8 +442,12 @@ static void finish_declaration(Declaration *declaration) {
             uses_layout(record->generics, record->members[i].type);
         }
     }
-    // One with arguments is told of where a value of it is held.
-    if (layout_fields(record) == TOO_LARGE && !record->generics.count) {
+    // One with parameters is laid out where a body asks: to do it here would fill an instance for
+    // each of its fields, also where nothing uses it. One too large is told of where a value is
+    // held.
+    if (record->generics.count) {
+        record->unfilled = true;
+    } else if (layout_fields(record) == TOO_LARGE) {
         if (!record->told_too_large) {
             record->told_too_large = true;
             diagnose(c->syntax, (Problem){.span = item->at->span,
@@ -454,7 +457,6 @@ static void finish_declaration(Declaration *declaration) {
         }
     }
     record->state = COMPLETE;
-    fill_instances(c->arena, record);
 }
 Type declared_type(Checker *c, const Item *item, const Node *at) {
     Record *record = item->value.record;

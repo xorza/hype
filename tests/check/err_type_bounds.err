@@ -161,3 +161,6 @@ impl[I: Iterator] Cached[I] { fn value(self: &Self) { } }
 src/main.hype:218:13: error: an argument left out here is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
 fn holds[T: Holds[Cached[Count]]](value: &T) { }
             ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:229:27: error: this field makes `Endless[Left[u8]]` hold itself, by what an `impl` gives for its associated type
+struct Endless[T: Next] { a: T.A, b: T.B }
+                          ^

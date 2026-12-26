@@ -185,13 +185,16 @@ static Selection structural(Arena *arena, const Bound *goal, size_t depth) {
     case STRUCT_TYPE:
     case ENUM_TYPE:
     case TUPLE_TYPE: {
-        const Record *r = record_of(type);
+        const Record *r = record_if_any(type);
         if (r->derived && depends_on_arguments(type) && !type.variable) {
             return (Selection){.reason = OPEN_FIELDS};
         }
+        // The search has a limit of its own, so it goes through the fields as they are declared.
+        const bool declared = r->item && !r->derived && !r->closure;
+        const Record *fields = declared ? r->item->value.record : record_of(type);
         bool provisional = false;
-        for (size_t i = 0; i < r->count; i++) {
-            const Member *field = &r->members[i];
+        for (size_t i = 0; i < fields->count; i++) {
+            const Member *field = &fields->members[i];
             if (field->capture && field->capture->effect) {
                 const Trait *effect = field->capture->effect;
                 if (effect->exclusive) {
@@ -199,7 +202,8 @@ static Selection structural(Arena *arena, const Bound *goal, size_t depth) {
                 }
                 continue;
             }
-            Selection failed = held_type(arena, checked, which, field->type, depth);
+            const Type held = declared ? substitute(arena, r->generics, field->type) : field->type;
+            Selection failed = held_type(arena, checked, which, held, depth);
             if (failed.kind == MISSING) {
                 if (field->capture && r->closure) {
                     failed = explain(
@@ -246,7 +250,7 @@ ImplMatch matching_impl(Arena *arena, const Bound *goal) {
             continue;
         }
         if (record_if_any(type) && record_if_any(pattern) &&
-            record_of(pattern)->item == record_of(type)->item) {
+            named_record(pattern)->item == named_record(type)->item) {
             match.explicit_impl = true;
         }
         Generics args = fresh_arguments(arena, impl->generics);
@@ -328,7 +332,7 @@ static size_t hash_goal(Generics g) {
     for (size_t i = 0; i < g.count; ++i) {
         const Type type = g.args[i].type;
         hash = hash * 31U + type.kind;
-        if (record_if_any(type) && record_of(type)->item) {
+        if (record_if_any(type) && named_record(type)->item) {
             hash = hash * 31U + (uintptr_t)record_if_any(type) / 8;
         } else if (type.kind == TYPE_PARAM) {
             hash = hash * 31U + (uintptr_t)parameter_if_any(type) / 8;
@@ -407,7 +411,7 @@ bool record_copy(Type type) {
     if (is_closure(type)) {
         return false;
     }
-    const Module *module = record_of(type)->item->module;
+    const Module *module = named_record(type)->item->module;
     const Item *copy = module->scope->lang->items[LI_COPY];
     if (!copy || !copy->value.trait || copy->value.trait->generics.count != 1) {
         return false;
@@ -571,8 +575,8 @@ bool check_bounds(Checker *c, const Node *n, const Function *function, Generics 
         const Node *at = n->kind == N_CALL && !function->impl_count ? required(n, R_CALLEE) : n;
         const char *name = function->name;
         if (i < function->impl_count && record_if_any(function->owner) && !function->trait) {
-            const Record *master = record_of(function->owner)->item->value.record;
-            const Generics g = record_of(function->owner)->generics;
+            const Record *master = named_record(function->owner)->item->value.record;
+            const Generics g = named_record(function->owner)->generics;
             const Parameter *declared = NULL;
             for (size_t j = 0; j < g.count; ++j) {
                 if (g.args[j].type.kind == TYPE_PARAM && parameter_if_any(g.args[j].type) == p) {
@@ -584,7 +588,7 @@ bool check_bounds(Checker *c, const Node *n, const Function *function, Generics 
                 if (has_receiver(function)) {
                     continue;
                 }
-                name = record_of(function->owner)->item->name;
+                name = named_record(function->owner)->item->name;
                 if (n->kind == N_CALL) {
                     const Node *callee = required(n, R_CALLEE);
                     if (callee->kind == N_BRACKET) {

@@ -40,17 +40,26 @@ void *arena_take(Arena *arena, size_t count, size_t size) {
 }
 
 ArenaMark arena_mark(const Arena *arena) {
-    return (ArenaMark){arena->head, arena->head ? arena->head->remaining : 0};
+    return (ArenaMark){arena->head, arena->head ? arena->head->remaining : 0, arena->kept};
 }
-void arena_clear(Arena *arena) {
-    arena_rewind(arena, (ArenaMark){0});
+void arena_keep(Arena *arena) {
+    ++arena->kept;
 }
-void arena_rewind(Arena *arena, ArenaMark mark) {
-    while (arena->head != mark.head) {
+static void free_after(Arena *arena, const Chunk *last) {
+    while (arena->head != last) {
         Chunk *previous = arena->head->previous;
         free(arena->head);
         arena->head = previous;
     }
+}
+void arena_clear(Arena *arena) {
+    free_after(arena, NULL);
+}
+void arena_rewind(Arena *arena, ArenaMark mark) {
+    if (arena->kept != mark.kept) {
+        return;
+    }
+    free_after(arena, mark.head);
     if (mark.head) {
         mark.head->remaining = mark.remaining;
     }

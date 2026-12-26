@@ -284,7 +284,7 @@ static Expr *aggregate(Pattern p, const Node *n, Type type, const Variant *varia
         check_error(
             c, n,
             combine(
-                c->arena, "`", record_of(type)->item->name,
+                c->arena, "`", named_record(type)->item->name,
                 "` is of another package, which may give it a field: its pattern ends in `..`"));
     }
     const bool complete = rest || !labeled || foreign;
@@ -317,7 +317,7 @@ static Expr *named_pattern(Pattern p, const Node *n, Type type, Constructor ctor
     const Record *record = record_of(ctor.type);
     Record *master = record->item->value.record;
     if (record == master && ctor.base->kind != N_BRACKET && record_if_any(type) &&
-        record_of(type)->item == record->item) {
+        named_record(type)->item == record->item) {
         return aggregate(p, n, type, ctor.variant);
     }
     Type named = ctor.type;

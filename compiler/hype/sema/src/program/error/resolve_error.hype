@@ -119,6 +119,8 @@ pub enum ResolveError {
     ValueParamType(at: Location),
     /// An expression whose type has more than [`NODES_MAX`] nodes.
     TypeTooLarge(at: Location),
+    /// A type written with more than [`NODES_MAX`] nodes.
+    WrittenTypeTooLarge(at: Location),
     /// A field of a variant written `pub`: a variant's fields are seen where its enum is.
     PubInVariant(at: Location),
     /// A default of a variant's field. `at` is the default.
@@ -516,6 +518,13 @@ impl ResolveError {
                 message: String.from(
                     program.heap,
                     "the type of this is written with more than ${NODES_MAX} types",
+                ),
+                location: at,
+            ),
+            .WrittenTypeTooLarge(at) => (
+                message: String.from(
+                    program.heap,
+                    "this type is written with more than ${NODES_MAX} types",
                 ),
                 location: at,
             ),

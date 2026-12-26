@@ -101,7 +101,7 @@ static bool contains(Type type, Search search, bool argument, const Reading *see
         }
         return search.query == MAY_HOLD || (search.query == MAY_CALL && !is_effect(bound->trait));
     }
-    const Record *r = record_if_any(type);
+    const Record *r = whole_record(type);
     if (!r) {
         return false;
     }

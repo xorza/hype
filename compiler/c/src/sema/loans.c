@@ -146,8 +146,8 @@ static void borrow_place(Loans *loans, Point *point) {
 const Function *function_inside(Type type) {
     if (reference(type) || pointer(type)) {
         type = *element_of(type);
-    } else if (record_if_any(type) && record_of(type)->generics.count) {
-        type = record_of(type)->generics.args[0].type;
+    } else if (record_if_any(type) && named_record(type)->generics.count) {
+        type = named_record(type)->generics.args[0].type;
     }
     return type.kind == FUNCTION_TYPE ? signature_of(type) : NULL;
 }
@@ -266,7 +266,8 @@ static void erase(Loans *loans, Point *point) {
     const Type erased = element_if_any(arg.type) ? *element_of(arg.type) : arg.type;
     const bool closure = fn && is_closure(erased);
     if (closure) {
-        tie_given(loans, i, record_of(erased)->closure, regions - region_count(erased), start + 1);
+        tie_given(loans, i, named_record(erased)->closure, regions - region_count(erased),
+                  start + 1);
     }
     for (size_t k = 0; k < regions; ++k) {
         Lifetime *from = argument_lifetime(loans, arg, k);

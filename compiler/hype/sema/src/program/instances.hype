@@ -446,6 +446,10 @@ pub(parent) fn instantiate(program: &mut Program, instance: InstanceId) -> Resul
             let generic = program.generic_mirs.get(&def) else { fail Reported() }
             mut mir = generic.copied(program.heap)
             mir.substitute(program, args)
+            if holds_too_large(program, &mir) {
+                let error = SemaError.Instance(InstanceError.InstanceHoldsTooLarge(instance))
+                fail program.report(error)
+            }
             mir.move()
         }
         put_constants(program, &mut mir, def)?
@@ -456,6 +460,16 @@ pub(parent) fn instantiate(program: &mut Program, instance: InstanceId) -> Resul
     signature.params = passed_params(program, signature)
     program.instance_signatures.insert(instance, signature).drop()
     Ok(())
+}
+
+/// Whether a body holds or measures a type of more than [`NODES_MAX`] nodes, as one of a generic
+/// function may once the arguments are put in.
+fn holds_too_large(program: &Program, mir: &Mir) -> bool {
+    mir.locals.iter().any(|local| program.types.facts(local.ty).node_count > NODES_MAX) ||
+        mir.statements.iter().any(|statement| match *statement {
+            .Assign(value: .Measure(ty:, ..), ..) => program.types.facts(ty).node_count > NODES_MAX,
+            _ => false,
+        })
 }
 
 /// The parameters of an instance of `signature` as a call passes them: `()` stands for the

@@ -29,7 +29,7 @@ static ParamUse holding(Type type, const Parameter *p) {
         }
     } else if (record_if_any(type) || type.kind == DYN_TYPE) {
         const Generics args =
-            record_if_any(type) ? record_of(type)->generics : object_bound(type)->args;
+            record_if_any(type) ? named_record(type)->generics : object_bound(type)->args;
         for (size_t i = record_if_any(type) ? 0U : 1U; i < args.count && held != HANDED; ++i) {
             held = strongest(held, holding(args.args[i].type, p));
         }
