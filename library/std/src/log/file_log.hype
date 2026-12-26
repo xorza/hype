@@ -1,0 +1,33 @@
+use core.sync.Mutex
+use core.text_buffer.show_whole
+use fs.{File, Fs}
+use log.{Level, Log, Record}
+use log.log_line.{LINE_LEN, LogLine}
+use platform.system
+
+/// The lines of `LineLog` in a file, which is opened to `Append`, so that two programs may log to one.
+/// Whoever opened it closes it, once the log is out of force.
+export struct FileLog { file: &File, most: Level, turn: Mutex[()] }
+
+impl FileLog {
+    /// Records up to `most` go to `file`.
+    export fn new(file: &File, most: Level) -> FileLog {
+        FileLog(file:, most:, turn: Mutex.new(()))
+    }
+}
+
+impl Log for FileLog
+        uses Fs {
+    fn is_on(self: &Self, level: Level) -> bool {
+        level <= self.most
+    }
+
+    fn write(self: &Self, record: &Record) {
+        let line = LogLine(time: Some(unsafe { system.time() }), record:)
+        self.turn.lock(|_| {
+            show_whole[LINE_LEN]("${line}\n", |text| {
+                with Fs = self.file.fs { self.file.write(text.as_bytes()).drop() }
+            })
+        })
+    }
+}

@@ -82,7 +82,7 @@ export fn cells(text: &Str) -> usize
 
 ## The plan
 
-1. **`size`, `colors`, `Paint` and `cells`**, on the three systems, held by tests of each setting of the variables, and the sequences turned on in Windows' console. The compiler's messages go by it, and its table moves. `hype.args` takes its width, up to 100 columns, and [`LineLog`](proposal-log.md) its color.
+1. **`size`, `colors`, `Paint` and `cells`**, on the three systems, held by tests of each setting of the variables, and the sequences turned on in Windows' console. The compiler's messages go by it, and its table moves. `hype.args` takes its width, up to 100 columns, and [`LineLog`](../library/AGENTS.md#the-log) its color.
 2. **The reader of the sequences**, a function from bytes to events with no system in it: a table of what xterm, kitty and Windows send, cut at each byte.
 3. **`Screen` on Linux and macOS**, with the way back in `close`, in a panic and on a request to stop. A script holds it to a pseudo-terminal in CI, as was done here.
 4. **`Screen` on Windows**, by a pseudo-console in the same script.

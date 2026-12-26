@@ -11,12 +11,13 @@ use std.clock.{Clock, Duration}
 use std.env.Env
 use std.fs.{File, Fs, OpenMode}
 use std.input.In
+use std.log.{Level, LineLog, Log}
 use std.out.Out
 use std.process.{Child, Command, Ended, Processes, Variable}
 
 /// Does what `args[0]` says, and gives its status.
 pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
-        uses Clock, Env, Fs, In, Out, Processes {
+        uses Clock, Env, Fs, In, Log, Out, Processes {
     match args[0] {
         "say" => {
             Out.print("one")
@@ -40,6 +41,17 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
             }
             let child = Child.start(&Command(program: this, args: &names, vars: &vars))?
             assert(child.wait()? == Ended.Exited(0))
+        },
+        "log" => {
+            Log.info("asked", (path: "/a b", took_ms: 1.5_f32))
+            Log.debug("off", ())
+            with Log = LineLog.new(Level.Debug) {
+                Log.debug("lines", (bytes: 5_u8))
+                with Log = LineLog.new(Level.Error) {
+                    Log.warn("off", ())
+                    Log.error("last", ())
+                }
+            }
         },
         "status" => return Ok(status_of(args[1])),
         "panic" => panic("it was asked to"),

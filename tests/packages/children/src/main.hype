@@ -16,6 +16,7 @@ use std.clock.{Clock, Duration, Instant}
 use std.env.Env
 use std.fs.{File, Fs, OpenMode}
 use std.input.In
+use std.log.Log
 use std.out.Out
 use std.process.{
     Child, ChildRead, Command, Ended, INPUT_MAX, Processes, Streams, Variable, find_program,
@@ -26,7 +27,7 @@ use std.threads.Threads
 struct Given { output: String, error: String, ended: Ended }
 
 fn main(heap: Heap) -> Result[u8, IoError]
-        uses Clock, Env, Fs, In, Out, Processes, Threads {
+        uses Clock, Env, Fs, In, Log, Out, Processes, Threads {
     let args = Env.args() catch _ { panic("an argument is not UTF-8") }
     let this = args[0]
     if args.len() > 1 {
@@ -39,6 +40,7 @@ fn main(heap: Heap) -> Result[u8, IoError]
     assert(given.ended == Ended.Exited(0))
     Out.print("both outputs")
 
+    log(heap, this)?
     arguments(heap, this)?
     variables(heap, this)?
     ends(heap, this)?
@@ -72,6 +74,25 @@ fn main(heap: Heap) -> Result[u8, IoError]
     assert(read == Ok(ChildRead.Ended))
     assert(ended == Ended.Exited(4))
     Ok(0)
+}
+
+/// The log that a program starts with, and `LineLog`, write to the standard error, each record after its time.
+fn log(heap: Heap, this: &Str) -> Result[(), IoError]
+        uses Clock, Out, Processes {
+    let given = run(heap, this, &["log"], None)?
+    let expected = [" info asked path=\"/a b\" took_ms=1.5", " debug lines bytes=5", " error last"]
+    mut count = 0_usize
+    for line in given.error.as_str().lines() {
+        // `2026-12-26T09:14:03.127Z`
+        assert(line.as_bytes()[10] == 0x54)
+        assert(line.as_bytes()[23] == 0x5a)
+        assert(&line[24..] == expected[count])
+        count += 1
+    }
+    assert(count == expected.len())
+    assert(given.output.is_empty())
+    Out.print("a log")
+    Ok(())
 }
 
 fn start(

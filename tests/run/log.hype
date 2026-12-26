@@ -1,0 +1,150 @@
+//- package
+name = "corpus.log"
+unsafe = true
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// The library's `Log`: a record is one line whatever it holds, a tuple's names are its fields, `under` puts more before them, and
+// a log of its own stands in for each part of a program. What goes to the standard error, `tests/packages/children` holds.
+use core.alloc.Heap
+use core.fmt.{Show, Writer}
+use core.io_error.IoError
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use std.clock.Clock
+use std.fs.{File, Fs, OpenMode}
+use std.log.{Level, LineLog, Log, NoLog}
+use std.log.file_log.FileLog
+use std.log.kept_log.KeptLog
+use std.log.logged.Logged
+use std.out.Out
+use std.threads.Threads
+use std.time.Time
+
+@derive(Logged, Show)
+struct Place { x: i32, y: i32 }
+
+@derive(Logged)
+enum Way { There, Back }
+
+impl Show for Way {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put(match self {
+            .There => "there",
+            .Back => "back=\n",
+        })
+    }
+}
+
+fn serve(path: &Str, status: u16)
+        uses Log {
+    Log.info("served", (path:, status:, took_ms: 1.5_f64))
+    Log.debug("nothing kept", ())
+}
+
+fn kept(heap: Heap)
+        uses Out {
+    let log = KeptLog.new(heap)
+    with Log = &log {
+        serve("/a", 200)
+        // By their names, whichever is written first.
+        Log.error("not saved", (why: "full", at: Time.from_unix(0, 0), by: "é"))
+        Log.warn("texts of ${2_u8} fields", (b: String.from(heap, "a b"), a: ""))
+        // Each of these would be more than a line, or more than a field.
+        Log.info("a=1\n2026", (text: "x status=500", next: "a\nb", quote: "\"", esc: "\x1b[2J"))
+        Log.info("say \"hi\"", (tab: "a\tb", back: "a\\b", dollar: "\${a}", eq: "="))
+        Log.info(
+            "",
+            (byte: 255_u8, least: -9223372036854775808_i64, most: 18446744073709551615_u64),
+        )
+        Log.info("floats", (f: 0.1_f32, g: 0.1_f64, h: 1.0_f64 / 0.0))
+        let none: Option[u8] = None
+        Log.info("others", (c: 'c', no: false, none:, place: Place(x: 1, y: -2), some: Some("s")))
+        Log.info("ways", (a: Way.There, b: Way.Back))
+        with Log = Log.under((request: 17_u32, user: "ann")) {
+            serve("/b", 404)
+            with Log = Log.under((part: "db")) { Log.debug("asked", (rows: 3_u32)) }
+        }
+        with Log = NoLog() { Log.error("nobody hears", ()) }
+    }
+    Out.print(log.lines())
+    Out.print(
+        "${log.has(Level.Info, "served")} ${log.has(Level.Debug, "served")} ${log.has(Level.Info, "serve")}",
+    )
+}
+
+/// Prints what was logged with no times, each of which is held to be of now.
+fn told(heap: Heap, text: &Str, from: Time)
+        uses Clock, Out {
+    let from = String.from(heap, from)
+    let to = String.from(heap, Clock.time())
+    for line in text.lines() {
+        let (before: time, after: rest) = line.split_once(' ') else { panic("a line has a time") }
+        // To the second: `2026-12-26T10:21:08.114Z`.
+        assert(time.len() == 24)
+        assert(from.as_str()[..19] <= time[..19])
+        assert(time[..19] <= to.as_str()[..19])
+        assert(time.as_bytes()[19] == 0x2e)
+        assert(time.ends_with('Z'))
+        Out.print(rest)
+    }
+}
+
+fn read(heap: Heap, path: &Str) -> Result[String, IoError]
+        uses Fs {
+    let file = File.open(path, OpenMode.Read)?
+    defer file.close()
+    file.read_text(heap)
+}
+
+fn many(long: &Str)
+        uses Log {
+    for _ in 0..20_u32 {
+        Log.info("many", (long:))
+    }
+}
+
+fn file(heap: Heap) -> Result[(), IoError]
+        uses Clock, Fs, Out, Threads {
+    let path = "log.txt"
+    let start = Clock.time()
+    // More than goes out at once.
+    mut long = String.new(heap)
+    for _ in 0..500_u32 {
+        long.append("0123456789")
+    }
+    for _ in 0..2_u32 {
+        let file = File.open(path, OpenMode.Append)?
+        defer file.close()
+        with Log = FileLog.new(&file, Level.Info) {
+            serve("/file", 200)
+            with Log = Log.under((request: 1_u32)) {
+                serve("/under", 200)
+            }
+            Threads.join(|| many(long.as_str()), || many(long.as_str())).drop()
+        }
+    }
+    let text = read(heap, path)?
+    Fs.remove(path)?
+    mut others = String.new(heap)
+    mut count = 0_u32
+    let end = String.from(heap, " info many long=${long}")
+    for line in text.as_str().lines() {
+        if line.ends_with(end.as_str()) {
+            assert(line.len() == 24 + end.as_str().len())
+            count += 1
+        } else {
+            others.append("${line}\n")
+        }
+    }
+    told(heap, others.as_str(), start)
+    Out.print("${count} long lines are whole")
+    Ok(())
+}
+
+fn main(heap: Heap) -> Result[(), IoError]
+        uses Clock, Fs, Log, Out, Threads {
+    kept(heap)
+    file(heap)
+}

@@ -1,0 +1,21 @@
+info served path=/a status=200 took_ms=1.5
+debug nothing kept
+error not saved at=1970-01-01T00:00:00Z by=é why=full
+warn texts of 2 fields a="" b="a b"
+info "a=1\n2026" esc="\u{1b}[2J" next="a\nb" quote="\"" text="x status=500"
+info "say \"hi\"" back=a\b dollar=${a} eq="=" tab="a\tb"
+info "" byte=255 least=-9223372036854775808 most=18446744073709551615
+info floats f=0.1 g=0.1 h=inf
+info others c=c no=false none=none place="Place(x: 1, y: -2)" some=s
+info ways a=there b="back=\n"
+info served request=17 user=ann path=/b status=404 took_ms=1.5
+debug nothing kept request=17 user=ann
+debug asked request=17 user=ann part=db rows=3
+
+true false false
+info served path=/file status=200 took_ms=1.5
+info served request=1 path=/under status=200 took_ms=1.5
+info served path=/file status=200 took_ms=1.5
+info served request=1 path=/under status=200 took_ms=1.5
+80 long lines are whole
+--- status 0

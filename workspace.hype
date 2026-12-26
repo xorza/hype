@@ -27,6 +27,7 @@ members = [
     "examples/echo",
     "examples/triangle",
     "examples/cube",
+    "examples/server",
     "tests/crypto/harness",
     "tests/crypto/timing",
     "tests/tls/connect/client",

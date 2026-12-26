@@ -190,7 +190,7 @@ export fn read[T: Decode](heap: Heap, bytes: &[u8], lists: Lists) -> Result[T, R
 ## The plan
 
 2. **The traits and JSON**: `Encode`, `Decode`, `Sink`, `Source`, errors, `json` in both layouts and both ways to read, `Json`. Held to [JSONTestSuite](https://github.com/nst/JSONTestSuite), and each type of `core` there and back by `Made` values.
-3. **JSON of others**: `@JsonNames`, `@JsonName`, `@JsonTag`, maps. The language server goes by it, and its `json.hype` and `json_writer.hype` go. So the bootstrap in C compiles the package too.
+3. **JSON of others**: `@JsonNames`, `@JsonName`, `@JsonTag`, maps. The language server goes by it, and its `json.hype` and `json_writer.hype` go. So the bootstrap in C compiles the package too. `JsonLog` writes a record of `Log` as a line of it.
 4. **`packed`**, by rows and by columns, with the copy of whole lists. Its bytes are written down in the documentation and held by tests. Bytes cut short and changed at random give an error or a value, never a panic.
 5. **`saved`**: the schema and its reading, a test for each change above and each that is refused, in both orders of lists, and files of the first version kept in the repository and read for good.
 6. **`text`**: what it writes comes back as it was, and the compiler's parser takes it.

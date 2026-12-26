@@ -1,0 +1,63 @@
+//! A record as a line.
+
+use core.fmt.{Show, Writer}
+use core.iter.Iterator
+use core.marker.Copy
+use date.Date
+use log.Record
+use log.logged.LogValue
+use time.Time
+
+/// How much of a line goes out at once: what is no longer is one write.
+pub comptime LINE_LEN = 4096_usize
+
+/// The time, the level, the text and the fields: `2026-12-26T10:21:08.114Z info served path=/a status=200`.
+///
+/// Where the text holds an `=`, a quote or what no line may hold, it stands in quotes with the escapes of a literal, so what
+/// comes before the first `=` with no quote is the text and a name. A value does so too where it holds a space or nothing. So no value makes a second
+/// record or a second field.
+@derive(Copy)
+pub struct LogLine { pub time: Option[Time], pub record: &Record }
+
+impl Show for LogLine {
+    fn show(self: &Self, out: &mut Writer) {
+        if self.time is Some(time) {
+            time.date().put_with_ms(out)
+            out.put(" ")
+        }
+        let record = self.record
+        out.write("${record.level} ")
+        put(record.text, true, out)
+        record.fields.each(|name, value| {
+            out.write(" ${name}=")
+            match value {
+                .Nothing => out.put("none"),
+                .Bool(is_true) => out.write("${*is_true}"),
+                .Signed(value) => out.write("${*value}"),
+                .Unsigned(value) => out.write("${*value}"),
+                .F32(value) => out.write("${*value}"),
+                .F64(value) => out.write("${*value}"),
+                .Text(text) => put(text, false, out),
+                .Other(value) => put(*value, false, out),
+            }
+        })
+    }
+}
+
+/// Writes `value`, in quotes where a reader could take a part of it for something else.
+fn put(value: &dyn Show, may_have_spaces: bool, out: &mut Writer) {
+    mut is_empty = true
+    mut is_plain = true
+    value.show(
+        &mut Writer.new(|part| {
+            for c in part.chars() {
+                is_empty = false
+                let is_space = c.is_whitespace() && !(may_have_spaces && c == ' ')
+                if is_space || c == '"' || c == '=' || c.is_hidden() {
+                    is_plain = false
+                }
+            }
+        }),
+    )
+    if is_plain && !is_empty { out.write("${value}") } else { out.show(&"${value}") }
+}

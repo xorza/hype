@@ -225,7 +225,7 @@ fn text_of(heap: Heap, bytes: &[u8]) -> Option[String] {
 /// An open file, which is closed by `close` alone. It asks the `Fs` that opened it, whichever is in
 /// force.
 @must_close
-export struct File { number: i32, fs: &dyn Fs }
+export struct File { number: i32, pub fs: &dyn Fs }
 
 impl File {
     export fn open(path: &Str, mode: OpenMode) -> Result[File, IoError] from Fs

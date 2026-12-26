@@ -836,6 +836,7 @@ fn main() uses Env, Out {
 fn starts_others(package: &Path) {
     const SEEN: &str = "\
 both outputs
+a log
 19 arguments
 variables
 each end
