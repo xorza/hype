@@ -16,7 +16,6 @@ use program.error.effect_error.{EffectDynWhy, EffectError}
 use program.error.resolve_error.{ArgOf, Expected, ResolveError}
 use program.error.trait_error.TraitError
 use program.generic_param.{GenericKind, GenericParam, TyDefault}
-use program.impl_block.Owner
 use program.lang.LangItem
 use program.layouts.{is_passed_to_c, is_returned_by_c}
 use program.lazy.Lazy
@@ -27,8 +26,8 @@ use program.progress.Read
 use program.regions.gives_param
 use program.reported.Reported
 use program.solve.solve
-use program.subst.{subst, subst_args}
-use program.trait_ref.{Bound, TraitRef}
+use program.stated.asked_by
+use program.subst.subst
 use program.ty.{
     Arg, ArgsId, DynTy, FnHead, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, TupleField, TyId,
     TyKind,
@@ -42,7 +41,7 @@ use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.impl_constant.constant_before_dot
 use resolve.reflection.reflected_ty
 use resolve.scope.{Scope, SelfOf}
-use resolve.stated_types.{stated_elsewhere, stated_types}
+use resolve.stated_types.{StatedTypes, stated_elsewhere, stated_types}
 use resolve.traits.{Stating, assoc_ty, own_assoc_ty, trait_written}
 use resolve.type_names.{is_wrong_type_name, named_ty}
 use source.span.Location
@@ -286,15 +285,18 @@ fn dyn_ty(
         Stating.Allowed,
         &mut args,
     ) catch _ { return resolver.intern(TyKind.Error) }
-    let stated = stated_types(resolver, def, trait_node, audience, &mut args) catch _ {
+    let stated = stated_types(resolver, def, trait_node, audience) catch _ {
         return resolver.intern(TyKind.Error)
     }
     let threads = threads catch _ { return resolver.intern(TyKind.Error) }
     if is_effect(resolver.program, def) {
         return effect_dyn(resolver, def, marks, behind, node)
     }
+    let StatedTypes(items: stated, tys:, at: stated_at) = stated.move()
+    for ty in &tys {
+        args.push(Arg.Ty(*ty))
+    }
     let args = resolver.program.types.args.intern(args.as_slice())
-    let (items: stated, at: stated_at) = stated.move()
     let dyn_ty = DynTy(def:, args:, stated:, threads:)
     let at = resolver.at(node)
     let of = resolver.scope.reading
@@ -628,11 +630,10 @@ pub fn hold_elsewhere(resolver: &mut Resolver, named: NamedType) {
 fn hold_args(resolver: &mut Resolver, named: NamedType) {
     let NamedType(def:, args:, at:, ..) = named
     for nth in resolver.program.bounds[def] {
-        let Bound(trait_ref:, node:) = resolver.program.predicates[nth]
-        let args = subst_args(resolver.program, trait_ref.args, args)
-        let goal = resolver.program.trait_ref(trait_ref.def, args)
-        let bound_at = resolver.program.node_location(resolver.program.def_file(def), node)
-        resolver.hold(goal, at, bound_at)
+        let bound = resolver.program.predicates[nth]
+        let asked = asked_by(resolver.program, bound, args, None)
+        let bound_at = resolver.program.node_location(resolver.program.def_file(def), bound.node)
+        resolver.hold(asked, at, bound_at)
     }
 }
 

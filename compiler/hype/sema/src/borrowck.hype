@@ -11,7 +11,7 @@ use borrowck.contract.{Assumed, ContractScratch, Signed, SignedValue, Stated, st
 use borrowck.effects.check_effects
 use borrowck.instance.{declared, declared_region, param_region}
 use borrowck.regions.{CONSTANT, Element, PlaceRegions, Points, Region, RegionId, Regions}
-use borrowck.same_regions.{Erased, Joined, Same, SameRegions, erased_by, made_by}
+use borrowck.same_regions.{Erased, Same, SameRegions, erased_by, made_by}
 use borrowck.withs.check_withs
 use collections.bit_set.BitSet
 use collections.id.{Id, Run}
@@ -705,7 +705,7 @@ impl Borrowck {
     fn call(self: &mut Self, heap: Heap, callee: Callee, args: OperandsId, dest: Place, at: Point) {
         let program = self.program
         let (ty: ret, regions: results) = self.place(dest, at)
-        mut joined: &[Joined] = &[]
+        mut same: Option[&Same] = None
         self.groups.clear()
         // What is called stands before what it is given.
         let (first:, declared:, ret: declared_ret, sources:, given:) = match callee {
@@ -713,7 +713,7 @@ impl Borrowck {
                 let signature = program.signature(callee)
                 if !program.types.args.get(generics).is_empty() {
                     self.group(heap, generics)
-                    joined = self.same.of_call(callee, generics).joined.as_slice()
+                    same = Some(self.same.of_call(callee, generics))
                 }
                 (
                     first: 0_usize,
@@ -765,7 +765,7 @@ impl Borrowck {
                 params: params.move(),
                 result: self.signed_value(heap, ret, results),
                 groups: self.groups.as_slice(),
-                joined:,
+                same:,
             )
             state_contract(program, &signed, &mut scratch, &mut stated)
         }
@@ -1232,7 +1232,7 @@ impl Borrowck {
         // universal ones.
         mut count = self.regions.universal_count()
         mut groups: Vec[ArgRegions[RegionId]] = Vec.new(heap)
-        mut joined: &[Joined] = &[]
+        mut same: Option[&Same] = None
         let (declared:, ret:) = match declared(self.body, program) {
             Some(Instance(def:, args:)) => {
                 let args_of = program.types.args.get(args)
@@ -1245,7 +1245,7 @@ impl Borrowck {
                     groups.push(ArgRegions.new(heap, *arg, regions.move()))
                 }
                 if !args_of.is_empty() {
-                    joined = self.same.of_call(def, args).joined.as_slice()
+                    same = Some(self.same.of_call(def, args))
                 }
                 let of = program.signature(def)
                 (declared: of.params, ret: of.ret)
@@ -1267,7 +1267,7 @@ impl Borrowck {
             params: (0..mir.param_count).map(|nth| Some(value_of(Mir.param(nth)))).collect(heap),
             result: value_of(RESULT),
             groups: groups.as_slice(),
-            joined:,
+            same:,
         )
         state_contract(program, &signed, &mut ContractScratch.new(heap), &mut stated)
         Assumed.new(heap, stated.as_slice(), count)

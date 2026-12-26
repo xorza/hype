@@ -46,12 +46,21 @@ static Function *lookup_method(Checker *c, Type owner, const Token *at, const Bo
     const char *name = copy_text(c->arena, spelling(c->syntax, at));
     Function *found = NULL;
     const bool bounded = b != NULL;
+    const Bound *giving = NULL;
     const Scope *scope = c->module->scope;
     for (size_t i = 0; bounded ? b != NULL : i < scope->trait_count; ++i) {
         Trait *trait = NULL;
         if (bounded) {
             trait = b->trait;
+            // One that states other types beside is no other bound.
+            const bool is_same =
+                found && giving->trait == trait && same_arguments(giving->args, b->args);
+            const Bound *of = b;
             b = b->next;
+            if (is_same) {
+                continue;
+            }
+            giving = found ? giving : of;
         } else {
             trait = scope->traits[i];
         }

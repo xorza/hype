@@ -1,27 +1,25 @@
 //! The cases of a test: how many `@cases` states, and what makes its values and its random numbers.
 
-use collections.id.Run
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
 use program.Program
 use program.def.DefId
-use program.entry.Entry
 use program.error.SemaError
 use program.error.instance_error.InstanceError
 use program.error.lang_error.{LangError, LangUse}
 use program.error.marker_error.MarkerError
-use program.hint.marker_name
+use program.filled.NO_BOUNDS
 use program.lang.LangItem
+use program.marker.MarkerKind
 use program.reported.Reported
-use program.solve.solve
-use program.subst.subst_args
-use program.trait_ref.TraitRef
+use program.solve.solve_asked
+use program.stated.asked_by
 use program.ty.{Arg, TyId}
 use resolve.Resolver
 use resolve.types.value_arg
-use syntax.node.{Node, NodeId}
+use syntax.node.NodeId
 use syntax.number_type.U32
 use syntax.tokens.token_text
 use value.{Value, ValueId}
@@ -50,13 +48,9 @@ pub fn cases_ty(program: &Program) -> Option[TyId] {
 pub fn stated_cases(program: &mut Program, def: DefId) -> Result[Option[u32], Reported] {
     let file = program.def_file(def)
     let marker = marker_of(program, def) else { return None }
-    let value = match program.asts[file].node(marker) {
-        .Attribute(value) => value,
-        _ => panic("a marker's node is its attribute"),
-    }
     let wrong = SemaError.Marker(MarkerError.CasesForm(program.node_location(file, marker)))
-    let stated = match program.asts[file].node(value) {
-        .Call(args:, ..) if args.len() == 1 => program.asts[file].list(args)[0],
+    let stated = match program.asts[file].marker(program.files[file].text(), marker).args {
+        Some(args) if args.len() == 1 => program.asts[file].list(args)[0],
         _ => fail program.report(wrong),
     }
     let module = program.defs[def].module
@@ -76,7 +70,7 @@ fn marker_of(program: &Program, def: DefId) -> Option[NodeId] {
         _ => return None,
     }
     for attribute in ast.list(attributes) {
-        if marker_name(program, file, *attribute) == Some("cases") {
+        if MarkerKind.of(program, file, *attribute) == MarkerKind.Cases {
             return Some(*attribute)
         }
     }
@@ -102,9 +96,9 @@ pub fn value_is_made(program: &mut Program, def: DefId, nth: usize, ty: TyId) {
     let made = program.lang.get(LangItem.MadeValue) else { panic("the library has it") }
     let given = program.types.args.intern(&[Arg.Ty(ty)])
     for nth_bound in program.bounds[made] {
-        let TraitRef(def: missing, args:) = program.predicates[nth_bound].trait_ref
-        let args = subst_args(program, args, given)
-        if solve(program, TraitRef(def: missing, args:), Run.new(0, 0)) is Err(_) {
+        let asked = asked_by(program, program.predicates[nth_bound], given, None)
+        let missing = asked.trait_ref.def
+        if solve_asked(program, asked, NO_BOUNDS) is Err(_) {
             let file = program.def_file(def)
             let at = program.node_location(file, param(program, def, nth))
             program.errors.push(SemaError.Instance(InstanceError.ValueNotMade(ty:, missing:, at:)))

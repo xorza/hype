@@ -1,4 +1,5 @@
 #include "comptime.h"
+#include "marker_kind.h"
 #include "reflection.h"
 #include "traits.h"
 
@@ -9,22 +10,6 @@ struct Marker {
     Constant *value;
     Marker *next;
 };
-
-static const Token *marker_name(const Node *attribute) {
-    const Node *n = required(attribute, R_VALUE);
-    if (n->kind == N_CALL) {
-        n = required(n, R_CALLEE);
-    }
-    if (n->kind == N_BRACKET) {
-        n = required(n, R_BASE);
-    }
-    return n->kind == N_FIELD ? token_of(n, R_NAME) : n->first;
-}
-
-bool program_marker(const Syntax *s, const Node *a) {
-    const Text name = spelling(s, marker_name(a));
-    return name.length && name.data[0] >= 'A' && name.data[0] <= 'Z';
-}
 
 void attach_marker(Module *m, const Node *declaration, const Node *attribute) {
     const Token *id = marker_name(attribute);

@@ -31,6 +31,8 @@ pub enum CheckError {
     /// A field that holds a `fn`, called as a method is, of which the type has none. `at` is its
     /// name.
     FieldCalled(at: Location),
+    /// A call of `value.name[…]`, whose `name` is a field and no function.
+    ElementCalled(at: Location),
     /// A function of a type that takes no `self`, called on a value. `at` is its name.
     NoReceiver(at: Location, declared: Location),
     /// A function or a constant of an `impl` for other arguments of the type than those of `ty`: for
@@ -212,6 +214,16 @@ impl CheckError {
                     message: String.from(
                         program.heap,
                         "`${name}` is a field, which is called as `(value.${name})()`",
+                    ),
+                    location: at,
+                )
+            },
+            .ElementCalled(at) => {
+                let name = text_at(program, at)
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${name}` is a field, and what it holds is called as `(value.${name}[..])()`",
                     ),
                     location: at,
                 )

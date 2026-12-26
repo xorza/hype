@@ -170,6 +170,9 @@ static size_t bounded_parameters(Generics owner, const Parameter *param) {
         for (size_t i = 0; i < bound->args.count; ++i) {
             added += held_parameters(owner, bound->args.args[i].type, (Held){.invariant = true});
         }
+        for (size_t i = 0; i < bound->stated.count; ++i) {
+            added += held_parameters(owner, bound->stated.args[i].type, (Held){.invariant = true});
+        }
     }
     return added;
 }

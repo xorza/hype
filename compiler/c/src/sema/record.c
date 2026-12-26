@@ -1,9 +1,9 @@
 #include "comptime.h"
 #include "instance.h"
 #include "layout_order.h"
+#include "marker_kind.h"
 #include "reflection.h"
 #include "regions.h"
-#include "traits.h"
 #include <assert.h>
 
 static const Type unknown = {.name = "?"};
@@ -74,18 +74,14 @@ static void declared_fields(Checker *c, DerivedFields *fields, const Node *membe
             (Member){.name = name, .type = type, .at = id->first, .declaration = d, .index = i};
     }
 }
-// A hint is as wrong here as a marker the compiler has not, and `check_hints` tells of it.
-static bool member_markers(Syntax *syntax, const Node *member) {
-    bool valid = true;
+// What a member is under a marker that is not known is not known either.
+static bool member_markers(const Syntax *syntax, const Node *member) {
     for (const Node *a = child(member, R_ATTRIBUTES); a; a = a->next) {
-        if (speed_hint(syntax, a)) {
-            valid = false;
-        } else if (!deprecated_marker(syntax, a) && !program_marker(syntax, a)) {
-            unknown_marker(syntax, a);
-            valid = false;
+        if (marker_kind(syntax, a) == MARK_UNKNOWN) {
+            return false;
         }
     }
-    return valid;
+    return true;
 }
 typedef struct FieldRequest FieldRequest;
 struct FieldRequest {
@@ -411,47 +407,38 @@ static void start_declaration(Declaration *declaration, Declaration *parent, Che
                        .module = item->module,
                        .syntax = item->module->syntax};
     const size_t before = inner->syntax->error_count;
-    bool hinted = false;
+    bool unknown_marker = false;
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
-        if (speed_hint(inner->syntax, a)) {
-            hinted = true;
-            continue;
-        }
-        if (lang_marker(inner->syntax, a) || derive_marker(inner->syntax, a) ||
-            deprecated_marker(inner->syntax, a) || program_marker(inner->syntax, a)) {
-            continue;
-        }
-        const Node *mark = required(a, R_VALUE);
-        if (marker_of(inner->syntax, a, "layout")) {
-            const Node *arg = child(mark, R_ARGS);
+        switch (marker_kind(inner->syntax, a)) {
+        case MARK_LAYOUT: {
+            const Node *arg = child(required(a, R_VALUE), R_ARGS);
+            if (n->kind != N_STRUCT) {
+                break;
+            }
             if (!arg || arg->next || arg->kind != N_NAME ||
                 !equals(spelling(inner->syntax, arg->first), "c")) {
                 check_error(inner, a, "the one layout a marker names is C's: `@layout(c)`");
-            } else if (n->kind != N_STRUCT) {
-                check_error(inner, a,
-                            "an enum's layout is the compiler's: `@layout(c)` marks a struct");
             } else {
                 record->c_layout = true;
             }
-        } else if (mark->kind == N_NAME &&
-                   equals(spelling(inner->syntax, mark->first), "must_close")) {
+            break;
+        }
+        case MARK_MUST_CLOSE:
             record->must_close = true;
-        } else if (mark->kind == N_NAME &&
-                   equals(spelling(inner->syntax, mark->first), "non_exhaustive")) {
-            if (n->kind != N_ENUM || tag_of(n, R_VISIBILITY) != V_EXPORTED) {
-                check_error(inner, a,
-                            "`@non_exhaustive` marks an `export enum`, whose variants other "
-                            "packages match");
-            } else {
-                record->non_exhaustive = true;
-            }
-        } else {
-            unknown_marker(inner->syntax, a);
+            break;
+        case MARK_NON_EXHAUSTIVE:
+            record->non_exhaustive = n->kind == N_ENUM;
+            break;
+        case MARK_UNKNOWN:
+            unknown_marker = true;
+            break;
+        default:
+            break;
         }
     }
     const Tag visibility = exposed_by(inner->module, n, V_EXPORTED);
     declaration->visibility = visibility;
-    record->invalid_fields = hinted || before != inner->syntax->error_count;
+    record->invalid_fields = unknown_marker || before != inner->syntax->error_count;
     if (!record->invalid_fields && !inner->module->scope->package->embedded) {
         const Node *members = child(n, n->kind == N_ENUM ? R_VARIANTS : R_MEMBERS);
         for (const Node *part = members; part; part = part->next) {

@@ -1,5 +1,4 @@
 use check.{Change, Checker, Expect}
-use check.fallible.operand_hint
 use check.fit.{given, held_to, known_for}
 use check.literal.literal
 use check.overload.{
@@ -93,14 +92,13 @@ pub(parent) fn unary(
             return checker.error_expr(node)
         },
     }
-    let hint = operand_hint(checker, expect)
-    let value = checker.infer_expr(operand, hint)
+    let value = checker.infer_expr(operand, expect)
     let operator = if op == UnOp.Neg { LangOperator.Neg } else { LangOperator.Not }
     let ty = known_for(checker, checker.body.tys[value], item_of(operator), operand)
     if !is_builtin_operand(checker, ty) {
         return unary_trait(checker, operator, value, node)
     }
-    let value = held_to(checker, value, hint)
+    let value = held_to(checker, value, expect)
     mut ty = checker.ty(value)
     let is_taken = match op, checker.kind(ty) {
         _, .NeverTy | .Error => true,
@@ -133,11 +131,7 @@ pub(parent) fn binary(
 ) -> ExprId {
     match Operator.from(op) {
         .Value(op) => {
-            let hint = if op.is_comparison() {
-                Expect.Anything
-            } else {
-                operand_hint(checker, expect)
-            }
+            let hint = if op.is_comparison() { Expect.Anything } else { expect }
             // An operator reads its operands where they stand: none takes a value that is
             // not copied yet.
             let left = checker.infer_expr(lhs, hint)

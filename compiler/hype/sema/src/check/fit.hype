@@ -4,11 +4,11 @@ use check.{Change, Checker, Expect, Reach, Use}
 use check.body_tables.{Asked, Hiding, PutOff, Question}
 use check.call.forget_ty
 use check.closure.{closure_as, closure_given, out_of_capture}
-use check.fallible.{converted_by_from, fallible, is_err_returned, wrapped, wrapped_in}
+use check.fallible.{converted_by_from, fallible, is_err_returned, operand_hint, wrapped, wrapped_in}
 use check.infer.InferTable
 use check.pattern.not_bound
 use check.place.{boxed, changeable, reach, taken_in_guard}
-use check.traits.{crosses, is_bounded_by, stated_other}
+use check.traits.{crosses, hides_other, is_bounded_by, settle_stated}
 use collections.all_below.all_below
 use core.cmp.Eq
 use core.iter.Iterator
@@ -26,7 +26,7 @@ use program.lang.LangItem
 use program.ownership.{is_copy, is_must_close, is_unsized}
 use program.solve.solve
 use program.ty.{
-    ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, VarKind,
+    ArgsId, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, VarKind,
 }
 use program.types.Types
 use program.used_effect.is_effect
@@ -50,7 +50,8 @@ pub(parent) fn given(checker: &mut Checker, expr: ExprId, expect: Expect, lend: 
     let node = checker.node(expr)
     match checker.kind(ty) {
         .Ref(mutability: .Mutable, pointee:) => {
-            let taken = match expect.ty() {
+            // A reference is no `Option`, so what the function returns of one is what that holds.
+            let taken = match operand_hint(checker, expect).ty() {
                 Some(taken) => Some(checker.resolved(taken)),
                 None => None,
             }
@@ -223,6 +224,7 @@ pub(parent) fn is_open_assoc(checker: &Checker, ty: TyId) -> bool {
 /// differs is reported where it was taken as the other.
 pub(parent) fn settle_put_off(checker: &mut Checker) {
     loop {
+        settle_stated(checker)
         let put_off = replace(&mut checker.body.put_off, Vec.new(checker.heap))
         for PutOff(found:, expected:, at:) in &put_off {
             let found = checker.resolved(*found)
@@ -313,7 +315,6 @@ fn discarded(checker: &Checker, ty: TyId, at: Location) -> SemaError {
 pub(parent) fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> ExprId {
     let found = checker.ty(expr)
     let at = checker.node(expr)
-    let mark = checker.body.put_off.len()
     let error = match expect {
         .Anything => return expr,
         .Ty(expected) | .Returned(expected) | .Boxed(ty: expected, ..) => {
@@ -321,32 +322,16 @@ pub(parent) fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> E
             if expect is .Returned(..) && wrapped(checker, expr, found, expected) is Some(wrapped) {
                 return wrapped
             }
-            if fits(checker, found, expected, checker.names.at(at)) {
-                let is_put_off = checker.body.put_off.len() > mark
-                if is_put_off && !checker.names.program.types.facts(expected).holds_infer {
-                    // What holds the value is not told of too, where it differs.
-                    checker.body.tys[expr] = expected
-                }
-                if expect is .Returned(..) && is_err_returned(checker, expr, expected) {
+            if coerced(checker, expr, expected) is Some(held) {
+                if held == expr &&
+                        expect is .Returned(..) &&
+                        is_err_returned(checker, expr, expected) {
                     checker.names
                         .error(SemaError.Check(CheckError.ErrReturned(checker.names.at(at))))
                         .drop()
                 }
-                return expr
+                return held
             }
-            if closure_given(checker, expr, found, expected) is Some(given) {
-                return given
-            }
-            if is_unsized_to(checker, found, expected, at) {
-                return checker.push(Expr.Unsize(expr), expected, at)
-            }
-            if is_unmarked_to(checker, found, expected, checker.names.at(at)) {
-                return checker.push(Expr.Unmark(expr), expected, at)
-            }
-            if is_pointer_to(checker, found, expected, checker.names.at(at)) {
-                return checker.push(Expr.Pointer(expr), expected, at)
-            }
-            checker.body.put_off.truncate(mark)
             let expected = checker.resolved(expected)
             let found = checker.resolved(found)
             // What the other type would have stated is not told of again. A number alone is: it may
@@ -371,6 +356,36 @@ pub(parent) fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> E
     checker.names.error(error).drop()
     checker.body.tys[expr] = checker.error
     expr
+}
+
+/// `expr` as a value of `expected`: as it is where it is of the type, or as what `DESIGN.md` takes in the
+/// place of one. `None` where it is neither.
+pub(parent) fn coerced(checker: &mut Checker, expr: ExprId, expected: TyId) -> Option[ExprId] {
+    let found = checker.ty(expr)
+    let at = checker.node(expr)
+    let mark = checker.body.put_off.len()
+    if fits(checker, found, expected, checker.names.at(at)) {
+        let is_put_off = checker.body.put_off.len() > mark
+        if is_put_off && !checker.names.program.types.facts(expected).holds_infer {
+            // What holds the value is not told of too, where it differs.
+            checker.body.tys[expr] = expected
+        }
+        return Some(expr)
+    }
+    if closure_given(checker, expr, found, expected) is Some(given) {
+        return Some(given)
+    }
+    if is_unsized_to(checker, found, expected, at) {
+        return Some(checker.push(Expr.Unsize(expr), expected, at))
+    }
+    if is_unmarked_to(checker, found, expected, checker.names.at(at)) {
+        return Some(checker.push(Expr.Unmark(expr), expected, at))
+    }
+    if is_pointer_to(checker, found, expected, checker.names.at(at)) {
+        return Some(checker.push(Expr.Pointer(expr), expected, at))
+    }
+    checker.body.put_off.truncate(mark)
+    None
 }
 
 /// Whether a reference to an array, `found`, is taken as one to a slice of its values,
@@ -436,7 +451,7 @@ fn is_unsized_to(checker: &mut Checker, found: TyId, expected: TyId, at: NodeId)
             false,
         _, .Dyn(dyn_ty) => {
             crosses(checker, pointee, dyn_ty.threads, at)
-            stated_other(checker, pointee, dyn_ty, at).drop()
+            hides_other(checker, pointee, dyn_ty).drop()
             checker.body.hidings.push(Hiding(ty: pointee, dyn_ty:, node: at))
             true
         },

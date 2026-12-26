@@ -1,6 +1,6 @@
 //! The patterns of `let` and of `match`, checked against the type of the value they match.
 
-use check.{Checker, Expect, FieldName, FieldsOf, Reach, StatedArgs, Use}
+use check.{Checker, Expect, FieldName, FieldsOf, Reach, StatedArgs, Use, WrittenArgs}
 use check.call.{forget_args, item_args, owner_named}
 use check.construct.{
     field_position, field_symbol, field_visible_ty, fields_len, has_fields, positional_arg,
@@ -474,7 +474,9 @@ fn constant_after_dot(checker: &mut Checker, base: NodeId, name: TokenId) -> Opt
 /// the type: `Point[i32]`, `Shape[f64].Circle`.
 pub(parent) fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Constructor, Reported] {
     let (callee:, written:) = match checker.names.node(callee) {
-        .Bracket(base:, args:) => (callee: base, written: Some(args)),
+        .Bracket(base:, args:) => {
+            (callee: base, written: Some(WrittenArgs(args:, node: callee)))
+        },
         _ => (callee:, written: None),
     }
     let (named:, own:) = match checker.names.node(callee) {
@@ -513,7 +515,7 @@ pub(parent) fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Cons
         .Def(def) if checker.names.program.defs[def].kind == DefKind.Struct => {
             let written = match written, own {
                 None, own => StatedArgs.own(own),
-                Some(args), None => StatedArgs.First(args),
+                Some(written), None => StatedArgs.First(written),
                 Some(_), Some(_) => {
                     let at = checker.names.at(callee)
                     fail checker.names.error(SemaError.Resolve(ResolveError.NotGeneric(at)))

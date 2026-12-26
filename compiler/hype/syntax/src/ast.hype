@@ -42,6 +42,19 @@ export enum Unreadable {
     LeftOut,
 }
 
+/// A marker as it is written: `@name`, `@name(args)`, or one whose name is a path or takes arguments
+/// in `[]`.
+@derive(Copy)
+export struct Marker {
+    /// What it is written by, where that is one word alone.
+    export name: Option[&Str],
+    /// What names it: `name`, or the `shapes.Range` of `@shapes.Range[i32](min: 1)`.
+    export path: NodeId,
+    /// What stands after the `@`.
+    export value: NodeId,
+    export args: Option[NodeList],
+}
+
 impl Ast {
     /// The tree of a source file. Total: any text under 4 GiB gives a tree and its errors.
     export fn parse(heap: Heap, text: &Str) -> Ast {
@@ -209,20 +222,26 @@ impl Ast {
         self.last_tokens[id.index()]
     }
 
-    /// The traits the marker `attribute` names where it is `@derive(…)`, one or more: `text` is
-    /// the text this tree was parsed from.
-    export fn derive_list(self: &Self, text: &Str, attribute: NodeId) -> Option[NodeList] {
+    /// The marker `attribute` as it is written: `text` is the text this tree was parsed from.
+    export fn marker(self: &Self, text: &Str, attribute: NodeId) -> Marker from (self, text) {
         let value = match self.node(attribute) {
             .Attribute(value) => value,
-            _ => { panic("a marker's node is its attribute") },
+            _ => panic("a marker's node is its attribute"),
         }
         let (callee:, args:) = match self.node(value) {
-            .Call(callee:, args:) => (callee:, args:),
-            _ => { return None },
+            .Call(callee:, args:) => (callee:, args: Some(args)),
+            _ => (callee: value, args: None),
         }
-        let is_derive = self.node(callee) == Node.Name &&
-            token_text(&self.tokens, text, self.first_token(callee)) == "derive"
-        (is_derive && !args.is_empty()).then(|| args)
+        let path = match self.node(callee) {
+            .Bracket(base:, ..) => base,
+            _ => callee,
+        }
+        let name = if self.node(callee) == Node.Name {
+            Some(token_text(&self.tokens, text, self.first_token(callee)))
+        } else {
+            None
+        }
+        Marker(name:, path:, value:, args:)
     }
 
     /// Where a node is in `text`, the text this tree was parsed from.
@@ -362,6 +381,40 @@ test "each item with an error is broken in whatever order the errors are found" 
     ] {
         let at = text.find(*item) else { panic("it is a part of the text") }
         assert(ast.is_broken(Span.new(at, at + 1)) == *is_broken)
+    }
+}
+
+test "a marker is read as it is written" fn(heap: Heap) {
+    let text = "@inline @derive(Eq, Copy) @Own(x: 1) @a.B @Of[i32](2) @f() fn a() { }"
+    let ast = Ast.parse_as(heap, text, Unreadable.Kept)
+    let item = match ast.node(ast.root()) {
+        .File(items:, ..) => ast.list(items)[0],
+        _ => panic("the root is a file"),
+    }
+    let attributes = match ast.node(item) {
+        .Fn(attributes:, ..) => ast.list(attributes),
+        _ => panic("it is a function"),
+    }
+    let expected = [
+        (name: Some("inline"), path: "inline", value: "inline", arg_count: None),
+        (name: Some("derive"), path: "derive", value: "derive(Eq, Copy)", arg_count: Some(2_usize)),
+        (name: Some("Own"), path: "Own", value: "Own(x: 1)", arg_count: Some(1)),
+        (name: None, path: "a.B", value: "a.B", arg_count: None),
+        (name: None, path: "Of", value: "Of[i32](2)", arg_count: Some(1)),
+        (name: Some("f"), path: "f", value: "f()", arg_count: Some(0)),
+    ]
+    assert(attributes.len() == expected.len())
+    let of = |node: NodeId| {
+        let at = ast.span(text, node)
+        &text[usize.from(at.start())..usize.from(at.end())]
+    }
+    for (at: nth, item: (name:, path:, value:, arg_count:)) in expected.iter().enumerate() {
+        let marker = ast.marker(text, attributes[nth])
+        assert(marker.name == *name)
+        assert(of(marker.path) == *path)
+        assert(of(marker.value) == *value)
+        let found = if marker.args is Some(args) { Some(args.len()) } else { None }
+        assert(found == *arg_count)
     }
 }
 

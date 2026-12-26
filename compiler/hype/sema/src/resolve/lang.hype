@@ -11,7 +11,7 @@ use program.def.{DefId, DefKind}
 use program.error.SemaError
 use program.error.lang_error.{LangError, LangUse}
 use program.impl_block.Owner
-use program.lang.{LANG_ITEMS, LangItem, LangMarker}
+use program.lang.{LANG_ITEMS, LangItem}
 use program.lang_operator.LangOperator
 use program.lang_shapes.{KnownTys, LangTy}
 use program.member_key.{MemberKey, OwnedName}
@@ -525,12 +525,4 @@ pub(parent) fn is_read_enum(resolver: &mut Resolver, item: LangItem, ty: TyId) -
     resolver.program.types[ty] == TyKind.Adt(def:, args: NO_ARGS) &&
         enum_variants(resolver, def) is Ok(_) &&
         is_lang_enum(resolver, item, def)
-}
-
-/// Whether a marker is `@lang`, which the collector reads where items are declared.
-pub(parent) fn is_lang(resolver: &Resolver, attribute: NodeId) -> bool {
-    let file = resolver.scope.file
-    let ast = &resolver.program.asts[file]
-    let text = resolver.program.files[file].text()
-    LangMarker.read(ast, text, attribute) != LangMarker.Other
 }

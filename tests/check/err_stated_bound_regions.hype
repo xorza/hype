@@ -1,0 +1,111 @@
+//- package
+name = "corpus.err_stated_bound_regions"
+//- main
+// A type parameter stated for an associated type has the lifetimes that the type given has there.
+use core.alloc.Heap
+use core.box.Box
+use core.fmt.Show
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
+
+fn first[T, I: Iterator[Item = T]](mut it: I) -> Option[T] { it.next() }
+fn ended(heap: Heap) -> u8 {
+    let kept = {
+        let bytes = Vec.from(heap, [1_u8, 2])
+        first(bytes.iter())
+    }
+    *(kept else &0_u8)
+}
+fn living(heap: Heap) -> u8 {
+    let bytes = Vec.from(heap, [1_u8, 2])
+    let kept = { first(bytes.iter()) }
+    *(kept else &0_u8)
+}
+fn put_all[T: Copy, I: Iterator[Item = T]](mut it: I, into: &mut Vec[T]) {
+    loop { into.push(it.next() else return) }
+}
+fn put_ended(heap: Heap) -> usize {
+    mut all: Vec[&u8] = Vec.new(heap)
+    {
+        let bytes = Vec.from(heap, [1_u8, 2])
+        put_all(bytes.iter(), &mut all)
+    }
+    all.len()
+}
+fn put_living(heap: Heap) -> usize {
+    let bytes = Vec.from(heap, [1_u8, 2])
+    mut all: Vec[&u8] = Vec.new(heap)
+    put_all(bytes.iter(), &mut all)
+    all.len()
+}
+trait Sink { type In
+    fn put(self: &mut Self, of: Self.In) }
+struct Log { last: &u8 }
+impl Sink for Log { type In = &u8
+    fn put(self: &mut Self, of: &u8) { } }
+struct Shown { }
+impl Sink for Shown { type In = &Str
+    fn put(self: &mut Self, of: &Str) { } }
+fn feed[T, S: Sink[In = T]](to: &mut S, of: T) { to.put(of.move()) }
+fn fed(heap: Heap) {
+    let text = Vec.from(heap, [1_u8])
+    let of: &u8 = &text[0]
+    feed(&mut Log(last: &0), of)
+}
+fn fed_shown(name: &Str) { feed(&mut Shown(), name) }
+trait Gives[T]: Iterator[Item = T] { }
+impl[T, I: Iterator[Item = T]] Gives[T] for I { }
+fn by_trait[T, I: Gives[T]](mut it: I) -> Option[T] { it.next() }
+fn ended_by_trait(heap: Heap) -> u8 {
+    let kept = {
+        let bytes = Vec.from(heap, [1_u8, 2])
+        by_trait(bytes.iter())
+    }
+    *(kept else &0_u8)
+}
+fn of_any[I: Gives[&u8]](mut it: I) -> Option[&u8] { it.next() }
+fn asked_any(heap: Heap) {
+    let bytes = Vec.from(heap, [1_u8, 2])
+    of_any(bytes.iter()).drop()
+}
+fn ended_dyn(heap: Heap) -> u8 {
+    let kept = {
+        let bytes = Vec.from(heap, [1_u8, 2])
+        mut it = bytes.iter()
+        let of: &mut dyn Gives[&u8] = &mut it
+        of.next()
+    }
+    *(kept else &0_u8)
+}
+fn living_dyn(heap: Heap) -> u8 {
+    let bytes = Vec.from(heap, [1_u8, 2])
+    let kept = {
+        mut it = bytes.iter()
+        let of: &mut dyn Gives[&u8] = &mut it
+        of.next()
+    }
+    *(kept else &0_u8)
+}
+struct Held[T, I: Iterator[Item = T]] { it: I, last: Option[T] }
+fn held_ended(heap: Heap) {
+    let other = Vec.from(heap, [1_u8, 2])
+    mut held = Held(it: other.iter(), last: None)
+    {
+        let short = 1_u8
+        held.last = Some(&short)
+    }
+    held.it.next().drop()
+}
+trait Boxes { type B }
+fn boxed[B: Boxes[B = Box[dyn Show]]](of: &B) { }
+
+// Through two traits, whose parameter is what is stated.
+trait Over[T]: Gives[T] { }
+fn item(it: &mut dyn Over[&u8]) -> Option[&u8] { it.next() }
+fn items[T](it: &mut dyn Over[&T]) -> bool {
+    let a = it.next()
+    let b = it.next()
+    a is Some(_) && b is Some(_)
+}
+fn main() { }

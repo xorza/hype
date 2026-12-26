@@ -13,124 +13,157 @@ fn calls(f: fn() -> (), g: (i32)) { }
 err_spellings.hype:8:28: error: these parentheses hold nothing apart: leave them out
 fn calls(f: fn() -> (), g: (i32)) { }
                            ^
-err_spellings.hype:11:13: error: a `-` before a number that something follows takes parentheses: `(-2.5).floor()` or `-(2.5.floor())`
+err_spellings.hype:9:24: error: these parentheses hold nothing apart: leave them out
+fn results(f: &fn() -> (i32), g: &extern fn() -> (i32), h: &async fn(i32) -> ()) { }
+                       ^
+err_spellings.hype:9:50: error: these parentheses hold nothing apart: leave them out
+fn results(f: &fn() -> (i32), g: &extern fn() -> (i32), h: &async fn(i32) -> ()) { }
+                                                 ^
+err_spellings.hype:9:78: error: a function that returns nothing has no `-> ()`
+fn results(f: &fn() -> (i32), g: &extern fn() -> (i32), h: &async fn(i32) -> ()) { }
+                                                                             ^
+err_spellings.hype:16:30: error: a function that returns nothing has no `-> ()`
+test "gives nothing" fn() -> () { }
+                             ^
+err_spellings.hype:17:31: error: a function that returns nothing has no `-> ()`
+bench "gives nothing" fn() -> () { }
+                              ^
+err_spellings.hype:20:13: error: a `-` before a number that something follows takes parentheses: `(-2.5).floor()` or `-(2.5.floor())`
     let a = -2.5.floor()
             ^
-err_spellings.hype:12:13: error: a `-` before a number that something follows takes parentheses: `(-2.5).floor()` or `-(2.5.floor())`
+err_spellings.hype:21:13: error: a `-` before a number that something follows takes parentheses: `(-2.5).floor()` or `-(2.5.floor())`
     let b = -5.abs() + -x.abs() + (-2.5).floor() + -(2.5.floor())
             ^
-err_spellings.hype:13:13: error: a number starts with no `0` before its digits: one in base 8 is `0o17`
+err_spellings.hype:22:13: error: a number starts with no `0` before its digits: one in base 8 is `0o17`
     let c = 007 + 0_1 + 0 + 0.5 + 0x0f
             ^^^
-err_spellings.hype:13:19: error: a number starts with no `0` before its digits: one in base 8 is `0o17`
+err_spellings.hype:22:19: error: a number starts with no `0` before its digits: one in base 8 is `0o17`
     let c = 007 + 0_1 + 0 + 0.5 + 0x0f
                   ^^^
-err_spellings.hype:14:14: error: an exponent is written `1e5` or `1e-5`
+err_spellings.hype:23:14: error: an exponent is written `1e5` or `1e-5`
     let d = 1E3 + 1e+3 + 1E+3_f32 + 1e3 + 1e-3
              ^^
-err_spellings.hype:14:20: error: an exponent is written `1e5` or `1e-5`
+err_spellings.hype:23:20: error: an exponent is written `1e5` or `1e-5`
     let d = 1E3 + 1e+3 + 1E+3_f32 + 1e3 + 1e-3
                    ^^^
-err_spellings.hype:14:27: error: an exponent is written `1e5` or `1e-5`
+err_spellings.hype:23:27: error: an exponent is written `1e5` or `1e-5`
     let d = 1E3 + 1e+3 + 1E+3_f32 + 1e3 + 1e-3
                           ^^^^
-err_spellings.hype:18:13: error: `--` and `!!` are no operators, and two that undo each other say nothing
+err_spellings.hype:27:13: error: `--` and `!!` are no operators, and two that undo each other say nothing
     let a = --b
             ^
-err_spellings.hype:19:13: error: `--` and `!!` are no operators, and two that undo each other say nothing
+err_spellings.hype:28:13: error: `--` and `!!` are no operators, and two that undo each other say nothing
     let c = !!d || !-e
             ^
-err_spellings.hype:20:13: error: a `!` before a comparison takes parentheses: `!(a == b)` or `(!a) == b`
+err_spellings.hype:29:13: error: a `!` before a comparison takes parentheses: `!(a == b)` or `(!a) == b`
     let f = !a == b
             ^
-err_spellings.hype:21:13: error: a `!` before a comparison takes parentheses: `!(a == b)` or `(!a) == b`
+err_spellings.hype:30:13: error: a `!` before a comparison takes parentheses: `!(a == b)` or `(!a) == b`
     let g = !a is Some(_)
             ^
-err_spellings.hype:23:17: error: ranges do not chain: put one of them in parentheses
+err_spellings.hype:32:17: error: ranges do not chain: put one of them in parentheses
     let i = 0..1..2
                 ^^
-err_spellings.hype:24:20: error: a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`
+err_spellings.hype:33:20: error: a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`
     let j = x else a || b
                    ^
-err_spellings.hype:25:20: error: a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`
+err_spellings.hype:34:20: error: a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`
     let k = x else 0..5
                    ^
-err_spellings.hype:30:11: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
+err_spellings.hype:35:23: error: a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`
+    let m = xs[x else 1..] + xs[x else 1..4] + xs[(x else 1)..] + xs[x else 1]
+                      ^
+err_spellings.hype:35:40: error: a fallback with an operator takes parentheses: `(x else a) || b` or `x else (a || b)`
+    let m = xs[x else 1..] + xs[x else 1..4] + xs[(x else 1)..] + xs[x else 1]
+                                       ^
+err_spellings.hype:36:37: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
+    let n = xs[if x { 1 } else { 2 }..] + xs[x catch _ { 0 }..] + xs[(if x { 1 } else { 2 })..]
+                                    ^^
+err_spellings.hype:36:61: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
+    let n = xs[if x { 1 } else { 2 }..] + xs[x catch _ { 0 }..] + xs[(if x { 1 } else { 2 })..]
+                                                            ^^
+err_spellings.hype:41:11: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
     a = b = c
           ^
-err_spellings.hype:31:12: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
+err_spellings.hype:42:12: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
     a += b -= c
            ^^
-err_spellings.hype:32:15: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
+err_spellings.hype:43:15: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
     let d = e = f
               ^
-err_spellings.hype:33:9: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
+err_spellings.hype:44:9: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
     f(a = b, (a = b))
         ^
-err_spellings.hype:33:17: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
+err_spellings.hype:44:17: error: an assignment gives no value: it is a statement, or all that an arm or a closure does
     f(a = b, (a = b))
                 ^
-err_spellings.hype:34:10: error: expected `{`, found `=`
+err_spellings.hype:45:10: error: expected `{`, found `=`
     if a = b { }
          ^
-err_spellings.hype:34:14: error: expected the end of the line, found `{`
+err_spellings.hype:45:14: error: expected the end of the line, found `{`
     if a = b { }
              ^
-err_spellings.hype:39:35: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
+err_spellings.hype:50:35: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
     let a = if b { 1 } else { 2 } + 3
                                   ^
-err_spellings.hype:40:31: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
+err_spellings.hype:51:31: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
     let c = match d { _ => e }.len()
                               ^
-err_spellings.hype:41:31: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
+err_spellings.hype:52:31: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
     let f = g() catch _ { 0 } * 2
                               ^
-err_spellings.hype:42:18: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
+err_spellings.hype:53:18: error: nothing goes on after the `}` of an expression: put the expression in parentheses, or give it a name
     let h = { i }?
                  ^
-err_spellings.hype:51:8: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:62:8: error: these parentheses hold nothing apart: leave them out
     if (a) { }
        ^
-err_spellings.hype:52:8: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:63:8: error: these parentheses hold nothing apart: leave them out
     if (a == b) { }
        ^
-err_spellings.hype:53:11: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:64:11: error: these parentheses hold nothing apart: leave them out
     while (a) { }
           ^
-err_spellings.hype:54:9: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:65:9: error: these parentheses hold nothing apart: leave them out
     for (x) in (xs) { }
         ^
-err_spellings.hype:54:16: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:65:16: error: these parentheses hold nothing apart: leave them out
     for (x) in (xs) { }
                ^
-err_spellings.hype:55:11: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:66:11: error: these parentheses hold nothing apart: leave them out
     match (a), b { (1), (.Some(y)) => 2, _ if (c) => 3 }
           ^
-err_spellings.hype:55:20: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:66:20: error: these parentheses hold nothing apart: leave them out
     match (a), b { (1), (.Some(y)) => 2, _ if (c) => 3 }
                    ^
-err_spellings.hype:55:25: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:66:25: error: these parentheses hold nothing apart: leave them out
     match (a), b { (1), (.Some(y)) => 2, _ if (c) => 3 }
                         ^
-err_spellings.hype:55:47: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:66:47: error: these parentheses hold nothing apart: leave them out
     match (a), b { (1), (.Some(y)) => 2, _ if (c) => 3 }
                                               ^
-err_spellings.hype:56:9: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:67:9: error: these parentheses hold nothing apart: leave them out
     let (d) = ((e))
         ^
-err_spellings.hype:56:15: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:67:15: error: these parentheses hold nothing apart: leave them out
     let (d) = ((e))
               ^
-err_spellings.hype:57:12: error: these parentheses hold nothing apart: leave them out
+err_spellings.hype:68:12: error: these parentheses hold nothing apart: leave them out
     let g: (u8) = (h)
            ^
-err_spellings.hype:64:5: error: a loop with no condition is `loop { … }`
+err_spellings.hype:72:14: error: these parentheses hold nothing apart: leave them out
+    let i = |(x)| x
+             ^
+err_spellings.hype:73:17: error: these parentheses hold nothing apart: leave them out
+    let j = |x: (i32), y: &(dyn A + Send)| x
+                ^
+err_spellings.hype:78:5: error: a loop with no condition is `loop { … }`
     while true { }
     ^^^^^
-err_spellings.hype:69:9: error: a variable is declared by `mut` alone, as `mut n = 1`
+err_spellings.hype:83:9: error: a variable is declared by `mut` alone, as `mut n = 1`
     let mut a = 1
         ^^^
-err_spellings.hype:70:9: error: a variable is declared by `mut` alone, as `mut n = 1`
+err_spellings.hype:84:9: error: a variable is declared by `mut` alone, as `mut n = 1`
     let mut (b, c) = d
         ^^^
 
@@ -155,6 +188,64 @@ File
         Param mutability=Shared name=g
           ty: Paren
             inner: Name i32
+      body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=results
+      params:
+        Param mutability=Shared name=f
+          ty: Unary op=Ref
+            operand: FnType asyncness=Plain
+              ret: Paren
+                inner: Name i32
+        Param mutability=Shared name=g
+          ty: Unary op=Ref
+            operand: ExternFnType
+              ret: Paren
+                inner: Name i32
+        Param mutability=Shared name=h
+          ty: Unary op=Ref
+            operand: FnType asyncness=Async
+              params:
+                Name i32
+              ret: Unit
+      body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=results_that_go_on
+      params:
+        Param mutability=Shared name=f
+          ty: Unary op=Ref
+            operand: FnType asyncness=Plain
+              ret: Paren
+                inner: Dyn
+                  ty: Name A
+                  marks:
+                    Name Send
+        Param mutability=Shared name=g
+          ty: Unary op=Ref
+            operand: FnType asyncness=Plain
+              ret: Paren
+                inner: FnType asyncness=Plain
+                  ret: Name u8
+              uses:
+                UsedEffect form=Plain
+                  effect: Name Fs
+        Param mutability=Shared name=h
+          ty: Unary op=Ref
+            operand: FnType asyncness=Plain
+              params:
+                Param mutability=Shared name=a
+                  ty: Unary op=Ref
+                    operand: Name u8
+              ret: Paren
+                inner: FnType asyncness=Plain
+                  ret: Unary op=Ref
+                    operand: Name u8
+              from:
+                Name a
+      body: Block
+    Test kind=Test asyncness=Plain name=gives nothing
+      ret: Unit
+      body: Block
+    Test kind=Bench asyncness=Plain name=gives nothing
+      ret: Unit
       body: Block
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=numbers
       body: Block
@@ -283,6 +374,78 @@ File
               otherwise: Range limits=HalfOpen
                 start: Int 0
                 end: Int 5
+          Let
+            pattern: Name m
+            value: Binary op=Add
+              lhs: Binary op=Add
+                lhs: Binary op=Add
+                  lhs: Bracket
+                    base: Name xs
+                    args:
+                      Range limits=HalfOpen
+                        start: Else
+                          value: Name x
+                          otherwise: Int 1
+                  rhs: Bracket
+                    base: Name xs
+                    args:
+                      Else
+                        value: Name x
+                        otherwise: Range limits=HalfOpen
+                          start: Int 1
+                          end: Int 4
+                rhs: Bracket
+                  base: Name xs
+                  args:
+                    Range limits=HalfOpen
+                      start: Paren
+                        inner: Else
+                          value: Name x
+                          otherwise: Int 1
+              rhs: Bracket
+                base: Name xs
+                args:
+                  Else
+                    value: Name x
+                    otherwise: Int 1
+          Let
+            pattern: Name n
+            value: Binary op=Add
+              lhs: Binary op=Add
+                lhs: Bracket
+                  base: Name xs
+                  args:
+                    Range limits=HalfOpen
+                      start: If
+                        condition: Name x
+                        then: Block
+                          statements:
+                            Int 1
+                        otherwise: Block
+                          statements:
+                            Int 2
+                rhs: Bracket
+                  base: Name xs
+                  args:
+                    Range limits=HalfOpen
+                      start: Catch
+                        value: Name x
+                        handler: Block
+                          statements:
+                            Int 0
+              rhs: Bracket
+                base: Name xs
+                args:
+                  Range limits=HalfOpen
+                    start: Paren
+                      inner: If
+                        condition: Name x
+                        then: Block
+                          statements:
+                            Int 1
+                        otherwise: Block
+                          statements:
+                            Int 2
           Let
             pattern: Name l
             value: Else
@@ -505,6 +668,40 @@ File
               rhs: Paren
                 inner: Name b
             then: Block
+          Let
+            pattern: Name i
+            value: Closure asyncness=Plain capture=ByRef
+              params:
+                ClosureParam
+                  pattern: Paren
+                    inner: Name x
+              body: Name x
+          Let
+            pattern: Name j
+            value: Closure asyncness=Plain capture=ByRef
+              params:
+                ClosureParam
+                  pattern: Name x
+                  ty: Paren
+                    inner: Name i32
+                ClosureParam
+                  pattern: Name y
+                  ty: Unary op=Ref
+                    operand: Paren
+                      inner: Dyn
+                        ty: Name A
+                        marks:
+                          Name Send
+              body: Name x
+          Let
+            pattern: Name k
+            value: Closure asyncness=Plain capture=ByRef
+              params:
+                ClosureParam
+                  pattern: Name x
+                  ty: Name i32
+              body: Paren
+                inner: Name x
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=loops
       body: Block
         statements:

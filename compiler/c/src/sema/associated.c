@@ -46,6 +46,7 @@ Type project_type(const Bound *goal, const char *name, const Node *node) {
     const Type type = goal->args.args[0].type;
     Associated *a = NEW(arena, Associated, 1);
     *a = (Associated){.name = name, .goal = *goal, .next = trait->projections};
+    a->goal.stated = (Generics){0};
     a->value = (Parameter){.node = node,
                            .index = SIZE_MAX,
                            .projection = a,
@@ -111,7 +112,7 @@ bool hold_association(Checker *c, const Bound *of, Type type, const Node *decl, 
     const Module *m = of->trait->item->module;
     const char *name = copy_text(c->arena, spelling(m->syntax, token_of(decl, R_NAME)));
     const Type stated = project_type(of, name, decl);
-    if (unsized(type) && type.kind != FUNCTION_TYPE && !type_parameter(stated)->unsized) {
+    if (unsized(type) && !type_parameter(stated)->unsized) {
         const char *start = combine(c->arena, "`", type.name, "` has no size of its own, and `");
         diagnose(c->syntax,
                  (Problem){.span = token_of(at, R_NAME)->span,
@@ -125,9 +126,7 @@ bool hold_association(Checker *c, const Bound *of, Type type, const Node *decl, 
     bool valid = true;
     for (const Bound *b = type_parameter(stated)->bounds; b; b = b->next) {
         if (!b->inherited) {
-            Bound need = *b;
-            need.args = fresh_arguments(c->arena, b->args);
-            memcpy(need.args.args, b->args.args, b->args.count * sizeof(Argument));
+            Bound need = asked_by(c->arena, b, (Generics){0});
             need.args.args[0].type = type;
             if (!check_requirement(c, at, &need)) {
                 valid = false;
@@ -192,7 +191,9 @@ Type associated_type(Checker *c, Type base, const Node *path) {
         const Node *node = NULL;
         for (const Bound *b = bounds_of(c, base); b; b = b->next) {
             const Node *item = declaration(b->trait, name);
-            if (item) {
+            // One that states other types beside is no other trait.
+            if (item &&
+                !(found && found->trait == b->trait && same_arguments(found->args, b->args))) {
                 if (found) {
                     const char *start = combine(c->arena, "two bounds of `", base.name,
                                                 "` have an associated type `");
@@ -214,7 +215,8 @@ Type associated_type(Checker *c, Type base, const Node *path) {
                 select_impl(c->arena, found).kind == BUILT_IN) {
                 return base;
             }
-            return project_type(found, name, node);
+            const Type stated = stated_in(c->arena, bounds_of(c, base), found, node);
+            return stated.kind == UNKNOWN ? project_type(found, name, node) : stated;
         }
     } else {
         check_error(c, path,
@@ -264,7 +266,8 @@ Type specialize_assoc(Arena *arena, const Parameter *param, Generics args) {
     if (type.kind == TYPE_PARAM) {
         const Selection selected = select_impl(arena, &goal);
         if (selected.kind == ASSUMED) {
-            return project_type(&goal, a->name, param->node);
+            const Type stated = stated_in(arena, type_parameter(type)->bounds, &goal, param->node);
+            return stated.kind == UNKNOWN ? project_type(&goal, a->name, param->node) : stated;
         }
         match.impl = selected.impl;
         match.args = selected.args;

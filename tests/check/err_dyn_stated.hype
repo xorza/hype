@@ -79,7 +79,6 @@ struct Holds[T] { tagged: &dyn Tagged[Tag = T], shown: &dyn Shown[Of = File] }
 // No other brackets state one.
 fn elsewhere(list: &Vec[T = u8], array: Array[u8, N = 4]) { }
 fn indexed(xs: &[i32]) -> i32 { xs[i = i32] }
-trait Bare[T: Tagged[Tag = i32]] { }
 
 // What is behind the `dyn` has each as it is stated, be it a `dyn` itself, and by every trait that
 // has the type.

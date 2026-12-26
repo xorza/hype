@@ -1,6 +1,6 @@
 #include "comptime.h"
 #include "condition.h"
-#include "traits.h"
+#include "marker_kind.h"
 
 struct Guard {
     Span region;
@@ -142,7 +142,7 @@ static void derived(Module *m, const Node *n) {
     }
     const BuildCondition *type = known_at(m, token_of(n, R_NAME));
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
-        if (!derive_marker(m->syntax, a)) {
+        if (marker_kind(m->syntax, a) != MARK_DERIVE) {
             continue;
         }
         for (const Node *trait = child(required(a, R_VALUE), R_ARGS); trait; trait = trait->next) {

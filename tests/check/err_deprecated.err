@@ -91,6 +91,6 @@ src/main.hype:32:18: error: `empty_list` is already declared
 src/main.hype:3:18: note: declared here
 @deprecated() fn empty_list() { }
                  ^^^^^^^^^^
-src/main.hype:34:1: error: the compiler has no marker `@missing` here, and one of the program's own is a struct, named with a capital
+src/main.hype:34:1: error: the compiler has no marker `@missing`, and one of the program's own is a struct, named with a capital
 @missing
 ^^^^^^^^

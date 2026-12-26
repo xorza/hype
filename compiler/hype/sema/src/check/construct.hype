@@ -7,7 +7,7 @@ use check.fit.{could_be, is_same, never_where_unstated}
 use check.offered.among_fields
 use check.pattern.variant_named
 use check.reflection.{holds_items, seeing_module}
-use check.traits.oblige
+use check.traits.{infer_stated, oblige}
 use check.unrolled_list.{ListWork, UnrolledList}
 use collections.list_pool.{IdList, no_ids}
 use core.iter.Iterator
@@ -35,7 +35,6 @@ use program.subst.is_concrete
 use program.ty.{ArgsId, NO_MARKS, TupleField, TyId, TyKind, VarKind}
 use resolve.{MarkedArg, adts}
 use resolve.derived.written_name
-use resolve.scope.Local
 use source.span.Location
 use syntax.node.{Node, NodeId, NodeList, Visibility}
 use syntax.number_type.IntType
@@ -803,6 +802,9 @@ fn init(
     }
     let ty = field_visible_ty(checker, of, field, name) catch _ { checker.error }
     let value = checker.expr(value, Expect.Ty(ty))
+    if of is .Struct(def:, args:) {
+        infer_stated(checker, def, args, node).drop()
+    }
     let is_set = &mut checker.walk.set_fields[set_mark + field]
     if replace(is_set, true) {
         let FieldName(symbol: name, at:, ..) = name

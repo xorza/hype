@@ -19,10 +19,7 @@ src/main.hype:17:1: error: a test takes no marker but `@cases(100)`, how many ti
 src/main.hype:20:1: error: a test takes no marker but `@cases(100)`, how many times it runs
 @test
 ^^^^^
-src/main.hype:20:1: error: the compiler has no marker `@test` here, and one of the program's own is a struct, named with a capital
-@test
-^^^^^
-src/main.hype:23:1: error: the compiler has no marker `@test` here, and one of the program's own is a struct, named with a capital
+src/main.hype:23:1: error: the compiler has no marker `@test`, and one of the program's own is a struct, named with a capital
 @test
 ^^^^^
 src/main.hype:26:32: error: `twice` is not declared
@@ -50,9 +47,6 @@ src/main.hype:41:7: error: the error a test returns is printed by the item marke
 test "hides its error" fn() -> Result[(), Hidden] { }
       ^^^^^^^^^^^^^^^
 src/main.hype:43:1: error: a test takes no marker but `@cases(100)`, how many times it runs
-@off(false)
-^^^^^^^^^^^
-src/main.hype:43:1: error: the compiler has no marker `@off(false)` here, and one of the program's own is a struct, named with a capital
 @off(false)
 ^^^^^^^^^^^
 src/main.hype:46:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing

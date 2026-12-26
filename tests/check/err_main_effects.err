@@ -4,6 +4,9 @@ fn main() uses Clock, dyn Out {}
 src/main.hype:13:4: error: `main` starts with one implementation of `Out`, and uses it as `impl Out`
 fn main() uses Clock, dyn Out {}
    ^^^^
-src/main.hype:15:1: error: the compiler has no marker `@default` here, and one of the program's own is a struct, named with a capital
+src/main.hype:15:1: error: `@default` stands on the `impl` of an effect
 @default
 ^^^^^^^^
+src/main.hype:16:23: error: `Self` is the type of an `impl` block, and this is in none
+fn outside(self: &mut Self) { }
+                      ^^^^

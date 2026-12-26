@@ -9,7 +9,7 @@ src/main.hype:9:9: error: the field `y` is missing
         ^^^^^^^^^
 src/main.hype:10:9: error: `Point` takes 0 generic arguments, and 1 is written
     let Point[i32](..) = n
-        ^^^^^^^^^^^^^^
+        ^^^^^^^^^^
 src/main.hype:11:9: error: expected 1 argument, found 0
     let Shape.Circle() = n
         ^^^^^^^^^^^^^^

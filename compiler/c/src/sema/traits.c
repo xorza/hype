@@ -2,6 +2,7 @@
 #include "dynamic.h"
 #include "effects.h"
 #include "instance.h"
+#include "marker_kind.h"
 #include "stated_types.h"
 #include <assert.h>
 #include <string.h>
@@ -13,11 +14,6 @@ Bound goal_for(Arena *arena, Trait *trait, Type owner) {
 }
 static const char *name_at(Checker *c, const Token *at) {
     return copy_text(c->arena, spelling(c->syntax, at));
-}
-bool derive_marker(const Syntax *s, const Node *attr) {
-    const Node *value = required(attr, R_VALUE);
-    return value->kind == N_CALL && required(value, R_CALLEE)->kind == N_NAME &&
-           equals(spelling(s, value->first), "derive");
 }
 Trait *declare_trait(Arena *arena, const Item *item, Lang kind) {
     Trait *trait = NEW(arena, Trait, 1);
@@ -41,13 +37,11 @@ void define_trait(Checker *c, Item *item) {
     Parameter *self = NEW(c->arena, Parameter, 1);
     *self = (Parameter){.name = "Self", .node = n};
     for (const Node *attr = child(n, R_ATTRIBUTES); attr; attr = attr->next) {
-        if (mark_named(c->syntax, attr, "unsized")) {
+        const MarkerKind kind = marker_kind(c->syntax, attr);
+        if (n->kind == N_TRAIT && kind == MARK_UNSIZED) {
             self->unsized = true;
-        } else if (mark_named(c->syntax, attr, "must_close")) {
+        } else if (n->kind == N_TRAIT && kind == MARK_MUST_CLOSE) {
             self->must_close = true;
-        } else if ((n->kind == N_EFFECT || !lang_marker(c->syntax, attr)) &&
-                   !deprecated_marker(c->syntax, attr) && !speed_hint(c->syntax, attr)) {
-            refuse_marker(c->syntax, attr);
         }
     }
     Generics outer = {.params = (Parameter **)NEW(c->arena, Parameter *, 1),
@@ -62,6 +56,7 @@ void define_trait(Checker *c, Item *item) {
 }
 Bound read_bound(Checker *c, Type self, const Node *n, TraitUse use) {
     const Node *name = n->kind == N_BRACKET ? required(n, R_BASE) : n;
+    const bool is_trait = use == TRAIT_ONLY || use == OF_PARAMETER;
     const Item *item = NULL;
     if (name->kind == N_FIELD ||
         (name->kind == N_NAME && !reserved_name(name_at(c, name->first)))) {
@@ -71,8 +66,8 @@ Bound read_bound(Checker *c, Type self, const Node *n, TraitUse use) {
         }
     }
     if (!item || !((item->node->kind == N_TRAIT && use != EFFECT_ONLY) ||
-                   (item->node->kind == N_EFFECT && use != TRAIT_ONLY))) {
-        const char *expected = use == TRAIT_ONLY    ? "expected a trait"
+                   (item->node->kind == N_EFFECT && !is_trait))) {
+        const char *expected = is_trait             ? "expected a trait"
                                : use == EFFECT_ONLY ? "expected an effect"
                                                     : "expected a trait or an effect";
         check_error(c, name, expected);
@@ -86,7 +81,7 @@ Bound read_bound(Checker *c, Type self, const Node *n, TraitUse use) {
     for (const Node *arg = list; arg; arg = arg->next) {
         if (arg->kind != N_STATED_TYPE) {
             ++written;
-        } else if (use != BEHIND_DYN) {
+        } else if (use != BEHIND_DYN && use != OF_PARAMETER) {
             stated_elsewhere(c, arg);
             return (Bound){0};
         }
@@ -148,7 +143,10 @@ enum { SUPERTRAITS_MAX = 1024, ASSOCIATED_BOUNDS_MAX = 128 };
 static bool append_bound(Arena *arena, Parameter *p, Bound value) {
     Bound **tail = &p->bounds;
     while (*tail) {
-        if ((*tail)->trait == value.trait && same_arguments((*tail)->args, value.args)) {
+        const Bound *b = *tail;
+        if (b->trait == value.trait && same_arguments(b->args, value.args) &&
+            (!value.stated.count ||
+             (same_stated(b->stated, value.stated) && same_arguments(b->stated, value.stated)))) {
             return false;
         }
         tail = &(*tail)->next;
@@ -185,9 +183,8 @@ static void bounds_of_associated(Checker *c, Type type, Parameter *found) {
             const Text name = spelling(item->module->syntax, token_of(n, R_NAME));
             const Type projected = project_type(goal, copy_text(c->arena, name), n);
             for (const Bound *b = type_parameter(projected)->bounds; b; b = b->next) {
-                Bound bound = *b;
-                (void)append_bound(c->arena, &reached, bound);
-                bound.args = substitute_arguments(c->arena, c->generics, b->args);
+                (void)append_bound(c->arena, &reached, *b);
+                const Bound bound = asked_by(c->arena, b, c->generics);
                 if (same_type(bound.args.args[0].type, type)) {
                     (void)append_bound(c->arena, found, bound);
                 }
@@ -212,9 +209,7 @@ const Bound *bounds_of(Checker *c, Type type) {
                 if (is_effect(b->trait)) {
                     continue;
                 }
-                Bound bound = *b;
-                bound.args = substitute_arguments(c->arena, c->generics, b->args);
-                (void)append_bound(c->arena, &held, bound);
+                (void)append_bound(c->arena, &held, asked_by(c->arena, b, c->generics));
             }
         }
         bounds_of_associated(c, type, &held);
@@ -250,10 +245,11 @@ static void collect_bound(Checker *c, Parameter *p, Type type, const Node *const
     }
     const bool header = c->reading_header;
     c->reading_header = true;
-    Bound b = read_bound(c, type, constraint, TRAIT_ONLY);
+    Bound b = read_bound(c, type, constraint, OF_PARAMETER);
     c->reading_header = header;
     if (b.trait) {
         (void)append_bound(c->arena, p, b);
+        hold_stated_bound(c, &b, p);
     } else {
         p->invalid_bound = true;
     }
@@ -268,9 +264,8 @@ static bool inherit_up_to(Arena *arena, Parameter *p, size_t max) {
     for (const Bound *b = p->bounds; b; b = b->next) {
         p->invalid_bound |= b->trait->generics.params[0]->invalid_bound;
         for (const Bound *s = b->trait->supers; s; s = s->next) {
-            Bound sub = *s;
+            Bound sub = asked_by(arena, s, b->args);
             sub.inherited = true;
-            sub.args = substitute_arguments(arena, b->args, s->args);
             count += append_bound(arena, p, sub);
         }
         if (count > max) {
@@ -285,7 +280,7 @@ static void inherit(Arena *arena, Parameter *p) {
 void associated_bounds(Checker *c, Parameter *p, const Node *node) {
     Type self = {.kind = TYPE_PARAM, .name = p->name, .data.parameter = p};
     for (const Node *attr = child(node, R_ATTRIBUTES); attr; attr = attr->next) {
-        if (mark_named(c->syntax, attr, "unsized")) {
+        if (marker_kind(c->syntax, attr) == MARK_UNSIZED) {
             p->unsized = true;
         }
     }
@@ -531,12 +526,6 @@ void trait_items(Checker *c, Trait *trait) {
                                    .text = combine(c->arena, "each impl states the type `",
                                                    name_at(c, at), "` is, and the trait none")});
             }
-            for (const Node *attr = child(n, R_ATTRIBUTES); attr; attr = attr->next) {
-                if (!mark_named(c->syntax, attr, "unsized") && !speed_hint(c->syntax, attr) &&
-                    !deprecated_marker(c->syntax, attr)) {
-                    refuse_marker(c->syntax, attr);
-                }
-            }
             // Its bounds are read, also where nothing asks for them.
             (void)project_type(g.params[0]->bounds, name_at(c, at), n);
             continue;
@@ -633,7 +622,7 @@ bool implement(Checker *c, const Node *block) {
 }
 void derive(Checker *c, const Item *item) {
     for (const Node *a = child(item->node, R_ATTRIBUTES); a; a = a->next) {
-        if (!derive_marker(c->syntax, a)) {
+        if (marker_kind(c->syntax, a) != MARK_DERIVE) {
             continue;
         }
         for (const Node *name = child(required(a, R_VALUE), R_ARGS); name; name = name->next) {

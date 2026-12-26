@@ -52,6 +52,7 @@ impl SemaError {
             .Check(.NoMethod(at:, ..)) |
             .Check(.BoundAsType(at)) |
             .Check(.FieldCalled(at)) |
+            .Check(.ElementCalled(at)) |
             .Pattern(.NoVariant(at:, ..)) => {
                 let path = text_at(program, at)
                 Some(match path.rfind('.') {

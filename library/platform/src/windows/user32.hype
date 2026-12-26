@@ -131,7 +131,6 @@ export struct WNDCLASSEXW {
 
 /// Its first field, which is what `CreateWindowExW` was given for the window. The others are not used.
 @layout(c)
-@layout(c)
 @derive(Copy)
 export struct MINMAXINFO {
     export ptReserved: POINT,

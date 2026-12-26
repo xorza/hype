@@ -2,7 +2,7 @@
 //! the body alike: a call holds its own to it, and a body goes by it.
 
 use borrowck.regions.{CONSTANT, Region, RegionId}
-use borrowck.same_regions.Joined
+use borrowck.same_regions.Same
 use collections.bit_set.BitSet
 use collections.id.{Id, Run}
 use core.alloc.Heap
@@ -40,8 +40,8 @@ pub(parent) struct Signed {
     /// Each generic argument, with a region for each of the type it is, which no value has: the
     /// values' are held to it. Empty where the signature has no parameters.
     pub groups: &[ArgRegions[RegionId]],
-    /// The groups' regions, by their number, that the bounds make one.
-    pub joined: &[Joined],
+    /// What the bounds say of the groups' regions, by their number.
+    pub same: Option[&Same],
 }
 
 /// What stands for a parameter or for the result.
@@ -113,11 +113,16 @@ pub(parent) fn state_contract(
             }
         }
     } else {
-        for joined in signed.joined {
-            let region = grouped(signed.groups, joined.region)
-            let first = grouped(signed.groups, joined.first)
-            out.push(Stated(long: region, short: first))
-            out.push(Stated(long: first, short: region))
+        if signed.same is Some(same) {
+            for joined in &same.joined {
+                let region = grouped(signed.groups, joined.region)
+                let first = grouped(signed.groups, joined.first)
+                out.push(Stated(long: region, short: first))
+                out.push(Stated(long: first, short: region))
+            }
+            for region in &same.constant {
+                out.push(Stated(long: grouped(signed.groups, *region), short: CONSTANT))
+            }
         }
         scratch.handed.clear()
         handed_params(program, signed.declared, &mut scratch.handed)
@@ -406,7 +411,7 @@ test "a call and a body are told the same of a signature" fn(heap: Heap) {
             ),
             result: value(called.ret, Run.new(3, 5)),
             groups: &groups,
-            joined: &[],
+            same: None,
         )
         mut stated: Vec[Stated] = Vec.new(heap)
         state_contract(&program, &signed, &mut ContractScratch.new(heap), &mut stated)

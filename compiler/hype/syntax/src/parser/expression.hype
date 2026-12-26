@@ -387,6 +387,11 @@ fn index_argument(parser: &mut Parser) -> NodeId {
     if !ends_open_range(parser) {
         return value
     }
+    // It ends what stands before it as a range with an end does.
+    parser.refuse_after_block()
+    if parser.node(value) is .Else(otherwise:, ..) {
+        parser.error_at(parser.first_token(otherwise), SyntaxErrorKind.LongFallback)
+    }
     parser.skip()
     let limits = RangeLimits.HalfOpen
     parser.finish(start, Node.Range(start: Some(value), end: None, limits:))
@@ -964,8 +969,12 @@ fn closure(parser: &mut Parser) -> NodeId {
 fn closure_param(parser: &mut Parser) -> NodeId {
     let start = parser.pos()
     let pattern = parser.nested(postfix)
+    refuse_parens(parser, pattern)
     // A type here stops before the `|` that closes the parameters.
     let ty = parser.eat(TokenKind.Colon).then(|| binary(parser, BIT_OR.tighter()))
+    if ty is Some(ty) {
+        refuse_parens(parser, ty)
+    }
     parser.finish(start, Node.ClosureParam(pattern:, ty:))
 }
 
@@ -983,10 +992,7 @@ fn fn_type(parser: &mut Parser) -> NodeId {
     } else {
         NO_NODES
     }
-    // The result is read from the prefix operators down, so a `+` after it is the function
-    // type's own.
-    let ret = parser.eat(TokenKind.Arrow).then(|| binary(parser, PREFIX))
-    parser.refuse_unit(ret)
+    let ret = fn_type_result(parser)
     let from = parser.from(ret)
     let effects = parser.used_effects(UsesOf.FnType)
     let marks = parser.marks()
@@ -994,6 +1000,22 @@ fn fn_type(parser: &mut Parser) -> NodeId {
         start,
         Node.FnType(asyncness:, params:, ret:, from:, used_effects: effects, marks:),
     )
+}
+
+/// The result of a function type, where it states one. It is read from the prefix operators down, so
+/// a `+`, a `uses` or a `from` after it is the function type's own: one of a `dyn` or of another
+/// function type stands in parentheses.
+fn fn_type_result(parser: &mut Parser) -> Option[NodeId] {
+    if !parser.eat(TokenKind.Arrow) {
+        return None
+    }
+    let ret = binary(parser, PREFIX)
+    parser.refuse_unit(Some(ret))
+    let goes_on = parser.node(ret) is .Paren(inner) && parser.node(inner) is .Dyn(..) | .FnType(..)
+    if !goes_on {
+        refuse_parens(parser, ret)
+    }
+    Some(ret)
 }
 
 fn extern_fn_type(parser: &mut Parser) -> NodeId {
@@ -1007,8 +1029,7 @@ fn extern_fn_type(parser: &mut Parser) -> NodeId {
     } else {
         NO_NODES
     }
-    let ret = parser.eat(TokenKind.Arrow).then(|| binary(parser, PREFIX))
-    parser.refuse_unit(ret)
+    let ret = fn_type_result(parser)
     parser.finish(start, Node.ExternFnType(params:, ret:))
 }
 

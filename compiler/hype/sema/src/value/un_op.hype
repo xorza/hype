@@ -6,6 +6,7 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use syntax.number_type.{FloatType, IntType}
 use value.{f32_of, half, int}
+use value.nan.one_nan
 use value.panic_kind.PanicKind
 
 @derive(Copy, Eq, Hash, Show)
@@ -39,57 +40,49 @@ impl UnOp {
         }
     }
 
-    /// The operator on a float of the type `ty`, as its bits.
+    /// The operator on a float of the type `ty`, as its bits. A NaN is the [one](one_nan) of its type,
+    /// but of a negation, which turns the bit of the sign.
     export fn eval_float(self: Self, ty: FloatType, operand: u64) -> u64 {
-        match ty {
-            .F16 => {
-                let x = half.number(operand)
-                // Of a NaN too, a negation is the bit of the sign.
-                half.bits(match self {
-                    .Neg => return operand ^ 1 << 15,
-                    .Sqrt => x.sqrt(),
-                    .Floor => x.floor(),
-                    .Ceil => x.ceil(),
-                    .Trunc => x.trunc(),
-                    _ => panic("${self} takes no float"),
-                })
-            },
-            .F32 => {
-                let x = f32_of(operand)
-                u64.from(
-                    f32_bits(match self {
-                        .Neg => -x,
-                        .Sqrt => x.sqrt(),
-                        .Floor => x.floor(),
-                        .Ceil => x.ceil(),
-                        .Trunc => x.trunc(),
-                        _ => panic("${self} takes no float"),
-                    }),
-                )
-            },
-            .F64 => {
-                let x = f64_of(operand)
-                f64_bits(match self {
-                    .Neg => -x,
-                    .Sqrt => x.sqrt(),
-                    .Floor => x.floor(),
-                    .Ceil => x.ceil(),
-                    .Trunc => x.trunc(),
-                    _ => panic("${self} takes no float"),
-                })
-            },
+        if self == UnOp.Neg {
+            return operand ^ 1 << match ty {
+                .F16 => 15_u64,
+                .F32 => 31,
+                .F64 => 63,
+            }
         }
+        // An `f64` holds every other exactly, and has more than twice the bits, so what is rounded
+        // there and then here is the exact result rounded once.
+        let x = match ty {
+            .F16 => half.number(operand),
+            .F32 => f64.from(f32_of(operand)),
+            .F64 => f64_of(operand),
+        }
+        let number = match self {
+            .Sqrt => x.sqrt(),
+            .Floor => x.floor(),
+            .Ceil => x.ceil(),
+            .Trunc => x.trunc(),
+            _ => panic("${self} takes no float"),
+        }
+        let bits = match ty {
+            .F16 => half.bits(number),
+            .F32 => u64.from(f32_bits(f32.from(number))),
+            .F64 => f64_bits(number),
+        }
+        one_nan(ty, bits)
     }
 }
 
-/// `a * b + c` of three floats of the type `ty`, as their bits, rounded once.
+/// `a * b + c` of three floats of the type `ty`, as their bits, rounded once. A NaN is the
+/// [one](one_nan) of its type.
 export fn mul_add(ty: FloatType, a: u64, b: u64, c: u64) -> u64 {
-    match ty {
+    let bits = match ty {
         // The product is exact, and what the sum loses in an `f64` decides no rounding.
         .F16 => half.bits(half.number(a) * half.number(b) + half.number(c)),
         .F32 => u64.from(f32_bits(f32_of(a).mul_add(f32_of(b), f32_of(c)))),
         .F64 => f64_bits(f64_of(a).mul_add(f64_of(b), f64_of(c))),
     }
+    one_nan(ty, bits)
 }
 
 @when(test)

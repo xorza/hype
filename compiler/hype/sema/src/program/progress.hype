@@ -189,6 +189,13 @@ fn two_modules(heap: Heap) -> (program: Program, b: FileId) {
     (program: program.move(), b:)
 }
 
+test "a program with no module has nothing to check" fn(heap: Heap) {
+    (mut program:, ..) = empty_program(heap)
+    program.read_program(RUN)
+    assert(check_more(&mut program, || panic("nothing is checked")))
+    assert(program.diagnostics().is_empty())
+}
+
 test "a program with a syntax error is checked no further" fn(heap: Heap) {
     (mut program:, let package:) = empty_program(heap)
     let main = "fn main() { let a: bool = 1_u8 }\nfn"

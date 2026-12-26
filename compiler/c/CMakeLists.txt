@@ -94,6 +94,7 @@ add_library(compiler OBJECT
     src/sema/when.c
     src/sema/reflection.c
     src/sema/marker.c
+    src/sema/marker_kind.c
     src/sema/type_name.c
     src/sema/generics.c
     src/sema/instance.c

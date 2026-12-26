@@ -46,9 +46,18 @@ test "takes a reference" fn(a: &u8) { }
 src/main.hype:58:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
 test "returns a number" fn(a: u8) -> u8 { a }
       ^^^^^^^^^^^^^^^^
-src/main.hype:60:1: error: the compiler has no marker `@cases(3)` here, and one of the program's own is a struct, named with a capital
+src/main.hype:60:1: error: `@cases` stands on a test
 @cases(3)
 ^^^^^^^^^
 src/main.hype:63:7: error: a test takes the heap, `heap: Heap`, and values made by chance where `@cases(100)` stands above it, and returns nothing or a `Result` of nothing
 test "says nothing of its cases" fn(a: u8) { }
       ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:74:1: error: `@cases` stands on a test
+@cases(3)
+^^^^^^^^^
+src/main.hype:77:1: error: `@cases` stands on a test
+@cases(3) @cases(4)
+^^^^^^^^^
+src/main.hype:77:11: error: `@cases` stands on a test
+@cases(3) @cases(4)
+          ^^^^^^^^^

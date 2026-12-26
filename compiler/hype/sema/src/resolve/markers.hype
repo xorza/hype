@@ -2,68 +2,19 @@
 //! struct, computed as the program is compiled, which reflection reads.
 
 use collections.id.Run
-use core.iter.Iterator
-use core.panic.{assert, panic}
+use core.panic.assert
 use program.condition.condition_of
 use program.def.DefId
-use program.error.SemaError
-use program.error.marker_error.MarkerError
-use program.hint.misplaced_marker
 use program.member_key.NodeKey
-use program.reported.Reported
 use resolve.Resolver
 use syntax.node.NodeId
 
-/// Reports the marker `attribute` of what takes no marker of the program's own, and not this
-/// one of the compiler's.
-pub(parent) fn refuse_marker(resolver: &mut Resolver, attribute: NodeId) {
-    let file = resolver.scope.file
-    if misplaced_marker(resolver.program, file, attribute) is Some(error) {
-        resolver.error(error).drop()
-    } else {
-        let at = resolver.at(attribute)
-        resolver.error(SemaError.Marker(MarkerError.MarkerPlace(at))).drop()
-    }
-}
-
 /// Keeps the marker `attribute` of `of`, a field, a variant, a type or a function, which is
-/// `owner` or in it: a comptime value of the module it is written in. One in lower case is the
-/// compiler's, and an error, as each it knows there is read before.
-pub(parent) fn own_marker(
-    resolver: &mut Resolver,
-    owner: DefId,
-    of: NodeId,
-    attribute: NodeId,
-) -> Result[(), Reported] {
-    let value = match resolver.node(attribute) {
-        .Attribute(value) => value,
-        _ => { panic("a list of attributes holds attributes") },
-    }
-    let callee = match resolver.node(value) {
-        .Call(callee:, ..) => callee,
-        _ => value,
-    }
-    let named = match resolver.node(callee) {
-        .Bracket(base:, ..) => base,
-        _ => callee,
-    }
-    let name = resolver.last_token(named)
-    let is_own = match resolver.node(named) {
-        .Name | .Field(..) => {
-            match resolver.token_text(name).chars().next() {
-                Some(first) => 'A' <= first && first <= 'Z',
-                None => false,
-            }
-        },
-        _ => false,
-    }
-    if !is_own {
-        let file = resolver.scope.file
-        let error = misplaced_marker(resolver.program, file, attribute)
-        let at = resolver.at(attribute)
-        fail resolver.error(error else SemaError.Marker(MarkerError.MarkerUnknown(at)))
-    }
-    let name = resolver.symbol(name)
+/// `owner` or in it, one of the program's own: a comptime value of the module it is written in.
+pub(parent) fn own_marker(resolver: &mut Resolver, owner: DefId, of: NodeId, attribute: NodeId) {
+    let file = resolver.scope.file
+    let marker = resolver.program.asts[file].marker(resolver.program.files[file].text(), attribute)
+    let name = resolver.symbol(resolver.last_token(marker.path))
     let known = condition_of(resolver.program, owner)
     let marker = resolver.program.push_comptime(owner, name, attribute, known)
     let start = resolver.program.markers.len()
@@ -76,5 +27,4 @@ pub(parent) fn own_marker(
         let run = Run.new(start, start + 1)
         resolver.program.marker_runs.insert(NodeKey(file:, node: of), run).drop()
     }
-    Ok(())
 }

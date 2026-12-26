@@ -245,6 +245,17 @@ fn value_of_box(checker: &mut Checker, expr: ExprId) -> Option[ExprId] {
     box_get(checker, expr)
 }
 
+/// Whether `ty`, a struct or a tuple, has a field `name`.
+pub(parent) fn has_field(checker: &mut Checker, ty: TyId, name: TokenId) -> bool {
+    let name = checker.names.symbol(name)
+    let program = &*checker.names.program
+    match checker.kind(ty) {
+        .Adt(def:, ..) => program.field_indices.contains(&MemberKey(def:, name:)),
+        .Tuple(fields) => program.types.tuples.get(fields).iter().any(|field| field.name == name),
+        _ => false,
+    }
+}
+
 /// The field `name` of `base`, where it is a struct with one that holds a `fn`, or refers
 /// to one.
 pub(parent) fn fn_field(checker: &mut Checker, base: ExprId, name: TokenId) -> Option[ExprId] {

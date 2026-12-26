@@ -20,7 +20,7 @@ operand of an `Rvalue` is by four matches, whether a value is data by `is_consta
 pair have drifted, and right programs are refused.
 
 **An answer is read before what it rests on is known.** Whether a closure is called once is read from a move that the end
-of the body takes back. Whether a value is wrapped is asked before the coercions of its place. Which side of
+of the body takes back. Which side of
 `|` is around another is read from the order of a list, and when a moved value is evaluated from the move alone.
 
 **The machine checks what a program does and not what its own arithmetic does.** A place moves by a plain sum, a table is
@@ -593,20 +593,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `machine/memory.hype:578-596`, `:728-740`: `write_pointer` takes the old pointer out by `write` and puts the new one in, so the list moves twice. Target: `put(at, size, bits)` writes the bytes, and `write` and `write_pointer` each call `replace_pointers` once.
       Test: `stand_at(d, &[0, 8, 24, 32])` and the rest of that test stay as they are.
 
-#### sema-bodies-10. One NaN for every host
-Files: `value/float.hype` (new), `value/bin_op.hype`, `value/un_op.hype`, `value/conversion.hype`, `compiler/c/src/sema/float.c`, `docs/DESIGN.md`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `value/bin_op.hype:130`, `value/un_op.hype:43`, `value/conversion.hype:106`: a NaN takes the bits of the host. Target: `one_nan` after `+ - * /`, `sqrt`, `floor`, `ceil`, `trunc`, `mul_add` and a change of width; not after `-`, which turns a bit. `exact` returns `bits` where `from == to`. C: `float_op`, `float_method` and `convert_float` (`float.c:54`, `:66`, `:102`) do the same. `ir/src/simplify.hype:174` goes on leaving a NaN to the program. `docs/DESIGN.md:806` gains half a sentence.
-      Test: `value/float.hype`, a table: `0.0 / 0.0`, `sqrt(-1.0)` and a NaN with a payload plus 1 give `0x7e00`, `0x7fc0_0000` and `0x7ff8_0000_0000_0000` by type; the negation of the `f64` one is `0xfff8_0000_0000_0000`; `f32.from` of the signaling `0x7f80_0001` is `0x7f80_0001`. `tests/run/`: `comptime BITS = f64_bits(0.0_f64 / 0.0)` prints `9221120237041090560`. That two hosts gave two executables is by reading; the unit table shows it on one.
-
-#### sema-bodies-11. A returned value is held to what the `Option` holds
-Files: `check/fit.hype`, `check/fallible.hype`, `compiler/c/src/sema/check.c`, `fallible.c`, `docs/DESIGN.md`, `tests/check/errors.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `check/fit.hype:309-343`: `held_to` asks `wrapped` and then tries each coercion against the whole `Option`. Target: for `Expect.Returned(result)` the place is chosen first: `could_be(found, result)` holds the value to `result`, anything else is held by `Expect.Ty(fallible.value)` and wrapped. `given` reads the same place, by the rule of `operand_hint`. The error of a value that fits neither names the whole result. C: `check_as` and `returned` take the same order.
-      Test: `tests/check/errors.hype`: the three functions of the question, each with one `Some` or `Ok` around an `Unsize`, an `Unsize` and an `Unmark`. `tests/check/err_errors.err`: "expected `Option[i32]`, found `bool`" stays.
-
 #### sema-bodies-13. What is put off has one file
 Files: `check/pending.hype` (new), `check/body_tables.hype`, `check.hype`, `check/fit.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -729,3 +715,4 @@ Needs: nothing      Waits for the owner: nothing
 
 - **`f(|| n)` with `n: Never` states no `T`**, as `f(n)` states none, and is refused: the caller writes it. Refused: `T` as `Never` once nothing else states it, as [Rust falls back](https://doc.rust-lang.org/edition-guide/rust-2024/never-type-fallback.html) since its edition of 2024; it can be taken later with no program broken,
   and a type the reader does not see is what Rust's change had to repair.
+- **A method's own generic arguments are written after its name, `x.size[u64]()`**, found while soundness-19 was built: `hype` read the brackets as an index of a field, `bootstrap-c` as arguments, and an error told a caller to write them. `docs/DESIGN.md` says a name after a dot that is called is a method alone, so the brackets are its arguments, and an element of a field is called as `(table.each[1])(4)`. `hype` took `table.each[1](4)` before; nothing in the repository wrote it.

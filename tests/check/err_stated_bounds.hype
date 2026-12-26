@@ -1,0 +1,113 @@
+//- package
+name = "corpus.err_stated_bounds"
+//- main
+// What a bound states for an associated type is held to the trait, and whatever is given for the
+// parameter to what is stated.
+use core.fmt.Show
+use core.iter.Iterator
+use core.ops.Destroy
+
+fn total[I: Iterator[Item = i32]](it: &mut I) -> i32 { it.next() else 0 }
+struct Wide { left: i64 }
+impl Iterator for Wide {
+    type Item = i64
+
+    fn next(self: &mut Self) -> Option[i64] { None }
+}
+struct Slim { left: i32 }
+impl Iterator for Slim {
+    type Item = i32
+
+    fn next(self: &mut Self) -> Option[i32] { None }
+}
+
+fn calls(mut it: Wide) { total(&mut it).drop() }
+fn passes[I: Iterator](it: &mut I) { total(it).drop() }
+fn passes_other[I: Iterator[Item = i64]](it: &mut I) { total(it).drop() }
+fn passes_right[I: Iterator[Item = i32]](it: &mut I) { total(it).drop() }
+fn wrong_result[I: Iterator[Item = i32]](it: &mut I) -> i64 { it.next() else 0 }
+
+// Two bounds of one parameter.
+fn two[I: Iterator[Item = i32] + Iterator[Item = i64]](it: &mut I) { }
+fn same[I: Iterator[Item = i32] + Iterator[Item = i32]](it: &mut I) -> i32 { it.next() else 0 }
+fn restated[I: Iterator[Item = i32, Item = i64]](it: &mut I) { }
+
+// What a trait builds on.
+trait Numbers: Iterator[Item = i32] { }
+impl Numbers for Slim { }
+impl Numbers for Wide { }
+fn against[I: Numbers + Iterator[Item = i64]](it: &mut I) { }
+fn calls_against(mut it: Slim) { against(&mut it) }
+fn in_dyn(it: &mut dyn Numbers[Item = i32]) { }
+fn upcast(it: &mut dyn Numbers) -> &mut dyn Iterator[Item = i64] { it }
+trait Pair[A]: Iterator[Item = A] { }
+impl[A] Pair[A] for Wide { }
+
+// What is stated.
+fn text[I: Iterator[Item = &Str]](it: &mut I) { }
+fn unknown[I: Iterator[Tem = i32]](it: &mut I) { }
+fn no_type[I: Iterator[Item = Nope]](it: &mut I) { }
+fn no_size[I: Iterator[Item = Str]](it: &mut I) { }
+trait Named { type Name: Show
+    fn name(self: &Self) -> Self.Name }
+struct Mute { }
+fn mute[N: Named[Name = Mute]](it: &N) { }
+@must_close
+struct File { }
+fn files[I: Iterator[Item = File]](it: &mut I) { }
+fn of_own[I: Iterator[Item = Option[I.Item]]](it: &mut I) { }
+trait Selfish: Iterator[Item = Self] { }
+fn selfish(it: &dyn Selfish) { }
+trait Two { type A
+    type B }
+trait Other { type A }
+trait Clash: Two + Other { }
+fn clash[C: Clash[A = i32]](it: &C) { }
+
+// A trait that is there twice has each of its types so.
+trait Conv[T] { type Out
+    fn conv(self: &Self, x: T) -> Self.Out }
+trait Both: Conv[i32] + Conv[u8] { }
+struct Crate { }
+impl Conv[i32] for Crate { type Out = i32
+    fn conv(self: &Self, x: i32) -> i32 { x } }
+impl Conv[u8] for Crate { type Out = u8
+    fn conv(self: &Self, x: u8) -> u8 { x } }
+impl Both for Crate { }
+fn both[B: Both[Out = i32]](it: &B) { }
+fn gives_both(it: &Crate) { both(it) }
+fn any_both[T, B: Both[Out = T]](it: &B) { }
+fn gives_any(it: &Crate) { any_both(it) }
+
+// Impls overlap by their headers alone.
+trait Total { fn total(self: &Self) -> i64 }
+impl[I: Iterator[Item = i32]] Total for I { fn total(self: &Self) -> i64 { 0 } }
+impl[I: Iterator[Item = i64]] Total for I { fn total(self: &Self) -> i64 { 0 } }
+trait Sum { fn sum(self: &Self) -> i64 }
+impl[I: Iterator[Item = i32]] Sum for I { fn sum(self: &Self) -> i64 { 0 } }
+fn by_impl(it: &Wide) -> i64 { it.sum() }
+
+// Of a struct, an impl's function and an associated type.
+struct Held[I: Iterator[Item = i32]] { it: I, last: I.Item }
+fn holds(it: Held[Wide]) { }
+fn made(it: Wide) { let _ = Held(it: it.move(), last: 1) }
+struct Late[T, I: Iterator[Item = T]] { it: Option[I], last: Option[T] }
+fn late(it: Wide) {
+    mut late = Late(it: None, last: None)
+    late.it = Some(it.move())
+    late.last = Some(5_i32)
+}
+fn given[T, I: Iterator[Item = T]](it: I, last: T) { }
+fn gives(it: Wide) { given(it.move(), 1_i32) }
+impl[I: Iterator] Destroy for Held[I] { fn destroy(self: &mut Self) { } }
+trait Takes { fn take[I: Iterator](self: &Self, it: &mut I) }
+impl Takes for Mute { fn take[I: Iterator[Item = i32]](self: &Self, it: &mut I) { } }
+trait Counts { type By: Iterator[Item = i32]
+    fn by(self: &Self) -> Self.By }
+impl Counts for Mute { type By = Wide
+    fn by(self: &Self) -> Wide { Wide(left: 1) } }
+
+// Where none is stated.
+fn as_type(it: &Iterator[Item = i32]) { }
+impl Iterator[Item = i32] for Mute { }
+fn main() { }

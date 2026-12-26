@@ -24,6 +24,13 @@ static double unpack64(uint64_t bits) {
     memcpy(&value, &bits, sizeof value);
     return value;
 }
+// The bits of a NaN that is computed here, where processors give different ones.
+static uint64_t one_nan32(float value) {
+    return value != value ? UINT32_C(0x7fc00000) : pack32(value);
+}
+static uint64_t one_nan64(double value) {
+    return value != value ? UINT64_C(0x7ff8000000000000) : pack64(value);
+}
 #define FLOAT_OPERATIONS(a, b, pack)                                                               \
     switch (op) {                                                                                  \
     case V_ADD:                                                                                    \
@@ -57,10 +64,10 @@ uint64_t float_op(Tag op, unsigned width, uint64_t left, uint64_t right) {
     }
     if (width == 32) {
         const float x = unpack32(left), y = unpack32(right);
-        FLOAT_OPERATIONS(x, y, pack32);
+        FLOAT_OPERATIONS(x, y, one_nan32);
     }
     const double x = unpack64(left), y = unpack64(right);
-    FLOAT_OPERATIONS(x, y, pack64);
+    FLOAT_OPERATIONS(x, y, one_nan64);
 }
 
 uint64_t float_method(Builtin op, unsigned width, uint64_t a, uint64_t b, uint64_t c) {
@@ -68,15 +75,15 @@ uint64_t float_method(Builtin op, unsigned width, uint64_t a, uint64_t b, uint64
         const float x = unpack32(a);
         switch (op) {
         case SQUARE_ROOT:
-            return pack32(sqrtf(x));
+            return one_nan32(sqrtf(x));
         case FLOOR:
-            return pack32(floorf(x));
+            return one_nan32(floorf(x));
         case CEIL:
-            return pack32(ceilf(x));
+            return one_nan32(ceilf(x));
         case TRUNC:
-            return pack32(truncf(x));
+            return one_nan32(truncf(x));
         case MUL_ADD:
-            return pack32(fmaf(x, unpack32(b), unpack32(c)));
+            return one_nan32(fmaf(x, unpack32(b), unpack32(c)));
         default:
             abort();
         }
@@ -84,19 +91,19 @@ uint64_t float_method(Builtin op, unsigned width, uint64_t a, uint64_t b, uint64
     const double x = unpack64(a);
     switch (op) {
     case SQUARE_ROOT:
-        return pack64(sqrt(x));
+        return one_nan64(sqrt(x));
     case FLOOR:
-        return pack64(floor(x));
+        return one_nan64(floor(x));
     case CEIL:
-        return pack64(ceil(x));
+        return one_nan64(ceil(x));
     case TRUNC:
-        return pack64(trunc(x));
+        return one_nan64(trunc(x));
     case MUL_ADD:
         break;
     default:
         abort();
     }
-    return pack64(fma(x, unpack64(b), unpack64(c)));
+    return one_nan64(fma(x, unpack64(b), unpack64(c)));
 }
 
 bool convert_float(Type from, Type to, uint64_t value, uint64_t *bits) {
@@ -114,7 +121,7 @@ bool convert_float(Type from, Type to, uint64_t value, uint64_t *bits) {
         if (from.bits == to.bits) {
             *bits = value;
         } else if (to.bits == 64) {
-            *bits = pack64(x);
+            *bits = one_nan64(x);
         } else {
             const uint64_t magnitude = value & (UINT64_MAX >> 1U);
             if (magnitude >= F32_OVERFLOW && magnitude < F64_INFINITY) {
@@ -125,7 +132,7 @@ bool convert_float(Type from, Type to, uint64_t value, uint64_t *bits) {
             } else if (magnitude < F64_INFINITY && x < -0x1.fffffep127) {
                 *bits = UINT32_C(0xff7fffff);
             } else {
-                *bits = pack32((float)x);
+                *bits = one_nan32((float)x);
             }
         }
         return true;

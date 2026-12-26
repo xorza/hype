@@ -34,9 +34,6 @@ src/main.hype:35:10: note: declared here
 src/main.hype:40:1: error: a test takes no marker but `@cases(100)`, how many times it runs
 @inline
 ^^^^^^^
-src/main.hype:43:1: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
-@lang(iterator)
-^^^^^^^^^^^^^^^
 src/main.hype:43:7: error: `@lang(iterator)` marks a trait
 @lang(iterator)
       ^^^^^^^^

@@ -5,19 +5,16 @@ use core.panic.{assert, panic}
 use core.string.String
 use program.builtin.Builtin
 use program.def.{Def, DefId}
-use program.deprecated.is_deprecated
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.generic_param.{ExactParam, GenericKind, GenericParam, NOT_HELD, ParamOrigin, TyDefault}
 use program.impl_block.ImplBlock
 use program.lazy.Lazy
+use program.marker.{Marked, MarkerKind, check_markers}
 use program.reported.Reported
 use program.ty.{Closing, Marks, NO_MARKS, Sizing}
 use resolve.{ParamsOf, Resolver}
-use resolve.lang.is_lang
-use resolve.markers.refuse_marker
 use resolve.scope.Scope
-use resolve.signatures.is_marker
 use syntax.node.{NO_NODES, Node, NodeId, NodeList}
 use syntax.number_type.IntType
 
@@ -83,13 +80,7 @@ pub fn generics(resolver: &mut Resolver) {
                 (list: generics, of: ParamsOf.Other)
             },
             // The first of an effect is its `Self`, as a trait's.
-            .Effect(attributes:, ..) => {
-                for nth in 0..attributes.len() {
-                    let attribute = resolver.nth(attributes, nth)
-                    if !is_deprecated(resolver.program, resolver.scope.file, attribute) {
-                        refuse_marker(resolver, attribute)
-                    }
-                }
+            .Effect(..) => {
                 let name = resolver.program.symbols.intern("Self")
                 resolver.program.generic_params.push(
                     GenericParam(
@@ -238,57 +229,53 @@ fn effect_params(resolver: &mut Resolver, used_effects: NodeList) {
 /// Reads the markers of a type parameter, the next of the program's: `@must_close` and
 /// `@unsized` are those it takes, and `@exact` where it is a struct's or an enum's.
 fn param_markers(resolver: &mut Resolver, attributes: NodeList, of: ParamsOf) -> Marks {
+    let file = resolver.scope.file
+    let is_of_adt = of == ParamsOf.Adt
+    let marked = if is_of_adt { Marked.AdtParam } else { Marked.Param }
+    check_markers(resolver.program, file, attributes, marked)
     mut marks = NO_MARKS
+    mut exact = None
     for nth in 0..attributes.len() {
         let attribute = resolver.nth(attributes, nth)
-        if is_marker(resolver, attribute, "must_close") {
-            marks.closing = Closing.MustClose
-        } else if is_marker(resolver, attribute, "unsized") {
-            marks.sizing = Sizing.Unsized
-        } else if of == ParamsOf.Adt && is_marker(resolver, attribute, "exact") {
-            let param = resolver.program.generic_params.len()
-            let at = resolver.at(attribute)
-            let declarations = resolver.declarations.as_mut() else {
-                panic("a struct's parameters are read with the declarations")
-            }
-            declarations.exact_params.push(ExactParam(param:, at:))
-        } else {
-            refuse_marker(resolver, attribute)
+        match MarkerKind.of(resolver.program, file, attribute) {
+            .MustClose => marks.closing = Closing.MustClose,
+            .Unsized => marks.sizing = Sizing.Unsized,
+            .Exact if is_of_adt && exact is None => exact = Some(resolver.at(attribute)),
+            _ => { },
         }
+    }
+    if exact is Some(at) {
+        let param = resolver.program.generic_params.len()
+        let declarations = resolver.declarations.as_mut() else {
+            panic("a struct's parameters are read with the declarations")
+        }
+        declarations.exact_params.push(ExactParam(param:, at:))
     }
     marks
 }
 
-/// Reads the markers of `def`, an associated type of a trait: it takes `@unsized` alone.
+/// Reads the marker of `def`, an associated type of a trait: it takes `@unsized` alone.
 fn assoc_markers(resolver: &mut Resolver, def: DefId, attributes: NodeList) {
+    let file = resolver.scope.file
     for nth in 0..attributes.len() {
         let attribute = resolver.nth(attributes, nth)
-        if is_marker(resolver, attribute, "unsized") {
+        if MarkerKind.of(resolver.program, file, attribute) == MarkerKind.Unsized {
             resolver.program.unsized_assocs.insert(def).drop()
-        } else {
-            refuse_marker(resolver, attribute)
         }
     }
 }
 
 /// What a trait's markers say of its `Self`: a trait marked `@must_close` is implemented
 /// for a must-close type, and its default bodies never drop `Self`; one marked `@unsized`
-/// for a type of no size of its own, and they hold no `Self`. Its `@lang` and its
-/// `@deprecated` are read where items are declared.
+/// for a type of no size of its own, and they hold no `Self`.
 fn trait_markers(resolver: &mut Resolver, attributes: NodeList) -> Marks {
+    let file = resolver.scope.file
     mut marks = NO_MARKS
     for nth in 0..attributes.len() {
-        let attribute = resolver.nth(attributes, nth)
-        if is_lang(resolver, attribute) ||
-                is_deprecated(resolver.program, resolver.scope.file, attribute) {
-            continue
-        }
-        if is_marker(resolver, attribute, "must_close") {
-            marks.closing = Closing.MustClose
-        } else if is_marker(resolver, attribute, "unsized") {
-            marks.sizing = Sizing.Unsized
-        } else {
-            refuse_marker(resolver, attribute)
+        match MarkerKind.of(resolver.program, file, resolver.nth(attributes, nth)) {
+            .MustClose => marks.closing = Closing.MustClose,
+            .Unsized => marks.sizing = Sizing.Unsized,
+            _ => { },
         }
     }
     marks

@@ -633,16 +633,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/hype/sema/src/program/error/package_error.hype:89`, `:122`, `:148`, `:160`, `:172`, `compiler/hype/syntax/src/syntax_errors.hype:22`: five early returns build a `Diagnostic` for the sake of its place, and `render_errors` writes one out that `SyntaxError.diagnostic` gives. Target: `place: Place` in the tuple; `error.diagnostic(heap, file).render(files, out)`.
       Test: the cases that exist.
 
-#### front-11. One spelling: parentheses and `-> ()` in both parsers
-Files: `compiler/hype/syntax/src/parser.hype`, `parser/expression.hype`, `ide/src/hover.hype`, `compiler/c/src/syntax/item.c`, `expression.c`, `tests/syntax/err_spellings.*`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/syntax/src/parser.hype:1099`, `compiler/c/src/syntax/item.c:408`: `test "x" fn() -> () { }` is accepted. Target: `refuse_unit` for the result, in both.
-      Test: a row for `test` and one for `bench` in `err_spellings.hype`.
-- [ ] `compiler/hype/syntax/src/parser/expression.hype:940`, `:953`, `:975`, `compiler/c/src/syntax/expression.c:629`, `:647`, `:738`: `|(x)| x`, `|x: (i32)| x` and `fn() -> (i32)` are accepted, though parentheses around the whole of a pattern or a type are an error. Target: `refuse_parens` in all three, in both. In the result of a function type they stay around a `dyn` and around another function type, as `+`, `uses` and `from` could go on behind them.
-      Test: rows for the three; `fn() -> (dyn A + Send)`, `fn() -> (fn() -> u8) uses Fs` and `fn() -> (fn() -> &u8) from a` are no errors.
-- [ ] `compiler/hype/syntax/src/parser/expression.hype:373`, `compiler/c/src/syntax/expression.c:178`, `:240`: `xs[a else 1..]` is read as `(a else 1)..` with no word, where `xs[a else 1..4]` is an error; `xs[if c { 1 } else { 2 }..]` passes too. Target: before an open range both report `LongFallback` for an `else` and what follows a block. `ide/src/hover.hype:164` gets parentheses.
-      Test: rows for both beside `let k = x else 0..5`.
-
 #### front-13. The formatter's lines and comments
 Files: `compiler/hype/fmt/src/formatter.hype`, `printer.hype`, `formatter/expression.hype`, `formatter/item.hype`, `tests/fmt/`
 Needs: nothing      Waits for the owner: nothing

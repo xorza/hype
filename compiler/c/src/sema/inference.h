@@ -3,6 +3,10 @@
 
 Type number_variable(Checker *c, const Node *n, Type type);
 bool infer_missing(Checker *c, const Node *n, Generics args);
+// Takes what the bounds of the parameters state for what is not known yet of either: `T` of
+// `[T, I: Iterator[Item = T]]` is what `I` gives. Where the arguments are whole, what a later line
+// says is taken at the end of the body.
+void infer_stated(Checker *c, const Node *n, Generics g, bool is_whole);
 Argument resolve_value(Argument arg);
 Variable *argument_variable(Argument arg);
 Variable *open_argument(Generics args);

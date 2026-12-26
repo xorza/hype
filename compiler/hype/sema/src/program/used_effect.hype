@@ -170,6 +170,16 @@ pub fn passed_effects(program: &Program, effects: EffectsId) -> Vec[DefId] {
     passed.move()
 }
 
+/// How many of the generic parameters of the function `def` are those of its block or its trait, which
+/// stand first.
+pub fn outer_generic_count(program: &Program, def: DefId) -> usize {
+    match program.defs[def].parent {
+        .Module | .Body(..) => 0,
+        .Impl(block) => program.impl_generics[block].len(),
+        .Trait(owner) | .Struct(owner) => program.generics[owner].len(),
+    }
+}
+
 /// How many generic parameters of a definition a program writes arguments for: those that
 /// stand for the implementations of its effects follow.
 pub fn written_generic_count(program: &Program, def: DefId) -> usize {

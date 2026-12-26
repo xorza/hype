@@ -10,7 +10,7 @@ use program.Program
 use program.adt.{adt_fields, fields}
 use program.audience.{Audience, audience_of}
 use program.def.{Def, DefId, DefKind}
-use program.deprecated.{is_deprecated, read_deprecated}
+use program.deprecated.read_deprecated
 use program.error.SemaError
 use program.error.marker_error.MarkerError
 use program.error.resolve_error.{Expected, Holder, ResolveError}
@@ -18,9 +18,9 @@ use program.error.trait_error.TraitError
 use program.field.Field
 use program.impl_block.Owner
 use program.lang.LangItem
-use program.layout_marker.LayoutMarker
 use program.layouts.{has_c_layout, is_c_pointer}
 use program.lazy.Lazy
+use program.marker.{Marked, MarkerKind, check_markers, is_c_layout}
 use program.member_key.{MemberKey, OwnedName}
 use program.must_close.MustClose
 use program.named_values.settle_fields
@@ -31,11 +31,8 @@ use program.ty.{TyId, TyKind}
 use program.variant.Variant
 use resolve.{Declarations, Resolver, Visit}
 use resolve.derived.declared_members
-use resolve.lang.is_lang
 use resolve.markers.own_marker
 use resolve.scope.Scope
-use resolve.signatures.is_marker
-use resolve.traits.is_derive
 use resolve.types.{default_ty, marked_arg, ty}
 use syntax.node.{NodeId, NodeList, Visibility}
 
@@ -134,48 +131,28 @@ fn note_value_fields(program: &mut Program, def: DefId) {
     }
 }
 
-/// Reads the markers of a struct or an enum: `@must_close`, those the collector reads, as
-/// `@lang`, and the program's own.
+/// Reads the markers of a struct or an enum: `@must_close`, those of its layout and its variants, and
+/// the program's own.
 fn markers(resolver: &mut Resolver, def: DefId, attributes: NodeList) -> Result[(), Reported] {
     mut result = Ok(())
+    let file = resolver.scope.file
+    let of = resolver.program.defs[def].node
     for nth in 0..attributes.len() {
         let attribute = resolver.nth(attributes, nth)
-        // Read where items are declared.
-        if is_lang(resolver, attribute) ||
-                is_derive(resolver, attribute) ||
-                is_deprecated(resolver.program, resolver.scope.file, attribute) {
-            continue
-        }
-        let file = resolver.scope.file
-        let ast = &resolver.program.asts[file]
-        let text = resolver.program.files[file].text()
-        let error = match LayoutMarker.read(ast, text, attribute) {
-            .C => if resolver.program.defs[def].kind == DefKind.Struct {
-                continue
-            } else {
-                Some(SemaError.Marker(MarkerError.LayoutOfEnum(resolver.at(attribute))))
+        match MarkerKind.of(resolver.program, file, attribute) {
+            .MustClose => resolver.program.must_close.insert(def, MustClose.Marked).drop(),
+            .NonExhaustive => resolver.program.non_exhaustive.insert(def),
+            .Layout if resolver.program.defs[def].kind == DefKind.Struct => {
+                let ast = &resolver.program.asts[file]
+                if !is_c_layout(ast, resolver.program.files[file].text(), attribute) {
+                    let error = MarkerError.LayoutMarker(resolver.at(attribute))
+                    result = Err(resolver.error(SemaError.Marker(error)))
+                }
             },
-            .Malformed => Some(SemaError.Marker(MarkerError.LayoutMarker(resolver.at(attribute)))),
-            .Other => None,
-        }
-        if error is Some(error) {
-            result = Err(resolver.error(error))
-        } else if is_marker(resolver, attribute, "must_close") {
-            resolver.program.must_close.insert(def, MustClose.Marked).drop()
-        } else if is_marker(resolver, attribute, "non_exhaustive") {
-            let Def(kind:, visibility:, ..) = resolver.program.defs[def]
-            if kind == DefKind.Enum && visibility == Visibility.Exported {
-                resolver.program.non_exhaustive.insert(def)
-            } else {
-                let at = resolver.at(attribute)
-                result = Err(resolver.error(SemaError.Marker(MarkerError.NonExhaustiveMarker(at))))
-            }
-        } else {
-            let of = resolver.program.defs[def].node
-            result = match own_marker(resolver, def, of, attribute) {
-                Ok(_) => result,
-                Err(reported) => Err(reported),
-            }
+            .Own => own_marker(resolver, def, of, attribute),
+            .Unknown => result = Err(Reported()),
+            // Read where items are declared, or told there to say nothing of a type.
+            _ => { },
         }
     }
     result
@@ -481,14 +458,19 @@ pub(parent) fn member_markers(
     member: NodeId,
     attributes: NodeList,
 ) -> Result[(), Reported] {
-    read_deprecated(resolver.program, resolver.scope.file, member, attributes)
-    each_member(resolver, attributes, |resolver, attribute| {
-        if is_deprecated(resolver.program, resolver.scope.file, attribute) {
-            Ok(())
-        } else {
-            own_marker(resolver, owner, member, attribute)
+    let file = resolver.scope.file
+    check_markers(resolver.program, file, attributes, Marked.Member)
+    read_deprecated(resolver.program, file, member, attributes)
+    mut result = Ok(())
+    for nth in 0..attributes.len() {
+        let attribute = resolver.nth(attributes, nth)
+        match MarkerKind.of(resolver.program, file, attribute) {
+            .Own => own_marker(resolver, owner, member, attribute),
+            .Unknown => result = Err(Reported()),
+            _ => { },
         }
-    })
+    }
+    result
 }
 
 /// Reads the field `member` of the struct `def`, beside those read before it.

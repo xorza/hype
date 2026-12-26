@@ -31,7 +31,7 @@ impl[I: Iterator] Iterator for Wrapped[I] {
 src/main.hype:72:10: error: each impl states the type `Kind` is, and the trait none
     type Kind = i32
          ^^^^
-src/main.hype:73:5: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
+src/main.hype:73:5: error: `@must_close` stands on a struct, an enum, a trait or a type parameter
     @must_close
     ^^^^^^^^^^^
 src/main.hype:75:17: error: `Missing` is not declared

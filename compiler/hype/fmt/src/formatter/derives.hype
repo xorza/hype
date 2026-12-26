@@ -81,7 +81,11 @@ pub(parent) fn when(f: &mut Formatter, marker: NodeId) {
 
 /// The traits `attribute` names, where it is a `@derive(…)` of names alone.
 fn derived(f: &Formatter, attribute: NodeId) -> Option[NodeList] {
-    let traits = f.ast.derive_list(f.text, attribute)?
+    let marker = f.ast.marker(f.text, attribute)
+    let traits = marker.args?
+    if marker.name != Some("derive") || traits.is_empty() {
+        return None
+    }
     for one in f.ast.list(traits) {
         if !is_path(f.ast, *one) {
             return None

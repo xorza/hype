@@ -1,0 +1,129 @@
+src/main.hype:24:43: error: expected `i32`, found `u8`
+fn conv_g() -> i32 { Conv[i32].conv(&C(), 4_u8) }
+                                          ^^^^
+src/main.hype:25:22: error: `Conv` takes 1 generic argument, and 2 are written
+fn conv_h() -> i32 { Conv[i32, u8].conv(&C(), 4) }
+                     ^^^^^^^^^^^^^
+src/main.hype:26:22: error: `Plain` takes 0 generic arguments, and 1 is written
+fn conv_i() -> i32 { Plain[i32].plain(&C()) }
+                     ^^^^^^^^^^
+src/main.hype:27:27: error: `Nope` is not declared
+fn conv_j() -> i32 { Conv[Nope].conv(&C(), 4) }
+                          ^^^^
+src/main.hype:28:32: error: `Conv` has no method `nope`
+fn conv_k() -> i32 { Conv[i32].nope(&C(), 4) }
+                               ^^^^
+src/main.hype:29:34: error: `Conv` has no method `nope`
+fn conv_l() -> i32 { traits.Conv.nope(&C(), 4) }
+                                 ^^^^
+src/main.hype:30:27: error: an associated type is stated of the trait of a bound or of a `dyn` alone, as in `I: Iterator[Item = i32]`
+fn conv_m() -> i32 { Conv[Out = i32].conv(&C(), 4) }
+                          ^^^^^^^^^
+src/main.hype:31:22: error: nothing here states the argument of `Self`: a call states it in `[]`
+fn conv_n() -> i32 { Conv[i32].count() }
+                     ^^^^^^^^^^^^^^^^^
+src/main.hype:32:27: error: expected a type
+fn conv_p() -> i32 { Conv[_].conv(&C(), 4_i32) }
+                          ^
+src/main.hype:33:27: error: expected a type
+fn conv_q() -> i32 { Conv[4].conv(&C(), 4_i32) }
+                          ^
+src/main.hype:34:22: error: `C` does not implement `Conv[bool]`
+fn conv_r() -> i32 { Conv[bool].conv(&C(), true) }
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:35:22: error: `C` does not implement `Conv[&u8]`
+fn conv_s() -> i32 { Conv[&u8].conv(&C(), &4) }
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:43:27: error: `table` is a field, and what it holds is called as `(value.table[..])()`
+fn of_a(t: &T) -> i32 { t.table[0](3) }
+                          ^^^^^
+src/main.hype:45:27: error: `n` is a field, and what it holds is called as `(value.n[..])()`
+fn of_c(t: &T) -> i32 { t.n[0](3) }
+                          ^
+src/main.hype:46:27: error: `one` is a field, and what it holds is called as `(value.one[..])()`
+fn of_d(t: &T) -> i32 { t.one[3](3) }
+                          ^^^
+src/main.hype:47:56: error: `x` is a field, and what it holds is called as `(value.x[..])()`
+fn of_e(t: &(x: Array[&fn(i32) -> i32, 2])) -> i32 { t.x[0](3) }
+                                                       ^
+src/main.hype:49:25: error: `T.plain` takes 0 generic arguments, and 1 is written
+fn of_g(t: &T) -> i32 { t.plain[i32]() }
+                        ^^^^^^^^^^^^
+src/main.hype:50:25: error: `T.of` takes 1 generic argument, and 2 are written
+fn of_h(t: &T) -> i32 { T.of[i32, u8](3) }
+                        ^^^^^^^^^^^^^
+src/main.hype:51:30: error: `Nope` is not declared
+fn of_i(t: &T) -> i32 { T.of[Nope](3) }
+                             ^^^^
+src/main.hype:52:34: error: expected `u8`, found `i32`
+fn of_j(t: &T) -> i32 { T.of[u8](3_i32) }
+                                 ^^^^^
+src/main.hype:53:17: error: this takes no generic arguments
+fn of_k(t: T) { t.drop[i32]() }
+                ^^^^^^^^^^^
+src/main.hype:54:22: error: this takes no generic arguments
+fn of_l(t: T) -> T { t.move[i32]() }
+                     ^^^^^^^^^^^
+src/main.hype:55:25: error: this takes no generic arguments
+fn of_m(x: u8) -> i32 { i32.from[u8](x) }
+                        ^^^^^^^^^^^^
+src/main.hype:56:26: error: this takes no generic arguments
+fn of_n(x: u32) -> u32 { x.wrapping_add[u32](1) }
+                         ^^^^^^^^^^^^^^^^^^^
+src/main.hype:57:18: error: this takes no generic arguments
+fn of_o() -> E { E.A[i32](1) }
+                 ^^^^^^^^
+src/main.hype:58:27: error: `T` has no method `nope`
+fn of_p(t: &T) -> i32 { t.nope[i32](1) }
+                          ^^^^
+src/main.hype:59:48: error: expected `I`, found `()`
+fn of_q[I: Iterator[Item = i32]](it: I) -> I { it.map[u8](|n| 3_u8).drop() }
+                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:60:26: error: this takes no generic arguments
+fn of_r(x: f64) -> f64 { x.sqrt[f64]() }
+                         ^^^^^^^^^^^
+src/main.hype:61:32: error: `[T].len` takes 0 generic arguments, and 1 is written
+fn of_s(xs: &[i32]) -> usize { xs.len[i32]() }
+                               ^^^^^^^^^^^
+src/main.hype:62:26: error: `T.pow` takes 0 generic arguments, and 1 is written
+fn of_t(x: i32) -> i32 { x.pow[i32](2) }
+                         ^^^^^^^^^^
+src/main.hype:73:14: error: `Net.send` takes 0 generic arguments, and 1 is written
+  uses Net { Net.send[i32](1) }
+             ^^^^^^^^^^^^^
+src/main.hype:77:14: error: `Net.all` takes 1 generic argument, and 2 are written
+  uses Net { Net.all[u8, u8](1) }
+             ^^^^^^^^^^^^^^^
+src/main.hype:78:20: error: `S.of` takes 1 generic argument, and 2 are written
+fn by_d() -> i32 { S[i32].of[u8, u8](1) }
+                   ^^^^^^^^^^^^^^^^^
+src/main.hype:79:26: error: `of` is declared for `S[i32]`, not for `S[u8]`
+fn by_e() -> i32 { S[u8].of[u8](1) }
+                         ^^
+src/main.hype:69:18: note: declared here
+impl S[i32] { fn of[B](b: B) -> i32 { 3 } }
+                 ^^
+src/main.hype:80:40: error: expected `u8`, found `i32`
+fn by_f[M: Made](m: M) -> M { m.me[u8](3_i32).drop()
+                                       ^^^^^
+src/main.hype:81:3: error: `Made.made` takes 1 generic argument, and 2 are written
+  M.made[u8, i32](3) }
+  ^^^^^^^^^^^^^^^
+src/main.hype:82:38: error: `Str` has no size of its own, and `B` of `Made.made` takes no such type: a parameter marked `@unsized` does
+fn by_g[M: Made](m: M) -> M { M.made[Str](3) }
+                                     ^^^
+src/main.hype:82:43: error: expected `Str`, found an integer
+fn by_g[M: Made](m: M) -> M { M.made[Str](3) }
+                                          ^
+src/main.hype:83:32: error: `x` is a field, and what it holds is called as `(value.x[..])()`
+fn by_h(x: &S[i32]) -> i32 { x.x[1](1) }
+                               ^
+src/main.hype:84:40: error: `S` has no field `of`
+fn by_i(x: &S[i32]) -> i32 { let f = x.of[u8]
+                                       ^^
+src/main.hype:86:32: error: `S` has no method `nope`
+fn by_j(x: &S[i32]) -> i32 { x.nope[u8](1) }
+                               ^^^^
+src/main.hype:87:34: error: `i32` has no method `nope`
+fn by_k(x: &[i32]) -> i32 { x[0].nope[u8](1) }
+                                 ^^^^

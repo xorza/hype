@@ -9,7 +9,7 @@ use check.comptime_value.{
 }
 use check.construct.{array_value, tuple_value, unit_variant}
 use check.effects.{InForce, InForceBy, enter_effect, reference_to_effect, with_}
-use check.fallible.{catch_, else_, fail_, try_}
+use check.fallible.{catch_, else_, fail_, operand_hint, try_}
 use check.fit.{given, held_to, settle_asked, settle_put_off, settled_given}
 use check.flow.Flow
 use check.iteration.{for_, range_value}
@@ -71,6 +71,7 @@ use program.reported.Reported
 use program.signature.Signature
 use program.solve.{normalize_in, own_assoc_bounds}
 use program.specialize.reflects
+use program.stated.{asked_of, stated_other}
 use program.subst.fill
 use program.tests.empty_program
 use program.trait_ref.BoundedAssoc
@@ -215,12 +216,16 @@ pub enum Use {
     Captured,
 }
 
+/// The generic arguments in `[]` after a name, `node` the name with them.
+@derive(Copy)
+pub struct WrittenArgs { pub args: NodeList, pub node: NodeId }
+
 /// The generic arguments an expression states of what it names.
 @derive(Copy)
 pub enum StatedArgs {
     Unstated,
     /// Those in `[]` after it: the first ones.
-    First(value: NodeList),
+    First(value: WrittenArgs),
     /// Those of `Self` or of a name for a type, which has every argument.
     Own(value: ArgsId),
 }
@@ -234,13 +239,18 @@ impl StatedArgs {
     }
 
     /// Those in `[]`, where any are.
-    pub fn first(self: Self) -> Option[NodeList] {
+    pub fn first(self: Self) -> Option[WrittenArgs] {
         match self {
             .First(args) => Some(args),
             .Unstated | .Own(..) => None,
         }
     }
 }
+
+/// The name of a function after a dot, where it is called, and the generic arguments written after it:
+/// `pair[u8]` of `x.pair[u8](1)`.
+@derive(Copy)
+pub struct MethodName { pub at: TokenId, pub written: Option[WrittenArgs] }
 
 /// Whether generic arguments of something named are left to infer.
 @derive(Copy, Eq)
@@ -352,6 +362,7 @@ impl Checker {
             Some(.Done(Ok(ty))) => *ty,
             _ => return,
         }
+        let env = program.impl_bounds[block]
         for nth in 0..program.bounded_assocs.len() {
             let BoundedAssoc(trait_def:, item:) = program.bounded_assocs[nth]
             if trait_def != header.def || program.defs[item].name != name {
@@ -359,7 +370,12 @@ impl Checker {
             }
             for bound in own_assoc_bounds(program, item) {
                 let bound = program.predicates[bound]
-                let same = Same.of_assoc(program, header, ty, bound.trait_ref)
+                let asked = asked_of(program, bound, header.args, ty)
+                // What is no such type is reported.
+                if stated_other(program, asked, &env) is Some(_) {
+                    continue
+                }
+                let same = Same.of_assoc(program, header, ty, bound)
                 let bound_at = program.location(trait_def, bound.node)
                 if same.error(program.def_location(def), Some(bound_at)) is Some(error) {
                     program.errors.push(error)
@@ -1248,6 +1264,18 @@ impl Checker {
     /// Checks an expression by its own form. `expect` is a hint here: it gives a literal its
     /// type and is handed to the parts whose value is the expression's.
     pub fn infer_expr(self: &mut Self, node: NodeId, expect: Expect) -> ExprId {
+        let expect = match self.names.node(node) {
+            .Int |
+            .Float |
+            .StrLiteral(..) |
+            .Closure(..) |
+            .Unary(..) |
+            .Binary(..) |
+            .Range(..) |
+            .Tuple(..) |
+            .ArrayLiteral(..) => operand_hint(self, expect),
+            _ => expect,
+        }
         match self.names.node(node) {
             // What the parentheses stand in decides what is done with what they hold.
             .Paren(inner) => self.infer_expr(inner, expect),
@@ -1501,7 +1529,7 @@ impl Checker {
                         Err(self.names.error(SemaError.Resolve(ResolveError.NotGeneric(at))))
                     },
                 }
-                Some((named:, stated: StatedArgs.First(args)))
+                Some((named:, stated: StatedArgs.First(WrittenArgs(args:, node:))))
             },
             _ => None,
         }

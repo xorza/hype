@@ -12,10 +12,9 @@ use core.vec.Vec
 use program.def.DefId
 use program.lang_shapes.LangShapes
 use program.ty.{ThreadTrait, TyKind}
-use syntax.ast.Ast
+use syntax.ast.{Ast, Marker}
 use syntax.node.{Node, NodeId}
 use syntax.number_type.{FloatType, NumberType}
-use syntax.tokens.token_text
 
 /// A library item the compiler must find, which a marker `@lang(option)` names: a closed list, as
 /// rustc's lang items are.
@@ -276,7 +275,7 @@ impl LangItems {
     }
 }
 
-/// What a marker of an item is, as the compiler reads it: `@lang`, `@lang(name)` or another.
+/// What a `@lang` states.
 @derive(Copy, Eq)
 pub enum LangMarker {
     /// `@lang`, on an `impl` block of a built-in type.
@@ -285,37 +284,21 @@ pub enum LangMarker {
     Named(name: NodeId),
     /// `@lang(…)` with anything else than one name.
     Malformed,
-    /// Any other marker.
-    Other,
 }
 
 impl LangMarker {
-    /// What the marker `attribute`, an `Attribute` node of `ast`, is: `text` is the file's.
-    pub fn read(ast: &Ast, text: &Str, attribute: NodeId) -> Self {
-        let value = match ast.node(attribute) {
-            .Attribute(value) => value,
-            _ => panic("a marker's node is its attribute"),
+    /// What `marker`, a `@lang` of `ast`, states.
+    pub fn read(ast: &Ast, marker: Marker) -> Self {
+        let args = match marker.args {
+            Some(args) => ast.list(args),
+            None => return LangMarker.Bare,
         }
-        match ast.node(value) {
-            .Name if is_name(ast, text, value, "lang") => { LangMarker.Bare },
-            .Call(callee:, args:) => {
-                let args = ast.list(args)
-                if !is_name(ast, text, callee, "lang") {
-                    LangMarker.Other
-                } else if args.len() == 1 && ast.node(args[0]) == Node.Name {
-                    LangMarker.Named(args[0])
-                } else {
-                    LangMarker.Malformed
-                }
-            },
-            _ => LangMarker.Other,
+        if args.len() == 1 && ast.node(args[0]) == Node.Name {
+            LangMarker.Named(args[0])
+        } else {
+            LangMarker.Malformed
         }
     }
-}
-
-/// Whether a node of a marker is the one word `name`.
-pub fn is_name(ast: &Ast, text: &Str, node: NodeId, name: &Str) -> bool {
-    ast.node(node) == Node.Name && token_text(ast.tokens(), text, ast.first_token(node)) == name
 }
 
 test "a piece stands where its variant does" fn(heap: Heap) {

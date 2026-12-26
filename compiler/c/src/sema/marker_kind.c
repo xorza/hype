@@ -1,0 +1,153 @@
+#include "marker_kind.h"
+#include <assert.h>
+
+typedef struct {
+    // Empty for one of the program's own and one that is not known.
+    const char *name;
+    // Whether it is a name alone, and another where it takes something.
+    bool bare;
+    // Where it stands, as one that stands elsewhere is told.
+    const char *place;
+} MarkerSpec;
+
+static const MarkerSpec specs[MARK_COUNT] = {
+    [MARK_DERIVE] = {"derive", false, "`@derive` stands on a struct or an enum"},
+    [MARK_LANG] = {"lang", false,
+                   "`@lang` stands on an item, and on an `impl` block of a built-in type"},
+    [MARK_LAYOUT] = {"layout", false,
+                     "`@layout(c)` stands on a struct: an enum's layout is the compiler's"},
+    [MARK_DEPRECATED] = {"deprecated", false,
+                         "`@deprecated` stands on what the package names: a function, a type, a "
+                         "trait, an effect, a `comptime` binding of a module, a field or a "
+                         "variant"},
+    [MARK_CASES] = {"cases", false, "`@cases` stands on a test"},
+    [MARK_MUST_CLOSE] = {"must_close", true,
+                         "`@must_close` stands on a struct, an enum, a trait or a type parameter"},
+    [MARK_NON_EXHAUSTIVE] = {"non_exhaustive", true,
+                             "`@non_exhaustive` stands on an `export enum`, whose variants other "
+                             "packages match"},
+    [MARK_UNSIZED] = {"unsized", true,
+                      "`@unsized` stands on a trait, an associated type of one or a type "
+                      "parameter"},
+    [MARK_EXACT] = {"exact", true, "`@exact` stands on a type parameter of a struct or an enum"},
+    [MARK_INTRINSIC] = {"intrinsic", true,
+                        "`@intrinsic` stands on a function of a library that the compiler has the "
+                        "body of"},
+    [MARK_INLINE] = {"inline", true,
+                     "`@inline` hints how fast a function should be, and stands on one with a "
+                     "body"},
+    [MARK_COLD] = {"cold", true,
+                   "`@cold` hints how fast a function should be, and stands on one with a body"},
+    [MARK_DEFAULT] = {"default", true, "`@default` stands on the `impl` of an effect"},
+    [MARK_OWN] = {"", false,
+                  "no such marker stands here: a program's own is of a field, a variant, a type or "
+                  "a function"},
+    [MARK_UNKNOWN] = {"", false, ""},
+};
+
+const Token *marker_name(const Node *attr) {
+    const Node *n = required(attr, R_VALUE);
+    if (n->kind == N_CALL) {
+        n = required(n, R_CALLEE);
+    }
+    if (n->kind == N_BRACKET) {
+        n = required(n, R_BASE);
+    }
+    return n->kind == N_FIELD ? token_of(n, R_NAME) : n->first;
+}
+
+MarkerKind marker_kind(const Syntax *s, const Node *attr) {
+    const Node *value = required(attr, R_VALUE);
+    const bool call = value->kind == N_CALL;
+    const Node *named = call ? required(value, R_CALLEE) : value;
+    if (named->kind == N_NAME) {
+        const Text name = spelling(s, named->first);
+        for (MarkerKind kind = MARK_DERIVE; kind < MARK_OWN; ++kind) {
+            if (!equals(name, specs[kind].name)) {
+                continue;
+            }
+            const bool lacks_trait = kind == MARK_DERIVE && !child(value, R_ARGS);
+            return (call && specs[kind].bare) || lacks_trait ? MARK_UNKNOWN : kind;
+        }
+    }
+    const Text name = spelling(s, marker_name(attr));
+    return name.length && name.data[0] >= 'A' && name.data[0] <= 'Z' ? MARK_OWN : MARK_UNKNOWN;
+}
+
+bool takes_marker(MarkerKind kind, const Node *n, const Node *parent) {
+    const bool adt = n->kind == N_STRUCT || n->kind == N_ENUM;
+    const bool member = n->kind == N_FIELD_DECL || n->kind == N_VARIANT;
+    const bool of_adt = parent->kind == N_STRUCT || parent->kind == N_ENUM;
+    const bool item = adt || n->kind == N_FN || n->kind == N_TRAIT || n->kind == N_EFFECT ||
+                      n->kind == N_COMPTIME_LET || n->kind == N_EXTERN_LET;
+    const bool of_trait = parent->kind == N_IMPL && child(parent, R_IMPLEMENTED);
+    switch (kind) {
+    case MARK_DERIVE:
+        return adt;
+    case MARK_LANG:
+        // The item it names is of one kind, which is asked where it is read.
+        return item || n->kind == N_IMPL;
+    case MARK_LAYOUT:
+        return n->kind == N_STRUCT;
+    case MARK_DEPRECATED:
+        return (item && !of_trait) || member;
+    case MARK_CASES:
+        return n->kind == N_TEST;
+    case MARK_MUST_CLOSE:
+        return adt || n->kind == N_TRAIT || n->kind == N_TYPE_PARAM;
+    case MARK_NON_EXHAUSTIVE:
+        return n->kind == N_ENUM && tag_of(n, R_VISIBILITY) == V_EXPORTED;
+    case MARK_UNSIZED:
+        return n->kind == N_TRAIT || n->kind == N_TYPE_PARAM || n->kind == N_ASSOC_TYPE;
+    case MARK_EXACT:
+        return n->kind == N_TYPE_PARAM && of_adt;
+    case MARK_INTRINSIC:
+        return n->kind == N_FN && tag_of(n, R_LINKAGE) != V_EXTERN;
+    case MARK_INLINE:
+    case MARK_COLD:
+        return n->kind == N_FN && child(n, R_BODY);
+    case MARK_DEFAULT:
+        // That the trait is an effect is asked once the header is read.
+        return n->kind == N_IMPL && child(n, R_IMPLEMENTED);
+    case MARK_OWN:
+        return adt || member || n->kind == N_FN;
+    case MARK_UNKNOWN:
+    case MARK_COUNT:
+        break;
+    }
+    return false;
+}
+
+void place_markers(Syntax *s, const Node *n, const Node *parent) {
+    if (n->kind == N_ASSOC_TYPE && parent->kind == N_IMPL) {
+        // What an impl states an associated type to be takes none, which is told where it is read.
+        return;
+    }
+    const Node *firsts[MARK_COUNT] = {0};
+    for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
+        const MarkerKind kind = marker_kind(s, a);
+        assert(kind < MARK_COUNT);
+        const Span span = span_of(a);
+        if (kind == MARK_UNKNOWN) {
+            const char *start = combine(
+                s->arena, "the compiler has no marker `", copy_text(s->arena, span_text(s, span)),
+                "`, and one of the program's own is a struct, named with a capital");
+            diagnose(s, (Problem){.span = span, .text = start});
+        } else if (!takes_marker(kind, n, parent)) {
+            diagnose(s, (Problem){.span = span, .text = specs[kind].place});
+        } else if (kind == MARK_DERIVE || kind == MARK_LANG || kind == MARK_OWN) {
+            // Two of `@derive` name traits of their own, a second `@lang` is told where what it
+            // names is read, and two of the program's own differ in their types.
+            continue;
+        } else if (firsts[kind]) {
+            const char *mark = copy_text(s->arena, span_text(s, span));
+            diagnose(s, (Problem){.span = span,
+                                  .text = combine(s->arena, "`", mark, "` is written twice"),
+                                  .note_file = &s->file,
+                                  .note_span = span_of(firsts[kind]),
+                                  .note = "the first is here"});
+        } else {
+            firsts[kind] = a;
+        }
+    }
+}

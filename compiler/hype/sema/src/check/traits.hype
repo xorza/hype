@@ -1,10 +1,10 @@
 //! What the checker reads of traits: the method a trait gives a type, a function named
 //! through its trait, and the bounds of each call, held once the body's types are known.
 
-use check.{Checker, Inference}
+use check.{Checker, Inference, MethodName, WrittenArgs}
 use check.body_tables.{Crossing, Hiding, Obligation}
 use check.call.{forget_args, push_args, take_args}
-use check.fit.{could_be, is_same}
+use check.fit.{Unify, could_be, is_same, unify}
 use collections.id.Run
 use core.cmp.Eq
 use core.iter.Iterator
@@ -13,25 +13,26 @@ use core.mem.replace
 use core.panic.panic
 use core.vec.Vec
 use program.{NO_ITEMS, Program}
-use program.def.{Def, DefId, DefKind, Parent}
+use program.def.{Def, DefId, DefKind}
 use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.CheckError
 use program.error.trait_error.TraitError
 use program.impl_block.ImplId
-use program.lang.{LANG_ITEMS, LangItem}
+use program.lang.LangItem
 use program.member_key.MemberKey
 use program.module.ModuleId
 use program.package.Symbol
 use program.reported.Reported
 use program.solve.{
-    Unmet, assoc_bounds, impls_of, is_given, iterator_bound, may_hold, normalize_in, self_arg,
-    solve, thread_goal, with_supertraits,
+    Unmet, UnmetWhy, assoc_bounds, impls_of, is_given, iterator_bound, may_hold, self_arg, solve,
+    solve_asked, thread_goal, with_supertraits,
 }
-use program.subst.{subst, subst_args}
-use program.trait_ref.TraitRef
+use program.stated.{StatedPair, asked_by, stated_by_dyn, stated_pairs}
+use program.subst.subst
+use program.trait_ref.{Asked, NO_STATED, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, NO_THREADS, ThreadMarks, ThreadTrait, TyId, VarKind}
 use program.used_effect.is_effect
-use program.vtable.{dyn_trait_ref, stated_ty}
+use program.vtable.dyn_trait_ref
 use resolve.traits
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
@@ -49,9 +50,10 @@ pub(parent) struct Candidate { pub def: DefId, pub args: Option[ArgsId] }
 pub(parent) fn trait_method(
     checker: &mut Checker,
     ty: TyId,
-    name: TokenId,
+    method: MethodName,
     node: NodeId,
 ) -> Option[Result[(def: DefId, args: ArgsId), Reported]] {
+    let MethodName(at: name, written:) = method
     let symbol = checker.names.symbol(name)
     let found = trait_candidates(checker, ty, symbol)
     let first = *found.as_slice().first()?
@@ -83,7 +85,7 @@ pub(parent) fn trait_method(
         let rest = Run.new(trait_params.start() + 1, trait_params.end())
         push_args(checker, first.def, rest, None, node)
     }
-    Some(match own_args(checker, def, mark, inference, node) {
+    Some(match own_args(checker, def, mark, inference, written, node) {
         Ok(args) => Ok((def:, args:)),
         Err(reported) => Err(reported),
     })
@@ -212,13 +214,13 @@ pub(parent) fn trait_method_of_type(
     checker: &mut Checker,
     ty: TyId,
     base: NodeId,
-    name: TokenId,
+    method: MethodName,
     node: NodeId,
 ) -> Option[Result[(def: DefId, args: ArgsId), Reported]] {
-    if trait_method(checker, ty, name, node) is Some(found) {
+    if trait_method(checker, ty, method, node) is Some(found) {
         return Some(found)
     }
-    let symbol = checker.names.symbol(name)
+    let symbol = checker.names.symbol(method.at)
     let fitting = fitting_impls(checker, ty, symbol)
     let own = *fitting.as_slice().first()?
     if fitting.len() > 1 {
@@ -240,7 +242,7 @@ pub(parent) fn trait_method_of_type(
         return None
     }
     let ty = checker.resolved(ty)
-    trait_method(checker, ty, name, node)
+    trait_method(checker, ty, method, node)
 }
 
 /// The parameter of `def`, a struct or an enum with the arguments `args`, of the first of them not known
@@ -434,15 +436,16 @@ fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec[TraitRef]) {
     }
 }
 
-/// `Eq.eq(a, b)`: the function named at `name` of the trait `def`, with the trait's
-/// arguments `written`, and its `Self` inferred from the call.
+/// `Eq.eq(a, b)`: the function `method` of the trait `def`, with the trait's arguments
+/// `written`, and its `Self` inferred from the call.
 pub(parent) fn trait_call(
     checker: &mut Checker,
     trait_def: DefId,
-    written: Option[NodeList],
-    name: TokenId,
+    written: Option[WrittenArgs],
+    method: MethodName,
     node: NodeId,
 ) -> Result[(def: DefId, args: ArgsId), Reported] {
+    let MethodName(at: name, written: own) = method
     let symbol = checker.names.symbol(name)
     let at = checker.names.at_token(name)
     let item = match checker.names.program.trait_items.get(
@@ -468,7 +471,7 @@ pub(parent) fn trait_call(
         None,
         node,
     ) {
-        Ok(own) => {
+        Ok(first) => {
             let rest = push_args(
                 checker,
                 trait_def,
@@ -480,25 +483,27 @@ pub(parent) fn trait_call(
                 checker.walk.arg_stack.truncate(mark)
             }
             match rest {
-                Ok(rest) => Ok(own.or(rest)),
+                Ok(rest) => Ok(first.or(rest)),
                 Err(reported) => Err(reported),
             }
         },
         Err(reported) => Err(reported),
     }
-    match own_args(checker, def, mark, inference, node) {
+    match own_args(checker, def, mark, inference, own, node) {
         Ok(args) => Ok((def:, args:)),
         Err(reported) => fail reported,
     }
 }
 
 /// The arguments of the trait's function `def`, those of its trait pushed to
-/// `arg_stack` since it was `mark` long, and a variable for each of its own after them.
+/// `arg_stack` since it was `mark` long, and its own after them: those `written`, then a variable
+/// for each.
 fn own_args(
     checker: &mut Checker,
     def: DefId,
     mark: usize,
     inference: Result[Inference, Reported],
+    written: Option[WrittenArgs],
     node: NodeId,
 ) -> Result[ArgsId, Reported] {
     let params = checker.names.program.generics[def]
@@ -509,7 +514,7 @@ fn own_args(
                 checker,
                 def,
                 Run.new(params.start() + pushed, params.end()),
-                None,
+                written,
                 node,
             )
             match rest {
@@ -530,7 +535,8 @@ fn own_args(
 
 /// Notes each bound of `def`, called at `node` with the arguments `args`, to hold once
 /// the body's types are known. One that nothing meets, whatever those not known yet are, is
-/// reported at once, as a number with no type would else be told of in its place.
+/// reported at once, as a number with no type would else be told of in its place, and so is an associated
+/// type that is another than a bound states. What is not known yet of either becomes what the other says.
 pub(parent) fn oblige(checker: &mut Checker, def: DefId, args: ArgsId, node: NodeId) {
     let is_open = match checker.resolved_args(args) {
         Ok(args) => checker.names.program.types.args_facts(args).holds_infer,
@@ -538,7 +544,14 @@ pub(parent) fn oblige(checker: &mut Checker, def: DefId, args: ArgsId, node: Nod
     }
     for nth in checker.names.program.bounds[def] {
         let obligation = Obligation(bound: nth, callee: def, args:, node:)
-        if is_open && unmet_by_any(checker, obligation) is Some(unmet) {
+        mut unmet = None
+        if is_open {
+            unmet = unmet_by_any(checker, obligation)
+        }
+        if unmet is None {
+            unmet = states_other(checker, obligation)
+        }
+        if unmet.move() is Some(unmet) {
             bound_unmet(checker, obligation, unmet.move())
             forget_args(checker, args)
             return
@@ -550,7 +563,7 @@ pub(parent) fn oblige(checker: &mut Checker, def: DefId, args: ArgsId, node: Nod
 /// What is wrong with the bound `obligation` where nothing meets it, whatever the call's arguments
 /// that are not known yet are.
 fn unmet_by_any(checker: &mut Checker, obligation: Obligation) -> Option[Unmet] {
-    let goal = goal_of(checker, obligation)?
+    let goal = goal_of(checker, obligation)?.trait_ref
     let env = checker.names.scope.env
     let program = &mut *checker.names.program
     if is_effect(program, goal.def) || may_hold(program, goal, &env) {
@@ -565,14 +578,70 @@ fn unmet_by_any(checker: &mut Checker, obligation: Obligation) -> Option[Unmet] 
 /// What the bound `obligation` asks, with the call's arguments as far as they are known: `None`
 /// where one is an error, which is reported, and where it asks for an effect, which what is in
 /// force for it implements, as its `with` is held to.
-fn goal_of(checker: &mut Checker, obligation: Obligation) -> Option[TraitRef] {
+fn goal_of(checker: &mut Checker, obligation: Obligation) -> Option[Asked] {
     let args = checker.resolved_args(obligation.args) catch _ { return None }
     let program = &mut *checker.names.program
-    let TraitRef(def:, args: asked) = program.predicates[obligation.bound].trait_ref
-    if is_effect(program, def) && obligation.callee != def {
+    let bound = program.predicates[obligation.bound]
+    if is_effect(program, bound.trait_ref.def) && obligation.callee != bound.trait_ref.def {
         return None
     }
-    Some(TraitRef(def:, args: subst_args(program, asked, args)))
+    Some(asked_by(program, bound, args, None))
+}
+
+/// Takes what the bounds of `def` state, called with the arguments `args`, for what is not known yet of
+/// either: `T` of `[T, I: Iterator[Item = T]]` is what `I`, which an argument has told, gives. What
+/// differs is told of once the call is whole. Gives whether it made a type known.
+pub(parent) fn infer_stated(checker: &mut Checker, def: DefId, args: ArgsId, node: NodeId) -> bool {
+    if !checker.names.program.has_stated {
+        return false
+    }
+    mut is_told = false
+    let env = checker.names.scope.env
+    for nth in checker.names.program.bounds[def] {
+        if checker.names.program.predicates[nth].stated == NO_STATED {
+            continue
+        }
+        let obligation = Obligation(bound: nth, callee: def, args:, node:)
+        let asked = goal_of(checker, obligation) else { return is_told }
+        for StatedPair(found:, stated:, ..) in stated_pairs(checker.names.program, asked, &env) {
+            let known = (found: checker.resolved(found), stated: checker.resolved(stated))
+            mut is_open = false
+            unify(checker, found, stated, Unify.Bind, &mut is_open).drop()
+            let is_same = checker.resolved(found) == known.found &&
+                checker.resolved(stated) == known.stated
+            is_told = is_told || !is_same
+        }
+    }
+    is_told
+}
+
+/// [`infer_stated`] of each call of the body, for as long as one tells of another. Each round makes a type
+/// known, of which there are as many as the body has.
+pub(parent) fn settle_stated(checker: &mut Checker) {
+    if !checker.names.program.has_stated {
+        return
+    }
+    mut is_told = true
+    while is_told {
+        is_told = false
+        for nth in 0..checker.body.obligations.len() {
+            let Obligation(callee:, args:, node:, ..) = checker.body.obligations[nth]
+            let is_first = nth == 0 || checker.body.obligations[nth - 1].node != node
+            is_told = is_first && infer_stated(checker, callee, args, node) || is_told
+        }
+    }
+}
+
+/// What is wrong with the bound `obligation` where the type has the trait, and an associated type of it
+/// is another than the bound states.
+fn states_other(checker: &mut Checker, obligation: Obligation) -> Option[Unmet] {
+    if checker.names.program.predicates[obligation.bound].stated == NO_STATED {
+        return None
+    }
+    let asked = goal_of(checker, obligation)?
+    let other = differs(checker, asked)?
+    let why = UnmetWhy.States(other)
+    Some(Unmet(goal: asked.trait_ref, chain: Vec.new(checker.heap), why:))
 }
 
 /// Whether a bound of a call is the one a trait's function has by its trait, which the goal names.
@@ -601,7 +670,7 @@ pub(parent) fn settle_obligations(checker: &mut Checker) {
     let obligations = replace(&mut checker.body.obligations, Vec.new(checker.heap))
     for obligation in &obligations {
         let goal = goal_of(checker, *obligation) else { continue }
-        match solve(checker.names.program, goal, env) {
+        match solve_asked(checker.names.program, goal, env) {
             Ok(_) => { },
             Err(unmet) => { bound_unmet(checker, *obligation, unmet.move()) },
         }
@@ -630,7 +699,8 @@ pub(parent) fn settle_hidings(checker: &mut Checker) {
                 let at = checker.names.at(node)
                 traits.unmet(&mut checker.names, unmet.move(), at, None).drop()
             },
-            Ok(_) => if stated_other(checker, ty, dyn_ty, node) is Some((item:, found:, stated:)) {
+            Ok(_) => if hides_other(checker, ty, dyn_ty) is
+                    Some(StatedPair(item:, found:, stated:)) {
                 let at = checker.names.at(node)
                 let error = TraitError.StatedOther(ty:, item:, found:, stated:, at:)
                 checker.names.error(SemaError.Trait(error)).drop()
@@ -640,35 +710,27 @@ pub(parent) fn settle_hidings(checker: &mut Checker) {
     checker.body.hidings.clear()
 }
 
-/// The first associated type that `dyn_ty` states and `ty`, which is hidden behind it at `node`, has
-/// as another type. What is not known yet of either becomes what the other says.
-pub(parent) fn stated_other(
-    checker: &mut Checker,
-    ty: TyId,
-    dyn_ty: DynTy,
-    node: NodeId,
-) -> Option[(item: DefId, found: TyId, stated: TyId)] {
+/// The first associated type that `dyn_ty` states and `ty`, which is hidden behind it, has as another type.
+pub(parent) fn hides_other(checker: &mut Checker, ty: TyId, dyn_ty: DynTy) -> Option[StatedPair] {
     if dyn_ty.stated == NO_ITEMS {
         return None
     }
-    let env = checker.names.scope.env
-    let at = checker.names.at(node)
     let program = &mut *checker.names.program
-    let of = Vec.from(checker.heap, [dyn_trait_ref(program, ty, dyn_ty)])
-    for held in with_supertraits(program, of.move()) {
-        for nth in 0..checker.names.program.types.items.get(dyn_ty.stated).len() {
-            let program = &mut *checker.names.program
-            let item = program.types.items.get(dyn_ty.stated)[nth]
-            if program.defs[item].parent != Parent.Trait(held.def) {
-                continue
-            }
-            let stated = stated_ty(program, dyn_ty, item) else { continue }
-            let found = normalize_in(program, AssocTy(item:, args: held.args), &env)
-            if !is_same(checker, found, stated, at) {
-                let found = checker.resolved(found)
-                let stated = checker.resolved(stated)
-                return Some((item:, found:, stated:))
-            }
+    let stated = stated_by_dyn(program, dyn_ty)
+    let trait_ref = dyn_trait_ref(program, ty, dyn_ty)
+    differs(checker, Asked(trait_ref:, stated:))
+}
+
+/// The first type that `asked` states as another than it is. What is not known yet of either becomes what
+/// the other says, and what that leaves open is held to it at the body's end.
+fn differs(checker: &mut Checker, asked: Asked) -> Option[StatedPair] {
+    let env = checker.names.scope.env
+    for StatedPair(item:, found:, stated:) in stated_pairs(checker.names.program, asked, &env) {
+        mut is_open = false
+        if !unify(checker, found, stated, Unify.Bind, &mut is_open) {
+            let found = checker.resolved(found)
+            let stated = checker.resolved(stated)
+            return Some(StatedPair(item:, found:, stated:))
         }
     }
     None

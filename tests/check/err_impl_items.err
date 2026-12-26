@@ -49,7 +49,7 @@ impl Typed for Os { fn Item() { } }
 src/main.hype:46:7: note: the trait is declared here
 trait Typed { type Item }
       ^^^^^
-src/main.hype:50:1: error: no such marker stands here: a program's own is of a field, a variant, a type or a function
+src/main.hype:50:1: error: the compiler has no marker `@order(destroy)`, and one of the program's own is a struct, named with a capital
 @order(destroy)
 ^^^^^^^^^^^^^^^
 src/main.hype:53:8: error: `value` is already declared

@@ -18,7 +18,8 @@ use program.intrinsic.Intrinsic
 use program.names.def_path
 use program.signature.Signature
 use program.solve.{is_self, self_arg, with_supertraits}
-use program.trait_ref.TraitRef
+use program.stated.stated_of
+use program.trait_ref.{Asked, Bound, NO_STATED, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnHead, FnTy, TyId, TyKind}
 use program.types.Types
 use program.used_effect.{is_effect, written_generic_count}
@@ -199,6 +200,17 @@ pub fn stated_ty(program: &Program, dyn_ty: DynTy, item: DefId) -> Option[TyId] 
     }
 }
 
+/// What the associated type `assoc` of `dyn_ty` is: what it states, or a bound of its trait's does.
+pub fn dyn_assoc_ty(program: &mut Program, dyn_ty: DynTy, assoc: AssocTy) -> Option[TyId] {
+    if stated_ty(program, dyn_ty, assoc.item) is Some(ty) {
+        return Some(ty)
+    }
+    let ty = program.types.intern(TyKind.Dyn(dyn_ty))
+    let trait_ref = dyn_trait_ref(program, ty, dyn_ty)
+    let held = Vec.from(program.heap, [Asked(trait_ref:, stated: NO_STATED)])
+    stated_of(program, held.move(), assoc)
+}
+
 /// The trait of `dyn_ty` with `self_ty` for its `Self`.
 pub fn dyn_trait_ref(program: &mut Program, self_ty: TyId, dyn_ty: DynTy) -> TraitRef {
     mut args = Vec.new(program.heap)
@@ -274,7 +286,19 @@ pub fn dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[NoDyn] {
 
 fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[NoDyn] {
     for held in dyn_traits(program, dyn_ty) {
-        if trait_refusal(program, held.def, Some(dyn_ty)) is Some(why) {
+        mut open: Vec[DefId] = Vec.new(program.heap)
+        for (key:, value: item) in &program.trait_items {
+            if key.def == held.def && program.defs[*item].kind == DefKind.AssocType {
+                open.push(*item)
+            }
+        }
+        mut unstated: Vec[DefId] = Vec.new(program.heap)
+        for item in open.move() {
+            if dyn_assoc_ty(program, dyn_ty, AssocTy(item:, args: held.args)) is None {
+                unstated.push(item)
+            }
+        }
+        if trait_refusal(program, held.def, unstated.as_slice()) is Some(why) {
             return Some(why)
         }
     }
@@ -284,11 +308,11 @@ fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[NoDyn] {
 /// Whether the trait of `of` has a `dyn`, once that states what it has to.
 pub fn has_dyn(program: &mut Program, of: TraitRef) -> bool {
     let held = with_supertraits(program, Vec.from(program.heap, [of]))
-    held.iter().all(|held| trait_refusal(program, held.def, None) is None)
+    held.iter().all(|held| trait_refusal(program, held.def, &[]) is None)
 }
 
-/// Why `dyn_ty` has none by its trait `def`: `None` for `dyn_ty` is one that states every type.
-fn trait_refusal(program: &Program, def: DefId, dyn_ty: Option[DynTy]) -> Option[NoDyn] {
+/// Why a `dyn` that has the trait `def` has no table, where nothing states the types `unstated` of it.
+fn trait_refusal(program: &Program, def: DefId, unstated: &[DefId]) -> Option[NoDyn] {
     if gives_self(program, def) {
         return Some(NoDyn.SelfGiven(def))
     }
@@ -297,7 +321,7 @@ fn trait_refusal(program: &Program, def: DefId, dyn_ty: Option[DynTy]) -> Option
             continue
         }
         if program.defs[*item].kind == DefKind.AssocType {
-            if dyn_ty is Some(dyn_ty) && stated_ty(program, dyn_ty, *item) is None {
+            if unstated.contains(item) {
                 return Some(NoDyn.AssocType(*item))
             }
             continue
@@ -320,13 +344,18 @@ fn trait_refusal(program: &Program, def: DefId, dyn_ty: Option[DynTy]) -> Option
     None
 }
 
-/// Whether a trait states a bound by a trait that is given its `Self`, beside the type it bounds.
+/// Whether a trait states a bound by a trait that is given its `Self`, beside the type it bounds, or that
+/// states it for an associated type.
 fn gives_self(program: &Program, def: DefId) -> bool {
     for nth in program.bounds[def] {
-        let bound = program.predicates[nth].trait_ref
+        let Bound(trait_ref: bound, stated:, ..) = program.predicates[nth]
         let own = if is_self(program, self_arg(program, bound)) { 1_usize } else { 0 }
         mut given = program.types.args.get(bound.args)[own..].iter()
         if given.any(|arg| program.types.holds_param(*arg, 0)) {
+            return true
+        }
+        mut stated = program.types.lists.get(stated.tys).iter()
+        if stated.any(|ty| program.types.holds_param(Arg.Ty(*ty), 0)) {
             return true
         }
     }

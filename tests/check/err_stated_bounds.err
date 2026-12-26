@@ -1,0 +1,156 @@
+src/main.hype:21:26: error: `Item` of `Wide` is `i64`, and `i32` is stated
+fn calls(mut it: Wide) { total(&mut it).drop() }
+                         ^^^^^^^^^^^^^^
+src/main.hype:7:13: note: required by this bound
+fn total[I: Iterator[Item = i32]](it: &mut I) -> i32 { it.next() else 0 }
+            ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:22:38: error: nothing says what `Item` of `I` is, and `i32` is stated
+fn passes[I: Iterator](it: &mut I) { total(it).drop() }
+                                     ^^^^^^^^^
+src/main.hype:7:13: note: required by this bound
+fn total[I: Iterator[Item = i32]](it: &mut I) -> i32 { it.next() else 0 }
+            ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:23:56: error: `Item` of `I` is `i64`, and `i32` is stated
+fn passes_other[I: Iterator[Item = i64]](it: &mut I) { total(it).drop() }
+                                                       ^^^^^^^^^
+src/main.hype:7:13: note: required by this bound
+fn total[I: Iterator[Item = i32]](it: &mut I) -> i32 { it.next() else 0 }
+            ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:25:63: error: expected `i64`, found `i32`
+fn wrong_result[I: Iterator[Item = i32]](it: &mut I) -> i64 { it.next() else 0 }
+                                                              ^^^^^^^^^^^^^^^^
+src/main.hype:28:43: error: `Item` of `I` is `i32`, and `i64` is stated
+fn two[I: Iterator[Item = i32] + Iterator[Item = i64]](it: &mut I) { }
+                                          ^^^^
+src/main.hype:30:37: error: the associated type `Item` is stated already
+fn restated[I: Iterator[Item = i32, Item = i64]](it: &mut I) { }
+                                    ^^^^
+src/main.hype:30:25: note: stated here
+fn restated[I: Iterator[Item = i32, Item = i64]](it: &mut I) { }
+                        ^^^^
+src/main.hype:35:6: error: `Item` of `Wide` is `i64`, and `i32` is stated
+impl Numbers for Wide { }
+     ^^^^^^^
+src/main.hype:33:16: note: required by this bound
+trait Numbers: Iterator[Item = i32] { }
+               ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:37:34: error: `Item` of `Slim` is `i32`, and `i64` is stated
+fn calls_against(mut it: Slim) { against(&mut it) }
+                                 ^^^^^^^^^^^^^^^^
+src/main.hype:36:25: note: required by this bound
+fn against[I: Numbers + Iterator[Item = i64]](it: &mut I) { }
+                        ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:38:32: error: `main.Numbers` states its associated type `Item` itself
+fn in_dyn(it: &mut dyn Numbers[Item = i32]) { }
+                               ^^^^
+src/main.hype:39:68: error: `Item` of `dyn Numbers` is `i32`, and `i64` is stated
+fn upcast(it: &mut dyn Numbers) -> &mut dyn Iterator[Item = i64] { it }
+                                                                   ^^
+src/main.hype:41:9: error: `Item` of `Wide` is `i64`, and `A` is stated
+impl[A] Pair[A] for Wide { }
+        ^^^^^^^
+src/main.hype:40:16: note: required by this bound
+trait Pair[A]: Iterator[Item = A] { }
+               ^^^^^^^^^^^^^^^^^^
+src/main.hype:44:21: error: `&Str` holds a reference or a `dyn`, and nothing tells which value's a bound would state: a type parameter stands for it, as in `[T, I: Iterator[Item = T]]`
+fn text[I: Iterator[Item = &Str]](it: &mut I) { }
+                    ^^^^
+src/main.hype:45:24: error: `hype.core/iter.Iterator` has no associated type `Tem`, and builds on no trait that has one
+fn unknown[I: Iterator[Tem = i32]](it: &mut I) { }
+                       ^^^
+src/main.hype:46:31: error: `Nope` is not declared
+fn no_type[I: Iterator[Item = Nope]](it: &mut I) { }
+                              ^^^^
+src/main.hype:47:24: error: `Str` has no size of its own, and `Item` is no such type: one that may be is declared `@unsized type`
+fn no_size[I: Iterator[Item = Str]](it: &mut I) { }
+                       ^^^^
+hype.core/src/iter.hype:10:10: note: declared here
+    type Item
+         ^^^^
+src/main.hype:51:18: error: `Mute` does not implement `Show`
+fn mute[N: Named[Name = Mute]](it: &N) { }
+                 ^^^^
+src/main.hype:48:26: note: required by this bound
+trait Named { type Name: Show
+                         ^^^^
+src/main.hype:54:22: error: `Item` is `File`, which is must-close, and a body generic over the trait may drop it
+fn files[I: Iterator[Item = File]](it: &mut I) { }
+                     ^^^^
+src/main.hype:55:37: error: the header of an `impl` and a bound name no associated type, as they are read before what gives one
+fn of_own[I: Iterator[Item = Option[I.Item]]](it: &mut I) { }
+                                    ^^^^^^
+src/main.hype:57:17: error: `dyn Selfish` calls its trait's functions through a table, and `main.Selfish` asks a trait that is given its `Self`
+fn selfish(it: &dyn Selfish) { }
+                ^^^^^^^^^^^
+src/main.hype:56:7: note: declared here
+trait Selfish: Iterator[Item = Self] { }
+      ^^^^^^^
+src/main.hype:62:19: error: `main.Clash` has two associated types `A`, of `main.Two` and `main.Other`, and nothing tells which is meant
+fn clash[C: Clash[A = i32]](it: &C) { }
+                  ^
+src/main.hype:75:29: error: `Out` of `Crate` is `u8`, and `i32` is stated
+fn gives_both(it: &Crate) { both(it) }
+                            ^^^^^^^^
+src/main.hype:74:12: note: required by this bound
+fn both[B: Both[Out = i32]](it: &B) { }
+           ^^^^^^^^^^^^^^^
+src/main.hype:77:28: error: `Out` of `Crate` is `u8`, and `i32` is stated
+fn gives_any(it: &Crate) { any_both(it) }
+                           ^^^^^^^^^^^^
+src/main.hype:76:19: note: required by this bound
+fn any_both[T, B: Both[Out = T]](it: &B) { }
+                  ^^^^^^^^^^^^^
+src/main.hype:82:31: error: this impl of `Total` overlaps another: some type fits both
+impl[I: Iterator[Item = i64]] Total for I { fn total(self: &Self) -> i64 { 0 } }
+                              ^^^^^
+src/main.hype:81:31: note: the other impl
+impl[I: Iterator[Item = i32]] Total for I { fn total(self: &Self) -> i64 { 0 } }
+                              ^^^^^
+src/main.hype:85:32: error: `Item` of `Wide` is `i64`, and `i32` is stated
+fn by_impl(it: &Wide) -> i64 { it.sum() }
+                               ^^^^^^^^
+src/main.hype:84:31: note: required by this impl
+impl[I: Iterator[Item = i32]] Sum for I { fn sum(self: &Self) -> i64 { 0 } }
+                              ^^^
+src/main.hype:89:14: error: `Item` of `Wide` is `i64`, and `i32` is stated
+fn holds(it: Held[Wide]) { }
+             ^^^^^^^^^^
+src/main.hype:88:16: note: required by this bound
+struct Held[I: Iterator[Item = i32]] { it: I, last: I.Item }
+               ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:90:29: error: `Item` of `Wide` is `i64`, and `i32` is stated
+fn made(it: Wide) { let _ = Held(it: it.move(), last: 1) }
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:88:16: note: required by this bound
+struct Held[I: Iterator[Item = i32]] { it: I, last: I.Item }
+               ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:95:17: error: expected `Option[i64]`, found `Option[i32]`
+    late.last = Some(5_i32)
+                ^^^^^^^^^^^
+src/main.hype:98:39: error: expected `i64`, found `i32`
+fn gives(it: Wide) { given(it.move(), 1_i32) }
+                                      ^^^^^
+src/main.hype:99:31: error: nothing says what `Item` of `I` is, and `i32` is stated
+impl[I: Iterator] Destroy for Held[I] { fn destroy(self: &mut Self) { } }
+                              ^^^^^^^
+src/main.hype:88:16: note: required by this bound
+struct Held[I: Iterator[Item = i32]] { it: I, last: I.Item }
+               ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:101:26: error: `take` is not of the shape its trait declares, with the impl's arguments put in
+impl Takes for Mute { fn take[I: Iterator[Item = i32]](self: &Self, it: &mut I) { } }
+                         ^^^^
+src/main.hype:100:18: note: declared here
+trait Takes { fn take[I: Iterator](self: &Self, it: &mut I) }
+                 ^^^^
+src/main.hype:104:29: error: `Item` of `Wide` is `i64`, and `i32` is stated
+impl Counts for Mute { type By = Wide
+                            ^^
+src/main.hype:102:25: note: required by this bound
+trait Counts { type By: Iterator[Item = i32]
+                        ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:108:17: error: this takes no generic arguments
+fn as_type(it: &Iterator[Item = i32]) { }
+                ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:109:15: error: an associated type is stated of the trait of a bound or of a `dyn` alone, as in `I: Iterator[Item = i32]`
+impl Iterator[Item = i32] for Mute { }
+              ^^^^^^^^^^

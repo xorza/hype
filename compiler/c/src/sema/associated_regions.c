@@ -33,16 +33,48 @@ static SourceRegion every_region(Arena *arena, Generics args) {
     return set.first;
 }
 
+// The region of what the trait of `object` states for the associated type `param`, or one that it
+// builds on: of none where two state another.
+static SourceRegion through_bound(const Parameter *param, SourceRegion source,
+                                  const Parameter *owner, const Bound *object) {
+    const Argument *stated = NULL;
+    for (const Bound *s = object->trait->supers; s; s = s->next) {
+        for (size_t i = 0; i < s->stated.count; ++i) {
+            if (s->stated.params[i]->node == param->node) {
+                if (stated && !same_type(stated->type, s->stated.args[i].type)) {
+                    return (SourceRegion){0};
+                }
+                stated = &s->stated.args[i];
+            }
+        }
+    }
+    if (!stated) {
+        return (SourceRegion){0};
+    }
+    const SourceRegion of = declared_region(stated->type, source.associated, source.position);
+    const Generics own = object->trait->generics;
+    // After the object's own.
+    size_t position = of.position + 1;
+    for (size_t i = 1; i < own.count; ++i) {
+        if (own.params[i] == of.parameter) {
+            return (SourceRegion){.parameter = owner, .position = position};
+        }
+        position += region_count(object->args.args[i].type);
+    }
+    return (SourceRegion){0};
+}
+
 // The region of what a `dyn` states for the associated type `param`, where `args` give one for what
 // that is of.
-static SourceRegion through_object(const Parameter *param, size_t position, Generics args) {
+static SourceRegion through_object(SourceRegion source, Generics args) {
+    const Parameter *param = source.parameter;
     const Parameter *owner = parameter_if_any(projection_owner(param));
     const Argument *of = argument_for(args, owner);
     if (!of || of->type.kind != DYN_TYPE) {
         return (SourceRegion){0};
     }
     // After the object's own.
-    ++position;
+    size_t position = source.position + 1;
     const Generics parts = trait_arguments(object_bound(of->type));
     for (size_t i = 0; i < parts.count; ++i) {
         if (parts.params[i]->node == param->node) {
@@ -50,7 +82,7 @@ static SourceRegion through_object(const Parameter *param, size_t position, Gene
         }
         position += region_count(parts.args[i].type);
     }
-    return (SourceRegion){0};
+    return through_bound(param, source, owner, object_bound(of->type));
 }
 
 static bool match_projection(Arena *arena, const Parameter *param, Generics args,
@@ -91,7 +123,7 @@ static SourceRegion map_at(Arena *arena, SourceRegion source, Generics args, siz
     if (!param || !param->projection) {
         return source;
     }
-    const SourceRegion stated = through_object(param, source.position, args);
+    const SourceRegion stated = through_object(source, args);
     if (stated.parameter) {
         return stated;
     }

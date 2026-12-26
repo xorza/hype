@@ -15,6 +15,7 @@ use program.def.DefId
 use program.error.SemaError
 use program.error.marker_error.MarkerError
 use program.generic_param.{BY_VALUE, ExactParam, Held}
+use program.trait_ref.Bound
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, ParamTy, TyId, TysId}
 use program.vtable.trait_arg_count
 use syntax.node.Mutability
@@ -92,11 +93,14 @@ fn hold_bounded_params(program: &mut Program) {
         let start = program.generics[def].start()
         mut named: Vec[usize] = Vec.new(program.heap)
         for nth in program.bounds[def] {
-            let args = program.predicates[nth].trait_ref.args
-            for arg in program.types.args.get(args) {
+            let Bound(trait_ref:, stated:, ..) = program.predicates[nth]
+            for arg in program.types.args.get(trait_ref.args) {
                 if *arg is .Ty(ty) {
                     params_in(program, ty, |param| named.push(param))
                 }
+            }
+            for ty in program.types.lists.get(stated.tys) {
+                params_in(program, *ty, |param| named.push(param))
             }
         }
         for param in &named {
@@ -717,14 +721,18 @@ fn arg_env(program: &Program, ty: TyId, args: ArgsId) -> Vec[ArgRegions[usize]] 
 /// it states it.
 pub fn stated_regions(program: &Program, dyn_ty: DynTy, item: DefId) -> Option[Run] {
     let nth = program.types.items.get(dyn_ty.stated).position(&item)?
+    Some(dyn_arg_regions(program, dyn_ty, trait_arg_count(program, dyn_ty) + nth))
+}
+
+/// Where the regions of the argument at `nth` of `dyn_ty`, what it states among them, are among its own.
+pub fn dyn_arg_regions(program: &Program, dyn_ty: DynTy, nth: usize) -> Run {
     // After the `dyn`'s own.
     mut start = 1_usize
     let args = program.types.args.get(dyn_ty.args)
-    let before = trait_arg_count(program, dyn_ty) + nth
-    for arg in &args[..before] {
+    for arg in &args[..nth] {
         start += arg_region_count(program, *arg)
     }
-    Some(Run.new(start, start + arg_region_count(program, args[before])))
+    Run.new(start, start + arg_region_count(program, args[nth]))
 }
 
 /// How many regions a generic argument has.

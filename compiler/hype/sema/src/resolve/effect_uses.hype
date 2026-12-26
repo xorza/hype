@@ -15,10 +15,11 @@ use program.error.SemaError
 use program.error.effect_error.{EffectError, EffectFormWhy, ImplUsesWhy, OperationWhy}
 use program.generic_param.GenericParam
 use program.impl_block.{ImplBlock, ImplId}
+use program.marker.MarkerKind
 use program.reported.Reported
 use program.signature.Signature
 use program.solve.{is_self, self_arg}
-use program.trait_ref.{Bound, TraitRef}
+use program.trait_ref.{Bound, NO_STATED, TraitRef}
 use program.ty.{Arg, TyId}
 use program.used_effect.{
     EffectsId, Passing, UsedEffect, effect_pair, is_effect, operation_of, written_generic_count,
@@ -155,7 +156,8 @@ pub(parent) fn read_uses(
 fn effect_bound(resolver: &mut Resolver, effect_def: DefId, nth: usize, node: NodeId) -> Bound {
     let implementation = effect_param(resolver, nth)
     let args = resolver.program.types.args.intern(&[Arg.Ty(implementation)])
-    Bound(trait_ref: resolver.program.trait_ref(effect_def, args), node:)
+    let trait_ref = resolver.program.trait_ref(effect_def, args)
+    Bound(trait_ref:, stated: NO_STATED, node:)
 }
 
 /// The generic parameter `nth` of the scope, one that stands for an implementation.
@@ -284,10 +286,13 @@ pub(parent) fn effect_default(resolver: &mut Resolver, block: ImplId, header: Tr
         .Impl(attributes:, ..) => attributes,
         _ => { panic("a written block's node is its `impl`") },
     }
-    if attributes.is_empty() {
-        return
-    }
-    let at = resolver.at(resolver.nth(attributes, 0))
+    let file = resolver.scope.file
+    let marker = resolver.program.asts[file]
+        .list(attributes)
+        .iter()
+        .find(|marker| MarkerKind.of(resolver.program, file, **marker) == MarkerKind.Default)
+    let marker = marker else { return }
+    let at = resolver.at(*marker)
     let self_ty = self_arg(resolver.program, header)
     let has_no_field = match resolver.program.types[self_ty] {
         .Adt(def:, ..) => {

@@ -18,7 +18,7 @@ use program.error.instance_error.InstanceError
 use program.filled.NO_BOUNDS
 use program.frame.room
 use program.lang.LangItem
-use program.layout_marker.LayoutMarker
+use program.marker.is_c_layout
 use program.ownership.is_unsized
 use program.reported.Reported
 use program.second_word.SecondWord
@@ -648,7 +648,7 @@ pub fn has_c_layout(program: &Program, def: DefId) -> bool {
         _ => { return false },
     }
     let attributes = ast.list(attributes)
-    attributes.iter().any(|attribute| LayoutMarker.read(ast, text, *attribute) == LayoutMarker.C)
+    attributes.iter().any(|attribute| is_c_layout(ast, text, *attribute))
 }
 
 /// How a struct or an enum lies in memory.

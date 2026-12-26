@@ -407,6 +407,7 @@ static Node *test_item(Parser *p, const Token *start, Marks m) {
         }
         if (eat(p, T_ARROW)) {
             ret = ty(p);
+            refuse_unit(p, ret);
         }
         effects = uses(p, ITEM_USES);
     }

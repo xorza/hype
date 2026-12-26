@@ -1,6 +1,7 @@
 #include "effects.h"
 #include "condition.h"
 #include "dynamic.h"
+#include "marker_kind.h"
 #include <assert.h>
 #include <string.h>
 
@@ -13,8 +14,7 @@ bool operation(const Function *f) {
 }
 static const Node *default_mark(const Syntax *s, const Node *n) {
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
-        const Node *value = required(a, R_VALUE);
-        if (value->kind == N_NAME && equals(spelling(s, value->first), "default")) {
+        if (marker_kind(s, a) == MARK_DEFAULT) {
             return a;
         }
     }

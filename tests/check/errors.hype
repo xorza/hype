@@ -141,3 +141,17 @@ fn outer(r: Result[Never, bool]) -> Result[Result[Never, bool], bool] { r.move()
 fn none_of[T]() -> &fn(T) -> T { none_of() }
 
 fn held() -> Option[&fn(i32) -> i32] { none_of() }
+
+@lang(sync)
+trait Sync { }
+
+trait Shape {
+    fn area(self: &Self) -> i32
+}
+
+// What the result holds is coerced, and wrapped then: a slice, a `dyn`, and one of fewer marks.
+fn view(b: &Array[u8, 4]) -> Option[&[u8]] { b }
+fn shown[T: Shape](x: &T) -> Result[&dyn Shape, i32] { x }
+fn unmarked(x: &(dyn Shape + Sync)) -> Option[&dyn Shape] { x }
+fn lent(x: &mut i32) -> Option[&i32] { x }
+fn pointed(x: &mut i32) -> Option[*mut i32] { x }

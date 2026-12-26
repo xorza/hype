@@ -64,6 +64,7 @@ use program.shape.Shape
 use program.signature.{Arity, Signature}
 use program.solve.{AssocWalk, Goal, Source, Step, Unmet}
 use program.specialize.InstanceErrors
+use program.stated.TraitItem
 use program.subst.fill
 use program.trait_ref.{Bound, BoundedAssoc, BoundsOf, TraitRef, UnreadBound}
 use program.trees.Trees
@@ -83,6 +84,7 @@ use resolve.generics.generics
 use resolve.imports.imports
 use resolve.lang.{drop_in_place, lang_shapes}
 use resolve.scope.Local
+use resolve.stated_types.{StatedWritten, hold_stated_bounds}
 use resolve.traits.{assoc_values, bounds, coherence, trait_impls, trait_signatures}
 use resolve.type_names.{find_type_names, type_names}
 use source.diagnostic.{Diagnostic, Note, Place}
@@ -147,6 +149,11 @@ export struct Program {
     /// The bounds of every definition and `impl` block, each one's a run: a definition's
     /// has its block's or its trait's first.
     pub predicates: Vec[Bound],
+    /// Whether some bound states an associated type: where none does, none is looked for.
+    pub has_stated: bool,
+    /// What each trait, or one that it builds on, states for an associated type, of the trait's own
+    /// parameters: `None` where two state another.
+    pub stated_by_traits: Map[TraitItem, Option[TyId]],
     /// The bounds that name no trait, which are reported.
     pub unread_bounds: Vec[UnreadBound],
     /// The bounds that hold inside an item or a block with an unread one: its own, and that each
@@ -263,6 +270,8 @@ export struct Program {
     export tables: Tables,
     /// Each `dyn` written whose trait is not asked yet whether it has one.
     pub dyns_written: Vec[DynWritten],
+    /// Each bound that states an associated type, until what it states is held to its trait.
+    pub stated_written: Vec[StatedWritten],
     /// Whether each trait a `dyn` is written of is one a table holds every function of, and
     /// where not, the first function it cannot hold and why.
     pub dyn_refusals: Map[DynTy, Option[NoDyn]],
@@ -381,6 +390,9 @@ pub comptime NO_ARGS: ArgsId = Id.new(0)
 /// [`read_program`](read_program) interns it first.
 pub comptime NO_ITEMS: ItemsId = Id.new(0)
 
+/// No types: the first list, as [`read_program`](read_program) interns it first.
+pub comptime NO_TYS: TysId = Id.new(0)
+
 /// The effects of a function that uses none: the first list, as
 /// [`read_program`](read_program) interns it first.
 pub comptime NO_EFFECTS: EffectsId = Id.new(0)
@@ -426,6 +438,9 @@ impl Program {
             assoc_values: Map.new(heap),
             trait_impls: Vec.new(heap),
             predicates: Vec.new(heap),
+            has_stated: false,
+            stated_by_traits: Map.new(heap),
+            stated_written: Vec.new(heap),
             unread_bounds: Vec.new(heap),
             assumed_bounds: Map.new(heap),
             named_types: Vec.new(heap),
@@ -803,6 +818,8 @@ impl Program {
         assert(no_args == NO_ARGS)
         let no_items = self.types.items.intern(&[])
         assert(no_items == NO_ITEMS)
+        let no_tys = self.types.lists.intern(&[])
+        assert(no_tys == NO_TYS)
         let no_effects = self.effects.intern(&[])
         assert(no_effects == NO_EFFECTS)
         let no_positions = self.positions.intern(&[])
@@ -830,7 +847,10 @@ impl Program {
             }
         }
         // Each pass starts at the first module, and a program with none has nothing in it.
-        let first = self.modules.ids().next() else { return }
+        let first = self.modules.ids().next() else {
+            self.progress = Progress.Done
+            return
+        }
         Collector(program: self).run()
         set_options(self)
         self.progress = Progress.Reading(Read.Names)
@@ -847,6 +867,7 @@ impl Program {
             fill(self, ty, &NO_BOUNDS)
         }
         refuse_dyns(&mut Resolver.new(self, first), 0)
+        hold_stated_bounds(&mut Resolver.new(self, first))
         settle_values(&mut Resolver.new(self, first))
         type_names(&mut Resolver.new(self, first))
         compute_conditions(self)
