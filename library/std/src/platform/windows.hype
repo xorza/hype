@@ -19,6 +19,7 @@ use intrinsics.{
     thread_entry,
 }
 use platform.buffer.{Buffer, SIZE, new_buffer}
+use platform.console_text.{CTRL_Z, read_console_text}
 use platform.{kernel32, system, windows_start}
 use platform.system.{FAULT_STACK, Moved}
 use platform.utf16.{Units, Utf8Writer}
@@ -59,11 +60,6 @@ comptime ALL_PROCESSOR_GROUPS = 0xffff_u32
 comptime STACK = 0x800000_usize
 comptime STACK_SIZE_IS_RESERVED = 0x10000_u32
 pub(parent) comptime INFINITE = 0xffffffff_u32
-
-/// What Ctrl-Z types.
-comptime CTRL_Z = 0x1a_u16
-/// The most units one read of a console asks for: the buffer has room for one more.
-comptime CONSOLE_PIECE = 2047_usize
 
 /// The most units of a name.
 comptime NAME_MAX = 255_usize
@@ -670,42 +666,22 @@ pub(parent) unsafe fn halt() -> Never {
 /// Reads what a person typed at a console, up to the end of a line at most, into 4 bytes or more. As
 /// UTF-16, as it gives bytes in a code page that may lack the characters.
 pub(parent) unsafe fn read_console(console: isize, into: &mut [u8]) -> Result[usize, IoError] {
-    // One more than is asked for at once.
-    mut units: Array[u16, 2048] = Array.filled(0)
-    let start = units.as_mut_slice().as_mut_ptr()
-    // Three bytes a unit at most, and one more where the last is the first of a character's two: they
-    // are four together.
-    let wanted = (into.len() - 1) / 3
-    let wanted = if wanted > CONSOLE_PIECE { CONSOLE_PIECE } else { wanted }
-    mut len = 0_usize
-    while len == 0 {
-        // None are read where Ctrl-C ended the wait, which is about to end the program.
-        len = unsafe { read_units(console, start, wanted) }?
-    }
-    if units[len - 1] & 0xfc00 == 0xd800 {
-        len += unsafe { read_units(console, start.add(len), 1) }?
-    }
-    // What Ctrl-Z ends, as every other program there has it.
-    if units[len - 1] == CTRL_Z {
-        len -= 1
-    }
-    unsafe {
-        mut writer = Utf8Writer.new(into.as_mut_ptr())
-        for at in 0..len {
-            writer.put(units[at])
-        }
-        writer.end()
-        Ok(writer.len)
-    }
+    read_console_text(into, |units| unsafe { read_units(console, units) })
 }
 
-unsafe fn read_units(console: isize, into: *mut u16, wanted: usize) -> Result[usize, IoError] {
+unsafe fn read_units(console: isize, into: &mut [u16]) -> Result[usize, IoError] {
     // A `CONSOLE_READCONSOLE_CONTROL`: its size, no units there are already, and the keys that end a
     // read as Enter does, a bit each.
     mut control = [16_u32, 0, 1 << u32.from(CTRL_Z), 0]
     mut count = 0_u32
     let is_read = unsafe {
-        kernel32.ReadConsoleW(console, into, u32.from(wanted), &mut count, &mut control)
+        kernel32.ReadConsoleW(
+            console,
+            into.as_mut_ptr(),
+            u32.from(into.len()),
+            &mut count,
+            &mut control,
+        )
     }
     if is_read == 0 { fail error(unsafe { last_error() }) } else { Ok(usize.from(count)) }
 }
