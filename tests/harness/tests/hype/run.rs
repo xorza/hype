@@ -134,7 +134,9 @@ pub(crate) fn transcript(run: Run) -> String {
         text.push_str("--- stderr\n");
         text.push_str(&run.stderr);
     }
-    let status = run.status.expect("the program ends by itself");
+    let Some(status) = run.status else {
+        panic!("a signal ends the program, which printed:\n{text}");
+    };
     writeln!(text, "--- status {status}").unwrap();
     text
 }
