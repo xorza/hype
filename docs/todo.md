@@ -5,11 +5,6 @@
 - destructor actions
 - `#[track_caller]`
 
-## Packages
-
-- ignored files
-- are `package.hype` and `workspace.hype` data, or run?
-
 ## Tests
 
 - as many runners as threads
@@ -35,3 +30,4 @@
 
 
 more image formats support
+add rule for compiler to have less knowledge about special functions or exceptions

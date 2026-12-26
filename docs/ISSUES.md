@@ -11,3 +11,5 @@
   of the test now prints the signal, the address and the stack.
 - **`events` ended once in CI on a Mac as the test chose a file to save**, in `play_dialogs` of `mac_desktop.py` and with no word of its own
   ([run](https://github.com/xorza/hype/actions/runs/51980919608)). The same commit passed beside it, and 65 rounds of the dialogs on a Mac, six at a time, did not show it again.
+- **A manifest's texts are taken with their escapes unread.** `name = "mona.\u{6d}"` is an error that shows the rule for names, and `dependencies = (std: (path: "..\u{2f}none"))` looks for a folder called `..\u{2f}none`. `Reader.string` of
+  `compiler/hype/manifest/src/entries.hype` gives what stands between the quotes. Read off `hype check`; the bootstrap was not tried.
