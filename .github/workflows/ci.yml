@@ -208,7 +208,7 @@ jobs:
           BUT: ${{ matrix.but }}
         run: |
           "$RUNNER_TEMP/hype" build tests/gpu --output "$RUNNER_TEMP/gpu"
-          "$RUNNER_TEMP/gpu" --whole $BUT 2>&1 | tee "$RUNNER_TEMP/gpu.log"
+          "$RUNNER_TEMP/gpu" --whole ${BUT:+"$BUT"} 2>&1 | tee "$RUNNER_TEMP/gpu.log"
           if [ "$BUT" = --no-rays ]; then sed -i "/^rays: /d" tests/gpu/expected.txt; fi
           diff "$RUNNER_TEMP/gpu.log" tests/gpu/expected.txt
       - name: where it crashed
@@ -218,7 +218,7 @@ jobs:
           BUT: ${{ matrix.but }}
         run: |
           sudo apt-get install --yes gdb
-          gdb -batch -ex "set debuginfod enabled on" -ex run -ex "thread apply all backtrace 30" -ex "info registers" -ex "x/12i \$pc-24" --args "$RUNNER_TEMP/gpu" --whole $BUT
+          gdb -batch -ex "set debuginfod enabled on" -ex run -ex "thread apply all backtrace 30" -ex "info registers" -ex "x/12i \$pc-24" --args "$RUNNER_TEMP/gpu" --whole ${BUT:+"$BUT"}
 
   desktop:
     name: desktop (windows-2025)
