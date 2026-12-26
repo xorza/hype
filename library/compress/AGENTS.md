@@ -32,3 +32,16 @@ all, and with room that slides. `pack.hype` goes over the bytes, `matches.hype` 
 - **Where it is malformed is told by how many bytes were read by then**.
 - **What is packed is held to what `Unpacker` reads**, which is itself held to zlib, and its size to zlib's levels 1, 6 and 9: within one in a hundred. By hand, Python's `zlib` read back 828 of them, of four files cut at 23 places, by each format and effort.
 - **`test_data/deflate.py` makes what the tests read**, by Python's `zlib` and by hand where no program packs so, and holds that `zlib` to say which of its own broken streams are right.
+
+## zstd
+
+From [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878). `zstd.hype` is what a program calls. `frames.hype` reads what stands around the blocks, piece by piece, and `block.hype` a packed one, by the tables of `states.hype` and `huffman.hype`, both read backwards by `back_bits.hype`.
+
+- **Written in Hype, with no `unsafe`**, from the RFC. Refused: a binding to `libzstd`, which Windows and macOS do not have, and by which a program for Linux is no longer one file for every Linux. It unpacks at
+  [55 to 70% of its speed](../../docs/research/2026-12-26-compression-measured.md#unpacking).
+- **A packed block is read once all of it came**, as it is read from its end: 128 KiB at the most. It stands between bytes that say nothing, so that several are read at once at either end without a look at how many are left.
+- **A window bounds an `Unpacker` and not `unpack`**, whose history is what it gives, which `bytes_max` bounds. The room of an `Unpacker` grows by what fills it, whatever window the file states, and then begins again at its front.
+- **The program says how large a window may be**, and the documentation names 8 MiB, which the RFC has every reader take. Refused: a default, by which a server and a tool that installs releases would have the same.
+- **Where the RFC and `libzstd` differ, it is as the RFC has it**: a copy from before the window is an error, though all may still be in memory, so `unpack` and `Unpacker` take the same files; and so is [a stream of literals that is not used up](../../docs/research/2026-12-26-compression-measured.md#where-it-is-stricter-than-libzstd).
+- **Frames that stand one after another are all read, and those to be skipped are.** One that needs a dictionary is `Unsupported`, until a program has one.
+- **`test_data/zstd.py` makes what the tests read**, by Python's `compression.zstd` and by hand, and holds `libzstd` to say which are right, but where the RFC says other.

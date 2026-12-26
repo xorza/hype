@@ -1,55 +1,25 @@
 //! Reading, held to what other programs packed.
 @when(test) module
 
-use adler32.Adler32
 use core.alloc.Heap
-use core.cmp.min
 use core.panic.{assert, panic}
-use core.string.String
 use core.vec.Vec
 use crc32.Crc32
 use deflate.{Format, Unpacker}
-use deflate.test_data.{Packed, RAW, WHOLE}
-use std.{base64, hex}
-use std.base64.Alphabet
+use deflate.test_data.{RAW, WHOLE}
+use packed.{adler_of, fed, taken}
+use std.hex
 use unpack_error.UnpackError
-
-fn bytes_of(heap: Heap, packed: &Packed) -> Vec[u8] {
-    mut text = String.new(heap)
-    for line in packed.lines {
-        text.append(*line)
-    }
-    base64.read(heap, text.as_str(), Alphabet.Standard) catch _ { panic("it is base64") }
-}
-
-fn adler_of(bytes: &[u8]) -> u32 {
-    mut adler = Adler32.new()
-    adler.add(bytes)
-    adler.get()
-}
 
 /// What an `Unpacker` gives that is given at most `len` bytes at once.
 fn by_parts(heap: Heap, format: Format, bytes: &[u8], len: usize) -> Result[Vec[u8], UnpackError] {
     mut unpacker = Unpacker.new(heap, format)
-    mut whole: Vec[u8] = Vec.new(heap)
-    mut read = 0_usize
-    loop {
-        let step = unpacker.step(&bytes[read..min(read + len, bytes.len())])?
-        read += step.read
-        whole.push_all(step.bytes)
-        let (is_done:, is_empty:) = (is_done: step.is_done, is_empty: step.bytes.is_empty())
-        if read == bytes.len() && (is_done || is_empty) {
-            if is_done {
-                return whole.move()
-            }
-            fail UnpackError.CutShort
-        }
-    }
+    fed(heap, bytes, len, |part, whole| Ok(taken(unpacker.step(part)?, whole)))
 }
 
 test "what other programs packed is what it was, whole and in parts" fn(heap: Heap) {
     for packed in WHOLE {
-        let bytes = bytes_of(heap, packed)
+        let bytes = packed.bytes(heap)
         let bytes = bytes.as_slice()
         let whole = Format.Zlib.unpack(heap, bytes, packed.len) catch _ { panic("${packed.name}") }
         assert(whole.len() == packed.len)
@@ -69,7 +39,7 @@ test "what other programs packed is what it was, whole and in parts" fn(heap: He
 
 test "what is cut anywhere is cut short" fn(heap: Heap) {
     for packed in WHOLE {
-        let bytes = bytes_of(heap, packed)
+        let bytes = packed.bytes(heap)
         for len in 0..bytes.len() {
             assert(Format.Zlib.unpack(heap, &bytes.as_slice()[..len], packed.len) is Err(.CutShort))
         }
@@ -82,7 +52,7 @@ test "no bit that is another one gives another text" fn(heap: Heap) {
         if packed.len > 2_000 {
             continue
         }
-        mut bytes = bytes_of(heap, packed)
+        mut bytes = packed.bytes(heap)
         mut unseen = 0_u32
         for bit in 0..bytes.len() * 8 {
             let turned = 1_u8 << u8.from(bit % 8)

@@ -4,9 +4,9 @@
     library/compress/test_data/deflate.py > library/compress/src/deflate/test_data.hype
 """
 
-import base64
-import textwrap
 import zlib
+
+from texts import WORDS, grain, log, noise, whole
 
 LENS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258]
 
@@ -69,14 +69,6 @@ def copies(first, pairs):
     return b"\x78\x9c" + raw + zlib.adler32(text).to_bytes(4, "big")
 
 
-def noise(count, seed=1):
-    out = bytearray()
-    for _ in range(count):
-        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
-        out.append(seed >> 16 & 255)
-    return bytes(out)
-
-
 def packed(text, level=9, strategy=zlib.Z_DEFAULT_STRATEGY, flush=None):
     pack = zlib.compressobj(level, zlib.DEFLATED, 15, 8, strategy)
     if flush is None:
@@ -95,23 +87,6 @@ def skewed():
     return bytes(text[at] for at in order)[:6000] + bytes(range(65, 86)) * 3
 
 
-
-def log(count):
-    """Lines of a server's log, as `log_of` of the tests makes them."""
-    pages = [b"index.html", b"style.css", b"about/team.html", b"images/logo.png", b"feed"]
-    text = b""
-    for nth, at in enumerate(noise(count, 7)):
-        text += b"10.0.%d.%d GET /%s %d %d\n" % (at % 4, at, pages[at % 5], 200 if at % 9 else 404, nth * at)
-    return text
-
-
-def grain(count):
-    """Small numbers around zero, as a filter leaves them of a picture, as `grain_of` makes them."""
-    sums = noise(count * 4, 9)
-    return bytes((sum(sums[at * 4 : at * 4 + 4]) // 64 - 8) & 255 for at in range(count))
-
-
-WORDS = b"the quick brown fox jumps over the lazy dog, and the dog does not mind at all. " * 9
 
 WHOLE = {
     "nothing": packed(b""),
@@ -166,20 +141,10 @@ def told(raw):
     return f"Some((len: {len(text)}, sum: {zlib.adler32(text):#010x}))"
 
 
-def lines(text):
-    return "\n".join(f'        "{line}",' for line in textwrap.wrap(text, 100))
-
-
 def main():
-    print("//! Made by `test_data.py`: what other programs packed.")
-    print("@when(test) module\n\nuse core.marker.Copy\n")
-    print("/// What was packed as zlib has it, in base64, how many bytes it was and the sum of those.")
-    print("@derive(Copy)\npub struct Packed { pub name: &Str, pub lines: &[&Str], pub len: usize, pub sum: u32 }\n")
-    print("pub comptime WHOLE: &[Packed] = &[")
-    for name, data in WHOLE.items():
-        text = zlib.decompress(data)
-        print(f'    Packed(name: "{name}", lines: &[\n{lines(base64.b64encode(data).decode())}\n    ], len: {len(text)}, sum: {zlib.adler32(text):#010x}),')
-    print("]\n")
+    print("//! Made by `test_data/deflate.py`: what other programs packed.")
+    print("@when(test) module\n\nuse packed.Packed\n")
+    whole({name: (data, zlib.decompress(data)) for name, data in WHOLE.items()})
     print("/// Streams with nothing around them, in base 16, and what they give where they are right.")
     print("pub comptime RAW: &[(hex: &Str, gives: Option[(len: usize, sum: u32)])] = &[")
     for line in RAW.strip().splitlines():

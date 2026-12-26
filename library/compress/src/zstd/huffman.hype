@@ -1,0 +1,246 @@
+//! Literals by their codes, [Huffman's](https://www.rfc-editor.org/rfc/rfc8878#section-4.2).
+
+use core.alloc.Heap
+use core.box.Box
+use core.cmp.min
+use zstd.back_bits.BackBits
+use zstd.states.{Shares, State, fill, meaning, read_shares}
+
+/// A code has so many bits at the most.
+comptime BITS_MAX = 11_u32
+comptime ROOM = 2_048_usize
+
+/// What the next 11 bits say: the literal is bits 8 to 15, and how many bits its code has the lowest eight.
+pub struct Codes {
+    table: Array[u16, ROOM],
+    /// Whether there is one that a later block may take again.
+    pub is_there: bool,
+    shares: Shares,
+    states: Array[State, 64],
+    weights: Array[u8, 256],
+}
+
+comptime WEIGHTS: Array[State, 12] = weights()
+
+fn weights() -> Array[State, 12] {
+    mut weights: Array[State, 12] = Array.filled(0)
+    for weight in 0..12_u32 {
+        weights[usize.from(weight)] = meaning(weight, 0)
+    }
+    weights
+}
+
+impl Codes {
+    pub fn new(heap: Heap) -> Box[Codes] {
+        Box.new(
+            heap,
+            Codes(
+                table: Array.filled(0),
+                is_there: false,
+                shares: Shares(of: Array.filled(0), count: 0, log: 0),
+                states: Array.filled(0),
+                weights: Array.filled(0),
+            ),
+        )
+    }
+
+    /// Reads the codes that stand at `at` and end before `end`, and gives where they do. None where they are malformed.
+    pub fn read(self: &mut Self, bytes: &[u8], at: usize, end: usize) -> Option[usize] {
+        self.is_there = false
+        if at >= end {
+            return None
+        }
+        let head = usize.from(bytes[at])
+        let start = at + 1
+        let past = if head < 128 { start + head } else { start + (head - 126) / 2 }
+        if past > end {
+            return None
+        }
+        let count = if head < 128 {
+            self.read_weights(bytes, start, past)?
+        } else {
+            for nth in 0..head - 127 {
+                let two = bytes[start + nth / 2]
+                self.weights[nth] = if nth % 2 == 0 { two >> 4 } else { two & 15 }
+            }
+            head - 127
+        }
+        if !self.set(count) {
+            return None
+        }
+        self.is_there = true
+        Some(past)
+    }
+
+    /// The weights that are packed themselves, by two states in turns. Gives how many there are.
+    fn read_weights(self: &mut Self, bytes: &[u8], start: usize, end: usize) -> Option[usize] {
+        let at = read_shares(bytes, start, end, 6, WEIGHTS.len(), &mut self.shares)?
+        fill(&mut self.states, &self.shares, &WEIGHTS)
+        mut bits = BackBits.new(bytes, at, end)?
+        if !bits.refill(bytes) {
+            return None
+        }
+        let log = u64.from(self.shares.log)
+        mut now = self.states[usize.from(bits.take(log))]
+        mut other = self.states[usize.from(bits.take(log))]
+        if bits.left() < 0 {
+            return None
+        }
+        mut count = 0_usize
+        loop {
+            // The last weight is not among them.
+            if count + 2 > 255 {
+                return None
+            }
+            self.weights[count] = u8.wrapping_from(now >> 32)
+            count += 1
+            let more = now & 0xff
+            if i64.from(more) > bits.left() {
+                self.weights[count] = u8.wrapping_from(other >> 32)
+                return Some(count + 1)
+            }
+            let follows = self.states[usize.from((now >> 16 & 0xffff) + bits.take(more))]
+            now = other
+            other = follows
+            if !bits.refill(bytes) {
+                return None
+            }
+        }
+    }
+
+    /// Fills the table by the first `count` weights and the one that all of them leave.
+    fn set(self: &mut Self, count: usize) -> bool {
+        mut sum = 0_u32
+        mut starts: Array[u32, 14] = Array.filled(0)
+        for weight in &self.weights[..count] {
+            if u32.from(*weight) > BITS_MAX {
+                return false
+            }
+            sum += 1_u32 << u32.from(*weight) >> 1
+            starts[usize.from(*weight) + 1] += 1
+        }
+        if sum == 0 {
+            return false
+        }
+        let bits_max = 32 - sum.leading_zeros()
+        let left = (1_u32 << bits_max) - sum
+        if bits_max > BITS_MAX || left.count_ones() != 1 {
+            return false
+        }
+        let last = left.trailing_zeros() + 1
+        self.weights[count] = u8.wrapping_from(last)
+        starts[usize.from(last) + 1] += 1
+        // The longest codes are of two literals and more, and always of an even count.
+        if starts[2] < 2 || starts[2] % 2 != 0 {
+            return false
+        }
+        // How many of a weight there are becomes where its first is, in a table of 11 bits.
+        let more = BITS_MAX - bits_max
+        mut place = 0_u32
+        for weight in 1..13_u32 {
+            let of_it = starts[usize.from(weight) + 1]
+            starts[usize.from(weight)] = place
+            place += of_it << weight - 1 + more
+        }
+        for literal in 0..count + 1 {
+            let weight = u32.from(self.weights[literal])
+            if weight == 0 {
+                continue
+            }
+            let len = 1_usize << usize.from(weight - 1 + more)
+            let start = usize.from(starts[usize.from(weight)])
+            starts[usize.from(weight)] += u32.wrapping_from(len)
+            let entry = u16.wrapping_from(literal) << 8 | u16.wrapping_from(bits_max + 1 - weight)
+            for at in start..start + len {
+                self.table[at] = entry
+            }
+        }
+        true
+    }
+
+    /// Reads as many literals as `into` has room for, from one stream. False where they do not take all of it.
+    pub fn read_one(self: &Self, bytes: &[u8], start: usize, end: usize, into: &mut [u8]) -> bool {
+        let bits = BackBits.new(bytes, start, end) else { return false }
+        self.finish(bytes, bits, into, 0)
+    }
+
+    /// The literals from `at` on.
+    fn finish(self: &Self, bytes: &[u8], bits: BackBits, into: &mut [u8], at: usize) -> bool {
+        mut bits = bits
+        mut at = at
+        while at < into.len() {
+            if !bits.refill(bytes) {
+                return false
+            }
+            for _ in 0..min(into.len() - at, 5) {
+                into[at] = literal(&self.table, &mut bits)
+                at += 1
+            }
+        }
+        bits.left() == 0
+    }
+
+    /// Four streams, one behind another and each as long as `lens` says, of a quarter of the literals each. The last may be shorter.
+    pub fn read_four(
+        self: &Self,
+        bytes: &[u8],
+        start: usize,
+        lens: &Array[usize, 4],
+        into: &mut [u8],
+    ) -> bool {
+        let part = (into.len() + 3) / 4
+        mut at = start
+        mut streams: Array[BackBits, 4] = [
+            BackBits.none(),
+            BackBits.none(),
+            BackBits.none(),
+            BackBits.none(),
+        ]
+        for nth in 0..4_usize {
+            streams[nth] = BackBits.new(bytes, at, at + lens[nth]) else { return false }
+            at += lens[nth]
+        }
+        let done = self.read_even(bytes, &mut streams, into, part, into.len() - 3 * part)
+        for nth in 0..4_usize {
+            let end = min(part * (nth + 1), into.len())
+            if !self.finish(bytes, streams[nth], &mut into[part * nth..end], done) {
+                return false
+            }
+        }
+        true
+    }
+
+    /// Reads five literals of each stream at once, up to `len_min` of each, and gives how many. It stops before a stream has too little left.
+    fn read_even(
+        self: &Self,
+        bytes: &[u8],
+        streams: &mut Array[BackBits, 4],
+        into: &mut [u8],
+        part: usize,
+        len_min: usize,
+    ) -> usize {
+        mut at = 0_usize
+        while at + 5 <= len_min {
+            // Stream by stream, as the state of one alone fits the registers, and the processor goes ahead to the next by itself.
+            for nth in 0..4_usize {
+                // What went wrong is found by `finish`, which begins at the last five that are right in all.
+                let bits = &mut streams[nth]
+                if !bits.refill(bytes) {
+                    return at
+                }
+                let to = part.wrapping_mul(nth).wrapping_add(at)
+                bits.read_five(&self.table, &mut into[to..to.wrapping_add(5)])
+            }
+            at += 5
+        }
+        at
+    }
+}
+
+/// The next one, of bits that a refill made ready.
+@inline
+fn literal(table: &Array[u16, ROOM], bits: &mut BackBits) -> u8 {
+    let entry = table[usize.wrapping_from(bits.next_11())]
+    bits.skip(u64.from(entry & 15))
+    u8.wrapping_from(entry >> 8)
+}

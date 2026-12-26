@@ -1,11 +1,7 @@
-//! Made by `test_data.py`: what other programs packed.
+//! Made by `test_data/deflate.py`: what other programs packed.
 @when(test) module
 
-use core.marker.Copy
-
-/// What was packed as zlib has it, in base64, how many bytes it was and the sum of those.
-@derive(Copy)
-pub struct Packed { pub name: &Str, pub lines: &[&Str], pub len: usize, pub sum: u32 }
+use packed.Packed
 
 pub comptime WHOLE: &[Packed] = &[
     Packed(name: "nothing", lines: &["eNoDAAAAAAE="], len: 0, sum: 0x00000001),

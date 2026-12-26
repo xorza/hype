@@ -1,0 +1,141 @@
+//! The tables of states by which zstd packs numbers, [FSE](https://www.rfc-editor.org/rfc/rfc8878#section-4.1).
+
+use core.cmp.min
+use core.marker.Copy
+use zstd.back_bits.BackBits
+
+/// What a state gives and which one follows, in one word:
+/// - bits 0 to 7: how many bits are read and added to the next state
+/// - bits 8 to 15: how many are read and added to the number
+/// - bits 16 to 31: the next state, before those are added
+/// - bits 32 to 63: the number, before those are added
+pub comptime State = u64
+
+/// The number of a symbol and how many bits are added to it, as a `State` has them.
+pub fn meaning(number: u32, more: u32) -> State {
+    u64.from(number) << 32 | u64.from(more) << 8
+}
+
+/// How often each symbol stands among the states: -1 is one state that all bits are read after.
+@derive(Copy)
+pub struct Shares {
+    pub of: Array[i16, 256],
+    pub count: usize,
+    /// There are `1 << log` states.
+    pub log: u32,
+}
+
+/// Reads the shares that stand at `at`, and gives where they end. None where they are malformed or go past `end`, after which 8 bytes have to be.
+pub fn read_shares(
+    bytes: &[u8],
+    at: usize,
+    end: usize,
+    log_max: u32,
+    count_max: usize,
+    shares: &mut Shares,
+) -> Option[usize] {
+    if at >= end {
+        return None
+    }
+    let log = u32.from(bytes[at] & 15) + 5
+    if log > log_max {
+        return None
+    }
+    shares.log = log
+    mut bit = at * 8 + 4
+    mut left = (1_i32 << i32.from(log)) + 1
+    mut half = 1_i32 << i32.from(log)
+    mut width = log + 1
+    mut count = 0_usize
+    mut is_after_none = false
+    while left > 1 {
+        // The bits at `bit`, 25 at the least.
+        let ahead = {
+            let byte = bit / 8
+            let four = u32.from(bytes[byte]) |
+                u32.from(bytes[byte + 1]) << 8 |
+                u32.from(bytes[byte + 2]) << 16 |
+                u32.from(bytes[byte + 3]) << 24
+            four >> u32.wrapping_from(bit % 8)
+        }
+        if is_after_none {
+            // Two bits say how many more have none, and 3 that two more bits do.
+            let more = usize.from(ahead & 3)
+            bit += 2
+            if count + more > count_max || bit / 8 > end {
+                return None
+            }
+            for _ in 0..more {
+                shares.of[count] = 0
+                count += 1
+            }
+            is_after_none = more == 3
+            continue
+        }
+        if count == count_max || bit / 8 > end {
+            return None
+        }
+        // What cannot be, as too little is left, makes the lowest numbers a bit shorter.
+        let short = 2 * half - 1 - left
+        let low = i32.wrapping_from(ahead) & half - 1
+        mut share = low
+        if low < short {
+            bit += usize.from(width) - 1
+        } else {
+            share = i32.wrapping_from(ahead) & 2 * half - 1
+            if share >= half {
+                share -= short
+            }
+            bit += usize.from(width)
+        }
+        share -= 1
+        left -= if share < 0 { 1 } else { share }
+        shares.of[count] = i16.wrapping_from(share)
+        count += 1
+        is_after_none = share == 0
+        while left < half {
+            half >>= 1
+            width -= 1
+        }
+    }
+    // No number is larger than what is left, so it ends at 1.
+    shares.count = count
+    let past = (bit + 7) / 8
+    if past > end { None } else { Some(past) }
+}
+
+/// Fills the first `1 << shares.log` states. What a symbol means is `meanings`.
+pub fn fill(states: &mut [State], shares: &Shares, meanings: &[State]) {
+    let len = 1_usize << usize.from(shares.log)
+    let states = &mut states[..len]
+    mut next: Array[u32, 256] = Array.filled(0)
+    mut high = len
+    for symbol in 0..shares.count {
+        if shares.of[symbol] == -1 {
+            high -= 1
+            states[high] = u64.wrapping_from(symbol)
+            next[symbol] = 1
+        } else {
+            next[symbol] = u32.wrapping_from(shares.of[symbol])
+        }
+    }
+    let step = (len >> 1) + (len >> 3) + 3
+    mut at = 0_usize
+    for symbol in 0..shares.count {
+        for _ in 0..i32.from(shares.of[symbol]) {
+            states[at] = u64.wrapping_from(symbol)
+            at = at + step & len - 1
+            while at >= high {
+                at = at + step & len - 1
+            }
+        }
+    }
+    for state in states.iter_mut() {
+        let symbol = usize.wrapping_from(*state)
+        let nth = next[symbol]
+        next[symbol] = nth + 1
+        let bits = shares.log - (31 - nth.leading_zeros())
+        let follows = (nth << bits) - (1_u32 << shares.log)
+        *state = meanings[symbol] | u64.from(follows) << 16 | u64.from(bits)
+    }
+}
