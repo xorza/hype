@@ -77,26 +77,28 @@ pub(crate) fn children_beside(group: &str) -> PathBuf {
 /// repository has it. Returns the folder that holds them.
 pub(crate) fn repository_beside(group: &str) -> PathBuf {
     let root = SCRATCH.folder(group, &[]);
+    let workspace = fs::read_to_string(repository().join("workspace.hype")).unwrap();
+    // The suites are no packages of it.
+    let is_package = |path: &str| {
+        let mut folders = workspace.lines().filter_map(package_folder);
+        folders.any(|folder| {
+            path.strip_prefix(folder)
+                .is_some_and(|rest| rest.starts_with('/'))
+        })
+    };
     for path in hype_files() {
-        // The suites are no packages of it.
-        let is_package = [
-            "tests/crypto/",
-            "tests/gpu/",
-            "tests/http/",
-            "tests/platform/",
-            "tests/window/",
-            "tests/terminal/",
-            "tests/tls/",
-        ]
-        .iter()
-        .any(|folder| path.starts_with(folder));
-        if !path.starts_with("tests/") || is_package {
+        if !path.starts_with("tests/") || is_package(&path) {
             let to = root.join(&path);
             fs::create_dir_all(to.parent().unwrap()).unwrap();
             fs::copy(repository().join(&path), to).unwrap();
         }
     }
     root
+}
+
+/// The folder that a line of the repository's `workspace.hype` names, as a member or a dependency.
+fn package_folder(line: &str) -> Option<&str> {
+    line.split('"').nth(1)
 }
 
 /// Copies the folder `from` to `to`, as deep as a package nests: `depth` folders down.
@@ -177,34 +179,30 @@ pub(crate) fn std_and_a_program(group: &str) -> PathBuf {
 
 /// Takes out of the workspace the packages that the bootstrap is not held to, as the compiler does not use them.
 pub(crate) fn leave_out_members(root: &Path) {
-    let path = root.join("workspace.hype");
-    let text = fs::read_to_string(&path).unwrap();
-    let apart = [
-        "library/crypto",
-        "tests/crypto",
-        "library/tls",
-        "tests/tls",
-        "library/http",
-        "tests/http",
-        "library/platform",
-        "tests/platform",
-        "library/window",
-        "tests/window",
-        "tests/terminal",
-        "library/gpu",
-        "tests/gpu",
-        "library/linear",
-        "examples/triangle",
+    const HEADS: [&str; 13] = [
         "examples/cube",
-        "examples/server",
         "examples/pick",
         "examples/rerun",
+        "examples/server",
+        "examples/triangle",
+        "library/crypto",
+        "library/gpu",
+        "library/http",
+        "library/linear",
+        "library/platform",
+        "library/tls",
+        "library/window",
+        "tests/",
     ];
-    let of_both = |line: &&str| !apart.iter().any(|folder| line.contains(folder));
+    let path = root.join("workspace.hype");
+    let text = fs::read_to_string(&path).unwrap();
+    let is_of = |line: &str, head: &str| {
+        package_folder(line).is_some_and(|folder| folder.starts_with(head))
+    };
+    for head in HEADS {
+        assert!(text.lines().any(|line| is_of(line, head)), "{head}");
+    }
+    let of_both = |line: &&str| !HEADS.iter().any(|head| is_of(line, head));
     let kept: Vec<&str> = text.lines().filter(of_both).collect();
-    // Each package and its entry among the dependencies, two members of `tests/crypto`, three of `tests/tls`, two of `tests/http`, one
-    // of `tests/platform`, one of `tests/window`, one of `tests/terminal`, one of `tests/gpu` and five
-    // of `examples`.
-    assert_eq!(text.lines().count() - kept.len(), 30);
     fs::write(path, kept.join("\n")).unwrap();
 }

@@ -11,15 +11,15 @@ use core.string.String
 use core.vec.Vec
 use std.clock.{Clock, Duration}
 use std.env.Env
-use std.fs.{File, Fs, OpenMode}
+use std.fs.Fs
 use std.net.{Net, TcpStream}
 use std.net.address.{Address, Ip}
 use std.out.Out
 use std.random.Random
 use std.tasks.Tasks
 use std.terminal.Terminal
+use support.files.{certified, read_file}
 use tls.authorities.Authorities
-use tls.certified_key.CertifiedKey
 use tls.server_config.{ClientCertificate, ServerConfig}
 use tls.stream.{TlsError, TlsStream}
 
@@ -46,11 +46,7 @@ comptime ABOUT: About = About(
 async fn main(heap: Heap) -> u8
         uses Clock, Env, Fs, Net, Out, Random, Tasks, Terminal {
     let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
-    let certificate = read_file(heap, asked.certificate.as_str())
-    let key = read_file(heap, asked.key.as_str())
-    let certified = CertifiedKey.from_pem(heap, certificate.as_slice(), key.as_slice()) catch why {
-        panic("${why}")
-    }
+    let certified = certified(heap, asked.certificate.as_str(), asked.key.as_str())
     mut config = ServerConfig.new(heap, certified.move())
     mut protocols: Vec[&Str] = Vec.new(heap)
     if &asked.protocol is Some(protocol) {
@@ -104,11 +100,4 @@ async fn serve(
         left -= count
     }
     stream.finish().await()
-}
-
-fn read_file(heap: Heap, path: &Str) -> Vec[u8]
-        uses Fs {
-    let file = File.open(path, OpenMode.Read) catch _ { panic("no file") }
-    defer file.close()
-    file.read_all(heap) catch _ { panic("no file") }
 }

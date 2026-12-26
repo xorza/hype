@@ -339,24 +339,19 @@ fn a_tree_as_deep_as_one_gets_fits_the_stack() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn the_code_of_the_repository_is_formatted() {
-    let folders = [
-        "compiler/hype/",
-        "examples/",
-        "library/",
-        "tests/crypto/",
-        "tests/gpu/",
-        "tests/http/",
-        "tests/platform/",
-        "tests/window/",
-        "tests/terminal/",
-        "tests/tls/",
-        "tests/packages/",
-        "tests/run/",
+    let apart = [
+        "tests/build/",
+        "tests/check/",
+        "tests/fmt/",
+        "tests/interpret/",
+        "tests/ir/",
+        "tests/manifest/",
+        "tests/mir/",
+        "tests/syntax/",
+        "tests/target/",
     ];
     let mut files = every_file();
-    files.retain(|(path, _)| {
-        path == "workspace.hype" || folders.iter().any(|folder| path.starts_with(folder))
-    });
+    files.retain(|(path, _)| !apart.iter().any(|folder| path.starts_with(folder)));
     let sources = files.iter().flat_map(|(path, text)| sources_of(path, text));
     let formatted = formatted("repository", sources.collect());
     let mut unformatted = String::new();

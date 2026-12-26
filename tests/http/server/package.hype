@@ -4,6 +4,7 @@ dependencies = (
     std: workspace,
     args: workspace,
     compress: workspace,
+    support: workspace,
     tls: workspace,
     http: workspace,
 )

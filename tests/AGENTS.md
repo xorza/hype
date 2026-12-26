@@ -46,6 +46,8 @@ Valgrind runs, with each secret marked as undefined.
 `peers.py` is what the scripts of these three do alike: they fetch what they compare with, build, make certificates and run programs, none of which outlives its
 case. `peers_test.py` holds it to that, and needs neither the network nor a compiler. What a comparison finds wrong is whole in `wrong.txt` of its folder.
 
+`support/` is a package of what the programs of `tls/` and `http/` do alike. `tls/bogo/main.hype` has its own, as it is built inside a copy of `hype.tls`.
+
 `platform/` holds [`hype.platform`](../library/platform/AGENTS.md) to the systems' own headers, in the job `graphics`: **`layouts.py`** has a C program say how large
 each struct is and where its fields are, and `layouts` print what is declared. **`methods.py`** asks the frameworks of macOS for the types of each method that is
 declared, and of each that AppKit calls, in the job `desktop (macos-26)`, as a call with others would go wrong with no word of it.

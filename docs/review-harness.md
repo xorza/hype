@@ -230,13 +230,6 @@ Needs: harness-14 to harness-16; c-6 for the last but one      Waits for the own
 - [ ] `.github/workflows/ci.yml:127-137`: the network is tried against other programs on Linux alone, and macOS has other code for sockets. Target: a job on `macos-26` with both `connect.py`, without nginx, each night and by hand, as it takes some three minutes of the dearest runner.
       Test: it is green once. Needs macOS.
 
-#### harness-20. One package for what the test programs share
-Files: `tests/support/` (new), `workspace.hype`, `tests/{http,tls,crypto}/**/main.hype`, `tests/crypto/harness/src/request.hype`, `beside.rs`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `tests/http/client/src/main.hype:157`, `tests/http/server/src/main.hype:127`, `tests/tls/connect/client/src/main.hype:120`, `tests/tls/connect/server/src/main.hype:94`: one `read_file` four times, and the digits of a hex text twice. Target: `tests/support` as in section 2; `read_file` goes there too, as `std` gets none: it panics, which is right in a test alone.
-      `tests/tls/bogo/main.hype:443` is built inside a copy of the package and keeps its own. `leave_out_members` takes out what is not the bootstrap's by the head of each path and not by a count of 13 lines.
-      Test: `hex.bytes("")` is empty, `"0aF"` is `None`, `"0aFf"` is `[10, 255]`.
-
 #### harness-21. One grammar
 Files: `editors/`
 Needs: nothing      Waits for the owner: nothing
@@ -307,3 +300,4 @@ Needs: nothing      Waits for the owner: nothing
 - **harness-3.** The other end is to have an error wherever `hype.tls` has one, but for one that made it itself by a cut, and OpenSSL's server, which goes on to the next client.
 - **harness-14**: the packages of `graphics` stay a step of their own, as that job has no `setup` and one such step. clang-format and clang-tidy are of LLVM's own packages, held to the fingerprint of their key, as Ubuntu 26.04 has 22 at most.
 - **harness-17**: a test of both is one fn that takes a `Compiler`, and the macro `of_both!` of `asked.rs` has it be two tests, as a `#[test]` written by hand for each is what is forgotten.
+- **harness-20**: no `hex`, as `std.hex` came since. `tests.support` has one module, `files`, and a file that is not there is told by its path. Which of `tests/` are packages is read from `workspace.hype`, and the formatter's test names the suites that are left out in place of what is held.

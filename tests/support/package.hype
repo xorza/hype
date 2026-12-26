@@ -1,0 +1,3 @@
+// What the programs that `tests/http` and `tests/tls` run do alike.
+name = "tests.support"
+dependencies = (std: workspace, tls: workspace)

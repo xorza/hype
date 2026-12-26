@@ -42,8 +42,8 @@ of the second TinyCC on Linux and Windows and the rest on Linux on x86-64.
 
 - **`cargo gate-self` checks the workspace and runs its tests**, in `the_packages_of_the_repository_pass_their_tests`.
 - **The code in Hype is in the one style**, held by `the_code_of_the_repository_is_formatted`, which
-  `HYPE_BLESS=1 cargo gate-self` has write it: the library, the compiler, the examples, `tests/run/`,
-  `tests/packages/`, `tests/crypto/`, `tests/gpu/`, `tests/tls/`, `tests/http/`, `tests/platform/`, `tests/window/` and `tests/terminal/`. The other suites are not: how a case is laid out is what it tests.
+  `HYPE_BLESS=1 cargo gate-self` has write it: all but the suites `build`, `check`, `fmt`, `interpret`, `ir`, `manifest`,
+  `mir`, `syntax` and `target` of `tests/`, where how a case is laid out is what it tests.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, pinned by commit; its README
   holds the decisions its callers share. `tests/harness/rust-toolchain.toml` pins the Rust compiler
   for CI and every machine.

@@ -23,7 +23,7 @@ use http.status.Status
 use http.transport.Over
 use std.clock.Clock
 use std.env.Env
-use std.fs.{File, Fs, OpenMode}
+use std.fs.Fs
 use std.net.Net
 use std.net.address.{Address, Ip}
 use std.out.Out
@@ -31,8 +31,8 @@ use std.random.Random
 use std.signals.Signals
 use std.tasks.Tasks
 use std.terminal.Terminal
+use support.files.{certified, read_file}
 use tls.authorities.Authorities
-use tls.certified_key.CertifiedKey
 use tls.server_config.{ClientCertificate, ServerConfig}
 
 comptime BODY_MAX = 100_000_000_usize
@@ -59,14 +59,8 @@ async fn main(heap: Heap) -> u8
     let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     mut config: Option[ServerConfig] = None
     if &asked.certificate is Some(certificate) {
-        let certificate = read_file(heap, certificate.as_str())
         let key = asked.key.as_ref() else { panic("a certificate has a key") }
-        let key = read_file(heap, key.as_str())
-        let certified = CertifiedKey.from_pem(
-            heap,
-            certificate.as_slice(),
-            key.as_slice(),
-        ) catch why { panic("${why}") }
+        let certified = certified(heap, certificate.as_str(), key.as_str())
         mut of_tls = ServerConfig.new(heap, certified.move())
         if &asked.trusted is Some(trusted) {
             mut authorities = Authorities.new(heap)
@@ -174,11 +168,4 @@ async fn echo(heap: Heap, request: Request) -> Result[(), HttpError]
     let text = String.from(heap, "${sum}")
     trailers.add("sum", text.as_str()) catch _ { panic("it is one") }
     reply.finish_with(&trailers).await()
-}
-
-fn read_file(heap: Heap, path: &Str) -> Vec[u8]
-        uses Fs {
-    let file = File.open(path, OpenMode.Read) catch _ { panic("no file") }
-    defer file.close()
-    file.read_all(heap) catch _ { panic("no file") }
 }

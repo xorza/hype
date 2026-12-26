@@ -11,7 +11,7 @@ use core.string.String
 use core.vec.Vec
 use std.clock.{Clock, Duration}
 use std.env.Env
-use std.fs.{File, Fs, OpenMode}
+use std.fs.Fs
 use std.input.In
 use std.net.Net
 use std.net.address.{Address, Ip}
@@ -19,8 +19,8 @@ use std.out.Out
 use std.random.Random
 use std.tasks.Tasks
 use std.terminal.Terminal
+use support.files.{certified, read_file}
 use tls.authorities.Authorities
-use tls.certified_key.CertifiedKey
 use tls.client_config.ClientConfig
 use tls.server_name.ServerName
 use tls.stream.{TlsError, TlsStream}
@@ -59,14 +59,8 @@ async fn main(heap: Heap) -> u8
         protocols.push(protocol.as_str())
     }
     if &asked.certificate is Some(certificate) {
-        let certificate = read_file(heap, certificate.as_str())
         let key = asked.key.as_ref() else { panic("a certificate has a key") }
-        let key = read_file(heap, key.as_str())
-        let certified = CertifiedKey.from_pem(
-            heap,
-            certificate.as_slice(),
-            key.as_slice(),
-        ) catch why { panic("${why}") }
+        let certified = certified(heap, certificate.as_str(), key.as_str())
         config.present_certificate(certified.move())
     }
 
@@ -140,11 +134,4 @@ async fn read_all(heap: Heap, stream: &TlsStream) -> Result[String, TlsError]
         }
         output.push_all(&room[..count])
     }
-}
-
-fn read_file(heap: Heap, path: &Str) -> Vec[u8]
-        uses Fs {
-    let file = File.open(path, OpenMode.Read) catch _ { panic("no file") }
-    defer file.close()
-    file.read_all(heap) catch _ { panic("no file") }
 }
