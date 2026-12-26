@@ -1,0 +1,29 @@
+//- package
+name = "corpus.nan_bits"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A NaN that is computed as the program is compiled has the same bits on every host, where processors
+// give different ones: 0x7fc00000 and 0x7ff8000000000000. A negation turns its sign.
+use core.float.{f32_bits, f32_of, f64_bits, f64_of}
+use std.out.Out
+
+comptime NONE: f64 = 0.0 / 0.0
+comptime NEGATED: f64 = -NONE
+comptime ROOT: f32 = (-1.0_f32).sqrt()
+comptime SIGNALS: f64 = f64_of(0xfff0_0000_0000_0001)
+comptime SUM: f64 = SIGNALS + 1.0
+comptime NARROW: f32 = f32.from(SIGNALS)
+comptime WIDE: f64 = f64.from(f32_of(0xff80_0001))
+comptime SAME: f64 = f64.from(SIGNALS)
+comptime INFINITE: f64 = 1.0 / 0.0
+comptime BITS = [f64_bits(NONE), f64_bits(NEGATED), f64_bits(SUM), f64_bits(WIDE), f64_bits(SAME)]
+comptime NARROW_BITS = [f32_bits(ROOT), f32_bits(NARROW)]
+
+fn main()
+        uses Out {
+    for bits in &BITS {
+        Out.print("${bits:x}")
+    }
+    Out.print("${NARROW_BITS[0]:x} ${NARROW_BITS[1]:x} ${f64_bits(INFINITE):x}")
+}

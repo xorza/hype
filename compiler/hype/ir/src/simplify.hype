@@ -9,6 +9,7 @@ use inst.{Class, Cond, Op, Test, ValueId}
 use sema.value.bin_op.BinOp
 use sema.value.conversion.{Conversion, ConvertTy}
 use sema.value.int
+use sema.value.nan.is_nan
 use sema.value.un_op.{UnOp, mul_add}
 use syntax.number_type.{FloatType, IntType, NumberType, Signedness, U64}
 
@@ -171,14 +172,10 @@ fn float_ty(class: Class) -> FloatType {
     }
 }
 
-/// A float that is computed here. Machines give a NaN of different bits, so one stays theirs.
+/// A float that is computed here. Machines give a NaN of different bits, so one stays theirs, of a
+/// program that runs.
 fn float(class: Class, bits: u64) -> Simpler {
-    let is_nan = match float_ty(class) {
-        .F16 => bits & 0x7fff > 0x7c00,
-        .F32 => bits & 0x7fff_ffff > 0x7f80_0000,
-        .F64 => bits & 0x7fff_ffff_ffff_ffff > 0x7ff0_0000_0000_0000,
-    }
-    if is_nan { Simpler.Same } else { Simpler.Const(bits) }
+    if is_nan(float_ty(class), bits) { Simpler.Same } else { Simpler.Const(bits) }
 }
 
 /// A constant that is converted, where it fits.

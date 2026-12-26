@@ -6,6 +6,7 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use syntax.number_type.{FloatType, IntType}
 use value.{f32_of, half, int}
+use value.nan.one_nan
 use value.panic_kind.PanicKind
 
 /// An operator of two values that evaluates both.
@@ -126,7 +127,7 @@ impl BinOp {
     }
 
     /// The operator on two floats of the type `ty`, each as its bits, by IEEE 754: nothing
-    /// panics, and a comparison with a NaN is false but `!=`.
+    /// panics, and a comparison with a NaN is false but `!=`. A NaN is the [one](one_nan) of its type.
     export fn eval_float(self: Self, ty: FloatType, lhs: u64, rhs: u64) -> u64 {
         match ty {
             // An `f64` has more than twice the bits, so what is rounded there and then here is the
@@ -134,13 +135,14 @@ impl BinOp {
             .F16 => {
                 let a = half.number(lhs)
                 let b = half.number(rhs)
-                half.bits(match self {
+                let number = match self {
                     .Add => a + b,
                     .Sub => a - b,
                     .Mul => a * b,
                     .Div => a / b,
                     _ => return bit(self.compare_floats(a, b)),
-                })
+                }
+                one_nan(ty, half.bits(number))
             },
             .F32 => {
                 let a = f32_of(lhs)
@@ -153,7 +155,7 @@ impl BinOp {
                     // An `f64` holds every `f32` exactly, so the two compare alike.
                     _ => return bit(self.compare_floats(f64.from(a), f64.from(b))),
                 }
-                u64.from(f32_bits(number))
+                one_nan(ty, u64.from(f32_bits(number)))
             },
             .F64 => {
                 let a = f64_of(lhs)
@@ -165,7 +167,7 @@ impl BinOp {
                     .Div => a / b,
                     _ => return bit(self.compare_floats(a, b)),
                 }
-                f64_bits(number)
+                one_nan(ty, f64_bits(number))
             },
         }
     }

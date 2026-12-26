@@ -8,6 +8,7 @@ use syntax.number_type.{FloatType, IntType, NumberType}
 use value.bin_op.bit
 use value.{f32_of, half, int}
 use value.int.Number
+use value.nan.one_nan
 use value.panic_kind.PanicKind
 use value.scalar.{CHAR_NUMBER, Scalar, char_of}
 
@@ -110,7 +111,11 @@ fn exact(from: NumberType, to: NumberType, bits: u64) -> Result[u64, PanicKind] 
         },
         .Int(from), .Float(to) => int_to_float(int.value(from, bits), to),
         .Float(from), .Int(to) => float_to_int(float_value(from, bits), to),
-        .Float(from), .Float(to) => float_to_float(float_value(from, bits), to),
+        .Float(from), .Float(to) => if from == to {
+            Ok(bits)
+        } else {
+            float_to_float(float_value(from, bits), to)
+        },
     }
 }
 
@@ -143,9 +148,10 @@ fn int_to_float(value: Number, to: FloatType) -> Result[u64, PanicKind] {
     }
 }
 
-/// An `f64` becomes the float nearest it, or a panic where that is infinite and it is not.
+/// An `f64` becomes the float nearest it, or a panic where that is infinite and it is not. A NaN
+/// becomes the [one](one_nan) of the type.
 fn float_to_float(value: f64, to: FloatType) -> Result[u64, PanicKind] {
-    match to {
+    let bits = match to {
         .F16 => {
             let narrow = half.bits(value)
             if narrow & 0x7fff == half.INFINITE && value - value == 0.0 {
@@ -159,6 +165,7 @@ fn float_to_float(value: f64, to: FloatType) -> Result[u64, PanicKind] {
         },
         .F64 => f64_bits(value),
     }
+    Ok(one_nan(to, bits))
 }
 
 /// The integer of the type `to` that `value` is with its fraction dropped, or a panic on a
