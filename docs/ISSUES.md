@@ -10,17 +10,6 @@
 - **Text on Windows was never typed by a method of input.** `hype.window` composes it by `imm32`, and the machine it was tried on has no such method.
 - **On a Mac nobody has looked at the pace of a window, or at what is seen as it is resized.** The Mac it was tried on had its screen locked, and those of CI have no
   Metal 4, so nothing is drawn there. On a lit screen the test's own loop stands in for the system's as an edge is held.
-- **`editors/tree-sitter-hype/src/` is of an older `grammar.js`**, in which an `impl` has no `uses`, so an editor marks `impl Log for FileLog uses Fs` as an error.
-- **`run.input` of the C tests reads the input that `ctest` was started with**, so where that is open and nothing is written to it, the case waits its 30 seconds and fails.
-- **The compiler takes the error type of a closure from its first `?`**, also where the place of the call states another: in a function that gives
-  `Result[(), B]`, `run(|| { a()?` and then `b() })` with `fn run[E](f: fn() -> Result[(), E]) -> Result[(), E]` is "expected `Result[(), B]`, found `Result[(), A]`". The bootstrap
-  takes it. `DESIGN.md` says of the type of the first exit that it is refused.
-- **Two impls overlap where no type fits both**: beside `impl[T: Told] Told for &T`, an `impl Told for &Str` is "some type fits both", though a `T` that is not marked `@unsized` is
-  never a `Str`.
-- **The bootstrap lays out a tuple too small that holds the struct it stands in**: with `struct Shape { n: i32, all: Vec[(name: &Str, shape: Shape)] }` the interpreter stops at
-  `shapes.all[0].shape.n` with "a byte that was never written is read". With a named struct in the tuple's place it does not.
-- **The dumps of the two compilers name the marker of a method differently**: that of `impl Own { @Arg(help: 1) fn of() { } }` is `main.Own.Arg` in the compiler's
-  `--dump mir` and `main.Arg` in the bootstrap's.
 
 ## Decide
 
@@ -34,3 +23,7 @@
   - CI takes `GameInputRedist.dll` from Microsoft's [package](https://www.nuget.org/packages/Microsoft.GameInput), held to a hash, and a test makes a gamepad by `IGameInputAutomation`, which version 4.1 has for this. It takes 6 MB a run and Microsoft's terms for
     whoever runs it. **My pick**, as nothing else holds the declarations to the library.
   - By hand with a real gamepad, on a machine with GameInput 4 from Microsoft's installer. It costs nothing and holds one change, not the next.
+- **What is the error of a closure whose call states its result in part, where no place states the rest?** With `fn run[E](f: fn() -> Result[(), E]) -> Result[(), E]`,
+  `let r = run(|| { a()?` and then `Ok(()) })` takes `E` from `a()?`, in both compilers. `DESIGN.md` refuses the type of the first exit where the call states no type at all, and says nothing of a part.
+  - An error, as where nothing is stated, so that the order of two lines never decides a type. It costs a written type on such a `let`. **My pick**, as it is the reason `DESIGN.md` gives.
+  - The first exit, as now. A second `?` of another error is then told of by the type of the first.
