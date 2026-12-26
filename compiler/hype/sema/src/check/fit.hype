@@ -846,7 +846,7 @@ fn var_of(kind: TyKind) -> Option[InferVar] {
 
 /// Whether a variable of the kind `var`, of a number literal, stands for a type of the kind
 /// `ty`.
-fn stands_for(var: VarKind, ty: TyKind) -> bool {
+pub(parent) fn stands_for(var: VarKind, ty: TyKind) -> bool {
     match var, ty {
         .Int, .Int(..) => true,
         .Float, .Float(..) => true,

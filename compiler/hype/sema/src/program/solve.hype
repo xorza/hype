@@ -767,11 +767,19 @@ pub fn is_self(program: &Program, ty: TyId) -> bool {
 
 /// Whether the `Self` of the impl `block`'s header is `ty`, with some arguments of its
 /// parameters.
-pub fn fits_impl_self(program: &Program, block: ImplId, ty: TyId) -> bool {
-    let header = program.impls[block].header() else { return false }
+fn fits_impl_self(program: &Program, block: ImplId, ty: TyId) -> bool {
+    self_bindings(program, block, ty) is Some(_)
+}
+
+/// The arguments of the impl `block`'s parameters by which the `Self` of its header is `ty`, `None` for one
+/// that `Self` does not name; or nothing where it is `ty` with none.
+pub fn self_bindings(program: &Program, block: ImplId, ty: TyId) -> Option[Vec[Option[Arg]]] {
+    let header = program.impls[block].header()?
     let row = program.impl_generics[block]
     mut bindings = Vec.filled(program.heap, row.end() - row.start(), None)
-    match_ty(program, self_arg(program, header), ty, bindings.as_mut_slice())
+    match_ty(program, self_arg(program, header), ty, bindings.as_mut_slice()).then(
+        move || bindings.move(),
+    )
 }
 
 /// The function a call of `def` with the arguments `args`, which hold no parameter, runs:

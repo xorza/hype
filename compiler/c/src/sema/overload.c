@@ -121,38 +121,77 @@ typedef struct {
     bool candidate;
 } OperandHint;
 
+// The literal that `n` is, with or without a `-` and parentheses.
+static const Node *number_literal(const Node *n) {
+    while (n->kind == N_PAREN || (n->kind == N_UNARY && tag_of(n, R_OP) == V_NEG)) {
+        n = required(n, n->kind == N_PAREN ? R_INNER : R_OPERAND);
+    }
+    return n->kind == N_INT || n->kind == N_FLOAT ? n : NULL;
+}
+
+static bool takes_literal(Type type, const Node *literal) {
+    switch (type.kind) {
+    case TYPE_PARAM:
+        return true;
+    case SIGNED:
+    case UNSIGNED:
+    case UNBOUND_INT:
+        return literal->kind == N_INT;
+    case FLOAT:
+    case UNBOUND_FLOAT:
+        return literal->kind == N_FLOAT;
+    default:
+        return false;
+    }
+}
+
+// What the impls for `owner` state, those alone that may take a `literal`. Gives how many there
+// are.
+static size_t stated_rhs(Checker *c, const Trait *trait, Type owner, const Node *at,
+                         const Node *literal, OperandHint *hint) {
+    size_t found = 0;
+    hint->type = unknown;
+    for (const Implementation *impl = trait->impls; impl; impl = impl->next) {
+        const Generics header = impl->header.args;
+        Generics args = fresh_arguments(c->arena, impl->generics);
+        infer(args, header.args[0].type, owner);
+        if (!same_type(substitute(c->arena, args, header.args[0].type), owner)) {
+            continue;
+        }
+        hint->candidate = true;
+        // Where the owner leaves an argument open, so is what the operand is of.
+        const bool open = !inferred(args);
+        const Type ty =
+            open ? header.args[1].type : substitute(c->arena, args, header.args[1].type);
+        if (trait->lang == LI_INDEX && at->kind == N_RANGE && !is_lang(ty, range_kind(at))) {
+            continue;
+        }
+        if (literal && !takes_literal(ty, literal)) {
+            continue;
+        }
+        hint->type = found++ || open ? unknown : ty;
+    }
+    return found;
+}
+
 static OperandHint rhs_hint(Checker *c, Lang lang, Type owner, const Node *at) {
     const Item *item = c->checked->lang.items[lang];
     OperandHint hint = {.type = unknown};
     if (!item || item->value.trait->generics.count != 2) {
         return hint;
     }
+    const Trait *trait = item->value.trait;
     if (owner.kind == TYPE_PARAM) {
         for (const Bound *b = type_parameter(owner)->bounds; b; b = b->next) {
-            if (b->trait == item->value.trait) {
+            if (b->trait == trait) {
                 hint.candidate = true;
             }
         }
         return hint;
     }
-    for (const Implementation *impl = item->value.trait->impls; impl; impl = impl->next) {
-        const Generics header = impl->header.args;
-        Generics args = fresh_arguments(c->arena, impl->generics);
-        infer(args, header.args[0].type, owner);
-        if (!inferred(args) || !same_type(substitute(c->arena, args, header.args[0].type), owner)) {
-            continue;
-        }
-        hint.candidate = true;
-        const Type ty = substitute(c->arena, args, header.args[1].type);
-        if (lang == LI_INDEX &&
-            (at->kind == N_RANGE ? !is_lang(ty, range_kind(at)) : at->kind == N_INT && range(ty))) {
-            continue;
-        }
-        if (hint.type.kind != UNKNOWN) {
-            hint.type = unknown;
-            return hint;
-        }
-        hint.type = ty;
+    const Node *literal = number_literal(at);
+    if (!literal || !stated_rhs(c, trait, owner, at, literal, &hint)) {
+        (void)stated_rhs(c, trait, owner, at, NULL, &hint);
     }
     return hint;
 }

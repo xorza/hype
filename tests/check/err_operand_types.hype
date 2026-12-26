@@ -110,3 +110,29 @@ fn beside(n: u8) {
     let l = (a: 1, b: 2) == true
     let o = 0..true
 }
+
+struct Several { x: f64 }
+
+impl Mul[f32] for Several {
+    type Output = f64
+    fn mul(self: Self, by: f32) -> f64 { self.x }
+}
+
+impl Mul[f64] for Several {
+    type Output = f64
+    fn mul(self: Self, by: f64) -> f64 { self.x }
+}
+
+// Two impls take a number with a point, none one without, and one an `Option` alone.
+fn literals(a: Several, b: Several, c: OfOption) {
+    let d = a.move() * 2.0
+    let e = b.move() * 2
+    let f = c.move() * 2
+}
+
+struct OfOption { x: i64 }
+
+impl Mul[Option[i64]] for OfOption {
+    type Output = i64
+    fn mul(self: Self, by: Option[i64]) -> i64 { self.x }
+}
