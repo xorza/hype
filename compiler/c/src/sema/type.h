@@ -28,7 +28,14 @@ typedef enum {
     INFER_TYPE,
     UNBOUND_FLOAT
 } TypeKind;
-enum { TYPE_LIMIT = 65536 };
+// The most types that a type is written with, and that stand in one another in it: no walk of one
+// runs out of stack.
+enum { TYPE_LIMIT = 65536, TYPE_DEPTH_LIMIT = 512 };
+// How many types stand in a type or in a list of arguments, and how far one is inside: each at most
+// one past what a list may have. A `Type` is held by the million, so in one word.
+typedef struct {
+    uint32_t count : 20, depth : 12;
+} Nested;
 typedef struct Record Record;
 typedef struct Member Member;
 typedef struct Variant Variant;
@@ -63,7 +70,7 @@ struct Type {
     unsigned bits;
     const char *name;
     Variable *variable;
-    uint32_t nested;
+    Nested nested;
     ThreadMarks threads;
     union {
         Record *record;
@@ -75,10 +82,21 @@ struct Type {
     } data;
 };
 
-// A type at the limit can be a full argument list, but cannot have a parent.
-static inline uint32_t count_nested(uint32_t total, Type child) {
-    return total >= TYPE_LIMIT || child.nested >= TYPE_LIMIT - total ? TYPE_LIMIT + 1U
-                                                                     : total + child.nested + 1U;
+static inline Nested count_nested(Nested total, Type child) {
+    const uint32_t count = total.count + child.nested.count + 1U, depth = child.nested.depth + 1U;
+    if (depth > total.depth) {
+        total.depth = (depth <= TYPE_DEPTH_LIMIT + 1U ? depth : TYPE_DEPTH_LIMIT + 2U) & 0xfffU;
+    }
+    total.count = (count <= TYPE_LIMIT ? count : TYPE_LIMIT + 1U) & 0xfffffU;
+    return total;
+}
+// The type itself is one more than what stands in it, and what stands in a list is no deeper for
+// it.
+static inline bool oversized(Nested inside) {
+    return inside.count >= TYPE_LIMIT || inside.depth > TYPE_DEPTH_LIMIT;
+}
+static inline bool oversized_list(Nested list) {
+    return list.count > TYPE_LIMIT || list.depth > TYPE_DEPTH_LIMIT + 1U;
 }
 
 struct ArrayType {
@@ -179,7 +197,8 @@ struct Parameter {
     const ReflectedParameter *reflected;
     Variable *inferred;
     KeptNames default_names;
-    bool reading_default, invalid_bound;
+    enum { DEFAULT_PENDING, DEFAULT_RUNNING, DEFAULT_READ } default_state;
+    bool invalid_bound;
     bool copyable, unsized, must_close, indirect;
     const Node *exact;
     bool used, lent, invariant, by_value;

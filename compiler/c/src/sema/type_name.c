@@ -131,16 +131,12 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
         return (Type){.name = "?"};
     }
     if (name->state == PENDING) {
-        if (c->type_depth >= 256) {
-            check_error(c, at, "this type names more than 256 other types in turn");
-            return (Type){.name = "?"};
-        }
         name->state = EVALUATING;
         Checker inner = {.checked = c->checked,
                          .arena = c->arena,
                          .module = item->module,
                          .syntax = item->module->syntax,
-                         .type_depth = c->type_depth + 1,
+                         .type_depth = c->type_depth,
                          .exposure = tag_of(item->node, R_VISIBILITY),
                          .kept = &name->names,
                          .reading_header = c->reading_header,

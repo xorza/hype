@@ -29,8 +29,9 @@ use program.regions.region_count
 use program.reported.Reported
 use program.signature.{FnTypes, Signature}
 use program.solve.{
-    Step, Unmet, assoc_bounds, impls_of, is_self, is_written_alike, normalize, overlaps,
-    overlaps_builtin, own_assoc_bounds, param_index, self_arg, solve, thread_goal, with_supertraits,
+    SUPERTRAITS_MAX, Step, Unmet, assoc_bounds, impls_of, is_self, is_written_alike, normalize,
+    overlaps, overlaps_builtin, own_assoc_bounds, param_index, self_arg, solve, supertraits_past,
+    thread_goal, with_supertraits,
 }
 use program.specialize.specialized
 use program.subst.{subst, subst_args, subst_args_in, subst_in}
@@ -257,14 +258,14 @@ fn audience_of_impl(program: &Program, block: ImplId, header: TraitRef) -> Audie
 
 /// Reads the bounds of every definition and every `impl` block, each after those it takes in: a block
 /// that is derived has its type's first, and an item those of the block, the trait or the struct it is
-/// in, a trait's item after `Self`'s bound by the trait. Then reports each trait that bounds itself,
-/// through others or not.
+/// in, a trait's item after `Self`'s bound by the trait.
 pub fn bounds(resolver: &mut Resolver) {
     for def in resolver.program.defs.ids() {
         if resolver.program.defs[def].parent == Parent.Module {
             def_bounds(resolver, def)
         }
     }
+    settle_supertraits(resolver)
     for block in resolver.program.impls.ids() {
         mut bounds = Vec.new(resolver.program.heap)
         block_bounds(resolver, block, &mut bounds)
@@ -289,7 +290,6 @@ pub fn bounds(resolver: &mut Resolver) {
             _ => { },
         }
     }
-    trait_cycles(resolver)
     if !resolver.program.unread_bounds.is_empty() {
         for block in resolver.program.impls.ids() {
             assume_copied(resolver, BoundsOf.Impl(block))
@@ -515,36 +515,117 @@ fn bounds_of(
     }
 }
 
-/// Reports each trait that its own bounds lead back to.
-fn trait_cycles(resolver: &mut Resolver) {
-    mut open = Vec.new(resolver.program.heap)
+/// Reports each trait that its own bounds lead back to, and each with more than [`SUPERTRAITS_MAX`]
+/// traits that it builds on, and takes from it the bounds that do, which count as unread. So what a trait
+/// builds on has an end, however it is walked.
+fn settle_supertraits(resolver: &mut Resolver) {
+    let heap = resolver.program.heap
+    mut traits: Vec[DefId] = Vec.new(heap)
     for def in resolver.program.defs.ids() {
-        if resolver.program.defs[def].kind != DefKind.Trait {
-            continue
+        if resolver.program.defs[def].kind == DefKind.Trait {
+            traits.push(def)
         }
-        open.clear()
-        open.push(def)
-        mut seen = Vec.new(resolver.program.heap)
-        mut is_cycle = false
-        loop {
-            let next = open.pop() else { break }
-            for nth in resolver.program.bounds[next] {
-                let bound = resolver.program.predicates[nth].trait_ref
-                if !is_self(resolver.program, self_arg(resolver.program, bound)) {
-                    continue
-                }
-                if bound.def == def {
-                    is_cycle = true
-                } else if !seen.contains(&bound.def) {
-                    seen.push(bound.def)
-                    open.push(bound.def)
-                }
+    }
+    mut in_circle: Vec[(def: DefId, bounds: Vec[usize])] = Vec.new(heap)
+    for def in &traits {
+        mut bounds = Vec.new(heap)
+        for nth in own_supertraits(resolver.program, *def) {
+            if leads_to(resolver.program, resolver.program.predicates[nth].trait_ref.def, *def) {
+                bounds.push(nth)
             }
         }
-        if is_cycle {
-            let at = resolver.program.def_location(def)
-            resolver.error(SemaError.Trait(TraitError.TraitCycle(at))).drop()
+        if !bounds.is_empty() {
+            in_circle.push((def: *def, bounds: bounds.move()))
         }
+    }
+    for (def:, bounds:) in in_circle.move() {
+        let at = resolver.program.def_location(def)
+        resolver.error(SemaError.Trait(TraitError.TraitCycle(at))).drop()
+        cut_supertraits(resolver, def, bounds.as_slice())
+    }
+    resolver.program.progress = Progress.Reading(Read.Supertraits)
+    // One that builds on a trait with too many has them too: it is told of the innermost, and what is
+    // left of the others is asked again. No circle is left, so there is an innermost one.
+    mut asked = traits.move()
+    loop {
+        mut over: Vec[DefId] = Vec.new(heap)
+        for def in &asked {
+            if has_too_many_supertraits(resolver.program, *def) {
+                over.push(*def)
+            }
+        }
+        if over.is_empty() {
+            return
+        }
+        for def in &over {
+            let bounds = own_supertraits(resolver.program, *def)
+            let is_innermost = !bounds.iter().any(|nth| {
+                over.contains(&resolver.program.predicates[*nth].trait_ref.def)
+            })
+            if is_innermost {
+                let at = resolver.program.def_location(*def)
+                resolver
+                    .error(SemaError.Trait(TraitError.SupertraitsTooMany(def: *def, at:)))
+                    .drop()
+                cut_supertraits(resolver, *def, bounds.as_slice())
+            }
+        }
+        asked = over.move()
+    }
+}
+
+/// Whether the trait `def` builds on more than [`SUPERTRAITS_MAX`] others.
+fn has_too_many_supertraits(program: &mut Program, def: DefId) -> bool {
+    // One with an error in its parameters is no bound.
+    let args = own_args(program, def) else { return false }
+    let held = Vec.from(program.heap, [program.trait_ref(def, args)])
+    // Itself is among them.
+    supertraits_past(program, held.move(), Some(SUPERTRAITS_MAX + 1)).len() > SUPERTRAITS_MAX + 1
+}
+
+/// The bounds of the trait `def` that say what it builds on, by their places in the program's.
+fn own_supertraits(program: &Program, def: DefId) -> Vec[usize] {
+    mut found = Vec.new(program.heap)
+    for nth in program.bounds[def] {
+        if is_self(program, self_arg(program, program.predicates[nth].trait_ref)) {
+            found.push(nth)
+        }
+    }
+    found
+}
+
+/// Whether the trait `from` is `to`, or builds on it, by whatever way.
+fn leads_to(program: &Program, from: DefId, to: DefId) -> bool {
+    mut reached = Vec.from(program.heap, [from])
+    mut next = 0_usize
+    while next < reached.len() {
+        if reached[next] == to {
+            return true
+        }
+        for nth in own_supertraits(program, reached[next]) {
+            let def = program.predicates[nth].trait_ref.def
+            if !reached.contains(&def) {
+                reached.push(def)
+            }
+        }
+        next += 1
+    }
+    false
+}
+
+/// Takes the bounds at `cut` from the trait `def`, and keeps that it has some that are not read.
+fn cut_supertraits(resolver: &mut Resolver, def: DefId, cut: &[usize]) {
+    mut left = Vec.new(resolver.program.heap)
+    for nth in resolver.program.bounds[def] {
+        if !cut.contains(&nth) {
+            left.push(resolver.program.predicates[nth])
+        }
+    }
+    let run = resolver.program.keep_bounds(left.as_slice())
+    resolver.program.bounds[def] = run
+    match param_arg(resolver.program, resolver.program.generics[def], 0) {
+        Ok(.Ty(ty)) => resolver.program.unread_bounds.push(UnreadBound(of: BoundsOf.Def(def), ty:)),
+        _ => panic("a trait's first parameter is its type, `Self`"),
     }
 }
 

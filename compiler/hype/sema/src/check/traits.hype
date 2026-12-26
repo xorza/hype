@@ -25,8 +25,8 @@ use program.module.ModuleId
 use program.package.Symbol
 use program.reported.Reported
 use program.solve.{
-    SUPERTRAITS_MAX, Unmet, assoc_bounds, impls_of, is_given, iterator_bound, may_hold, self_arg,
-    solve, thread_goal, with_supertraits,
+    Unmet, assoc_bounds, impls_of, is_given, iterator_bound, may_hold, self_arg, solve, thread_goal,
+    with_supertraits,
 }
 use program.subst.{subst, subst_args}
 use program.trait_ref.TraitRef
@@ -372,6 +372,10 @@ fn bounds_on(checker: &mut Checker, ty: TyId) -> Vec[TraitRef] {
     bounds
 }
 
+/// How many traits with an associated type are gone through for the bounds of one type: one in an associated
+/// type of itself, with an argument that grows, has no end.
+comptime ASSOC_BOUNDS_MAX: usize = 128
+
 /// Pushes to `out` the bounds of each associated type that stands for `ty` in the body of one
 /// instance: those of the traits its function's parameters are bounded by, and of the traits
 /// these associated types are bounded by in turn.
@@ -381,11 +385,9 @@ fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec[TraitRef]) {
         stated.push(checker.names.program.predicates[nth].trait_ref)
     }
     mut held = with_supertraits(checker.names.program, stated.move())
-    // One in an associated type of itself, with an argument that grows, has no end.
-    for nth in 0..SUPERTRAITS_MAX {
-        if nth == held.len() {
-            return
-        }
+    mut left = ASSOC_BOUNDS_MAX
+    mut nth = 0_usize
+    while nth < held.len() && left > 0 {
         let next = held[nth]
         let program = &*checker.names.program
         mut items: Vec[DefId] = Vec.new(checker.heap)
@@ -394,6 +396,11 @@ fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec[TraitRef]) {
                 items.push(*item)
             }
         }
+        nth += 1
+        if items.is_empty() {
+            continue
+        }
+        left -= 1
         for item in items.move() {
             mut bounds = Vec.new(checker.heap)
             let assoc = AssocTy(item:, args: next.args)

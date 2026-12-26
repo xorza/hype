@@ -7,7 +7,6 @@
 #include <assert.h>
 #include <string.h>
 
-enum { INFERENCE_LIMIT = 256 };
 struct Variable {
     Type assigned;
     Argument value;
@@ -149,19 +148,21 @@ static Type type_of(Type type, const Headers *headers) {
     return root(type);
 }
 
-static bool too_deep(size_t depth, const Headers *headers) {
-    return headers ? depth > SOLVE_DEPTH_MAX : depth >= INFERENCE_LIMIT;
+// Whether what stands so many types deep in one that is found is no part of a type, as none is as
+// deep.
+static bool too_deep(size_t depth) {
+    return depth > TYPE_DEPTH_LIMIT;
 }
 static bool contains(Type type, const Variable *needle, size_t depth, const Headers *headers) {
     type = type_of(type, headers);
     if (!type.variable && !headers) {
         return false;
     }
+    if (too_deep(depth)) {
+        return true;
+    }
     if (type.kind == INFER_TYPE || unbound_number(type)) {
         return type.variable == needle;
-    }
-    if (too_deep(depth, headers)) {
-        return true;
     }
     if (element_if_any(type)) {
         return contains(*element_of(type), needle, depth + 1, headers);
@@ -196,7 +197,7 @@ static bool contains(Type type, const Variable *needle, size_t depth, const Head
 }
 static bool unify_arguments(Generics x, Generics y, size_t depth, Unification mode);
 static bool unify(Type a, Type b, size_t depth, Unification mode) {
-    if (too_deep(depth, mode.headers)) {
+    if (too_deep(depth)) {
         return false;
     }
     a = type_of(a, mode.headers);
@@ -659,7 +660,7 @@ static void abandon(Type type, size_t depth) {
         type.variable->assigned = (Type){.name = "?"};
         return;
     }
-    if (depth >= INFERENCE_LIMIT) {
+    if (too_deep(depth)) {
         return;
     }
     if (element_if_any(type)) {

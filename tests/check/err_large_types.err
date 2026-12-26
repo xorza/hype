@@ -1,4 +1,4 @@
-src/main.hype:6:26: error: this call makes an instance of `grow` that holds a type written with more than 65536 types
+src/main.hype:6:26: error: this call makes an instance of `grow` that holds a type written with more than 65536 types or nested more than 512 deep
 fn grow[T: Copy](x: T) { grow((a: x, b: x)) }
                          ^^^^^^^^^^^^^^^^^^
 src/main.hype:7:14: note: an instance of `grow` is made here
@@ -7,7 +7,7 @@ fn grows() { grow(()) }
 src/main.hype:6:26: note: an instance of `grow` is made here
 fn grow[T: Copy](x: T) { grow((a: x, b: x)) }
                          ^^^^^^^^^^^^^^^^^^
-src/main.hype:8:17: error: this call makes an instance of `named` whose arguments are written with more than 65536 types
+src/main.hype:8:17: error: this call makes an instance of `named` whose arguments are written with more than 65536 types or nested more than 512 deep
 fn named[T]() { named[(a: T, b: T)]() }
                 ^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:9:14: note: an instance of `named` is made here
@@ -16,7 +16,7 @@ fn names() { named[()]() }
 src/main.hype:8:17: note: an instance of `named` is made here
 fn named[T]() { named[(a: T, b: T)]() }
                 ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:16:35: error: this call makes an instance of `<Held[T] as Climb>.climb` that holds a type written with more than 65536 types
+src/main.hype:16:35: error: this call makes an instance of `<Held[T] as Climb>.climb` that holds a type written with more than 65536 types or nested more than 512 deep
         if left == 0 { 0 } else { Held(held: (a: &self.held, b: &self.held)).climb(left - 1) }
                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:19:22: note: an instance of `<Held[T] as Climb>.climb` is made here
@@ -25,7 +25,7 @@ fn climbs() -> u32 { Held(held: 1_i32).climb(3) }
 src/main.hype:16:35: note: an instance of `<Held[T] as Climb>.climb` is made here
         if left == 0 { 0 } else { Held(held: (a: &self.held, b: &self.held)).climb(left - 1) }
                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:24:32: error: finding whether `Option[…]` implements `Sync` asks it of one written with more than 65536 types
+src/main.hype:24:32: error: finding whether `Option[…]` implements `Sync` asks it of one written with more than 65536 types or nested more than 512 deep
 fn sends(chain: &Chain[i32]) { sent(chain) }
                                ^^^^^^^^^^^
 src/main.hype:23:12: note: required by this bound
@@ -55,16 +55,16 @@ struct Chain[T] { value: T, next: Option[&Chain[(a: T, b: T)]] }
 hype.core/src/option.hype:10:42: note: held by this field
 export enum Option[@must_close T] { Some(value: T), None }
                                          ^^^^^
-src/main.hype:44:13: error: the type of this is written with more than 65536 types
+src/main.hype:44:13: error: the type of this is written with more than 65536 types or nested more than 512 deep
     let p = (x: &o, y: &o)
             ^^^^^^^^^^^^^^
-src/main.hype:56:33: error: this call makes an instance of `measured` that holds a type written with more than 65536 types
+src/main.hype:56:33: error: this call makes an instance of `measured` that holds a type written with more than 65536 types or nested more than 512 deep
 fn between[T](x: &T) -> usize { measured(x) }
                                 ^^^^^^^^^^^
 src/main.hype:74:13: note: an instance of `between` is made here
     let _ = between(&o)
             ^^^^^^^^^^^
-src/main.hype:73:5: error: this call makes an instance of `paired` that holds a type written with more than 65536 types
+src/main.hype:73:5: error: this call makes an instance of `paired` that holds a type written with more than 65536 types or nested more than 512 deep
     paired(&o)
     ^^^^^^^^^^
 src/main.hype:82:5: error: `Kept` does not implement `Copy`

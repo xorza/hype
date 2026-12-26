@@ -49,14 +49,14 @@ bool same_arguments(Generics a, Generics b) {
     }
     return true;
 }
-uint32_t argument_types(Generics g) {
-    uint32_t count = 0;
-    for (size_t i = 0; i < g.count && count <= TYPE_LIMIT; i++) {
+Nested argument_types(Generics g) {
+    Nested list = {0};
+    for (size_t i = 0; i < g.count; i++) {
         if (g.params[i]->node->kind != N_VALUE_PARAM) {
-            count = count_nested(count, g.args[i].type);
+            list = count_nested(list, g.args[i].type);
         }
     }
-    return count;
+    return list;
 }
 static const char *qualified_instance(Arena *arena, const Checked *checked, const char *name,
                                       Generics args, TypeNaming naming) {
@@ -93,7 +93,7 @@ const char *symbol_name(Arena *arena, const Function *f, const Checked *program)
 }
 
 const char *qualified_type(Arena *arena, const Checked *checked, Type type, TypeNaming naming) {
-    if (type.nested >= TYPE_LIMIT) {
+    if (oversized(type.nested)) {
         return type.name;
     }
     if (element_if_any(type)) {
@@ -171,7 +171,7 @@ const char *instance_name(Arena *arena, const char *name, Generics g) {
     if (!g.count) {
         return name;
     }
-    if (argument_types(g) > TYPE_LIMIT) {
+    if (oversized_list(argument_types(g))) {
         return combine(arena, name, "[…]", "");
     }
     Buffer out = {.arena = arena};
@@ -421,10 +421,11 @@ static void find_members(Arena *arena, Record *master, Record *record) {
         *m = master->members[i];
         // One that holds itself has no end, so nothing asks for the rest of its fields.
         m->type = record->recursive ? unknown : substitute(arena, record->generics, m->type);
-        if (m->type.nested >= TYPE_LIMIT) {
+        if (oversized(m->type.nested)) {
             diagnose(master->item->module->syntax,
                      (Problem){.span = m->at->span,
-                               .text = "the type of this is written with more than 65536 types"});
+                               .text = "the type of this is written with more than 65536 types or "
+                                       "nested more than 512 deep"});
             m->type = unknown;
         }
         record->needs_drop = record->needs_drop || needs_drop(m->type);
@@ -466,7 +467,7 @@ void fill(Record *record) {
             return;
         }
     }
-    if (master->expanding >= 128 || argument_types(record->generics) >= TYPE_LIMIT) {
+    if (master->expanding >= 128 || oversized(argument_types(record->generics))) {
         record->layout = (Layout){.alignment = 1};
         record->recursive = master->expanding >= 128;
         record->unfilled = false;

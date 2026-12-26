@@ -18,7 +18,6 @@ use program.layouts.lay_out
 use program.shape.held_fields
 use program.solve.{normalize, normalize_in}
 use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, TupleField, TyId, TyKind}
-use program.types.NODES_MAX
 use value.{Value, ValueId}
 
 /// `ty` with the argument of each generic parameter in it, from `args`, put in. A
@@ -195,7 +194,7 @@ fn fill_in(program: &mut Program, ty: TyId, open: &mut Vec[TyId]) -> FillEnd {
                 return FillEnd.Filled
             }
             // One too large is told of where it is written or made.
-            if program.types.facts(ty).node_count > NODES_MAX {
+            if program.types.facts(ty).is_too_large() {
                 program.broken_tys.insert(ty).drop()
                 return FillEnd.Filled
             }
@@ -211,7 +210,7 @@ fn fill_in(program: &mut Program, ty: TyId, open: &mut Vec[TyId]) -> FillEnd {
                 let declared = program.fields[field]
                 let ty_of_field = subst(program, declared.ty, args)
                 let facts = program.types.facts(ty_of_field)
-                let is_too_large = facts.node_count > NODES_MAX
+                let is_too_large = facts.is_too_large()
                 if is_too_large {
                     let at = program.field_location(def, &declared)
                     let error = SemaError.Resolve(ResolveError.TypeTooLarge(at))

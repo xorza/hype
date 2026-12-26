@@ -122,12 +122,16 @@ bool thread_marks(Checker *c, const Node *n, ThreadMarks *out) {
     *out = (ThreadMarks)marks;
     return valid;
 }
-enum { ASSOCIATED_BOUNDS_MAX = 128 };
-static void append_bound(Arena *arena, Parameter *p, Bound value) {
+// The most traits that one builds on, and that are gone through for the bounds of one type by what
+// their associated types are bounded by: one in an associated type of itself, with an argument that
+// grows, has no end.
+enum { SUPERTRAITS_MAX = 1024, ASSOCIATED_BOUNDS_MAX = 128 };
+// Whether the bound is one that `p` had not.
+static bool append_bound(Arena *arena, Parameter *p, Bound value) {
     Bound **tail = &p->bounds;
     while (*tail) {
         if ((*tail)->trait == value.trait && same_arguments((*tail)->args, value.args)) {
-            return;
+            return false;
         }
         tail = &(*tail)->next;
     }
@@ -137,6 +141,7 @@ static void append_bound(Arena *arena, Parameter *p, Bound value) {
     if (value.trait->lang == LI_COPY) {
         p->copyable = true;
     }
+    return true;
 }
 // Adds the bounds of each associated type that stands for `type` in the body of an instance: those
 // of the traits its function's parameters are bounded by, and of the traits these are bounded by in
@@ -146,29 +151,31 @@ static void bounds_of_associated(Checker *c, Type type, Parameter *found) {
     for (size_t i = 0; i < c->generics.count; ++i) {
         for (const Bound *b = c->generics.params[i]->bounds; b; b = b->next) {
             if (!is_effect(b->trait)) {
-                append_bound(c->arena, &reached, *b);
+                (void)append_bound(c->arena, &reached, *b);
             }
         }
     }
-    // One in an associated type of itself, with an argument that grows, has no end.
-    const Bound *goal = reached.bounds;
-    for (size_t i = 0; goal && i < ASSOCIATED_BOUNDS_MAX; ++i, goal = goal->next) {
+    size_t left = ASSOCIATED_BOUNDS_MAX;
+    for (const Bound *goal = reached.bounds; goal && left; goal = goal->next) {
         const Item *item = goal->trait->item;
+        bool associates = false;
         for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
             if (n->kind != N_ASSOC_TYPE) {
                 continue;
             }
+            associates = true;
             const Text name = spelling(item->module->syntax, token_of(n, R_NAME));
             const Type projected = project_type(goal, copy_text(c->arena, name), n);
             for (const Bound *b = type_parameter(projected)->bounds; b; b = b->next) {
                 Bound bound = *b;
-                append_bound(c->arena, &reached, bound);
+                (void)append_bound(c->arena, &reached, bound);
                 bound.args = substitute_arguments(c->arena, c->generics, b->args);
                 if (same_type(bound.args.args[0].type, type)) {
-                    append_bound(c->arena, found, bound);
+                    (void)append_bound(c->arena, found, bound);
                 }
             }
         }
+        left -= associates;
     }
 }
 const Bound *bounds_of(Checker *c, Type type) {
@@ -189,7 +196,7 @@ const Bound *bounds_of(Checker *c, Type type) {
                 }
                 Bound bound = *b;
                 bound.args = substitute_arguments(c->arena, c->generics, b->args);
-                append_bound(c->arena, &held, bound);
+                (void)append_bound(c->arena, &held, bound);
             }
         }
         bounds_of_associated(c, type, &held);
@@ -228,22 +235,34 @@ static void collect_bound(Checker *c, Parameter *p, Type type, const Node *const
     Bound b = read_bound(c, type, constraint, TRAIT_ONLY);
     c->reading_header = header;
     if (b.trait) {
-        append_bound(c->arena, p, b);
+        (void)append_bound(c->arena, p, b);
     } else {
         p->invalid_bound = true;
     }
 }
-static void inherit(Arena *arena, Parameter *p) {
+// Adds what the bounds of `p` are bounded by in turn: no trait builds on itself. Whether it leaves
+// off, as the bounds are more than `max`.
+static bool inherit_up_to(Arena *arena, Parameter *p, size_t max) {
     size_t count = 0;
-    for (const Bound *b = p->bounds; b && count < TYPE_LIMIT; b = b->next, ++count) {
+    for (const Bound *b = p->bounds; b; b = b->next) {
+        ++count;
+    }
+    for (const Bound *b = p->bounds; b; b = b->next) {
         p->invalid_bound |= b->trait->generics.params[0]->invalid_bound;
         for (const Bound *s = b->trait->supers; s; s = s->next) {
             Bound sub = *s;
             sub.inherited = true;
             sub.args = substitute_arguments(arena, b->args, s->args);
-            append_bound(arena, p, sub);
+            count += append_bound(arena, p, sub);
+        }
+        if (count > max) {
+            return true;
         }
     }
+    return false;
+}
+static void inherit(Arena *arena, Parameter *p) {
+    (void)inherit_up_to(arena, p, SIZE_MAX);
 }
 void associated_bounds(Checker *c, Parameter *p, const Node *node) {
     Type self = {.kind = TYPE_PARAM, .name = p->name, .data.parameter = p};
@@ -302,14 +321,15 @@ static bool leads_to(const Bound *bound, const Trait *to) {
     }
     return false;
 }
-static void find_circles(Checker *c, const Item *item) {
-    const Trait *trait = item->value.trait;
+static void find_circles(Checker *c, Trait *trait) {
+    const Item *item = trait->item;
     bool circular = false;
     for (Bound *b = trait->supers; b; b = b->next) {
         b->circular = leads_to(b, trait);
         circular = circular || b->circular;
     }
     if (circular) {
+        trait->generics.params[0]->invalid_bound = true;
         diagnose(item->module->syntax,
                  (Problem){.span = item->at->span,
                            .text = combine(c->arena, "`", item->name,
@@ -327,34 +347,90 @@ static void cut_circles(Trait *trait) {
     }
     trait->supers = own->next;
 }
+static bool has_too_many_supertraits(Arena *arena, const Trait *trait) {
+    // Itself is among them.
+    Parameter held = {0};
+    (void)append_bound(arena, &held, *trait->generics.params[0]->bounds);
+    return inherit_up_to(arena, &held, SUPERTRAITS_MAX + 1);
+}
+// Takes what each trait with too many that it builds on builds on. One that builds on such a trait
+// has them too: it is told of the innermost, and what is left of the others is asked again. No
+// circle is left, so there is an innermost one.
+static void cut_long(Checker *c, Trait *const *traits, size_t count) {
+    for (size_t i = 0; i < count; ++i) {
+        traits[i]->builds_on_too_many = true;
+    }
+    for (bool found = true; found;) {
+        found = false;
+        for (size_t i = 0; i < count; ++i) {
+            traits[i]->builds_on_too_many =
+                traits[i]->builds_on_too_many && has_too_many_supertraits(c->arena, traits[i]);
+        }
+        for (size_t i = 0; i < count; ++i) {
+            Trait *trait = traits[i];
+            bool innermost = trait->builds_on_too_many;
+            for (const Bound *b = trait->supers; b; b = b->next) {
+                innermost = innermost && !b->trait->builds_on_too_many;
+            }
+            trait->cut = innermost;
+        }
+        for (size_t i = 0; i < count; ++i) {
+            Trait *trait = traits[i];
+            if (!trait->cut) {
+                continue;
+            }
+            found = true;
+            const Item *item = trait->item;
+            diagnose(
+                item->module->syntax,
+                (Problem){.span = item->at->span,
+                          .text = combine(c->arena, "`", item->name,
+                                          "` builds on more than 1024 traits, one counted again "
+                                          "for each other argument it is given")});
+            trait->supers = trait->generics.params[0]->bounds->next = NULL;
+            trait->generics.params[0]->invalid_bound = true;
+        }
+    }
+}
 static void settle_bounds(Arena *arena, Trait *trait) {
     Parameter *self = trait->generics.params[0];
     inherit(arena, self);
     trait->supers = self->bounds->next;
 }
-typedef enum { FIND_CIRCLES, CUT_CIRCLES, SETTLE_BOUNDS, SETTLE_OBJECTS, SETTLED } SettleStep;
-// Has each trait hold all its supertraits, with no circle among them, and each `dyn` that a bound
-// names. After it neither changes.
+// Has each trait hold all its supertraits, with no circle among them and no more than a bound, and
+// each `dyn` that a bound names. After it neither changes.
 void settle_supertraits(Checker *c) {
-    for (SettleStep step = FIND_CIRCLES; step < SETTLED; ++step) {
-        for (Package *p = c->checked->program->first; p; p = p->following) {
-            for (Module *m = p->modules; m; m = m->next) {
-                for (const Item *item = m->scope->first; item; item = item->next) {
-                    if (item->node->kind != N_TRAIT) {
-                        continue;
-                    }
-                    if (step == FIND_CIRCLES) {
-                        find_circles(c, item);
-                    } else if (step == CUT_CIRCLES) {
-                        cut_circles(item->value.trait);
-                    } else if (step == SETTLE_BOUNDS) {
-                        settle_bounds(c->arena, item->value.trait);
-                    } else {
-                        settle_objects(c->arena, item->value.trait);
-                    }
+    size_t count = 0;
+    for (Package *p = c->checked->program->first; p; p = p->following) {
+        for (Module *m = p->modules; m; m = m->next) {
+            for (const Item *item = m->scope->first; item; item = item->next) {
+                count += item->node->kind == N_TRAIT;
+            }
+        }
+    }
+    Trait **traits = (Trait **)NEW(c->arena, Trait *, count);
+    count = 0;
+    for (Package *p = c->checked->program->first; p; p = p->following) {
+        for (Module *m = p->modules; m; m = m->next) {
+            for (const Item *item = m->scope->first; item; item = item->next) {
+                if (item->node->kind == N_TRAIT) {
+                    traits[count++] = item->value.trait;
                 }
             }
         }
+    }
+    for (size_t i = 0; i < count; ++i) {
+        find_circles(c, traits[i]);
+    }
+    for (size_t i = 0; i < count; ++i) {
+        cut_circles(traits[i]);
+    }
+    cut_long(c, traits, count);
+    for (size_t i = 0; i < count; ++i) {
+        settle_bounds(c->arena, traits[i]);
+    }
+    for (size_t i = 0; i < count; ++i) {
+        settle_objects(c->arena, traits[i]);
     }
 }
 static Function *new_method(Checker *c, const Node *n, const char *prefix, Generics args,
@@ -565,7 +641,7 @@ void derive(Checker *c, const Item *item) {
                 memcpy(args, header.args.args, header.args.count * sizeof(*args));
                 args[0] = g.args[i];
                 bound.args.args = args;
-                append_bound(c->arena, g.params[i], bound);
+                (void)append_bound(c->arena, g.params[i], bound);
                 inherit(c->arena, g.params[i]);
             }
             c->generics = g;

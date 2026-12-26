@@ -47,6 +47,8 @@ struct Trait {
     // type holds that read the trait.
     size_t order, read_by;
     bool exclusive;
+    // Whether it builds on more traits than one may, and is the one that is told of.
+    bool builds_on_too_many, cut;
     Solution **solutions;
 };
 typedef struct {

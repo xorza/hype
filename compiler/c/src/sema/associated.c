@@ -264,7 +264,7 @@ Type specialize_assoc(Arena *arena, const Parameter *param, Generics args) {
     // reaching the bound, or every field of a tuple starts the same walk again.
     Checked *checked = goal.trait->checked;
     if (checked->endless_projection || checked->projection_depth > SOLVE_DEPTH_MAX ||
-        argument_types(match.args) > TYPE_LIMIT) {
+        oversized_list(argument_types(match.args))) {
         checked->endless_projection = checked->projection_depth != 0;
         return unknown;
     }

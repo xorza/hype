@@ -77,7 +77,6 @@ use program.trait_ref.BoundedAssoc
 use program.ty.{
     Arg, ArgsId, AssocTy, DynTy, FnTy, InferVar, TupleField, TyId, TyKind, TysId, VarKind,
 }
-use program.types.NODES_MAX
 use program.used_effect.{Passing, written_count}
 use resolve.{Named, Resolver}
 use resolve.dyn_types.refuse_dyns
@@ -919,10 +918,10 @@ impl Checker {
         }
     }
 
-    /// The type `ty` of what is written at `node`: one past [`NODES_MAX`] is reported, and is the
+    /// The type `ty` of what is written at `node`: one that is [too large](TyFacts.is_too_large) is reported, and is the
     /// error, so no walk of a type meets one.
     fn bounded(self: &mut Self, ty: TyId, node: NodeId) -> TyId {
-        if self.names.program.types.facts(ty).node_count <= NODES_MAX {
+        if !self.names.program.types.facts(ty).is_too_large() {
             return ty
         }
         let at = self.names.at(node)

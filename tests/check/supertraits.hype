@@ -1,0 +1,291 @@
+//- package
+name = "hype.core"
+//- main
+// A trait has all that it builds on, however long the way to it is.
+trait T0: T1 { }
+
+trait T1: T2 { }
+
+trait T2: T3 { }
+
+trait T3: T4 { }
+
+trait T4: T5 { }
+
+trait T5: T6 { }
+
+trait T6: T7 { }
+
+trait T7: T8 { }
+
+trait T8: T9 { }
+
+trait T9: T10 { }
+
+trait T10: T11 { }
+
+trait T11: T12 { }
+
+trait T12: T13 { }
+
+trait T13: T14 { }
+
+trait T14: T15 { }
+
+trait T15: T16 { }
+
+trait T16: T17 { }
+
+trait T17: T18 { }
+
+trait T18: T19 { }
+
+trait T19: T20 { }
+
+trait T20: T21 { }
+
+trait T21: T22 { }
+
+trait T22: T23 { }
+
+trait T23: T24 { }
+
+trait T24: T25 { }
+
+trait T25: T26 { }
+
+trait T26: T27 { }
+
+trait T27: T28 { }
+
+trait T28: T29 { }
+
+trait T29: T30 { }
+
+trait T30: T31 { }
+
+trait T31: T32 { }
+
+trait T32: T33 { }
+
+trait T33: T34 { }
+
+trait T34: T35 { }
+
+trait T35: T36 { }
+
+trait T36: T37 { }
+
+trait T37: T38 { }
+
+trait T38: T39 { }
+
+trait T39: T40 { }
+
+trait T40: T41 { }
+
+trait T41: T42 { }
+
+trait T42: T43 { }
+
+trait T43: T44 { }
+
+trait T44: T45 { }
+
+trait T45: T46 { }
+
+trait T46: T47 { }
+
+trait T47: T48 { }
+
+trait T48: T49 { }
+
+trait T49: T50 { }
+
+trait T50: T51 { }
+
+trait T51: T52 { }
+
+trait T52: T53 { }
+
+trait T53: T54 { }
+
+trait T54: T55 { }
+
+trait T55: T56 { }
+
+trait T56: T57 { }
+
+trait T57: T58 { }
+
+trait T58: T59 { }
+
+trait T59: T60 { }
+
+trait T60: T61 { }
+
+trait T61: T62 { }
+
+trait T62: T63 { }
+
+trait T63: T64 { }
+
+trait T64: T65 { }
+
+trait T65: T66 { }
+
+trait T66: T67 { }
+
+trait T67: T68 { }
+
+trait T68: T69 { }
+
+trait T69: T70 { }
+
+trait T70: T71 { }
+
+trait T71: T72 { }
+
+trait T72: T73 { }
+
+trait T73: T74 { }
+
+trait T74: T75 { }
+
+trait T75: T76 { }
+
+trait T76: T77 { }
+
+trait T77: T78 { }
+
+trait T78: T79 { }
+
+trait T79: T80 { }
+
+trait T80: T81 { }
+
+trait T81: T82 { }
+
+trait T82: T83 { }
+
+trait T83: T84 { }
+
+trait T84: T85 { }
+
+trait T85: T86 { }
+
+trait T86: T87 { }
+
+trait T87: T88 { }
+
+trait T88: T89 { }
+
+trait T89: T90 { }
+
+trait T90: T91 { }
+
+trait T91: T92 { }
+
+trait T92: T93 { }
+
+trait T93: T94 { }
+
+trait T94: T95 { }
+
+trait T95: T96 { }
+
+trait T96: T97 { }
+
+trait T97: T98 { }
+
+trait T98: T99 { }
+
+trait T99: T100 { }
+
+trait T100: T101 { }
+
+trait T101: T102 { }
+
+trait T102: T103 { }
+
+trait T103: T104 { }
+
+trait T104: T105 { }
+
+trait T105: T106 { }
+
+trait T106: T107 { }
+
+trait T107: T108 { }
+
+trait T108: T109 { }
+
+trait T109: T110 { }
+
+trait T110: T111 { }
+
+trait T111: T112 { }
+
+trait T112: T113 { }
+
+trait T113: T114 { }
+
+trait T114: T115 { }
+
+trait T115: T116 { }
+
+trait T116: T117 { }
+
+trait T117: T118 { }
+
+trait T118: T119 { }
+
+trait T119: T120 { }
+
+trait T120: T121 { }
+
+trait T121: T122 { }
+
+trait T122: T123 { }
+
+trait T123: T124 { }
+
+trait T124: T125 { }
+
+trait T125: T126 { }
+
+trait T126: T127 { }
+
+trait T127: T128 { }
+
+trait T128: T129 { }
+
+trait T129: T130 { }
+
+trait T130: T131 { }
+
+trait T131: T132 { }
+
+trait T132: T133 { }
+
+trait T133: T134 { }
+
+trait T134: T135 { }
+
+trait T135: T136 { }
+
+trait T136: T137 { }
+
+trait T137: T138 { }
+
+trait T138: T139 { }
+
+trait T139 { }
+
+fn needs[@unsized T: T139](x: &T) { }
+
+fn has[T: T0](x: &T) { needs(x) }
+
+fn lends(x: &dyn T0) { needs(x) }
+
+fn main() { }

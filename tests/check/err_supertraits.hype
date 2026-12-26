@@ -1,0 +1,55 @@
+//- package
+name = "hype.core"
+//- main
+// What a trait builds on has an end: a circle is told of once, and what it would give is not said to lack.
+struct Box[T] { value: T }
+
+trait Grow[T]: Grow[Box[T]] { }
+
+fn grows[T: Grow[u8]](x: &T) { grown(x) }
+
+fn grown[T: Grow[Box[u8]]](x: &T) { }
+
+trait Left: Right { }
+
+trait Right: Left { }
+
+fn left[T: Left](x: &T) { right(x) }
+
+fn right[T: Right](x: &T) { left(x) }
+
+// Each asks the next of two arguments: the second has 1022 in all, the first 2046, and the one that builds on
+// the first is not told of.
+trait Over: Double0[u8] { }
+
+trait Double0[A]: Double1[(x: A, y: u8)] + Double1[(x: u8, y: A)] { }
+
+trait Double1[A]: Double2[(x: A, y: u8)] + Double2[(x: u8, y: A)] { }
+
+trait Double2[A]: Double3[(x: A, y: u8)] + Double3[(x: u8, y: A)] { }
+
+trait Double3[A]: Double4[(x: A, y: u8)] + Double4[(x: u8, y: A)] { }
+
+trait Double4[A]: Double5[(x: A, y: u8)] + Double5[(x: u8, y: A)] { }
+
+trait Double5[A]: Double6[(x: A, y: u8)] + Double6[(x: u8, y: A)] { }
+
+trait Double6[A]: Double7[(x: A, y: u8)] + Double7[(x: u8, y: A)] { }
+
+trait Double7[A]: Double8[(x: A, y: u8)] + Double8[(x: u8, y: A)] { }
+
+trait Double8[A]: Double9[(x: A, y: u8)] + Double9[(x: u8, y: A)] { }
+
+trait Double9[A]: Double10[(x: A, y: u8)] + Double10[(x: u8, y: A)] { }
+
+trait Double10[A] { }
+
+fn over[T: Over](x: &T) { last(x) }
+
+fn last[T: Double10[u8]](x: &T) { }
+
+fn first[T: Double8[u8]](x: &T) { second(x) }
+
+fn second[T: Double10[(x: (x: u8, y: u8), y: u8)]](x: &T) { }
+
+fn main() { }

@@ -23,7 +23,6 @@ use program.signature.{Arity, Signature}
 use program.specialize.InstanceErrors
 use program.subst.{fill, subst}
 use program.ty.TyId
-use program.types.NODES_MAX
 use resolve.Resolver
 use resolve.impl_constant.stated_constant
 use source.span.Location
@@ -71,7 +70,7 @@ pub fn constant(
     at: Location,
 ) -> Result[Comptime, Reported] {
     let Instance(def:, args:) = program.instances[instance]
-    if program.types.args_facts(args).node_count > NODES_MAX {
+    if program.types.args_facts(args).is_too_large() {
         fail program.report(SemaError.Instance(InstanceError.ConstantTooLarge(def:, at:)))
     }
     program.computed(ComptimeOf.Instance(instance), at, |program| {

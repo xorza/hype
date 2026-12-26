@@ -1,0 +1,12 @@
+main.needs(x: &T) -> ()
+  Block: ()
+main.has(x: &T) -> ()
+  Block: ()
+    value: Call needs[T]: ()
+      Binding x: &T
+main.lends(x: &dyn T0) -> ()
+  Block: ()
+    value: Call needs[dyn T0]: ()
+      Binding x: &dyn T0
+main.main() -> ()
+  Block: ()

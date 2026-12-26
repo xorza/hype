@@ -96,7 +96,7 @@ impl Sources {
 export struct Defs {
     rows: Table[Def],
     pub generics: SideTable[Def, Run],
-    pub bounds: SideTable[Def, Lazy[Run]],
+    pub bounds: SideTable[Def, Run],
     pub signatures: SideTable[Def, Lazy[Signature]],
     pub struct_fields: SideTable[Def, Lazy[Run]],
     pub enum_variants: SideTable[Def, Lazy[Run]],
@@ -149,7 +149,7 @@ impl IndexMut[DefId] for Defs { }
 - A body that was left out as something else failed is `Err`, never `OfEachInstance`: the two are different cases of one value.
 - A made definition has every fact its kind takes over: `make` matches `Made` with no wildcard.
 - `keep_bounds(&[])` gives `NO_RUN`, so "no bounds" is one key.
-- `bounds_of` panics on `Pending`: "not read yet" is never "none".
+- What reads the bounds panics before `Read.Bounds`: "not read yet" is never "none".
 
 ```
 // program/members.hype
@@ -469,7 +469,7 @@ impl Program { pub fn has_read(self: &Self, step: Read) -> bool }
 | `derived` | `adts` | `resolve/adts` | `program/shape` | after `structs` |
 | `shapes` | `adts` | `program/shape` | `program/adt`, `program/regions`, `program/shape` | on demand |
 | `assoc_values` | `traits` | `program/named_values`, `resolve/traits` | `check`, `program/assoc_regions`, `program/solve`, `resolve/traits` | on demand, all after `assoc_values`; values after `settle_values` |
-| `bounded_assocs` | `traits` | `resolve/traits` | `borrowck/same_regions`, `check` | after `type_bounds` |
+| `bounded_assocs` | `traits` | `resolve/traits` | `borrowck/same_regions`, `check` | after `bounds` |
 | `lacked_assocs` | `traits` | `resolve/traits` | `program/solve` | after `trait_impls` |
 | `unsized_assocs` | `traits` | `resolve/generics` | `program/ownership`, `resolve/traits` | after `generics` |
 | `misfits` | `traits` | `program/named_values`, `resolve/traits` | `program/solve` | after `settle_values` |
@@ -586,10 +586,8 @@ impl Resolver {
 /// A trait and its arguments: asserts that there is one for each parameter.
 pub fn trait_ref(self: &Program, def: DefId, args: ArgsId) -> TraitRef
 // types/unify.hype
-@derive(Copy, Eq)
-pub enum Unified { Alike, Apart, /** Past `SOLVE_DEPTH_MAX`: not known. */ TooDeep }
-pub fn overlaps(program: &Program, a: Header, b: Header) -> Unified
-pub fn is_written_alike(program: &Program, a: TyId, b: TyId, count: usize) -> Unified
+pub fn overlaps(program: &Program, a: Header, b: Header) -> bool
+pub fn is_written_alike(program: &Program, a: TyId, b: TyId, count: usize) -> bool
 @derive(Copy)
 pub struct Header { pub args: ArgsId, pub param_count: usize }
 // syntax/src/ast.hype
@@ -644,8 +642,7 @@ For the C bootstrap:
 typedef enum { FILL_WHOLE, FILL_BROKEN, FILL_ENDLESS } FillEnd;
 static FillEnd fill(Arena *arena, Record *master, Record *record);
 /* compiler/c/src/sema/inference.c */
-typedef enum { HEADERS_ALIKE, HEADERS_APART, HEADERS_TOO_DEEP } Unified;
-Unified overlapping_headers(Arena *arena, const Implementation *a, const Implementation *b);
+bool overlapping_headers(Arena *arena, const Implementation *a, const Implementation *b);
 ```
 
 Errors that are new, with one text in both compilers:
@@ -653,9 +650,8 @@ Errors that are new, with one text in both compilers:
 ```
 // program/error/trait_error.hype
 /// The header of an impl, at `at`, that is nested deeper than headers are compared.
-HeaderTooDeep(at: Location),          // "this type is nested deeper than the 128 levels to which impls are compared"
 /// A trait, `of`, with more supertraits than are looked for.
-SupertraitsTooMany(of: DefId),        // "`Wide` has more than 4096 supertraits"
+SupertraitsTooMany(def: DefId, at: Location), // "`Wide` builds on more than 1024 traits, …"
 // program/error/marker_error.hype
 /// A marker, `name`, that stands where it says nothing.
 Misplaced(name: Symbol, at: Location),     // "`@must_close` stands on a struct or an enum", as `@exact` is told today
@@ -723,7 +719,7 @@ drive.read_program(&mut Program, Limits)
 ├─ assoc_values
 ├─ coherence(&mut Resolver)
 │  ├─ head(&Types, TyId) -> TyHead
-│  ├─ overlaps(&Program, Header, Header) -> Unified            within a head, and against `Any`
+│  ├─ overlaps(&Program, Header, Header) -> bool               within a head, and against `Any`
 │  └─ Solver.set_impls(&mut self, ImplIndex)
 ├─ structs, lang_shapes                                        [fails: Reported, when `core` is not the compiler's]
 ├─ trait_impls(&mut Resolver)
@@ -810,7 +806,7 @@ No type of the data above names one that is not declared here or kept: `Def`, `I
 - **Parts by owner, time and writers, not by who reads.** A fact with 40 readers stands with what writes it. Refused: one part `Items` for some forty tables, which moves the large struct and does not divide it; a part for each pass, as `assoc_values`, `named_at` and `unread_bounds` are read while bodies are checked, long after the pass.
 - **`sema` stays one package**, as `compiler/hype/sema/AGENTS.md` decides, and gets an order inside. Two reasons join the one written there. Parts of it as packages need `export` on what is `pub` now, as no word of the language lets the members of a workspace alone see an item, and `ir`, `codegen`, `ide` and `lsp` would see all of it. And the whole program is checked at once, so no build gets faster. rust-analyzer keeps types, solving and inference in one crate, `hir-ty`. "Its modules use each other in a ring" in `compiler/hype/AGENTS.md` becomes "five calls on demand go round". Refused again: those calls turned round through a trait or a table of functions.
 - **`bounds` is read on demand.** The fields of structs are not: `sema/AGENTS.md` refuses that, as the answers about them would wait on values. A bound waits on no value. Refused: a fixed order of traits before types before blocks, as a default in a trait's bound may need the bounds of a trait after it; an order sorted by what names what, which is the same walk made twice.
-- **An unknown answer has a name.** `Unified.TooDeep` and `FillEnd.Endless` are cases, and the caller that can be wrong reports them. Refused: no bound at all, as headers with shared parameters can take exponential steps.
+- **An unknown answer has a name.** `FillEnd.Endless` is a case, and the caller that can be wrong reports it. Refused: no bound at all, as headers with shared parameters can take exponential steps.
 - **Impls are found by the head of `Self`.** rustc does it with [`SimplifiedType`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_middle/ty/fast_reject/index.html), and keeps blanket impls apart. Refused: `match_args` as the one-sided case of `unify`: the first compares the given regions of a `fn` and refuses an unsized type, the second does neither on purpose.
 - **`Reported` is evidence, and the compiler holds it to that.** `ARCHITECTURE.md` decides the token; today 78 places make one by hand. As rustc's [`ErrorGuaranteed`](https://rustc-dev-guide.rust-lang.org/diagnostics/error-guaranteed.html), which nothing outside its crate can build. A third source is needed for a missing row, and it asserts.
 - **Dense ids index vectors.** A type's state is one row by `TyId` in place of five maps. The row of a tuple or closure holds its layout too. Refused: a side table for `frames`, `comptimes` of instances and `closure_tuples`, which few ids have.
@@ -830,18 +826,6 @@ Three things hold for all of them:
 - **"Shared case" is a case of `tests/check/` that both compilers are held to**, text, place and order. Where one of them is wrong today, both are changed in the same batch. The bootstrap writes the file: `HYPE_BLESS=1 cargo gate-test <name>` in `tests/harness`.
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
-
-#### sema-tables-6. A depth that is passed is told
-Files: `program/solve.hype`, `resolve/traits.hype`, `check/traits.hype`, `borrowck/same_regions.hype`, `program/error/trait_error.hype`, new `tests/check/err_deep_headers.hype`, new `tests/check/supertraits.hype`, `tests/check/err_traits.hype`; `compiler/c/src/sema/inference.c`, `conformance.c`, `traits.c`
-Needs: sema-tables-5; c-7 for the last item      Waits for the owner: nothing
-- [ ] `program/solve.hype:1007`, `program/solve.hype:1165`: two headers nested past 128 levels are said not to overlap, and the first impl is taken. Target: `Unified`; coherence reports `TraitError.HeaderTooDeep(at)` at the later impl for `TooDeep`. `is_written_alike` gives it on, and the signature is reported in the same way.
-      Test: `impl[T] Deep for W[…W[T]…]` and `impl Deep for W[…W[i32]…]` with 100 levels are told to overlap, and the like for `Deeper` with 130 levels gives `HeaderTooDeep` at the second. Shared case, `err_deep_headers`.
-- [ ] `compiler/c/src/sema/inference.c:195`, `compiler/c/src/sema/conformance.c:122`: the same. Target: `Unified`, and the same error in the same places.
-      Test: the same case.
-- [ ] `program/solve.hype:705`: the list of supertraits is cut at 128 without a word, so a type that has a trait is told to lack it. Target: `with_supertraits` keeps for each bound the one that led to it, and passes over a trait that is among those before it: that is a circle, which `trait_cycles` reports. With none, each chain is as long as there are traits. As two arguments a step still double, `trait_cycles` also reports a trait with more than `SUPERTRAITS_MAX = 4096` in all, by `SupertraitsTooMany`, and the walk stops there. The two other loops over the constant (`check/traits.hype:381`, `borrowck/same_regions.hype:519`) go by associated types, which `trait_cycles` does not see: they keep 128 under a name of their own.
-      Test: `trait T0: T1 { }` … `trait T139 { }`, `fn needs[T: T139](x: &T) { }`, `fn has[T: T0](x: &T) { needs(x) }`: no error. Shared case, `supertraits`. `trait Grow[T]: Grow[Option[T]] { }` with `fn f[T: Grow[u8]]() { }`: the one error of the circle. `trait D0[A]: D1[(x: A, y: u8)] + D1[(x: u8, y: A)] { }` … `trait D12[A] { }`: `D1` has 4,094 and passes, `D0` has 8,190 and is refused. Shared case, `err_traits`.
-- [ ] `compiler/c/src/sema/traits.c:195`: C takes the chain and has no end on `Grow`, which c-7 repairs. Target: `settle_supertraits` passes over the same traits and refuses past the same 4,096.
-      Test: the same cases.
 
 #### sema-tables-8. The bootstrap takes a `dyn` with an operation by value
 Files: `compiler/c/src/sema/dynamic.c`, `tests/check/err_dyn.hype`
@@ -1053,3 +1037,7 @@ Needs: sema-tables-11      Waits for the owner: nothing
   names an associated type, and each of those is refused in both. So what names one is told of where it stands, nothing is kept of what it was read as, and no order and no circle is left. The error stands at the type that
   leaves the argument out, in place of the whole bound. `signature` keeps no `Running`: a function whose type names a value that calls the function is asked for again as it is read, and the value tells that it needs itself.
   C did not read the bounds of an associated type that no `impl` states, nor hold them to who sees the trait.
+- **sema-tables-6.** No `HeaderTooDeep` and no `Unified`: a type itself nests 512 deep at most, by `DEPTH_MAX`, reported where it is written or made, so two headers that would fit only a deeper one do not overlap, and the
+  answer is exact. The same limit ends the overflow of the stack that a type nested 20,000 deep by names came to in both compilers. 512 and not the 1,024 of Clang's `-ftemplate-depth`, as reading names that lead on to one
+  another takes half of a stack of 8 MiB there. A trait builds on 1,024 traits and not 4,096, as the bootstrap finds one among them by going through them. The supertraits are settled in one pass, `settle_supertraits`, which cuts
+  what goes in a circle or is too many, so no walk of them keeps a path or a count.

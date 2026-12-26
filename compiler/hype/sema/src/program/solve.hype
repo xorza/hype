@@ -27,7 +27,7 @@ use program.shape.{held_fields, is_derived}
 use program.subst.{is_concrete, subst, subst_args, subst_in}
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, Sizing, ThreadTrait, TyId, TyKind}
-use program.types.NODES_MAX
+use program.types.DEPTH_MAX
 use program.used_effect.is_shared_effect
 use program.vtable.{dyn_refusal, dyn_slot, dyn_traits}
 use syntax.number_type.IntType
@@ -81,7 +81,7 @@ pub enum UnmetWhy {
     Absent,
     /// The search went past its depth bound.
     TooDeep,
-    /// The search came to types of more than [`NODES_MAX`] nodes.
+    /// The search came to types that are [too large](TyFacts.is_too_large).
     TooLarge,
     /// The type is a closure that uses the effect, which is not made for sharing.
     Uses(def: DefId),
@@ -151,12 +151,12 @@ impl Holes {
     }
 }
 
-/// How deep the search of one trait follows the bounds of the impls it finds, and the
-/// traits a bound's own trait is bounded by.
+/// How deep the search of one trait follows the bounds of the impls it finds.
 pub comptime SOLVE_DEPTH_MAX: usize = 128
 
-/// How many traits the bounds of one type lead to.
-pub comptime SUPERTRAITS_MAX: usize = 128
+/// The most traits that one builds on. Each step of a chain may ask one trait of two arguments, so as many
+/// as two to its length.
+pub comptime SUPERTRAITS_MAX: usize = 1024
 
 /// The type `Self` of a trait's arguments.
 pub fn self_arg(program: &Program, trait_ref: TraitRef) -> TyId {
@@ -218,7 +218,7 @@ fn solve_at(
         fail search.unmet(program.heap, goal, UnmetWhy.TooDeep)
     }
     // What a body asks itself is held to the bound where it is written.
-    if depth > 0 && program.types.args_facts(goal.args).node_count > NODES_MAX {
+    if depth > 0 && program.types.args_facts(goal.args).is_too_large() {
         fail search.unmet(program.heap, goal, UnmetWhy.TooLarge)
     }
     let item = program.lang.item_of(goal.def)
@@ -692,8 +692,17 @@ fn bounds_hold(program: &mut Program, held: Vec[TraitRef], goal: TraitRef) -> bo
 }
 
 /// The bounds `held` and the traits they are bounded by in turn, each once, whatever ways lead to
-/// it. As many as `SUPERTRAITS_MAX`: one bounded by itself with an argument that grows has no end.
+/// it.
 pub fn with_supertraits(program: &mut Program, held: Vec[TraitRef]) -> Vec[TraitRef] {
+    supertraits_past(program, held.move(), None)
+}
+
+/// [`with_supertraits`], left once more than `max` are found, where there is one.
+pub fn supertraits_past(
+    program: &mut Program,
+    held: Vec[TraitRef],
+    max: Option[usize],
+) -> Vec[TraitRef] {
     mut found: Vec[TraitRef] = Vec.new(program.heap)
     mut open = held.move()
     mut next = 0_usize
@@ -703,7 +712,7 @@ pub fn with_supertraits(program: &mut Program, held: Vec[TraitRef]) -> Vec[Trait
                 found.push(*bound)
             }
         }
-        if next == found.len() || found.len() >= SUPERTRAITS_MAX {
+        if next == found.len() || max is Some(max) && found.len() > max {
             return found
         }
         open.clear()
@@ -736,7 +745,7 @@ pub fn own_assoc_bounds(program: &Program, item: DefId) -> Run {
 
 /// Pushes to `out` what the trait of `held` bounds its `Self` by, its arguments put in.
 fn supertraits(program: &mut Program, held: TraitRef, out: &mut Vec[TraitRef]) {
-    assert(program.has_read(Read.Bounds))
+    assert(program.has_read(Read.Supertraits))
     let own = program.bounds[held.def]
     for nth in own {
         let bound = program.predicates[nth].trait_ref
@@ -1002,9 +1011,10 @@ struct Sides { program: &Program, a: Side, b: Side }
 
 impl Sides {
     /// Unifies two arguments of the sides' headers, binding the parameters of each in
-    /// `holes`: `depth` bounds how far a binding is followed.
+    /// `holes`: they stand `depth` types deep in it. One type fits no two past [`DEPTH_MAX`], as no
+    /// program has a type as deep.
     fn unify(self: Self, a: Arg, b: Arg, holes: &mut Holes, depth: usize) -> bool {
-        if depth > SOLVE_DEPTH_MAX {
+        if depth > DEPTH_MAX && a is .Ty(_) {
             return false
         }
         let program = self.program
@@ -1014,10 +1024,10 @@ impl Sides {
             return true
         }
         if param_index(program, a.arg) is Some(index) {
-            return bind(program, index, a.side, b, holes)
+            return bind(program, index, a.side, b, holes, depth)
         }
         if param_index(program, b.arg) is Some(index) {
-            return bind(program, index, b.side, a, holes)
+            return bind(program, index, b.side, a, holes, depth)
         }
         let (x:, y:) = match a.arg, b.arg {
             .Ty(x), .Ty(y) => (x:, y:),
@@ -1134,19 +1144,27 @@ pub fn param_index(program: &Program, arg: Arg) -> Option[usize] {
 
 /// An argument, or what its hole is bound to, followed to the end.
 fn bound_hole(program: &Program, mut arg: Sided, holes: &mut Holes) -> Sided {
-    for _ in 0..=SOLVE_DEPTH_MAX {
+    // None is bound to what holds it, so no way through them comes to one twice.
+    for _ in 0..=holes.a.len() + holes.b.len() {
         let index = param_index(program, arg.arg) else { return arg }
         match holes.of(arg.side)[index] {
             Some(bound) => arg = bound,
             None => return arg,
         }
     }
-    arg
+    panic("a parameter is bound to no type that holds it")
 }
 
-/// Binds the hole `index` of `side` to `to`, where `to` does not hold it.
-fn bind(program: &Program, index: usize, side: Side, to: Sided, holes: &mut Holes) -> bool {
-    if holds_hole(program, to, (index:, side:), holes, 0) {
+/// Binds the hole `index` of `side` to `to`, which stands `depth` types deep, where `to` does not hold it.
+fn bind(
+    program: &Program,
+    index: usize,
+    side: Side,
+    to: Sided,
+    holes: &mut Holes,
+    depth: usize,
+) -> bool {
+    if holds_hole(program, to, (index:, side:), holes, depth) {
         return false
     }
     holes.of(side)[index] = Some(to)
@@ -1160,7 +1178,8 @@ fn holds_hole(
     holes: &mut Holes,
     depth: usize,
 ) -> bool {
-    if depth > SOLVE_DEPTH_MAX {
+    // As of [`Sides.unify`]: what is so deep fits nothing, and is not bound.
+    if depth > DEPTH_MAX && arg.arg is .Ty(_) {
         return true
     }
     let arg = bound_hole(program, arg, holes)
@@ -1250,8 +1269,7 @@ fn assoc_in(program: &mut Program, assoc: AssocTy, value: TyId, args: ArgsId) ->
     }
     // One no end was found of is left at once by all it is in, or each part of a tuple would look
     // for its own.
-    if program.assoc_walk.depth > SOLVE_DEPTH_MAX ||
-            program.types.args_facts(args).node_count > NODES_MAX {
+    if program.assoc_walk.depth > SOLVE_DEPTH_MAX || program.types.args_facts(args).is_too_large() {
         program.assoc_walk.is_endless = true
     }
     if program.assoc_walk.is_endless {

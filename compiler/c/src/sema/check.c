@@ -180,9 +180,15 @@ static Type any_size_behind(Checker *c, const Node *n, TypeKind outer);
 
 // One past the limit is unknown from here on, so no walk of a type meets one.
 static Type behind(Checker *c, const Node *n, TypeKind outer) {
-    const Type type = any_size_behind(c, n, outer);
-    if (type.nested >= TYPE_LIMIT) {
-        check_error(c, n, "this type is written with more than 65536 types");
+    // A name for a type and a default lead on to what they stand for, so a type is read as deep as
+    // it is nested through them, and is held to the depth before it is there.
+    const bool deep = c->type_depth > TYPE_DEPTH_LIMIT;
+    ++c->type_depth;
+    const Type type = deep ? unknown : any_size_behind(c, n, outer);
+    --c->type_depth;
+    if (deep || oversized(type.nested)) {
+        check_error(c, n,
+                    "this type is written with more than 65536 types or nested more than 512 deep");
         return unknown;
     }
     return type;
@@ -2391,8 +2397,10 @@ static Expr *infer_expression(Checker *c, const Node *n, Type want, Expect expec
         c->function->invalid = true;
         abandon_inference(e->type);
     }
-    if (e->type.nested >= TYPE_LIMIT) {
-        check_error(c, n, "the type of this is written with more than 65536 types");
+    if (oversized(e->type.nested)) {
+        check_error(
+            c, n,
+            "the type of this is written with more than 65536 types or nested more than 512 deep");
         e->type = unknown;
     }
     if (incomplete_layout(e->type)) {

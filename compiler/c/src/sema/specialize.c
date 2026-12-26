@@ -201,21 +201,18 @@ void note_instance(const Function *f, size_t first) {
     }
 }
 enum { INSTANCE_COUNT_MAX = 262144 };
-static bool too_large(Type type) {
-    return type.nested >= TYPE_LIMIT;
-}
 // Whether a body holds or measures a type past the limit, as one of a generic function may once the
 // arguments are put in.
 static bool holds_too_large(const Mir *mir) {
     for (const Local *l = mir->locals; l; l = l->next) {
-        if (too_large(l->type)) {
+        if (oversized(l->type.nested)) {
             return true;
         }
     }
     for (const BasicBlock *b = mir->blocks; b; b = b->next) {
         for (const Instruction *i = b->first; i; i = i->next) {
             if ((i->kind == QUERY_LAYOUT || i->kind == DYNAMIC_LAYOUT) &&
-                too_large(i->args[0].type)) {
+                oversized(i->args[0].type.nested)) {
                 return true;
             }
         }
@@ -298,10 +295,11 @@ static void request(Work *work, Function *caller, Function *callee, const Instru
     }
     Checked *checked = work->checked;
     Arena *arena = checked->program->arena;
-    if (argument_types(callee->generics) > TYPE_LIMIT) {
+    if (oversized_list(argument_types(callee->generics))) {
         caller->invalid = true;
         refuse_instance(arena, caller, callee, caller, at,
-                        "` whose arguments are written with more than 65536 types");
+                        "` whose arguments are written with more than 65536 types or nested more "
+                        "than 512 deep");
         return;
     }
     callee->depth = caller->depth + 1;
@@ -326,8 +324,9 @@ static void request(Work *work, Function *caller, Function *callee, const Instru
     enqueue(checked, callee);
     if (!instantiate(checked, callee)) {
         caller->invalid = true;
-        refuse_instance(arena, caller, callee, caller, at,
-                        "` that holds a type written with more than 65536 types");
+        refuse_instance(
+            arena, caller, callee, caller, at,
+            "` that holds a type written with more than 65536 types or nested more than 512 deep");
         return;
     }
     schedule(work, callee);

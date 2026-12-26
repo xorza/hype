@@ -317,7 +317,7 @@ static void start_declaration(Declaration *declaration, Declaration *parent, Che
                        .layout = record,
                        .module = item->module,
                        .syntax = item->module->syntax,
-                       .type_depth = c->type_depth + 1};
+                       .type_depth = c->type_depth};
     const size_t before = inner->syntax->error_count;
     bool hinted = false;
     for (const Node *a = child(n, R_ATTRIBUTES); a; a = a->next) {
@@ -486,10 +486,6 @@ Type declared_type(Checker *c, const Item *item, const Node *at) {
                                   .next = c->checked->cycles};
             c->checked->cycles = cycle;
         }
-        return unknown;
-    }
-    if (c->type_depth >= 256) {
-        check_error(c, at, "the C bootstrap cannot lay out more than 256 nested structs");
         return unknown;
     }
     // A chain of declarations is as long as the list of types in the program. A record
