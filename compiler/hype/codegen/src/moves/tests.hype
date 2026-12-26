@@ -80,7 +80,11 @@ impl World {
                 self.memory[to.index()] = there
             },
             .Store(value:, from:) => self.memory[value.index()] = self.regs[from.index()],
-            .Remake(to:, value:) => self.regs[to.index()] = MADE + value.index(),
+            .Remake(to:, value:) => {
+                // It may take the scratch register.
+                self.regs[r(11).index()] = 0
+                self.regs[to.index()] = MADE + value.index()
+            },
             .Pass(offset:, from:, ..) => {
                 self.passed[usize.from(offset / 8)] = self.regs[from.index()]
             },
@@ -89,8 +93,8 @@ impl World {
     }
 }
 
-/// Holds that the steps of moves of values of a class leave each where its move goes, and how many they are.
-fn runs_of(heap: Heap, class: Class, moves: &[(to: Goal, from: From)], count: usize) {
+/// Holds that the steps of moves of values of a class leave each where its move goes, and gives how many they are.
+fn steps_of(heap: Heap, class: Class, moves: &[(to: Goal, from: From)]) -> usize {
     mut list = Moves.new(heap)
     for (to:, from:) in moves {
         to.add(&mut list, *from, class)
@@ -110,11 +114,11 @@ fn runs_of(heap: Heap, class: Class, moves: &[(to: Goal, from: From)], count: us
         }
         assert(there == before.holds(*from))
     }
-    assert(actions.len() == count)
+    actions.len()
 }
 
 fn runs(heap: Heap, moves: &[(to: Goal, from: From)], count: usize) {
-    runs_of(heap, Class.Word, moves, count)
+    assert(steps_of(heap, Class.Word, moves) == count)
 }
 
 fn reg(number: u8) -> Goal {
@@ -174,6 +178,34 @@ test "moves that run at once each read what was there" fn(heap: Heap) {
     runs(heap, &mixed, 9)
 }
 
+/// Four places at once, two registers and two in memory, each of what one of the four holds or of a value that is made: 5^4 lists.
+test "whatever goes where, each place ends with what its source held" fn(heap: Heap) {
+    for (class:, regs:) in &[
+        (class: Class.Word, regs: [r(1), r(2)]),
+        (class: Class.F64, regs: [f(1), f(2)]),
+        (class: Class.V256, regs: [f(1), f(2)]),
+    ] {
+        let goals = [Goal.To(To.Reg(regs[0])), Goal.To(To.Reg(regs[1])), memory(1), memory(2)]
+        let sources = [
+            From.Reg(regs[0]),
+            From.Reg(regs[1]),
+            in_memory(1),
+            in_memory(2),
+            From.Nowhere(v(7)),
+        ]
+        for list in 0..625_usize {
+            let nth = |digit: usize| sources[list / digit % 5]
+            let moves = [
+                (to: goals[0], from: nth(1)),
+                (to: goals[1], from: nth(5)),
+                (to: goals[2], from: nth(25)),
+                (to: goals[3], from: nth(125)),
+            ]
+            steps_of(heap, *class, &moves).drop()
+        }
+    }
+}
+
 test "a vector goes through no general register" fn(heap: Heap) {
     let ring = [(to: float(1), from: From.Reg(f(2))), (to: float(2), from: From.Reg(f(1)))]
     let of_memory = [
@@ -194,10 +226,10 @@ test "a vector goes through no general register" fn(heap: Heap) {
         list.write(Scratch(general: r(11), float: f(15)), &mut actions)
         actions
     }
-    runs_of(heap, Class.V256, &ring, 3)
+    assert(steps_of(heap, Class.V256, &ring) == 3)
     // While the register of floats keeps the place of a ring, memory goes to memory a word at a time.
-    runs_of(heap, Class.V256, &of_memory, 5)
-    runs_of(heap, Class.V256, &made, 4)
+    assert(steps_of(heap, Class.V256, &of_memory) == 5)
+    assert(steps_of(heap, Class.V256, &made) == 4)
     for moves in &[ring.as_slice(), of_memory.as_slice(), made.as_slice()] {
         for action in &steps(*moves) {
             let reg = match *action {

@@ -552,18 +552,6 @@ A case in `tests/run/` is held by both compilers, and the bootstrap writes its `
 
 ### Tests that would have found them
 
-#### backend-11. Let the checker of a plan hold all that `Needs` says
-Files: `codegen/src/check_plan.hype`, `codegen/src/allocate/tests.hype`, `codegen/src/moves.hype`, `codegen/src/moves/tests.hype`, `codegen/src/frame.hype`, `codegen/AGENTS.md`
-Needs: backend-8      Waits for the owner: nothing
-- [ ] `codegen/src/check_plan.hype:203`: `inst` never reads `needs.result`. A plan with the quotient in `rbx`, or the two results of a call exchanged, passes. Target: `Fault.WrongResult` where `needs.result` names another register than `plan.given`.
-- [ ] `codegen/src/check_plan.hype:232`: an operand that may be in any register is accepted in one that the instruction overwrites before it read all. Target: for `Need.Any`, `Fault.Overwritten` where the register is in `needs.lost`, or is a `Need.In` or a `Pass` of another value. The use at `:224` becomes `NoRegister`.
-- [ ] `codegen/src/check_plan.hype:84`: what the first block begins with is taken for true. Target: each `Held` of `starts[ENTRY]` is held to `selected.incoming`, and the parameters that came on the stack to `plan.came_on_stack`: `Fault.WrongStart`.
-- [ ] `codegen/src/check_plan.hype:152`, `:203`: a value in a scratch register stays there over an instruction, though the instruction may use that register on its way. Target: `.Inst` and `.Remake` set `registers.scratch` and `registers.float_scratch` to nothing.
-      Test: the sweep in `codegen/src/allocate/tests.hype:130` also changes, one at a time, `given` of each value with a fixed result (`WrongResult`), a register of `reads` to one that is lost (`Overwritten`), two of `starts[ENTRY]` exchanged (`WrongStart`), and puts a read of a scratch register after an instruction (`Misread`).
-- [ ] `codegen/src/allocate/tests.hype:109`: the function that is planned has a quotient, a remainder and a call, and no other instruction that asks for a register. Target: a table of `Op`s added to `crowded`: `MulWide`, `AtomicCompareSwap`, `Syscall`, a `Mul` of `u64` with its check, and `Vector(Lt, U64)`.
-- [ ] `codegen/src/moves.hype:308`: the moves are held by a dozen lists. Target: all maps from 4 places, two registers and two in memory, to 5 sources, those four and one that is made again: 5^4 = 625 lists. Test: each ends with every place holding what its source held before.
-- [ ] `codegen/src/frame.hype:114`: no test asks where saved floats are. Test: with `rbx` and two floats saved and 24 bytes of slots, `saved_float(0)`, `saved_float(1)` and `saved_float_below` differ by 16 and lie below the 8 bytes of `rbx`, by numbers written out by hand.
-
 #### backend-12. Hold the other targets to their own code
 Files: `tests/harness/tests/hype/self_hosted.rs`, `tests/run/called_by_system.hype`, `tests/run/called_by_system.out`, `tests/ir/numbers.hype`, `tests/ir/vectors.x86_64-linux.ir`, `tests/ir/numbers.x86_64-linux.ir`, `tests/ir/called_by_c.x86_64-windows.ir`
 Needs: backend-11      Waits for the owner: nothing
@@ -740,3 +728,4 @@ Needs: backend-6, backend-7, backend-8, backend-25      Waits for the owner: not
 ## Changed
 
 - **backend-4**: the function that C calls with a comparison of `u64` parts is `compared` in the program of `a_library_of_c_calls_functions_of_the_program` and not one of the random calls: those call other functions, for which every register is saved anyway.
+- **backend-11**: `Fault.NotSaved` names the register and not a value, as what an instruction loses is no value's, and an operand in a register that another value is asked in needs no fault of its own: a register holds one value, so that is a `Misread`.

@@ -60,6 +60,12 @@ impl Draft {
         self.give(Class.F64, Op.Float(op:, lhs:, rhs:))
     }
 
+    /// Of a kernel's function, whose number is the first.
+    pub fn call_kernel(self: &mut Self, args: &[ValueId]) -> ValueId {
+        let args = self.function.push_list(args)
+        self.give(Class.Word, Op.Syscall(args:, run: None))
+    }
+
     pub fn call(self: &mut Self, args: &[ValueId]) -> ValueId {
         let args = self.function.push_list(args)
         self.give(Class.Nothing, Op.Call(callee: Callee.Function(Id.new(0)), args:))

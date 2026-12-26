@@ -1,3 +1,4 @@
+use any_reg.AnyReg
 use collections.id.Id
 use core.alloc.Heap
 use core.cmp.{max, min}
@@ -6,6 +7,7 @@ use core.vec.Vec
 use ir.function.{Function, Slot}
 use ir.inst.{Class, Inst, Op, ValueId}
 use plan.Plan
+use reg.{FpReg, Reg}
 use size.{SIZE_PAST_ALL, multiple_from, saturating_add}
 
 /// Where a function keeps what it holds in memory. From the stack pointer upwards: the arguments its
@@ -164,4 +166,22 @@ test "a value is kept in as many bytes as its class has" fn(heap: Heap) {
     assert(frame.size == 80)
     // Past the frame, and the two words above it.
     assert(frame.spill(last) == 80 + 16 + 40)
+}
+
+test "a register of floats is saved whole, below the general ones" fn(heap: Heap) {
+    mut function = Function.new(heap)
+    function.slots.push(Slot(size: 24, align: 8)).drop()
+    mut plan = Plan.new(heap)
+    plan.saved.push(AnyReg.general(Reg(number: 3)))
+    plan.saved_floats.push(AnyReg.float(FpReg(number: 6)))
+    plan.saved_floats.push(AnyReg.float(FpReg(number: 7)))
+    mut frame = Frame.new(heap)
+    assert(frame.lay_out(&function, &plan, 0))
+    // The slot is at 0 up to 24, the two of 16 bytes at 32 and 48, and the general one at 72 up to the
+    // caller's frame pointer at 80, a multiple of 16.
+    assert(frame.size == 72)
+    assert(frame.saved_float(0) == 32)
+    assert(frame.saved_float(1) == 48)
+    assert(frame.saved_float_below(0) == 80 - 32)
+    assert(frame.saved_float_below(1) == 80 - 48)
 }

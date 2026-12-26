@@ -516,15 +516,14 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
 | backend-18 | Say that debug info is too large, and leave room for its length | Debug info that is too large is told and not cut | - |
-| backend-11 | Let the checker of a plan hold all that `Needs` says | The checker of a plan holds what it says, before allocation changes | - |
-| backend-12 | Hold the other targets to their own code | The other targets are held too | backend-11 |
+| backend-12 | Hold the other targets to their own code | The other targets are held too | - |
 | backend-13 | Hold a function of the form to its signature | A function is held to its signature | backend-12 |
 | backend-21 | Hold the bytes that the three writers make | The bytes of the writers are held, before their layout changes | - |
 | backend-22 | Say where each part of a file is before it is written | A file is laid out before it is written | backend-21 |
 | backend-23 | Name each library once | A library has one name | backend-22 |
 | backend-25 | Move conversions and calls out of `build.hype` | The conversions out of the largest file of `ir` | - |
 | backend-26 | Say each thing about the form once | Each rule of the form once | backend-25 |
-| backend-27 | Give a call its convention, and a register its kind | A call has its convention by its type | backend-11 |
+| backend-27 | Give a call its convention, and a register its kind | A call has its convention by its type | - |
 | backend-28 | Write the common part of the runtime once | The runtime's common half once | - |
 | core-std-18 | `fs`, `process` and `env` stand apart from `platform` | The system apart from the effects; cuts a ring of 16 files | core-std-2 to core-std-5 |
 | core-std-20 | The idle workers as a type that is tested | Who waits is one state, which a test can drive | - |

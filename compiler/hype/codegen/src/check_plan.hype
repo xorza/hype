@@ -3,16 +3,18 @@
 //! time from what the plan says the registers hold as it begins, which each way there must leave.
 
 use any_reg.{AnyReg, REGS_MAX}
+use arguments.ArgLoc
 use collections.id.items_of
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.Show
+use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
 use core.vec.Vec
-use ir.function.{BlockId, Function}
+use ir.function.{BlockId, ENTRY, Function}
 use ir.inst.{Class, Op, ValueId}
-use needs.Needs
+use needs.{Need, Needs}
 use plan.{Action, Plan, Reads}
 use registers.Registers
 use select.Selected
@@ -28,10 +30,16 @@ pub enum Fault {
     WrongWay(from: BlockId, to: BlockId, value: ValueId),
     /// A value is read from memory that is not written there.
     NotInMemory(value: ValueId),
-    /// An instruction gives a value over another it still reads, or in no register.
-    Overwritten(value: ValueId),
-    /// A register that a call keeps is written, and not given back.
-    NotSaved(value: ValueId),
+    /// An instruction reads a value from a register that it loses before it read all.
+    Overwritten(at: ValueId, value: ValueId),
+    /// A value that is read is given in no register.
+    NoRegister(value: ValueId),
+    /// A value is given in another register than its instruction gives it in.
+    WrongResult(value: ValueId),
+    /// A parameter of the function is not where its caller puts it.
+    WrongStart(value: ValueId),
+    /// A register that the function gives back is written, and not saved.
+    NotSaved(reg: AnyReg),
 }
 
 comptime NOTHING: Option[ValueId] = None
@@ -70,6 +78,7 @@ pub fn check(
         memory: Map.new(heap),
         passed: Map.new(heap),
     )
+    running.are_at_the_start()?
     for block in function.blocks.ids() {
         running.block(block)?
     }
@@ -77,6 +86,37 @@ pub fn check(
 }
 
 impl Running {
+    /// Whether the parameters of the function are held where its caller leaves them.
+    fn are_at_the_start(self: &Self) -> Result[(), Fault] {
+        let plan = self.plan
+        for held in items_of(plan.held.as_slice(), plan.starts[ENTRY.index()]) {
+            if !(self.incoming(held.value) is Some(.Reg(reg)) && reg == held.reg) {
+                fail Fault.WrongStart(held.value)
+            }
+        }
+        for (value:, offset:) in &plan.came_on_stack {
+            if !(self.incoming(*value) is Some(.Stack(offset: at, ..)) && at == *offset) {
+                fail Fault.WrongStart(*value)
+            }
+        }
+        // They are listed in turn. Another that is in no register is written to memory by nobody.
+        mut came = plan.came_on_stack.iter()
+        for nth in self.function.blocks[ENTRY].params {
+            if plan.is_in_memory[nth] && plan.given[nth] is None {
+                let value = ValueId.new(nth)
+                if !(came.next() is Some(it) && it.value == value) {
+                    fail Fault.WrongStart(value)
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn incoming(self: &Self, value: ValueId) -> Option[ArgLoc] {
+        let is_param = self.function.blocks[ENTRY].params.contains(value.index())
+        is_param.then(|| self.selected.incoming[value.index()])
+    }
+
     fn block(self: &mut Self, id: BlockId) -> Result[(), Fault] {
         self.memory.clear()
         for reg in &mut self.regs {
@@ -169,7 +209,10 @@ impl Running {
                 self.memory.insert(value, self.regs[from.index()]).drop()
                 Ok(())
             },
-            .Remake(to:, value:) => self.set(to, Some(value)),
+            .Remake(to:, value:) => {
+                self.lose_scratch()?
+                self.set(to, Some(value))
+            },
             .Pass(offset:, from:, ..) => {
                 self.passed.insert(offset, self.regs[from.index()]).drop()
                 Ok(())
@@ -196,10 +239,16 @@ impl Running {
 
     fn set(self: &mut Self, reg: AnyReg, value: Option[ValueId]) -> Result[(), Fault] {
         if !self.is_free(reg) {
-            fail Fault.NotSaved(value else ValueId.new(0))
+            fail Fault.NotSaved(reg)
         }
         self.regs[reg.index()] = value
         Ok(())
+    }
+
+    /// What an instruction may use on its way holds nothing after it.
+    fn lose_scratch(self: &mut Self) -> Result[(), Fault] {
+        self.set(self.registers.scratch, None)?
+        self.set(self.registers.float_scratch, None)
     }
 
     fn inst(self: &mut Self, value: ValueId) -> Result[(), Fault] {
@@ -207,15 +256,22 @@ impl Running {
         let op = self.selected.ops[value.index()]
         let reads = self.plan.reads[value.index()]
         if !(op is .Given(..)) {
-            if self.misread(op.operands().own(), needs, reads) is Some(read) {
+            let operands = op.operands()
+            let own = operands.own()
+            for nth in 0..own.len() {
+                if needs.operands[nth] == Need.Any &&
+                        reads[nth] is Some(reg) &&
+                        needs.lost.has(reg) {
+                    fail Fault.Overwritten(at: value, value: own[nth])
+                }
+            }
+            if self.misread(own, needs, reads) is Some(read) {
                 fail Fault.Misread(at: value, value: read)
             }
             for reg in needs.lost.iter() {
-                if !self.is_free(reg) {
-                    fail Fault.NotSaved(value)
-                }
-                self.regs[reg.index()] = NOTHING
+                self.set(reg, None)?
             }
+            self.lose_scratch()?
             self.passed.clear()
         }
         if self.function.insts[value].class == Class.Nothing {
@@ -223,9 +279,12 @@ impl Running {
         }
         let to = self.plan.given[value.index()] else {
             if self.selected.is_read(value) {
-                fail Fault.Overwritten(value)
+                fail Fault.NoRegister(value)
             }
             return Ok(())
+        }
+        if needs.result is Some(result) && result != to {
+            fail Fault.WrongResult(value)
         }
         self.set(to, Some(value))
     }
