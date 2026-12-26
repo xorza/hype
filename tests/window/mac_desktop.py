@@ -190,6 +190,7 @@ def play_pointer(program):
     press(program, 2)
     check(program.ask("cursor") == "cursor another 1", "the pointer is seen")
     press(program, 3, "PointerMoved 10.5 20.0")
+    check(program.ask("warped") == "warped 10.5 20", "the pointer was put elsewhere")
     program.act("point", EXITED, 10.5, 20, says=["PointerLeft"])
     program.expect_quiet()
 

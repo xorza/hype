@@ -1,6 +1,6 @@
 // Is loaded into a program that opens a window, and gives AppKit from within what a person would do, as `mac_desktop.py` says it by
 // a line for each: from without it takes a permission that a person gives, and a screen that is on and not locked. What the
-// person's Mac has for a keyboard, a layout and a pace of its screen is put in the place of its own, so it is the same on each.
+// person's Mac has for a keyboard, a layout, a pointer and a pace of its screen is put in the place of its own, so it is the same on each.
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
 #import <IOSurface/IOSurface.h>
@@ -12,6 +12,8 @@
 static NSString *layout = @"com.apple.keylayout.US";
 static NSUInteger held;
 static NSCursor *shown;
+// Where the program last put the pointer, from the upper left corner of the first screen.
+static CGPoint warped;
 
 @interface NSView (Hype)
 - (void)tick:(id)link;
@@ -33,6 +35,7 @@ static TISInputSourceRef current_layout(void) { return layout_of(layout); }
 static TISInputSourceRef latin_layout(void) { return layout_of(@"com.apple.keylayout.US"); }
 static UInt8 keyboard(void) { return 40; }
 static PhysicalKeyboardLayoutType kind(SInt16 type) { return kKeyboardANSI; }
+static CGError warp(CGPoint to) { warped = to; return kCGErrorSuccess; }
 
 #define INSTEAD(new, old) \
     __attribute__((used, section("__DATA,__interpose"))) static const void *of_##old[] = {(void *)new, (void *)old};
@@ -40,6 +43,7 @@ INSTEAD(current_layout, TISCopyCurrentKeyboardLayoutInputSource)
 INSTEAD(latin_layout, TISCopyCurrentASCIICapableKeyboardLayoutInputSource)
 INSTEAD(keyboard, LMGetKbdType)
 INSTEAD(kind, KBGetLayoutType)
+INSTEAD(warp, CGWarpMouseCursorPosition)
 
 static NSWindow *window(void) {
     for (NSWindow *each in NSApp.windows)
@@ -200,6 +204,10 @@ static void obey(NSString *line) {
         [view resetCursorRects];
         printf("= cursor %s %g\n", shown == NSCursor.IBeamCursor ? "text" : shown == NSCursor.arrowCursor ? "arrow" : "another",
             shown.image.size.width);
+    } else if ([does isEqual:@"warped"]) {
+        NSPoint place = NSMakePoint(warped.x, NSScreen.screens[0].frame.size.height - warped.y);
+        place = [view convertPoint:[of convertPointFromScreen:place] fromView:nil];
+        printf("= warped %g %g\n", place.x, place.y);
     } else if ([does isEqual:@"state"])
         printf("= state %g %g %d %d %d '%s'\n", of.contentView.bounds.size.width, of.contentView.bounds.size.height, of.isZoomed,
             of.isMiniaturized, (of.styleMask & NSWindowStyleMaskFullScreen) != 0, of.title.UTF8String);
