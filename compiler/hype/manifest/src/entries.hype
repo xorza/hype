@@ -27,6 +27,10 @@ pub struct Reader {
 @derive(Copy)
 pub struct Entry[K] { key: K, pub key_at: Span, pub value: NodeId }
 
+/// A field of a named tuple: `name: value`.
+@derive(Copy)
+pub struct NamedField { pub name: &Str, pub name_at: Span, pub value: NodeId, pub field: NodeId }
+
 impl Reader {
     pub fn new(
         heap: Heap,
@@ -69,6 +73,40 @@ impl Reader {
             read.push(Entry(key:, key_at:, value:))
         }
         read
+    }
+
+    /// Gives each field of the named tuple `value` to `read`, which says whether to go on. What is no named
+    /// tuple, or no named field, is reported as not of `form`, and ends it. `()` has no field.
+    pub fn each_field(
+        self: &mut Self,
+        value: NodeId,
+        form: Form,
+        read: &mut fn(&mut Reader, NamedField) -> bool,
+    ) {
+        let ast = self.ast
+        let text = self.text
+        let fields = match ast.node(value) {
+            .Tuple(fields) => ast.list(fields),
+            .Unit => return,
+            _ => {
+                self.expected(form, value)
+                return
+            },
+        }
+        for field in fields {
+            let (name:, value:) = match ast.node(*field) {
+                .Labeled(name:, value:) => (name:, value:),
+                _ => {
+                    self.expected(form, *field)
+                    return
+                },
+            }
+            let name_at = ast.tokens().span(text, name)
+            let name = token_text(ast.tokens(), text, name)
+            if !read(self, NamedField(name:, name_at:, value:, field: *field)) {
+                return
+            }
+        }
     }
 
     pub fn error(self: &mut Self, error: ManifestError) {

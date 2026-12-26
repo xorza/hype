@@ -13,6 +13,8 @@ use error.{Form, ManifestError}
 use package.Manifest
 use package_name.PackageName
 use release.{At, CommitId, Origin, Release}
+use repository.Repository
+use root_rules.RootRules
 use source.diagnostic.Place
 use source.source_file.FileId
 use source.span.Span
@@ -42,7 +44,7 @@ fn release(heap: Heap, folder: &Str, at: At) -> Source {
         Release(
             name: PackageName.new(heap, "mona.json") else { panic("a name") },
             origin: Origin(
-                repository: String.from(heap, "https://x.org/json"),
+                repository: Repository.new(heap, "https://x.org/json") else { panic("an address") },
                 folder: String.from(heap, folder),
                 at:,
                 hash: ContentHash.new(HASH) else { panic("a hash") },
@@ -72,12 +74,44 @@ test "an entry names a release of a repository" fn(heap: Heap) {
     assert(dependencies[1].source == release(heap, "library/json", At.Commit(commit)))
     let folder = Source.Folder(String.from(heap, "../c"))
     assert(dependencies[2].source == folder)
-    let pins = manifest.pins()
+    let RootRules(allow_unsafe:, allow_effects:, pins:) = manifest.rules() else {
+        panic("it is alone")
+    }
+    assert(allow_unsafe is None)
+    assert(allow_effects is None)
     assert(pins.len() == 1)
     assert(pins[0].source == release(heap, "", At.Commit(commit)))
     assert(String.from(heap, At.Tag(version)).as_str() == "v1.4.0")
     assert(String.from(heap, At.Commit(commit)).as_str() == COMMIT)
     assert(At.Commit(commit).shown(heap).as_str() == "da39a3ee5e6b")
+}
+
+test "the address of a repository is one that no program takes for an option" fn(heap: Heap) {
+    for (address:, is_taken:) in &[
+        (address: "ssh://git@example.org/json", is_taken: true),
+        (address: "ssh://[::1]/json", is_taken: true),
+        (address: "ssh://example.org:22/json", is_taken: true),
+        (address: "https://example.org", is_taken: true),
+        (address: "https://example.org/-a", is_taken: true),
+        (address: "https://example.org/a%20b@c", is_taken: true),
+        (address: "ssh://-oProxyCommand=y/json", is_taken: false),
+        (address: "ssh://x@-oProxyCommand=y/json", is_taken: false),
+        (address: "ssh://x@y@-oProxyCommand=y/json", is_taken: false),
+        (address: "ssh://-oProxyCommand=y@example.org/json", is_taken: false),
+        (address: "ssh://[-oX]/json", is_taken: false),
+        (address: "ssh://%2DoProxyCommand=y/json", is_taken: false),
+        (address: "ssh://git@/json", is_taken: false),
+        (address: "https://:80/json", is_taken: false),
+        (address: "https:///json", is_taken: false),
+        (address: "http://example.org/json", is_taken: false),
+        (address: "example.org/json", is_taken: false),
+    ] {
+        let repository = Repository.new(heap, *address)
+        assert((repository is Some(_)) == *is_taken)
+        if &repository is Some(repository) {
+            assert(repository.as_str() == *address)
+        }
+    }
 }
 
 test "each wrong field of a release is an error" fn(heap: Heap) {
@@ -198,8 +232,28 @@ test "a workspace has the pins of its members" fn(heap: Heap) {
     let path = Source.Folder(String.from(heap, "../std"))
     assert(workspace.members().len() == 2)
     assert(workspace.members()[1].path.as_str() == ".")
-    assert(workspace.pins().len() == 1)
-    assert(workspace.pins()[0].source == path)
+    let RootRules(allow_unsafe:, allow_effects:, pins:) = workspace.rules()
+    assert(allow_unsafe is None)
+    assert(allow_effects is None)
+    assert(pins.len() == 1)
+    assert(pins[0].source == path)
+    // A member has none to state, which is not to say that it states none.
+    let text = "name = \"mona.a\""
+    let ast = Ast.parse_manifest(heap, text)
+    for (standing:, is_root:) in &[
+        (standing: Standing.Alone, is_root: true),
+        (standing: Standing.Member(None), is_root: false),
+        (standing: Standing.Member(Some(&workspace)), is_root: false),
+    ] {
+        let read = Manifest.read(heap, &ast, text, *standing, &mut symbols, &mut errors)
+        let manifest = read.move() else { panic("a manifest") }
+        assert((manifest.rules() is Some(_)) == *is_root)
+        if manifest.rules() is Some(rules) {
+            assert(rules.allow_unsafe is None)
+            assert(rules.allow_effects is None)
+            assert(rules.pins.is_empty())
+        }
+    }
     // A pin is of a package, never the word for one of the workspace's own.
     let (errors:, ..) = read(heap, "pins = (std: workspace)")
     let at = Span.new(13, 22)

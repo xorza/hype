@@ -19,6 +19,8 @@ use manifest.error.ManifestError
 use manifest.folder_path.within
 use manifest.package.{CORE_PACKAGE, MANIFEST_FILE, Manifest}
 use manifest.release.Origin
+use manifest.repository.Repository
+use manifest.root_rules.RootRules
 use manifest.standing.Standing
 use manifest.workspace.{ROOT, WORKSPACE_FILE, Workspace}
 use package_files
@@ -131,7 +133,7 @@ impl PackageGraph {
         }
         graph.core = graph.member_core()?
         graph.follow_folders()
-        let has_pins = graph.pins() is Some(pins) && !pins.is_empty()
+        let has_pins = graph.rules() is Some(rules) && !rules.pins.is_empty()
         if graph.has_release || has_pins {
             graph.choose()?
         }
@@ -401,14 +403,14 @@ impl PackageGraph {
         place
     }
 
-    /// The pins of what is built: those of its workspace, or of the one package.
+    /// The rules of what is built: those of its workspace, or of the one package.
     /// `None` where that file has errors, or nothing is built.
-    fn pins(self: &Self) -> Option[&[Dependency]] {
+    fn rules(self: &Self) -> Option[&RootRules] {
         let root = &self.nodes[*self.roots.as_slice().get(0)?]
-        Some(match root.workspace {
-            Some(workspace) => self.workspaces[workspace].stated.as_ref()?.pins(),
-            None => root.manifest.as_ref()?.pins(),
-        })
+        match root.workspace {
+            Some(workspace) => Some(self.workspaces[workspace].stated.as_ref()?.rules()),
+            None => root.manifest.as_ref()?.rules(),
+        }
     }
 
     /// Chooses a release of each package that is asked of a repository, and gives each package what it
@@ -531,8 +533,8 @@ impl PackageGraph {
             Some(workspace) => &self.workspaces[workspace].folder,
             None => &self.nodes[root].folder,
         }
-        let pins = self.pins() else { return Ok(Vec.new(heap)) }
-        for pin in pins {
+        let rules = self.rules() else { return Ok(Vec.new(heap)) }
+        for pin in &rules.pins {
             match &pin.source {
                 .Folder(path) => paths.push(join(heap, above.shown.as_str(), path.as_str())),
                 .Repository(release) => {
@@ -605,7 +607,7 @@ impl PackageGraph {
             fail unusable(
                 heap,
                 by,
-                origin.repository.as_str(),
+                &origin.repository,
                 Some(origin.at),
                 ReleaseError.NoPackage(folder.move()),
             )
@@ -677,11 +679,11 @@ impl PackageGraph {
 
     /// The repositories that the root names itself: in a member's manifest, in the workspace's file, or
     /// by a pin.
-    fn named_repositories(self: &Self, taken: &Taken, members: &[usize]) -> Vec[String] {
-        mut named: Vec[String] = Vec.new(self.heap)
+    fn named_repositories(self: &Self, taken: &Taken, members: &[usize]) -> Vec[Repository] {
+        mut named: Vec[Repository] = Vec.new(self.heap)
         mut lists: Vec[&[Dependency]] = Vec.new(self.heap)
-        if self.pins() is Some(pins) {
-            lists.push(pins)
+        if self.rules() is Some(rules) {
+            lists.push(rules.pins.as_slice())
         }
         if taken.workspace is Some(workspace) {
             if &self.workspaces[workspace].stated is Some(stated) {
@@ -696,7 +698,7 @@ impl PackageGraph {
         for list in &lists {
             for dependency in *list {
                 if &dependency.source is .Repository(release) {
-                    named.push(String.from(self.heap, release.origin.repository.as_str()))
+                    named.push(release.origin.repository.copy(self.heap))
                 }
             }
         }
@@ -704,7 +706,7 @@ impl PackageGraph {
     }
 
     /// Gives the packages `used` what they take, and every package that brings in.
-    fn take(self: &mut Self, taken: &Taken, used: Vec[usize], named: &[String]) {
+    fn take(self: &mut Self, taken: &Taken, used: Vec[usize], named: &[Repository]) {
         mut used = used.move()
         mut next = 0_usize
         while next < used.len() {

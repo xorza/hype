@@ -3,11 +3,10 @@ use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
-use entries.Reader
+use entries.{NamedField, Reader}
 use error.{Form, ManifestError}
 use source.span.Span
 use syntax.node.{Node, NodeId}
-use syntax.tokens.token_text
 
 /// An option as a package declares it, with its default, or as what is built sets it:
 /// `audio: false`.
@@ -24,44 +23,27 @@ impl PackageOption {
     /// Reads `options`, `value`: a named tuple, a field an option, each name once. The first that is
     /// wrong is what is reported.
     pub fn read_all(reader: &mut Reader, value: NodeId) -> Vec[PackageOption] {
-        let ast = reader.ast
-        let text = reader.text
         mut options: Vec[PackageOption] = Vec.new(reader.heap)
-        let fields = match ast.node(value) {
-            .Tuple(fields) => ast.list(fields),
-            // No option.
-            .Unit => return options,
-            _ => {
-                reader.expected(Form.Options, value)
-                return options
-            },
-        }
-        for field in fields {
-            let (name:, value:) = match ast.node(*field) {
-                .Labeled(name:, value:) => (name:, value:),
-                _ => {
-                    reader.expected(Form.Options, *field)
-                    break
-                },
-            }
-            let at = ast.tokens().span(text, name)
-            let written = token_text(ast.tokens(), text, name)
-            let name = reader.symbols.intern(written)
+        mut read = |reader: &mut Reader, field: NamedField| {
+            let NamedField(name:, name_at: at, value:, field:) = field
+            let name = reader.symbols.intern(name)
             if options.iter().any(|option| option.name == name) {
                 reader.error(ManifestError.DuplicateOption(at))
-                break
+                return false
             }
-            let number = match ast.node(value) {
+            let number = match reader.ast.node(value) {
                 .Unary(op: .Neg, operand:) => operand,
                 _ => value,
             }
-            let is_number = ast.node(number) is .Int | .Float
-            if !is_number && !(ast.node(value) is .True | .False) {
+            let is_number = reader.ast.node(number) is .Int | .Float
+            if !is_number && !(reader.ast.node(value) is .True | .False) {
                 reader.expected(Form.OptionValue, value)
-                break
+                return false
             }
-            options.push(PackageOption(name:, at:, field: *field))
+            options.push(PackageOption(name:, at:, field:))
+            true
         }
+        reader.each_field(value, Form.Options, &mut read)
         options
     }
 }

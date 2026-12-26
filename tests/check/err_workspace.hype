@@ -17,7 +17,7 @@ dependencies = (std: workspace)
 //- other/lib
 //- shared/package
 name = "corpus.shared"
-allow_unsafe = ["hype.std"]
+allow_unsafe = 1
 pins = ()
 members = ["a"]
 //- shared/lib

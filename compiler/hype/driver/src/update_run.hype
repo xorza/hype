@@ -18,6 +18,7 @@ use manifest.content_hash.ContentHash
 use manifest.dependency.StatedBy
 use manifest.manifest_edit.{Moved, with_releases}
 use manifest.release.{At, Origin}
+use manifest.repository.Repository
 use manifest.version.Version
 use package_files.read_text
 use reader.Reader
@@ -59,8 +60,8 @@ pub fn update(heap: Heap, labels: &[&Str]) -> Result[(), LoadError]
         }
     }
     mut releases = Releases.new(heap, Reader.Command)
-    mut newest: Map[String, Option[Version]] = Map.new(heap)
-    mut hashes: Map[String, ContentHash] = Map.new(heap)
+    mut newest: Map[Repository, Option[Version]] = Map.new(heap)
+    mut hashes: Map[Repository, ContentHash] = Map.new(heap)
     mut edited: Vec[Edited] = Vec.new(heap)
     mut stays = String.new(heap)
     for nth in 0..listing.files.len() {
@@ -70,24 +71,22 @@ pub fn update(heap: Heap, labels: &[&Str]) -> Result[(), LoadError]
         mut told = String.new(heap)
         for one in candidates(heap, &listing, file, labels, &mut stays) {
             let Candidate(label:, name:, at:, origin:, version:) = one.move()
-            let repository = origin.repository.as_str()
-            if newest.get(&origin.repository) is None {
+            let repository = &origin.repository
+            if newest.get(repository) is None {
                 let latest = releases.newest(repository, path.as_str())?
-                newest.insert(String.from(heap, repository), latest).drop()
+                newest.insert(repository.copy(heap), latest).drop()
             }
-            let latest = *(newest.get(&origin.repository) else { panic("it is kept") }) else {
-                continue
-            }
+            let latest = *(newest.get(repository) else { panic("it is kept") }) else { continue }
             if latest <= version {
                 continue
             }
-            if hashes.get(&origin.repository) is None {
+            if hashes.get(repository) is None {
                 let hash = releases.hash(repository, At.Tag(latest), path.as_str())?
-                hashes.insert(String.from(heap, repository), hash).drop()
+                hashes.insert(repository.copy(heap), hash).drop()
             }
-            let hash = *(hashes.get(&origin.repository) else { panic("it is kept") })
+            let hash = *(hashes.get(repository) else { panic("it is kept") })
             let origin = Origin(
-                repository: String.from(heap, repository),
+                repository: repository.copy(heap),
                 folder: String.from(heap, origin.folder.as_str()),
                 at: At.Tag(latest),
                 hash:,
@@ -191,10 +190,12 @@ fn candidates(
             },
         }
     }
-    for pin in listing.pins(file) {
-        let label = listing.graph.label(pin)
-        if labels.is_empty() || labels.contains(&label) {
-            stays.append("${path}: the pin of ${label} stays\n")
+    if listing.rules(file) is Some(rules) {
+        for pin in &rules.pins {
+            let label = listing.graph.label(pin)
+            if labels.is_empty() || labels.contains(&label) {
+                stays.append("${path}: the pin of ${label} stays\n")
+            }
         }
     }
     candidates

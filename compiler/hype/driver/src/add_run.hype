@@ -18,6 +18,7 @@ use manifest.folder_path.is_inward
 use manifest.manifest_edit.with_dependency
 use manifest.package.{CORE_PACKAGE, MANIFEST_FILE}
 use manifest.release.{At, Origin}
+use manifest.repository.Repository
 use manifest.workspace.WORKSPACE_FILE
 use package_files.replace
 use package_graph.PackageGraph
@@ -34,9 +35,8 @@ use syntax.ast.Ast
 use syntax.name.is_name
 
 /// The package to add.
-@derive(Copy)
 pub struct Wanted {
-    pub repository: &Str,
+    pub repository: Repository,
     /// Its folder from the repository's root.
     pub folder: Option[&Str],
     /// What the dependency is named: the package's part of its name where nothing is given.
@@ -53,24 +53,24 @@ pub fn add(heap: Heap, wanted: Wanted) -> Result[(), LoadError]
     if wanted.label is Some(label) {
         named(heap, label, by)?
         // One from there may be the same package, which is known by its name alone.
-        if !listing.has_repository(wanted.repository) {
+        if !listing.has_repository(&wanted.repository) {
             free(heap, &listing, label, by)?
         }
     }
     mut releases = Releases.new(heap, Reader.Command)
     let at = match wanted.at {
         Some(at) => at,
-        None => match releases.newest(wanted.repository, by)? {
+        None => match releases.newest(&wanted.repository, by)? {
             Some(version) => At.Tag(version),
             None => {
-                let repository = String.from(heap, wanted.repository)
+                let repository = String.from(heap, wanted.repository.as_str())
                 fail refused(heap, by, EditError.NoVersion(repository.move()))
             },
         },
     }
-    let hash = releases.hash(wanted.repository, at, by)?
+    let hash = releases.hash(&wanted.repository, at, by)?
     mut origin = Origin(
-        repository: String.from(heap, wanted.repository),
+        repository: wanted.repository.copy(heap),
         folder: String.new(heap),
         at:,
         hash:,
@@ -78,7 +78,7 @@ pub fn add(heap: Heap, wanted: Wanted) -> Result[(), LoadError]
     let kept = releases.repository(&origin, by)?
     let folder = match wanted.folder {
         Some(folder) => String.from(heap, folder),
-        None => package_folder(heap, &mut listing.graph, kept, wanted.repository, by)?,
+        None => package_folder(heap, &mut listing.graph, kept, wanted.repository.as_str(), by)?,
     }
     origin.folder = folder.move()
     let manifest = listing.release(heap, &mut releases, &origin, by)?
@@ -110,7 +110,7 @@ pub fn add(heap: Heap, wanted: Wanted) -> Result[(), LoadError]
         Some(label) => String.from(heap, "added ${label}: ${name}, as the workspace has it\n"),
         None => String.from(
             heap,
-            "added ${label}: ${name} ${at.shown(heap)} of `${Untrusted.of(&origin.repository)}`\n",
+            "added ${label}: ${name} ${at.shown(heap)} of `${Untrusted(text: origin.repository.as_str())}`\n",
         ),
     }
     print_all(heap, told.as_str())

@@ -12,8 +12,7 @@ use program.def.{Def, DefId}
 use program.error.SemaError
 use program.error.package_error.PackageError
 use program.listing.{Listing, Taken, listings}
-use program.package.{PackageId, Symbol}
-use program.reported.Reported
+use program.package.{PackageId, Symbol, rules_of}
 use program.warning.{Warning, WarningKind}
 use source.span.Location
 use syntax.node.Node
@@ -56,7 +55,8 @@ pub(parent) fn hold_to_effect_lists(program: &mut Program) {
     mut warnings: Vec[Warning] = Vec.new(program.heap)
     for listing in &listings(program) {
         // A file that is wrong states nothing, so nothing is refused by it.
-        let allowed = effect_lists(program, listing.built[0]) catch _ { continue }
+        let rules = rules_of(program, listing.built[0]) catch _ { continue }
+        let allowed = rules.allow_effects.as_ref()
         let taken = listing.taken(program)
         for taken in &taken {
             hold_to_effect_list(program, listing, *taken, allowed, &mut errors)
@@ -70,14 +70,6 @@ pub(parent) fn hold_to_effect_lists(program: &mut Program) {
     }
     if !program.has_error() {
         program.warnings.push_all(warnings.as_slice())
-    }
-}
-
-fn effect_lists(program: &Program, built: PackageId) -> Result[Option[&EffectLists], Reported] {
-    let package = &program.packages[built]
-    match package.place.workspace {
-        Some(file) => Ok(program.workspace(file)?.allow_effects()),
-        None => Ok(package.manifest()?.allow_effects()),
     }
 }
 

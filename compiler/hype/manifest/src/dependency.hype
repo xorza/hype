@@ -4,7 +4,7 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.string.String
 use core.vec.Vec
-use entries.Reader
+use entries.{NamedField, Reader}
 use error.{Form, ManifestError}
 use package_option.PackageOption
 use release.Release
@@ -61,40 +61,23 @@ impl Dependency {
         value: NodeId,
         standing: Option[Standing],
     ) -> Vec[Dependency] {
-        let ast = reader.ast
-        let text = reader.text
         mut dependencies: Vec[Dependency] = Vec.new(reader.heap)
-        let fields = match ast.node(value) {
-            .Tuple(fields) => ast.list(fields),
-            // No dependency.
-            .Unit => return dependencies,
-            _ => {
-                reader.expected(Form.Dependencies, value)
-                return dependencies
-            },
-        }
-        for field in fields {
-            let (name:, value:) = match ast.node(*field) {
-                .Labeled(name:, value:) => (name:, value:),
-                _ => {
-                    reader.expected(Form.Dependencies, *field)
-                    break
-                },
+        mut read = |reader: &mut Reader, field: NamedField| {
+            if field.name == CORE {
+                reader.error(ManifestError.CoreDependency(field.name_at))
+                return false
             }
-            let at = ast.tokens().span(text, name)
-            let written = token_text(ast.tokens(), text, name)
-            if written == CORE {
-                reader.error(ManifestError.CoreDependency(at))
-                break
-            }
-            let name = reader.symbols.intern(written)
+            let name = reader.symbols.intern(field.name)
             if dependencies.iter().any(|dependency| dependency.name == name) {
-                reader.error(ManifestError.DuplicateDependency(at))
-                break
+                reader.error(ManifestError.DuplicateDependency(field.name_at))
+                return false
             }
-            let dependency = Dependency.read(reader, name, at, value, standing) else { break }
+            let dependency = Dependency.read(reader, name, field.name_at, field.value, standing)
+            let dependency = dependency.move() else { return false }
             dependencies.push(dependency.move())
+            true
         }
+        reader.each_field(value, Form.Dependencies, &mut read)
         dependencies
     }
 

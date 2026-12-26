@@ -18,6 +18,7 @@ use manifest.content_hash.ContentHash
 use manifest.content_list.{ContentFile, ContentList}
 use manifest.hex
 use manifest.release.{At, CommitId, Origin}
+use manifest.repository.Repository
 use package_files.{exists, of_path, read_bytes, read_text}
 use std.clock.Clock
 use std.env.Env
@@ -111,14 +112,14 @@ impl Cache {
     /// it is of what it held too.
     pub fn commit(self: &Self, origin: &Origin) -> Option[CommitId]
             uses Fs {
-        let name = self.tag_name(origin.repository.as_str(), origin.at, origin.hash)
+        let name = self.tag_name(&origin.repository, origin.at, origin.hash)
         CommitId.new(self.text(COMMITS, name.as_str())?.as_str())
     }
 
     pub fn keep_commit(
         self: &Self,
         scratch: &Str,
-        repository: &Str,
+        repository: &Repository,
         tag: At,
         hash: ContentHash,
         commit: CommitId,
@@ -214,8 +215,8 @@ impl Cache {
         String.from(self.heap, "${self.root}/${kind}/${name}")
     }
 
-    fn tag_name(self: &Self, repository: &Str, tag: At, hash: ContentHash) -> String {
-        let asked = String.from(self.heap, "${repository}\n${tag} ${hash}")
+    fn tag_name(self: &Self, repository: &Repository, tag: At, hash: ContentHash) -> String {
+        let asked = String.from(self.heap, "${*repository}\n${tag} ${hash}")
         mut bytes = Vec.new(self.heap)
         digest(self.heap, asked.as_str().as_bytes(), &mut bytes)
         String.from(self.heap, Digits(bytes: bytes.as_slice()))

@@ -9,12 +9,11 @@ use core.number.parse_digits
 use core.string.String
 use core.vec.Vec
 use dependency.Dependency
-use effect_lists.EffectLists
 use entries.{Reader, find}
 use error.{Form, ManifestError, ManifestFile}
-use package_list.PackageList
 use package_name.PackageName
 use package_option.PackageOption
+use root_rules.RootRules
 use source.span.Span
 use standing.Standing
 use syntax.ast.Ast
@@ -42,10 +41,9 @@ export struct Manifest {
     unsafe_code: UnsafeCode,
     is_windowed: bool,
     macos: Option[u16],
-    allow_unsafe: Option[PackageList],
-    allow_effects: Option[EffectLists],
+    /// `None` for a member, whose workspace states them.
+    rules: Option[RootRules],
     dependencies: Vec[Dependency],
-    pins: Vec[Dependency],
     options: Vec[PackageOption],
 }
 
@@ -166,12 +164,6 @@ impl Manifest {
                 reader.expected(Form.MacosVersion, entry.value)
             }
         }
-        let allow_unsafe = find(entries, Key.AllowUnsafe).map(
-            |entry| PackageList.read(&mut reader, entry.value),
-        )
-        let allow_effects = find(entries, Key.AllowEffects).map(
-            |entry| EffectLists.read(&mut reader, entry.value),
-        )
         let dependencies = match find(entries, Key.Dependencies) {
             Some(entry) => Dependency.read_all(&mut reader, entry.value, Some(standing)),
             None => Vec.new(heap),
@@ -180,18 +172,25 @@ impl Manifest {
             Some(entry) => PackageOption.read_all(&mut reader, entry.value),
             None => Vec.new(heap),
         }
-        mut pins = Vec.new(heap)
-        match standing {
-            .Alone => if find(entries, Key.Pins) is Some(entry) {
-                pins = Dependency.read_pins(&mut reader, entry.value)
+        let rules = match standing {
+            .Alone => {
+                let value = |key: Key| find(entries, key).map(|entry| entry.value)
+                Some(
+                    RootRules.read(
+                        &mut reader,
+                        value(Key.AllowUnsafe),
+                        value(Key.AllowEffects),
+                        value(Key.Pins),
+                    ),
+                )
             },
             .Member(..) => {
-                let of_workspace = [Key.AllowUnsafe, Key.AllowEffects, Key.Pins]
-                for key in &of_workspace {
+                for key in &[Key.AllowUnsafe, Key.AllowEffects, Key.Pins] {
                     if find(entries, *key) is Some(entry) {
                         reader.error(ManifestError.OfWorkspace(entry.key_at))
                     }
                 }
+                None
             },
         }
         if reader.is_wrong {
@@ -207,10 +206,8 @@ impl Manifest {
                 unsafe_code: if is_unsafe { UnsafeCode.Allowed } else { UnsafeCode.Refused },
                 is_windowed:,
                 macos:,
-                allow_unsafe: allow_unsafe.move(),
-                allow_effects: allow_effects.move(),
+                rules: rules.move(),
                 dependencies: dependencies.move(),
-                pins: pins.move(),
                 options: options.move(),
             ),
         )
@@ -256,25 +253,14 @@ impl Manifest {
         self.macos
     }
 
-    /// The packages that may have `unsafe` code where this one is built.
-    export fn allow_unsafe(self: &Self) -> Option[&PackageList] {
-        self.allow_unsafe.as_ref()
-    }
-
-    /// The packages that may use an effect of another one, where this one is built.
-    export fn allow_effects(self: &Self) -> Option[&EffectLists] {
-        self.allow_effects.as_ref()
+    /// What it states for its own build: `None` for a member, whose workspace does.
+    export fn rules(self: &Self) -> Option[&RootRules] {
+        self.rules.as_ref()
     }
 
     /// The packages it depends on, in the order written.
     export fn dependencies(self: &Self) -> &[Dependency] {
         self.dependencies.as_slice()
-    }
-
-    /// The packages that take the place of any other of their names where this one is built: a
-    /// member's are its workspace's.
-    export fn pins(self: &Self) -> &[Dependency] {
-        self.pins.as_slice()
     }
 
     /// The options it declares, in the order written: its module `options`.

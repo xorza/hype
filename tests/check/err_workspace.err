@@ -8,7 +8,7 @@ other/package.hype:2:17: error: the workspace has no dependency of this name
 dependencies = (std: workspace)
                 ^^^
 shared/package.hype:2:1: error: a workspace lists this package, and has this key for all it lists, in `workspace.hype`
-allow_unsafe = ["hype.std"]
+allow_unsafe = 1
 ^^^^^^^^^^^^
 shared/package.hype:3:1: error: a workspace lists this package, and has this key for all it lists, in `workspace.hype`
 pins = ()

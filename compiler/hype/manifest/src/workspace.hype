@@ -6,12 +6,11 @@ use core.marker.Copy
 use core.string.String
 use core.vec.Vec
 use dependency.Dependency
-use effect_lists.EffectLists
 use entries.{Reader, find}
 use error.{Form, ManifestError, ManifestFile}
 use folder_path.is_inward
-use package_list.PackageList
 use portable_name.PortableNames
+use root_rules.RootRules
 use syntax.ast.Ast
 use syntax.node.NodeId
 
@@ -23,13 +22,7 @@ export comptime ROOT: &Str = "."
 
 /// What a `workspace.hype` states.
 @derive(Eq)
-export struct Workspace {
-    members: Vec[Member],
-    allow_unsafe: Option[PackageList],
-    allow_effects: Option[EffectLists],
-    dependencies: Vec[Dependency],
-    pins: Vec[Dependency],
-}
+export struct Workspace { members: Vec[Member], rules: RootRules, dependencies: Vec[Dependency] }
 
 /// A package of a workspace.
 @derive(Eq)
@@ -75,30 +68,25 @@ impl Workspace {
             // With a syntax error, a line that is no entry may be the one that lists them.
             None => if ast.errors().is_empty() { reader.error(ManifestError.NoMembers) },
         }
-        let allow_unsafe = find(entries, Key.AllowUnsafe).map(
-            |entry| PackageList.read(&mut reader, entry.value),
-        )
-        let allow_effects = find(entries, Key.AllowEffects).map(
-            |entry| EffectLists.read(&mut reader, entry.value),
-        )
         let dependencies = match find(entries, Key.Dependencies) {
             Some(entry) => Dependency.read_all(&mut reader, entry.value, None),
             None => Vec.new(heap),
         }
-        let pins = match find(entries, Key.Pins) {
-            Some(entry) => Dependency.read_pins(&mut reader, entry.value),
-            None => Vec.new(heap),
-        }
+        let value = |key: Key| find(entries, key).map(|entry| entry.value)
+        let rules = RootRules.read(
+            &mut reader,
+            value(Key.AllowUnsafe),
+            value(Key.AllowEffects),
+            value(Key.Pins),
+        )
         if reader.is_wrong {
             return None
         }
         Some(
             Workspace(
                 members: members.move(),
-                allow_unsafe: allow_unsafe.move(),
-                allow_effects: allow_effects.move(),
+                rules: rules.move(),
                 dependencies: dependencies.move(),
-                pins: pins.move(),
             ),
         )
     }
@@ -108,24 +96,14 @@ impl Workspace {
         self.members.as_slice()
     }
 
-    /// The packages that may have `unsafe` code beside its members, whichever of those is built.
-    export fn allow_unsafe(self: &Self) -> Option[&PackageList] {
-        self.allow_unsafe.as_ref()
-    }
-
-    /// The packages that may use an effect of another one, beside its members, whichever of those is built.
-    export fn allow_effects(self: &Self) -> Option[&EffectLists] {
-        self.allow_effects.as_ref()
+    /// What it states for the build of any of its members.
+    export fn rules(self: &Self) -> &RootRules {
+        &self.rules
     }
 
     /// What its members may take by `workspace`, in the order written.
     export fn dependencies(self: &Self) -> &[Dependency] {
         self.dependencies.as_slice()
-    }
-
-    /// The packages that take the place of any other of their names, whichever member is built.
-    export fn pins(self: &Self) -> &[Dependency] {
-        self.pins.as_slice()
     }
 }
 

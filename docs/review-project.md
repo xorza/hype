@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 111 batches with 323 items in nine areas. No question for the owner is open.
+There are 110 batches with 320 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -11,7 +11,7 @@ There are 111 batches with 323 items in nine areas. No question for the owner is
 | `c` | the bootstrap, `compiler/c` | 7 | 18 |
 | `backend` | `ir`, `codegen` and `link` | 25 | 75 |
 | `front` | text, syntax, formatter, errors and the editor | 10 | 29 |
-| `driver` | the driver, manifests, collections and targets | 13 | 26 |
+| `driver` | the driver, manifests, collections and targets | 12 | 23 |
 | `core-std` | `library/core` and `library/std` | 7 | 36 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 4 | 18 |
 | `harness` | tests, CI, editors and documents | 14 | 44 |
@@ -369,7 +369,6 @@ A ring is a set of files each of which reaches every other by `use`. Files that 
 | `codegen` | 2, 912 | `x86_64/encoding.hype:6` | `Address` and `Index` to `x86_64/address.hype` (backend-8) | none |
 | `ide` | 2, 394; 2, 535 | `standing.hype:9`; `trial.hype:8` | `Edit` to `edit.hype`; `Rename` and its two helpers to a file that both read (front-24) | none |
 | `lsp` | 4, 1,043 | `offers.hype:18`, `question.hype:31`, `workspaces.hype:15`, `picked.hype:16` | `name_of` to `documents.hype`, `Checked` and `Reach` to `checked.hype`, `write_actions` to `offers.hype`, `span_of` to `position.hype` (front-17) | none |
-| `manifest` | 3, 657 | `dependency.hype:9` uses `package.Standing` | `standing.hype` (driver-13) | none |
 | `source` | 2, 218; 2, 605 | `span.hype:8`; `width` with its table | `Location` to `location.hype` (front-25); the second kept | the table |
 | `syntax` | 4, 3,242; 2, 803 | `ast.hype:13`; `tokens.hype:11` | kept: a constructor on its type with some 55 callers | the same |
 | `fmt` | 7, 2,039 | the recursion of the printer | kept | the same |
@@ -516,8 +515,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| driver-14 | The manifest's types say what they hold | The manifest's types hold their rules | - |
-| driver-15 | The choice is settled once | The choice is worked out once and not twice | driver-14 |
+| driver-15 | The choice is settled once | The choice is worked out once and not twice | - |
 | driver-16 | A manifest is read, wrong or not there | A manifest is read in one way | driver-15 |
 | driver-17 | The member that is `core` is found in one pass | One pass in place of one for each member | - |
 | driver-18 | A command has one list of its packages | One list, for the loader | driver-16, driver-17 |

@@ -2,7 +2,10 @@ use collections.id.Id
 use core.cmp.Eq
 use core.map.Map
 use core.marker.Copy
+use core.panic.panic
 use manifest.package.Manifest
+use manifest.root_rules.RootRules
+use program.Program
 use program.entry.Tests
 use program.instance.InstanceId
 use program.module.ModuleId
@@ -59,6 +62,15 @@ export enum Role {
     Built,
     /// Another needs it.
     Dependency,
+}
+
+/// The rules that a build of `package` goes by: its workspace's, or its own.
+pub(parent) fn rules_of(program: &Program, package: PackageId) -> Result[&RootRules, Reported] {
+    let package = &program.packages[package]
+    match package.place.workspace {
+        Some(file) => Ok(program.workspace(file)?.rules()),
+        None => Ok(package.manifest()?.rules() else { panic("no workspace lists it") }),
+    }
 }
 
 impl Package {

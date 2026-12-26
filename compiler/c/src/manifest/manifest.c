@@ -414,11 +414,12 @@ bool read_manifest(Manifest *m, Standing standing, const Manifest *workspace) {
             m->options = options(s, v);
             break;
         case KEY_ALLOW:
-            m->allowed = array(s, v, k);
-            m->allow_span = span_of(v);
             if (standing == MEMBER) {
                 issue(s, entries[k]->first->span, of_workspace);
+                break;
             }
+            m->allowed = array(s, v, k);
+            m->allow_span = span_of(v);
             break;
         case KEY_DEPENDENCIES:
             dependencies(m, v, standing, workspace);

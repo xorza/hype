@@ -601,19 +601,9 @@ End-to-end tests of `hype` live in `tests/harness/tests/hype/` and run by `cargo
 
 The order is that of `Needs`. driver-25 and driver-26 stand where they belong, before what waits for them.
 
-#### driver-14. The manifest's types say what they hold
-Files: `manifest/{root_rules,package,workspace,entries,dependency,package_option,effect_lists,release}.hype`, `driver/{package_graph,command,listing,releases,git}.hype`, `compiler/hype/sema/src/program/{package,effect_packages,unsafe_packages}.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `manifest/package.hype:37-40`, `manifest/workspace.hype:29-32`: the same three keys are stored and read twice, a member's empty pins look like stated ones, and three callers choose between the two files. Target: `RootRules`, `rules_of` in `sema`, `PackageGraph.rules` in the driver.
-      Test: `manifest/tests.hype`: a member's `rules()` is `None`, a lone package's with no key is `Some` with nothing in it. The errors of `tests/manifest` stay, as they are sorted by place (`driver/load_error.hype:152`).
-- [ ] `manifest/dependency.hype:67-83`, `package_option.hype:30-46`, `effect_lists.hype:34-50`: one walk of a named tuple, written three times. Target: `Reader.each_field`.
-      Test: the shared cases stay, with `core` written twice among the dependencies: the error is `CoreDependency` at the first.
-- [ ] `manifest/release.hype:246`: the check for a host that `ssh` would take for an option sees only the start of the address. Target: `Repository.new`, which tests the host after the last `@` of the authority and after a `[`.
-      Test, rows of `manifest/tests.hype:99`: `ssh://x@-oProxyCommand=y/json`, `ssh://[-oX]/json` and `ssh://git@/json` are refused; `ssh://git@example.org/json`, `ssh://[::1]/json` and `https://example.org/-a` are taken.
-
 #### driver-15. The choice is settled once
 Files: `manifest/choice.hype`, `manifest/choice/{roots,settled,tests}.hype`, `driver/package_graph.hype`, `driver/releases.hype`
-Needs: driver-14      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] First the tests that are missing, over today's code: a release that its own workspace states is found by the workspace's folder; a manifest with errors has no needs and stops nothing; 1,024 packages are taken and the 1,025th is `TooMany`; a package in a folder with a version, asked for at a commit, is taken with no `OldFolder`; `Standing.Member(None)` reports nothing of `workspace`.
 - [ ] `manifest/choice.hype:386-413`, `driver/package_graph.hype:716-805`: four accessors hold only after `settle`, and the driver walks each release's dependencies a second time, with four panics. The two walks differ, which is the cause of driver-5. Target: `Roots`, `Choice.settle(self: Self, …) -> Settled`. `follow` writes each release's needs as it goes, by node, and `settle` turns them into `Taken`.
       Test: `choice/tests.hype` compares whole values of `Settled`: a neighbour by path, a name that a pin takes, a name that a folder takes, and a neighbour whose manifest has errors, which is `Release(nth)`.

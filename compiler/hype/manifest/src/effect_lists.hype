@@ -2,12 +2,11 @@ use collections.id.Id
 use core.cmp.Eq
 use core.iter.Iterator
 use core.vec.Vec
-use entries.Reader
+use entries.{NamedField, Reader}
 use error.{Form, ManifestError}
 use package_list.PackageList
 use source.span.Span
 use syntax.node.NodeId
-use syntax.tokens.token_text
 
 /// What `allow_effects` lists: for each effect, the packages a build takes from outside that may use it.
 @derive(Eq)
@@ -28,34 +27,20 @@ impl EffectLists {
     /// Reads `value`: a named tuple, a field an effect, each name once. The first that is wrong is what is
     /// reported.
     pub fn read(reader: &mut Reader, value: NodeId) -> EffectLists {
-        let ast = reader.ast
-        let text = reader.text
-        mut read = EffectLists(lists: Vec.new(reader.heap), at: ast.span(text, value))
-        let fields = match ast.node(value) {
-            .Tuple(fields) => ast.list(fields),
-            // No effect.
-            .Unit => return read,
-            _ => {
-                reader.expected(Form.Effects, value)
-                return read
-            },
-        }
-        for field in fields {
-            let (name:, value:) = match ast.node(*field) {
-                .Labeled(name:, value:) => (name:, value:),
-                _ => {
-                    reader.expected(Form.Effects, *field)
-                    break
-                },
+        let at = reader.ast.span(reader.text, value)
+        mut lists = EffectLists(lists: Vec.new(reader.heap), at:)
+        mut read = |reader: &mut Reader, field: NamedField| {
+            let effect_name = reader.symbols.intern(field.name)
+            if lists.of(effect_name) is Some(_) {
+                reader.error(ManifestError.DuplicateEffect(field.name_at))
+                return false
             }
-            let effect_name = reader.symbols.intern(token_text(ast.tokens(), text, name))
-            if read.of(effect_name) is Some(_) {
-                reader.error(ManifestError.DuplicateEffect(ast.tokens().span(text, name)))
-                break
-            }
-            read.lists.push(EffectList(effect_name:, packages: PackageList.read(reader, value)))
+            let packages = PackageList.read(reader, field.value)
+            lists.lists.push(EffectList(effect_name:, packages: packages.move()))
+            true
         }
-        read
+        reader.each_field(value, Form.Effects, &mut read)
+        lists
     }
 
     /// The packages that may use the effects of a name, where any are listed.

@@ -60,7 +60,7 @@ fn main(heap: Heap) -> u8
             return NO_COMMAND
         },
     }
-    match command.parse(&args[1..]) {
+    match command.parse(heap, &args[1..]) {
         Ok(.Check(package:, target:, dump:)) => { check(heap, package, target else host(), dump) },
         Ok(.Build(package:, target:, output:, verify:)) => {
             build(heap, package, target else host(), output, verify)
@@ -80,7 +80,7 @@ fn main(heap: Heap) -> u8
                 Err(error) => not_read(heap, error.move()),
             }
         },
-        Ok(.Add(wanted)) => ended(heap, add(heap, wanted)),
+        Ok(.Add(wanted)) => ended(heap, add(heap, wanted.move())),
         Ok(.Update(labels)) => ended(heap, update(heap, labels)),
         Ok(.Serve) => serve(heap),
         Ok(.Help) => { ended(heap, print_all(heap, USAGE)) },
