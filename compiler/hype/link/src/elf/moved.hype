@@ -5,7 +5,7 @@ use core.alloc.Heap
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
-use elf.{Part, SHF_ALLOC, Section, add_name}
+use elf.section.{Part, SHF_ALLOC, Section, add_name}
 use file.File
 
 /// What stands before the words: where the table is in the file's own addresses, where the data starts that is

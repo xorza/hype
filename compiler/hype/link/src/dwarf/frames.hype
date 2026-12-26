@@ -6,7 +6,7 @@ use core.alloc.Heap
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
-use file.{File, next_multiple, put_u32_at}
+use file.{File, put_u32_at}
 use frame.{Caller, RegKind, SavedReg}
 use object.Object
 use parts.Function

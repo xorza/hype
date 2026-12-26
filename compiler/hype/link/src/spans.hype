@@ -3,7 +3,6 @@
 use collections.id.{Run, items_of}
 use core.alloc.Heap
 use core.cmp.{Eq, max, min}
-use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec

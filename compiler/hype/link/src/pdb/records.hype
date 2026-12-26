@@ -5,8 +5,8 @@ use core.cmp.min
 use core.panic.assert
 use core.vec.Vec
 use file.{File, next_multiple, put_u16_at}
-use pdb.NO_STREAM
 use pdb.hash.{hash, record_hash}
+use pdb.numbers.NO_STREAM
 
 /// The most bytes a record takes, as Microsoft's linker holds one to.
 pub(parent) comptime RECORD_LEN_MAX: usize = 0xff00

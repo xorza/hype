@@ -8,7 +8,7 @@
 
 use collections.id.Id
 use core.alloc.Heap
-use core.cmp.{Ord, min}
+use core.cmp.Ord
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
@@ -21,6 +21,7 @@ use parts.FunctionId
 use pdb.hash.{hash, record_hash}
 use pdb.msf
 use pdb.msf.Streams
+use pdb.numbers.{AGE, IMAGE_FILE_MACHINE_AMD64, NO_STREAM, SECTION_HEADER_LEN, S_END, TEXT}
 use pdb.records.{Records, begin_record, end_record, name_of_record}
 use pdb.rules.rules
 use pdb.symbol_table.{SymbolRecord, symbol_table}
@@ -28,9 +29,6 @@ use pdb.symbols.{Symbols, end_symbol, id_of}
 use pdb.types.Types
 use row.{Source, SourcePlace}
 use scopes.ScopeTree
-
-/// How often the PDB was written since its id was made, which the executable states too.
-pub comptime AGE: usize = 1
 
 /// The number of each stream: the first five are fixed, and the rest are named by them.
 comptime GLOBALS: usize = 6
@@ -56,19 +54,7 @@ comptime ADDED_FILES: usize = 14
 
 comptime RULES: usize = 15
 
-pub comptime NO_STREAM: usize = 0xffff
-
-/// The bytes of a section's header in the executable.
-comptime SECTION_HEADER_LEN: usize = 40
-
-comptime IMAGE_FILE_MACHINE_AMD64: usize = 0x8664
-
 comptime CV_CFL_X64: usize = 0xd0
-
-/// The section of the code, counted from 1.
-pub comptime TEXT: usize = 1
-
-pub comptime S_END: usize = 0x0006
 
 comptime S_OBJNAME: usize = 0x1101
 

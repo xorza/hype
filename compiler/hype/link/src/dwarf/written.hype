@@ -1,0 +1,44 @@
+//! What some functions add to the sections, before the parts are put together.
+
+use core.alloc.Heap
+use core.marker.Copy
+use core.vec.Vec
+use file.File
+
+/// The bytes that some functions add to each section.
+pub(parent) struct Written {
+    pub(parent) entries: File,
+    /// The lists of the code that the scopes are.
+    pub(parent) ranges: File,
+    /// Those of the places that the variables are in.
+    pub(parent) places: File,
+    /// Where the entries name a list by its offset, which here is from the first of these functions'.
+    pub(parent) links: Vec[ListLink],
+}
+
+/// By where in the entries it is.
+@derive(Copy)
+pub(parent) struct ListLink { pub(parent) at: usize, pub(parent) to: List }
+
+@derive(Copy)
+pub(parent) enum List { Ranges, Places }
+
+impl Written {
+    pub(parent) fn new(heap: Heap) -> Self {
+        Written(
+            entries: File.new(heap),
+            ranges: File.new(heap),
+            places: File.new(heap),
+            links: Vec.new(heap),
+        )
+    }
+
+    /// Puts the offset of the list that is put next.
+    pub(parent) fn put_link(self: &mut Self, to: List) {
+        self.links.push(ListLink(at: self.entries.len(), to:))
+        self.entries.put_u32(match to {
+            .Ranges => self.ranges.len(),
+            .Places => self.places.len(),
+        })
+    }
+}

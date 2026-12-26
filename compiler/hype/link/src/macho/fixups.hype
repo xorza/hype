@@ -1,0 +1,150 @@
+//! The table of the addresses that the loader fills in.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+use file.{File, next_multiple, put_u32_at, put_u64_at, u64_at}
+use macho.commands.{BASE, PAGE_SIZE, Part, library_number, put_c_name}
+use object.Object
+use placed.SLOT_LEN
+
+/// `dyld_chained_fixups_header`, padded to 8 bytes.
+comptime FIXUPS_HEADER_LEN: usize = 32
+
+/// An address the loader fills is 64 bits, and one that needs no import an offset in the
+/// image: `DYLD_CHAINED_PTR_64_OFFSET`.
+comptime FIXUP_POINTER_FORMAT: usize = 6
+
+/// What the loader fills in a page is a chain: each place holds the distance to the next in units
+/// of 4 bytes, at bit 51, and bit 63 says it is an import. One that is not holds how far from the
+/// image's start its address is, in the low 36 bits.
+comptime FIXUP_NEXT_BIT: usize = 51
+
+comptime FIXUP_NEXT_UNIT: usize = 4
+
+comptime FIXUP_BIND: usize = 1 << 63
+
+/// Where the chain of a page that has none starts: `DYLD_CHAINED_PTR_START_NONE`.
+comptime FIXUP_NO_START: usize = 0xffff
+
+/// An import says where its name is among the imports' names in 23 bits.
+pub(parent) comptime FIXUP_NAMES_LEN_MAX: usize = 1 << 23
+
+/// What the loader fills in, as `LC_DYLD_CHAINED_FIXUPS` names it: which pages of which
+/// segment hold a chain, and each import's library and name.
+/// `filled` is the places the loader fills, from the start of `data_const`, the segment at the
+/// position `segment` of `segment_count`.
+pub(parent) fn fixups(
+    heap: Heap,
+    object: &Object,
+    libraries: &[&Str],
+    segment_count: usize,
+    segment: usize,
+    data_const: Part,
+    filled: &[usize],
+) -> File {
+    let import_count = object.imports.len()
+    mut file = File.new(heap)
+    // The version, where the starts are, then the imports and their names, which are
+    // filled in below, the count of imports, each 4 bytes, and names that are not packed.
+    file.put_u32(0)
+    file.put_u32(FIXUPS_HEADER_LEN)
+    file.put_u32(0)
+    file.put_u32(0)
+    file.put_u32(import_count)
+    file.put_u32(1)
+    file.put_u32(0)
+    file.pad_to(FIXUPS_HEADER_LEN)
+
+    // For each segment, where its chains are told, from here: nowhere for one with none.
+    let starts = file.len()
+    file.put_u32(segment_count)
+    let of_segments = file.len()
+    file.pad_to(next_multiple(of_segments + 4 * segment_count, 8))
+    if !filled.is_empty() {
+        let at = u32.from(file.len() - starts)
+        put_u32_at(file.bytes.as_mut_slice(), of_segments + 4 * segment, at)
+        let page_count = data_const.pages() / PAGE_SIZE
+        // This entry's length, the page, how an address is held, where the segment is in
+        // the image, nothing for a 32-bit system, and for each page where its first address
+        // is.
+        file.put_u32(22 + 2 * page_count)
+        file.put_u16(PAGE_SIZE)
+        file.put_u16(FIXUP_POINTER_FORMAT)
+        file.put_u64(data_const.offset)
+        file.put_u32(0)
+        file.put_u16(page_count)
+        mut nth = 0_usize
+        for page in 0..page_count {
+            let has_place = nth < filled.len() && filled[nth] / PAGE_SIZE == page
+            file.put_u16(if has_place { filled[nth] % PAGE_SIZE } else { FIXUP_NO_START })
+            while nth < filled.len() && filled[nth] / PAGE_SIZE == page {
+                nth += 1
+            }
+        }
+        let end = next_multiple(file.len(), 4)
+        file.pad_to(end)
+    }
+
+    let imports = u32.from(file.len())
+    mut names = File.new(heap)
+    names.put_u8(0)
+    for import in &object.imports {
+        assert(names.len() < FIXUP_NAMES_LEN_MAX)
+        // The number of its library, and the name's place among the names.
+        file.put_u32(library_number(object, libraries, *import) | names.len() << 9)
+        put_c_name(&mut names, object.text(import.name))
+    }
+    let symbols = u32.from(file.len())
+    file.put_bytes(names.bytes.as_slice())
+    let end = next_multiple(file.len(), 8)
+    file.pad_to(end)
+    put_u32_at(file.bytes.as_mut_slice(), 8, imports)
+    put_u32_at(file.bytes.as_mut_slice(), 12, symbols)
+    file
+}
+
+/// The places the loader fills, from the start of `__DATA_CONST`, in order: each import's, then
+/// each address of the data that starts at `addresses`, where `places` are from its start.
+pub(parent) fn filled_places(
+    heap: Heap,
+    import_count: usize,
+    addresses: usize,
+    places: &[usize],
+) -> Vec[usize] {
+    mut filled = (0..import_count).map(|nth| SLOT_LEN * nth).collect(heap)
+    for place in places {
+        filled.push(addresses + *place)
+    }
+    filled
+}
+
+/// The bytes of `__DATA_CONST` before the loader fills them. An import is named by its position,
+/// and an address of `addresses`, which starts at `start`, is told by its distance from the
+/// image's first byte. Each holds how far the next of its page is.
+pub(parent) fn data_const_bytes(
+    heap: Heap,
+    import_count: usize,
+    addresses: &[u8],
+    start: usize,
+    filled: &[usize],
+) -> File {
+    mut file = File.new(heap)
+    for nth in 0..import_count {
+        assert(nth < 1 << 24)
+        file.put_u64(FIXUP_BIND | nth)
+    }
+    file.pad_to(start)
+    file.put_bytes(addresses)
+    for nth in 0..filled.len() {
+        let place = filled[nth]
+        let has_next = nth + 1 < filled.len() && filled[nth + 1] / PAGE_SIZE == place / PAGE_SIZE
+        let distance = if has_next { (filled[nth + 1] - place) / FIXUP_NEXT_UNIT } else { 0 }
+        let held = u64_at(file.bytes.as_slice(), place)
+        let held = if held & FIXUP_BIND == 0 { held - BASE } else { held }
+        put_u64_at(file.bytes.as_mut_slice(), place, held | distance << FIXUP_NEXT_BIT)
+    }
+    file
+}

@@ -1,12 +1,12 @@
 //! The entries of the variables.
 
 use core.alloc.Heap
-use dwarf.{
+use dwarf.numbers.{
     DW_AT_NAME, DW_AT_TYPE, DW_FORM_EXPRLOC, DW_FORM_REF_UDATA, DW_FORM_SEC_OFFSET, DW_FORM_STRING,
     abbreviation,
 }
-use dwarf.functions.{List, Written}
 use dwarf.places.{put, put_list}
+use dwarf.written.{List, Written}
 use file.File
 use parts.Function
 use placed.Placed

@@ -8,7 +8,13 @@ use core.alloc.Heap
 use core.panic.panic
 use core.vec.Vec
 use dwarf.{frames, functions, types, variables}
-use dwarf.functions.{Named, Written}
+use dwarf.functions.Named
+use dwarf.numbers.{
+    DW_AT_DECL_FILE, DW_AT_DECL_LINE, DW_AT_EXTERNAL, DW_AT_HIGH_PC, DW_AT_LOW_PC, DW_AT_NAME,
+    DW_FORM_ADDR, DW_FORM_DATA1, DW_FORM_DATA4, DW_FORM_FLAG_PRESENT, DW_FORM_SEC_OFFSET,
+    DW_FORM_STRING, DW_FORM_UDATA, DW_TAG_SUBPROGRAM, LEN_LEN, abbreviation,
+}
+use dwarf.written.Written
 use error.LinkError
 use file.File
 use object.Object
@@ -37,15 +43,7 @@ comptime INLINEE: usize = 5
 
 comptime DW_TAG_COMPILE_UNIT: usize = 0x11
 
-pub comptime DW_TAG_SUBPROGRAM: usize = 0x2e
-
-pub comptime DW_AT_NAME: usize = 0x03
-
 comptime DW_AT_STMT_LIST: usize = 0x10
-
-pub comptime DW_AT_LOW_PC: usize = 0x11
-
-pub comptime DW_AT_HIGH_PC: usize = 0x12
 
 comptime DW_AT_LANGUAGE: usize = 0x13
 
@@ -54,46 +52,6 @@ comptime DW_AT_COMP_DIR: usize = 0x1b
 comptime DW_AT_INLINE: usize = 0x20
 
 comptime DW_AT_PRODUCER: usize = 0x25
-
-pub comptime DW_AT_ABSTRACT_ORIGIN: usize = 0x31
-
-pub comptime DW_AT_DECL_FILE: usize = 0x3a
-
-pub comptime DW_AT_DECL_LINE: usize = 0x3b
-
-pub comptime DW_AT_EXTERNAL: usize = 0x3f
-
-pub comptime DW_AT_FRAME_BASE: usize = 0x40
-
-pub comptime DW_AT_TYPE: usize = 0x49
-
-pub comptime DW_AT_RANGES: usize = 0x55
-
-pub comptime DW_AT_CALL_COLUMN: usize = 0x57
-
-pub comptime DW_AT_CALL_FILE: usize = 0x58
-
-pub comptime DW_AT_CALL_LINE: usize = 0x59
-
-pub comptime DW_FORM_ADDR: usize = 0x01
-
-pub comptime DW_FORM_DATA4: usize = 0x06
-
-pub comptime DW_FORM_STRING: usize = 0x08
-
-pub comptime DW_FORM_DATA1: usize = 0x0b
-
-pub comptime DW_FORM_UDATA: usize = 0x0f
-
-pub comptime DW_FORM_REF4: usize = 0x13
-
-pub comptime DW_FORM_REF_UDATA: usize = 0x15
-
-pub comptime DW_FORM_SEC_OFFSET: usize = 0x17
-
-pub comptime DW_FORM_EXPRLOC: usize = 0x18
-
-pub comptime DW_FORM_FLAG_PRESENT: usize = 0x19
 
 /// By which gdb and LLDB show an enum as its variant and a text as a text.
 comptime DW_LANG_RUST: u8 = 0x1c
@@ -217,27 +175,6 @@ fn abbreviations(heap: Heap) -> Vec[u8] {
     file.put_uleb(0)
     file.bytes.move()
 }
-
-pub fn abbreviation(
-    file: &mut File,
-    kind: usize,
-    tag: usize,
-    has_children: u8,
-    attributes: &[(name: usize, form: usize)],
-) {
-    file.put_uleb(kind)
-    file.put_uleb(tag)
-    file.put_u8(has_children)
-    for (name:, form:) in attributes {
-        file.put_uleb(*name)
-        file.put_uleb(*form)
-    }
-    file.put_uleb(0)
-    file.put_uleb(0)
-}
-
-/// The bytes of a section's length.
-pub comptime LEN_LEN: usize = 4
 
 /// The program's one unit, whose children are its functions, and the lists that its entries name: each section
 /// but for its length.

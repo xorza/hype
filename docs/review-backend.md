@@ -550,15 +550,6 @@ A case in `tests/run/` is held by both compilers, and the bootstrap writes its `
 
 ### Import cycles of `link` and `codegen`
 
-#### backend-7. Part each format's numbers from its writer
-Files: `link/src/dwarf.hype`, `link/src/dwarf/*`, `link/src/pdb.hype`, `link/src/pdb/*`, `link/src/pe.hype`, `link/src/elf.hype`, `link/src/elf/*`, `link/src/macho.hype`, `link/src/macho/*`
-Needs: backend-6      Waits for the owner: nothing
-Moves alone.
-- [ ] `link/src/dwarf.hype`, `link/src/pdb.hype`, `link/src/elf.hype`, `link/src/macho.hype`: the parts of each format import its constants and its `Section` from the file that calls them, four rings of 2 to 6 files. Target: `dwarf/numbers.hype`, `dwarf/written.hype`, `pdb/numbers.hype`, `elf/section.hype` and `macho/commands.hype`, as section 2 lists them.
-- [ ] `link/src/macho.hype:371`, `:515`: 920 lines hold the commands, the table of what the loader fills in, the signature and the layout. Target: `macho/fixups.hype` and `macho/signature.hype` too. `link` and `Layout` stay.
-- [ ] `link/src/pdb.hype:61`, `:63` and `link/src/pe.hype:55`, `:63`: `SECTION_HEADER_LEN` and `IMAGE_FILE_MACHINE_AMD64` are stated in both. Target: `pdb/numbers.hype` has them, and `pe` imports it.
-      Test for the batch: a search of the imports finds no ring in `link/src`, and the bytes of `hype` for the four targets with debug files are the same.
-
 #### backend-8. Part the names of registers from what is made of them
 Files: `codegen/src/registers.hype`, `any_reg.hype`, `reg_set.hype`, `needs.hype`, `size.hype`, `arguments.hype`, `frame.hype`, `select.hype`, `select/tests.hype`, `lives.hype`, `lives/tests.hype`, `draft.hype`, `system.hype`, `x86_64/address.hype`, `x86_64/encoding.hype`, `x86_64/inst.hype`, all in `codegen/src`, and the files that import them
 Needs: nothing      Waits for the owner: nothing

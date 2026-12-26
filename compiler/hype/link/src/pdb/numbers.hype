@@ -1,0 +1,16 @@
+//! The numbers of the format that more than one of its parts are written with, or the executable too.
+
+/// How often the PDB was written since its id was made, which the executable states too.
+pub comptime AGE: usize = 1
+
+pub comptime NO_STREAM: usize = 0xffff
+
+/// The bytes of a section's header in the executable.
+pub comptime SECTION_HEADER_LEN: usize = 40
+
+pub comptime IMAGE_FILE_MACHINE_AMD64: usize = 0x8664
+
+/// The section of the code, counted from 1.
+pub comptime TEXT: usize = 1
+
+pub comptime S_END: usize = 0x0006

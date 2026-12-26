@@ -1,0 +1,72 @@
+//! The numbers of the format that more than one part of the debug info is written with.
+
+use file.File
+
+pub comptime DW_TAG_SUBPROGRAM: usize = 0x2e
+
+pub comptime DW_AT_NAME: usize = 0x03
+
+pub comptime DW_AT_LOW_PC: usize = 0x11
+
+pub comptime DW_AT_HIGH_PC: usize = 0x12
+
+pub comptime DW_AT_ABSTRACT_ORIGIN: usize = 0x31
+
+pub comptime DW_AT_DECL_FILE: usize = 0x3a
+
+pub comptime DW_AT_DECL_LINE: usize = 0x3b
+
+pub comptime DW_AT_EXTERNAL: usize = 0x3f
+
+pub comptime DW_AT_FRAME_BASE: usize = 0x40
+
+pub comptime DW_AT_TYPE: usize = 0x49
+
+pub comptime DW_AT_RANGES: usize = 0x55
+
+pub comptime DW_AT_CALL_COLUMN: usize = 0x57
+
+pub comptime DW_AT_CALL_FILE: usize = 0x58
+
+pub comptime DW_AT_CALL_LINE: usize = 0x59
+
+pub comptime DW_FORM_ADDR: usize = 0x01
+
+pub comptime DW_FORM_DATA4: usize = 0x06
+
+pub comptime DW_FORM_STRING: usize = 0x08
+
+pub comptime DW_FORM_DATA1: usize = 0x0b
+
+pub comptime DW_FORM_UDATA: usize = 0x0f
+
+pub comptime DW_FORM_REF4: usize = 0x13
+
+pub comptime DW_FORM_REF_UDATA: usize = 0x15
+
+pub comptime DW_FORM_SEC_OFFSET: usize = 0x17
+
+pub comptime DW_FORM_EXPRLOC: usize = 0x18
+
+pub comptime DW_FORM_FLAG_PRESENT: usize = 0x19
+
+pub fn abbreviation(
+    file: &mut File,
+    kind: usize,
+    tag: usize,
+    has_children: u8,
+    attributes: &[(name: usize, form: usize)],
+) {
+    file.put_uleb(kind)
+    file.put_uleb(tag)
+    file.put_u8(has_children)
+    for (name:, form:) in attributes {
+        file.put_uleb(*name)
+        file.put_uleb(*form)
+    }
+    file.put_uleb(0)
+    file.put_uleb(0)
+}
+
+/// The bytes of a section's length.
+pub comptime LEN_LEN: usize = 4

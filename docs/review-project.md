@@ -515,13 +515,12 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| backend-7 | Part each format's numbers from its writer | Numbers of each format in a leaf | - |
-| backend-18 | Say that debug info is too large, and leave room for its length | Debug info that is too large is told and not cut | backend-7 |
+| backend-18 | Say that debug info is too large, and leave room for its length | Debug info that is too large is told and not cut | - |
 | backend-8 | Part the names of registers from what is made of them | The names of registers in a leaf | - |
 | backend-11 | Let the checker of a plan hold all that `Needs` says | The checker of a plan holds what it says, before allocation changes | backend-8 |
 | backend-12 | Hold the other targets to their own code | The other targets are held too | backend-11 |
 | backend-13 | Hold a function of the form to its signature | A function is held to its signature | backend-12 |
-| backend-21 | Hold the bytes that the three writers make | The bytes of the writers are held, before their layout changes | backend-7 |
+| backend-21 | Hold the bytes that the three writers make | The bytes of the writers are held, before their layout changes | - |
 | backend-22 | Say where each part of a file is before it is written | A file is laid out before it is written | backend-21 |
 | backend-23 | Name each library once | A library has one name | backend-22 |
 | backend-25 | Move conversions and calls out of `build.hype` | The conversions out of the largest file of `ir` | - |
@@ -564,7 +563,7 @@ Each has its number before and after, measured on the final shape.
 | sema-tables-19 | Impls by the head of their type | Impls are found by the head of their type | - |
 | backend-24 | Write all functions in one pass | One pass where there are 19 rounds and joins on one thread | backend-8 |
 | backend-32 | Write each file once, at its size | A file is written once | backend-18, backend-22 |
-| backend-34 | Sign the pages of a Mach-O file on all threads | The signature on all threads | backend-7 |
+| backend-34 | Sign the pages of a Mach-O file on all threads | The signature on all threads | - |
 | backend-33 | Build what the tests of all packages share once | A fifth of that build is work done again for each package | backend-14 |
 | backend-29 | Take the checks off a difference that a test before allows | A check that a test before it makes needless | - |
 | backend-30 | Shorter code for numbers on x86-64 | Shorter code on x86-64 | - |
@@ -589,7 +588,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | sema-tables-27 | Small things in `program/` and `check/` | Small things | - |
 | sema-tables-29 | The slots of a table have a test of their own | A test of a table's slots | - |
 | sema-bodies-22 | Tests and one loop of the move analysis | Tests of the move analysis, and one loop | - |
-| backend-35 | Small things of the linker | Small things | backend-7 |
+| backend-35 | Small things of the linker | Small things | - |
 | backend-36 | Small things of the assemblers | Small things | backend-30, backend-31 |
 | c-18 | Windows, by reading | By reading, on Windows | - |
 | c-24 | Small repetition | Small repetition | c-20 |

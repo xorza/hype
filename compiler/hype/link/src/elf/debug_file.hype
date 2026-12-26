@@ -6,7 +6,7 @@
 use core.alloc.Heap
 use core.vec.Vec
 use dwarf
-use elf.{
+use elf.section.{
     GLOBAL_FUNCTION, HEADER_LEN, Header, NOTE_LEN, PROGRAM_HEADER_LEN, SHT_PROGBITS, SHT_STRTAB,
     SHT_SYMTAB, SYMBOL_LEN, Section, Segment, add_name, add_names, put_note, put_sections,
 }

@@ -3,13 +3,13 @@
 use collections.id.{Id, items_of}
 use core.alloc.Heap
 use core.vec.Vec
-use dwarf.{
+use dwarf.numbers.{
     DW_AT_NAME, DW_AT_TYPE, DW_FORM_DATA1, DW_FORM_FLAG_PRESENT, DW_FORM_REF4, DW_FORM_STRING,
     DW_FORM_UDATA, LEN_LEN, abbreviation,
 }
 use file.{File, put_u32_at}
 use object.Object
-use types.{Encoding, Field, Type, Variant}
+use types.{Field, Type, Variant}
 
 comptime UNKNOWN: usize = 0x10
 

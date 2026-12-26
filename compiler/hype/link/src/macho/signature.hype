@@ -1,0 +1,97 @@
+//! The signature of the executable, which the system asks for before it runs it.
+
+use collections.sha256.{DIGEST_LEN, digest}
+use core.alloc.Heap
+use core.cmp.min
+use core.panic.assert
+use core.vec.Vec
+use file.{File, next_multiple}
+use macho.commands.bits_of
+
+/// What a signature's hashes are of: a run of the file, whatever the loader's page is.
+comptime SIGNATURE_PAGE: usize = 1 << 12
+
+/// A hash of a signature is 32 bytes of SHA-256, which the kernel numbers 2.
+comptime HASH_LEN: usize = DIGEST_LEN
+
+comptime HASH_SHA256: u8 = 2
+
+/// The name a signature gives its code, where a linker has none to give: Go's linker signs
+/// as this one too.
+comptime SIGNATURE_IDENTIFIER: &Str = "a.out"
+
+/// The three numbers of the signature's list of blobs, the one entry of it, and the
+/// `CodeDirectory` before its identifier.
+comptime SIGNATURE_HEAD_LEN: usize = 12 + 8 + CODE_DIRECTORY_LEN
+
+comptime CODE_DIRECTORY_LEN: usize = 88
+
+comptime CSMAGIC_EMBEDDED_SIGNATURE: usize = 0xfade_0cc0
+
+comptime CSMAGIC_CODEDIRECTORY: usize = 0xfade_0c02
+
+/// How many hashes the signature of `covered` bytes of a file holds.
+fn hash_count(covered: usize) -> usize {
+    next_multiple(covered, SIGNATURE_PAGE) / SIGNATURE_PAGE
+}
+
+/// How long the signature of a file is whose signature starts at `offset`.
+pub(parent) fn signature_len(offset: usize) -> usize {
+    SIGNATURE_HEAD_LEN + SIGNATURE_IDENTIFIER.len() + 1 + hash_count(offset) * HASH_LEN
+}
+
+/// Appends the signature of the file so far, as the kernel's
+/// [`cs_blobs.h`](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/kern/cs_blobs.h)
+/// lays one out, every number high byte first: a list of one blob, the `CodeDirectory`, which
+/// holds the hash of each 4 KiB of the file. `text_segment_size` is how much of the file is
+/// mapped to run.
+pub(parent) fn sign(heap: Heap, file: &mut File, text_segment_size: usize) {
+    let covered = file.len()
+    let size = signature_len(covered)
+    let hash_offset = CODE_DIRECTORY_LEN + SIGNATURE_IDENTIFIER.len() + 1
+
+    file.put_u32_be(CSMAGIC_EMBEDDED_SIGNATURE)
+    file.put_u32_be(size)
+    file.put_u32_be(1)
+    // The blob of the kind 0, a `CodeDirectory`, starts after this entry.
+    file.put_u32_be(0)
+    file.put_u32_be(SIGNATURE_HEAD_LEN - CODE_DIRECTORY_LEN)
+
+    file.put_u32_be(CSMAGIC_CODEDIRECTORY)
+    file.put_u32_be(size - (SIGNATURE_HEAD_LEN - CODE_DIRECTORY_LEN))
+    // The version that has the fields below, and the flags of a signature with no signer
+    // that a linker made.
+    file.put_u32_be(0x2_0400)
+    file.put_u32_be(0x2_0002)
+    file.put_u32_be(hash_offset)
+    file.put_u32_be(CODE_DIRECTORY_LEN)
+    // No hash of anything but the file's pages.
+    file.put_u32_be(0)
+    file.put_u32_be(hash_count(covered))
+    file.put_u32_be(covered)
+    file.put_u8(u8.from(HASH_LEN))
+    file.put_u8(HASH_SHA256)
+    file.put_u8(0)
+    file.put_u8(u8.from(bits_of(SIGNATURE_PAGE)))
+    file.put_u32_be(0)
+    // No scatter and no team, and the 64-bit limit is for a file past 4 GiB.
+    file.put_u32_be(0)
+    file.put_u32_be(0)
+    file.put_u32_be(0)
+    file.put_u64_be(0)
+    // The segment that runs, from the file's start, and that it is a program's own.
+    file.put_u64_be(0)
+    file.put_u64_be(text_segment_size)
+    file.put_u64_be(1)
+    file.put_text(SIGNATURE_IDENTIFIER)
+
+    mut hashes = Vec.new(heap)
+    mut start = 0_usize
+    while start < covered {
+        let end = min(covered, start + SIGNATURE_PAGE)
+        hashes.push_all(&digest(&file.bytes[start..end]))
+        start = end
+    }
+    file.put_bytes(hashes.as_slice())
+    assert(file.len() == covered + size)
+}

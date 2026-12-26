@@ -1,0 +1,293 @@
+//! What a file starts with: its header and the commands that say where its parts are.
+
+use core.alloc.Heap
+use core.cmp.max
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
+use file.{File, next_multiple, put_u32_at}
+use identity.ID_LEN
+use object.Object
+use parts.Import
+
+/// The page of the loader on arm64, which a segment starts on.
+pub comptime PAGE_SIZE: usize = 0x4000
+
+/// Where the file's first byte is in memory before the loader moves the image: past the
+/// 4 GiB no program reaches, `__PAGEZERO`, as Apple's linker places an executable.
+pub comptime BASE: usize = 1 << 32
+
+pub comptime HEADER_LEN: usize = 32
+
+comptime MH_MAGIC_64: usize = 0xfeed_facf
+
+comptime CPU_TYPE_ARM64: usize = 0x0100_000c
+
+comptime LC_SEGMENT_64: usize = 0x19
+
+pub comptime LC_SYMTAB: usize = 0x2
+
+comptime LC_UUID: usize = 0x1b
+
+comptime LC_BUILD_VERSION: usize = 0x32
+
+pub comptime VM_PROT_READ: usize = 1
+
+comptime PLATFORM_MACOS: usize = 1
+
+/// macOS 12.0, a byte each for the minor and the patch: the first whose loader reads
+/// chained fixups, which Apple's linker writes from that version on. The same stands for the
+/// SDK, as `std` calls nothing whose behavior a later one changes. A package that does says so, and both are that version's:
+/// AppKit goes by the SDK, and what Metal has by the system.
+comptime MACOS_VERSION: u16 = 12
+
+pub(parent) comptime LIB_SYSTEM: &Str = "/usr/lib/libSystem.B.dylib"
+
+/// A run of the file. It is at the same offset from [`BASE`] in memory.
+@derive(Copy)
+pub struct Part { pub offset: usize, pub size: usize }
+
+/// A segment, as its command states it.
+@derive(Copy)
+pub struct Segment {
+    pub name: &Str,
+    pub addr: usize,
+    /// In memory: whole pages.
+    pub size: usize,
+    pub offset: usize,
+    pub file_size: usize,
+    /// What it is mapped with, which is the most it may be.
+    pub protection: usize,
+    pub flags: usize,
+}
+
+/// A section of a segment, as its header states it.
+@derive(Copy)
+pub struct Section {
+    pub name: &Str,
+    pub addr: usize,
+    pub size: usize,
+    pub offset: usize,
+    /// The power of two it aligns to.
+    pub align_bits: usize,
+    pub flags: usize,
+}
+
+/// A segment of the program with its sections.
+pub struct Loaded { pub segment: Segment, pub sections: Vec[Section] }
+
+/// Symbols, 16 bytes each, and their names.
+pub struct Symbols { pub table: File, pub names: File }
+
+/// The load commands, as they are written.
+pub struct Commands {
+    pub file: File,
+    pub count: usize,
+    /// Where among them the 16 bytes of the image's UUID are.
+    pub uuid_at: usize,
+}
+
+impl Segment {
+    /// The segment of a part of the file: its pages, loaded as they are.
+    pub(parent) fn of(name: &Str, part: Part, protection: usize, flags: usize) -> Self {
+        Segment(
+            name:,
+            addr: BASE + part.offset,
+            size: part.pages(),
+            offset: part.offset,
+            file_size: part.pages(),
+            protection:,
+            flags:,
+        )
+    }
+}
+
+impl Section {
+    /// The section of a part of the file.
+    pub(parent) fn of(name: &Str, part: Part, align: usize, flags: usize) -> Self {
+        Section(
+            name:,
+            addr: BASE + part.offset,
+            size: part.size,
+            offset: part.offset,
+            align_bits: bits_of(align),
+            flags:,
+        )
+    }
+}
+
+impl Part {
+    pub fn end(self: Self) -> usize {
+        self.offset + self.size
+    }
+
+    /// The pages the part takes as a segment of its own.
+    pub fn pages(self: Self) -> usize {
+        next_multiple(self.size, PAGE_SIZE)
+    }
+}
+
+/// A name in the 16 bytes a segment or a section has for one.
+fn name16(file: &mut File, name: &Str) {
+    assert(name.len() <= 16)
+    let end = file.len() + 16
+    file.put_bytes(name.as_bytes())
+    file.pad_to(end)
+}
+
+/// Which power of two `align` is.
+pub(parent) fn bits_of(align: usize) -> usize {
+    mut bits = 0_usize
+    while 1_usize << bits < align {
+        bits += 1
+    }
+    bits
+}
+
+impl Commands {
+    pub fn new(heap: Heap) -> Self {
+        Commands(file: File.new(heap), count: 0, uuid_at: 0)
+    }
+
+    /// Begins a command by its number, to be ended by [`end`](Self::end) with what this gives.
+    fn begin(self: &mut Self, command: usize) -> usize {
+        let start = self.file.len()
+        self.file.put_u32(command)
+        self.file.put_u32(0)
+        start
+    }
+
+    /// Ends the command that began at `start`: its length is a multiple of 8.
+    fn end(self: &mut Self, start: usize) {
+        let end = next_multiple(self.file.len(), 8)
+        self.file.pad_to(end)
+        put_u32_at(self.file.bytes.as_mut_slice(), start + 4, u32.from(end - start))
+        self.count += 1
+    }
+
+    pub fn segment(self: &mut Self, segment: Segment, sections: &[Section]) {
+        let start = self.begin(LC_SEGMENT_64)
+        let file = &mut self.file
+        name16(file, segment.name)
+        file.put_u64(segment.addr)
+        file.put_u64(segment.size)
+        file.put_u64(segment.offset)
+        file.put_u64(segment.file_size)
+        file.put_u32(segment.protection)
+        file.put_u32(segment.protection)
+        file.put_u32(sections.len())
+        file.put_u32(segment.flags)
+        for section in sections {
+            name16(file, section.name)
+            name16(file, segment.name)
+            file.put_u64(section.addr)
+            file.put_u64(section.size)
+            file.put_u32(section.offset)
+            file.put_u32(section.align_bits)
+            // No relocations: an executable has none.
+            file.put_u32(0)
+            file.put_u32(0)
+            file.put_u32(section.flags)
+            // The first indirect symbol of a section of imports is the first there is.
+            file.put_u32(0)
+            file.put_u32(0)
+            file.put_u32(0)
+        }
+        self.end(start)
+    }
+
+    /// `LC_UUID`: what the system tells one image from another by, in a crash report and in
+    /// what a person allowed a program. Zeros here, which [`link`] fills from the files.
+    pub fn uuid(self: &mut Self) {
+        let start = self.begin(LC_UUID)
+        self.uuid_at = self.file.len()
+        self.file.pad_to(self.uuid_at + ID_LEN)
+        self.end(start)
+    }
+
+    /// The system it is for. No tool is named.
+    pub fn build_version(self: &mut Self, macos: Option[u16]) {
+        let version = usize.from(max(macos else 0, MACOS_VERSION)) << 16
+        self.numbers(LC_BUILD_VERSION, &[PLATFORM_MACOS, version, version, 0])
+    }
+
+    /// A command of a few numbers.
+    pub fn numbers(self: &mut Self, command: usize, numbers: &[usize]) {
+        let start = self.begin(command)
+        for number in numbers {
+            self.file.put_u32(*number)
+        }
+        self.end(start)
+    }
+
+    /// A command that names a run of `__LINKEDIT`.
+    pub(parent) fn linkedit(self: &mut Self, command: usize, part: Part) {
+        self.numbers(command, &[part.offset, part.size])
+    }
+
+    /// A command of a few numbers and a text after them.
+    pub(parent) fn named(self: &mut Self, command: usize, numbers: &[usize], name: &Str) {
+        let start = self.begin(command)
+        for number in numbers {
+            self.file.put_u32(*number)
+        }
+        self.file.put_text(name)
+        self.end(start)
+    }
+}
+
+/// The number of the library an import is of, from 1 in the order they are loaded.
+pub(parent) fn library_number(object: &Object, libraries: &[&Str], import: Import) -> usize {
+    let library = object.library(import) else { LIB_SYSTEM }
+    for nth in 0..libraries.len() {
+        if libraries[nth] == library {
+            return 1 + nth
+        }
+    }
+    panic("each library of an import is loaded")
+}
+
+/// A name of a C function as a library has it: after an underscore.
+pub(parent) fn put_c_name(names: &mut File, name: &Str) {
+    names.put_bytes("_".as_bytes())
+    names.put_text(name)
+}
+
+/// Puts the header of a file of the kind `kind`, and its commands.
+pub fn put_header(file: &mut File, kind: usize, flags: usize, commands: &Commands) {
+    file.put_u32(MH_MAGIC_64)
+    file.put_u32(CPU_TYPE_ARM64)
+    // Every arm64 processor.
+    file.put_u32(0)
+    file.put_u32(kind)
+    file.put_u32(commands.count)
+    file.put_u32(commands.file.len())
+    file.put_u32(flags)
+    file.put_u32(0)
+    assert(file.len() == HEADER_LEN)
+    file.put_bytes(commands.file.bytes.as_slice())
+}
+
+impl Symbols {
+    pub fn new(heap: Heap) -> Self {
+        mut names = File.new(heap)
+        // A blank and an end first, as Apple's linker starts the names.
+        names.put_text(" ")
+        Symbols(table: File.new(heap), names: names.move())
+    }
+
+    /// A symbol an import, for the loader.
+    pub(parent) fn of_imports(heap: Heap, object: &Object, libraries: &[&Str]) -> Self {
+        mut Symbols(table:, names:) = Symbols.new(heap)
+        for import in &object.imports {
+            table.put_u32(names.len())
+            // Undefined, in no section, and of the library of this number.
+            table.put_u8(0x01)
+            table.put_u8(0)
+            table.put_u16(library_number(object, libraries, *import) << 8)
+            table.put_u64(0)
+            put_c_name(&mut names, object.text(import.name))
+        }
+        Symbols(table: table.move(), names: names.move())
+    }
+}

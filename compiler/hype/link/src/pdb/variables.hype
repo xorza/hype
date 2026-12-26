@@ -12,7 +12,7 @@ use file.{File, put_u16_at}
 use frame.{Caller, RegKind}
 use object.Object
 use parts.{DatumKind, Function}
-use pdb.TEXT
+use pdb.numbers.TEXT
 use pdb.records.{RECORD_LEN_MAX, begin_record, end_at, end_record, put_number, put_signed}
 use scopes.ScopeRun
 use spans.{Piece, Span, Spans}

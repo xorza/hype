@@ -21,38 +21,29 @@
 //! less those only a tool reads: where functions start, what in the code is data, the
 //! source's version, and the symbols for other images, of which an executable has none.
 
-use collections.sha256.{DIGEST_LEN, digest}
 use core.alloc.Heap
-use core.cmp.{max, min}
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.{assert, panic}
+use core.panic.assert
 use core.string.String
 use core.vec.Vec
 use error.LinkError
-use file.{File, count_of, next_multiple, put_u32_at, put_u64_at, u32_at, u64_at}
+use file.{File, count_of, next_multiple, u32_at}
 use frame.Caller
-use identity.{DebugFile, ID_LEN, identify}
+use identity.{DebugFile, identify}
 use linked.Linked
+use macho.commands.{
+    BASE, Commands, HEADER_LEN, LC_SYMTAB, LIB_SYSTEM, Loaded, PAGE_SIZE, Part, Section, Segment,
+    Symbols, VM_PROT_READ, library_number, put_header,
+}
 use macho.debug_file
+use macho.fixups.{FIXUP_NAMES_LEN_MAX, data_const_bytes, filled_places, fixups}
+use macho.signature.{sign, signature_len}
 use object.Object
-use parts.{FUNCTION_ALIGN, Import}
+use parts.FUNCTION_ALIGN
 use placed.{Addresses, DataLayout, SLOT_LEN, lay_out_data, patch_data, patched_code}
 use row.Row
 use std.threads.Threads
-
-/// The page of the loader on arm64, which a segment starts on.
-pub comptime PAGE_SIZE: usize = 0x4000
-
-/// Where the file's first byte is in memory before the loader moves the image: past the
-/// 4 GiB no program reaches, `__PAGEZERO`, as Apple's linker places an executable.
-pub comptime BASE: usize = 1 << 32
-
-pub comptime HEADER_LEN: usize = 32
-
-comptime MH_MAGIC_64: usize = 0xfeed_facf
-
-comptime CPU_TYPE_ARM64: usize = 0x0100_000c
 
 comptime MH_EXECUTE: usize = 2
 
@@ -60,27 +51,17 @@ comptime MH_EXECUTE: usize = 2
 /// image may be placed anywhere.
 comptime MH_FLAGS: usize = 0x1 | 0x4 | 0x80 | 0x20_0000
 
-comptime LC_SEGMENT_64: usize = 0x19
-
-pub comptime LC_SYMTAB: usize = 0x2
-
 comptime LC_DYSYMTAB: usize = 0xb
 
 comptime LC_LOAD_DYLIB: usize = 0xc
 
 comptime LC_LOAD_DYLINKER: usize = 0xe
 
-comptime LC_UUID: usize = 0x1b
-
 comptime LC_CODE_SIGNATURE: usize = 0x1d
 
 comptime LC_MAIN: usize = 0x8000_0028
 
-comptime LC_BUILD_VERSION: usize = 0x32
-
 comptime LC_DYLD_CHAINED_FIXUPS: usize = 0x8000_0034
-
-pub comptime VM_PROT_READ: usize = 1
 
 comptime VM_PROT_WRITE: usize = 2
 
@@ -95,68 +76,10 @@ comptime S_TEXT: usize = 0x8000_0400
 /// A section of addresses the loader fills, each named by an indirect symbol.
 comptime S_NON_LAZY_SYMBOL_POINTERS: usize = 0x6
 
-comptime PLATFORM_MACOS: usize = 1
-
-/// macOS 12.0, a byte each for the minor and the patch: the first whose loader reads
-/// chained fixups, which Apple's linker writes from that version on. The same stands for the
-/// SDK, as `std` calls nothing whose behavior a later one changes. A package that does says so, and both are that version's:
-/// AppKit goes by the SDK, and what Metal has by the system.
-comptime MACOS_VERSION: u16 = 12
-
 comptime DYLD: &Str = "/usr/lib/dyld"
-
-comptime LIB_SYSTEM: &Str = "/usr/lib/libSystem.B.dylib"
 
 /// How many libraries an executable loads at most: the loader reads a larger number of one as below zero.
 comptime LIBRARIES_MAX: usize = 0xf0
-
-/// `dyld_chained_fixups_header`, padded to 8 bytes.
-comptime FIXUPS_HEADER_LEN: usize = 32
-
-/// An address the loader fills is 64 bits, and one that needs no import an offset in the
-/// image: `DYLD_CHAINED_PTR_64_OFFSET`.
-comptime FIXUP_POINTER_FORMAT: usize = 6
-
-/// What the loader fills in a page is a chain: each place holds the distance to the next in units
-/// of 4 bytes, at bit 51, and bit 63 says it is an import. One that is not holds how far from the
-/// image's start its address is, in the low 36 bits.
-comptime FIXUP_NEXT_BIT: usize = 51
-
-comptime FIXUP_NEXT_UNIT: usize = 4
-
-comptime FIXUP_BIND: usize = 1 << 63
-
-/// Where the chain of a page that has none starts: `DYLD_CHAINED_PTR_START_NONE`.
-comptime FIXUP_NO_START: usize = 0xffff
-
-/// An import says where its name is among the imports' names in 23 bits.
-comptime FIXUP_NAMES_LEN_MAX: usize = 1 << 23
-
-/// What a signature's hashes are of: a run of the file, whatever the loader's page is.
-comptime SIGNATURE_PAGE: usize = 1 << 12
-
-/// A hash of a signature is 32 bytes of SHA-256, which the kernel numbers 2.
-comptime HASH_LEN: usize = DIGEST_LEN
-
-comptime HASH_SHA256: u8 = 2
-
-/// The name a signature gives its code, where a linker has none to give: Go's linker signs
-/// as this one too.
-comptime SIGNATURE_IDENTIFIER: &Str = "a.out"
-
-/// The three numbers of the signature's list of blobs, the one entry of it, and the
-/// `CodeDirectory` before its identifier.
-comptime SIGNATURE_HEAD_LEN: usize = 12 + 8 + CODE_DIRECTORY_LEN
-
-comptime CODE_DIRECTORY_LEN: usize = 88
-
-comptime CSMAGIC_EMBEDDED_SIGNATURE: usize = 0xfade_0cc0
-
-comptime CSMAGIC_CODEDIRECTORY: usize = 0xfade_0c02
-
-/// A run of the file. It is at the same offset from [`BASE`] in memory.
-@derive(Copy)
-pub struct Part { pub offset: usize, pub size: usize }
 
 /// Where everything of one file is.
 @derive(Copy)
@@ -179,269 +102,6 @@ struct Layout {
     signature: Part,
 }
 
-/// A segment, as its command states it.
-@derive(Copy)
-pub struct Segment {
-    pub name: &Str,
-    pub addr: usize,
-    /// In memory: whole pages.
-    pub size: usize,
-    pub offset: usize,
-    pub file_size: usize,
-    /// What it is mapped with, which is the most it may be.
-    pub protection: usize,
-    pub flags: usize,
-}
-
-/// A section of a segment, as its header states it.
-@derive(Copy)
-pub struct Section {
-    pub name: &Str,
-    pub addr: usize,
-    pub size: usize,
-    pub offset: usize,
-    /// The power of two it aligns to.
-    pub align_bits: usize,
-    pub flags: usize,
-}
-
-/// A segment of the program with its sections.
-pub struct Loaded { pub segment: Segment, pub sections: Vec[Section] }
-
-/// Symbols, 16 bytes each, and their names.
-pub struct Symbols { pub table: File, pub names: File }
-
-/// The load commands, as they are written.
-pub struct Commands {
-    pub file: File,
-    pub count: usize,
-    /// Where among them the 16 bytes of the image's UUID are.
-    pub uuid_at: usize,
-}
-
-impl Segment {
-    /// The segment of a part of the file: its pages, loaded as they are.
-    fn of(name: &Str, part: Part, protection: usize, flags: usize) -> Self {
-        Segment(
-            name:,
-            addr: BASE + part.offset,
-            size: part.pages(),
-            offset: part.offset,
-            file_size: part.pages(),
-            protection:,
-            flags:,
-        )
-    }
-}
-
-impl Section {
-    /// The section of a part of the file.
-    fn of(name: &Str, part: Part, align: usize, flags: usize) -> Self {
-        Section(
-            name:,
-            addr: BASE + part.offset,
-            size: part.size,
-            offset: part.offset,
-            align_bits: bits_of(align),
-            flags:,
-        )
-    }
-}
-
-impl Part {
-    pub fn end(self: Self) -> usize {
-        self.offset + self.size
-    }
-
-    /// The pages the part takes as a segment of its own.
-    pub fn pages(self: Self) -> usize {
-        next_multiple(self.size, PAGE_SIZE)
-    }
-}
-
-/// A name in the 16 bytes a segment or a section has for one.
-fn name16(file: &mut File, name: &Str) {
-    assert(name.len() <= 16)
-    let end = file.len() + 16
-    file.put_bytes(name.as_bytes())
-    file.pad_to(end)
-}
-
-/// Which power of two `align` is.
-fn bits_of(align: usize) -> usize {
-    mut bits = 0_usize
-    while 1_usize << bits < align {
-        bits += 1
-    }
-    bits
-}
-
-impl Commands {
-    pub fn new(heap: Heap) -> Self {
-        Commands(file: File.new(heap), count: 0, uuid_at: 0)
-    }
-
-    /// Begins a command by its number, to be ended by [`end`](Self::end) with what this gives.
-    fn begin(self: &mut Self, command: usize) -> usize {
-        let start = self.file.len()
-        self.file.put_u32(command)
-        self.file.put_u32(0)
-        start
-    }
-
-    /// Ends the command that began at `start`: its length is a multiple of 8.
-    fn end(self: &mut Self, start: usize) {
-        let end = next_multiple(self.file.len(), 8)
-        self.file.pad_to(end)
-        put_u32_at(self.file.bytes.as_mut_slice(), start + 4, u32.from(end - start))
-        self.count += 1
-    }
-
-    pub fn segment(self: &mut Self, segment: Segment, sections: &[Section]) {
-        let start = self.begin(LC_SEGMENT_64)
-        let file = &mut self.file
-        name16(file, segment.name)
-        file.put_u64(segment.addr)
-        file.put_u64(segment.size)
-        file.put_u64(segment.offset)
-        file.put_u64(segment.file_size)
-        file.put_u32(segment.protection)
-        file.put_u32(segment.protection)
-        file.put_u32(sections.len())
-        file.put_u32(segment.flags)
-        for section in sections {
-            name16(file, section.name)
-            name16(file, segment.name)
-            file.put_u64(section.addr)
-            file.put_u64(section.size)
-            file.put_u32(section.offset)
-            file.put_u32(section.align_bits)
-            // No relocations: an executable has none.
-            file.put_u32(0)
-            file.put_u32(0)
-            file.put_u32(section.flags)
-            // The first indirect symbol of a section of imports is the first there is.
-            file.put_u32(0)
-            file.put_u32(0)
-            file.put_u32(0)
-        }
-        self.end(start)
-    }
-
-    /// `LC_UUID`: what the system tells one image from another by, in a crash report and in
-    /// what a person allowed a program. Zeros here, which [`link`] fills from the files.
-    pub fn uuid(self: &mut Self) {
-        let start = self.begin(LC_UUID)
-        self.uuid_at = self.file.len()
-        self.file.pad_to(self.uuid_at + ID_LEN)
-        self.end(start)
-    }
-
-    /// The system it is for. No tool is named.
-    pub fn build_version(self: &mut Self, macos: Option[u16]) {
-        let version = usize.from(max(macos else 0, MACOS_VERSION)) << 16
-        self.numbers(LC_BUILD_VERSION, &[PLATFORM_MACOS, version, version, 0])
-    }
-
-    /// A command of a few numbers.
-    pub fn numbers(self: &mut Self, command: usize, numbers: &[usize]) {
-        let start = self.begin(command)
-        for number in numbers {
-            self.file.put_u32(*number)
-        }
-        self.end(start)
-    }
-
-    /// A command that names a run of `__LINKEDIT`.
-    fn linkedit(self: &mut Self, command: usize, part: Part) {
-        self.numbers(command, &[part.offset, part.size])
-    }
-
-    /// A command of a few numbers and a text after them.
-    fn named(self: &mut Self, command: usize, numbers: &[usize], name: &Str) {
-        let start = self.begin(command)
-        for number in numbers {
-            self.file.put_u32(*number)
-        }
-        self.file.put_text(name)
-        self.end(start)
-    }
-}
-
-/// What the loader fills in, as `LC_DYLD_CHAINED_FIXUPS` names it: which pages of which
-/// segment hold a chain, and each import's library and name.
-/// `filled` is the places the loader fills, from the start of `data_const`, the segment at the
-/// position `segment` of `segment_count`.
-fn fixups(
-    heap: Heap,
-    object: &Object,
-    libraries: &[&Str],
-    segment_count: usize,
-    segment: usize,
-    data_const: Part,
-    filled: &[usize],
-) -> File {
-    let import_count = object.imports.len()
-    mut file = File.new(heap)
-    // The version, where the starts are, then the imports and their names, which are
-    // filled in below, the count of imports, each 4 bytes, and names that are not packed.
-    file.put_u32(0)
-    file.put_u32(FIXUPS_HEADER_LEN)
-    file.put_u32(0)
-    file.put_u32(0)
-    file.put_u32(import_count)
-    file.put_u32(1)
-    file.put_u32(0)
-    file.pad_to(FIXUPS_HEADER_LEN)
-
-    // For each segment, where its chains are told, from here: nowhere for one with none.
-    let starts = file.len()
-    file.put_u32(segment_count)
-    let of_segments = file.len()
-    file.pad_to(next_multiple(of_segments + 4 * segment_count, 8))
-    if !filled.is_empty() {
-        let at = u32.from(file.len() - starts)
-        put_u32_at(file.bytes.as_mut_slice(), of_segments + 4 * segment, at)
-        let page_count = data_const.pages() / PAGE_SIZE
-        // This entry's length, the page, how an address is held, where the segment is in
-        // the image, nothing for a 32-bit system, and for each page where its first address
-        // is.
-        file.put_u32(22 + 2 * page_count)
-        file.put_u16(PAGE_SIZE)
-        file.put_u16(FIXUP_POINTER_FORMAT)
-        file.put_u64(data_const.offset)
-        file.put_u32(0)
-        file.put_u16(page_count)
-        mut nth = 0_usize
-        for page in 0..page_count {
-            let has_place = nth < filled.len() && filled[nth] / PAGE_SIZE == page
-            file.put_u16(if has_place { filled[nth] % PAGE_SIZE } else { FIXUP_NO_START })
-            while nth < filled.len() && filled[nth] / PAGE_SIZE == page {
-                nth += 1
-            }
-        }
-        let end = next_multiple(file.len(), 4)
-        file.pad_to(end)
-    }
-
-    let imports = u32.from(file.len())
-    mut names = File.new(heap)
-    names.put_u8(0)
-    for import in &object.imports {
-        assert(names.len() < FIXUP_NAMES_LEN_MAX)
-        // The number of its library, and the name's place among the names.
-        file.put_u32(library_number(object, libraries, *import) | names.len() << 9)
-        put_c_name(&mut names, object.text(import.name))
-    }
-    let symbols = u32.from(file.len())
-    file.put_bytes(names.bytes.as_slice())
-    let end = next_multiple(file.len(), 8)
-    file.pad_to(end)
-    put_u32_at(file.bytes.as_mut_slice(), 8, imports)
-    put_u32_at(file.bytes.as_mut_slice(), 12, symbols)
-    file
-}
-
 /// The libraries an executable loads, by their paths, the system's first. No path is there twice, which the
 /// loader refuses.
 fn libraries_of(heap: Heap, object: &Object) -> Vec[&Str] {
@@ -453,171 +113,6 @@ fn libraries_of(heap: Heap, object: &Object) -> Vec[&Str] {
         }
     }
     libraries
-}
-
-/// The number of the library an import is of, from 1 in the order they are loaded.
-fn library_number(object: &Object, libraries: &[&Str], import: Import) -> usize {
-    let library = object.library(import) else { LIB_SYSTEM }
-    for nth in 0..libraries.len() {
-        if libraries[nth] == library {
-            return 1 + nth
-        }
-    }
-    panic("each library of an import is loaded")
-}
-
-/// A name of a C function as a library has it: after an underscore.
-fn put_c_name(names: &mut File, name: &Str) {
-    names.put_bytes("_".as_bytes())
-    names.put_text(name)
-}
-
-/// The places the loader fills, from the start of `__DATA_CONST`, in order: each import's, then
-/// each address of the data that starts at `addresses`, where `places` are from its start.
-fn filled_places(
-    heap: Heap,
-    import_count: usize,
-    addresses: usize,
-    places: &[usize],
-) -> Vec[usize] {
-    mut filled = (0..import_count).map(|nth| SLOT_LEN * nth).collect(heap)
-    for place in places {
-        filled.push(addresses + *place)
-    }
-    filled
-}
-
-/// The bytes of `__DATA_CONST` before the loader fills them. An import is named by its position,
-/// and an address of `addresses`, which starts at `start`, is told by its distance from the
-/// image's first byte. Each holds how far the next of its page is.
-fn data_const_bytes(
-    heap: Heap,
-    import_count: usize,
-    addresses: &[u8],
-    start: usize,
-    filled: &[usize],
-) -> File {
-    mut file = File.new(heap)
-    for nth in 0..import_count {
-        assert(nth < 1 << 24)
-        file.put_u64(FIXUP_BIND | nth)
-    }
-    file.pad_to(start)
-    file.put_bytes(addresses)
-    for nth in 0..filled.len() {
-        let place = filled[nth]
-        let has_next = nth + 1 < filled.len() && filled[nth + 1] / PAGE_SIZE == place / PAGE_SIZE
-        let distance = if has_next { (filled[nth + 1] - place) / FIXUP_NEXT_UNIT } else { 0 }
-        let held = u64_at(file.bytes.as_slice(), place)
-        let held = if held & FIXUP_BIND == 0 { held - BASE } else { held }
-        put_u64_at(file.bytes.as_mut_slice(), place, held | distance << FIXUP_NEXT_BIT)
-    }
-    file
-}
-
-/// How many hashes the signature of `covered` bytes of a file holds.
-fn hash_count(covered: usize) -> usize {
-    next_multiple(covered, SIGNATURE_PAGE) / SIGNATURE_PAGE
-}
-
-/// How long the signature of a file is whose signature starts at `offset`.
-fn signature_len(offset: usize) -> usize {
-    SIGNATURE_HEAD_LEN + SIGNATURE_IDENTIFIER.len() + 1 + hash_count(offset) * HASH_LEN
-}
-
-/// Appends the signature of the file so far, as the kernel's
-/// [`cs_blobs.h`](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/kern/cs_blobs.h)
-/// lays one out, every number high byte first: a list of one blob, the `CodeDirectory`, which
-/// holds the hash of each 4 KiB of the file. `text_segment_size` is how much of the file is
-/// mapped to run.
-fn sign(heap: Heap, file: &mut File, text_segment_size: usize) {
-    let covered = file.len()
-    let size = signature_len(covered)
-    let hash_offset = CODE_DIRECTORY_LEN + SIGNATURE_IDENTIFIER.len() + 1
-
-    file.put_u32_be(CSMAGIC_EMBEDDED_SIGNATURE)
-    file.put_u32_be(size)
-    file.put_u32_be(1)
-    // The blob of the kind 0, a `CodeDirectory`, starts after this entry.
-    file.put_u32_be(0)
-    file.put_u32_be(SIGNATURE_HEAD_LEN - CODE_DIRECTORY_LEN)
-
-    file.put_u32_be(CSMAGIC_CODEDIRECTORY)
-    file.put_u32_be(size - (SIGNATURE_HEAD_LEN - CODE_DIRECTORY_LEN))
-    // The version that has the fields below, and the flags of a signature with no signer
-    // that a linker made.
-    file.put_u32_be(0x2_0400)
-    file.put_u32_be(0x2_0002)
-    file.put_u32_be(hash_offset)
-    file.put_u32_be(CODE_DIRECTORY_LEN)
-    // No hash of anything but the file's pages.
-    file.put_u32_be(0)
-    file.put_u32_be(hash_count(covered))
-    file.put_u32_be(covered)
-    file.put_u8(u8.from(HASH_LEN))
-    file.put_u8(HASH_SHA256)
-    file.put_u8(0)
-    file.put_u8(u8.from(bits_of(SIGNATURE_PAGE)))
-    file.put_u32_be(0)
-    // No scatter and no team, and the 64-bit limit is for a file past 4 GiB.
-    file.put_u32_be(0)
-    file.put_u32_be(0)
-    file.put_u32_be(0)
-    file.put_u64_be(0)
-    // The segment that runs, from the file's start, and that it is a program's own.
-    file.put_u64_be(0)
-    file.put_u64_be(text_segment_size)
-    file.put_u64_be(1)
-    file.put_text(SIGNATURE_IDENTIFIER)
-
-    mut hashes = Vec.new(heap)
-    mut start = 0_usize
-    while start < covered {
-        let end = min(covered, start + SIGNATURE_PAGE)
-        hashes.push_all(&digest(&file.bytes[start..end]))
-        start = end
-    }
-    file.put_bytes(hashes.as_slice())
-    assert(file.len() == covered + size)
-}
-
-/// Puts the header of a file of the kind `kind`, and its commands.
-pub fn put_header(file: &mut File, kind: usize, flags: usize, commands: &Commands) {
-    file.put_u32(MH_MAGIC_64)
-    file.put_u32(CPU_TYPE_ARM64)
-    // Every arm64 processor.
-    file.put_u32(0)
-    file.put_u32(kind)
-    file.put_u32(commands.count)
-    file.put_u32(commands.file.len())
-    file.put_u32(flags)
-    file.put_u32(0)
-    assert(file.len() == HEADER_LEN)
-    file.put_bytes(commands.file.bytes.as_slice())
-}
-
-impl Symbols {
-    pub fn new(heap: Heap) -> Self {
-        mut names = File.new(heap)
-        // A blank and an end first, as Apple's linker starts the names.
-        names.put_text(" ")
-        Symbols(table: File.new(heap), names: names.move())
-    }
-
-    /// A symbol an import, for the loader.
-    fn of_imports(heap: Heap, object: &Object, libraries: &[&Str]) -> Self {
-        mut Symbols(table:, names:) = Symbols.new(heap)
-        for import in &object.imports {
-            table.put_u32(names.len())
-            // Undefined, in no section, and of the library of this number.
-            table.put_u8(0x01)
-            table.put_u8(0)
-            table.put_u16(library_number(object, libraries, *import) << 8)
-            table.put_u64(0)
-            put_c_name(&mut names, object.text(import.name))
-        }
-        Symbols(table: table.move(), names: names.move())
-    }
 }
 
 impl Layout {

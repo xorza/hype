@@ -9,7 +9,7 @@ use core.vec.Vec
 use file.{File, put_u32_at}
 use object.Object
 use parts.Function
-use pdb.{S_END, TEXT}
+use pdb.numbers.{S_END, TEXT}
 use pdb.records.{FIRST_TYPE, RECORD_LEN_MAX, begin_record, end_record}
 use pdb.variables.Variables
 use row.{InlinedCall, Inlinee, Row, Scope}

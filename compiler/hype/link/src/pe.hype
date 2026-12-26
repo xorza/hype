@@ -31,7 +31,7 @@ use linked.Linked
 use object.Object
 use parts.{ALIGN_MAX, FunctionId, ImportId}
 use pdb
-use pdb.AGE
+use pdb.numbers.{AGE, IMAGE_FILE_MACHINE_AMD64, SECTION_HEADER_LEN}
 use pe.unwind.Unwind
 use placed.{Addresses, SLOT_LEN, lay_out_data, patch_data, patched_code}
 use row.Row
@@ -58,15 +58,11 @@ comptime OPTIONAL_HEADER_LEN: usize = 112 + 8 * DIRECTORY_COUNT
 
 comptime DIRECTORY_COUNT: usize = 16
 
-comptime SECTION_HEADER_LEN: usize = 40
-
 /// The bytes a section's header has for its name.
 comptime SECTION_NAME_LEN: usize = 8
 
 /// Every table is found by 32 bits with a sign, so an image has 2 GiB at most.
 comptime IMAGE_SIZE_MAX: usize = 1 << 31
-
-comptime IMAGE_FILE_MACHINE_AMD64: usize = 0x8664
 
 /// An image that runs and may be placed past 2 GiB.
 comptime FILE_FLAGS: usize = 0x2 | 0x20

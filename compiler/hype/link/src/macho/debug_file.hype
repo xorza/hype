@@ -14,7 +14,7 @@ use dwarf
 use error.LinkError
 use file.{File, next_multiple}
 use identity.DebugFile
-use macho.{
+use macho.commands.{
     Commands, HEADER_LEN, LC_SYMTAB, Loaded, PAGE_SIZE, Part, Section, Segment, Symbols,
     VM_PROT_READ, put_header,
 }

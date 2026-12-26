@@ -10,7 +10,6 @@
 //! padding between them, and every page size a kernel runs keeps them apart.
 
 use core.alloc.Heap
-use core.cmp.max
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
@@ -20,42 +19,29 @@ use elf.crc32.crc32
 use elf.debug_file
 use elf.dynamic.{Dynamic, Written}
 use elf.moved.{Protected, relr, table_at}
+use elf.section.{
+    HEADER_LEN, Header, NOTE_LEN, PROGRAM_HEADER_LEN, PT_LOAD, PT_NOTE, PT_PHDR, Part,
+    SEGMENT_ALIGN, SHF_ALLOC, SHF_WRITE, SHT_NOTE, SHT_PROGBITS, Section, Segment, add_name,
+    add_names, put_note, put_sections,
+}
 use error.LinkError
 use file.{File, count_of, next_multiple, put_u32_at}
-use identity.{DebugFile, ID_LEN, identify}
+use identity.{DebugFile, identify}
 use linked.Linked
 use object.Object
 use parts.{DatumKind, FUNCTION_ALIGN, FunctionId}
 use placed.{Addresses, SLOT_LEN, lay_out_data, patch_data, patched_code}
 use std.threads.Threads
-use target.platform.{Arch, Target}
-
-/// What a segment is aligned to: the largest page a kernel runs, an aarch64 one.
-comptime SEGMENT_ALIGN: usize = 0x1_0000
+use target.platform.Target
 
 /// The smallest page. What the program makes writable for a moment starts with one, and not with the file's first, or Linux
 /// would tell the loader of [the headers there](https://github.com/torvalds/linux/blob/v6.12/fs/binfmt_elf.c#L1178)
 /// and not of those before the code.
 comptime PAGE_MIN: usize = 0x1000
 
-pub comptime HEADER_LEN: usize = 64
-
-pub comptime PROGRAM_HEADER_LEN: usize = 56
-
-comptime SECTION_HEADER_LEN: usize = 64
-
-pub comptime SYMBOL_LEN: usize = 24
-
-comptime PT_LOAD: usize = 1
-
 comptime PT_DYNAMIC: usize = 2
 
 comptime PT_INTERP: usize = 3
-
-comptime PT_NOTE: usize = 4
-
-/// Where the program headers are, by which the loader learns how far the program was moved.
-comptime PT_PHDR: usize = 6
 
 comptime PT_GNU_STACK: usize = 0x6474_e551
 
@@ -68,34 +54,7 @@ comptime PF_W: usize = 2
 
 comptime PF_R: usize = 4
 
-pub comptime SHT_PROGBITS: usize = 1
-
-pub comptime SHT_SYMTAB: usize = 2
-
-pub comptime SHT_STRTAB: usize = 3
-
-comptime SHT_NOTE: usize = 7
-
-/// One whose bytes are in no part of the file.
-comptime SHT_NOBITS: usize = 8
-
-pub comptime SHF_WRITE: usize = 1
-
-pub comptime SHF_ALLOC: usize = 2
-
 comptime SHF_EXECINSTR: usize = 4
-
-/// The kind of a symbol that is a function which other files may name: STB_GLOBAL and STT_FUNC.
-pub comptime GLOBAL_FUNCTION: u8 = 1 << 4 | 2
-
-/// The note of the id: the lengths of its owner's name and of the id, its kind, the name, `GNU`, and the id.
-pub comptime NOTE_LEN: usize = 16 + ID_LEN
-
-comptime NT_GNU_BUILD_ID: usize = 3
-
-/// A run of the file that is loaded: where it is in the file and in memory.
-@derive(Copy)
-pub struct Part { pub offset: usize, pub addr: usize, pub size: usize, pub align: usize }
 
 /// A segment after the code's. It is `memory_size` bytes in memory, zeros past the file's.
 @derive(Copy)
@@ -115,211 +74,6 @@ enum Held {
     Data(kind: DatumKind),
     /// What the loader writes and then makes read-only.
     Written(written: Written),
-}
-
-/// One section header, which a disassembler finds the code and its symbols by.
-@derive(Copy)
-pub struct Section {
-    name: usize,
-    pub kind: usize,
-    flags: usize,
-    addr: usize,
-    offset: usize,
-    size: usize,
-    pub link: usize,
-    pub info: usize,
-    pub align: usize,
-    pub entry_len: usize,
-}
-
-/// A program header: what is mapped, and how. It is `memory_size` bytes in memory, those past the file's
-/// zeros.
-@derive(Copy)
-pub struct Segment { kind: usize, flags: usize, part: Part, memory_size: usize }
-
-impl Segment {
-    fn new(kind: usize, flags: usize, part: Part) -> Self {
-        Segment(kind:, flags:, part:, memory_size: part.size)
-    }
-
-    /// The segment as the debug file has it: these headers and the note, which are at the same place there, and no
-    /// bytes of any other.
-    pub fn in_debug_file(self: Self) -> Self {
-        mut segment = self
-        if segment.kind != PT_PHDR && segment.kind != PT_NOTE {
-            segment.part.size = 0
-        }
-        segment
-    }
-
-    pub fn write(self: &Self, file: &mut File) {
-        file.put_u32(self.kind)
-        file.put_u32(self.flags)
-        file.put_u64(self.part.offset)
-        // The address in memory, and the physical one, which nothing reads.
-        file.put_u64(self.part.addr)
-        file.put_u64(self.part.addr)
-        file.put_u64(self.part.size)
-        file.put_u64(self.memory_size)
-        file.put_u64(if self.kind == PT_LOAD { SEGMENT_ALIGN } else { 0 })
-    }
-}
-
-impl Section {
-    /// One that is not loaded, at a place in the file alone.
-    pub fn of_file(name: usize, kind: usize, offset: usize, size: usize) -> Self {
-        Section(
-            name:,
-            kind:,
-            flags: 0,
-            addr: 0,
-            offset:,
-            size:,
-            link: 0,
-            info: 0,
-            align: 1,
-            entry_len: 0,
-        )
-    }
-
-    /// The section as the debug file has it: the note at `note`, and no bytes of any other.
-    pub fn in_debug_file(self: Self, note: usize) -> Self {
-        mut section = self
-        section.offset = note
-        if section.kind != SHT_NOTE {
-            section.kind = SHT_NOBITS
-        }
-        section
-    }
-
-    pub fn write(self: &Self, file: &mut File) {
-        file.put_u32(self.name)
-        file.put_u32(self.kind)
-        file.put_u64(self.flags)
-        file.put_u64(self.addr)
-        file.put_u64(self.offset)
-        file.put_u64(self.size)
-        file.put_u32(self.link)
-        file.put_u32(self.info)
-        file.put_u64(self.align)
-        file.put_u64(self.entry_len)
-    }
-}
-
-impl Part {
-    pub fn end(self: Self) -> usize {
-        self.offset + self.size
-    }
-
-    /// The part of `size` bytes that follows `self` in its segment, at once: its end is so aligned.
-    pub fn followed_by(self: Self, size: usize, align: usize) -> Self {
-        assert(self.end() % align == 0)
-        Part(offset: self.end(), addr: self.addr + self.size, size:, align:)
-    }
-
-    /// The part of `size` bytes, aligned to `align`, that follows `self` in the file, in a
-    /// segment of its own, no earlier there than `from`.
-    fn next(self: Self, size: usize, align: usize, from: usize) -> Self {
-        let offset = next_multiple(max(self.end(), from), align)
-        let page = next_multiple(self.addr + self.size, SEGMENT_ALIGN)
-        Part(offset:, addr: page + offset % SEGMENT_ALIGN, size:, align:)
-    }
-
-    /// This part with the `size` bytes of the file before it.
-    fn with_above(self: Self, size: usize) -> Self {
-        Part(offset: self.offset - size, addr: self.addr - size, size: self.size + size, align: 1)
-    }
-
-    /// The header of the section this part is.
-    pub fn section(self: Self, name: usize, flags: usize) -> Section {
-        mut section = Section.of_file(name, SHT_PROGBITS, self.offset, self.size)
-        section.flags = flags
-        section.addr = self.addr
-        section.align = self.align
-        section
-    }
-}
-
-/// What the header of the executable and that of its debug file state alike.
-@derive(Copy)
-pub struct Header { pub arch: Arch, entry: usize }
-
-impl Header {
-    /// Puts the header of a file whose last section is that of the sections' names.
-    pub fn put(
-        self: Self,
-        file: &mut File,
-        segment_count: usize,
-        sections_offset: usize,
-        section_count: usize,
-    ) {
-        file.put_bytes("\x7fELF".as_bytes())
-        // 64 bits, low byte first, version 1, the System V ABI, and zeros up to 16 bytes.
-        file.put_bytes(&[2, 1, 1, 0])
-        file.pad_to(16)
-        // ET_DYN, the machine, version 1.
-        file.put_u16(3)
-        file.put_u16(machine(self.arch))
-        file.put_u32(1)
-        file.put_u64(self.entry)
-        file.put_u64(HEADER_LEN)
-        file.put_u64(sections_offset)
-        // No flags.
-        file.put_u32(0)
-        file.put_u16(HEADER_LEN)
-        file.put_u16(PROGRAM_HEADER_LEN)
-        file.put_u16(segment_count)
-        file.put_u16(SECTION_HEADER_LEN)
-        file.put_u16(section_count)
-        file.put_u16(section_count - 1)
-        assert(file.len() == HEADER_LEN)
-    }
-}
-
-/// Puts the note of the id, which is zeros until it is made, and says where that is.
-pub fn put_note(file: &mut File) -> usize {
-    file.put_u32(4)
-    file.put_u32(ID_LEN)
-    file.put_u32(NT_GNU_BUILD_ID)
-    file.put_text("GNU")
-    let id_at = file.len()
-    file.pad_to(id_at + ID_LEN)
-    id_at
-}
-
-/// The machine a file's header states its code is for.
-fn machine(arch: Arch) -> usize {
-    match arch {
-        // EM_AARCH64 and EM_X86_64.
-        .Aarch64 => 183,
-        .X86_64 => 62,
-    }
-}
-
-/// Adds a text and the zero that ends it to a table of names, and says where it starts there.
-pub fn add_name(names: &mut File, start: &Str, name: &Str) -> usize {
-    let at = names.len()
-    names.put_bytes(start.as_bytes())
-    names.put_text(name)
-    at
-}
-
-/// Adds the section of the sections' names, the last, whose bytes start at `offset`, and says where the headers
-/// of all of them go.
-pub fn add_names(sections: &mut Vec[Section], names: &mut File, offset: usize) -> usize {
-    // Its own name is among those it holds, so its size waits for that.
-    let name = add_name(names, "", ".shstrtab")
-    sections.push(Section.of_file(name, SHT_STRTAB, offset, names.len()))
-    next_multiple(offset + names.len(), 8)
-}
-
-/// Ends a file with the names of its sections and their headers.
-pub fn put_sections(file: &mut File, sections: &[Section], names: &File, offset: usize) {
-    file.put_bytes(names.bytes.as_slice())
-    file.pad_to(offset)
-    for section in sections {
-        section.write(file)
-    }
 }
 
 /// `name` is that of the executable's file.
