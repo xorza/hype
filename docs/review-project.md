@@ -2,14 +2,14 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 179 batches with 551 items in ten areas. No question for the owner is open.
+There are 176 batches with 547 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `soundness` | rules of the language that are broken, in both compilers | 4 | 15 |
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 26 | 72 |
-| `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 16 | 35 |
-| `c` | the bootstrap, `compiler/c` | 16 | 58 |
+| `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 14 | 32 |
+| `c` | the bootstrap, `compiler/c` | 15 | 57 |
 | `backend` | `ir`, `codegen` and `link` | 29 | 83 |
 | `front` | text, syntax, formatter, errors and the editor | 21 | 72 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
@@ -506,12 +506,9 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-bodies-8 | A comptime run pays for what it moves | A comptime value of a few lines takes hours | - |
 | c-6 | The arena is seen by the address sanitizer | The sanitizer sees the arena, so later faults of C are found | - |
 | c-9 | No function is invalid in silence, and equalities settle first | A check says yes and the build no | - |
 | c-10 | An operand is inferred, not guessed | C refuses right operators and methods | c-9 |
-| c-11 | Which values a `match` covers | C refuses a derived impl; core-std-13 rests on it | - |
-| sema-bodies-6 | A side of `\|` beside another is told of | Both take a side of a pattern that nothing reaches | - |
 | sema-tables-2 | The scope of a reader is one value | One value for the scope, under the next three | - |
 | sema-tables-3 | A header is read one way | A header is read in two ways, with two answers | sema-tables-2 |
 | sema-tables-5 | "Not read yet" is not "none" | The errors depend on the order in the file | sema-tables-2 |
@@ -558,7 +555,7 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 | front-21 | One file, one module | Whether a module may be a link | front-10 |
 | core-std-11 | Conditions on a caller are said by the types | What `std` may count on, and what its types say | - |
 | core-std-12 | `Out` writes bytes | The signature of `Out` | - |
-| core-std-13 | Errors, open enums and what an implementation is handed | Open enums and errors of waits; no word helps later | c-11, core-std-12 |
+| core-std-13 | Errors, open enums and what an implementation is handed | Open enums and errors of waits; no word helps later | core-std-12 |
 | core-std-14 | Names, texts and small impls of `std` | Names of `std` | - |
 | core-std-16 | What the language gives: `Hash`, `Ord`, and two intrinsics | What the language derives | - |
 | core-std-17 | The containers of `core` have one interface | What the containers offer; later batches use it | - |
@@ -615,7 +612,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | sema-bodies-16 | Starts, dumps and the walk over operands | One walk over operands in place of four | sema-bodies-15 |
 | sema-bodies-18 | The borrow check is split into files | The borrow check in files, after its fixes | sema-bodies-16 |
 | sema-bodies-19 | What is solved cannot be added to | Solved is a type, so nothing is added to it; the quadratic search goes | sema-bodies-18 |
-| sema-bodies-9 | The stack of the machine is two buffers | The machine's stack is two buffers | sema-bodies-8 |
+| sema-bodies-9 | The stack of the machine is two buffers | The machine's stack is two buffers | - |
 | sema-bodies-20 | The machine holds the program it runs | The machine holds what it runs | sema-bodies-9 |
 | backend-6 | Part the object from what writes it | The object apart from its writers; cuts the largest ring of `link` | - |
 | backend-7 | Part each format's numbers from its writer | Numbers of each format in a leaf | backend-6 |
@@ -706,7 +703,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | harness-25 | What the removal left behind | Words about what is gone | - |
 | harness-26 | A line of the library is no part of a case | An edit of the library changes no case | harness-12 |
 | harness-28 | Programs in strings of CMake become cases | Programs in strings become cases | - |
-| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, soundness-18, soundness-19, sema-tables-3 to sema-tables-6, sema-tables-8, sema-tables-9, sema-bodies-1 to sema-bodies-4, sema-bodies-6, sema-bodies-10, sema-bodies-11, c-7 to c-16, front-7, front-10 to front-12, front-21, harness-16 |
+| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, soundness-18, soundness-19, sema-tables-3 to sema-tables-6, sema-tables-8, sema-tables-9, sema-bodies-1 to sema-bodies-4, sema-bodies-10, sema-bodies-11, c-7 to c-16, front-7, front-10 to front-12, front-21, harness-16 |
 | driver-20 | An interner is read one way | A change of names over all of `sema`, when it is quiet | driver-19 |
 | driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23, driver-25, driver-26 |
 | front-25 | Cleanup | What nothing uses in the editor | front-14, front-24 |

@@ -1,7 +1,13 @@
 #pragma once
 #include "storage.h"
 
-enum { STACK_BYTES = 8 * 1024 * 1024, CONSTANT_STEPS = 100000000, CONSTANT_CALLS = 10000 };
+// A step is an instruction, or this many bytes that one writes: so many steps are never hours.
+enum {
+    STACK_BYTES = 8 * 1024 * 1024,
+    CONSTANT_STEPS = 100000000,
+    CONSTANT_CALLS = 10000,
+    STEP_BYTES = 64
+};
 
 typedef struct {
     enum { FINISHED, PANICKED, NO_EXTERNAL, INVALID_REFERENCE, OUT_OF_STEPS, CALL_LIMIT } status;

@@ -591,25 +591,9 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `check/fallible.hype:202-238`: `could_be` is a second walk beside `unify`. It has no arm for `*T`, `fn` and `extern fn`, and takes a `Never` at any depth. So `fn part(p: *u8) -> Option[*i32] { p.cast() }` and `fn outer(r: Result[Never, bool]) -> Result[Result[Never, bool], bool] { r.move() }` are refused, and C takes both. Target: `unify` takes `mode: Unify`, and `could_be` moves to `check/fit.hype` as section 2.1 has it. `args_could_be`, `is_inferred` and the second `stands_for` go.
       Test: `tests/check/errors.hype`: the two functions, and `fn held[T]() -> Option[&fn(i32) -> i32] { none_of() }` with `fn none_of[T]() -> &fn(T) -> T`; each `.hir` has one `Some` or `Ok` around the value. `tests/check/err_errors.hype`: a `*i32` returned where `Option[*u8]` is stated still names `Option[*u8]`.
 
-#### sema-bodies-6. A side of `|` beside another is told of
-Files: `check/usefulness.hype`, `compiler/c/src/sema/coverage.c`, `tests/check/err_matches.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `check/usefulness.hype:512-552`: which side is around another is read as "the one before in the list", but `expand_all` puts sides that stand beside each other in one list too. Target: `Alternative.sides: Vec[ChosenSide]`; `expand` sets `around` on the entries of its own case that have none; `unreached_sides` asks for a useful case with `around`, or for the arm where it is `None`. In C, `last_side` (`coverage.c:300`) keeps one side a case, so it accepts a side that nothing reaches: a case keeps every side with its `around`. The C half is c-11, whose own target would carry this defect over; this one stands in its place.
-      Test: `tests/check/err_matches.hype`, after an arm `P(x: 1, ..)`: `P(x: 1 | 2, y: 3 | 3)` tells of `1` and of the second `3`; `P(x: 1 | 2, y: 3 | 4)` tells of `1` alone.
-
-#### sema-bodies-8. A comptime run pays for what it moves
-Files: `machine.hype`, `machine/memory.hype`, `program.hype`, `compiler/c/src/sema/interpret.c`, `machine/tests.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `machine.hype:279-282`, `:306-309`: a statement costs 1 whatever it writes, so 100,000,000 steps may be hours. Target: `spend(bytes)` before the frame of a call, `Repeat`, a copy of more than a word, `heap_alloc`, `StorageDead`, `CopyBytes` and `PanicText`; `Stop.OutOfFuel` ends the run. C charges the same places by the same formula (`interpret.c:236`, `:532-536`), so both stop at the same programs. The doc of `Limits.fuel` (`program.hype:346`) says that the unit is work.
-      Test: `machine/tests.hype`: a `main` that fills an `Array[u8, 6_400]` is `OutOfFuel` with a fuel of 100, as its frame alone costs 101, and returns with 10,000. No shared case: a run to the end of the fuel takes over a second. `Limits` has no switch in C, so its formula is held by reading.
-- [ ] `machine/memory.hype:139-150`: a copy inside one allocation goes a byte a turn. Target: both buffers go through `core.slice.copy_within` (`library/core/src/slice.hype:134`), and `Allocation.copy_within` goes.
-      Test: the tests of `machine/memory.hype` that copy over a shared range stay as they are and pass.
-
 #### sema-bodies-9. The stack of the machine is two buffers
 Files: `machine/stack.hype` (new), `machine/memory.hype`, `compiler/hype/sema/AGENTS.md`
-Needs: sema-bodies-8      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 
 - [ ] `machine/memory.hype:34-37`, `:316-345`: a slot keeps the largest local that was ever at its place, and nothing counts it. A local of 4,000,000 bytes reached at many depths took 773 MiB; the C compiler takes 17. Target: `Stack` and `LocalSlot` as in section 2.1. `enter` appends one run for the call, `leave` truncates, `renew` clears a range and gives the slot a new life. A copy between two locals is a copy inside one buffer, so `copy_between` serves the heap alone. The decision "Each allocation is its own buffer" (`compiler/hype/sema/AGENTS.md:139`) changes with it: each local is bounded by its slot, and each block of the heap has a buffer; a use past an end is found as before.
       Test: `machine/stack.hype`: a local of 4,000,000 bytes begun after 0, 1 and 2 others of 8 bytes: `bytes.len()` is 4,000,000, 4,000,008 and 4,000,016, and 0 after each `leave`. The peak of the program above is measured before and after. The tests of lives and bounds in `machine/memory.hype` hold for two locals side by side: a read of 1 byte past the first is `OutOfBounds`, and not the first byte of the second.

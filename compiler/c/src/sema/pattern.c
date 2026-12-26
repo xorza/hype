@@ -566,16 +566,26 @@ static size_t combinations(const Expr *p) {
     }
     return count;
 }
-static Shape *expand(Arena *arena, const Expr *p, size_t count, size_t index) {
+// The case `index` of patterns side by side: the last one's sides are gone through first. What it
+// takes of each `|` goes after `*last`.
+static Shape *expand(Arena *arena, const Expr *p, size_t count, size_t index, const Choice *around,
+                     Choice **last) {
     Shape *fields = NEW(arena, Shape, count);
+    size_t turns = 1;
+    const Expr *each = p;
+    for (size_t i = 0; i < count; i++, each = each->next) {
+        assert(each);
+        turns *= combinations(each);
+    }
     for (size_t i = 0; i < count; i++, p = p->next) {
-        assert(p);
-        const size_t n = combinations(p);
-        size_t pick = index % n;
-        index /= n;
-        const Expr *item = p, *side = NULL;
+        turns /= combinations(p);
+        size_t pick = index / turns;
+        index %= turns;
+        const Expr *item = p;
+        const Choice *inside = around;
         while (item->kind == ALTERNATIVE) {
-            for (side = item->first; side; side = side->next) {
+            const Expr *side = item->first;
+            for (; side; side = side->next) {
                 const size_t width = combinations(side);
                 if (pick < width) {
                     break;
@@ -585,15 +595,20 @@ static Shape *expand(Arena *arena, const Expr *p, size_t count, size_t index) {
             if (!side) {
                 abort();
             }
+            Choice *choice = NEW(arena, Choice, 1);
+            *choice = (Choice){.side = side, .of = item, .around = inside};
+            (*last)->next = choice;
+            *last = choice;
+            inside = choice;
             item = side;
         }
-        fields[i] = (Shape){.pattern = item, .side = side};
+        fields[i] = (Shape){.pattern = item};
         if (item->first) {
             size_t width = 0;
             for (const Expr *arg = item->first; arg; arg = arg->next) {
                 ++width;
             }
-            fields[i].fields = expand(arena, item->first, width, pick);
+            fields[i].fields = expand(arena, item->first, width, pick, inside, last);
         }
     }
     return fields;
@@ -610,8 +625,12 @@ bool expand_patterns(Checker *c, Expr *arm, size_t arity) {
     arm->value.arm.count = (uint32_t)count;
     Shape **rows = (Shape **)NEW(c->arena, Shape *, count);
     arm->value.arm.rows = rows;
+    arm->value.arm.choices = (const Choice **)NEW(c->arena, const Choice *, count);
     for (size_t i = 0; i < count; i++) {
-        rows[i] = expand(c->arena, arm->first, arity, i);
+        Choice head = {0};
+        Choice *last = &head;
+        rows[i] = expand(c->arena, arm->first, arity, i, NULL, &last);
+        arm->value.arm.choices[i] = head.next;
     }
     return true;
 }

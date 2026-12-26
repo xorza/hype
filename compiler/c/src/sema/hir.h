@@ -51,8 +51,15 @@ struct Binding {
 typedef struct Expr Expr;
 typedef struct Shape Shape;
 struct Shape {
-    const Expr *pattern, *side;
+    const Expr *pattern;
     Shape *fields;
+};
+// A side of the `|` `of` that a case of an arm takes, inside of the side `around`, which another
+// may stand beside. The next is of the same case.
+typedef struct Choice Choice;
+struct Choice {
+    const Expr *side, *of;
+    const Choice *around, *next;
 };
 typedef enum {
     LITERAL,
@@ -130,6 +137,7 @@ struct Expr {
         struct {
             Expr *guard;
             Shape **rows;
+            const Choice **choices;
             uint32_t count;
             bool looped;
         } arm;

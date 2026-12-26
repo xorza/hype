@@ -135,3 +135,18 @@ test "a run takes as many steps as its fuel" fn(heap: Heap) {
     assert(counted.outcome(28, CALLS_MAX) == Outcome.Returned)
     assert(counted.outcome(27, CALLS_MAX) == Outcome.OutOfFuel)
 }
+
+test "a run pays for the bytes it writes" fn(heap: Heap) {
+    // Beside a step for each thing it does, `main` pays 100 for the 6400 bytes that its frame begins with.
+    let main = "
+        fn row() -> Array[u8, 6_400] { loop { } }
+
+        fn main() {
+            let has_row = false
+            if has_row { let a = row() }
+        }
+    "
+    let checked = Checked.new(heap, main)
+    assert(checked.outcome(100, CALLS_MAX) == Outcome.OutOfFuel)
+    assert(checked.outcome(110, CALLS_MAX) == Outcome.Returned)
+}

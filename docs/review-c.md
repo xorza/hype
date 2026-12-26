@@ -441,18 +441,6 @@ Needs: c-9      Waits for the owner: nothing
 - [ ] No case has these forms. All tests above stand in `tests/run/operand_forms.hype`, which ends with one line for each
       value.
 
-#### c-11. Which values a `match` covers
-Files: `sema/coverage.c`, `tests/check/matches.hype`
-Needs: nothing      Waits for the owner: nothing      Twin: sema-bodies-6
-
-- [ ] `sema/coverage.c:205`: a derived `Eq`, `Show` or `Hash` of a `@non_exhaustive` enum outside of `core` is refused, as
-      the body counts as `core`'s. **`core-std` may mark no further enum of `std` before this lands: C would stop building
-      `std`.** Target: `Query` gets `bool growing`, false for a looped arm.
-      Test: a dependency `shapes` with `@non_exhaustive @derive(Eq, Show) enum Shape`, compared and shown in `main`:
-      taken.
-The unreached side of `1 | 2, 3 | 4` (`sema/coverage.c:300`) is one item for both compilers, in sema-bodies-6. Its case also
-stands for the missing test.
-
 #### c-13. The lexer
 Files: `syntax/lexer.c`, `tests/syntax/err_numbers.hype`, `tests/syntax/err_docs.hype`
 Needs: nothing      Waits for the owner: nothing

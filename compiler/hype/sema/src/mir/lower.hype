@@ -2381,12 +2381,13 @@ impl Lowerer {
     }
 
     /// Chooses the sides of the `|`s of the case at a position of patterns side by side, into
-    /// `choices`: the first one's vary fastest, as the cases are counted.
+    /// `choices`: the last one's vary fastest, as in the check of which case a value reaches.
     fn choose_all(self: &mut Self, pats: &[PatId], mut case: usize) {
+        mut count = Lowerer.cases_of_all(self.hir, pats)
         for pat in pats {
-            let count = Lowerer.cases_of(self.hir, *pat)
-            self.choose(*pat, case % count)
-            case /= count
+            count /= Lowerer.cases_of(self.hir, *pat)
+            self.choose(*pat, case / count)
+            case %= count
         }
     }
 

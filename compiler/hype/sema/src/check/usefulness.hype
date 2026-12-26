@@ -123,8 +123,41 @@ enum Ctor {
 struct Alternative {
     /// What is left of each pattern.
     flats: Vec[usize],
-    /// The sides chosen, each `|`'s inside the one before.
-    sides: Vec[PatId],
+    /// The sides chosen, each before those inside of it.
+    sides: Vec[ChosenSide],
+}
+
+/// A side of a `|` that a case takes.
+@derive(Copy)
+struct ChosenSide {
+    pat: PatId,
+    /// The `|` it is of.
+    of: PatId,
+    /// The side it stands inside of, which another may stand beside.
+    around: Option[PatId],
+}
+
+impl Alternative {
+    fn has(self: &Self, side: PatId) -> bool {
+        self.sides.iter().any(|chosen| chosen.pat == side)
+    }
+}
+
+/// The side that `other` takes where `one`, a case of the same arm, takes `side`: of the same `|`, or of the
+/// nearest one around it that both have.
+fn in_place_of(side: PatId, one: &Alternative, other: &Alternative) -> PatId {
+    mut at = Some(side)
+    // From a side to the one around it.
+    while at is Some(side) {
+        let chosen = one.sides.iter().find(|chosen| chosen.pat == side) else {
+            panic("the case takes the side, and those around it")
+        }
+        if other.sides.iter().find(|taken| taken.of == chosen.of) is Some(taken) {
+            return taken.pat
+        }
+        at = chosen.around
+    }
+    panic("both take a side of a `|` that is in no other")
 }
 
 /// A value a pattern is useful for, column by column, the last column first.
@@ -342,7 +375,7 @@ impl Check {
                 for case in run {
                     of_arm.push(case)
                 }
-                let covered = self.covered_cases(first, &cases, of_arm.as_slice())?
+                let covered = self.covered_cases(first, &cases, Side.Arm(nth), of_arm.as_slice())?
                 findings.push(Finding.Unreachable(side: Side.Arm(nth), covered:))
                 continue
             }
@@ -518,12 +551,10 @@ impl Check {
         nth: usize,
         findings: &mut Vec[Finding],
     ) -> Result[(), TooComplex] {
-        let sides = cases.alternatives[nth].sides.as_slice()
-        for depth in 0..sides.len() {
-            let side = sides[depth]
+        for ChosenSide(pat:, around:, ..) in &cases.alternatives[nth].sides {
             mut with_side: Vec[usize] = Vec.new(self.heap)
             for other in run {
-                if cases.alternatives[other].sides.contains(&side) {
+                if cases.alternatives[other].has(*pat) {
                     with_side.push(other)
                 }
             }
@@ -534,29 +565,30 @@ impl Check {
             if with_side[0] != nth {
                 continue
             }
-            mut is_outer_useful = depth == 0
-            if depth > 0 {
+            mut is_outer_useful = around is None
+            if *around is Some(around) {
                 for other in run {
-                    if is_useful[other] &&
-                            cases.alternatives[other].sides.contains(&sides[depth - 1]) {
+                    if is_useful[other] && cases.alternatives[other].has(around) {
                         is_outer_useful = true
                     }
                 }
             }
             if is_outer_useful {
-                let covered = self.covered_cases(first, cases, with_side.as_slice())?
-                findings.push(Finding.Unreachable(side: Side.Pat(side), covered:))
+                let side = Side.Pat(*pat)
+                let covered = self.covered_cases(first, cases, side, with_side.as_slice())?
+                findings.push(Finding.Unreachable(side:, covered:))
             }
         }
         Ok(())
     }
 
-    /// What none of `of`, cases of one arm, is useful after: the case the last of them stops being
-    /// useful at, named as its arm where it is of another arm, else as its side.
+    /// What none of `of`, the cases of `side`, is useful after: the case the last of them stops being
+    /// useful at, named as its arm where it is of another arm, else as the side it takes in place of that one.
     fn covered_cases(
         self: &mut Self,
         first: NodeId,
         cases: &Cases,
+        side: Side,
         of: &[usize],
     ) -> Result[Side, TooComplex] {
         let own = cases.arm_of(of[0])
@@ -577,11 +609,12 @@ impl Check {
             last = max(last, useful)
         }
         let covering = cases.arm_of(last)
-        let sides = cases.alternatives[last].sides.as_slice()
-        if covering == own && !sides.is_empty() {
-            return Side.Pat(sides[sides.len() - 1])
-        }
-        Ok(Side.Arm(covering))
+        Ok(match side {
+            .Pat(side) if covering == own => {
+                Side.Pat(in_place_of(side, &cases.alternatives[of[0]], &cases.alternatives[last]))
+            },
+            _ => Side.Arm(covering),
+        })
     }
 
     /// Whether a case of the patterns `flats` is useful after those `before`, as `useful` says.
@@ -686,10 +719,19 @@ impl Check {
                 mut all: Vec[Alternative] = Vec.new(self.heap)
                 for side in of.lists.get(sides) {
                     for alt in self.expand(*side)? {
-                        mut around = Vec.from(self.heap, [*side])
-                        around.push_all(alt.sides.as_slice())
+                        mut sides = Vec.from(
+                            self.heap,
+                            [ChosenSide(pat: *side, of: pat, around: None)],
+                        )
+                        for inner in &alt.sides {
+                            mut inner = *inner
+                            if inner.around is None {
+                                inner.around = Some(*side)
+                            }
+                            sides.push(inner)
+                        }
                         let flats = Vec.from_slice(self.heap, alt.flats.as_slice())
-                        all.push(Alternative(flats: flats.move(), sides: around.move()))
+                        all.push(Alternative(flats: flats.move(), sides: sides.move()))
                     }
                     if all.len() > ALTERNATIVES_MAX {
                         fail TooComplex()
