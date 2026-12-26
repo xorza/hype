@@ -10,16 +10,16 @@ use core.mem.replace
 use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
 use hir.{
-    Binding, BindingId, Borrow, CaptureBy, ClosureBody, Env, ExprId, Hir, LogicOp, Pat, PatId, Role,
+    Arm, Binding, BindingId, Borrow, CaptureBy, ClosureBody, Env, ExprId, Hir, Init, LogicOp, Pat,
+    PatId, Role,
 }
 use mir.{
     Block, BlockId, Callee, Captured, Case, ENTRY, Local, LocalId, LocalName, Measure, Mir, Operand,
     Place, Point, Projection, RESULT, Rvalue, Statement, Step, Terminator, WHOLE,
 }
 use mir.constant_writer.constant_data
-use mir.move_paths.{Effect, MovePaths}
+use mir.move_paths.MovePaths
 use program.Program
-use program.adt.field
 use program.adt_region.region_count
 use program.def.DefId
 use program.intrinsic.Intrinsic
@@ -914,7 +914,6 @@ impl Lowerer {
             .Let(..) |
             .Struct(..) |
             .Variant(..) |
-            .Init(..) |
             .ArrayOf(..) |
             .Slice(..) |
             .Is(..) |
@@ -927,7 +926,6 @@ impl Lowerer {
             .While(..) |
             .Loop(..) |
             .Match(..) |
-            .Arm(..) |
             .Defer(..) |
             .Break |
             .Continue |
@@ -1010,17 +1008,11 @@ impl Lowerer {
                 self.push(dest, Rvalue.Use(value), node)
             },
             .Let(..) | .Defer(..) => { panic("a `let` and a `defer` are statements of a block") },
-            .Arm(..) => panic("an arm stands in a `match` alone"),
             .Match(scrutinees:, arms:) => {
                 let scrutinees = hir.tables.lists.get(scrutinees)
-                self.lower_match(heap, scrutinees, hir.tables.lists.get(arms), dest, node)
+                let arms = items_of(hir.tables.arms.as_slice(), arms)
+                self.lower_match(heap, scrutinees, arms, dest, node)
             },
-            .Variant(inits:, ..) => self.lower_struct(
-                heap,
-                expr,
-                hir.tables.lists.get(inits),
-                dest,
-            ),
             .Call(callee:, generics:, args:) => self.lower_call(
                 heap,
                 expr,
@@ -1040,8 +1032,9 @@ impl Lowerer {
                 let dest = self.place_of(dest, expr)
                 self.push(dest, Rvalue.Function(def), node)
             },
-            .Struct(inits) => self.lower_struct(heap, expr, hir.tables.lists.get(inits), dest),
-            .Init(..) => panic("an `Init` stands in a struct value alone"),
+            .Struct(inits) | .Variant(inits:, ..) => {
+                self.lower_struct(heap, expr, items_of(hir.tables.inits.as_slice(), inits), dest)
+            },
             .ArrayOf(items) => {
                 let items = hir.tables.lists.get(items)
                 let mark = self.operand_stack.len()
@@ -2079,7 +2072,7 @@ impl Lowerer {
 
     /// A struct, tuple or variant value: its fields' values in the order written, then the
     /// value from them in the order declared.
-    fn lower_struct(self: &mut Self, heap: Heap, expr: ExprId, inits: &[ExprId], dest: Dest) {
+    fn lower_struct(self: &mut Self, heap: Heap, expr: ExprId, inits: &[Init], dest: Dest) {
         let hir = self.hir
         let node = hir.tables.nodes[expr]
         let mark = self.operand_stack.len()
@@ -2088,7 +2081,7 @@ impl Lowerer {
         mut highest_move = 0_usize
         mut early = 0_usize
         for nth in 0..inits.len() {
-            let (field:, value:) = init(hir, inits[nth])
+            let Init(field:, value:) = inits[nth]
             let moving = hir.tables.exprs[value] is .Move(_)
             if field < highest_move || moving && field < highest || !self.is_inert(value) {
                 early = nth
@@ -2100,7 +2093,7 @@ impl Lowerer {
                 highest_move = field
             }
         }
-        self.push_values(heap, inits.len(), early, |nth| init(hir, inits[nth]).value)
+        self.push_values(heap, inits.len(), early, |nth| inits[nth].value)
         // A struct nothing takes is made too: what is moved into it has left its place.
         let place = self.place_of(dest, expr)
         // Each field is set once, so every place of the second run is written.
@@ -2109,7 +2102,7 @@ impl Lowerer {
             self.operand_stack.push(operand)
         }
         for nth in 0..inits.len() {
-            let declared = mark + inits.len() + init(hir, inits[nth]).field
+            let declared = mark + inits.len() + inits[nth].field
             let operand = self.operand_stack[mark + nth]
             self.operand_stack[declared] = operand
         }
@@ -2244,7 +2237,7 @@ impl Lowerer {
         self: &mut Self,
         heap: Heap,
         scrutinees: &[ExprId],
-        arms: &[ExprId],
+        arms: &[Arm],
         dest: Dest,
         node: NodeId,
     ) {
@@ -2254,11 +2247,7 @@ impl Lowerer {
         mut last: Option[usize] = None
         mut has_guard = false
         for nth in 0..arms.len() {
-            if hir.tables.exprs[arms[nth]] is .Arm(guard: None, ..) {
-                last = Some(nth)
-            } else {
-                has_guard = true
-            }
+            if arms[nth].guard is None { last = Some(nth) } else { has_guard = true }
         }
         let subjects = self.subjects(heap, scrutinees, has_guard)
         let join = self.block()
@@ -2267,13 +2256,8 @@ impl Lowerer {
             None => arms.len(),
         }
         for nth in 0..reached {
-            let arm = arms[nth]
-            let (pats:, guard:, value:) = match hir.tables.exprs[arm] {
-                .Arm(pats:, guard:, value:) => (pats:, guard:, value:),
-                _ => { panic("a match's arms are arms") },
-            }
+            let Arm(pats:, guard:, value:, node: arm_node) = arms[nth]
             let pats = hir.tables.pat_lists.get(pats)
-            let arm_node = hir.tables.nodes[arm]
             let end = self.span(arm_node).end()
             mut locals = Vec.new(heap)
             for at in 0..pats.len() {
@@ -3412,13 +3396,5 @@ fn ty_arg(arg: Arg) -> TyId {
     match arg {
         .Ty(ty) => ty,
         _ => panic("what is measured is a type, and a `Box` is of two"),
-    }
-}
-
-/// The field an `Init` gives a value, and the value.
-fn init(hir: &Hir, expr: ExprId) -> (field: usize, value: ExprId) {
-    match hir.tables.exprs[expr] {
-        .Init(field:, value:) => (field:, value:),
-        _ => panic("it is no `Init`"),
     }
 }

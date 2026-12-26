@@ -25,7 +25,9 @@ use core.mem.replace
 use core.panic.{assert, panic, unreachable}
 use core.string.String
 use core.vec.Vec
-use hir.{Binding, BindingId, Borrow, CaptureBy, Captured, ClosureBody, Env, Expr, ExprId, Role}
+use hir.{
+    Binding, BindingId, Borrow, CaptureBy, Captured, ClosureBody, Env, Expr, ExprId, Init, Role,
+}
 use program.audience.Audience
 use program.closures.ClosureEffect
 use program.def.{Def, DefId, DefKind, Parent}
@@ -737,15 +739,14 @@ fn closure_value(
     frame.captures
         .as_mut_slice()
         .sort_by(|a, b| program.symbols.text(a.name).cmp(program.symbols.text(b.name)))
-    let mark = checker.walk.stack.len()
+    let mark = checker.walk.inits.len()
     for field in 0..frame.captures.len() {
         let capture = &frame.captures[field]
         let Captured(binding:, by:, node:, ..) = capture
-        let (value:, ty:) = captured_value(checker, *binding, *by, *node)
-        let init = checker.push(Expr.Init(field:, value:), ty, *node)
-        checker.walk.stack.push(init)
+        let value = captured_value(checker, *binding, *by, *node)
+        checker.walk.inits.push(Init(field:, value:))
     }
-    let inits = checker.take_list(mark)
+    let inits = checker.take_inits(mark)
     closure_of(checker, node, taken, frame.captures.as_slice(), inits, params, root)
 }
 
@@ -756,7 +757,7 @@ fn closure_of(
     node: NodeId,
     taken: Taken,
     captures: &[Captured],
-    inits: IdList[Expr],
+    inits: Run,
     params: Run,
     root: ExprId,
 ) -> ExprId {
@@ -811,10 +812,10 @@ fn captured_value(
     binding: BindingId,
     by: CaptureBy,
     node: NodeId,
-) -> (value: ExprId, ty: TyId) {
+) -> ExprId {
     let ty = resolved(checker, checker.body.hir.bindings[binding].ty)
     let place = checker.push(Expr.Binding(binding), ty, node)
-    let value = match by {
+    match by {
         .Ref | .Mut => {
             let (mutability:, borrow:) = match by {
                 .Ref => (mutability: Mutability.Shared, borrow: Borrow.Shared),
@@ -830,7 +831,6 @@ fn captured_value(
             checker.error_expr(node)
         },
     }
-    (value:, ty:)
 }
 
 /// Declares the closure written at `node` of the function `owner`, in the scope of its
@@ -1002,10 +1002,7 @@ fn called_once(
     let place = checker.push(Expr.Binding(held), body.ty, node)
     let callee = closure_called(checker, place, nth)
     let root = checker.push(Expr.CallFn(callee:, args:), body.ret, node)
-    let init = checker.push(Expr.Init(field: 0, value: closure), body.ty, node)
-    let mark = checker.walk.stack.len()
-    checker.walk.stack.push(init)
-    let inits = checker.take_list(mark)
+    let inits = checker.push_inits(&[closure])
     let captures = [Captured(binding: held, by: CaptureBy.Value, node:, name:)]
     let taken = Taken(
         env: Env.Owned,

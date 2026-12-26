@@ -6,9 +6,9 @@ use check.fit.{held_to, known_or_assoc}
 use check.literal.{constant, marks, settle}
 use check.overload.borrowed
 use check.resolved.resolved
+use collections.id.NO_RUN
 use collections.variant_index.VariantIndex
 use core.cmp.Eq
-use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
@@ -124,9 +124,7 @@ pub(parent) fn fmt(checker: &mut Checker, pieces: NodeList, node: NodeId) -> Exp
     let ty = checker.names.intern(TyKind.Slice(elem))
     let ty = reference(&mut checker.names, Mutability.Shared, ty)
     let value = checker.push(Expr.Unsize(array), ty, node)
-    let init = checker.push(Expr.Init(field: 0, value:), ty, node)
-    checker.walk.stack.push(init)
-    let inits = checker.take_list(mark)
+    let inits = checker.push_inits(&[value])
     let ty = checker.names.intern(TyKind.Adt(def: fmt, args: NO_ARGS))
     checker.push(Expr.Struct(inits), ty, node)
 }
@@ -303,20 +301,12 @@ fn format_count(checker: &mut Checker, count: u16, node: NodeId) -> ExprId {
 /// The library's `Fill` of the variant `fill`.
 fn filled(checker: &mut Checker, fill: FillKind, node: NodeId) -> ExprId {
     let ty = lang_ty(checker, LangItem.Fill)
-    let inits = checker.take_list(checker.walk.stack.len())
-    checker.push(Expr.Variant(variant: fill.variant_index(), inits:), ty, node)
+    checker.push(Expr.Variant(variant: fill.variant_index(), inits: NO_RUN), ty, node)
 }
 
 /// The library's `Piece` of the variant `kind`, of the values `fields`.
 fn piece(checker: &mut Checker, kind: PieceKind, fields: &[ExprId], node: NodeId) -> ExprId {
-    let mark = checker.walk.stack.len()
-    for field in 0..fields.len() {
-        let value = fields[field]
-        let ty = checker.ty(value)
-        let init = checker.push(Expr.Init(field:, value:), ty, node)
-        checker.walk.stack.push(init)
-    }
-    let inits = checker.take_list(mark)
+    let inits = checker.push_inits(fields)
     let ty = lang_ty(checker, LangItem.Piece)
     let variant = kind.variant_index()
     checker.push(Expr.Variant(variant:, inits:), ty, node)

@@ -146,14 +146,7 @@ fn range_struct(
     let range = range catch _ { return checker.error_expr(node) }
     let args = checker.names.program.types.args.intern(&[Arg.Ty(bound)])
     let ty = checker.names.intern(TyKind.Adt(def: range, args:))
-    let mark = checker.walk.stack.len()
-    for field in 0..bounds.len() {
-        let value = bounds[field]
-        let value_ty = checker.ty(value)
-        let init = checker.push(Expr.Init(field:, value:), value_ty, node)
-        checker.walk.stack.push(init)
-    }
-    let inits = checker.take_list(mark)
+    let inits = checker.push_inits(bounds)
     checker.push(Expr.Struct(inits), ty, node)
 }
 

@@ -22,7 +22,7 @@ use core.marker.Copy
 use core.mem.replace
 use core.panic.{panic, unreachable}
 use core.vec.Vec
-use hir.{BindingId, Expr, ExprId, LogicOp, Pat, PatId}
+use hir.{Arm, BindingId, Expr, ExprId, LogicOp, Pat, PatId}
 use program.audience.Audience
 use program.error.SemaError
 use program.error.check_error.CheckError
@@ -49,12 +49,12 @@ pub(parent) enum ArmValues {
 /// The arms of a `match`, as they are checked one after another.
 struct Arms {
     values: ArmValues,
-    /// Where they start on the stack.
+    /// Where they start among those of the matches around it.
     mark: usize,
     /// The types of what each matches.
     scrutinees: Vec[TyId],
     given: Branches,
-    /// Where, on the stack, those start that the type may leave no value: after the first arm of
+    /// Where, among them, those start that the type may leave no value: after the first arm of
     /// a loop's variant, `v(a)`, or the first loop.
     looped: Option[usize],
     /// Whether each is known.
@@ -64,7 +64,7 @@ struct Arms {
 }
 
 impl Arms {
-    /// Those from `at` on the stack on may leave the type no value, where none before do.
+    /// Those from `at` on may leave the type no value, where none before do.
     fn starts_looped(self: &mut Self, at: usize) {
         if self.looped is None {
             self.looped = Some(at)
@@ -82,16 +82,16 @@ impl ListWork for Arms {
     }
 
     fn loop_ends(self: &mut Self, checker: &mut Checker) {
-        self.starts_looped(checker.walk.stack.len())
+        self.starts_looped(checker.walk.arms.len())
     }
 
     fn left_starts(self: &mut Self, checker: &mut Checker) {
-        self.left.push((arms: checker.walk.stack.len(), looped: self.looped))
+        self.left.push((arms: checker.walk.arms.len(), looped: self.looped))
     }
 
     fn left_ends(self: &mut Self, checker: &mut Checker) {
         let (arms:, looped:) = self.left.pop() else { panic("it began") }
-        checker.walk.stack.truncate(arms)
+        checker.walk.arms.truncate(arms)
         self.looped = looped
     }
 }
@@ -260,7 +260,7 @@ pub(parent) fn match_(
         values.push(scrutinee)
         tys.push(checker.ty(scrutinee))
     }
-    let mark = checker.walk.stack.len()
+    let mark = checker.walk.arms.len()
     mut run = Arms(
         values: arm_values,
         mark:,
@@ -277,17 +277,17 @@ pub(parent) fn match_(
     mut pats: Vec[PatId] = Vec.new(checker.heap)
     for nth in 0..values.len() {
         pats.clear()
-        for arm in &checker.walk.stack[mark..] {
-            pats.push(match checker.body.hir.exprs[*arm] {
-                .Arm(pats: of_arm, ..) => checker.body.hir.pat_lists.get(of_arm)[nth],
-                _ => panic("pushed as arms"),
-            })
+        for arm in &checker.walk.arms[mark..] {
+            pats.push(checker.body.hir.pat_lists.get(arm.pats)[nth])
         }
         let scrutinee = values[nth]
         values[nth] = pattern.scrutinee(checker, scrutinee, pats.as_slice())
     }
     let looped = looped.map(|looped| looped - mark)
-    let arms = checker.take_list(mark)
+    let start = checker.body.hir.arms.len()
+    checker.body.hir.arms.push_all(&checker.walk.arms[mark..])
+    checker.walk.arms.truncate(mark)
+    let arms = Run.new(start, checker.body.hir.arms.len())
     let scrutinees = checker.body.hir.lists.push(values.as_slice())
     if !is_known {
         return checker.push(Expr.Match(scrutinees:, arms:), checker.error, node)
@@ -299,22 +299,23 @@ pub(parent) fn match_(
 }
 
 /// An arm of a `match` that the compiler writes: `pat => value`.
-pub(parent) fn arm_of(checker: &mut Checker, pat: PatId, value: ExprId, node: NodeId) -> ExprId {
+pub(parent) fn arm_of(checker: &mut Checker, pat: PatId, value: ExprId, node: NodeId) -> Arm {
     let pats = checker.body.hir.pat_lists.push(&[pat])
-    let ty = checker.ty(value)
-    checker.push(Expr.Arm(pats:, guard: None, value:), ty, node)
+    Arm(pats:, guard: None, value:, node:)
 }
 
 /// A `match` that the compiler writes, of the type `ty`: `match scrutinee { arms }`.
 pub(parent) fn match_of(
     checker: &mut Checker,
     scrutinee: ExprId,
-    arms: &[ExprId],
+    arms: &[Arm],
     ty: TyId,
     node: NodeId,
 ) -> ExprId {
     let scrutinees = checker.body.hir.lists.push(&[scrutinee])
-    let arms = checker.body.hir.lists.push(arms)
+    let start = checker.body.hir.arms.len()
+    checker.body.hir.arms.push_all(arms)
+    let arms = Run.new(start, checker.body.hir.arms.len())
     checker.push(Expr.Match(scrutinees:, arms:), ty, node)
 }
 
@@ -369,18 +370,16 @@ fn arm(
     let value = match run.values {
         .Written => checker.expr(value, run.given.expect),
         .Places => {
-            let place = u64.from(checker.walk.stack.len() - run.mark)
+            let place = u64.from(checker.walk.arms.len() - run.mark)
             let ty = checker.names.intern(TyKind.Int(IntType.Usize))
             constant(checker, Value.Int(ty: IntType.Usize, bits: place), ty, value)
         },
     }
     checker.names.scope.leave(scope)
     run.given.add(checker, value)
-    let value_ty = checker.ty(value)
-    let arm = checker.push(Expr.Arm(pats:, guard:, value:), value_ty, node)
-    checker.walk.stack.push(arm)
+    checker.walk.arms.push(Arm(pats:, guard:, value:, node:))
     if is_of_loop {
-        run.starts_looped(checker.walk.stack.len())
+        run.starts_looped(checker.walk.arms.len())
     }
 }
 

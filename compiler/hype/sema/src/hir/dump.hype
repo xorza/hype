@@ -1,12 +1,12 @@
 //! A body as text, a line an expression.
 
-use collections.id.items_of
+use collections.id.{NO_RUN, items_of}
 use collections.list_pool.no_ids
 use core.fmt.{Show, Writer}
 use core.iter.Iterator
 use core.panic.panic
 use core.string.String
-use hir.{Binding, BindingId, ExprId, Hir, PatId}
+use hir.{Arm, Binding, BindingId, ExprId, Hir, Init, PatId}
 use program.Program
 use program.adt.{field_name, field_symbol, variant_fields, variant_name}
 use program.def.DefId
@@ -82,13 +82,13 @@ fn dump_expr(
     let none: Option[ExprId] = None
     mut children = [(label: "", child: none), (label: "", child: none), (label: "", child: none)]
     mut list = no_ids()
-    // What is written after the list.
-    mut after = no_ids()
-    // A pattern written under the line, before the children, and an arm's.
-    mut pat_line = None
-    mut pat_lines = no_ids()
-    // The variant whose fields `list` sets.
+    // What is given to the fields of a value, and the variant it is of.
+    mut fields = NO_RUN
     mut variant_of = None
+    // The arms of a `match`, which are written before what they match.
+    mut arms_first = NO_RUN
+    // A pattern written under the line, before the children.
+    mut pat_line = None
     match hir.tables.exprs[expr] {
         .Literal(value) => out.append("Literal ${value_text(program, value)}"),
         .Global(global) => {
@@ -140,7 +140,7 @@ fn dump_expr(
             out.append("Own")
         },
         .Struct(inits) => {
-            list = inits
+            fields = inits
             out.append(match program.types[hir.tables.tys[expr]] {
                 .Tuple(..) => "Tuple",
                 .Closure(..) => "Closure",
@@ -148,28 +148,20 @@ fn dump_expr(
             })
         },
         .Variant(variant:, inits:) => {
-            list = inits
+            fields = inits
             variant_of = Some(variant)
             let ty = hir.tables.tys[expr]
             out.append("Variant ${variant_name(program, ty, variant)}")
         },
         .Match(scrutinees:, arms:) => {
-            list = arms
-            after = scrutinees
+            arms_first = arms
+            list = scrutinees
             out.append("Match")
-        },
-        .Arm(pats:, guard:, value:) => {
-            pat_lines = pats
-            children[0] = (label: "guard: ", child: guard)
-            children[1] = (label: "", child: Some(value))
-            out.append("Arm")
         },
         .Defer(call) => {
             children[0] = (label: "", child: Some(call))
             out.append("Defer")
         },
-        // Under its struct value, which prints it.
-        .Init(..) => panic("an `Init` stands in a struct value alone"),
         .Field(base:, field:) => {
             children[0] = (label: "", child: Some(base))
             out.append("Field ${field_name(program, hir.tables.tys[base], field)}")
@@ -310,25 +302,20 @@ fn dump_expr(
     if pat_line is Some(pat) {
         dump_pat(hir, program, pat, "", depth + 1, out)
     }
-    for pat in hir.tables.pat_lists.get(pat_lines) {
-        dump_pat(hir, program, *pat, "", depth + 1, out)
+    for nth in fields {
+        let Init(field:, value:) = hir.tables.inits[nth]
+        let of = hir.tables.tys[expr]
+        let name = match variant_of {
+            Some(variant) => variant_fields(program, of, variant)[field].name,
+            None => field_symbol(program, of, field),
+        }
+        let label = String.from(program.heap, "${program.symbols.text(name)}: ")
+        dump_expr(hir, program, value, label.as_str(), depth + 1, out)
+    }
+    for nth in arms_first {
+        dump_arm(hir, program, hir.tables.arms[nth], depth + 1, out)
     }
     for item in hir.tables.lists.get(list) {
-        match hir.tables.exprs[*item] {
-            .Init(field:, value:) => {
-                let name = match variant_of {
-                    Some(variant) => {
-                        variant_fields(program, hir.tables.tys[expr], variant)[field].name
-                    },
-                    None => field_symbol(program, hir.tables.tys[expr], field),
-                }
-                let label = String.from(program.heap, "${program.symbols.text(name)}: ")
-                dump_expr(hir, program, value, label.as_str(), depth + 1, out)
-            },
-            _ => { dump_expr(hir, program, *item, "", depth + 1, out) },
-        }
-    }
-    for item in hir.tables.lists.get(after) {
         dump_expr(hir, program, *item, "", depth + 1, out)
     }
     for (label:, child:) in &children {
@@ -336,6 +323,22 @@ fn dump_expr(
             dump_expr(hir, program, *child, *label, depth + 1, out)
         }
     }
+}
+
+/// An arm of a `match`, with the type of its value.
+fn dump_arm(hir: &Hir, program: &Program, arm: Arm, depth: usize, out: &mut String) {
+    let Arm(pats:, guard:, value:, ..) = arm
+    for _ in 0..depth {
+        out.append("  ")
+    }
+    out.append("Arm: ${ty_name(program, hir.tables.tys[value])}\n")
+    for pat in hir.tables.pat_lists.get(pats) {
+        dump_pat(hir, program, *pat, "", depth + 1, out)
+    }
+    if guard is Some(guard) {
+        dump_expr(hir, program, guard, "guard: ", depth + 1, out)
+    }
+    dump_expr(hir, program, value, "", depth + 1, out)
 }
 
 /// A pattern and what it holds, as [`dump_expr`] writes an expression:

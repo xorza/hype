@@ -17,6 +17,7 @@ use check.place.place
 use check.reflection.variant_of_name
 use check.resolved.resolved
 use check.statement.{EVERY_LOOP, arm_of, jump_from_defer, match_of}
+use collections.id.NO_RUN
 use collections.list_pool.no_ids
 use core.marker.Copy
 use core.panic.panic
@@ -184,14 +185,8 @@ pub(parent) fn variant_of(
     node: NodeId,
 ) -> ExprId {
     let inits = match value {
-        Some(value) => {
-            let ty = checker.ty(value)
-            let init = checker.push(Expr.Init(field: 0, value:), ty, node)
-            let mark = checker.walk.stack.len()
-            checker.walk.stack.push(init)
-            checker.take_list(mark)
-        },
-        None => no_ids(),
+        Some(value) => checker.push_inits(&[value]),
+        None => NO_RUN,
     }
     checker.push(Expr.Variant(variant:, inits:), fallible.ty, node)
 }

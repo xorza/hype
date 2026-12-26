@@ -1,10 +1,11 @@
 //! What a test of a value by patterns finds and binds, for one that is written in another form.
 
 use code.{Code, is_place}
+use collections.id.items_of
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
-use hir.{ExprId, Pat, PatId}
+use hir.{Arm, ExprId, Pat, PatId}
 use program.adt.variants_of
 use program.variant.Variant
 use syntax.node.NodeId
@@ -64,7 +65,7 @@ export fn two_arms(code: &Code, node: NodeId) -> Option[TwoArms] {
     let (scrutinees:, arms:) = match hir.tables.exprs[one_at(code, node)?] {
         .Match(scrutinees:, arms:) => (
             scrutinees: hir.tables.lists.get(scrutinees),
-            arms: hir.tables.lists.get(arms),
+            arms: items_of(hir.tables.arms.as_slice(), arms),
         ),
         _ => return None,
     }
@@ -90,14 +91,10 @@ export fn tested(code: &Code, node: NodeId) -> Option[Tested] {
 /// Whether the value that the `else` or the `catch` at `node` has where there is one is given away by its name.
 export fn gives_away(code: &Code, node: NodeId) -> Option[bool] {
     let hir = &code.body.hir
-    for expr in hir.tables.exprs.ids() {
-        if hir.tables.nodes[expr] == node &&
-                hir.tables.exprs[expr] is .Arm(value:, ..) &&
-                hir.tables.nodes[value] == node {
-            return Some(hir.tables.exprs[value] is .Move(_))
-        }
-    }
-    None
+    let arm = hir.tables.arms
+        .iter()
+        .find(|arm| arm.node == node && hir.tables.nodes[arm.value] == node)?
+    Some(hir.tables.exprs[arm.value] is .Move(_))
 }
 
 /// Whether what the condition at `node` guards runs as it did where it guards that by another form: it binds nothing where
@@ -171,12 +168,13 @@ fn fallible(code: &Code, scrutinee: ExprId) -> Option[Fallible] {
     }
 }
 
-fn tested_arm(code: &Code, arm: ExprId) -> Option[TestedArm] {
+fn tested_arm(code: &Code, arm: Arm) -> Option[TestedArm] {
     let hir = &code.body.hir
-    let (pat:, value:) = match hir.tables.exprs[arm] {
-        .Arm(pats:, guard: None, value:) => (pat: hir.tables.pat_lists.get(pats)[0], value:),
-        _ => return None,
+    let Arm(pats:, guard:, value:, ..) = arm
+    if guard is Some(_) {
+        return None
     }
+    let pat = hir.tables.pat_lists.get(pats)[0]
     let given = if hir.tables.exprs[value] is .Move(place) { place } else { value }
     let gives_bound = match hir.tables.exprs[given], hir.tables.pats[pat] {
         .Binding(binding), .Variant(fields:, ..) => {

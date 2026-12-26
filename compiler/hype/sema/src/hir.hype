@@ -42,6 +42,10 @@ pub struct HirTables {
     /// Where each expression is written, in the tree of the function's file.
     pub nodes: SideTable[Expr, NodeId],
     pub lists: ListPool[Expr],
+    /// What the fields of each value made in the body are given, each value's a run.
+    pub inits: Vec[Init],
+    /// The arms of each `match`, each one's a run.
+    pub arms: Vec[Arm],
     /// The parameters first, in their order.
     pub bindings: Table[Binding],
     /// Where each is declared, by its index: at a name, or at what the compiler made it for.
@@ -65,6 +69,8 @@ impl HirTables {
             tys: SideTable.new(heap),
             nodes: SideTable.new(heap),
             lists: ListPool.new(heap),
+            inits: Vec.new(heap),
+            arms: Vec.new(heap),
             bindings: Table.new(heap),
             binding_tokens: Vec.new(heap),
             pats: Table.new(heap),
@@ -203,13 +209,11 @@ pub enum Expr {
     /// A closure, a struct of what it captures, given where a `fn` is taken by value: the
     /// `fn` keeps it where it is made.
     Own(value: ExprId),
-    /// A struct value, a tuple's, or a closure's of what it captures. `inits` are `Init`s in
-    /// the order written, one a field.
-    Struct(inits: IdList[Expr]),
+    /// A struct value, a tuple's, or a closure's of what it captures: the run of the body's `inits` that
+    /// it is made of, in the order written, one a field.
+    Struct(inits: Run),
     /// A value of the variant at the position `variant` of its enum, `inits` as a struct's.
-    Variant(variant: usize, inits: IdList[Expr]),
-    /// `field` is the field's position in its struct, tuple or variant.
-    Init(field: usize, value: ExprId),
+    Variant(variant: usize, inits: Run),
     Field(base: ExprId, field: usize),
     /// The data of a `comptime` binding, where it is named.
     Global(global: GlobalId),
@@ -273,13 +277,10 @@ pub enum Expr {
     Chosen(branches: IdList[Expr], nth: usize),
     While(cond: ExprId, body: ExprId),
     Loop(body: ExprId),
-    /// `arms` are `Arm`s, in the order written. Where the scrutinee is a place, the arms
+    /// `arms` is a run of the body's, in the order written. Where the scrutinee is a place, the arms
     /// read it, and copy what they bind; anything else, a value or a place given with
     /// `.move()`, an arm takes apart.
-    Match(scrutinees: IdList[Expr], arms: IdList[Expr]),
-    /// An arm of a `match`: `value` is what the match is where the patterns, one for each
-    /// scrutinee, match and `guard` holds. The guard reads what they bind, and takes nothing.
-    Arm(pats: IdList[Pat], guard: Option[ExprId], value: ExprId),
+    Match(scrutinees: IdList[Expr], arms: Run),
     /// `defer call`: the call is made where the block it is in exits, but by a panic.
     Defer(value: ExprId),
     Break,
@@ -287,6 +288,22 @@ pub enum Expr {
     Return(value: Option[ExprId]),
     /// Where an error is already reported.
     Error,
+}
+
+/// What a field of a struct value, a tuple's, a variant's or a closure's is given: `field` is its position in
+/// its type.
+@derive(Copy, Eq)
+pub struct Init { pub field: usize, pub value: ExprId }
+
+/// An arm of a `match`: `value` is what the match is where the patterns, one for each
+/// scrutinee, match and `guard` holds. The guard reads what they bind, and takes nothing.
+@derive(Copy, Eq)
+pub struct Arm {
+    pub pats: IdList[Pat],
+    pub guard: Option[ExprId],
+    pub value: ExprId,
+    /// Where it is written.
+    pub node: NodeId,
 }
 
 /// What a value is matched against, in a `let` or an arm of a `match`.

@@ -822,14 +822,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `resolve/traits.hype:685`: each impl is looked for among its trait's to know whether it was refused. Target: `ImplIndex.is_refused`.
       Test: the suites as they are.
 
-#### sema-tables-22. `Hir` without its printer, `Init` and `Arm` as rows
-Files: `hir.hype`, new `hir/dump.hype`, `check.hype`, `check/{statement,construct,pattern,usefulness}.hype`, `mir/{lower,constant_writer}.hype`, `code.hype`, `code/tested.hype`
-Needs: sema-bodies-17, for `HirTables`      Waits for the owner: nothing
-- [ ] `hir.hype:359`: 411 of 769 lines print. Target: `hir/dump.hype`; `.Implementation(value)` for `.Implementation(effect_def)` at 547, which binds a value.
-      Test: the `.hir` files as they are.
-- [ ] `hir.hype:202`: `Expr.Init` and `Expr.Arm` are no expressions, and nine places panic on them. Target: `Init` and `Arm` in tables of their own. `code/` finds the arm of a node through its `Match`.
-      Test: the `.hir` files as they are, and the tests of `ide`.
-
 #### sema-tables-23. One key for no bounds
 Files: `program/defs.hype`, `types/solve.hype`
 Needs: nothing      Waits for the owner: nothing

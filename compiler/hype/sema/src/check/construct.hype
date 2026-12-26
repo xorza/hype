@@ -11,16 +11,17 @@ use check.reflection.{holds_items, seeing_module}
 use check.resolved.resolved
 use check.traits.{infer_stated, oblige}
 use check.unrolled_list.{ListWork, UnrolledList}
-use collections.list_pool.{IdList, no_ids}
+use collections.id.{NO_RUN, Run}
+use collections.list_pool.IdList
 use core.iter.Iterator
 use core.mem.replace
 use core.panic.{panic, unreachable}
 use core.vec.Vec
-use hir.{Binding, Expr, ExprId}
+use hir.{Binding, Expr, ExprId, Init}
 use program.adt
 use program.adt.{adt_fields, field_count, variant_fields, variants}
 use program.audience.{audience, sees}
-use program.def.{Def, DefId}
+use program.def.DefId
 use program.deprecated.note_use
 use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.CheckError
@@ -75,8 +76,7 @@ pub(parent) fn unit_variant(
     let args = item_args(checker, def, written, node) catch _ { return checker.error_expr(node) }
     oblige(checker, def, args, node)
     let ty = checker.names.intern(TyKind.Adt(def:, args:))
-    let inits = no_ids()
-    checker.push(Expr.Variant(variant:, inits:), ty, node)
+    checker.push(Expr.Variant(variant:, inits: NO_RUN), ty, node)
 }
 
 /// Whether the variant at `variant` of the enum `def`, whose variants are read, has
@@ -213,17 +213,16 @@ pub(parent) fn tuple_value(
     mut sorted = Vec.from_slice(checker.heap, written.as_slice())
     checker.walk.tuple_fields.truncate(tuple_mark)
     let ty = checker.names.program.tuple(sorted.as_mut_slice())
+    let inits_mark = checker.walk.inits.len()
     for nth in 0..written.len() {
         let field = &written[nth]
         let position = sorted.iter().position(|sorted| sorted.name == field.name) else {
             panic("the sorted fields are the written ones")
         }
-        let value = checker.walk.stack[mark + nth]
-        let init = Expr.Init(field: position, value:)
-        let init = checker.push(init, field.ty, checker.node(value))
-        checker.walk.stack[mark + nth] = init
+        checker.walk.inits.push(Init(field: position, value: checker.walk.stack[mark + nth]))
     }
-    let inits = checker.take_list(mark)
+    checker.walk.stack.truncate(mark)
+    let inits = checker.take_inits(inits_mark)
     checker.push(Expr.Struct(inits), ty, node)
 }
 
@@ -569,7 +568,7 @@ fn inits(
     of: FieldsOf,
     args: NodeList,
     node: NodeId,
-) -> (inits: IdList[Expr], is_known: bool) {
+) -> (inits: Run, is_known: bool) {
     // How many fields a loop writes is not known where it stands, so it names each.
     mut is_unrolled = false
     for nth in 0..args.len() {
@@ -584,13 +583,10 @@ fn inits(
     if positional_field(checker, of) is Some(ty) {
         let arg = positional_arg(checker, args, node) else {
             arguments_alone(checker, args)
-            return (inits: no_ids(), is_known: false)
+            return (inits: NO_RUN, is_known: false)
         }
         let value = checker.expr(arg, Expect.Ty(ty))
-        let init = checker.push(Expr.Init(field: 0, value:), ty, arg)
-        let mark = checker.walk.stack.len()
-        checker.walk.stack.push(init)
-        return (inits: checker.take_list(mark), is_known: true)
+        return (inits: checker.push_inits(&[value]), is_known: true)
     }
     named_inits(checker, of, args, node)
 }
@@ -601,11 +597,11 @@ fn named_inits(
     of: FieldsOf,
     args: NodeList,
     node: NodeId,
-) -> (inits: IdList[Expr], is_known: bool) {
+) -> (inits: Run, is_known: bool) {
     let field_count = fields_len(checker, of)
     let set_mark = checker.walk.set_fields.len()
     checker.walk.set_fields.resize(set_mark + (field_count else 0), false)
-    let mark = checker.walk.stack.len()
+    let mark = checker.walk.inits.len()
     among_items(checker, of, args)
     let list = UnrolledList.of(checker, args)
     mut given = FieldInits(of:, set_mark:, is_named: list.is_whole, left: Vec.new(checker.heap))
@@ -633,7 +629,7 @@ fn named_inits(
         }
     }
     checker.walk.set_fields.truncate(set_mark)
-    (inits: checker.take_list(mark), is_known: field_count is Some(_))
+    (inits: checker.take_inits(mark), is_known: field_count is Some(_))
 }
 
 /// The fields at `missing` of a value, and what each may be given here. `None` where the module may not name one.
@@ -682,7 +678,7 @@ fn missing_fields(
     Some(fields.move())
 }
 
-/// Pushes the `Init` of a field that the value at `node` leaves out, its default. `false` where it has none, which is
+/// Gives a field that the value at `node` leaves out its default. `false` where it has none, which is
 /// reported, as is one that the module may not name.
 fn takes_default(checker: &mut Checker, of: FieldsOf, field: usize, node: NodeId) -> bool {
     let symbol = field_symbol(checker, of, field)
@@ -700,10 +696,11 @@ fn takes_default(checker: &mut Checker, of: FieldsOf, field: usize, node: NodeId
         return false
     }
     let name = FieldName(symbol:, at:, is_written: false)
-    let ty = field_visible_ty(checker, of, field, name) catch _ { return true }
+    if field_visible_ty(checker, of, field, name) is Err(_) {
+        return true
+    }
     let value = named_constant(checker, def, args, node)
-    let init = checker.push(Expr.Init(field:, value:), ty, node)
-    checker.walk.stack.push(init)
+    checker.walk.inits.push(Init(field:, value:))
     true
 }
 
@@ -729,12 +726,12 @@ impl ListWork for FieldInits {
 
     fn left_starts(self: &mut Self, checker: &mut Checker) {
         let set = Vec.from_slice(checker.heap, &checker.walk.set_fields[self.set_mark..])
-        self.left.push((inits: checker.walk.stack.len(), set: set.move()))
+        self.left.push((inits: checker.walk.inits.len(), set: set.move()))
     }
 
     fn left_ends(self: &mut Self, checker: &mut Checker) {
         let (inits:, set:) = self.left.pop() else { panic("it began") }
-        checker.walk.stack.truncate(inits)
+        checker.walk.inits.truncate(inits)
         checker.walk.set_fields.truncate(self.set_mark)
         checker.walk.set_fields.push_all(set.as_slice())
     }
@@ -804,7 +801,6 @@ fn init(
         checker.names.error(SemaError.Check(CheckError.SetTwice(name:, at:))).drop()
         return Ok(())
     }
-    let init = checker.push(Expr.Init(field:, value:), ty, node)
-    checker.walk.stack.push(init)
+    checker.walk.inits.push(Init(field:, value:))
     Ok(())
 }

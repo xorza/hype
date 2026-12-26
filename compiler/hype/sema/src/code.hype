@@ -1,5 +1,6 @@
 //! What the check knows of a part of a body, for an editor that writes it at another place.
 
+use collections.id.items_of
 use collections.list_pool.IdList
 use collections.table.SideTable
 use core.cmp.Eq
@@ -241,9 +242,6 @@ impl Code {
         }
         let written = self.written_at(node)?
         let Written(outer:, value:) = written
-        if hir.tables.exprs[value] is .Arm(..) | .Init(..) {
-            return None
-        }
         if is_place(hir, value) {
             let is_lent = outer != value || match self.parents[outer] {
                 Some(parent) => is_named_by(hir, parent, value),
@@ -279,6 +277,11 @@ impl Code {
         mut value = outer
         mut parts = Vec.new(self.program.heap)
         loop {
+            // The compiler writes the arms of an `else`, each at the same place.
+            if hir.tables.exprs[value] is .Match(arms:, ..) &&
+                    items_of(hir.tables.arms.as_slice(), arms).iter().any(|arm| arm.node == node) {
+                return None
+            }
             parts.clear()
             parts_of(hir, value, &mut parts)
             mut next: Option[ExprId] = None
@@ -528,15 +531,13 @@ impl Code {
     /// a struct and an enum only the checker finds whether they are, and here none is.
     fn is_constant(self: &Self, expr: ExprId) -> bool {
         let hir = &self.body.hir
-        let all = |values: IdList[Expr]| hir.tables.lists
-            .get(values)
-            .iter()
-            .all(|one| self.is_constant(*one))
         match hir.tables.exprs[expr] {
             .Literal(_) => true,
-            .Init(value:, ..) => self.is_constant(value),
-            .Struct(inits) => !(self.program.types[hir.tables.tys[expr]] is .Adt(..)) && all(inits),
-            .ArrayOf(items) => all(items),
+            .Struct(inits) => !(self.program.types[hir.tables.tys[expr]] is .Adt(..)) &&
+                items_of(hir.tables.inits.as_slice(), inits)
+                    .iter()
+                    .all(|init| self.is_constant(init.value)),
+            .ArrayOf(items) => hir.tables.lists.get(items).iter().all(|one| self.is_constant(*one)),
             _ => false,
         }
     }
@@ -567,7 +568,8 @@ pub fn is_place(hir: &Hir, expr: ExprId) -> bool {
 fn is_named_by(hir: &Hir, expr: ExprId, part: ExprId) -> bool {
     match hir.tables.exprs[expr] {
         .Ref(place:, ..) => true,
-        .Field(..) | .Len(_) | .Move(_) | .Match(..) | .Is(..) => true,
+        .Field(..) | .Len(_) | .Move(_) | .Is(..) => true,
+        .Match(scrutinees:, ..) => hir.tables.lists.get(scrutinees).contains(&part),
         // A value alone ends there.
         .Drop(_) => is_place(hir, part),
         .Index(base:, ..) | .Slice(base:, ..) => part == base,
@@ -589,7 +591,6 @@ pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec[Part]) {
         .Error => { },
         .Let(value:, ..) |
         .Own(value) |
-        .Init(value:, ..) |
         .Field(base: value, ..) |
         .Len(value) |
         .Unsize(value) |
@@ -608,7 +609,11 @@ pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec[Part]) {
             push(out, callee, Turn.Once)
             push_all(hir, out, args, Turn.Once)
         },
-        .Struct(inits) | .Variant(inits:, ..) => push_all(hir, out, inits, Turn.Once),
+        .Struct(inits) | .Variant(inits:, ..) => {
+            for init in items_of(hir.tables.inits.as_slice(), inits) {
+                push(out, init.value, Turn.Once)
+            }
+        },
         .ArrayOf(items) => push_all(hir, out, items, Turn.Once),
         .Index(base:, index:) => {
             push(out, base, Turn.Once)
@@ -659,13 +664,12 @@ pub fn parts_of(hir: &Hir, expr: ExprId, out: &mut Vec[Part]) {
         .Loop(body) => push(out, body, Turn.Maybe),
         .Match(scrutinees:, arms:) => {
             push_all(hir, out, scrutinees, Turn.Once)
-            push_all(hir, out, arms, Turn.Maybe)
-        },
-        .Arm(guard:, value:, ..) => {
-            if guard is Some(guard) {
-                push(out, guard, Turn.Maybe)
+            for arm in items_of(hir.tables.arms.as_slice(), arms) {
+                if arm.guard is Some(guard) {
+                    push(out, guard, Turn.Maybe)
+                }
+                push(out, arm.value, Turn.Maybe)
             }
-            push(out, value, Turn.Maybe)
         },
         // It runs as its block ends.
         .Defer(value) => push(out, value, Turn.Maybe),

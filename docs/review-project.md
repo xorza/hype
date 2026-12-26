@@ -515,7 +515,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-tables-22 | `Hir` without its printer, `Init` and `Arm` as rows | `Hir` without its printer | - |
 | sema-bodies-15 | `mir/lower.hype` is split around `BodyBuilder` | The lowering in files, after its fixes | - |
 | sema-bodies-16 | Starts, dumps and the walk over operands | One walk over operands in place of four | sema-bodies-15 |
 | sema-bodies-18 | The borrow check is split into files | The borrow check in files, after its fixes | sema-bodies-16 |

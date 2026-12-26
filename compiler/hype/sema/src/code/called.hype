@@ -1,8 +1,9 @@
 //! What a call does, where the body of its function may stand for it.
 
-use code.{Code, parts_of}
+use code.Code
 use code.open_numbers.{OpenNumber, open_numbers}
 use code.reads.{Read, Uses, is_taken_for_another}
+use collections.id.items_of
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
@@ -260,10 +261,9 @@ fn push_ends(code: &Code, expr: ExprId, out: &mut Vec[ExprId]) {
             push_ends(code, then, out)
             push_ends(code, otherwise, out)
         },
-        .Match(arms:, ..) => for arm in hir.tables.lists.get(arms) {
-            push_ends(code, *arm, out)
+        .Match(arms:, ..) => for nth in arms {
+            push_ends(code, hir.tables.arms[nth].value, out)
         },
-        .Arm(value:, ..) => push_ends(code, value, out),
         _ => out.push(expr),
     }
 }
@@ -273,13 +273,9 @@ fn is_wrapped(code: &Code, expr: ExprId) -> bool {
     let hir = &code.body.hir
     match hir.tables.exprs[expr] {
         .Chosen(..) => true,
-        .Variant(inits:, ..) => {
-            mut parts = Vec.new(code.program.heap)
-            for init in hir.tables.lists.get(inits) {
-                parts_of(hir, *init, &mut parts)
-            }
-            parts.iter().any(|one| hir.tables.nodes[one.part] == hir.tables.nodes[expr])
-        },
+        .Variant(inits:, ..) => items_of(hir.tables.inits.as_slice(), inits)
+            .iter()
+            .any(|init| hir.tables.nodes[init.value] == hir.tables.nodes[expr]),
         _ => is_taken_for_another(hir, expr),
     }
 }

@@ -30,6 +30,7 @@ use check.unread.warn_unread_results
 use check.wait.{await_, held_to_await}
 use check.walk.Walk
 use collections.bit_set.BitSet
+use collections.id.Run
 use collections.list_pool.IdList
 use core.alloc.Heap
 use core.map.Map
@@ -39,7 +40,7 @@ use core.set.Set
 use core.string.String
 use core.vec.Vec
 use drive.check
-use hir.{Binding, BindingId, Borrow, Expr, ExprId, Hir, HirTables, Role}
+use hir.{Binding, BindingId, Borrow, Expr, ExprId, Hir, HirTables, Init, Role}
 use hir.dump.dump
 use mir.{Mir, keep_mir}
 use mir.dataflow.{Dataflow, MovedUse, Unclosed}
@@ -644,6 +645,23 @@ impl Checker {
         let list = self.body.hir.lists.push(&self.walk.stack[mark..])
         self.walk.stack.truncate(mark)
         list
+    }
+
+    /// What was given to fields since `walk.inits` was `mark` long, as the run of a value made of it.
+    pub fn take_inits(self: &mut Self, mark: usize) -> Run {
+        let start = self.body.hir.inits.len()
+        self.body.hir.inits.push_all(&self.walk.inits[mark..])
+        self.walk.inits.truncate(mark)
+        Run.new(start, self.body.hir.inits.len())
+    }
+
+    /// The fields of a value, given `values` in the order of its type, as the run the value is made of.
+    pub fn push_inits(self: &mut Self, values: &[ExprId]) -> Run {
+        let start = self.body.hir.inits.len()
+        for field in 0..values.len() {
+            self.body.hir.inits.push(Init(field:, value: values[field]))
+        }
+        Run.new(start, self.body.hir.inits.len())
     }
 
     /// The type of an expression, as far as it is known now.

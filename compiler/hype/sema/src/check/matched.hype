@@ -71,12 +71,9 @@ fn settle_match(checker: &mut Checker, expr: ExprId, looped: Option[usize]) {
         tys.push(hir.tys[*scrutinee])
     }
     mut arms: Vec[Arm] = Vec.new(checker.heap)
-    for arm in hir.lists.get(list) {
-        let (pats:, is_guarded:) = match hir.exprs[*arm] {
-            .Arm(pats:, guard:, ..) => (pats:, is_guarded: guard is Some(_)),
-            _ => panic("a match's arms are arms"),
-        }
-        arms.push(Arm(pats: hir.pat_lists.get(pats), is_guarded:))
+    for nth in list {
+        let arm = hir.arms[nth]
+        arms.push(Arm(pats: hir.pat_lists.get(arm.pats), is_guarded: arm.guard is Some(_)))
     }
     let first = hir.nodes[scrutinees[0]]
     let last = hir.nodes[scrutinees[scrutinees.len() - 1]]
