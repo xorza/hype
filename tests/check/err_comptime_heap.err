@@ -52,24 +52,30 @@ comptime ATOMIC = fn(heap: Heap) -> &Atomic[i32] { Box.new(heap, Atomic.new(1_i3
 src/main.hype:40:10: error: `LISTS` refers to `Vec[i32, Heap]` that comptime code made, which is no data of the program, as it is not `Copy`
 comptime LISTS = fn(heap: Heap) -> &[Vec[i32]] {
          ^^^^^
-src/main.hype:46:10: error: computing `FREED`: a reference or a pointer is used after what it refers to ended
+src/main.hype:50:10: error: `FIRST` refers to `Atomic[i32]` that comptime code made, which is no data of the program, as it is not `Copy`
+comptime FIRST = fn(heap: Heap) -> Refs[First] {
+         ^^^^^
+src/main.hype:53:10: error: `LAST` refers to `Atomic[i32]` that comptime code made, which is no data of the program, as it is not `Copy`
+comptime LAST = fn(heap: Heap) -> Refs[Last] {
+         ^^^^
+src/main.hype:57:10: error: computing `FREED`: a reference or a pointer is used after what it refers to ended
 comptime FREED = fn(heap: Heap) -> u8 {
          ^^^^^
-src/main.hype:51:9: note: here
+src/main.hype:62:9: note: here
         *at
         ^^^
-src/main.hype:54:10: error: computing `UNSET`: a byte that was never written is read
+src/main.hype:65:10: error: computing `UNSET`: a byte that was never written is read
 comptime UNSET = fn(heap: Heap) -> u8 {
          ^^^^^
-src/main.hype:56:14: note: here
+src/main.hype:67:14: note: here
     unsafe { *at }
              ^^^
-src/main.hype:58:10: error: computing `FULL` panicked: memory allocation failed
+src/main.hype:69:10: error: computing `FULL` panicked: memory allocation failed
 comptime FULL = fn(heap: Heap) -> usize {
          ^^^^
 hype.core/src/alloc.hype:35:21: note: panicked here
             None => out_of_memory(),
                     ^^^^^^^^^^^^^^^
-src/main.hype:67:37: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+src/main.hype:78:37: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
     comptime TWICE = fn(heap: Heap, heap: Heap) -> i32 { 1 }
                                     ^^^^^^^^^^

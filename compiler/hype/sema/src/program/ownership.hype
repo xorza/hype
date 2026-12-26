@@ -43,49 +43,6 @@ pub fn is_copy(program: &mut Program, ty: TyId, env: Run) -> bool {
     }
 }
 
-/// A type that is neither `Copy` nor a text and that a value of `ty` refers to, through however
-/// many references, where there is one.
-pub fn moved_behind(program: &mut Program, ty: TyId) -> Option[TyId] {
-    mut seen = Set.new(program.heap)
-    mut open = Vec.from(program.heap, [ty])
-    while open.pop() is Some(ty) {
-        if !seen.insert(ty) {
-            continue
-        }
-        match program.types[ty] {
-            .Ref(pointee:, ..) | .Ptr(pointee:, ..) => {
-                let lent = match program.types[pointee] {
-                    .StrTy => { continue },
-                    .Slice(elem) => elem,
-                    _ => pointee,
-                }
-                if !is_copy(program, ty, NO_RUN) {
-                    return Some(ty)
-                }
-                if !is_copy(program, lent, NO_RUN) {
-                    return Some(lent)
-                }
-                open.push(lent)
-            },
-            .Adt(def:, ..) => {
-                let fields = adt_fields(program, def) else { continue }
-                for field in 0..fields.len() {
-                    open.push(adt_field_ty(program, ty, field))
-                }
-            },
-            .Tuple(fields) => {
-                for field in program.types.tuples.get(fields) {
-                    open.push(field.ty)
-                }
-            },
-            .ArrayTy(elem:, ..) => open.push(elem),
-            .Closure(..) => open.push(captures(program, ty)),
-            _ => { },
-        }
-    }
-    None
-}
-
 /// Whether a value of the type has no size the type states: a `Str`, a slice, a `dyn`, a
 /// closure as the `fn` that hides it, or a parameter or an associated type marked `@unsized`,
 /// which may stand for one. A `fn` held by value is no such value: it is two words that lend one.

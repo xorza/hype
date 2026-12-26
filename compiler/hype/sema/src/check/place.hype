@@ -412,11 +412,14 @@ fn changeable_from(
     }
 }
 
-/// Whether `expr` is a value known at compile time that a name stands for: a number is written
-/// as one, but where the name is.
+/// Whether `expr` is a value known at compile time that something stands for: a number is written
+/// as one, but where a name is.
 fn is_comptime(checker: &Checker, expr: ExprId) -> bool {
-    checker.body.exprs[expr] is .Global(..) | .Constant(..) | .Literal(..) &&
-        checker.names.node(checker.node(expr)) is .Name | .Field(..)
+    match checker.body.exprs[expr] {
+        .Global(..) | .Constant(..) => true,
+        .Literal(..) => checker.names.node(checker.node(expr)) is .Name | .Field(..),
+        _ => false,
+    }
 }
 
 pub(parent) fn field(

@@ -37,6 +37,8 @@ pub(parent) struct Kept {
     /// The positions of the blocks, each after those it refers to: the order they become the
     /// program's globals in.
     order: Vec[usize],
+    /// The types of the values that the result refers to in the blocks, each once.
+    types: Vec[TyId],
     /// Where each of `parts` stands in `order`. The result, the first, stands nowhere.
     nths: Vec[usize],
 }
@@ -80,6 +82,7 @@ impl Kept {
             parts: Vec.from(heap, [result.move()]),
             places: Map.new(heap),
             order: Vec.new(heap),
+            types: Vec.new(heap),
             nths: Vec.new(heap),
         )
         mut seen = Set.new(heap)
@@ -113,6 +116,11 @@ impl Kept {
     /// The result.
     pub(parent) fn value(self: &Self) -> Result[Constant, Unkept] {
         self.constant(&self.parts[0])
+    }
+
+    /// The types of the values in the blocks, each once.
+    pub(parent) fn types(self: &Self) -> &[TyId] {
+        self.types.as_slice()
     }
 
     /// The blocks, in their order.
@@ -199,6 +207,9 @@ impl Kept {
         }
         if !is_shared {
             fail Unkept.Held
+        }
+        if !self.types.contains(&elem) {
+            self.types.push(elem)
         }
         let size = known_layout(program, elem).size
         if size > 0 && count > !0_u64 / size {

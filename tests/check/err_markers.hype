@@ -87,3 +87,16 @@ fn uses_pair(p: &Pair[i32]) { let is_same = p.same(p) }
 
 @Str(name)
 fn primitive_marker() { }
+
+// What a marker gives is data, which nothing changes: a copy of it is a value of its own.
+@Range(min: 0, max: 1)
+struct Wide { @Range(min: 2, max: 3) a: i32 }
+fn widen(range: &mut Range) { range.max = 9 }
+fn changes[T]() {
+    widen(&mut T.attr(Range))
+    T.attr(Range).max = 2
+    comptime for f in T.fields { widen(&mut f.attr(Range)) }
+    mut mine = T.attr(Range)
+    widen(&mut mine)
+}
+fn change() { changes[Wide]() }
