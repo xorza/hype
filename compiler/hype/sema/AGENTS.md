@@ -127,6 +127,13 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
   to it may be assigned, and another field beside it may. rustc keeps the same with
   [fake borrows](https://github.com/rust-lang/rust/blob/master/compiler/rustc_mir_build/src/builder/matches/util.rs), one of each prefix, as a `&`
   of `*r` does not keep `r` from being assigned. Refused: a plain `&` of each prefix, which refuses a guard that changes another field.
+- **An index that runs code is checked again and lends nothing**, by a second comparison there alone. Refused: a loan of what is indexed while
+  the index runs, as [rustc](https://github.com/rust-lang/rust/blob/master/compiler/rustc_mir_build/src/builder/expr/as_place.rs) has
+  it, which refuses `self.rows[1][self.step()]`.
+- **An intrinsic that reads through a value given away moves it first**, as of `text.move().len()`. Refused: the form an error, which is right for
+  any other function.
+- **What is lent as a `dyn` or a `fn` is no data of the program**: the body makes the value and its table. Refused: a link from the data to a
+  table, as tables are made for each instance once its types are known.
 - **An assignment writes its place once, when each scope in its value has ended**: what one statement or call writes goes straight
   there, and any other value is made in a local first, as rustc's
   [`stmt_expr`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_mir_build/src/builder/expr/stmt.rs) makes each. So is one
@@ -155,6 +162,8 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
 
 ## The interpreter
 
+- **What a comptime value may keep is asked of the value and not of its type**: `None` of an `Option[&Atomic[i32]]` is kept, as in
+  [Rust](https://doc.rust-lang.org/reference/const_eval.html), which refuses a borrow of what may change behind a `&` and no `None`.
 - **It is comptime's alone, reads the program and never changes it, and returns where it needs the outside**, which ends the
   value: `Outcome.Extern`. Refused: a trait of the host it calls, a generic over all of it or a `dyn` in its loop, for
   what a return value does.

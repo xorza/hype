@@ -24,15 +24,15 @@ Each stands in several areas, and most batches repair one of them. The most impo
 
 1. **One rule is worked out in several places, and the places drift.** A signature is read once for the caller and once for the body. Whether two types could be one is asked by two walks. C guesses the type of an operand and then infers it.
    What to save for a C caller is gathered by three routes. The members of a workspace, the end of `"""` and the kind of a marker each have two or more readers. One copy forgets a case, and a wrong program is taken or a right one refused.
-   Areas: `soundness`, `sema-bodies`, `sema-tables`, `c`, `backend`, `front`, `driver`.
+   Areas: `sema-bodies`, `sema-tables`, `c`, `backend`, `front`, `driver`.
 2. **What was checked is looked up again before it is used.** The lowering checks an index and keeps the path to it, and a guard changes what the path leads to. `std` asks what stands at a path and then acts on its text.
    The cache keeps an answer under a name that can move. The editor writes a rename over places of an older text. Memory is read past its end, and files outside a tree are deleted.
-   Areas: `soundness`, `core-std`, `driver`, `front`.
+   Areas: `core-std`, `driver`, `front`.
 3. **What comes from outside is trusted as if the code had made it.** `http`, `tls` and `crypto` panic on what a peer sent, and a panic ends the process. Received headers and headers to send are one type. `git` inherits the variables and hooks of whoever starts `hype`.
    The rules of each system (an empty message in a pipe, a stream that does not wait) reach the program.
    Areas: `net-libs`, `core-std`, `driver`, `front`.
 4. **"Not known" is answered as "no", "none" or a number.** A header that is not read yet has no bounds, a passed depth lacks the trait, a size that does not exist is the largest number, a type that was given up is `()`, and an address in a comptime value is 0. Each is a wrong answer with no error, or an error that depends on the order of the source.
-   Areas: `sema-tables`, `sema-bodies`, `soundness`, `c`.
+   Areas: `sema-tables`, `sema-bodies`, `c`.
 5. **A walk or a wait has no bound of its own, or a bound on one measure alone.** Types grow in breadth, supertraits go in a circle, a comptime step costs 1 whatever it moves, a try of a test never ends, HTTP bounds a body and not the lines between its chunks, and the harness starts programs with no limit.
    A few lines hang both compilers, and a slow peer holds a server.
    Areas: `sema-tables`, `sema-bodies`, `c`, `front`, `driver`, `net-libs`, `core-std`, `harness`.
@@ -79,7 +79,6 @@ main                                            one thread; [I/O: args, files, g
 │     └─ Instances owns the Mir of each         handle InstanceId → its row
 ├─ Resolver, Checker, Lowerer, Borrowck, Machine   each borrows &mut Program or &Program for one step
 │  ├─ Checker owns BodyTables → moves its HirTables into Hir (sema-bodies-17) → Lowerer reads Hir, gives Mir → `Program`
-│  ├─ Checker owns BodyRoom                     buffers, lent for one body and given back empty (sema-bodies-21)
 │  └─ Machine owns the memory of one `comptime` run
 ├─ owns Functions                               Map[InstanceId, ir.Function], each by itself
 │  └─ made by `Functions.build`, borrows &Program
@@ -484,35 +483,9 @@ The decisions of the other areas are in their files.
 
 ## 4. Order of the batches
 
-Six waves. In a wave the rows go from the most urgent to the least, and each batch stands after what it needs. Two batches with no need between them and no common file can go at once.
+Two waves are left. In a wave the rows go from the most urgent to the least, and each batch stands after what it needs. Two batches with no need between them and no common file can go at once.
 "Waits for" names the batches that go first and the question of the owner, by the file that asks it. "(part)" means that one item waits and the rest of the batch does not.
 After each batch both compilers pass the shared suites, and `compiler/c` still builds `compiler/hype`.
-
-### Wave 1. What makes a program wrong or its memory unsafe, loses data, or lets a peer stop a program
-
-The batches of `soundness` and those of `c` that touch `sema/` go one after another; those of `net-libs`, `core-std` and `driver` beside them.
-
-| Batch | Title | Why here | Waits for |
-|---|---|---|---|
-
-### Wave 2. Where the compilers and tools hang, end, or refuse what is right
-
-harness-1 to harness-3 come first, as the other batches are held by those tests.
-
-| Batch | Title | Why here | Waits for |
-|---|---|---|---|
-
-### Wave 3. What the library exports
-
-| Batch | Title | Why here | Waits for |
-|---|---|---|---|
-
-### Wave 4. Structure
-
-First what holds behaviour still, then moves, then new shapes. Until sema-tables-14 is done, no other batch adds a field to `Program`. The moves of one package do not mix with another batch of the same package.
-
-| Batch | Title | Why here | Waits for |
-|---|---|---|---|
 
 ### Wave 5. Speed and memory
 
@@ -520,8 +493,6 @@ Each has its number before and after, measured on the final shape.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-bodies-21 | The buffers of a body are kept for the next | Buffers live longer than one body | - |
-| sema-tables-19 | Impls by the head of their type | Impls are found by the head of their type | - |
 | backend-24 | Write all functions in one pass | One pass where there are 19 rounds and joins on one thread | - |
 | backend-32 | Write each file once, at its size | A file is written once | - |
 | backend-34 | Sign the pages of a Mach-O file on all threads | The signature on all threads | - |
@@ -563,7 +534,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | harness-25 | What the removal left behind | Words about what is gone | - |
 | harness-26 | A line of the library is no part of a case | An edit of the library changes no case | - |
 | harness-28 | Programs in strings of CMake become cases | Programs in strings become cases | - |
-| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4, c-7 to c-16 to front-12 |
+| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4, c-7 to c-16 to front-12 |
 | driver-20 | An interner is read one way | A change of names over all of `sema`, when it is quiet | - |
 | driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23 |
 | front-25 | Cleanup | What nothing uses in the editor | - |

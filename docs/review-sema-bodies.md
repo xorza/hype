@@ -575,22 +575,6 @@ None is open: each answer is among the decisions of section 2.
 
 ## 4. Batches
 
-Order against the area `soundness`:
-
-- **Before** soundness-4: sema-bodies-2, whose first item puts `.Slice` into `is_read`, as a slice is held only then.
-- **After** soundness-3, -4, -7 and -12: sema-bodies-15 (the split of `mir/lower.hype`). All change `mir/lower.hype`, and
-  a moved file makes each fix hard to read.
-- **After** soundness-2, -4, -5, -9 and -10: sema-bodies-18 and -19 (the borrow check). What a signature states is
-  `state_contract` in `borrowck/contract.hype`, which soundness-9 makes and which stays there.
-- The rest has no order against it.
-
-#### sema-bodies-21. The buffers of a body are kept for the next
-Files: `check/body_room.hype` (new), `check.hype`, `mir/lower.hype`, `mir/body_builder.hype`, `borrowck.hype`
-Needs: sema-bodies-15, sema-bodies-19      Waits for the owner: nothing
-
-- [ ] `check.hype:696-775`, `mir/lower.hype:390-426`, `borrowck.hype:211-239`: each body makes some forty lists, grows each by doubling and drops it. Allocation is 10 % of a check, 5 % in the lowering and 1.8 % in the borrow check. The lists of the `Mir`s kept hold 186 MiB of which 54 are unused. Target: `BodyRoom` on `Checker`. `finish` copies the statements, nodes, blocks and interned lists out at their length and clears its own.
-      Test: a `test` in `mir/body_builder.hype`: two bodies written by one builder give the two `Mir`s that two builders give. `tests/mir` unchanged. Measured on the driver: the share of allocation in the lowering and the peak, before and after; without a fall of both the batch is taken back.
-
 #### sema-bodies-22. Tests and one loop of the move analysis
 Files: `mir/entry_states.hype`, `mir/held.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -620,3 +604,7 @@ Needs: nothing      Waits for the owner: nothing
 - **`f(|| n)` with `n: Never` states no `T`**, as `f(n)` states none, and is refused: the caller writes it. Refused: `T` as `Never` once nothing else states it, as [Rust falls back](https://doc.rust-lang.org/edition-guide/rust-2024/never-type-fallback.html) since its edition of 2024; it can be taken later with no program broken,
   and a type the reader does not see is what Rust's change had to repair.
 - **A method's own generic arguments are written after its name, `x.size[u64]()`**, found while soundness-19 was built: `hype` read the brackets as an index of a field, `bootstrap-c` as arguments, and an error told a caller to write them. `docs/DESIGN.md` says a name after a dot that is called is a method alone, so the brackets are its arguments, and an element of a field is called as `(table.each[1])(4)`. `hype` took `table.each[1](4)` before; nothing in the repository wrote it.
+
+## Declined
+
+- **sema-bodies-21, the buffers of a body are kept for the next**: what it was to lower has fallen by sema-tables-24, by which each finished body is in lists of its size and an instance interns none. What is left to a check is 10 % in the allocator from more than forty places, none above 1 %, and some 1.5 % from the writing of bodies. A struct of forty lists that each body has to clear is too much for that. The lists of a finished body get their room at once.
