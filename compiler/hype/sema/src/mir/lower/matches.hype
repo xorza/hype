@@ -1,0 +1,416 @@
+//! `match` and `let`, and the order the cases of their patterns are tried in.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.vec.Vec
+use hir.{Arm, BindingId, Borrow, ExprId, PatId}
+use mir.{BlockId, Case, Operand, Place, Projection, Rvalue, Terminator}
+use mir.lower.{Branches, Dest, Lowerer}
+use mir.lower.bindings.{
+    declare, declare_bindings, hold_elsewhere, known_after_let, local_of, span_of,
+}
+use mir.lower.conditions.condition
+use mir.lower.operands.{is_of_data, is_path, is_read}
+use mir.lower.patterns.{bind, bindings_of, cases_of_all, choose_all, end_taken, lend, test_pattern}
+use mir.lower.places.lower_place
+use mir.lower.scopes.{begin, close_scope, exit_to, temp}
+use program.ty.TyId
+use syntax.node.NodeId
+use syntax.number_type.IntType
+use value.Value
+
+/// What the patterns of a `let` or a `match` do to the place they match.
+@derive(Copy, Eq)
+pub(parent) enum Taking {
+    /// They read it, and copy what they bind.
+    Read,
+    /// They take it apart: what they bind is moved out, what they leave ends, and the place
+    /// holds nothing after.
+    Apart,
+}
+
+/// What a pattern matches.
+@derive(Copy)
+pub(parent) struct Subject {
+    pub(parent) taking: Taking,
+    place: Place,
+    ty: TyId,
+    /// Where the place is written.
+    read_node: NodeId,
+}
+
+/// What a case that matches does with the bindings of its patterns.
+@derive(Copy, Eq)
+pub(parent) enum Binds {
+    /// Writes them, in storage begun before the value was made, as a `let`'s.
+    Begun,
+    /// Begins their storage and writes them, as an arm's.
+    PerCase,
+    /// Lends what they are to be to the arm's guard, and takes nothing.
+    Lent,
+}
+
+/// A place read where it is, and the reference that keeps what comes after from changing it.
+@derive(Copy)
+pub(parent) struct Held { lent: Place, subject: Subject }
+
+/// `let pattern = value` in the block being lowered: what the pattern binds lives to the
+/// block's end, and what the value is made with to the statement's.
+pub(parent) fn lower_let(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    pat: PatId,
+    value: ExprId,
+    node: NodeId,
+) {
+    let end = span_of(lowerer, lowerer.scopes.innermost().node).end()
+    match lowerer.hir.tables.pats[pat] {
+        .Binding(binding) => {
+            let known = known_after_let(lowerer, &[binding], node, end)
+            let local = declare(lowerer, binding, known)
+            begin(lowerer, local, node)
+            let mark = lowerer.scopes.start_statement()
+            lowerer.lower(heap, value, Dest.Init(Place.whole(local)))
+            exit_to(lowerer, mark, node)
+            return
+        },
+        _ => { },
+    }
+    bindings_of(lowerer, pat)
+    let known = known_after_let(lowerer, lowerer.pat_bindings.as_slice(), node, end)
+    for nth in 0..lowerer.pat_bindings.len() {
+        let local = declare(lowerer, lowerer.pat_bindings[nth], known)
+        begin(lowerer, local, node)
+    }
+    lowerer.pat_bindings.clear()
+    let mark = lowerer.scopes.start_statement()
+    let subject = lower_scrutinee(lowerer, heap, value)
+    let next = lowerer.builder.block()
+    let untested = lower_cases(lowerer, &[pat], &[subject], Binds.Begun, next, true)
+    assert(untested == None)
+    lowerer.builder.enter(next)
+    exit_to(lowerer, mark, node)
+}
+
+/// Lends the places among `subjects` that are read where they are, until what holds them,
+/// which goes to `held`, is released: nothing changes them in between.
+pub(parent) fn hold(lowerer: &mut Lowerer, subjects: &[Subject], held: &mut Vec[Held]) {
+    for subject in subjects {
+        if subject.taking == Taking.Read {
+            let lent = lowerer.lent_ty(subject.ty)
+            let lent = lowerer.builder.flag_local(lent)
+            lowerer.builder.note_read(subject.place, subject.read_node)
+            let value = Rvalue.Ref(borrow: Borrow.Matched, place: subject.place)
+            lowerer.builder.push(lent, value, subject.read_node)
+            held.push(Held(lent:, subject: *subject))
+        }
+    }
+}
+
+fn release(lowerer: &mut Lowerer, held: &[Held]) {
+    for Held(lent:, subject:) in held {
+        let read = lowerer.lent_ty(subject.ty)
+        let read = lowerer.builder.flag_local(read)
+        lowerer.builder.push(read, Rvalue.Use(Operand.Copy(*lent)), subject.read_node)
+    }
+}
+
+/// `match a, b { arms }`: each arm's cases tested in turn, the first that matches and whose
+/// guard holds binding its names for the arm's value, which goes to `dest`.
+pub(parent) fn lower_match(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    scrutinees: &[ExprId],
+    arms: &[Arm],
+    dest: Dest,
+    node: NodeId,
+) {
+    let hir = lowerer.hir
+    // The arms with no guard cover every value, so the last of them matches untested, and
+    // none after it is reached.
+    mut last: Option[usize] = None
+    mut has_guard = false
+    for nth in 0..arms.len() {
+        if arms[nth].guard is None { last = Some(nth) } else { has_guard = true }
+    }
+    let subjects = lower_subjects(lowerer, heap, scrutinees, has_guard)
+    let join = lowerer.builder.block()
+    let reached = match last {
+        Some(last) => last + 1,
+        None => arms.len(),
+    }
+    for nth in 0..reached {
+        let Arm(pats:, guard:, value:, node: arm_node) = arms[nth]
+        let pats = hir.tables.pat_lists.get(pats)
+        let end = span_of(lowerer, arm_node).end()
+        mut locals = Vec.new(heap)
+        for at in 0..pats.len() {
+            declare_bindings(lowerer, pats[at], scrutinees[at], end, &mut locals)
+        }
+        let body = lowerer.builder.block()
+        let untested = if guard is Some(guard) {
+            lowerer.scopes.open(arm_node)
+            Some(lower_guard(lowerer, heap, guard, pats, subjects.as_slice(), body, end))
+        } else {
+            let is_last = last == Some(nth)
+            let of = subjects.as_slice()
+            let untested = lower_cases(lowerer, pats, of, Binds.PerCase, body, is_last)
+            lowerer.builder.enter(body)
+            lowerer.scopes.open(arm_node)
+            untested
+        }
+        lowerer.scopes.hold(locals.as_slice())
+        let mark = lowerer.scopes.start_statement()
+        lowerer.lower(heap, value, dest)
+        exit_to(lowerer, mark, hir.tables.nodes[value])
+        close_scope(lowerer, heap)
+        lowerer.builder.end(Terminator.Goto(join), arm_node)
+        // The next arm is tested where this one's cases do not match.
+        if untested is Some(untested) {
+            lowerer.builder.enter(untested)
+        }
+    }
+    // With no arm but guarded ones a scrutinee is never made, and what comes here is reached
+    // by nothing.
+    if last is None {
+        lowerer.builder.end(Terminator.Goto(join), node)
+    }
+    lowerer.builder.enter(join)
+}
+
+/// The branches of a `comptime if` or a `comptime match`, each as if it stood in braces.
+pub(parent) fn lower_chosen(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    branches: &[ExprId],
+    nth: usize,
+    dest: Dest,
+    node: NodeId,
+) {
+    if lowerer.branches == Branches.Chosen || branches.len() == 1 {
+        lower_in_braces(lowerer, heap, branches[nth], dest)
+        return
+    }
+    lowerer.has_unchosen = true
+    mut blocks = Vec.new(heap)
+    mut cases = Vec.new(heap)
+    for at in 0..branches.len() {
+        let target = lowerer.builder.block()
+        blocks.push(target)
+        if at > 0 {
+            cases.push(Case(value: u64.from(at), target:))
+        }
+    }
+    let bits = u64.from(nth)
+    let value = lowerer.program.types.values.intern(Value.Int(ty: IntType.Usize, bits:))
+    let cases = lowerer.builder.cases.intern(cases.as_slice())
+    let value = Operand.Const(value)
+    lowerer.builder.end(Terminator.Switch(value:, cases:, otherwise: blocks[0]), node)
+    let join = lowerer.builder.block()
+    for at in 0..branches.len() {
+        lowerer.builder.enter(blocks[at])
+        lower_in_braces(lowerer, heap, branches[at], dest)
+        lowerer.builder.end(Terminator.Goto(join), node)
+    }
+    lowerer.builder.enter(join)
+}
+
+fn lower_in_braces(lowerer: &mut Lowerer, heap: Heap, value: ExprId, dest: Dest) {
+    let node = lowerer.hir.tables.nodes[value]
+    lowerer.scopes.open(node)
+    let mark = lowerer.scopes.start_statement()
+    lowerer.lower(heap, value, dest)
+    exit_to(lowerer, mark, node)
+    close_scope(lowerer, heap)
+}
+
+/// Goes on in `body` where the patterns of an arm match and its `guard` holds, with what the
+/// guard's `is` bind among the live, and binds what they do. The block where they do not, or
+/// it does not.
+///
+/// The guard is asked once, of the first case that matches, of what the case lends it. The
+/// scrutinees are lent until it is answered, so the same case matches after, and takes them
+/// apart.
+fn lower_guard(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    guard: ExprId,
+    pats: &[PatId],
+    subjects: &[Subject],
+    body: BlockId,
+    end: usize,
+) -> BlockId {
+    let asked = lowerer.builder.block()
+    let refused = lowerer.builder.block()
+    let elsewhere = lowerer.elsewhere.len()
+    for pat in pats {
+        bindings_of(lowerer, *pat)
+    }
+    for nth in 0..lowerer.pat_bindings.len() {
+        let binding = lowerer.pat_bindings[nth]
+        let ty = lowerer.hir.tables.bindings[binding].ty
+        // A binding that is a reference is one to the part in the guard too.
+        let place = if pats.iter().any(|pat| is_lent(lowerer, *pat, binding)) {
+            lowerer.builder.flag_local(ty)
+        } else {
+            let lent = lowerer.lent_ty(ty)
+            let lent = lowerer.builder.flag_local(lent)
+            lowerer.builder.part(lent, Projection.Deref)
+        }
+        hold_elsewhere(lowerer, binding, place)
+    }
+    lowerer.pat_bindings.clear()
+    let untested = lower_cases(lowerer, pats, subjects, Binds.Lent, asked, false)
+    let untested = untested else { panic("a case before the last arm's last is tested") }
+    lowerer.builder.enter(asked)
+    mut held = Vec.new(heap)
+    hold(lowerer, subjects, &mut held)
+    condition(lowerer, heap, guard, lowerer.scopes.mark(), refused, end)
+    lowerer.elsewhere.truncate(elsewhere)
+    release(lowerer, held.as_slice())
+    lower_cases(lowerer, pats, subjects, Binds.PerCase, body, true).drop()
+    lowerer.builder.enter(refused)
+    release(lowerer, held.as_slice())
+    lowerer.builder.end(Terminator.Goto(untested), lowerer.hir.tables.nodes[guard])
+    lowerer.builder.enter(body)
+    untested
+}
+
+/// Whether a pattern binds `binding` as a reference to what it matches.
+pub(parent) fn is_lent(lowerer: &Lowerer, pat: PatId, binding: BindingId) -> bool {
+    match lowerer.hir.tables.pats[pat] {
+        .Lent(binding: lent, ..) => lent == binding,
+        .Deref(pat) => is_lent(lowerer, pat, binding),
+        .Wild | .Binding(..) | .Literal(..) | .Text(..) => false,
+        .Fields(parts) | .Variant(fields: parts, ..) | .Or(parts) => {
+            lowerer.hir.tables.pat_lists
+                .get(parts)
+                .iter()
+                .any(|part| is_lent(lowerer, *part, binding))
+        },
+    }
+}
+
+/// Lowers the cases of patterns, one for each of `subjects`, `|` by `|`: each tested in turn,
+/// the first that matches doing what `binds` says, ending what it leaves where it takes a
+/// place apart, and going to `matched`. The block where no case matches, which the next arm
+/// tests from; none where this is the last arm, whose last case matches untested, as the
+/// patterns cover every value.
+pub(parent) fn lower_cases(
+    lowerer: &mut Lowerer,
+    pats: &[PatId],
+    subjects: &[Subject],
+    binds: Binds,
+    matched: BlockId,
+    is_last_arm: bool,
+) -> Option[BlockId] {
+    let hir = lowerer.hir
+    let count = cases_of_all(hir, pats)
+    mut untested: Option[BlockId] = None
+    for case in 0..count {
+        choose_all(lowerer, pats, case)
+        let is_tested = !(is_last_arm && case + 1 == count)
+        let fail_ = is_tested.then(|| lowerer.builder.block())
+        if fail_ is Some(fail_) {
+            for nth in 0..pats.len() {
+                test_pattern(
+                    lowerer,
+                    pats[nth],
+                    subjects[nth].place,
+                    subjects[nth].read_node,
+                    fail_,
+                )
+            }
+        }
+        if binds == Binds.PerCase {
+            for pat in pats {
+                bindings_of(lowerer, *pat)
+                for nth in 0..lowerer.pat_bindings.len() {
+                    let local = local_of(lowerer, lowerer.pat_bindings[nth])
+                    lowerer.builder.begin_storage(local, hir.tables.pat_nodes[*pat])
+                }
+                lowerer.pat_bindings.clear()
+            }
+        }
+        for nth in 0..pats.len() {
+            let pat = pats[nth]
+            let Subject(taking:, place:, read_node:, ..) = subjects[nth]
+            if binds == Binds.Lent {
+                lend(lowerer, pat, place, read_node)
+                continue
+            }
+            bind(lowerer, pat, place, read_node, taking)
+            if taking == Taking.Apart {
+                end_taken(lowerer, pat, place, read_node, true)
+            }
+        }
+        lowerer.builder.end(Terminator.Goto(matched), hir.tables.pat_nodes[pats[pats.len() - 1]])
+        lowerer.choices.clear()
+        match fail_ {
+            Some(next) => if case + 1 < count {
+                lowerer.builder.enter(next)
+            } else {
+                untested = fail_
+            },
+            None => untested = None,
+        }
+    }
+    untested
+}
+
+/// The place the patterns of a `let` or a `match` match, and what they do to it: a place
+/// is read, one written `.move()` and a value in a local of its own taken apart. Where
+/// the place is written, for what reads it.
+pub(parent) fn lower_scrutinee(lowerer: &mut Lowerer, heap: Heap, scrutinee: ExprId) -> Subject {
+    let (taking:, named:) = match lowerer.hir.tables.exprs[scrutinee] {
+        .Move(moved) => {
+            let taking = if is_of_data(lowerer, moved) { Taking.Read } else { Taking.Apart }
+            (taking:, named: moved)
+        },
+        _ => {
+            let taking = if is_read(lowerer, scrutinee) { Taking.Read } else { Taking.Apart }
+            (taking:, named: scrutinee)
+        },
+    }
+    let place = lower_place(lowerer, heap, named)
+    Subject(taking:, place:, ty: lowerer.ty(named), read_node: lowerer.hir.tables.nodes[named])
+}
+
+/// What a `match` matches: its scrutinees, each evaluated before the next. A place is read
+/// where it is, so what comes after may not change it; one written `.move()` is moved out
+/// first, where more than its patterns comes after: another scrutinee, or a guard.
+fn lower_subjects(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    scrutinees: &[ExprId],
+    has_guard: bool,
+) -> Vec[Subject] {
+    mut subjects: Vec[Subject] = Vec.new(heap)
+    mut held: Vec[Held] = Vec.new(heap)
+    for nth in 0..scrutinees.len() {
+        let scrutinee = scrutinees[nth]
+        mut subject = lower_scrutinee(lowerer, heap, scrutinee)
+        let is_left = has_guard || scrutinees.len() > 1
+        if lowerer.hir.tables.exprs[scrutinee] is .Move(..) && is_left {
+            let node = lowerer.hir.tables.nodes[scrutinee]
+            let moved = temp(lowerer, subject.ty, node)
+            lowerer.builder.note_read(subject.place, subject.read_node)
+            let value = match subject.taking {
+                .Read => Operand.Copy(subject.place),
+                .Apart => Operand.Move(subject.place),
+            }
+            lowerer.builder.push(moved, Rvalue.Use(value), node)
+            subject.place = moved
+        }
+        subjects.push(subject)
+        let after = &scrutinees[nth + 1..]
+        if !after.iter().all(|next| is_path(lowerer, *next)) {
+            hold(lowerer, &subjects[nth..], &mut held)
+        }
+    }
+    release(lowerer, held.as_slice())
+    subjects
+}

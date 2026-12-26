@@ -9,6 +9,7 @@ use core.vec.Vec
 use hir.ExprId
 use mir.{BlockId, Local, LocalId, Mir, Operand, Place, Rvalue, Terminator}
 use mir.lower.{Dest, Lowerer}
+use mir.lower.matches.hold
 use program.ty.TyId
 use syntax.node.NodeId
 use types.ownership.needs_drop

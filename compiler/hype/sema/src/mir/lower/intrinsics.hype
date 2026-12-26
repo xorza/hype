@@ -1,0 +1,170 @@
+//! What the compiler does in place of a call.
+
+use collections.variant_index.VariantIndex
+use core.panic.{panic, unreachable}
+use hir.ExprId
+use mir.{Measure, Operand, Place, Projection, Rvalue, Step}
+use mir.lower.Lowerer
+use mir.lower.operands.data_place
+use mir.lower.scopes.temp
+use program.intrinsic.Intrinsic
+use program.ty.{Arg, ArgsId, TyId, TyKind}
+use syntax.node.NodeId
+use target.platform.Target
+use types.ownership.is_unsized
+
+/// The place an operand reads: a local of its own holds a constant, a literal's `&Str`.
+fn in_place(lowerer: &mut Lowerer, operand: Operand, node: NodeId) -> Place {
+    match operand {
+        .Copy(place) | .Move(place) => place,
+        .Const(value) => {
+            match lowerer.program.types.values[value] {
+                .Text(..) => { },
+                _ => { panic("the one constant that is a reference is a text's") },
+            }
+            let pointee = lowerer.program.types.intern(TyKind.StrTy)
+            let ty = lowerer.lent_ty(pointee)
+            let place = temp(lowerer, ty, node)
+            lowerer.builder.push(place, Rvalue.Use(operand), node)
+            place
+        },
+    }
+}
+
+/// The place the reference or the pointer an operand reads refers to.
+pub(parent) fn behind(lowerer: &mut Lowerer, operand: Operand, node: NodeId) -> Place {
+    let reference = in_place(lowerer, operand, node)
+    lowerer.builder.part(reference, Projection.Deref)
+}
+
+/// What the first argument of the intrinsic that `call` is refers to, the operand on the stack at
+/// `mark`, read where the argument is written.
+fn behind_first(lowerer: &mut Lowerer, mark: usize, call: ExprId) -> Place {
+    let first = match lowerer.hir.tables.exprs[call] {
+        .Call(args:, ..) => lowerer.hir.tables.lists.get(args)[0],
+        _ => panic("an intrinsic is called"),
+    }
+    let place = behind(lowerer, lowerer.operand_stack[mark], lowerer.hir.tables.nodes[call])
+    lowerer.builder.note_read(place, lowerer.hir.tables.nodes[first])
+    place
+}
+
+/// What a call of `intrinsic` with the generic arguments `generics` makes of its
+/// arguments, the operands on the stack from `mark` on, as `call` is.
+pub(parent) fn lower_intrinsic(
+    lowerer: &mut Lowerer,
+    intrinsic: Intrinsic,
+    generics: ArgsId,
+    mark: usize,
+    call: ExprId,
+) -> Rvalue {
+    if intrinsic is .TargetOs | .TargetArch {
+        return target_of(lowerer, intrinsic, lowerer.ty(call))
+    }
+    if intrinsic == Intrinsic.CoreFiles {
+        let files = lowerer.program.core_files()
+        let ty = lowerer.ty(call)
+        let program = &mut *lowerer.program
+        let files = program.data.push_texts(
+            program.heap,
+            &mut program.types,
+            &mut program.symbols,
+            ty,
+            files.as_slice(),
+        )
+        let data = data_place(lowerer, Rvalue.Lend(files), ty, lowerer.hir.tables.nodes[call])
+        return Rvalue.Use(Operand.Copy(data))
+    }
+    // The bytes at the place, whatever its type: `Operand::Copy`, as rustc lowers
+    // `ptr::read`.
+    if intrinsic == Intrinsic.Read {
+        let from = behind_first(lowerer, mark, call)
+        return Rvalue.Use(Operand.Copy(from))
+    }
+    if intrinsic == Intrinsic.Len {
+        let of = behind_first(lowerer, mark, call)
+        return Rvalue.Len(of)
+    }
+    let args = &lowerer.operand_stack[mark..]
+    match intrinsic {
+        .SizeOf | .AlignOf | .SizeOfValue | .AlignOfValue => {
+            let ty = ty_arg(lowerer.program.types.args.get(generics)[0])
+            let measure = match intrinsic {
+                .SizeOf | .SizeOfValue => Measure.Size,
+                _ => Measure.Align,
+            }
+            // A value whose type states its size is as large as any other of it.
+            if args.len() == 0 || !is_unsized(lowerer.program, ty) {
+                Rvalue.Measure(measure:, ty:)
+            } else {
+                Rvalue.MeasureOf(measure:, pointer: args[0], ty:)
+            }
+        },
+        .Add | .Sub => {
+            Rvalue.Offset(
+                step: match intrinsic {
+                    .Add => Step.Forward,
+                    _ => Step.Back,
+                },
+                pointer: args[0],
+                count: args[1],
+            )
+        },
+        .Cast | .CastMut => Rvalue.Cast(args[0]),
+        .AsPtr | .AsMutPtr | .AsBytes | .FromBytes => {
+            let reference = lowerer.operand_stack[mark]
+            let reference = in_place(lowerer, reference, lowerer.hir.tables.nodes[call])
+            Rvalue.Cast(Operand.Copy(reference))
+        },
+        .FromParts | .FromPartsMut => Rvalue.Parts(pointer: args[0], len: args[1]),
+        .OffsetFrom => Rvalue.Distance(pointer: args[0], origin: args[1]),
+        .Address => Rvalue.Address(args[0]),
+        .FromAddress => Rvalue.FromAddress(args[0]),
+        .Filled => Rvalue.Repeat(ty: lowerer.ty(call), value: args[0]),
+        .TargetOs | .TargetArch | .Read | .Write | .Forget | .Len | .CoreFiles => unreachable(),
+        .OutOfMemory | .Unreachable | .NotImplemented | .Panic | .Assert | .PanicEnd => {
+            panic("what may panic ends its block")
+        },
+        .DropInPlace => panic("a drop ends its block"),
+        .Syscall |
+        .AtomicLoad |
+        .AtomicStore |
+        .AtomicSwap |
+        .AtomicCompareSwap |
+        .Lock |
+        .Unlock |
+        .StartThread |
+        .StartRun |
+        .Resume |
+        .CurrentTask |
+        .EndTurn |
+        .Clone |
+        .CloneChild |
+        .ThreadEntry |
+        .FaultEntry |
+        .SignalReturn |
+        .HeapAlloc |
+        .HeapFree |
+        .CopyBytes |
+        .RandomWord |
+        .StartData |
+        .PanicText => { panic("a call stays one") },
+    }
+}
+
+/// The system or the architecture the program is compiled for, of the library's `Os` or `Arch`,
+/// `ty`: the variant of the position the compiler's has, as the shapes hold them in one order.
+fn target_of(lowerer: &mut Lowerer, asked: Intrinsic, ty: TyId) -> Rvalue {
+    let Target(arch:, os:, ..) = lowerer.program.target()
+    let is_os = asked == Intrinsic.TargetOs
+    let variant = if is_os { os.variant_index() } else { arch.variant_index() }
+    Rvalue.Variant(ty:, variant:, fields: lowerer.builder.operands.intern(&[]))
+}
+
+/// The type an argument is, where it is no value.
+pub(parent) fn ty_arg(arg: Arg) -> TyId {
+    match arg {
+        .Ty(ty) => ty,
+        _ => panic("what is measured is a type, and a `Box` is of two"),
+    }
+}

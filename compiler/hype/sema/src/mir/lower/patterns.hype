@@ -1,0 +1,357 @@
+//! One case of a pattern: its choices, its tests, and what it binds and ends.
+
+use core.panic.{assert, panic}
+use hir.{Borrow, Hir, Pat, PatId}
+use mir.{BlockId, Callee, Operand, Place, Projection, Rvalue, Terminator}
+use mir.lower.Lowerer
+use mir.lower.bindings.{binding_place, local_of}
+use mir.lower.matches.Taking
+use mir.lower.scopes.drop_place
+use program.def.DefId
+use program.ty.{ArgsId, TyKind}
+use syntax.node.NodeId
+use types.layouts.position_ty
+use types.ownership.{is_copy, needs_drop}
+use value.ValueId
+use value.bin_op.BinOp
+
+/// How many cases patterns side by side have: a choice of a case of each.
+pub(parent) fn cases_of_all(hir: &Hir, pats: &[PatId]) -> usize {
+    mut count = 1_usize
+    for pat in pats {
+        count *= cases_of(hir, *pat)
+    }
+    count
+}
+
+/// How many cases a pattern has: a choice of a side of each `|` in it.
+fn cases_of(hir: &Hir, pat: PatId) -> usize {
+    match hir.tables.pats[pat] {
+        .Wild | .Binding(..) | .Lent(..) | .Literal(..) | .Text(..) => 1,
+        .Deref(pat) => cases_of(hir, pat),
+        .Fields(fields) | .Variant(fields:, ..) => {
+            cases_of_all(hir, hir.tables.pat_lists.get(fields))
+        },
+        .Or(sides) => {
+            mut count = 0_usize
+            for side in hir.tables.pat_lists.get(sides) {
+                count += cases_of(hir, *side)
+            }
+            count
+        },
+    }
+}
+
+/// Chooses the sides of the `|`s of the case at a position of patterns side by side, into
+/// `choices`: the last one's vary fastest, as in the check of which case a value reaches.
+pub(parent) fn choose_all(lowerer: &mut Lowerer, pats: &[PatId], mut case: usize) {
+    mut count = cases_of_all(lowerer.hir, pats)
+    for pat in pats {
+        count /= cases_of(lowerer.hir, *pat)
+        choose(lowerer, *pat, case / count)
+        case %= count
+    }
+}
+
+/// Chooses the sides of the `|`s of the case at a position of a pattern.
+fn choose(lowerer: &mut Lowerer, pat: PatId, mut case: usize) {
+    let hir = lowerer.hir
+    match hir.tables.pats[pat] {
+        .Wild | .Binding(..) | .Lent(..) | .Literal(..) | .Text(..) => { },
+        .Deref(pat) => choose(lowerer, pat, case),
+        .Fields(fields) | .Variant(fields:, ..) => {
+            choose_all(lowerer, hir.tables.pat_lists.get(fields), case)
+        },
+        .Or(sides) => {
+            for side in hir.tables.pat_lists.get(sides) {
+                let count = cases_of(hir, *side)
+                if case < count {
+                    lowerer.choices.push((pat:, side: *side))
+                    choose(lowerer, *side, case)
+                    return
+                }
+                case -= count
+            }
+            panic("a case of an `|` is a case of one of its sides")
+        },
+    }
+}
+
+/// The side the case being lowered chooses of an `|`.
+fn chosen(lowerer: &Lowerer, or: PatId) -> PatId {
+    mut choice = None
+    for item in &lowerer.choices {
+        let (pat: of, ..) = item
+        if of == &or {
+            choice = Some(item)
+            break
+        }
+    }
+    (choice else { panic("every `|` of the case has a side chosen") }).side
+}
+
+/// The bindings of a pattern, into `pat_bindings`: each once, as every side of an `|`
+/// binds the same.
+pub(parent) fn bindings_of(lowerer: &mut Lowerer, pat: PatId) {
+    let hir = lowerer.hir
+    match hir.tables.pats[pat] {
+        .Binding(binding) | .Lent(binding:, ..) => lowerer.pat_bindings.push(binding),
+        .Deref(pat) => bindings_of(lowerer, pat),
+        .Wild | .Literal(..) | .Text(..) => { },
+        .Fields(fields) | .Variant(fields:, ..) => {
+            for field in hir.tables.pat_lists.get(fields) {
+                bindings_of(lowerer, *field)
+            }
+        },
+        .Or(sides) => bindings_of(lowerer, hir.tables.pat_lists.get(sides)[0]),
+    }
+}
+
+/// The place a field of a pattern matches, in the place `place` that its pattern does.
+/// A part of a value of `Never` is what the value is: nothing comes to where one is read.
+fn field_place(lowerer: &mut Lowerer, pat: PatId, place: Place, field: usize) -> Place {
+    if lowerer.program.types[lowerer.hir.tables.pat_tys[pat]] == TyKind.NeverTy {
+        lowerer.builder.stop(lowerer.hir.tables.pat_nodes[pat])
+        return place
+    }
+    let step = match lowerer.hir.tables.pats[pat] {
+        .Variant(variant:, ..) => Projection.VariantField(variant:, field:),
+        _ => Projection.Field(field),
+    }
+    lowerer.builder.part(place, step)
+}
+
+/// Where the call of `callee`, the `Eq.eq` of `Str`, says whether the text `place` holds
+/// is `text`.
+fn text_equals(
+    lowerer: &mut Lowerer,
+    place: Place,
+    text: ValueId,
+    callee: DefId,
+    generics: ArgsId,
+    read_node: NodeId,
+    node: NodeId,
+) -> Place {
+    let text_ty = lowerer.program.types.intern(TyKind.StrTy)
+    let reference = lowerer.lent_ty(text_ty)
+    let bool_ty = lowerer.program.types.intern(TyKind.Bool)
+    let lent = lowerer.builder.flag_local(reference)
+    lowerer.lend_to(lent, place, read_node, node)
+    let is_equal = lowerer.builder.flag_local(bool_ty)
+    let args = [Operand.Copy(lent), Operand.Const(text)]
+    let args = lowerer.builder.operands.intern(&args)
+    let next = lowerer.builder.block()
+    let call = Terminator.Call(
+        callee: Callee.Item(def: callee, args: generics),
+        args:,
+        dest: is_equal,
+        next:,
+    )
+    lowerer.builder.end(call, node)
+    lowerer.builder.enter(next)
+    is_equal
+}
+
+/// Lends what the case chosen of a pattern binds of `place` to the guard of its arm.
+pub(parent) fn lend(lowerer: &mut Lowerer, pat: PatId, place: Place, read_node: NodeId) {
+    let hir = lowerer.hir
+    match hir.tables.pats[pat] {
+        .Wild | .Literal(..) | .Text(..) => { },
+        .Or(..) => lend(lowerer, chosen(lowerer, pat), place, read_node),
+        .Deref(inner) => {
+            let place = lowerer.builder.part(place, Projection.Deref)
+            lend(lowerer, inner, place, read_node)
+        },
+        .Binding(binding) | .Lent(binding:, ..) => {
+            let bound = binding_place(lowerer, binding)
+            let lent = Place.whole(bound.local)
+            // Another side of an `|` lends the part, and this one finds a reference in it.
+            let is_reference = bound == lent && hir.tables.pats[pat] is .Binding(..)
+            let of = if is_reference {
+                lowerer.builder.part(place, Projection.Deref)
+            } else {
+                place
+            }
+            lowerer.lend_to(lent, of, read_node, hir.tables.pat_nodes[pat])
+        },
+        .Fields(fields) | .Variant(fields:, ..) => {
+            let fields = hir.tables.pat_lists.get(fields)
+            for nth in 0..fields.len() {
+                let part = field_place(lowerer, pat, place, nth)
+                lend(lowerer, fields[nth], part, read_node)
+            }
+        },
+    }
+}
+
+/// Writes what the case chosen of a pattern binds of `place`: copied where it is read,
+/// moved out where what is not copied is taken apart.
+pub(parent) fn bind(
+    lowerer: &mut Lowerer,
+    pat: PatId,
+    place: Place,
+    read_node: NodeId,
+    taking: Taking,
+) {
+    let hir = lowerer.hir
+    let fields = match hir.tables.pats[pat] {
+        .Wild | .Literal(..) | .Text(..) => return,
+        .Or(..) => return bind(lowerer, chosen(lowerer, pat), place, read_node, taking),
+        .Lent(binding:, mutability:) => {
+            let local = local_of(lowerer, binding)
+            lowerer.builder.note_read(place, read_node)
+            let borrow = Borrow.of(mutability)
+            let value = Rvalue.Ref(borrow:, place:)
+            lowerer.builder.push(Place.whole(local), value, hir.tables.pat_nodes[pat])
+            return
+        },
+        .Deref(inner) => {
+            // What is taken apart gives its reference away, and what is bound is lent
+            // through that: the place itself holds nothing after.
+            let reference = match taking {
+                .Read => place,
+                .Apart => {
+                    let held = lowerer.builder.flag_local(hir.tables.pat_tys[pat])
+                    lowerer.builder.note_read(place, read_node)
+                    let value = Rvalue.Use(Operand.Move(place))
+                    lowerer.builder.push(held, value, hir.tables.pat_nodes[pat])
+                    held
+                },
+            }
+            let place = lowerer.builder.part(reference, Projection.Deref)
+            return bind(lowerer, inner, place, read_node, Taking.Read)
+        },
+        .Binding(binding) => {
+            let ty = hir.tables.pat_tys[pat]
+            let local = local_of(lowerer, binding)
+            lowerer.builder.note_read(place, read_node)
+            // What is taken apart holds nothing after, whatever its parts' types.
+            let value = match taking {
+                .Read => {
+                    assert(is_copy(lowerer.program, ty, lowerer.env))
+                    Operand.Copy(place)
+                },
+                .Apart => Operand.Move(place),
+            }
+            lowerer.builder.push(Place.whole(local), Rvalue.Use(value), hir.tables.pat_nodes[pat])
+            return
+        },
+        .Fields(fields) | .Variant(fields:, ..) => fields,
+    }
+    for nth in 0..hir.tables.pat_lists.get(fields).len() {
+        let field = hir.tables.pat_lists.get(fields)[nth]
+        let part = field_place(lowerer, pat, place, nth)
+        bind(lowerer, field, part, read_node, taking)
+    }
+}
+
+/// Ends what the case chosen of a pattern that takes `place` apart leaves of it: a part
+/// matched by `_` ends, and the place holds nothing after. `is_top` where the place is
+/// the scrutinee's, which nothing around ends.
+pub(parent) fn end_taken(
+    lowerer: &mut Lowerer,
+    pat: PatId,
+    place: Place,
+    read_node: NodeId,
+    is_top: bool,
+) {
+    let hir = lowerer.hir
+    let ty = hir.tables.pat_tys[pat]
+    let node = hir.tables.pat_nodes[pat]
+    match hir.tables.pats[pat] {
+        .Binding(..) | .Deref(..) => { },
+        .Lent(..) => panic("what is lent is behind a reference"),
+        .Or(..) => end_taken(lowerer, chosen(lowerer, pat), place, read_node, is_top),
+        .Wild | .Literal(..) | .Text(..) => {
+            if hir.tables.pats[pat] == Pat.Wild && needs_drop(lowerer.program, ty) {
+                lowerer.builder.note_read(place, read_node)
+                drop_place(lowerer, place, node)
+            } else if is_top {
+                lowerer.builder.note_read(place, read_node)
+                lowerer.builder.deinit(place, node)
+            }
+        },
+        .Fields(fields) | .Variant(fields:, ..) => {
+            for nth in 0..hir.tables.pat_lists.get(fields).len() {
+                let field = hir.tables.pat_lists.get(fields)[nth]
+                let part = field_place(lowerer, pat, place, nth)
+                end_taken(lowerer, field, part, read_node, false)
+            }
+            lowerer.builder.note_read(place, read_node)
+            lowerer.builder.deinit(place, node)
+        },
+    }
+}
+
+/// Goes on where the case chosen of a pattern matches what `place` holds, and to `fail`
+/// where it does not: outer tests first, as a part of a variant is read only where the
+/// enum holds it.
+pub(parent) fn test_pattern(
+    lowerer: &mut Lowerer,
+    pat: PatId,
+    place: Place,
+    read_node: NodeId,
+    fail_: BlockId,
+) {
+    let hir = lowerer.hir
+    let node = hir.tables.pat_nodes[pat]
+    let ty = hir.tables.pat_tys[pat]
+    let fields = match hir.tables.pats[pat] {
+        .Wild | .Binding(..) | .Lent(..) => return,
+        .Deref(pat) => {
+            let place = lowerer.builder.part(place, Projection.Deref)
+            return test_pattern(lowerer, pat, place, read_node, fail_)
+        },
+        .Or(..) => return test_pattern(lowerer, chosen(lowerer, pat), place, read_node, fail_),
+        .Literal(literal) => {
+            let value = match hir.tables.exprs[literal] {
+                .Literal(value) => value,
+                _ => { panic("a literal pattern's expression is a literal") },
+            }
+            let bits = match lowerer.program.types.values[value] {
+                .Unit => return,
+                .Bool(value) => if value { 1 } else { 0 },
+                .Char(value) => u64.from(u32.from(value)),
+                .Int(bits:, ..) => bits,
+                // Compared as `==` does, so `-0.0` matches `0.0`.
+                .Float(..) => {
+                    let bool_ty = lowerer.program.types.get(&TyKind.Bool)
+                    let bool_ty = bool_ty else {
+                        panic("`bool` is interned before a body is checked")
+                    }
+                    let is_equal = lowerer.builder.flag_local(bool_ty)
+                    lowerer.builder.note_read(place, read_node)
+                    let value = Rvalue.Binary(
+                        op: BinOp.Eq,
+                        lhs: Operand.Copy(place),
+                        rhs: Operand.Const(value),
+                    )
+                    lowerer.builder.push(is_equal, value, node)
+                    return lowerer.builder.switch_to(Operand.Copy(is_equal), 1, fail_, node)
+                },
+                .Text(..) | .Param(..) | .Named(..) | .Infer(..) => {
+                    panic("a text's pattern is no literal's")
+                },
+            }
+            lowerer.builder.note_read(place, read_node)
+            return lowerer.builder.switch_to(Operand.Copy(place), bits, fail_, node)
+        },
+        .Text(text:, callee:, generics:) => {
+            let is_equal = text_equals(lowerer, place, text, callee, generics, read_node, node)
+            return lowerer.builder.switch_to(Operand.Copy(is_equal), 1, fail_, node)
+        },
+        .Fields(fields) => fields,
+        .Variant(variant:, fields:) => {
+            let tag = lowerer.builder.flag_local(position_ty(lowerer.program, ty))
+            lowerer.builder.note_read(place, read_node)
+            lowerer.builder.push(tag, Rvalue.Discriminant(place), node)
+            lowerer.builder.switch_to(Operand.Copy(tag), u64.from(variant), fail_, node)
+            fields
+        },
+    }
+    for nth in 0..hir.tables.pat_lists.get(fields).len() {
+        let field = hir.tables.pat_lists.get(fields)[nth]
+        let part = field_place(lowerer, pat, place, nth)
+        test_pattern(lowerer, field, part, read_node, fail_)
+    }
+}

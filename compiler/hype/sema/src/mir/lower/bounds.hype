@@ -1,0 +1,198 @@
+//! The checks of an index and of a range.
+
+use core.panic.panic
+use mir.{Case, LocalId, Operand, Place, Projection, Rvalue, Terminator}
+use mir.lower.Lowerer
+use mir.lower.scopes.temp
+use program.ty.{TyId, TyKind}
+use syntax.node.{NodeId, RangeLimits}
+use syntax.number_type.{IntType, U8}
+use value.Value
+use value.bin_op.BinOp
+use value.panic_kind.PanicKind
+
+/// The range of the array, the slice or the text `of` from `start` to `end`, one of which may
+/// be left to `of`, checked as [`check_range`] does.
+pub(parent) fn range_of(
+    lowerer: &mut Lowerer,
+    of: Place,
+    start: Option[LocalId],
+    end: Option[LocalId],
+    limits: RangeLimits,
+    node: NodeId,
+) -> Projection {
+    let len = len_of(lowerer, of, node)
+    let end = match limits, end {
+        .Closed, Some(last) => Some(end_after(lowerer, last, len, node)),
+        _, _ => end,
+    }
+    check_range(lowerer, of, start, end, len, node)
+    let start = start else {
+        let zero = usize_const(lowerer, 0)
+        usize_local(lowerer, Rvalue.Use(zero), node)
+    }
+    Projection.Range(start:, end: end else len)
+}
+
+/// Checks a range of the array, the slice or the text `of`, of `len`, at the ends that are
+/// given: the first of all and the end of all are inside it.
+fn check_range(
+    lowerer: &mut Lowerer,
+    of: Place,
+    start: Option[LocalId],
+    end: Option[LocalId],
+    len: LocalId,
+    node: NodeId,
+) {
+    let kind = PanicKind.RangeOutOfBounds
+    if start is Some(start) {
+        check(lowerer, BinOp.Le, start, end else len, kind, node)
+    }
+    if end is Some(end) {
+        check(lowerer, BinOp.Le, end, len, kind, node)
+    }
+    if is_text(lowerer, of) {
+        if start is Some(start) {
+            check_edge(lowerer, of, start, len, node)
+        }
+        if end is Some(end) {
+            check_edge(lowerer, of, end, len, node)
+        }
+    }
+}
+
+/// The number of values of the array or the slice `of`, or of the bytes of a text.
+fn len_of(lowerer: &mut Lowerer, of: Place, node: NodeId) -> LocalId {
+    lowerer.builder.note_read(of, node)
+    usize_local(lowerer, Rvalue.Len(of), node)
+}
+
+/// A local of its own that holds `value`, a `usize`.
+fn usize_local(lowerer: &mut Lowerer, value: Rvalue, node: NodeId) -> LocalId {
+    let place = temp(lowerer, interned(lowerer, TyKind.Int(IntType.Usize)), node)
+    lowerer.builder.push(place, value, node)
+    place.local
+}
+
+fn usize_const(lowerer: &mut Lowerer, bits: u64) -> Operand {
+    Operand.Const(lowerer.program.types.values.intern(Value.Int(ty: IntType.Usize, bits:)))
+}
+
+/// Checks an index or a range, `step`, of the array or the slice `of`, written at `node`:
+/// the body goes on where its positions are inside `of`, and panics where they are not.
+pub(parent) fn check_step(lowerer: &mut Lowerer, of: Place, step: Projection, node: NodeId) {
+    let len = len_of(lowerer, of, node)
+    match step {
+        .Index(index) => check(lowerer, BinOp.Lt, index, len, PanicKind.IndexOutOfBounds, node),
+        .Range(start:, end:) => check_range(lowerer, of, Some(start), Some(end), len, node),
+        .Field(..) | .VariantField(..) | .Deref => { panic("only an index or a range is checked") },
+    }
+}
+
+fn is_text(lowerer: &Lowerer, place: Place) -> bool {
+    let projection = lowerer.builder.projections.get(place.projection)
+    let ty = Projection.ty_of(
+        lowerer.program,
+        lowerer.builder.locals[place.local].ty,
+        projection,
+        &lowerer.env,
+    )
+    lowerer.program.types[ty] == TyKind.StrTy
+}
+
+/// Checks that `position` of the text `of`, at most its length `len`, is where a character
+/// starts or the text ends.
+fn check_edge(lowerer: &mut Lowerer, of: Place, position: LocalId, len: LocalId, node: NodeId) {
+    let bool_ty = interned(lowerer, TyKind.Bool)
+    let byte_ty = interned(lowerer, TyKind.Int(U8))
+    let position_place = Operand.Copy(Place.whole(position))
+    let len = Operand.Copy(Place.whole(len))
+    // Each starts before the paths part, as each ends where they are one again.
+    let is_end = temp(lowerer, bool_ty, node)
+    let high = temp(lowerer, byte_ty, node)
+    let cond = temp(lowerer, bool_ty, node)
+    let value = Rvalue.Binary(op: BinOp.Eq, lhs: position_place, rhs: len)
+    lowerer.builder.push(is_end, value, node)
+    let inside = lowerer.builder.block()
+    let next = lowerer.builder.block()
+    let cases = lowerer.builder.cases.intern(&[Case(value: 1, target: next)])
+    let switch = Terminator.Switch(value: Operand.Copy(is_end), cases:, otherwise: inside)
+    lowerer.builder.end(switch, node)
+
+    // Each byte of a character but the first is `10xxxxxx`.
+    lowerer.builder.enter(inside)
+    let mask = {
+        let ty = U8
+        Operand.Const(lowerer.program.types.values.intern(Value.Int(ty:, bits: 0xc0)))
+    }
+    let more = {
+        let ty = U8
+        Operand.Const(lowerer.program.types.values.intern(Value.Int(ty:, bits: 0x80)))
+    }
+    let value = Rvalue.Binary(
+        op: BinOp.BitAnd,
+        lhs: Operand.Copy(lowerer.builder.part(of, Projection.Index(position))),
+        rhs: mask,
+    )
+    lowerer.builder.push(high, value, node)
+    let value = Rvalue.Binary(op: BinOp.Ne, lhs: Operand.Copy(high), rhs: more)
+    lowerer.builder.push(cond, value, node)
+    let assert = Terminator.Assert(cond: Operand.Copy(cond), kind: PanicKind.InsideCharacter, next:)
+    lowerer.builder.end(assert, node)
+    lowerer.builder.enter(next)
+}
+
+/// Checks each index and range of a slice in `place` again, written at `node`: where code
+/// ran since it was found that may have changed the reference to the slice. An array's
+/// number of values is its type's, which no code changes.
+pub(parent) fn check_again(lowerer: &mut Lowerer, place: Place, node: NodeId) {
+    let steps = lowerer.builder.projections.get(place.projection).len()
+    let outer = lowerer.builder.wait_reads()
+    mut of = Place.whole(place.local)
+    mut ty = lowerer.builder.locals[place.local].ty
+    for nth in 0..steps {
+        let step = lowerer.builder.projections.get(place.projection)[nth]
+        if lowerer.program.types[ty] is .Slice(..) | .StrTy && step is .Index(..) | .Range(..) {
+            check_step(lowerer, of, step, node)
+        }
+        of = lowerer.builder.part(of, step)
+        ty = Projection.ty_of(lowerer.program, ty, &[step], &lowerer.env)
+    }
+    lowerer.builder.resume_reads(outer)
+}
+
+/// A type the check of the body interned.
+fn interned(lowerer: &Lowerer, kind: TyKind) -> TyId {
+    let ty = lowerer.program.types.get(&kind)
+    ty else { panic("a type a body's index needs is interned as the body is checked") }
+}
+
+/// Goes on where `lhs op rhs` holds, two `usize`s, and panics of `kind` where it does not.
+fn check(
+    lowerer: &mut Lowerer,
+    op: BinOp,
+    lhs: LocalId,
+    rhs: LocalId,
+    kind: PanicKind,
+    node: NodeId,
+) {
+    let bool_ty = interned(lowerer, TyKind.Bool)
+    let cond = temp(lowerer, bool_ty, node)
+    let lhs = Place.whole(lhs)
+    let rhs = Place.whole(rhs)
+    let value = Rvalue.Binary(op:, lhs: Operand.Copy(lhs), rhs: Operand.Copy(rhs))
+    lowerer.builder.push(cond, value, node)
+    let next = lowerer.builder.block()
+    let cond = Operand.Copy(cond)
+    lowerer.builder.end(Terminator.Assert(cond:, kind:, next:), node)
+    lowerer.builder.enter(next)
+}
+
+/// The end of a range whose last position is `last`, which is checked to be one of the `len`
+/// there are, so what is after it is a `usize`.
+fn end_after(lowerer: &mut Lowerer, last: LocalId, len: LocalId, node: NodeId) -> LocalId {
+    check(lowerer, BinOp.Lt, last, len, PanicKind.RangeOutOfBounds, node)
+    let lhs = Operand.Copy(Place.whole(last))
+    let one = usize_const(lowerer, 1)
+    usize_local(lowerer, Rvalue.Binary(op: BinOp.Add, lhs:, rhs: one), node)
+}

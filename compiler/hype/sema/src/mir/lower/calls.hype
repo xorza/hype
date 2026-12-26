@@ -1,0 +1,158 @@
+//! Calls.
+
+use core.alloc.Heap
+use core.panic.panic
+use hir.ExprId
+use mir.{Callee, Operand, Place, Rvalue, Terminator}
+use mir.lower.{Dest, Lowerer}
+use mir.lower.asserts.{lower_assert, lower_panic}
+use mir.lower.intrinsics.{behind, lower_intrinsic}
+use mir.lower.operands.{push_operands, push_values}
+use mir.lower.scopes.{drop_place, forget}
+use program.def.DefId
+use program.intrinsic.Intrinsic
+use program.ty.ArgsId
+use syntax.node.NodeId
+use value.Value
+use value.panic_kind.PanicKind
+
+/// A call of an item, or what the compiler does in its place.
+pub(parent) fn lower_call(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    expr: ExprId,
+    callee: DefId,
+    generics: ArgsId,
+    args: &[ExprId],
+    dest: Dest,
+) {
+    let hir = lowerer.hir
+    let node = hir.tables.nodes[expr]
+    // What the compiler supplies is done where it is called, but for a call the
+    // interpreter and the backend each answer.
+    let intrinsic = match lowerer.program.intrinsics.get(callee) {
+        Some(Ok(intrinsic)) => Some(intrinsic),
+        _ => None,
+    }
+    if intrinsic == Some(Intrinsic.Assert) {
+        lower_assert(lowerer, heap, args[0], expr)
+        return
+    }
+    let mark = lowerer.operand_stack.len()
+    if intrinsic is Some(intrinsic) &&
+            intrinsic.holds_first(args.len() > 0 && hir.tables.exprs[args[0]] is .Move(..)) {
+        push_values(lowerer, heap, args.len(), 1, |nth| args[nth])
+    } else {
+        push_operands(lowerer, heap, args.len(), |nth| args[nth])
+    }
+    let ends = match intrinsic {
+        Some(.OutOfMemory) => Some(PanicKind.OutOfMemory),
+        Some(.Unreachable) => Some(PanicKind.Unreachable),
+        Some(.NotImplemented) => Some(PanicKind.NotImplemented),
+        Some(.PanicEnd) => Some(PanicKind.Message),
+        _ => None,
+    }
+    if ends is Some(kind) {
+        lowerer.operand_stack.truncate(mark)
+        let next = lowerer.builder.block()
+        let cond = Operand.Const(lowerer.program.types.values.intern(Value.Bool(false)))
+        lowerer.builder.end(Terminator.Assert(cond:, kind:, next:), node)
+        lowerer.builder.enter(next)
+        // Nothing goes on after a panic, so nothing reads the value it is not.
+        lowerer.builder.stop(node)
+    } else {
+        if intrinsic == Some(Intrinsic.Panic) {
+            let message = lowerer.operand_stack[mark]
+            lowerer.operand_stack.truncate(mark)
+            let dest = lowerer.place_of(dest, expr)
+            let next = lowerer.builder.block()
+            lower_panic(lowerer, heap, message, expr, dest, next)
+            lowerer.builder.enter(next)
+            lowerer.stop_after_never(expr)
+        } else if intrinsic == Some(Intrinsic.Write) {
+            let items = &lowerer.operand_stack[mark..]
+            if items.len() != 2 {
+                panic("`write` takes a pointer and a value")
+            }
+            let pointer = items[0]
+            let value = items[1]
+            lowerer.operand_stack.truncate(mark)
+            let to = behind(lowerer, pointer, node)
+            lowerer.builder.push(to, Rvalue.Use(value), node)
+        } else if intrinsic == Some(Intrinsic.Forget) {
+            let value = lowerer.operand_stack[mark]
+            lowerer.operand_stack.truncate(mark)
+            let ty = match lowerer.program.types.args.get(generics)[0] {
+                .Ty(ty) => ty,
+                _ => { panic("what is forgotten is of a type") },
+            }
+            forget(lowerer, ty, value, node)
+        } else if intrinsic == Some(Intrinsic.DropInPlace) {
+            let pointer = lowerer.operand_stack[mark]
+            lowerer.operand_stack.truncate(mark)
+            let ended = behind(lowerer, pointer, node)
+            drop_place(lowerer, ended, node)
+        } else if intrinsic is Some(intrinsic) && !intrinsic.is_call() {
+            let value = lower_intrinsic(lowerer, intrinsic, generics, mark, expr)
+            lowerer.operand_stack.truncate(mark)
+            let dest = lowerer.place_of(dest, expr)
+            lowerer.builder.push(dest, value, node)
+        } else {
+            let dest = lowerer.place_of(dest, expr)
+            call_item(lowerer, callee, generics, mark, dest, node)
+            lowerer.stop_after_never(expr)
+        }
+    }
+}
+
+/// A call of what `callee` holds or refers to.
+pub(parent) fn lower_call_fn(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    expr: ExprId,
+    callee: ExprId,
+    args: &[ExprId],
+    dest: Dest,
+) {
+    let node = lowerer.hir.tables.nodes[expr]
+    let mark = lowerer.operand_stack.len()
+    push_operands(lowerer, heap, args.len() + 1, |nth| match nth {
+        0 => callee,
+        _ => args[nth - 1],
+    })
+    let args = lowerer.builder.operands.intern(&lowerer.operand_stack[mark..])
+    lowerer.operand_stack.truncate(mark)
+    let dest = lowerer.place_of(dest, expr)
+    let next = lowerer.builder.block()
+    let callee = match lowerer.program.types[lowerer.ty(callee)] {
+        .Fn(fn_ty) => Callee.Fn(fn_ty),
+        .ExternFn(params:, ret:) => Callee.Pointer(params:, ret:),
+        .Ref(pointee:, ..) => match lowerer.program.types[pointee] {
+            .Fn(fn_ty) => Callee.Fn(fn_ty),
+            _ => panic("another type is called through no `fn`"),
+        },
+        _ => panic("another type is called through no `fn`"),
+    }
+    let call = Terminator.Call(callee:, args:, dest:, next:)
+    lowerer.builder.end(call, node)
+    lowerer.builder.enter(next)
+    lowerer.stop_after_never(expr)
+}
+
+/// The call of the item `def` with the generic arguments `args` on the operands on the stack
+/// from `mark` on, which leave it.
+pub(parent) fn call_item(
+    lowerer: &mut Lowerer,
+    def: DefId,
+    args: ArgsId,
+    mark: usize,
+    dest: Place,
+    node: NodeId,
+) {
+    let operands = lowerer.builder.operands.intern(&lowerer.operand_stack[mark..])
+    lowerer.operand_stack.truncate(mark)
+    let next = lowerer.builder.block()
+    let call = Terminator.Call(callee: Callee.Item(def:, args:), args: operands, dest:, next:)
+    lowerer.builder.end(call, node)
+    lowerer.builder.enter(next)
+}

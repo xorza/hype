@@ -593,22 +593,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `machine/memory.hype:578-596`, `:728-740`: `write_pointer` takes the old pointer out by `write` and puts the new one in, so the list moves twice. Target: `put(at, size, bits)` writes the bytes, and `write` and `write_pointer` each call `replace_pointers` once.
       Test: `stand_at(d, &[0, 8, 24, 32])` and the rest of that test stay as they are.
 
-#### sema-bodies-15. `mir/lower.hype` is split around `BodyBuilder`
-Files: `mir/lower.hype`, `mir/lowered.hype`, `mir/body_builder.hype`, `mir/lower/*.hype` (new), `mir/dataflow.hype`, `borrowck.hype`, `borrowck/effects.hype`, `check.hype`
-Needs: which change the same file      Waits for the owner: nothing
-
-No change in behaviour: every file of `tests/mir/` and the bytes of the built compiler are as before. Each item is a
-commit that builds.
-
-- [ ] `mir/lower.hype:47-166`: what a body becomes is declared in the file that makes it, so the dataflow and the borrow check import the lowering. Target: `mir/lowered.hype`, with `Root`.
-      Test: `tests/mir`, `tests/check`.
-- [ ] `mir/lower.hype:182-246`: twelve of the 32 fields are the blocks being written, and four places push a statement without `push` (`:580`, `:588`, `:599`, `:2245`). Target: `BodyBuilder` with its private lists, `begin_storage` and `end_storage`; `Pending` is named `Draft`. `Lowerer.builder` holds it.
-      Test: a `test` in `mir/body_builder.hype`: two blocks of which nothing reaches the second give a `Mir` of one block, and the read noted before `push` has the point of that statement.
-- [ ] `mir/lower.hype:293-321`: the scopes, loops, defers and live locals are four lists with one rule. Target: `Scopes` in `mir/lower/scopes.hype`, with the functions the table of section 2.4 names.
-      Test: `tests/mir/defer.mir`, `drops.mir`, `loops.mir`.
-- [ ] `mir/lower.hype:403-3156`: the rest of the methods become free functions in the files of section 2.4. The long arms of `lower` are methods of the names there already, and `lower_loop` beside them, but for `lower_jump`: with all of them in one frame, a chain of 511 boxes took 7 of the 8 MB of the stack. Target: the table; the longest are `mir/lower.hype` and `matches.hype`, and `lower` is one line an arm.
-      Test: `tests/mir`, whole.
-
 #### sema-bodies-16. Starts, dumps and the walk over operands
 Files: `mir/start.hype`, `mir/dump.hype` (new), `mir/operators.hype`, `mir.hype`, `program/entry.hype`, `mir/move_paths.hype`, `borrowck.hype`, `borrowck/liveness.hype`, `borrowck/effects.hype`
 Needs: sema-bodies-15      Waits for the owner: nothing
@@ -677,6 +661,7 @@ Needs: nothing      Waits for the owner: nothing
   not known that are one, both now tell of the first.
 - **sema-bodies-14**: what each use of an open closure asks is one of two, `EnvTaken` where it is taken as a `fn` and `EnvUsed` where it is called, as a closure that calls an open one is open itself. The bootstrap had the same guess and died of it on an assertion, and is settled alike.
   It also gave a closure away through a `&` to it, so one that ends what it captured ran twice: a call of one is now held to what any other move out of a place is.
+- - **sema-bodies-15**: a statement or the end of a block takes the reads that no operand still waits with, by `wait_reads` and `resume_reads` in place of `push_ahead`, as the fix of soundness-4 has it. What only touches the lists of `Scopes` is a method of it. A name that a local would hide got another: `lower_place`, `lower_operand`, `test_pattern`, `exit_to`. The operations that one statement writes are lowered by one function, `lower_operation`.
 
 ## Decisions
 

@@ -515,8 +515,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-bodies-15 | `mir/lower.hype` is split around `BodyBuilder` | The lowering in files, after its fixes | - |
-| sema-bodies-16 | Starts, dumps and the walk over operands | One walk over operands in place of four | sema-bodies-15 |
+| sema-bodies-16 | Starts, dumps and the walk over operands | One walk over operands in place of four | - |
 | sema-bodies-18 | The borrow check is split into files | The borrow check in files, after its fixes | sema-bodies-16 |
 | sema-bodies-19 | What is solved cannot be added to | Solved is a type, so nothing is added to it; the quadratic search goes | sema-bodies-18 |
 | sema-bodies-9 | The stack of the machine is two buffers | The machine's stack is two buffers | - |
@@ -552,7 +551,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | harness-17 | `hype` is asked what the bootstrap is | `hype` is asked what the bootstrap is | - |
 | harness-18 | What an executable states of itself | What an executable says of itself | - |
 | harness-20 | One package for what the test programs share | The helpers of the test programs once | - |
-| front-26 | A chain is as long as it likes | A sum of 255 numbers is refused, against the document | sema-bodies-15, c-19 |
+| front-26 | A chain is as long as it likes | A sum of 255 numbers is refused, against the document | c-19 |
 
 ### Wave 5. Speed and memory
 
@@ -567,7 +566,7 @@ Each has its number before and after, measured on the final shape.
 | c-23 | Literals, copies and memory | Constants cost 4 % of the bootstrap's check | - |
 | sema-tables-24 | The body of an instance is written once | Instances are 12 % of a check | - |
 | sema-tables-25 | The limit of instances is one of memory | The limit is told before the memory ends | sema-tables-24 |
-| sema-bodies-21 | The buffers of a body are kept for the next | Buffers live longer than one body | sema-bodies-15, sema-bodies-19 |
+| sema-bodies-21 | The buffers of a body are kept for the next | Buffers live longer than one body | sema-bodies-19 |
 | sema-tables-19 | Impls by the head of their type | Impls are found by the head of their type | - |
 | backend-24 | Write all functions in one pass | One pass where there are 19 rounds and joins on one thread | backend-8 |
 | backend-32 | Write each file once, at its size | A file is written once | backend-18, backend-22 |

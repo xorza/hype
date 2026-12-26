@@ -1,0 +1,129 @@
+//! Conditions, with what their `is` bind, and `&&` and `||`.
+
+use core.alloc.Heap
+use core.panic.panic
+use core.vec.Vec
+use hir.{ExprId, LogicOp}
+use mir.{BlockId, Case, Operand, Place, Rvalue, Terminator}
+use mir.lower.{Dest, Lowerer}
+use mir.lower.bindings.{declare_bindings, span_of}
+use mir.lower.matches.{Binds, Taking, lower_cases, lower_scrutinee}
+use mir.lower.operands.lower_operand
+use mir.lower.scopes.{end_above, exit_to}
+use syntax.node.NodeId
+use value.Value
+
+/// Goes on where the condition `cond` holds, with what its `is` bind and what those are of
+/// among the live, and to `fail_` where it does not, the locals from the first `mark` on
+/// ended. What a part with no `is` is made with ends with it. The names that its `is` bind stand
+/// for that up to `end`.
+pub(parent) fn condition(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    cond: ExprId,
+    mark: usize,
+    fail_: BlockId,
+    end: usize,
+) {
+    let hir = lowerer.hir
+    let node = hir.tables.nodes[cond]
+    match hir.tables.exprs[cond] {
+        .Logic(op: .And, lhs:, rhs:) => {
+            condition(lowerer, heap, lhs, mark, fail_, end)
+            condition(lowerer, heap, rhs, mark, fail_, end)
+        },
+        .Is(scrutinee:, pat:, rest:) => {
+            let subject = lower_scrutinee(lowerer, heap, scrutinee)
+            mut locals = Vec.new(heap)
+            declare_bindings(lowerer, pat, scrutinee, end, &mut locals)
+            let matched = lowerer.builder.block()
+            let binds = Binds.PerCase
+            let untested = lower_cases(lowerer, &[pat], &[subject], binds, matched, false)
+            let untested = untested else { panic("a case before the last arm's last is tested") }
+            lowerer.builder.enter(untested)
+            if subject.taking == Taking.Apart {
+                let ended = lowerer.builder.block()
+                lower_cases(lowerer, &[rest], &[subject], binds, ended, true).drop()
+                lowerer.builder.enter(ended)
+            }
+            end_above(lowerer, mark, node)
+            lowerer.builder.end(Terminator.Goto(fail_), node)
+            lowerer.builder.enter(matched)
+            lowerer.scopes.hold(locals.as_slice())
+        },
+        _ => {
+            let made = lowerer.scopes.mark()
+            let value = lower_operand(lowerer, heap, cond)
+            let next = lowerer.builder.block()
+            let out = if lowerer.scopes.mark() > mark { lowerer.builder.block() } else { fail_ }
+            let cases = lowerer.builder.cases.intern(&[Case(value: 0, target: out)])
+            lowerer.builder.end(Terminator.Switch(value:, cases:, otherwise: next), node)
+            if out != fail_ {
+                lowerer.builder.enter(out)
+                end_above(lowerer, mark, node)
+                lowerer.builder.end(Terminator.Goto(fail_), node)
+            }
+            lowerer.builder.enter(next)
+            exit_to(lowerer, made, node)
+        },
+    }
+}
+
+/// Whether a condition tests a pattern whose names what stands after it may read.
+pub(parent) fn tests_pattern(lowerer: &Lowerer, cond: ExprId) -> bool {
+    match lowerer.hir.tables.exprs[cond] {
+        .Is(..) => true,
+        .Logic(op: .And, lhs:, rhs:) => {
+            tests_pattern(lowerer, lhs) || tests_pattern(lowerer, rhs)
+        },
+        _ => false,
+    }
+}
+
+/// A condition with an `is`, `cond`, as a value.
+pub(parent) fn lower_condition(lowerer: &mut Lowerer, heap: Heap, cond: ExprId, dest: Dest) {
+    let node = lowerer.hir.tables.nodes[cond]
+    let place = lowerer.place_of(dest, cond)
+    let mark = lowerer.scopes.mark()
+    let fail_ = lowerer.builder.block()
+    let join = lowerer.builder.block()
+    condition(lowerer, heap, cond, mark, fail_, span_of(lowerer, node).end())
+    exit_to(lowerer, mark, node)
+    for holds in &[true, false] {
+        let value = lowerer.program.types.values.intern(Value.Bool(*holds))
+        lowerer.builder.push(place, Rvalue.Use(Operand.Const(value)), node)
+        lowerer.builder.end(Terminator.Goto(join), node)
+        lowerer.builder.enter(if *holds { fail_ } else { join })
+    }
+}
+
+/// `&&` or `||` into a place neither side reads: the left side's value, and the right
+/// side's over it where the left does not decide.
+pub(parent) fn lower_logic(
+    lowerer: &mut Lowerer,
+    heap: Heap,
+    op: LogicOp,
+    lhs: ExprId,
+    rhs: ExprId,
+    place: Place,
+    node: NodeId,
+) {
+    let mark = lowerer.scopes.mark()
+    lowerer.lower(heap, lhs, Dest.Init(place))
+    exit_to(lowerer, mark, lowerer.hir.tables.nodes[lhs])
+    let rhs_block = lowerer.builder.block()
+    let join = lowerer.builder.block()
+    // `false` decides an `&&`, and `true` an `||`.
+    let (on_false:, on_true:) = match op {
+        .And => (on_false: join, on_true: rhs_block),
+        .Or => (on_false: rhs_block, on_true: join),
+    }
+    let cases = lowerer.builder.cases.intern(&[Case(value: 0, target: on_false)])
+    let switch = Terminator.Switch(value: Operand.Copy(place), cases:, otherwise: on_true)
+    lowerer.builder.end(switch, node)
+    lowerer.builder.enter(rhs_block)
+    lowerer.lower(heap, rhs, Dest.Init(place))
+    exit_to(lowerer, mark, lowerer.hir.tables.nodes[rhs])
+    lowerer.builder.end(Terminator.Goto(join), node)
+    lowerer.builder.enter(join)
+}
