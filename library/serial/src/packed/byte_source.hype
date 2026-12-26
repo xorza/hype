@@ -8,6 +8,7 @@ use core.mem.replace
 use core.string.String
 use core.vec.Vec
 use lists.Lists
+use name.TypeName
 use number_bytes.{more_of, number_of, of_zigzag, u32_at, u64_at}
 use read_error.{ReadError, ReadErrorKind}
 use source.{Found, Run, Source, Tag}
@@ -352,7 +353,7 @@ impl Source for ByteSource {
         Ok(())
     }
 
-    fn fields(self: &mut Self, _name: &Str, count: usize) -> Result[(), ReadError] {
+    fn fields(self: &mut Self, _name: &TypeName, count: usize) -> Result[(), ReadError] {
         self.nest()?
         if count == 0 {
             self.nothing()?
@@ -398,6 +399,7 @@ impl Source for ByteSource {
 
     fn variant(
         self: &mut Self,
+        _name: &TypeName,
         _tag: &Str,
         count: usize,
         _place_of: &fn(&Str) -> Option[usize],

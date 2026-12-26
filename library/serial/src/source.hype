@@ -5,7 +5,7 @@ use core.cmp.Eq
 use core.marker.Copy
 use core.string.String
 use json.value.Json
-use name.Names
+use name.{Names, TypeName}
 use read_error.{ReadError, ReadErrorKind}
 
 /// The variant that is found.
@@ -91,6 +91,11 @@ export trait Source {
     /// Whether the value of an `Option` follows.
     fn is_some(self: &mut Self) -> Result[bool, ReadError]
 
+    /// That value ended.
+    fn some_end(self: &mut Self) -> Result[(), ReadError] {
+        Ok(())
+    }
+
     /// A list starts: how many items it says it has, 0 where it says nothing.
     fn list(self: &mut Self) -> Result[usize, ReadError]
 
@@ -118,8 +123,8 @@ export trait Source {
     /// The value of the key that was read follows.
     fn value(self: &mut Self) -> Result[(), ReadError]
 
-    /// A struct starts, whose type has the name `name` and `count` fields.
-    fn fields(self: &mut Self, name: &Str, count: usize) -> Result[(), ReadError]
+    /// A struct starts, whose type has the name `name` and `count` fields. `()` has no name.
+    fn fields(self: &mut Self, name: &TypeName, count: usize) -> Result[(), ReadError]
 
     /// The value of the next field follows, where every field stands in its place.
     fn field(self: &mut Self) -> Result[(), ReadError] {
@@ -139,9 +144,10 @@ export trait Source {
         place_of: &fn(&Str) -> Option[usize],
     ) -> Result[Option[usize], ReadError]
 
-    /// Which of `count` variants is there, by `place_of` where it has a name. `tag` is the member that tells it, and empty where none does.
+    /// Which of the `count` variants of the enum `name` is there, by `place_of` where it has a name. `tag` is the member that tells it, and empty where none does.
     fn variant(
         self: &mut Self,
+        name: &TypeName,
         tag: &Str,
         count: usize,
         place_of: &fn(&Str) -> Option[usize],

@@ -16,8 +16,8 @@ use core.vec.Vec
 use encode.{has_only_names, hold_key, hold_option}
 use form.Form
 use name.{
-    FieldNames, FieldNamesOf, Names, VariantNames, field_names, field_names_of, tag_of,
-    variant_names,
+    FieldNames, FieldNamesOf, NAMELESS, Names, TypeName, VariantNames, field_names, field_names_of,
+    tag_of, type_name, variant_names,
 }
 use number_bytes.{set_floats32, set_floats64}
 use read_error.{ReadError, ReadErrorKind}
@@ -39,8 +39,10 @@ export trait Decode {
     fn decode_fields[S: Source](from: &mut S) -> Result[Self, ReadError] {
         comptime if Self.is_enum {
             comptime TAG: &Str = tag_of[Self]()
+            comptime NAME: TypeName = type_name[Self]()
             let start = from.at()
             let found = from.variant(
+                &NAME,
                 TAG,
                 Self.variants.len(),
                 |name| variant_named[Self](name, S.names()),
@@ -99,8 +101,9 @@ export trait Decode {
             panic("a source gives the place of a variant")
         } else {
             comptime FIELDS: FieldNames[Self] = field_names[Self]()
+            comptime NAME: TypeName = type_name[Self]()
             let start = from.at()
-            from.fields(Self.name, Self.fields.len())?
+            from.fields(&NAME, Self.fields.len())?
             if S.is_in_order() {
                 let value = Self(comptime for f in Self.fields {
                     f.name: next_field[f.type, S](from, f.name)?,
@@ -551,7 +554,7 @@ impl Decode for isize {
 
 impl Decode for () {
     fn decode[S: Source](from: &mut S) -> Result[(), ReadError] {
-        from.fields("()", 0)?
+        from.fields(&NAMELESS, 0)?
         if !S.is_in_order() {
             // One that holds a name is of another type, and what the format does with it is its own.
             from.next_field(None, |_| None)?.drop()
@@ -587,7 +590,12 @@ impl[T: Decode] Decode for Box[T] {
 impl[T: Decode] Decode for Option[T] {
     fn decode[S: Source](from: &mut S) -> Result[Self, ReadError] {
         comptime CHECKED: () = hold_option(T.is_like_none())
-        if from.is_some()? { Ok(Some(T.decode(from)?)) } else { Ok(None) }
+        if !from.is_some()? {
+            return Ok(None)
+        }
+        let value = T.decode(from)?
+        from.some_end()?
+        Ok(Some(value.move()))
     }
 
     fn where_missing() -> Option[Self] {

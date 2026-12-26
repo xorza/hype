@@ -14,8 +14,8 @@ use core.string.String
 use core.vec.Vec
 use form.Form
 use name.{
-    FieldNames, FieldNamesOf, JsonOmit, VariantNames, field_names, field_names_of, tag_of,
-    variant_names,
+    FieldNames, FieldNamesOf, JsonOmit, TypeName, VariantNames, field_names, field_names_of, tag_of,
+    type_name, variant_names,
 }
 use schema.Member
 use shapes.{Shape, Shapes}
@@ -64,8 +64,9 @@ export trait Encode {
             }
         } else {
             comptime FIELDS: FieldNames[Self] = field_names[Self]()
+            comptime NAME: TypeName = type_name[Self]()
             let names = &FIELDS
-            to.fields(Self.name, Self.fields.len())
+            to.fields(NAME.own, Self.fields.len())
             comptime for f in Self.fields {
                 comptime if f.has(JsonOmit) {
                     if !is_omitted[f.type, S](&self.get(f)) {
@@ -378,7 +379,7 @@ impl Encode for isize {
 
 impl Encode for () {
     fn encode[S: Sink](self: &Self, to: &mut S) {
-        to.fields("()", 0)
+        to.fields("", 0)
         to.fields_end()
     }
 
@@ -440,6 +441,7 @@ impl[T: Encode] Encode for Option[T] {
             Some(value) => {
                 to.some()
                 value.encode(to)
+                to.some_end()
             },
             None => to.none(),
         }

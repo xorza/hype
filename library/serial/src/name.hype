@@ -7,7 +7,7 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 
-/// What a field or a variant was called in older data, which is read as it still is: `@Was(name: "hero_name")`.
+/// What a field, a variant or a type was called in older data, which is read as it still is: `@Was(name: "hero_name")`.
 export struct Was { export name: &Str }
 
 /// How the names of a type's fields and variants are spelled in JSON: `@JsonNames(spelling: Spelling.Camel)`.
@@ -44,6 +44,22 @@ export struct Name {
     /// What it was called, and how JSON spelled that: empty where it had no other name.
     pub was: &Str,
     json_was: &Str,
+}
+
+/// What a type is called, without its arguments.
+@derive(Copy)
+export struct TypeName {
+    export own: &Str,
+    /// What it was called, `@Was`, and empty where it had no other name.
+    export was: &Str,
+}
+
+/// That of `()`.
+pub comptime NAMELESS: TypeName = TypeName(own: "", was: "")
+
+pub fn type_name[T]() -> TypeName {
+    let end = T.name.as_bytes().iter().position(|byte| *byte == 0x5b) else T.name.len()
+    TypeName(own: &T.name[..end], was: comptime if T.has(Was) { T.attr(Was).name } else { "" })
 }
 
 /// Which of the names a format goes by.

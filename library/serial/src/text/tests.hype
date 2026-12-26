@@ -1,0 +1,389 @@
+//! What a value is in Hype's syntax, and what is read as one.
+@when(test) module
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.Show
+use core.iter.Iterator
+use core.ordered_map.OrderedMap
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use decode.Decode
+use encode.Encode
+use json.value.Json
+use layout.Layout
+use name.Was
+use read_error.{ReadError, ReadErrorKind}
+use tests.{Item, Nothing, Place, Save, Side, Tree, error_of, save}
+use text
+
+/// `value` is `line` on one line, and comes back from it and from what is laid out.
+fn is_text[T: Encode + Decode + Eq](heap: Heap, value: &T, line: &Str) {
+    let written = text.write(heap, value, Layout.OneLine)
+    if written.as_str() != line {
+        panic("it is ${written}, and not ${line}")
+    }
+    for layout in &[Layout.OneLine, Layout.Pretty] {
+        let written = text.write(heap, value, *layout)
+        let back: T = text.read(heap, written.as_str()) catch error {
+            panic("${written}: ${error}")
+        }
+        assert(back == *value)
+    }
+}
+
+/// `line` is read as `expected`.
+fn reads[T: Decode + Eq + Show](heap: Heap, line: &Str, expected: T) {
+    let read: T = text.read(heap, line) catch error { panic("${line}: ${error}") }
+    if read != expected {
+        panic("${line} is read as ${read}")
+    }
+}
+
+/// `line` is no `T`, and the error says `told`.
+fn is_wrong[T: Decode](heap: Heap, line: &Str, told: &Str) {
+    let read: Result[T, ReadError] = text.read(heap, line)
+    let error = String.from(heap, error_of(read.move()))
+    if error.as_str() != told {
+        panic("${line}: it says ${error}")
+    }
+}
+
+test "a value is what it is in a program" fn(heap: Heap) {
+    let save = save(heap)
+    is_text(
+        heap,
+        &save,
+        "Save(level: 7, name: \"Ann\", lives: 3, items: [Key, Potion(20), Map(of: \"north\", folds: None)], place: None)",
+    )
+    let pretty = text.write(heap, &save, Layout.Pretty)
+    let whole = "
+        Save(
+            level: 7,
+            name: "Ann",
+            lives: 3,
+            items: [
+                Key,
+                Potion(20),
+                Map(
+                    of: "north",
+                    folds: None,
+                ),
+            ],
+            place: None,
+        )
+    "
+    if pretty.as_str() != whole {
+        panic("it is ${pretty}")
+    }
+}
+
+/// One of each kind of value.
+@derive(Decode, Encode, Eq)
+struct All {
+    a: (),
+    b: Nothing,
+    c: Vec[u8],
+    d: Array[f32, 3],
+    e: char,
+    f: OrderedMap[String, Vec[Side]],
+    g: Result[bool, i64],
+    h: Option[Place],
+    i: Holder[Option[u8]],
+    j: OrderedMap[u8, OrderedMap[u8, u8]],
+}
+
+@derive(Decode, Encode, Eq, Show)
+struct Holder[T] { of: T }
+
+test "each kind of value is written and comes back" fn(heap: Heap) {
+    mut sides = OrderedMap.new(heap)
+    sides.insert(String.from(heap, "k"), Vec.from(heap, [Side.Right, Side.Left])).drop()
+    sides.insert(String.from(heap, "l"), Vec.new(heap)).drop()
+    mut inner = OrderedMap.new(heap)
+    inner.insert(1_u8, 2_u8).drop()
+    inner.insert(3_u8, 4_u8).drop()
+    mut maps = OrderedMap.new(heap)
+    maps.insert(5_u8, inner.move()).drop()
+    let all = All(
+        a: (),
+        b: Nothing(),
+        c: Vec.new(heap),
+        d: [0.1, -1.0, 1.0 / 0.0],
+        e: '\'',
+        f: sides.move(),
+        g: Err(-9_223_372_036_854_775_808),
+        h: Some(Place(x: 1.5, y: -2.0)),
+        i: Holder(of: Some(3)),
+        j: maps.move(),
+    )
+    is_text(
+        heap,
+        &all,
+        "All(a: (), b: Nothing(), c: [], d: [0.1, -1.0, inf], e: '\\'', f: [(key: \"k\", value: [Right, Left]), (key: \"l\", value: [])], g: Err(-9223372036854775808), h: Some(Place(x: 1.5, y: -2.0)), i: Holder(of: Some(3)), j: [(key: 5, value: [(key: 1, value: 2), (key: 3, value: 4)])])",
+    )
+    let pretty = text.write(heap, &all, Layout.Pretty)
+    let whole = "
+        All(
+            a: (),
+            b: Nothing(),
+            c: [],
+            d: [0.1, -1.0, inf],
+            e: '\\'',
+            f: [
+                (key: "k", value: [
+                    Right,
+                    Left,
+                ]),
+                (key: "l", value: []),
+            ],
+            g: Err(-9223372036854775808),
+            h: Some(Place(
+                x: 1.5,
+                y: -2.0,
+            )),
+            i: Holder(
+                of: Some(3),
+            ),
+            j: [
+                (key: 5, value: [
+                    (key: 1, value: 2),
+                    (key: 3, value: 4),
+                ]),
+            ],
+        )
+    "
+    if pretty.as_str() != whole {
+        panic("it is ${pretty}")
+    }
+}
+
+test "a text and a character come back whatever is in them" fn(heap: Heap) {
+    let texts = [
+        "",
+        "a\"b\\c\n\r\t\0",
+        "\${name} $ {x} $5",
+        "é\u{1f600}\u{1}\u{7f}\u{202e}",
+        "// no comment",
+    ]
+    for one in &texts {
+        let own = String.from(heap, *one)
+        let written = text.write(heap, &own, Layout.OneLine)
+        reads(heap, written.as_str(), own.move())
+        for c in one.chars() {
+            let written = text.write(heap, &c, Layout.OneLine)
+            reads(heap, written.as_str(), c)
+        }
+    }
+    is_text(heap, &String.from(heap, "\${a}\n"), "\"\\\${a}\\n\"")
+}
+
+test "every number comes back" fn(heap: Heap) {
+    for one in &[0.0_f64, -0.0, 0.1, 1e300, 5e-324, 1.0 / 0.0, -1.0 / 0.0, 123_456_789.125] {
+        let written = text.write(heap, one, Layout.OneLine)
+        let back: f64 = text.read(heap, written.as_str()) catch error { panic("${error}") }
+        assert(back == *one)
+        // The sign of a zero too.
+        assert(1.0 / back == 1.0 / *one)
+    }
+    let none = text.write(heap, &(0.0_f32 / 0.0), Layout.OneLine)
+    let back: f32 = text.read(heap, none.as_str()) catch error { panic("${error}") }
+    assert(back != back)
+    is_text(heap, &0xffff_ffff_ffff_ffff_u64, "18446744073709551615")
+    is_text(heap, &-128_i8, "-128")
+    let json: Json = text.read(
+        heap,
+        "List([Null, Number(-1_0.5), Object([(key: \"a\", value: Bool(true))])])",
+    ) catch error { panic("${error}") }
+    is_text(heap, &json, "List([Null, Number(-10.5), Object([(key: \"a\", value: Bool(true))])])")
+}
+
+test "it reads what a person writes" fn(heap: Heap) {
+    let line = "
+        // The first.
+        Save( // of Ann
+            name : "\\x41nn\\u{21}", level: 0x1_f,//
+            items: [Item.Key, Potion ( 2_0 , ), Map(folds: Some(0b11,), of: "\\$",),],
+            place: Some(Place(y: -1e-1, x: 0)),
+        )
+        // The last.
+    "
+    let expected = Save(
+        level: 31,
+        name: String.from(heap, "Ann!"),
+        lives: 3,
+        items: Vec.from(
+            heap,
+            [Item.Key, Item.Potion(20), Item.Map(of: String.from(heap, "$"), folds: Some(3))],
+        ),
+        place: Some(Place(x: 0.0, y: -0.1)),
+    )
+    reads(heap, line, expected.move())
+    reads(heap, "0o17", 15_u8)
+    reads(heap, "-0", 0_u8)
+    reads(heap, "[1, 2,]", [1_u8, 2])
+    let none: Vec[u8] = Vec.new(heap)
+    reads(heap, "[ ]", none.move())
+}
+
+@derive(Decode, Eq, Show)
+@Was(name: "Hero")
+struct Champion { @Was(name: "lvl") level: u8, note: Option[String], lives: u32 = 3 }
+
+@derive(Decode, Eq, Show)
+@Was(name: "Thing")
+enum Gear {
+    @Was(name: "Blade") Sword(@Was(name: "cut") sharpness: Option[u8], weight: u8),
+    Bow(arrows: u8),
+}
+
+test "what was called otherwise is read by its old name too" fn(heap: Heap) {
+    reads(heap, "Hero(lvl: 1)", Champion(level: 1, note: None, lives: 3))
+    reads(heap, "Champion(level: 1)", Champion(level: 1, note: None, lives: 3))
+    reads(heap, "Thing.Blade(cut: Some(1), weight: 2)", Gear.Sword(sharpness: Some(1), weight: 2))
+    reads(heap, "Gear.Sword(weight: 2)", Gear.Sword(sharpness: None, weight: 2))
+}
+
+test "what is wrong is told with its place" fn(heap: Heap) {
+    is_wrong[Champion](
+        heap,
+        "Champoin(level: 1)",
+        "expected the name of the type, `Champion`, at 0",
+    )
+    is_wrong[Champion](heap, " (level: 1)", "expected the name of the type, `Champion`, at 1")
+    is_wrong[Champion](heap, "Champion", "it ends within a value, at 8")
+    is_wrong[Champion](heap, "Champion[level: 1]", "it is not written by the rules, at 8")
+    is_wrong[Champion](heap, "Champion(levle: 1)", "levle: no field or variant has this name, at 9")
+    is_wrong[Champion](heap, "Champion(level: 1, lvl: 2)", "level: it is there twice, at 24")
+    is_wrong[Champion](heap, "Champion(lives: 1)", "level: it is not there, at 0")
+    is_wrong[Champion](heap, "Champion(level: 1 lives: 2)", "it is not written by the rules, at 18")
+    is_wrong[Champion](heap, "Champion(level = 1)", "it is not written by the rules, at 15")
+    is_wrong[Champion](heap, "Champion(1)", "it is not written by the rules, at 9")
+    is_wrong[Champion](
+        heap,
+        "Champion(level: 256)",
+        "level: the number does not fit its type, at 16",
+    )
+    is_wrong[Champion](
+        heap,
+        "Champion(level: 1, note: \"a\")",
+        "note: expected `None` or `Some`, at 25",
+    )
+    is_wrong[Champion](heap, "Champion(level: 1) 2", "something follows the value, at 19")
+    is_wrong[Champion](heap, "Champion(level: 1,,)", "it is not written by the rules, at 18")
+    is_wrong[Vec[Gear]](heap, "[Bow(1), Axe]", "[1]: no field or variant has this name, at 9")
+    is_wrong[Gear](heap, "Item.Bow(1)", "expected the name of the type, `Gear`, at 0")
+    is_wrong[Gear](heap, "Gear.Axe(1)", "no field or variant has this name, at 5")
+    is_wrong[Gear](heap, "Bow", "it ends within a value, at 3")
+    is_wrong[Gear](heap, "Bow()", "arrows: it is not there, at 0")
+    is_wrong[Gear](heap, "Bow(1, 2)", "it is not written by the rules, at 7")
+    is_wrong[Gear](heap, "Bow(arrows: 1)", "arrows: expected a whole number, at 4")
+    is_wrong[Gear](heap, "7", "expected the name of a variant, at 0")
+    is_wrong[Option[u8]](heap, "Some(1, 2)", "it is not written by the rules, at 8")
+    is_wrong[OrderedMap[u8, u8]](
+        heap,
+        "[(key: 1, value: 2), (key: 1, value: 3)]",
+        "[1]: it is there twice, at 27",
+    )
+    is_wrong[OrderedMap[u8, u8]](
+        heap,
+        "[(value: 2, key: 1)]",
+        "it is not written by the rules, at 2",
+    )
+    is_wrong[()](heap, "None", "expected `()`, at 0")
+    is_wrong[()](heap, "(a: 1)", "a: no field or variant has this name, at 1")
+    is_wrong[Array[u8, 2]](heap, "[1]", "expected a list of 2, at 0")
+}
+
+test "a number is by the rules of a literal" fn(heap: Heap) {
+    let malformed = [
+        (line: "1_", at: 2_usize),
+        (line: "1__0", at: 2),
+        (line: "0x_1", at: 2),
+        (line: "0xg", at: 2),
+        (line: "5_u8", at: 2),
+        (line: "5u8", at: 1),
+        (line: "007", at: 0),
+        (line: "- 1", at: 0),
+        (line: "+1", at: 0),
+        (line: "0b12", at: 3),
+    ]
+    for (line:, at:) in &malformed {
+        let read: Result[i64, ReadError] = text.read(heap, *line)
+        let error = error_of(read.move())
+        if error.at() != *at {
+            panic("${line}: ${error}")
+        }
+    }
+    is_wrong[u8](heap, "1.0", "expected a whole number, at 0")
+    is_wrong[u8](heap, "1e2", "expected a whole number, at 0")
+    is_wrong[u8](heap, "-1", "the number does not fit its type, at 0")
+    is_wrong[u8](heap, "\"1\"", "expected a whole number, at 0")
+    is_wrong[i64](heap, "9223372036854775808", "the number does not fit its type, at 0")
+    is_wrong[i64](heap, "-9223372036854775809", "the number does not fit its type, at 0")
+    is_wrong[u64](heap, "18446744073709551616", "the number does not fit its type, at 0")
+    is_wrong[f32](heap, "1.", "it ends within a value, at 2")
+    is_wrong[f32](heap, "1E5", "it is not written by the rules, at 1")
+    is_wrong[f32](heap, "1e+5", "it is not written by the rules, at 2")
+    is_wrong[f32](heap, "1e99", "the number does not fit its type, at 0")
+    is_wrong[f32](heap, "0x1", "it is not written by the rules, at 0")
+    is_wrong[f32](heap, "infinite", "expected a number, at 0")
+    is_wrong[f32](heap, "-NaN", "expected a number, at 0")
+}
+
+test "a text is by the rules of a literal" fn(heap: Heap) {
+    is_wrong[String](heap, "\"a", "it ends within a value, at 2")
+    is_wrong[String](heap, "\"a\nb\"", "it is not written by the rules, at 2")
+    is_wrong[String](heap, "\"\${a}\"", "it is not written by the rules, at 1")
+    is_wrong[String](heap, "\"\\q\"", "it is not written by the rules, at 2")
+    is_wrong[String](heap, "\"\\x80\"", "it is not written by the rules, at 3")
+    is_wrong[String](heap, "\"\\x4\"", "it is not written by the rules, at 4")
+    is_wrong[String](heap, "\"\\u{}\"", "it is not written by the rules, at 4")
+    is_wrong[String](heap, "\"\\u{d800}\"", "it is not written by the rules, at 4")
+    is_wrong[String](heap, "\"\\u{1234567}\"", "it is not written by the rules, at 4")
+    is_wrong[String](heap, "'a'", "expected a text, at 0")
+    is_wrong[char](heap, "''", "it ends within a value, at 2")
+    is_wrong[char](heap, "'ab'", "it is not written by the rules, at 2")
+    is_wrong[char](heap, "\"a\"", "expected one character, at 0")
+}
+
+/// `count` trees, each in the one before it.
+fn nested(heap: Heap, count: usize) -> String {
+    mut line = String.new(heap)
+    for _ in 0..count - 1 {
+        line.append("Tree(value: 1, under: [], next: Some(")
+    }
+    line.append("Tree(value: 1, under: [], next: None)")
+    for _ in 0..count - 1 {
+        line.append("))")
+    }
+    line.move()
+}
+
+test "128 values in each other are read, and one more is an error" fn(heap: Heap) {
+    // The list of the last is one more than its trees.
+    let read: Result[Tree, ReadError] = text.read(heap, nested(heap, 127).as_str())
+    assert(read is Ok(_))
+    let read: Result[Tree, ReadError] = text.read(heap, nested(heap, 128).as_str())
+    assert(error_of(read.move()).kind() == ReadErrorKind.TooDeep)
+}
+
+test "a text that is cut short or changed is an error or a value" fn(heap: Heap) {
+    let written = text.write(heap, &save(heap), Layout.OneLine)
+    for len in 0..written.len() {
+        let read: Result[Save, ReadError] = text.read(heap, &written.as_str()[..len])
+        error_of(read.move()).drop()
+    }
+    mut bytes = Vec.from_slice(heap, written.as_str().as_bytes())
+    for at in 0..bytes.len() {
+        let was = bytes[at]
+        for byte in 0..128_u32 {
+            bytes[at] = u8.from(byte)
+            let line = Str.from_bytes(bytes.as_slice()) else { continue }
+            let read: Result[Save, ReadError] = text.read(heap, line)
+            read.drop()
+        }
+        bytes[at] = was
+    }
+}

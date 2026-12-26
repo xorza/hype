@@ -3,8 +3,8 @@
 Values to text and bytes, and back. The language server goes by its JSON, so the bootstrap builds it and it uses only what the bootstrap knows.
 
 `Encode` and `Decode` are derived, and alone see a program's types. They speak to a `Sink` and from a `Source`, of which each format has one:
-`json/json_sink.hype` and `json/json_source.hype`, `packed/byte_sink.hype` and `packed/byte_source.hype`, which `saved` goes by too. `page.hype` is how a text is laid out, for every format that people read, and `name.hype` what a
-field is called in each. The formats still to come are in [the proposal](../../docs/proposal-serial.md).
+`json/json_sink.hype` and `json/json_source.hype`, `packed/byte_sink.hype` and `packed/byte_source.hype`, which `saved` goes by too, and `text/text_sink.hype` and `text/text_source.hype`. `page.hype` is how a text is laid out and `cursor.hype` how one is gone through, for JSON and for Hype's syntax, and `name.hype` what a
+field is called in each.
 
 **All of it**
 
@@ -80,3 +80,21 @@ Its bytes are in the documentation of `saved.hype`, with what may change in a ty
 - **A type that holds itself is known by `T.id`**, a number that two types share only where they are one, as Rust's [`TypeId`](https://doc.rust-lang.org/std/any/struct.TypeId.html). Refused: its name, which two modules may both have, and by
   which a file would be read wrong.
 - **The bytes of the first version are in `saved/first_version.hype`** and never written anew: a change of the format gets a version of its own and reads them still.
+
+**Hype's syntax**
+
+What it looks like is in the documentation of `text.hype`. The parser of the compiler takes what it writes, which the language server's `values.hype` holds.
+
+- **`text` is written by the rules of the language's own syntax**: a variant with one field has it without its name, `Potion(20)`, one with none is its name, and `Some(3)` is written so. It is no program, as a
+  `String` is made by a heap. Cost: a variant that gains a second field, and a field that becomes an `Option`, are written another way, so an older text of either is an error.
+- **A map is a list of its entries, `[(key: "a", value: 1)]`**, as the language has no literal of a map and gives the entries of one so. Refused: `{"a": 1}`, which is no expression of the language.
+- **A variant stands without its enum**, as `Show` writes it, and `Item.Potion(20)` is read too, where the enum is that one.
+- **It reads what a person writes**: comments, `0xff`, `1_000`, and a comma at the end. A number has no suffix, as its type is known, and a text stands on one line and has no `${name}`.
+- **`Pretty` breaks at each field by four spaces**, and a list of numbers alone stays on its line up to 100 columns, as in JSON. Refused: just what `hype fmt` gives, which puts a short struct on one line, so one
+  changed field changes a line of ten.
+- **A struct's name is written, and what is read must have the name of the type there**, or the one it had by `@Was`. The user's choice. `Sve(level: 7)` is an error that says the name it expected, as is a struct with no
+  name, so there is one way to write it. Refused: no names, as [Zig's](https://ziglang.org/documentation/master/std/#std.zon).
+- **A field that is not known is an error**, as a person wrote it.
+- **It is not `Show`**, which is for people and which a type may write as it likes.
+
+**Left out until a program needs one**: a list written or read as it comes, from a file; a checksum and packing; [CBOR](https://www.rfc-editor.org/rfc/rfc8949) and [MessagePack](https://msgpack.org), each one more `Sink` and `Source`.

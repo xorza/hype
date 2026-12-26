@@ -6,7 +6,7 @@ elsewhere names by this repository and their folder: `std`, in `library/std`, as
 [`crypto`](crypto/README.md) is cryptography translated from Go's, [`tls`](tls/README.md) is rustls and webpki, translated,
 [`http`](http/README.md) is written from the RFCs, [`platform`](platform/AGENTS.md) declares what the systems have for windows
 and the GPU, [`window`](window/AGENTS.md) and [`gpu`](gpu/AGENTS.md) are what a program uses of them, [`linear`](linear/AGENTS.md)
-has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, and [`serial`](serial/AGENTS.md) writes values as text and reads them. What of `core` and `std` a program sees is in
+has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, and [`serial`](serial/AGENTS.md) writes values as text and bytes and reads them. What of `core` and `std` a program sees is in
 [`DESIGN.md`](../docs/DESIGN.md), "Packages".
 
 - **An intrinsic that a program names stands in the module it is named by**, as `size_of` in `mem` and `panic` in `panic`,

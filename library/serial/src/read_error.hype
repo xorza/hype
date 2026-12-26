@@ -13,7 +13,13 @@ use form.Form
 export struct ReadError { told: Box[Told] }
 
 @derive(Eq)
-struct Told { kind: ReadErrorKind, at: usize, path: String }
+struct Told {
+    kind: ReadErrorKind,
+    at: usize,
+    path: String,
+    /// The name that would stand there, and empty where any may.
+    expected: String,
+}
 
 @derive(Copy, Eq)
 export enum ReadErrorKind {
@@ -44,7 +50,19 @@ export enum ReadErrorKind {
 }
 
 @derive(Copy, Eq)
-export enum Kind { Bool, WholeNumber, Number, Char, Text, List, Object, Variant }
+export enum Kind {
+    Bool,
+    WholeNumber,
+    Number,
+    Char,
+    Text,
+    List,
+    Object,
+    Variant,
+    TypeName,
+    Maybe,
+    Nothing,
+}
 
 impl Show for Kind {
     fn show(self: &Self, out: &mut Writer) {
@@ -57,6 +75,9 @@ impl Show for Kind {
             .List => "a list",
             .Object => "an object",
             .Variant => "the name of a variant",
+            .TypeName => "the name of the type",
+            .Maybe => "`None` or `Some`",
+            .Nothing => "`()`",
         })
     }
 }
@@ -91,6 +112,9 @@ impl Show for ReadError {
             out.write(": ")
         }
         self.kind().show(out)
+        if !self.told.expected.is_empty() {
+            out.write(", `${self.told.expected}`")
+        }
         out.write(", at ")
         self.at().show(out)
     }
@@ -98,7 +122,12 @@ impl Show for ReadError {
 
 impl ReadError {
     export fn new(heap: Heap, kind: ReadErrorKind, at: usize) -> ReadError {
-        ReadError(told: Box.new(heap, Told(kind:, at:, path: String.new(heap))))
+        ReadError(
+            told: Box.new(
+                heap,
+                Told(kind:, at:, path: String.new(heap), expected: String.new(heap)),
+            ),
+        )
     }
 
     export fn kind(self: &Self) -> ReadErrorKind {
@@ -113,6 +142,13 @@ impl ReadError {
     /// The field it is in, `items[3].heals`, and empty where that is the value itself.
     export fn path(self: &Self) -> &Str {
         self.told.path.as_str()
+    }
+
+    /// The same, where only `name` would be right.
+    pub fn expecting(self: Self, heap: Heap, name: &Str) -> ReadError {
+        mut error = self.move()
+        error.told.expected = String.from(heap, name)
+        error.move()
     }
 
     /// The error of a value that holds the one it is of, in its field `name`.

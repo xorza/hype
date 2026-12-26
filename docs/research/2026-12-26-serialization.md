@@ -1,6 +1,6 @@
 # Values as text and as bytes
 
-2026-12-26. For the proposal on [serialization](../proposal-serial.md).
+2026-12-26. For [`hype.serial`](../../library/serial/AGENTS.md).
 
 ## What reflection does today
 

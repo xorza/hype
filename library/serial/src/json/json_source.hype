@@ -10,7 +10,7 @@ use core.string.String
 use core.vec.Vec
 use cursor.{Cursor, Rules, is_digit}
 use json.value.{Json, JsonNumber}
-use name.Names
+use name.{Names, TypeName}
 use read_error.{Kind, ReadError, ReadErrorKind}
 use source.{Found, Source, Tag}
 
@@ -524,7 +524,7 @@ impl Source for JsonSource {
         self.cursor.pass(0x3a)
     }
 
-    fn fields(self: &mut Self, _name: &Str, _count: usize) -> Result[(), ReadError] {
+    fn fields(self: &mut Self, _name: &TypeName, _count: usize) -> Result[(), ReadError] {
         self.open(0x7b, Kind.Object)
     }
 
@@ -552,6 +552,7 @@ impl Source for JsonSource {
 
     fn variant(
         self: &mut Self,
+        _name: &TypeName,
         tag: &Str,
         _count: usize,
         place_of: &fn(&Str) -> Option[usize],

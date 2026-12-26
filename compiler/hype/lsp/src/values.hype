@@ -1,0 +1,53 @@
+//! What `hype.serial` writes in the syntax of the language, held to the parser: this package alone names both.
+@when(test) module
+
+use core.alloc.Heap
+use core.ordered_map.OrderedMap
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use serial.encode.Encode
+use serial.layout.Layout
+use serial.text
+use syntax.ast.Ast
+
+@derive(Encode)
+struct Save {
+    name: String,
+    level: i64,
+    health: Array[f32, 4],
+    mark: char,
+    items: Vec[Item],
+    scores: OrderedMap[u8, Option[Nothing]],
+    none: (),
+}
+
+@derive(Encode)
+struct Nothing { }
+
+@derive(Encode)
+enum Item { Key, Potion(heals: f64), Map(of: String, folds: Option[u32]) }
+
+test "a value in the language's syntax is an expression to its parser" fn(heap: Heap) {
+    mut scores = OrderedMap.new(heap)
+    scores.insert(1_u8, Some(Nothing())).drop()
+    scores.insert(2_u8, None).drop()
+    let map = Item.Map(of: String.from(heap, "\u{202e}\u{1}\0"), folds: Some(1))
+    let save = Save(
+        name: String.from(heap, "\"\\\n\r\t\${a} é"),
+        level: -9_223_372_036_854_775_808,
+        health: [0.1, 1e30, -1.0 / 0.0, 0.0 / 0.0],
+        mark: '\'',
+        items: Vec.from(heap, [Item.Key, Item.Potion(1e-300), map.move()]),
+        scores: scores.move(),
+        none: (),
+    )
+    for layout in &[Layout.OneLine, Layout.Pretty] {
+        let written = text.write(heap, &save, *layout)
+        let manifest = String.from(heap, "value = ${written.as_str()}\n")
+        let ast = Ast.parse_manifest(heap, manifest.as_str())
+        for error in ast.errors() {
+            panic("${error.kind} in ${written.as_str()}")
+        }
+    }
+}

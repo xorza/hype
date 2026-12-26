@@ -15,6 +15,7 @@ use lists.Lists
 use packed
 use saved
 use std.bench.Bench
+use text
 
 /// A line of the log of a web server, as in the [benchmark for Rust](https://github.com/djkoloski/rust_serialization_benchmark).
 @derive(Decode, Encode)
@@ -177,6 +178,19 @@ bench "one line of a log to `saved` and back" fn(heap: Heap, bench: Bench) {
         out.clear()
         saved.write_to(heap, &one, Lists.ByRows, &mut out)
         let read: Line = saved.read(heap, out.as_slice()) catch _ { panic("it is one") }
+        read.move()
+    })
+}
+
+bench "10,000 lines of a log to `text`" fn(heap: Heap, bench: Bench) {
+    let list = lines(heap)
+    bench.run(|| text.write(heap, &list, Layout.OneLine))
+}
+
+bench "10,000 lines of a log from `text`" fn(heap: Heap, bench: Bench) {
+    let written = text.write(heap, &lines(heap), Layout.OneLine)
+    bench.run(|| {
+        let read: Vec[Line] = text.read(heap, written.as_str()) catch _ { panic("it is one") }
         read.move()
     })
 }

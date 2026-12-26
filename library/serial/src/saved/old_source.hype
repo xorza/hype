@@ -7,6 +7,7 @@ use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use form.Form
+use name.{NAMELESS, TypeName}
 use packed.byte_source.ByteSource
 use read_error.{ReadError, ReadErrorKind}
 use saved.plan.{Plan, Step}
@@ -118,12 +119,12 @@ impl OldSource {
                 }
             },
             .Fields(start:, len:) => {
-                self.bytes.fields("", len)?
+                self.bytes.fields(&NAMELESS, len)?
                 self.pass_fields(start, len, depth)?
                 self.bytes.fields_end()?
             },
             .Variants(start:, len:) => {
-                let found = self.bytes.variant("", len, |_| None)?
+                let found = self.bytes.variant(&NAMELESS, "", len, |_| None)?
                 if self.schema.nodes[self.schema.members[start + found.place].of.at] is
                         .Fields(start:, len:) {
                     self.pass_fields(start, len, depth)?
@@ -312,7 +313,7 @@ impl Source for OldSource {
         self.bytes.value()
     }
 
-    fn fields(self: &mut Self, name: &Str, _count: usize) -> Result[(), ReadError] {
+    fn fields(self: &mut Self, name: &TypeName, _count: usize) -> Result[(), ReadError] {
         if self.plan.step(self.step) is .Fields(len:, ..) {
             self.start(false)
             self.bytes.fields(name, len)
@@ -354,6 +355,7 @@ impl Source for OldSource {
 
     fn variant(
         self: &mut Self,
+        name: &TypeName,
         tag: &Str,
         _count: usize,
         place_of: &fn(&Str) -> Option[usize],
@@ -363,7 +365,7 @@ impl Source for OldSource {
             _ => other_shape(),
         }
         let at = self.bytes.at()
-        let found = self.bytes.variant(tag, len, place_of)?
+        let found = self.bytes.variant(name, tag, len, place_of)?
         let to = self.plan.moved(start + found.place).to else {
             fail ReadError.new(self.bytes.heap(), ReadErrorKind.Unknown, at)
         }

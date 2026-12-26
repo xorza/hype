@@ -30,7 +30,7 @@ pub struct Page {
     pub layout: Layout,
     depth: usize,
     /// Whether nothing stands yet after the last bracket that was opened.
-    is_first: bool,
+    pub is_first: bool,
     line_start: usize,
     /// The list that is open last, while it may still go on one line.
     held: Option[Held],
