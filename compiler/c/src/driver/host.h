@@ -15,6 +15,9 @@ typedef struct {
 } HostArguments;
 // Opens what is closed of the standard streams too, as the next file would have the number of one.
 HostArguments host_arguments(Arena *arena, int argc, char **argv);
+typedef void (*Work)(void *data);
+// Does `work` on a stack of `size` bytes, or on the one there is where the system has no such.
+void host_on_stack(size_t size, Work work, void *data);
 const char *host_path(Arena *arena, const char *path);
 FILE *open_input(Arena *arena, const char *path);
 PathKind path_kind(Arena *arena, const char *path);

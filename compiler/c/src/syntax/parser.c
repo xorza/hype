@@ -67,18 +67,27 @@ void newlines(Parser *p) {
     }
 }
 
-static void abandon(Parser *p) {
+static void abandon(Parser *p, SyntaxError error) {
     p->sure_end = p->s->tokens + p->s->count;
-    problem(p, p->at, ERR_TOO_DEEP);
+    problem(p, p->at, error);
     p->abandoned = true;
     p->at = p->sure_end - 1;
 }
 bool enter(Parser *p) {
     if (p->depth == DEPTH_MAX) {
-        abandon(p);
+        abandon(p, ERR_TOO_DEEP);
         return false;
     }
     ++p->depth;
+    return true;
+}
+// As `enter`, for the next link of a chain that is read from its last link outward.
+bool enter_link(Parser *p) {
+    if (p->links == HEIGHT_MAX) {
+        abandon(p, ERR_TOO_LONG);
+        return false;
+    }
+    ++p->links;
     return true;
 }
 
@@ -120,9 +129,29 @@ const Node *required(const Node *node, Role role) {
     return value;
 }
 
+static bool is_postfix(NodeKind kind) {
+    return kind == N_CALL || kind == N_BRACKET || kind == N_FIELD || kind == N_TRY ||
+           kind == N_AWAIT;
+}
+
+// Whether a node of `kind` goes on from the child `of` as the next link of a chain: what stands to
+// the left of an operator where that is one as tight, what a call, a field, an index or a `?` is of
+// where it is another of these, or the `if` after an `else`.
+static bool goes_on_from(NodeKind kind, const Field *fields, const Field *of) {
+    const Node *const before = of->value.node;
+    if (kind == N_BINARY) {
+        return of->role == R_LHS && before->kind == N_BINARY &&
+               same_power(fields[0].value.tag, tag_of(before, R_OP));
+    }
+    if (is_postfix(kind)) {
+        return of->role != R_ARGS && is_postfix(before->kind);
+    }
+    return kind == N_IF && of->role == R_OTHERWISE && before->kind == N_IF;
+}
+
 Node *finish(Parser *p, const Token *start, NodeKind kind, const Field *fields) {
     const Token *last = p->at > start ? p->at - 1 : start;
-    unsigned height = 1;
+    unsigned height = 1, nested = 0;
     size_t count = 0;
     while (fields && count < FIELD_LIMIT && fields[count].kind != END_FIELDS) {
         const Field *field = &fields[count++];
@@ -133,16 +162,27 @@ Node *finish(Parser *p, const Token *start, NodeKind kind, const Field *fields) 
             if (n->height >= height) {
                 height = n->height + 1;
             }
+            const unsigned levels = n->nested + !goes_on_from(kind, fields, field);
+            nested = levels > nested ? levels : nested;
         }
     }
-    if (height > DEPTH_MAX && kind != N_FILE && kind != N_MANIFEST) {
-        abandon(p);
+    const bool deep = nested >= DEPTH_MAX;
+    if (kind == N_FILE || kind == N_MANIFEST) {
+        nested = 0;
+    } else if (deep || height > HEIGHT_MAX) {
+        abandon(p, deep ? ERR_TOO_DEEP : ERR_TOO_LONG);
         kind = N_ERROR;
         height = 1;
+        nested = 0;
         count = 0;
     }
     Node *node = arena_take(p->s->arena, 1, sizeof(Node) + count * sizeof(Field));
-    *node = (Node){kind, (uint16_t)height, (uint16_t)count, start, last, NULL};
+    *node = (Node){.kind = kind,
+                   .height = (uint16_t)height,
+                   .nested = (uint8_t)nested,
+                   .count = (uint8_t)count,
+                   .first = start,
+                   .last = last};
     if (count) {
         memcpy(node->fields, fields, count * sizeof(Field));
     }

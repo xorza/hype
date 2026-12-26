@@ -98,7 +98,7 @@ pub(parent) fn lower_condition(lowerer: &mut Lowerer, heap: Heap, cond: ExprId, 
 }
 
 /// `&&` or `||` into a place neither side reads: the left side's value, and the right
-/// side's over it where the left does not decide.
+/// side's over it where the left does not decide. None of an `&&` tests a pattern.
 pub(parent) fn lower_logic(
     lowerer: &mut Lowerer,
     heap: Heap,
@@ -109,8 +109,15 @@ pub(parent) fn lower_logic(
     node: NodeId,
 ) {
     let mark = lowerer.scopes.mark()
-    lowerer.lower(heap, lhs, Dest.Init(place))
-    exit_to(lowerer, mark, lowerer.hir.tables.nodes[lhs])
+    let before = lowerer.hir.tables.nodes[lhs]
+    // The left of an `&&` has no pattern either, which `lower` would look for at each link of a chain.
+    if op == LogicOp.And &&
+            lowerer.hir.tables.exprs[lhs] is .Logic(op: .And, lhs: first, rhs: second) {
+        lower_logic(lowerer, heap, op, first, second, place, before)
+    } else {
+        lowerer.lower(heap, lhs, Dest.Init(place))
+    }
+    exit_to(lowerer, mark, before)
     let rhs_block = lowerer.builder.block()
     let join = lowerer.builder.block()
     // `false` decides an `&&`, and `true` an `||`.

@@ -262,7 +262,9 @@ static Evaluation evaluation(const Expr *first) {
     Evaluation plan = {0};
     size_t highest = 0, highest_move = 0;
     for (const Expr *e = first; e; e = e->next) {
-        if (!inert(e)) {
+        // Nothing is read before the first, which the link before it in a chain is: asking it at
+        // each link would read the chain up to there each time.
+        if (e != first && !inert(e)) {
             plan.until = e;
         }
         if (e->kind == BORROW && e->value.reserved) {
@@ -359,6 +361,7 @@ static Operand operand_apart(Builder *b, const Expr *e) {
     return reads && behind_loan(b, e) ? in_temp(b, e) : operand(b, e);
 }
 static Operand capture(Builder *b, const Expr *e, Evaluation *plan) {
+    assert(e);
     if (e == plan->until) {
         plan->until = NULL;
     }
@@ -503,7 +506,13 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
             dest = local(b, expr->type, NULL);
         }
         Cleanup *mark = b->cleanup;
-        into(b, lhs, dest);
+        // The left of an `&&` tests no pattern either, which `into` would look for at each link of
+        // a chain.
+        if (op == V_AND && lhs->kind == BINARY && lhs->value.op == V_AND) {
+            binary(b, lhs, dest);
+        } else {
+            into(b, lhs, dest);
+        }
         unwind(b, mark, lhs);
         if (!b->block) {
             return;

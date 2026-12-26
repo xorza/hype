@@ -10,6 +10,8 @@
 #include <string.h>
 
 enum { EXIT_USAGE = 2 };
+// For what walks a tree, which calls itself for each of its `HEIGHT_MAX` levels.
+enum { STACK_SIZE = 1024 * 1024 * 1024 };
 
 static const char usage[] =
     "Usage: bootstrap-c <command> [package] [options] [-- arguments]\n"
@@ -181,19 +183,28 @@ static int dispatch(Arena *arena, int argc, char **argv) {
     }
     return run(arena, &command);
 }
-int main(int argc, char **argv) {
+typedef struct {
+    int argc;
+    char **argv;
+    int status;
+} Process;
+static void compiler(void *data) {
+    Process *process = data;
+    process->status = EXIT_FAILURE;
     jmp_buf exhausted;
     Arena arena = {.exhausted = &exhausted};
     if (setjmp(exhausted)) {
         (void)fputs("error: out of memory\n", stderr);
-        return EXIT_FAILURE;
+        return;
     }
-    const HostArguments args = host_arguments(&arena, argc, argv);
-    if (!args.values) {
-        arena_clear(&arena);
-        return EXIT_FAILURE;
+    const HostArguments args = host_arguments(&arena, process->argc, process->argv);
+    if (args.values) {
+        process->status = dispatch(&arena, args.count, args.values);
     }
-    const int status = dispatch(&arena, args.count, args.values);
     arena_clear(&arena);
-    return status;
+}
+int main(int argc, char **argv) {
+    Process process = {.argc = argc, .argv = argv};
+    host_on_stack(STACK_SIZE, compiler, &process);
+    return process.status;
 }

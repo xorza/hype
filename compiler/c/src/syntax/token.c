@@ -264,8 +264,8 @@ static void message(const Syntax *s, Problem problem, Buffer *out) {
         [ERR_LEADING_ZERO] =
             "a number starts with no `0` before its digits: one in base 8 is `0o17`",
         [ERR_EXPONENT_FORM] = "an exponent is written `1e5` or `1e-5`",
-        [ERR_TOO_DEEP] =
-            "nested deeper than 256 levels, a chain of operators counted by its length",
+        [ERR_TOO_DEEP] = "nested deeper than 256 levels",
+        [ERR_TOO_LONG] = "a chain of more than 16384 links",
     };
     if (problem.error == ERR_HIDDEN) {
         size_t at = problem.span.start;

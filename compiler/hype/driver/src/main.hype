@@ -55,10 +55,19 @@ use update_run.update
 /// The status of a command that failed.
 comptime FAILURE: u8 = 1
 
+/// The stack for what walks a tree, which calls itself for each of its `HEIGHT_MAX` levels.
+comptime STACK = 1_usize << 30
+
 fn main(heap: Heap) -> u8
         uses Clock, Env, Fs, In, Out, Processes, Terminal, Threads {
     let asked = Command.from_env(heap, &command.about()) catch stop { return stop.tell(heap) }
-    match &asked {
+    Threads.with_stack(STACK, || work(heap, &asked))
+}
+
+/// Does what is asked for, and gives the status of the process.
+fn work(heap: Heap, asked: &Command) -> u8
+        uses Clock, Env, Fs, In, Out, Processes, Terminal, Threads {
+    match asked {
         .Check(asked) => {
             let target = command.target(asked.target) else host()
             check(heap, command.folder(&asked.package), target, asked.dump)

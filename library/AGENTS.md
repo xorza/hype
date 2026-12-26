@@ -85,7 +85,9 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   `Threads.run` calls with, so an implementation that calls twice with one number breaks nothing `unsafe` code relies
   on. Refused: an effect that is `unsafe` to implement. Cost: an atomic operation an item, and no say over which item a
   call has.
-- **A thread's stack is 8 MiB**, as the first one's, so recursion reaches as deep in each. On Linux the library maps it,
+- **A thread's stack is 8 MiB**, as the first one's, so recursion reaches as deep in each, and `Threads.with_stack` alone has another
+  size, for one closure that is waited for. Refused: a size for every thread, as Rust's
+  [`stack_size`](https://doc.rust-lang.org/std/thread/struct.Builder.html#method.stack_size), as no thread is started by hand here. On Linux the library maps it,
   with a page below it that no one may touch, and the system clears a word at the thread's end, as Zig does.
 - **Where a program for Linux loads a library, its threads are the C library's**, by `platform/linked.hype`, as a bare one shares `errno`
   and the allocator's cache with the thread that started it, and crashes. They are `libpthread.so.0`'s, a name musl answers to, and which has them before glibc

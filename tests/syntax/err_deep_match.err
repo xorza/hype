@@ -88,7 +88,7 @@ comptime match x {
 err_deep_match.hype:24:10: error: a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`
 comptime match x {
          ^^^^^
-err_deep_match.hype:24:16: error: nested deeper than 256 levels, a chain of operators counted by its length
+err_deep_match.hype:24:16: error: nested deeper than 256 levels
 comptime match x {
                ^
 

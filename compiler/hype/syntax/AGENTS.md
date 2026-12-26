@@ -17,8 +17,12 @@ Decisions of the lexer and the parser. What a program may write is `DESIGN.md`'s
   `DESIGN.md` reads a field's type as `f.type`.
 - **A node keeps its first and its last token**, eight bytes for a span in constant time. Refused: a main
   token to walk from, as Zig's, which has no answer for a node recovered with a child missing.
-- **A chain of operators, calls or fields counts as nesting**, though the parser does not recurse for it,
-  so every later stage may recurse over a tree. Cost: a sum of 255 terms is too deep.
+- **A chain of operators, calls, fields or `else if` nests nothing, and makes the tree higher by a level a link.** What nests has one bound, 256,
+  and how high a tree is another, 16,384, so every later stage may call itself for each level. The driver does all its work on a stack of 1 GiB for that, of
+  which the system gives what is reached: a link takes up to 25 KiB in a build that is not optimized. clang [has its work on a thread](https://clang.llvm.org/doxygen/Stack_8h_source.html)
+  of a stack that it states too, and rustc [grows its own](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_data_structures/stack/fn.ensure_sufficient_stack.html).
+  Refused: a loop along the links in each of some 80 walks of the two compilers, where the one that is forgotten crashes; no bound at all, by which a long enough
+  file does. Cost: where a process may not have 1 GiB of addresses, it works on the stack it has, and a chain of some thousand links can be more than that holds.
 - **Recovery ends a list in parentheses or brackets at the line's end**, so a missing bracket does not
   take the lines below.
 - **What is no item but is parsed, as `let` at the top of a file, is the checker's to refuse**, with the

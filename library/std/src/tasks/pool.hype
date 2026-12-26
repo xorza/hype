@@ -85,7 +85,7 @@ struct PoolThread {
     start: ThreadStart,
     /// What it is started with.
     work: Placed[PoolThread],
-    thread: Array[u64, 2],
+    thread: Array[u64, 3],
     /// What it waits by.
     signal: u64,
     request: Option[*mut Request],
@@ -244,7 +244,7 @@ impl PoolThread {
             pool:,
             start: unsafe { ThreadStart.new(&(*thread).work) },
             work: unsafe { Placed.new(thread) },
-            thread: [0, 0],
+            thread: [0, 0, 0],
             signal: 0,
             request: Some(request),
             next: None,

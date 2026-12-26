@@ -869,7 +869,7 @@ fn conditional(parser: &mut Parser, of: Body) -> NodeId {
     let otherwise = if !parser.eat(TokenKind.KwElse) {
         None
     } else if parser.at(TokenKind.KwIf) {
-        Some(parser.nested(|parser| conditional(parser, of)))
+        Some(parser.linked(|parser| conditional(parser, of)))
     } else {
         Some(body(parser, of))
     }

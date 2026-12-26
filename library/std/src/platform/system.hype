@@ -897,9 +897,22 @@ pub unsafe fn processors() -> usize {
     }
 }
 
-/// Starts a thread that runs `runtime_thread`, given `argument`, with a stack of 8 MiB, and fills the
-/// two words at `thread`. `false` where the system has none to give. `argument` is there until the thread
-/// ends.
+/// A thread's stack where nobody asks for another, as large as the first thread's is by default.
+comptime STACK = 0x800000_usize
+
+/// Whether the thread at `thread` is to have a stack of another size.
+pub unsafe fn asks_for_stack(thread: *mut u64) -> bool {
+    unsafe { thread.add(2).read() != 0 }
+}
+
+/// How large a stack the thread at `thread` is to have, in bytes.
+pub(parent) unsafe fn stack_size(thread: *mut u64) -> usize {
+    unsafe { if asks_for_stack(thread) { usize.from(thread.add(2).read()) } else { STACK } }
+}
+
+/// Starts a thread that runs `runtime_thread`, given `argument`, and fills the first two words at `thread`.
+/// The third is how large its stack is to be, whole pages of any system, or 0 for 8 MiB. `false` where the
+/// system has none to give. `argument` is there until the thread ends.
 pub unsafe fn spawn_thread(thread: *mut u64, argument: *mut u8) -> bool {
     start_thread(thread, argument)
 }

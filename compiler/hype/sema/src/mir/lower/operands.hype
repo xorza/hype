@@ -290,7 +290,9 @@ pub(parent) fn push_operands(
     expr: &fn(usize) -> ExprId,
 ) {
     mut early = 0_usize
-    for nth in (0..count).rev() {
+    // Nothing is read before the first, which the link before it in a chain is: asking it at each link would
+    // read the chain up to there each time.
+    for nth in (1..count).rev() {
         if !is_inert(lowerer, expr(nth)) {
             early = nth
             break

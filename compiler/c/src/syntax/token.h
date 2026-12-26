@@ -175,6 +175,7 @@ typedef enum {
     ERR_LEADING_ZERO,
     ERR_EXPONENT_FORM,
     ERR_TOO_DEEP,
+    ERR_TOO_LONG,
     ERR_HIDDEN,
     ERR_EXPECTED
 } SyntaxError;

@@ -39,7 +39,9 @@ pub(parent) fn lower_struct(
     for nth in 0..inits.len() {
         let Init(field:, value:) = inits[nth]
         let moving = hir.tables.exprs[value] is .Move(_)
-        if field < highest_move || moving && field < highest || !is_inert(lowerer, value) {
+        if field < highest_move ||
+                moving && field < highest ||
+                nth > 0 && !is_inert(lowerer, value) {
             early = nth
         }
         if field > highest {

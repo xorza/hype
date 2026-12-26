@@ -515,7 +515,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| front-26 | A chain is as long as it likes | A sum of 255 numbers is refused, against the document | - |
 
 ### Wave 5. Speed and memory
 

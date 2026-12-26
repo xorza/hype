@@ -2,6 +2,7 @@
 
 use core.alloc.Heap
 use core.box.Box
+use core.cmp.max
 use core.iter.Iterator
 use core.marker.{Send, Sync}
 use core.mem.{align_of, size_of}
@@ -19,6 +20,9 @@ export effect Threads {
     /// Calls `job` with each number below `count`, and returns once every call has. The calls may
     /// run one after another, in any order, so none may wait for another.
     export fn run(self: &Self, count: usize, job: &fn(usize) + Sync)
+
+    /// Calls `job` once, where a stack of `size` bytes is to be had on such a one, and returns once it has.
+    export fn call_with_stack(self: &Self, size: usize, job: &mut fn() + Send)
 }
 
 impl Threads {
@@ -49,6 +53,18 @@ impl Threads {
         (left: a.move() else { panic("${MISSED}") }, right: b.move() else { panic("${MISSED}") })
     }
 
+    /// What `job` gives, called on a stack of `size` bytes, for one that calls itself deeper than the 8 MiB
+    /// of any other let it. The system gives a stack its memory as it is reached, so one that is never
+    /// used costs nothing. Where there is none of the size, `job` has the stack it is asked on.
+    export fn with_stack[@must_close T: Send](size: usize, job: &mut fn() -> T + Send) -> T
+            uses Threads {
+        mut given: Option[T] = None
+        let to = unsafe { Given.new(&mut given) }
+        mut whole = || to.put(job())
+        Threads.call_with_stack(size, &mut whole)
+        given.move() else { panic("${MISSED_WITH_STACK}") }
+    }
+
     /// Calls `job` with each of `items`, several at once where processors are free, in any order: no
     /// call may wait for another. A thread takes some 20 µs to start, so what takes less than 200 µs
     /// in all is as quick in a loop.
@@ -70,6 +86,8 @@ impl Threads {
     }
 }
 
+comptime MISSED_WITH_STACK = "`Threads.call_with_stack` made no call"
+
 comptime MISSED = "`Threads.run` made fewer calls than it was asked for"
 
 struct Start[T] { at: *mut T }
@@ -85,7 +103,7 @@ struct SystemThreads { }
 struct Run { job: &fn(usize) + Sync, count: usize, next: Atomic[usize] }
 
 /// A thread that does a part of a run: what `start_thread` fills, and the one started before it.
-struct Helper { thread: Array[u64, 2], before: Option[*mut Helper] }
+struct Helper { thread: Array[u64, 3], before: Option[*mut Helper] }
 
 impl ThreadWork for Run {
     fn work(self: &Self) {
@@ -116,6 +134,22 @@ impl Threads for SystemThreads {
             }
         }
     }
+
+    fn call_with_stack(self: &Self, size: usize, job: &mut fn() + Send) {
+        // Whole pages on any system, and of what Windows sets aside.
+        comptime UNIT = 0x10000_usize
+        assert(size <= 1 << 63)
+        let size = max(size + UNIT - 1, UNIT) / UNIT * UNIT
+        let call = unsafe { Call.new(job) }
+        let start = unsafe { ThreadStart.new(&call) }
+        let argument: *ThreadStart = &start
+        mut thread = [0_u64, 0, u64.from(size)]
+        if unsafe { start_thread(&mut thread[0], argument.cast_mut().cast()) } {
+            unsafe { system.join_thread(&mut thread[0]) }
+        } else {
+            job()
+        }
+    }
 }
 
 impl Run {
@@ -140,7 +174,7 @@ unsafe fn start_helper(start: &ThreadStart, before: Option[*mut Helper]) -> Opti
             None => return None,
         }
         let helper: *mut Helper = block.cast()
-        helper.write(Helper(thread: [0, 0], before:))
+        helper.write(Helper(thread: [0, 0, 0], before:))
         if start_thread(&mut (*helper).thread[0], start.cast_mut().cast()) {
             return Some(helper)
         }
@@ -178,6 +212,22 @@ test "no change is lost between threads" fn()
     assert(calls.load() == 4000)
     // 1 to 8 are 36.
     assert(total.into_value() == 18000)
+}
+
+/// Over 4 KiB a level.
+fn depth(left: u64) -> u64 {
+    mut room: Array[u8, 4096] = Array.filled(u8.wrapping_from(left))
+    if left == 0 { 0 } else { depth(left - 1) + u64.from(room.as_mut_slice()[7] ^ room[9]) + 1 }
+}
+
+test "a closure goes as deep as its stack lets it" fn()
+        uses Threads {
+    // Of 40 MB and more, five times what any other stack has.
+    assert(Threads.with_stack(64 << 20, || depth(10_000)) == 10_000)
+    // One in the other.
+    assert(Threads.with_stack(1, || Threads.with_stack(64 << 20, || depth(10_000)) + 1) == 10_001)
+    // Of more than there are addresses, and the closure is called all the same.
+    assert(Threads.with_stack(1 << 60, || depth(10)) == 10)
 }
 
 test "a block is freed by another thread than asked for it" fn(heap: Heap)

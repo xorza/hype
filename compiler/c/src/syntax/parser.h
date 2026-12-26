@@ -18,7 +18,8 @@ typedef struct {
     const Token *block_end;
     const Token *at, *limit, *last_error, *sure_end, *cut_at;
     Cut *cuts;
-    unsigned depth;
+    // `links` is how many `else if` are being read, one after another.
+    unsigned depth, links;
     bool abandoned;
 } Parser;
 typedef struct {
@@ -39,6 +40,8 @@ enum { FIELD_LIMIT = 16 };
 Node *finish(Parser *p, const Token *start, NodeKind kind, const Field *fields);
 Node *leaf(Parser *p, const Token *start, NodeKind kind);
 bool enter(Parser *p);
+bool enter_link(Parser *p);
+bool same_power(Tag a, Tag b);
 void add(List *list, Node *node);
 Kind nth(const Parser *p, size_t n);
 Kind peek(const Parser *p);

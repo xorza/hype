@@ -55,6 +55,10 @@ impl Threads for Twice {
             job(0)
         }
     }
+
+    fn call_with_stack(self: &Self, _size: usize, job: &mut fn() + Send) {
+        job()
+    }
 }
 
 fn order(heap: Heap)
@@ -63,7 +67,8 @@ fn order(heap: Heap)
     mut items = [1_i64, 2, 3]
     Threads.each(&mut items, |item| met.lock(|m| m.append("${item} ")))
     let both = Threads.join(|| 4_i64, || 5_i64)
-    Out.print("${met.into_value().as_str()}${both.left} ${both.right}")
+    let of_stack = Threads.with_stack(1, || 6_i64)
+    Out.print("${met.into_value().as_str()}${both.left} ${both.right} ${of_stack}")
 }
 
 fn main(heap: Heap)
@@ -100,6 +105,7 @@ fn main(heap: Heap)
     mut right = second.move()
     let lens = Threads.join(|| emptied(&mut right), || emptied(&mut left))
     Out.print("${lens.left} ${lens.right}")
+    Out.print(Threads.with_stack(1 << 20, || leaves(5, &met)))
 
     // A thread prints, as the effect is shared.
     Threads.each(&mut [7_i64], |n| Out.print("from a thread: ${n}"))

@@ -2,6 +2,7 @@
 
 use core.cmp.Eq
 use core.marker.Copy
+use syntax.error.HEIGHT_MAX
 
 /// How many bytes the calls that run take together: the locals of each, and 16 bytes
 /// beside them. As many as the stack of a thread has on Linux, so a program that fits there fits
@@ -45,7 +46,7 @@ pub comptime COMPTIME_DEPTH_MAX: usize = 128
 
 /// How many levels the trees of comptime values that wait on each other have together at most: each is
 /// checked on the stack of the one that names it, and two may be as deep as a text nests.
-pub comptime COMPTIME_LEVELS_MAX: usize = 512
+pub comptime COMPTIME_LEVELS_MAX: usize = HEIGHT_MAX
 
 /// How many calls a comptime value makes inside one another at most: deep enough for
 /// written code, shallow enough that a recursion that never ends is soon an error.

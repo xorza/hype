@@ -17,7 +17,7 @@ use intrinsics.{
 }
 use platform.buffer.{SIZE, new_buffer}
 use platform.posix
-use platform.system.{FAULT_STACK, REAL_PATH_TRIES_MAX, Tried, Wanted}
+use platform.system.{FAULT_STACK, REAL_PATH_TRIES_MAX, Tried, Wanted, stack_size}
 use terminal.Size
 use time.Time
 
@@ -146,8 +146,6 @@ comptime FUTEX_WAIT_SHARED = 0_usize
 /// none of: `VM`, `FS`, `FILES`, `SIGHAND`, `THREAD`, `SYSVSEM` and `CHILD_CLEARTID`.
 comptime CLONE_FLAGS = 0x250f00_usize
 
-/// A thread's stack, as large as the first thread's is by default.
-comptime STACK = 0x800000_usize
 comptime PAGE = 4096_usize
 
 /// Of `asm-generic/ioctls.h`: gives a `winsize`.
@@ -155,13 +153,18 @@ comptime TIOCGWINSZ = 0x5413_usize
 
 comptime PROT_READ_WRITE = 3_usize
 comptime MAP_PRIVATE_ANONYMOUS = 0x22_usize
+/// For a stack, of which most is never touched: no memory is set aside for all of it, and no page of 2 MiB
+/// is given for a touch. glibc asks for the same.
+comptime MAP_STACK = 0x24000_usize
 
 /// `size` bytes of new pages, readable and writable, or `None` where the kernel has none.
 pub(parent) unsafe fn map(size: usize) -> Option[*mut u8] {
+    unsafe { map_as(size, MAP_PRIVATE_ANONYMOUS) }
+}
+
+unsafe fn map_as(size: usize, flags: usize) -> Option[*mut u8] {
     // No file: its descriptor is -1.
-    let address = unsafe {
-        syscall(MMAP, 0, size, PROT_READ_WRITE, MAP_PRIVATE_ANONYMOUS, !0_usize, 0)
-    }
+    let address = unsafe { syscall(MMAP, 0, size, PROT_READ_WRITE, flags, !0_usize, 0) }
     // A failure is the error's number below zero, from -4095 on.
     if address < 0 && address > -4096 {
         return None
@@ -813,8 +816,8 @@ pub(parent) unsafe fn processors() -> usize {
 /// zero until the thread is off its stack, which the second says the start of.
 pub(parent) unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
     unsafe {
-        let size = STACK + PAGE
-        let stack = map(size) else { return false }
+        let size = stack_size(thread) + PAGE
+        let stack = map_as(size, MAP_PRIVATE_ANONYMOUS | MAP_STACK) else { return false }
         // The page at its end guards what is below.
         if syscall(MPROTECT, stack.address(), PAGE, 0, 0, 0, 0) < 0 {
             unmap(stack, size)
@@ -844,7 +847,7 @@ pub(parent) unsafe fn wait_thread(thread: *mut u64) {
             syscall(FUTEX, thread.address(), FUTEX_WAIT_SHARED, 1, 0, 0, 0).drop()
         }
         let stack: Option[*mut u8] = thread.add(1).cast().read()
-        unmap(stack else { panic("a thread has a stack") }, STACK + PAGE)
+        unmap(stack else { panic("a thread has a stack") }, stack_size(thread) + PAGE)
     }
 }
 

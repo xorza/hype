@@ -11,7 +11,6 @@
 
 // The trees of the values that wait on one another are checked on one stack: two may be as deep as
 // a text nests.
-enum { CONSTANT_LEVELS_MAX = 512 };
 
 static const Type unknown = {.name = "?"};
 
@@ -465,10 +464,10 @@ void compute_item(Checker *c, const Item *item, const Node *at) {
         return;
     }
     const size_t height = item->node->height;
-    if (c->checked->constant_levels + height > CONSTANT_LEVELS_MAX) {
+    if (c->checked->constant_levels + height > HEIGHT_MAX) {
         check_error(
             c, at,
-            "this comptime value and those that wait on it nest deeper than 512 levels together");
+            "this comptime value and those that wait on it nest deeper than 16384 levels together");
         return;
     }
     collect_constant(c->checked, item);

@@ -218,9 +218,16 @@ typedef struct {
     } value;
 } Field;
 
+// How many levels a tree has at most, each link of a chain one of them. What walks a tree calls
+// itself for each, on a stack made for that many.
+enum { HEIGHT_MAX = 16384 };
+
 struct Node {
     NodeKind kind;
-    uint16_t height, count;
+    uint16_t height;
+    // How many levels nest in it, the links of a chain one level together.
+    uint8_t nested;
+    uint8_t count;
     const Token *first, *last;
     Node *next;
     Field fields[];

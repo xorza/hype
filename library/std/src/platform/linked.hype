@@ -5,8 +5,7 @@
 //! condition.
 
 use intrinsics.thread_entry
-
-comptime STACK = 0x800000_usize
+use platform.system.stack_size
 
 // Its functions are in `libc.so.6` since glibc 2.34, and before that here alone. A name is looked up in every
 // library, so one name of the file finds either.
@@ -33,7 +32,7 @@ fn start_linked_thread(thread: *mut u64, argument: *mut u8) -> bool {
         if pthread_attr_init(at.cast()) != 0 {
             return false
         }
-        let is_sized = pthread_attr_setstacksize(at.cast(), STACK) == 0
+        let is_sized = pthread_attr_setstacksize(at.cast(), stack_size(thread)) == 0
         let is_started = is_sized &&
             pthread_create(thread, at.cast(), thread_entry(), argument) == 0
         pthread_attr_destroy(at.cast()).drop()

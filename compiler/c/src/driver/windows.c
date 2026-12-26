@@ -16,6 +16,33 @@ WINBASEAPI DWORD WINAPI GetFinalPathNameByHandleW(HANDLE handle, LPWSTR path, DW
                                                   DWORD flags);
 #endif
 
+#ifndef STACK_SIZE_PARAM_IS_A_RESERVATION
+#define STACK_SIZE_PARAM_IS_A_RESERVATION 0x00010000
+#endif
+
+typedef struct {
+    Work work;
+    void *data;
+} Started;
+static DWORD WINAPI started(void *data) {
+    const Started *const own = data;
+    own->work(own->data);
+    return 0;
+}
+void host_on_stack(size_t size, Work work, void *data) {
+    Started own = {work, data};
+    const HANDLE thread =
+        CreateThread(NULL, size, started, &own, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
+    if (!thread) {
+        work(data);
+        return;
+    }
+    if (WaitForSingleObject(thread, INFINITE) != WAIT_OBJECT_0) {
+        abort();
+    }
+    CloseHandle(thread);
+}
+
 static bool failed(DWORD error) {
     switch (error) {
     case ERROR_FILE_NOT_FOUND:

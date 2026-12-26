@@ -21,7 +21,7 @@ pub struct Worker {
     /// What it is started with.
     work: Placed[Worker],
     /// What `start_thread` fills. Nobody waits for its end, as it has none before the program's.
-    pub thread: Array[u64, 2],
+    pub thread: Array[u64, 3],
     /// What it waits by, where it does not wait in the poller.
     pub signal: u64,
     pub queue: Mutex[Queue],
@@ -59,7 +59,7 @@ impl Worker {
             nth:,
             start: unsafe { ThreadStart.new(&(*worker).work) },
             work: unsafe { Placed.new(worker) },
-            thread: [0, 0],
+            thread: [0, 0, 0],
             signal: 0,
             queue: Mutex.new(Queue.new()),
             timers: Mutex.new(Timers.new()),

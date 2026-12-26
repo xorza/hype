@@ -4,7 +4,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // An implementation of `Threads` that makes one call of the three it is asked for.
-use core.marker.Sync
+use core.marker.{Send, Sync}
 use std.out.Out
 use std.threads.Threads
 
@@ -14,6 +14,8 @@ impl Threads for Once {
     fn run(self: &Self, count: usize, job: &fn(usize) + Sync) {
         job(count - 1)
     }
+
+    fn call_with_stack(self: &Self, _size: usize, _job: &mut fn() + Send) { }
 }
 
 fn main()

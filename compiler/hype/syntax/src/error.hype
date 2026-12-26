@@ -13,9 +13,12 @@ use source.source_file.FileId
 use source.span.{Location, Span}
 use token.TokenKind
 
-/// How deep brackets, blocks and operators nest at most: more than written code has, and few enough
-/// frames for the stack.
+/// How deep brackets, blocks and operators nest at most: more than written code has.
 pub comptime DEPTH_MAX = 256_usize
+
+/// How many levels a tree has at most, each link of a chain one of them: `a + b + c` has two links, and
+/// `a.b()` has two as well. What walks a tree may call itself for each, on a stack made for that many.
+export comptime HEIGHT_MAX = 16384_usize
 
 /// One thing wrong with the text, and where.
 @derive(Copy, Eq, Show)
@@ -161,6 +164,8 @@ export enum SyntaxErrorKind {
     /// Brackets, blocks and operators nested past the parser's bound, or a chain of operators
     /// longer than it.
     TooDeep,
+    /// More links in chains that stand in one another than a tree has levels. The text is abandoned too.
+    TooLong,
 }
 
 /// What the parser was looking for where it found something else.
@@ -311,11 +316,8 @@ impl SyntaxErrorKind {
             .LeadingZero =>
                 "a number starts with no `0` before its digits: one in base 8 is `0o17`",
             .ExponentForm => "an exponent is written `1e5` or `1e-5`",
-            .TooDeep => {
-                return out.write(
-                    "nested deeper than ${DEPTH_MAX} levels, a chain of operators counted by its length",
-                )
-            },
+            .TooDeep => return out.write("nested deeper than ${DEPTH_MAX} levels"),
+            .TooLong => return out.write("a chain of more than ${HEIGHT_MAX} links"),
             .Expected(expected:, found:) => {
                 out.put("expected ")
                 expected.describe(out)

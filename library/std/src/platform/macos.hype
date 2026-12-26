@@ -12,7 +12,7 @@ use fs.{FileInfo, FileKind, Itself, OpenMode, Seen}
 use intrinsics.thread_entry
 use platform.buffer.{SIZE, new_buffer}
 use platform.{c, posix, system}
-use platform.system.{FAULT_STACK, Tried, Wanted}
+use platform.system.{FAULT_STACK, Tried, Wanted, stack_size}
 use terminal.Size
 use time.Time
 
@@ -77,9 +77,6 @@ comptime F_BARRIERFSYNC = 85_i32
 comptime UTIME_OMIT = -2_i64
 /// Of `confstr`: the folder that is this user's alone for what a program makes for a while.
 comptime CS_DARWIN_USER_TEMP_DIR = 65537_i32
-
-/// A thread's stack, as large as the first thread's is by default.
-comptime STACK = 0x800000_usize
 
 /// Of `sys/ttycom.h`: gives a `winsize`.
 comptime TIOCGWINSZ = 0x4008_7468_u64
@@ -720,7 +717,7 @@ pub(parent) unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool 
         if c.pthread_attr_init(at.cast()) != 0 {
             return false
         }
-        let is_sized = c.pthread_attr_setstacksize(at.cast(), STACK) == 0
+        let is_sized = c.pthread_attr_setstacksize(at.cast(), stack_size(thread)) == 0
         let is_started = is_sized &&
             c.pthread_create(thread, at.cast(), thread_entry(), argument) == 0
         c.pthread_attr_destroy(at.cast()).drop()

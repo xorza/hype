@@ -55,6 +55,17 @@ static const Operator operators[T_CARET + 1] = {[T_STAR] = {PRODUCT, V_MUL},
                                                 [T_DOTS] = {RANGE, V_HALF_OPEN},
                                                 [T_INCLUSIVE] = {RANGE, V_CLOSED}};
 
+static Power power_of(Tag op) {
+    size_t kind = 0;
+    while (operators[kind].op != op) {
+        ++kind;
+    }
+    return operators[kind].power;
+}
+bool same_power(Tag a, Tag b) {
+    return a == b || power_of(a) == power_of(b);
+}
+
 static Node *primary(Parser *p);
 static Node *binary(Parser *p, Power min);
 static Node *pattern(Parser *p);
@@ -583,9 +594,9 @@ static Node *conditional(Parser *p, Body body) {
     if (eat(p, T_ELSE)) {
         if (peek(p) != T_IF) {
             otherwise = body_of(p, body);
-        } else if (enter(p)) {
+        } else if (enter_link(p)) {
             otherwise = conditional(p, body);
-            --p->depth;
+            --p->links;
         } else {
             otherwise = leaf(p, p->at, N_ERROR);
         }

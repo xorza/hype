@@ -62,7 +62,7 @@ unsafe fn read_all(heap: Heap, waits: bool) -> Result[(), IoError] {
         let writer = Writer(to: pipe.to, reader:, bytes: bytes.as_slice())
         let start = ThreadStart.new(&writer)
         let argument: *ThreadStart = &start
-        mut thread = [0_u64, 0]
+        mut thread = [0_u64, 0, 0]
         assert(start_thread(&mut thread[0], argument.cast_mut().cast()))
         mut room: Array[u8, 5000] = Array.filled(0)
         mut len = system.read(pipe.from, room.as_mut_slice())?

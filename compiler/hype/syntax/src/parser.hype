@@ -8,13 +8,14 @@ use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
-use error.{DEPTH_MAX, Expected, SyntaxError, SyntaxErrorKind}
+use error.{DEPTH_MAX, Expected, HEIGHT_MAX, SyntaxError, SyntaxErrorKind}
 use node.{
     Asyncness, EffectForm, Linkage, Mutability, NO_NODES, Node, NodeId, NodeList, Safety, TestKind,
     Visibility,
 }
 use parser.expression
 use parser.unclosed.Unclosed
+use power.Power
 use source.span.Span
 use token.{TokenId, TokenKind}
 use tokens.token_text
@@ -28,6 +29,10 @@ pub struct Parser {
     /// The index of the token to read next. It stays on `Eof` once there.
     pos: usize,
     depth: usize,
+    /// How many `else if` are being read, one after another.
+    links: usize,
+    /// How many levels nest in each node built, the links of a chain one level together.
+    nested: Vec[u8],
     /// The children of the lists being built, the innermost list last.
     scratch: Vec[NodeId],
     /// The furthest token with an error: a second one at the same token says nothing new.
@@ -128,6 +133,8 @@ impl Parser {
             text:,
             pos: 0,
             depth: 0,
+            links: 0,
+            nested: Vec.new(heap),
             scratch: Vec.new(heap),
             last_error: None,
             is_abandoned: false,
@@ -351,47 +358,88 @@ impl Parser {
     }
 
     /// Adds a node that runs from the token `start` to the last one taken, or is `start` alone
-    /// where none was. A node that would stand taller than the bound is an `Error` node, and
-    /// the text is abandoned: a chain of operators nests the tree by its length, with no
-    /// recursion here to count.
+    /// where none was. A node past a bound is an `Error` node, and the text is abandoned: a chain of
+    /// operators makes the tree taller by its length, with no recursion here to count.
     pub fn finish(self: &mut Self, start: usize, node: Node) -> NodeId {
         let last = if self.pos > start { self.pos - 1 } else { start }
-        let below = self.height_below(&node)
         let first = TokenId.new(start)
-        if below == DEPTH_MAX {
-            self.abandon()
-            return self.ast.push(&Node.Error, 1, first, TokenId.new(last))
+        let last = TokenId.new(last)
+        let below = self.below(&node)
+        let refused = if below.nested == DEPTH_MAX {
+            SyntaxErrorKind.TooDeep
+        } else if below.height == HEIGHT_MAX {
+            SyntaxErrorKind.TooLong
+        } else {
+            self.nested.push(u8.from(below.nested))
+            return self.ast.push(&node, below.height + 1, first, last)
         }
-        self.ast.push(&node, below + 1, first, TokenId.new(last))
+        self.abandon(refused)
+        self.nested.push(0)
+        self.ast.push(&Node.Error, 1, first, last)
     }
 
-    /// How tall the tallest of the nodes `node` holds stands.
-    fn height_below(self: &Self, node: &Node) -> usize {
-        mut below = 0_usize
+    /// How many levels the tallest of the nodes `node` holds has, and how many of nesting.
+    fn below(self: &Self, node: &Node) -> (height: usize, nested: usize) {
+        let before = self.link_before(node)
+        mut height = 0_usize
+        mut nested = 0_usize
+        mut add = |child: NodeId| {
+            height = max(height, self.ast.height(child))
+            let own = if before == Some(child) { 0_usize } else { 1 }
+            nested = max(nested, usize.from(self.nested[child.index()]) + own)
+        }
         node.fields(|_, shown| match shown {
-            .Node(Some(child)) => below = max(below, self.ast.height(child)),
+            .Node(Some(child)) => add(child),
             .List(list) => {
                 for child in self.ast.list(list) {
-                    below = max(below, self.ast.height(*child))
+                    add(*child)
                 }
             },
             .Token(..) | .Node(None) | .Tag(..) => { },
         })
-        below
+        (height:, nested:)
+    }
+
+    /// The link that `node` goes on from in a chain: what stands to the left of an operator where that is one as
+    /// tight, what a call, a field, an index or a `?` is of where it is another of these, or the `if` after an
+    /// `else`.
+    fn link_before(self: &Self, node: &Node) -> Option[NodeId] {
+        match *node {
+            .Binary(op:, lhs:, ..) => match self.node(lhs) {
+                .Binary(op: before, ..) if Power.of(op) == Power.of(before) => Some(lhs),
+                _ => None,
+            },
+            .Call(callee: of, ..) |
+            .Bracket(base: of, ..) |
+            .Field(base: of, ..) |
+            .Try(of) |
+            .Await(of) => if self.node(of) is
+                    .Call(..) | .Bracket(..) | .Field(..) | .Try(..) | .Await(..) {
+                Some(of)
+            } else {
+                None
+            },
+            .If(otherwise: Some(otherwise), ..) => if self.node(otherwise) is .If(..) {
+                Some(otherwise)
+            } else {
+                None
+            },
+            _ => None,
+        }
     }
 
     /// Adds the root over the items or entries built, which may stand as tall as the bound.
     fn finish_root(self: &mut Self, root: &Node) {
         let last = if self.pos > 0 { self.pos - 1 } else { 0 }
-        let height = self.height_below(root) + 1
+        let height = self.below(root).height + 1
         self.ast.push(root, height, TokenId.new(0), TokenId.new(last)).drop()
     }
 
-    /// Reports that the text nests past the bound, and stops reading it: what is built so far
+    /// Reports the bound that the text is past, and stops reading it: what is built so far
     /// is closed at the end of the file, with nothing more reported.
-    fn abandon(self: &mut Self) {
+    fn abandon(self: &mut Self, kind: SyntaxErrorKind) {
         self.limit.sure_end = None
-        self.error(SyntaxErrorKind.TooDeep)
+        self.error(kind)
         self.is_abandoned = true
         self.pos = self.ast.tokens().count() - 1
     }
@@ -468,12 +516,24 @@ impl Parser {
     /// Runs `parse` one level deeper, or abandons the text where that passes the bound.
     pub fn nested(self: &mut Self, parse: &fn(&mut Parser) -> NodeId) -> NodeId {
         if self.depth == DEPTH_MAX {
-            self.abandon()
+            self.abandon(SyntaxErrorKind.TooDeep)
             return self.finish(self.pos, Node.Error)
         }
         self.depth += 1
         let node = parse(self)
         self.depth -= 1
+        node
+    }
+
+    /// Runs `parse` for the next link of a chain that is read from its last link outward.
+    pub fn linked(self: &mut Self, parse: &fn(&mut Parser) -> NodeId) -> NodeId {
+        if self.links == HEIGHT_MAX {
+            self.abandon(SyntaxErrorKind.TooLong)
+            return self.finish(self.pos, Node.Error)
+        }
+        self.links += 1
+        let node = parse(self)
+        self.links -= 1
         node
     }
 

@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <locale.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,6 +25,32 @@ HostArguments host_arguments(Arena *arena, int argc, char **argv) {
         }
     }
     return (HostArguments){argc, argv};
+}
+typedef struct {
+    Work work;
+    void *data;
+} Started;
+static void *started(void *data) {
+    const Started *const own = data;
+    own->work(own->data);
+    return NULL;
+}
+void host_on_stack(size_t size, Work work, void *data) {
+    Started own = {work, data};
+    pthread_attr_t asked;
+    pthread_t thread = {0};
+    if (pthread_attr_init(&asked)) {
+        work(data);
+        return;
+    }
+    const bool runs =
+        !pthread_attr_setstacksize(&asked, size) && !pthread_create(&thread, &asked, started, &own);
+    (void)pthread_attr_destroy(&asked);
+    if (!runs) {
+        work(data);
+    } else if (pthread_join(thread, NULL)) {
+        abort();
+    }
 }
 const char *host_path(Arena *arena, const char *path) {
     (void)arena;

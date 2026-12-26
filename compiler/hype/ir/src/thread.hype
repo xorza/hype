@@ -21,6 +21,9 @@ pub struct Threader {
     dominators: Dominators,
     /// How each block went on as the walk began, by its index.
     ends: Vec[End],
+    /// The nearest block that a single way leads to among each and those that dominate it, by its index: on
+    /// that way the test before it is known.
+    alone: Vec[Option[BlockId]],
     /// The block of each instruction, by its index.
     homes: Vec[BlockId],
     /// The nearest block that dominates all those that read a value, but the one that gives it.
@@ -63,6 +66,7 @@ impl Threader {
             preds: Preds.new(heap),
             dominators: Dominators.new(heap),
             ends: Vec.new(heap),
+            alone: Vec.new(heap),
             homes: Vec.new(heap),
             readers: Vec.new(heap),
             stands: Vec.new(heap),
@@ -127,6 +131,18 @@ impl Threader {
         self.ends.clear()
         for block in &function.blocks {
             self.ends.push(block.end)
+        }
+        self.alone.clear()
+        // One that dominates another is before it.
+        for id in function.blocks.ids() {
+            let alone = if self.preds.of(id).len() == 1 {
+                Some(id)
+            } else if id == ENTRY {
+                None
+            } else {
+                self.alone[self.dominators.above(id).index()]
+            }
+            self.alone.push(alone)
         }
         let count = function.insts.len()
         self.homes.refill(count, ENTRY)
@@ -310,14 +326,7 @@ impl Threader {
                     }
                 }
             }
-            // Up to one that a single way leads to: on that way its test is known too.
-            mut at = way.from
-            while self.preds.of(at).len() != 1 {
-                if at == ENTRY {
-                    return None
-                }
-                at = self.dominators.above(at)
-            }
+            let at = self.alone[way.from.index()] else { return None }
             let from = self.preds.of(at)[0]
             let is_first = self.ends[from.index()].along(Arm.First) == Some(at)
             way = WayTo(from:, arm: if is_first { Arm.First } else { Arm.Second })

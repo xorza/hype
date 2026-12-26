@@ -74,7 +74,7 @@ fn what_nests_is_as_deep_as_the_bootstrap_has_it() {
         .collect();
     for (nth, ((path, _), expected)) in texts.iter().zip(trees(&sources)).enumerate() {
         let errors = expected.matches(": error: ").count();
-        let told = "error: nested deeper than 256 levels, ";
+        let told = "error: nested deeper than 256 levels\n";
         let is_past = nth % 2 == 1;
         assert_eq!(errors, usize::from(is_past), "{path}");
         assert_eq!(expected.contains(told), is_past, "{path}");
@@ -93,15 +93,12 @@ fn the_deepest_tree_is_checked() {
     /// What opens a level, what is in the innermost, and what closes a level.
     type Nest<'text> = (&'text str, &'text str, &'text str);
 
-    let nests: [Nest<'_>; 12] = [
+    let nests: [Nest<'_>; 9] = [
         ("0 + (", "a", ")"),
         ("-!", "a", ""),
         ("{ ", "a", " }"),
         ("f(", "a", ")"),
         ("if a > 0 { ", "a", " } else { 0 }"),
-        ("if a > 0 { 1 } else ", "{ 0 }", ""),
-        ("", "a", " + a"),
-        ("", "a", ".next()"),
         ("S(s: ", "a", ").s"),
         // The rest are statements.
         ("loop {\n", "", "break\n}\n"),
@@ -127,6 +124,115 @@ fn the_deepest_tree_is_checked() {
         for compiler in Compiler::BOTH {
             let run = ended(compiler.command().args(["check", "."]), &program.folder());
             assert_eq!(run, printed(""), "{open}{inner}{close}: {count}");
+        }
+    }
+}
+
+/// Each link of a chain is a level of the tree, which has 16,384 at most, and none of what nests in the text. As many are
+/// built, run and formatted, with a block, its statement and the function around them.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_chain_is_as_long_as_the_tree_is_high() {
+    // The tree of a sum is as high as its links, the first `a`, the block and the function: 16,381 and 3. A comparison is
+    // one more than an `a`, and so is the block that a last `else` has.
+    /// The function's signature, its body with that many links, how many it has at most, and what it is held to.
+    type Chain = (&'static str, fn(usize) -> String, usize, &'static str);
+
+    let chains: [Chain; 5] = [
+        (
+            "sum(a: i64) -> i64",
+            |links| format!("a{}", " + a".repeat(links)),
+            16_381,
+            "sum(1) == 16_382",
+        ),
+        // A name and a call each.
+        (
+            "calls(a: i64) -> i64",
+            |links| format!("a{}", ".next()".repeat(links)),
+            8_190,
+            "calls(5) == 8_195",
+        ),
+        (
+            "all(a: i64) -> bool",
+            |links| format!("a > 0{} && a < 9", " && a > 0".repeat(links - 1)),
+            16_380,
+            "all(8) && !all(9) && !all(0)",
+        ),
+        (
+            "any(a: i64) -> bool",
+            |links| format!("a > 9{} || a < 0", " || a > 9".repeat(links - 1)),
+            16_380,
+            "any(-1) && !any(9) && any(10)",
+        ),
+        (
+            "chosen(a: i64) -> i64",
+            |links| {
+                let mut text = String::from("if a == 0 { 7 }");
+                for nth in 1..=links {
+                    write!(text, " else if a == {nth} {{ {nth} }}").unwrap();
+                }
+                text + " else { 0 }"
+            },
+            16_379,
+            "chosen(0) == 7 && chosen(16_379) == 16_379 && chosen(16_380) == 0",
+        ),
+    ];
+    let start = "use core.panic.assert\n\n\
+                 trait Next { fn next(self: &Self) -> Self }\n\n\
+                 impl Next for i64 { fn next(self: &Self) -> i64 { *self + 1 } }\n\n\
+                 fn main() {\n";
+    library_beside("self/chains");
+    for (nth, (signature, body, most, holds)) in chains.into_iter().enumerate() {
+        let text = |links| {
+            let body = body(links);
+            format!("{start}    assert({holds})\n}}\n\nfn {signature} {{ {body} }}\n")
+        };
+        let program = Program::new("self/chains", &format!("most_{nth}"), &text(most));
+        let past = Program::new("self/chains", &format!("past_{nth}"), &text(most + 1));
+        for compiler in Compiler::BOTH {
+            program.build(compiler);
+            assert_eq!(ended(&mut program.native(), &program.above), printed(""));
+            let run = compiler.run(&past.folder(), &["check", "."]);
+            assert_eq!(run.end, End::Status(1), "{signature}");
+            let told = "error: a chain of more than 16384 links\n";
+            assert_eq!(run.stderr.matches("error: ").count(), 1, "{signature}");
+            assert!(run.stderr.contains(told), "{signature}: {}", run.stderr);
+        }
+        let file = program.folder().join("src/main.hype");
+        assert_eq!(
+            hype(&program.above, &["fmt", &program.name]).end,
+            End::Status(0)
+        );
+        let formatted = fs::read_to_string(&file).unwrap();
+        assert_eq!(hype(&program.above, &["fmt", &program.name]), printed(""));
+        assert_eq!(fs::read_to_string(&file).unwrap(), formatted);
+        program.build(Compiler::InHype);
+        assert_eq!(ended(&mut program.native(), &program.above), printed(""));
+    }
+}
+
+/// Comptime values that wait on one another are checked on one stack, so their trees have 16,384 levels together at most,
+/// and what a function that one of them runs has counts too.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn comptime_values_that_wait_on_one_another_are_as_high_as_one_tree() {
+    for (nth, through) in ["B", "b()"].into_iter().enumerate() {
+        let text = |links: usize| {
+            format!(
+                "comptime A: i64 = {through}{}\ncomptime B: i64 = 1{}\nfn b() -> i64 {{ B }}\nfn main() {{ }}\n",
+                " + 1".repeat(8_000),
+                " + 1".repeat(links)
+            )
+        };
+        let most = [8_380, 8_376][nth];
+        let kept = Program::of_case("self/waiting", &format!("most_{nth}"), &text(most));
+        let past = Program::of_case("self/waiting", &format!("past_{nth}"), &text(most + 1));
+        for compiler in Compiler::BOTH {
+            assert_eq!(compiler.run(&kept.folder(), &["check", "."]), printed(""));
+            let run = compiler.run(&past.folder(), &["check", "."]);
+            assert_eq!(run.end, End::Status(1));
+            let told = "error: this comptime value and those that wait on it nest deeper than 16384 levels together\n";
+            assert!(run.stderr.contains(told), "{}", run.stderr);
         }
     }
 }

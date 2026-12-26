@@ -19,7 +19,7 @@ use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, thread_entry}
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.console_text.{CTRL_Z, give_units, read_console_text}
 use platform.{kernel32, system, windows_folder, windows_start}
-use platform.system.{FAULT_STACK, REAL_PATH_TRIES_MAX, Tried, Wanted}
+use platform.system.{FAULT_STACK, REAL_PATH_TRIES_MAX, Tried, Wanted, stack_size}
 use platform.utf16.{Units, Utf8Writer}
 use platform.windows_command.{WideText, is_batch}
 use platform.windows_path.{
@@ -76,9 +76,7 @@ pub(parent) comptime ERROR_BROKEN_PIPE = 109_u32
 comptime SEQUENCES = 0x5_u32
 
 comptime ALL_PROCESSOR_GROUPS = 0xffff_u32
-/// A thread's stack, as large as the first thread's: the size is of what is set aside for it, and
-/// not of what it is given at once.
-comptime STACK = 0x800000_usize
+/// The size is of what is set aside for a stack, and not of what it is given at once.
 comptime STACK_SIZE_IS_RESERVED = 0x10000_u32
 pub(parent) comptime INFINITE = 0xffffffff_u32
 
@@ -944,7 +942,14 @@ pub(parent) unsafe fn keep_stack() {
 /// `wait_thread` waits for.
 pub(parent) unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
     let handle = unsafe {
-        kernel32.CreateThread(0, STACK, thread_entry(), argument, STACK_SIZE_IS_RESERVED, 0)
+        kernel32.CreateThread(
+            0,
+            stack_size(thread),
+            thread_entry(),
+            argument,
+            STACK_SIZE_IS_RESERVED,
+            0,
+        )
     }
     if handle == 0 {
         return false

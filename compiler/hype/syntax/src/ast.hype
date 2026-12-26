@@ -18,8 +18,8 @@ use token.{TokenId, TokenKind}
 use tokens.{Tokens, token_text}
 
 /// The tree of one text, a column a field, with its tokens and everything wrong with it. The
-/// last node is the root, and no node stands deeper than 256 levels under it, so a walk may
-/// recurse.
+/// last node is the root, and no node stands more than [`HEIGHT_MAX`](error.HEIGHT_MAX) levels under it, so a
+/// walk may recurse, on a stack for that many.
 export struct Ast {
     tokens: Tokens,
     kinds: Vec[u8],

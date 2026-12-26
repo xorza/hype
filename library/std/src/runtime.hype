@@ -68,7 +68,7 @@ fn pools_at(word: u64) -> Option[*mut Pools[SystemPages]] {
     from_address(usize.from(word))
 }
 
-/// The pool of this thread: by the 8 MiB its stack is in, as a stack is as large.
+/// The pool of this thread: by the 8 MiB of addresses that it is at in its stack, as most stacks are as large.
 fn pool_here() -> usize {
     mut here = 0_u8
     let at: *mut u8 = &mut here
@@ -120,9 +120,13 @@ pub fn give_place() {
     unsafe { system.count_one(free_places()) }
 }
 
-/// Starts a thread where a processor has none of the program's. The place it has is its own to give back.
+/// Starts a thread where a processor has none of the program's. The place it has is its own to give back. One that
+/// asks for a stack of its own takes none: who starts it waits for it, and has one.
 @lang(runtime_start_thread)
 fn runtime_start_thread(thread: *mut u64, argument: *mut u8) -> bool {
+    if unsafe { system.asks_for_stack(thread) } {
+        return unsafe { system.spawn_thread(thread, argument) }
+    }
     if !take_place() {
         return false
     }
