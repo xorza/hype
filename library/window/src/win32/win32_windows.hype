@@ -1086,7 +1086,7 @@ impl Windows for Win32Windows {
     }
 }
 
-test "a window takes the place that Windows proposes for another scale, and is told once and draws once" fn(
+test "a window takes the place that Windows proposes for another scale, draws once, and is composed but for while it is fullscreen" fn(
     heap: Heap,
 ) {
     let session = new_session(heap) catch _ { panic("there is no desktop") }
@@ -1116,6 +1116,13 @@ test "a window takes the place that Windows proposes for another scale, and is t
         GetClientRect(handle, &mut content).drop()
         GetWindowRect(handle, &mut outer).drop()
     }
+    // One that fills its monitor may go to the screen past the desktop.
+    let is_composed = |session: &mut Win32Windows| session.surface(window).is_composed()
+    assert(is_composed(&mut session))
+    session.enter_fullscreen(window, None)
+    assert(!is_composed(&mut session))
+    session.leave_fullscreen(window)
+    assert(is_composed(&mut session))
     session.close(window)
     assert(outer == proposed)
     let size = Pixels(width: u32.from(content.right), height: u32.from(content.bottom))

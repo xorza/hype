@@ -48,7 +48,7 @@ pub struct VulkanSwapchain {
     window: Surface,
     surface: VkSurfaceKHR,
     format: Format,
-    present_mode: i32,
+    pace: Pace,
     alpha: u32,
     chain: Option[Chain],
     retired: Vec[Chain],
@@ -73,6 +73,17 @@ enum Acquired {
     Unseen,
 }
 
+/// What has a picture wait for the screen, by what the surface has.
+@derive(Copy)
+enum Pace {
+    /// Nothing, by `MAILBOX`.
+    Free,
+    /// Nothing while the desktop composes the window, by `IMMEDIATE`, and otherwise `FIFO`.
+    FreeWhereComposed,
+    /// `FIFO`, which each surface has.
+    Screen,
+}
+
 /// What a frame uses, until the GPU is done with it.
 @derive(Copy)
 struct Slot {
@@ -87,6 +98,7 @@ struct Chain {
     handle: VkSwapchainKHR,
     pool: VkCommandPool,
     size: Pixels,
+    present_mode: i32,
     images: Vec[Image],
     /// The number of the last submission that used one of its pictures.
     done_at: u64,
@@ -114,7 +126,10 @@ impl Presenter for VulkanSwapchain {
     }
 
     fn next(self: &mut Self, size: Pixels) -> Result[(), GpuError] {
-        let is_same = self.chain.as_ref() is Some(chain) && chain.size == size && !self.is_stale
+        let is_same = self.chain.as_ref() is Some(chain) &&
+            chain.size == size &&
+            chain.present_mode == self.present_mode() &&
+            !self.is_stale
         if is_same && self.acquired is Some(_) {
             return Ok(())
         }
@@ -258,7 +273,7 @@ impl VulkanSwapchain {
                     window: window.move(),
                     surface:,
                     format: found.format,
-                    present_mode: found.present_mode,
+                    pace: found.pace,
                     alpha: found.alpha,
                     chain: None,
                     retired: Vec.new(device.heap),
@@ -274,6 +289,14 @@ impl VulkanSwapchain {
                     fail error
                 },
             }
+        }
+    }
+
+    fn present_mode(self: &Self) -> i32 {
+        match self.pace {
+            .Free => vulkan.VK_PRESENT_MODE_MAILBOX_KHR,
+            .FreeWhereComposed if self.window.is_composed() => vulkan.VK_PRESENT_MODE_IMMEDIATE_KHR,
+            .FreeWhereComposed | .Screen => vulkan.VK_PRESENT_MODE_FIFO_KHR,
         }
     }
 
@@ -424,6 +447,7 @@ impl VulkanSwapchain {
         unsafe {
             // One is shown, one waits to be, and one is drawn to. A 0 is no limit.
             let count_max = if can.maxImageCount == 0 { 0xffff_ffff } else { can.maxImageCount }
+            let present_mode = self.present_mode()
             let info = vulkan.VkSwapchainCreateInfoKHR(
                 surface: self.surface,
                 minImageCount: min(max(can.minImageCount, 3), count_max),
@@ -439,7 +463,7 @@ impl VulkanSwapchain {
                 imageSharingMode: vulkan.VK_SHARING_MODE_EXCLUSIVE,
                 preTransform: can.currentTransform,
                 compositeAlpha: self.alpha,
-                presentMode: self.present_mode,
+                presentMode: present_mode,
                 clipped: 1,
                 oldSwapchain: old,
             )
@@ -456,6 +480,7 @@ impl VulkanSwapchain {
                 handle:,
                 pool: VkCommandPool(),
                 size:,
+                present_mode:,
                 images: Vec.new(device.heap),
                 done_at: 0,
                 presented: 0,
@@ -652,7 +677,7 @@ unsafe fn new_surface(
 }
 
 /// How pictures are presented to a surface.
-struct OfSurface { format: Format, present_mode: i32, alpha: u32, slots: Array[Slot, FRAMES_AHEAD] }
+struct OfSurface { format: Format, pace: Pace, alpha: u32, slots: Array[Slot, FRAMES_AHEAD] }
 
 unsafe fn of_surface(
     device: &VulkanDriver,
@@ -687,11 +712,12 @@ unsafe fn of_surface(
         let format = format_of(formats.as_slice(), range) else {
             fail GpuError.CannotPresent(Lack.Format)
         }
-        // The second may wait for the screen, and is there on each device.
-        let present_mode = if modes.contains(&vulkan.VK_PRESENT_MODE_MAILBOX_KHR) {
-            vulkan.VK_PRESENT_MODE_MAILBOX_KHR
+        let pace = if modes.contains(&vulkan.VK_PRESENT_MODE_MAILBOX_KHR) {
+            Pace.Free
+        } else if modes.contains(&vulkan.VK_PRESENT_MODE_IMMEDIATE_KHR) {
+            Pace.FreeWhereComposed
         } else {
-            vulkan.VK_PRESENT_MODE_FIFO_KHR
+            Pace.Screen
         }
         let opaque = vulkan.VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
         if can.supportedCompositeAlpha & opaque == 0 {
@@ -707,7 +733,7 @@ unsafe fn of_surface(
         }
         OfSurface(
             format:,
-            present_mode:,
+            pace:,
             alpha: opaque,
             slots: [
                 Slot(available: first, done_at: 0, releases: 0),

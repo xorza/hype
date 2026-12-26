@@ -9,7 +9,8 @@ use placed.{end_placed, place}
 use platform.surface.{Surface, SurfaceCalls, SystemSurface}
 use platform.windows.dwmapi.{DWMWA_CLOAK, DwmSetWindowAttribute}
 use platform.windows.kernel32.GetModuleHandleW
-use platform.windows.user32.DestroyWindow
+use platform.windows.user32.{DestroyWindow, GetClientRect, RECT}
+use win32.monitors
 
 // It does not leave the program's first thread, so the count is a plain number.
 pub struct SharedWindow {
@@ -34,7 +35,7 @@ impl SharedWindow {
             Surface.new(
                 SystemSurface.Win32(program: GetModuleHandleW(0), window: (*at).window),
                 at.cast(),
-                SurfaceCalls(presented: count_picture, release: release_window),
+                SurfaceCalls(presented: count_picture, is_composed:, release: release_window),
             )
         }
     }
@@ -62,6 +63,19 @@ extern fn count_picture(owner: *mut u8) {
             cloak((*at).window, false)
         }
         (*at).pictures += 1
+    }
+}
+
+/// One that fills its monitor may go to the screen past the desktop.
+extern fn is_composed(owner: *mut u8) -> bool {
+    let at: *mut SharedWindow = owner.cast()
+    unsafe {
+        let window = (*at).window
+        let info = monitors.info_of(monitors.on(window)) else { return true }
+        mut client = RECT()
+        GetClientRect(window, &mut client).drop()
+        let RECT(left:, top:, right:, bottom:, ..) = info.rcMonitor
+        client.right < right - left || client.bottom < bottom - top
     }
 }
 
