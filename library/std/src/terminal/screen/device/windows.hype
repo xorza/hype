@@ -1,0 +1,158 @@
+//! The console of Windows. It gives keys as events, whose characters are those that a terminal of another system sends, and a new
+//! size among them.
+
+@when(target.os == Os.Windows) module
+
+use core.io_error.IoError
+use core.target
+use core.target.Os
+use platform.{kernel32, windows}
+use platform.utf16.Utf8Writer
+use terminal.screen.{OpenError, ScreenOptions}
+use terminal.screen.device.{Came, Device, REST_NS}
+
+/// Of the side that is typed at: Ctrl-C ends the program, what is typed comes by the line, it is shown, and the mouse tells of itself.
+comptime OWN_WAYS = 0x17_u32
+/// It tells of a new size, and gives sequences.
+comptime EVENTS = 0x208_u32
+
+comptime KEY_EVENT = 1_u32
+comptime SIZE_EVENT = 4_u32
+/// The key that is let go as a character that was typed by its number is told, `VK_MENU`.
+comptime ALT = 0x12_u32
+
+comptime WAIT_FAILED = 0xffff_ffff_u32
+comptime INFINITE = 0xffff_ffff_u32
+
+pub(parent) unsafe fn find(
+    options: ScreenOptions,
+    last: Option[Device],
+) -> Result[Device, OpenError] {
+    unsafe {
+        let output = if windows.console(1) is Some(_) {
+            1_i32
+        } else if windows.console(2) is Some(_) {
+            2
+        } else {
+            fail OpenError.NoTerminal
+        }
+        let console = windows.console(output) else { fail OpenError.NoTerminal }
+        // The console of the program, where the standard input is a file or a pipe.
+        let input = match windows.console(0) {
+            Some(input) => input,
+            None => match last {
+                Some(last) => last.input,
+                None => windows.typed_at() else { fail OpenError.NoTerminal },
+            },
+        }
+        mut before = [0_u64, 0, 0, 0, 0, 0, 0, 0, 0]
+        mut mode = 0_u32
+        kernel32.GetConsoleMode(input, &mut mode).drop()
+        before[0] = u64.from(mode)
+        kernel32.GetConsoleMode(console, &mut mode).drop()
+        before[1] = u64.from(mode)
+        if !windows.turn_on_sequences(console) {
+            fail OpenError.NoSequences
+        }
+        let event = match last {
+            Some(last) => last.woken,
+            // It is taken back by the wait that it ends.
+            None => kernel32.CreateEventW(0, 0, 0, 0),
+        }
+        if event == 0 {
+            fail OpenError.Io(windows.error(windows.last_error()))
+        }
+        Ok(
+            Device(
+                input:,
+                output:,
+                woken: event,
+                wakes: event,
+                before:,
+                at_size: [0, 0, 0, 0],
+                is_full: options.is_full,
+            ),
+        )
+    }
+}
+
+pub(parent) unsafe fn change(device: &Device) -> Result[(), IoError] {
+    unsafe {
+        let mode = u32.wrapping_from(device.before[0]) & !OWN_WAYS | EVENTS
+        if kernel32.SetConsoleMode(device.input, mode) == 0 {
+            fail windows.error(windows.last_error())
+        }
+        Ok(())
+    }
+}
+
+pub(parent) unsafe fn put_back(device: &Device) {
+    unsafe {
+        kernel32.SetConsoleMode(device.input, u32.wrapping_from(device.before[0])).drop()
+        if windows.console(device.output) is Some(console) {
+            kernel32.SetConsoleMode(console, u32.wrapping_from(device.before[1])).drop()
+        }
+    }
+}
+
+pub(parent) unsafe fn wait(device: &Device, into: &mut [u8], is_waiting: bool) -> Came {
+    unsafe {
+        let handles = [device.woken, device.input]
+        let ms = if is_waiting { u32.wrapping_from(REST_NS / 1_000_000) } else { INFINITE }
+        match kernel32.WaitForMultipleObjects(2, handles.as_slice().as_ptr(), 0, ms) {
+            0 => Came.Woken,
+            1 => read(device.input, into),
+            failed if failed == WAIT_FAILED => Came.Gone,
+            _ => Came.Nothing,
+        }
+    }
+}
+
+/// Reads the events that there are, up to one of a size, as the UTF-8 of their characters. `into` has room for all.
+unsafe fn read(input: isize, into: &mut [u8]) -> Came {
+    unsafe {
+        mut text = Utf8Writer.new(into.as_mut_ptr())
+        mut count = 1_u32
+        loop {
+            // One by one, as those after a new size wait for the next call, and a character of two units is read whole.
+            // An `INPUT_RECORD`: what it is of, and of a key whether it is down, how often and which, its code and its
+            // character in halves of a word, and what is held.
+            mut record = [0_u32, 0, 0, 0, 0]
+            let at = record.as_mut_slice().as_mut_ptr()
+            if kernel32.ReadConsoleInputW(input, at, 1, &mut count) == 0 {
+                return Came.Gone
+            }
+            let kind = record[0] & 0xffff
+            if kind == SIZE_EVENT {
+                // Of a console that sends nothing before it is asked, so nothing is left behind.
+                if text.len == 0 {
+                    return Came.Woken
+                }
+            }
+            if kind == KEY_EVENT {
+                let is_down = record[1] != 0
+                let key = record[2] >> 16
+                let unit = u16.from(record[3] >> 16)
+                // Ctrl-Space is a zero of no key, and a key that is only held has a zero too.
+                let is_text = if is_down { unit != 0 || key == 0 } else { key == ALT && unit != 0 }
+                if is_text {
+                    for _ in 0..if is_down { record[2] & 0xffff } else { 1 } {
+                        if text.len + 4 <= into.len() {
+                            text.put(unit)
+                        }
+                    }
+                }
+            }
+            if text.len + 4 > into.len() ||
+                    kernel32.GetNumberOfConsoleInputEvents(input, &mut count) == 0 ||
+                    count == 0 && !text.is_inside_character() {
+                text.end()
+                return Came.Typed(text.len)
+            }
+        }
+    }
+}
+
+pub(parent) unsafe fn wake(event: isize) {
+    unsafe { kernel32.SetEvent(event) }.drop()
+}

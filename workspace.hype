@@ -29,6 +29,7 @@ members = [
     "examples/triangle",
     "examples/cube",
     "examples/server",
+    "examples/pick",
     "tests/crypto/harness",
     "tests/crypto/timing",
     "tests/tls/connect/client",
@@ -37,6 +38,7 @@ members = [
     "tests/http/client",
     "tests/http/server",
     "tests/platform/layouts",
+    "tests/terminal",
     "tests/window/events",
     "tests/gpu",
 ]

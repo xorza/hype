@@ -1,0 +1,197 @@
+//! The terminal while a `Screen` is open, of which a program has one: how it is read, and how it is put back.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.mem.{align_of, size_of}
+use core.panic.panic
+use core.sync.Atomic
+use erased.Erased
+use intrinsics.{heap_alloc, out_of_memory}
+use runtime
+use runtime.Change
+use tasks.Stopped
+use tasks.pool.{Call, Request}
+use tasks.scheduler.Scheduler
+use tasks.task.{Task, begin, this_task}
+use terminal.Size
+use terminal.event.Event
+use terminal.screen.{OpenError, ScreenOptions}
+use terminal.screen.device.{Came, Device}
+use terminal.screen.sequences.Sequences
+
+/// Made for the first `Screen`, and there until the program ends.
+pub(parent) struct Shown {
+    kept: Erased,
+    is_open: Atomic[bool],
+    /// Whether the terminal is another way than it was. Whoever is first to say it is not puts it back.
+    is_changed: Atomic[bool],
+    /// Whether a wait was ended that is not over yet, so that many who end it leave no more than one byte.
+    is_woken: Atomic[bool],
+    device: Option[Device],
+    came: Option[Sequences],
+    /// The one that was told last.
+    size: Option[Size],
+    is_ended: bool,
+    bytes: Array[u8, 4096],
+}
+
+impl Shown {
+    pub(parent) unsafe fn open(heap: Heap, options: ScreenOptions) -> Result[(), OpenError] {
+        unsafe {
+            let shown = &mut *made()
+            if shown.is_open.swap(true) {
+                fail OpenError.IsOpen
+            }
+            let opened = shown.start(&*Scheduler.of_program(), heap, options)
+            if opened is Err(_) {
+                shown.is_open.store(false)
+            }
+            opened
+        }
+    }
+
+    unsafe fn start(
+        self: &mut Self,
+        scheduler: &Scheduler,
+        heap: Heap,
+        options: ScreenOptions,
+    ) -> Result[(), OpenError] {
+        unsafe {
+            let device = Device.find(options, self.device)?
+            self.device = Some(device)
+            self.came = Some(Sequences.new(heap))
+            self.size = device.size()
+            self.is_ended = false
+            // Before the change, so that none is made that nobody puts back.
+            scheduler.requests.guard(&scheduler.poller)
+            self.is_changed.store(true)
+            device.change(resized) catch why {
+                self.end(scheduler, &device)
+                fail OpenError.Io(why)
+            }
+            Ok(())
+        }
+    }
+
+    pub(parent) unsafe fn close() {
+        unsafe {
+            let scheduler = &*Scheduler.of_program()
+            let shown = &mut *made()
+            let device = shown.device else { panic("the `Screen` was opened") }
+            shown.end(scheduler, &device)
+            shown.came = None
+            shown.is_open.store(false)
+        }
+    }
+
+    unsafe fn end(self: &mut Self, scheduler: &Scheduler, device: &Device) {
+        unsafe {
+            self.put_back()
+            device.forget()
+            scheduler.requests.unguard(&scheduler.poller)
+        }
+    }
+
+    pub(parent) async unsafe fn next() -> Result[Event, Stopped] {
+        let task = this_task().await()
+        unsafe {
+            if Task.is_of_world(task) {
+                panic("nobody types for a `World`: put a `Screens` of the test's in the place")
+            }
+            begin(task).await()?
+            let scheduler = &*(*task).scheduler
+            let shown = &mut *made()
+            let device = shown.device else { panic("the `Screen` is open") }
+            mut is_all = false
+            loop {
+                let came = shown.came.as_mut() else { panic("the `Screen` is open") }
+                if came.next(is_all) is Some(event) {
+                    return Ok(event.move())
+                }
+                if shown.is_ended {
+                    return Ok(Event.Ended)
+                }
+                if device.size() is Some(size) && shown.size != Some(size) {
+                    shown.size = Some(size)
+                    return Ok(Event.Resized(size))
+                }
+                if Task.is_stopped(task) {
+                    fail Stopped()
+                }
+                let is_waiting = came.is_waiting()
+                mut given = Came.Nothing
+                let bytes: *mut Array[u8, 4096] = &mut shown.bytes
+                mut wait = || unsafe { given = device.wait((*bytes).as_mut_slice(), is_waiting) }
+                let call = Call.new(&mut wait)
+                mut request = Request.new(&call, task, None)
+                scheduler.pool.run(&mut request)
+                scheduler.pool
+                    .finish(&mut request, || unsafe {
+                        // The thread is done with all of this first.
+                        if Task.is_stopped(task) {
+                            Shown.wake()
+                        }
+                        false
+                    }).await()
+                    .drop()
+                is_all = given == Came.Nothing
+                match given {
+                    .Typed(len) => came.push(&shown.bytes.as_slice()[..len]),
+                    .Nothing => { },
+                    // What it was for is looked at next.
+                    .Woken => shown.is_woken.store(false),
+                    .Gone => shown.is_ended = true,
+                }
+            }
+        }
+    }
+
+    /// Ends the wait for what is typed, or the next. The handler of a signal calls it, so it takes no lock.
+    unsafe fn wake() {
+        unsafe {
+            let shown = &*made()
+            if shown.device is Some(device) && !shown.is_woken.swap(true) {
+                device.wake()
+            }
+        }
+    }
+}
+
+/// The program's one.
+unsafe fn made() -> *mut Shown {
+    unsafe {
+        if runtime.kept_change() is Some(kept) {
+            return (*kept).at().cast()
+        }
+        let room = heap_alloc(size_of[Shown](), align_of[Shown]()) else { out_of_memory() }
+        let shown: *mut Shown = room.cast()
+        let change: &dyn Change = &*shown
+        shown.write(
+            Shown(
+                kept: Erased.new(change),
+                is_open: Atomic.new(false),
+                is_changed: Atomic.new(false),
+                is_woken: Atomic.new(false),
+                device: None,
+                came: None,
+                size: None,
+                is_ended: false,
+                bytes: Array.filled(0),
+            ),
+        )
+        runtime.keep_change(&(*shown).kept)
+        shown
+    }
+}
+
+impl Change for Shown {
+    fn put_back(self: &Self) {
+        if self.device is Some(device) && self.is_changed.swap(false) {
+            unsafe { device.put_back() }
+        }
+    }
+}
+
+extern fn resized(_signal: i32) {
+    unsafe { Shown.wake() }
+}

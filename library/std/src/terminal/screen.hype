@@ -1,0 +1,97 @@
+//! A terminal that gives each key as it is pressed. It is an effect of its own beside `Terminal`, as who asks for a width does not
+//! take the keys.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.io_error.IoError
+use core.marker.Copy
+use tasks.Stopped
+use terminal.event.Event
+use terminal.screen.shown.Shown
+
+/// What opens the program's terminal. An implementation names a `Screen` by a number of its own, which that alone passes to it.
+export effect Screens {
+    fn start(self: &Self, heap: Heap, options: ScreenOptions) -> Result[usize, OpenError]
+
+    async fn next(self: &Self, number: usize) -> Result[Event, Stopped]
+
+    fn end(self: &Self, number: usize)
+}
+
+impl Screens {
+    /// Has the terminal give each key as it is pressed, until `close`.
+    export fn open(heap: Heap, options: ScreenOptions) -> Result[Screen, OpenError] from Screens
+            uses Screens {
+        Ok(Screen(number: Screens.start(heap, options)?, screens: Screens))
+    }
+}
+
+/// How a `Screen` is opened.
+@derive(Copy)
+export struct ScreenOptions {
+    /// Whether the program has the window to itself: an empty one, after which what stood there is back.
+    export is_full: bool = false,
+}
+
+/// Why there is no `Screen`.
+@derive(Copy, Eq)
+export enum OpenError {
+    /// Nobody sees what the program prints, or can type.
+    NoTerminal,
+    /// It knows no escape sequences: `TERM` is `dumb` or not set, or Windows is older than 10.
+    NoSequences,
+    /// The program has one open.
+    IsOpen,
+    Io(error: IoError),
+}
+
+impl Show for OpenError {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            .NoTerminal => out.put("there is no terminal"),
+            .NoSequences => out.put("the terminal knows no escape sequences"),
+            .IsOpen => out.put("the terminal is open already"),
+            .Io(error) => error.show(out),
+        }
+    }
+}
+
+/// The terminal while the program has each key of it, Ctrl-C among them: that ends no program meanwhile, so one that hangs has to be
+/// ended from elsewhere. Nothing that is typed is shown, and what the program prints stands where the cursor is. `close` puts the
+/// terminal back as it was, and so do a panic and a request to stop that nobody listens to.
+@must_close
+export struct Screen { number: usize, screens: &dyn Screens }
+
+impl Screen {
+    /// Waits for the next event. One that is stopped, as by a `timeout`, loses none: the next call gives it.
+    export async fn next(self: &mut Self) -> Result[Event, Stopped]
+            uses Screens {
+        self.screens.next(self.number).await()
+    }
+
+    /// What was typed and no `next` gave is left to whoever reads there next.
+    export fn close(self: Self)
+            uses Screens {
+        let Screen(number:, screens:) = self
+        screens.end(number)
+    }
+}
+
+struct SystemScreens { }
+
+@default
+impl Screens for SystemScreens {
+    fn start(self: &Self, heap: Heap, options: ScreenOptions) -> Result[usize, OpenError] {
+        unsafe { Shown.open(heap, options) }?
+        Ok(0)
+    }
+
+    async fn next(self: &Self, _number: usize) -> Result[Event, Stopped] {
+        unsafe { Shown.next().await() }
+    }
+
+    fn end(self: &Self, _number: usize) {
+        unsafe { Shown.close() }
+    }
+}

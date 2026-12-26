@@ -1,0 +1,205 @@
+// Has a person pick one of the words it is given, and prints that:
+//
+//     hype run . -- red green blue
+//
+// The list is drawn on the standard error, so a script takes what was picked, `color=$(pick red green blue)`.
+use args.about.About
+use args.arg.{Arg, Place}
+use args.args.Args
+use core.alloc.Heap
+use core.cmp.min
+use core.fmt.Show
+use core.io_error.IoError
+use core.iter.Iterator
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+use std.env.Env
+use std.out.Out
+use std.terminal.{Size, Stream, Terminal}
+use std.terminal.color.Color
+use std.terminal.event.{Event, Key}
+use std.terminal.paint.{Paint, Style}
+use std.terminal.screen.{ScreenOptions, Screens}
+use std.terminal.width.cells_of
+
+@derive(Args)
+struct Asked { @Place @Arg(help: "What there is to pick from") choices: Vec[String] }
+
+comptime ABOUT: About = About(
+    name: "pick",
+    version: "0.1.0",
+    says: "Has a person pick one of the words it is given",
+)
+
+// Where nothing was picked, as a script that is ended by Ctrl-C has it.
+comptime LEFT = 130_u8
+
+// An empty window, from its first cell on.
+comptime CLEAR: &Str = "\x1b[H\x1b[J"
+
+// The one that is picked by Enter, and the first that is seen.
+struct List { count: usize, at: usize, top: usize }
+
+enum Done { Picked, Left }
+
+impl List {
+    fn new(count: usize) -> List {
+        List(count:, at: 0, top: 0)
+    }
+
+    fn press(self: &mut Self, key: Key, has_ctrl: bool) -> Option[Done] {
+        match key {
+            .Up => self.at -= min(self.at, 1),
+            .Down => self.at = min(self.at + 1, self.count - 1),
+            .Home => self.at = 0,
+            .End => self.at = self.count - 1,
+            .Enter => return Some(Done.Picked),
+            .Escape | .Char('q') => return Some(Done.Left),
+            // Nothing else ends a program that has the keys.
+            .Char('c') if has_ctrl => return Some(Done.Left),
+            _ => { },
+        }
+        None
+    }
+
+    // Has the one that is picked be seen in a window of so many rows.
+    fn fit(self: &mut Self, rows: usize) {
+        if self.at < self.top {
+            self.top = self.at
+        }
+        if self.at >= self.top + rows {
+            self.top = self.at + 1 - rows
+        }
+    }
+}
+
+async fn main(heap: Heap) -> Result[u8, IoError]
+        uses Env, Out, Screens, Terminal {
+    let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
+    let choices = asked.choices.as_slice()
+    if choices.is_empty() {
+        return Ok(LEFT)
+    }
+    mut list = List.new(choices.len())
+    let done = pick(heap, choices, &mut list).await()?
+    match done {
+        .Picked => {
+            Out.print(&choices[list.at])
+            Ok(0)
+        },
+        .Left => Ok(LEFT),
+    }
+}
+
+async fn pick(heap: Heap, choices: &[String], list: &mut List) -> Result[Done, IoError]
+        uses Out, Screens, Terminal {
+    mut screen = Screens.open(heap, ScreenOptions(is_full: true)) catch why {
+        Out.write_error(String.from(heap, "pick: ${why}\n").as_str())?
+        return Ok(Done.Left)
+    }
+    defer screen.close()
+    let paint = Terminal.paint(Stream.Error)
+    loop {
+        let size = match Terminal.size(Stream.Error) {
+            Some(size) => size,
+            None => Size(columns: 80, rows: 24),
+        }
+        list.fit(size.rows)
+        draw(heap, choices, list, size, &paint)?
+        let event = screen.next().await() catch _ { return Ok(Done.Left) }
+        match event {
+            .Pressed(key:, held:) => if list.press(key, held.has_ctrl) is Some(done) {
+                return Ok(done.move())
+            },
+            .Ended => return Ok(Done.Left),
+            // It is drawn anew, by the size there is.
+            .Resized(_) | .Pasted(_) => { },
+        }
+    }
+}
+
+// In one write, so that no half of it is seen.
+fn draw(
+    heap: Heap,
+    choices: &[String],
+    list: &List,
+    size: Size,
+    paint: &Paint,
+) -> Result[(), IoError]
+        uses Out {
+    mut text = String.from(heap, CLEAR)
+    let last = min(list.top + size.rows, choices.len())
+    for nth in list.top..last {
+        let end = if nth + 1 < last { "\n" } else { "" }
+        // The mark takes two cells.
+        let choice = start_of(heap, choices[nth].as_str(), size.columns - min(size.columns, 2))
+        if nth == list.at {
+            let style = Style(color: Color.Green, is_bold: true)
+            text.append("${paint.of(&"> ", style)}${paint.of(&choice, style)}${end}")
+        } else {
+            text.append("  ${choice}${end}")
+        }
+    }
+    Out.write_error(text.as_str())
+}
+
+// As much of the text as `columns` cells show.
+fn start_of(heap: Heap, text: &Str, columns: usize) -> String {
+    mut start = String.new(heap)
+    mut taken = 0_usize
+    for c in text.chars() {
+        taken += cells_of(c)
+        if taken > columns {
+            break
+        }
+        start.append(c)
+    }
+    start
+}
+
+test "a word is cut where the window ends" fn(heap: Heap) {
+    assert(start_of(heap, "abc", 3).as_str() == "abc")
+    assert(start_of(heap, "abc", 2).as_str() == "ab")
+    // Each takes two cells.
+    assert(start_of(heap, "日本", 3).as_str() == "日")
+    assert(start_of(heap, "abc", 0).as_str() == "")
+}
+
+test "the keys go through a list of three, and stop at its ends" {
+    mut list = List.new(3)
+    // Each key, and where it leads.
+    for step in &[
+        (key: Key.Up, at: 0_usize),
+        (key: Key.Down, at: 1),
+        (key: Key.Down, at: 2),
+        (key: Key.Down, at: 2),
+        (key: Key.Up, at: 1),
+        (key: Key.End, at: 2),
+        (key: Key.Home, at: 0),
+        (key: Key.Char('c'), at: 0),
+    ] {
+        assert(list.press(step.key, false) is None)
+        assert(list.at == step.at)
+    }
+    assert(list.press(Key.Enter, false) is Some(.Picked))
+    assert(list.press(Key.Escape, false) is Some(.Left))
+    assert(list.press(Key.Char('c'), true) is Some(.Left))
+}
+
+test "the one that is picked is in the window" {
+    mut list = List.new(9)
+    // Of 9 in 4 rows: where it is, and the first that is seen then.
+    for step in &[
+        (at: 3_usize, top: 0_usize),
+        (at: 4, top: 1),
+        (at: 8, top: 5),
+        (at: 5, top: 5),
+        (at: 4, top: 4),
+        (at: 0, top: 0),
+    ] {
+        list.at = step.at
+        list.fit(4)
+        assert(list.top == step.top)
+    }
+}

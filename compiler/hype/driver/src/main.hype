@@ -124,7 +124,9 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
                 Ok(functions) => functions.dump(&session.program, &mut form),
                 Err(error) => {
                     mut told = String.new(heap)
-                    error.diagnostic(&session.program).render(session.program.files(), page(), &mut told)
+                    error
+                        .diagnostic(&session.program)
+                        .render(session.program.files(), page(), &mut told)
                     tell(told.as_str())
                     return FAILURE
                 },

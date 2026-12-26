@@ -371,6 +371,7 @@ fn repository_beside(group: &str) -> PathBuf {
             "tests/http/",
             "tests/platform/",
             "tests/window/",
+            "tests/terminal/",
             "tests/tls/",
         ]
         .iter()

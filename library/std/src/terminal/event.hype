@@ -1,0 +1,53 @@
+//! What a person does at a terminal.
+
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use core.string.String
+use terminal.Size
+
+@derive(Eq, Show)
+export enum Event {
+    /// A key is pressed, or held for so long that it comes again.
+    Pressed(key: Key, held: Modifiers),
+    /// What a person put in from elsewhere, up to 1 MiB at once and the rest in more. Its lines end with `\n`, whatever the terminal
+    /// makes of that.
+    Pasted(text: String),
+    Resized(size: Size),
+    /// The terminal is gone, as its window was closed: nothing comes after it.
+    Ended,
+}
+
+@derive(Copy, Eq, Show)
+export enum Key {
+    /// What the key types, as `a`, or `A` where Shift is held with it.
+    Char(c: char),
+    Enter,
+    Tab,
+    Backspace,
+    Escape,
+    Up,
+    Down,
+    Left,
+    Right,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Insert,
+    Delete,
+    /// One of the function keys, from 1 on.
+    F(nth: u8),
+}
+
+/// What is held with a key, as far as the terminal says so. Many take `Ctrl-I` for `Tab` and `Ctrl-M` for `Enter`, and do not tell a
+/// Shift that is held with either.
+@derive(Copy, Eq, Show)
+export struct Modifiers {
+    /// Never of a `Char`, which is what Shift made of it.
+    export has_shift: bool = false,
+    export has_ctrl: bool = false,
+    export has_alt: bool = false,
+    /// The key of Windows, the command key of a Mac, or one like it.
+    export has_super: bool = false,
+}

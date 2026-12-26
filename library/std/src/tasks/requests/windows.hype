@@ -6,6 +6,7 @@ use core.panic.assert
 use core.target
 use core.target.Os
 use platform.kernel32
+use runtime
 use tasks.scheduler.Scheduler
 
 /// The first that ends the program once the function returns, `CTRL_CLOSE_EVENT`. Ctrl-C and Ctrl-Break are before
@@ -27,6 +28,7 @@ pub unsafe fn start(is_called: &mut bool) {
 extern fn requested(kind: u32) -> i32 {
     unsafe {
         if !Scheduler.is_heard() {
+            runtime.put_back()
             // The next function there is, the last of which ends the program.
             return 0
         }

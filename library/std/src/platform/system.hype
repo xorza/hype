@@ -177,7 +177,7 @@ pub unsafe fn forget_faults() {
 }
 
 /// The words a program starts with: how many arguments it has, where their pointers are,
-/// where the environment's are, a null after them, and six that are the library's.
+/// where the environment's are, a null after them, and seven that are the library's.
 pub unsafe fn start_words() -> *mut usize {
     let words: *mut usize = unsafe { start_data() }.cast()
     comptime if target.os == Os.Windows {
@@ -200,6 +200,8 @@ pub comptime FREE = 5_usize
 pub comptime SCHEDULER = 6_usize
 /// The first of two: the list of the arguments behind a `Mutex`, made at the first call for it.
 pub comptime LIST = 7_usize
+/// Where what the program changed outside itself is, 0 until it changes something.
+pub comptime CHANGE = 9_usize
 
 /// One of the words that are the library's, which threads change.
 pub unsafe fn shared_word(which: usize) -> &Atomic[u64] {

@@ -19,6 +19,7 @@ pub(parent) unsafe extern fn dispatch_semaphore_wait(semaphore: usize, until: u6
 pub unsafe extern fn fcntl(file: i32, command: i32, ...) -> i32
 pub(parent) unsafe extern fn fdopendir(file: i32) -> usize
 pub(parent) unsafe extern fn getcwd(into: *mut u8, len: usize) -> usize
+pub(parent) unsafe extern fn getpid() -> i32
 pub(parent) unsafe extern fn ioctl(file: i32, request: u64, ...) -> i32
 pub unsafe extern fn kevent(
     queue: i32,
@@ -111,4 +112,6 @@ pub(parent) unsafe extern fn symlink(to: *u8, path: *u8) -> i32
 pub(parent) unsafe extern fn unlink(path: *u8) -> i32
 pub(parent) unsafe extern fn unlinkat(folder: i32, path: *u8, flags: i32) -> i32
 pub(parent) unsafe extern fn waitpid(process: i32, status: *mut i32, options: i32) -> i32
+pub(parent) unsafe extern fn tcgetattr(file: i32, mode: *mut u64) -> i32
+pub(parent) unsafe extern fn tcsetattr(file: i32, when: i32, mode: *u64) -> i32
 pub(parent) unsafe extern fn write(file: i32, from: *u8, len: usize) -> isize

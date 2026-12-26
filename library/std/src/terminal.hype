@@ -1,6 +1,7 @@
 //! What shows a program's text to a person: whether there is one, its size and its colors.
 
 use core.cmp.Eq
+use core.fmt.Show
 use core.marker.Copy
 use env.{Env, SystemEnv}
 use platform.system
@@ -31,7 +32,7 @@ impl Terminal {
 export enum Stream { Output, Error }
 
 /// In cells, of which most characters take one.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Show)
 export struct Size { export columns: usize, export rows: usize }
 
 impl Stream {

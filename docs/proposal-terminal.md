@@ -82,10 +82,7 @@ export fn cells(text: &Str) -> usize
 
 ## The plan
 
-1. **The reader of the sequences**, a function from bytes to events with no system in it: a table of what xterm, kitty and Windows send, cut at each byte.
-2. **`Screen` on Linux and macOS**, with the way back in `close`, in a panic and on a request to stop. A script holds it to a pseudo-terminal in CI, as was done here.
-3. **`Screen` on Windows**, by a pseudo-console in the same script.
-4. **`examples/`** gets one that picks from a list.
+1. **`Screen` on Windows** is written, and held to a pseudo-console in CI alone, which has not run yet.
 
 ## Changed
 
@@ -93,3 +90,8 @@ export fn cells(text: &Str) -> usize
 - **`cells_of` gives the cells of one character** beside `cells`, for the compiler's carets.
 - **What the compiler says is cut to the terminal's width too**, and not only painted.
 - **`parse` of `hype.args` lays the help out as for a file**, and `from_env` for the terminal, so whoever calls it and `tell` says `uses Terminal`, as does whoever makes a `LineLog`.
+- **A `Screen` is opened by an effect of its own, `Screens`**, and `next` fails with `Stopped`, as a terminal that is gone is an event.
+- **Nothing reads ahead**: each `next` has a thread of the pool read once, where the plan had a thread of its own and a queue of 64.
+- **`open` takes a `Heap`**, for what is pasted, and `Modifiers` has `has_super`, as a Mac's command key is one.
+
+What is decided stands in [`library/AGENTS.md`](../library/AGENTS.md#the-terminal).

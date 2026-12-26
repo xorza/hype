@@ -613,16 +613,27 @@ pub(parent) unsafe fn close(file: i32) {
 }
 
 /// The console a standard stream is, or `None` where it is a file or a pipe.
-pub(parent) unsafe fn console(stream: i32) -> Option[isize] {
+pub unsafe fn console(stream: i32) -> Option[isize] {
     let stream = handle(stream)
     mut mode = 0_u32
     let is_console = unsafe { kernel32.GetConsoleMode(stream, &mut mode) } != 0
     is_console.then(|| stream)
 }
 
+/// The side of the program's console where a person types, whatever its standard input is.
+pub unsafe fn typed_at() -> Option[isize] {
+    // `CONIN$`
+    let name = [0x43_u16, 0x4f, 0x4e, 0x49, 0x4e, 0x24, 0]
+    let access = GENERIC_READ | GENERIC_WRITE
+    let at = name.as_slice().as_ptr()
+    let input = unsafe { kernel32.CreateFileW(at, access, SHARE_ALL, 0, OPEN_EXISTING, 0, 0) }
+    // `INVALID_HANDLE_VALUE`
+    (input != -1).then(|| input)
+}
+
 /// Has a console that shows text go by escape sequences, as [every new program should](https://learn.microsoft.com/en-us/windows/console/classic-vs-vt),
 /// and says whether it does: one before Windows 10 cannot.
-pub(parent) unsafe fn turn_on_sequences(console: isize) -> bool {
+pub unsafe fn turn_on_sequences(console: isize) -> bool {
     mut mode = 0_u32
     if unsafe { kernel32.GetConsoleMode(console, &mut mode) } == 0 {
         return false
@@ -845,12 +856,12 @@ pub(parent) fn handle(file: i32) -> isize {
     unsafe { kernel32.GetStdHandle(STREAMS[usize.from(file)]) }
 }
 
-pub(parent) unsafe fn last_error() -> u32 {
+pub unsafe fn last_error() -> u32 {
     unsafe { kernel32.GetLastError() }
 }
 
 /// The error a number of `GetLastError` stands for.
-pub(parent) fn error(code: u32) -> IoError {
+pub fn error(code: u32) -> IoError {
     match code {
         2 => IoError.NotFound,
         3 => IoError.NotFound,

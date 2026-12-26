@@ -1,0 +1,261 @@
+//! What terminals send, and the events of it, cut in two at each byte.
+
+@when(test) module
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.string.String
+use core.vec.Vec
+use terminal.event.{Event, Key, Modifiers}
+use terminal.screen.sequences.{PASTED_MAX, Sequences}
+
+/// What `parts` give, each of which comes after the one before, and in the end nothing more.
+fn events(heap: Heap, parts: &[&[u8]]) -> Vec[Event] {
+    mut sequences = Sequences.new(heap)
+    mut events = Vec.new(heap)
+    for part in parts {
+        sequences.push(*part)
+        while sequences.next(false) is Some(event) {
+            events.push(event.move())
+        }
+    }
+    while sequences.next(true) is Some(event) {
+        events.push(event.move())
+    }
+    assert(!sequences.is_waiting())
+    events
+}
+
+/// Holds what `text` gives to one key, at once and cut at each byte.
+fn gives(heap: Heap, text: &Str, key: Key, held: Modifiers) {
+    let bytes = text.as_bytes()
+    for cut in 0..bytes.len() {
+        let events = events(heap, &[&bytes[..cut], &bytes[cut..]])
+        if events.len() != 1 || events[0] != Event.Pressed(key:, held:) {
+            panic("`${text}` cut at ${cut} gives ${events.len()} events, and none is ${key} alone")
+        }
+    }
+}
+
+comptime SHIFT: Modifiers = Modifiers(has_shift: true)
+comptime CTRL: Modifiers = Modifiers(has_ctrl: true)
+comptime ALT: Modifiers = Modifiers(has_alt: true)
+
+test "a key by itself" fn(heap: Heap) {
+    for (text:, key:) in &[
+        (text: "a", key: Key.Char('a')),
+        (text: "A", key: Key.Char('A')),
+        (text: " ", key: Key.Char(' ')),
+        (text: "é", key: Key.Char('é')),
+        (text: "日", key: Key.Char('日')),
+        (text: "😀", key: Key.Char('😀')),
+        (text: "\r", key: Key.Enter),
+        (text: "\t", key: Key.Tab),
+        (text: "\x7f", key: Key.Backspace),
+        (text: "\x1b", key: Key.Escape),
+        (text: "\x1b[27u", key: Key.Escape),
+        // The two forms of xterm, by whether a program asked for the second.
+        (text: "\x1b[A", key: Key.Up),
+        (text: "\x1bOA", key: Key.Up),
+        (text: "\x1b[B", key: Key.Down),
+        (text: "\x1b[C", key: Key.Right),
+        (text: "\x1b[D", key: Key.Left),
+        (text: "\x1b[H", key: Key.Home),
+        (text: "\x1b[1~", key: Key.Home),
+        (text: "\x1b[7~", key: Key.Home),
+        (text: "\x1b[F", key: Key.End),
+        (text: "\x1bOF", key: Key.End),
+        (text: "\x1b[4~", key: Key.End),
+        (text: "\x1b[2~", key: Key.Insert),
+        (text: "\x1b[3~", key: Key.Delete),
+        (text: "\x1b[5~", key: Key.PageUp),
+        (text: "\x1b[6~", key: Key.PageDown),
+        (text: "\x1bOP", key: Key.F(1)),
+        (text: "\x1b[P", key: Key.F(1)),
+        (text: "\x1b[11~", key: Key.F(1)),
+        (text: "\x1b[[A", key: Key.F(1)),
+        (text: "\x1bOR", key: Key.F(3)),
+        (text: "\x1b[13~", key: Key.F(3)),
+        (text: "\x1bOS", key: Key.F(4)),
+        (text: "\x1b[[E", key: Key.F(5)),
+        (text: "\x1b[15~", key: Key.F(5)),
+        (text: "\x1b[17~", key: Key.F(6)),
+        (text: "\x1b[21~", key: Key.F(10)),
+        (text: "\x1b[23~", key: Key.F(11)),
+        (text: "\x1b[24~", key: Key.F(12)),
+        (text: "\x1b[25~", key: Key.F(13)),
+        (text: "\x1b[28~", key: Key.F(15)),
+        (text: "\x1b[31~", key: Key.F(17)),
+        (text: "\x1b[34~", key: Key.F(20)),
+        (text: "\x1b[57376u", key: Key.F(13)),
+        (text: "\x1b[57398u", key: Key.F(35)),
+        // Of the block of numbers.
+        (text: "\x1b[57399u", key: Key.Char('0')),
+        (text: "\x1b[57408u", key: Key.Char('9')),
+        (text: "\x1b[57414u", key: Key.Enter),
+        (text: "\x1b[57417u", key: Key.Left),
+        (text: "\x1b[57426u", key: Key.Delete),
+        // The lock of the numbers and of the capitals is none that is held: 1 + 64 + 128.
+        (text: "\x1b[1;193A", key: Key.Up),
+    ] {
+        gives(heap, *text, *key, Modifiers())
+    }
+}
+
+test "a key with others" fn(heap: Heap) {
+    let shift_ctrl = Modifiers(has_shift: true, has_ctrl: true)
+    let ctrl_alt = Modifiers(has_ctrl: true, has_alt: true)
+    for (text:, key:, held:) in &[
+        (text: "\0", key: Key.Char(' '), held: CTRL),
+        (text: "\x01", key: Key.Char('a'), held: CTRL),
+        (text: "\x03", key: Key.Char('c'), held: CTRL),
+        (text: "\n", key: Key.Char('j'), held: CTRL),
+        (text: "\x1a", key: Key.Char('z'), held: CTRL),
+        (text: "\x1c", key: Key.Char('\\'), held: CTRL),
+        (text: "\x1f", key: Key.Char('_'), held: CTRL),
+        (text: "\x1ba", key: Key.Char('a'), held: ALT),
+        (text: "\x1bA", key: Key.Char('A'), held: ALT),
+        (text: "\x1bé", key: Key.Char('é'), held: ALT),
+        (text: "\x1b\r", key: Key.Enter, held: ALT),
+        (text: "\x1b\x7f", key: Key.Backspace, held: ALT),
+        (text: "\x1b\x03", key: Key.Char('c'), held: ctrl_alt),
+        // What starts a sequence, and is a key where none comes.
+        (text: "\x1b[", key: Key.Char('['), held: ALT),
+        (text: "\x1bO", key: Key.Char('O'), held: ALT),
+        (text: "\x1b[Z", key: Key.Tab, held: SHIFT),
+        (text: "\x1b[9;2u", key: Key.Tab, held: SHIFT),
+        (text: "\x1b[13;2u", key: Key.Enter, held: SHIFT),
+        (text: "\x1b[1;2A", key: Key.Up, held: SHIFT),
+        (text: "\x1b[1;3A", key: Key.Up, held: ALT),
+        (text: "\x1b\x1b[A", key: Key.Up, held: ALT),
+        (text: "\x1b\x1bOA", key: Key.Up, held: ALT),
+        (text: "\x1b[1;5D", key: Key.Left, held: CTRL),
+        (text: "\x1b[1;5P", key: Key.F(1), held: CTRL),
+        (text: "\x1b[1;5R", key: Key.F(3), held: CTRL),
+        (text: "\x1b[3;6~", key: Key.Delete, held: shift_ctrl),
+        (text: "\x1b[99;5u", key: Key.Char('c'), held: CTRL),
+        (text: "\x1b[99;9u", key: Key.Char('c'), held: Modifiers(has_super: true)),
+        // Shift is in the character, told by the terminal, or the capital where it does not.
+        (text: "\x1b[99:67;6u", key: Key.Char('C'), held: CTRL),
+        (text: "\x1b[99;6u", key: Key.Char('C'), held: CTRL),
+        (text: "\x1b[49:33;4u", key: Key.Char('!'), held: ALT),
+        (text: "\x1b[223;6u", key: Key.Char('ß'), held: CTRL),
+        // A Cyrillic key with what stands there on most keyboards.
+        (text: "\x1b[1089::99;5u", key: Key.Char('с'), held: CTRL),
+        // It is held on.
+        (text: "\x1b[99;5:2u", key: Key.Char('c'), held: CTRL),
+        // Of xterm, where it is asked for all.
+        (text: "\x1b[27;5;13~", key: Key.Enter, held: CTRL),
+        (text: "\x1b[27;6;67~", key: Key.Char('C'), held: CTRL),
+    ] {
+        gives(heap, *text, *key, *held)
+    }
+}
+
+test "what is no key is passed over whole" fn(heap: Heap) {
+    let long = "\x1b[1111111111222222222233333333334444444444555555555566666666667777777777;5A"
+    for text in &[
+        // Where the cursor is, what the terminal is, a key that is let go, one that means nothing here, and more numbers than any has.
+        "\x1b[24;80R",
+        "\x1b[?62;4c",
+        "\x1b[?5u",
+        "\x1b[99;5:3u",
+        "\x1b[57428u",
+        "\x1b[201~",
+        "\x1b[99~",
+        "\x1b[1;2;3;4;5;6;7m",
+        "\x1b[1:2:3:4:5m",
+        "\x1b[2 q",
+        "\x1b[[Z",
+        "\x1b[55296u",
+        "\x1b[99999999999999999999u",
+        long,
+    ] {
+        let bytes = String.from(heap, "${*text}x")
+        let bytes = bytes.as_str().as_bytes()
+        for cut in 0..bytes.len() {
+            let events = events(heap, &[&bytes[..cut], &bytes[cut..]])
+            let last = Event.Pressed(key: Key.Char('x'), held: Modifiers())
+            // The `Z` is what follows the start of a key of Linux' console.
+            assert(events.last() == Some(&last))
+            assert(events.len() == if text.ends_with('Z') { 2 } else { 1 })
+        }
+    }
+}
+
+test "keys that come at once are each one" fn(heap: Heap) {
+    let given = events(heap, &["\x1b[Aa\x1b[1;5B\x1b\x1bb\x1b\x1b".as_bytes()])
+    let expected = [
+        (key: Key.Up, held: Modifiers()),
+        (key: Key.Char('a'), held: Modifiers()),
+        (key: Key.Down, held: CTRL),
+        (key: Key.Escape, held: Modifiers()),
+        (key: Key.Char('b'), held: ALT),
+        (key: Key.Escape, held: Modifiers()),
+        (key: Key.Escape, held: Modifiers()),
+    ]
+    assert(given.len() == expected.len())
+    for at in 0..expected.len() {
+        assert(given[at] == Event.Pressed(key: expected[at].key, held: expected[at].held))
+    }
+}
+
+test "bytes that are no character" fn(heap: Heap) {
+    let shown = |bytes: &[u8]| {
+        mut shown = String.new(heap)
+        for event in &events(heap, &[bytes]) {
+            match event {
+                .Pressed(key: .Char(c), held: _) => shown.append(*c),
+                _ => panic("it is no character"),
+            }
+        }
+        shown
+    }
+    // Latin-1's `é`, the end of a character with no start, and one past the last that there is.
+    assert(shown(&[0xe9]).as_str() == "\u{fffd}")
+    assert(shown(&[0xe9, 0x61]).as_str() == "\u{fffd}a")
+    assert(shown(&[0xe9, 0x61, 0x62, 0x63]).as_str() == "\u{fffd}abc")
+    assert(shown(&[0x80, 0x61]).as_str() == "\u{fffd}a")
+    assert(shown(&[0xf4, 0x90, 0x80, 0x80]).as_str() == "\u{fffd}\u{fffd}\u{fffd}\u{fffd}")
+    assert(shown(&[0xed, 0xa0, 0x80]).as_str() == "\u{fffd}\u{fffd}\u{fffd}")
+}
+
+test "what is pasted is one event" fn(heap: Heap) {
+    let sent = "\x1b[200~a\r\nb\rc\nd\x1b[Aé\r\x1b[201~x".as_bytes()
+    let expected = "a\nb\nc\nd\x1b[Aé\n"
+    for cut in 0..sent.len() {
+        let events = events(heap, &[&sent[..cut], &sent[cut..]])
+        assert(events.len() == 2)
+        assert(events[0] == Event.Pasted(String.from(heap, expected)))
+        assert(events[1] == Event.Pressed(key: Key.Char('x'), held: Modifiers()))
+    }
+    let nothing = events(heap, &["\x1b[200~\x1b[201~".as_bytes()])
+    assert(nothing.len() == 1)
+    assert(nothing[0] == Event.Pasted(String.new(heap)))
+}
+
+test "a long paste comes in parts that cut no character and no end of a line" fn(heap: Heap) {
+    // One byte before the most, a character of two or an end of a line of two.
+    for (at_cut:, first:) in &[
+        (at_cut: "é", first: PASTED_MAX - 1),
+        (at_cut: "\r\n", first: PASTED_MAX - 1),
+        (at_cut: "ab", first: PASTED_MAX),
+    ] {
+        mut sent = String.from(heap, "\x1b[200~")
+        for _ in 0..PASTED_MAX - 1 {
+            sent.append("x")
+        }
+        sent.append("${*at_cut}end\x1b[201~")
+        let events = events(heap, &[sent.as_str().as_bytes()])
+        assert(events.len() == 2)
+        let len = |nth: usize| match &events[nth] {
+            .Pasted(text) => text.len(),
+            _ => panic("it was pasted"),
+        }
+        assert(len(0) == *first)
+        // The line's end is one byte of two.
+        let all = PASTED_MAX - 1 + (if *at_cut == "\r\n" { 1 } else { 2 }) + "end".len()
+        assert(len(0) + len(1) == all)
+    }
+}

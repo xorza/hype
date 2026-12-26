@@ -53,6 +53,10 @@ and minimizes, and reads the screen. It takes the keys and the pointer of whoeve
 **`mac_desktop.py`** does it on a Mac, by `mac_hand.m`, a library in the program that gives AppKit the events. It needs nobody's leave and no screen, by
 `--ticks`. In CI it has no triangle either.
 
+`terminal/` holds `std.terminal` to a terminal, in the jobs `graphics` and `desktop`: **`terminal.py`** types at a pseudo one, as a person does, and compares what the program there tells of
+in a file, as the terminal has the rest. It looks at what the terminal was sent, and whether it is as it was after the end, after a panic and after a signal. On Windows it goes by a
+pseudo-console, which has the keys of any terminal and takes the rest for itself.
+
 `gpu/` holds [`hype.gpu`](../library/gpu/AGENTS.md) to what the GPU gives back, in the same job and with the validation layer: a program with no window
 that computes, copies and draws, and compares numbers and pixels. Its shaders are in `gpu/shaders`, and
 [`compile_shaders.py`](../library/gpu/compile_shaders.py) writes them as Hype. With `--whole` a GPU has to have what only some have, as that of CI does.

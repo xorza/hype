@@ -7,6 +7,7 @@ use core.ptr.from_address
 use core.sync.Atomic
 use core.target
 use core.target.Os
+use erased.Erased
 use intrinsics.{atomic_compare_swap, atomic_load, panic_end}
 use platform.{linux_child, system}
 use pool.{PAGE, SystemPages, pages_of}
@@ -154,8 +155,11 @@ fn runtime_fault(info: *mut u8, context: *mut u8) {
         runtime_panic("panic: out of stack")
         panic_end()
     }
-    // The program goes on where it was, and meets it again.
-    unsafe { system.forget_faults() }
+    unsafe {
+        put_back()
+        // The program goes on where it was, and meets it again.
+        system.forget_faults()
+    }
 }
 
 /// What a child runs on Linux until it is another program.
@@ -166,13 +170,38 @@ fn runtime_child(argument: *mut u8) {
     }
 }
 
+/// What a program changes outside itself and puts back, which has to be so however the program ends.
+pub trait Change {
+    /// The handler of a signal calls it, and any thread, so it takes no lock and no memory.
+    fn put_back(self: &Self)
+}
+
+/// Has the program put it back too where it ends by none of its own ways. `kept` is made of a `&dyn Change`, and both stay where they
+/// are until the program has ended.
+pub unsafe fn keep_change(kept: *Erased) {
+    unsafe { system.shared_word(system.CHANGE) }.store(u64.from(kept.address()))
+}
+
+/// What `keep_change` was given last.
+pub unsafe fn kept_change() -> Option[*mut Erased] {
+    from_address(usize.from(unsafe { system.shared_word(system.CHANGE) }.load()))
+}
+
+pub unsafe fn put_back() {
+    unsafe {
+        let kept = kept_change() else { return }
+        let change: &dyn Change = (*kept).get()
+        change.put_back()
+    }
+}
+
 /// What each panic calls before it prints. It returns to the first thread that panics, and to a
 /// panic of the same thread inside it; any other waits for the program's end.
 @lang(runtime_panic_lock)
 fn runtime_panic_lock() {
     let this = unsafe { system.thread_id() }
     match unsafe { system.shared_word(system.PANICKING) }.compare_swap(0, this) {
-        Ok(_) => (),
+        Ok(_) => unsafe { put_back() },
         Err(first) => if first != this { unsafe { system.halt() } },
     }
 }

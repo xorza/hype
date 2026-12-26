@@ -47,6 +47,13 @@ comptime SIGBUS = 10_i32
 comptime SIGSEGV = 11_i32
 comptime SIGPIPE = 13_i32
 comptime SIGCHLD = 20_i32
+/// `IGNBRK`, `BRKINT`, `PARMRK`, `ISTRIP`, `INLCR`, `IGNCR`, `ICRNL` and `IXON`.
+comptime RAW_INPUT = 0x3eb_u64
+/// `CSIZE` and `PARENB`, and `CS8`.
+comptime RAW_LINE = 0x1300_u64
+comptime CS8 = 0x300_u64
+/// `ECHO`, `ECHONL`, `ISIG`, `ICANON` and `IEXTEN`.
+comptime RAW_LOCAL = 0x598_u64
 comptime SIG_DFL = 0_usize
 pub comptime SIG_IGN = 1_usize
 /// What is called is told of the fault, `SA_SIGINFO`, and runs on the stack that `sigaltstack` names, `SA_ONSTACK`.
@@ -475,6 +482,44 @@ pub(parent) unsafe fn terminal_size(file: i32) -> Option[Size] {
     let into = size.as_mut_slice().as_mut_ptr()
     let given = unsafe { c.ioctl(file, TIOCGWINSZ, into) }
     (given == 0).then(|| posix.size_of_window(&size))
+}
+
+/// The `termios` of a terminal: four words of flags, the characters it goes by, and its speeds.
+pub unsafe fn mode_of(file: i32) -> Result[Array[u64, 9], IoError] {
+    mut mode: Array[u64, 9] = Array.filled(0)
+    unsafe { done(c.tcgetattr(file, mode.as_mut_slice().as_mut_ptr())) }?
+    Ok(mode)
+}
+
+/// It holds at once: what is left to show does not wait for a terminal that a person has stopped.
+pub unsafe fn set_mode(file: i32, mode: &Array[u64, 9]) -> Result[(), IoError] {
+    // The first is `TCSANOW`.
+    unsafe { done(c.tcsetattr(file, 0, mode.as_slice().as_ptr())) }
+}
+
+/// As `cfmakeraw`, but that a line that is printed still starts at the left. A read gives what there is, a byte or more.
+pub fn raw_mode(mode: &Array[u64, 9]) -> Array[u64, 9] {
+    mut raw = *mode
+    raw[0] = raw[0] & !RAW_INPUT
+    raw[2] = (raw[2] & !RAW_LINE) | CS8
+    raw[3] = raw[3] & !RAW_LOCAL
+    // `VMIN` is the 16th of the characters, and `VTIME` the next.
+    raw[6] = (raw[6] & !0xffff) | 1
+    raw
+}
+
+/// Has the system call `entry` on a signal.
+pub unsafe fn set_handler(signal: i32, entry: u64) {
+    // `SA_ONSTACK` and `SA_RESTART`, past the 4 bytes of the mask.
+    unsafe { set_action(signal, &[entry, 0x3 << 32, 0, 0]) }
+}
+
+/// Has the system end the program by a signal, once its handler returns.
+pub unsafe fn end_by(signal: i32) {
+    unsafe {
+        set_action(signal, &[u64.from(SIG_DFL), 0, 0, 0])
+        c.kill(c.getpid(), signal).drop()
+    }
 }
 
 pub(parent) unsafe fn close(file: i32) {
