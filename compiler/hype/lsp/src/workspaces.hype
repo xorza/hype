@@ -201,6 +201,10 @@ impl Workspaces {
                     Standing.Waits,
                 .Read(program:, ..) => {
                     let file = file_at(program, uri) else { return Standing.Alone }
+                    // Another document stands for the file, and a place in this one is none in that.
+                    if program.files()[file].text() != document.source.text() {
+                        return Standing.Alone
+                    }
                     check_file(program, file, || false).drop()
                     Standing.Checked(Checked(program:, file:, folder: workspace.folder.as_str()))
                 },
@@ -253,7 +257,7 @@ impl Workspaces {
                 }
                 for file in program.files().ids() {
                     let uri = uri_of(heap, &program.files()[file]) else { continue }
-                    if listener.documents.at(uri.as_str()) is Some(_) {
+                    if listener.documents.standing_for(uri.as_str()) is Some(_) {
                         if !check_file(program, file, pause) {
                             return false
                         }
@@ -399,7 +403,7 @@ fn uri_of(heap: Heap, file: &SourceFile) -> Option[String] {
 /// where there is no cache to write them to.
 pub fn name_of(heap: Heap, documents: &Documents, file: &SourceFile) -> Option[String] {
     let uri = uri_of(heap, file)?
-    match documents.at(uri.as_str()) {
+    match documents.standing_for(uri.as_str()) {
         Some((name:, ..)) => Some(String.from(heap, name)),
         None => Some(uri.move()),
     }

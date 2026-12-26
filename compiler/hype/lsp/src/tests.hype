@@ -1242,6 +1242,154 @@ test "a name is found in the workspace" fn(heap: Heap) {
     assert(bad.as_str().contains("-32602"))
 }
 
+test "a search that waits is answered as the last file closes" fn(heap: Heap) {
+    let open =
+        "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":1,\"text\":\"\"}}}"
+    let change =
+        "{\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":2},\"contentChanges\":[{\"text\":\"fn\"}]}}"
+    let search = "{\"id\":7,\"method\":\"workspace/symbol\",\"params\":{\"query\":\"a\"}}"
+    let close =
+        "{\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\"}}}"
+    for has_change in &[false, true] {
+        mut server = started(heap, START)
+        mut out = String.new(heap)
+        server.receive(open.as_bytes(), &mut out).drop()
+        if *has_change {
+            server.receive(change.as_bytes(), &mut out).drop()
+        }
+        server.receive(search.as_bytes(), &mut out).drop()
+        assert(out.is_empty())
+        server.receive(close.as_bytes(), &mut out).drop()
+        let said = messages(heap, out.as_str())
+        assert(said.as_str() == "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":[]}")
+    }
+}
+
+/// The names of the documents whose home is asked for next, and of what is read, until nothing is left to do.
+fn asked_for(heap: Heap, server: &mut Server, disk: &Disk) -> String {
+    mut asked = String.new(heap)
+    mut out = String.new(heap)
+    while server.work(&mut out) is Some(work) {
+        match &work {
+            .House(path:, ..) => asked.append("${*path} "),
+            .Read(texts:, ..) => {
+                let manifest = texts.get("file:///w/package.hype")
+                asked.append(if manifest is Some(_) { "open" } else { "disk" })
+            },
+            _ => { },
+        }
+        done(heap, server, disk, work.move(), &mut out)
+    }
+    asked
+}
+
+test "a manifest that opens or closes says anew what each file belongs to" fn(heap: Heap) {
+    let disk = disk_of(
+        heap,
+        &[(path: "/w/package.hype", text: MANIFEST), (path: "/w/src/a.hype", text: "")],
+    )
+    let open = |path: &Str| String.from(
+        heap,
+        "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://${path}\",\"version\":1,\"text\":\"\"}}}",
+    )
+    let close = |path: &Str| String.from(
+        heap,
+        "{\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":\"file://${path}\"}}}",
+    )
+    mut server = started(heap, START)
+    let steps = [
+        (message: open("/w/src/a.hype"), asked: "/w/src/a.hype disk"),
+        (message: open("/w/package.hype"), asked: "/w/src/a.hype /w/package.hype open"),
+        (message: close("/w/package.hype"), asked: "/w/src/a.hype disk"),
+        // A module says nothing of the others.
+        (message: open("/w/src/b.hype"), asked: "/w/src/b.hype disk"),
+        (message: close("/w/src/b.hype"), asked: "disk"),
+    ]
+    for step in &steps {
+        mut out = String.new(heap)
+        server.receive(step.message.as_str().as_bytes(), &mut out).drop()
+        assert(asked_for(heap, &mut server, &disk).as_str() == step.asked)
+    }
+}
+
+test "of two documents of one file the last one stands for it" fn(heap: Heap) {
+    let disk = disk_of(
+        heap,
+        &[(path: "/w/package.hype", text: MANIFEST), (path: "/w/src/a.hype", text: "")],
+    )
+    mut server = started(heap, START)
+    mut out = String.new(heap)
+    // `link` leads to `a.hype`, which has a line more there.
+    for (path:, text:) in &[
+        (path: "/w/src/a.hype", text: "fn a() -> u8 { true }"),
+        (path: "/w/src/link", text: "\\nfn a() -> u8 { true }"),
+    ] {
+        let message = String.from(
+            heap,
+            "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://${*path}\",\"version\":1,\"text\":\"${*text}\"}}}",
+        )
+        server.receive(message.as_str().as_bytes(), &mut out).drop()
+    }
+    while server.work(&mut out) is Some(work) {
+        match work.move() {
+            .Place(name:, ..) => {
+                server.placed(name.as_str(), Some(String.from(heap, "/w/src/a.hype")), &mut out)
+            },
+            work => done(heap, &mut server, &disk, work.move(), &mut out),
+        }
+    }
+    let said = told(heap, messages(heap, out.as_str()).as_str())
+    assert(
+        said.as_str() ==
+            "file:///w/src/link 1: 1-1 expected `u8`, found `bool`;\nfile:///w/src/a.hype 1:\n",
+    )
+    // A place in the other text is none in the program's.
+    for (path:, is_there:) in &[
+        (path: "/w/src/a.hype", is_there: false),
+        (path: "/w/src/link", is_there: true),
+    ] {
+        let line = if *is_there { 1_usize } else { 0 }
+        let asked = question(heap, 7, "hover", *path, line, 3)
+        let answer = said_of(heap, &mut server, &disk, asked.as_str())
+        assert(answer.as_str().contains("\"contents\"") == *is_there)
+    }
+}
+
+test "a request that is given up ends where it waits" fn(heap: Heap) {
+    let disk = disk_of(
+        heap,
+        &[(path: "/w/package.hype", text: MANIFEST), (path: "/w/src/a.hype", text: "")],
+    )
+    mut server = started(heap, START)
+    told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 1, "fn a() { }").drop()
+    let cancel = "{\"method\":\"$/cancelRequest\",\"params\":{\"id\":7}}"
+    let search = "{\"id\":7,\"method\":\"workspace/symbol\",\"params\":{\"query\":\"a\"}}"
+    let given_up =
+        "{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32800,\"message\":\"the request was given up\"}}"
+    mut out = String.new(heap)
+    let rename = question_with(heap, "rename", 0, 3, "\"newName\":\"b\"")
+    server.receive(rename.as_str().as_bytes(), &mut out).drop()
+    assert(out.is_empty())
+    server.receive(cancel.as_bytes(), &mut out).drop()
+    assert(messages(heap, out.as_str()).as_str() == given_up)
+    assert(server.work(&mut out) is None)
+    // It has its answer, and one that is asked again has another.
+    out.clear()
+    server.receive(cancel.as_bytes(), &mut out).drop()
+    assert(out.is_empty())
+    server.receive(rename.as_str().as_bytes(), &mut out).drop()
+    assert(server.work(&mut out) is Some(.Read(..)))
+    // A search, which waits for the programs.
+    mut server = started(heap, START)
+    let open =
+        "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":1,\"text\":\"\"}}}"
+    out.clear()
+    for message in &[open, search, cancel] {
+        server.receive(message.as_bytes(), &mut out).drop()
+    }
+    assert(messages(heap, out.as_str()).as_str() == given_up)
+}
+
 test "no more questions wait than are kept" fn(heap: Heap) {
     mut server = started(heap, START)
     mut out = String.new(heap)

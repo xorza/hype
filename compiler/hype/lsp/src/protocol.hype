@@ -19,6 +19,8 @@ pub enum Failure {
     BadParams,
     /// It comes before the start.
     NotStarted,
+    /// The editor gave it up.
+    Cancelled,
     /// Its document has another text since.
     Changed,
     /// More wait than the server keeps.
@@ -33,6 +35,7 @@ impl Failure {
             .UnknownMethod => -32601,
             .BadParams => -32602,
             .NotStarted => -32002,
+            .Cancelled => -32800,
             .Changed => -32801,
             .TooMany => REQUEST_FAILED,
         }
@@ -45,6 +48,7 @@ impl Failure {
             .UnknownMethod => "the server has no such method",
             .BadParams => "the parameters are not the method's, or their document is not open",
             .NotStarted => "`initialize` comes first",
+            .Cancelled => "the request was given up",
             .Changed => "the document changed before the answer",
             .TooMany => "too many requests wait for an answer",
         }

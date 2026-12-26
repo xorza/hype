@@ -33,16 +33,18 @@ impl Documents {
         self.files.iter()
     }
 
-    /// The open file whose real path has the URI `uri`, and the editor's name for it.
-    pub fn at(self: &Self, uri: &Str) -> Option[(name: &Str, document: &Document)] {
+    /// The document that has the text of the file whose real path has the URI `uri`, and the editor's name for it.
+    /// Of several that a link gives one file, it is the one opened last: the others are of no program.
+    pub fn standing_for(self: &Self, uri: &Str) -> Option[(name: &Str, document: &Document)] {
+        mut standing: Option[(name: &Str, document: &Document)] = None
         for (key: name, value: document) in &self.files {
             if &document.place is .Known(uri: known, ..) {
                 if known.as_str() == uri {
-                    return Some((name: name.as_str(), document:))
+                    standing = Some((name: name.as_str(), document:))
                 }
             }
         }
-        None
+        standing
     }
 
     /// Whether a document is checked in `folder`.
@@ -69,10 +71,14 @@ impl Documents {
     /// The texts of those that lie on the disk, by the URIs of their real paths.
     pub fn texts(self: &Self) -> Map[String, String] {
         mut texts = Map.new(self.heap)
-        for (value: document, ..) in &self.files {
+        for (key: name, value: document) in &self.files {
             if &document.place is .Known(uri:, ..) {
-                let text = String.from(self.heap, document.source.text())
-                texts.insert(String.from(self.heap, uri.as_str()), text.move()).drop()
+                let uri = uri.as_str()
+                if self.standing_for(uri) is Some((name: standing, ..)) &&
+                        standing == name.as_str() {
+                    let text = String.from(self.heap, document.source.text())
+                    texts.insert(String.from(self.heap, uri), text.move()).drop()
+                }
             }
         }
         texts
