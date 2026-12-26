@@ -573,11 +573,6 @@ Needs: backend-8      Waits for the owner: nothing
       comes. `Functions` ends between the two, so 139 MiB are gone before the object grows. The join asserts that it took every function of the list. Test: with a `Threads` that runs its calls backwards, the object of a small program is the same, field by field, as with one that runs them in order. The bytes of `hype` are the same before and after.
 - [ ] `codegen/src/compiler.hype:121`: `join` puts saved registers and returns into the object, then the function, then its relocations. The object gives a function whatever was put before it, so another order gives them to the next one with no error. Target: `Symbols.add(program, function: WrittenFunction, resolved:)`, with `Symbols.object` private and `finish` giving it.
 
-#### backend-28. Write the common part of the runtime once
-Files: `codegen/src/runtime.hype`, `codegen/src/aarch64/runtime.hype`, `codegen/src/x86_64/runtime.hype`, both `runtime/linux.hype`, both `assembler.hype`
-Needs: backend-8      Waits for the owner: nothing
-- [ ] `codegen/src/aarch64/runtime.hype:21`, `codegen/src/x86_64/runtime.hype:21`: `run`, `write_main`, the end of a panic that is told, the exit status and the text "not moved" are written twice. Target: `Runtime[M]` of section 2. What starts and ends a program, a thread and a fault stays with each architecture. Test: the bytes of a program for each target are the same before and after.
-
 ### Speed
 
 #### backend-29. Take the checks off a difference that a test before allows
@@ -660,3 +655,4 @@ Needs: backend-6, backend-7, backend-8, backend-25      Waits for the owner: not
 - **backend-11**: `Fault.NotSaved` names the register and not a value, as what an instruction loses is no value's, and an operand in a register that another value is asked in needs no fault of its own: a register holds one value, so that is a `Misread`.
 - **backend-22**: each place in a PE image is made by one function that refuses what passes 2 GiB, not checked at three of them, as a table made between two checks writes its address in 32 bits.
 - **backend-23**: each library has its name, also the system's, which the backend takes from the target, so no import is of none. For Mach-O a list of numbers by library, not an order, as a program loads the system's where no import names it.
+- **backend-28**: three functions over a `Machine`, not a `Runtime[M]` of three fields: each uses two of them, and the end of a panic that is told asks the system, which is each architecture's own.

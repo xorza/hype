@@ -12,7 +12,7 @@ use runtime.{PROT_READ, PROT_WRITE}
 use width.Width
 use x86_64.assembler.X64Assembler
 use x86_64.inst.{BinaryOp, Cond, Inst, ShiftOp}
-use x86_64.reg.{R10, R11, R12, R8, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP}
+use x86_64.reg.{R10, R11, R12, R8, RAX, RBX, RCX, RDI, RDX, RSI, RSP}
 
 /// `write(fd, bytes, len)`.
 comptime SYS_WRITE: u64 = 1

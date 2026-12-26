@@ -515,7 +515,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| backend-28 | Write the common part of the runtime once | The runtime's common half once | - |
 | core-std-18 | `fs`, `process` and `env` stand apart from `platform` | The system apart from the effects; cuts a ring of 16 files | core-std-2 to core-std-5 |
 | core-std-20 | The idle workers as a type that is tested | Who waits is one state, which a test can drive | - |
 | core-std-21 | `float.hype` is three modules | Floats in three modules | - |

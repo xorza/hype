@@ -5,7 +5,7 @@
 use any_reg.AnyReg
 use collections.id.Id
 use core.panic.panic
-use machine.{Machine, Main, Mem, Start}
+use machine.{Machine, Mem, Start}
 use names.{Named, Names}
 use reg.Reg
 use runtime.{EXIT_PANIC, NOT_MOVED, STDERR, pass_line, run}
