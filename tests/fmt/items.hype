@@ -167,7 +167,17 @@ unsafe extern fn f(a: i32, ... // more
 , )
 extern  fn called( a:i32,f :extern   fn( *u8,extern fn( ) , )->i32 )  ->i32{ a }
 unsafe extern fn called_with_a_long_name(a: i32, notify: Option[extern fn(*mut u8, i32) -> i32], data: *mut u8) -> i32 uses Out { a }
+/// Blanks at the end say nothing.   
+///  
+///	Nor does a tab.	
 impl A {
     use b
     use a
 }
+
+
+// The last word.
+
+// And the very last.
+
+

@@ -21,6 +21,8 @@ use crate::bootstrap::{BOOTSTRAP, bootstrap};
 use crate::compiler::scratch_left_in;
 use crate::compiler::{COMPILER, PACKAGE, checkers, hype};
 use crate::host::{HOST, LINUX_HOSTS, TARGETS, WINDOWS, executable_name, mark_of_hype};
+#[cfg(unix)]
+use crate::links_among_modules_are_told;
 use crate::program::Program;
 use crate::random_program::RandomPrograms;
 use crate::run::{End, Run, WELL, ended, gave, printed, transcript};
@@ -1074,8 +1076,16 @@ fn never_called() { unsafe { unused() } }
     assert_eq!(libraries[1].1, ["_WSASetLastError", "_WSAGetLastError"]);
     assert_eq!(libraries[2].1, ["_BCryptCloseAlgorithmProvider"]);
 
-    let of_linux = "--- stderr\nerror: an external function names its library on Linux, as \
-                    `extern \"libc.so.6\"`, and `GetTickCount64` names none\n--- status 1\n";
+    let of_linux = format!(
+        "\
+--- stderr
+{}/src/main.hype:2:18: error: an external function names its library on Linux, as `extern \"libc.so.6\"`, and `GetTickCount64` names none
+unsafe extern fn GetTickCount64() -> u64
+                 ^^^^^^^^^^^^^^
+--- status 1
+",
+        program.name
+    );
     assert_eq!(built("x86_64-linux"), of_linux);
 }
 
@@ -1166,6 +1176,13 @@ fn a_name_that_starts_with_a_dot_is_no_module() {
     for command in ["check", "fmt"] {
         assert_eq!(hype(&folder, &[command]), printed(""), "{command}");
     }
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_link_is_no_module() {
+    links_among_modules_are_told("self/module_links", |folder| hype(folder, &["check"]));
 }
 
 /// Whoever starts a program finds a whole one, also while it is built again.

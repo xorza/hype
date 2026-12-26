@@ -9,6 +9,7 @@ use core.vec.Vec
 use formatter.item.{assigned, file}
 use gap.Gap
 use layout.{GroupKind, Layout, Mark, Op}
+use source.span.Span
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId, NodeList}
 use syntax.token.{TokenId, TokenKind}
@@ -54,7 +55,7 @@ impl Formatter {
             .Manifest(entries) => formatter.manifest(entries),
             _ => { panic("a root is a file or a manifest") },
         }
-        formatter.comments()
+        formatter.last_comments()
         assert(formatter.kind() == TokenKind.Eof)
         let Formatter(layout:, ..) = formatter.move()
         layout
@@ -97,8 +98,18 @@ impl Formatter {
         self.pass()
     }
 
-    /// Goes past the next token, which something else is written for.
+    /// Writes the next token, a line of documentation, with no blanks at its end.
+    pub fn doc(self: &mut Self) {
+        self.comments()
+        let span = self.ast.tokens().span(self.text, self.next)
+        let written = self.text[span.start()..span.end()].trim_ascii().len()
+        self.layout.push(Op.Text(Span.new(span.start(), span.start() + written)))
+        self.pass()
+    }
+
+    /// Goes past the next token, which something else is written for, and which no comment stands before.
     pub fn pass(self: &mut Self) {
+        assert(!self.is_commented())
         self.end = self.ast.tokens().span(self.text, self.next).end()
         self.reach(self.next.index() + 1)
     }
@@ -140,12 +151,6 @@ impl Formatter {
         }
     }
 
-    /// Goes past a token of `kind` that what is written before it stands for.
-    pub fn skip(self: &mut Self, kind: TokenKind) {
-        assert(self.kind() == kind)
-        self.reach(self.next.index() + 1)
-    }
-
     /// Writes the word that a name of a pattern has, or the brackets around several.
     pub fn binding_word(self: &mut Self) {
         self.eat_word(TokenKind.KwLet)
@@ -174,7 +179,24 @@ impl Formatter {
         }
     }
 
-    /// Writes the comments that end a block or a list, before its closing token.
+    /// Whether a comment stands between `token` and the one before it.
+    pub fn is_after_comment(self: &Self, token: TokenId) -> bool {
+        let tokens = self.ast.tokens()
+        mut before = token.index()
+        loop {
+            if before == 0 {
+                return false
+            }
+            before -= 1
+            if tokens.kind_at(before) != TokenKind.Newline {
+                break
+            }
+        }
+        let start = tokens.span(self.text, TokenId.new(before)).end()
+        self.text[start..tokens.get(token).start].find('/') is Some(_)
+    }
+
+    /// Writes the comments that end a file, a block or a list, before what closes it.
     pub fn last_comments(self: &mut Self) {
         self.trailing()
         mut is_blank = self.gap.is_blank_next()

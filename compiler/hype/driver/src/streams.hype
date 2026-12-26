@@ -9,6 +9,7 @@ use core.sync.Mutex
 use load_error.LoadError
 use package_files.of_path
 use source.page.{COLUMNS_MAX, Page}
+use source.report.Report
 use std.out.Out
 use std.terminal.{Stream, Terminal}
 
@@ -27,6 +28,14 @@ pub fn page() -> Page
         None => COLUMNS_MAX,
     }
     Page(paint: Terminal.paint(Stream.Error), columns:)
+}
+
+/// Tells what is wrong as it prints.
+pub fn tell_report(heap: Heap, report: &Report)
+        uses Out, Terminal {
+    mut told = String.new(heap)
+    report.render(page(), &mut told)
+    tell(told.as_str())
 }
 
 /// Writes `text`, which the command was run for, to the standard output: a part of it is no success.

@@ -4,7 +4,9 @@ use core.panic.assert
 use core.string.String
 use manifest.content_hash.ContentHash
 use source.hidden_char.Untrusted
+use source.page.Page
 use source.readable.readable
+use source.report.Report
 
 /// Why a release cannot be used.
 pub enum ReleaseError {
@@ -27,22 +29,33 @@ pub enum ReleaseError {
     NotKept,
 }
 
+impl ReleaseError {
+    /// Adds what its line leaves out to a report of it.
+    pub fn remark(self: &Self, heap: Heap, report: &mut Report) {
+        match self {
+            .Git(output) => for line in output.as_str().lines() {
+                if !line.is_empty() {
+                    report.remark(heap, line)
+                }
+            },
+            .OtherContent(stated:, found:) => {
+                report.remark(heap, String.from(heap, "its hash is ${*found}").as_str())
+                report.remark(heap, String.from(heap, "and not ${*stated}").as_str())
+            },
+            _ => (),
+        }
+    }
+}
+
 /// What stands after the release's own name.
 impl Show for ReleaseError {
     fn show(self: &Self, out: &mut Writer) {
         match self {
-            .Git(output) => {
-                out.write("is not fetched")
-                for line in output.as_str().lines() {
-                    out.write("\n    ${Untrusted(text: line)}")
-                }
-            },
+            .Git(_) => out.put("is not fetched"),
             .GitListing => out.write(
                 "is not read: `git show` prints another count of bytes than it lists",
             ),
-            .OtherContent(stated:, found:) => out.write(
-                "holds something else than is stated: its hash is\n    ${*found}, and not\n    ${*stated}",
-            ),
+            .OtherContent(..) => out.put("holds something else than is stated"),
             .NoPackage(folder) => if folder.is_empty() {
                 out.write("is no package: it has no `package.hype`")
             } else {
@@ -79,15 +92,18 @@ test "each error says what is wrong with the release" fn(heap: Heap) {
             error: ReleaseError.NameNotText(text("\u{fffd}\x1b.hype")),
             shown: "holds the file `\u{fffd}\\u{001B}.hype`, whose name is not UTF-8",
         ),
-        // The words of `git` may be of any language. What would move the cursor is shown by its number.
-        (
-            error: ReleaseError.Git(
-                readable(heap, &[0xd3, 0x90, 0x1b, 0x5b, 0x41, 0xff, 0x0a, 0x62]),
-            ),
-            shown: "is not fetched\n    \u{4d0}\\u{001B}[A\u{fffd}\n    b",
-        ),
     ]
     for case in &cases {
         assert(String.from(heap, "${case.error}").as_str() == case.shown)
     }
+}
+
+test "what a release is refused for is told below it" fn(heap: Heap) {
+    // The words of `git` may be of any language. What would move the cursor is shown by its number.
+    let said = readable(heap, &[0xd3, 0x90, 0x1b, 0x5b, 0x41, 0xff, 0x0a, 0x0a, 0x62])
+    mut report = Report.nowhere(heap, String.from(heap, "wrong"))
+    ReleaseError.Git(said.move()).remark(heap, &mut report)
+    mut out = String.new(heap)
+    report.render(Page(), &mut out)
+    assert(out.as_str() == "error: wrong\nnote: \u{4d0}\\u{001B}[A\u{fffd}\nnote: b\n")
 }

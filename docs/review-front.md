@@ -25,53 +25,8 @@ export struct Location { export file: FileId, export span: Span }
 ```
 A place in one file. Moved so that `span` and `source_file` import each other no more.
 
-```hype
-// source/src/diagnostic.hype
-/// What a diagnostic is about. The order of the variants is the order they print in.
-@derive(Copy, Eq)
-export enum Place {
-    /// No file: a program too large, a target with no backend.
-    Nowhere,
-    /// A file itself, as its name: no line of it is shown.
-    File(file: FileId),
-    Span(at: Location),
-}
-```
-- `Nowhere` renders as `error: message`. It is the one new case; `Place` stays `Copy`, `Eq` and `Ord`, enforced by the derive and the hand-written `Ord`.
-- The words `error: `, `warning: ` and `note: ` are written in `diagnostic.hype` alone. `tests/harness/tests/hype/messages.rs` holds that each text is shown by a test.
 - A name of a file is written through `Untrusted`, in `Diagnostic.render` and `Position.show`.
 
-```hype
-// source/src/report.hype
-/// Files, and what is wrong in them, where no program holds both.
-export struct Report { files: Table[SourceFile], errors: Vec[Diagnostic] }
-
-impl Report {
-    export fn new(heap: Heap) -> Report
-    /// One error about the file or folder `path`, of which no text is needed.
-    export fn of_path(heap: Heap, path: &Str, message: String) -> Report
-    /// One error about nothing that has a path.
-    export fn nowhere(heap: Heap, message: String) -> Report
-    export fn file(self: &mut Self, source: SourceFile) -> FileId
-    export fn add(self: &mut Self, error: Diagnostic)
-    export fn files(self: &Self) -> &Table[SourceFile]
-    /// In the order they print in.
-    export fn errors(self: &Self) -> &[Diagnostic]
-    export fn render(self: &Self, out: &mut String)
-}
-
-// source/src/source_file.hype
-impl SourceFile {
-    /// A file of which only the name is known. It has no text, so it is never too long.
-    export fn of_name(heap: Heap, name: String) -> SourceFile
-}
-
-@when(test)
-export fn file_of(heap: Heap, name: &Str, text: &Str) -> SourceFile
-```
-- `Report` owns the errors met before there is a `Program`: those of manifests, workspaces, the cache, `git`.
-- Each place in it is of one of its files: `add` asserts it.
-- Its errors are sorted by place, by `add`, which keeps equal ones in the order they came.
 - `file_of` takes the name too, and replaces the copies in `sema` and `ide`.
 
 #### `syntax`
@@ -387,42 +342,6 @@ impl Server {
 ```
 - `lsp.workspaces.Unread` goes; `Report` takes its place.
 
-#### `ir`, `codegen`, `driver`: errors
-
-```hype
-// ir/src/error.hype
-impl Unbuilt { export fn diagnostic(self: &Self, program: &Program) -> Diagnostic }
-// codegen/src/error.hype
-impl CodegenError { export fn diagnostic(self: &Self, program: &Program) -> Diagnostic }
-
-// driver/src/executable.hype
-pub enum BuildError {
-    Codegen(cause: CodegenError),
-    Link(cause: LinkError),
-    Output(path: String, cause: IoError),
-    /* and `NoFile(path: String)` of driver-12 */
-}
-impl BuildError { pub fn render(self: &Self, heap: Heap, program: &Program, out: &mut String) }
-pub fn write(…) -> Result[(), BuildError]
-pub enum RunError { Start(program: String, cause: IoError), Ended(ended: Ended) }
-pub fn run(…) -> Result[u8, RunError]
-
-// driver/src/load_error.hype
-pub enum LoadError { /* as today */ Manifest(report: Report) }
-impl LoadError { pub fn report(self: Self, heap: Heap) -> Report }
-
-// driver/src/release_error.hype
-pub enum ReleaseError {
-    /* as today */
-    /// A name of the repository that is no text, as it is shown.
-    NameNotText(shown: String),
-    /// `git` gave something else than what it was asked for.
-    GitListing,
-}
-```
-- `LinkError` and `IoError` stay values with `Show` and no prefix; the driver makes them a diagnostic.
-- `LoadError` has no `Show` at the end: `report` is the only way it is told.
-
 #### Parsing on threads
 
 ```hype
@@ -611,7 +530,6 @@ The rings `ast` with `parser` and `tokens` with `lexer` in `syntax` stay: a tree
 - **The formatter trims the blanks at the end of a line of documentation**, as `docs/DESIGN.md:343` has one formatted text for one program. A line break is written `\`, as [CommonMark](https://spec.commonmark.org/0.31.2/#hard-line-breaks) has it. Refused: exactly two kept, as rustfmt does, a mark with a meaning that nobody sees.
 - **The language server honors `prepareSupport`, and serves no editor without the outline as a tree or the later kinds of names**, which `compiler/hype/lsp/AGENTS.md` says. The protocol lets the first be sent only where it was asked for. Refused: two forms of the outline and a second table of kinds, some 80 lines for editors that nobody named.
 - **An arm of a `match` ends its temporary values as a block does**, which both compilers do and `docs/DESIGN.md:576` gains: "those of a block's last expression, and of an arm's, end before …". Rust [lists the body of an arm](https://doc.rust-lang.org/reference/destructors.html#temporary-scopes) among the scopes. Refused: the contrary, a change of both compilers with no gain.
-- **A link under `src` that leads out of the package, or to a file that is a module already, is an error**, so one file has one name in the compiler and in the editor. Go passes over links when it [lists packages](https://github.com/golang/go/issues/17451). Refused: both names kept, as Rust allows, by which a question of the editor needs two paths, and a file of two packages needs a rule. A package whose own folder is behind a link is none. Cost: who shares a file by a link makes a package of it.
 
 ## 3. Questions for the owner
 
@@ -621,37 +539,9 @@ None is open: each answer is among the decisions of section 2.
 
 A shared case is one that both compilers read. The bootstrap writes its expected file, and a change of a rule or of a text goes into both compilers in the batch that has the case.
 
-#### front-10. One model for all errors
-Files: `compiler/hype/source/src/diagnostic.hype`, `ir/src/error.hype`, `ir/package.hype`, `codegen/src/error.hype`, `driver/src/executable.hype`, `load_error.hype`, `release_error.hype`, `main.hype`, `sema/src/program/error/package_error.hype`, `syntax/src/syntax_errors.hype`; `compiler/c/src/codegen/image.c`; `tests/build/`, `tests/target/`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/driver/src/executable.hype:96-154`: `Unbuilt` and `CodegenError` name functions, and the driver prints no place. Target: `diagnostic(&Program)` on each; the place is the name of the function; the second function of `TwoLibraries` and `OneFile` is a note at its place; `NoRuntime` and `Unsupported` are `Nowhere`. In C, `image.c:130-215` calls `render` with the function's file and the span of its name. `ir` gets a dependency on `source`.
-      Test: `tests/target/extern_linux.out` starts with `src/main.hype:<line>:<col>: error: an external function names its library on Linux` with the line and a caret under `getpid`; `tests/build/frame_too_large.out` with the place of `main`. `tests/harness/tests/hype/self_hosted.rs:995` has the text too.
-- [ ] `compiler/hype/driver/src/executable.hype:27`, `:69`: `write` and `run` give a `String`. Target: `BuildError` with the path in `Output`, `RunError`, and `BuildError.render`.
-      Test: an output in a folder that is a file prints `<path>: error: …` as today.
-- [ ] `compiler/hype/driver/src/load_error.hype:61`: 19 variants write `error: ` by hand, and six places of `main.hype` too. Target: `Place.Nowhere`; `LoadError.report`; one `tell_report` in the driver. The lines of `ReleaseError.Git` and `OtherContent` (`release_error.hype:25-33`) become a message and a note for each.
-      Test: a table of each variant and what it prints; the texts are those of today, but for the notes. `grep 'error: ' compiler/hype/driver/src` finds tests alone.
-- [ ] `compiler/hype/sema/src/program/error/package_error.hype:89`, `:122`, `:148`, `:160`, `:172`, `compiler/hype/syntax/src/syntax_errors.hype:22`: five early returns build a `Diagnostic` for the sake of its place, and `render_errors` writes one out that `SyntaxError.diagnostic` gives. Target: `place: Place` in the tuple; `error.diagnostic(heap, file).render(files, out)`.
-      Test: the cases that exist.
-
-#### front-13. The formatter's lines and comments
-Files: `compiler/hype/fmt/src/formatter.hype`, `printer.hype`, `formatter/expression.hype`, `formatter/item.hype`, `tests/fmt/`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/fmt/src/printer.hype:286`: a last argument that ends in an empty block is measured up to the wrong line end, so the line stays at 101 columns for good. Target: `Until.Tail(at, end)`, taken where `at < next && next < end`.
-      Test: a line of 100 columns stays, the same with one letter more breaks into a line for each argument.
-- [ ] `compiler/hype/fmt/src/formatter.hype:143`: `skip` leaves the end of the last token behind, so a comment after `width:` / `width, // in cells` moves to the next field. Target: `pass`; `skip` goes.
-      Test: that text gives `width:, // in cells`.
-- [ ] `compiler/hype/fmt/src/formatter.hype:57`: a comment at the end of a file loses the blank line before it. Target: `last_comments()`.
-      Test: `fn a() { }\n\n// end\n` stays; a file of comments alone stays; the same in a manifest.
-- [ ] `compiler/hype/fmt/src/formatter/expression.hype:609`: a comment before the dot of a single call puts the call in the column of the statement. Target: `first_dot` also gives the first dot with a comment before it.
-      Test: `let count = names // all of them` / `.len()` has `.len()` one level in.
-- [ ] `compiler/hype/fmt/src/formatter/expression.hype:626`: `Type[A].new(…)` is split before `.new`, `Type.new(…)` is not. Target: one link of brackets is stepped over.
-      Test: `Compiler[A64].new(a).compile(b)` breaks only before `.compile`. The repository is formatted again in the same change (`compiler/hype/codegen/src/compile.hype:42-48`).
-- [ ] `compiler/hype/fmt/src/formatter/item.hype:65`: blanks at the end of a line of documentation stay. Target: they are trimmed, always; `same` compares the lines as they are written.
-      Test: `/// Doc   ` gives `/// Doc`.
-
 #### front-14. The formatter's check of itself
 Files: `compiler/hype/fmt/src/same.hype`, `format_tree.hype`, `used_names.hype` (new), `formatter/used_names.hype`, `syntax/src/node.hype`, `driver/src/format_run.hype`, `ide/src/text_edit.hype`, `tests/harness/tests/hype/formatter.rs`
-Needs: front-13      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/hype/fmt/src/same.hype:71-157`: two trees are compared as printed text, and a `@derive` is found by the words of that print. A change of the print changes what the check lets pass. Target: `Node.pairs`; runs of `use` in the file and of `@derive` as sorted lists; `used_names` moves to the root of `fmt`.
       Test: the two tests of `same.hype` stay; a changed operator, a dropped `mut` and a moved `use` of a body each differ.
 - [ ] `compiler/hype/fmt/src/same.hype:14`: the panic says neither the file nor the line. Target: `Difference`, and `format` takes the name.
@@ -690,12 +580,6 @@ Needs: front-19      Waits for the owner: nothing
       Test: the tests that exist, and new rows: two workspaces of which one closes, `placed` with no path, a question while its workspace cannot be read, a hover counted in UTF-8, a header of 4,097 bytes.
 - [ ] `tests/harness/tests/hype/lsp.rs:479`: the texts that nobody wrote are asked 11 kinds of question and never for the outline, the folds, the formatted text or a symbol of the workspace, all of which work on broken texts. Target: the four in `KINDS`, each with its own parameters.
       Test: the server answers all of them over every changed case.
-
-#### front-21. One file, one module
-Files: `compiler/hype/driver/src/package_files.hype`, `package_loader.hype`, `load_error.hype`, `editor.hype`, `lsp/AGENTS.md`, `compiler/c/src/driver/program.c`
-Needs: front-10      Waits for the owner: nothing
-- [ ] `compiler/hype/driver/src/editor.hype:31`, `package_loader.hype:215`: a module behind a link has the link's name in the program and the real one in the editor, so the editor tells its syntax errors alone. Target: `package_files.modules` gives an error for a link whose real path is outside of the package's folder, or is another module's. In both compilers.
-      Test: a link to `../shared/x.hype` and one from `src/a.hype` to `src/b.hype` are errors with the path of the link; a package whose folder is behind a link is none.
 
 #### front-22. Less waiting in the editor
 Files: `compiler/hype/lsp/src/workspaces.hype`, `documents.hype`, `document.hype`, `server.hype`, `compiler/hype/sema/src/check.hype`, `docs/research/`
@@ -745,7 +629,7 @@ Needs: front-14, front-24      Waits for the owner: nothing
 
 #### front-26. A chain is as long as it likes
 Files: `compiler/hype/syntax/src/{parser,error}.hype`, `compiler/hype/syntax/src/chain.hype` (new), `compiler/hype/fmt/src/`, `compiler/hype/sema/src/{check,mir}/`, `compiler/hype/ide/src/`, `compiler/c/src/syntax/{parser,token}.c`, `compiler/c/src/sema/`, `tests/syntax/`, `tests/run/`, `tests/fmt/`
-Needs: front-10, sema-bodies-15, sema-bodies-17, c-19      Waits for the owner: nothing
+Needs: sema-bodies-15, sema-bodies-17, c-19      Waits for the owner: nothing
 - [ ] `compiler/hype/syntax/src/parser.hype:364`, `compiler/c/src/syntax/parser.c:138`: a node is as deep as its deepest part and one more, so a chain counts by its length, and the text of the error says so. Target: `chain.hype` has `links(tree, node, into)`, which puts the links of a chain from its first operand outward into a buffer that the caller keeps: a binary operator whose left side is one of the same precedence, a call, a field, an index or a `?` of one,
       an alternative of a pattern, an `else if`. Such a node is as deep as its deepest part that is no link, and one more. The error loses its half sentence. The number of links is bounded by the length of the file.
 - [ ] Each walk that calls itself for a left side or an `else`: the formatter, the checker, the lowering, the dumps, the editor's walks, and those of the bootstrap. Target: it asks for the links and goes along them by a loop, so its stack grows with the nesting alone. What checks a chain gives each link its type in the same order as today, so no error moves.
@@ -782,3 +666,8 @@ Needs: front-10, sema-bodies-15, sema-bodies-17, c-19      Waits for the owner: 
 - **front-16**: a field's default is cut as a constant's value is, and one that a function makes at its body, as its head
   says the type. The folds of a line are one by what a bracket knows of the one in it, not by a count of folds, as the
   inner one's own folds come before it. `Fit` has no `Ord`, which is not derived.
+- **front-10**: an error with a remark under it (`git`'s words, the two hashes, the folders of a repository) has a note for each, and
+  `Report.remark` adds it. An editor is shown a report that is no manifest's at the manifest of its workspace, by `Report.told_of`: what it is
+  about may be a file that no editor shows, or none. `BuildError.NoFile` has its path. `Diagnostic.error` makes one with no note, which each of them needs.
+- **front-21**: each link to a module or to a folder of them is refused, and not only one that leads out of the package or to another module: one to a
+  file beside `src` has two paths as well, and the rule is said in fewer words. The decision is in `docs/DESIGN.md`.

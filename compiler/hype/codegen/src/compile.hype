@@ -39,11 +39,9 @@ export fn compile(
         Err(cause) => fail CodegenError.Unbuilt(cause),
     }
     match target.arch {
-        .Aarch64 => Compiler[A64Assembler]
-            .new(heap, system, verify)
+        .Aarch64 => Compiler[A64Assembler].new(heap, system, verify)
             .compile(program, &functions, entry),
-        .X86_64 => Compiler[X64Assembler]
-            .new(heap, system, verify)
+        .X86_64 => Compiler[X64Assembler].new(heap, system, verify)
             .compile(program, &functions, entry),
     }
 }

@@ -1,7 +1,12 @@
 use core.cmp.Eq
 use core.marker.Copy
+use core.string.String
+use sema.program.Program
 use sema.program.def.DefId
 use sema.program.instance.InstanceId
+use sema.program.names.instance_name
+use source.diagnostic.{Diagnostic, Note, Place}
+use target.platform.Os
 
 /// A program with nothing wrong that asks for what its target has none of.
 @derive(Copy, Eq)
@@ -20,4 +25,77 @@ export enum Unbuilt {
     /// A call of `callee`, an intrinsic the library has a part in, in a program whose library
     /// declares no function of the runtime for it.
     NoRuntime(callee: DefId),
+}
+
+impl Unbuilt {
+    /// The error as a reader sees it, at the name of the function it is about.
+    export fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+        let heap = program.heap
+        let at = |def: DefId| Place.Span(program.def_location(def))
+        match *self {
+            .NoSyscall(caller) => {
+                let system = if program.target.os == Os.Macos { "macOS" } else { "Windows" }
+                let caller = program.instances[caller]
+                let message = String.from(
+                    heap,
+                    "`${instance_name(program, caller)}` makes a system call, which an executable for ${system} asks through its library",
+                )
+                Diagnostic.error(heap, at(caller.def), message.move())
+            },
+            .NoThreadEntry(caller) => {
+                let caller = program.instances[caller]
+                let message = String.from(
+                    heap,
+                    "`${instance_name(program, caller)}` asks for `thread_entry`, and Linux starts a thread by a system call that takes no function",
+                )
+                Diagnostic.error(heap, at(caller.def), message.move())
+            },
+            // What it lacks is written nowhere.
+            .NoRuntime(callee) => Diagnostic.error(
+                heap,
+                Place.Nowhere,
+                String.from(
+                    heap,
+                    "an executable's `${program.name(callee)}` calls a function of the standard library, which no package declares",
+                ),
+            ),
+            .NoExtern(callee) => Diagnostic.error(
+                heap,
+                at(callee),
+                String.from(
+                    heap,
+                    "an external function names its library on Linux, as `extern \"libc.so.6\"`, and `${program.name(callee)}` names none",
+                ),
+            ),
+            .TwoLibraries(callee:, other:) => {
+                let message = String.from(
+                    heap,
+                    "`${program.name(callee)}` is of `${library(program, callee)}` and of `${library(program, other)}`, and Linux looks a name up in every library, so one would run for both",
+                )
+                mut error = Diagnostic.error(heap, at(callee), message.move())
+                error.notes.push(the_other(program, other))
+                error
+            },
+            .OneFile(callee:, other:) => {
+                let message = String.from(
+                    heap,
+                    "`${program.name(callee)}` is of `${library(program, callee)}` and `${program.name(other)}` of `${library(program, other)}`, and musl loads one library of a file's name",
+                )
+                mut error = Diagnostic.error(heap, at(callee), message.move())
+                error.notes.push(the_other(program, other))
+                error
+            },
+        }
+    }
+}
+
+fn library(program: &Program, def: DefId) -> &Str {
+    program.library_of(def) else { "" }
+}
+
+fn the_other(program: &Program, def: DefId) -> Note {
+    Note(
+        message: String.from(program.heap, "the other is here"),
+        location: Some(program.def_location(def)),
+    )
 }

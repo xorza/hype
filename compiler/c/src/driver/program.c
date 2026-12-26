@@ -302,13 +302,44 @@ Module **module_add(Module **tail, Syntax syntax, const char *name, Text source)
 
 typedef struct Folder Folder;
 struct Folder {
-    const char *path, *name;
+    const char *path, *real, *name;
     size_t depth;
     Folder *next;
 };
+// The one path from the root of `name` in a folder, at `path`. What a link leads to has another, by
+// which an editor and a link beside it know it.
+static const char *real_path_in(Program *program, const Folder *folder, const char *name,
+                                const char *path) {
+    const char *real = canonical(program->arena, path);
+    if (!real) {
+        (void)fail(program, path, NULL);
+        return NULL;
+    }
+    // Some systems find `src` by a name in letters of another size.
+    const char *want = join(program->arena, folder->real, name);
+    size_t i = 0;
+    const size_t exact = folder->name ? strlen(want) : strlen(want) - strlen(name);
+    while (want[i] && (real[i] == want[i] ||
+                       (i >= exact && ((unsigned char)real[i] | 32U) == (unsigned char)want[i]))) {
+        i++;
+    }
+    if (want[i] || real[i]) {
+        (void)fail(
+            program, path,
+            "this is a link, and a module has one path: what two packages share is a package of "
+            "its own");
+        return NULL;
+    }
+    return real;
+}
 static bool modules(Program *program, Package *package) {
     Arena *arena = program->arena;
+    const Folder above = {.real = package->real};
     Folder root = {.path = join(arena, package->folder, "src"), .name = ""};
+    root.real = real_path_in(program, &above, "src", root.path);
+    if (!root.real) {
+        return false;
+    }
     ModuleList list = module_list(package);
     for (const Folder *folder = &root; folder;) {
         Directory dir = {0};
@@ -336,12 +367,20 @@ static bool modules(Program *program, Package *package) {
                 if (folder->depth == 32) {
                     return fail(program, path, "folders are nested too deep");
                 }
+                const char *real = real_path_in(program, folder, name, path);
+                if (!real) {
+                    return false;
+                }
                 *end = NEW(arena, Folder, 1);
                 **end = (Folder){.path = path,
+                                 .real = real,
                                  .name = join(arena, folder->name, name),
                                  .depth = folder->depth + 1};
                 end = &(*end)->next;
                 continue;
+            }
+            if (!real_path_in(program, folder, name, path)) {
+                return false;
             }
             const char *stem = copy_text(arena, (Text){name, length - 5});
             Syntax syntax = {0};

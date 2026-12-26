@@ -5,7 +5,9 @@
 --- status 0
 === aarch64-macos: build
 --- stderr
-error: `main.main[SystemOut]` makes a system call, which an executable for macOS asks through its library
+syscall/src/main.hype:8:4: error: `main.main[SystemOut]` makes a system call, which an executable for macOS asks through its library
+fn main() uses Out {
+   ^^^^
 --- status 1
 === x86_64-linux: build
 --- status 0
@@ -14,5 +16,7 @@ error: `main.main[SystemOut]` makes a system call, which an executable for macOS
 --- status 0
 === x86_64-windows: build
 --- stderr
-error: `main.main[SystemOut]` makes a system call, which an executable for Windows asks through its library
+syscall/src/main.hype:8:4: error: `main.main[SystemOut]` makes a system call, which an executable for Windows asks through its library
+fn main() uses Out {
+   ^^^^
 --- status 1

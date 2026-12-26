@@ -1,0 +1,22 @@
+=== aarch64-linux: build
+--- stderr
+thread_entry/src/main.hype:8:4: error: `main.main[SystemOut]` asks for `thread_entry`, and Linux starts a thread by a system call that takes no function
+fn main() uses Out {
+   ^^^^
+--- status 1
+=== aarch64-macos: build
+--- status 0
+=== aarch64-macos: interpret
+1
+--- status 0
+=== x86_64-linux: build
+--- stderr
+thread_entry/src/main.hype:8:4: error: `main.main[SystemOut]` asks for `thread_entry`, and Linux starts a thread by a system call that takes no function
+fn main() uses Out {
+   ^^^^
+--- status 1
+=== x86_64-windows: build
+--- status 0
+=== x86_64-windows: interpret
+1
+--- status 0

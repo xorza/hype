@@ -1,0 +1,19 @@
+//- package
+name = "corpus.thread_entry"
+unsafe = true
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// The function that a system's library starts a thread at, asked for though nothing runs it: Linux has no
+// such call.
+use std.out.Out
+
+@intrinsic
+fn thread_entry() -> usize
+
+fn main() uses Out {
+    if false {
+        thread_entry().drop()
+    }
+    Out.print(1_i64)
+}

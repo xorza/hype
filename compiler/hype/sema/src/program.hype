@@ -1268,7 +1268,7 @@ impl Program {
     /// Whether a place is in an item with a syntax error, where what else is wrong may be so by that.
     fn is_broken(self: &Self, place: Place) -> bool {
         match place {
-            .File(_) => false,
+            .Nowhere | .File(_) => false,
             .Span(at) => self.asts[at.file].is_broken(at.span),
         }
     }

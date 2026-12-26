@@ -118,7 +118,9 @@ fn with_joined_derives(heap: Heap, dump: &Str) -> String {
 }
 
 fn append_line(text: &mut String, line: &Str) {
-    text.append(line)
+    // The blanks at the end of a line of documentation are not written.
+    let is_doc = line.trim_start().starts_with("Doc ")
+    text.append(if is_doc { line.trim_end() } else { line })
     text.append("\n")
 }
 

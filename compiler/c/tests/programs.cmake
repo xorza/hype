@@ -106,7 +106,7 @@ executable = "answer"
     file(WRITE "${work}/src/main.hype" "unsafe extern fn tell()\nfn unused() { unsafe { tell() } }\nfn main() { }\n")
     run_both(0 "")
     file(WRITE "${work}/src/main.hype" "unsafe extern fn tell()\nfn main() { unsafe { tell() } }\n")
-    expect(1 "" "error: an external function names its library on Linux, as `extern \"libc.so.6\"`, and `tell` names none\n" "${compiler}" build --target x86_64-linux)
+    expect(1 "" "src/main.hype:1:18: error: an external function names its library on Linux, as `extern \"libc.so.6\"`, and `tell` names none\nunsafe extern fn tell()\n                 ^^^^\n" "${compiler}" build --target x86_64-linux)
     expect(1 "" "error: the interpreter has no external function `tell` of these types\n" "${compiler}" interpret)
     file(WRITE "${work}/src/main.hype" "unsafe extern fn main()\n")
     expect(1 "" "src/main.hype: error: no `fn main`\n" "${compiler}" interpret)

@@ -19,8 +19,7 @@ use std.clock.Clock
 use std.fs.{File, FileKind, Fs, OpenMode}
 use whole_file
 
-/// How deep folders nest under `src`: more than a package has, and what ends the walk where a
-/// link leads to a folder above itself.
+/// How deep folders nest under `src`: more than a package has.
 pub comptime FOLDER_DEPTH_MAX: usize = 32
 
 /// A source file of a package, and the names of its module path.
@@ -51,8 +50,24 @@ fn nests(heap: Heap, path: &Str, inner: &Str) -> Result[(), LoadError] {
     Ok(())
 }
 
-/// A folder still to read, and the way down to it from the package's `src`.
-struct Folder { path: String, inner: String }
+/// A folder still to read, its one path from the root, and the way down to it from the package's `src`.
+struct Folder { path: String, real: String, inner: String }
+
+impl Folder {
+    /// The one path from the root of what `entry` in this folder is, at `path`, which is no link: what a link
+    /// leads to has another path, by which an editor and a link beside it know it.
+    fn real_path_in(self: &Self, heap: Heap, entry: &Str, path: &Str) -> Result[String, LoadError]
+            uses Fs {
+        let real = of_path(heap, path, Fs.real_path(heap, path))?
+        // The system lists a name as the disk has it.
+        let is_link = parent(real.as_str()) != Some(self.real.as_str()) ||
+            name(real.as_str()) != Some(entry)
+        if is_link {
+            fail LoadError.Link(String.from(heap, path))
+        }
+        Ok(real.move())
+    }
+}
 
 /// The folder `package` as the names of its files start: the current one's start with nothing.
 pub fn folder_of(package: &Str) -> &Str {
@@ -130,6 +145,22 @@ pub fn is_passed_over(name: &Str) -> bool {
     name.starts_with('.')
 }
 
+/// The `src` of the package in the folder `package`.
+fn source_folder(heap: Heap, package: &Str) -> Result[Folder, LoadError]
+        uses Fs {
+    let path = join(heap, package, FOLDER)
+    let real = of_path(heap, path.as_str(), Fs.real_path(heap, path.as_str()))?
+    let above = if package.is_empty() { "." } else { package }
+    let above = of_path(heap, above, Fs.real_path(heap, above))?
+    // Some systems find a folder by a name in letters of another size.
+    let is_link = parent(real.as_str()) != Some(above.as_str()) ||
+        !(name(real.as_str()) else "").eq_ignoring_case(FOLDER)
+    if is_link {
+        fail LoadError.Link(path.move())
+    }
+    Ok(Folder(path: path.move(), real: real.move(), inner: String.new(heap)))
+}
+
 /// Finds every source file under the `src` of the package in the folder `package`, and reads
 /// none: a folder's files before its folders, each kind in the order of the names, so a run is
 /// the same on every system.
@@ -137,7 +168,7 @@ pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
         uses Fs {
     mut modules: Vec[ModuleFile] = Vec.new(heap)
     mut folders: Vec[Folder] = Vec.new(heap)
-    folders.push(Folder(path: join(heap, package, FOLDER), inner: String.new(heap)))
+    folders.push(source_folder(heap, package)?)
     loop {
         let folder = folders.pop() else { break }
         let entries = of_path(heap, folder.path.as_str(), Fs.list(heap, folder.path.as_str()))?
@@ -147,13 +178,14 @@ pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
                 continue
             }
             let path = join(heap, folder.path.as_str(), entry.as_str())
-            // A link is what it leads to.
             let info = of_path(heap, path.as_str(), Fs.info(path.as_str()))?
             let below = join(heap, folder.inner.as_str(), entry.as_str())
             if info.kind == FileKind.Folder {
                 nests(heap, path.as_str(), below.as_str())?
-                inner.push(Folder(path: path.move(), inner: below.move()))
+                let real = folder.real_path_in(heap, entry.as_str(), path.as_str())?
+                inner.push(Folder(path: path.move(), real: real.move(), inner: below.move()))
             } else if ModuleFile.of(heap, "", path.as_str(), below.as_str())? is Some(module) {
+                folder.real_path_in(heap, entry.as_str(), path.as_str())?.drop()
                 modules.push(module.move())
             }
         }
@@ -247,7 +279,7 @@ test "a file that another program wrote is left as it is" fn(heap: Heap) -> Resu
     mut told = String.new(heap)
     match replace(heap, path, "ours", "new") {
         Ok(()) => panic("it is theirs"),
-        Err(error) => error.render(Page(), &mut told),
+        Err(error) => error.report(heap).render(Page(), &mut told),
     }
     let left = read_text(heap, path)?
     Fs.remove(path)?
