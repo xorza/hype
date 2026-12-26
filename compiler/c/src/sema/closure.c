@@ -186,7 +186,10 @@ static Expr *environment(Checker *c, Function *f, Type want, Expr *owned) {
         collect(&captures, held, READ_CAPTURE, held);
     }
     f->qualified = closure_name(arena, parent);
-    if (parent->origin) {
+    // A constant is computed for each instance of the function it stands in.
+    const Function *instance =
+        parent->constant && parent->constant->enclosing ? parent->constant->enclosing : parent;
+    if (instance->origin) {
         f->generics = (Generics){0};
     }
     Item *item = NEW(arena, Item, 1);
