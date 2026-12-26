@@ -15,7 +15,6 @@
 
 ## Tests
 
-- `test_asserts`
 - as many runners as threads
 - reorganize tests and harness
 - harness in Hype
