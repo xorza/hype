@@ -1,0 +1,149 @@
+//! How a function is declared that the compiler calls in the library, or supplies to it.
+
+use collections.id.{Id, Run}
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use program.impl_block.Owner
+use program.intrinsic.Intrinsic
+use program.lang_shapes.{LangShapes, LangTy}
+use program.ty.TyId
+use syntax.node.{Asyncness, Safety}
+use value.symbol.Symbol
+
+/// A declaration, by which a message tells it and which the library's is held to.
+@derive(Copy)
+pub struct FnShape {
+    pub name: Symbol,
+    pub kind: FnKind,
+    /// The names of its generic parameters, after those of the block or the trait it stands in, whose `Self`
+    /// is none.
+    pub names: Run,
+    /// How many of them are its own.
+    pub own: usize,
+    /// Its own as they are declared, each with its bounds.
+    pub generics: Symbol,
+    pub params: Run,
+    pub ret: Id[LangTy],
+}
+
+impl FnShape {
+    /// Writes its name, what it takes and what it gives.
+    pub(parent) fn write_head(self: &Self, shapes: &LangShapes, out: &mut Writer) {
+        out.put(shapes.text(self.name))
+        if self.own > 0 {
+            out.write("[${shapes.text(self.generics)}]")
+        }
+        let names = shapes.names_at(self.names)
+        let params = shapes.fields_at(self.params)
+        out.put("(")
+        for nth in 0..params.len() {
+            out.write("${if nth == 0 { "" } else { ", " }}${shapes.text(params[nth].name)}: ")
+            shapes.write_ty(params[nth].ty, names, out)
+        }
+        out.put(")")
+        if shapes.ty(self.ret) != LangTy.Unit {
+            out.put(" -> ")
+            shapes.write_ty(self.ret, names, out)
+        }
+    }
+}
+
+/// What a call of a function takes beside its arguments.
+@derive(Copy, Eq)
+pub struct FnKind { pub safety: Safety, pub asyncness: Asyncness }
+
+pub(parent) comptime SAFE: FnKind = FnKind(safety: Safety.Safe, asyncness: Asyncness.Plain)
+
+pub(parent) comptime UNSAFE: FnKind = FnKind(safety: Safety.Unsafe, asyncness: Asyncness.Plain)
+
+pub(parent) comptime SAFE_ASYNC: FnKind = FnKind(safety: Safety.Safe, asyncness: Asyncness.Async)
+
+pub(parent) comptime UNSAFE_ASYNC: FnKind = FnKind(
+    safety: Safety.Unsafe,
+    asyncness: Asyncness.Async,
+)
+
+/// A function the compiler supplies, and where the library declares it.
+@derive(Copy)
+pub struct IntrinsicShape {
+    pub(parent) intrinsic: Intrinsic,
+    pub(parent) place: IntrinsicPlace,
+    pub shape: FnShape,
+}
+
+/// Where the library declares an intrinsic.
+@derive(Copy)
+pub enum IntrinsicPlace {
+    Module,
+    /// In the block of `*T` and in that of `*mut T`.
+    Pointers,
+    SharedPointer,
+    MutPointer,
+    Slice,
+    Text,
+    /// In the block of `[T]` and in that of `Str`.
+    SliceAndText,
+    ArrayTy,
+}
+
+impl IntrinsicPlace {
+    /// Whether the block of `owner`, or a module where it is `None`, is there.
+    pub(parent) fn holds(self: Self, owner: Option[Owner]) -> bool {
+        match self, owner {
+            .Module, None => true,
+            .Pointers, Some(.Ptr(_)) => true,
+            .SharedPointer, Some(.Ptr(.Shared)) => true,
+            .MutPointer, Some(.Ptr(.Mutable)) => true,
+            .Slice | .SliceAndText, Some(.Slice) => true,
+            .Text | .SliceAndText, Some(.StrTy) => true,
+            .ArrayTy, Some(.ArrayTy) => true,
+            _, _ => false,
+        }
+    }
+
+    /// The names of the block's parameters.
+    pub(parent) fn names(self: Self) -> &[&Str] from static {
+        match self {
+            .Module | .Text => &[],
+            .Pointers | .SharedPointer | .MutPointer | .Slice | .SliceAndText => &["T"],
+            .ArrayTy => &["T", "N"],
+        }
+    }
+}
+
+/// Whose parameters and `Self` the types of a shape name.
+@derive(Copy)
+pub enum Within {
+    /// Those of a struct, an enum or a function of a module, which has no `Self`.
+    Item,
+    /// Those of a trait, whose first is its `Self`.
+    Trait,
+    /// Those of the block of `self_ty`, and then of a function there.
+    Block(self_ty: TyId),
+}
+
+/// A shape as a message tells it: a pointer's function as that of `*T`, which `*mut T` declares with `*mut`
+/// for `*`.
+@derive(Copy)
+pub(parent) struct FnText { shapes: &LangShapes, shape: &FnShape }
+
+impl FnText {
+    pub(parent) fn new(shapes: &LangShapes, shape: &FnShape) -> FnText from (shapes, shape) {
+        FnText(shapes:, shape:)
+    }
+}
+
+impl Show for FnText {
+    fn show(self: &Self, out: &mut Writer) {
+        let FnText(shapes:, shape:) = *self
+        if shape.kind.asyncness == Asyncness.Async {
+            out.put("async ")
+        }
+        if shape.kind.safety == Safety.Unsafe {
+            out.put("unsafe ")
+        }
+        out.put("fn ")
+        shape.write_head(shapes, out)
+    }
+}

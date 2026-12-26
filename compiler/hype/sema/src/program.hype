@@ -32,6 +32,7 @@ use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.package_error.PackageError
 use program.field.Field
+use program.fn_shape.Within
 use program.frames.Frames
 use program.impl_block.{ImplBlock, ImplId}
 use program.instance.{Instance, InstanceId}
@@ -61,7 +62,7 @@ use program.told.Told
 use program.trait_ref.{BoundsOf, TraitRef}
 use program.traits.Traits
 use program.trees.Trees
-use program.ty.{ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind}
+use program.ty.{ArgsId, AssocTy, DynTy, FnHead, FnTy, ParamTy, TupleField, TyId, TyKind}
 use program.types.{NO_ARGS, Types}
 use program.vtable.Tables
 use program.warning.warning_diagnostics
@@ -1023,52 +1024,75 @@ impl Program {
         self.sources.modules[self.defs[def].module].file
     }
 
-    /// Whether `ty`, of a signature or a field of the lang item `item`, is the one `shape`
-    /// states.
-    pub fn is_lang_ty(self: &Self, item: LangItem, ty: TyId, shape: LangTy) -> bool {
+    /// Whether `ty`, of a signature or a field within what declares it, is the one `shape` states.
+    pub fn is_lang_ty(self: &Self, within: Within, ty: TyId, shape: LangTy) -> bool {
         match shape, self.types[ty] {
-            .SelfTy, .Param(param) => param.index == 0,
-            // A trait's first parameter is its `Self`.
+            .SelfTy, found => match within {
+                .Item => false,
+                .Trait => found is .Param(ParamTy(index: 0, ..)),
+                .Block(self_ty) => ty == self_ty,
+            },
             .Param(nth), .Param(param) => {
-                let own = if self.lang_shapes.kind(item) == DefKind.Trait { 1_usize } else { 0 }
-                param.index == nth + own
+                param.index == (if within is .Trait { nth + 1 } else { nth })
             },
             .Assoc(name), .Assoc(AssocTy(item:, args:)) => {
                 self.symbols.text(self.defs[item].name) == self.lang_shapes.text(name) &&
                     (match self.types.args.get(args)[0] {
-                        .Ty(of) => self.is_lang_ty(LangItem.Copy, of, LangTy.SelfTy),
+                        .Ty(of) => self.is_lang_ty(Within.Trait, of, LangTy.SelfTy),
                         .Value(..) => false,
                     })
             },
             .Ref(mutability: shared, pointee: inner), .Ref(mutability:, pointee:) => mutability ==
                 shared &&
-                self.is_lang_id(item, pointee, inner),
+                self.is_lang_id(within, pointee, inner),
             .Pointer(mutability: stated, pointee: inner), .Ptr(mutability:, pointee:) => {
-                mutability == stated && self.is_lang_id(item, pointee, inner)
+                mutability == stated && self.is_lang_id(within, pointee, inner)
             },
-            .Slice(inner), .Slice(elem) => self.is_lang_id(item, elem, inner),
-            .ArrayOf(elem: inner, len: nth), .ArrayTy(elem:, len:) => {
-                self.is_lang_id(item, elem, inner) &&
-                    self.types.values[len] is .Param(index:, ..) &&
-                    index == nth
+            .Alike(inner), .Ptr(mutability:, pointee:) => {
+                within is .Block(self_ty) &&
+                    self.types[self_ty] is .Ptr(mutability: of_self, ..) &&
+                    mutability == of_self &&
+                    self.is_lang_id(within, pointee, inner)
+            },
+            .Slice(inner), .Slice(elem) => self.is_lang_id(within, elem, inner),
+            .ArrayOf(elem: inner, len: stated), .ArrayTy(elem:, len:) => {
+                self.is_lang_id(within, elem, inner) && match stated, self.types.values[len] {
+                    .Param(nth), .Param(index:, ..) => index == nth,
+                    .Count(count), .Int(bits:, ..) => bits == count,
+                    _, _ => false,
+                }
             },
             .Fn(inner), .Fn(FnTy(params:, ret:, ..)) => {
                 let params = self.types.lists.get(params)
                 self.types[ret] == TyKind.Unit &&
                     params.len() == 1 &&
-                    self.is_lang_id(item, params[0], inner)
+                    self.is_lang_id(within, params[0], inner)
+            },
+            .AsyncFn, .Fn(FnTy(head: FnHead(asyncness: .Async, ..), params:, ret:, ..)) => {
+                self.types.lists.get(params).is_empty() && self.types[ret] == TyKind.Unit
             },
             .OptionTy(inner), .Adt(def:, args:) => {
                 self.lang.get(LangItem.OptionTy) == Some(def) &&
-                    self.is_lang_arg(item, args, 0, inner)
+                    self.is_lang_arg(within, args, 0, inner)
             },
             .ResultTy(value:, error:), .Adt(def:, args:) => {
                 self.lang.get(LangItem.ResultTy) == Some(def) &&
-                    self.is_lang_arg(item, args, 0, value) &&
-                    self.is_lang_arg(item, args, 1, error)
+                    self.is_lang_arg(within, args, 0, value) &&
+                    self.is_lang_arg(within, args, 1, error)
             },
             .Item(named), .Adt(def:, args:) => {
                 self.lang.get(named) == Some(def) && args == NO_ARGS
+            },
+            .Of(named), .Adt(def:, args:) => {
+                let args = self.types.args.get(args)
+                self.lang.get(named) == Some(def) &&
+                    (0..args.len()).all(|nth| match args[nth] {
+                        .Ty(ty) => self.types[ty] is .Param(ParamTy(index:, ..)) && index == nth,
+                        .Value(..) => false,
+                    })
+            },
+            .Any(_), .Adt(def:, args:) => {
+                self.defs[def].kind == DefKind.Struct && args == NO_ARGS
             },
             .Named(name), .Adt(def:, args:) => {
                 self.defs[def].kind == DefKind.Struct &&
@@ -1089,20 +1113,20 @@ impl Program {
         }
     }
 
-    fn is_lang_id(self: &Self, item: LangItem, ty: TyId, shape: Id[LangTy]) -> bool {
-        self.is_lang_ty(item, ty, self.lang_shapes.ty(shape))
+    fn is_lang_id(self: &Self, within: Within, ty: TyId, shape: Id[LangTy]) -> bool {
+        self.is_lang_ty(within, ty, self.lang_shapes.ty(shape))
     }
 
     /// Whether the argument at `nth` is the type `shape` states.
     fn is_lang_arg(
         self: &Self,
-        item: LangItem,
+        within: Within,
         args: ArgsId,
         nth: usize,
         shape: Id[LangTy],
     ) -> bool {
         match self.types.args.get(args)[nth] {
-            .Ty(ty) => self.is_lang_id(item, ty, shape),
+            .Ty(ty) => self.is_lang_id(within, ty, shape),
             .Value(..) => false,
         }
     }

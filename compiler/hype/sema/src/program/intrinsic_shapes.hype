@@ -1,0 +1,151 @@
+//! How the library declares each function the compiler supplies.
+
+use program.fn_shape.{IntrinsicPlace, SAFE, SAFE_ASYNC, UNSAFE, UNSAFE_ASYNC}
+use program.intrinsic.{Intrinsic, START_WORDS}
+use program.lang.LangItem
+use program.lang_shapes.{ArrayLen, KnownTys, LangShapes, LangTy, StatedParam, stated}
+use syntax.node.Mutability
+use syntax.number_type.{IntType, U64}
+
+/// Adds a row for each intrinsic, in the order declared.
+pub(parent) fn declare_intrinsics(shapes: &mut LangShapes) {
+    let KnownTys(word:, bytes:, read_bytes:, text:, job:, byte_slice:, ..) = KnownTys.new(shapes)
+    let size = LangTy.Int(IntType.Usize)
+    let number = LangTy.Int(U64)
+    // What the block of a pointer, a slice or an array is of, or what a function of a module is given.
+    let value = LangTy.Param(0)
+    let of_value = shapes.pointer(Mutability.Shared, value)
+    let of_mut_value = shapes.pointer(Mutability.Mutable, value)
+    let by_self = stated("self", LangTy.SelfTy)
+    let by_ref = stated("self", shapes.reference(Mutability.Shared, LangTy.SelfTy))
+    let by_mut = stated("self", shapes.reference(Mutability.Mutable, LangTy.SelfTy))
+    let system_words = [
+        stated("number", size),
+        stated("a", size),
+        stated("b", size),
+        stated("c", size),
+        stated("d", size),
+        stated("e", size),
+        stated("f", size),
+    ]
+    let sized = [stated("size", size), stated("align", size)]
+
+    let module = IntrinsicPlace.Module
+    shapes.supplied(
+        Intrinsic.TargetOs,
+        module,
+        "target_os",
+        SAFE,
+        &[],
+        &[],
+        LangTy.Item(LangItem.Os),
+    )
+    let arch = LangTy.Item(LangItem.Arch)
+    shapes.supplied(Intrinsic.TargetArch, module, "target_arch", SAFE, &[], &[], arch)
+    shapes.supplied(Intrinsic.SizeOf, module, "size_of", SAFE, &["T"], &[], size)
+    shapes.supplied(Intrinsic.AlignOf, module, "align_of", SAFE, &["T"], &[], size)
+
+    let pointers = IntrinsicPlace.Pointers
+    let moved = LangTy.Alike(shapes.push_ty(value))
+    let by_count = [by_self, stated("count", size)]
+    shapes.supplied(Intrinsic.Add, pointers, "add", UNSAFE, &[], &by_count, moved)
+    shapes.supplied(Intrinsic.Sub, pointers, "sub", UNSAFE, &[], &by_count, moved)
+    // To the function's own parameter, after that of its block.
+    let cast = LangTy.Alike(shapes.push_ty(LangTy.Param(1)))
+    shapes.supplied(Intrinsic.Cast, pointers, "cast", SAFE, &["U"], &[by_self], cast)
+    let shared = IntrinsicPlace.SharedPointer
+    shapes.supplied(Intrinsic.CastMut, shared, "cast_mut", SAFE, &[], &[by_self], of_mut_value)
+    let apart = [by_self, stated("origin", LangTy.SelfTy)]
+    let distance = LangTy.Int(IntType.Isize)
+    shapes.supplied(Intrinsic.OffsetFrom, pointers, "offset_from", UNSAFE, &[], &apart, distance)
+    shapes.supplied(Intrinsic.Address, pointers, "address", SAFE, &[], &[by_self], size)
+    shapes.supplied(Intrinsic.Read, pointers, "read", UNSAFE, &[], &[by_self], value)
+    let mutable = IntrinsicPlace.MutPointer
+    let written = [by_self, stated("value", value)]
+    shapes.supplied(Intrinsic.Write, mutable, "write", UNSAFE, &[], &written, LangTy.Unit)
+    let at = [by_self]
+    shapes.supplied(Intrinsic.DropInPlace, mutable, "drop_in_place", UNSAFE, &[], &at, LangTy.Unit)
+    shapes.supplied(Intrinsic.SizeOfValue, mutable, "size_of_value", UNSAFE, &[], &at, size)
+    shapes.supplied(Intrinsic.AlignOfValue, mutable, "align_of_value", UNSAFE, &[], &at, size)
+
+    let slice = IntrinsicPlace.Slice
+    shapes.supplied(Intrinsic.Len, IntrinsicPlace.SliceAndText, "len", SAFE, &[], &[by_ref], size)
+    shapes.supplied(Intrinsic.AsPtr, slice, "as_ptr", SAFE, &[], &[by_ref], of_value)
+    shapes.supplied(Intrinsic.AsMutPtr, slice, "as_mut_ptr", SAFE, &[], &[by_mut], of_mut_value)
+    let of_text = IntrinsicPlace.Text
+    shapes.supplied(Intrinsic.AsBytes, of_text, "as_bytes", SAFE, &[], &[by_ref], byte_slice)
+    let from = [stated("bytes", byte_slice)]
+    shapes.supplied(Intrinsic.FromBytes, of_text, "from_bytes_unchecked", UNSAFE, &[], &from, text)
+
+    let values = shapes.push_ty(value)
+    let parts = [stated("pointer", of_value), stated("len", size)]
+    let slice = shapes.reference(Mutability.Shared, LangTy.Slice(values))
+    shapes.supplied(Intrinsic.FromParts, module, "from_parts", UNSAFE, &["T"], &parts, slice)
+    let parts = [stated("pointer", of_mut_value), stated("len", size)]
+    let slice = shapes.reference(Mutability.Mutable, LangTy.Slice(values))
+    shapes.supplied(Intrinsic.FromPartsMut, module, "from_parts_mut", UNSAFE, &["T"], &parts, slice)
+    let address = [stated("address", size)]
+    let found = LangTy.OptionTy(shapes.push_ty(of_mut_value))
+    shapes.supplied(Intrinsic.FromAddress, module, "from_address", SAFE, &["T"], &address, found)
+
+    let result = LangTy.Int(IntType.Isize)
+    shapes.supplied(Intrinsic.Syscall, module, "syscall", UNSAFE, &[], &system_words, result)
+    let from = [stated("from", word)]
+    shapes.supplied(Intrinsic.AtomicLoad, module, "atomic_load", UNSAFE, &[], &from, number)
+    let to = [stated("to", word), stated("value", number)]
+    shapes.supplied(Intrinsic.AtomicStore, module, "atomic_store", UNSAFE, &[], &to, LangTy.Unit)
+    let at = [stated("at", word), stated("new", number)]
+    shapes.supplied(Intrinsic.AtomicSwap, module, "atomic_swap", UNSAFE, &[], &at, number)
+    let at = [stated("at", word), stated("expected", number), stated("new", number)]
+    let compared = Intrinsic.AtomicCompareSwap
+    shapes.supplied(compared, module, "atomic_compare_swap", UNSAFE, &[], &at, number)
+    let lock = [stated("word", word)]
+    shapes.supplied(Intrinsic.Lock, module, "lock", UNSAFE, &[], &lock, LangTy.Unit)
+    shapes.supplied(Intrinsic.Unlock, module, "unlock", UNSAFE, &[], &lock, LangTy.Unit)
+    let thread = [stated("thread", word), stated("argument", bytes)]
+    let started = Intrinsic.StartThread
+    shapes.supplied(started, module, "start_thread", UNSAFE, &[], &thread, LangTy.Bool)
+    shapes.supplied(Intrinsic.Clone, module, "clone", UNSAFE, &[], &system_words, result)
+    shapes.supplied(Intrinsic.CloneChild, module, "clone_child", UNSAFE, &[], &system_words, result)
+    shapes.supplied(Intrinsic.ThreadEntry, module, "thread_entry", SAFE, &[], &[], size)
+    shapes.supplied(Intrinsic.FaultEntry, module, "fault_entry", SAFE, &[], &[], size)
+    shapes.supplied(Intrinsic.SignalReturn, module, "signal_return", SAFE, &[], &[], size)
+
+    let begun = [stated("job", job)]
+    shapes.supplied(Intrinsic.StartRun, module, "start_run", UNSAFE, &[], &begun, LangTy.Unit)
+    let run = [stated("job", job), stated("task", bytes)]
+    shapes.supplied(Intrinsic.Resume, module, "resume", UNSAFE, &[], &run, LangTy.Bool)
+    shapes.supplied(Intrinsic.CurrentTask, module, "current_task", SAFE_ASYNC, &[], &[], bytes)
+    shapes.supplied(Intrinsic.EndTurn, module, "end_turn", UNSAFE_ASYNC, &[], &[], LangTy.Unit)
+
+    let block = LangTy.OptionTy(shapes.push_ty(bytes))
+    shapes.supplied(Intrinsic.HeapAlloc, module, "heap_alloc", UNSAFE, &[], &sized, block)
+    let freed = [stated("pointer", bytes), sized[0], sized[1]]
+    shapes.supplied(Intrinsic.HeapFree, module, "heap_free", UNSAFE, &[], &freed, LangTy.Unit)
+    let copied = [stated("from", read_bytes), stated("to", bytes), sized[0]]
+    shapes.supplied(Intrinsic.CopyBytes, module, "copy_bytes", UNSAFE, &[], &copied, LangTy.Unit)
+    shapes.supplied(Intrinsic.RandomWord, module, "random_word", UNSAFE, &[], &[], number)
+
+    let given = [stated("value", value)]
+    let array = LangTy.ArrayOf(elem: values, len: ArrayLen.Param(1))
+    shapes.supplied(Intrinsic.Filled, IntrinsicPlace.ArrayTy, "filled", SAFE, &[], &given, array)
+    shapes.supplied(Intrinsic.Forget, module, "forget", SAFE, &["T"], &given, LangTy.Unit)
+    let words = LangTy.ArrayOf(elem: shapes.push_ty(size), len: ArrayLen.Count(START_WORDS))
+    let words = shapes.pointer(Mutability.Mutable, words)
+    shapes.supplied(Intrinsic.StartData, module, "start_data", UNSAFE, &[], &[], words)
+
+    let never = LangTy.NeverTy
+    shapes.supplied(Intrinsic.OutOfMemory, module, "out_of_memory", SAFE, &[], &[], never)
+    shapes.supplied(Intrinsic.Unreachable, module, "unreachable", SAFE, &[], &[], never)
+    shapes.supplied(Intrinsic.NotImplemented, module, "not_implemented", SAFE, &[], &[], never)
+    let message = [stated("message", LangTy.Item(LangItem.FmtTy))]
+    shapes.supplied(Intrinsic.Panic, module, "panic", SAFE, &[], &message, never)
+    let holds = [stated("holds", LangTy.Bool)]
+    shapes.supplied(Intrinsic.Assert, module, "assert", SAFE, &[], &holds, LangTy.Unit)
+    let texts = LangTy.Slice(shapes.push_ty(text))
+    let texts = shapes.reference(Mutability.Shared, texts)
+    shapes.supplied(Intrinsic.CoreFiles, module, "core_files", SAFE, &[], &[], texts)
+    let part = [stated("text", text)]
+    shapes.supplied(Intrinsic.PanicText, module, "panic_text", UNSAFE, &[], &part, LangTy.Unit)
+    shapes.supplied(Intrinsic.PanicEnd, module, "panic_end", SAFE, &[], &[], never)
+}

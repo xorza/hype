@@ -155,7 +155,7 @@ impl LangError {
             .IntrinsicShape(intrinsic:, at:) => (
                 message: String.from(
                     program.heap,
-                    "the compiler supplies `${text_at(program, at)}` as `${intrinsic.form()}`",
+                    "the compiler supplies `${text_at(program, at)}` as `${program.lang_shapes.intrinsic_text(intrinsic)}`",
                 ),
                 location: at,
             ),

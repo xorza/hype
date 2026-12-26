@@ -119,8 +119,8 @@ fn assoc_in(program: &mut Program, assoc: AssocTy, value: TyId, args: ArgsId) ->
 /// arguments put in. One whose arguments name none stays itself.
 pub fn normalize(program: &mut Program, assoc: AssocTy) -> TyId {
     let goal = trait_of_assoc(program, assoc)
-    if has_builtin(program, goal) {
-        if program.lang.get(LangItem.Parse) == Some(goal.def) {
+    if program.lang.item_of(goal.def) is Some(item) && has_builtin(program, item, goal) {
+        if item == LangItem.Parse {
             let def = program.lang.get(LangItem.ParseError)
             return program.types.intern(match def {
                 Some(def) => TyKind.Adt(def:, args: NO_ARGS),
