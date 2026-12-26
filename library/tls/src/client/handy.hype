@@ -22,7 +22,7 @@ comptime MAX_SERVERS = 256_usize
 pub comptime MAX_TLS13_TICKETS_PER_SERVER = 8_usize
 
 /// A session that takes more is not kept, so that no server fills the memory.
-comptime SESSION_SIZE_MAX = 32 * 1024_usize
+pub comptime SESSION_SIZE_MAX = 32 * 1024_usize
 
 struct ServerData {
     name: OwnedServerName,

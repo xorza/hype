@@ -18,7 +18,7 @@ export struct OpenError { }
 /// A cipher that encrypts a text and authenticates it and data beside it, which is not secret.
 export trait Aead {
     /// Encrypts `text` in its place and gives the tag that authenticates it and `additional_data`. `nonce` is
-    /// another for each text, for all time, by one key.
+    /// another for each text, for all time, by one key. `text` has less than 64 GiB: `open` gives an error for a longer one.
     fn seal(
         self: &Self,
         nonce: &Array[u8, NONCE_SIZE],

@@ -5,13 +5,14 @@
 use check.inappropriate_message
 use client.common.{AwaitedVerdict, ClientHelloDetails, Sessions}
 use client.config.ClientConfig
+use client.handy.SESSION_SIZE_MAX
 use client.{tls12, tls13}
 use client.tls12.Tls12State
 use common_state.{CommonState, HandshakeKind}
 use core.alloc.Heap
 use core.iter.Iterator
 use core.mem.replace
-use core.panic.unreachable
+use core.panic.{assert, unreachable}
 use core.vec.Vec
 use enums.{AlertDescription, CipherSuite, ContentType, ProtocolVersion}
 use error.{Error, PeerIncompatible, PeerMisbehaved}
@@ -162,6 +163,14 @@ impl ClientSessionValue {
         ClientSessionValue.Tls12(session.move())
     }
 }
+
+/// The longest cookie of a retry that is sent back.
+pub comptime COOKIE_SIZE_MAX = 16 * 1024_usize
+
+/// All else that this side writes among the extensions of a hello, whose length has two bytes. The shares of keys are most of it.
+comptime OTHER_EXTENSIONS_SIZE_MAX = 2 * 1024_usize
+
+comptime HELD: () = assert(COOKIE_SIZE_MAX + SESSION_SIZE_MAX + OTHER_EXTENSIONS_SIZE_MAX <= 0xffff)
 
 /// Waits for the hello of the server.
 pub struct ExpectServerHello {
@@ -544,6 +553,15 @@ impl ExpectServerHello {
         // Or has an empty cookie.
         if exts.cookie.as_ref() is Some(cookie) && cookie.bytes.is_empty() {
             fail misbehaved(common, illegal, PeerMisbehaved.IllegalHelloRetryRequestWithEmptyCookie)
+        }
+
+        // Or has a cookie that no hello has room for beside a session.
+        if exts.cookie.as_ref() is Some(cookie) && cookie.bytes.len() > COOKIE_SIZE_MAX {
+            fail misbehaved(
+                common,
+                illegal,
+                PeerMisbehaved.IllegalHelloRetryRequestWithTooLongCookie,
+            )
         }
 
         // Or asks us to change nothing.

@@ -420,52 +420,9 @@ None is open: each answer is among the decisions of section 2.
 
 Batches 1 and 2 come first, in any order; 3 and 4 need the helper of the tests that 2 brings, and stand in no order to each other. No batch needs a change of a compiler.
 
-#### net-libs-1. What HTTP reads never ends the process
-Files: `library/http/src/h2/fields.hype`, `h2/table.hype`, `headers.hype`, `url.hype`, `body.hype`, `h1/writer.hype`, `h2/session.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `library/http/src/h2/fields.hype:62`: a name that starts with `:` is stored unchecked, and one that is no UTF-8 meets the `unreachable()` at `headers.hype:200`. Two names that differ in case pass for two pseudo-headers. Target: `Pseudo.of` and
-      the five fields in place of `first: Headers`; `first_of` goes, and `whole` no longer takes a list of names.
-      Test: rows in "a request that has too little, too much or what is of 1.1 is none", and the same names for an answer and for trailers: `:` with a byte 0xff behind it, `:PATH`, `:path` and then `:PATH`, `:other`. Each is `Malformed(BadFirstLine)`.
-- [ ] `library/http/src/h2/fields.hype:81`: pieces of `cookie` count neither with 32 bytes nor as headers, and an empty one leaves no trace, so a pseudo-header may follow it. Target: `has_header`, `cookie: Option[Vec[u8]]`, and `count` and `size` added to for each piece.
-      Test: behind four pseudo-headers 96 pieces of one byte are one header of 286 bytes, and 97 are `TooLong(Headers)`; an empty `cookie` before `:path` is `Malformed(BadFirstLine)`.
-- [ ] `library/http/src/h2/session_test.hype:676`: the made input rarely is a block of headers, so no made name reaches `Fields`. Target: a second test that makes names and values, puts them into a `Fields` and asks for the request, the answer and the trailers.
-      Test: `@cases(300)`; each gives a value or an `HttpError`, and a request that is given has a `:path` that starts with `/` or is `*`.
-- [ ] `library/http/src/url.hype:102`: `join` takes the target of the base apart as a reference, so in one that starts with `//` the first folder is read as a machine, and with nothing behind it `url.hype:116` panics. Target: the target is split at its first `?` and at nothing else.
-      Test: in "a reference is followed as RFC 3986 has it" a second base `http://a//b/c?q`: `d` gives `http://a//b/d`, the empty reference `http://a//b/c?q`; and of the base `http://a//x`, `y` gives `http://a//y`.
-- [ ] `library/http/src/body.hype:58`: `length_max + 1` overflows for the largest `usize`. Target: `min(max(length * 2, FIRST_ROOM) - 1, length_max) + 1`.
-      Test: beside "a body longer than was asked for is an error": `read_all` of 5 bytes with the largest `usize` gives them.
-- [ ] `library/http/src/h1/writer.hype:178` and `h2/session.hype:1033`: a handler that says `Length.Unknown`, answers 204 or 304 and gives trailers panics, and the server ends. Target: for a status that `is_bare` the message is silent of unknown length, and its trailers are passed over, as for `Head`.
-      Test: rows `NO_CONTENT` and `NOT_MODIFIED` with `Length.Unknown` and `finish_with` in "a body whose length is known ends with its last byte" and in "a request is answered, and the connection is there for the next": the head goes out alone, and the next request is answered.
-
-#### net-libs-2. A handshake has a bound for each of its parts
-Files: `library/tls/src/conn.hype`, `stream.hype`, `client/hs.hype`, `client/handy.hype`, `error.hype`, `trust.hype`, `library/tls/README.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `library/tls/src/conn.hype:209`: a message of a handshake whose records take more room than the message fills the buffer before it is whole. `process` gives `Ok`, `room` gives `None`, and `stream.hype:187` and `:311` are `unreachable()`. By reading. Target: where `next_record` gives nothing, a message was begun and
-      `buffer.len() >= MAX_HANDSHAKE_SIZE`, fail by `handle_deframe_error` with `HandshakePayloadTooLarge`. The comment at `stream.hype:186` then says why the room is there.
-      Test: in `conn.hype`, a `Connection` of a server that is given a message stating 65,280 bytes in records of one byte gives that error, `sendable` holds the alert `decode_error`, and after each `Ok` before it `room()` is `Some`; a second row states 65,535 bytes in records of the full length.
-- [ ] `library/tls/src/client/hs.hype:545`: only an empty cookie of a retry is refused, and a long one is echoed into a hello that does not fit, which ends in the `assert` of `msgs/codec.hype:325`. By reading. Target: `COOKIE_SIZE_MAX`, the variant
-      `IllegalHelloRetryRequestWithTooLongCookie` with `illegal_parameter`; `SESSION_SIZE_MAX` becomes `pub`, and a `comptime` assert says that both and 2 KiB are below 65,535. A line in the README.
-      Test: a retry with a cookie of 16,384 bytes and a kept session of `SESSION_SIZE_MAX` is answered by a hello that has the cookie; one with 16,385 is refused.
-- [ ] `library/tls/src/trust.hype:134`: a server whose authorities have more than 65,535 bytes of names meets the same `assert` at its first client. By reading. Target: `root_hint_subjects` gives none where they do not fit, which both versions allow.
-      Test: in `trust.hype`, the names of authorities whose encoded length is 65,535 are given, and with one more there are none.
-- [ ] `library/tls/src/conn.hype:606`: no test changes a byte between two ends. Target: a helper of the tests, `joined(client, server, change: &mut fn(&mut Vec[u8]))`, which carries what one sends to the other until neither has more; batches 3 and 4 use it.
-      Test: with no change, both ends are done with the handshake and a byte goes each way.
-
-#### net-libs-3. A client of TLS keeps what a server has proved
-Files: `library/tls/src/client/tls13.hype`, `client/handy.hype`, `error.hype`, `conn.hype`, `library/tls/README.md`
-Needs: net-libs-2      Waits for the owner: nothing
-- [ ] `library/tls/src/client/tls13.hype:139`: the group for the next connection is kept as the ServerHello comes, which nobody has signed yet, so who is between the two can have the next hello offer no post-quantum group. By reading. Target: `set_kx_hint` with `common.kx_group` in `ExpectFinished.handle`, behind the check of the Finished.
-      Test: by `joined`, the record behind the ServerHello broken: `kx_hint(name)` is `None`; unbroken: it is the group.
-- [ ] `library/tls/src/client/tls13.hype:496`: the session of 1.2 of a server stays when 1.3 was agreed on, so a later hello can offer it. By reading. Target: `remove_tls12_session` right behind `set_kx_hint`.
-      Test: the same test puts a session of 1.2 in first and finds none after the handshake.
-- [ ] `library/tls/src/client/tls13.hype:81`: the session ID that a ServerHello echoes is not compared, a MUST of RFC 8446, 4.1.3. By reading. Target: in `handle_server_hello`, before `input` is taken apart, `PeerMisbehaved.WrongSessionIdEcho` with `illegal_parameter`. A line in the README.
-      Test: by `joined`, one byte of the echo changed: the client fails with that error and sends the alert.
-- [ ] `library/tls/src/provider/kx.hype:206`: the shared key of ML-KEM is copied and the copy wiped. By reading. Target: `mut encapsulated`, `joined(&encapsulated.shared_key, &agreed)`, and `wipe` of that field.
-      Test: none can see it; the exchange with every group in `kx.hype` holds that the key is the same.
-
 #### net-libs-4. What TLS writes does not depend on what it reads
 Files: `library/tls/src/tls13/key_schedule.hype`, `tls13/traffic.hype`, `conn.hype`, `common_state.hype`, `record_layer.hype`, `stream.hype`, `library/tls/README.md`
-Needs: net-libs-2      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `library/tls/src/tls13/key_schedule.hype:304`: a new key for writing is refused while half a message of a handshake was read, with a fatal alert that the state of the connection does not note; the next failure then meets the `assert` of `send_fatal_alert`. By reading. Target: the check goes, and
       `request_key_update_and_update_encrypter` and `send_key_update_request` give nothing. `refresh_traffic_keys` keeps its `Result` for a handshake that is not over. A line in the README.
       Test: in `conn.hype`, with `write_seq_max` lowered to 1 and half of a ticket received, two writes succeed, a `key_update` stands between them, and the other half is then read.
@@ -481,14 +438,14 @@ Needs: net-libs-4, core-std-26      Waits for the owner: nothing
 
 #### net-libs-6. The headers of a message say nothing of its framing
 Files: `library/http/src/headers.hype`, `answer_head.hype`, `message.hype`, `request.hype`, `client.hype`, `h1/reader.hype`, `h1/head.hype`, `h2/fields.hype`, `h2/session.hype`, `library/http/README.md`, `library/http/AGENTS.md`, `tests/http/{client,server}`
-Needs: net-libs-1      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `library/http/src/h1/head.hype:171`: `host`, `content-length`, `transfer-encoding` and `connection` go into the `Headers` that a program is given, by `push`, though `add` refuses them. Sent on, they stand beside those that `h1/writer.hype:69`, `:122` and `h2/session.hype:872`, `:966` write, so one message states two framings.
       Target: `strip_framing` in `Reader.request`, `Reader.read_answer`, in the trailers of both versions and in `Fields`; `length` in `Asked`, `Request`, `AnswerHead` and `Answer`.
       Test: a handler answers with the headers of its own request added to its answer, and a client sends those of an answer with its next request; over HTTP/1.1 and over HTTP/2, for a body with a length and one in chunks. Each message has one `host`, and one of `content-length` and `transfer-encoding`; `length` is `Some(5)` and `None`.
 
 #### net-libs-7. HTTP/1.1 reads by one clock and one bound
 Files: `library/http/src/h1/connection.hype`, `h1/reader.hype`, `h1/head.hype`, `input.hype`, `error.hype`, `server.hype`, `limits.hype`, `library/http/README.md`
-Needs: net-libs-1      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `library/http/src/h1/connection.hype:101`: once an answer that says "still to come" has started, the whole wait for the last one has 60 s, so an upload that takes longer fails. Target: `Reader.answer` gives one head or `None`, `Next.Answer` holds `interim_count`, and `Connection.answer` hears anew for each.
       Test: in `client_test.hype` beside "a server that says nothing is waited for as long as was said": a `100` at 0 s, a body written over 70 s, then 200 is given; with nothing behind the body, `TimedOut` 60 s after its end.
 - [ ] `library/http/src/h1/reader.hype:208`: each chunk may bring a line of 8 KiB beside one byte of body, and only the body is counted, also where the rest of a body is read over. Target: `framing_excess` by the rule of section 2, more than 16 KiB is `Malformed.TooMuchFraming`; `Connection.read_rest` counts against `unread_max` what came off the connection.
@@ -510,7 +467,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### net-libs-9. HTTP/2 counts and gives back in one place
 Files: `library/http/src/h2/session.hype`, `h2/stream.hype`, `h2/session_test.hype`
-Needs: net-libs-1      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `library/http/src/h2/session.hype:1101`: what came of a body that nobody read is given back to the window of the connection by `close`, and not where the other end resets a request before a handler had it. After 512 KiB of such bytes no body comes any more. Target: `free(nth)` gives back what is unread, and all that empties a place calls it.
       Test: a `@cases(300)` test of a server over sequences of requests, bodies, resets, reads and ends: once no stream is left, `inbound.left + inbound.owed` is `WINDOW`.
 - [ ] `library/http/src/h2/session.hype:721`: a `WINDOW_UPDATE` for a stream that has ended counts as a frame that says nothing, and the 101st ends the connection of an ordinary client. Target: it is passed over; one of zero, or one that makes a window too large, counts on.
@@ -549,33 +506,9 @@ Needs: net-libs-10, core-std-26      Waits for the owner: nothing
 - [ ] `library/http/src/pool.hype:272`: connecting has no bound but the system's, and holds a place and, for https, all who ask the same server. By reading: it takes an address that drops packets. Target: `ClientLimits.connect_time` around `Connector.connect`; the README says that the wait for a place is the program's to bound.
       Test: over a `World` whose network never answers a connect: `TimedOut` after 30 s, and the place is free again.
 
-#### net-libs-13. `crypto` ends with an error where the other end chose the input
-Files: `library/crypto/src/ecdh.hype`, `ecdsa.hype`, `random_tries.hype`, `aes/gcm.hype`, `chacha20poly1305.hype`, `aead.hype`, `hmac.hype`, `library/crypto/README.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `library/crypto/src/ecdh.hype:66` and `ecdsa.hype:219`, `:246`: a source of random bytes that gives the same bytes on and on makes the search for a key go on without end. Target: `TRIES_MAX` tries and then `no_random()`.
-      Test: `random_tries.hype` has the count as a function of the tries, held by a source that is wrong three times and then right, which gives a key at the fourth. That the fifth is not asked for ends in a panic, which no unit test holds.
-- [ ] `library/crypto/src/aes/gcm.hype:212` and `chacha20poly1305.hype:51`: `open` asserts on the length of a text that the sender chose, from 64 GiB on. Target: `text` is wiped and `OpenError` is given; `seal` keeps its `assert`, and the trait's comment says so. A line in the README, as Go panics for ChaCha20.
-      Test: the length is judged by `fn is_too_long(len: usize) -> bool` in each file, held at `TEXT_MAX` and at one more; a buffer of that size is not made.
-- [ ] `library/crypto/src/hmac.hype:24`: a hash that something was written to gives another code, and nothing says so. Target: `reset()` first.
-      Test: in `hmac.hype`, a `Digest` that was given `abc` and a new one give the same code.
-- [ ] `library/crypto/src/ecdsa.hype:127`: `sign_deterministic` takes a digest of another length than its hash has. Target: `assert(digest.len() == hash.size())`, as `rsa` does.
-      Test: none for the panic; all callers pass the right length.
-
-#### net-libs-14. Certificates are judged as the source judges them
-Files: `library/tls/src/webpki/verify_cert.hype`, `webpki/test_pki.hype`, `trust.hype`, `server/config.hype`, `server/tls13.hype`, `server/tls12.hype`, `library/crypto/src/ecdsa.hype`, `nistec/p256.hype`, `nistec/p384.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `library/tls/src/webpki/verify_cert.hype:244`: a certificate is refused within the last second that it is valid, on Linux alone. By reading. Target: `check_validity` compares `unix_s()`.
-      Test: beside it: `not_after` with 0 and with 999,999,999 ns is taken, a second later is `CertExpired`; `not_before` less 1 ns is `CertNotValidYet`.
-- [ ] `library/crypto/src/ecdsa.hype:200`: `PublicKey.from_bytes` takes compressed points, so `webpki/algs.hype:143` takes certificates that the source refuses. By reading for `tls`. Target: a first byte other than 4 is `None`; the compressed branches at `nistec/p256.hype:215` and `p384.hype:148` and both square roots go, with a line under "Left out".
-      Test: that at `ecdsa.hype:479` turned round: both short forms are `None`.
-- [ ] `library/tls/src/trust.hype:195`: no test names the usage of a client, so a wrong constant would let in who holds a certificate of a server. Target: `IS_CLIENT` in `test_pki.hype`.
-      Test: a table of the usages none, server and client: `verify_server` gives `Ok`, `Ok`, `InvalidPurpose`, and `verify_client` gives `Ok`, `InvalidPurpose`, `Ok`.
-- [ ] `library/tls/src/server/config.hype:89`: the certificates in a ticket are verified before the binder shows that the client has its key, and for each ticket of a hello. By reading. Target: `open_session` and `may_resume`, asked behind the binder; where that says no, `find_session` gives `None` and looks at no other ticket.
-      Test: "a session of a client with no certificate is over once one is required" with a second client whose certificate has ended since: a whole handshake, which fails by the certificate.
-
 #### net-libs-15. Two types for whom a server and a client believe
 Files: `library/tls/src/trust.hype`, `server/config.hype`, `server/tls12.hype`, `server/tls13.hype`, `conn.hype`, `stream_test.hype`, `library/tls/README.md`, `library/http/src/{client_test,tls_test,tls_world}.hype`, `tests/tls/{harness,bogo,connect}`, `tests/http/{client,server}`
-Needs: net-libs-2, net-libs-14      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `library/tls/src/server/config.hype:66`: that a server does not ask for clients by the system's list is an `assert` and two `unreachable()` over a flag that `Judge` could contradict. Target: `Authorities`, `Trust.of` and `ask_certificate(authorities, need)`.
       Test: "a server is trusted by the word of who is added" by `Trust.of`, and the tests of `ask_certificate` by `Authorities`.
 - [ ] `library/tls/src/trust.hype:87`: `add` and `add_pem` take a heap that the value holds, give two types of error for one failure, and `add_pem` leaves the first half of a text that is wrong further on. Target: `add_der` and `add_pem`, both with `AddError`, and nothing added at an error.
@@ -611,7 +544,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### net-libs-19. Keys are erased by a rule
 Files: `library/crypto/src/{secret_bytes,ecdh,ecdsa,mlkem,chacha20poly1305,hmac,key_bytes,subtle}.hype`, `aes.hype`, `library/tls/src/provider/kx.hype`, `library/crypto/{AGENTS,README}.md`
-Needs: net-libs-13, net-libs-18, core-std-26      Waits for the owner: nothing
+Needs: net-libs-18, core-std-26      Waits for the owner: nothing
 - [ ] `library/crypto/src/ecdh.hype:33`: private keys are `Copy` bytes that stay in memory after their end, though the secret made of them is wiped. Target: `SecretBytes` in both `PrivateKey` and in `SharedSecret`, `Destroy` for `DecapsulationKey`, and `mlkem.SharedKey`, which ends both calls of `wipe` in `kx.hype`. The rule and its limit in the notes.
       Test: `SecretBytes` has `fn wiped(&mut Self)`, which `destroy` calls, held to give zeros; that the types are not `Copy` is held by the compiler.
 - [ ] `library/crypto/src/chacha20poly1305.hype:62`, `hmac.hype:56`, `:66`: `poly_key`, `hashed` and `expected` stay on the stack. Target: a `wipe` of each, and then `Destroy` for `ChaCha20Poly1305`, `aes.Block` and `Hmac`. `HmacDrbg`, `Mac` and the trait `Hash` stay as they are.
@@ -659,3 +592,10 @@ Needs: net-libs-15, net-libs-16      Waits for the owner: nothing
       `message`, `server` (two), `server_test` (two), `tls_test`; `crypto`: `ecdh`. Traits are left out, as a method needs its trait in reach.
 - [ ] `library/http/src/h2/table.hype:12`: the 32 bytes that each header counts more stand twice. Target: the one of `headers.hype`, unless batch 1 has done so. [Z3]
 
+## Changed
+
+- **net-libs-2.** The names of a server's authorities are left out above 64,511 bytes and not above 65,535: by 1.3 they stand in an extension beside another, both within
+  65,535 bytes, and a message of 64 KiB is the longest that this side takes itself. A message that states too long a length is told so by the same alert.
+- **net-libs-13.** The three loops say their tries themselves, with `TRIES_MAX` and `no_random` in `random_tries.hype`: a function over the tries needs a closure that uses `Random`
+  for no gain.
+- **net-libs-14.** Whether the client of a session of 1.2 is still let in is asked before it has shown its key, as today: its proof is the end of the handshake.

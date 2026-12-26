@@ -11,9 +11,10 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use enums.AlertDescription
-use error.Error
+use error.{Error, PeerMisbehaved}
 use pki_types.server_name.ServerName
 use provider.kx.KxGroup
+use provider.secret.SecretBlock
 use server.config.{ClientCertificate, ServerConfig}
 use std.clock.{Clock, Duration}
 use std.net.{Net, TcpStream}
@@ -24,6 +25,7 @@ use std.tasks.Tasks
 use std.tasks.world.{Weather, World}
 use stream.{TlsError, TlsStream}
 use test_clock.At
+use test_ends.Cast
 use trust.Trust
 use verification.error.CertificateError
 use webpki.test_pki.{IS_SERVER, Params, Party, authority, certificate, dns_name, some}
@@ -35,38 +37,6 @@ comptime HOUR_S = 3600_i64
 
 /// For a handshake.
 comptime TIME: Duration = Duration(ns: 10_000_000_000)
-
-/// Everybody of a test: an authority, whom it is the word of that the others are who they say.
-struct Cast { heap: Heap, root: Party, of_root: Vec[u8] }
-
-impl Cast {
-    fn new(heap: Heap) -> Cast {
-        let root = Party.new(heap, "root", 1)
-        let of_root = authority(heap, &root, &root)
-        Cast(heap:, root: root.move(), of_root: of_root.move())
-    }
-
-    fn trust(self: &Self) -> Trust {
-        mut trust = Trust.new(self.heap)
-        assert(trust.add(self.heap, self.of_root.as_slice()) is Ok(_))
-        trust
-    }
-
-    fn server(self: &Self, name: &Str, seed: u8) -> ServerConfig
-            uses Clock, Random {
-        let party = Party.new(self.heap, name, seed)
-        ServerConfig.new(
-            self.heap,
-            party.certified(self.heap, &[self.of_server(&party, name).as_slice()]),
-        )
-    }
-
-    fn of_server(self: &Self, party: &Party, name: &Str) -> Vec[u8] {
-        let san = dns_name(self.heap, name)
-        let extensions = [san.as_slice(), &IS_SERVER]
-        certificate(self.heap, party, &self.root, Params.new(&extensions))
-    }
-}
 
 /// What one end saw of a connection.
 struct Seen {
@@ -371,6 +341,18 @@ test "a server asks a client who it is" fn(heap: Heap)
         let (client:, server:) = wrong(meet(heap, &known, &required, "example.com"))
         assert(is_told(client, AlertDescription.CertificateExpired))
         assert(server is .Tls(.InvalidCertificate(.Expired(Some(_)))))
+    }
+    // Whether the session is the client's own is asked before who the client is.
+    with Clock = At(unix_s: end_s - HOUR_S) {
+        hold(meet(heap, &known, &required, "example.com"), HandshakeKind.Resumed).drop()
+    }
+    let name = some(ServerName.parse("example.com"))
+    mut session = some(known.sessions.take_tls13_ticket(name))
+    session.common.secret = SecretBlock.zeros(session.common.secret.as_slice().len())
+    known.sessions.insert_tls13_ticket(name, session.move())
+    with Clock = At(unix_s: end_s + 1) {
+        let (server:, ..) = wrong(meet(heap, &known, &required, "example.com"))
+        assert(server == TlsError.Tls(Error.PeerMisbehaved(PeerMisbehaved.IncorrectBinder)))
     }
 }
 

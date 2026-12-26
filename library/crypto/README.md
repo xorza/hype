@@ -47,6 +47,8 @@ The files, the functions, their names and their order are Go's, but for:
   own bounds rule out are gone with it, as they are a branch on a secret.
 - **A curve is an enum and a key a value of one type**, where Go has an interface, or a type parameter of its internal code.
 - **What may fail for one reason gives an `Option`**, and whether a signature is right is a `bool`, for Go's error with a text.
+- **A text to be opened that is longer than one is sealed is an `OpenError`**, where Go panics, as its length is the other side's.
+- **A key is asked of the random source four times**, and a program whose source gives none that fits by then ends with a panic, where Go asks for ever.
 - **A number has a fixed most, with no heap**: 8192 bits for RSA and the order's for a curve. So a longer key of RSA is refused, and a shorter one than
   2048 bits, which Go takes from 1024 on.
 - **A key of RSA has two primes of the same length**, as FIPS 186-5 asks and *ring* does. Go signs by others too.
@@ -57,7 +59,8 @@ The files, the functions, their names and their order are Go's, but for:
   processor without them looks bytes up in tables by the key, which the cache tells.
 - **One implementation of each**, where Go has another in assembly for some processors.
 - **Left out**: what serves FIPS 140 alone, SHA-1 in constant time, which only the ciphers of old versions of TLS need, and XChaCha20 and cSHAKE,
-  which nothing here uses. Of AES: keys of 192 bits, nonces and tags of another length, and its other modes. Of the keys: P-224, P-521, ML-KEM-1024,
+  which nothing here uses. Of AES: keys of 192 bits, nonces and tags of another length, and its other modes. Of the keys: the compressed form of a point, which the certificates of the web do not
+  have, P-224, P-521, ML-KEM-1024,
   the variants Ed25519ph and Ed25519ctx, and RSA's encryption and the making of its keys.
 
 ## License

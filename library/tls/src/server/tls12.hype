@@ -135,7 +135,8 @@ pub fn handle_client_hello(
     //    is kept here.
     if exts.session_ticket.as_ref() is Some(.Offer(ticket)) &&
             config.open_session(heap, ticket.bytes.as_slice()) is Some(session) &&
-            can_resume(suite, &chosen.sni, &session) {
+            can_resume(suite, &chosen.sni, &session) &&
+            config.may_resume(heap, &session) {
         return start_resumption(
             common,
             client_hello,

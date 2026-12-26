@@ -212,22 +212,6 @@ impl Point for P256Point {
             return Some(P256Point(x:, y:, z: P256Element.one()))
         }
 
-        // Compressed form.
-        if b.len() == 1 + P256_ELEMENT_LEN && (b[0] == 2 || b[0] == 3) {
-            let x = P256Element.from_bytes(&b[1..])?
-
-            // y² = x³ - 3x + b
-            let y = p256_sqrt(&p256_polynomial(&x))?
-
-            // Select the positive or negative root, as indicated by the least significant bit, based on the encoding type
-            // byte.
-            let other_root = P256Element.zero().sub(&y)
-            let cond = u64.from((y.bytes()[P256_ELEMENT_LEN - 1] & 1) ^ (b[0] & 1))
-            return Some(
-                P256Point(x:, y: P256Element.select(&other_root, &y, cond), z: P256Element.one()),
-            )
-        }
-
         None
     }
 
@@ -464,39 +448,6 @@ fn booth_w6(window: u64) -> (digit: u8, sign: u64) {
     let d = 127_u64.wrapping_sub(window)
     let d = (d & s) | (window & !s)
     (digit: u8.wrapping_from((d >> 1).wrapping_add(d & 1)), sign: s & 1)
-}
-
-/// A square root of `x`, or `None` where it is no square.
-fn p256_sqrt(x: &P256Element) -> Option[P256Element] {
-    // Since p = 3 mod 4, exponentiation by (p + 1) / 4 yields a square root candidate. The multiplications and squarings
-    // are derived from an addition chain generated with github.com/mmcloughlin/addchain v0.4.0.
-    mut t0 = p256_square(x, 1)
-    t0 = x.mul(&t0)
-    mut t1 = p256_square(&t0, 2)
-    t0 = t0.mul(&t1)
-    t1 = p256_square(&t0, 4)
-    t0 = t0.mul(&t1)
-    t1 = p256_square(&t0, 8)
-    t0 = t0.mul(&t1)
-    t1 = p256_square(&t0, 16)
-    t0 = t0.mul(&t1)
-    t0 = p256_square(&t0, 32)
-    t0 = x.mul(&t0)
-    t0 = p256_square(&t0, 96)
-    t0 = x.mul(&t0)
-    t0 = p256_square(&t0, 94)
-
-    // Check if the candidate t0 is indeed a square root of x.
-    if t0.square().equal(x) == 1 { Some(t0) } else { None }
-}
-
-/// `x` squared `n` times, which are above 0.
-fn p256_square(x: &P256Element, n: u32) -> P256Element {
-    mut e = x.square()
-    for _ in 1..n {
-        e = e.square()
-    }
-    e
 }
 
 test "the precomputed tables are the multiples of the generator" {

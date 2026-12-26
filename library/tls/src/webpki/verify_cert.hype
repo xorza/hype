@@ -239,10 +239,11 @@ pub fn check_validity(input: &[u8], time: Time) -> Result[(), Error] {
     if not_before > not_after {
         fail Error.InvalidCertValidity
     }
-    if time < not_before {
+    // A certificate names whole seconds, and is valid through the last of them.
+    if time.unix_s() < not_before.unix_s() {
         fail Error.CertNotValidYet(time:, not_before:)
     }
-    if time > not_after {
+    if time.unix_s() > not_after.unix_s() {
         fail Error.CertExpired(time:, not_after:)
     }
 
@@ -535,6 +536,27 @@ fn chain(
     let san = dns_name(heap, "example.com")
     let server = certificate(heap, &server, &issuer, Params.new(&[san.as_slice()]))
     (authorities: authorities.move(), server: server.move())
+}
+
+test "a certificate is valid from the start of its first second through the end of its last" fn(
+    heap: Heap,
+) {
+    let party = Party.new(heap, "server", 1)
+    let params = Params(
+        extensions: &[],
+        not_before: "20250101000000Z",
+        not_after: "20260101000000Z",
+    )
+    let der = certificate(heap, &party, &party, params.move())
+    let cert = Cert.from_der(der.as_slice()) catch _ { panic("it is one") }
+    let start_s = 1_735_689_600_i64
+    let end_s = 1_767_225_600_i64
+    let at = |unix_s: i64, ns: u32| check_validity(cert.validity, Time.from_unix(unix_s, ns))
+    assert(at(start_s - 1, 999_999_999) is Err(.CertNotValidYet(..)))
+    assert(at(start_s, 0) is Ok(_))
+    assert(at(end_s, 0) is Ok(_))
+    assert(at(end_s, 999_999_999) is Ok(_))
+    assert(at(end_s + 1, 0) is Err(.CertExpired(..)))
 }
 
 test "work without end is refused" fn(heap: Heap) {

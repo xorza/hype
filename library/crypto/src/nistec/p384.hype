@@ -144,22 +144,6 @@ impl Point for P384Point {
             return Some(P384Point(x:, y:, z: P384Element.one()))
         }
 
-        // Compressed form.
-        if b.len() == 1 + P384_ELEMENT_LEN && (b[0] == 2 || b[0] == 3) {
-            let x = P384Element.from_bytes(&b[1..])?
-
-            // y² = x³ - 3x + b
-            let y = p384_sqrt(&p384_polynomial(&x))?
-
-            // Select the positive or negative root, as indicated by the least significant bit, based on the encoding type
-            // byte.
-            let other_root = P384Element.zero().sub(&y)
-            let cond = u64.from((y.bytes()[P384_ELEMENT_LEN - 1] & 1) ^ (b[0] & 1))
-            return Some(
-                P384Point(x:, y: P384Element.select(&other_root, &y, cond), z: P384Element.one()),
-            )
-        }
-
         None
     }
 
@@ -281,74 +265,6 @@ impl P384Table {
         }
         p
     }
-}
-
-/// A square root of `x`, or `None` where it is no square.
-fn p384_sqrt(x: &P384Element) -> Option[P384Element] {
-    let candidate = p384_sqrt_candidate(x)
-    if candidate.square().equal(x) == 1 { Some(candidate) } else { None }
-}
-
-fn p384_sqrt_candidate(x: &P384Element) -> P384Element {
-    // Since p = 3 mod 4, exponentiation by (p + 1) / 4 yields a square root candidate. The multiplications and squarings
-    // are derived from an addition chain generated with github.com/mmcloughlin/addchain v0.4.0.
-    mut z = x.square()
-    z = x.mul(&z)
-    z = z.square()
-    mut t0 = x.mul(&z)
-    z = t0.square()
-    for _ in 1_u32..3 {
-        z = z.square()
-    }
-    mut t1 = t0.mul(&z)
-    mut t2 = t1.square()
-    z = x.mul(&t2)
-    for _ in 0_u32..5 {
-        t2 = t2.square()
-    }
-    t1 = t1.mul(&t2)
-    t2 = t1.square()
-    for _ in 1_u32..12 {
-        t2 = t2.square()
-    }
-    t1 = t1.mul(&t2)
-    for _ in 0_u32..7 {
-        t1 = t1.square()
-    }
-    t1 = z.mul(&t1)
-    z = t1.square()
-    z = x.mul(&z)
-    t2 = z.square()
-    for _ in 1_u32..31 {
-        t2 = t2.square()
-    }
-    t1 = t1.mul(&t2)
-    t2 = t1.square()
-    for _ in 1_u32..63 {
-        t2 = t2.square()
-    }
-    t1 = t1.mul(&t2)
-    t2 = t1.square()
-    for _ in 1_u32..126 {
-        t2 = t2.square()
-    }
-    t1 = t1.mul(&t2)
-    for _ in 0_u32..3 {
-        t1 = t1.square()
-    }
-    t0 = t0.mul(&t1)
-    for _ in 0_u32..33 {
-        t0 = t0.square()
-    }
-    z = z.mul(&t0)
-    for _ in 0_u32..64 {
-        z = z.square()
-    }
-    z = x.mul(&z)
-    for _ in 0_u32..30 {
-        z = z.square()
-    }
-    z
 }
 
 bench "P-384 by the generator" fn(heap: Heap, bench: Bench) {

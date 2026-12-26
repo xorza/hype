@@ -4,7 +4,9 @@
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/hmac/hmac.go
 
 use core.mem.wipe
+use core.panic.assert
 use hash.{BLOCK_SIZE_MAX, Hash, SIZE_MAX}
+use sha256
 use subtle.constant_time_compare
 
 /// An HMAC that is being computed.
@@ -21,9 +23,10 @@ export struct Hmac[H] {
 }
 
 impl[H: Hash] Hmac[H] {
-    /// By a hash that nothing was written to.
+    /// By `hash`, of which what was written to it is forgotten.
     export fn new(hash: H, key: &[u8]) -> Hmac[H] {
         mut outer = hash.move()
+        outer.reset()
         mut inner = outer.clone()
         let block_size = inner.block_size()
         mut pad = Array[u8, BLOCK_SIZE_MAX].filled(0)
@@ -86,4 +89,18 @@ impl[H: Hash] Hmac[H] {
     export fn clone(self: &Self) -> Hmac[H] {
         Hmac(outer: self.outer.clone(), keyed: self.keyed.clone(), inner: self.inner.clone())
     }
+}
+
+test "what was written to the hash before is no part of a code" {
+    let key = [1_u8, 2, 3]
+    mut used = sha256.Digest.new()
+    used.write("abc".as_bytes())
+    let of = |hash: sha256.Digest| {
+        mut mac = Hmac.new(hash.move(), &key)
+        mac.write("text".as_bytes())
+        mut code = Array[u8, 32].filled(0)
+        mac.sum(&mut code)
+        code
+    }
+    assert(of(used.move()) == of(sha256.Digest.new()))
 }

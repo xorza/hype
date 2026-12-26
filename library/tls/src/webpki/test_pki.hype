@@ -131,6 +131,11 @@ pub comptime IS_SERVER: Array[u8, 21] = [
     0x30, 19, 6, 3, 0x55, 0x1d, 37, 4, 12, 0x30, 10, 6, 8, 0x2b, 6, 1, 5, 5, 7, 3, 1,
 ]
 
+/// What a client's key is for.
+pub comptime IS_CLIENT: Array[u8, 21] = [
+    0x30, 19, 6, 3, 0x55, 0x1d, 37, 4, 12, 0x30, 10, 6, 8, 0x2b, 6, 1, 5, 5, 7, 3, 2,
+]
+
 /// A subjectAltName of one host.
 pub fn dns_name(heap: Heap, name: &Str) -> Vec[u8] {
     extension(heap, 17, &[tagged(heap, 0x82, &[name.as_bytes()]).as_slice()])

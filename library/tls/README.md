@@ -132,6 +132,12 @@ The files, the functions, their names and their order are those of the sources, 
   [go without](https://docs.rs/rustls/0.23.49/rustls/client/struct.ClientConnection.html#method.new_with_alpn), so settings that are lent serve every
   protocol a program speaks.
 - **An error of the protocol has a name and no text**, so `Error` is `Copy`.
+- **A client compares the echo of its session ID by 1.3 too**, as [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446#section-4.1.3) demands, where rustls
+  does not.
+- **The cookie of a retry has 16 KiB at most**, and the names of a server's authorities, which a request for a certificate says, are left out where they
+  take more than 63 KiB, so that what one end says always fits in a message of the other.
+- **A message of a handshake whose records take more than 64 KiB is refused**, where rustls says that its buffer is full, and one that is too long is told so by an
+  alert.
 - **A label for key material has 249 bytes at most, and a longer one panics**, as in rustls.
 - **Left out**: lists of what is revoked, keys without a certificate, and Android; QUIC, ECH, data before the handshake is over, an answer of OCSP that a server shows, a log of the keys, compressed
   certificates, a smaller size of records, and each setting by which a program may choose versions, ciphers or groups.

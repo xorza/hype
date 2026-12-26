@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 216 batches with 697 items in ten areas. No question for the owner is open.
+There are 211 batches with 675 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -14,7 +14,7 @@ There are 216 batches with 697 items in ten areas. No question for the owner is 
 | `front` | text, syntax, formatter, errors and the editor | 24 | 79 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
 | `core-std` | `library/core` and `library/std` | 20 | 106 |
-| `net-libs` | `library/crypto`, `library/tls` and `library/http` | 22 | 79 |
+| `net-libs` | `library/crypto`, `library/tls` and `library/http` | 17 | 57 |
 | `harness` | tests, CI, editors and documents | 28 | 99 |
 
 "Hype" is `compiler/hype`, "C" is `compiler/c`. A place is `path:line` in the tree at commit `b7d0f43e`. "By reading" marks what no run has shown.
@@ -499,16 +499,11 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| net-libs-1 | What HTTP reads never ends the process | One request ends the server | - |
-| net-libs-2 | A handshake has a bound for each of its parts | One handshake ends the server | - |
-| net-libs-13 | `crypto` ends with an error where the other end chose the input | A text or a source of random bytes ends or hangs a program | - |
-| net-libs-14 | Certificates are judged as the source judges them | A certificate is taken or refused against its source | - |
-| net-libs-3 | A client of TLS keeps what a server has proved | What nobody signed is kept for the next connection | net-libs-2 |
-| net-libs-4 | What TLS writes does not depend on what it reads | A peer that asks for new keys breaks the connection | net-libs-2 |
-| net-libs-6 | The headers of a message say nothing of its framing | One message sent on states two lengths | net-libs-1 |
-| net-libs-7 | HTTP/1.1 reads by one clock and one bound | A slow or chatty peer is not bounded, and a right upload fails | net-libs-1 |
+| net-libs-4 | What TLS writes does not depend on what it reads | A peer that asks for new keys breaks the connection | - |
+| net-libs-6 | The headers of a message say nothing of its framing | One message sent on states two lengths | - |
+| net-libs-7 | HTTP/1.1 reads by one clock and one bound | A slow or chatty peer is not bounded, and a right upload fails | - |
 | net-libs-8 | What HTTP/1.1 writes leaves this end | The end of a message stays in this end | - |
-| net-libs-9 | HTTP/2 counts and gives back in one place | A client closes the window of a connection for all its requests | net-libs-1 |
+| net-libs-9 | HTTP/2 counts and gives back in one place | A client closes the window of a connection for all its requests | - |
 | net-libs-10 | A write of HTTP/2 that fails ends its message | A request waits for ever | net-libs-9 |
 | core-std-26 | What the other packages wait for | Five batches of `http` and `tls` need its names; a lack of memory ends a server | - |
 | net-libs-5 | A read of TLS that fails does not wait for the writer | A peer that reads nothing holds a reader | core-std-26, net-libs-4 |
@@ -601,8 +596,8 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 | core-std-17 | The containers of `core` have one interface | What the containers offer; later batches use it | - |
 | core-std-19 | `tasks` no longer rests on `net` | `Tasks.serve` becomes `Net.serve`, a public name | core-std-10 |
 | net-libs-18 | What a check of constant time allows is as small as it says | A check that allows too much; the keys below rest on it | - |
-| net-libs-19 | Keys are erased by a rule | Whether a key is erased is a promise | core-std-26, net-libs-13, net-libs-18 |
-| net-libs-15 | Two types for whom a server and a client believe | One exported type becomes two | net-libs-2, net-libs-14 |
+| net-libs-19 | Keys are erased by a rule | Whether a key is erased is a promise | core-std-26, net-libs-18 |
+| net-libs-15 | Two types for whom a server and a client believe | One exported type becomes two | - |
 | net-libs-21 | The public names, before the first release | The names of `http`, `tls` and `crypto` | net-libs-6, net-libs-12, net-libs-15 |
 | harness-9 | What the documents state wrongly of the language | The design says what is not so | - |
 | harness-11 | Rules and limits that no case shows | Rules that no case shows, before others build on them | harness-9 |
@@ -734,7 +729,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | c-18 | Windows, by reading | By reading, on Windows | c-14 |
 | c-24 | Small repetition | Small repetition | c-20 |
 | core-std-25 | What no test reaches | What no test reaches, and the check against MPFR | core-std-23 |
-| harness-6 | The same inputs by a seed, and inputs that were missing | Inputs that were missing, and the same by a seed | net-libs-14, harness-5 |
+| harness-6 | The same inputs by a seed, and inputs that were missing | Inputs that were missing, and the same by a seed | harness-5 |
 | harness-7 | The times of secrets are held for what TLS signs with | Secrets that were never marked | net-libs-18 |
 | harness-19 | One `hype` by more than one way | The same bytes by more than one way | c-6, harness-14 to harness-16 |
 | harness-21 | One grammar | The grammars that nobody uses go | harness-8 |

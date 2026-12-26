@@ -1,0 +1,104 @@
+//! The two ends of a connection for the tests, and whom they trust.
+
+@when(test) module
+
+use conn.Connection
+use core.alloc.Heap
+use core.cmp.min
+use core.panic.{assert, panic}
+use core.vec.Vec
+use error.Error
+use server.config.ServerConfig
+use std.clock.Clock
+use std.random.Random
+use trust.Trust
+use webpki.test_pki.{IS_SERVER, Params, Party, authority, certificate, dns_name}
+
+/// Everybody of a test: an authority, whom it is the word of that the others are who they say.
+pub struct Cast { heap: Heap, pub root: Party, of_root: Vec[u8] }
+
+impl Cast {
+    pub fn new(heap: Heap) -> Cast {
+        let root = Party.new(heap, "root", 1)
+        let of_root = authority(heap, &root, &root)
+        Cast(heap:, root: root.move(), of_root: of_root.move())
+    }
+
+    pub fn trust(self: &Self) -> Trust {
+        mut trust = Trust.new(self.heap)
+        assert(trust.add(self.heap, self.of_root.as_slice()) is Ok(_))
+        trust
+    }
+
+    pub fn server(self: &Self, name: &Str, seed: u8) -> ServerConfig
+            uses Clock, Random {
+        let party = Party.new(self.heap, name, seed)
+        ServerConfig.new(
+            self.heap,
+            party.certified(self.heap, &[self.of_server(&party, name).as_slice()]),
+        )
+    }
+
+    pub fn of_server(self: &Self, party: &Party, name: &Str) -> Vec[u8] {
+        let san = dns_name(self.heap, name)
+        let extensions = [san.as_slice(), &IS_SERVER]
+        certificate(self.heap, party, &self.root, Params.new(&extensions))
+    }
+}
+
+/// How each end took what the other sent.
+pub struct Joined { pub client: Result[(), Error], pub server: Result[(), Error] }
+
+/// Carries to each end what the other sends until neither has more, and has `change` see it on its way. An end that failed takes
+/// nothing more, and why it did is still sent.
+pub fn joined(
+    heap: Heap,
+    client: &mut Connection,
+    server: &mut Connection,
+    change: &mut fn(&mut Vec[u8]),
+) -> Joined
+        uses Clock, Random {
+    mut ends = Joined(client: Ok(()), server: Ok(()))
+    while !client.sendable().is_empty() || !server.sendable().is_empty() {
+        carry(heap, client, server, change, &mut ends.server)
+        carry(heap, server, client, change, &mut ends.client)
+    }
+    ends
+}
+
+fn carry(
+    heap: Heap,
+    from_end: &mut Connection,
+    to_end: &mut Connection,
+    change: &mut fn(&mut Vec[u8]),
+    result: &mut Result[(), Error],
+)
+        uses Clock, Random {
+    mut bytes = Vec.from_slice(heap, from_end.sendable())
+    from_end.sent(bytes.len())
+    if !bytes.is_empty() {
+        change(&mut bytes)
+        if *result is Ok(_) {
+            *result = given(to_end, bytes.as_slice())
+        }
+    }
+}
+
+/// Has a connection take `bytes`, in pieces of the room it has.
+pub fn given(connection: &mut Connection, bytes: &[u8]) -> Result[(), Error]
+        uses Clock, Random {
+    mut done = 0_usize
+    while done < bytes.len() {
+        let room = connection.room() else { panic("it wants more, and has no room for it") }
+        let count = min(room.len(), bytes.len() - done)
+        (&mut room[..count]).copy_from(&bytes[done..done + count])
+        connection.received(count)
+        done += count
+        connection.process()?
+        if connection.is_certificate_awaited() {
+            connection.verify_certificate()?
+            connection.process()?
+        }
+    }
+    Ok(())
+}
