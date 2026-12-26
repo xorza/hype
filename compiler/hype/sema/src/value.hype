@@ -14,7 +14,7 @@ use core.number.{Parse, parse_f16_bits}
 use core.panic.{assert, panic}
 use core.string.String
 use program.package.Symbol
-use std.terminal.width
+use std.terminal.width.cells_of
 use syntax.number_type.{FloatType, IntType}
 use value.{half, int}
 use value.int.{Number, named}
@@ -156,7 +156,7 @@ fn escape(c: char, out: &mut Writer) {
         '"' => out.put("\\\""),
         '\\' => out.put("\\\\"),
         _ => {
-            if c.is_control() || width.cells(c) == 0 {
+            if c.is_control() || cells_of(c) == 0 {
                 out.write("\\u{${u32.from(c):x}}")
             } else {
                 out.write("${c}")

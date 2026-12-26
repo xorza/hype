@@ -7,6 +7,7 @@ use core.panic.{assert, panic}
 use core.string.String
 use program.{Limits, Program, RUN}
 use program.package.{Chooser, PackageId, PackagePlace, Role}
+use source.page.Page
 use source.source_file.{SourceFile, file_of}
 use target.platform.Target
 
@@ -32,7 +33,7 @@ fn add_package(program: &mut Program, manifest: &Str) -> PackageId {
 pub fn rendered(program: &Program) -> String {
     mut errors = String.new(program.heap)
     for diagnostic in &program.diagnostics() {
-        diagnostic.render(program.files(), &mut errors)
+        diagnostic.render(program.files(), Page(), &mut errors)
     }
     errors
 }

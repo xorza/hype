@@ -10,6 +10,9 @@ use log.log_form.{FormedLine, LogForm, TextForm}
 use log.log_line.LINE_LEN
 use log.logged.{Fields, LogValue, Named}
 use platform.system
+use terminal.{Stream, SystemTerminal, Terminal}
+use terminal.colors.Colors
+use terminal.paint.Paint
 
 /// How much a record matters, the most first, so that `level <= Level.Info` is all that `Info` lets through.
 @derive(Copy, Eq)
@@ -119,7 +122,7 @@ impl Log for SystemLog {
     }
 
     fn write(self: &Self, record: &Record) {
-        print_line(record, &TextForm())
+        with Terminal = SystemTerminal() { print_line(record, text_form()) }
     }
 }
 
@@ -131,12 +134,24 @@ fn print_line(record: &Record, form: &dyn LogForm) {
     })
 }
 
+/// The form that people read, with colors where the standard error shows some.
+fn text_form() -> &dyn LogForm
+        uses Terminal {
+    if Terminal.colors(Stream.Error) == Colors.Plain {
+        &TextForm()
+    } else {
+        // Those of the person's own theme alone.
+        &TextForm(paint: Paint(colors: Colors.Sixteen))
+    }
+}
+
 /// Lines as those a program starts with, up to a level of its own, each whole also where threads log at once.
 export struct LineLog { most: Level, form: &dyn LogForm, turn: Mutex[()] }
 
 impl LineLog {
-    export fn new(most: Level) -> LineLog {
-        LineLog.in_form(most, &TextForm())
+    export fn new(most: Level) -> LineLog
+            uses Terminal {
+        LineLog.in_form(most, text_form())
     }
 
     /// Lines of another form, as `hype.serial` has one of JSON.

@@ -21,13 +21,14 @@ use std.out.Out
 use std.process.{
     Child, ChildRead, Command, Ended, INPUT_MAX, Processes, Streams, Variable, find_program,
 }
+use std.terminal.Terminal
 use std.threads.Threads
 
 /// What a child has printed, and how it ended.
 struct Given { output: String, error: String, ended: Ended }
 
 fn main(heap: Heap) -> Result[u8, IoError]
-        uses Clock, Env, Fs, In, Log, Out, Processes, Threads {
+        uses Clock, Env, Fs, In, Log, Out, Processes, Terminal, Threads {
     let args = Env.args() catch _ { panic("an argument is not UTF-8") }
     let this = args[0]
     if args.len() > 1 {

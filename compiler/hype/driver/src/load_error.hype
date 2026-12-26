@@ -14,9 +14,12 @@ use manifest.choice.Conflict
 use manifest.error.ManifestError
 use manifest.release.At
 use release_error.ReleaseError
+use source.diagnostic.ERROR
 use source.hidden_char.Untrusted
+use source.page.Page
 use source.report.Report
 use source.source_file.{SourceError, SourceFile}
+use std.terminal.paint.Paint
 use syntax.ast.Ast
 
 pub enum LoadError {
@@ -63,27 +66,28 @@ pub enum LoadError {
 
 impl LoadError {
     /// Appends the error as it prints: its line, or those of a report.
-    pub fn render(self: &Self, out: &mut String) {
+    pub fn render(self: &Self, page: Page, out: &mut String) {
         if self is .Manifest(report) {
-            return report.render(out)
+            return report.render(page, out)
         }
-        self.write_line(&mut Writer.new(|piece| out.append(piece)))
+        self.write_line(page.paint, &mut Writer.new(|piece| out.append(piece)))
         out.append("\n")
     }
 
     /// A path or a name may hold a character that drives the terminal, or that ends the line, so each is
     /// [`Untrusted`].
-    fn write_line(self: &Self, out: &mut Writer) {
+    fn write_line(self: &Self, paint: Paint, out: &mut Writer) {
+        let label = paint.of(&"error", ERROR)
         match self {
-            .Io(path:, cause:) => out.write("${Untrusted.of(path)}: error: ${*cause}"),
+            .Io(path:, cause:) => out.write("${Untrusted.of(path)}: ${label}: ${*cause}"),
             .Source(path:, ..) => {
-                out.write("${Untrusted.of(path)}: error: the file is 4 GiB or larger")
+                out.write("${Untrusted.of(path)}: ${label}: the file is 4 GiB or larger")
             },
             .TooDeep(path) => {
-                out.write("${Untrusted.of(path)}: error: folders are nested too deep")
+                out.write("${Untrusted.of(path)}: ${label}: folders are nested too deep")
             },
             .Cycle(manifest:, folders:) => {
-                out.write("${Untrusted.of(manifest)}: error: the package depends on itself: ")
+                out.write("${Untrusted.of(manifest)}: ${label}: the package depends on itself: ")
                 for nth in 0..folders.len() {
                     if nth > 0 {
                         out.put(" -> ")
@@ -98,14 +102,14 @@ impl LoadError {
             .Manifest(_) => panic("a report is of several lines"),
             .StrayMember(workspace:, member:) => {
                 out.write(
-                    "${Untrusted.of(workspace)}: error: the member `${Untrusted.of(member)}` is behind a link, or in a workspace of its own",
+                    "${Untrusted.of(workspace)}: ${label}: the member `${Untrusted.of(member)}` is behind a link, or in a workspace of its own",
                 )
             },
             .NoProgram(workspace) => {
-                out.write("${Untrusted.of(workspace)}: error: no member has a `src/main.hype`")
+                out.write("${Untrusted.of(workspace)}: ${label}: no member has a `src/main.hype`")
             },
             .SeveralPrograms(workspace:, programs:) => {
-                out.write("${Untrusted.of(workspace)}: error: several members have a program:")
+                out.write("${Untrusted.of(workspace)}: ${label}: several members have a program:")
                 for nth in 0..programs.len() {
                     out.put(if nth == 0 { "" } else { "," })
                     out.write(" `${Untrusted.of(&programs[nth])}`")
@@ -113,33 +117,35 @@ impl LoadError {
                 out.put(": the command takes the folder of one")
             },
             .SameExecutable(workspace:, name:, first:, second:) => out.write(
-                "${Untrusted.of(workspace)}: error: the executables of `${Untrusted.of(first)}` and `${Untrusted.of(second)}` are both `${Untrusted.of(name)}`: an `executable` in the manifest of one names it another way",
+                "${Untrusted.of(workspace)}: ${label}: the executables of `${Untrusted.of(first)}` and `${Untrusted.of(second)}` are both `${Untrusted.of(name)}`: an `executable` in the manifest of one names it another way",
             ),
-            .Conflict(root:, conflict:) => out.write("${Untrusted.of(root)}: error: ${*conflict}"),
+            .Conflict(root:, conflict:) => out.write(
+                "${Untrusted.of(root)}: ${label}: ${*conflict}",
+            ),
             .Changed(path:, folder:) => {
                 out.write(
-                    "${Untrusted.of(path)}: error: this is not what was fetched: without the folder `${Untrusted.of(folder)}` it is fetched again",
+                    "${Untrusted.of(path)}: ${label}: this is not what was fetched: without the folder `${Untrusted.of(folder)}` it is fetched again",
                 )
             },
             .WrittenSince(path) => {
                 out.write(
-                    "${Untrusted.of(path)}: error: another program wrote the file, which is left as it is",
+                    "${Untrusted.of(path)}: ${label}: another program wrote the file, which is left as it is",
                 )
             },
             .Release(by:, repository:, at:, cause:) => {
-                out.write("${Untrusted.of(by)}: error: `${Untrusted.of(repository)}` ")
+                out.write("${Untrusted.of(by)}: ${label}: `${Untrusted.of(repository)}` ")
                 if *at is Some(at) {
                     out.write("at ${at} ")
                 }
                 out.write("${*cause}")
             },
-            .Edit(path:, cause:) => out.write("${Untrusted.of(path)}: error: ${*cause}"),
+            .Edit(path:, cause:) => out.write("${Untrusted.of(path)}: ${label}: ${*cause}"),
             .NoBenches(executable) => out.write(
-                "${Untrusted.of(executable)}: error: this tells no benches: `hype bench` of the older code builds one that does",
+                "${Untrusted.of(executable)}: ${label}: this tells no benches: `hype bench` of the older code builds one that does",
             ),
             .SeveralBenched(folders) => {
-                out.put(
-                    "error: `--against` takes an older build of one package, and several have benches:",
+                out.write(
+                    "${label}: `--against` takes an older build of one package, and several have benches:",
                 )
                 for nth in 0..folders.len() {
                     out.put(if nth == 0 { "" } else { "," })
@@ -147,18 +153,18 @@ impl LoadError {
                 }
             },
             .OlderIsNew(executable) => out.write(
-                "${Untrusted.of(executable)}: error: this run writes the file: a copy under another name stays the older build",
+                "${Untrusted.of(executable)}: ${label}: this run writes the file: a copy under another name stays the older build",
             ),
             .NoGit => {
-                out.put(
-                    "error: no `git` in the folders of `PATH`: a package of a repository is fetched by it",
+                out.write(
+                    "${label}: no `git` in the folders of `PATH`: a package of a repository is fetched by it",
                 )
             },
             .NoCache(variable) => out.write(
-                "error: neither `HYPE_CACHE` nor `${Untrusted.of(variable)}` is set, so there is no place for what is fetched",
+                "${label}: neither `HYPE_CACHE` nor `${Untrusted.of(variable)}` is set, so there is no place for what is fetched",
             ),
             .Variable(name) => out.write(
-                "error: the variable `${Untrusted.of(name)}` is not UTF-8",
+                "${label}: the variable `${Untrusted.of(name)}` is not UTF-8",
             ),
         }
     }
@@ -181,7 +187,7 @@ test "a path in an error moves no cursor and ends no line" fn(heap: Heap) {
     let path = || String.from(heap, "a\x1b]0;x\x07\n")
     let shown = |error: LoadError| {
         mut text = String.new(heap)
-        error.render(&mut text)
+        error.render(Page(), &mut text)
         text
     }
     let unread = shown(LoadError.Io(path: path(), cause: IoError.NotFound))

@@ -1,0 +1,189 @@
+use core.cmp.{Eq, max, min}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use terminal.colors.Colors
+
+/// A color of text or of what is behind it. Those with a name are as the person has set them, so they can be read on a dark
+/// terminal and on a light one: they come first, and an `Rgb` where it must be that one.
+@derive(Copy, Eq)
+export enum Color {
+    /// The terminal's own.
+    Default,
+    Black,
+    Red,
+    Green,
+    Yellow,
+    Blue,
+    Magenta,
+    Cyan,
+    White,
+    BrightBlack,
+    BrightRed,
+    BrightGreen,
+    BrightYellow,
+    BrightBlue,
+    BrightMagenta,
+    BrightCyan,
+    BrightWhite,
+    /// This one where a stream shows it, and else the nearest that there is.
+    Rgb(r: u8, g: u8, b: u8),
+}
+
+/// How a color is told a terminal.
+@derive(Copy, Eq)
+pub(parent) enum Code {
+    Default,
+    /// Of those with a name, in the order of `Color`.
+    Named(nth: u8),
+    /// Of the 256, which begin with the sixteen.
+    Palette(nth: u8),
+    Rgb(r: u8, g: u8, b: u8),
+}
+
+/// What the sixteen are with no theme, as [xterm](https://invisible-island.net/xterm/manpage/xterm.html) has them.
+comptime SIXTEEN: Array[Array[u8, 3], 16] = [
+    [0, 0, 0],
+    [205, 0, 0],
+    [0, 205, 0],
+    [205, 205, 0],
+    [0, 0, 238],
+    [205, 0, 205],
+    [0, 205, 205],
+    [229, 229, 229],
+    [127, 127, 127],
+    [255, 0, 0],
+    [0, 255, 0],
+    [255, 255, 0],
+    [92, 92, 255],
+    [255, 0, 255],
+    [0, 255, 255],
+    [255, 255, 255],
+]
+/// The steps of each side of the cube that starts at the 16th color of the palette. 24 grays follow it, from 8 on by 10.
+comptime STEPS: Array[u8, 6] = [0, 95, 135, 175, 215, 255]
+comptime CUBE = 16_usize
+comptime GRAYS = 232_usize
+
+impl Color {
+    /// What tells of it where `colors` are shown, which are some.
+    pub(parent) fn code(self: Self, colors: Colors) -> Code {
+        match self {
+            .Default => Code.Default,
+            .Black => Code.Named(0),
+            .Red => Code.Named(1),
+            .Green => Code.Named(2),
+            .Yellow => Code.Named(3),
+            .Blue => Code.Named(4),
+            .Magenta => Code.Named(5),
+            .Cyan => Code.Named(6),
+            .White => Code.Named(7),
+            .BrightBlack => Code.Named(8),
+            .BrightRed => Code.Named(9),
+            .BrightGreen => Code.Named(10),
+            .BrightYellow => Code.Named(11),
+            .BrightBlue => Code.Named(12),
+            .BrightMagenta => Code.Named(13),
+            .BrightCyan => Code.Named(14),
+            .BrightWhite => Code.Named(15),
+            .Rgb(r:, g:, b:) => match colors {
+                .All => Code.Rgb(r:, g:, b:),
+                .Palette => Code.Palette(u8.wrapping_from(nearest_of_palette([r, g, b]))),
+                .Sixteen | .Plain => Code.Named(u8.wrapping_from(nearest(&SIXTEEN, [r, g, b]))),
+            },
+        }
+    }
+}
+
+fn nearest_of_palette(to: Array[u8, 3]) -> usize {
+    // Each part has its nearest step by itself, and of the grays the nearest is that of their mean.
+    mut nth = CUBE
+    mut cube: Array[u8, 3] = [0, 0, 0]
+    mut sum = 0_usize
+    for part in 0..3_usize {
+        mut step = 0_usize
+        while step < 5 &&
+                2 * u32.from(to[part]) > u32.from(STEPS[step]) + u32.from(STEPS[step + 1]) {
+            step += 1
+        }
+        nth = if part == 0 {
+            CUBE + 36 * step
+        } else if part == 1 {
+            nth + 6 * step
+        } else {
+            nth + step
+        }
+        cube[part] = STEPS[step]
+        sum += usize.from(to[part])
+    }
+    // The nearest of 8 + 10 * n to `sum / 3`.
+    let gray = min((max(sum, 9) - 9) / 30, 23)
+    let shade = u8.wrapping_from(8 + 10 * gray)
+    if apart([shade, shade, shade], to) < apart(cube, to) { GRAYS + gray } else { nth }
+}
+
+/// The first of the nearest.
+fn nearest(colors: &[Array[u8, 3]], to: Array[u8, 3]) -> usize {
+    mut best = 0_usize
+    for at in 1..colors.len() {
+        if apart(colors[at], to) < apart(colors[best], to) {
+            best = at
+        }
+    }
+    best
+}
+
+/// The square of how far two colors are from each other.
+fn apart(a: Array[u8, 3], b: Array[u8, 3]) -> i32 {
+    mut sum = 0_i32
+    for part in 0..3_usize {
+        let by = i32.from(a[part]) - i32.from(b[part])
+        sum += by * by
+    }
+    sum
+}
+
+/// The color of the palette's `nth`, from the 16th on.
+@when(test)
+fn of_palette(nth: usize) -> Array[u8, 3] {
+    if nth >= GRAYS {
+        let shade = u8.wrapping_from(8 + 10 * (nth - GRAYS))
+        return [shade, shade, shade]
+    }
+    let of = nth - CUBE
+    [STEPS[of / 36], STEPS[of / 6 % 6], STEPS[of % 6]]
+}
+
+test "a color that there is not is the nearest that there is" {
+    let cases = [
+        (color: (r: 255_u8, g: 255_u8, b: 255_u8), palette: 231_u8, sixteen: 15_u8),
+        (color: (r: 0, g: 0, b: 0), palette: 16, sixteen: 0),
+        // Nearer to the gray 128 than to the cube's 135.
+        (color: (r: 128, g: 128, b: 128), palette: 244, sixteen: 8),
+        (color: (r: 95, g: 135, b: 175), palette: 16 + 36 + 6 * 2 + 3, sixteen: 8),
+        (color: (r: 250, g: 10, b: 10), palette: 196, sixteen: 9),
+        // Half the way between two steps, the lower.
+        (color: (r: 115, g: 0, b: 0), palette: 16 + 36, sixteen: 1),
+        (color: (r: 116, g: 0, b: 0), palette: 16 + 72, sixteen: 1),
+    ]
+    for case in &cases {
+        let (r:, g:, b:) = case.color
+        let color = Color.Rgb(r:, g:, b:)
+        assert(color.code(Colors.All) == Code.Rgb(r:, g:, b:))
+        assert(color.code(Colors.Palette) == Code.Palette(case.palette))
+        assert(color.code(Colors.Sixteen) == Code.Named(case.sixteen))
+    }
+}
+
+test "no color of the palette is nearer than the one that is taken" {
+    for at in 0..512_usize {
+        // Each part by 36 or 37 of 255.
+        let part = |of: usize| u8.wrapping_from(of % 8 * 255 / 7)
+        let to = [part(at / 64), part(at / 8), part(at)]
+        mut least = 0x7fff_ffff_i32
+        for nth in CUBE..256 {
+            least = min(least, apart(of_palette(nth), to))
+        }
+        assert(apart(of_palette(nearest_of_palette(to)), to) == least)
+    }
+}

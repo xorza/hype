@@ -43,6 +43,8 @@ Decisions:
   grammars' parsers are: `std`'s `terminal/width/table.py` writes the cells of each character, for the bootstrap too, and the upper
   and lower case of `core`, from the files of the Unicode Character Database it is handed. It runs by hand, when the table moves
   to a new Unicode version. Refused: the files read as the compiler is built, a download each build would wait on.
+- **A diagnostic is laid out for a `Page`**: its colors and its width, which the driver asks of the terminal, so a long line is cut before the terminal breaks it and moves the carets. Where the standard
+  error is a file, as for whatever reads what is wrong, it has no color and lines of up to 140 cells, just as the bootstrap's.
 - **`build` over a workspace checks each program apart**, so an executable's bytes do not depend on the packages beside it.
   Refused: one program for all, where a type's number does. Cost: a package they share is checked once for each.
 - **A module's path does not repeat its package's name**: `link.macho` is `src/macho.hype` of `link`. What would have the

@@ -8,6 +8,7 @@ use core.string.String
 use core.vec.Vec
 use help.help_of
 use name.nearest
+use page.Page
 use shape.{Kind, Part, Shape}
 use stop.Stop
 use usage_error.UsageError
@@ -52,6 +53,7 @@ impl Line {
     /// Reads `args`, which are the line after the program's name.
     pub fn read(
         heap: Heap,
+        page: Page,
         about: &About,
         shape: &Shape,
         args: &[&Str],
@@ -75,6 +77,7 @@ impl Line {
                 Ok(.Help) => fail Stop.Help(
                     help_of(
                         heap,
+                        page,
                         about,
                         shape,
                         reading.line.commands.as_slice(),

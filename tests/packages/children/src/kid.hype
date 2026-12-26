@@ -16,6 +16,7 @@ use std.log.{Level, LineLog, Log, Record}
 use std.log.log_form.LogForm
 use std.out.Out
 use std.process.{Child, Command, Ended, Processes, Variable}
+use std.terminal.Terminal
 use std.time.Time
 
 /// A form of the program's own.
@@ -29,7 +30,7 @@ impl LogForm for Short {
 
 /// Does what `args[0]` says, and gives its status.
 pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
-        uses Clock, Env, Fs, In, Log, Out, Processes {
+        uses Clock, Env, Fs, In, Log, Out, Processes, Terminal {
     match args[0] {
         "say" => {
             Out.print("one")

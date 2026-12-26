@@ -17,6 +17,7 @@ use std.net.address.{Address, Ip}
 use std.out.Out
 use std.random.Random
 use std.tasks.Tasks
+use std.terminal.Terminal
 use tls.provider.sign.CertifiedKey
 use tls.server.config.{ClientCertificate, ServerConfig}
 use tls.stream.{TlsError, TlsStream}
@@ -43,7 +44,7 @@ comptime ABOUT: About = About(
 )
 
 async fn main(heap: Heap) -> u8
-        uses Clock, Env, Fs, Net, Out, Random, Tasks {
+        uses Clock, Env, Fs, Net, Out, Random, Tasks, Terminal {
     let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     let certificate = read_file(heap, asked.certificate.as_str())
     let key = read_file(heap, asked.key.as_str())

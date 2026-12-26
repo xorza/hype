@@ -19,7 +19,7 @@ const UNSHOWN: [(&str, &str); 4] = [
         "a value with no size is told of before it is held by an array",
     ),
     (
-        ": error: the file is 4 GiB or larger",
+        ": the file is 4 GiB or larger",
         "a file of 4 GiB takes longer to write than the suite has",
     ),
     (

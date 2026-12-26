@@ -82,8 +82,14 @@ export fn cells(text: &Str) -> usize
 
 ## The plan
 
-1. **`size`, `colors`, `Paint` and `cells`**, on the three systems, held by tests of each setting of the variables, and the sequences turned on in Windows' console. The compiler's messages go by it, and its table moves. `hype.args` takes its width, up to 100 columns, and [`LineLog`](../library/AGENTS.md#the-log) its color.
-2. **The reader of the sequences**, a function from bytes to events with no system in it: a table of what xterm, kitty and Windows send, cut at each byte.
-3. **`Screen` on Linux and macOS**, with the way back in `close`, in a panic and on a request to stop. A script holds it to a pseudo-terminal in CI, as was done here.
-4. **`Screen` on Windows**, by a pseudo-console in the same script.
-5. **`examples/`** gets one that picks from a list.
+1. **The reader of the sequences**, a function from bytes to events with no system in it: a table of what xterm, kitty and Windows send, cut at each byte.
+2. **`Screen` on Linux and macOS**, with the way back in `close`, in a panic and on a request to stop. A script holds it to a pseudo-terminal in CI, as was done here.
+3. **`Screen` on Windows**, by a pseudo-console in the same script.
+4. **`examples/`** gets one that picks from a list.
+
+## Changed
+
+- **Each type is named by its module**, `std.terminal.paint.Paint`, as everywhere in the library, and `Colors.None` is `Colors.Plain`, as `None` is the language's name.
+- **`cells_of` gives the cells of one character** beside `cells`, for the compiler's carets.
+- **What the compiler says is cut to the terminal's width too**, and not only painted.
+- **`parse` of `hype.args` lays the help out as for a file**, and `from_env` for the terminal, so whoever calls it and `tell` says `uses Terminal`, as does whoever makes a `LineLog`.

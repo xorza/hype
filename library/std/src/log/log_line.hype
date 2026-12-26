@@ -1,11 +1,17 @@
 //! A record as a line.
 
+use core.alloc.Heap
 use core.fmt.{Show, Writer}
 use core.iter.Iterator
 use core.marker.Copy
+use core.panic.assert
+use core.string.String
 use date.Date
-use log.Record
-use log.logged.LogValue
+use log.{Level, Record}
+use log.logged.{LogValue, Named}
+use terminal.color.Color
+use terminal.colors.Colors
+use terminal.paint.{Paint, Style}
 use time.Time
 
 /// How much of a line goes out at once: what is no longer is one write.
@@ -17,19 +23,37 @@ pub comptime LINE_LEN = 4096_usize
 /// comes before the first `=` with no quote is the text and a name. A value does so too where it holds a space or nothing. So no value makes a second
 /// record or a second field.
 @derive(Copy)
-pub struct LogLine { pub time: Option[Time], pub record: &Record }
+pub struct LogLine { pub time: Option[Time], pub record: &Record, pub paint: Paint = Paint() }
+
+comptime DIM: Style = Style(is_dim: true)
+
+fn style_of(level: Level) -> Style {
+    match level {
+        .Error => Style(color: Color.Red, is_bold: true),
+        .Warn => Style(color: Color.Yellow, is_bold: true),
+        .Info => Style(color: Color.Green),
+        .Debug => Style(color: Color.Blue),
+    }
+}
+
+struct Moment { time: Time }
+
+impl Show for Moment {
+    fn show(self: &Self, out: &mut Writer) {
+        self.time.date().put_with_ms(out)
+    }
+}
 
 impl Show for LogLine {
     fn show(self: &Self, out: &mut Writer) {
         if self.time is Some(time) {
-            time.date().put_with_ms(out)
-            out.put(" ")
+            out.write("${self.paint.of(&Moment(time:), DIM)} ")
         }
         let record = self.record
-        out.write("${record.level} ")
+        out.write("${self.paint.of(&record.level, style_of(record.level))} ")
         put(record.text, true, out)
         record.fields.each(|name, value| {
-            out.write(" ${name}=")
+            out.write(" ${self.paint.of(&"${name}=", DIM)}")
             match value {
                 .Nothing => out.put("none"),
                 .Bool(is_true) => out.write("${*is_true}"),
@@ -60,4 +84,27 @@ fn put(value: &dyn Show, may_have_spaces: bool, out: &mut Writer) {
         }),
     )
     if is_plain && !is_empty { out.write("${value}") } else { out.show(&"${value}") }
+}
+
+test "a line is painted where there is color" fn(heap: Heap) {
+    let line = |level: Level, paint: Paint| {
+        let id = (id: 7_u8)
+        let fields = Named(of: &id)
+        let record = Record(level:, text: &"saved", fields: &fields)
+        String.from(heap, LogLine(time: Some(Time.from_unix(0, 0)), record: &record, paint:))
+    }
+    let plain = "1970-01-01T00:00:00.000Z info saved id=7"
+    assert(line(Level.Info, Paint()).as_str() == plain)
+    let levels = [
+        (level: Level.Error, code: "1;31"),
+        (level: Level.Warn, code: "1;33"),
+        (level: Level.Info, code: "32"),
+        (level: Level.Debug, code: "34"),
+    ]
+    for (level:, code:) in &levels {
+        let time = "\x1b[2m1970-01-01T00:00:00.000Z\x1b[0m"
+        let rest = "\x1b[0m saved \x1b[2mid=\x1b[0m7"
+        let told = String.from(heap, "${time} \x1b[${code}m${level}${rest}")
+        assert(line(*level, Paint(colors: Colors.Sixteen)).as_str() == told.as_str())
+    }
 }

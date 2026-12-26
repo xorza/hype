@@ -16,6 +16,7 @@ use fs.{FileInfo, FileKind, OpenMode}
 use intrinsics.{fault_entry, start_data}
 use platform.{linux, linux_child, macos, macos_child, windows, windows_child, windows_folder}
 use process.{ChildFiles, Command, Ended, INPUT_MAX, Pipe, Ready, Started}
+use terminal.Size
 use time.Time
 
 /// The most bytes of a path, with a zero that ends it.
@@ -582,10 +583,36 @@ pub unsafe fn print(stream: i32, text: &Str) -> Result[(), IoError] {
     unsafe {
         comptime if target.os == Os.Windows {
             if windows.console(stream) is Some(console) {
+                windows.turn_on_sequences(console).drop()
                 return windows.print(console, text)
             }
         }
         write(stream, text.as_bytes())
+    }
+}
+
+/// The size of the terminal that a stream is, or `None` where it is none. One that does not know has no columns.
+pub unsafe fn terminal_size(stream: i32) -> Option[Size] {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.terminal_size(stream),
+            .Macos => macos.terminal_size(stream),
+            .Windows => windows.terminal_size(windows.console(stream)?),
+        }
+    }
+}
+
+/// Whether a stream is a terminal that goes by escape sequences.
+pub unsafe fn has_sequences(stream: i32) -> bool {
+    unsafe {
+        comptime if target.os == Os.Windows {
+            match windows.console(stream) {
+                Some(console) => windows.turn_on_sequences(console),
+                None => false,
+            }
+        } else {
+            terminal_size(stream) is Some(_)
+        }
     }
 }
 

@@ -27,6 +27,7 @@ use std.out.Out
 use std.random.Random
 use std.signals.Signals
 use std.tasks.Tasks
+use std.terminal.Terminal
 use tls.provider.sign.CertifiedKey
 use tls.server.config.{ClientCertificate, ServerConfig}
 use tls.trust.Trust
@@ -50,7 +51,7 @@ struct Asked {
 comptime ABOUT: About = About(name: "server", version: "0.1.0", says: "Answers by `hype.http`")
 
 async fn main(heap: Heap) -> u8
-        uses Clock, Env, Fs, Net, Out, Random, Signals, Tasks {
+        uses Clock, Env, Fs, Net, Out, Random, Signals, Tasks, Terminal {
     let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     mut config: Option[ServerConfig] = None
     if &asked.certificate is Some(certificate) {

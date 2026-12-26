@@ -30,6 +30,7 @@ use std.out.Out
 use std.random.Random
 use std.signals.Signals
 use std.tasks.Tasks
+use std.terminal.Terminal
 
 @derive(Args)
 struct Server {
@@ -53,7 +54,7 @@ impl Show for StartError {
 }
 
 async fn main(heap: Heap) -> Result[u8, StartError]
-        uses Clock, Env, Net, Out, Random, Signals, Tasks {
+        uses Clock, Env, Net, Out, Random, Signals, Tasks, Terminal {
     let server = Server.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     let address = Address.local(server.port)
     let signals = Signals.listen()

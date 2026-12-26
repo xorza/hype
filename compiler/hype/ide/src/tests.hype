@@ -14,6 +14,7 @@ use hover.hover
 use names.{definitions, type_definitions, uses_in_file}
 use sema.program.Program
 use sema.program.package.{Chooser, PackagePlace, Role}
+use source.page.Page
 use source.source_file.{FileId, SourceFile, file_of}
 use source.span.{Location, Span}
 use syntax.token.TokenKind
@@ -136,7 +137,7 @@ test "each name is declared at one place" fn(heap: Heap) {
     let program = program(heap, main, shapes)
     mut errors = String.new(heap)
     for diagnostic in &program.diagnostics() {
-        diagnostic.render(program.files(), &mut errors)
+        diagnostic.render(program.files(), Page(), &mut errors)
     }
     let missing = "main:26:22: error: `missing` is not declared"
     assert(errors.as_str().lines().next() == Some(missing))

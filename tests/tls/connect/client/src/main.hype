@@ -18,6 +18,7 @@ use std.net.address.{Address, Ip}
 use std.out.Out
 use std.random.Random
 use std.tasks.Tasks
+use std.terminal.Terminal
 use tls.client.config.ClientConfig
 use tls.pki_types.server_name.ServerName
 use tls.provider.sign.CertifiedKey
@@ -42,7 +43,7 @@ comptime ABOUT: About = About(
 )
 
 async fn main(heap: Heap) -> u8
-        uses Clock, Env, Fs, In, Net, Out, Random, Tasks {
+        uses Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal {
     let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     let server_name = ServerName.parse(asked.name.as_str()) else { panic("no name of a server") }
     let input = In.read_text(heap) catch _ { panic("no input") }

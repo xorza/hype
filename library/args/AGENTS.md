@@ -27,8 +27,8 @@ which and `help.hype` writes the help, once for every program. `flaw.hype` finds
   [breaks](https://clig.dev/#subcommands).
 - **The nearest name is told where at most two letters differ, and no more than one in three, and is never run.**
 - **`--help`, `-h`, `--version` and `help <command>` are the library's**, and win over any error beside them. A field or a command of such a name is an error as the program is compiled.
-- **The help is wrapped at 80 columns and has no color**, as `std` does not know a terminal's width until [`Terminal`](../../docs/proposal-terminal.md) is there: then at the terminal's, up to 100, and
-  with color. What a program adds to it, `About.more`, is printed as it stands.
+- **The help is as wide as the terminal, up to 100 columns**, as a longer line is hard to read, and 80 where there is none. Titles are bold and underlined and what is typed is bold, as
+  [clap's](https://docs.rs/clap/latest/clap/builder/struct.Styles.html) are, so it is read in any theme. `parse`, which has no effect, lays it out as for a file. What a program adds to it, `About.more`, is printed as it stands.
 - **An error is one line and where to read more**, not the whole help, which hides it. It names the command that was understood where it was met.
 - **Each type is named by its module, `use args.arg.Arg`**, as a name has one home.
 - **Left out until a program needs one**: completions for shells, variables of the environment, a command that may be left out, options that exclude each other, which a program tells of by

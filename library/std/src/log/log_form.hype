@@ -2,6 +2,7 @@ use core.fmt.{Show, Writer}
 use core.marker.{Copy, Sync}
 use log.Record
 use log.log_line.LogLine
+use terminal.paint.Paint
 use time.Time
 
 /// How a record is a line of a `LineLog` or a `FileLog`: `TextForm`, where nothing else is said.
@@ -10,13 +11,14 @@ export trait LogForm: Sync {
     fn write(self: &Self, time: Time, record: &Record, out: &mut Writer)
 }
 
-/// `2026-12-26T10:21:08.114Z info served path=/a status=200`, for people and for `grep`.
+/// `2026-12-26T10:21:08.114Z info served path=/a status=200`, for people and for `grep`: the level in a color of its own, and dim
+/// what is not the record's own words, where `paint` has some.
 @derive(Copy)
-export struct TextForm { }
+export struct TextForm { export paint: Paint = Paint() }
 
 impl LogForm for TextForm {
     fn write(self: &Self, time: Time, record: &Record, out: &mut Writer) {
-        LogLine(time: Some(time), record:).show(out)
+        LogLine(time: Some(time), record:, paint: self.paint).show(out)
     }
 }
 

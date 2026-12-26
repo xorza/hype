@@ -13,6 +13,7 @@ use pixels
 use rays
 use std.env.Env
 use std.out.Out
+use std.terminal.Terminal
 use std.threads.Threads
 
 @derive(Args)
@@ -28,7 +29,7 @@ comptime ABOUT: About = About(
 )
 
 fn main(heap: Heap) -> Result[u8, GpuError]
-        uses Env, Gpu, Out, Threads {
+        uses Env, Gpu, Out, Terminal, Threads {
     let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     let device = Gpu.open(heap)?
     defer device.close()

@@ -21,6 +21,7 @@ use reader.Reader
 use sema.program.Program
 use sema.program.module.FOLDER
 use session.Session
+use source.page.Page
 use source.report.Report
 use std.clock.Clock
 use std.env.Env
@@ -122,7 +123,7 @@ pub fn program(
                 package_files.manifest(heap, folder)
             }
             mut text = String.new(heap)
-            error.render(&mut text)
+            error.render(Page(), &mut text)
             let message = String.from(heap, text.as_str().trim_end())
             fail Report.of_path(heap, path.move(), message.move())
         },

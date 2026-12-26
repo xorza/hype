@@ -31,6 +31,7 @@ use sema.program.names.test_name
 use sema.program.package.PackageId
 use session.Session
 use source.hidden_char.Untrusted
+use source.page.Page
 use source.source_file.SourceFile
 use std.clock.Clock
 use std.env.Env
@@ -38,8 +39,9 @@ use std.fs.Fs
 use std.input.In
 use std.out.Out
 use std.process.Processes
+use std.terminal.Terminal
 use std.threads.Threads
-use streams.{print_all, tell}
+use streams.{page, print_all, tell}
 use syntax.ast.Ast
 use syntax.node.TestKind
 use syntax.syntax_errors.render_errors
@@ -52,7 +54,7 @@ use update_run.update
 comptime FAILURE: u8 = 1
 
 fn main(heap: Heap) -> u8
-        uses Clock, Env, Fs, In, Out, Processes, Threads {
+        uses Clock, Env, Fs, In, Out, Processes, Terminal, Threads {
     let asked = Command.from_env(heap, &command.about()) catch stop { return stop.tell(heap) }
     match &asked {
         .Check(asked) => {
@@ -101,7 +103,7 @@ fn main(heap: Heap) -> u8
 /// Reads a package, checks it for `target` and prints what there is to tell, then the form of it
 /// asked for where nothing is wrong.
 fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
-        uses Clock, Env, Fs, Out, Processes, Threads {
+        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     mut form = String.new(heap)
     let hir = (dump == Some(Dump.Hir)).then(|| &mut form)
     let packages = match asked.packages(heap, package, Reader.Command) {
@@ -133,7 +135,7 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
 
 /// Prints why a command did not do its work, where it did not, and gives the status.
 fn ended(heap: Heap, done: Result[(), LoadError]) -> u8
-        uses Out {
+        uses Out, Terminal {
     match &done {
         Ok(_) => 0,
         Err(error) => not_read(heap, error),
@@ -142,9 +144,9 @@ fn ended(heap: Heap, done: Result[(), LoadError]) -> u8
 
 /// Prints what was not read or written, and gives the status of that.
 fn not_read(heap: Heap, error: &LoadError) -> u8
-        uses Out {
+        uses Out, Terminal {
     mut told = String.new(heap)
-    error.render(&mut told)
+    error.render(page(), &mut told)
     tell(told.as_str())
     FAILURE
 }
@@ -159,7 +161,7 @@ fn checked(
     tests: Option[TestKind],
     hir: Option[&mut String],
 ) -> Option[(session: Session, roots: Vec[PackageId])]
-        uses Clock, Env, Fs, Out, Processes {
+        uses Clock, Env, Fs, Out, Processes, Terminal {
     mut session = Session.new(heap, target, tests)
     let roots = match session.load(packages, Reader.Command) {
         Ok(roots) => roots.move(),
@@ -173,7 +175,7 @@ fn checked(
         None => session.program.check(),
     }
     mut report = String.new(heap)
-    let error_count = session.report(&mut report)
+    let error_count = session.report(page(), &mut report)
     tell(report.as_str())
     if error_count > 0 { None } else { Some((session: session.move(), roots: roots.move())) }
 }
@@ -181,7 +183,7 @@ fn checked(
 /// Compiles the program of each package of `folder` that has one to an executable, or the one
 /// program of `folder` to `output`, where that is given.
 fn build(heap: Heap, folder: &Str, target: Target, output: Option[&Str], verify: Verify) -> u8
-        uses Clock, Env, Fs, Out, Processes, Threads {
+        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     mut packages = Vec.new(heap)
     if output is Some(_) {
         match asked.program(heap, folder) {
@@ -213,7 +215,7 @@ fn build_package(
     output: Option[&Str],
     verify: Verify,
 ) -> Option[String]
-        uses Clock, Env, Fs, Out, Processes, Threads {
+        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     mut packages = Vec.new(heap)
     packages.push(folder.move())
     let (session:, roots:) = checked(heap, packages.as_slice(), target, None, None)?
@@ -247,7 +249,7 @@ fn write_executable(
     output: String,
     verify: Verify,
 ) -> Option[String]
-        uses Clock, Fs, Out, Threads {
+        uses Clock, Fs, Out, Terminal, Threads {
     match executable.write(heap, &session.program, entry, output.as_str(), verify) {
         Ok(_) => Some(output.move()),
         Err(error) => {
@@ -260,7 +262,7 @@ fn write_executable(
 /// Builds a package's program where `build` writes it, runs it with `args` and this program's
 /// streams, and gives its status.
 fn run(heap: Heap, folder: &Str, args: &[&Str]) -> u8
-        uses Clock, Env, Fs, Out, Processes, Threads {
+        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     let package = match asked.program(heap, folder) {
         Ok(package) => package.move(),
         Err(error) => return not_read(heap, &error),
@@ -283,7 +285,7 @@ comptime CORE_ALONE: &Str =
 /// Runs the tests of the packages of `folder` whose name holds `only`. The
 /// status is a failure where one fails, or where none has such a name.
 fn test(heap: Heap, folder: &Str, only: Option[&Str], options: TestOptions) -> u8
-        uses Clock, Env, Fs, Out, Processes, Threads {
+        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     let found = found_tests(heap, folder, only, TestKind.Test) else { return FAILURE }
     let left_out = found.left_out
     let packages = built_tests(heap, found.move()) else { return FAILURE }
@@ -296,7 +298,7 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], options: TestOptions) -> u
 /// Times the benches of the packages of `folder` whose name holds `only`, against those of the older
 /// executable `against`, where one is given. The status is a failure as that of a run of tests.
 fn bench(heap: Heap, folder: &Str, only: Option[&Str], against: Option[&Str]) -> u8
-        uses Clock, Env, Fs, Out, Processes, Threads {
+        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     let found = found_tests(heap, folder, only, TestKind.Bench) else { return FAILURE }
     // Nothing is written before the older build has told what it has.
     let older = match against {
@@ -356,7 +358,7 @@ struct FoundPackage { package: PackageId, of: PackageTests, entry: InstanceId }
 /// Checks the packages of `folder` and finds their tests, or their benches, whose name holds `only`. `None` with
 /// anything wrong, or where none has such a name, which is printed.
 fn found_tests(heap: Heap, folder: &Str, only: Option[&Str], kind: TestKind) -> Option[FoundTests]
-        uses Clock, Env, Fs, Out, Processes, Threads {
+        uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     let folders = match asked.packages(heap, folder, Reader.Command) {
         Ok(folders) => folders.move(),
         Err(error) => {
@@ -411,7 +413,7 @@ fn found_tests(heap: Heap, folder: &Str, only: Option[&Str], kind: TestKind) -> 
 
 /// Writes the executable of each package. `None` with anything in the way, which is printed.
 fn built_tests(heap: Heap, found: FoundTests) -> Option[Vec[PackageTests]]
-        uses Clock, Fs, Out, Threads {
+        uses Clock, Fs, Out, Terminal, Threads {
     let FoundTests(session:, packages: found, ..) = found.move()
     mut packages: Vec[PackageTests] = Vec.new(heap)
     for FoundPackage(of:, entry:, ..) in found.move() {
@@ -424,14 +426,14 @@ fn built_tests(heap: Heap, found: FoundTests) -> Option[Vec[PackageTests]]
 
 /// Prints the tree of each file, after what is wrong with it.
 fn syntax(heap: Heap, files: &[&Str], is_manifest: bool) -> u8
-        uses Fs, Out {
+        uses Fs, Out, Terminal {
     for path in files {
         let source = match package_files.read(heap, String.from(heap, *path), Reader.Command) {
             Ok(source) => source.move(),
             Err(error) => return not_read(heap, &error),
         }
         mut out = String.new(heap)
-        describe(heap, source.move(), is_manifest, &mut out)
+        describe(heap, source.move(), is_manifest, Page(), &mut out)
         if print_all(heap, out.as_str()) is Err(error) {
             return not_read(heap, &error)
         }
@@ -440,12 +442,12 @@ fn syntax(heap: Heap, files: &[&Str], is_manifest: bool) -> u8
 }
 
 /// Appends the tree of a file, after what is wrong with it.
-fn describe(heap: Heap, source: SourceFile, is_manifest: bool, out: &mut String) {
+fn describe(heap: Heap, source: SourceFile, is_manifest: bool, page: Page, out: &mut String) {
     let text = source.text()
     let ast = if is_manifest { Ast.parse_manifest(heap, text) } else { Ast.parse(heap, text) }
     mut files = Table.new(heap)
     let file = files.push(source.move())
-    render_errors(heap, &ast, &files, file, out)
+    render_errors(heap, &ast, &files, file, page, out)
     if !ast.errors().is_empty() {
         out.append("\n")
     }

@@ -1,0 +1,23 @@
+use core.cmp.{Eq, min}
+use core.marker.Copy
+use std.terminal.{Stream, Terminal}
+use std.terminal.paint.Paint
+
+/// The library's own, as `Shape` is: what the help is laid out for, with no color and of a width that every terminal has, where nothing is said.
+@derive(Copy, Eq)
+export struct Page { pub paint: Paint = Paint(), pub columns: usize = 80 }
+
+/// A longer line is hard to read, however wide the terminal is.
+comptime COLUMNS_MAX = 100_usize
+
+impl Page {
+    /// That of the standard output, which the help goes to.
+    pub fn of_output() -> Page
+            uses Terminal {
+        let paint = Terminal.paint(Stream.Output)
+        match Terminal.size(Stream.Output) {
+            Some(size) => Page(paint:, columns: min(size.columns, COLUMNS_MAX)),
+            None => Page(paint:),
+        }
+    }
+}

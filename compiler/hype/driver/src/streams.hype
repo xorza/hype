@@ -1,19 +1,32 @@
 //! What the compiler prints.
 
 use core.alloc.Heap
+use core.cmp.min
 use core.io_error.IoError
 use core.panic.assert
 use core.string.String
 use core.sync.Mutex
 use load_error.LoadError
 use package_files.of_path
+use source.page.{COLUMNS_MAX, Page}
 use std.out.Out
+use std.terminal.{Stream, Terminal}
 
 /// Writes `text` to the standard error. A stream that is closed, as a pipe whose reader left, has
 /// no one to tell, and the exit status says the rest.
 pub fn tell(text: &Str)
         uses Out {
     Out.write_error(text).drop()
+}
+
+/// What `tell` writes on.
+pub fn page() -> Page
+        uses Terminal {
+    let columns = match Terminal.size(Stream.Error) {
+        Some(size) => min(size.columns, COLUMNS_MAX),
+        None => COLUMNS_MAX,
+    }
+    Page(paint: Terminal.paint(Stream.Error), columns:)
 }
 
 /// Writes `text`, which the command was run for, to the standard output: a part of it is no success.

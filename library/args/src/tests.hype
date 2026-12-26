@@ -16,8 +16,12 @@ use core.string.String
 use core.sync.Mutex
 use core.vec.Vec
 use flaw.{flaw_of_fields, flaw_of_variants}
+use page.Page
 use std.env.{ArgsError, Env, VarError}
 use std.out.Out
+use std.terminal.{Size, Stream, Terminal}
+use std.terminal.colors.Colors
+use std.terminal.paint.Paint
 use stop.Stop
 use usage_error.UsageError
 use value.Value
@@ -410,10 +414,17 @@ comptime STARTS: &[&[&Str]] = &[
     &["/bin/tool", "--version"],
     &["/bin/tool", "remote", "list", "a"],
     &[],
+    &["/bin/tool", "remote", "--help"],
 ]
 
 /// A program that is started by one of `STARTS`, or where there is none by what is not UTF-8. It keeps what is printed.
-struct World { nth: usize, text: Mutex[String], errors: Mutex[String], is_full: bool }
+struct World {
+    nth: usize,
+    text: Mutex[String],
+    errors: Mutex[String],
+    is_full: bool,
+    columns: usize,
+}
 
 impl Out for World {
     fn write(self: &Self, text: &Str) -> Result[(), IoError] {
@@ -425,6 +436,17 @@ impl Out for World {
 
     fn write_error(self: &Self, text: &Str) -> Result[(), IoError] {
         self.errors.lock(|all| all.append(text))
+    }
+}
+
+/// Of `columns`, with color, or none where they are 0.
+impl Terminal for World {
+    fn size(self: &Self, _stream: Stream) -> Option[Size] {
+        (self.columns > 0).then(|| Size(columns: self.columns, rows: 1))
+    }
+
+    fn colors(self: &Self, _stream: Stream) -> Colors {
+        if self.columns > 0 { Colors.Sixteen } else { Colors.Plain }
     }
 }
 
@@ -443,17 +465,33 @@ impl Env for World {
 
 /// Holds a program to the status it ends with, 100 where it has a command to run, and to what it prints.
 fn ends(heap: Heap, nth: usize, is_full: bool, status: u8, text: &Str, errors: &Str) {
+    ends_on(heap, nth, is_full, 0, status, text, errors)
+}
+
+/// The same on a terminal of `columns`.
+fn ends_on(
+    heap: Heap,
+    nth: usize,
+    is_full: bool,
+    columns: usize,
+    status: u8,
+    text: &Str,
+    errors: &Str,
+) {
     let world = World(
         nth:,
         text: Mutex.new(String.new(heap)),
         errors: Mutex.new(String.new(heap)),
         is_full:,
+        columns:,
     )
     let ended = with Env = &world {
         with Out = &world {
-            match Command.from_env(heap, &ABOUT) {
-                Ok(_) => 100,
-                Err(stop) => stop.tell(heap),
+            with Terminal = &world {
+                match Command.from_env(heap, &ABOUT) {
+                    Ok(_) => 100,
+                    Err(stop) => stop.tell(heap),
+                }
             }
         }
     }
@@ -484,7 +522,46 @@ test "a program that has nothing to run says so and ends" fn(heap: Heap) {
         for more: tool --help
 
     "
-    ends(heap, 4, false, 2, "", bytes)
+    ends(heap, 5, false, 2, "", bytes)
+}
+
+test "the help is as wide as the terminal, and an error in color" fn(heap: Heap) {
+    let help = "
+        What the package knows of others
+
+        \x1b[1;4mUsage:\x1b[0m \x1b[1mtool remote\x1b[0m [options] <command>
+
+        \x1b[1;4mCommands:\x1b[0m
+          \x1b[1madd\x1b[0m   Add one
+          \x1b[1mlist\x1b[0m  Name each
+
+        \x1b[1;4mOptions:\x1b[0m
+          \x1b[1m-h, --help\x1b[0m  Print this
+                      text
+
+    "
+    // "text" after "Print this" would take the 25th to the 29th.
+    ends_on(heap, 4, false, 24, 0, help, "")
+    let wrong = "
+        \x1b[1;31merror\x1b[0m: one argument too many: `a`
+        for more: tool remote list --help
+
+    "
+    ends_on(heap, 2, false, 24, 2, "", wrong)
+    for (columns:, page: expected) in &[
+        (columns: 0_usize, page: Page()),
+        (columns: 99, page: Page(paint: Paint(colors: Colors.Sixteen), columns: 99)),
+        (columns: 101, page: Page(paint: Paint(colors: Colors.Sixteen), columns: 100)),
+    ] {
+        let world = World(
+            nth: 0,
+            text: Mutex.new(String.new(heap)),
+            errors: Mutex.new(String.new(heap)),
+            is_full: false,
+            columns: *columns,
+        )
+        with Terminal = &world { assert(Page.of_output() == *expected) }
+    }
 }
 
 struct NoArg { @Arg(help: "") a: bool, b: bool }

@@ -1,0 +1,140 @@
+//! Text in color, or without where nobody sees it.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use terminal.color.{Code, Color}
+use terminal.colors.Colors
+
+/// How text looks.
+@derive(Copy, Eq)
+export struct Style {
+    export color: Color = Color.Default,
+    export behind: Color = Color.Default,
+    export is_bold: bool = false,
+    export is_dim: bool = false,
+    export is_italic: bool = false,
+    export is_underlined: bool = false,
+}
+
+/// What paints for a stream that shows `colors`. `Terminal.paint` gives that of a stream, and a program whose own argument tells
+/// of the colors makes one, `Paint(colors: Colors.Plain)`.
+@derive(Copy, Eq)
+export struct Paint { export colors: Colors = Colors.Plain }
+
+/// A value and how it looks. By `Paint.of`.
+@derive(Copy)
+export struct Painted { colors: Colors, value: &dyn Show, style: Style }
+
+/// Ends every color and manner that was begun.
+comptime END: &Str = "\x1b[0m"
+
+impl Paint {
+    /// The text of `value` in `style`, and nothing but the text where there is no color, so a line is written once for a
+    /// person and for a file.
+    export fn of(self: &Self, value: &dyn Show, style: Style) -> Painted from value {
+        Painted(colors: self.colors, value:, style:)
+    }
+}
+
+impl Show for Painted {
+    fn show(self: &Self, out: &mut Writer) {
+        if self.colors == Colors.Plain || self.style == Style() {
+            return self.value.show(out)
+        }
+        self.begin(out)
+        self.value.show(
+            &mut Writer.new(|part| {
+                out.put(part)
+                // Of a painted value inside this one, after which this one goes on.
+                if part == END {
+                    self.begin(out)
+                }
+            }),
+        )
+        out.put(END)
+    }
+}
+
+impl Painted {
+    /// By [ECMA-48](https://ecma-international.org/publications-and-standards/standards/ecma-48/)'s `SGR`.
+    fn begin(self: &Self, out: &mut Writer) {
+        mut before = "\x1b["
+        for (is_on:, code:) in &[
+            (is_on: self.style.is_bold, code: "1"),
+            (is_on: self.style.is_dim, code: "2"),
+            (is_on: self.style.is_italic, code: "3"),
+            (is_on: self.style.is_underlined, code: "4"),
+        ] {
+            if *is_on {
+                out.put(before)
+                out.put(*code)
+                before = ";"
+            }
+        }
+        for (color:, base: of) in &[
+            (color: self.style.color, base: 30_u32),
+            (color: self.style.behind, base: 40),
+        ] {
+            let base = *of
+            let code = color.code(self.colors)
+            if code == Code.Default {
+                continue
+            }
+            out.put(before)
+            before = ";"
+            match code {
+                .Default => { },
+                .Named(nth) => {
+                    let nth = u32.from(nth)
+                    out.write("${if nth < 8 { base + nth } else { base + 60 + nth - 8 }}")
+                },
+                .Palette(nth) => out.write("${base + 8};5;${nth}"),
+                .Rgb(r:, g:, b:) => out.write("${base + 8};2;${r};${g};${b}"),
+            }
+        }
+        out.put("m")
+    }
+}
+
+test "text is painted for the colors there are" fn(heap: Heap) {
+    let rgb = Color.Rgb(r: 250, g: 10, b: 10)
+    let cases = [
+        (style: Style(), sixteen: "a", all: "a"),
+        (style: Style(color: Color.Red), sixteen: "\x1b[31ma\x1b[0m", all: "\x1b[31ma\x1b[0m"),
+        (
+            style: Style(color: Color.BrightWhite, behind: Color.BrightBlack),
+            sixteen: "\x1b[97;100ma\x1b[0m",
+            all: "\x1b[97;100ma\x1b[0m",
+        ),
+        (
+            style: Style(color: rgb, behind: rgb, is_bold: true),
+            sixteen: "\x1b[1;91;101ma\x1b[0m",
+            all: "\x1b[1;38;2;250;10;10;48;2;250;10;10ma\x1b[0m",
+        ),
+        (
+            style: Style(is_dim: true, is_italic: true, is_underlined: true),
+            sixteen: "\x1b[2;3;4ma\x1b[0m",
+            all: "\x1b[2;3;4ma\x1b[0m",
+        ),
+    ]
+    for case in &cases {
+        let text = |colors: Colors| String.from(heap, Paint(colors:).of(&"a", case.style))
+        assert(text(Colors.Plain).as_str() == "a")
+        assert(text(Colors.Sixteen).as_str() == case.sixteen)
+        assert(text(Colors.All).as_str() == case.all)
+    }
+    let of_palette = Paint(colors: Colors.Palette).of(&"a", Style(color: rgb))
+    assert(String.from(heap, of_palette).as_str() == "\x1b[38;5;196ma\x1b[0m")
+}
+
+test "what is around a painted value goes on after it" fn(heap: Heap) {
+    let paint = Paint(colors: Colors.Sixteen)
+    let inner = paint.of(&"b", Style(color: Color.Green))
+    let text = String.from(heap, paint.of(&"a${inner}c", Style(is_bold: true)))
+    assert(text.as_str() == "\x1b[1ma\x1b[32mb\x1b[0m\x1b[1mc\x1b[0m")
+}

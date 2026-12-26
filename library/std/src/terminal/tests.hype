@@ -1,0 +1,76 @@
+//! The colors of a stream by the variables.
+
+@when(test) module
+
+use core.marker.Copy
+use core.panic.{assert, panic}
+use env.{ArgsError, Env, VarError}
+use terminal.colors.Colors
+
+/// Variables, `-` for one that is not set, and what they say of a terminal and of what is none.
+@derive(Copy)
+struct Case {
+    term: &Str = "-",
+    colorterm: &Str = "-",
+    no: &Str = "-",
+    force: &Str = "-",
+    there: Colors = Colors.Plain,
+    away: Colors = Colors.Plain,
+}
+
+comptime CASES: &[Case] = &[
+    Case(term: "xterm", there: Colors.Sixteen),
+    Case(term: "xterm-256color", there: Colors.Palette),
+    Case(term: "xterm-direct", there: Colors.All),
+    Case(term: "xterm", colorterm: "truecolor", there: Colors.All),
+    Case(term: "xterm-256color", colorterm: "24bit", there: Colors.All),
+    Case(term: "xterm", colorterm: "yes", there: Colors.Sixteen),
+    // A shell inside an editor has the editor's `COLORTERM`.
+    Case(term: "dumb", colorterm: "truecolor"),
+    Case(),
+    Case(term: "xterm", colorterm: "truecolor", no: "1"),
+    Case(term: "xterm", no: "1", force: "1"),
+    Case(term: "xterm", no: "", there: Colors.Sixteen),
+    Case(term: "xterm", no: "?"),
+    Case(term: "xterm-256color", force: "1", there: Colors.Palette, away: Colors.Palette),
+    Case(term: "dumb", force: "1", there: Colors.Sixteen, away: Colors.Sixteen),
+    Case(force: "1", there: Colors.Sixteen, away: Colors.Sixteen),
+]
+
+/// The variables of a case, by its number.
+struct Variables { nth: usize }
+
+impl Env for Variables {
+    fn args(self: &Self) -> Result[&[&Str], ArgsError] {
+        &[]
+    }
+
+    fn var(self: &Self, name: &Str) -> Result[Option[&Str], VarError] from static {
+        let case = CASES[self.nth]
+        let value = match name {
+            "TERM" => case.term,
+            "COLORTERM" => case.colorterm,
+            "NO_COLOR" => case.no,
+            "FORCE_COLOR" => case.force,
+            _ => panic("nobody asks for `${name}`"),
+        }
+        match value {
+            "-" => None,
+            "?" => fail VarError(),
+            _ => Some(value),
+        }
+    }
+}
+
+test "the variables tell of the colors" {
+    for nth in 0..CASES.len() {
+        let case = CASES[nth]
+        with Env = Variables(nth:) {
+            assert(Colors.of(true, Colors.Plain) == case.there)
+            assert(Colors.of(false, Colors.Plain) == case.away)
+            if case.term == "-" && case.no == "-" {
+                assert(Colors.of(true, Colors.All) == Colors.All)
+            }
+        }
+    }
+}

@@ -1,0 +1,66 @@
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.target
+use core.target.Os
+use env.Env
+
+/// The colors that a stream shows.
+@derive(Copy, Eq)
+export enum Colors {
+    /// None, and no bold text or other manner of it either.
+    Plain,
+    /// Those with a name, which follow the theme that a person has picked.
+    Sixteen,
+    /// 240 more, the same for everybody.
+    Palette,
+    /// Each of 8 bits of red, green and blue.
+    All,
+}
+
+/// What a terminal shows that `TERM` tells nothing of: on Windows no terminal sets it.
+pub(parent) comptime UNTOLD: Colors = if target.os == Os.Windows {
+    Colors.All
+} else {
+    Colors.Plain
+}
+
+impl Colors {
+    /// What the variables say of a stream. One that is empty is as one that is not set.
+    pub(parent) fn of(is_terminal: bool, untold: Colors) -> Colors
+            uses Env {
+        if set("NO_COLOR") is Some(_) {
+            return Colors.Plain
+        }
+        let is_forced = set("FORCE_COLOR") is Some(_)
+        if !is_forced && !is_terminal {
+            return Colors.Plain
+        }
+        let shown = match set("TERM") {
+            None => untold,
+            Some("dumb") => Colors.Plain,
+            Some(term) => match set("COLORTERM") {
+                Some("truecolor") | Some("24bit") => Colors.All,
+                _ => if term.ends_with("-direct") {
+                    Colors.All
+                } else if term.contains("256color") {
+                    Colors.Palette
+                } else {
+                    Colors.Sixteen
+                },
+            },
+        }
+        if is_forced && shown == Colors.Plain { Colors.Sixteen } else { shown }
+    }
+}
+
+/// The value of a variable that is set and not empty.
+fn set(name: &Str) -> Option[&Str] from static
+        uses Env {
+    match Env.var(name) {
+        Ok(Some(value)) => (!value.is_empty()).then(|| value),
+        Ok(None) => None,
+        // It is none of the values that are asked for, and set all the same.
+        Err(_) => Some("?"),
+    }
+}

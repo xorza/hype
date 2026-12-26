@@ -1,4 +1,4 @@
-//! The help, made of the shape of a command line. Lines of up to 80 columns, with no color.
+//! The help, made of the shape of a command line. Its lines are as wide as the page.
 
 use about.About
 use core.alloc.Heap
@@ -7,16 +7,28 @@ use core.fmt.{Show, Writer}
 use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
+use page.Page
 use shape.{Kind, Part, Shape}
+use std.terminal.paint.Style
+use std.terminal.width.cells
 
-comptime COLUMNS = 80_usize
+/// Of a title, and of what is typed as it stands.
+comptime TITLE: Style = Style(is_bold: true, is_underlined: true)
+comptime TYPED: Style = Style(is_bold: true)
 /// The widest that what stands at the left may be, for the help to begin beside it and not on a line of its own.
 comptime LEFT_MAX = 26_usize
 comptime INDENT = 2_usize
 comptime GAP = 2_usize
 
 /// The help of what stands below the commands of the numbers `path`, which are typed `command`.
-pub fn help_of(heap: Heap, about: &About, root: &Shape, path: &[usize], command: &Str) -> String {
+pub fn help_of(
+    heap: Heap,
+    page: Page,
+    about: &About,
+    root: &Shape,
+    path: &[usize],
+    command: &Str,
+) -> String {
     mut text = String.new(heap)
     let shape = root.below(path)
     if path.last() is Some(nth) {
@@ -24,7 +36,7 @@ pub fn help_of(heap: Heap, about: &About, root: &Shape, path: &[usize], command:
     } else {
         text.append("${about.name} ${about.version}\n${about.says}\n")
     }
-    text.append("\nUsage: ${command} [options]")
+    text.append("\n${page.paint.of(&"Usage:", TITLE)} ${page.paint.of(&command, TYPED)} [options]")
     if !shape.commands.is_empty() {
         text.append(" <command>")
     }
@@ -42,7 +54,7 @@ pub fn help_of(heap: Heap, about: &About, root: &Shape, path: &[usize], command:
         }
     }
     text.append("\n")
-    write_rows(&mut text, "Arguments", places.as_slice())
+    write_rows(&mut text, page, "Arguments", places.as_slice())
     mut commands = Vec.new(heap)
     for command in shape.commands.iter() {
         if !command.told.is_hidden {
@@ -50,20 +62,20 @@ pub fn help_of(heap: Heap, about: &About, root: &Shape, path: &[usize], command:
             commands.push(Row(left: left.move(), help: command.told.help.as_str(), fallback: None))
         }
     }
-    write_rows(&mut text, "Commands", commands.as_slice())
+    write_rows(&mut text, page, "Commands", commands.as_slice())
     mut own = options(heap, shape)
     own.push(Row(left: String.from(heap, "-h, --help"), help: "Print this text", fallback: None))
     if path.is_empty() {
         let left = String.from(heap, "    --version")
         own.push(Row(left: left.move(), help: "Print the version", fallback: None))
     }
-    write_rows(&mut text, "Options", own.as_slice())
+    write_rows(&mut text, page, "Options", own.as_slice())
     // Those of what it is a command of stand beside its own.
     mut names = String.from(heap, about.name)
     for level in 0..path.len() {
         let above = root.below(&path[..level])
         let title = String.from(heap, "Options of ${names}")
-        write_rows(&mut text, title.as_str(), options(heap, above).as_slice())
+        write_rows(&mut text, page, title.as_str(), options(heap, above).as_slice())
         names.append(" ${above.commands[path[level]].name}")
     }
     if path.is_empty() && !about.more.is_empty() {
@@ -118,14 +130,14 @@ impl Show for Usage {
 }
 
 /// Writes a table under `title`, or nothing where it has no row.
-fn write_rows(text: &mut String, title: &Str, rows: &[Row]) {
+fn write_rows(text: &mut String, page: Page, title: &Str, rows: &[Row]) {
     if rows.is_empty() {
         return
     }
-    text.append("\n${title}:\n")
+    text.append("\n${page.paint.of(&"${title}:", TITLE)}\n")
     mut width = 0_usize
     for row in rows {
-        let len = columns(row.left.as_str())
+        let len = cells(row.left.as_str())
         if len <= LEFT_MAX {
             width = max(width, len)
         }
@@ -135,20 +147,20 @@ fn write_rows(text: &mut String, title: &Str, rows: &[Row]) {
         for _ in 0..INDENT {
             text.append(" ")
         }
-        text.append(&row.left)
-        mut at = INDENT + columns(row.left.as_str())
-        if columns(row.left.as_str()) > width {
+        text.append("${page.paint.of(&row.left, TYPED)}")
+        mut at = INDENT + cells(row.left.as_str())
+        if cells(row.left.as_str()) > width {
             text.append("\n")
             at = 0
         }
         // The first word stands where the table says, and each other where it still fits.
         mut is_first = true
         for word in row.help.split_whitespace() {
-            put_word(text, &mut at, start, word, is_first)
+            put_word(text, page, &mut at, start, word, is_first)
             is_first = false
         }
         if row.fallback is Some(fallback) {
-            put_word(text, &mut at, start, "[default:", is_first)
+            put_word(text, page, &mut at, start, "[default:", is_first)
             text.append(" ${fallback}]")
         }
         text.append("\n")
@@ -156,9 +168,16 @@ fn write_rows(text: &mut String, title: &Str, rows: &[Row]) {
 }
 
 /// Puts a word at the column `at`, after a space or on a new line that starts at the column `start`.
-fn put_word(text: &mut String, at: &mut usize, start: usize, word: &Str, is_first: bool) {
-    let len = columns(word)
-    if !is_first && *at + 1 + len <= COLUMNS {
+fn put_word(
+    text: &mut String,
+    page: Page,
+    at: &mut usize,
+    start: usize,
+    word: &Str,
+    is_first: bool,
+) {
+    let len = cells(word)
+    if !is_first && *at + 1 + len <= page.columns {
         text.append(" ${word}")
         *at += 1 + len
         return
@@ -172,13 +191,4 @@ fn put_word(text: &mut String, at: &mut usize, start: usize, word: &Str, is_firs
     }
     text.append(word)
     *at = start + len
-}
-
-/// How many characters `text` has, which are taken to be a column each.
-fn columns(text: &Str) -> usize {
-    mut count = 0_usize
-    for _ in text.chars() {
-        count += 1
-    }
-    count
 }

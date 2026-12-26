@@ -727,6 +727,7 @@ line for people, which `LineLog`, `FileLog` and `KeptLog` write.
   stands in quotes with escapes, so [no value makes a second record](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html).
 - **Another form of line is a `LogForm`**, which `LineLog` and `FileLog` are given: that of JSON is [`hype.serial`](serial/AGENTS.md)'s. Refused: a log for each pair of a form and a place, and an effect in
   a package that has a form alone, which each program that names it would have to grant.
+- **The level has a color where the standard error shows some**, and the time and the names of the fields are dim, so that what the program says stands out. A file never has any, as the form that a `FileLog` takes has no `Paint`.
 - **A record of up to 4 KiB is one write.** A longer one is several, under the lock of a `LineLog` or a `FileLog`. The log a program starts with keeps no state and has no lock, as a
   `@default` has no fields, so there the parts of two threads may mix.
 - **A record that cannot be written is lost, and the program goes on.** A full disk ends no server. Cost: nobody is told.
@@ -736,3 +737,18 @@ line for people, which `LineLog`, `FileLog` and `KeptLog` write.
 - **No package of the library logs yet, `hype.http` neither.** Each that does puts `uses Log` on the functions of its callers, and a program has to grant it by `allow_effects`. It waits for
   somebody who misses it.
 - **Left out until a program needs one**: files that turn over, sending over a network, records kept and written later, levels for each library, spans with a start and an end.
+
+## The terminal
+
+`terminal.hype` has the effect `Terminal`, `terminal/colors.hype` which colors a stream shows, `terminal/paint.hype` text in them, and `terminal/width.hype` the cells that text takes. What
+comes of it is in [the proposal](../docs/proposal-terminal.md).
+
+- **It is an effect of its own.** Refused: a part of `Out`, whose every implementation would answer it, as `In` is none. A test puts in a terminal of a size.
+- **Color is off where the stream is no terminal, `TERM` is `dumb` or not set, or [`NO_COLOR`](https://no-color.org/) is set, and on by [`FORCE_COLOR`](https://force-color.org/)**, both to whatever is not empty.
+  `NO_COLOR` wins over the other, as [CLICOLOR](https://bixense.com/clicolors/) has it. A program's own argument comes before all, by a `Paint` made of a `Colors`.
+- **A terminal on Windows shows all colors**, as none sets `TERM` there and [each that knows the sequences](https://devblogs.microsoft.com/commandline/24-bit-color-in-the-windows-console/) shows them.
+- **`Rgb` becomes the nearest color that there is**, so a program names one color for every terminal. The sixteen with a name follow the theme that a person has picked, so the library's own lines and the compiler's take no others.
+- **`Painted` writes nothing but the text where there is no color.** So a line is written once for a person and for a file, and no text of a program holds an escape sequence.
+- **On Windows by escape sequences too**, which `Out` turns on in the console, as [Microsoft advises](https://learn.microsoft.com/en-us/windows/console/classic-vs-vt). A console that cannot has no color. Refused:
+  the old calls for each color, a second way for consoles before 2016.
+- **`cells` goes by each character alone**, by the table that the compiler has for its messages. Cost: a family of emoji joined into one is counted for each of its members, as terminals differ in it.

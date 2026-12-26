@@ -1,0 +1,13 @@
+use core.marker.Copy
+use std.terminal.paint.Paint
+
+/// What messages are shown on: with no color and of some width where nothing is said, as a file is.
+@derive(Copy)
+export struct Page {
+    export paint: Paint = Paint(),
+    /// The most cells of a source line that print, as rustc's: a longer line prints in part, or many errors in
+    /// one print it as many times.
+    export columns: usize = COLUMNS_MAX,
+}
+
+export comptime COLUMNS_MAX = 140_usize

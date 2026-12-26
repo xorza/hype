@@ -1,6 +1,7 @@
-//! The cells a character takes in a row of a terminal.
+//! The cells that text takes in a row of a terminal.
 
 use core.cmp.{Eq, Ord}
+use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
 use terminal.width.table.RUNS
@@ -9,13 +10,23 @@ use terminal.width.table.RUNS
 @derive(Copy)
 pub struct Run { pub first: char, pub last: char, pub cells: u8 }
 
+/// How many cells `text` takes, which has nothing that drives the terminal: the sum of those of its characters, as `cells_of` has
+/// them. Terminals differ on emoji that are joined into one, which are counted each.
+export fn cells(text: &Str) -> usize {
+    mut sum = 0_usize
+    for c in text.chars() {
+        sum += cells_of(c)
+    }
+    sum
+}
+
 /// How many cells `c` takes: none for one drawn over the one before it or not at all, two for an East
 /// Asian wide or fullwidth one, most emoji among them, else one.
 ///
 /// By the rules of Markus Kuhn's [`wcwidth`](https://www.cl.cam.ac.uk/~mgk25/ucs/wcwidth.c), over the
 /// Unicode version the table names. A character is measured alone. A
 /// control character has no width, as a terminal acts on it: it is not asked about.
-export fn cells(c: char) -> usize {
+export fn cells_of(c: char) -> usize {
     // Before the table's first run, where most text is.
     if c < '\u{300}' {
         return 1
@@ -73,8 +84,14 @@ test "a width is the first rule that holds" {
         (c: '\u{10ffff}', cells: 1),
     ]
     for (c:, cells: expected) in &cases {
-        assert(cells(*c) == *expected)
+        assert(cells_of(*c) == *expected)
     }
+}
+
+test "a text takes the cells of its characters" {
+    assert(cells("") == 0)
+    // 1 + 2, and a mark over the `a`.
+    assert(cells("a\u{301}日") == 3)
 }
 
 test "the table is in order" {

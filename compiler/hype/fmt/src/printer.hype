@@ -6,7 +6,7 @@ use core.string.String
 use core.vec.Vec
 use layout.{DERIVE, Fit, Group, GroupKind, Layout, Op, spelled}
 use source.span.Span
-use std.terminal.width.cells
+use std.terminal.width
 
 /// The columns a line has.
 comptime COLUMNS: usize = 100
@@ -335,7 +335,7 @@ fn source(text: &Str, at: Span) -> &Str {
 fn cells_of(text: &Str) -> usize {
     mut sum = 0_usize
     for c in text.chars() {
-        sum += if c.is_control() { 1 } else { cells(c) }
+        sum += if c.is_control() { 1 } else { width.cells_of(c) }
     }
     sum
 }

@@ -1,0 +1,61 @@
+//! What shows a program's text to a person: whether there is one, its size and its colors.
+
+use core.cmp.Eq
+use core.marker.Copy
+use env.{Env, SystemEnv}
+use platform.system
+use terminal.colors.{Colors, UNTOLD}
+use terminal.paint.Paint
+
+/// The terminal of the program's streams.
+export effect Terminal {
+    /// The size of what `stream` is shown in, or `None` where that is no terminal, or one that does not say.
+    export fn size(self: &Self, stream: Stream) -> Option[Size]
+
+    /// The colors that `stream` shows: none where it is no terminal, where `TERM` is `dumb` or not set, or where
+    /// [`NO_COLOR`](https://no-color.org/) is set, and also with no terminal where
+    /// [`FORCE_COLOR`](https://force-color.org/) is, both to anything but nothing. `COLORTERM` and `TERM` tell which.
+    export fn colors(self: &Self, stream: Stream) -> Colors
+}
+
+impl Terminal {
+    /// What paints for `stream`: `Out.print("${paint.of(&"error", Style(color: Color.Red))}: no such file")`.
+    export fn paint(stream: Stream) -> Paint
+            uses Terminal {
+        Paint(colors: Terminal.colors(stream))
+    }
+}
+
+/// One of the two that `Out` writes to.
+@derive(Copy, Eq)
+export enum Stream { Output, Error }
+
+/// In cells, of which most characters take one.
+@derive(Copy, Eq)
+export struct Size { export columns: usize, export rows: usize }
+
+impl Stream {
+    fn number(self: Self) -> i32 {
+        match self {
+            .Output => 1,
+            .Error => 2,
+        }
+    }
+}
+
+pub struct SystemTerminal { }
+
+@default
+impl Terminal for SystemTerminal {
+    fn size(self: &Self, stream: Stream) -> Option[Size] {
+        let size = unsafe { system.terminal_size(stream.number()) }?
+        // A pseudo-terminal that nobody gave a size.
+        (size.columns > 0 && size.rows > 0).then(|| size)
+    }
+
+    fn colors(self: &Self, stream: Stream) -> Colors {
+        with Env = SystemEnv() {
+            Colors.of(unsafe { system.has_sequences(stream.number()) }, UNTOLD)
+        }
+    }
+}

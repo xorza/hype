@@ -8,6 +8,7 @@ use core.panic.panic
 use core.string.String
 use std.env.Env
 use std.out.Out
+use std.terminal.Terminal
 use std.threads.Threads
 use window.cursor.Cursor
 use window.desktop.Desktop
@@ -26,7 +27,7 @@ struct Asked { @Arg(help: "Say that it presented") shown: bool }
 comptime ABOUT: About = About(name: "events", version: "0.1.0", says: "Tells what a window is told")
 
 fn main(heap: Heap) -> Result[u8, DesktopError]
-        uses Desktop, Env, Out, Threads {
+        uses Desktop, Env, Out, Terminal, Threads {
     let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     Desktop.run(heap, |session| {
         let window = session.open(&WindowOptions(title: "Events", app: "org.example.Events"))?
