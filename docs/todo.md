@@ -36,7 +36,3 @@
 - no wide copy of a fresh enum
 - failed `assert` out of loops
 - `Simd.le_each` without inversions
-
-
-export Release: extern fn(*mut IOleWindow) -> u32,
-    export GetWindow: extern fn(*mut IOleWindow, *mut isize) -> i32, what is extern here
