@@ -51,9 +51,9 @@ impl Folder {
     export fn of(self: Self, heap: Heap, program: &Str) -> Result[String, FolderError] from static
             uses Env {
         // What parts names on one system does so on all, or a name that is one here is two elsewhere.
-        assert(path.name(program) == Some(program))
         assert(!program.contains('/'))
         assert(!program.contains('\\'))
+        assert(path.name(program) == Some(program))
         comptime match target.os {
             .Linux => {
                 if variable(self.xdg())? is Some(above) {
