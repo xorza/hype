@@ -584,15 +584,6 @@ Order against the area `soundness`:
   `state_contract` in `borrowck/contract.hype`, which soundness-9 makes and which stays there.
 - The rest has no order against it.
 
-#### sema-bodies-9. The stack of the machine is two buffers
-Files: `machine/stack.hype` (new), `machine/memory.hype`, `compiler/hype/sema/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `machine/memory.hype:34-37`, `:316-345`: a slot keeps the largest local that was ever at its place, and nothing counts it. A local of 4,000,000 bytes reached at many depths took 773 MiB; the C compiler takes 17. Target: `Stack` and `LocalSlot` as in section 2.1. `enter` appends one run for the call, `leave` truncates, `renew` clears a range and gives the slot a new life. A copy between two locals is a copy inside one buffer, so `copy_between` serves the heap alone. The decision "Each allocation is its own buffer" (`compiler/hype/sema/AGENTS.md:139`) changes with it: each local is bounded by its slot, and each block of the heap has a buffer; a use past an end is found as before.
-      Test: `machine/stack.hype`: a local of 4,000,000 bytes begun after 0, 1 and 2 others of 8 bytes: `bytes.len()` is 4,000,000, 4,000,008 and 4,000,016, and 0 after each `leave`. The peak of the program above is measured before and after. The tests of lives and bounds in `machine/memory.hype` hold for two locals side by side: a read of 1 byte past the first is `OutOfBounds`, and not the first byte of the second.
-- [ ] `machine/memory.hype:578-596`, `:728-740`: `write_pointer` takes the old pointer out by `write` and puts the new one in, so the list moves twice. Target: `put(at, size, bits)` writes the bytes, and `write` and `write_pointer` each call `replace_pointers` once.
-      Test: `stand_at(d, &[0, 8, 24, 32])` and the rest of that test stay as they are.
-
 #### sema-bodies-20. The machine holds the program it runs
 Files: `machine.hype`, `machine/memory.hype`, `machine/kept.hype`, `machine/tests.hype`, `check/comptime_value.hype`, `program/comptime_value.hype`
 Needs: sema-bodies-9      Waits for the owner: nothing
@@ -634,6 +625,7 @@ Needs: nothing      Waits for the owner: nothing
 - **sema-bodies-16**: `Program.dump_mir`, which writes every body, went to `mir/dump.hype` too, so that `program` does not use the printer. A walk that has no arm for a new `Rvalue` is not told: `each_operand` is, which has no `_`. `BodyBuilder` has `call` and `drop_place`, by which the lowering, the starts and the bodies of `mir/operators.hype` write both.
 - **sema-bodies-18**: a field of `Borrowck` that a module under it reads is `pub`, and with it the type it has, as the module is at the top of `sema`. sema-bodies-19 puts the most of them behind types of their own.
 - **sema-bodies-19**: a place read after the regions were solved could still add constraints, where two regions of what it is a part of are one of its own, and `sources` went by them. So the gathering reads each place that is asked for later, a call's arguments and what the body is given among them, and keeps the regions of each by the place: `Solved` has no way to add one, and a place not read is a panic. The constraints by the region that is outlived are a value, `Sources`, which the check of effects and that of `with`s make where they have something to ask, in place of an `Option` filled at the first ask. The reader of statements is `borrowck/gather.hype`, apart from `Constraints`.
+- **sema-bodies-9**: a slot is the same type for a local and for a block of the heap, `Slot`, with the bytes it is of in a `Buffer`, so each read and write is one path. A slot is named by a `SlotId` of 32 bits: by a `usize`, each `Pointer` was wider and a run took 8 % longer. A list of pointers goes with a slot of over 128 bytes, as no smaller one holds more than 16. A local of 4,000,000 bytes at 100 depths took 774 MiB and takes 22.
 
 ## Decisions
 

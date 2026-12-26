@@ -1,0 +1,167 @@
+//! The locals of the calls that run.
+
+use collections.id.Run
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+use machine.allocation.{Buffer, Slot, SlotId}
+use value.layout.Layout
+
+/// The bytes the calls that run take together: the stack of a thread on Linux, so a
+/// program that fits there fits here. Past it a call is refused.
+pub(parent) comptime BYTES_MAX: u64 = 8 * 1024 * 1024
+
+/// What a call takes beside its locals: the two registers an aarch64 frame saves at the
+/// least. So calls that hold no local are bounded too, and a program recurses about as
+/// deep here as its executable does.
+pub(parent) comptime CALL_BYTES: u64 = 16
+
+/// More bytes than there is room for.
+@derive(Copy, Eq)
+pub(parent) struct Full { }
+
+/// The locals of the calls that run, one after another in one buffer, so what it takes is what the
+/// deepest calls took together.
+pub(parent) struct Stack {
+    on: Heap,
+    /// Those of the live slots, one's after another's.
+    pub(parent) buffer: Buffer,
+    /// The live ones first. One that ended waits for the next to begin, so a call allocates nothing
+    /// once the stack has been as deep.
+    pub(parent) slots: Vec[Slot],
+    pub(parent) live_count: usize,
+    /// How many calls run.
+    call_count: u64,
+}
+
+impl Stack {
+    pub(parent) fn new(heap: Heap) -> Self {
+        Stack(
+            on: heap,
+            buffer: Buffer.new(heap),
+            slots: Vec.new(heap),
+            live_count: 0,
+            call_count: 0,
+        )
+    }
+
+    /// The bytes there is room for yet.
+    fn room(self: &Self) -> u64 {
+        BYTES_MAX - (u64.from(self.buffer.len()) + self.call_count * CALL_BYTES)
+    }
+
+    /// Begins a call, which has no local yet, and gives the first slot it will have.
+    pub(parent) fn enter(self: &mut Self) -> Result[usize, Full] {
+        if self.room() < CALL_BYTES {
+            fail Full()
+        }
+        self.call_count += 1
+        Ok(self.live_count)
+    }
+
+    /// Begins a local of the innermost call, of `layout` and in the life `life`: none of its bytes is
+    /// set.
+    pub(parent) fn push(self: &mut Self, layout: Layout, life: u64) -> Result[SlotId, Full] {
+        if layout.size > self.room() {
+            fail Full()
+        }
+        let nth = self.live_count
+        if nth == self.slots.len() {
+            self.slots.push(Slot.new(self.on))
+        }
+        let slot = &mut self.slots[nth]
+        assert(slot.pointers.is_empty())
+        slot.start = self.buffer.len()
+        slot.size = layout.size
+        slot.align = layout.align
+        slot.life = life
+        self.live_count += 1
+        self.buffer.resize(self.buffer.len() + usize.from(layout.size))
+        Ok(SlotId.new(nth))
+    }
+
+    /// Ends the innermost call, whose slots are those from `first` on.
+    pub(parent) fn leave(self: &mut Self, first: usize) {
+        assert(first <= self.live_count)
+        if first < self.live_count {
+            self.buffer.resize(self.slots[first].start)
+        }
+        for slot in &mut self.slots[first..self.live_count] {
+            slot.forget(self.on)
+        }
+        self.live_count = first
+        self.call_count -= 1
+    }
+
+    /// Ends what a live slot holds, and begins its next life: none of its bytes is set.
+    pub(parent) fn renew(self: &mut Self, slot: SlotId, life: u64) {
+        assert(slot.index() < self.live_count)
+        let slot = &mut self.slots[slot.index()]
+        slot.forget(self.on)
+        slot.life = life
+        self.buffer.unset(slot.run())
+    }
+}
+
+/// Of a value of `size` bytes aligned to one.
+@when(test)
+fn of_bytes(size: u64) -> Layout {
+    Layout(size:, align: 1)
+}
+
+test "the bytes of a stack are those of its live locals" fn(heap: Heap) {
+    mut stack = Stack.new(heap)
+    // A large local after 0, 1 and 2 others: what it took before is given back.
+    for others in 0_usize..3 {
+        assert(stack.enter() == Ok(0))
+        for nth in 0..others {
+            assert(stack.push(of_bytes(8), 0) == Ok(SlotId.new(nth)))
+        }
+        assert(stack.push(of_bytes(4_000_000), 0) == Ok(SlotId.new(others)))
+        assert(stack.buffer.len() == 4_000_000 + 8 * others)
+        assert(stack.slots[others].run() == Run.new(8 * others, 4_000_000 + 8 * others))
+        stack.leave(0)
+        assert(stack.buffer.len() == 0)
+        assert(stack.live_count == 0)
+    }
+}
+
+test "a call ends its own locals, and one that has none ends nothing" fn(heap: Heap) {
+    mut stack = Stack.new(heap)
+    assert(stack.enter() == Ok(0))
+    assert(stack.push(of_bytes(4), 1) == Ok(SlotId.new(0)))
+    stack.buffer.put(Run.new(0, 4), 0x0403_0201)
+    assert(stack.enter() == Ok(1))
+    assert(stack.enter() == Ok(1))
+    assert(stack.push(of_bytes(2), 2) == Ok(SlotId.new(1)))
+    // Where another local was, none of the bytes is set.
+    stack.buffer.put(Run.new(4, 6), 0x0605)
+    stack.leave(1)
+    stack.leave(1)
+    assert(stack.enter() == Ok(1))
+    assert(stack.push(of_bytes(2), 3) == Ok(SlotId.new(1)))
+    assert(stack.buffer.is_set.as_slice() == &[true, true, true, true, false, false])
+    // One renewed is unset alone.
+    stack.buffer.put(Run.new(4, 6), 0x0605)
+    stack.renew(SlotId.new(0), 4)
+    assert(stack.buffer.is_set.as_slice() == &[false, false, false, false, true, true])
+    assert(stack.slots[0].life == 4)
+    assert(stack.slots[1].life == 3)
+}
+
+test "a stack is full by its bytes and by its calls" fn(heap: Heap) {
+    mut stack = Stack.new(heap)
+    assert(stack.enter() == Ok(0))
+    assert(stack.push(of_bytes(BYTES_MAX - 2 * CALL_BYTES), 0) == Ok(SlotId.new(0)))
+    // Exactly one call more, or as many bytes.
+    assert(stack.push(of_bytes(CALL_BYTES + 1), 0) == Err(Full()))
+    assert(stack.push(of_bytes(!0), 0) == Err(Full()))
+    assert(stack.enter() == Ok(1))
+    assert(stack.enter() == Err(Full()))
+    assert(stack.push(of_bytes(1), 0) == Err(Full()))
+    assert(stack.push(of_bytes(0), 0) == Ok(SlotId.new(1)))
+    stack.leave(1)
+    assert(stack.push(of_bytes(CALL_BYTES), 0) == Ok(SlotId.new(1)))
+}

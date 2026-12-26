@@ -515,8 +515,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-bodies-9 | The stack of the machine is two buffers | The machine's stack is two buffers | - |
-| sema-bodies-20 | The machine holds the program it runs | The machine holds what it runs | sema-bodies-9 |
+| sema-bodies-20 | The machine holds the program it runs | The machine holds what it runs | - |
 | backend-6 | Part the object from what writes it | The object apart from its writers; cuts the largest ring of `link` | - |
 | backend-7 | Part each format's numbers from its writer | Numbers of each format in a leaf | backend-6 |
 | backend-18 | Say that debug info is too large, and leave room for its length | Debug info that is too large is told and not cut | backend-7 |

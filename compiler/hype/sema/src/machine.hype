@@ -6,16 +6,17 @@ use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
-use machine.allocation.{AllocationId, Written}
+use machine.allocation.{SlotId, Written}
 use machine.kept.Kept
-use machine.memory.{Full, Memory}
+use machine.memory.Memory
 use machine.pointer.{Pointer, product}
+use machine.stack.Full
 use mir.{Block, BlockId, ENTRY, LocalId, Mir, Operand, Place, RESULT, Rvalue}
 use program.Program
 use program.adt.option_variants
 use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
 use program.def.DefId
-use program.instance.{Instance, InstanceId, instance}
+use program.instance.{InstanceId, instance}
 use program.intrinsic.Intrinsic
 use program.lang.PLACED
 use program.ty.{TyId, TyKind}
@@ -212,7 +213,7 @@ impl Machine {
             let local = Mir.param(each)
             match program.types[mir.locals[local].ty] {
                 .Ref(..) => {
-                    let at = AllocationId.new(locals + local.index())
+                    let at = SlotId.new(locals + local.index())
                     let written = self.memory.write_pointer(self.memory.start(at), implementation)
                     written catch _ { panic("a parameter's local holds what its type is") }
                 },
@@ -296,7 +297,7 @@ impl Machine {
                     // place taken apart keeps its bytes, which nothing reads again.
                     .StorageLive(..) | .Deinit(..) => continue,
                     .StorageDead(local) => {
-                        let local = AllocationId.new(locals + local.index())
+                        let local = SlotId.new(locals + local.index())
                         self.memory.renew(local)
                         continue
                     },
@@ -419,7 +420,7 @@ impl Machine {
                     for nth in 0..args.len() {
                         let arg = args[nth]
                         let param = Mir.param(nth)
-                        let to = AllocationId.new(callee_locals + param.index())
+                        let to = SlotId.new(callee_locals + param.index())
                         let to = self.memory.start(to)
                         let ty = callee_mir.locals[param].ty
                         // A closure a `fn` owns is given where it is, and its function takes
@@ -440,7 +441,7 @@ impl Machine {
                 },
                 .Return => {
                     self.frames.pop().drop()
-                    let result = AllocationId.new(locals + RESULT.index())
+                    let result = SlotId.new(locals + RESULT.index())
                     let result = self.memory.start(result)
                     let caller = self.frames.last() else {
                         // Its locals stay, for its result to be read.
@@ -599,7 +600,7 @@ impl Machine {
     }
 
     /// The `usize` a local holds.
-    fn usize_ty(self: &Self, local: AllocationId) -> Result[u64, Undefined] {
+    fn usize_ty(self: &Self, local: SlotId) -> Result[u64, Undefined] {
         self.memory.read(self.memory.start(local), USIZE.size())
     }
 
@@ -1278,8 +1279,8 @@ impl Machine {
 }
 
 /// The allocation of a local of the call whose locals start at `locals`.
-fn local_of(locals: usize, local: LocalId) -> AllocationId {
-    AllocationId.new(locals + local.index())
+fn local_of(locals: usize, local: LocalId) -> SlotId {
+    SlotId.new(locals + local.index())
 }
 
 /// Where a node of the body a frame runs is written.

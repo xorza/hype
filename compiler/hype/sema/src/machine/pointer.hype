@@ -1,21 +1,20 @@
 //! A place in the memory of a run.
 
-use core.alloc.Heap
 use core.cmp.{Eq, max, min}
 use core.hash.Hash
 use core.marker.Copy
-use machine.allocation.AllocationId
+use machine.allocation.{AllocationId, SlotId}
 use value.undefined.Undefined
 
-/// A place in memory: in an allocation, during one of its lives.
+/// A place in memory: in a slot, during one of its lives.
 ///
-/// The offset may be past the allocation's end, which a read or a write then finds. It changes by
+/// The offset may be past the slot's end, which a read or a write then finds. It changes by
 /// [`moved`](Self::moved) and [`along`](Self::along) alone.
 @derive(Copy, Eq, Hash)
 pub struct Pointer { pub(parent) base: Base, pub(parent) life: u64, pub(parent) offset: u64 }
 
 impl Pointer {
-    /// Where the allocation it points into starts, in the same life.
+    /// Where the slot it points into starts, in the same life.
     pub(parent) fn start(self: Self) -> Self {
         Pointer(base: self.base, life: self.life, offset: 0)
     }
@@ -41,7 +40,7 @@ impl Pointer {
         Ok(Pointer(base: self.base, life: self.life, offset: self.offset + size))
     }
 
-    /// How far it is into its allocation, or its number.
+    /// How far it is into its slot, or its number.
     pub(parent) fn offset(self: Self) -> u64 {
         self.offset
     }
@@ -63,13 +62,13 @@ pub(parent) fn product(a: u64, b: u64) -> Option[u64] {
     if b != 0 && a > !0 / b { None } else { Some(a * b) }
 }
 
-/// The allocation a pointer points into.
+/// The slot a pointer points into.
 @derive(Copy, Eq, Hash)
 pub(parent) enum Base {
     /// The program's data, which is not written to.
     Data(value: AllocationId),
-    /// A call's local.
-    Stack(value: AllocationId),
+    /// A call's local, by its slot.
+    Stack(value: SlotId),
     /// A block of the heap.
     Heap(value: AllocationId),
     /// None: a number read as a pointer, its offset the number, which points to values of no

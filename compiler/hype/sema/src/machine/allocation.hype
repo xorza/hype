@@ -1,8 +1,9 @@
-//! The bytes of one local, of one block of the heap or of one of the data, and the pointers among them.
+//! Bytes that a run has: which are set, whose they are, and the pointers among them.
 
 use collections.id.{Id, Run}
 use core.alloc.Heap
 use core.cmp.Eq
+use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
 use machine.pointer.Pointer
@@ -10,16 +11,34 @@ use value.layout.POINTER
 
 pub(parent) comptime AllocationId = Id[Allocation]
 
-/// The bytes of one local.
-pub(parent) struct Allocation {
+/// A slot of the stack.
+pub(parent) comptime SlotId = Id[Slot]
+
+pub(parent) comptime POINTER_SIZE: u64 = POINTER.size
+
+/// The bytes of a slot that keeps its list of pointers as it ends, for the next to use: one of 16
+/// pointers at most.
+comptime LIST_KEPT_BYTES: u64 = 16 * POINTER_SIZE
+
+/// A block of the heap or one of the data, in a buffer of its own.
+pub(parent) struct Allocation { pub(parent) buffer: Buffer, pub(parent) slot: Slot }
+
+/// Bytes, and which of them are set.
+pub(parent) struct Buffer {
     pub(parent) bytes: Vec[u8],
+    /// Whether each byte is set. A byte a byte, so a run of them is filled, tested and copied
+    /// as a slice.
+    pub(parent) is_set: Vec[bool],
+}
+
+/// Whose a run of a buffer's bytes is: a local's, or a block's.
+pub(parent) struct Slot {
+    pub(parent) start: usize,
+    pub(parent) size: u64,
     /// What its start is aligned to: its type's alignment, which a value at an offset in it
     /// has where the offset is a multiple of the value's. As Miri's symbolic alignment
     /// check, so whether a read is aligned does not depend on where the run put the local.
     pub(parent) align: u64,
-    /// Whether each byte is set. A byte a byte, so a run of them is filled, tested and copied
-    /// as a slice.
-    pub(parent) is_set: Vec[bool],
     /// The life it is in. A slot holds one local after another, and a local's storage may end
     /// and begin again, so a pointer names the life it points into, and one whose life ended
     /// reaches nothing, though the slot holds another.
@@ -30,32 +49,88 @@ pub(parent) struct Allocation {
     pub(parent) pointers: Vec[Written],
 }
 
-/// A pointer written to an allocation, and the offset it is at.
+/// A pointer written to a slot, and the offset it is at.
 @derive(Copy, Eq)
 pub(parent) struct Written { pub at: u64, pub to: Pointer }
 
 impl Allocation {
-    /// How many bytes it has: no more than the memory's bound.
-    pub(parent) fn size(self: &Self) -> u64 {
-        u64.from(self.bytes.len())
-    }
-
-    /// Copies the bytes `source` of `from` to `dest` of `to`, and whether each is set.
-    pub(parent) fn copy_between(from: &Self, source: Run, to: &mut Self, dest: Run) {
-        let (start:, end:) = (start: dest.start(), end: dest.end())
-        to.bytes[start..end].copy_from(&from.bytes[source.start()..source.end()])
-        to.is_set[start..end].copy_from(&from.is_set[source.start()..source.end()])
-    }
-
     /// One of no bytes, in no life yet.
     pub(parent) fn new(heap: Heap) -> Self {
-        Allocation(
-            bytes: Vec.new(heap),
-            align: 0,
-            is_set: Vec.new(heap),
-            life: 0,
-            pointers: Vec.new(heap),
-        )
+        Allocation(buffer: Buffer.new(heap), slot: Slot.new(heap))
+    }
+}
+
+impl Buffer {
+    pub(parent) fn new(heap: Heap) -> Self {
+        Buffer(bytes: Vec.new(heap), is_set: Vec.new(heap))
+    }
+
+    pub(parent) fn len(self: &Self) -> usize {
+        self.bytes.len()
+    }
+
+    /// Has `len` bytes: those there stay, and each new one is not set.
+    pub(parent) fn resize(self: &mut Self, len: usize) {
+        self.bytes.resize(len, 0)
+        self.is_set.resize(len, false)
+    }
+
+    /// Whether every byte of `run` is set.
+    pub(parent) fn is_set(self: &Self, run: Run) -> bool {
+        self.is_set[run.start()..run.end()].iter().all(|is_set| *is_set)
+    }
+
+    pub(parent) fn unset(self: &mut Self, run: Run) {
+        for is_set in &mut self.is_set[run.start()..run.end()] {
+            *is_set = false
+        }
+    }
+
+    /// Writes the low bytes of `bits` to `run`, the low byte first.
+    pub(parent) fn put(self: &mut Self, run: Run, bits: u64) {
+        mut left = bits
+        for nth in run {
+            self.bytes[nth] = u8.from(left & 0xff)
+            self.is_set[nth] = true
+            left = left >> 8
+        }
+    }
+
+    /// Copies the bytes of `source` to those from `dest` on, and whether each is set.
+    pub(parent) fn copy_within(self: &mut Self, source: Run, dest: usize) {
+        let (start:, end:) = (start: source.start(), end: source.end())
+        self.bytes.as_mut_slice().copy_within(start..end, dest)
+        self.is_set.as_mut_slice().copy_within(start..end, dest)
+    }
+
+    /// [`copy_within`](Self::copy_within) of the bytes of another buffer.
+    pub(parent) fn copy_from(self: &mut Self, from: &Buffer, source: Run, dest: usize) {
+        let (start:, end:) = (start: source.start(), end: source.end())
+        let dest_end = dest + source.len()
+        self.bytes[dest..dest_end].copy_from(&from.bytes[start..end])
+        self.is_set[dest..dest_end].copy_from(&from.is_set[start..end])
+    }
+}
+
+impl Slot {
+    /// One of no bytes, in no life yet.
+    pub(parent) fn new(heap: Heap) -> Self {
+        Slot(start: 0, size: 0, align: 0, life: 0, pointers: Vec.new(heap))
+    }
+
+    /// The bytes of its buffer that it has.
+    pub(parent) fn run(self: &Self) -> Run {
+        Run.new(self.start, self.start + usize.from(self.size))
+    }
+
+    /// Forgets its pointers as it ends. The list of a large one goes, as each slot of a stack once
+    /// deep would keep one.
+    pub(parent) fn forget(self: &mut Self, heap: Heap) {
+        if self.size > LIST_KEPT_BYTES {
+            self.pointers = Vec.new(heap)
+        } else {
+            self.pointers.clear()
+        }
     }
 
     /// The pointers of which a byte is among the `size` bytes from `start` on.
@@ -92,5 +167,3 @@ impl Allocation {
         self.pointers[gone.start()..dest].copy_from(carried)
     }
 }
-
-pub(parent) comptime POINTER_SIZE: u64 = POINTER.size
