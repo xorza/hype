@@ -37,6 +37,8 @@ export struct Question {
     pub kind: QuestionKind,
     /// The document's name.
     pub name: String,
+    /// How often the files of its program were others on the disk than it was answered of.
+    pub outdated_count: u8,
 }
 
 @derive(Eq)

@@ -210,6 +210,21 @@ impl Workspaces {
         Standing.Waits
     }
 
+    /// Whether a document is a file of the program it is checked with, or may be of one that is still to be read.
+    pub fn may_hold(self: &Self, document: &Document) -> bool {
+        let uri = match &document.place {
+            .Known(uri:, ..) => uri.as_str(),
+            _ => return false,
+        }
+        self.all.iter().any(|one| {
+            document.is_in(one.folder.as_str()) && match &one.state {
+                .Changed(_) => true,
+                .Unread => false,
+                .Read(program:, ..) => file_at(program, uri) is Some(_),
+            }
+        })
+    }
+
     /// Every program. `None` while one is still to be read.
     pub fn programs(self: &Self) -> Option[Vec[&Program]] {
         mut programs: Vec[&Program] = Vec.new(self.heap)

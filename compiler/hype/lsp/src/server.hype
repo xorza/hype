@@ -61,6 +61,12 @@ export struct Server {
 /// How many questions wait at most: more than an editor asks between two texts.
 pub comptime QUESTION_COUNT_MAX: usize = 256
 
+/// How often the files of a program are read again for a question before it is refused: once is what another tool wrote
+/// since, and more is one that goes on writing.
+comptime OUTDATED_COUNT_MAX: u8 = 3
+
+comptime FILES_CHANGED: &Str = "the files of the program changed"
+
 /// What the server needs done beside the messages, by whoever has the disk.
 export enum Work {
     /// Say where the document `name` lies: the one path from the root of what is at `path`, given to
@@ -80,8 +86,10 @@ export enum Reason {
     Check,
     /// To answer `question`: the text of its document is `asked`'s.
     Completion(question: Question, asked: AskedText),
-    /// To hold it to `trial`, as it has the changes that the request `id` asks for. `answer` is what is said then.
-    Trial(id: String, trial: Trial, answer: String),
+    /// To hold it to `trial`, as it has the changes that `question` asks for, whose places are in the `file_count` files of
+    /// the program before. Those have to be on the disk as they are there, or it is [`outdated`](Server::outdated). `answer`
+    /// is what is said then.
+    Trial(question: Question, trial: Trial, answer: String, file_count: usize),
 }
 
 @derive(Copy, Eq)
@@ -100,7 +108,12 @@ impl Server {
         Server(
             heap:,
             stage: Stage.New,
-            style: Style(encoding: Encoding.Utf16, has_related: false, has_snippets: false),
+            style: Style(
+                encoding: Encoding.Utf16,
+                has_related: false,
+                has_snippets: false,
+                has_versions: false,
+            ),
             tells_files: false,
             redraws_colors: false,
             redraws_hints: false,
@@ -228,8 +241,7 @@ impl Server {
             },
             .Checked(checked) => checked,
         }
-        let encoding = self.style.encoding
-        let picked = Picked.of(&question.kind, checked, &self.documents, encoding)
+        let picked = Picked.of(&question.kind, checked, &self.documents, self.style)
         let Picked(tried: Tried(changes:, trial:, ..), answer:) = match picked.move() {
             Ok(picked) => picked.move(),
             Err(why) => {
@@ -238,6 +250,7 @@ impl Server {
             },
         }
         let Checked(program:, folder:, ..) = checked
+        let file_count = program.files().len()
         mut texts = self.documents.texts()
         for one in program.files().ids() {
             let source = &program.files()[one]
@@ -252,9 +265,10 @@ impl Server {
                 folder: folder.move(),
                 texts: texts.move(),
                 reason: Reason.Trial(
-                    id: String.from(heap, id),
+                    question: question.move(),
                     trial: trial.move(),
                     answer: answer.move(),
+                    file_count:,
                 ),
             ),
         )
@@ -302,15 +316,15 @@ impl Server {
             .Completion(question:, asked:) => {
                 return self.complete(folder, &question, &asked, given.move(), out)
             },
-            .Trial(id:, trial:, answer:) => {
-                return self.finish_trial(
-                    folder,
-                    id.as_str(),
-                    &trial,
-                    answer.as_str(),
-                    given.move(),
-                    out,
-                )
+            .Trial(question:, trial:, answer:, file_count:) => {
+                let program = given.move() catch _ {
+                    return self.refuse(question.id.as_str(), FILES_CHANGED, out)
+                }
+                if program.files().len() != file_count {
+                    return self.outdated(folder, program.move(), question.move(), out)
+                }
+                let id = question.id.as_str()
+                return self.finish_trial(folder, id, &trial, answer.as_str(), program.move(), out)
             },
         }
         mut listener = Listener(
@@ -345,6 +359,23 @@ impl Server {
         self.workspaces.take_back(folder, program.move())
     }
 
+    /// Takes back the program of a folder, whose files are others on the disk now: `question` waits for them to be read
+    /// again.
+    export fn outdated(
+        self: &mut Self,
+        folder: &Str,
+        program: Program,
+        mut question: Question,
+        out: &mut String,
+    ) {
+        self.workspaces.take_back(folder, program.move())
+        if question.outdated_count == OUTDATED_COUNT_MAX {
+            return self.refuse(question.id.as_str(), FILES_CHANGED, out)
+        }
+        question.outdated_count += 1
+        self.questions.push(question.move())
+    }
+
     /// Gives `answer`, where the program that has the changes is what it is to be.
     fn finish_trial(
         self: &mut Self,
@@ -352,12 +383,9 @@ impl Server {
         id: &Str,
         trial: &Trial,
         answer: &Str,
-        given: Result[Program, Unread],
+        mut program: Program,
         out: &mut String,
     ) {
-        mut program = given.move() catch _ {
-            return self.refuse(id, "the files of the program changed", out)
-        }
         if trial.refusal(&mut program) is Some(why) {
             self.refuse(id, why.as_str(), out)
         } else {
@@ -535,13 +563,16 @@ impl Server {
                         return self.fail_request(id, Failure.Changed, out)
                     }
                 }
-                // The places a rename gives are in the files as they are now, which this editor tells nothing of.
-                if &kind is .OfPlace(what: .Rename(_), ..) && !self.tells_files {
-                    self.workspaces.change()
-                }
                 let id = String.from(self.heap, id)
                 let name = String.from(self.heap, name)
-                self.questions.push(Question(id: id.move(), kind: kind.move(), name: name.move()))
+                self.questions.push(
+                    Question(
+                        id: id.move(),
+                        kind: kind.move(),
+                        name: name.move(),
+                        outdated_count: 0,
+                    ),
+                )
                 self.answer_questions(out)
             },
             _ => self.fail_request(id, Failure.BadParams, out),
@@ -678,6 +709,7 @@ impl Server {
         }
         self.style.has_related = takes_related(params) is Some(_)
         self.style.has_snippets = takes_snippets(params) is Some(_)
+        self.style.has_versions = takes_versions(params) is Some(_)
         self.tells_files = tells_files(params) is Some(_)
         self.redraws_colors = redraws(params, "semanticTokens") is Some(_)
         self.redraws_hints = redraws(params, "inlayHint") is Some(_)
@@ -833,8 +865,17 @@ impl Server {
                 }
                 self.tell_alone(name, out)
             },
-            // The text is known, but a file that is new on the disk is in a program now.
-            "textDocument/didSave" => if !self.tells_files { self.ask_again() },
+            // The text is known, but what is new on the disk may say what is read, and an editor tells only of the
+            // folders it has open.
+            "textDocument/didSave" => {
+                let document = self.documents.get(name)?
+                let is_known = self.tells_files &&
+                    document.kind != FileKind.Manifest &&
+                    self.workspaces.may_hold(document)
+                if !is_known {
+                    self.ask_again()
+                }
+            },
             "textDocument/didClose" => {
                 self.documents.remove(name)?.drop()
                 self.end_questions(name, out)
@@ -1027,6 +1068,12 @@ fn resolves_actions(params: Option[Value]) -> Option[()] {
     let is_found = action.get("dataSupport")?.is_true()
     let resolved = action.get("resolveSupport")?.get("properties")?
     (is_found && resolved.items().any(|one| one.text() == Some("edit"))).then(|| ())
+}
+
+/// Whether the editor takes changes with the version of the text that each is of.
+fn takes_versions(params: Option[Value]) -> Option[()] {
+    let workspace = params?.get("capabilities")?.get("workspace")?
+    workspace.get("workspaceEdit")?.get("documentChanges")?.is_true().then(|| ())
 }
 
 fn tells_files(params: Option[Value]) -> Option[()] {

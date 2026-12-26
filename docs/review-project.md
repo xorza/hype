@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 217 batches with 700 items in ten areas. No question for the owner is open.
+There are 216 batches with 697 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -11,7 +11,7 @@ There are 217 batches with 700 items in ten areas. No question for the owner is 
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 19 | 43 |
 | `c` | the bootstrap, `compiler/c` | 18 | 66 |
 | `backend` | `ir`, `codegen` and `link` | 33 | 87 |
-| `front` | text, syntax, formatter, errors and the editor | 25 | 82 |
+| `front` | text, syntax, formatter, errors and the editor | 24 | 79 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
 | `core-std` | `library/core` and `library/std` | 20 | 106 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 22 | 79 |
@@ -499,7 +499,6 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| front-5 | A rename is written over the files as they are | A rename writes over a file as it was | - |
 | net-libs-1 | What HTTP reads never ends the process | One request ends the server | - |
 | net-libs-2 | A handshake has a bound for each of its parts | One handshake ends the server | - |
 | net-libs-13 | `crypto` ends with an error where the other end chose the input | A text or a source of random bytes ends or hangs a program | - |

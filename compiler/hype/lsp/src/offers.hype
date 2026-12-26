@@ -15,6 +15,7 @@ use protocol.item_kind
 use sema.program.Program
 use source.source_file.{FileId, SourceFile}
 use source.span.Span
+use told.text_of
 use workspaces.name_of
 
 /// Writes a `CompletionList` for the text of `source`.
@@ -109,36 +110,74 @@ pub fn write_edit(source: &SourceFile, edit: &TextEdit, encoding: Encoding, json
     json.close_object()
 }
 
-/// Writes a `WorkspaceEdit`.
+/// Writes a `WorkspaceEdit`: where the editor takes them, with the version of each text, as one may be another by the time
+/// it comes.
 pub fn write_changes(
     program: &Program,
     changes: &[Change],
     documents: &Documents,
-    encoding: Encoding,
+    style: Style,
     json: &mut JsonWriter,
 ) {
     json.open_object()
-    json.name("changes")
-    json.open_object()
+    if style.has_versions {
+        json.name("documentChanges")
+        json.open_list()
+    } else {
+        json.name("changes")
+        json.open_object()
+    }
     mut last: Option[FileId] = None
     for change in changes {
         let source = &program.files()[change.file]
         if last != Some(change.file) {
             if last is Some(_) {
-                json.close_list()
+                close_file(style, json)
             }
-            json.name(name_of(program.heap, documents, source).as_str())
-            json.open_list()
+            open_file(name_of(program.heap, documents, source).as_str(), documents, style, json)
             last = Some(change.file)
         }
         let text = String.from(program.heap, change.text.as_str())
-        write_edit(source, &TextEdit(at: change.at, text: text.move()), encoding, json)
+        write_edit(source, &TextEdit(at: change.at, text: text.move()), style.encoding, json)
     }
     if last is Some(_) {
+        close_file(style, json)
+    }
+    if style.has_versions {
         json.close_list()
+    } else {
+        json.close_object()
     }
     json.close_object()
-    json.close_object()
+}
+
+/// Writes the changes of a file up to the first, whose list is open.
+fn open_file(name: &Str, documents: &Documents, style: Style, json: &mut JsonWriter) {
+    if style.has_versions {
+        json.open_object()
+        json.name("textDocument")
+        json.open_object()
+        json.name("uri")
+        json.text(name)
+        json.name("version")
+        let version = match documents.get(name) {
+            Some(document) => text_of(&document.version),
+            None => None,
+        }
+        json.plain(version else "null")
+        json.close_object()
+        json.name("edits")
+    } else {
+        json.name(name)
+    }
+    json.open_list()
+}
+
+fn close_file(style: Style, json: &mut JsonWriter) {
+    json.close_list()
+    if style.has_versions {
+        json.close_object()
+    }
 }
 
 /// Writes a `SignatureHelp`.

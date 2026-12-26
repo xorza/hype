@@ -3,6 +3,7 @@
 use asked
 use core.alloc.Heap
 use core.cmp.Eq
+use core.map.Map
 use core.path.{join, name, parent}
 use core.string.String
 use core.vec.Vec
@@ -10,6 +11,7 @@ use folder.Folder
 use host.host
 use ide.file_kind.FileKind
 use lsp.document.Homed
+use lsp.uri
 use lsp.workspaces.Unread
 use manifest.package.MANIFEST_FILE
 use manifest.workspace.WORKSPACE_FILE
@@ -73,6 +75,25 @@ fn package_of_module(heap: Heap, path: &Str) -> Option[&Str]
         }
         below = above
     }
+}
+
+/// Whether each file of `program` has the text on the disk that it has there, but for those open in the editor, whose
+/// `texts` are by the URIs of their paths.
+pub fn is_on_disk(heap: Heap, program: &Program, texts: &Map[String, String]) -> bool
+        uses Fs {
+    for file in program.files().ids() {
+        let source = &program.files()[file]
+        // The text of a `core` that is brought is the compiler's own, whatever its file has.
+        if program.is_brought_file(file) ||
+                texts.contains(uri.of_path(heap, source.name()).as_str()) {
+            continue
+        }
+        let text = package_files.read_text(heap, source.name()) catch _ { return false }
+        if text.as_str() != source.text() {
+            return false
+        }
+    }
+    true
 }
 
 /// The program of the packages of `folder`, for this machine, and not checked yet. `before` is the one
