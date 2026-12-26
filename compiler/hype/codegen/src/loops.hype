@@ -81,10 +81,7 @@ impl Loops {
 
     /// The innermost loop a block is in.
     pub fn of(self: &Self, block: BlockId) -> Option[Loop] {
-        match self.of[block.index()] {
-            Some(nth) => Some(self.list[nth]),
-            None => None,
-        }
+        self.of[block.index()].map(|nth| self.list[nth])
     }
 
     /// The outermost loop found so far that a block is in.
@@ -104,10 +101,9 @@ struct Ends { first: usize, last: usize }
 /// The loop a block is in.
 @when(test)
 fn around(loops: &Loops, block: usize) -> Option[Ends] {
-    match loops.of(BlockId.new(block)) {
-        Some(found) => Some(Ends(first: found.header.index(), last: found.last.index())),
-        None => None,
-    }
+    loops
+        .of(BlockId.new(block))
+        .map(|found| Ends(first: found.header.index(), last: found.last.index()))
 }
 
 test "a block is in the innermost loop around it" fn(heap: Heap) {

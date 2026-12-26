@@ -174,14 +174,12 @@ impl Manifest {
                 reader.expected(Form.MacosVersion, entry.value)
             }
         }
-        let allow_unsafe = match find(entries, Key.AllowUnsafe) {
-            Some(entry) => Some(PackageList.read(&mut reader, entry.value)),
-            None => None,
-        }
-        let allow_effects = match find(entries, Key.AllowEffects) {
-            Some(entry) => Some(EffectLists.read(&mut reader, entry.value)),
-            None => None,
-        }
+        let allow_unsafe = find(entries, Key.AllowUnsafe).map(
+            |entry| PackageList.read(&mut reader, entry.value),
+        )
+        let allow_effects = find(entries, Key.AllowEffects).map(
+            |entry| EffectLists.read(&mut reader, entry.value),
+        )
         let dependencies = match find(entries, Key.Dependencies) {
             Some(entry) => Dependency.read_all(&mut reader, entry.value, Some(standing)),
             None => Vec.new(heap),
@@ -249,10 +247,7 @@ impl Manifest {
 
     /// Where the name of the executable is written.
     export fn executable_at(self: &Self) -> Option[Span] {
-        match &self.executable {
-            Some(executable) => Some(executable.at),
-            None => None,
-        }
+        self.executable.as_ref().map(|executable| executable.at)
     }
 
     export fn unsafe_code(self: &Self) -> UnsafeCode {

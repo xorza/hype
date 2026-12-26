@@ -95,10 +95,7 @@ impl BarKit {
     unsafe fn part(self: &Self, parent: WlSurface) -> Part {
         unsafe {
             let surface = self.compositor.create_surface()
-            let viewport = match self.viewporter {
-                Some(viewporter) => Some(viewporter.get_viewport(surface)),
-                None => None,
-            }
+            let viewport = self.viewporter.map(|viewporter| viewporter.get_viewport(surface))
             Part(surface:, place: self.subcompositor.get_subsurface(surface, parent), viewport:)
         }
     }

@@ -167,10 +167,7 @@ export fn layout(program: &Program, ty: TyId) -> Option[Layout] {
         .Int(ty) => Some(Layout.int(ty)),
         .Float(ty) => Some(Layout.float(ty)),
         .Unit | .NeverTy => Some(EMPTY),
-        .Adt(..) => match program.laid.get(&ty) {
-            Some(found) => Some(found.layout),
-            None => None,
-        },
+        .Adt(..) => program.laid.get(&ty).map(|found| found.layout),
         .Param(..) | .Assoc(..) => None,
         .Tuple(fields) => {
             mut whole = EMPTY
@@ -565,10 +562,7 @@ fn lay_out_enum(program: &mut Program, ty: TyId) -> Result[Parts, Unlaid] {
         )
         if own.layout.size > 0 {
             with_bytes += 1
-            hidden = match own.spare {
-                Some(spare) => Some(HiddenTag(spare:, holder: variant, variant_count:)),
-                None => None,
-            }
+            hidden = own.spare.map(|spare| HiddenTag(spare:, holder: variant, variant_count:))
         }
     }
     if hidden is Some(tag) && with_bytes == 1 && variant_count > 1 {
@@ -581,10 +575,8 @@ fn lay_out_enum(program: &mut Program, ty: TyId) -> Result[Parts, Unlaid] {
     }
     let ty = position(program, ty)
     let (layout:, offset:) = payload.extend(Layout.int(ty)) else { fail Unlaid.TooLarge }
-    let spare = match Spare.of_position(Scalar.Int(ty), u64.from(variant_count)) {
-        Some(spare) => Some(spare.moved(offset)),
-        None => None,
-    }
+    let spare = Spare.of_position(Scalar.Int(ty), u64.from(variant_count))
+        .map(|spare| spare.moved(offset))
     Ok(Parts(layout:, spare:, tag: Some(Tag.Stated(ty:, offset:))))
 }
 

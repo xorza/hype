@@ -48,4 +48,11 @@ impl[@must_close T] Option[T] {
             None => None,
         }
     }
+    /// What `value` makes of the value, where there is one: `None` stays `None`, and nothing is asked.
+    export fn map[@must_close R](self: Self, value: fn(T) -> R) -> Option[R] {
+        match self {
+            Some(there) => Some(value(there.move())),
+            None => None,
+        }
+    }
 }

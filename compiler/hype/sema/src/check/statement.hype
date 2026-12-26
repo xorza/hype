@@ -117,10 +117,7 @@ fn let_(
     value: NodeId,
     node: NodeId,
 ) -> ExprId {
-    let stated = match ty {
-        Some(ty) => Some(types.ty(&mut checker.names, ty, Audience.Module)),
-        None => None,
-    }
+    let stated = ty.map(|ty| types.ty(&mut checker.names, ty, Audience.Module))
     let expect = match stated {
         Some(each) => Expect.Ty(each),
         None => Expect.Anything,
@@ -256,10 +253,7 @@ pub(parent) fn match_(
         let scrutinee = values[nth]
         values[nth] = pattern.scrutinee(checker, scrutinee, pats.as_slice())
     }
-    let looped = match looped {
-        Some(looped) => Some(looped - mark),
-        None => None,
-    }
+    let looped = looped.map(|looped| looped - mark)
     let arms = checker.take_list(mark)
     let scrutinees = checker.body.lists.push(values.as_slice())
     if !is_known {
@@ -572,10 +566,7 @@ pub(parent) fn loop_body(checker: &mut Checker, body: NodeId) -> (expr: ExprId, 
 /// A `break` or a `continue`.
 pub(parent) fn jump(checker: &mut Checker, jump: Expr, node: NodeId) -> ExprId {
     jump_from_defer(checker, 1, checker.names.first_token(node))
-    let innermost = match checker.flow.loops.last() {
-        Some(frame) => Some(*frame),
-        None => None,
-    }
+    let innermost = checker.flow.loops.last().map(|frame| *frame)
     match innermost {
         Some(.Runs(has_break)) => {
             let nth = checker.flow.loops.len() - 1
@@ -604,10 +595,7 @@ pub(parent) fn return_(checker: &mut Checker, value: Option[NodeId], node: NodeI
         }
         return checker.error_expr(node)
     }
-    let value = match value {
-        Some(value) => Some(checker.expr(value, Expect.Returned(ret))),
-        None => None,
-    }
+    let value = value.map(|value| checker.expr(value, Expect.Returned(ret)))
     if value is None && !fits(checker, checker.unit, ret, checker.names.at(node)) {
         let at = checker.names.at(node)
         let holds_unit = match fallible(checker, ret) {

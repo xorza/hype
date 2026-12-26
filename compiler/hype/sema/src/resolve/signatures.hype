@@ -116,10 +116,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         None => None,
     }
     let audience = audience_of_member(resolver.program, def)
-    let self_ty = match self_of {
-        Some(of) => Some(resolver.self_of_ty(of)),
-        None => None,
-    }
+    let self_ty = self_of.map(|of| resolver.self_of_ty(of))
     let Function(
         attributes:,
         asyncness:,
@@ -153,10 +150,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         }
     }
     unsupported?
-    let effects = match resolver.program.used_effects.get(&def) {
-        Some(found) => Some(*found),
-        None => None,
-    }
+    let effects = resolver.program.used_effects.get(&def).map(|found| *found)
     let effects = effects else Ok(NO_EFFECTS)
     let operation_of = operation_of(resolver.program, def)
     if operation_of is Some(_) && !used_effects.is_empty() {

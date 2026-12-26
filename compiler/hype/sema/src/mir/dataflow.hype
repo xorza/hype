@@ -239,10 +239,7 @@ impl Dataflow {
             .Drop(place) => {
                 let ty = mir.place_ty(program, place)
                 if self.is_open(program, self.paths.find(mir, place), ty, &mir.env, state) {
-                    let name = match mir.locals[place.local].name {
-                        Some(name) => Some(name.text()),
-                        None => None,
-                    }
+                    let name = mir.locals[place.local].name.map(|name| name.text())
                     found.push(Unclosed(name:, ended: mir.blocks[at.block].node))
                 }
             },

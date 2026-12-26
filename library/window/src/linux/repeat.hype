@@ -49,10 +49,7 @@ impl Repeat {
 
     /// How long until a key is to be told again.
     pub fn left_ns(self: &Self, now_ns: u64) -> Option[u64] {
-        match self.held {
-            Some(held) => Some(if held.next_ns > now_ns { held.next_ns - now_ns } else { 0 }),
-            None => None,
-        }
+        self.held.map(|held| if held.next_ns > now_ns { held.next_ns - now_ns } else { 0 })
     }
 
     /// The key that is to be told again by now, once however late it is: a program that was busy does not type a row of them.

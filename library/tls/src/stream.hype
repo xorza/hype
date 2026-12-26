@@ -138,12 +138,7 @@ impl TlsStream {
 
     /// The protocol that both ends agreed to speak, of those that this one offered.
     export fn protocol(self: &Self, heap: Heap) -> Option[String] {
-        self.core.lock(|core| {
-            match core.common_state.protocol() {
-                Some(name) => Some(String.from(heap, name)),
-                None => None,
-            }
-        })
+        self.core.lock(|core| { core.common_state.protocol().map(|name| String.from(heap, name)) })
     }
 
     /// Fills `into` from its start with what has come, once something has, and gives how many bytes that is: 0 once the other

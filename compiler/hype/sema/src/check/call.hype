@@ -788,10 +788,7 @@ fn array_args(
     let program = &*checker.names.program
     let own = match program.methods.get(&own) {
         Some(own) => Some(*own),
-        None => match program.constants.get(&own) {
-            Some(own) => Some(*own),
-            None => None,
-        },
+        None => program.constants.get(&own).map(|own| *own),
     }
     let ty = match written, own {
         .Own(args), _ => return Ok(args),
@@ -806,10 +803,7 @@ fn array_args(
             return Ok(args)
         },
         _, _ => {
-            let written = match written.first() {
-                Some(written) => Some(written.args),
-                None => None,
-            }
+            let written = written.first().map(|written| written.args)
             array_ty(&mut checker.names, written, Audience.Module, base)
         },
     }
@@ -940,10 +934,9 @@ fn method_named(
 ) -> Result[DefId, Reported] {
     let symbol = checker.names.symbol(name)
     let at = checker.names.at_token(name)
-    let found = match checker.names.program.methods.get(&OwnedName(owner:, name: symbol)) {
-        Some(found) => Some(*found),
-        None => None,
-    }
+    let found = checker.names.program.methods
+        .get(&OwnedName(owner:, name: symbol))
+        .map(|found| *found)
     let def = found else {
         fail checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:)))
     }
@@ -1213,10 +1206,7 @@ pub(parent) fn call_function(
         } {
             Some(signature) => {
                 let params = checker.names.program.types.lists.get(signature.params)
-                let param = match params.get(nth + first) {
-                    Some(found) => Some(*found),
-                    None => None,
-                }
+                let param = params.get(nth + first).map(|found| *found)
                 match param {
                     Some(found) => (nth < param_count).then(|| found),
                     None => None,

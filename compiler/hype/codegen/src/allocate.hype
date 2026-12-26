@@ -210,10 +210,7 @@ impl Allocating {
         self.now = place(id, block.params.start())
         self.block_end = end_place(self.function, id)
         let around = self.by.loops.of(id)
-        self.loop_end = match around {
-            Some(around) => Some(end_place(self.function, around.last)),
-            None => None,
-        }
+        self.loop_end = around.map(|around| end_place(self.function, around.last))
         for to in block.end.targets() {
             for value in self.by.lives.entering(to) {
                 self.by.leaving_at[value.index()] = Some(id)

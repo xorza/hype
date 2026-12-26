@@ -312,10 +312,7 @@ fn lang_function(checker: &Checker, item: LangItem, name: &Str) -> Option[DefId]
     let program = &*checker.names.program
     let trait_def = program.lang.get(item)?
     let symbol = program.symbols.find(name)?
-    match program.trait_items.get(&MemberKey(def: trait_def, name: symbol)) {
-        Some(found) => Some(*found),
-        None => None,
-    }
+    program.trait_items.get(&MemberKey(def: trait_def, name: symbol)).map(|found| *found)
 }
 
 /// The function of a lang trait that an operator at `node` calls for `operator`.

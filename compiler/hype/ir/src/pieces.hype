@@ -226,10 +226,7 @@ impl Pieces {
     }
 
     fn last(self: &Self, list: Option[usize]) -> Option[BlockId] {
-        match list {
-            Some(nth) => Some(self.blocks[nth].block),
-            None => None,
-        }
+        list.map(|nth| self.blocks[nth].block)
     }
 
     /// Whether a piece is a value.

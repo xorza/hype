@@ -136,10 +136,7 @@ impl Symbols {
             .Function(item) => return SymbolRef.Function(self.function(item)),
             .Moved => return SymbolRef.Moved,
             .Import(name:, library:) => {
-                let library = match library {
-                    Some(library) => Some(names.text_of(library)),
-                    None => None,
-                }
+                let library = library.map(|library| names.text_of(library))
                 return SymbolRef.Import(self.import(names.text_of(name), library))
             },
             .Line(key:, line:) => self.line(key, names.text_of(line)),

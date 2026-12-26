@@ -40,10 +40,7 @@ pub fn run_to_end(
     mut late = late.move()
     mut run = Run.start(heap, place, args, &[])?
     loop {
-        let until = match &late {
-            Some(late) => Some(late.at),
-            None => None,
-        }
+        let until = late.as_ref().map(|late| late.at)
         match run.move().read(until)? {
             .Ended(outcome) => return Ok(outcome.move()),
             .Late(same) => {

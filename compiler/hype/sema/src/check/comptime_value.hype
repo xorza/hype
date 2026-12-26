@@ -644,10 +644,7 @@ pub(parent) fn picked(
     let holds = picks(checker, condition, node)?
     let then = Some((node: then, known: known_where(&mut checker.names, condition, true)))
     let known = known_where(&mut checker.names, condition, false)
-    let otherwise = match otherwise {
-        Some(node) => Some((node:, known:)),
-        None => None,
-    }
+    let otherwise = otherwise.map(|node| (node:, known:))
     let taken = if holds { then } else { otherwise }
     let left = if holds { otherwise } else { then }
     Ok(Picked(taken:, left: if is_chosen_alone(checker) { None } else { left }))

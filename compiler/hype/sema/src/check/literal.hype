@@ -75,10 +75,7 @@ pub(parent) fn literal(
         Some(.Float(ty)) => checker.names.intern(TyKind.Float(ty)),
         None => {
             let kind = if number.has_point_or_exponent { VarKind.Float } else { VarKind.Int }
-            let stated = match expect.ty() {
-                Some(ty) => Some(checker.resolved(ty)),
-                None => None,
-            }
+            let stated = expect.ty().map(|ty| checker.resolved(ty))
             match stated {
                 Some(ty) if kind == VarKind.Int && checker.kind(ty) is .Int(..) => ty,
                 Some(ty) if kind == VarKind.Float && checker.kind(ty) is .Float(..) => ty,

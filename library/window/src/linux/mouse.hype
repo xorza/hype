@@ -41,10 +41,7 @@ struct Scrolled {
 
 impl Mouse {
     pub unsafe fn new(object: WlPointer, globals: &Globals) -> Mouse {
-        let shapes = match globals.cursor_shapes {
-            Some(shapes) => Some(unsafe { shapes.get_pointer(object) }),
-            None => None,
-        }
+        let shapes = globals.cursor_shapes.map(|shapes| unsafe { shapes.get_pointer(object) })
         Mouse(object:, shapes:, over: None, scrolled: Scrolled())
     }
 

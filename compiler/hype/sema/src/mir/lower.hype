@@ -2916,14 +2916,8 @@ impl Lowerer {
             .Slice(base:, start:, end:, limits:) => {
                 let base = self.place(heap, base)
                 let node = self.hir.nodes[expr]
-                let first = match start {
-                    Some(start) => Some(self.position(heap, start)),
-                    None => None,
-                }
-                let last = match end {
-                    Some(end) => Some(self.position(heap, end)),
-                    None => None,
-                }
+                let first = start.map(|start| self.position(heap, start))
+                let last = end.map(|end| self.position(heap, end))
                 if start is Some(start) && !self.is_inert(start) ||
                         end is Some(end) && !self.is_inert(end) {
                     self.check_again(base, node)

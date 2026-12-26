@@ -377,10 +377,7 @@ impl Selected {
                 .Int(op: .AddWrapping, ty:, lhs:, rhs:) if ty.bits() == 64 => (lhs:, rhs:),
                 _ => return address,
             }
-            let scale = match address.index {
-                Some(index) => Some(index.by),
-                None => None,
-            }
+            let scale = address.index.map(|index| index.by)
             if constant(function, rhs) is Some(more) {
                 let offset = offset_from(address.offset, more) else { return address }
                 if !machine.reaches(access, scale, offset) {

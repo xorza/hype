@@ -517,10 +517,7 @@ impl Windows for LinuxWindows {
     fn set_text_area(self: &mut Self, window: WindowId, area: Option[&TextArea]) {
         unsafe {
             let state = &mut *self.state
-            let kept = match area {
-                Some(area) => Some(KeptArea.new(state.heap, area)),
-                None => None,
-            }
+            let kept = area.map(|area| KeptArea.new(state.heap, area))
             let window = state.windows.iter_mut().find(|it| it.id == window) else {
                 panic("${FOREIGN}")
             }

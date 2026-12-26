@@ -463,10 +463,7 @@ fn constant_after_dot(checker: &mut Checker, base: NodeId, name: TokenId) -> Opt
     let named = named catch _ { return None }
     let owner = owner_named(checker, named)?
     let constants = &checker.names.program.constants
-    match constants.get(&OwnedName(owner:, name: symbol)) {
-        Some(constant) => Some(*constant),
-        None => None,
-    }
+    constants.get(&OwnedName(owner:, name: symbol)).map(|constant| *constant)
 }
 
 /// What the callee of a struct or a variant pattern names: `Point`, `geometry.Point`,
@@ -546,10 +543,9 @@ pub(parent) fn variant_named(
     enum_variants(&mut checker.names, def)?.drop()
     let symbol = checker.names.symbol(name)
     let at = checker.names.at_token(name)
-    let found = match checker.names.program.variant_indices.get(&MemberKey(def:, name: symbol)) {
-        Some(found) => Some(*found),
-        None => None,
-    }
+    let found = checker.names.program.variant_indices
+        .get(&MemberKey(def:, name: symbol))
+        .map(|found| *found)
     if found is Some(variant) {
         checker.names.used_variant(def, variant, at)
         return variant
@@ -837,10 +833,7 @@ fn payload_pattern(
 ) -> PatId {
     checker.body.loop_variants += 1
     let arg = (args.len() == 1).then(|| checker.names.nth(args, 0))
-    let bound = match match arg {
-        Some(arg) => Some((at: arg, node: checker.names.node(arg))),
-        None => None,
-    } {
+    let bound = match arg.map(|arg| (at: arg, node: checker.names.node(arg))) {
         Some((node: .Wildcard, ..)) => None,
         Some((at: arg, node: .Name)) => if !is_lang_variant(
             &checker.names,

@@ -74,10 +74,7 @@ impl[@must_close T] Leases[T] {
             }
             None
         })
-        match found {
-            Some(place) => Some(unsafe { self.lease(place) }),
-            None => None,
-        }
+        found.map(|place| unsafe { self.lease(place) })
     }
 
     /// Takes out the first value that nobody has a lease of and that `suits`.
@@ -92,10 +89,7 @@ impl[@must_close T] Leases[T] {
             }
             None
         })
-        match found {
-            Some(place) => Some(unsafe { ended(self.heap, place) }),
-            None => None,
-        }
+        found.map(|place| unsafe { ended(self.heap, place) })
     }
 
     /// Has `end` end each value.

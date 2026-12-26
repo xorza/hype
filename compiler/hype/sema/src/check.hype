@@ -569,10 +569,7 @@ impl Checker {
     pub fn keep_mir(self: &mut Self, def: DefId, mir: Mir) {
         let program = &mut *self.names.program
         if program.generics[def].is_empty() {
-            let instance = match program.specialized.get(&def) {
-                Some(found) => Some(*found),
-                None => None,
-            }
+            let instance = program.specialized.get(&def).map(|found| *found)
             let instance = instance else { program.instances.intern(Instance(def:, args: NO_ARGS)) }
             program.keep_mir(instance, mir.move())
         } else {
@@ -904,10 +901,7 @@ impl Checker {
                             record.missing_arms.add(at, arms.move())
                         }
                         let missing = self.names.program.symbols.intern(value.as_str())
-                        let grows = match grows {
-                            Some(def) => Some(self.names.program.def_location(def)),
-                            None => None,
-                        }
+                        let grows = grows.map(|def| self.names.program.def_location(def))
                         if alone.is_empty() {
                             SemaError.Pattern(PatternError.NonExhaustive(missing:, grows:, at:))
                         } else {

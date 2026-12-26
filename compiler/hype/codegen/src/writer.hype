@@ -301,10 +301,9 @@ impl[M: Machine] Writer[M] {
         } else {
             Status.Returned
         }
-        let runtime = match program.runtime_start() {
-            Some(runtime) => Some(self.names.function(Item.Instance(runtime))),
-            None => None,
-        }
+        let runtime = program
+            .runtime_start()
+            .map(|runtime| self.names.function(Item.Instance(runtime)))
         Main(runtime:, function:, status:)
     }
 
@@ -329,10 +328,7 @@ impl[M: Machine] Writer[M] {
                 self.asm.write_main(main)
             },
             .Panic => {
-                let lock = match program.panic_lock() {
-                    Some(lock) => Some(self.names.function(Item.Instance(lock))),
-                    None => None,
-                }
+                let lock = program.panic_lock().map(|lock| self.names.function(Item.Instance(lock)))
                 self.asm.write_panic(&mut self.names, system, lock)
             },
             .ThreadEntry(runtime) => {

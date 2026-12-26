@@ -241,10 +241,7 @@ fn field_region(program: &Program, ty: TyId) -> Option[AdtRegion] {
             None => each.variance,
         })
     })
-    match variance {
-        Some(variance) => Some(AdtRegion(hides: hides(program, ty), variance:)),
-        None => None,
-    }
+    variance.map(|variance| AdtRegion(hides: hides(program, ty), variance:))
 }
 
 /// The type parameters a function of the parameters `params` may be handed a value of: those

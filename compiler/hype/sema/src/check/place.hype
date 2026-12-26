@@ -579,14 +579,8 @@ pub(parent) fn index(checker: &mut Checker, base: NodeId, args: NodeList, node: 
     }
     match checker.names.node(arg) {
         .Range(start:, end:, limits:) => {
-            let start = match start {
-                Some(start) => Some(checker.expr(start, Expect.Ty(usize_ty))),
-                None => None,
-            }
-            let end = match end {
-                Some(end) => Some(checker.expr(end, Expect.Ty(usize_ty))),
-                None => None,
-            }
+            let start = start.map(|start| checker.expr(start, Expect.Ty(usize_ty)))
+            let end = end.map(|end| checker.expr(end, Expect.Ty(usize_ty)))
             let slice = if elem == ty { ty } else { checker.names.intern(TyKind.Slice(elem)) }
             return checker.push(Expr.Slice(base:, start:, end:, limits:), slice, node)
         },

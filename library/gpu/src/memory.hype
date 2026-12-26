@@ -88,10 +88,7 @@ impl BufferPlace {
             buffer: self.buffer,
             offset: self.offset + by,
             address: self.address + by,
-            mapped: match self.mapped {
-                Some(mapped) => Some(unsafe { mapped.add(usize.from(by)) }),
-                None => None,
-            },
+            mapped: self.mapped.map(|mapped| unsafe { mapped.add(usize.from(by)) }),
         )
     }
 }

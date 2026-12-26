@@ -426,29 +426,22 @@ pub(parent) fn start(
     error: Option[TyId],
     cases: Option[TyId],
 ) -> InstanceId {
-    let error = match error {
-        Some(error) => Some({
-            let show = program.lang.get(LangItem.Show)
-            let shown = program.types.intern(
-                TyKind.Dyn(
-                    DynTy(
-                        def: show else { panic("an error is shown by it") },
-                        args: NO_ARGS,
-                        stated: NO_ITEMS,
-                        threads: NO_THREADS,
-                    ),
+    let error = error.map(|error| {
+        let show = program.lang.get(LangItem.Show)
+        let shown = program.types.intern(
+            TyKind.Dyn(
+                DynTy(
+                    def: show else { panic("an error is shown by it") },
+                    args: NO_ARGS,
+                    stated: NO_ITEMS,
+                    threads: NO_THREADS,
                 ),
-            )
-            let error = program.types.intern(
-                TyKind.Ref(mutability: Mutability.Shared, pointee: error),
-            )
-            let shown = program.types.intern(
-                TyKind.Ref(mutability: Mutability.Shared, pointee: shown),
-            )
-            StartError(error:, shown:)
-        }),
-        None => None,
-    }
+            ),
+        )
+        let error = program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: error))
+        let shown = program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: shown))
+        StartError(error:, shown:)
+    })
     let at = program.instances[called].def
     let node = program.defs[at].node
     let cases = match cases {

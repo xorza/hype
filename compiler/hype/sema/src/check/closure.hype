@@ -162,10 +162,9 @@ pub(parent) fn closure(
             .ClosureParam(pattern:, ty:) => (pattern:, ty:),
             _ => { panic("a closure's parameters are its own") },
         }
-        let declared = match stated {
-            Some(taken) => Some(checker.names.program.types.lists.get(taken.fn_ty.params)[nth]),
-            None => None,
-        }
+        let declared = stated.map(
+            |taken| checker.names.program.types.lists.get(taken.fn_ty.params)[nth],
+        )
         let declared = closure_param(checker, pattern, ty, declared)
         let token = checker.names.first_token(pattern)
         let (name:, mutability:) = match checker.names.node(pattern) {

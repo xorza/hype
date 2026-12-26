@@ -122,10 +122,7 @@ impl Dependency {
         let shared = match standing {
             Some(.Member(Some(workspace))) => {
                 let all = workspace.dependencies()
-                match all.iter().position(|dependency| dependency.name == name) {
-                    Some(nth) => Some(&all[nth]),
-                    None => None,
-                }
+                all.iter().position(|dependency| dependency.name == name).map(|nth| &all[nth])
             },
             _ => None,
         }

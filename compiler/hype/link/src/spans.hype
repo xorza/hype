@@ -242,10 +242,7 @@ test "a variable's spans are those of its parts, in the code of its scope" fn(he
     for (function:, rows:) in object.functions_with_rows(object.all_functions()) {
         scopes.fill(&object, function, rows)
         for scope in &[None, Some(block)] {
-            let runs = match *scope {
-                Some(scope) => Some(scopes.runs_of(function, scope)),
-                None => None,
-            }
+            let runs = (*scope).map(|scope| scopes.runs_of(function, scope))
             for variable in object.variables_of(function, *scope) {
                 spans.fill(&object, function, *variable, runs)
                 for span in &spans.list {

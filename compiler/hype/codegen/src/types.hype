@@ -208,10 +208,7 @@ impl Types {
                 let ty = self.id(program, object, Key.Ty(ty))
                 tag_place = Some(Tag(ty:, offset: usize.from(value.offset)))
             }
-            let number = match value {
-                Some(value) => Some(value.number),
-                None => None,
-            }
+            let number = value.map(|value| value.number)
             self.variants.push(Variant(name:, fields:, number:))
         }
         TypeKind.Enum(tag: tag_place, variants: object.add_variants(self.variants.as_slice()))

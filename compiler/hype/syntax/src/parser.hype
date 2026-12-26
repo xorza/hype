@@ -848,10 +848,7 @@ impl Parser {
         let outer = self.limit
         let cut = self.unclosed.cut_of(self.pos) else {
             // What is wrong with an item inside another is its own.
-            let sure_end = match outer.sure_end {
-                Some(sure_end) => Some(max(sure_end, outer.at)),
-                None => None,
-            }
+            let sure_end = outer.sure_end.map(|sure_end| max(sure_end, outer.at))
             self.limit = Limit(at: outer.at, sure_end:)
             let item = self.item_after(docs)
             self.limit = outer

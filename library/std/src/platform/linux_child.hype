@@ -65,10 +65,7 @@ pub(parent) unsafe fn start(
     let program = posix.program_path(command, current_folder)?
     let args = TextList.args(command)
     let vars = TextList.vars(command)
-    let folder = match command.folder {
-        Some(folder) => Some(posix.zero_ended(folder.as_bytes())),
-        None => None,
-    }
+    let folder = command.folder.map(|folder| posix.zero_ended(folder.as_bytes()))
     if &streams is Some(streams) {
         for stream in streams {
             assert(*stream > 2)

@@ -94,10 +94,7 @@ impl Canvas {
                 }
             }
         }
-        match &sheet.picture {
-            Some(picture) => Some(picture.buffer),
-            None => None,
-        }
+        sheet.picture.as_ref().map(|picture| picture.buffer)
     }
 
     /// One with room for `len` bytes that the compositor does not read.

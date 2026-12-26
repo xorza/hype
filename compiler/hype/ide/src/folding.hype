@@ -40,10 +40,7 @@ export fn folds(heap: Heap, file: &SourceFile, tokens: &Tokens) -> Vec[Fold] {
             continue
         }
         add(run, &mut all)
-        run = match kind {
-            Some(kind) => Some(Fold(first: line, last: line, kind:)),
-            None => None,
-        }
+        run = kind.map(|kind| Fold(first: line, last: line, kind:))
     }
     add(run, &mut all)
     add_brackets(heap, file, tokens, &mut all)

@@ -77,14 +77,12 @@ impl Workspace {
             // With a syntax error, a line that is no entry may be the one that lists them.
             None => if ast.errors().is_empty() { reader.error(ManifestError.NoMembers) },
         }
-        let allow_unsafe = match find(entries, Key.AllowUnsafe) {
-            Some(entry) => Some(PackageList.read(&mut reader, entry.value)),
-            None => None,
-        }
-        let allow_effects = match find(entries, Key.AllowEffects) {
-            Some(entry) => Some(EffectLists.read(&mut reader, entry.value)),
-            None => None,
-        }
+        let allow_unsafe = find(entries, Key.AllowUnsafe).map(
+            |entry| PackageList.read(&mut reader, entry.value),
+        )
+        let allow_effects = find(entries, Key.AllowEffects).map(
+            |entry| EffectLists.read(&mut reader, entry.value),
+        )
         let dependencies = match find(entries, Key.Dependencies) {
             Some(entry) => Dependency.read_all(&mut reader, entry.value, None),
             None => Vec.new(heap),

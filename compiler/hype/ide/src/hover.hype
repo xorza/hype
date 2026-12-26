@@ -198,10 +198,7 @@ fn hidden_value(ast: &Ast, text: &Str, node: NodeId) -> Option[usize] {
 pub fn declaration(heap: Heap, ast: &Ast, text: &Str, node: NodeId, out: &mut String) {
     let tokens = ast.tokens()
     let (attributes:, body:) = match ast.node(node) {
-        .Fn(attributes:, body:, ..) => (attributes:, body: match body {
-            Some(body) => Some(ast.first_token(body)),
-            None => None,
-        }),
+        .Fn(attributes:, body:, ..) => (attributes:, body: body.map(|body| ast.first_token(body))),
         .Test(attributes:, body:, ..) => (attributes:, body: Some(ast.first_token(body))),
         .Trait(attributes:, name:, ..) | .Effect(attributes:, name:, ..) => {
             // Nothing in its head has braces.

@@ -173,10 +173,7 @@ impl MovePaths {
     /// The path of a part of a path, where some statement moves or takes apart the part or a
     /// part of it.
     pub(parent) fn field(self: &Self, path: MovePathId, step: Projection) -> Option[MovePathId] {
-        match self.fields.get(&Part(of: path, step:)) {
-            Some(found) => Some(*found),
-            None => None,
-        }
+        self.fields.get(&Part(of: path, step:)).map(|found| *found)
     }
 
     pub(parent) fn parent(self: &Self, path: MovePathId) -> Option[MovePathId] {

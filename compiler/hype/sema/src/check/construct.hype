@@ -91,10 +91,7 @@ pub(parent) fn array_value(
     node: NodeId,
     expect: Expect,
 ) -> ExprId {
-    let stated = match match expect.ty() {
-        Some(ty) => Some(checker.resolved(ty)),
-        None => None,
-    } {
+    let stated = match expect.ty().map(|ty| checker.resolved(ty)) {
         Some(ty) => match checker.kind(ty) {
             .ArrayTy(elem:, ..) | .Slice(elem) => Some(elem),
             // What is reported states nothing of its values.
@@ -151,10 +148,7 @@ pub(parent) fn tuple_value(
     node: NodeId,
     expect: Expect,
 ) -> ExprId {
-    let stated = match match expect.ty() {
-        Some(ty) => Some(checker.resolved(ty)),
-        None => None,
-    } {
+    let stated = match expect.ty().map(|ty| checker.resolved(ty)) {
         Some(ty) if checker.kind(ty) is .Tuple(..) => { Some(ty) },
         _ => None,
     }
@@ -180,10 +174,7 @@ pub(parent) fn tuple_value(
                     _ => unreachable(),
                 }
                 let fields = checker.names.program.types.tuples.get(fields)
-                match fields.iter().find(|field| field.name == symbol) {
-                    Some(field) => Some(field.ty),
-                    None => None,
-                }
+                fields.iter().find(|field| field.name == symbol).map(|field| field.ty)
             },
             None => None,
         }
@@ -686,10 +677,9 @@ fn takes_default(checker: &mut Checker, of: FieldsOf, field: usize, node: NodeId
     let at = checker.names.at(node)
     let default = match of {
         .Struct(def:, args:) => {
-            match checker.names.program.field_defaults.get(&MemberKey(def:, name: symbol)) {
-                Some(default) => Some((def: *default, args:)),
-                None => None,
-            }
+            checker.names.program.field_defaults
+                .get(&MemberKey(def:, name: symbol))
+                .map(|default| (def: *default, args:))
         },
         .Variant(..) | .Tuple(..) => None,
     }

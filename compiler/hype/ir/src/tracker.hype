@@ -240,14 +240,12 @@ impl Tracker {
             }
             if variable.home is Some(Home(base:, offset:)) {
                 variable.home = match base {
-                    .Slot(slot) => match slots[slot.index()] {
-                        Some(slot) => Some(Home(base: Base.Slot(slot), offset:)),
-                        None => None,
-                    },
-                    .Value(value) => match now[value.index()] {
-                        Some(value) => Some(based(&writer.out, value, offset)),
-                        None => None,
-                    },
+                    .Slot(slot) => slots[slot.index()].map(
+                        |slot| Home(base: Base.Slot(slot), offset:),
+                    ),
+                    .Value(value) => now[value.index()].map(
+                        |value| based(&writer.out, value, offset),
+                    ),
                     .Name(_) => variable.home,
                 }
             }

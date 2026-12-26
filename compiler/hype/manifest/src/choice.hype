@@ -204,10 +204,7 @@ impl Choice {
         self.nodes.push(
             Node(
                 origin: origin.copy(heap),
-                name: match name {
-                    Some(name) => Some(name.copy(heap)),
-                    None => None,
-                },
+                name: name.map(|name| name.copy(heap)),
                 by: String.from(heap, by),
                 fetched: None,
             ),

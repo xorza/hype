@@ -917,10 +917,7 @@ impl Windows for Win32Windows {
     fn set_text_area(self: &mut Self, window: WindowId, area: Option[&TextArea]) {
         unsafe {
             let frame = (*self.state).window_mut(window)
-            let kept = match area {
-                Some(area) => Some(KeptArea.new(area, frame.news.scale)),
-                None => None,
-            }
+            let kept = area.map(|area| KeptArea.new(area, frame.news.scale))
             // Many programs say it with each picture.
             if frame.text_area == kept {
                 return

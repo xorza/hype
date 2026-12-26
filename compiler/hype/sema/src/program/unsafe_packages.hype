@@ -49,10 +49,7 @@ fn hold_to_unsafe_list(
         if manifest.unsafe_code() == UnsafeCode.Refused {
             continue
         }
-        let list = match allowed {
-            Some(allowed) => Some(allowed.at),
-            None => None,
-        }
+        let list = allowed.map(|allowed| allowed.at)
         let is_listed = allowed is Some(allowed) && allowed.contains(manifest.name())
         let at = taken.location(program)
         if !is_listed {

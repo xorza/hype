@@ -1276,10 +1276,7 @@ impl Program {
         notes.push(
             Note(
                 message: String.from(self.heap, "found in the instance `${name}${args}`"),
-                location: match caller {
-                    Some(caller) => Some(caller.at),
-                    None => None,
-                },
+                location: caller.map(|caller| caller.at),
             ),
         )
         let caller = caller else { return }
@@ -1367,10 +1364,7 @@ impl Program {
 
     /// What an instance is of the functions of `core` that a backend may have an instruction for.
     export fn bodied_intrinsic_of(self: &Self, instance: InstanceId) -> Option[BodiedIntrinsic] {
-        match self.bodied_intrinsics.get(&self.instances[instance].def) {
-            Some(intrinsic) => Some(*intrinsic),
-            None => None,
-        }
+        self.bodied_intrinsics.get(&self.instances[instance].def).map(|intrinsic| *intrinsic)
     }
 
     /// The number that the last generic parameter of an instance is given, which is a value.

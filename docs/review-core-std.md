@@ -466,8 +466,6 @@ What other parts of the plan take from here:
 #### core-std-17. The containers of `core` have one interface
 Files: `core/{option,vec,deque,map,set,ordered_map}.hype`, the 95 matches in `library` and `compiler/hype`, `tests/run/{maps,rows,ordered_containers}.hype`
 Needs: nothing      Waits for the owner: nothing
-- [ ] `core/option.hype:24`: `Option` has no `map`. Target: that of 2.1, and the matches rewritten, 17 in `sema` that copy what an `Option` lends (`check/traits.hype:424`, `check/effects.hype:306`, `check/overload.hype:314`, `check/marker.hype:135`, `program.hype:1304` and twelve more) by `.map(|x| *x)`. A commit of its own.
-      Test: `Some(2).map(|x| x + 1) == Some(3)`, `None` stays `None` and runs nothing, a must-close value goes through.
 - [ ] `core/vec.hype:221`: `clear` and then `resize` stand as two lines at 85 places. Target: `Vec.refill` of 2.1. The callers, 81 in the backend, 2 in `collections` and 2 in `sema`, change with their files.
       Test: `[1, 2, 3]` after `refill(2, 0)` is `[0, 0]` and asks for no memory; after `refill(5, 7)` it is five times 7; `refill(0, 1)` is empty.
 - [ ] `core/map.hype:325`, `core/ordered_map.hype:20`: a map whose key is a `Vec` or a `Box` is searched by an allocated copy alone. Target: `KeyOf[Vec[T, A]] for [T]`, `KeyOf[Box[K, A]] for K`, and the same two of `OrderOf`. Seen to check beside the impls there are.
@@ -569,6 +567,8 @@ Needs: core-std-23      Waits for the owner: nothing
 
 ## Changed
 
+- **core-std-17.** Of the matches that `Option.map` can stand for 88 became one. What gives back a reference into the value, as `&kept.name`, stays a match, as the result of a closure holds nothing of its own arguments
+  (`DESIGN.md`, "The result of a closure that is a type parameter"), and `wayland_protocol.hype` is written by its generator.
 - **core-std-16.** `Option` writes its `cmp`, as `Some` is declared first and `None` is to be the lowest, as in Rust, OCaml and Haskell; declaring it the other way round would move the layout of every `Option`.
   There is no `@lang(hasher)`: the trait and `hash_number` are held to the one `Hasher` of the library by its name. Found with it and fixed in the bootstrap: an operand whose type a later one states, as in `None < Some(0_i32)`,
   was refused, and a `&dyn` stated the type of a number in what it lends; Hype takes a number behind a `&dyn` as one that needs a type.

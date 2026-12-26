@@ -134,10 +134,7 @@ pub(parent) fn marker_read(
         _ => None,
     }
     let run = match of {
-        Some(of) => match checker.names.program.marker_runs.get(&of) {
-            Some(found) => Some(*found),
-            None => None,
-        },
+        Some(of) => checker.names.program.marker_runs.get(&of).map(|found| *found),
         None => None,
     }
     let of = checker.names.nth(args, 0)

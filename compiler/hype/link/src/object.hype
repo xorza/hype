@@ -242,10 +242,7 @@ impl Object {
             }),
         )
         let name = self.add_name(name)
-        let library = match library {
-            Some(library) => Some(self.add_name(library)),
-            None => None,
-        }
+        let library = library.map(|library| self.add_name(library))
         self.imports.push(Import(name:, library:))
     }
 
@@ -618,10 +615,14 @@ test "an executable is of the format of its target" fn(heap: Heap)
         match object.link(heap, &Output(target:, name: "a.exe", is_windowed: false, macos: None)) {
             Ok(linked) => {
                 assert(linked.debug_path.as_str() == *debug)
-                assert(Some(true) == match start.as_ref() {
-                    Some(start) => Some(linked.executable.as_slice().starts_with(start.as_slice())),
-                    None => None,
-                })
+                assert(
+                    Some(true) ==
+                        start
+                            .as_ref()
+                            .map(
+                                |start| linked.executable.as_slice().starts_with(start.as_slice()),
+                            ),
+                )
             },
             Err(error) => {
                 assert(start is None)

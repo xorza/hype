@@ -1902,10 +1902,7 @@ impl Borrowck {
     fn lent(self: &Self, loan: LoanId) -> Lent {
         let Loan(place:, borrow:, at:, ..) = self.loans[loan]
         Lent(
-            place: match self.lowered.find_read(at, place) {
-                Some(node) => Some(self.location(node)),
-                None => None,
-            },
+            place: self.lowered.find_read(at, place).map(|node| self.location(node)),
             at: self.location(self.node(at)),
             mutability: borrow.mutability(),
         )

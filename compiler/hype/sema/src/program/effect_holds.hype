@@ -129,14 +129,8 @@ impl EffectHolds {
         mut of_result = Vec.new(program.heap)
         self.walk(fn_ty.ret, 0, &mut of_result).drop()
         for EffectHold(region:, of:) in of_result.move() {
-            let region = match region {
-                Some(region) => Some(of_type(region)),
-                None => None,
-            }
-            let of = match of {
-                Some(of) => Some(of_type(of)),
-                None => None,
-            }
+            let region = region.map(|region| of_type(region))
+            let of = of.map(|of| of_type(of))
             found.push(EffectHold(region:, of:))
         }
     }

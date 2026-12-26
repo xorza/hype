@@ -120,10 +120,7 @@ fn import_one(resolver: &mut Resolver, tokens: &[TokenId], at: Location) {
     let dependency = if is_core && resolver.program.core is Some(core) {
         Some(core)
     } else {
-        match resolver.program.packages[package].dependencies.get(&path[0]) {
-            Some(dependency) => Some(*dependency),
-            None => None,
-        }
+        resolver.program.packages[package].dependencies.get(&path[0]).map(|dependency| *dependency)
     }
     let (package:, start:) = match dependency {
         Some(dependency) if path.len() > 1 => { (package: dependency, start: 1_usize) },
