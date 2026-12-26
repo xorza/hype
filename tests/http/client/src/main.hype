@@ -8,6 +8,7 @@ use args.value.Value
 use core.alloc.Heap
 use core.cmp.min
 use core.marker.Copy
+use core.number.Parse
 use core.panic.panic
 use core.string.String
 use core.sync.{Atomic, Mutex}
@@ -30,8 +31,9 @@ use std.out.Out
 use std.random.Random
 use std.tasks.Tasks
 use std.terminal.Terminal
-use tls.client.config.ClientConfig
-use tls.provider.sign.CertifiedKey
+use tls.authorities.Authorities
+use tls.certified_key.CertifiedKey
+use tls.client_config.ClientConfig
 use tls.trust.Trust
 
 comptime PIECE = 10_000_usize
@@ -76,9 +78,9 @@ struct Asked {
 async fn main(heap: Heap) -> u8
         uses Clock, Env, Fs, In, Net, Out, Random, Tasks, Terminal {
     let line = Line.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
-    mut trust = Trust.new(heap)
+    mut trust = Trust.of(Authorities.new(heap))
     if &line.trusted is Some(trusted) {
-        trust.add(heap, read_file(heap, trusted.as_str()).as_slice()) catch _ {
+        trust.add_der(read_file(heap, trusted.as_str()).as_slice()) catch _ {
             panic("not a certificate")
         }
     }
@@ -100,7 +102,7 @@ async fn main(heap: Heap) -> u8
         .Known => Some(Length.Known(u64.from(input.len()))),
         .Unknown => Some(Length.Unknown),
     }
-    let method = Method.parse(line.method.as_str()) else { panic("no method") }
+    let method = Method.parse(line.method.as_str()) catch _ { panic("no method") }
     let url = Url.parse(heap, line.url.as_str()) catch why { panic("${why}") }
     let turn = Mutex.new(())
     let asked = Asked(method:, url: &url, length:, input: input.as_str(), turn: &turn)
@@ -124,7 +126,7 @@ async fn main(heap: Heap) -> u8
         },
         async |_| {
             ask(heap, &client, asked).await() catch error {
-                Out.write_error(String.from(heap, "${error}\n").as_str()) catch _ { }
+                Out.write_error(String.from(heap, "${error}\n").as_str().as_bytes()) catch _ { }
                 has_failed.store(true)
             }
         },
@@ -167,7 +169,7 @@ async fn write_all(exchange: &Exchange, bytes: &[u8]) -> Result[(), HttpError]
 async fn tell_answer(heap: Heap, exchange: &Exchange, turn: &Mutex[()]) -> Result[(), HttpError]
         uses Clock, Net, Out, Random, Tasks {
     let head = exchange.answer().await()?
-    tell(heap, head.status, &exchange.body, turn).await()
+    tell(heap, head.status, exchange.body(), turn).await()
 }
 
 /// Prints an answer once all of it has come.

@@ -1,7 +1,7 @@
 //! TLS over a connection of `Net`.
 
 use client.common.Sessions
-use client.config.ClientConfig
+use client_config.ClientConfig
 use common_state.{DEFAULT_BUFFER_LIMIT, HandshakeKind}
 use conn.{Connection, ConnectionCore}
 use core.alloc.Heap
@@ -17,8 +17,8 @@ use core.vec.Vec
 use enums.ProtocolVersion
 use error.Error
 use msgs.deframer.buffers.DeframerVecBuffer
-use pki_types.server_name.ServerName
-use server.config.ServerConfig
+use server_config.ServerConfig
+use server_name.ServerName
 use state.Traffic
 use std.channel.{Channel, ChannelError}
 use std.clock.{Clock, Duration}
@@ -119,8 +119,8 @@ impl TlsStream {
     }
 
     /// The address of the other end.
-    export fn peer(self: &Self) -> Address {
-        self.tcp.peer()
+    export fn peer(self: &Self) -> Option[Address] {
+        Some(self.tcp.peer())
     }
 
     /// Which sort of handshake there was.
@@ -138,12 +138,7 @@ impl TlsStream {
 
     /// The protocol that both ends agreed to speak, of those that this one offered.
     export fn protocol(self: &Self, heap: Heap) -> Option[String] {
-        self.core.lock(|core| {
-            match core.common_state.protocol() {
-                Some(name) => Some(String.from(heap, name)),
-                None => None,
-            }
-        })
+        self.core.lock(|core| { core.common_state.protocol().map(|name| String.from(heap, name)) })
     }
 
     /// Fills `into` from its start with what has come, once something has, and gives how many bytes that is: 0 once the other
@@ -425,8 +420,9 @@ impl From[ChannelError] for TlsError {
     fn from(error: ChannelError) -> TlsError {
         match error {
             .Stopped => TlsError.Net(NetError.Stopped),
+            .TimedOut => TlsError.Net(NetError.TimedOut),
             // Neither of the two is ever closed.
-            .Closed => unreachable(),
+            _ => unreachable(),
         }
     }
 }

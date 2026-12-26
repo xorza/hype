@@ -9,13 +9,12 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.{slice, target}
-use core.sync.Atomic
 use core.target.Os
 use core.vec.Vec
 use fs.{FileInfo, FileKind, OpenMode}
-use intrinsics.{fault_entry, start_data}
+use intrinsics.{atomic_compare_swap, atomic_load, fault_entry, start_data}
 use platform.{linux, linux_child, macos, macos_child, windows, windows_child, windows_folder}
-use process.{ChildFiles, Command, Ended, INPUT_MAX, Pipe, Ready, Started}
+use process.{ChildFiles, Command, Ended, INPUT_BYTES_MAX, Pipe, Ready, Started}
 use terminal.Size
 use time.Time
 
@@ -189,7 +188,7 @@ pub unsafe fn start_words() -> *mut usize {
 /// Which of the words the program starts with is what, after the number of arguments.
 comptime ARGS = 1_usize
 pub comptime VARS = 2_usize
-/// How many blocks the heap was asked for, in an executable of benches alone.
+/// How many blocks the heap was asked for, in an executable of tests or benches alone.
 pub comptime ALLOCATIONS = 3_usize
 /// The `thread_id` of the thread that panics, 0 while none does.
 pub comptime PANICKING = 4_usize
@@ -198,16 +197,30 @@ pub comptime PANICKING = 4_usize
 pub comptime FREE = 5_usize
 /// Where the scheduler of tasks is, 0 until something asks for it.
 pub comptime SCHEDULER = 6_usize
-/// The first of two: the list of the arguments behind a `Mutex`, made at the first call for it.
+/// The first of two: a lock, and where the list of the arguments is behind it, `None` until the first call for it.
 pub comptime LIST = 7_usize
 /// Where what the program changed outside itself is, 0 until it changes something.
 pub comptime CHANGE = 9_usize
 
 /// One of the words that are the library's, which threads change.
-pub unsafe fn shared_word(which: usize) -> &Atomic[u64] {
+pub unsafe fn shared_word(which: usize) -> *mut u64 {
     unsafe {
-        let words: *mut Atomic[u64] = start_data().cast()
-        &*words.add(which)
+        let words: *mut u64 = start_data().cast()
+        words.add(which)
+    }
+}
+
+/// Has the number at `word`, which threads change, be 1 more.
+pub unsafe fn count_one(word: *mut u64) {
+    unsafe {
+        mut held = atomic_load(word)
+        loop {
+            let now = atomic_compare_swap(word, held, held + 1)
+            if now == held {
+                return
+            }
+            held = now
+        }
     }
 }
 
@@ -451,16 +464,7 @@ pub unsafe fn read_names(
     is_again: bool,
     give: &mut fn(&[u8], bool) -> Result[(), IoError],
 ) -> Result[(), IoError] {
-    mut give_name = |name: &[u8], is_folder: bool| {
-        if name == ".".as_bytes() || name == "..".as_bytes() {
-            return Ok(())
-        }
-        // What another machine's disk says is its own.
-        if !is_one_name(name) {
-            fail IoError.InvalidPath
-        }
-        give(name, is_folder)
-    }
+    mut give_name = |name: &[u8], is_folder: bool| give_thing(name, is_folder, give)
     unsafe {
         comptime match target.os {
             .Linux => linux.read_names(folder.place, is_again, &mut give_name),
@@ -468,6 +472,22 @@ pub unsafe fn read_names(
             .Windows => windows_folder.read_names(folder.place, is_again, &mut give_name),
         }
     }
+}
+
+/// Gives the name of a thing in a folder, where it is not the folder itself or the one around it.
+fn give_thing(
+    name: &[u8],
+    is_folder: bool,
+    give: &mut fn(&[u8], bool) -> Result[(), IoError],
+) -> Result[(), IoError] {
+    if name == ".".as_bytes() || name == "..".as_bytes() {
+        return Ok(())
+    }
+    // What another machine's disk says is its own.
+    if !is_one_name(name) {
+        fail IoError.InvalidPath
+    }
+    give(name, is_folder)
 }
 
 /// Whether a byte of a path parts two names.
@@ -579,17 +599,17 @@ pub unsafe fn write(file: i32, bytes: &[u8]) -> Result[(), IoError] {
     Ok(())
 }
 
-/// Writes the whole text to a standard stream, 1 the output and 2 the error: where that is a
-/// console, as its characters.
-pub unsafe fn print(stream: i32, text: &Str) -> Result[(), IoError] {
+/// Writes every byte to a standard stream, 1 the output and 2 the error: where that is a console of Windows,
+/// as the characters they are.
+pub unsafe fn print(stream: i32, bytes: &[u8]) -> Result[(), IoError] {
     unsafe {
         comptime if target.os == Os.Windows {
             if windows.console(stream) is Some(console) {
                 windows.turn_on_sequences(console).drop()
-                return windows.print(console, text)
+                return windows.print(console, bytes)
             }
         }
-        write(stream, text.as_bytes())
+        write(stream, bytes)
     }
 }
 
@@ -729,10 +749,21 @@ pub unsafe fn processors() -> usize {
 }
 
 /// Starts a thread that runs `runtime_thread`, given `argument`, with a stack of 8 MiB, and fills the
-/// two words at `thread`. `false` where the system has none to give. In a program for Linux that loads a
-/// library `linked.start_linked_thread` stands in its place.
+/// two words at `thread`. `false` where the system has none to give. `argument` is there until the thread
+/// ends.
+pub unsafe fn spawn_thread(thread: *mut u64, argument: *mut u8) -> bool {
+    start_thread(thread, argument)
+}
+
+/// Waits for the end of a thread `spawn_thread` started, once.
+pub unsafe fn join_thread(thread: *mut u64) {
+    wait_thread(thread)
+}
+
+/// Whom `spawn_thread` alone calls: what the language names is no `unsafe fn`. In a program for Linux that
+/// loads a library `linked.start_linked_thread` stands in its place.
 @lang(start_thread)
-pub fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
+fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
     unsafe {
         comptime match target.os {
             .Linux => linux.start_thread(thread, argument),
@@ -742,10 +773,10 @@ pub fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
     }
 }
 
-/// Waits for the end of a thread `start_thread` started, once. In a program for Linux that loads a library
-/// `linked.wait_linked_thread` stands in its place.
+/// Whom `join_thread` alone calls. In a program for Linux that loads a library `linked.wait_linked_thread`
+/// stands in its place.
 @lang(wait_thread)
-pub fn wait_thread(thread: *mut u64) {
+fn wait_thread(thread: *mut u64) {
     unsafe {
         comptime match target.os {
             .Linux => linux.wait_thread(thread),
@@ -812,7 +843,7 @@ pub unsafe fn start_child(
     }
 }
 
-/// A file a child is given as an input that has `bytes`, `INPUT_MAX` at most, and then its end.
+/// A file a child is given as an input that has `bytes`, `INPUT_BYTES_MAX` at most, and then its end.
 pub unsafe fn input_of(bytes: &[u8]) -> Result[i32, IoError] {
     unsafe {
         if bytes.is_empty() {
@@ -958,7 +989,7 @@ test "a file is ready where it holds something or is at its end" {
 }
 
 test "an input holds as many bytes as one is given at the most" fn(heap: Heap) {
-    for len in &[1_usize, 8, INPUT_MAX - 1, INPUT_MAX] {
+    for len in &[1_usize, 8, INPUT_BYTES_MAX - 1, INPUT_BYTES_MAX] {
         let bytes = (0..*len).map(|at| u8.wrapping_from(at * 7)).collect(heap)
         // It waits for nobody to read it.
         let input = unsafe { input_of(bytes.as_slice()) } catch why { panic("${why}") }

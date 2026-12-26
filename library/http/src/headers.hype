@@ -31,6 +31,7 @@ struct Field { start: usize, name_length: usize, value_length: usize }
 export struct Header { export name: &Str, export value: &Str }
 
 /// Why a program may not send a header.
+@non_exhaustive
 @derive(Copy, Eq)
 export enum HeaderError {
     /// The name is empty, or has a byte that no name has.

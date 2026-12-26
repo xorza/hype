@@ -85,7 +85,7 @@ pub fn receive_finished(
     common.check_aligned_handshake()?
     let expected = secrets.verify_data(&transcript.current_hash(), common.side.peer())
     // Constant-time verification of this is relatively unimportant: they only get one chance.  But it can't hurt.
-    if constant_time_compare(&expected, finished.bytes.as_slice()) != 1 {
+    if !constant_time_compare(&expected, finished.bytes.as_slice()) {
         fail common.send_fatal_alert(AlertDescription.DecryptError, Error.DecryptError)
     }
     transcript.add(encoded)

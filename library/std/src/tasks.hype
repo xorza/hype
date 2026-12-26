@@ -12,10 +12,8 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use erased.Erased
 use given.Given
-use net.Net
-use random.Random
 use tasks.group.Group
-use tasks.place.{Copied, Original, Place}
+use tasks.place.{Handed, Original, Place}
 use tasks.pool.{Call, Request}
 use tasks.run.end_turn
 use tasks.scheduler.Scheduler
@@ -23,7 +21,8 @@ use tasks.scope.Scope
 use tasks.task.{BUDGET, Task, begin, let_others, spend, this_task}
 use tasks.timers.{Calls, Deadline, NEVER, Timer}
 
-/// What runs several closures that wait at once, and has what waits return early.
+/// What runs several closures that wait at once, and has what waits return early. Its implementations are of this
+/// package alone, as nobody else can run a `Job`.
 export effect Tasks {
     /// Runs both closures, each as a task of its own, and returns once both have ended. In a race the
     /// first to end has the other stopped.
@@ -70,6 +69,37 @@ export struct Stopped { }
 impl Show for Stopped {
     fn show(self: &Self, out: &mut Writer) {
         out.write("stopped")
+    }
+}
+
+/// The error of a wait that has none of its own.
+@derive(Copy, Eq)
+@non_exhaustive
+export enum WaitError {
+    /// As `Stopped`.
+    Stopped,
+    /// A `timeout` around it was up.
+    TimedOut,
+}
+
+impl From[Stopped] for WaitError {
+    fn from(_error: Stopped) -> WaitError {
+        WaitError.Stopped
+    }
+}
+
+impl From[TimedOut] for WaitError {
+    fn from(_error: TimedOut) -> WaitError {
+        WaitError.TimedOut
+    }
+}
+
+impl Show for WaitError {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            .Stopped => Stopped().show(out),
+            .TimedOut => TimedOut().show(out),
+        }
     }
 }
 
@@ -121,35 +151,12 @@ impl Tasks {
         job: &async fn(T) + Sync,
     )
             uses Tasks {
-        let original = unsafe { Original.new(Erased.new(job)) }
-        mut places: Vec[Place[T]] = Vec.new(heap)
-        Tasks.repeat(heap, at_most, async |nth| {
-            let item = next().await()?
-            if nth == places.len() {
-                places.push(unsafe { Place.new(heap, original) })
-            }
-            Some(Job(closure: unsafe { places[nth].start(item.move()) }))
-        }).await()
-    }
-
-    /// As `each`, for a library that hands what it has opened to its caller, as a server does each request: `job` is the
-    /// caller's, and what it is given may ask the clock, the network, chance and the tasks that the library uses. Each run asks for
-    /// a little of `heap`.
-    export async fn serve[@must_close T: Send](
-        heap: Heap,
-        at_most: usize,
-        next: &mut async fn() -> Option[T],
-        job: &async fn(T) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
-    )
-            uses Clock, Net, Random, Tasks {
-        let original = unsafe { Original.new(Erased.new(job)) }
-        Tasks.each(heap, at_most, next, async |item| {
-            mut copy: Copied[T] = unsafe { Copied.new(heap, original) }
-            let job: &mut async fn(T) uses dyn Clock, dyn Net, dyn Random, dyn Tasks = unsafe {
-                copy.get()
-            }
-            job(item.move()).await()
-        }).await()
+        unsafe {
+            run_each(heap, at_most, next, Original.new(Erased.new(job)), async |handed| unsafe {
+                let job: &mut async fn(T) = handed.job()
+                job(handed.take()).await()
+            }).await()
+        }
     }
 
     /// What `job` gives, whose waits are stopped once `time` has passed. An error it gives after that is
@@ -198,10 +205,31 @@ async fn run_both[@must_close A: Send, @must_close B: Send](
     (left: result_of(a.move()), right: result_of(b.move()))
 }
 
+/// Runs `call` with each item and with `job`, of which each place has a copy of its own. `call` knows the type of `job`, and hands it
+/// the effects this one says nothing of.
+pub async unsafe fn run_each[@must_close T: Send](
+    heap: Heap,
+    at_most: usize,
+    next: &mut async fn() -> Option[T],
+    job: Original,
+    call: &async fn(Handed[T]) + Sync,
+)
+        uses Tasks {
+    let call = unsafe { Original.new(Erased.new(call)) }
+    mut places: Vec[Place[T]] = Vec.new(heap)
+    Tasks.repeat(heap, at_most, async |nth| {
+        let item = next().await()?
+        if nth == places.len() {
+            places.push(unsafe { Place.new(heap, job, call) })
+        }
+        Some(Job(closure: unsafe { places[nth].start(item.move()) }))
+    }).await()
+}
+
 /// Runs `job`, for which there is no time, with a turn's operations for itself. `deadline` stops it once its turn ends.
 async unsafe fn until_it_waits(task: *mut Task, deadline: *mut Deadline, job: &mut async fn()) {
-    spend(task).await()
     unsafe {
+        spend(task).await()
         // Within another of no time that one stops both.
         if (*task).due is Some(_) {
             job().await()
@@ -343,7 +371,7 @@ impl Tasks for SystemTasks {
 
     async fn sleep(self: &Self, time: Duration) -> Result[(), Stopped] {
         let task = this_task().await()
-        begin(task).await()?
+        unsafe { begin(task).await()? }
         unsafe {
             let scheduler = &*(*task).scheduler
             mut timer = Timer.new(after(scheduler.now_ns(), time), Calls.Task(task))
@@ -429,12 +457,12 @@ test "a short sleep is shorter than a tick of the system" async fn()
     mut shortest = Duration(ns: NEVER)
     for _ in 0..50_u32 {
         let start = Clock.now()
-        Tasks.sleep(Duration(ns: 1_000_000)).await().drop()
+        Tasks.sleep(Duration.from_ms(1)).await().drop()
         let took = Clock.now() - start
-        assert(took >= Duration(ns: 1_000_000))
+        assert(took >= Duration.from_ms(1))
         shortest = min(shortest, took)
     }
     // Windows counts in ticks of 15.6 ms, and one that follows another would end at the next. A system that is busy makes some
     // long, but not each.
-    assert(shortest < Duration(ns: 8_000_000))
+    assert(shortest < Duration.from_ms(8))
 }

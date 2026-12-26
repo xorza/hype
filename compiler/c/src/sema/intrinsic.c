@@ -143,7 +143,7 @@ static const Signature signatures[INTRINSIC_COUNT] = {
                     V_UNSAFE,
                     VOID_RESULT,
                     {{"from", BYTE_PTR}, {"to", BYTE_MUT_PTR}, {"size", WORD}}},
-    [RANDOM_WORD] = {"random_word", FREE_FUNCTION, 0, V_SAFE, U64_ARG, {{0}}},
+    [RANDOM_WORD] = {"random_word", FREE_FUNCTION, 0, V_UNSAFE, U64_ARG, {{0}}},
     [ARRAY_FILLED] = {"filled", ARRAY_METHOD, 0, V_SAFE, ARRAY_ARG, {{"value", T_ARG}}},
     [FORGET] = {"forget", FREE_FUNCTION, 1, V_SAFE, VOID_RESULT, {{"value", T_ARG}}},
     [START_DATA] = {"start_data", FREE_FUNCTION, 0, V_UNSAFE, START_PTR, {{0}}},
@@ -153,7 +153,7 @@ static const Signature signatures[INTRINSIC_COUNT] = {
     [PANIC] = {"panic", FREE_FUNCTION, 0, V_SAFE, NEVER_RESULT, {{"message", FMT_ARG}}},
     [ASSERT_TRUE] = {"assert", FREE_FUNCTION, 0, V_SAFE, VOID_RESULT, {{"holds", BOOL_ARG}}},
     [CORE_FILES] = {"core_files", FREE_FUNCTION, 0, V_SAFE, TEXTS, {{0}}},
-    [PANIC_TEXT] = {"panic_text", FREE_FUNCTION, 0, V_SAFE, VOID_RESULT, {{"text", TEXT}}},
+    [PANIC_TEXT] = {"panic_text", FREE_FUNCTION, 0, V_UNSAFE, VOID_RESULT, {{"text", TEXT}}},
     [PANIC_END] = {"panic_end", FREE_FUNCTION, 0, V_SAFE, NEVER_RESULT, {{0}}},
 };
 #undef SYSTEM_WORDS

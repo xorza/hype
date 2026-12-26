@@ -220,3 +220,25 @@ vec.near() -> ()
 vec.deep() -> ()
   Block: ()
     value: Call near[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[u8]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]: ()
+vec.<&T as Told>.told(self: &&T) -> i32
+  Block: i32
+    value: Literal 1: i32
+vec.<&Str as Told>.told(self: &&Str) -> i32
+  Block: i32
+    value: Literal 2: i32
+vec.<&[u8] as Told>.told(self: &&[u8]) -> i32
+  Block: i32
+    value: Literal 3: i32
+vec.tells(text: &Str, bytes: &[u8], n: &u8) -> i32
+  Block: i32
+    value: Add: i32
+      Add: i32
+        Call Told.told[&Str]: i32
+          Ref: &&Str
+            Binding text: &Str
+        Call Told.told[&[u8]]: i32
+          Ref: &&[u8]
+            Binding bytes: &[u8]
+      Call Told.told[&u8]: i32
+        Ref: &&u8
+          Binding n: &u8

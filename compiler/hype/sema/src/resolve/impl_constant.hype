@@ -2,7 +2,7 @@
 //! or the default of a field, states.
 
 use core.panic.panic
-use program.{NO_ARGS, adt}
+use program.adt
 use program.audience.{Audience, audience_of_member, sees}
 use program.builtin.Builtin
 use program.def.{Def, DefId}
@@ -10,19 +10,19 @@ use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.CheckError
 use program.error.resolve_error.ResolveError
 use program.impl_block.{Owner, OwnerRef}
-use program.impl_constant.signature_of_constant
 use program.lazy.Lazy
-use program.member_key.{MemberKey, OwnedName}
+use program.member_key.MemberKey
 use program.names.owner_ref
 use program.progress.Read
 use program.reported.Reported
-use program.signature.Signature
+use program.signature.{Signature, signature_of_constant}
 use program.ty.{TyId, TyKind}
+use program.types.NO_ARGS
 use resolve.Resolver
 use resolve.adts.struct_fields
 use resolve.effect_uses.effect_named
 use resolve.scope.Scope
-use resolve.type_names.{Head, head}
+use resolve.type_names.head
 use resolve.types.ty
 use syntax.node.{Node, NodeId}
 use syntax.token.TokenId
@@ -33,7 +33,7 @@ pub fn stated_constant(resolver: &mut Resolver, def: DefId) {
     let scope = Scope.of_def(resolver.program, def)
     let signature = resolver.away(scope.move(), |resolver| { read_stated(resolver, def) })
     if signature is Some(signature) {
-        resolver.program.signatures[def] = Lazy.Done(signature)
+        resolver.program.defs.signatures[def] = Lazy.Done(signature)
     }
 }
 
@@ -63,7 +63,7 @@ fn read_stated(resolver: &mut Resolver, def: DefId) -> Option[Result[Signature, 
     let audience = audience_of_member(resolver.program, def)
     let ty = ty(resolver, written, audience)
     if resolver.program.types[ty] == TyKind.Error {
-        return Some(Err(Reported()))
+        return Some(Err(resolver.assert_reported()))
     }
     Some(Ok(signature_of_constant(resolver.program, ty)))
 }
@@ -72,7 +72,7 @@ fn read_stated(resolver: &mut Resolver, def: DefId) -> Option[Result[Signature, 
 pub fn defaulted_ty(resolver: &mut Resolver, owner: DefId, def: DefId) -> Result[TyId, Reported] {
     let fields = struct_fields(resolver, owner)?
     let name = resolver.program.defs[def].name
-    let field = resolver.program.field_indices.get(&MemberKey(def: owner, name:)) else {
+    let field = resolver.program.adts.field_indices.get(&MemberKey(def: owner, name:)) else {
         panic("a field's default has its name")
     }
     Ok(adt.fields(resolver.program, fields)[*field].ty)
@@ -114,7 +114,7 @@ fn constant_after(
     } else {
         let ty = ty(resolver, base, Audience.Module)
         if resolver.program.types[ty] == TyKind.Error {
-            fail Reported()
+            fail resolver.assert_reported()
         }
         let of = FieldsOwner.Ty(ty)
         let target = OwnerRef.of(ty, &mut resolver.program.types) else {
@@ -122,17 +122,17 @@ fn constant_after(
         }
         (of:, target:)
     }
-    let key = OwnedName(owner: target.owner, name: resolver.symbol(name))
-    let def = *(resolver.program.constants.get(&key) else {
+    let symbol = resolver.symbol(name)
+    let def = resolver.program.members.constant(target.owner, symbol) else {
         fail resolver.error(SemaError.Check(CheckError.NoConstant(of:, at:)))
-    })
+    }
     let Def(module:, visibility:, ..) = resolver.program.defs[def]
     if !sees(resolver.program, resolver.scope.module, module, visibility) {
         fail resolver.unseen(def, at)
     }
     resolver.used(def, at)
     let declared = resolver.program.def_location(def)
-    if !resolver.program.generics[def].is_empty() {
+    if !resolver.program.defs.generics[def].is_empty() {
         fail resolver.error(SemaError.Resolve(ResolveError.ConstantOfParams(at:, declared:)))
     }
     let header = owner_ref(resolver.program, def) else { panic("a block declares it") }

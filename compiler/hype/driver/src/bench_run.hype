@@ -12,7 +12,7 @@ use load_error.LoadError
 use outcome.Outcome
 use package_files.of_path
 use package_tests.{PackageTest, PackageTests, TestLabel}
-use sema.program.cases.TestRuns
+use sema.program.entry.TestRuns
 use std.clock.{Clock, Duration}
 use std.out.Out
 use std.process.{Command, Ended, Processes}
@@ -133,7 +133,7 @@ fn turns(
     mut now: Vec[Turn] = Vec.new(heap)
     mut before: Vec[Turn] = Vec.new(heap)
     // Told once of all the turns.
-    let at = Clock.now() + Duration(ns: SLOW_S * 1_000_000_000)
+    let at = Clock.now() + Duration.from_s(SLOW_S)
     let is_told = Atomic.new(false)
     let count = if older is None { TURNS } else { 2 * TURNS }
     for nth in 0..count {

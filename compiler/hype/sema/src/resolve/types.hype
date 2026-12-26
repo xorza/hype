@@ -1,11 +1,9 @@
 //! The type a type expression names.
 
-use check.literal.marks
 use collections.id.Run
 use core.iter.Iterator
 use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
-use program.{NO_ARGS, NO_POSITIONS}
 use program.audience.{Audience, audience_of, is_seen_by}
 use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind}
@@ -16,27 +14,20 @@ use program.error.effect_error.{EffectDynWhy, EffectError}
 use program.error.resolve_error.{ArgOf, Expected, ResolveError}
 use program.error.trait_error.TraitError
 use program.generic_param.{GenericKind, GenericParam, TyDefault}
+use program.held_later.DynWritten
 use program.lang.LangItem
-use program.layouts.{is_passed_to_c, is_returned_by_c}
 use program.lazy.Lazy
-use program.named_type.NamedType
-use program.named_values.{computed_arg, named_value, with_values}
-use program.ownership.is_unsized
+use program.named_values.NamedType
 use program.progress.Read
-use program.regions.gives_param
 use program.reported.Reported
-use program.solve.solve
-use program.stated.asked_by
-use program.subst.subst
 use program.ty.{
     Arg, ArgsId, DynTy, FnHead, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, TupleField, TyId,
     TyKind,
 }
-use program.types.READ_DEPTH_MAX
+use program.types.{NO_ARGS, NO_POSITIONS, READ_DEPTH_MAX}
 use program.used_effect.{effect_pair, effect_reference, is_effect, is_shared_effect}
-use resolve.{Behind, MarkedArg, Named, Resolver, Wanted, effect_uses, traits, types}
+use resolve.{Behind, MarkedArg, Named, Resolver, Wanted, effect_uses, types}
 use resolve.borrowed_from.{Returned, fn_from, reports_several}
-use resolve.dyn_types.DynWritten
 use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.impl_constant.constant_before_dot
 use resolve.reflection.reflected_ty
@@ -48,6 +39,12 @@ use source.span.Location
 use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList}
 use syntax.number_literal.NumberLiteral
 use syntax.number_type.{IntType, NumberType}
+use types.layouts.{is_passed_to_c, is_returned_by_c}
+use types.named_values.{computed_arg, named_value, with_values}
+use types.ownership.is_unsized
+use types.regions.gives_param
+use types.stated.asked_by
+use types.subst.subst
 use value.{Value, ValueId, int_value}
 
 /// The type written at `node`, in what something that `audience` sees declares: a `pub`
@@ -300,7 +297,7 @@ fn dyn_ty(
     let dyn_ty = DynTy(def:, args:, stated:, threads:)
     let at = resolver.at(node)
     let of = resolver.scope.reading
-    resolver.program.dyns_written.push(
+    resolver.program.traits.dyns_written.push(
         DynWritten(ty: dyn_ty, of:, at:, stated_at: stated_at.move()),
     )
     let ty = resolver.intern(TyKind.Dyn(dyn_ty))
@@ -435,7 +432,7 @@ fn param_ty(
 /// The struct or the enum `owner`, with the parameters of the scope for its own.
 pub(parent) fn self_ty(resolver: &mut Resolver, owner: DefId) -> TyId {
     let mark = resolver.args.len()
-    let count = resolver.program.generics[owner].len()
+    let count = resolver.program.defs.generics[owner].len()
     mut result = Ok(())
     for nth in 0..count {
         match resolver.param_arg(nth) {
@@ -528,7 +525,7 @@ fn adt_ty(
 ) -> TyId {
     let reflected_ty_count = resolver.reflected_ty_count
     let mark = resolver.args.len()
-    let params = resolver.program.generics[def]
+    let params = resolver.program.defs.generics[def]
     let count = params.end() - params.start()
     let found = match written {
         Some(each) => each.len(),
@@ -544,7 +541,7 @@ fn adt_ty(
         if result is Err(_) {
             break
         }
-        let param = resolver.program.generic_params[params.start() + nth]
+        let param = resolver.program.defs.generic_params[params.start() + nth]
         let given = match written {
             Some(written) => (nth < found).then(|| resolver.nth(written, nth)),
             None => None,
@@ -554,7 +551,7 @@ fn adt_ty(
             _, .Ty(default: Some(_), marks:) => {
                 let default = default_ty(resolver, def, nth) else {
                     resolver.assoc_too_early(ResolveError.DefaultInHeader(at)).drop()
-                    result = Err(Reported())
+                    result = Err(resolver.assert_reported())
                     break
                 }
                 // Which regions of what a `fn` gives and takes its argument brings is not known while
@@ -578,7 +575,7 @@ fn adt_ty(
         }
         match arg {
             Ok(.Ty(ty)) => if resolver.program.types[ty] == TyKind.Error {
-                result = Err(Reported())
+                result = Err(resolver.assert_reported())
             } else {
                 resolver.args.push(Arg.Ty(ty))
             },
@@ -614,7 +611,7 @@ fn hold_type(resolver: &mut Resolver, def: DefId, args: ArgsId, at: Location) {
     if resolver.program.has_read(Read.Structs) {
         hold_args(resolver, named)
     } else {
-        resolver.program.named_types.push(named)
+        resolver.program.named_values.types.push(named)
     }
 }
 
@@ -629,8 +626,8 @@ pub fn hold_elsewhere(resolver: &mut Resolver, named: NamedType) {
 
 fn hold_args(resolver: &mut Resolver, named: NamedType) {
     let NamedType(def:, args:, at:, ..) = named
-    for nth in resolver.program.bounds[def] {
-        let bound = resolver.program.predicates[nth]
+    for nth in resolver.program.defs.bounds[def] {
+        let bound = resolver.program.defs.predicates[nth]
         let asked = asked_by(resolver.program, bound, args, None)
         let bound_at = resolver.program.node_location(resolver.program.def_file(def), bound.node)
         resolver.hold(asked, at, bound_at)
@@ -663,12 +660,12 @@ pub fn arg(
             if resolver.node(node) is .Int | .Float | .Unary(op: .Neg | .Not, ..) {
                 let kind = not_a_type(resolver, node)
                 assert(kind == TyKind.Error)
-                fail Reported()
+                fail resolver.assert_reported()
             }
             let ty = ty_behind(resolver, node, audience, Behind.Mark)
             let ty = resolver.in_instance(ty)
             if resolver.program.types[ty] == TyKind.Error {
-                fail Reported()
+                fail resolver.assert_reported()
             }
             let at = resolver.at(node)
             marked_arg(
@@ -715,8 +712,8 @@ pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Result[V
                         .Value(value) => Ok(value),
                         .Ty(..) => panic("a value parameter is a value"),
                     }
-                } else if param.kind == GenericKind.Value(Err(Reported())) {
-                    fail Reported()
+                } else if param.kind == GenericKind.Value(Err(resolver.assert_reported())) {
+                    fail resolver.assert_reported()
                 } else {
                     fail value_arg_error(resolver, node, ty)
                 },
@@ -739,7 +736,7 @@ pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Result[V
         _ => fail value_arg_error(resolver, node, ty),
     }
     let text = resolver.token_text(resolver.first_token(literal))
-    let number = NumberLiteral.read(text) else { fail Reported() }
+    let number = NumberLiteral.read(text) else { fail resolver.assert_reported() }
     let is_typed = match number.suffix {
         None => !number.has_point_or_exponent,
         Some(suffix) => suffix == NumberType.Int(ty),
@@ -768,7 +765,7 @@ fn comptime_arg(
     ty: IntType,
 ) -> Result[ValueId, Reported] {
     if is_wrong_type_name(resolver, def) {
-        fail Reported()
+        fail resolver.assert_reported()
     }
     if resolver.program.defs[def].kind != DefKind.Comptime {
         fail value_arg_error(resolver, node, ty)
@@ -794,8 +791,8 @@ fn value_arg_error(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Report
 /// is not written, read once: one that needs itself is reported, and is the error. `None` as of
 /// [`kept_ty`](Resolver.kept_ty).
 pub(parent) fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Option[TyId] {
-    let slot = resolver.program.generics[def].start() + nth
-    let (node:, ty:) = match resolver.program.generic_params[slot].kind {
+    let slot = resolver.program.defs.generics[def].start() + nth
+    let (node:, ty:) = match resolver.program.defs.generic_params[slot].kind {
         .Ty(default: Some(TyDefault(node:, ty:)), ..) => (node:, ty:),
         _ => { panic("a parameter with a default is read") },
     }
@@ -827,7 +824,7 @@ pub(parent) fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Op
 }
 
 fn keep_default(resolver: &mut Resolver, slot: usize, ty: Lazy[TyId]) {
-    let default = match &mut resolver.program.generic_params[slot].kind {
+    let default = match &mut resolver.program.defs.generic_params[slot].kind {
         .Ty(default: Some(default), ..) => default,
         _ => { panic("a parameter with a default is read") },
     }

@@ -99,7 +99,7 @@ impl Picked {
     ) -> Result[Picked, String] {
         let Checked(program:, file:, folder:) = checked
         let heap = program.heap
-        let source = &program.files()[file]
+        let source = &program.sources.files()[file]
         mut answer = String.new(heap)
         let tried = match &question.kind {
             .OfPlace(at:, what: .Rename(name)) => {

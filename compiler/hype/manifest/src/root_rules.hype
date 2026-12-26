@@ -1,0 +1,40 @@
+use core.cmp.Eq
+use core.vec.Vec
+use dependency.Dependency
+use effect_lists.EffectLists
+use entries.Reader
+use package_list.PackageList
+use syntax.node.NodeId
+
+/// What only the root of a build may state: a workspace, or a package that no workspace lists.
+@derive(Eq)
+export struct RootRules {
+    /// The packages that may have `unsafe` code.
+    export allow_unsafe: Option[PackageList],
+    /// The packages that may use an effect of another one.
+    export allow_effects: Option[EffectLists],
+    /// The packages that take the place of any other of their names.
+    export pins: Vec[Dependency],
+}
+
+impl RootRules {
+    /// Reads the values of its three keys, where the file has them.
+    pub fn read(
+        reader: &mut Reader,
+        allow_unsafe: Option[NodeId],
+        allow_effects: Option[NodeId],
+        pins: Option[NodeId],
+    ) -> RootRules {
+        let allow_unsafe = allow_unsafe.map(|value| PackageList.read(reader, value))
+        let allow_effects = allow_effects.map(|value| EffectLists.read(reader, value))
+        let pins = match pins {
+            Some(value) => Dependency.read_pins(reader, value),
+            None => Vec.new(reader.heap),
+        }
+        RootRules(
+            allow_unsafe: allow_unsafe.move(),
+            allow_effects: allow_effects.move(),
+            pins: pins.move(),
+        )
+    }
+}

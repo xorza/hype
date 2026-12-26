@@ -6,11 +6,11 @@ use core.cmp.{Eq, Ord}
 use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
+use program.adt_region.region_count
 use program.def.DefId
 use program.error.SemaError
 use program.error.borrow_error.{BorrowError, FromWhy}
 use program.error.resolve_error.ResolveError
-use program.regions.{params_in, region_count}
 use program.reported.Reported
 use program.result_source.{NO_SOURCES, ResultOf, ResultSource, sources_meant}
 use program.ty.{TyId, TyKind}
@@ -18,6 +18,7 @@ use program.used_effect.is_shared_effect
 use resolve.Resolver
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
+use types.regions.params_in
 
 /// What is written after the parameters of a `fn` type: its result, `()` where it has none, and
 /// the names after `from`.
@@ -101,7 +102,7 @@ pub(parent) fn named_sources(
         nodes.push(written)
     }
     sources.as_mut_slice().sort_by(|a, b| a.param().cmp(&b.param()))
-    Ok(Some(resolver.program.result_sources.intern(sources.as_slice())))
+    Ok(Some(resolver.program.types.result_sources.intern(sources.as_slice())))
 }
 
 /// The parameter or the effect of the name at `node`, by its position.
@@ -194,7 +195,7 @@ pub(parent) fn declared_sources(
 ) -> Result[Id[[ResultSource]], Reported] {
     let meant = sources_meant(resolver.program, written, ret, of)
     let is_known = meant.len() <= 1
-    let meant = resolver.program.result_sources.intern(meant.as_slice())
+    let meant = resolver.program.types.result_sources.intern(meant.as_slice())
     let named = named else { return Ok(meant) }
     if !(is_known && named == meant) {
         return Ok(named)
@@ -213,7 +214,7 @@ pub(parent) fn reports_several(
     sources: Id[[ResultSource]],
 ) -> bool {
     let is_said = !returned.from.is_empty() ||
-        resolver.program.result_sources.get(sources).len() <= 1
+        resolver.program.types.result_sources.get(sources).len() <= 1
     let ret = returned.ret else { return false }
     if is_said {
         return false
@@ -240,7 +241,7 @@ pub(parent) fn fn_from(
     let named = named_sources(resolver, from, params, ret)?
     for nth in 0..names.len() {
         let name = names[nth] else { continue }
-        let sources = resolver.program.result_sources.get(named else { NO_SOURCES })
+        let sources = resolver.program.types.result_sources.get(named else { NO_SOURCES })
         if !sources.iter().any(|source| source.param() == nth) {
             let at = resolver.at_token(name)
             fail resolver.error(SemaError.Borrow(BorrowError.From(why: FromWhy.Unnamed, at:)))

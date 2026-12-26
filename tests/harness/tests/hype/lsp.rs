@@ -12,12 +12,12 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use harness::{Mutator, Suite, side_by_side};
+use harness::{Mutator, Suite, repository, side_by_side};
 
+use crate::SCRATCH;
+use crate::compared::cases;
 use crate::compiler::COMPILER;
 use crate::run::{End, fed};
-use crate::self_hosted::cases;
-use crate::{SCRATCH, repository};
 
 fn frame(message: &str) -> String {
     format!("Content-Length: {}\r\n\r\n{message}", message.len())
@@ -559,14 +559,19 @@ fn no_text_of_a_file_ends_the_server() {
         "inlayHint",
     ];
     const SEED: u64 = 0x9e37_79b9_7f4a_7c15;
+    // The packages of these are not found, so none of their modules is read.
+    const UNREAD: [&str; 3] = [
+        "err_dependencies",
+        "err_dependency_ring",
+        "err_workspace_nested",
+    ];
 
     let folders: Vec<PathBuf> = [Suite::Check, Suite::Mir, Suite::Run]
         .into_iter()
         .flat_map(|suite| cases("lsp", &suite.corpus()))
         .map(|case| real(&case.folder))
         .filter(|folder| folder.join("src/main.hype").exists())
-        // Its manifest names a folder that is not there, so none of its files is read.
-        .filter(|folder| !folder.ends_with("err_dependencies"))
+        .filter(|folder| !UNREAD.iter().any(|case| folder.ends_with(case)))
         .collect();
     assert!(!folders.is_empty());
     let picked_count = AtomicUsize::new(0);

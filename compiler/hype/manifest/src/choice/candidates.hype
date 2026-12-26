@@ -1,0 +1,104 @@
+use choice.{Choice, Need, Node, Unchosen}
+use choice.conflict.Conflict
+use choice.roots.Fixed
+use choice.settled.{Settled, SettledRelease, Taken}
+use core.map.Map
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use release.Origin
+
+/// A choice of which every package that is asked for was read, and none is chosen yet.
+export struct Candidates { pub choice: Choice }
+
+impl Candidates {
+    /// Chooses among the releases of each name. `holds` says whether the commit of the first package, which the
+    /// manifest at its third argument asks for, has that of the second in its history.
+    export fn settle[E](
+        self: Self,
+        holds: &mut fn(&Origin, &Origin, &Str) -> Result[bool, E],
+    ) -> Result[Settled, Unchosen[E]] {
+        let heap = self.choice.heap
+        mut names: Map[String, Taken] = Map.new(heap)
+        for (key: name, value: fixed) in &self.choice.fixed {
+            let taken = match fixed {
+                .Folder(node:, ..) => Taken.Folder(*node),
+                .Release(release:, ..) => match self.choice.places.get(&release.origin) {
+                    Some(place) => Taken.Release(*place),
+                    None => { panic("a pin is asked for first") },
+                },
+            }
+            names.insert(String.from(heap, name.as_str()), taken).drop()
+        }
+        for (key: name, value: nodes) in &self.choice.names {
+            let nth = self.latest(name, nodes.as_slice(), holds)?
+            names.insert(String.from(heap, name.as_str()), Taken.Release(nth)).drop()
+        }
+        let taken = |name: &Str| match names.get(name) {
+            Some(taken) => *taken,
+            None => { panic("each name asked for is fixed or chosen") },
+        }
+        mut releases: Vec[SettledRelease] = Vec.new(heap)
+        for node in &self.choice.nodes {
+            mut needs: Vec[Taken] = Vec.new(heap)
+            for need in &node.needs {
+                needs.push(match need {
+                    .Name(name) => taken(name.as_str()),
+                    .Neighbour(neighbour) => match &self.choice.nodes[*neighbour].name {
+                        Some(name) => taken(name.text.as_str()),
+                        // Its manifest has errors.
+                        None => Taken.Release(*neighbour),
+                    },
+                })
+            }
+            releases.push(SettledRelease(origin: node.origin.copy(heap), needs: needs.move()))
+        }
+        Ok(Settled(releases: releases.move(), names: names.move()))
+    }
+
+    /// The one of `nodes`, those of the package `name`, that has all the others in its history: of
+    /// versions the highest.
+    fn latest[E](
+        self: &Self,
+        name: &String,
+        nodes: &[usize],
+        holds: &mut fn(&Origin, &Origin, &Str) -> Result[bool, E],
+    ) -> Result[usize, Unchosen[E]] {
+        mut best = nodes[0]
+        for node in &nodes[1..] {
+            if !self.is_later(best, *node, holds)? {
+                best = *node
+            }
+        }
+        // One before it may be of another branch.
+        for node in nodes {
+            if *node != best && !self.is_later(best, *node, holds)? {
+                fail Unchosen.Conflict(
+                    Conflict.NoLatest(
+                        name: String.from(self.choice.heap, name.as_str()),
+                        first: self.choice.nodes[*node].origin.at,
+                        second: self.choice.nodes[best].origin.at,
+                    ),
+                )
+            }
+        }
+        Ok(best)
+    }
+
+    fn is_later[E](
+        self: &Self,
+        node: usize,
+        other: usize,
+        holds: &mut fn(&Origin, &Origin, &Str) -> Result[bool, E],
+    ) -> Result[bool, Unchosen[E]] {
+        let Node(origin:, by:, ..) = &self.choice.nodes[node]
+        let other = &self.choice.nodes[other].origin
+        match origin.at, other.at {
+            .Tag(version), .Tag(other) => Ok(version > other),
+            _, _ => match holds(origin, other, by.as_str()) {
+                Ok(is_later) => Ok(is_later),
+                Err(error) => fail Unchosen.Unread(error.move()),
+            },
+        }
+    }
+}

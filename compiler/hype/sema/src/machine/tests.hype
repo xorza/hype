@@ -6,10 +6,11 @@
 use core.alloc.Heap
 use core.panic.{assert, panic}
 use core.string.String
-use machine.{Machine, Outcome, STACK_BYTES_MAX}
+use drive.check
+use machine.{Machine, Outcome}
 use program.Program
-use program.instance.InstanceId
-use program.instances.instance
+use program.instance.{InstanceId, instance}
+use program.limits.STACK_BYTES_MAX
 use program.tests.{empty_program, rendered}
 use source.source_file.file_of
 use source.span.{Location, Span}
@@ -29,7 +30,7 @@ impl Checked {
     export fn new(heap: Heap, main: &Str) -> Self {
         (mut program:, let package:) = empty_program(heap)
         program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)).drop()
-        program.check()
+        check(&mut program)
         assert(rendered(&program).as_str() == "")
         let entry = program.entry(package) else { panic("it has a `main`") }
         Checked(program: program.move(), entry:)
@@ -53,7 +54,7 @@ impl Checked {
 
     fn text(self: &Self) -> &Str {
         let def = instance(&self.program, self.entry).def
-        self.program.files()[self.program.def_file(def)].text()
+        self.program.sources.files()[self.program.def_file(def)].text()
     }
 
     fn at_offset(self: &Self, found: Option[usize], text: &Str) -> Location {

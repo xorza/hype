@@ -11,8 +11,8 @@ use core.vec.Vec
 use mir.{Local, Step}
 use program.Program
 use program.adt.variants_of
-use program.layouts.{layout, tag}
 use program.ty.TyId
+use types.layouts.{layout, tag}
 use value.layout.{Layout, POINTER}
 use value.scalar.Scalar
 use value.tag.{Tag, TagValue}
@@ -411,10 +411,8 @@ impl Memory {
         let life = self.begin_life()
         let size = usize.from(layout.size)
         let block = &mut self.heap[id.index()]
-        block.bytes.clear()
-        block.bytes.resize(size, 0)
-        block.is_set.clear()
-        block.is_set.resize(size, false)
+        block.bytes.refill(size, 0)
+        block.is_set.refill(size, false)
         block.pointers.clear()
         block.align = layout.align
         block.life = life

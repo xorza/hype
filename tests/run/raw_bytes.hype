@@ -1,0 +1,12 @@
+//- package
+name = "corpus.raw_bytes"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A byte 0, and a line end of two bytes, come out as they are written.
+use std.out.Out
+
+fn main()
+        uses Out {
+    Out.write(&[97, 0, 98, 13, 10]) catch _ { }
+}

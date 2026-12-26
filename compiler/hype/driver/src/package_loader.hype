@@ -3,23 +3,28 @@
 
 use cache.Cache
 use core.alloc.Heap
-use core.iter.Iterator
+use core.iter.{IntoIterator, Iterator}
 use core.marker.Copy
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.path.join
 use core.string.String
 use core.vec.Vec
 use folder.Folder
+use host.host
 use intrinsics.core_files
+use listed_fs.ListedFs
 use load_error.LoadError
+use loaded_file.LoadedFile
 use manifest.dependency.Dependency
 use manifest.package.{CORE_PACKAGE, MANIFEST_FILE}
 use package_files
+use package_files.ModuleFile
 use package_graph.PackageGraph
 use reader.Reader
 use sema.program.Program
 use sema.program.module.{EXTENSION, FOLDER}
-use sema.program.package.{Chooser, PackageId, PackagePlace, Role, Symbol}
+use sema.program.package.{Chooser, PackageId, PackagePlace, Role}
+use source.page.Page
 use source.source_file.{FileId, SourceFile}
 use std.clock.Clock
 use std.env.Env
@@ -27,104 +32,196 @@ use std.fs.Fs
 use std.out.Out
 use std.process.Processes
 
-/// Reads the packages of a graph into a program.
+/// Reads the packages of a graph, and then gives them to a program.
 struct PackageLoader {
     heap: Heap,
-    program: &mut Program,
     graph: PackageGraph,
-    /// What the program has of each node and of each workspace, once it has it.
-    ids: Vec[Option[PackageId]],
-    workspaces: Vec[Option[FileId]],
+    /// Depth first, in the order the manifests name them, which is the order the program gets them in.
+    packages: Vec[LoadedPackage],
+    /// The modules of the packages, in the order of those.
+    files: Vec[LoadedFile],
+    /// Of each node, whether it is in `packages`.
+    is_read: Vec[bool],
 }
 
-/// A package whose dependencies are being loaded, and the one to load next.
-@derive(Copy)
-struct Open { node: usize, id: PackageId, next: usize }
+/// A package that is read.
+struct LoadedPackage {
+    /// `None` of the `core` that this compiler holds, which no graph has.
+    node: Option[usize],
+    manifest: SourceFile,
+    /// How many of the files are its modules, which follow those of the packages before it.
+    module_count: usize,
+}
 
-/// Reads the packages in the folders `built`, and every package they depend on, depth first in the
+/// A package whose dependencies are being read, and the one to read next.
+@derive(Copy)
+struct Open { node: usize, next: usize }
+
+/// Reads the packages of `graph` that are asked for, and every package they depend on, depth first in the
 /// order a manifest names them.
 pub fn load(
     heap: Heap,
     program: &mut Program,
-    built: &[String],
-    reader: Reader,
+    graph: PackageGraph,
 ) -> Result[Vec[PackageId], LoadError]
         uses Clock, Env, Fs, Out, Processes {
-    let graph = PackageGraph.resolve(heap, built, reader)?
-    let ids = Vec.filled(heap, graph.nodes.len(), None)
-    let workspaces = Vec.filled(heap, graph.workspaces.len(), None)
-    let roots = Vec.from_slice(heap, graph.roots.as_slice())
+    mut graph = graph.move()
+    graph.resolve()?
+    let is_read = Vec.filled(heap, graph.nodes.len(), false)
     mut loader = PackageLoader(
         heap:,
-        program:,
         graph: graph.move(),
-        ids: ids.move(),
-        workspaces: workspaces.move(),
+        packages: Vec.new(heap),
+        files: Vec.new(heap),
+        is_read: is_read.move(),
     )
-    mut ids: Vec[PackageId] = Vec.new(heap)
-    for root in &roots {
-        // One before it may depend on it.
-        ids.push(match loader.ids[*root] {
-            Some(id) => id,
-            None => loader.load_with_dependencies(*root)?,
-        })
+    for nth in 0..loader.graph.roots.len() {
+        loader.read_with_dependencies(loader.graph.roots[nth])?
     }
-    loader.load_core()?
-    loader.share()
-    Ok(ids.move())
+    loader.read_core()?
+    Ok(declare(loader.move(), program))
 }
 
-impl PackageLoader {
-    /// Tells the program which of its packages the workspaces' files name, by any member or none,
-    /// so what is built does not hang on which member is.
-    fn share(self: &mut Self)
-            uses Fs {
-        for place in 0..self.workspaces.len() {
-            let file = self.workspaces[place] else { continue }
-            let workspace = &self.graph.workspaces[place]
-            let stated = workspace.stated.as_ref() else { continue }
-            for nth in 0..stated.dependencies().len() {
-                let dependency = &stated.dependencies()[nth]
-                if self.named(&workspace.folder, dependency) is Some(package) {
-                    let name = self.program.symbols.intern(self.graph.label(dependency))
-                    self.program.add_shared(file, name, package)
+/// Gives a program all that is read, and what each package depends on, and gives the packages that are asked for.
+fn declare(loader: PackageLoader, program: &mut Program) -> Vec[PackageId]
+        uses Fs {
+    let PackageLoader(heap:, graph:, packages:, files:, ..) = loader.move()
+    // Of each node of the graph, once the program has it.
+    mut ids: Vec[Option[PackageId]] = Vec.filled(heap, graph.nodes.len(), None)
+    // Of each workspace, whose file the program gets with the first package it lists.
+    mut workspaces: Vec[Option[FileId]] = Vec.filled(heap, graph.workspaces.len(), None)
+    mut files = files.move().into_iter()
+    for LoadedPackage(node:, manifest:, module_count:) in packages.move() {
+        let place = match node {
+            Some(node) => package_place(heap, program, &graph, node, &mut workspaces),
+            None => PackagePlace(
+                workspace: None,
+                role: Role.Dependency,
+                chooser: Chooser.Root,
+                release: None,
+            ),
+        }
+        let id = program.add_package(manifest.move(), place)
+        if node is Some(node) {
+            ids[node] = Some(id)
+        }
+        for _ in 0..module_count {
+            let module = files.next() else { panic("it is counted") }
+            let LoadedFile(path:, file:) = module.move()
+            mut names: Vec[&Str] = Vec.new(heap)
+            for name in &path {
+                names.push(name.as_str())
+            }
+            program.add_module(id, names.as_slice(), file.move()).drop()
+        }
+    }
+    let id_of = |node: usize| ids[node] else { panic("what is needed is read") }
+    for (at: node, item: id) in ids.iter().enumerate() {
+        let from = *id else { continue }
+        // One with something wrong, which the check reports, has no needs.
+        for (at: nth, item: need) in graph.nodes[node].needs.iter().enumerate() {
+            let manifest = program.sources.packages[from].manifest() catch _ {
+                panic("it has needs")
+            }
+            let name = manifest.dependencies()[nth].name
+            program.add_dependency(from, name, id_of(*need))
+        }
+    }
+    share(heap, program, &graph, ids.as_slice(), workspaces.as_slice())
+    graph.roots.iter().map(|root| id_of(*root)).collect(heap)
+}
+
+/// How a package of a graph stands in the program, which gets the file of its workspace where it has none.
+fn package_place(
+    heap: Heap,
+    program: &mut Program,
+    graph: &PackageGraph,
+    node: usize,
+    workspaces: &mut Vec[Option[FileId]],
+) -> PackagePlace {
+    let role = if graph.roots.contains(&node) { Role.Built } else { Role.Dependency }
+    let node = &graph.nodes[node]
+    if node.workspace is Some(place) && workspaces[place] is None {
+        workspaces[place] = Some(program.add_workspace(graph.workspaces[place].source.copy(heap)))
+    }
+    PackagePlace(
+        workspace: match node.workspace {
+            Some(place) => workspaces[place],
+            None => None,
+        },
+        role:,
+        chooser: node.chooser,
+        release: node.origin
+            .as_ref()
+            .map(|origin| program.symbols.intern(origin.at.shown(heap).as_str())),
+    )
+}
+
+/// Tells the program which of its packages the workspaces' files name, by any member or none,
+/// so what is built does not hang on which member is.
+fn share(
+    heap: Heap,
+    program: &mut Program,
+    graph: &PackageGraph,
+    ids: &[Option[PackageId]],
+    workspaces: &[Option[FileId]],
+)
+        uses Fs {
+    for (at: place, item: file) in workspaces.iter().enumerate() {
+        let file = *file else { continue }
+        let workspace = &graph.workspaces[place]
+        let stated = workspace.stated() else { continue }
+        for dependency in stated.dependencies() {
+            // By the name it declares, as a pin may take the place of the one there.
+            let name = match &dependency.source {
+                // One that no package takes may lead nowhere.
+                .Folder(path) => graph.name_at(
+                    join(heap, workspace.folder.shown.as_str(), path.as_str()),
+                ),
+                .Repository(release) => Some(release.name.text.as_str()),
+            }
+            if name is None {
+                continue
+            }
+            for (at: node, item: id) in ids.iter().enumerate() {
+                if *id is Some(package) && graph.nodes[node].name() == name {
+                    let label = program.symbols.intern(graph.label(dependency))
+                    program.add_shared(file, label, package)
+                    break
                 }
             }
         }
     }
+}
 
+impl PackageLoader {
     /// Reads the package every other one sees: the member that is it of the workspace of what is
-    /// built, or the one this compiler holds. What is loaded may be it already.
-    fn load_core(self: &mut Self) -> Result[(), LoadError]
+    /// built, or the one this compiler holds. What is read may be it already.
+    fn read_core(self: &mut Self) -> Result[(), LoadError]
             uses Clock, Env, Fs {
-        if self.program.core is Some(_) {
+        let is_read = self.packages.iter().any(|package| {
+            package.node is Some(node) && self.graph.nodes[node].name() == Some(CORE_PACKAGE)
+        })
+        if is_read {
             return Ok(())
         }
         if self.graph.core is Some(node) {
-            // One whose manifest is wrong is no `core`, and the check says why.
-            if self.ids[node] is None {
-                self.load_with_dependencies(node)?.drop()
-            }
-            return Ok(())
+            return self.read_with_dependencies(node)
         }
         let heap = self.heap
         let files = core_files()
         let folder = core_folder(heap, self.graph.reader)
-        let place = PackagePlace(
-            workspace: None,
-            role: Role.Dependency,
-            chooser: Chooser.Root,
-            release: None,
-        )
         let manifest = self.held_file(folder.as_str(), files[0], files[1])?
-        let core = self.program.add_package(manifest.move(), place)
+        self.packages.push(
+            LoadedPackage(node: None, manifest: manifest.move(), module_count: files.len() / 2 - 1),
+        )
         mut at = 2_usize
         while at < files.len() {
             let path = files[at]
             let module = &path[FOLDER.len() + 1..path.len() - EXTENSION.len() - 1]
-            let names = module.split('/').collect(heap)
-            let file = self.held_file(folder.as_str(), path, files[at + 1])?
-            self.program.add_module(core, names.as_slice(), file.move()).drop()
+            let path = module.split('/').map(|name| String.from(heap, name)).collect(heap)
+            let file = self.held_file(folder.as_str(), files[at], files[at + 1])?
+            self.files.push(LoadedFile(path: path.move(), file: file.move()))
             at += 2
         }
         Ok(())
@@ -142,93 +239,45 @@ impl PackageLoader {
         package_files.source(self.heap, name.move(), String.from(self.heap, text))
     }
 
-    /// The package of the program that a workspace in `folder` depends on by `dependency`, by the name
-    /// it declares, as a pin may take the place of the one there.
-    fn named(self: &Self, folder: &Folder, dependency: &Dependency) -> Option[PackageId]
-            uses Fs {
-        let name = match &dependency.source {
-            // One that no package takes may lead nowhere.
-            .Folder(path) => self.graph.name_at(
-                join(self.heap, folder.shown.as_str(), path.as_str()),
-            )?,
-            .Repository(release) => release.name.text.as_str(),
-        }
-        for id in &self.ids {
-            if *id is Some(id) &&
-                    self.program.package(id).manifest() is Ok(manifest) &&
-                    manifest.name().text.as_str() == name {
-                return Some(id)
-            }
-        }
-        None
-    }
-
-    /// Reads a package that is not loaded, and what it depends on. A package that depends on
+    /// Reads a package that is not read, and what it depends on. A package that depends on
     /// itself, through others or not, is an error.
-    fn load_with_dependencies(self: &mut Self, node: usize) -> Result[PackageId, LoadError]
+    fn read_with_dependencies(self: &mut Self, node: usize) -> Result[(), LoadError]
             uses Fs {
-        let id = self.load_package(node)?
-        // The one asked for first: at most one a package, each loaded once.
+        // One before it may depend on it.
+        if self.is_read[node] {
+            return Ok(())
+        }
+        self.read_package(node)?
+        // The one asked for first: at most one a package, each read once.
         mut open: Vec[Open] = Vec.new(self.heap)
-        open.push(Open(node:, id:, next: 0))
+        open.push(Open(node:, next: 0))
         while !open.is_empty() {
             let innermost = open.len() - 1
-            let Open(id: from, next:, ..) = open[innermost]
-            let name = self.dependency(from, next) else {
+            let Open(node:, next:) = open[innermost]
+            let wanted = self.graph.nodes[node].needs.as_slice().get(next) else {
                 open.pop().drop()
                 continue
             }
+            let wanted = *wanted
             open[innermost].next += 1
-            let wanted = self.graph.nodes[open[innermost].node].needs[next]
-            let to = match self.ids[wanted] {
-                Some(to) => {
-                    if open.iter().position(|one| one.id == to) is Some(first) {
-                        fail self.cycle(&open[first..])
-                    }
-                    to
-                },
-                None => {
-                    let to = self.load_package(wanted)?
-                    open.push(Open(node: wanted, id: to, next: 0))
-                    to
-                },
+            if !self.is_read[wanted] {
+                self.read_package(wanted)?
+                open.push(Open(node: wanted, next: 0))
+            } else if open.iter().position(|one| one.node == wanted) is Some(first) {
+                fail self.cycle(&open[first..])
             }
-            self.program.add_dependency(from, name, to)
         }
-        Ok(id)
-    }
-
-    /// The name of the `nth` dependency of a package. Of a manifest with something wrong, which the
-    /// check reports, there is none.
-    fn dependency(self: &Self, package: PackageId, nth: usize) -> Option[Symbol] {
-        match self.program.package(package).manifest() {
-            Ok(manifest) => Some(manifest.dependencies().get(nth)?.name),
-            Err(_) => None,
-        }
+        Ok(())
     }
 
     /// Reads one package.
-    fn load_package(self: &mut Self, place: usize) -> Result[PackageId, LoadError]
+    fn read_package(self: &mut Self, node: usize) -> Result[(), LoadError]
             uses Fs {
         let heap = self.heap
-        let node = &mut self.graph.nodes[place]
-        let manifest = node.take_source()?
-        let chooser = node.chooser
-        let workspace = match node.workspace {
-            Some(workspace) => Some(self.workspace(workspace)),
-            None => None,
-        }
-        let role = if self.graph.roots.contains(&place) { Role.Built } else { Role.Dependency }
-        let release = match &self.graph.nodes[place].origin {
-            Some(origin) => Some(self.program.symbols.intern(origin.at.shown(heap).as_str())),
-            None => None,
-        }
-        let id = self.program.add_package(
-            manifest.move(),
-            PackagePlace(workspace:, role:, chooser:, release:),
-        )
-        self.ids[place] = Some(id)
-        let node = &self.graph.nodes[place]
+        let manifest = self.graph.nodes[node].take_source(heap)?
+        self.is_read[node] = true
+        let place = node
+        let node = &self.graph.nodes[node]
         let fetched = match &node.origin {
             Some(origin) => Some(
                 (
@@ -245,8 +294,16 @@ impl PackageLoader {
                 (modules: package_files.modules(heap, folder)?, above: folder)
             },
         }
+        self.packages.push(
+            LoadedPackage(
+                node: Some(place),
+                manifest: manifest.move(),
+                module_count: modules.len(),
+            ),
+        )
         for module in modules.move() {
-            let path = module.path.as_str()
+            let ModuleFile(path:, names:) = module.move()
+            let path = path.as_str()
             let inner = (&path[above.len()..]).strip_prefix('/') else &path[above.len()..]
             let shown = join(heap, node.folder.shown.as_str(), inner)
             let reader = self.graph.reader
@@ -254,26 +311,9 @@ impl PackageLoader {
                 Some((kept:, ..)) => kept.read(heap, path, shown.move(), reader)?,
                 None => package_files.read_as(heap, path, shown.move(), reader)?,
             }
-            mut names: Vec[&Str] = Vec.new(heap)
-            for name in &module.names {
-                names.push(name.as_str())
-            }
-            self.program.add_module(id, names.as_slice(), file.move()).drop()
+            self.files.push(LoadedFile(path: names.move(), file: file.move()))
         }
-        Ok(id)
-    }
-
-    /// The file of a workspace, which the program gets with the first package it lists.
-    fn workspace(self: &mut Self, place: usize) -> FileId {
-        match self.workspaces[place] {
-            Some(file) => file,
-            None => {
-                let source = self.graph.workspaces[place].source.copy(self.heap)
-                let file = self.program.add_workspace(source.move())
-                self.workspaces[place] = Some(file)
-                file
-            },
-        }
+        Ok(())
     }
 
     /// The error of packages that depend on each other, `open`, the last of which on the first.
@@ -301,4 +341,70 @@ fn core_folder(heap: Heap, reader: Reader) -> String
         return folder.move()
     }
     String.from(heap, CORE_PACKAGE)
+}
+
+test "the files of a program are in the order its packages need each other" fn(heap: Heap)
+        uses Clock, Env, Fs, Out, Processes {
+    let app = "name = \"mona.app\"\ndependencies = (b: (path: \"../b\"), a: (path: \"../a\"))"
+    let b = "name = \"mona.b\"\ndependencies = (a: (path: \"../a\"))"
+    let ordered =
+        "w/workspace.hype w/app/package.hype w/app/src/main.hype w/app/src/in/one.hype w/b/package.hype w/b/src/b.hype w/a/package.hype w/a/src/a.hype"
+    let turned = "name = \"mona.a\"\ndependencies = (b: (path: \"../b\"))"
+    let cycle = "w/b/package.hype: error: the package depends on itself: w/b -> w/a -> w/b\n"
+    for (a:, module_of_b:, expected:) in &[
+        (a: "name = \"mona.a\"", module_of_b: "w/b/src/b.hype", expected: ordered),
+        (a: turned, module_of_b: "w/b/src/b.hype", expected: cycle),
+        // A package is read before what it depends on is asked for.
+        (
+            a: turned,
+            module_of_b: "w/b/b.hype",
+            expected: "w/b/src: error: no such file or folder\n",
+        ),
+    ] {
+        let listed = ListedFs.new(
+            heap,
+            &[
+                (path: "w/workspace.hype", text: "members = [\"app\", \"a\", \"b\"]"),
+                (path: "w/app/package.hype", text: app),
+                (path: "w/app/src/main.hype", text: "fn main() { }"),
+                (path: "w/app/src/in/one.hype", text: ""),
+                (path: "w/a/package.hype", text: *a),
+                (path: "w/a/src/a.hype", text: ""),
+                (path: "w/b/package.hype", text: b),
+                (path: *module_of_b, text: ""),
+            ],
+        )
+        mut program = Program.new(heap, host())
+        let loaded = with Fs = &listed {
+            match PackageGraph.asked(heap, "w/app", Reader.Command) {
+                Ok(graph) => load(heap, &mut program, graph.move()),
+                Err(error) => Err(error.move()),
+            }
+        }
+        mut told = String.new(heap)
+        match loaded.move() {
+            Ok(roots) => {
+                assert(roots.len() == 1)
+                let manifest = program.sources.packages[roots[0]].manifest() catch _ {
+                    panic("it is read")
+                }
+                assert(manifest.name().text.as_str() == "mona.app")
+                mut core_count = 0_usize
+                for id in program.sources.files().ids() {
+                    let name = program.sources.files()[id].name()
+                    if name.starts_with("hype.core/") {
+                        core_count += 1
+                        continue
+                    }
+                    // Those of `core` are the last.
+                    assert(core_count == 0)
+                    told.append(if told.is_empty() { "" } else { " " })
+                    told.append(name)
+                }
+                assert(core_count == core_files().len() / 2)
+            },
+            Err(error) => error.report(heap).render(Page(), &mut told),
+        }
+        assert(told.as_str() == *expected)
+    }
 }

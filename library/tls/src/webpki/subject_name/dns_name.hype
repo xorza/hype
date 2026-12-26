@@ -6,7 +6,7 @@ use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
-use pki_types.server_name.DnsName
+use server_name.DnsName
 use webpki.error.Error
 use webpki.reader.Reader
 use webpki.subject_name.{NameIterator, Subtrees}

@@ -1,6 +1,7 @@
 //! SHA-256, as [FIPS 180-4](https://csrc.nist.gov/pubs/fips/180-4/upd1/final) states it.
 
 use core.alloc.Heap
+use core.iter.DoubleEndedIterator
 use core.panic.assert
 use core.string.String
 use core.vec.Vec
@@ -30,8 +31,14 @@ export comptime DIGEST_LEN: usize = 32
 
 comptime BLOCK_LEN: usize = 64
 
-/// Appends the hash of `message` to `out`.
-export fn digest(heap: Heap, message: &[u8], out: &mut Vec[u8]) {
+/// The bytes that the length of a message takes at its end.
+comptime LENGTH_LEN: usize = 8
+
+/// What follows the last whole block of a message is a block or two.
+comptime TAIL_LEN_MAX: usize = 2 * BLOCK_LEN
+
+/// The hash of `message`.
+export fn digest(message: &[u8]) -> Array[u8, DIGEST_LEN] {
     mut state = INITIAL
     mut schedule = K
     mut at = 0_usize
@@ -42,22 +49,29 @@ export fn digest(heap: Heap, message: &[u8], out: &mut Vec[u8]) {
     // The message ends with a one bit, zeros, and its length in bits as 8 bytes, which
     // fill the last block, or a block more where the rest leaves them no room.
     let rest = &message[at..]
-    let tail_len = if rest.len() < BLOCK_LEN - 8 { BLOCK_LEN } else { 2 * BLOCK_LEN }
-    mut tail = Vec.from_slice(heap, rest)
-    tail.push(0x80)
-    tail.resize(tail_len - 8, 0)
-    let bit_count = message.len() * 8
-    for nth in 0_usize..8 {
-        tail.push(u8.wrapping_from(bit_count >> 8 * (7 - nth)))
-    }
+    let tail_len = if rest.len() < BLOCK_LEN - LENGTH_LEN { BLOCK_LEN } else { 2 * BLOCK_LEN }
+    mut tail: Array[u8, TAIL_LEN_MAX] = Array.filled(0)
+    tail[..rest.len()].copy_from(rest)
+    tail[rest.len()] = 0x80
+    let bit_count = u64.from(message.len()) * 8
+    put_be(bit_count, &mut tail[tail_len - LENGTH_LEN..tail_len])
     for block in 0..tail_len / BLOCK_LEN {
         let start = block * BLOCK_LEN
         compress(&mut state, &tail[start..start + BLOCK_LEN], &mut schedule)
     }
-    for word in &state {
-        for nth in 0_u32..4 {
-            out.push(u8.wrapping_from(*word >> 8 * (3 - nth)))
-        }
+    mut hash: Array[u8, DIGEST_LEN] = Array.filled(0)
+    for nth in 0..state.len() {
+        put_be(u64.from(state[nth]), &mut hash[4 * nth..4 * nth + 4])
+    }
+    hash
+}
+
+/// Fills `into` with the last bytes of `number`, the highest first.
+fn put_be(number: u64, into: &mut [u8]) {
+    mut rest = number
+    for nth in (0..into.len()).rev() {
+        into[nth] = u8.wrapping_from(rest)
+        rest = rest >> 8
     }
 }
 
@@ -116,14 +130,12 @@ fn compress(state: &mut Array[u32, 8], block: &[u8], schedule: &mut Array[u32, 6
 
 @when(test)
 fn digits(heap: Heap, message: &[u8]) -> String {
-    mut out = Vec.new(heap)
-    digest(heap, message, &mut out)
-    String.from(heap, hex.of(out.as_slice()))
+    String.from(heap, hex.of(&digest(message)))
 }
 
 /// The examples of FIPS 180-4's
 /// [SHA-256 test vectors](https://csrc.nist.gov/CSRC/media/Projects/Cryptographic-Standards-and-Guidelines/documents/examples/SHA256.pdf),
-/// and the lengths around a block's end: 55 bytes leave room for the length, 56 do not.
+/// and the lengths around the end of a block and of the next: 55 bytes leave room for the length, 56 do not.
 test "a message hashes to its published digest" fn(heap: Heap) {
     let texts = [
         (text: "", hash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
@@ -139,7 +151,10 @@ test "a message hashes to its published digest" fn(heap: Heap) {
     let runs = [
         (count: 55_usize, hash: "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318"),
         (count: 56, hash: "b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a"),
+        (count: 63, hash: "7d3e74a05d7db15bce4ad9ec0658ea98e3f06eeecf16b4c6fff2da457ddc2f34"),
         (count: 64, hash: "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb"),
+        (count: 119, hash: "31eba51c313a5c08226adf18d4a359cfdfd8d2e816b13f4af952f7ea6584dcfb"),
+        (count: 120, hash: "2f3d335432c70b580af0e8e1b3674a7c020d683aa5f73aaaedfdc55af904c21c"),
     ]
     for (count:, hash:) in &runs {
         let message = Vec.filled(heap, *count, 0x61_u8)

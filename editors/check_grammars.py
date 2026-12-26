@@ -331,6 +331,39 @@ def compiler_operators(sema: Path) -> list[str]:
     return found
 
 
+# Those of the names below that stand for a value.
+VARIANTS = {"Some", "None", "Ok", "Err"}
+
+
+def builtin_names(sema: Path) -> set[str]:
+    """The names that need no `use`, but for `Self`, which is a keyword's color to a reader."""
+    names = quoted((sema / "src/program/builtin.hype").read_text(), "comptime NAMES", "\n]")
+    assert VARIANTS < names and "Self" in names, "the names were read"
+    return names - {"Self"}
+
+
+def colored_names(patterns: list[str], names: set[str]) -> set[str]:
+    """Those of `names` that one of the patterns takes, and each word that a pattern spells out."""
+    assert patterns, "a pattern of names"
+    taken = {name for name in names if any(re.fullmatch(pattern, name) for pattern in patterns)}
+    return taken.union(*(re.findall(r"(?<=[(|:])[A-Za-z]\w+(?=[|)])", it) for it in patterns))
+
+
+def zed_names(editors: Path, names: set[str]) -> set[str]:
+    queries = (editors / "zed/languages/hype/highlights.scm").read_text()
+    patterns = re.findall(r'#match\? @type\.builtin "([^"]*)"', queries)
+    for listed in re.findall(r"#any-of\? @(?:type\.builtin|variant) ([^)]*)\)", queries):
+        patterns.append(f"({'|'.join(re.findall(r'"([^"]*)"', listed))})")
+    return colored_names(patterns, names)
+
+
+def textmate_names(editors: Path, names: set[str]) -> set[str]:
+    grammar = json.loads((editors / TEXTMATE_SOURCE).read_text())
+    kinds = ("support.type.", "support.constant.")
+    rules = grammar["repository"]["name"]["patterns"]
+    return colored_names([it["match"] for it in rules if it["name"].startswith(kinds)], names)
+
+
 def leaf_kinds(table) -> set[str]:
     return {kind for kind, fields in table.items() if not fields}
 
@@ -352,7 +385,10 @@ def check_word_lists(editors: Path, corpus: "Corpus", table) -> int:
     hir_line = json.loads((editors / TEXTMATE_HIR).read_text())["repository"]["expression"]["begin"]
     source_grammar = (editors / "tree-sitter-hype/grammar.js").read_text()
     tree_grammar = (editors / "tree-sitter-hype-ast/grammar.js").read_text()
+    names = builtin_names(corpus.sema)
     lists = {
+        "Zed names that need no `use`": (zed_names(editors, names), names),
+        "TextMate names that need no `use`": (textmate_names(editors, names), names),
         "grammar.js KEYWORDS": (quoted(source_grammar, "const KEYWORDS", "];"), words - {"_"}),
         "tree grammar LEAF_KINDS": (
             quoted(tree_grammar, "const LEAF_KINDS", "];"),
@@ -491,9 +527,9 @@ SOURCE_EXPECTATIONS = r"""
 (field "." @p05.punctuation.accessor)
 ((name) @p06.support.type
   (#match? @p06.support.type
-    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|[iu]size|f16|f32|f64|bool|char|Str|Fmt|Type|Never|Array|Option|Result)$"
+    "^([iu]([1-9]|[1-5][0-9]|6[0-4])|BUILTIN_TYPES)$"
   ))
-((name) @p06.support.constant (#any-of? @p06.support.constant "Some" "None" "Ok" "Err"))
+((name) @p06.support.constant (#any-of? @p06.support.constant VARIANTS))
 ((name) @p07.variable.other.constant (#match? @p07.variable.other.constant "^[A-Z][A-Z0-9_]+$"))
 ((name) @p08.entity.name.type (#match? @p08.entity.name.type "^[A-Z]"))
 ((name) @p08.variable.language.self (#eq? @p08.variable.language.self "self"))
@@ -619,6 +655,7 @@ def expectations(config: Path, query: str, path: Path, text: str) -> list[list[l
         file.write(query)
         file.flush()
         out = tree_sitter("query", "--config-path", str(config), file.name, str(path))
+    # With the `\r` that a line may end with, as a capture may take it.
     lines = text.split("\n")
     # Byte columns to character indices: a capture is reported in bytes.
     columns = [
@@ -648,8 +685,10 @@ def has_scope(stack: tuple, scope: str) -> bool:
 
 def check_textmate_file(registry, config, query, scope_name, path, root):
     """What is scoped otherwise than the captures expect, and how many characters were checked."""
-    text = path.read_text()
-    expected = expectations(config, query, path, text)
+    raw = path.read_bytes().decode()
+    expected = expectations(config, query, path, raw)
+    # VS Code reads no `\r` of a line's end.
+    text = raw.replace("\r\n", "\n")
     tokens = registry.tokenize(scope_name, text)
     wrong = []
     for row, line in enumerate(text.split("\n")):
@@ -746,6 +785,9 @@ def check_textmate(config: Path, editors: Path, corpus: "Corpus", registry_type)
     registry = registry_type([editors / grammar for grammar in grammars])
     operators = " ".join(f'"{op}"' for op in compiler_operators(corpus.sema))
     words = sorted(compiler_words(corpus.syntax))
+    of_source = SOURCE_EXPECTATIONS.replace(
+        "BUILTIN_TYPES", "|".join(sorted(builtin_names(corpus.sema) - VARIANTS))
+    ).replace("VARIANTS", " ".join(f'"{it}"' for it in sorted(VARIANTS)))
     # A line each, as a declaration's name after `fn` or `struct` is read as a name.
     failed = 0
     kinds = ("keyword", "storage", "constant.language", "variable.language")
@@ -757,7 +799,7 @@ def check_textmate(config: Path, editors: Path, corpus: "Corpus", registry_type)
     files = 0
     checked = 0
     for paths, query, scope_name in [
-        (corpus.cases, SOURCE_EXPECTATIONS, "source.hype"),
+        (corpus.cases, of_source, "source.hype"),
         (corpus.trees, TREE_EXPECTATIONS, "text.hype.ast"),
         (corpus.hirs, HIR_EXPECTATIONS.replace("OPERATORS", operators), "source.hype.hir"),
         (corpus.mirs, MIR_EXPECTATIONS, "source.hype.mir"),

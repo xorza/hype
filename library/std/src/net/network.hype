@@ -7,6 +7,7 @@ use core.cmp.{Eq, max, min}
 use core.deque.Deque
 use core.marker.{Copy, Send}
 use core.mem.replace
+use core.number.Parse
 use core.panic.{assert, panic}
 use core.ptr.dangling
 use core.string.String
@@ -171,7 +172,7 @@ impl Network {
     }
 
     pub fn resolve(self: &Self, heap: Heap, name: &Str) -> Result[Vec[Ip], NetError] {
-        if Ip.parse(name) is Some(ip) {
+        if Ip.parse(name) is Ok(ip) {
             return Ok(Vec.from(heap, [ip]))
         }
         let plain = name.strip_suffix(".") else { name }

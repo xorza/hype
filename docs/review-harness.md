@@ -145,43 +145,19 @@ tests/{crypto,tls,http}/*.py
 └─ peers.Wrong                              [I/O: wrong.txt, which CI uploads]
 ```
 
-### Modules
-
-`tests/harness/tests/hype/`, after harness-16:
-
-| File | What it holds | From |
-| --- | --- | --- |
-| `main.rs` | the list of modules, `SCRATCH` | |
-| `beside.rs` | what a test copies of the repository: `library_beside`, `package_beside`, `children_beside`, `repository_beside`, `workspace`, `copy_tree`, `leave_out`, `leave_out_members` | `main.rs:48-54,244-336,1215`, `self_hosted.rs:595` |
-| `compared.rs` | `Case`, `Check`, `Batch`, `Runs`, `Expects`, `Build`, `first_difference`, `hold` | `self_hosted.rs:82-430` |
-| `suites.rs` | a test a folder of `tests/`, for both compilers | `main.rs:337-480`, `self_hosted.rs:434-760` |
-| `mutants.rs` | changed copies | `self_hosted.rs:1645-1801` |
-| `images.rs` | what is in an executable | `main.rs:482-544`, `self_hosted.rs:842-1000` |
-| `commands.rs` | command lines, destinations, loading, workspaces | `main.rs:77-235,545-610,1015-1499`, `self_hosted.rs:31,1085-1460` |
-| `processes.rs` | what a program asks of the system | `main.rs:611-1012`, `self_hosted.rs:761-830,1005-1080` |
-| `limits.rs` | long and deep texts, and the memory they take | `self_hosted.rs:1466-1640` |
-| `examples.rs`, `soundness.rs` | new | |
-
-```text
-suites, mutants, images, commands, processes, limits, examples, soundness, formatter, refactorings, …
-   └─> compared ──> beside ──> run ──> (std)
-          └──────> texts, program, host, bootstrap, compiler
-```
-No cycle: today `formatter.rs` and `refactorings.rs` take their helpers from `self_hosted.rs`, and that takes its own from `main.rs`.
-
 ### What went with the bootstrap in Rust, and comes back
 
 Every test, check, script and decision of the tree before `9705fe97` was looked up by name. What is not here stands under `tests/harness`, beside the code in Hype or C, or was of the Rust code alone.
 
 | Lost | Comes back in |
 | --- | --- |
-| the examples of `docs/DESIGN.md` parse | harness-13 |
-| the deepest tree is checked, in twelve forms; what is accepted is run, and does nothing undefined | harness-15 |
+| the examples of `docs/DESIGN.md` parse | - |
+| the deepest tree is checked, in twelve forms; what is accepted is run, and does nothing undefined | - |
 | the exact bounds of nesting | harness-9 for chains, front-12 for brackets, blocks and types |
 | manifests with changes give the same tree in both compilers | harness-2 |
-| the texts of the errors of a manifest | harness-12 |
+| the texts of the errors of a manifest | - |
 | what a header of an ELF, a Mach-O or a PE file states | backend-21 for the bounds, harness-18 for the values |
-| the encoders of the bootstrap, instruction by instruction | c-17 |
+| the encoders of the bootstrap, instruction by instruction | - |
 | `Cargo.lock` holds this one package, which `tests/harness/AGENTS.md:21` still says | harness-2 |
 | two bootstraps give the same bytes of `hype` | harness-19, by two more routes |
 | three reasons that stood in doc comments: the rules of a character's width, the 256 levels, how deep `interpret` goes | harness-25 |
@@ -215,32 +191,11 @@ None is open: each answer is among the decisions of section 2.
 harness-1 to harness-15 are checks and faults, harness-16 to harness-20 the structure, the rest is upkeep.
 **The order with other areas.** harness-16 moves tests and changes none. It goes before backend-12, backend-19 and backend-21, whose places then are `suites.rs`, `limits.rs` and `images.rs`; if one of them is taken first, harness-16
 moves what it left. `formatter.rs`, `lsp.rs`, `messages.rs`, `releases.rs`, `refactorings.rs` and `run_and_test.rs` are not split, so front-5, front-14, front-20 and backend-35 may go at any time. The test of the layers of `sema`, `layers.rs`, is a file of
-its own and belongs to sema-tables-10. A test that c-14 or driver-12 adds to `main.rs` goes to `commands.rs` once that is there.
-
-#### harness-4. What CI fetches is fetched once
-Files: `tests/peers.py` (new), `tests/crypto/vectors.py`, `tests/tls/{compare,bogo}.py`, `.github/workflows/ci.yml`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `tests/crypto/vectors.py:170-176`, `tests/tls/compare.py:28-32`, `tests/tls/bogo.py:85`: 63 files are asked for one by one, in two jobs and at each push. Each has five tries now and no time limit. Target: `peers.fetch` for all, with a limit for each try, and
-      `actions/cache` over the folder of what was fetched, its key the hash of the three scripts, which hold the commits.
-      Test: a path that does not exist ends with status 1 and names itself; a file cut short is not kept.
-
-#### harness-5. The scripts start and end a program in one way
-Files: `tests/peers.py`, all scripts of `tests/{crypto,tls,http}/`
-Needs: harness-4      Waits for the owner: nothing
-- [ ] `tests/tls/connect.py:185-191`: `port_of` reads a line with no limit, and what it raises neither caller catches, so `list(pool.map(…))` loses the results of every case. Target: `peers.Program`; a server with no port is the result of its case.
-      Test: a server that prints nothing fails its cases within 30 s, the others are told, and no process is left.
-- [ ] `tests/http/connect.py:168-218`, `:247-266`: the same with the server's first line, `:206`; and on a timeout the case says "it did not end" and drops what the program printed. Target: `peers.Program`, and the last 400 characters of both streams in the message. `TIMEOUT_SECONDS` is 90, above the 60 s
-      after which the package itself says why.
-      Test: a case against a server that never answers names what the client said.
-- [ ] `tests/http/connect.py:220-238`: nginx gets a port that another program may take in between. Target: it is started again, three times at most, where it ends with "Address already in use".
-      Test: with the first port held by hand the run is green. Needs nginx.
-- [ ] `tests/crypto/compare.py:36,47`, `tests/tls/compare.py:195`: a wrong line is printed cut, and then lost. Target: `peers.Wrong`, `folder/wrong.txt` with whole lines, which harness-14 uploads.
-      Test: one expected answer changed by hand is in `wrong.txt` whole.
-- [ ] `answers_of`, `openssl`, `build` and the making of certificates are written two to five times over these scripts. Target: `tests/peers.py`. Test: each script gives the counts it gave.
+its own and is `layers.rs`. A test that c-14 or driver-12 adds to `main.rs` goes to `commands.rs` once that is there.
 
 #### harness-6. The same inputs by a seed, and inputs that were missing
 Files: `tests/crypto/peer/main.go`, `tests/tls/compare.py`, `tests/tls/harness/src/main.hype`, `tests/tls/peer/src/main.rs`, `tests/http/connect.py`, `tests/http/client/src/main.hype`
-Needs: harness-5; net-libs-14 for the fourth and the fifth item      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `tests/tls/compare.py:149`: one `random.Random` is drawn on by all rounds, by lengths that differ with the fresh keys of `signed_questions`, so a seed does not give a failure again. Target: `random.Random(f"{seed}:{number}")` for each round, and the rounds draw on the cases of
       x509-limbo before the signed ones are added, or name a signed one by its place.
       Test: two runs of one seed write the same lines outside `signed_questions`.
@@ -256,70 +211,15 @@ Needs: harness-5; net-libs-14 for the fourth and the fifth item      Waits for t
 
 #### harness-7. The times of secrets are held for what TLS signs with
 Files: `tests/crypto/timing/`, `tests/crypto/timing.sh`, `tests/tls/timing/`
-Needs: net-libs-18      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `tests/crypto/timing/src/main.hype:84-90,109-125`: `ecdsa.PrivateKey.sign`, `ecdsa.PrivateKey.generate` and `rsa.sign_pss` never run with a marked secret, though `library/crypto/AGENTS.md:14` says that each does. Target: each runs with `SecretRandom`, which moves from `tests/tls/timing/main.hype:27-37` to `marks.hype`.
       Test: with the entries of `public.supp` taken away by hand, each name is in the output. Needs Valgrind.
 - [ ] `tests/tls/timing/main.hype`: `base64.decode_secret` never runs with one either. Target: `by_pem`, a key read from marked PEM. Test: as above.
 - [ ] `tests/crypto/timing.sh`: nothing shows that a mark arrives. Target: `timing leaks` branches on one marked byte; it runs first and must end with 1. Test: that run.
 
-#### harness-8. The editors do what their documents say
-Files: `editors/zed/`, `editors/vscode/package.json`, `editors/AGENTS.md`, `editors/check_grammars.py`, `editors/tree-sitter-hype/grammar.js`, `compiler/hype/syntax/src/parser.hype`, `tests/syntax/blocks.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `editors/zed/src/lib.rs:15-29`: with a path in the settings Zed starts that program itself and never asks the extension, so the documented setting starts `hype` with no word, a usage error. Target: the extension reads no settings and gives `worktree.which("hype")` with `lsp`; `editors/AGENTS.md:51-52` shows
-      the setting with `"arguments": ["lsp"]`. Test: by hand in Zed with that setting.
-- [ ] `editors/vscode/package.json:14`: the floor `^1.151.0` has no reason. Target: `^1.64.0`, the first with all that the extension names; the sentence in `editors/AGENTS.md` goes. Test: it installs in 1.64.
-- [ ] `editors/zed/languages/hype/outline.scm`, `config.toml:4`: associated types are not in the outline, and Enter does not go on with `///`. Target: `(assoc_type "type" @context name: (name) @name) @item`; `["// ", "/// ", "//! "]`.
-      Test: `check_zed_queries` compiles it.
-- [ ] `editors/check_grammars.py:494`: the names that need no `use` are copied by hand, and the copy has a `Type` that the language has not. Target: `check_word_lists` holds each name of `NAMES` in `compiler/hype/sema/src/program/builtin.hype:27` but `Self` to both editors.
-      Test: a name taken out of `highlights.scm` fails.
-- [ ] `editors/tree-sitter-hype/grammar.js:355`, `compiler/hype/syntax/src/parser.hype:91-92`: "before `impl` or `dyn`", and `dyn` alone is taken. Target: "before `dyn`".
-- [ ] `tests/syntax/blocks.hype`: no block opens on the line that closes another. Target: the case. VS Code colors one line of it wrong, which `editors/AGENTS.md` states and the TextMate comparison leaves out.
-      Test: the `.ast` from both compilers, and `check_grammars.py` reads the file a second time with CR LF.
-
-#### harness-9. What the documents state wrongly of the language
-Files: `docs/DESIGN.md`, `docs/{todo,release-roadmap}.md`, `README.md`, `library/AGENTS.md`, `library/http/`, `tests/syntax/`, `compiler/hype/sema/src/program/error/marker_error.hype`, `compiler/c/src/sema/`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `docs/DESIGN.md:40-44`: "only three things" is denied at `:71-72` and `:148`. Target: a fourth, what a value it was given carries: a `Mutex`, an `Atomic`, an allocator, a closure or a `dyn`.
-- [ ] `docs/DESIGN.md:236`, `:495`, `:1282`: two of ten `async` functions are named, a list of commands lacks `bench`, and a list of warnings has two of three others. Target: the first and the third list go, the second gets `bench`.
-- [ ] `README.md:67-71`: names one table that is made of Unicode's and not the one in `library/core/src/unicode.hype` nor that in `compiler/c/src/source/width.inc`, and not CORE-MATH, whose code is in `library/core/src/elementary.hype` and so in each `hype`. Target: all are named.
-- [ ] `library/AGENTS.md:279`: names three libraries of Windows where `std` asks five. Target: `ntdll.dll` and `bcryptprimitives.dll` too, each with a link to where its reason stands.
-- [ ] `compiler/hype/sema/src/program/error/marker_error.hype:138`: `@deprecated` is said to stand on "a `comptime` binding of a module", and it stands on one of an `impl` too. Target: "a `comptime` binding", in both compilers.
-      Test: the `.err` files with that text.
-- [ ] `library/http/AGENTS.md:89`, `:124-125`, `library/http/package.hype:1`, `docs/release-roadmap.md:13`, `docs/todo.md`: a plan that is gone is cited; `date` is called the one header that is added, where HTTP adds what frames a message too; "HTTP/1.1" of a package with HTTP/2; "two examples" of three; two entries that are done, on the order of the tests and
-      the number of the runner's threads. Target: the clause goes, "the one a program may give itself", "HTTP/1.1 and HTTP/2", "three", and the entries go.
-
-#### harness-11. Rules and limits that no case shows
-Files: `tests/{run,check,syntax}/`, `.gitattributes`, `compiler/c/AGENTS.md`, `docs/DESIGN.md`, `tests/AGENTS.md`, `limits.rs` or `self_hosted.rs`
-Needs: harness-9      Waits for the owner: nothing
-- [ ] `docs/DESIGN.md:298`, `:364`, `:576`, `:751`: when a value ends is shown by a dump or not at all: a hidden name, a last expression before its `defer`, the sides of `&&` and `||`, a whole condition, the fields of a tuple, `a += b`.
-      Test: `tests/run/end_order.hype`, whose status is the sum of the rules that are broken, 1, 2, 4, 8, 16, 32 and 64, so its `.out` is `--- status 0`. Both compilers give it.
-- [ ] `docs/DESIGN.md:263-271`, `:454`, `:1026`: no suite has a function that C calls and that panics, a program without `std` whose check fails, a struct given to C by value, or the end of the stack.
-      Test: `tests/run/called.hype` and `bare.hype` with `panic: index out of bounds` and 101; `struct_by_value.hype` with status 64; `out_of_stack.hype` with `panic: out of stack` and 101. All four were seen to do so. The first and the third are for `hype` alone, as they have an `extern` with a library.
-- [ ] `docs/DESIGN.md:289`: the C bootstrap has no test of U+202A, U+2066 and U+2069 or of their neighbours, and neither has a shared case with CR LF. Test: `tests/syntax/err_direction.hype` has U+202A, U+202E, U+2066 and U+2069 refused, and U+2029, U+202F, U+2065 and U+206A in a text taken; `tests/syntax/crlf.hype`, with a
-      line in `.gitattributes`.
-- [ ] `tests/check/err_comptime_chain.hype`: shows that 129 waiting values are refused and not that 128 pass. Test: `tests/check/comptime_chain.hype` with 128. The bound goes to `docs/DESIGN.md:1073`.
-- [ ] `compiler/c/src/sema/{check.c:1349, place.c:213, record.c:483, type_name.c:135, condition.c:139}`: the bootstrap refuses 256 nested boxes, 256 nested structs, 256 types that name each other in turn and conditions 512 deep, and `hype` does not. No document says so. Target: `compiler/c/AGENTS.md` states each and that the compiler in
-      Hype stays below it; the texts say "the C bootstrap cannot", as `record.c:483` does, so nobody takes them for a rule of the language.
-      Test: `tests/check/deep_types.hype` has 255 of each and passes both; 257 types in turn are refused by the bootstrap with that text and taken by `hype`, beside `a_chain_of_named_types_may_be_longer_than_the_syntax_nests` (`self_hosted.rs:1561`).
-- [ ] `tests/AGENTS.md:56`: 69 cases declare items of `core` themselves, and nothing says why. Target: that a check with `core` takes 17 to 25 ms and without it 2 to 3 (a high-end laptop CPU), and that the changed copies are made of these.
-
-#### harness-12. What a manifest and a workspace mean has shared cases
-Files: `compiler/c/tests/fixture.c`, `tests/harness/src/fixture.rs`, `program.rs`, `tests/check/`, `tests/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/c/tests/fixture.c`, `tests/harness/src/fixture.rs`: a case cannot have a `workspace.hype`. Target: the line `//- workspace`, in both readers. Test: `tests/check/workspace.hype` with two members and a dependency of the workspace.
-- [ ] `compiler/c/src/manifest/manifest.c:20-30,148-152,342-355`, `compiler/c/src/driver/program.c:98-425`: some 45 texts of either compiler are in no `.err`. The comparisons at `self_hosted.rs:1158,1284` show that the two agree, and not that what they say is right.
-      Test: `err_manifest_keys` (an unknown key, a key twice, a key of the workspace), `err_manifest_values` (a wrong value for each key), `err_dependency_forms`, `err_workspace` (`members` that is no array, a member outside, a ring, two executables of one name).
-
-#### harness-13. The examples of the design are read by both parsers
-Files: `examples.rs` (new), `docs/DESIGN.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `docs/DESIGN.md`: its 52 fenced blocks were parsed by a test, and are by none now. Target: `a_block_of_the_design_is_code_or_a_manifest`, in `gate-test` for the bootstrap and in `gate-self` for `hype`. A piece starts at each line whose first character is no blank, `/`, closing bracket or `"`. One that starts with `@` or
-      with the word of an item goes to the module, any other into `fn example() { … }`, all at the line they had. `{ ... }` is read as `{ }`. A block with a line `name =`, `members =`, `dependencies =` or `options =` in front is a manifest. The folder tree at `:396` is marked `text`.
-      Test: `pieces` of a text with one block of each kind, and one of `let = 1`, which fails and names the line of its fence; the document has 51 that pass.
-
 #### harness-14. CI runs every check, and each once
 Files: `.github/workflows/ci.yml`, `compiler/c/AGENTS.md`, `AGENTS.md`
-Needs: harness-5 for the artifact; c-17, which takes `tsan` out      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/c/AGENTS.md:77-83`: clang-format and clang-tidy are of the bootstrap's gate, and no lane runs them; `AGENTS.md:39` says that CI runs that gate. Target: both in the job `bootstrap-c` on x86-64, behind `debug`, whose compilation database clang-tidy reads. They come in the place of `tsan`, which c-17 takes out. The versions are named in the step.
       If the runner's system has no version 23, LLVM's own packages are added. The sentence in `AGENTS.md` says which hosts run what.
       Test: a line of 200 characters, planted, is red.
@@ -331,29 +231,9 @@ Needs: harness-5 for the artifact; c-17, which takes `tsan` out      Waits for t
 - [ ] `.github/workflows/ci.yml:82`, `:87`, `:117-119`, `:143`: four steps ask apt for its lists, two of them in one job. Target: the input `apt-packages` of `setup`, and one step for `bootstrap-c`, which has no `setup`, with apt's own tries.
 - [ ] `.github/workflows/ci.yml:127-167`: what differs is lost with the machine. Target: `actions/upload-artifact`, `if: failure()`, over `wrong.txt`, `bogo.txt` and `config.json`. Test: a run with one expected answer changed has the file.
 
-#### harness-15. Deep texts, and what an accepted program does
-Files: `limits.rs` and `soundness.rs` (new), `compiler/c/src/sema/interpret.{c,h}`, `tests/interpret/undefined_*.out`, `compiler/c/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/c/src/sema/interpret.c:866-874`: undefined behaviour ends with 1, as a missing function does. Target: `UNDEFINED_STATUS`. Test: the 17 files `tests/interpret/undefined_*.out` say `--- status 102`, and the other 6 stay.
-- [ ] No test runs a program that a checker accepted by mistake. Target: `no_accepted_program_does_what_is_undefined` in `gate-test`: 48 changes, one each, of every case of `tests/check/` and `tests/mir/` with a `fn main(`, by one seed for each file. What parses, is the bootstrap's to read and is accepted goes to `bootstrap-c interpret` for 2 s. Status 102 fails, unless the text has
-      `unsafe`; late, out of steps and any other end is no failure. That `hype` accepts the same programs is what the changed copies of `gate-self` hold.
-      Test: more than 1,000 are asked of the checker and more than 50 come to an end; with the check of loans at a `return` taken out by hand it fails.
-- [ ] No test checks a tree as deep as the parser takes, so a checker that needs more stack than its thread has is found by a user. Target: `the_deepest_tree_is_checked`, for both compilers, over twelve forms: `0 + (`, `-!`, `{`, `f(`, `if a > 0 { … } else { 0 }`, `else if`, `a +`, `+ a`, `loop {`, `while`, `S(s: … ).s`, and blocks that
-      each assign `s.s = a`. `deepest` finds the last that parses.
-      Test: that depth is at least 64 and `check` gives status 0 with no error, on each system, as the stacks differ.
-
-#### harness-16. The two large files stand by what they ask
-Files: `main.rs`, `self_hosted.rs`, the files of the table *Modules*, `tests/harness/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `main.rs` (1,499 lines) is of the bootstrap and holds the helpers of all; `self_hosted.rs` (1,801 lines) has 25 tests on ten subjects and the helpers of three other files. Target: the table in section 2. A move alone, names and texts stay, and the bullet on `tests/hype/` in `AGENTS.md` says the new rule.
-      Test: `cargo gate-test -- --list` and `cargo gate-self -- --list` have the same names behind the last `::` as before.
-- [ ] `self_hosted.rs:1660-1801`: the test of the changed copies is one function of 140 lines that makes, reads, sorts and runs them. Target: `changed(suite) -> Vec<Mutant>`, `placed(mutants) -> (Vec<Check>, Vec<Batch>)` and the test, in `mutants.rs`, as a commit of its own.
-      Test: it writes the same folders under the scratch folder as before, by their list.
-- [ ] `texts.rs:31`, `self_hosted.rs:522`: whether a path is a manifest is decided in two places. Target: `Text::of_file` alone.
-
 #### harness-17. `hype` is asked what the bootstrap is
 Files: `commands.rs`, `processes.rs`, `compiler/c/tests/driver.cmake`
-Needs: harness-16      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `main.rs:615-990`: arguments, the environment, the input, a stream that is closed, a print that fails and a word that is no UTF-8 are tried in a program of the bootstrap alone, and `hype` has its own code for the start of a program. Target: each test takes the compiler, with a `#[test]` for each, as `lists_addresses`.
       Test: the seven, for both: `a_program_reads_its_arguments_and_its_environment`, `a_variable_is_found_by_its_name`, `a_program_reads_its_input`, `a_stream_that_is_closed_is_no_other_file`, `a_print_that_cannot_be_written_panics`, `an_argument_or_a_variable_that_is_not_utf_8_is_an_error`, `a_child_is_waited_for`.
 - [ ] `main.rs:77-235`, `:545-610`, `:1015-1480`: the same for destinations, loading, links, rings, nesting of folders and workspaces, where the comparisons of `gate-self` hold that the two agree on some and not what is right. Target: as above, for all whose text both print. The usage text stays apart, as the commands differ. What `a_command_in_a_workspace_does_what_the_bootstrap_does` asks twice goes.
@@ -362,7 +242,7 @@ Needs: harness-16      Waits for the owner: nothing
 
 #### harness-18. What an executable states of itself
 Files: `images.rs`, `tests/harness/src/executable.rs`
-Needs: harness-16      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] No test reads which macOS a file asks for, how much stack a Windows program gets, or that the stack of a Linux program is not executable. A wrong value runs on the machine of CI. The bytes are written by `compiler/hype/link/src/{macho.hype:101, pe.hype:82, elf.hype:460}` and `compiler/c/src/codegen/{macho.c:140, pe.c:58, elf.c:63}`. Target: `Executable::stated`.
       Test: `examples/tour` built by both compilers for the four targets: `LC_BUILD_VERSION` has `minos` 12.0, 0x000c0000; the stack reserve is 8 MiB, 0x800000; `PT_GNU_STACK` is there with the flags 6. The bounds of the three writers are of backend-21.
 
@@ -381,30 +261,23 @@ Needs: harness-14 to harness-16; c-6 for the last but one      Waits for the own
 
 #### harness-20. One package for what the test programs share
 Files: `tests/support/` (new), `workspace.hype`, `tests/{http,tls,crypto}/**/main.hype`, `tests/crypto/harness/src/request.hype`, `beside.rs`
-Needs: harness-16      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `tests/http/client/src/main.hype:157`, `tests/http/server/src/main.hype:127`, `tests/tls/connect/client/src/main.hype:120`, `tests/tls/connect/server/src/main.hype:94`: one `read_file` four times, and the digits of a hex text twice. Target: `tests/support` as in section 2; `read_file` goes there too, as `std` gets none: it panics, which is right in a test alone.
       `tests/tls/bogo/main.hype:443` is built inside a copy of the package and keeps its own. `leave_out_members` takes out what is not the bootstrap's by the head of each path and not by a count of 13 lines.
       Test: `hex.bytes("")` is empty, `"0aF"` is `None`, `"0aFf"` is `[10, 255]`.
 
 #### harness-21. One grammar
 Files: `editors/`
-Needs: harness-8      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `editors/tree-sitter-hype-{ast,hir,mir}/`, `editors/dump_rules.js`, their TextMate grammars, queries, pins and checks do not read a real dump, as `Call [T].first`, `dyn Clock + Sync` or `MulAdd(_1, _2, _3)`. Target: deleted, `.err` with them. Test: `check_grammars.py` is green and reads nothing of `sema`; both extensions have one language.
 - [ ] `editors/tree-sitter-hype/src/scanner.c:244`: a closed block leaves its indent in the state, so equal places have unequal states. Target: `*scanner = (Scanner){.margin = scanner->margin};`, with the next change of the scanner and not alone. Test: the corpus parses as before.
 - [ ] `editors/tree-sitter-hype/src/parser.c`: 17.9 MB. Target: `tree-sitter generate --report-states-for-rule -` first, and the rule it names is written with fewer states. Needs tree-sitter.
 
 #### harness-22. Pins that are one fact
 Files: `tests/tls/bogo.py`, `.github/dependabot.yml`
-Needs: harness-4      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `tests/tls/bogo.py:23`: the commit of rustls is written there and at the head of the files of `library/tls/src`. Target: `bogo.py` ends with an error where the two are not one. Test: one digit changed fails.
 - [ ] `.github/dependabot.yml`: the Go modules and the crates of `tests/tls/peer` are never proposed. Target: `gomod` for `tests/crypto/peer`, `tests/http/{peer,h2spec}` and `tests/tls/connect/peer`, and `cargo` for `tests/tls/peer`.
-
-#### harness-23. The tour
-Files: `examples/tour/`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `examples/tour/src/main.hype:5,34-45,70`: `hype build` writes to the workspace's `build/` and not to the package's; from 27 it is the eighth step that is past 127 and not the ninth; `largest_side` of 100 by 100 with the limit 100 gives 99, as it stops one short. The program is the one that the README sends a reader to, and it shows the first days of the language. Target: the
-      mistakes mended, `largest_side` without a limit, `Rect` with an `impl`, and one place each for `match`, a `Result` with `?`, a `Vec` with its `Heap` and a `test`, some 80 lines in all.
-      Test: in the tour itself: `largest_side` is 100 for 100 by 100 and 9 for 9 by 11.
 
 #### harness-24. The documents say one thing once
 Files: `library/{http,tls,crypto}/`, `library/AGENTS.md`, `docs/DESIGN.md`, `docs/research/`
@@ -427,14 +300,14 @@ Needs: nothing      Waits for the owner: nothing
 
 #### harness-26. A line of the library is no part of a case
 Files: `tests/harness/src/corpus.rs`, `compiler/c/tests/fixture.c`, 26 expected files of `tests/`
-Needs: harness-12      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `tests/run/channels.out:23` and 25 more files hold a line and a column of a file of `core` or `std`, so an edit of the library changes cases that ask nothing of it. Target: both readers write `hype.std/src/scheduler.hype:LINE:COL` for those two packages, as rustc's
       [UI tests](https://rustc-dev-guide.rust-lang.org/tests/ui.html#normalization) do with `$SRC_DIR`; a case with a dependency of its own holds a true place.
       Test: a blank line at the head of `library/core/src/simd.hype` changes no expected file.
 
 #### harness-27. A changed program is told of alike
 Files: `compared.rs`, `mutants.rs`, `tests/harness/AGENTS.md`
-Needs: harness-16, and what changes a verdict or a text in both compilers: c-7 to c-16, soundness-2 to soundness-16, sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4 to front-12      Waits for the owner: nothing
+Needs: and what changes a verdict or a text in both compilers: c-7 to c-16, soundness-2 to soundness-16, sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4 to front-12      Waits for the owner: nothing
 - [ ] `self_hosted.rs:103-106`: a changed copy that parses and is wrong need only be refused by both, as "the bootstrap tells some errors in other words, and goes on from an error to others". The two are to agree. Target: in two steps, each green. First the first error is compared, its place and its text. Then all that is told, and `Expects::Verdict` goes.
       Test: the lane itself. What it finds is mended in the compiler that `docs/DESIGN.md` says is wrong, with a case in `tests/check/`; a difference that is not mended at once is in `docs/ISSUES.md`, and never a filter.
 
@@ -449,5 +322,15 @@ Needs: nothing      Waits for the owner: nothing
 
 - **harness-1.** The limit is ten minutes, not five: the tests of the repository's packages run for the longest, and a slow machine of CI is given room. A stream that a program left open to another is waited for 5 s after
   its end. The case `field_order` is out of the test of the refactorings, as it prints the size of a closure, which is of how it is written.
+- **harness-4.** The runner of BoringSSL is fetched by `peers.fetch_commit`, and built outside what is kept: the job of each processor has one cache with the other, and a program is of one.
+- **harness-5.** That nginx is started again was held by a program in its place that finds the port taken twice, as nginx is not on every machine. The line by which a server says its port is no part of its output.
+- **harness-16.** `examples.rs` was there already. The two tests that both files had by one name are `a_link_is_no_module` and `a_name_that_starts_with_a_dot_is_no_module`, and those of `hype` end with `_of_hype` until harness-17 has one ask both.
+  Whether a path is a manifest is said by `is_manifest_path` of `src/repository.rs`, as `suites.rs` asks it of a path with no text yet.
+- **harness-12.** That two executables have one name has no shared case: the suite builds each case with `--output`, which takes one program. driver-18 holds it by a test of its own.
+- **harness-15.** Changes at random end no value that is still referred to: with every check of a loan taken out by hand, 11,025 such programs did nothing undefined. So each case also has a copy for each name that is lent, with a line
+  behind its last use that gives the value away, and the cases of `tests/run/` that reach the system by `Out` alone take part; the same fault is then found three times. The cases of `tests/check/` with `unsafe` are left out, as a change
+  could call the system. `tests/interpret/syscall_lent.out` has status 102 as well, and `relocked.out` has 1: to wait for ever is defined. The trees of values that wait on one another have 512 levels together at most, each value and each
+  function counted whole and not up to the name in it, so that both compilers count alike.
+  Known and left: where constants of an `impl` with parameters state their types and nest deeper than that together, `bootstrap-c` tells of it although no instance is used, and `hype` where one is.
 - **harness-10.** `0x5_f16` is no error: `f`, `1` and `6` are digits of base 16, so it is the number 0x5f16, and stands in `tests/syntax/literals.hype` as such. The error is held by `0b1_f16`. The error of a substitution without `@lang(fmt)` was shown by the line of `err_text_patterns` alone, and is a line of `err_missing_lang` now.
 - **harness-3.** The other end is to have an error wherever `hype.tls` has one, but for one that made it itself by a cut, and OpenSSL's server, which goes on to the next client.

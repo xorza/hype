@@ -31,11 +31,13 @@ As rustc's AST, THIR and MIR
 main                                       driver
 └─ Session: one program of a run of `hype`
    └─ Program                              sema
-      ├─ files, their trees, packages, modules, definitions
-      ├─ interners: names, types, values, instances
-      ├─ what is found on demand: signatures, bodies, layouts, comptime values
+      ├─ Sources: files, their trees, packages, modules
+      ├─ Defs: definitions and `impl` blocks, with what each declares: parameters, bounds, signature
+      ├─ Members, Adts, Traits: what is found by a name in a type, what types are made of, what traits state
+      ├─ Types, and the interners of names, values and instances
+      ├─ Solver, Comptimes, Frames: what is found on demand and kept
       ├─ the Mir of each function and of each instance that runs
-      └─ every error beyond syntax
+      └─ Told: every error beyond syntax
 
 Checker (one body)                         borrows &mut Program, owns the body's Hir
 Machine (one comptime value)               borrows &Program, owns its memory and its frames
@@ -50,7 +52,7 @@ its `Machine` dropped.
 
 ```text
 check            Session.load       reads each package asked for, its workspace's file, then each dependency
-                 Program.check      items and imports, then each body on demand: Hir, Mir, moves,
+                 drive.check        items and imports, then each body on demand: Hir, Mir, moves,
                                     borrows, drops; then every instance the program reaches
                  Session.report     every error, by file and position
 build            … with no error: each instance through `ir` and `codegen` on several threads, one link,
@@ -83,6 +85,7 @@ interpreted first. That is why `sema` is one package.
   salsa's, built for incremental rebuilds this compiler does not do.
 - **A stage hands `Reported` to the next and no error**: a token that the error is told already, so
   none is told twice or dropped, as rustc's
-  [`ErrorGuaranteed`](https://rustc-dev-guide.rust-lang.org/diagnostics/error-guaranteed.html).
+  [`ErrorGuaranteed`](https://rustc-dev-guide.rust-lang.org/diagnostics/error-guaranteed.html). Only what tells of an error
+  makes one, and what asks the program whether one is told, so a result left out with nothing said stops the compiler.
 - **Every recursion, table and run has a stated bound**, a constant beside the code it limits: past
   what written code reaches, and low enough that meeting it is an error message and no hang.

@@ -9,7 +9,7 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use hir.Binding
-use program.{NO_ARGS, Program}
+use program.Program
 use program.adt.variants
 use program.audience.{Audience, audience, audience_of, both, sees}
 use program.builtin.Builtin
@@ -24,20 +24,17 @@ use program.error.pattern_error.PatternError
 use program.error.resolve_error.{ArgOf, Expected, ResolveError}
 use program.error.trait_error.TraitError
 use program.field.Field
-use program.generic_param.{ExactParam, GenericParam, ParamOrigin}
+use program.generic_param.{ExactParam, GenericParam, ParamOrigin, param_arg}
 use program.impl_block.{ImplBlock, ImplId, ImplMark, ImplOf, Owner, OwnerRef}
 use program.lazy.Lazy
 use program.member_key.{MemberKey, NodeKey, OwnedName}
 use program.module.{Entity, Module, ModuleId}
-use program.ownership.{is_must_close, is_unsized}
-use program.package.Symbol
 use program.progress.Read
 use program.record.{Meaning, TokenKey}
 use program.reported.Reported
-use program.solve.solve_asked
-use program.subst.{subst, subst_args, subst_value}
 use program.trait_ref.Asked
-use program.ty.{Arg, ArgsId, Closing, Marks, ParamTy, Sizing, TupleField, TyId, TyKind}
+use program.ty.{Arg, ArgsId, Closing, Marks, Sizing, TupleField, TyId, TyKind}
+use program.types.NO_ARGS
 use program.used_effect.is_effect
 use program.variant.Variant
 use resolve.adts.enum_variants
@@ -52,7 +49,11 @@ use syntax.function.{Function, function}
 use syntax.node.{Node, NodeId, NodeList, Visibility}
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
+use types.ownership.{is_must_close, is_unsized}
+use types.solve.solve_asked
+use types.subst.{subst, subst_args, subst_value}
 use value.{Value, ValueId}
+use value.symbol.Symbol
 
 /// The program as one module sees it: what each name written in the module's file stands
 /// for, and what each declaration it reaches states.
@@ -281,7 +282,7 @@ impl Resolver {
     /// The generic parameter named `name` in the scope here, by its position in the run of
     /// its definition.
     pub fn generic_named(self: &Self, name: Symbol) -> Option[(nth: usize, param: GenericParam)] {
-        let params = items_of(self.program.generic_params.as_slice(), self.scope.generic_scope)
+        let params = items_of(self.program.defs.generic_params.as_slice(), self.scope.generic_scope)
         let nth = params.iter().position(|param| param.name == name)?
         Some((nth:, param: params[nth]))
     }
@@ -312,45 +313,43 @@ impl Resolver {
     }
 
     pub fn node(self: &Self, node: NodeId) -> Node {
-        self.program.asts[self.scope.file].node(node)
+        self.program.sources.ast(self.scope.file).node(node)
     }
 
     pub fn function(self: &Self, node: NodeId) -> Function {
-        function(&self.program.asts[self.scope.file], node)
+        function(self.program.sources.ast(self.scope.file), node)
     }
 
     /// Whether what `node` holds before its `body` has a syntax error.
     pub fn is_head_broken(self: &Self, node: NodeId, body: Option[NodeId]) -> bool {
-        self.program.asts[self.scope.file].is_head_broken(
-            self.program.files[self.scope.file].text(),
-            node,
-            body,
-        )
+        self.program.sources
+            .ast(self.scope.file)
+            .is_head_broken(self.program.sources.files()[self.scope.file].text(), node, body)
     }
 
     /// Pushes to `out` the nodes right under `node`.
     pub fn children(self: &Self, node: NodeId, out: &mut Vec[NodeId]) {
-        self.program.asts[self.scope.file].children(node, out)
+        self.program.sources.ast(self.scope.file).children(node, out)
     }
 
     /// The `nth` node of a list, which has one: a list is read by position, as holding it
     /// would hold the program.
     pub fn nth(self: &Self, list: NodeList, nth: usize) -> NodeId {
-        self.program.asts[self.scope.file].list(list)[nth]
+        self.program.sources.ast(self.scope.file).list(list)[nth]
     }
 
     pub fn first_token(self: &Self, node: NodeId) -> TokenId {
-        self.program.asts[self.scope.file].first_token(node)
+        self.program.sources.ast(self.scope.file).first_token(node)
     }
 
     pub fn last_token(self: &Self, node: NodeId) -> TokenId {
-        self.program.asts[self.scope.file].last_token(node)
+        self.program.sources.ast(self.scope.file).last_token(node)
     }
 
     /// The token after the node `node`, which is of `kind`: the word after an expression, as `else`,
     /// which the parser takes on its line alone.
     pub fn token_after(self: &Self, node: NodeId, kind: TokenKind) -> TokenId {
-        let ast = &self.program.asts[self.scope.file]
+        let ast = self.program.sources.ast(self.scope.file)
         // Where the expression is missing or cut short, the word is its last token or some after it.
         mut token = ast.last_token(node)
         while ast.tokens().get(token).kind != kind {
@@ -361,7 +360,7 @@ impl Resolver {
 
     /// The first token of `kind` in `node`, which holds one: a word before a function's `fn`.
     pub fn token_of(self: &Self, node: NodeId, kind: TokenKind) -> TokenId {
-        let ast = &self.program.asts[self.scope.file]
+        let ast = self.program.sources.ast(self.scope.file)
         for nth in ast.first_token(node).index()..=ast.last_token(node).index() {
             if ast.tokens().get(TokenId.new(nth)).kind == kind {
                 return TokenId.new(nth)
@@ -371,27 +370,27 @@ impl Resolver {
     }
 
     pub fn token_text(self: &Self, token: TokenId) -> &Str {
-        let text = self.program.files[self.scope.file].text()
-        token_text(self.program.asts[self.scope.file].tokens(), text, token)
+        let text = self.program.sources.files()[self.scope.file].text()
+        token_text(self.program.sources.ast(self.scope.file).tokens(), text, token)
     }
 
     /// Appends the text the piece of a string at `token` stands for.
     pub fn push_text(self: &Self, token: TokenId, out: &mut String) {
-        let text = self.program.files[self.scope.file].text()
-        let tokens = self.program.asts[self.scope.file].tokens()
+        let text = self.program.sources.files()[self.scope.file].text()
+        let tokens = self.program.sources.ast(self.scope.file).tokens()
         tokens.push_text(text, token, out)
     }
 
     pub fn symbol(self: &mut Self, token: TokenId) -> Symbol {
-        let text = self.program.files[self.scope.file].text()
-        let name = token_text(self.program.asts[self.scope.file].tokens(), text, token)
+        let text = self.program.sources.files()[self.scope.file].text()
+        let name = token_text(self.program.sources.ast(self.scope.file).tokens(), text, token)
         self.program.symbols.intern(name)
     }
 
     /// What the source writes at `node`, as the name of what has none of its own.
     pub fn node_symbol(self: &mut Self, node: NodeId) -> Symbol {
         let span = self.at(node).span
-        let text = self.program.files[self.scope.file].text()
+        let text = self.program.sources.files()[self.scope.file].text()
         self.program.symbols.intern(&text[span.start()..span.end()])
     }
 
@@ -424,8 +423,21 @@ impl Resolver {
     }
 
     pub fn error(self: &mut Self, error: SemaError) -> Reported {
-        self.program.errors.push(error)
-        Reported()
+        self.program.report(error)
+    }
+
+    /// Holds that what is missing here is told of, as [`assert_reported`](Program.assert_reported) does, or
+    /// that what is read is read again by [`kept_ty`](Self.kept_ty). A body may ask before it is told
+    /// of: a bound that is not met is told of as the body ends, and what it would state is missing till
+    /// then.
+    pub fn assert_reported(self: &mut Self) -> Reported {
+        if self.scope.kept_names_assoc == Some(true) {
+            return Reported.put_off()
+        }
+        if self.program.has_error() {
+            return self.program.assert_reported()
+        }
+        self.program.told.owe()
     }
 
     /// Reports that `what` belongs where `node` stands.
@@ -449,7 +461,7 @@ impl Resolver {
 
     /// Where the module declares `name`, as an item or by a `use`.
     pub fn declared(self: &Self, name: Symbol) -> Option[Location] {
-        let module = &self.program.modules[self.scope.module]
+        let module = &self.program.sources.modules[self.scope.module]
         if module.items.get(&name) is Some(def) {
             return Some(self.program.def_location(*def))
         }
@@ -459,7 +471,7 @@ impl Resolver {
 
     /// The item that `name` stands for in the module, by an item or by a `use`.
     pub fn item_known(self: &Self, name: Symbol) -> Option[DefId] {
-        let module = &self.program.modules[self.scope.module]
+        let module = &self.program.sources.modules[self.scope.module]
         if module.items.get(&name) is Some(def) {
             return Some(*def)
         }
@@ -514,10 +526,7 @@ impl Resolver {
 
     /// Whether the name at `token` is the one an editor asks about.
     pub fn is_cursor(self: &mut Self, token: TokenId) -> bool {
-        let name = match &self.program.cursor {
-            Some(cursor) => cursor.name,
-            None => return false,
-        }
+        let name = self.program.asked_name() else { return false }
         self.symbol(token) == name
     }
 
@@ -534,7 +543,10 @@ impl Resolver {
             }
             locals.push(OfferedLocal(name:, binding:, holds: None))
         }
-        for param in items_of(self.program.generic_params.as_slice(), self.scope.generic_scope) {
+        for param in items_of(
+            self.program.defs.generic_params.as_slice(),
+            self.scope.generic_scope,
+        ) {
             if param.origin == ParamOrigin.Written &&
                     locals.iter().all(|one| one.name != param.name) {
                 locals.push(OfferedLocal(name: param.name, binding: None, holds: None))
@@ -548,8 +560,8 @@ impl Resolver {
 
     /// Keeps what the name at `token` stands for, where the program is an editor's.
     pub fn note(self: &mut Self, token: TokenId, meaning: Meaning) {
-        if self.program.record is Some(_) {
-            let start = self.program.asts[self.scope.file].tokens().get(token).start
+        if self.program.editor is Some(_) {
+            let start = self.program.sources.ast(self.scope.file).tokens().get(token).start
             self.program.note(self.scope.file, start, meaning)
         }
     }
@@ -567,8 +579,8 @@ impl Resolver {
     /// [`note`](Self::note) of the name that the field `node` of the type `ty` is declared by.
     pub fn note_field(self: &mut Self, token: TokenId, node: NodeId, ty: TyId) {
         self.note_node(token, node)
-        if &mut self.program.record is Some(record) {
-            record.field(NodeKey(file: self.scope.file, node:), ty)
+        if &mut self.program.editor is Some(editor) {
+            editor.record.field(NodeKey(file: self.scope.file, node:), ty)
         }
     }
 
@@ -580,8 +592,8 @@ impl Resolver {
     /// [`note`](Self::note) of the name, declared at `token`, of all that a variant holds.
     pub fn note_payload(self: &mut Self, token: TokenId) {
         self.note_binding(token, token)
-        if &mut self.program.record is Some(record) {
-            record.hold(TokenKey(file: self.scope.file, token:), None)
+        if &mut self.program.editor is Some(editor) {
+            editor.record.hold(TokenKey(file: self.scope.file, token:), None)
         }
     }
 
@@ -598,7 +610,7 @@ impl Resolver {
             // The parameter of `impl[T] Trait for T`, or a trait.
             .Param(param) => {
                 let at = self.scope.generic_scope.start() + param.index
-                self.note_node(token, self.program.generic_params[at].node)
+                self.note_node(token, self.program.defs.generic_params[at].node)
             },
             _ => { },
         }
@@ -702,7 +714,7 @@ impl Resolver {
     /// What the name at `token` stands for in the module.
     fn stands_for(self: &mut Self, token: TokenId) -> Result[Named, Reported] {
         let name = self.symbol(token)
-        let module = &self.program.modules[self.scope.module]
+        let module = &self.program.sources.modules[self.scope.module]
         if module.items.get(&name) is Some(def) {
             return Named.Def(*def)
         }
@@ -742,10 +754,10 @@ impl Resolver {
                 let def = lang_def(self, item, LangUse.Name, at)?
                 enum_variants(self, def)?.drop()
                 // A lang enum of another shape is reported.
-                let variant = self.program.variant_indices.get(&MemberKey(def:, name:))
+                let variant = self.program.adts.variant_indices.get(&MemberKey(def:, name:))
                 match variant {
                     Some(variant) => Ok(Named.Variant(def:, variant: *variant)),
-                    None => fail Reported(),
+                    None => fail self.assert_reported(),
                 }
             },
             Some(builtin) => Ok(Named.Builtin(builtin)),
@@ -770,7 +782,7 @@ impl Resolver {
     pub fn item_of(self: &mut Self, module: ModuleId, token: TokenId) -> Result[DefId, Reported] {
         let name = self.symbol(token)
         let at = self.at_token(token)
-        let def = self.program.modules[module].items.get(&name) else {
+        let def = self.program.sources.modules[module].items.get(&name) else {
             if self.is_cursor(token) {
                 self.program.offer(Slot.Module(module)).drop()
             }
@@ -818,8 +830,8 @@ impl Resolver {
     /// what it gives the trait's associated types; finds each block's functions a place under
     /// their type, where a second function of one name is reported.
     pub fn impls(self: &mut Self) {
-        for block in self.program.impls.ids() {
-            let ImplBlock(module:, node:, of:) = self.program.impls[block]
+        for block in self.program.defs.impls.ids() {
+            let ImplBlock(module:, node:, of:) = self.program.defs.impls[block]
             let mark = match of {
                 .Ty(mark:, ..) => mark,
                 _ => {
@@ -827,7 +839,7 @@ impl Resolver {
                     continue
                 },
             }
-            let scope = self.program.impl_generics[block]
+            let scope = self.program.defs.impl_generics[block]
             self.scope = Scope.of_impl(self.program, block)
             let written = match self.node(node) {
                 .Impl(ty: written, ..) => written,
@@ -839,7 +851,7 @@ impl Resolver {
                     self.scope.known,
                     |resolver| resolver.effect_target(written, mark, &scope, module),
                 )
-                self.program.impls[block].of = ImplOf.Ty(mark:, target: Lazy.Done(target))
+                self.program.defs.impls[block].of = ImplOf.Ty(mark:, target: Lazy.Done(target))
                 continue
             }
             let ty = self.gathering(
@@ -849,7 +861,7 @@ impl Resolver {
             )
             let at = self.at(written)
             let target = match mark, self.program.types[ty] {
-                _, .Error => Err(Reported()),
+                _, .Error => Err(self.assert_reported()),
                 .Own, _ => self.own_target(ty, &scope, module, written),
                 .Integer, .Param(..) => self.whole_target(Owner.Integer, &[Arg.Ty(ty)], at),
                 // A block's parameters would be the type's, and these have none.
@@ -890,34 +902,31 @@ impl Resolver {
                 .Lang, .Closure(..) => { panic("a closure's type is written nowhere") },
                 .Lang, .Infer(..) => { panic("a type written is stated") },
             }
-            self.program.impls[block].of = ImplOf.Ty(mark:, target: Lazy.Done(target))
+            self.program.defs.impls[block].of = ImplOf.Ty(mark:, target: Lazy.Done(target))
         }
         for def in self.program.defs.ids() {
             let Def(kind:, name:, parent:, ..) = self.program.defs[def]
             let block = parent.block() else { continue }
-            let owner = match self.program.impls[block].of {
+            let owner = match self.program.defs.impls[block].of {
                 .Ty(target: .Done(Ok(target)), ..) => target.owner,
                 _ => { continue },
             }
             let operation = match owner {
-                .Effect(def) => self.program.trait_items.get(&MemberKey(def:, name:)),
+                .Effect(def) => self.program.members.item(def, name),
                 _ => None,
             }
             let first = match operation {
                 Some(_) => operation,
-                None => match self.program.methods.get(&OwnedName(owner:, name:)) {
-                    Some(first) => Some(first),
-                    None => self.program.constants.get(&OwnedName(owner:, name:)),
-                },
+                None => self.program.members.of_type(owner, name),
             }
             if first is Some(first) {
                 let at = self.program.def_location(def)
-                let first = self.program.def_location(*first)
+                let first = self.program.def_location(first)
                 self.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
             } else if kind == DefKind.Fn {
-                self.program.methods.insert(OwnedName(owner:, name:), def).drop()
+                self.program.members.methods.insert(OwnedName(owner:, name:), def).drop()
             } else {
-                self.program.constants.insert(OwnedName(owner:, name:), def).drop()
+                self.program.members.constants.insert(OwnedName(owner:, name:), def).drop()
             }
         }
     }
@@ -983,7 +992,7 @@ impl Resolver {
                 }
                 header_arg(self, Arg.Ty(ty), node)?
                 if !names_each_param(self, args, *scope) {
-                    fail Reported()
+                    fail self.assert_reported()
                 }
                 Ok(OwnerRef(owner: Owner.Adt(def), args:))
             },
@@ -1004,35 +1013,9 @@ impl Resolver {
             .ExternFn(..) |
             .Dyn(..) => fail self.error(SemaError.Trait(TraitError.ImplBuiltin(ty:, at:))),
             .Tuple(..) => fail self.error(SemaError.Trait(TraitError.ImplOfTuple(at))),
-            .Error => fail Reported(),
+            .Error => fail self.assert_reported(),
             .Infer(..) => panic("a type written is stated"),
             .Closure(..) => panic("a closure's type is written nowhere"),
         }
     }
-}
-
-/// The parameter at `nth` of the run `generics` as its definition's argument for itself: a type
-/// parameter as its type, a value parameter as its value.
-pub fn param_arg(program: &mut Program, generics: Run, nth: usize) -> Result[Arg, Reported] {
-    let param = program.generic_params[generics.start() + nth]
-    Ok(match param.kind {
-        .Ty(marks:, ..) => Arg.Ty(
-            program.types.intern(TyKind.Param(ParamTy(index: nth, name: param.name, marks:))),
-        ),
-        .Value(ty) => {
-            let value = Value.Param(index: nth, name: param.name, ty: ty?)
-            Arg.Value(program.types.values.intern(value))
-        },
-    })
-}
-
-/// The parameters of `owner`, each as an argument for itself: `None` where one has an error, which
-/// is reported.
-pub fn own_args(program: &mut Program, owner: DefId) -> Option[ArgsId] {
-    let generics = program.generics[owner]
-    mut args = Vec.new(program.heap)
-    for nth in 0..generics.len() {
-        args.push(param_arg(program, generics, nth) catch _ { return None })
-    }
-    Some(program.types.args.intern(args.as_slice()))
 }

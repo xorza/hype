@@ -58,6 +58,7 @@ pub struct Rewriter {
     classes: Vec[Class],
     /// What each parameter of a block is in place of one.
     stands: Vec[Option[ValueId]],
+    open: Option[Open],
     /// A block was written before all that may lead to it.
     is_early: bool,
     order_of: Order,
@@ -89,6 +90,10 @@ struct Way {
     next: Option[usize],
 }
 
+/// The block written last, which goes on as the one that it alone leads to, with what it would jump there by.
+@derive(Copy)
+struct Open { to: BlockId, args: Run, way: usize, origin: Id[Origin] }
+
 impl Rewriter {
     pub fn new(heap: Heap) -> Self {
         Rewriter(
@@ -114,6 +119,7 @@ impl Rewriter {
             values: Vec.new(heap),
             classes: Vec.new(heap),
             stands: Vec.new(heap),
+            open: None,
             is_early: false,
             order_of: Order.new(heap),
             tracker: Tracker.new(heap),
@@ -157,8 +163,7 @@ impl Rewriter {
         let count = old.blocks.len()
         self.is_early = false
         self.writer.clear(old.insts.len())
-        self.origins.clear()
-        self.origins.resize(old.origins.len(), None)
+        self.origins.refill(old.origins.len(), None)
         self.origin(old, OWN).drop()
         self.preds.find(old)
         self.live.find(old, &self.preds)
@@ -168,22 +173,16 @@ impl Rewriter {
         self.joins.find(old, &self.preds, &self.dominators, &self.pieces)
         self.tracker.start(old)
 
-        self.order.clear()
-        self.order.resize(count, ENTRY)
+        self.order.refill(count, ENTRY)
         for block in old.blocks.ids() {
             self.order[self.dominators.places(block).start] = block
         }
-        self.now.clear()
-        self.now.resize(old.insts.len(), None)
-        self.slots.clear()
-        self.slots.resize(old.slots.len(), None)
-        self.held.clear()
-        self.held.resize(self.pieces.list.len(), None)
-        self.blocks.clear()
-        self.blocks.resize(count, None)
+        self.now.refill(old.insts.len(), None)
+        self.slots.refill(old.slots.len(), None)
+        self.held.refill(self.pieces.list.len(), None)
+        self.blocks.refill(count, None)
         self.ways.clear()
-        self.ways_of.clear()
-        self.ways_of.resize(count, None)
+        self.ways_of.refill(count, None)
 
         self.takes.clear()
         self.takes_of.clear()
@@ -296,6 +295,7 @@ impl Rewriter {
 
     /// Begins a block, and what it takes: where each way to it gives one value, that is it.
     fn enter(self: &mut Self, old: &Function, id: BlockId, place: usize) {
+        self.close(id)
         let takes = self.takes_of[id.index()]
         // The end of a loop is written after it.
         let is_loop = self.preds
@@ -629,8 +629,22 @@ impl Rewriter {
         let given = self.given(old, to, args)
         let is_open = self.preds.of(to).len() == 1
         self.way(to, given.start(), None, is_open)
-        if !is_open {
+        if is_open {
+            let origin = self.writer.origin
+            self.open = Some(Open(to:, args: given, way: self.ways.len() - 1, origin:))
+        } else {
             self.writer.end(End.Jump(to:, args: given))
+        }
+    }
+
+    /// Ends the block that is open for another than `id`: one that is early comes between the two.
+    fn close(self: &mut Self, id: BlockId) {
+        let Open(to:, args:, way:, origin:) = replace(&mut self.open, None) else { return }
+        if to != id {
+            self.ways[way].is_open = false
+            let now = replace(&mut self.writer.origin, origin)
+            self.writer.end(End.Jump(to:, args:))
+            self.writer.origin = now
         }
     }
 

@@ -19,7 +19,7 @@ use std.input.In
 use std.log.Log
 use std.out.Out
 use std.process.{
-    Child, ChildRead, Command, Ended, INPUT_MAX, Processes, Streams, Variable, find_program,
+    Child, ChildRead, Command, Ended, INPUT_BYTES_MAX, Processes, Streams, Variable, find_program,
 }
 use std.terminal.Terminal
 use std.threads.Threads
@@ -41,6 +41,7 @@ fn main(heap: Heap) -> Result[u8, IoError]
     assert(given.ended == Ended.Exited(0))
     Out.print("both outputs")
 
+    bytes(this)?
     log(heap, this)?
     arguments(heap, this)?
     variables(heap, this)?
@@ -143,8 +144,8 @@ fn read(heap: Heap, child: Child, room: usize) -> Result[Given, IoError]
 /// A child reads what it is given, whether that is one byte or as many as there may be, and need not.
 fn inputs(heap: Heap, this: &Str) -> Result[(), IoError]
         uses Out, Processes {
-    let bytes = Vec.filled(heap, INPUT_MAX + 1, 0x61_u8)
-    for len in &[1_usize, INPUT_MAX] {
+    let bytes = Vec.filled(heap, INPUT_BYTES_MAX + 1, 0x61_u8)
+    for len in &[1_usize, INPUT_BYTES_MAX] {
         let streams = Streams.Read(&bytes[..*len])
         let given = read(heap, start(this, &["echo"], None, streams)?, 4096)?
         assert(given.output.as_str().as_bytes() == &bytes[..*len])
@@ -155,6 +156,20 @@ fn inputs(heap: Heap, this: &Str) -> Result[(), IoError]
     let streams = Streams.Read(bytes.as_slice())
     assert(why_not(this, &["echo"], None, streams) == IoError.InvalidArgument)
     Out.print("an input")
+    Ok(())
+}
+
+/// What is no text reaches the reader as it was written.
+fn bytes(this: &Str) -> Result[(), IoError]
+        uses Out, Processes {
+    mut child = start(this, &["bytes"], None, Streams.Read(&[]))?
+    mut room = [0_u8, 0, 0, 0]
+    let read = child.read(&mut room, None)
+    let ended = child.wait()?
+    assert(read == Ok(ChildRead.Output(3)))
+    assert(room == [0xff, 0, 0x41, 0])
+    assert(ended == Ended.Exited(0))
+    Out.print("bytes")
     Ok(())
 }
 
@@ -289,7 +304,7 @@ fn late(this: &Str) -> Result[(), IoError]
     mut child = start(this, &["wait"], None, Streams.Read(&[]))?
     mut room = [0_u8, 0, 0, 0]
     let start_at = Clock.now()
-    let until = start_at + Duration(ns: 50_000_000)
+    let until = start_at + Duration.from_ms(50)
     let is_late = child.read(&mut room, Some(until)) == Ok(ChildRead.Late)
     let passed = Clock.now() - start_at
     // It is late again at once.
@@ -297,8 +312,8 @@ fn late(this: &Str) -> Result[(), IoError]
     let ended = stopped(child.move())?
     assert(is_late)
     assert(is_still_late)
-    assert(passed >= Duration(ns: 50_000_000))
-    assert(passed < Duration(ns: 5_000_000_000))
+    assert(passed >= Duration.from_ms(50))
+    assert(passed < Duration.from_s(5))
     assert(ended == KILLED)
 
     // One that has ended is stopped as well.
@@ -346,7 +361,7 @@ fn left_behind(heap: Heap, this: &Str) -> Result[(), IoError]
     let given = run(heap, this, &["leave"], None)?
     assert(given.output.as_str().starts_with("left\n"))
     assert(given.ended == Ended.Exited(101))
-    assert(Clock.now() - start_at < Duration(ns: 5_000_000_000))
+    assert(Clock.now() - start_at < Duration.from_s(5))
     Out.print("one that leaves another behind")
 }
 

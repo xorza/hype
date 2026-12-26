@@ -599,57 +599,7 @@ None is open: each answer is among the decisions of section 2.
 
 End-to-end tests of `hype` live in `tests/harness/tests/hype/` and run by `cargo gate-self` in `tests/harness`. `releases.rs`, `run_and_test.rs`, `formatter.rs`, `lsp.rs` and `messages.rs` are files of that folder. A test is named by what it holds, and extends the one that is named here where there is one. An item says which expectation there changes with it.
 
-The order is that of `Needs`. driver-25 and driver-26 stand where they belong, before what waits for them.
-
-#### driver-13. `Standing` in a file of its own
-Files: `manifest/{package,standing,dependency,workspace}.hype`, `driver/package_graph.hype`, `driver/destination.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] No behaviour changes. `Standing` (`manifest/package.hype:62`) to `standing.hype`, so `dependency` no longer names `package`.
-- [ ] `manifest/workspace.hype:40`: `Member.at` is written and never read. Target: delete it.
-
-#### driver-14. The manifest's types say what they hold
-Files: `manifest/{root_rules,package,workspace,entries,dependency,package_option,effect_lists,release}.hype`, `driver/{package_graph,command,listing,releases,git}.hype`, `compiler/hype/sema/src/program/{package,effect_packages,unsafe_packages}.hype`
-Needs: driver-13      Waits for the owner: nothing
-- [ ] `manifest/package.hype:37-40`, `manifest/workspace.hype:29-32`: the same three keys are stored and read twice, a member's empty pins look like stated ones, and three callers choose between the two files. Target: `RootRules`, `rules_of` in `sema`, `PackageGraph.rules` in the driver.
-      Test: `manifest/tests.hype`: a member's `rules()` is `None`, a lone package's with no key is `Some` with nothing in it. The errors of `tests/manifest` stay, as they are sorted by place (`driver/load_error.hype:152`).
-- [ ] `manifest/dependency.hype:67-83`, `package_option.hype:30-46`, `effect_lists.hype:34-50`: one walk of a named tuple, written three times. Target: `Reader.each_field`.
-      Test: the shared cases stay, with `core` written twice among the dependencies: the error is `CoreDependency` at the first.
-- [ ] `manifest/release.hype:246`: the check for a host that `ssh` would take for an option sees only the start of the address. Target: `Repository.new`, which tests the host after the last `@` of the authority and after a `[`.
-      Test, rows of `manifest/tests.hype:99`: `ssh://x@-oProxyCommand=y/json`, `ssh://[-oX]/json` and `ssh://git@/json` are refused; `ssh://git@example.org/json`, `ssh://[::1]/json` and `https://example.org/-a` are taken.
-
-#### driver-15. The choice is settled once
-Files: `manifest/choice.hype`, `manifest/choice/{roots,settled,tests}.hype`, `driver/package_graph.hype`, `driver/releases.hype`
-Needs: driver-14      Waits for the owner: nothing
-- [ ] First the tests that are missing, over today's code: a release that its own workspace states is found by the workspace's folder; a manifest with errors has no needs and stops nothing; 1,024 packages are taken and the 1,025th is `TooMany`; a package in a folder with a version, asked for at a commit, is taken with no `OldFolder`; `Standing.Member(None)` reports nothing of `workspace`.
-- [ ] `manifest/choice.hype:386-413`, `driver/package_graph.hype:716-805`: four accessors hold only after `settle`, and the driver walks each release's dependencies a second time, with four panics. The two walks differ, which is the cause of driver-5. Target: `Roots`, `Choice.settle(self: Self, …) -> Settled`. `follow` writes each release's needs as it goes, by node, and `settle` turns them into `Taken`.
-      Test: `choice/tests.hype` compares whole values of `Settled`: a neighbour by path, a name that a pin takes, a name that a folder takes, and a neighbour whose manifest has errors, which is `Release(nth)`.
-- [ ] `driver/package_graph.hype:461-472`: two `Releases`, each with a cache of its own, as two closures each need one. Target: one `Asker` with `read` and `holds`.
-      Test: a build that asks for a history opens the cache once: counted by the fixture for `Fs`.
-
-#### driver-16. A manifest is read, wrong or not there
-Files: `driver/{package_graph,package_loader,listing,destination}.hype`
-Needs: driver-15      Waits for the owner: nothing
-- [ ] `driver/package_graph.hype:60-73,99`: `source`, `manifest` and `needs` together say in which state a node is, `UNKNOWN` is a node that is none, and ten `panic(` stand where the types say too little. Target: `ManifestFile`, `Asked`, and `needs` written by `take` alone, also where nothing is chosen. `require` tells `Wrong.report` and parses nothing again. `WorkspaceNode.stated` keeps its report too.
-      Test: a manifest with an error is parsed once: `hype check` of it tells each error once and in one order, for the root, for a member and for a release.
-
-#### driver-17. The member that is `core` is found in one pass
-Files: `driver/package_graph.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `driver/package_graph.hype:141-187`: for each root all members of its workspace are read, so N members cost N² reads, 0.6 s of a check at 400. Target: go over the distinct workspaces of the roots. The name comes from a node that has been read, and from the file otherwise.
-      Test: a counting `Fs`: `resolve` over the 8 members of a workspace with no `core` opens a `package.hype` 8 times, 72 today. Which member is `core` stays: the case with `hype.core` listed last.
-
-#### driver-18. A command has one list of its packages
-Files: `driver/{asked,package_graph,destination,main,format_run,editor,session,package_loader}.hype`
-Needs: driver-16, driver-17      Waits for the owner: nothing
-- [ ] `driver/asked.hype:21-112`, `driver/package_graph.hype:486-514`, `driver/destination.hype:56-88`: the members of a workspace are found twice, "is it a member of this one" is decided twice, and their files are read three times, once more for each program built. Target: `PackageGraph.asked`, `.programs`, `.program`, `.executable_name`. `Session.load` takes the graph. `build` and `run` make one for the command and one for each program. The folder of a test is `node.folder.at`, and `.` where that is empty.
-      What stays: a program is checked alone, and a manifest that is not read is told when its package's turn comes.
-      Test: `a_workspace_runs_its_program_and_the_tests_of_its_members` as it is, from the root, from `..` and by a path with a link in it; `StrayMember` for a member with a workspace of its own, by `check` and by `build`, with one text; two members with one `executable`, `SameExecutable`, also where the second has a manifest with errors, which is passed over.
-
-#### driver-25. Files are read first and declared after
-Files: `driver/{package_loader,loaded_file}.hype`
-Needs: driver-18      Waits for the owner: nothing
-- [ ] `driver/package_loader.hype:216-268,95-134`: a file is given to the program, which parses it, as soon as it is read, so files are parsed one after another. front-23 parses them on threads and needs them side by side. Target: `LoadedFile`, `LoadedPackage`, `read_package`, `read_core`, `declare`. `load_package`, `load_core` and `dependency` go. No behaviour changes.
-      Test, first over today's code: a workspace of `app`, which needs `b` and `a`, where `b` needs `a`: the names of `program.files()` are the workspace, then `app`, `b`, `a`, each with its manifest before its modules, then `core`. `a` needing `b` too is `Cycle` with the folders in today's order. A module of `b` that is not UTF-8 is the error told where there is a cycle behind it. `check --dump` of the compiler's own packages is the same before and after.
+The order is that of `Needs`. driver-26 stands where it belongs, before what waits for it.
 
 #### driver-26. A table is copied at its own size
 Files: `collections/table.hype`, `library/core/src/vec.hype` (a test)
@@ -657,25 +607,10 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `collections/table.hype:12`: a table that grew by doubling cannot be kept without the room it does not use. backend-14 keeps 3,628 functions of the compiler so, with 253 MiB that hold nothing. Target: `Table.fitted`.
       Test: five rows pushed, where a table has room for 8: `fitted` has the same rows under the same ids, and a row pushed to the copy is not in the first; an empty table gives an empty one. A `Heap` is one type that no test can put a counter into, so the room is held where it is made: in `vec.hype`, `Vec.from_slice` of 5 values has `room` 5, of one 4, of none 0.
 
-#### driver-19. The interners' table keeps the hash
-Files: `collections/interner.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] First the tests, over today's code: `IdTable` with 20 values whose hash is `0xffff_ffff_ffff_ffff`, so each starts at the last slot and goes round: every id before and after each growth, and one that is absent. `Interner`, `SliceInterner` and `StrInterner` with 1,000 values: ids in the order they came, and the same again. `copied` gives the same ids, and the two then grow apart. `Table` and `SideTable`: ids in order.
-- [ ] `collections/interner.hype:21-91`: interning is 7.4 % of a check. A probe reads each row it passes, the table fills to 7/8, growth hashes every row again and a new value is hashed twice. Target: `Slot`, three in four, `insert` with no closure.
-      Test: a hash that counts its calls: one for each `intern`, new or not, over 1,000 values. The table has 8 slots with 6 values, 16 with 7 to 12, 32 with 13 to 24.
-- [ ] `collections/interner.hype:169`: `copied` interns every slice again. Target: three buffers copied. sema-tables-17 adds `Interner.intern_new` to the file afterwards, and what else a copied body costs is `Mir.instance_of` of sema-tables-24.
-      Test: as above, with the count of hashes 0.
-
 #### driver-20. An interner is read one way
 Files: `collections/interner.hype`, and the callers in `compiler/hype`
-Needs: driver-19      Waits for the owner: nothing
-- [ ] `collections/interner.hype:107,182,199,204`: `get` is a search in one interner and a read in another, and a read is `[id]`, `get(id)` or `text(id)`. Target: `find(value)` and `[id]` in all three. `Interner.get`, `SliceInterner.get`, `StrInterner.text` go, 86 calls of `symbols.text(` among them. A change of names alone, by itself, right after the merge of what else touches `sema`.
-
-#### driver-21. A digest is a value
-Files: `collections/sha256.hype`, `manifest/content_hash.hype`, `driver/cache.hype`, `compiler/hype/link/src/{identity,macho}.hype`, `compiler/hype/AGENTS.md`
 Needs: nothing      Waits for the owner: nothing
-- [ ] `collections/sha256.hype:33`: 32 bytes of a known size are appended to a list on a heap, and each caller makes one. Target: `digest(message) -> Array[u8, DIGEST_LEN]`. `ContentHash.of_bytes`, `ContentList.holds` lose their `heap`. The reason for a second SHA-256 goes to `compiler/hype/AGENTS.md`.
-      Test: the published examples as today, and messages of 55, 56, 63, 64, 119 and 120 bytes, where the last block splits, against `library/crypto`'s values. The identity in an executable stays: the comparison of bytes in CI.
+- [ ] `collections/interner.hype:107,182,199,204`: `get` is a search in one interner and a read in another, and a read is `[id]`, `get(id)` or `text(id)`. Target: `find(value)` and `[id]` in all three. `Interner.get`, `SliceInterner.get`, `StrInterner.text` go, 86 calls of `symbols.text(` among them. A change of names alone, by itself, right after the merge of what else touches `sema`.
 
 #### driver-22. The search runs nothing twice
 Files: `driver/case_search.hype`, `compiler/hype/driver/AGENTS.md`
@@ -693,7 +628,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### driver-24. What nothing uses
 Files: `collections/*`, `manifest/*`, `driver/*`, `compiler/hype/{ide,lsp}/package.hype`, `compiler/hype/sema/src/{check,program}/*`, `compiler/hype/target/src/platform.hype`
-Needs: driver-1 to driver-23, driver-25, driver-26: it is the last of this area      Waits for the owner: nothing
+Needs: driver-1 to driver-23, driver-26: it is the last of this area      Waits for the owner: nothing
 - [ ] `collections/all_below.hype`: a range is an iterator, so `(0..count).all(…)` says it. Eleven calls in `sema`: `check/fit.hype:610,635,668,699`, `check/fallible.hype:229`, `program/types.hype:158`, `program/solve.hype:834,913,932,948,974`.
 - [ ] Items brought in and not used: `driver/child.hype:3` `StopError`; `driver/editor.hype:8,14`; `driver/failed_case.hype:13`; `driver/lsp_run.hype:9` `Next`; `driver/session.hype:4,8`; `driver/test_process.hype:7,10` `ChildRead`; `manifest/choice.hype:13`; `manifest/content_hash.hype:1` `DIGEST_LEN`; `manifest/package_option.hype:9` `Node`; `manifest/portable_name.hype:6` `panic`, `:8`; `manifest/tests.hype:16`.
 - [ ] The dependency `collections` of `compiler/hype/ide/package.hype:5` and `compiler/hype/lsp/package.hype:5`. Comments that say what is not so: `collections/sparse_maps.hype:12`, `manifest/entries.hype:51`, `manifest/content_hash.hype:13`, the last two with paths of Rust.
@@ -716,3 +651,9 @@ Needs: driver-1 to driver-23, driver-25, driver-26: it is the last of this area 
 - **driver-10.** The tries of a search are a value, `Tries`, that has the least so far and whether one was cut, in the place of two out-parameters.
 - **driver-11.** `ModuleFile.of` makes a module of a file and holds how deep it lies, for a folder on the disk and for a repository. A label given to `add` is not held to be free before the
   fetch where a dependency is of the same repository, as it may be the package itself, which has an answer of its own. A path in `workspace.hype` is held by `PackageGraph.require_workspace`, beside `require`.
+- **driver-14.** A member that states a key of its workspace has the one error, of the key, and its value is not read, by the bootstrap too.
+- **driver-15.** There is no trait `Repositories`: the methods of one ask no effect that it does not declare, and `manifest` declares none. The choice goes in two steps, each of which takes the one before:
+  `Choice.read` gives `Candidates`, and `Candidates.settle` gives `Settled`. Each takes one closure, so one `Releases` serves both, and no count of what is opened is left to test.
+  `Conflict` and `Candidates` have files of their own.
+- **driver-18.** The name of an executable is held against members that are strays too, as the bootstrap does: who builds another member is not told of a stray.
+- **driver-25.** A `LoadedFile` names no package: a `LoadedPackage` counts its modules, which follow each other. `declare` is a function that takes the loader whole, so nothing is read after it.

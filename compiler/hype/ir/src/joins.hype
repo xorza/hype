@@ -50,8 +50,7 @@ impl Joins {
     ) {
         let count = function.blocks.len()
         self.list.clear()
-        self.firsts.clear()
-        self.firsts.resize(count, None)
+        self.firsts.refill(count, None)
         mut is_ready = false
         for piece in pieces.list.ids() {
             if !pieces.is_value(piece) || !is_joined(dominators, pieces, piece) {
@@ -71,15 +70,11 @@ impl Joins {
     /// one that dominates it.
     fn start(self: &mut Self, function: &Function, preds: &Preds, dominators: &Dominators) {
         let count = function.blocks.len()
-        self.needs.clear()
-        self.needs.resize(count, None)
-        self.writes.clear()
-        self.writes.resize(count, None)
-        self.takes.clear()
-        self.takes.resize(count, None)
+        self.needs.refill(count, None)
+        self.writes.refill(count, None)
+        self.takes.refill(count, None)
         self.frontier.clear()
-        self.frontiers.clear()
-        self.frontiers.resize(count, None)
+        self.frontiers.refill(count, None)
         for block in function.blocks.ids() {
             let ways = preds.of(block)
             if ways.len() < 2 {

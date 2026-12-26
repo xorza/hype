@@ -1,3 +1,4 @@
+#include "inference.h"
 #include "reflection.h"
 #include <assert.h>
 
@@ -133,7 +134,8 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
             }
         }
     }
-    Expr *e = make_expr(c, n, MATCH, primitive("Never"), NULL);
+    BranchType given = {.type = primitive("Never"), .want = want};
+    Expr *e = make_expr(c, n, MATCH, given.type, NULL);
     e->value.arity = arity;
     tail = &e->first;
     Binding *outer = c->bindings;
@@ -213,20 +215,16 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
             *parts = make_expr(c, arm, LITERAL, primitive("usize"), NULL);
             (*parts)->value.bits = index++;
         } else {
-            *parts = check_tail(c, required(arm, R_VALUE), want, expect);
+            *parts = check_tail(c, required(arm, R_VALUE), given.want, expect);
         }
         branch->type = (*parts)->type;
         c->bindings = outer;
         if (!it.selected) {
             continue;
         }
-        if (e->type.kind == NEVER || e->type.kind == UNKNOWN) {
-            e->type = branch->type;
-        }
-        if (want.kind == UNKNOWN && e->type.kind != NEVER) {
-            want = e->type;
-        }
+        take_branch(c, &given, branch);
     }
+    e->type = given.type;
     c->turn = saved;
     *tail = values;
     if (complete) {

@@ -1,0 +1,60 @@
+//! What each closure of a program holds.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.map.Map
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use program.def.DefId
+use program.ty.TyId
+use value.symbol.Symbol
+
+pub struct Closures {
+    /// What each captures, as a tuple of a field for each, by the name it has in the body: `&T`,
+    /// `&mut T` or `T`, in the types of the body's own parameters. `()` where it captures nothing.
+    captures: Map[DefId, TyId],
+    /// The effects each holds what is passed for.
+    effects: Map[DefId, Vec[ClosureEffect]],
+    /// The captures of each closure type a body holds, with its arguments put in.
+    tuples: Map[TyId, TyId],
+}
+
+/// An effect that a closure holds what is passed for, by the name of the field.
+@derive(Copy, Eq)
+pub struct ClosureEffect { pub field: Symbol, pub effect_def: DefId }
+
+impl Closures {
+    pub fn new(heap: Heap) -> Closures {
+        Closures(captures: Map.new(heap), effects: Map.new(heap), tuples: Map.new(heap))
+    }
+
+    /// Keeps what the closure `def` captures, once its body is checked.
+    pub fn insert(self: &mut Self, def: DefId, captures: TyId, effects: Vec[ClosureEffect]) {
+        self.captures.insert(def, captures).drop()
+        self.effects.insert(def, effects.move()).drop()
+    }
+
+    /// What the closure `def` captures.
+    pub fn captures(self: &Self, def: DefId) -> TyId {
+        *(self.captures.get(&def) else {
+            panic("a closure's captures are known once its body is checked")
+        })
+    }
+
+    pub fn effects(self: &Self, def: DefId) -> &[ClosureEffect] {
+        (self.effects.get(&def) else {
+            panic("a closure's captures are known once its body is checked")
+        }).as_slice()
+    }
+
+    /// Keeps the captures of the closure type `ty`.
+    pub fn insert_tuple(self: &mut Self, ty: TyId, captures: TyId) {
+        self.tuples.insert(ty, captures).drop()
+    }
+
+    /// The captures of the closure type `ty`, where they are found yet.
+    pub fn tuple(self: &Self, ty: TyId) -> Option[TyId] {
+        self.tuples.get(&ty).map(|captures| *captures)
+    }
+}

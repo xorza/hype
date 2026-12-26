@@ -3,19 +3,31 @@
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
+use core.hash.Hash
+use core.map.Map
 use core.marker.Copy
-use core.number.parse_digits
+use core.number.{Parse, parse_digits}
 use core.panic.{assert, panic}
 use core.string.String
-use tasks.source.Family
+use net.family.Family
 
-/// The address of a machine, its bytes in the order they are written.
-@derive(Copy, Eq)
+/// The address of a machine, its bytes in the order they are written. The internet has these two kinds and gets no third.
+@derive(Copy, Eq, Hash)
 export enum Ip { V4(bytes: Array[u8, 4]), V6(bytes: Array[u8, 16]) }
 
 /// A machine, and one of its ports.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Hash)
 export struct Address { export ip: Ip, export port: u16 }
+
+/// A text is no `Ip`, or no `Address`.
+@derive(Copy, Eq)
+export struct AddressError { }
+
+impl Show for AddressError {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put("not an address")
+    }
+}
 
 comptime ANY: Ip = Ip.V6(Array.filled(0))
 
@@ -29,8 +41,7 @@ impl Ip {
         self == ANY || self == Ip.V4([0, 0, 0, 0])
     }
 
-    /// The address a text is: `192.0.2.1`, or one as `2001:db8::1`. `::ffff:192.0.2.1` is the first of these, written as IPv6.
-    export fn parse(text: &Str) -> Option[Ip] {
+    fn of_text(text: &Str) -> Option[Ip] {
         if text.contains(":") {
             return Some(parse_v6(text)?.plain())
         }
@@ -40,7 +51,7 @@ impl Ip {
             if count == 4 {
                 return None
             }
-            bytes[count] = parse_byte(part)?
+            bytes[count] = u8.checked_from(parse_decimal(part)?)?
             count += 1
         }
         if count == 4 { Some(Ip.V4(bytes)) } else { None }
@@ -79,7 +90,41 @@ impl Ip {
     }
 }
 
+/// The address a text is: `192.0.2.1`, or one as `2001:db8::1`. `::ffff:192.0.2.1` is the first of these, written as IPv6.
+impl Parse for Ip {
+    type Error = AddressError
+
+    fn parse(text: &Str) -> Result[Ip, AddressError] {
+        let ip = Ip.of_text(text) else { fail AddressError() }
+        Ok(ip)
+    }
+}
+
+/// What `Show` writes: `192.0.2.1:80`, or `[2001:db8::1]:80`, whose brackets part the port from the groups.
+impl Parse for Address {
+    type Error = AddressError
+
+    fn parse(text: &Str) -> Result[Address, AddressError] {
+        let address = Address.of_text(text) else { fail AddressError() }
+        Ok(address)
+    }
+}
+
 impl Address {
+    fn of_text(text: &Str) -> Option[Address] {
+        let (ip:, port:) = match text.strip_prefix("[") {
+            Some(rest) => {
+                let (before:, after:) = rest.split_once("]:")?
+                (ip: parse_v6(before)?.plain(), port: after)
+            },
+            None => {
+                let (before:, after:) = text.split_once(":")?
+                (ip: Ip.of_text(before)?, port: after)
+            },
+        }
+        Some(Address(ip:, port: u16.checked_from(parse_decimal(port)?)?))
+    }
+
     /// The port at every address of this machine, of both kinds. A listener at port 0 is given a free one.
     export fn any(port: u16) -> Address {
         Address(ip: ANY, port:)
@@ -101,13 +146,13 @@ impl Address {
     }
 }
 
-/// A number up to 255 with no zero before it, which some read as the mark of base 8.
-fn parse_byte(text: &Str) -> Option[u8] {
-    if text.len() > 3 || text.len() > 1 && text.starts_with("0") {
+/// A number with no zero before it, which some read as the mark of base 8.
+fn parse_decimal(text: &Str) -> Option[u64] {
+    if text.len() > 1 && text.starts_with("0") {
         return None
     }
     let value = parse_digits(text, 10) catch _ { return None }
-    u8.checked_from(value)
+    Some(value)
 }
 
 fn parse_v6(text: &Str) -> Option[Ip] {
@@ -139,7 +184,7 @@ fn parse_groups(text: &Str, bytes: &mut Array[u8, 16]) -> Option[usize] {
             return None
         }
         if part.contains(".") {
-            let ip = Ip.parse(part)?
+            let ip = Ip.of_text(part)?
             let four = match ip {
                 .V4(four) => four,
                 .V6(_) => return None,
@@ -276,7 +321,7 @@ test "a text is read as an address, or is none" fn(heap: Heap) {
         (text: "1:2:3:4:5:6:1.2.3.4", shown: "1:2:3:4:5:6:102:304"),
     ]
     for (text:, shown:) in &good {
-        let ip = Ip.parse(*text) else { panic("`${*text}` is an address") }
+        let ip = Ip.parse(*text) catch _ { panic("`${*text}` is an address") }
         assert(String.from(heap, "${ip}").as_str() == *shown)
     }
     let bad = [
@@ -303,8 +348,50 @@ test "a text is read as an address, or is none" fn(heap: Heap) {
         "fe80::1%eth0",
     ]
     for text in &bad {
-        if Ip.parse(*text) is Some(_) {
+        if Ip.parse(*text) != Err(AddressError()) {
             panic("`${*text}` is no address")
         }
     }
+}
+
+test "an address with its port is what is written of it" fn(heap: Heap) {
+    for text in &["192.0.2.1:80", "0.0.0.0:0", "[2001:db8::a]:65535", "[::]:1"] {
+        let address = Address.parse(*text) catch _ { panic("`${*text}` is an address") }
+        assert(String.from(heap, "${address}").as_str() == *text)
+    }
+    assert(Address.parse("[::ffff:10.0.0.7]:1") == Ok(Address(ip: Ip.V4([10, 0, 0, 7]), port: 1)))
+    let bad = [
+        "",
+        ":80",
+        "1.2.3.4",
+        "1.2.3.4:",
+        "1.2.3.4:65536",
+        "1.2.3.4:080",
+        "1.2.3.4:+80",
+        "1.2.3.4:80:80",
+        "[1.2.3.4]:80",
+        "::1",
+        "::1:80",
+        "[::1]",
+        "[::1]80",
+        "[::1:80",
+        "[]:80",
+        "[::1]:",
+    ]
+    for text in &bad {
+        if Address.parse(*text) != Err(AddressError()) {
+            panic("`${*text}` is no address")
+        }
+    }
+    assert(String.from(heap, "${AddressError()}").as_str() == "not an address")
+}
+
+test "an address made anew is the same key" fn(heap: Heap) {
+    mut ports: Map[Address, u32] = Map.new(heap)
+    ports.insert(Address.local(1), 7).drop()
+    ports.insert(Address.any(1), 8).drop()
+    ports.insert(Address.local(2), 9).drop()
+    assert(ports.get(&Address(ip: Ip.V4([127, 0, 0, 1]), port: 1)) == Some(&7))
+    assert(ports.get(&Address(ip: Ip.V6(Array.filled(0)), port: 1)) == Some(&8))
+    assert(ports.get(&Address.local(3)) is None)
 }

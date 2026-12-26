@@ -101,8 +101,8 @@ impl Rewrite {
 
     /// The item of the file that holds `at`.
     pub fn item_around(self: &Self, at: Span) -> Span {
-        let ast = self.program.ast(self.file)
-        let text = self.program.files()[self.file].text()
+        let ast = self.program.sources.ast(self.file)
+        let text = self.program.sources.files()[self.file].text()
         let items = match ast.node(ast.root()) {
             .File(items:, ..) => ast.list(items),
             _ => &[],
@@ -126,8 +126,8 @@ impl Rewrite {
     /// Whether each comment in what the edits replace is in what they write, and there once.
     pub fn keeps_comments(self: &Self) -> bool {
         let program = self.program
-        let ast = program.ast(self.file)
-        let text = program.files()[self.file].text()
+        let ast = program.sources.ast(self.file)
+        let text = program.sources.files()[self.file].text()
         for Edit(at:, ..) in &self.edits {
             for comment in &comments_in(program.heap, ast, text, *at) {
                 mut count = 0_usize
@@ -160,7 +160,7 @@ impl Rewrite {
         let program = self.program
         let name = program.name(def)
         let of = program.defs[def]
-        let module = program.module(self.module)
+        let module = &program.sources.modules[self.module]
         if module.items.get(&of.name) is Some(own) {
             if *own != def {
                 fail self.is_taken(name)
@@ -198,8 +198,8 @@ impl Rewrite {
     pub fn finish(mut self: Self) -> Result[Vec[Change], String] {
         let heap = self.program.heap
         let file = self.file
-        let text = self.program.files()[file].text()
-        let ast = self.program.ast(file)
+        let text = self.program.sources.files()[file].text()
+        let ast = self.program.sources.ast(file)
         mut changes: Vec[Change] = Vec.new(heap)
         if !self.used.is_empty() {
             let lines = UsedLines.new(heap, ast, text, text.len()) else {
@@ -226,10 +226,10 @@ impl Rewrite {
                     match piece {
                         .Text(text) => written.append(text.as_str()),
                         .Kept(file:, at:) => {
-                            written.append(self.program.files()[*file].slice(*at))
+                            written.append(self.program.sources.files()[*file].slice(*at))
                         },
                         .Short(file:, name:, ..) => {
-                            written.append(self.program.files()[*file].slice(*name))
+                            written.append(self.program.sources.files()[*file].slice(*name))
                             written.append(":")
                         },
                         .Declares(name) | .Reads(name) => {

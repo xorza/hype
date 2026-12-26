@@ -12,14 +12,17 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use program.{Program, assoc_regions}
-use program.adt_region.{TypeRegion, Variance}
-use program.assoc_regions.{ArgRegions, OfRegion}
-use program.regions.{declared_regions, handed_params, region_count, regions_of_type}
+use drive.check
+use program.Program
+use program.adt_region.{TypeRegion, Variance, region_count, regions_of_type}
 use program.result_source.ResultSource
+use program.shape.OfRegion
 use program.tests.{empty_program, rendered}
 use program.ty.{Arg, TyId, TysId}
 use source.source_file.file_of
+use types.assoc_regions
+use types.assoc_regions.ArgRegions
+use types.regions.{declared_regions, handed_params}
 
 /// One thing a signature states: that `long` outlives `short`.
 @derive(Copy, Eq)
@@ -106,7 +109,7 @@ pub(parent) fn state_contract(
     assert(signed.params.len() == params.len())
     scratch.written.clear()
     if signed.groups.is_empty() {
-        let given = program.positions.get(signed.given)
+        let given = program.types.positions.get(signed.given)
         for position in 0..signed.result.regions.len() {
             if !given.contains(&position) {
                 scratch.written.push(position)
@@ -141,7 +144,7 @@ pub(parent) fn state_contract(
         Variance.Covariant,
         |each| scratch.in_type.push(each),
     )
-    for source in program.result_sources.get(signed.sources) {
+    for source in program.types.result_sources.get(signed.sources) {
         let nth = source.param()
         let value = signed.params[nth].as_ref() else { continue }
         // A borrow of the value lasts no longer than what the value refers to.
@@ -377,7 +380,7 @@ test "a call and a body are told the same of a signature" fn(heap: Heap) {
         fn main() { }
     "
     program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)).drop()
-    program.check()
+    check(&mut program)
     assert(rendered(&program).as_str() == "")
     let of_name = |name: &Str| {
         for def in program.defs.ids() {

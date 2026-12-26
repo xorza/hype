@@ -1,0 +1,10 @@
+//- package
+name = "Corpus.values"
+version = "1.4"
+executable = "Game"
+unsafe = 1
+options = [audio]
+allow_unsafe = "hype.std"
+dependencies = "std"
+//- main
+fn main() { }

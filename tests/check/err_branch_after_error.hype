@@ -1,0 +1,40 @@
+//- package
+name = "corpus.err_branch_after_error"
+//- main
+// A branch with an error states no type, so what the others leave open is not told of: it may have
+// stated it. The first of the others with a type states the type of all.
+enum Os { Linux, Windows }
+
+comptime OS = Os.Linux
+
+fn numbers(c: bool, n: u8) {
+    let a = if c { missing } else { 0 }
+    let b = if c { 0 } else { missing }
+    let d = match n {
+        1 => return,
+        2 => missing,
+        3 => 0,
+        _ => None,
+    }
+    let e = comptime if true { missing } else { 0 }
+    let f = comptime match OS { .Linux => missing, .Windows => None }
+}
+
+fn typed(c: bool, n: u8) {
+    let a = if c { missing } else { 1_u8 }
+    let b: i64 = a
+    let d = match n {
+        1 => missing,
+        2 => 1_u8,
+        _ => 2_i32,
+    }
+    let e: i64 = d
+    let f = comptime if true { missing } else if false { 1_u8 } else { 2_i32 }
+    let g: i64 = f
+}
+
+// With no such error it is told of.
+fn alone(c: bool) {
+    let a = if c { 1 } else { 0 }
+    let b = if c { None } else { return }
+}

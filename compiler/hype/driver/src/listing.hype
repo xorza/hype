@@ -9,10 +9,12 @@ use core.vec.Vec
 use edit_error.EditError
 use folder.Folder
 use load_error.LoadError
-use manifest.choice.Conflict
+use manifest.choice.conflict.Conflict
 use manifest.dependency.Dependency
 use manifest.package.{MANIFEST_FILE, Manifest}
 use manifest.release.Origin
+use manifest.repository.Repository
+use manifest.root_rules.RootRules
 use manifest.workspace.WORKSPACE_FILE
 use package_files.exists
 use package_graph.PackageGraph
@@ -41,20 +43,18 @@ impl Listing {
     /// Reads those of the package or the workspace in `folder`.
     pub fn read(heap: Heap, folder: &Str) -> Result[Listing, LoadError]
             uses Fs {
-        mut graph = PackageGraph.new(heap, Reader.Command)
-        let folder = Folder.asked(heap, folder, Reader.Command)?
-        let workspace_file = folder.file(heap, WORKSPACE_FILE)
-        let package_file = folder.file(heap, MANIFEST_FILE)
-        let (here:, workspace:) = if exists(heap, workspace_file.at.as_str())? {
-            let place = graph.read_workspace(folder.move())?
-            (here: Stating.Workspace(place), workspace: Some(place))
-        } else if exists(heap, package_file.at.as_str())? {
-            let node = graph.reach(folder.move())
-            graph.roots.push(node)
-            graph.require(node)?
-            (here: Stating.Package(node), workspace: graph.nodes[node].workspace)
-        } else {
-            fail LoadError.Edit(path: package_file.shown.move(), cause: EditError.NoManifest)
+        mut graph = PackageGraph.asked(heap, folder, Reader.Command)?
+        let (here:, workspace:) = match graph.asked_workspace {
+            Some(place) => (here: Stating.Workspace(place), workspace: Some(place)),
+            None => {
+                let node = graph.roots[0]
+                let (at:, shown:) = graph.nodes[node].folder.file(heap, MANIFEST_FILE)
+                if !exists(heap, at.as_str())? {
+                    fail LoadError.Edit(path: shown.move(), cause: EditError.NoManifest)
+                }
+                graph.require(node)?
+                (here: Stating.Package(node), workspace: graph.nodes[node].workspace)
+            },
         }
         mut files: Vec[Stating] = Vec.new(heap)
         if workspace is Some(workspace) {
@@ -91,10 +91,11 @@ impl Listing {
         }
     }
 
-    pub fn pins(self: &Self, of: Stating) -> &[Dependency] {
+    /// What a file states for the whole build: `None` for a member of a workspace.
+    pub fn rules(self: &Self, of: Stating) -> Option[&RootRules] {
         match of {
-            .Package(node) => self.graph.whole_manifest(node).pins(),
-            .Workspace(place) => self.graph.whole_workspace(place).pins(),
+            .Package(node) => self.graph.whole_manifest(node).rules(),
+            .Workspace(place) => Some(self.graph.whole_workspace(place).rules()),
         }
     }
 
@@ -103,10 +104,10 @@ impl Listing {
     }
 
     /// Whether a file has a dependency on a package of the repository at `address`.
-    pub fn has_repository(self: &Self, address: &Str) -> bool {
+    pub fn has_repository(self: &Self, address: &Repository) -> bool {
         self.files.iter().any(|file| {
             self.dependencies(*file).iter().any(|one| match &one.source {
-                .Repository(release) => release.origin.repository.as_str() == address,
+                .Repository(release) => &release.origin.repository == address,
                 .Folder(_) => false,
             })
         })

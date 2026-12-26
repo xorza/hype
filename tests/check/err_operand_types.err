@@ -118,9 +118,6 @@ src/main.hype:91:19: error: a number needs a type here: a suffix, as `5_i32`, or
 src/main.hype:93:23: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let e = id(Two(a: 1, b: None))
                       ^
-src/main.hype:93:29: error: nothing here states the argument of `T`: a call states it in `[]`
-    let e = id(Two(a: 1, b: None))
-                            ^^^^
 src/main.hype:94:25: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let f = Later(f: || 1)
                         ^

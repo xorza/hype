@@ -205,7 +205,7 @@ impl Question {
     ) -> Result[(), String] {
         let Checked(program:, file:, folder:) = checked
         let (heap:, id:) = (heap: program.heap, id: &self.id)
-        let source = &program.files()[file]
+        let source = &program.sources.files()[file]
         let (at:, what:) = match &self.kind {
             .Colors => {
                 let colors = colors(program, file)
@@ -293,7 +293,7 @@ fn file_places(
 ) -> Vec[FilePlace] {
     mut all: Vec[FilePlace] = Vec.new(program.heap)
     for place in places {
-        let source = &program.files()[place.file]
+        let source = &program.sources.files()[place.file]
         let uri = name_of(program.heap, documents, source) else { continue }
         all.push(FilePlace(uri: uri.move(), range: range(source, place.span, encoding)))
     }

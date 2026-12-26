@@ -1,0 +1,10 @@
+//! The days of the week.
+
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+
+/// A day of the week, which has no eighth. The week is that of [ISO 8601](https://www.iso.org/iso-8601-date-and-time-format.html), so a Monday is
+/// the first.
+@derive(Copy, Eq, Show)
+export enum Weekday { Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday }

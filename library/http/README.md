@@ -11,7 +11,7 @@ on a version, HTTP/2 where both have it, and a program is the same for either. W
 use http.client.Client
 use http.limits.ClientLimits
 use http.url.Url
-use tls.client.config.ClientConfig
+use tls.client_config.ClientConfig
 use tls.trust.Trust
 
 let trust = Trust.system(heap)?
@@ -26,7 +26,7 @@ client.close()
 
 - **A program has one `Client`** and lends it to each task that asks, as it keeps the connections for the requests that come after.
 - **The settings of TLS are the program's**, lent to the client: whom it trusts to say who a server is, here whom the system does, and a certificate of its own
-  where a server asks for one. A client of `http` alone is lent those of `Trust.new(heap)`, which trusts nobody and reads no file.
+  where a server asks for one. A client of `http` alone is lent those of `Trust.of(Authorities.new(heap))`, which trusts nobody and reads no file.
 - **A status is no error**: `answer.status` tells what became of the request, and an error that nothing did.
 - **`client.send` takes a method, headers and a whole body**, and follows redirects. `client.start` gives an `Exchange`, whose body is written piece by
   piece, while another task may read the answer:
@@ -36,7 +36,7 @@ client.close()
   exchange.write(piece).await()?
   exchange.finish().await()?
   let head = exchange.answer().await()?
-  let count = exchange.body.read(&mut room).await()?
+  let count = exchange.body().read(&mut room).await()?
   exchange.close()
   ```
 - **`Tasks.timeout` bounds a request**, as it does any other wait. Each wait for the server is bounded without it too, by `ClientLimits`: 30 s for reaching it, 60 s
@@ -51,12 +51,12 @@ A server is one call, which runs its last argument with each request:
 
 ```
 use http.limits.ServerLimits
-use http.server.serve
+use http.server.{Listener, serve}
 use http.status.Status
 use http.transport.Over
 use std.net.address.Address
-use tls.provider.sign.CertifiedKey
-use tls.server.config.ServerConfig
+use tls.certified_key.CertifiedKey
+use tls.server_config.ServerConfig
 
 let certified = CertifiedKey.from_pem(heap, certificates, key)?
 let config = ServerConfig.new(heap, certified.move())
@@ -64,9 +64,9 @@ let listener = Net.listen(Address.any(443))?
 let signals = Signals.listen()
 let result = serve(
     heap,
-    &listener,
+    Listener.Tcp(&listener),
     Over.Tls(&config),
-    &ServerLimits(),
+    ServerLimits(),
     async || signals.wait().await().drop(),
     async |request| match request.path() {
         "/" => request.answer(Status.OK, "hello".as_bytes()).await().drop(),

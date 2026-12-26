@@ -2,12 +2,12 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/error.rs
 
+use certificate_error.CertificateError
 use core.cmp.Eq
 use core.convert.From
 use core.fmt.{Show, Writer}
 use core.marker.Copy
 use enums.{AlertDescription, ContentType, HandshakeType}
-use verification.error.CertificateError
 
 /// Why a connection failed.
 @non_exhaustive

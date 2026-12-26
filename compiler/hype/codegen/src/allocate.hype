@@ -152,19 +152,14 @@ impl Allocator {
         self.lives.find(function, selected, &self.preds)
         let insts = function.insts.len()
         let blocks = function.blocks.len()
-        self.homes.clear()
-        self.homes.resize(insts, None)
+        self.homes.refill(insts, None)
         self.occupied = NO_REGS
-        self.passed.clear()
-        self.passed.resize(insts, 0)
-        self.leaving_at.clear()
-        self.leaving_at.resize(insts, None)
-        self.entering_at.clear()
-        self.entering_at.resize(insts, None)
+        self.passed.refill(insts, 0)
+        self.leaving_at.refill(insts, None)
+        self.entering_at.refill(insts, None)
         self.hints.clear()
         self.hints.push_all(selected.hints.as_slice())
-        self.at_ends.clear()
-        self.at_ends.resize(blocks, NO_RUN)
+        self.at_ends.refill(blocks, NO_RUN)
         self.calls.clear()
         self.calls_behind = 0
         for id in function.blocks.ids() {
@@ -210,10 +205,7 @@ impl Allocating {
         self.now = place(id, block.params.start())
         self.block_end = end_place(self.function, id)
         let around = self.by.loops.of(id)
-        self.loop_end = match around {
-            Some(around) => Some(end_place(self.function, around.last)),
-            None => None,
-        }
+        self.loop_end = around.map(|around| end_place(self.function, around.last))
         for to in block.end.targets() {
             for value in self.by.lives.entering(to) {
                 self.by.leaving_at[value.index()] = Some(id)

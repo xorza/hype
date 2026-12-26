@@ -5,24 +5,22 @@ use core.map.Map
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
-use hir.BindingId
 use program.Program
 use program.condition.{ConditionId, condition_of, condition_of_impl}
 use program.def.DefId
+use program.generic_param.own_args
+use program.goal.self_arg
 use program.impl_block.{ImplId, Owner, OwnerRef}
-use program.instance.Instance
+use program.instance.{Instance, specialized}
+use program.local.Local
 use program.module.ModuleId
-use program.package.Symbol
-use program.reflected.{FieldsIn, Reflected}
+use program.reflected.Reflected
 use program.reported.Reported
-use program.solve.self_arg
-use program.specialize.specialized
 use program.trait_ref.BoundsOf
 use program.ty.{ArgsId, TyId}
-use resolve.own_args
 use source.source_file.FileId
 use syntax.node.NodeId
-use syntax.token.TokenId
+use value.symbol.Symbol
 
 /// Where something is read: which names stand there, and what holds.
 pub struct Scope {
@@ -62,25 +60,6 @@ pub struct Scope {
     hidden: Vec[(name: Symbol, local: Option[Local])],
 }
 
-/// What a name a body declares stands for.
-@derive(Copy, Eq)
-pub enum Local {
-    /// A `let`, a `mut`, a parameter or a pattern's: a value the program computes as it runs.
-    Binding(binding: BindingId),
-    /// A `comptime` binding: a value known when the program is compiled.
-    Comptime(def: DefId),
-    /// A binding of the body around a comptime value, which the value cannot read: it is
-    /// computed before the body runs.
-    Outer,
-    /// The `a` of the pattern `v(a)`: all that the variant `of` holds, no value of its own.
-    /// `first` and those after it are the bindings of its fields, in their order, all declared at
-    /// `token`.
-    Payload(of: FieldsIn, first: BindingId, token: TokenId),
-    /// The name of a `comptime for`, or a `comptime` binding of a type, a field or another
-    /// thing a type is asked of.
-    Reflected(value: Reflected),
-}
-
 /// What `Self` stands for in an item of an `impl` block or of a trait.
 @derive(Copy, Eq)
 pub enum SelfOf {
@@ -97,7 +76,7 @@ impl Scope {
     pub fn of_module(program: &Program, module: ModuleId) -> Scope {
         Scope(
             module:,
-            file: program.modules[module].file,
+            file: program.sources.modules[module].file,
             self_of: None,
             reading: None,
             env: Run.new(0, 0),
@@ -128,13 +107,13 @@ impl Scope {
             .Trait(..) => Some(Ok(SelfOf.Trait)),
             .Struct(owner) => Some(match own_args(program, owner) {
                 Some(args) => Ok(SelfOf.Ty(OwnerRef(owner: Owner.Adt(owner), args:))),
-                None => Err(Reported()),
+                None => Err(program.assert_reported()),
             }),
             .Body(..) => panic("a closure is checked with its body"),
         }
         scope.reading = Some(BoundsOf.Def(def))
-        scope.env = program.env_of(BoundsOf.Def(declared), program.bounds[declared])
-        scope.generic_scope = program.generics[declared]
+        scope.env = program.env_of(BoundsOf.Def(declared), program.defs.bounds[declared])
+        scope.generic_scope = program.defs.generics[declared]
         scope.instance_args = instance_args
         scope
     }
@@ -142,11 +121,11 @@ impl Scope {
     /// An `impl` block: its parameters, its condition, and its bounds, where they are read. Its
     /// header says what `Self` is, and so names none.
     pub fn of_impl(program: &Program, block: ImplId) -> Scope {
-        mut scope = Scope.of_module(program, program.impls[block].module)
+        mut scope = Scope.of_module(program, program.defs.impls[block].module)
         scope.known = condition_of_impl(program, block)
         scope.reading = Some(BoundsOf.Impl(block))
-        scope.env = program.env_of(BoundsOf.Impl(block), program.impl_bounds[block])
-        scope.generic_scope = program.impl_generics[block]
+        scope.env = program.env_of(BoundsOf.Impl(block), program.defs.impl_bounds[block])
+        scope.generic_scope = program.defs.impl_generics[block]
         scope
     }
 
@@ -225,7 +204,7 @@ impl Scope {
 /// What `Self` stands for in the `impl` block `block`, whose type is read: nothing in one of an
 /// effect.
 fn block_self(program: &Program, block: ImplId) -> Option[Result[SelfOf, Reported]] {
-    match program.impls[block].of {
+    match program.defs.impls[block].of {
         .Ty(target: .Done(target), ..) => match target {
             Ok(OwnerRef(owner: .Effect(..), ..)) => None,
             Ok(each) => Some(Ok(SelfOf.Ty(each))),

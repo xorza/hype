@@ -580,29 +580,6 @@ Moves alone.
 
 ### Tests that would have found them
 
-#### backend-9. Hold each step of `ir` to what a function does
-Files: `ir/src/run.hype`, `ir/src/run/tests.hype`, `ir/src/writer.hype`, `ir/src/thread.hype`, `ir/src/search.hype`, `ir/src/dominators.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `ir/src/writer.hype:467`: `eval` runs one block for the tests of the writer, and no test runs a function over its blocks. No step that changes ways has a unit test. Target: `ir/src/run.hype` as in section 2. The tests of the writer use `trace`, and `eval` goes.
-      Test: a function that adds 1 to a slot in a loop until it is its parameter, then calls with it: for 3, `Returned([3])` with one call `[3]`; for a limit of steps too small, `OutOfSteps`; a check that fails, `Panicked(Overflow)` and no later call.
-- [ ] `ir/src/thread.hype`, `rewrite.hype`, `joins.hype`, `search.hype`, `inline.hype`: nothing holds that they keep what a function does. Target: `ir/src/run/tests.hype`. `random_form` makes 10 blocks with two parameters. A test compares a parameter or a constant with a constant from 0 to 3 by `Eq`, `Ne` or `Below`. A block may write a slot, read it, call with its number, or check. Half of the forms lead forward only, half anywhere.
-      Test: 400 forms of fixed seeds, and for each all 25 pairs of words from 0 to 4: `trace` is the same before and after `rewrite`, after `thread` with a `rewrite`, after `join` with a `rewrite`, after `search` with a `rewrite`, and after `expand` into a function that calls the form. `verify` holds each result. A pair that is `OutOfSteps` before is left out, and a count says that at least half are not.
-      By hand, the form of `f` in `tests/run/shared_ways.hype` after its first round: `0: y != 0 → 2, 1`, `1: x != 5 → 2, 3`, `2: x != 5 → 3, 4`, `3: x != 7 → 5, 6`, where 4, 5 and 6 return 1, 3 and 2. After `thread`, (7, 0) gives 2, (7, 1) 2, (5, 0) 3, (5, 1) 1 and (6, 0) 3.
-- [ ] `ir/src/search.hype:392`: the test of a chain counts instructions and not where a word leads. Target: in the same test, `trace` for the words 9, 10, 11, 45, 79, 80 and 81: the return of its own block for 10 and 80, and that of no case for the others, before and after.
-
-#### backend-10. Compare each operation at compile time with a run
-Files: `tests/run/comptime_integers.hype`, `comptime_conversions.hype`, `comptime_halves.hype`, `comptime_floats.hype`, `comptime_tags.hype`, each with its `.out`, all in `tests/run`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `tests/run/half.hype:23`: what an operation means is written in `compiler/hype/sema/src/value/` for the interpreter and in `ir/src/build.hype` with `codegen` for a run. One case compares the two, for `f16` alone. Target: five cases by its pattern. One function for each operation gathers a hash over a table of numbers. The program prints the hash of a `comptime` constant and the one of a run
-      whose numbers went through `hidden_address`, and `true` where they are equal.
-      Test, the tables:
-      `comptime_integers`: each operator, shift and count at widths 1, 7, 8, 9, 31, 32, 33, 63 and 64, with and without a sign, over the least, the least plus 1, -1, 0, 1, the largest less 1 and the largest, with `checked_` forms where an operator may panic.
-      `comptime_conversions`: `from` where it fits, `checked_from` and `wrapping_from` for each pair of `i7 u8 i32 u64 f32 f64 char`, over both bounds of the narrower type and their neighbours, both signs, infinities and NaN.
-      `comptime_halves`: the same with `f16`, a case of its own, for `compiler/hype` alone.
-      `comptime_floats`: `+ - * /`, `mul_add`, `sqrt`, rounding and comparisons, over zeros of both signs, the least and the largest number, infinities and NaN, each NaN counted as one.
-      `comptime_tags`: enums of 2, 3 and 66 variants over `bool`, `char`, `i7`, `u7`, `i63` and a reference, at the first, the last and the two numbers on each side of the sign bit.
-      Each prints two equal hashes and `true`. Planted: with backend-2 or backend-3 taken back, `comptime_halves` or `comptime_tags` prints `false`.
-
 #### backend-11. Let the checker of a plan hold all that `Needs` says
 Files: `codegen/src/check_plan.hype`, `codegen/src/allocate/tests.hype`, `codegen/src/moves.hype`, `codegen/src/moves/tests.hype`, `codegen/src/frame.hype`, `codegen/AGENTS.md`
 Needs: backend-8      Waits for the owner: nothing
@@ -625,7 +602,7 @@ Needs: backend-11      Waits for the owner: nothing
 
 #### backend-13. Hold a function of the form to its signature
 Files: `ir/src/verify.hype`, `ir/src/program.hype`, `ir/src/dump.hype`, `ir/src/inst.hype`
-Needs: backend-9, backend-12      Waits for the owner: nothing
+Needs: backend-12      Waits for the owner: nothing
 - [ ] `ir/src/verify.hype:158`, `:270`: a function may return, take or pass another number of values than its signature has, or of other classes, and `--verify` says nothing. A step that puts one function into another makes such mistakes. Target: `Steps.hold` gives `verify` the program and the instance. New faults `WrongReturn(block)`, `WrongParams`, `WrongArgument(call, nth)` for calls of `Callee.Function`, by the leaves of
       `Leaves.passed`; `NoCall` where a call has more `Given`s than results; `NoSlot(value)`. Test: the table in `ir/src/verify.hype:371` gets one case of each, and the right form beside it passes.
 - [ ] `ir/src/program.hype:230`: `link_threads` changes the callee of calls, and nothing holds the result. Target: `steps.hold("link threads", …)` for each function it changed. Test: that of `NoSlot` and the others above.
@@ -692,7 +669,7 @@ Moves alone.
 
 #### backend-26. Say each thing about the form once
 Files: `ir/src/{build,c_rules,leaves,lanes,inst,vectors,function,pieces,tracker,thread,variable,dominators}.hype`, `ir/src/build/wait.hype`, `codegen/src/types.hype`, `compiler/hype/sema/src/program/layouts.hype`
-Needs: backend-9, backend-25      Waits for the owner: nothing
+Needs: backend-25      Waits for the owner: nothing
 - [ ] `ir/src/build.hype:238`, `ir/src/build/wait.hype:145`, `ir/src/c_rules.hype:103`, `ir/src/vectors.hype:39`: four functions ask for a layout or panic, as `known_layout` does. Target: `export fn known_layout` in `compiler/hype/sema/src/program/layouts.hype:33`, and the four go.
 - [ ] `ir/src/c_rules.hype:10`, `ir/src/lanes.hype:7`: `Leaf` and `Class` each close a ring of two modules. Target: `Leaf` stands beside `Access` in `ir/src/inst.hype`, and `Lanes.class` becomes `Class.of_lanes` there.
 - [ ] `ir/src/pieces.hype:95`, `ir/src/tracker.hype:353`: both find the place of a slot that an address is of, with two structs of one name, and `pieces` keeps a table as long as the function for it. Target: `Function.slot_place`, and `pieces.sums` goes. `live` and `writer` ask something else and stay. Test: `slot_place` of a slot is (slot, 0), of slot + 8 + 16 (slot, 24), of a parameter + 8 `None`, of slot + a parameter `None`.
@@ -716,7 +693,7 @@ Needs: backend-8      Waits for the owner: nothing
 
 #### backend-29. Take the checks off a difference that a test before allows
 Files: `ir/src/writer.hype`, `tests/ir/known.hype`, `tests/ir/known.ir`
-Needs: backend-9      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `ir/src/writer.hype:342`: what a test says is kept with the earlier value on the left. Before `a - b` the question is asked as it is written. So `if a >= b { a - b }` loses its check only where `a` was given first, and the usual `if start <= end { end - start }` keeps it. Target: `fn known_test(self: &Self, test: Test) -> Option[bool]`, which puts a test into the form that is kept, looks it up and asks the bounds. `decided` and `simpler` both use it. Test: `tests/ir/known.hype` gets
       `left_after(b: u32, a: u32)` with the body of `left`: its form has `SubWrapping` and no `Check`, as `left` has.
 

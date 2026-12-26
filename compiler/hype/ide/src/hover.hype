@@ -37,24 +37,34 @@ fn said_of(program: &Program, meaning: Meaning) -> Option[String] {
     mut said = String.from(program.heap, "```hype\n")
     let (file:, docs:) = match meaning {
         .Binding(place) => {
-            let Holds(ty:, mutability:, ..) = program.record.as_ref()?.holds_of(place)?
+            let Holds(ty:, mutability:, ..) = program.editor.as_ref()?.record.holds_of(place)?
             let TokenKey(file:, token:, ..) = place
             if mutability == Mutability.Mutable {
                 said.append("mut ")
             }
-            let name = token_text(program.ast(file).tokens(), program.files()[file].text(), token)
+            let name = token_text(
+                program.sources.ast(file).tokens(),
+                program.sources.files()[file].text(),
+                token,
+            )
             said.append("${name}: ${ty_name(program, ty)}")
             (file:, docs: NO_NODES)
         },
         .Declared(node) => {
-            let ast = program.ast(node.file)
-            declaration(program.heap, ast, program.files()[node.file].text(), node.node, &mut said)
+            let ast = program.sources.ast(node.file)
+            declaration(
+                program.heap,
+                ast,
+                program.sources.files()[node.file].text(),
+                node.node,
+                &mut said,
+            )
             (file: node.file, docs: docs_of(ast.node(node.node)))
         },
         .Module(module) => {
-            let file = program.module(module).file()
-            said.append(program.files()[file].name())
-            let ast = program.ast(file)
+            let file = program.sources.modules[module].file()
+            said.append(program.sources.files()[file].name())
+            let ast = program.sources.ast(file)
             (file:, docs: docs_of(ast.node(ast.root())))
         },
         .Undeclared => return None,
@@ -70,8 +80,8 @@ fn said_of(program: &Program, meaning: Meaning) -> Option[String] {
 
 /// Lines of documentation as Markdown.
 pub fn docs_text(program: &Program, file: FileId, docs: NodeList) -> String {
-    let ast = program.ast(file)
-    let text = program.files()[file].text()
+    let ast = program.sources.ast(file)
+    let text = program.sources.files()[file].text()
     mut out = String.new(program.heap)
     for nth in 0..docs.len() {
         let written = token_text(ast.tokens(), text, ast.first_token(ast.list(docs)[nth]))
@@ -198,10 +208,7 @@ fn hidden_value(ast: &Ast, text: &Str, node: NodeId) -> Option[usize] {
 pub fn declaration(heap: Heap, ast: &Ast, text: &Str, node: NodeId, out: &mut String) {
     let tokens = ast.tokens()
     let (attributes:, body:) = match ast.node(node) {
-        .Fn(attributes:, body:, ..) => (attributes:, body: match body {
-            Some(body) => Some(ast.first_token(body)),
-            None => None,
-        }),
+        .Fn(attributes:, body:, ..) => (attributes:, body: body.map(|body| ast.first_token(body))),
         .Test(attributes:, body:, ..) => (attributes:, body: Some(ast.first_token(body))),
         .Trait(attributes:, name:, ..) | .Effect(attributes:, name:, ..) => {
             // Nothing in its head has braces.

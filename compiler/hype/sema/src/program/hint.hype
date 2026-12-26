@@ -17,7 +17,7 @@ export enum Hint {
 /// is what it can always do.
 export fn hint_of(program: &Program, def: DefId) -> Option[Hint] {
     let file = program.def_file(def)
-    let ast = &program.asts[file]
+    let ast = program.sources.ast(file)
     let attributes = match ast.node(program.defs[def].node) {
         .Fn(attributes:, ..) if program.defs[def].kind == DefKind.Fn => attributes,
         _ => return None,

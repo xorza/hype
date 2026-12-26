@@ -14,6 +14,7 @@ use net.address.Ip
 use net.network.Network
 use net.world_net.WorldNet
 use random.{Random, SeededRandom}
+use random.handed.HandedRandom
 use signals.Signals
 use tasks.{Stopped, Tasks, TimedOut, result_of}
 use tasks.poller.Poller
@@ -71,7 +72,7 @@ export struct Weather {
 impl Weather {
     /// Everything is late, and all of it comes.
     export comptime USUAL: Weather = Weather(
-        delay_max: Duration(ns: 100_000_000),
+        delay_max: Duration.from_ms(100),
         cuts_max: 0,
         losses_max: 0,
     )
@@ -206,7 +207,7 @@ fn order_of_five(heap: Heap) -> u32
 }
 
 @when(test)
-comptime HOUR: Duration = Duration(ns: 3_600_000_000_000)
+comptime HOUR: Duration = Duration.from_s(3_600)
 
 test "chance brings every order of five tasks, and one seed one of them" fn(heap: Heap)
         uses Tasks {
@@ -219,16 +220,7 @@ test "chance brings every order of five tasks, and one seed one of them" fn(heap
         let first = order_of_five(heap)
         with Random = SeededRandom.new(7) { assert(order_of_five(heap) == first) }
     }
-    with Random = Zeros() { assert(order_of_five(heap) == 12345) }
-}
-
-@when(test)
-struct Zeros { }
-
-impl Random for Zeros {
-    fn bits(self: &Self) -> u64 {
-        0
-    }
+    with Random = HandedRandom.new(&[]) { assert(order_of_five(heap) == 12345) }
 }
 
 @when(test)
@@ -282,7 +274,7 @@ fn sum_of_two(heap: Heap) -> u32
 
 test "a turn may end where nothing waits" fn(heap: Heap)
         uses Tasks {
-    with Random = Zeros() {
+    with Random = HandedRandom.new(&[]) {
         assert(sum_of_two(heap) == 2)
     }
     mut lost = 0_u32
@@ -296,7 +288,7 @@ test "a turn may end where nothing waits" fn(heap: Heap)
 test "a time that is up takes none" fn(heap: Heap)
         uses Random, Tasks {
     let world = World.new(heap, Weather.USUAL)
-    let long = Duration(ns: 2 * HOUR.ns)
+    let long = Duration.from_s(7_200)
     let result: Result[(), TimedOut] = world.run(async || {
         Tasks.timeout(HOUR, async || Tasks.sleep(long).await() catch _ { fail TimedOut() }).await()
     })
@@ -386,7 +378,7 @@ test "a sleep in a stopped task gives others their turns" fn(heap: Heap)
 
 test "and does where chance picks the first" fn(heap: Heap)
         uses Tasks {
-    with Random = Zeros() { never_waits(heap) }
+    with Random = HandedRandom.new(&[]) { never_waits(heap) }
 }
 
 /// Has a task that was stopped sleep again and again, until another says that it may end.

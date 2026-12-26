@@ -2,9 +2,11 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/conn.rs
 
+use authorities.Authorities
+use certificate_error.CertificateError
 use client.common.Sessions
-use client.config.ClientConfig
 use client.hs.ClientHelloInput
+use client_config.ClientConfig
 use common_state.{CommonState, HandshakeKind, Side}
 use core.alloc.Heap
 use core.marker.Copy
@@ -16,11 +18,11 @@ use msgs.deframer.buffers.{BufferProgress, DeframerVecBuffer, MAX_HANDSHAKE_SIZE
 use msgs.deframer.handshake.HandshakeDeframer
 use msgs.deframer.next_record
 use msgs.message.{InboundPlainMessage, Message, MessageSpan}
-use pki_types.server_name.ServerName
 use provider.cipher.{AeadKey, Iv, LessSafeKey}
 use record_layer.{MessageDecrypter, MessageEncrypter, RecordLayer}
-use server.config.ServerConfig
 use server.hs.{ExpectClientHello, ServerState}
+use server_config.ServerConfig
+use server_name.ServerName
 use state.{Handler, State, Traffic}
 use std.clock.Clock
 use std.random.Random
@@ -28,7 +30,6 @@ use test_clock.At
 use tls13.{Tls13CipherSuite, Tls13MessageDecrypter, Tls13MessageEncrypter}
 use tls13.key_schedule.LABEL_LEN_MAX
 use trust.Trust
-use verification.error.CertificateError
 
 /// A connection without the bytes that it received.
 pub struct ConnectionCore[S] {
@@ -612,7 +613,7 @@ test "a message in parts is whole after a record that is passed over" fn(heap: H
     let iv = Iv(bytes: Array.filled(0))
     let typ = ContentType.Handshake
     let version = ProtocolVersion.Tls12
-    let trust = Trust.new(heap)
+    let trust = Trust.of(Authorities.new(heap))
     let config = ClientConfig.new(heap, &trust)
     let name = ServerName.parse("example.com") else { panic("no name") }
     mut connection = with Clock = At(unix_s: 0) { Connection.client(heap, &config, name, &[]) }

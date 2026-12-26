@@ -10,7 +10,6 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.marker.Copy
 use core.mem.wipe
-use core.ops.Destroy
 use core.panic.assert
 use edwards25519.field.Element
 use key_bytes.KeyBytes
@@ -18,23 +17,25 @@ use nistec.Point
 use nistec.p256.P256Point
 use nistec.p384.P384Point
 use random_tries.{TRIES_MAX, no_random}
+use secret_bytes.SecretBytes
 use std.bench.Bench
 use std.random.Random
 use subtle.{constant_time_compare, constant_time_less_or_eq_bytes}
 use test_data.{hex, some, unhex}
 
+@non_exhaustive
 @derive(Copy, Eq)
 export enum Curve { X25519, P256, P384 }
 
 /// What the other side is sent.
-@derive(Copy)
+@derive(Copy, Eq)
 export struct PublicKey { curve: Curve, key: KeyBytes }
 
 /// What nobody is sent.
-export struct PrivateKey { curve: Curve, key: KeyBytes, public_key: PublicKey }
+export struct PrivateKey { curve: Curve, key: SecretBytes, public_key: PublicKey }
 
 /// What the two sides share, for a key to be derived of. It is no key itself, as its bits are not each as likely 1 as 0.
-export struct SharedSecret { bytes: KeyBytes }
+export struct SharedSecret { bytes: SecretBytes }
 
 impl PublicKey {
     /// The key that the other side sent, or `None` where it is none.
@@ -65,11 +66,10 @@ impl PrivateKey {
     export fn generate(curve: Curve) -> PrivateKey
             uses Random {
         for _ in 0..TRIES_MAX {
-            mut key = Array[u8, 48].filled(0)
-            let key = &mut key[..scalar_len(curve)]
-            Random.fill(key)
+            mut key = SecretBytes.zeros(scalar_len(curve))
+            Random.fill(key.as_mut_slice())
             // The chance of a key that is not below the curve's order is negligible.
-            if PrivateKey.from_bytes(curve, key) is Some(private_key) {
+            if PrivateKey.from_bytes(curve, key.as_slice()) is Some(private_key) {
                 return private_key.move()
             }
         }
@@ -101,7 +101,7 @@ impl PrivateKey {
         Some(
             PrivateKey(
                 curve:,
-                key: KeyBytes.from_slice(key),
+                key: SecretBytes.from_slice(key),
                 public_key: PublicKey(curve:, key: public_key),
             ),
         )
@@ -125,28 +125,24 @@ impl PrivateKey {
             .X25519 => {
                 mut point = Array[u8, 32].filled(0)
                 point.as_mut_slice().copy_from(remote.as_bytes())
-                let out = x25519_scalar_mult(self.as_bytes(), &point)
+                mut out = x25519_scalar_mult(self.as_bytes(), &point)
                 if is_zero(&out) {
                     return None // low order point
                 }
-                KeyBytes.from_slice(&out)
+                let secret = SecretBytes.from_slice(&out)
+                wipe(&mut out, 0)
+                secret.move()
             },
             .P256 => shared_secret[P256Point](self.as_bytes(), remote.as_bytes())?,
             .P384 => shared_secret[P384Point](self.as_bytes(), remote.as_bytes())?,
         }
-        Some(SharedSecret(bytes:))
+        Some(SharedSecret(bytes: bytes.move()))
     }
 }
 
 impl SharedSecret {
     export fn as_bytes(self: &Self) -> &[u8] {
         self.bytes.as_slice()
-    }
-}
-
-impl Destroy for SharedSecret {
-    fn destroy(self: &mut Self) {
-        wipe(self.bytes.as_mut_slice(), 0)
     }
 }
 
@@ -181,13 +177,16 @@ fn public_key_of[P: Point](key: &[u8]) -> Option[KeyBytes] {
 
 /// This applies the Shared Secret Computation of the Ephemeral Unified Model scheme specified in NIST SP 800-56A Rev. 3,
 /// Section 6.1.2.2.
-fn shared_secret[P: Point](key: &[u8], peer: &[u8]) -> Option[KeyBytes] {
+fn shared_secret[P: Point](key: &[u8], peer: &[u8]) -> Option[SecretBytes] {
     // from_bytes checks that (x, y) are reduced modulo p, and that they are on the curve, performing Steps 2-3 of
     // Section 5.6.2.3.4. The public key was made only where it is not the identity element, which is Step 1.
     //
     // bytes_x checks that the result is not the identity element, and returns the x-coordinate of the result, performing
     // Steps 2-5 of Section 5.7.1.2.
-    P.from_bytes(peer)?.scalar_mult(key).bytes_x()
+    mut x = P.from_bytes(peer)?.scalar_mult(key).bytes_x()?
+    let secret = SecretBytes.from_slice(x.as_slice())
+    wipe(x.as_mut_slice(), 0)
+    Some(secret.move())
 }
 
 fn x25519_scalar_mult(scalar: &[u8], point: &Array[u8, 32]) -> Array[u8, 32] {
@@ -321,6 +320,8 @@ test "both sides have the same secret" fn(heap: Heap)
         let a = PrivateKey.generate(*curve)
         let b = PrivateKey.generate(*curve)
         assert(a.as_bytes() != b.as_bytes())
+        assert(some(PublicKey.from_bytes(*curve, a.public_key().as_bytes())) == *a.public_key())
+        assert(*a.public_key() != *b.public_key())
         let ab = some(a.ecdh(b.public_key()))
         assert(ab.as_bytes() == some(b.ecdh(a.public_key())).as_bytes())
         assert(ab.as_bytes().len() == scalar_len(*curve))

@@ -16,12 +16,10 @@ use sema.program.adt.{
     field_count, field_symbol, is_enum, variant_fields, variant_symbol, variants_of,
 }
 use sema.program.cpp_names.ty_cpp
-use sema.program.layouts.{
-    array_len, field_slot, int_ty, is_laid_out, layout, tag, variant_field_slot,
-}
 use sema.program.names.ty_symbol
-use sema.program.ownership.is_unsized
 use sema.program.ty.{TyId, TyKind}
+use sema.types.layouts.{array_len, field_slot, int_ty, is_laid_out, layout, tag, variant_field_slot}
+use sema.types.ownership.is_unsized
 use sema.value.layout.Layout
 use sema.value.scalar.Scalar
 use syntax.number_type.{BitWidth, IntType, Signedness, U32, U8}
@@ -208,10 +206,7 @@ impl Types {
                 let ty = self.id(program, object, Key.Ty(ty))
                 tag_place = Some(Tag(ty:, offset: usize.from(value.offset)))
             }
-            let number = match value {
-                Some(value) => Some(value.number),
-                None => None,
-            }
+            let number = value.map(|value| value.number)
             self.variants.push(Variant(name:, fields:, number:))
         }
         TypeKind.Enum(tag: tag_place, variants: object.add_variants(self.variants.as_slice()))

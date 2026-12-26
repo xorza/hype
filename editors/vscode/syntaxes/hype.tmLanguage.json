@@ -17,6 +17,9 @@
           "include": "#comment"
         },
         {
+          "include": "#reopened"
+        },
+        {
           "include": "#string"
         },
         {
@@ -120,6 +123,30 @@
         },
         {
           "include": "#code"
+        }
+      ]
+    },
+    "reopened": {
+      "comment": "A text of several lines that opens in the line that closes another, whose start no pattern is tried at: how far in that is, is not known, so the first line that starts with a `\"` ends it.",
+      "begin": "(\")[ \\t]*$",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.string.begin.hype"
+        }
+      },
+      "end": "^[ \\t]*(\")",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.string.end.hype"
+        }
+      },
+      "name": "string.quoted.double.hype",
+      "patterns": [
+        {
+          "include": "#escape"
+        },
+        {
+          "include": "#substitution"
         }
       ]
     },

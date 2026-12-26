@@ -183,16 +183,18 @@ Function *resolve_method(Arena *arena, Function *instance) {
     Bound goal = {.trait = f->trait, .args = all};
     goal.args.count = f->impl_count;
     const Selection chosen = select_impl(arena, &goal);
-    if (chosen.kind == BUILT_IN && f->trait->lang == LI_PARSE) {
+    const Lang trait = f->trait->lang;
+    if (chosen.kind == BUILT_IN && (trait == LI_PARSE || trait == LI_HASH)) {
         Checked *checked = f->trait->checked;
-        const Item *number = checked->lang.items[LI_PARSE_NUMBER];
+        const Item *number =
+            checked->lang.items[trait == LI_PARSE ? LI_PARSE_NUMBER : LI_HASH_NUMBER];
         if (number) {
-            Function *parse = number->value.function;
-            signature(checked, parse);
-            if (!parse->invalid && parse->generics.count == 1) {
-                Generics args = fresh_arguments(arena, parse->generics);
+            Function *own = number->value.function;
+            signature(checked, own);
+            if (!own->invalid && own->generics.count == 1) {
+                Generics args = fresh_arguments(arena, own->generics);
                 args.args[0] = all.args[0];
-                return function_instance(arena, parse, args);
+                return function_instance(arena, own, args);
             }
         }
     }

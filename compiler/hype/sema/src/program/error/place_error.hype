@@ -6,10 +6,10 @@ use program.Program
 use program.def.DefId
 use program.error.{note, text_at, told}
 use program.names.{ty_name, ty_phrase}
-use program.package.Symbol
 use program.ty.TyId
 use source.diagnostic.Diagnostic
 use source.span.Location
+use value.symbol.Symbol
 
 /// What is wrong with what a body does to a place: a change, a move, or a value that is not closed.
 @derive(Copy, Eq)

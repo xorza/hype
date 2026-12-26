@@ -17,8 +17,8 @@ use std.net.{Connector, Net, TcpStream}
 use std.net.net_error.NetError
 use std.random.Random
 use std.tasks.Tasks
-use tls.client.config.ClientConfig
-use tls.pki_types.server_name.ServerName
+use tls.client_config.ClientConfig
+use tls.server_name.ServerName
 use transport.Transport
 use url.{Origin, Scheme}
 use way.{Http, Way}

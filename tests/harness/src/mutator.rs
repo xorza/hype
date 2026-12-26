@@ -117,7 +117,7 @@ impl Mutator {
     }
 
     /// Where each word of `text` is: a name, a keyword or a number.
-    fn words(text: &str) -> Vec<Range<usize>> {
+    pub fn words(text: &str) -> Vec<Range<usize>> {
         let is_part = |c: char| c.is_ascii_alphanumeric() || c == '_';
         let mut words = Vec::new();
         let mut start = None;

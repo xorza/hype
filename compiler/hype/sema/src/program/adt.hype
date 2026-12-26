@@ -3,14 +3,13 @@
 use collections.id.{Run, items_of}
 use core.panic.panic
 use program.{Program, adt}
-use program.closure.captures
 use program.def.{DefId, DefKind}
 use program.field.Field
 use program.filled.{Filled, NO_BOUNDS}
 use program.lang.LangItem
-use program.package.Symbol
-use program.ty.{Arg, TyId}
+use program.ty.TyId
 use program.variant.Variant
+use value.symbol.Symbol
 
 /// The positions of `Option`'s variants: `Some`'s, then `None`'s.
 pub fn option_variants(program: &Program) -> (first: usize, second: usize) {
@@ -31,13 +30,13 @@ pub fn result_variants(program: &Program) -> (first: usize, second: usize) {
 /// The fields of a struct or of an enum's every variant, one run, where they are read.
 pub fn adt_fields(program: &Program, def: DefId) -> Option[Run] {
     match program.defs[def].kind {
-        .Struct => match &program.struct_fields[def] {
+        .Struct => match &program.defs.struct_fields[def] {
             .Done(Ok(fields)) => Some(*fields),
             _ => None,
         },
-        .Enum => match &program.enum_variants[def] {
+        .Enum => match &program.defs.enum_variants[def] {
             .Done(Ok(run)) => {
-                let variants = items_of(program.variants.as_slice(), *run)
+                let variants = items_of(program.adts.variants.as_slice(), *run)
                 Some(match variants.first(), variants.last() {
                     Some(first), Some(last) => Run.new(first.fields.start(), last.fields.end()),
                     _, _ => Run.new(0, 0),
@@ -108,7 +107,7 @@ pub fn variant_field_index(program: &Program, ty: TyId, variant: usize, field: u
 
 /// The type of the field at a position of the run of a struct's or an enum's fields, where the bounds
 /// `env` hold.
-pub(parent) fn adt_field_ty(program: &Program, ty: TyId, field: usize, env: &Run) -> TyId {
+pub fn adt_field_ty(program: &Program, ty: TyId, field: usize, env: &Run) -> TyId {
     let run = program.field_tys.get(&Filled.new(program, ty, env)) else {
         panic("a type that a body holds has its fields' types")
     }
@@ -117,13 +116,13 @@ pub(parent) fn adt_field_ty(program: &Program, ty: TyId, field: usize, env: &Run
 
 /// The type of the field at a position of the run of the fields of a struct that is not
 /// derived or of an enum, `ty`'s, as declared.
-pub(parent) fn declared_field_ty(program: &Program, ty: TyId, field: usize) -> TyId {
+pub fn declared_field_ty(program: &Program, ty: TyId, field: usize) -> TyId {
     let def = match program.types[ty] {
         .Adt(def:, ..) => def,
         _ => { panic("a field is a struct's, an enum's or a tuple's") },
     }
     let fields = adt_fields(program, def) else { panic("a field of a type whose fields are read") }
-    program.fields[fields.start() + field].ty
+    program.adts.fields[fields.start() + field].ty
 }
 
 /// The run of `fields` of a struct, `ty`, whose fields are read.
@@ -132,11 +131,11 @@ fn struct_run(program: &Program, ty: TyId) -> Run {
         .Adt(def:, ..) => def,
         _ => { panic("a field is a struct's or a tuple's") },
     }
-    let def = match program.shapes.get(&ty) {
+    let def = match program.adts.shapes.get(&ty) {
         Some(shape) => shape.def,
         None => def,
     }
-    match program.struct_fields[def] {
+    match program.defs.struct_fields[def] {
         .Done(Ok(fields)) => fields,
         _ => panic("a field is of a struct whose fields are read"),
     }
@@ -153,18 +152,18 @@ export fn variants_of(program: &Program, ty: TyId) -> &[Variant] {
 
 /// The variants of the enum `def`, whose variants are read.
 export fn variants(program: &Program, def: DefId) -> &[Variant] {
-    let run = match program.enum_variants[def] {
+    let run = match program.defs.enum_variants[def] {
         .Done(Ok(variants)) => variants,
         _ => panic("a variant is of an enum whose variants are read"),
     }
-    items_of(program.variants.as_slice(), run)
+    items_of(program.adts.variants.as_slice(), run)
 }
 
 /// The fields of a variant of an enum, `ty`, whose variants are read, as declared: their
 /// types are [`variant_field_ty`](Self::variant_field_ty)'s.
 export fn variant_fields(program: &Program, ty: TyId, variant: usize) -> &[Field] {
     let fields = variants_of(program, ty)[variant].fields
-    items_of(program.fields.as_slice(), fields)
+    items_of(program.adts.fields.as_slice(), fields)
 }
 
 pub fn variant_name(program: &Program, ty: TyId, variant: usize) -> &Str {
@@ -197,7 +196,7 @@ pub fn option_inner(program: &Program, ty: TyId) -> Option[TyId] {
 
 /// The fields of a struct whose fields are read.
 pub fn fields(program: &Program, fields: Run) -> &[Field] {
-    &program.fields[fields.start()..fields.end()]
+    &program.adts.fields[fields.start()..fields.end()]
 }
 
 /// The field at a position in a struct, `ty`, whose fields are read.
@@ -217,4 +216,9 @@ export fn field_symbol(program: &Program, ty: TyId, field: usize) -> Symbol {
         .Closure(..) => field_symbol(program, captures(program, ty), field),
         _ => adt.field(program, ty, field).name,
     }
+}
+
+/// The captures of a closure type a body holds, as a tuple of them, or `()`.
+pub fn captures(program: &Program, closure: TyId) -> TyId {
+    program.closures.tuple(closure) else { panic("a closure type a body holds has its captures") }
 }

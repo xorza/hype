@@ -1,0 +1,42 @@
+//! What each run that may wait keeps while it does, once every instance is made.
+
+use core.alloc.Heap
+use core.map.Map
+use program.frame.Frame
+use program.instance.InstanceId
+use program.ty.TyId
+use value.layout.Layout
+
+export struct Frames {
+    /// Of each instance that may wait.
+    of: Map[InstanceId, Frame],
+    /// The room each type of an `async` closure has for its run. None is made of one that nothing
+    /// runs.
+    rooms: Map[TyId, Layout],
+}
+
+impl Frames {
+    pub fn new(heap: Heap) -> Frames {
+        Frames(of: Map.new(heap), rooms: Map.new(heap))
+    }
+
+    export fn get(self: &Self, instance: InstanceId) -> Option[&Frame] {
+        self.of.get(&instance)
+    }
+
+    pub fn insert(self: &mut Self, instance: InstanceId, frame: Frame) {
+        self.of.insert(instance, frame.move()).drop()
+    }
+
+    pub fn all(self: &Self) -> &Map[InstanceId, Frame] {
+        &self.of
+    }
+
+    pub fn room(self: &Self, closure: TyId) -> Option[Layout] {
+        self.rooms.get(&closure).map(|room| *room)
+    }
+
+    pub fn insert_room(self: &mut Self, closure: TyId, room: Layout) {
+        self.rooms.insert(closure, room).drop()
+    }
+}

@@ -30,8 +30,8 @@ Decisions:
 
 - **A package is named for its stage, a folder each**, as rust-analyzer
   [lays out its crates](https://matklad.github.io/2021/08/22/large-rust-workspaces.html). Refused: a tree of folders, whose
-  grouping drifts from the graph it cannot state; fewer, larger packages; `sema` in parts, as its modules use each other in
-  a ring.
+  grouping drifts from the graph it cannot state; fewer, larger packages; `sema` in parts, as computing
+  a value that a type names checks and runs functions.
 - **The target is a package below every stage**, as rustc's
   [`rustc_target`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_target/index.html) stands apart from its backends: a
   stage that needs the target takes it without the linker.
@@ -43,6 +43,9 @@ Decisions:
   grammars' parsers are: `std`'s `terminal/width/table.py` writes the cells of each character, for the bootstrap too, and the upper
   and lower case of `core`, from the files of the Unicode Character Database it is handed. It runs by hand, when the table moves
   to a new Unicode version. Refused: the files read as the compiler is built, a download each build would wait on.
+- **It has a SHA-256 of its own**, `collections.sha256`, beside the one of `hype.crypto`, so it depends on no library but `core` and
+  `std`. Refused: `hype.crypto`, a hundred times the code in each step of the bootstrap, and a package that the bootstrap
+  does not build. Cost: two implementations, each held to the published examples.
 - **A diagnostic is laid out for a `Page`**: its colors and its width, which the driver asks of the terminal, so a long line is cut before the terminal breaks it and moves the carets. Where the standard
   error is a file, as for whatever reads what is wrong, it has no color and lines of up to 140 cells, just as the bootstrap's.
 - **`build` over a workspace checks each program apart**, so an executable's bytes do not depend on the packages beside it.

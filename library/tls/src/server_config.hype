@@ -1,0 +1,124 @@
+//! What a program settles for all its connections as a server.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/server/server_conn.rs
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/server/handy.rs
+
+use authorities.Authorities
+use certified_key.CertifiedKey
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.wipe
+use core.vec.Vec
+use enums.SignatureScheme
+use msgs.codec.Codec
+use msgs.persist.ServerSessionValue
+use server_name.{DnsName, ServerName}
+use std.clock.Clock
+use std.random.Random
+use ticketer.TicketRotator
+use webpki.end_entity.EndEntityCert
+
+/// What a server's connections have in common. It is made once, and lent to each connection: the sessions of one are known to
+/// all of the same settings.
+export struct ServerConfig {
+    /// One at least.
+    certified: Vec[CertifiedKey],
+    pub client_auth: Option[ClientAuth],
+    pub ticketer: TicketRotator,
+    heap: Heap,
+}
+
+/// What a client has to show of itself.
+pub struct ClientAuth { pub authorities: Authorities, pub need: ClientCertificate }
+
+/// Whether a client may do without a certificate. There is no third case.
+@derive(Copy, Eq)
+export enum ClientCertificate {
+    /// A client that has none is served too, and `peer_certificates` gives none of it.
+    Optional,
+    /// A client that has none is refused.
+    Required,
+}
+
+impl ServerConfig {
+    /// A server that shows this certificate.
+    export fn new(heap: Heap, certified: CertifiedKey) -> ServerConfig
+            uses Clock, Random {
+        ServerConfig(
+            certified: Vec.from(heap, [certified.move()]),
+            client_auth: None,
+            ticketer: TicketRotator.new(),
+            heap:,
+        )
+    }
+
+    /// Shows this certificate to a client that asks for a name that it has, and for a kind of signature that its key gives, unless
+    /// one that was added before is as good. A client that none suits is shown the first of all.
+    export fn add_certificate(self: &mut Self, certified: CertifiedKey) {
+        self.certified.push(certified.move())
+    }
+
+    /// Asks each client for a certificate by one of `authorities`, which `peer_certificates` gives then. The system's are not
+    /// among them: they say of the servers of the world who they are, and a program would let in whoever has a name.
+    export fn ask_certificate(self: &mut Self, authorities: Authorities, need: ClientCertificate) {
+        self.client_auth = Some(ClientAuth(authorities: authorities.move(), need:))
+    }
+
+    /// The ticket that a client keeps `session` as, or `None` where it is too long for one.
+    pub fn seal_session(self: &Self, heap: Heap, session: &ServerSessionValue) -> Option[Vec[u8]]
+            uses Clock, Random {
+        mut plain = session.get_encoding(heap)
+        let ticket = self.ticketer.encrypt(heap, plain.as_slice())
+        wipe(plain.as_mut_slice(), 0)
+        ticket
+    }
+
+    /// The session of a ticket, where this server made it. Whether the client is still let in is for `may_resume` to say.
+    pub fn open_session(self: &Self, heap: Heap, ticket: &[u8]) -> Option[ServerSessionValue]
+            uses Clock, Random {
+        mut plain = self.ticketer.decrypt(heap, ticket)?
+        let session = ServerSessionValue.read_bytes(heap, plain.as_slice())
+        wipe(plain.as_mut_slice(), 0)
+        session.move() catch _ { return None }
+    }
+
+    /// Whether the client of `session` would still be let in, which is asked once it has shown that the session is its own.
+    pub fn may_resume(self: &Self, heap: Heap, session: &ServerSessionValue) -> bool
+            uses Clock {
+        // "it is RECOMMENDED that implementations place limits on the total lifetime of such keying material; these limits should take
+        // into account the lifetime of the peer's certificate" - RFC8446 4.6.1
+        let client_auth = self.client_auth.as_ref() else { return true }
+        match session.client_cert_chain.as_ref() {
+            Some(chain) => client_auth.authorities.verify_client(heap, chain, Clock.time()) is
+                Ok(_),
+            // It is of before certificates were asked for.
+            None => client_auth.need != ClientCertificate.Required,
+        }
+    }
+
+    /// The certificate for a client that asks for this name and takes these signatures.
+    pub fn certified_for(
+        self: &Self,
+        name: Option[&Str],
+        schemes: &[SignatureScheme],
+    ) -> &CertifiedKey {
+        if self.certified.len() > 1 {
+            for certified in &self.certified {
+                if certified.key.choose_scheme(schemes) is Some(_) && is_for(certified, name) {
+                    return certified
+                }
+            }
+        }
+        &self.certified[0]
+    }
+}
+
+/// Whether a client that asks for `name` may be shown it. One that names none takes any.
+fn is_for(certified: &CertifiedKey, name: Option[&Str]) -> bool {
+    let name = name else { return true }
+    let name = DnsName.parse(name) else { return false }
+    let cert = EndEntityCert.from_der(certified.cert[0].bytes.as_slice()) catch _ { return false }
+    cert.verify_is_valid_for_subject_name(ServerName.DnsName(name)) is Ok(_)
+}

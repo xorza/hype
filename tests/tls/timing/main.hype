@@ -4,12 +4,11 @@
 use common_state.{CommonState, Side}
 use core.alloc.Heap
 use core.panic.{assert, panic}
-use core.sync.Atomic
 use core.vec.Vec
 use crypto.mlkem
 use crypto.subtle.constant_time_compare
 use enums.{ContentType, ProtocolVersion}
-use marks.{is_under_valgrind, public, secret, told}
+use marks.{SecretRandom, is_under_valgrind, public, secret, told}
 use msgs.handshake.HelloRandom
 use provider.hash.Output
 use provider.kx.{KX_GROUPS, KxGroup}
@@ -23,23 +22,10 @@ use tls12.{ConnectionRandoms, ConnectionSecrets, TLS12_CIPHER_SUITES, Tls12Ciphe
 use tls13.{TLS13_CIPHER_SUITES, Tls13CipherSuite}
 use tls13.key_schedule.{KeyScheduleEarly, KeySchedulePreHandshake}
 
-/// Numbers that nobody is to be told, for the keys of an exchange.
-struct SecretRandom { asked: Atomic[u32] }
-
-impl Random for SecretRandom {
-    fn bits(self: &Self) -> u64 {
-        mut bits = 0_u64
-        for byte in &secret(Array[u8, 8].filled(u8.wrapping_from(self.asked.add(1)))) {
-            bits = bits << 8 | u64.from(*byte)
-        }
-        bits
-    }
-}
-
 fn main(heap: Heap)
         uses Clock, Out {
     assert(is_under_valgrind())
-    with Random = SecretRandom(asked: Atomic.new(1)) {
+    with Random = SecretRandom.new() {
         for group in &KX_GROUPS {
             by_exchange(heap, *group)
         }
@@ -134,7 +120,7 @@ fn by_suite_of_tls12(heap: Heap, suite: Tls12CipherSuite) {
         suite,
     )
     let verify_data = secrets.verify_data(&hash, Side.Server)
-    assert(!told(constant_time_compare(&verify_data, &Array[u8, 12].filled(0)) == 1))
+    assert(!told(constant_time_compare(&verify_data, &Array[u8, 12].filled(0))))
     mut exported = Array[u8, 100].filled(0)
     secrets.export_keying_material(&mut exported, &[1], None)
 

@@ -157,7 +157,7 @@ test "a release is written over the one before" fn(heap: Heap) {
         )
 
     "
-    let hash = ContentHash.of_bytes(heap, &[])
+    let hash = ContentHash.of_bytes(&[])
     let version = Version.new("1.10.0") else { panic("a version") }
     let moved = [
         Moved(at: name_at(text, "a: ("), version:, hash:),

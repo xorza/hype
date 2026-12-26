@@ -333,6 +333,11 @@ lowering half of `overload.c` becomes `lower_operator.c`. `check_field_visibilit
   `malloc` for each value in that lane, as `arena_rewind` would then need a list of them.
 - **Two emitters stay two.** They share what knows no processor (`indirect`, `checked_width`). Refused: a table of
   functions under both, a rewrite of 2,200 tested lines that finds no defect.
+- **What encodes an instruction is tested by a file that includes its file**, as those functions are `static`, and SQLite and the Linux kernel's
+  [KUnit](https://docs.kernel.org/dev-tools/kunit/usage.html#testing-static-functions) name that way for them. The expected bytes are an assembler's, of the text written beside each. Refused:
+  the functions made public for a test; the code of whole programs written down, thousands of lines blessed and read by nobody.
+- **TinyCC is held on Windows too, by its last release, whose hash CI states.** The headers of Windows come from the archive that is
+  [released beside it](https://download.savannah.gnu.org/releases/tinycc/), as it holds a few alone. What its libraries lack is named in `cmake/*.def`. Refused: the sentence that tells how without a run of it.
 - **The interpreter is handed the calls of the system.** `interpret` runs whole programs and holds the backend to the
   checker's meaning, as `compiler/c/AGENTS.md` has it, so it stays; the calls belong to the driver, which owns I/O. Refused:
   the include of `driver/system.h`, which makes `sema` rest on the layer above it.
@@ -372,32 +377,6 @@ Batches of other areas that touch the same thing in both compilers:
 ### Hangs, aborts and other verdicts
 
 ### Tests, platforms and structure
-
-#### c-17. Lanes that compare every byte
-Files: `compiler/c/CMakePresets.json`, `compiler/c/CMakeLists.txt`, `compiler/c/tests/`, `.github/workflows/ci.yml`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `compiler/c/tests/fixture.c:59`: a suite skips a case when the compiler under test says it is `hype`'s alone, and
-      nobody counts. A wrong `true` in `driver/known.c` makes every suite of CTest pass; the harness has texts for
-      that file, but takes the skipped cases by the same answer. Target: one committed number of skipped cases
-      for each suite, compared at the end. The rule "told by the file and not by its name or a list" stays.
-      Test: a run with one case more or less skipped fails and prints both numbers.
-- [ ] `compiler/c/tests/shared.cmake`: CMake drops NUL and the CR of a CR LF from `OUTPUT_VARIABLE`. Target: outputs go to
-      files that `fixture` compares.
-      Test: a program that prints `a`, NUL, `b`, CR, LF: 5 bytes compared.
-- [ ] `compiler/c/CMakePresets.json:83`: the documented gate runs some 585 tests one at a time. Target: `"jobs": ""` in the
-      test preset `base`. In CI the number stays the one that `CTEST_PARALLEL_LEVEL` states, by `--parallel` on the command
-      if the preset hides it. The timeout of 5 s for `syntax` and `manifest` becomes 20 s.
-      Test: `ctest --preset gcc` runs one job a processor and passes three times.
-- [ ] `compiler/c/CMakePresets.json:56`: a lane for data races runs a compiler with no thread, 235 s of a job of 595 s.
-      Target: the `tsan` presets go, with the step of CI. harness-14 puts clang-format and clang-tidy in its place. No lane builds
-      with TinyCC on Windows, which `compiler/c/AGENTS.md:74` tells how to: such a step joins the Windows job, or the sentence
-      goes.
-- [ ] `codegen/arm_ops.c`, `codegen/arm.c`, `codegen/x86.c`: no test holds an instruction by itself, and a run on one
-      processor tests nothing of the other. Target: `encoding_test`, which encodes each form once and compares it with bytes
-      written down from an assembler, for both on every host.
-      Test: `sub sp, sp, #4096` is `ff 07 40 d1`, `ldp x13, x14, [x10], #16` is `4d 39 c1 a8`, and so on, one row for each form.
-
 
 #### c-18. Windows, by reading
 Files: `driver/windows.c`, `driver/host.h`, `driver/program.c`, `driver/unix.c`, `driver/system.c`, `compiler/c/tools/embed.c`, `compiler/c/tests/`
@@ -474,7 +453,7 @@ Needs: c-21      Waits for the owner: nothing
 
 #### c-23. Literals, copies and memory
 Files: `sema/comptime.c`, `sema/storage.c`, `codegen/arm.c`, `driver/main.c`
-Needs: c-17      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 
 - [ ] `sema/storage.c:375`: each constant clears 16,384 buckets and lays every relocation again, 4 % of a check. Of some 914
       named constants in `compiler/hype` 570 are a bare number. Target: `evaluate` takes the value of a body that is one
@@ -516,6 +495,9 @@ Needs: c-20      Waits for the owner: nothing
   effects has read is marked on the trait and the record, by the number of the question. The test of the 262,144 instances is in c-21: until instances are found by hash, so many take minutes. With it came two that the mutants of the new cases found: a `with` whose
   value is no implementation is told of once, and in both compilers a body that reads a value of a struct with an error in it is not run.
 - **c-12**: what a constant says is kept for each depth it is asked at, not once, as the limit of 16 names counts from the condition. `hype` keeps it too: 14 constants that each name the last three times took it 14 seconds.
+
+- **c-17**: CI states no number of tests at once: `cmake --workflow` hands none on, and the preset's hides `CTEST_PARALLEL_LEVEL`, so it is the processors' count there too.
+  Outputs are compared as the hexadecimal of their files by CMake itself, and not by `fixture`.
 
 ## Declined
 

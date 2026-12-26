@@ -2,17 +2,17 @@ use core.cmp.Eq
 use core.marker.Copy
 use core.string.String
 use core.vec.Vec
-use machine.STACK_BYTES_MAX
-use program.{COMPTIME_CALLS_MAX, Program}
+use program.Program
 use program.adt.variants
 use program.def.{DefId, DefKind}
 use program.error.{note, text_at, told}
+use program.limits.{COMPTIME_CALLS_MAX, STACK_BYTES_MAX}
 use program.names.{item_name, ty_name, ty_phrase}
-use program.package.Symbol
 use program.reflected.FieldsIn
 use program.ty.TyId
 use source.diagnostic.Diagnostic
 use source.span.Location
+use value.symbol.Symbol
 use value.undefined.Undefined
 
 /// What is wrong with what is computed, or unrolled, as the program is compiled.
@@ -52,6 +52,8 @@ pub enum ComptimeError {
     ComptimeCycle(def: DefId, at: Location),
     /// A comptime value, named at `at`, under more than `max` others that wait on it.
     ComptimeTooDeep(max: usize, at: Location),
+    /// A comptime value, named at `at`, whose tree has more than `max` levels with those that wait on it.
+    ComptimeNestsTooDeep(max: usize, at: Location),
     /// A function a comptime value runs, whose name is at `at`, that holds an `async` closure.
     ComptimeAsync(at: Location),
     /// A function named as an `extern fn` at `at`, in what the compiler computes.
@@ -238,6 +240,13 @@ impl ComptimeError {
                 ),
                 location: at,
             ),
+            .ComptimeNestsTooDeep(max:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "this comptime value and those that wait on it nest deeper than ${max} levels together",
+                ),
+                location: at,
+            ),
             .ComptimeExternFn(at) => (
                 message: String.from(
                     program.heap,
@@ -376,7 +385,7 @@ pub enum Reflecting {
 /// What a message calls the `comptime` item `def`: a `comptime if`'s condition and a `comptime
 /// match` have no name of their own.
 fn computed_name(program: &Program, def: DefId) -> String {
-    let ast = &program.asts[program.def_file(def)]
+    let ast = program.sources.ast(program.def_file(def))
     match ast.node(program.defs[def].node) {
         .Comptime(inner) if ast.node(inner) is .Match(..) => {
             String.from(program.heap, "what this matches")

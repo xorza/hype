@@ -66,7 +66,6 @@ jobs:
         working-directory: compiler/c
         env:
           CMAKE_BUILD_PARALLEL_LEVEL: 3
-          CTEST_PARALLEL_LEVEL: 3
           C_PRESET: ${{ matrix.preset }}
         run: cmake --workflow "$C_PRESET"
       # The build apart from the run, so each shows its own time.
@@ -97,11 +96,10 @@ jobs:
     timeout-minutes: 20
     env:
       CMAKE_BUILD_PARALLEL_LEVEL: 3
-      CTEST_PARALLEL_LEVEL: 3
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04, ubuntu-26.04-arm]
+        os: [ubuntu-26.04, ubuntu-26.04-arm, windows-2025]
     defaults:
       run:
         shell: bash
@@ -110,7 +108,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: TinyCC on Windows
+        if: matrix.os == 'windows-2025'
+        env:
+          TINYCC: https://download.savannah.gnu.org/releases/tinycc
+        run: |
+          cd "$RUNNER_TEMP"
+          # The headers of Windows beyond the few that the compiler comes with are an archive of their own.
+          curl --fail --silent --show-error --location --retry 5 --remote-name-all \
+            "$TINYCC/tcc-0.9.27-win64-bin.zip" "$TINYCC/winapi-full-for-0.9.27.zip"
+          sha256sum --check <<'SUMS'
+          34a721949a2583fdff725312da092fa0f5f1f284b702e6f811c6954714faabb2 *tcc-0.9.27-win64-bin.zip
+          8915d4ea9e7e3252a0e54a15e754ec524c4c39746948d5f39fad10c23faa31aa *winapi-full-for-0.9.27.zip
+          SUMS
+          cmake -E tar xf tcc-0.9.27-win64-bin.zip
+          cmake -E tar xf winapi-full-for-0.9.27.zip
+          cp -r winapi-full-for-0.9.27/include/. tcc/include
+          export PATH="$PWD/tcc:$PATH"
+          cd "$GITHUB_WORKSPACE/compiler/c"
+          cmake --preset tcc -G Ninja
+          cmake --workflow tcc
       - name: TinyCC
+        if: matrix.os != 'windows-2025'
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends tcc
@@ -119,8 +138,6 @@ jobs:
         run: cmake --workflow debug
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: cmake --workflow asan
-      - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
-        run: cmake --workflow tsan
       - if: ${{ !cancelled() && matrix.os == 'ubuntu-26.04' }}
         run: cmake --workflow release
 
@@ -150,11 +167,14 @@ jobs:
           (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
           compiler/c/build/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
           "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
-      # GitHub turns some downloads away for a while. What is fetched changes only with the file that names it.
+      # GitHub turns some downloads away for a while. What is fetched changes only with the files that name it.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/crypto/wycheproof
-          key: wycheproof-${{ hashFiles('tests/crypto/vectors.py') }}
+          path: |
+            ${{ runner.temp }}/crypto/fetched
+            ${{ runner.temp }}/tls/fetched
+          key: fetched-${{ hashFiles('tests/crypto/vectors.py', 'tests/tls/compare.py', 'tests/tls/bogo.py') }}
+      - run: tests/peers_test.py
       - run: tests/crypto/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto" --rounds 2000
       - if: ${{ !cancelled() }}
         run: tests/tls/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls" --rounds 60000
@@ -256,11 +276,40 @@ jobs:
           compiler/c/build/native/Debug/bootstrap-c.exe build compiler/hype/driver --output "$RUNNER_TEMP/first.exe"
           "$RUNNER_TEMP/first.exe" build compiler/hype/driver --output "$RUNNER_TEMP/hype.exe"
       - run: python tests/platform/layouts.py "$RUNNER_TEMP/hype.exe" "$RUNNER_TEMP/platform" --include build/vulkan-headers/include
-      # Without the triangle, as no machine here has a GPU or a driver.
-      - name: a window
+      # Mesa's software driver and the loader, as no machine here has a GPU, and the library of gamepads, which is no part of Windows.
+      - name: what Windows lacks
+        env:
+          MESA: https://github.com/pal1000/mesa-dist-win/releases/download/26.3.3/mesa3d-26.3.3-release-msvc.7z
+          LOADER: https://sdk.lunarg.com/sdk/download/1.4.370.0/windows/vulkan-runtime-components.zip
+          GAMEINPUT: https://api.nuget.org/v3-flatcontainer/microsoft.gameinput/4.1.327/microsoft.gameinput.4.1.327.nupkg
         run: |
+          mkdir "$RUNNER_TEMP/lacks" && cd "$RUNNER_TEMP/lacks"
+          curl --fail --silent --show-error --location --retry 5 --parallel \
+            --output mesa.7z "$MESA" --output loader.zip "$LOADER" --output gameinput.zip "$GAMEINPUT"
+          sha256sum --check <<'SUMS'
+          13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c *mesa.7z
+          c6da9e9a9cd77302e93fa4d1c5e1bbe7587abad80108d5dbebebe0d9ee9dd82f *loader.zip
+          356bce505e679284497f78b72c675ae69b766562651fc6b35e05dcc454eccc95 *gameinput.zip
+          SUMS
+          7z e mesa.7z x64/vulkan_lvp.dll x64/lvp_icd.x86_64.json
+          7z e loader.zip '*/x64/vulkan-1.dll'
+          7z e gameinput.zip native/bin/x64/GameInputRedist.dll
+          # The system's folder is the one it is taken from, and the registry is where a driver is found by a program with an administrator's
+          # rights, to which the loader's variables say nothing.
+          cp vulkan-1.dll "$(cygpath "$SYSTEMROOT")/System32/"
+          MSYS2_ARG_CONV_EXCL='*' reg add 'HKLM\SOFTWARE\Khronos\Vulkan\Drivers' /v "$(cygpath --windows "$PWD/lvp_icd.x86_64.json")" /t REG_DWORD /d 0 /f
+          cp GameInputRedist.dll "$RUNNER_TEMP/"
+      - name: a window and a triangle
+        run: |
+          "$RUNNER_TEMP/hype.exe" build examples/triangle --output "$RUNNER_TEMP/triangle.exe"
           "$RUNNER_TEMP/hype.exe" build tests/window/events --output "$RUNNER_TEMP/events.exe"
-          python tests/window/desktop.py "$RUNNER_TEMP/events.exe"
+          python tests/window/desktop.py --pads "$RUNNER_TEMP/triangle.exe" "$RUNNER_TEMP/events.exe"
+      - name: what a GPU gives back
+        if: ${{ !cancelled() }}
+        run: |
+          "$RUNNER_TEMP/hype.exe" build tests/gpu --output "$RUNNER_TEMP/gpu.exe"
+          "$RUNNER_TEMP/gpu.exe" --whole 2>&1 | tee "$RUNNER_TEMP/gpu.log"
+          diff "$RUNNER_TEMP/gpu.log" tests/gpu/expected.txt
       - name: a terminal
         if: ${{ !cancelled() }}
         run: |

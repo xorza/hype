@@ -8,5 +8,8 @@ use platform.system
 /// whether or not anyone reads it.
 @lang(main_failed)
 fn main_failed(error: &dyn Show) {
-    show_buffered("error: ${error}\n", |text| unsafe { system.print(2, text) } catch _ { })
+    show_buffered(
+        "error: ${error}\n",
+        |text| unsafe { system.print(2, text.as_bytes()) } catch _ { },
+    )
 }

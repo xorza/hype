@@ -1,14 +1,15 @@
 //! Days of the calendar.
 
 use core.alloc.Heap
-use core.cmp.{Eq, Ord, Ordering}
+use core.cmp.{Eq, Ord}
 use core.fmt.{Show, Writer}
 use core.hash.Hash
 use core.iter.Iterator
 use core.marker.Copy
-use core.number.parse_digits
-use core.panic.{assert, panic}
+use core.number.{Parse, parse_digits}
+use core.panic.{assert, panic, unreachable}
 use core.string.String
+use date.weekday.Weekday
 use time.Time
 
 /// A day of the calendar and a time of it, in UTC: that of a `Time`, and one for each. The calendar is the
@@ -18,7 +19,7 @@ use time.Time
 /// digits of a part of a second that are no zeros at its end, `18:30:00.25Z`. A year before 0 or after 9999 has
 /// its sign and six digits or more, as
 /// [ECMAScript](https://tc39.es/ecma262/#sec-expanded-years) writes it: `+012026-01-01T00:00:00Z`.
-@derive(Copy, Eq, Hash)
+@derive(Copy, Eq, Hash, Ord)
 export struct Date { year: i64, month: u8, day: u8, hour: u8, minute: u8, second: u8, ns: u32 }
 
 comptime S_PER_DAY = 86_400_i64
@@ -151,9 +152,23 @@ impl Date {
         self.ns
     }
 
-    /// The date a text is, one in UTC, which ends in `Z`. A part of a second has nine digits at most, with zeros at its end or
-    /// without: `.250Z` is `.25Z`.
-    export fn parse(text: &Str) -> Option[Date] {
+    /// By the days from the start of 1970, which was a Thursday.
+    export fn weekday(self: Self) -> Weekday {
+        let (whole: days, ..) = floored(self.time().unix_s(), S_PER_DAY)
+        let (left: past_thursday, ..) = floored(days, 7)
+        match past_thursday {
+            0 => Weekday.Thursday,
+            1 => Weekday.Friday,
+            2 => Weekday.Saturday,
+            3 => Weekday.Sunday,
+            4 => Weekday.Monday,
+            5 => Weekday.Tuesday,
+            6 => Weekday.Wednesday,
+            _ => unreachable(),
+        }
+    }
+
+    fn of_text(text: &Str) -> Option[Date] {
         let (before: day, after: rest) = text.strip_suffix("Z")?.split_once("T")?
         let (sign:, digits:) = match day.strip_prefix("-") {
             Some(digits) => (sign: -1_i64, digits:),
@@ -199,6 +214,27 @@ impl Date {
     }
 }
 
+/// A text is no `Date`.
+@derive(Copy, Eq)
+export struct DateError { }
+
+impl Show for DateError {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put("not a date")
+    }
+}
+
+/// The date a text is, one in UTC, which ends in `Z`. A part of a second has nine digits at most, with zeros at its end or
+/// without: `.250Z` is `.25Z`.
+impl Parse for Date {
+    type Error = DateError
+
+    fn parse(text: &Str) -> Result[Date, DateError] {
+        let date = Date.of_text(text) else { fail DateError() }
+        Ok(date)
+    }
+}
+
 /// How many times `of` is in `number`, and what is left, from 0 on also where the number is below zero.
 fn floored(number: i64, of: i64) -> (whole: i64, left: i64) {
     let (whole:, left:) = (whole: number / of, left: number % of)
@@ -228,13 +264,6 @@ fn parse_part(text: &Str) -> Option[u32] {
     }
     let value = parse_digits(text, 10) catch _ { return None }
     Some(u32.from(value * 10_u64.pow(u32.from(9 - text.len()))))
-}
-
-/// As the `Time` of each.
-impl Ord for Date {
-    fn cmp(self: &Self, other: &Self) -> Ordering {
-        self.time().cmp(&other.time())
-    }
 }
 
 impl Show for Date {
@@ -336,12 +365,13 @@ test "a date and its text" fn(heap: Heap) {
     ] {
         let time = Time.from_unix(*s, *ns)
         assert(String.from(heap, "${time}").as_str() == *text)
-        assert(Date.parse(*text) == Some(time.date()))
+        assert(Date.parse(*text) == Ok(time.date()))
         assert(time.date().time() == time)
     }
     // Of one with zeros at its end.
     assert(Date.parse("2000-02-29T00:00:00.250Z") == Date.parse("2000-02-29T00:00:00.25Z"))
-    assert(Date.parse("2000-02-29T00:00:00.000Z") == Date.new(2000, 2, 29))
+    let start = Date.new(2000, 2, 29) else { panic("a day") }
+    assert(Date.parse("2000-02-29T00:00:00.000Z") == Ok(start))
 }
 
 test "the first and the last date are those of a time" fn(heap: Heap) {
@@ -351,9 +381,9 @@ test "the first and the last date are those of a time" fn(heap: Heap) {
     ] {
         let time = Time.from_unix(*s, 0)
         assert(String.from(heap, "${time}").as_str() == *text)
-        assert(Date.parse(*text) == Some(time.date()))
+        assert(Date.parse(*text) == Ok(time.date()))
         assert(time.date().time() == time)
-        assert(Date.parse(*past) is None)
+        assert(Date.parse(*past) == Err(DateError()))
     }
     // The first day has no start, and the last no end.
     assert(Date.new(-292_277_022_657, 1, 27) is None)
@@ -365,14 +395,36 @@ test "the first and the last date are those of a time" fn(heap: Heap) {
     assert(Date.new(292_277_026_597, 1, 1) is None)
 }
 
+test "the days of the week follow one another, before 1970 too" {
+    for (year:, month:, day:, weekday:) in &[
+        (year: 1970_i64, month: 1_u8, day: 1_u8, weekday: Weekday.Thursday),
+        (year: 1969, month: 12, day: 31, weekday: Weekday.Wednesday),
+        (year: 1969, month: 12, day: 30, weekday: Weekday.Tuesday),
+        (year: 1969, month: 12, day: 29, weekday: Weekday.Monday),
+        (year: 1969, month: 12, day: 28, weekday: Weekday.Sunday),
+        (year: 1969, month: 12, day: 27, weekday: Weekday.Saturday),
+        (year: 1969, month: 12, day: 26, weekday: Weekday.Friday),
+        (year: 1969, month: 12, day: 25, weekday: Weekday.Thursday),
+        // The first day of the calendar of today, and one of a leap year.
+        (year: 1582, month: 10, day: 15, weekday: Weekday.Friday),
+        (year: 2000, month: 2, day: 29, weekday: Weekday.Tuesday),
+    ] {
+        let date = Date.new(*year, *month, *day) else { panic("a day") }
+        assert(date.weekday() == *weekday)
+        // To the last second of the day.
+        let end = date.at(23, 59, 59) else { panic("a second") }
+        assert(end.weekday() == *weekday)
+    }
+}
+
 test "of two dates the later is more" {
-    let of = |text: &Str| Date.parse(text) else { panic("${text}") }
+    let of = |text: &Str| Date.parse(text) catch _ { panic("${text}") }
     assert(of("-000001-12-31T00:00:00Z") < of("0000-01-01T00:00:00Z"))
     assert(of("2025-12-31T23:59:59Z") < of("2026-01-01T00:00:00Z"))
     assert(of("2026-01-01T00:00:00Z") < of("2026-01-01T00:00:00.1Z"))
 }
 
-test "what is no date" {
+test "what is no date" fn(heap: Heap) {
     assert(Date.new(2026, 0, 1) is None)
     assert(Date.new(2026, 13, 1) is None)
     assert(Date.new(2026, 1, 0) is None)
@@ -406,6 +458,7 @@ test "what is no date" {
         "+0012026-12-24T18:30:00Z",
         "-000000-12-24T18:30:00Z",
     ] {
-        assert(Date.parse(*text) is None)
+        assert(Date.parse(*text) == Err(DateError()))
     }
+    assert(String.from(heap, "${DateError()}").as_str() == "not a date")
 }

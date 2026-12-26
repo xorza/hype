@@ -129,7 +129,7 @@ fn misplaced(program: &Program, kind: MarkerKind, at: Location) -> String {
         .Lang => "`@lang` stands on an item, and on an `impl` block of a built-in type",
         .Layout => "`@layout(c)` stands on a struct: an enum's layout is the compiler's",
         .Deprecated =>
-            "`@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant",
+            "`@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding, a field or a variant",
         .Cases => "`@cases` stands on a test",
         .MustClose => "`@must_close` stands on a struct, an enum, a trait or a type parameter",
         .NonExhaustive =>

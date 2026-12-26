@@ -7,11 +7,12 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
-use program.{NO_ARGS, NO_ITEMS, Program}
+use program.Program
 use program.def.{DefId, DefKind}
 use program.generic_param.ParamOrigin
 use program.signature.Signature
 use program.ty.{BOTH_THREADS, DynTy, NO_THREADS, ThreadMarks, TyId, TyKind, TysId}
+use program.types.{NO_ARGS, NO_ITEMS}
 use syntax.node.{Mutability, Visibility}
 
 pub comptime EffectsId = Id[[UsedEffect]]
@@ -39,7 +40,7 @@ pub fn is_effect(program: &Program, def: DefId) -> bool {
 pub fn operation_of(program: &Program, def: DefId) -> Option[DefId] {
     let owner = match program.defs[def].parent {
         .Trait(owner) => owner,
-        .Impl(block) => program.impls[block].header()?.def,
+        .Impl(block) => program.defs.impls[block].header()?.def,
         .Module | .Struct(..) | .Body(..) => return None,
     }
     is_effect(program, owner).then(|| owner)
@@ -52,47 +53,23 @@ pub fn effects_of_impl(program: &Program, def: DefId) -> &[UsedEffect] {
         .Impl(block) => block,
         _ => return &[],
     }
-    match program.impl_effects.get(&block) {
-        Some(effects) => program.effects.get(*effects),
+    match program.traits.impl_effects.get(&block) {
+        Some(effects) => program.types.effects.get(*effects),
         None => &[],
     }
 }
 
 /// Whether an effect is made for sharing between threads: each of its operations takes
-/// `self` by a shared reference. It is read as written, as a type may name the effect before
-/// any signature is known.
+/// `self` by a shared reference.
 pub fn is_shared_effect(program: &Program, effect_def: DefId) -> bool {
-    for (key:, value: def) in &program.trait_items {
-        if key.def != effect_def {
-            continue
-        }
-        let ast = &program.asts[program.module(program.defs[*def].module).file()]
-        let params = match ast.node(program.defs[*def].node) {
-            .Fn(params:, ..) => params,
-            _ => continue,
-        }
-        // One with no `self` is reported.
-        let this = ast.list(params).first() else { continue }
-        mut ty = match ast.node(*this) {
-            .Param(ty:, ..) => ty,
-            _ => panic("a tree with no error holds whole parameters"),
-        }
-        while ast.node(ty) is .Paren(inner) {
-            ty = inner
-        }
-        match ast.node(ty) {
-            .Unary(op: .Ref, ..) => { },
-            _ => return false,
-        }
-    }
-    true
+    program.members.shared_effects.contains(&effect_def)
 }
 
 /// Who calls the operation `def` of an effect, as it is marked. Its types are seen as far as the
 /// effect, which any module implements.
 pub fn operation_visibility(program: &Program, def: DefId) -> Visibility {
     let declared = program.defs[def].module
-    let ast = &program.asts[program.module(declared).file()]
+    let ast = program.sources.ast(program.sources.modules[declared].file())
     match ast.node(program.defs[def].node) {
         .Fn(visibility:, ..) => visibility,
         _ => panic("an operation is a function"),
@@ -162,7 +139,7 @@ pub fn passed_effect(program: &Program, signature: Signature, nth: usize) -> Opt
 /// parameters.
 pub fn passed_effects(program: &Program, effects: EffectsId) -> Vec[DefId] {
     mut passed = Vec.new(program.heap)
-    for used in program.effects.get(effects) {
+    for used in program.types.effects.get(effects) {
         if used.passing != Passing.Nothing {
             passed.push(used.def)
         }
@@ -175,16 +152,16 @@ pub fn passed_effects(program: &Program, effects: EffectsId) -> Vec[DefId] {
 pub fn outer_generic_count(program: &Program, def: DefId) -> usize {
     match program.defs[def].parent {
         .Module | .Body(..) => 0,
-        .Impl(block) => program.impl_generics[block].len(),
-        .Trait(owner) | .Struct(owner) => program.generics[owner].len(),
+        .Impl(block) => program.defs.impl_generics[block].len(),
+        .Trait(owner) | .Struct(owner) => program.defs.generics[owner].len(),
     }
 }
 
 /// How many generic parameters of a definition a program writes arguments for: those that
 /// stand for the implementations of its effects follow.
 pub fn written_generic_count(program: &Program, def: DefId) -> usize {
-    let run = program.generics[def]
-    let params = &program.generic_params[run.start()..run.end()]
+    let run = program.defs.generics[def]
+    let params = &program.defs.generic_params[run.start()..run.end()]
     mut count = params.len()
     while count > 0 && params[count - 1].origin == ParamOrigin.Effect {
         count -= 1

@@ -1,0 +1,33 @@
+//! Which addresses a socket has.
+
+use core.cmp.Eq
+use core.marker.Copy
+use core.target
+
+@derive(Copy, Eq)
+pub enum Family {
+    V4,
+    /// Those of IPv4 too.
+    V6,
+    /// Paths of files.
+    Unix,
+}
+
+pub comptime AF_UNIX = 1_u8
+pub comptime AF_INET = 2_u8
+pub comptime AF_INET6 = match target.os {
+    .Linux => 10_u8,
+    .Macos => 30,
+    .Windows => 23,
+}
+
+impl Family {
+    /// The number a system has for it.
+    pub fn number(self: Self) -> u8 {
+        match self {
+            .V4 => AF_INET,
+            .V6 => AF_INET6,
+            .Unix => AF_UNIX,
+        }
+    }
+}

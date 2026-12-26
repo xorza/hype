@@ -1,0 +1,6 @@
+src/main.hype:8:273: error: this comptime value and those that wait on it nest deeper than 512 levels together
+...!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-B2
+                                                                                                                                       ^^
+src/main.hype:22:256: error: this comptime value and those that wait on it nest deeper than 512 levels together
+...!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-!-D1
+                                                                                                                                       ^^

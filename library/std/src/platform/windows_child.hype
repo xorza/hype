@@ -17,7 +17,7 @@ use platform.windows.{
     OPEN_EXISTING, SHARE_ALL, WidePath, error, handle, last_error, variable_order,
 }
 use platform.windows_command.WideText
-use process.{ChildFiles, Command, Ended, INPUT_MAX, Pipe, Ready, Started, whole_ms}
+use process.{ChildFiles, Command, Ended, INPUT_BYTES_MAX, Pipe, Ready, Started, whole_ms}
 
 comptime EXTENDED_STARTUPINFO_PRESENT = 0x80000_u32
 comptime CREATE_UNICODE_ENVIRONMENT = 0x400_u32
@@ -31,7 +31,7 @@ comptime PIPE_ACCESS = 0x40080001_u32
 /// Bytes, and of this machine's programs alone.
 comptime PIPE_REJECT_REMOTE_CLIENTS = 8_u32
 comptime PIPE_SIZE = 0x10000_u32
-comptime INPUT_SIZE = u32.from(INPUT_MAX)
+comptime INPUT_SIZE = u32.from(INPUT_BYTES_MAX)
 /// How many names are tried: one is taken only where another program guesses it.
 comptime NAMES_MAX = 100_i64
 
@@ -133,7 +133,7 @@ fn start_with(
             fail error(code)
         }
         kernel32.CloseHandle(isize.wrapping_from(created[1])).drop()
-        Ok(Started(process: i64.wrapping_from(created[0]), end: -1))
+        Ok(Started(process: i64.wrapping_from(created[0]), end: None))
     }
 }
 
@@ -170,7 +170,8 @@ pub(parent) unsafe fn input_of(bytes: &[u8]) -> Result[i32, IoError] {
     }
 }
 
-fn open(path: *u16, access: u32) -> Result[i32, IoError] {
+/// `path` ends in a zero.
+unsafe fn open(path: *u16, access: u32) -> Result[i32, IoError] {
     let file = unsafe { kernel32.CreateFileW(path, access, SHARE_ALL, 0, OPEN_EXISTING, 0, 0) }
     if file == -1 { fail error(unsafe { last_error() }) } else { Ok(i32.wrapping_from(file)) }
 }
@@ -207,7 +208,7 @@ pub(parent) unsafe fn new_pipe() -> Result[Pipe, IoError] {
             fail error(code)
         }
         let from = i32.wrapping_from(from)
-        return match open(name.start(), GENERIC_WRITE) {
+        return match unsafe { open(name.start(), GENERIC_WRITE) } {
             Ok(to) => Ok(Pipe(from:, to:)),
             Err(why) => {
                 unsafe { windows.close(from) }
@@ -242,10 +243,10 @@ pub(parent) unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[
     mut count = 1_usize
     mut failed: Option[IoError] = None
     for file in &[child.output, child.error] {
-        if *file >= 0 && failed is None {
+        if *file is Some(file) && failed is None {
             let wait = &mut waits[count - 1]
-            wait.file = handle(*file)
-            failed = wait.start()
+            wait.file = handle(file)
+            failed = unsafe { wait.start() }
             handles[count] = wait.file
             count += 1
             if !wait.is_pending {
@@ -278,8 +279,9 @@ struct EmptyRead { file: isize, overlapped: Array[u64, 4], is_pending: bool }
 comptime EMPTY_READ = EmptyRead(file: 0, overlapped: [0, 0, 0, 0], is_pending: false)
 
 impl EmptyRead {
-    /// Starts it, and gives why it cannot. One that has ended at once is told of as any.
-    fn start(self: &mut Self) -> Option[IoError] {
+    /// Starts it, and gives why it cannot. One that has ended at once is told of as any. This stays where it is until
+    /// `end`, as the system writes to it.
+    unsafe fn start(self: &mut Self) -> Option[IoError] {
         mut none = 0_u8
         let at = self.overlapped.as_mut_slice().as_mut_ptr().address()
         let is_read = unsafe { kernel32.ReadFile(self.file, &mut none, 0, None, at) }
@@ -321,17 +323,18 @@ fn ready_now(child: &ChildFiles) -> Result[Ready, IoError] {
     Ok(
         Ready(
             is_ended: ended == WAIT_OBJECT_0,
-            is_output: is_readable(child.output)?,
-            is_error: is_readable(child.error)?,
+            is_output: has_piece(child.output)?,
+            is_error: has_piece(child.error)?,
         ),
     )
 }
 
+fn has_piece(output: Option[i32]) -> Result[bool, IoError] {
+    if output is Some(output) { is_readable(output) } else { Ok(false) }
+}
+
 /// Whether a read of a pipe gives something, or says that it is at its end.
 fn is_readable(pipe: i32) -> Result[bool, IoError] {
-    if pipe < 0 {
-        return Ok(false)
-    }
     match available(pipe)? {
         Some(count) => Ok(count > 0),
         None => Ok(true),

@@ -1,0 +1,1 @@
+a/package.hype: error: the package depends on itself: a -> b -> a

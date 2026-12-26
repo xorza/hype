@@ -1,6 +1,6 @@
 //! What the system tells a program from outside it.
 
-use tasks.Stopped
+use tasks.{Stopped, WaitError}
 use tasks.scheduler.Scheduler
 
 /// The requests to stop that a program is made: Ctrl-C, a service manager's, and its terminal closed. An
@@ -30,9 +30,9 @@ impl Signals {
 impl StopRequest {
     /// Waits until the program is asked to stop, or does not where it was since `listen`. After the window of its
     /// console was closed Windows ends it within 5 s.
-    export async fn wait(self: &Self) -> Result[(), Stopped]
+    export async fn wait(self: &Self) -> Result[(), WaitError]
             uses Signals {
-        self.signals.wait(self.number).await()
+        Ok(self.signals.wait(self.number).await()?)
     }
 
     /// Has the next request end the program at once, unless somebody else listens.

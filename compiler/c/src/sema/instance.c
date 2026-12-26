@@ -439,13 +439,25 @@ static void find_members(Arena *arena, Record *master, Record *record) {
         }
     }
 }
+// Whether the size of a type is not known yet, as of a declaration whose fields are being read. An
+// instance that is being filled is waited for by none: what comes to it again holds itself.
+static bool waits_for_layout(Type type) {
+    while (type.kind == ARRAY_TYPE) {
+        type = *element_of(type);
+    }
+    if (!layout_of(type).alignment) {
+        return true;
+    }
+    const Record *r = record_if_any(type);
+    return r && r->state == READING && r->item && r == r->item->value.record;
+}
 static void fill_tuple(Record *record) {
     record->unfilled = false;
     for (size_t i = 0; i < record->count; i++) {
         const Type type = record->members[i].type;
         record->needs_drop = record->needs_drop || needs_drop(type);
         // A tuple can be written before what it holds is declared.
-        record->unfilled = record->unfilled || !layout_of(type).alignment;
+        record->unfilled = record->unfilled || waits_for_layout(type);
     }
     if (!record->unfilled) {
         (void)layout_fields(record);
@@ -468,7 +480,7 @@ void fill(Record *record) {
     // A pointer can name this instance before one of its by-value arguments has a layout.
     for (size_t i = 0; i < record->generics.count; i++) {
         if (!record->generics.params[i]->indirect &&
-            !layout_of(record->generics.args[i].type).alignment) {
+            waits_for_layout(record->generics.args[i].type)) {
             return;
         }
     }

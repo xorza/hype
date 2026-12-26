@@ -10,7 +10,7 @@ The first release of Hype, and what who takes it needs, in the order it is recom
 3. **A command that makes a new package**, whose manifest a person writes by hand now, the line that allows `std` its `unsafe` code among it.
 4. **Documentation made from a package**, in Markdown, of what it exports. Whoever takes the library from elsewhere reads its source until then.
 5. **A guide for who starts**: how to install it, a first program, and what is unlike other languages, as effects, a `defer` and a value that must be
-   closed. There are `DESIGN.md`, which gives reasons, and two examples.
+   closed. There are `DESIGN.md`, which gives reasons, and the packages of `examples/`.
 6. **The tag `v0.1.0`**, by which a program elsewhere takes the library.
 
 ## Right after it

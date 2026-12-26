@@ -2,15 +2,17 @@ use collections.id.Id
 use core.cmp.Eq
 use core.map.Map
 use core.marker.Copy
+use core.panic.panic
 use manifest.package.Manifest
+use manifest.root_rules.RootRules
+use program.Program
 use program.entry.Tests
 use program.instance.InstanceId
 use program.module.ModuleId
 use program.reported.Reported
 use source.source_file.FileId
+use value.symbol.Symbol
 
-/// A name, interned: two are equal exactly when their texts are.
-export comptime Symbol = Id[Str]
 /// A module's path in its package, as `world.map`, interned.
 export comptime PathId = Id[[Symbol]]
 export comptime PackageId = Id[Package]
@@ -28,7 +30,7 @@ export struct Package {
     /// uses, found by the check.
     export entry: Option[InstanceId],
     /// Its tests, where it is being built and has one, found by the check.
-    pub(parent) tests: Option[Tests],
+    pub tests: Option[Tests],
 }
 
 /// What lists a package, and why it is in the program: what its files do not say.
@@ -59,6 +61,15 @@ export enum Role {
     Built,
     /// Another needs it.
     Dependency,
+}
+
+/// The rules that a build of `package` goes by: its workspace's, or its own.
+pub(parent) fn rules_of(program: &Program, package: PackageId) -> Result[&RootRules, Reported] {
+    let package = &program.sources.packages[package]
+    match package.place.workspace {
+        Some(file) => Ok(program.workspace(file)?.rules()),
+        None => Ok(package.manifest()?.rules() else { panic("no workspace lists it") }),
+    }
 }
 
 impl Package {

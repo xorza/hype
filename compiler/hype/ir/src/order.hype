@@ -33,8 +33,7 @@ impl Order {
     /// Puts each block after one that leads to it, and leaves out those that nothing leads to.
     pub fn arrange(self: &mut Self, function: &mut Function) {
         let count = function.blocks.len()
-        self.is_met.clear()
-        self.is_met.resize(count, false)
+        self.is_met.refill(count, false)
         self.done.clear()
         self.waiting.push((block: ENTRY, left: 2))
         self.is_met[ENTRY.index()] = true
@@ -59,8 +58,7 @@ impl Order {
                 self.waiting.push((block: to, left: 2))
             }
         }
-        self.numbers.clear()
-        self.numbers.resize(count, ENTRY)
+        self.numbers.refill(count, ENTRY)
         let left = self.done.len()
         for nth in 0..left {
             self.numbers[self.done[left - 1 - nth].index()] = BlockId.new(nth)

@@ -2,19 +2,19 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 136 batches with 408 items in nine areas. No question for the owner is open.
+There are 96 batches with 293 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
-| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 20 | 48 |
+| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 13 | 32 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 11 | 29 |
-| `c` | the bootstrap, `compiler/c` | 8 | 23 |
-| `backend` | `ir`, `codegen` and `link` | 27 | 79 |
+| `c` | the bootstrap, `compiler/c` | 7 | 18 |
+| `backend` | `ir`, `codegen` and `link` | 25 | 75 |
 | `front` | text, syntax, formatter, errors and the editor | 10 | 29 |
-| `driver` | the driver, manifests, collections and targets | 14 | 28 |
-| `core-std` | `library/core` and `library/std` | 14 | 61 |
-| `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
-| `harness` | tests, CI, editors and documents | 24 | 78 |
+| `driver` | the driver, manifests, collections and targets | 5 | 12 |
+| `core-std` | `library/core` and `library/std` | 7 | 36 |
+| `net-libs` | `library/crypto`, `library/tls` and `library/http` | 4 | 18 |
+| `harness` | tests, CI, editors and documents | 14 | 44 |
 
 "Hype" is `compiler/hype`, "C" is `compiler/c`. A place is `path:line` in the tree at commit `b7d0f43e`. "By reading" marks what no run has shown.
 
@@ -69,7 +69,7 @@ main                                            one thread; [I/O: args, files, g
 │  ├─ owns PackageGraph
 │  │  ├─ owns Vec[PackageNode], Vec[WorkspaceNode]   dependencies are indices into the nodes
 │  │  └─ owns Map[ContentHash, Kept]            [I/O: cache]
-│  └─ owns Vec[LoadedFile]                      until `declare` moves each file into Program (driver-25)
+│  └─ owns Vec[LoadedFile]                      until `declare` moves each file into Program
 │     ═══ threads (scoped): one `&mut LoadedFile` a call, for the parse (front-23)
 ├─ owns Session
 │  └─ owns Program                              the only owner of every table of the checked program
@@ -353,10 +353,9 @@ A ring is a set of files each of which reaches every other by `use`. Files that 
 
 | Package | Ring | What closes it | Cut | Left after it |
 |---|---|---|---|---|
-| `sema` | 149 files, 60,455 lines | `program` uses `resolve`, `check`, `mir`, `machine` | the layers below (sema-tables-10, sema-tables-11) | with every edge up cut, one ring in each folder: `program` 71 files, `check` 26, `resolve` 16, `borrowck` 4 and 3, `machine` 2 |
+| `sema` | 149 files, 60,455 lines | `program` uses `resolve`, `check`, `mir`, `machine` | the layers below, done | with every edge up cut, one ring in each folder: `program` 71 files, `check` 26, `resolve` 16, `borrowck` 4 and 3, `machine` 2 |
 | `link` | 25, 7,910 | `compiler/hype/link/src/object.hype:10`, `:15`, `:16` name `elf`, `macho`, `pe` | a free `link` in `link/src/executable.hype`; one caller, `compiler/hype/driver/src/executable.hype:53` (backend-6) | six small rings |
 | `link` | the six | constants of `dwarf`, `pdb`, `elf`, `macho` in the file that uses the parts; ids in `object.hype` that `relocation.hype:5` and `variable.hype:7` need | constants to a leaf in each folder; `Function`, `Datum`, `DatumKind`, `Import` and their ids to `src/parts.hype`; `List` and `Written` of `dwarf` to a leaf (backend-6, backend-7) | none |
-| `std` | 39, 7,484 | `library/std/src/tasks.hype:14` names `net.Net`, for `serve` alone | `serve` moves to `Net` (core-std-19); `Family` to `net/family.hype`, for `net/address.hype:10` and `net/raw_address.hype:9` | `tasks` 20, `net.calls` 4, `net.names` 2 |
 | `std` | 16, 5,503 | `fs`, `process`, `env`, `clock` call `platform.system`, which gives back their types | the effect and its types stay, the default moves to `fs/system.hype`, `process/system.hype`, `env/system.hype`, as `random/system.hype` is today (core-std-18); `Duration` to `clock/duration.hype` | with what `platform`'s files take from `platform/system.hype` in leaves: `time` and `date`, which stay |
 | `std` | 3, 1,637 | `net/network.hype:23`, `net/world_net.hype:21`, `tasks/world.hype:13` | none: a move of `World` cuts nothing | kept: the world of tests |
 | `std` | 2, 448 | `library/std/src/runtime.hype:15` uses `ThreadStart` of `threads.hype` | `ThreadStart`, `ThreadWork`, `Placed` to a file of their own (core-std-18) | none |
@@ -370,7 +369,6 @@ A ring is a set of files each of which reaches every other by `use`. Files that 
 | `codegen` | 2, 912 | `x86_64/encoding.hype:6` | `Address` and `Index` to `x86_64/address.hype` (backend-8) | none |
 | `ide` | 2, 394; 2, 535 | `standing.hype:9`; `trial.hype:8` | `Edit` to `edit.hype`; `Rename` and its two helpers to a file that both read (front-24) | none |
 | `lsp` | 4, 1,043 | `offers.hype:18`, `question.hype:31`, `workspaces.hype:15`, `picked.hype:16` | `name_of` to `documents.hype`, `Checked` and `Reach` to `checked.hype`, `write_actions` to `offers.hype`, `span_of` to `position.hype` (front-17) | none |
-| `manifest` | 3, 657 | `dependency.hype:9` uses `package.Standing` | `standing.hype` (driver-13) | none |
 | `source` | 2, 218; 2, 605 | `span.hype:8`; `width` with its table | `Location` to `location.hype` (front-25); the second kept | the table |
 | `syntax` | 4, 3,242; 2, 803 | `ast.hype:13`; `tokens.hype:11` | kept: a constructor on its type with some 55 callers | the same |
 | `fmt` | 7, 2,039 | the recursion of the printer | kept | the same |
@@ -380,7 +378,7 @@ A ring is a set of files each of which reaches every other by `use`. Files that 
 
 #### The layers of `sema`
 
-A layer uses those to its left. sema-tables-10 writes the order down and cuts the edges, sema-tables-11 moves the files.
+A layer uses those to its left: done.
 
 ```
 value ◄─ program ◄─ types ◄─ hir ◄─ mir ◄─ borrowck, machine ◄─ resolve ◄─ check ◄─ drive ◄─ code
@@ -429,8 +427,6 @@ Between packages:
 | Reading a marker and its arguments, nine times | `syntax/src/ast.hype`, five files of `sema/src/program`, two of `sema/src/resolve` | `Marker` in `syntax`, a closed enum of the known ones in `sema` (sema-tables-9) |
 | "Its layout, or a panic" | four files of `ir`, `compiler/hype/sema/src/program/layouts.hype:33` | `known_layout`, exported by `sema` (backend-26) |
 | A second enum of systems | `compiler/hype/codegen/src/system.hype`, `compile.hype:31` | `target.platform.Os` (backend-8) |
-| Clear, then resize, 85 times | `codegen` 40, `ir` 38, five others | `Vec.refill` in `core` (core-std-17) |
-| `match` that maps an `Option`, 95 places | all | `Option.map` in `core` (core-std-17) |
 | `all_below` | `collections`, 11 calls | `(0..n).all` of `core`; the function goes (driver-24) |
 | `file_of` and the like for tests | `source`, `sema`, `ide` twice | `source`, for tests (front-25) |
 | `read_text` of a path, three times | `compiler/hype/driver/src/package_files.hype:185`, `driver/src/whole_file.hype:75`, `library/std/src/fs.hype:420` | in `driver` the first; in `std` its own |
@@ -445,7 +441,7 @@ Inside a package, where the area carries it:
 | Text of the runtime of both architectures | `codegen/src/runtime.hype` (backend-28) | `backend` |
 | CRC-32, twice | `link/src/crc32.hype` (backend-35) | `backend` |
 | Members of a workspace, found by three | `PackageGraph` (driver-18) | `driver` |
-| `rules` and lists by label in `manifest` | one reader each (driver-14) | `driver` |
+
 | `kqueue`, `fcntl` and UTF-16 constants | `platform/kqueue.hype`, `platform/linux.hype`, `platform/utf16.hype` (core-std-18) | `core-std` |
 | The way a task joins a line and waits, four times | `Waiters.wait` (core-std-20) | `core-std` |
 | `COUNTED_MORE` (`headers.hype:44`, `h2/table.hype:12`); `misbehaved` | one each | `net-libs` |
@@ -512,22 +508,6 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| core-std-11 | Conditions on a caller are said by the types | What `std` may count on, and what its types say | - |
-| core-std-12 | `Out` writes bytes | The signature of `Out` | - |
-| core-std-13 | Errors, open enums and what an implementation is handed | Open enums and errors of waits; no word helps later | core-std-12 |
-| core-std-14 | Names, texts and small impls of `std` | Names of `std` | - |
-| core-std-16 | What the language gives: `Hash`, `Ord`, and two intrinsics | What the language derives | - |
-| core-std-17 | The containers of `core` have one interface | What the containers offer; later batches use it | - |
-| core-std-19 | `tasks` no longer rests on `net` | `Tasks.serve` becomes `Net.serve`, a public name | - |
-| net-libs-18 | What a check of constant time allows is as small as it says | A check that allows too much; the keys below rest on it | - |
-| net-libs-19 | Keys are erased by a rule | Whether a key is erased is a promise | net-libs-18 |
-| net-libs-15 | Two types for whom a server and a client believe | One exported type becomes two | - |
-| net-libs-21 | The public names, before the first release | The names of `http`, `tls` and `crypto` | net-libs-15 |
-| harness-9 | What the documents state wrongly of the language | The design says what is not so | - |
-| harness-11 | Rules and limits that no case shows | Rules that no case shows, before others build on them | harness-9 |
-| harness-13 | The examples of the design are read by both parsers | The examples of the design are parsed | - |
-| harness-8 | The editors do what their documents say | The extensions do what they say | - |
-| harness-23 | The tour | The program that a reader tries first is right | - |
 
 ### Wave 4. Structure
 
@@ -535,33 +515,9 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| backend-9 | Hold each step of `ir` to what a function does | A net under the moves of `ir` | - |
-| backend-10 | Compare each operation at compile time with a run | The same, for values at compile time | - |
-| c-17 | Lanes that compare every byte | A lane that skips a case is seen, before the moves of C | - |
-| harness-4 | What CI fetches is fetched once | Fetched once, before the scripts change | - |
-| harness-5 | The scripts start and end a program in one way | The scripts report alike; needed by two batches | harness-4 |
-| harness-16 | The two large files stand by what they ask | Two files of tests are parted, before others add to them | - |
-| harness-15 | Deep texts, and what an accepted program does | Programs that are accepted by mistake are found | - |
-| harness-12 | What a manifest and a workspace mean has shared cases | Shared cases for manifests, before `manifest` is rewritten | - |
-| driver-13 | `Standing` in a file of its own | A type out of its file, no change | - |
-| driver-14 | The manifest's types say what they hold | The manifest's types hold their rules | driver-13 |
-| driver-15 | The choice is settled once | The choice is worked out once and not twice | driver-14 |
-| driver-16 | A manifest is read, wrong or not there | A manifest is read in one way | driver-15 |
-| driver-17 | The member that is `core` is found in one pass | One pass in place of one for each member | - |
-| driver-18 | A command has one list of its packages | One list, for the loader | driver-16, driver-17 |
-| driver-25 | Files are read first and declared after | Reads first and declares after; front-23 needs it | driver-18 |
-| driver-21 | A digest is a value | A digest is a value; backend-34 needs it | - |
-| driver-19 | The interners' table keeps the hash | The interners' table, before `sema-tables` writes into the file | - |
-| sema-tables-10 | The modules stand in an order | The order of the modules is written and checked | - |
-| sema-tables-11 | Three folders for `program/` | Three folders, moves alone | sema-tables-10 |
-| sema-tables-12 | One way to tell an error | One way to tell an error | sema-tables-11 |
-| sema-tables-13 | The small parts of `Program` | `Program` is parted, the small parts first | sema-tables-12 |
-| sema-tables-14 | Sources, types, and what declarations state | The large parts; the loader gives a tree | sema-tables-13 |
-| sema-tables-15 | The items of a trait and of an impl | Thirteen loops become two lists | sema-tables-14 |
-| sema-tables-16 | A definition has all its rows | A definition is made in one place | sema-tables-15 |
-| sema-tables-17 | An instance has one state | Six maps become one state | sema-tables-16, driver-19 |
-| sema-tables-18 | The solver and the traits in files by what they do | Two large files by what they do, moves alone | sema-tables-14 |
-| sema-tables-20 | The state of a type is one row | Five maps become one row | sema-tables-14 |
+| sema-tables-17 | An instance has one state | Six maps become one state | - |
+| sema-tables-18 | The solver and the traits in files by what they do | Two large files by what they do, moves alone | - |
+| sema-tables-20 | The state of a type is one row | Five maps become one row | - |
 | sema-tables-21 | The shape of an intrinsic and the list of lang items stand once | The intrinsics stand in one table | - |
 | sema-bodies-13 | What is put off has one file | What is put off has one file, a move | - |
 | sema-bodies-14 | How a closure is given its captures is asked at the end | A closure's captures are asked when all is known | sema-bodies-13 |
@@ -579,16 +535,16 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | backend-8 | Part the names of registers from what is made of them | The names of registers in a leaf | - |
 | backend-11 | Let the checker of a plan hold all that `Needs` says | The checker of a plan holds what it says, before allocation changes | backend-8 |
 | backend-12 | Hold the other targets to their own code | The other targets are held too | backend-11 |
-| backend-13 | Hold a function of the form to its signature | A function is held to its signature | backend-9, backend-12 |
+| backend-13 | Hold a function of the form to its signature | A function is held to its signature | backend-12 |
 | backend-21 | Hold the bytes that the three writers make | The bytes of the writers are held, before their layout changes | backend-7 |
 | backend-22 | Say where each part of a file is before it is written | A file is laid out before it is written | backend-21 |
 | backend-23 | Name each library once | A library has one name | backend-22 |
 | backend-25 | Move conversions and calls out of `build.hype` | The conversions out of the largest file of `ir` | - |
-| backend-26 | Say each thing about the form once | Each rule of the form once | backend-9, backend-25 |
+| backend-26 | Say each thing about the form once | Each rule of the form once | backend-25 |
 | backend-27 | Give a call its convention, and a register its kind | A call has its convention by its type | backend-11 |
 | backend-28 | Write the common part of the runtime once | The runtime's common half once | backend-8 |
-| core-std-18 | `fs`, `process` and `env` stand apart from `platform` | The system apart from the effects; cuts a ring of 16 files | core-std-2 to core-std-5, core-std-12, core-std-13 |
-| core-std-20 | The idle workers as a type that is tested | Who waits is one state, which a test can drive | core-std-11 |
+| core-std-18 | `fs`, `process` and `env` stand apart from `platform` | The system apart from the effects; cuts a ring of 16 files | core-std-2 to core-std-5 |
+| core-std-20 | The idle workers as a type that is tested | Who waits is one state, which a test can drive | - |
 | core-std-21 | `float.hype` is three modules | Floats in three modules | - |
 | net-libs-16 | The state of a connection is one value | Five atomics become one value | - |
 | net-libs-17 | Tests of HTTP and of TLS 1.2 on what is there | The helpers of the tests, on the final names | - |
@@ -600,10 +556,10 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | front-24 | One machinery for the actions | One machinery for the actions | - |
 | c-19 | Layers, a move without a change | The layers of C, a move | - |
 | c-20 | `check.c` in nine files, a move without a change | `check.c` in nine files, a move | c-19 |
-| harness-14 | CI runs every check, and each once | Each check of CI once, and what fails is kept | c-17, harness-5 |
-| harness-17 | `hype` is asked what the bootstrap is | `hype` is asked what the bootstrap is | harness-16 |
-| harness-18 | What an executable states of itself | What an executable says of itself | harness-16 |
-| harness-20 | One package for what the test programs share | The helpers of the test programs once | harness-16 |
+| harness-14 | CI runs every check, and each once | Each check of CI once, and what fails is kept | - |
+| harness-17 | `hype` is asked what the bootstrap is | `hype` is asked what the bootstrap is | - |
+| harness-18 | What an executable states of itself | What an executable says of itself | - |
+| harness-20 | One package for what the test programs share | The helpers of the test programs once | - |
 | front-26 | A chain is as long as it likes | A sum of 255 numbers is refused, against the document | sema-bodies-15, sema-bodies-17, c-19 |
 
 ### Wave 5. Speed and memory
@@ -616,19 +572,19 @@ Each has its number before and after, measured on the final shape.
 | backend-14 | Keep a finished function in lists of its own size | 250 MiB less at the peak of a build | driver-26 |
 | c-21 | Instances are found by hash | Half of the time of the bootstrap | - |
 | c-22 | A type with nothing to put in stays as it is | The rest of the same walk | c-21 |
-| c-23 | Literals, copies and memory | Constants cost 4 % of the bootstrap's check | c-17 |
-| sema-tables-24 | The body of an instance is written once | Instances are 12 % of a check | sema-tables-17, driver-19 |
+| c-23 | Literals, copies and memory | Constants cost 4 % of the bootstrap's check | - |
+| sema-tables-24 | The body of an instance is written once | Instances are 12 % of a check | sema-tables-17 |
 | sema-tables-25 | The limit of instances is one of memory | The limit is told before the memory ends | sema-tables-24 |
 | sema-bodies-21 | The buffers of a body are kept for the next | Buffers live longer than one body | sema-bodies-15, sema-bodies-19 |
 | sema-tables-19 | Impls by the head of their type | Impls are found by the head of their type | sema-tables-18 |
 | backend-24 | Write all functions in one pass | One pass where there are 19 rounds and joins on one thread | backend-8 |
 | backend-32 | Write each file once, at its size | A file is written once | backend-18, backend-22 |
-| backend-34 | Sign the pages of a Mach-O file on all threads | The signature on all threads | backend-7, driver-21 |
+| backend-34 | Sign the pages of a Mach-O file on all threads | The signature on all threads | backend-7 |
 | backend-33 | Build what the tests of all packages share once | A fifth of that build is work done again for each package | backend-14 |
-| backend-29 | Take the checks off a difference that a test before allows | A check that a test before it makes needless | backend-9 |
+| backend-29 | Take the checks off a difference that a test before allows | A check that a test before it makes needless | - |
 | backend-30 | Shorter code for numbers on x86-64 | Shorter code on x86-64 | - |
 | backend-31 | Hold the sequences of the aarch64 assembler, and end a copy in one chunk | Shorter copies on aarch64 | - |
-| front-23 | Files are parsed on several threads | Files are parsed on threads, 130 ms of 2.1 s | sema-tables-14, driver-25 |
+| front-23 | Files are parsed on several threads | Files are parsed on threads, 130 ms of 2.1 s | - |
 | front-22 | Less waiting in the editor | The editor waits for one file and not for all | sema-tables-17, front-19 |
 | core-std-22 | The scheduler with less in common | A wake without a second thread | core-std-20 |
 | core-std-23 | Texts, maps and integers | Texts are compared by words, three times faster | - |
@@ -643,32 +599,32 @@ Any time, once what they need is there. The last row is the last of the plan.
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
 | driver-23 | Both ends of the protocol of a test meet | Holds the two texts of one protocol together | - |
-| sema-tables-23 | One key for no bounds | One key for no bounds | sema-tables-16 |
+| sema-tables-23 | One key for no bounds | One key for no bounds | - |
 | sema-tables-26 | Small things in `resolve/` | Small things | - |
-| sema-tables-27 | Small things in `program/` and `check/` | Small things | sema-tables-11 |
-| sema-tables-29 | The slots of a table have a test of their own | A test of a table's slots | sema-tables-11 |
+| sema-tables-27 | Small things in `program/` and `check/` | Small things | - |
+| sema-tables-29 | The slots of a table have a test of their own | A test of a table's slots | - |
 | sema-bodies-22 | Tests and one loop of the move analysis | Tests of the move analysis, and one loop | - |
 | backend-35 | Small things of the linker | Small things | backend-7 |
 | backend-36 | Small things of the assemblers | Small things | backend-30, backend-31 |
 | c-18 | Windows, by reading | By reading, on Windows | - |
 | c-24 | Small repetition | Small repetition | c-20 |
 | core-std-25 | What no test reaches | What no test reaches, and the check against MPFR | core-std-23 |
-| harness-6 | The same inputs by a seed, and inputs that were missing | Inputs that were missing, and the same by a seed | harness-5 |
-| harness-7 | The times of secrets are held for what TLS signs with | Secrets that were never marked | net-libs-18 |
+| harness-6 | The same inputs by a seed, and inputs that were missing | Inputs that were missing, and the same by a seed | - |
+| harness-7 | The times of secrets are held for what TLS signs with | Secrets that were never marked | - |
 | harness-19 | One `hype` by more than one way | The same bytes by more than one way | harness-14 to harness-16 |
-| harness-21 | One grammar | The grammars that nobody uses go | harness-8 |
-| harness-22 | Pins that are one fact | One fact, one pin | harness-4 |
+| harness-21 | One grammar | The grammars that nobody uses go | - |
+| harness-22 | Pins that are one fact | One fact, one pin | - |
 | harness-24 | The documents say one thing once | The documents say one thing once | - |
 | harness-25 | What the removal left behind | Words about what is gone | - |
-| harness-26 | A line of the library is no part of a case | An edit of the library changes no case | harness-12 |
+| harness-26 | A line of the library is no part of a case | An edit of the library changes no case | - |
 | harness-28 | Programs in strings of CMake become cases | Programs in strings become cases | - |
-| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4, c-7 to c-16 to front-12, harness-16 |
-| driver-20 | An interner is read one way | A change of names over all of `sema`, when it is quiet | driver-19 |
-| driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23, driver-25, driver-26 |
+| harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4, c-7 to c-16 to front-12 |
+| driver-20 | An interner is read one way | A change of names over all of `sema`, when it is quiet | - |
+| driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23, driver-26 |
 | front-25 | Cleanup | What nothing uses in the editor | front-14, front-24 |
 | backend-37 | Remove imports that nothing reads | What nothing uses in the backend | backend-6 to backend-8, backend-25 |
-| net-libs-22 | What nothing uses | What nothing uses in the libraries | net-libs-15, net-libs-16 |
-| sema-tables-28 | Imports that nothing reads | The last unread imports, and then the warning that keeps them away | sema-tables-11, backend-37, front-25, driver-24, core-std-18, net-libs-22 |
+| net-libs-22 | What nothing uses | What nothing uses in the libraries | net-libs-16 |
+| sema-tables-28 | Imports that nothing reads | The last unread imports, and then the warning that keeps them away | backend-37, front-25, driver-24, core-std-18, net-libs-22 |
 
 ## 5. Decisions of the owner
 

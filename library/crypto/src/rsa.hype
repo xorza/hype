@@ -7,6 +7,8 @@ use bigmod.{Modulus, Nat}
 use core.alloc.Heap
 use core.cmp.Eq
 use core.marker.Copy
+use core.mem.wipe
+use core.ops.Destroy
 use core.panic.assert
 use core.vec.Vec
 use cryptobyte.{SEQUENCE, String}
@@ -169,6 +171,23 @@ impl PublicKey {
         let m = Nat.from_bytes(plaintext, &self.n)?
         Some(Bytes.of(&m.exp_short_var_time(self.e, &self.n), &self.n))
     }
+
+    /// `m` as the signature of `c`, or `None` where it is not that. Which of the two is told by a branch, and a wrong one is
+    /// given to nobody.
+    fn signature_if_right(self: &Self, m: &Nat[LIMBS], c: &Nat[LIMBS]) -> Option[Signature] {
+        let c1 = m.exp_short_var_time(self.e, &self.n)
+        if c1.equal(c) == 1 { Some(Signature(bytes: Bytes.of(m, &self.n))) } else { None }
+    }
+}
+
+impl Destroy for PrivateKey {
+    fn destroy(self: &mut Self) {
+        self.p.wipe()
+        self.q.wipe()
+        wipe(&mut self.d_p.bytes, 0)
+        wipe(&mut self.d_q.bytes, 0)
+        self.q_inv.wipe()
+    }
 }
 
 impl PrivateKey {
@@ -304,8 +323,7 @@ impl PrivateKey {
         // m = m + m2 mod N
         let m = m.add(&m2.expanded_for(n), n)
 
-        let c1 = m.exp_short_var_time(self.public_key.e, n)
-        if c1.equal(&c) == 1 { Some(Signature(bytes: Bytes.of(&m, n))) } else { None }
+        self.public_key.signature_if_right(&m, &c)
     }
 }
 

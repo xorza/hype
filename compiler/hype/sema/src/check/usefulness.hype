@@ -16,7 +16,7 @@ use core.hash.Hash
 use core.iter.{DoubleEndedIterator, Iterator}
 use core.map.Map
 use core.marker.Copy
-use core.panic.{assert, panic}
+use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use hir.{Expr, Pat, PatId}
@@ -532,7 +532,8 @@ impl Check {
             },
             .Single, .Ref(..) => return self.write_arm(&fields[0], out, named),
             .Single, .Adt(def:, ..) => {
-                is_of_another = program.modules[program.defs[def].module].package != self.of.package
+                is_of_another = program.sources.modules[program.defs[def].module].package !=
+                    self.of.package
                 out.append(program.symbols.text(program.defs[def].name))
                 if !named.contains(&def) {
                     named.push(def)
@@ -1038,8 +1039,8 @@ impl Check {
     fn may_grow(self: &Self, def: DefId) -> bool {
         let program = self.of.program
         self.is_growing &&
-            program.non_exhaustive.contains(def) &&
-            program.modules[program.defs[def].module].package != self.of.package
+            program.adts.non_exhaustive.contains(def) &&
+            program.sources.modules[program.defs[def].module].package != self.of.package
     }
 
     /// A `_` for each field of a constructor of `ty`.

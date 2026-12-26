@@ -1,0 +1,61 @@
+//! What the constants of the instances of a program compute, and which values wait on which as they are computed.
+
+use core.alloc.Heap
+use core.iter.DoubleEndedIterator
+use core.map.Map
+use core.vec.Vec
+use program.comptime_value.Comptime
+use program.def.DefId
+use program.instance.InstanceId
+use program.lazy.Lazy
+
+pub struct Comptimes {
+    /// What each constant of an `impl` block with parameters computes in an instance.
+    pub of_instances: Map[InstanceId, Lazy[Comptime]],
+    /// Those being computed, the innermost last: each waits on the next.
+    chain: Vec[DefId],
+    /// How many levels the trees have together of the values in `chain`, and of the functions that
+    /// are checked as one of them runs them.
+    levels: usize,
+}
+
+impl Comptimes {
+    pub fn new(heap: Heap) -> Comptimes {
+        Comptimes(of_instances: Map.new(heap), chain: Vec.new(heap), levels: 0)
+    }
+
+    /// How many wait on each other.
+    pub fn depth(self: &Self) -> usize {
+        self.chain.len()
+    }
+
+    /// How many levels the trees of what is being computed have together.
+    pub fn levels(self: &Self) -> usize {
+        self.levels
+    }
+
+    /// The one that waits on no other.
+    pub fn innermost(self: &Self) -> Option[DefId] {
+        self.chain.last().map(|def| *def)
+    }
+
+    /// Starts to compute `def`, whose tree has `height` levels, inside those being computed.
+    pub fn enter(self: &mut Self, def: DefId, height: usize) {
+        self.chain.push(def)
+        self.levels += height
+    }
+
+    pub fn leave(self: &mut Self, height: usize) {
+        self.chain.pop().drop()
+        self.levels -= height
+    }
+
+    /// Starts to check a function that one of them runs, whose tree has `height` levels.
+    pub fn enter_body(self: &mut Self, height: usize) {
+        self.levels += height
+    }
+
+    pub fn leave_body(self: &mut Self, height: usize) {
+        self.levels -= height
+    }
+}

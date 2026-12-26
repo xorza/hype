@@ -98,10 +98,9 @@ pub fn find(bytes: &[u8], wanted: &[u8]) -> Option[usize] {
 
 /// Where `wanted` is in `bytes` last.
 pub fn rfind(bytes: &[u8], wanted: &[u8]) -> Option[usize] {
-    match search(View(bytes:, is_back: true), View(bytes: wanted, is_back: true)) {
-        Some(at) => Some(bytes.len() - wanted.len() - at),
-        None => None,
-    }
+    search(View(bytes:, is_back: true), View(bytes: wanted, is_back: true)).map(
+        |at| bytes.len() - wanted.len() - at,
+    )
 }
 
 /// A place that parts what is looked for so that a mismatch after it moves the search past what

@@ -11,7 +11,7 @@ use mir.{
     BlockId, Callee, Case, Mir, Operand, Place, Projection, RESULT, Rvalue, Statement, Terminator,
     WHOLE,
 }
-use program.{NO_ARGS, Program}
+use program.Program
 use program.adt.{result_variants, variant_field_ty}
 use program.bench.bench_ty
 use program.def.DefId
@@ -20,11 +20,12 @@ use program.filled.NO_BOUNDS
 use program.instance.{Instance, InstanceId}
 use program.lang.{FillKind, LangItem, PieceKind}
 use program.lang_operator.LangOperator
-use program.layouts.position
-use program.solve.builtin_operator
 use program.ty.{Arg, ArgsId, TyId, TyKind}
+use program.types.NO_ARGS
 use syntax.node.{Mutability, NodeId}
 use syntax.number_type.{IntType, U8}
+use types.layouts.position
+use types.solve.builtin_operator
 use value.{Value, ValueId}
 use value.bin_op.BinOp
 use value.conversion.{Conversion, ConvertTy}
@@ -60,12 +61,12 @@ impl Operators {
             let node = written.node
             let called = Instance(def:, args: generics)
             let operator = builtin_operator(operators.program, called) else { continue }
-            if operator == LangOperator.Parse {
-                let def = operators.program.lang.get(LangItem.ParseNumber)
+            if operator.runs() is Some(item) {
+                let def = operators.program.lang.get(item)
                 operators.mir.blocks[block].terminator = Terminator.Call(
                     callee: Callee.Item(
                         def: def else {
-                            panic("a library with `Parse` has what a number is read by")
+                            panic("a library with the trait has what the compiler gives it by")
                         },
                         args: generics,
                     ),
@@ -125,7 +126,9 @@ impl Operators {
                 let rhs = Operand.Copy(self.lent(heap, rhs))
                 self.cmp(lhs, rhs, written)
             },
-            .Neg | .Not | .Show | .Parse | .IntoIter => { panic("it is no binary operator") },
+            .Neg | .Not | .Show | .Parse | .Hash | .IntoIter => {
+                panic("it is no binary operator")
+            },
         }
     }
 

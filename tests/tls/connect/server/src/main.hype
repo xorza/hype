@@ -18,10 +18,10 @@ use std.out.Out
 use std.random.Random
 use std.tasks.Tasks
 use std.terminal.Terminal
-use tls.provider.sign.CertifiedKey
-use tls.server.config.{ClientCertificate, ServerConfig}
+use tls.authorities.Authorities
+use tls.certified_key.CertifiedKey
+use tls.server_config.{ClientCertificate, ServerConfig}
 use tls.stream.{TlsError, TlsStream}
-use tls.trust.Trust
 
 @derive(Args)
 struct Asked {
@@ -57,11 +57,11 @@ async fn main(heap: Heap) -> u8
         protocols.push(protocol.as_str())
     }
     if &asked.trusted is Some(trusted) {
-        mut trust = Trust.new(heap)
-        trust.add(heap, read_file(heap, trusted.as_str()).as_slice()) catch _ {
+        mut authorities = Authorities.new(heap)
+        authorities.add_der(read_file(heap, trusted.as_str()).as_slice()) catch _ {
             panic("no authority")
         }
-        config.ask_certificate(trust.move(), ClientCertificate.Required)
+        config.ask_certificate(authorities.move(), ClientCertificate.Required)
     }
 
     let listener = Net.listen(Address(ip: Ip.V4([127, 0, 0, 1]), port: 0)) catch _ {
@@ -72,7 +72,7 @@ async fn main(heap: Heap) -> u8
     for _ in 0..asked.count {
         let tcp = listener.accept().await() catch _ { panic("nobody came") }
         serve(heap, tcp.move(), &config, protocols.as_slice(), asked.len).await() catch error {
-            Out.write_error(String.from(heap, "${error}\n").as_str()) catch _ { }
+            Out.write_error(String.from(heap, "${error}\n").as_str().as_bytes()) catch _ { }
             return 1
         }
     }
@@ -87,13 +87,7 @@ async fn serve(
     len: usize,
 ) -> Result[(), TlsError]
         uses Clock, Net, Out, Random, Tasks {
-    let stream = TlsStream.accept(
-        heap,
-        tcp.move(),
-        config,
-        protocols,
-        Duration(ns: 10_000_000_000),
-    ).await()?
+    let stream = TlsStream.accept(heap, tcp.move(), config, protocols, Duration.from_s(10)).await()?
     defer stream.close()
     let protocol = stream.protocol(heap) else { String.from(heap, "-") }
     let is_known = !stream.peer_certificates(heap).is_empty()

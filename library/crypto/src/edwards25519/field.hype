@@ -6,7 +6,7 @@
 use bits.add_64
 use byteorder.{le_put_u64, le_u64}
 use core.marker.Copy
-use subtle.{constant_time_compare, select}
+use subtle.{bytes_eq, select}
 
 /// An element of the field GF(2²⁵⁵-19). Note that this is not a cryptographically secure group, and should only be used
 /// to interact with edwards25519 coordinates.
@@ -177,7 +177,7 @@ impl Element {
 
     /// 1 where the two are equal, and 0 otherwise.
     pub fn equal(self: &Self, u: &Element) -> u64 {
-        constant_time_compare(&self.bytes(), &u.bytes())
+        bytes_eq(&self.bytes(), &u.bytes())
     }
 
     /// `a` if `cond` is 1, and `b` if it is 0.

@@ -17,7 +17,7 @@ use http.headers.Headers
 use http.length.Length
 use http.limits.ServerLimits
 use http.request.Request
-use http.server.serve
+use http.server.{Listener, serve}
 use http.status.Status
 use http.transport.Over
 use std.clock.Clock
@@ -30,9 +30,9 @@ use std.random.Random
 use std.signals.Signals
 use std.tasks.Tasks
 use std.terminal.Terminal
-use tls.provider.sign.CertifiedKey
-use tls.server.config.{ClientCertificate, ServerConfig}
-use tls.trust.Trust
+use tls.authorities.Authorities
+use tls.certified_key.CertifiedKey
+use tls.server_config.{ClientCertificate, ServerConfig}
 
 comptime BODY_MAX = 100_000_000_usize
 comptime NUMBER_COUNT = 400_000_u32
@@ -68,11 +68,11 @@ async fn main(heap: Heap) -> u8
         ) catch why { panic("${why}") }
         mut of_tls = ServerConfig.new(heap, certified.move())
         if &asked.trusted is Some(trusted) {
-            mut trust = Trust.new(heap)
-            trust.add(heap, read_file(heap, trusted.as_str()).as_slice()) catch _ {
+            mut authorities = Authorities.new(heap)
+            authorities.add_der(read_file(heap, trusted.as_str()).as_slice()) catch _ {
                 panic("no authority")
             }
-            of_tls.ask_certificate(trust.move(), ClientCertificate.Required)
+            of_tls.ask_certificate(authorities.move(), ClientCertificate.Required)
         }
         config = Some(of_tls.move())
     }
@@ -88,9 +88,9 @@ async fn main(heap: Heap) -> u8
     Out.print("${listener.address().port}")
     let result = serve(
         heap,
-        &listener,
+        Listener.Tcp(&listener),
         over,
-        &ServerLimits(),
+        ServerLimits(),
         async || signals.wait().await().drop(),
         async |request| answer(heap, request.move()).await().drop(),
     ).await()
@@ -129,7 +129,8 @@ async fn answer(heap: Heap, request: Request) -> Result[(), HttpError]
         },
         "/who" => {
             let certificates = request.peer_certificates(heap)
-            let text = String.from(heap, "${request.peer().port} ${certificates.len()}\n")
+            let peer = request.peer() else { panic("it came over TCP") }
+            let text = String.from(heap, "${peer.port} ${certificates.len()}\n")
             request.answer(Status.OK, text.as_str().as_bytes()).await()
         },
         "/back" => {
@@ -160,7 +161,7 @@ async fn echo(heap: Heap, request: Request) -> Result[(), HttpError]
     mut room = Vec.filled(heap, 10_000, 0_u8)
     mut sum = 0_usize
     loop {
-        let count = reply.body.read(room.as_mut_slice()).await()?
+        let count = reply.body().read(room.as_mut_slice()).await()?
         if count == 0 {
             break
         }

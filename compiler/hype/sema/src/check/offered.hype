@@ -20,13 +20,13 @@ use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.impl_block.{Owner, OwnerRef}
 use program.member_key.NodeKey
-use program.solve.has_function
 use program.ty.{ArgsId, TyId, TyKind}
 use program.used_effect.written_count
 use resolve.adts
 use resolve.signatures.signature
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
+use types.solve.has_function
 
 /// What a function is offered on.
 @derive(Copy, Eq)
@@ -140,7 +140,7 @@ fn behind_references(checker: &mut Checker, ty: TyId) -> TyId {
 
 /// The constants that the blocks of a type or an effect hold.
 fn own_constants(checker: &Checker, owner: Owner, out: &mut Vec[DefId]) {
-    for (key:, value: def) in &checker.names.program.constants {
+    for (key:, value: def) in &checker.names.program.members.constants {
         if key.owner == owner && may_call(checker, *def) {
             out.push(*def)
         }
@@ -156,7 +156,7 @@ fn own_functions(
     out: &mut Vec[OfferedFunction],
 ) {
     mut found: Vec[DefId] = Vec.new(checker.heap)
-    for (key:, value: def) in &checker.names.program.methods {
+    for (key:, value: def) in &checker.names.program.members.methods {
         if key.owner != owner || !may_call(checker, *def) {
             continue
         }
@@ -189,8 +189,8 @@ fn functions_of_trait(
 ) {
     mut found: Vec[DefId] = Vec.new(checker.heap)
     let program = &*checker.names.program
-    for (key:, value: def) in &program.trait_items {
-        if key.def == trait_def && program.defs[*def].kind == DefKind.Fn {
+    for def in program.members.items_of(trait_def) {
+        if program.defs[*def].kind == DefKind.Fn {
             found.push(*def)
         }
     }
@@ -225,7 +225,7 @@ fn offer_functions(
 /// Says which fields may be named in `written`, the fields of a value or a pattern of `of`, where the cursor
 /// is among them.
 pub(parent) fn among_fields(checker: &mut Checker, of: FieldsOf, written: NodeList) {
-    if checker.names.program.cursor is None {
+    if checker.names.program.asked_name() is None {
         return
     }
     mut has_cursor = false

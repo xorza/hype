@@ -1,16 +1,20 @@
-// A tour of what `hype` compiles so far: numbers, `bool`, structs, functions, modules and the
-// control flow between them, with what it prints by the standard library. From this folder:
+// A tour of the language: numbers, structs, enums, errors and the heap, with what it prints by the standard library.
+// From this folder:
 //
 //     hype check        reports every error
-//     hype build        writes build/<target>/tour
 //     hype run          builds for this machine and runs
+//     hype test         runs what stands behind `test`
+//     hype build        writes the executable, to build/<target>/tour beside `workspace.hype`
 //
-// The program starts at `fn main` of this file. `use` names a module by its path under `src`,
-// and one of a package `package.hype` depends on by that package's name first.
-use shapes.rect
+// The program starts at `fn main` of this file. `use` names a module by its path under `src`, and one of a package that
+// `package.hype` depends on by that package's name first.
+use core.alloc.Heap
+use core.panic.assert
+use core.vec.Vec
 use shapes.rect.Rect
 use std.out.Out
 
+// The last expression of a function is what it returns.
 fn fib(n: i64) -> i64 {
     if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
 }
@@ -20,52 +24,70 @@ fn steps_to_one(start: u7) -> i64 {
     mut n = start
     mut steps = 0_i64
     while n != 1 {
-        // 3n leaves a `u7` at 43 and above, and an operation is checked against its type.
-        if n % 2 == 0 {
-            n /= 2
-        } else {
-            n = n * 3 + 1
-        }
+        // From 27 the eighth step is 141, which no `u7` holds: a panic ends the program there, as `examples/overflow` shows.
+        n = if n % 2 == 0 { n / 2 } else { n * 3 + 1 }
         steps += 1
     }
     steps
 }
 
-fn largest_side(all: Rect, limit: i64) -> i64 {
-    // `.move()` gives a struct away: `all` holds no value after it.
-    let area = rect.area(all.move())
+// The side of the largest square with no more area than `rect`, which is lent and stays its owner's.
+fn largest_side(rect: &Rect) -> i64 {
     mut side = 0_i64
-    loop {
-        if side * side > area || side == limit {
-            break
-        }
+    while (side + 1) * (side + 1) <= rect.area() {
         side += 1
     }
-    side - 1
+    side
 }
 
-// What a function asks of the world outside it is part of its type: this one prints.
-fn main()
+// An enum is one of its variants, and `match` has an arm for each.
+enum Shape { Circle(r: f64), Block(rect: Rect) }
+
+fn area(shape: &Shape) -> f64 {
+    match shape {
+        .Circle(r) => 3.14 * *r * *r,
+        .Block(rect) => f64.from(rect.area()),
+    }
+}
+
+// What a function asks of the world outside it is part of its type: this one prints. What allocates is handed the heap.
+fn main(heap: Heap)
         uses Out {
-    // A literal says its type unless the place it stands in does.
-    mut n = 0_i64
-    while n <= 10 {
-        Out.print(fib(n))
-        n += 1
+    for n in 0..=10_i64 {
+        Out.print("fib ${n} is ${fib(n)}")
     }
+    Out.print("${steps_to_one(6)} steps from 6 to 1")
 
-    // A struct is built by its fields' names. A number is copied where it is read, and a
-    // struct is not: one with a name is given away with `.move()`, one without as it is.
-    let room = Rect(width: 4, height: 3)
-    let hall = rect.grow(Rect(width: room.width, height: room.height), 2)
-    let is_room_square = room.width == room.height
-    Out.print(rect.area(room.move()))
-    Out.print(hall.width * hall.height)
-    Out.print(largest_side(hall.move(), 100))
-    if !is_room_square && rect.is_square(Rect(width: 5, height: 5)) {
-        Out.print(1_i64)
+    // A struct is built by its fields' names, and `mut` lets it change.
+    mut room = Rect(width: 4, height: 3)
+    room.grow(2)
+    Out.print(
+        "the room is ${room.width} by ${room.height}, and a square of ${largest_side(&room)} fits its area",
+    )
+
+    // A `Vec` owns what is in it, on the heap. A struct with a name is given away by `.move()`.
+    mut shapes = Vec.new(heap)
+    shapes.push(Shape.Circle(1.0))
+    shapes.push(Shape.Block(room.move()))
+    for text in &["5x5", "5by5"] {
+        match Rect.parse(*text) {
+            Ok(rect) => shapes.push(Shape.Block(rect.move())),
+            Err(error) => Out.print("${*text} is no rectangle: ${error}"),
+        }
     }
+    mut sum = 0.0_f64
+    for shape in &shapes {
+        sum += area(shape)
+    }
+    Out.print("${shapes.len()} shapes of ${sum} in all")
+} // The shapes are freed here.
 
-    // From 27 the ninth step is past 127, which ends a program: `examples/overflow` shows it.
-    Out.print(steps_to_one(6))
+test "the largest square has no more area than the rectangle" {
+    assert(largest_side(&Rect(width: 100, height: 100)) == 100)
+    assert(largest_side(&Rect(width: 9, height: 11)) == 9)
+}
+
+test "a rectangle is read of a text" {
+    assert(Rect.parse("5x5") is Ok(rect) && rect.is_square())
+    assert(Rect.parse("5by5") is Err(_))
 }

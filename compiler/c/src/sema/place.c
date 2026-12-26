@@ -209,11 +209,8 @@ Expr *auto_deref(Checker *c, Expr *value) {
 }
 Expr *through_boxes(Checker *c, Expr *value) {
     value = auto_deref(c, value);
-    for (size_t depth = 0; is_lang(value->type, LI_BOX); depth++) {
-        if (depth == 256) {
-            check_error(c, value->node, "more than 256 nested boxes");
-            return make_expr(c, value->node, DEREF, (Type){.name = "?"}, value);
-        }
+    // A type nests `TYPE_DEPTH_LIMIT` deep at most.
+    while (is_lang(value->type, LI_BOX)) {
         value = auto_deref(c, deref(c, value->node, value));
     }
     return value;

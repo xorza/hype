@@ -1,0 +1,25 @@
+//! What the declarations leave to be held once all of them are read.
+
+use core.vec.Vec
+use program.trait_ref.{Asked, BoundsOf}
+use program.ty.DynTy
+use source.span.Location
+
+/// A `dyn` of a trait a program writes, at `at`, told of once the functions of every trait are read:
+/// one may take the `dyn` itself, as a node's next does.
+pub struct DynWritten {
+    pub ty: DynTy,
+    /// What writes it, whose own bounds its parameters have: `None` where none are in scope.
+    pub of: Option[BoundsOf],
+    pub at: Location,
+    /// Where each associated type that it states is.
+    pub stated_at: Vec[Location],
+}
+
+/// A bound that states associated types, told of what is wrong with them once every declaration is read.
+pub struct StatedWritten {
+    pub of: BoundsOf,
+    pub asked: Asked,
+    /// Where each is stated.
+    pub at: Vec[Location],
+}

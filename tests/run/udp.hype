@@ -14,7 +14,7 @@ use std.net.net_error.NetError
 use std.out.Out
 use std.tasks.Tasks
 
-comptime SHORT: Duration = Duration(ns: 5_000_000)
+comptime SHORT: Duration = Duration.from_ms(5)
 
 fn tell[T: Show](line: T)
         uses Out {

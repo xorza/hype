@@ -212,3 +212,16 @@ fn near[T: Near]() { }
 fn deep() {
     near[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[Deep[u8]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]()
 }
+
+// An impl for `&T` is none for what has no size.
+trait Told { fn told(self: &Self) -> i32 }
+
+impl[T: Near] Told for &T { fn told(self: &Self) -> i32 { 1 } }
+
+impl Told for &Str { fn told(self: &Self) -> i32 { 2 } }
+
+impl Told for &[u8] { fn told(self: &Self) -> i32 { 3 } }
+
+fn tells(text: &Str, bytes: &[u8], n: &u8) -> i32 {
+    Told.told(&text) + Told.told(&bytes) + Told.told(&n)
+}

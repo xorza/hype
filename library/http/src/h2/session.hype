@@ -157,7 +157,7 @@ impl Session {
     }
 
     fn begin(self: &mut Self) {
-        let headers_max = u32.wrapping_from(min(self.limits.headers_max, 0x7fff_ffff))
+        let headers_bytes_max = u32.wrapping_from(min(self.limits.headers_bytes_max, 0x7fff_ffff))
         let window = u32.wrapping_from(WINDOW)
         let of_role = match self.role {
             .Client => {
@@ -167,7 +167,7 @@ impl Session {
             },
             .Server => (number: 3_u32, value: u32.wrapping_from(STREAM_COUNT_MAX)),
         }
-        let settings = [of_role, (number: 4, value: window), (number: 6, value: headers_max)]
+        let settings = [of_role, (number: 4, value: window), (number: 6, value: headers_bytes_max)]
         self.put_header(Kind.Settings, 6 * settings.len(), 0, 0)
         for (number:, value:) in &settings {
             self.out.push(0)
@@ -485,7 +485,7 @@ impl Session {
     /// Adds to the block of headers, and reads it where it is whole.
     fn go_on(self: &mut Self, block: Block, header: FrameHeader, bytes: &[u8]) -> Result[(), Code] {
         // Headers as sent are no longer than they count for, so those that are a little too long are read, and are told so by an answer.
-        let left = 2 * u64.from(self.limits.headers_max) - u64.from(self.block_bytes.len())
+        let left = 2 * u64.from(self.limits.headers_bytes_max) - u64.from(self.block_bytes.len())
         if u64.from(bytes.len()) > left {
             fail Code.EnhanceYourCalm
         }
@@ -651,7 +651,7 @@ impl Session {
         let nth = self.find(id) else { return Ok(()) }
         let is_refused = number_of(payload) == Code.RefusedStream.number()
         let is_first = self.at(nth).failure is None
-        end_by(self.at_mut(nth), if is_refused { HttpError.Refused } else { HttpError.CutOff })
+        end_by(self.at_mut(nth), if is_refused { HttpError.NotLookedAt } else { HttpError.CutOff })
         if self.role == Role.Client || !is_first {
             return Ok(())
         }
@@ -729,7 +729,7 @@ impl Session {
             let last_id = number_of(&payload[..4]) & 0x7fff_ffff
             for stream in &mut self.streams {
                 if stream is Some(stream) && (stream.id > last_id || stream.id == 0) {
-                    end_by(stream, HttpError.Refused)
+                    end_by(stream, HttpError.NotLookedAt)
                 }
             }
         }
@@ -1030,13 +1030,13 @@ impl Session {
         let is_silent = match stream.rest {
             .Length(left:, is_silent:) => {
                 if u64.from(bytes.len()) > left {
-                    fail HttpError.WrongLength
+                    fail HttpError.BodyLength
                 }
                 is_silent
             },
             .Unknown(is_silent) => is_silent,
             .Nothing if bytes.is_empty() => return 0,
-            .Nothing => fail HttpError.WrongLength,
+            .Nothing => fail HttpError.BodyLength,
             .All => panic("a message starts before its body"),
         }
         let room = max(min(stream.outbound, of_connection), 0)
@@ -1082,7 +1082,7 @@ impl Session {
             .Nothing => return Ok(()),
             _ if stream.failure is Some(error) => fail error,
             .Length(is_silent: true, ..) | .Unknown(true) => (),
-            .Length(..) => fail HttpError.WrongLength,
+            .Length(..) => fail HttpError.BodyLength,
             .Unknown(false) => match trailers {
                 Some(trailers) if !trailers.is_empty() => {
                     self.put_headers(id, &[], trailers, &[], true)

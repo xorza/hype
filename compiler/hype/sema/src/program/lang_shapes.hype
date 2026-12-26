@@ -15,9 +15,9 @@ use core.vec.Vec
 use program.def.DefKind
 use program.lang.{LANG_ITEMS, LangItem}
 use program.lang_operator.LangOperator
-use program.package.Symbol
 use syntax.node.Mutability
 use syntax.number_type.{BitWidth, FloatType, IntType, Signedness, U64, U8}
+use value.symbol.Symbol
 
 /// Each lang item's shape, a row an item in their order, and what the rows hold runs of.
 pub struct LangShapes {
@@ -51,15 +51,18 @@ pub struct KnownTys {
     pub shown: LangTy,
     /// `Result[T, ParseError]`, of a function's own `T`.
     pub parsed: LangTy,
+    /// `&mut Hasher`.
+    pub hasher: LangTy,
 }
 
 impl KnownTys {
-    fn new(tys: &mut Table[LangTy]) -> KnownTys {
+    fn new(tys: &mut Table[LangTy], names: &mut StrInterner) -> KnownTys {
         let shared = Mutability.Shared
         let byte = tys.push(LangTy.Int(U8))
         let value = tys.push(LangTy.Param(0))
         let error = tys.push(LangTy.Item(LangItem.ParseError))
         let writer = tys.push(LangTy.Item(LangItem.Writer))
+        let hasher = tys.push(LangTy.Named(names.intern("Hasher")))
         KnownTys(
             word: LangTy.Pointer(
                 mutability: Mutability.Mutable,
@@ -72,6 +75,7 @@ impl KnownTys {
             writer: LangTy.Ref(mutability: Mutability.Mutable, pointee: writer),
             shown: LangTy.Ref(mutability: shared, pointee: tys.push(LangTy.Dyn(LangItem.Show))),
             parsed: LangTy.ResultTy(value:, error:),
+            hasher: LangTy.Ref(mutability: Mutability.Mutable, pointee: hasher),
         )
     }
 }
@@ -135,6 +139,8 @@ pub enum LangTy {
     ResultTy(value: Id[LangTy], error: Id[LangTy]),
     /// Another lang item, of no parameter.
     Item(item: LangItem),
+    /// A struct of no parameter that the library names so, whatever it holds.
+    Named(name: Symbol),
     /// A raw pointer to it.
     Pointer(mutability: Mutability, pointee: Id[LangTy]),
     Slice(elem: Id[LangTy]),
@@ -156,9 +162,10 @@ pub enum LangTy {
 impl LangShapes {
     pub(parent) fn new(heap: Heap) -> LangShapes {
         mut tys = Table.new(heap)
-        let known = KnownTys.new(&mut tys)
+        mut names = StrInterner.new(heap)
+        let known = KnownTys.new(&mut tys, &mut names)
         mut shapes = LangShapes(
-            names: StrInterner.new(heap),
+            names: names.move(),
             specs: Vec.new(heap),
             param_names: Vec.new(heap),
             variants: Vec.new(heap),
@@ -683,6 +690,15 @@ impl LangShapes {
             "parse_number",
             "fn parse_number[T](text: &Str) -> Result[T, ParseError]",
         )
+        self.begin(LangItem.Hash, DefKind.Trait, "hash", "Hash")
+        let params = [self.field("self", by_ref), self.field("into", self.known.hasher)]
+        self.method("hash", &params, LangTy.Unit)
+        // What a number, a `bool` and a `char` add to a hash.
+        self.function(
+            LangItem.HashNumber,
+            "hash_number",
+            "fn hash_number[T](value: &T, into: &mut Hasher)",
+        )
         // What the backend keeps in registers of several numbers.
         let parts = LangTy.ArrayOf(elem: self.tys.push(LangTy.Param(0)), len: 1)
         let fields = [self.field("parts", parts)]
@@ -715,6 +731,7 @@ impl LangShapes {
                 out.put("]")
             },
             .Item(item) => out.put(self.name(item)),
+            .Named(name) => out.put(self.names.text(name)),
             .Pointer(mutability:, pointee:) => {
                 out.put(if mutability == Mutability.Mutable { "*mut " } else { "*" })
                 self.write_ty(pointee, item, out)
@@ -928,6 +945,11 @@ test "a shape is told from its parts" fn(heap: Heap) {
             item: LangItem.Writer,
             shape:
                 "`Writer` is a struct with the fields `sink: &mut fn(&Str)` and `is_inside: bool`",
+        ),
+        (
+            item: LangItem.Hash,
+            shape:
+                "`Hash` is a trait with the function `hash(self: &Self, into: &mut Hasher)`, and any other item is a function with a default",
         ),
         (item: LangItem.FmtTy, shape: "`Fmt` is a struct with the fields `pieces: &[Piece]`"),
         (

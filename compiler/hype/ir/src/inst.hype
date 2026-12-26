@@ -334,10 +334,7 @@ impl Address {
     }
 
     fn by(self: Self, now: &fn(ValueId) -> ValueId) -> Self {
-        let index = match self.index {
-            Some(index) => Some(Scaled(value: now(index.value), by: index.by)),
-            None => None,
-        }
+        let index = self.index.map(|index| Scaled(value: now(index.value), by: index.by))
         Address(base: now(self.base), index:, offset: self.offset)
     }
 }

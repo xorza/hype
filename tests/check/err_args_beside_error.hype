@@ -1,0 +1,42 @@
+//- package
+name = "corpus.err_args_beside_error"
+//- main
+// Where one generic argument is of an error, what states no other is not told of: what is wrong
+// there may have stated it.
+struct Pair[T, E] { a: T, e: Option[E] }
+
+fn pair[T, E](a: T) -> Pair[T, E] { Pair(a: a.move(), e: None) }
+
+fn first[T, comptime N: usize](of: Array[T, N]) -> Option[T] {
+    of.drop()
+    None
+}
+
+fn returned(c: bool) -> Result[Option[u8], u32] {
+    if missing() is Ok(x) {
+        return Ok(first([x]))
+    }
+    if missing() is Ok(x) {
+        return Ok(Some(x))
+    }
+    Ok(first([missing]))
+}
+
+fn stated() {
+    let a: Pair[u8, u8] = pair(missing)
+    let b: Option[u8] = first([missing])
+}
+
+fn unstated() {
+    let a = pair(missing)
+    let b = first([missing])
+    let d = Ok(first([missing]))
+    let e = Pair(a: missing, e: None)
+    let f = Ok(missing)
+}
+
+// With no such error each is told of, also those beside one that is told of itself.
+fn alone() {
+    let a = Ok(None)
+    let b = pair(None)
+}

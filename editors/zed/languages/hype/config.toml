@@ -1,7 +1,7 @@
 name = "Hype"
 grammar = "hype"
 path_suffixes = ["hype"]
-line_comments = ["// "]
+line_comments = ["// ", "/// ", "//! "]
 tab_size = 4
 autoclose_before = ":.,=}])|"
 brackets = [

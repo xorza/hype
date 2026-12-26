@@ -12,25 +12,27 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use hir.Borrow
-use program.{Program, instances}
+use mir.destroy.Destroyer
+use mir.operators.Operators
+use program.Program
 use program.adt.{field_name, field_ty_in, variant_field_ty_in, variant_fields, variant_name}
-use program.closure.{subst_fn, subst_tys}
 use program.comptime_value.{Global, GlobalId, dump_global}
 use program.def.DefId
 use program.instance.{Instance, InstanceId}
-use program.layouts.{elem, range_ty}
 use program.names.{args_text, def_path, instance_path, ty_name, typed_value_text}
-use program.ownership.is_unsized
-use program.package.Symbol
-use program.subst.{subst, subst_args, subst_value}
-use program.ty.{ArgsId, FnTy, TyId, TysId}
+use program.ty.{ArgsId, FnTy, TyId, TyKind, TysId}
 use source.span.Span
-use syntax.node.{Asyncness, NodeId}
+use syntax.node.{Asyncness, Mutability, NodeId}
+use types.closure.{subst_fn, subst_tys}
+use types.layouts.{elem, range_ty}
+use types.ownership.is_unsized
+use types.subst.{subst, subst_args, subst_value}
 use value.{ValueId, int}
 use value.bin_op.BinOp
 use value.conversion.{Conversion, ConvertTy}
 use value.int.{Number, value}
 use value.panic_kind.PanicKind
+use value.symbol.Symbol
 use value.un_op.UnOp
 
 export comptime BlockId = Id[Block]
@@ -314,10 +316,6 @@ export enum Step { Forward, Back }
 /// What `Rvalue::Measure` gives of a type and `Rvalue::MeasureOf` of a value.
 @derive(Copy, Eq)
 export enum Measure { Size, Align }
-
-/// Where a part of a value starts in it, in bytes, and the type the part has.
-@derive(Copy, Eq)
-export struct Slot { export offset: u64, export ty: TyId }
 
 /// The function's result.
 export comptime RESULT: LocalId = LocalId.new(0)
@@ -793,7 +791,7 @@ impl Mir {
                     self.dump_place(program, dest, out)
                     let instance = match callee {
                         .Item(def:, args:) => Some(Instance(def:, args:)),
-                        .Instance(instance) => Some(instances.instance(program, instance)),
+                        .Instance(instance) => Some(program.instances[instance]),
                         .Fn(..) | .Virtual(..) | .Pointer(..) => None,
                     }
                     mut args = self.operands.get(args)
@@ -1079,6 +1077,26 @@ impl Mir {
     }
 }
 
+/// Keeps the body of `instance`, whose types are known, with its drops written out, and
+/// its calls of a number's operators.
+pub fn keep_mir(program: &mut Program, instance: InstanceId, mut mir: Mir) {
+    Operators.run(program, &mut mir)
+    Destroyer.run(program, &mut mir)
+    program.mirs.insert(instance, mir.move()).drop()
+}
+
+/// What a call of a body that runs gives and gets.
+export fn callee_types(program: &Program, callee: Callee) -> (params: &[TyId], ret: TyId) {
+    match callee {
+        .Instance(callee) => program.signature_types(callee),
+        .Virtual(params:, ret:, ..) | .Pointer(params:, ret:) => (
+            params: program.types.lists.get(params),
+            ret:,
+        ),
+        .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
+    }
+}
+
 /// The operand with the arguments `args` of a generic function put in.
 fn constant(program: &mut Program, operand: Operand, args: ArgsId) -> Operand {
     match operand {
@@ -1146,4 +1164,22 @@ impl Iterator for IndexLocals {
         }
         None
     }
+}
+
+/// The call of the function in the slot `slot` of a table, which takes `params` after
+/// what it is called on and returns `ret`: it is given the first word of the reference to
+/// the `dyn`, or of the `fn`, as each function a table holds takes where its value is.
+pub fn virtual_callee(
+    program: &mut Program,
+    asyncness: Asyncness,
+    params: TysId,
+    ret: TyId,
+    slot: usize,
+) -> Callee {
+    let unit = program.types.intern(TyKind.Unit)
+    let first = program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: unit))
+    mut all = Vec.new(program.heap)
+    all.push(first)
+    all.push_all(program.types.lists.get(params))
+    Callee.Virtual(asyncness:, params: program.types.lists.intern(all.as_slice()), ret:, slot:)
 }

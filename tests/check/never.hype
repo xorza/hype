@@ -115,3 +115,10 @@ fn everywhere(n: Never) {
     both(|| n, 1_u8)
     both(|| 1_u8, n)
 }
+
+struct Bytes[comptime N: usize] { all: Array[u8, N] }
+
+// Nothing asks for the arguments of what such a pattern names.
+fn sized(n: Never) {
+    let Bytes(all:) = n
+}

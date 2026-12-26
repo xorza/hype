@@ -2,7 +2,9 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/common.rs
 
-use client.config.ClientConfig
+use certificate_error.CertificateError
+use certified_key.CertifiedKey
+use client_config.ClientConfig
 use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
@@ -11,11 +13,9 @@ use enums.SignatureScheme
 use msgs.codec.CodePoint
 use msgs.enums.ExtensionType
 use msgs.handshake.{CertificateChain, ExtensionStruct, ServerExtensions}
-use pki_types.server_name.{OwnedServerName, ServerName}
-use provider.sign.CertifiedKey
+use server_name.{OwnedServerName, ServerName}
 use state.Traffic
 use std.time.Time
-use verification.error.CertificateError
 
 /// What the server showed of itself: its certificate first, and the answer of OCSP for that, which is empty where none came.
 pub struct ServerCertDetails { pub cert_chain: CertificateChain, pub ocsp_response: Vec[u8] }

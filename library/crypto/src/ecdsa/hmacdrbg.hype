@@ -8,7 +8,7 @@
 use hash.{BLOCK_SIZE_MAX, Hash, SIZE_MAX}
 use hmac.Hmac
 
-pub struct HmacDrbg[H] {
+pub struct HmacDrbg[H: Hash] {
     /// With nothing written.
     hash: H,
     hk: Hmac[H],

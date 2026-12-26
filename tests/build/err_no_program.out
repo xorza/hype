@@ -1,0 +1,3 @@
+--- stderr
+err_no_program/workspace.hype: error: no member has a `src/main.hype`
+--- status 1

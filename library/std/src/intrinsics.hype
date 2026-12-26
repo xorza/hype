@@ -31,6 +31,14 @@ pub unsafe fn atomic_swap(at: *mut u64, new: u64) -> u64
 @intrinsic
 pub unsafe fn atomic_compare_swap(at: *mut u64, expected: u64, new: u64) -> u64
 
+/// Waits until no thread holds the lock at `word`, which was 0 before its first use, and holds it.
+@intrinsic
+pub unsafe fn lock(word: *mut u64)
+
+/// Gives up the lock this thread holds.
+@intrinsic
+pub unsafe fn unlock(word: *mut u64)
+
 /// Starts a thread that takes `argument`, whose word is `thread`, and gives whether it could.
 @intrinsic
 pub unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool

@@ -1,38 +1,36 @@
-use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use program.Program
 use program.def.DefId
 use program.error.SemaError
 use program.error.marker_error.MarkerError
+use program.goal.self_arg
 use program.impl_block.OwnerRef
 use program.marker.MarkerKind
 use program.member_key.NodeKey
-use program.package.Symbol
 use program.record.Meaning
-use program.solve.self_arg
 use program.warning.{Warning, WarningKind, warn}
 use source.source_file.FileId
 use source.span.Location
-use syntax.node.{Node, NodeId, NodeList}
-use syntax.tokens.token_text
+use syntax.node.{NodeId, NodeList}
+use value.symbol.Symbol
 
 /// Keeps what the `@deprecated` among `attributes`, the markers of the item, the field or the
 /// variant `of` in `file`, says, the first where there are more. One that says nothing is reported.
 pub fn read_deprecated(program: &mut Program, file: FileId, of: NodeId, attributes: NodeList) {
     for nth in 0..attributes.len() {
-        let attribute = program.asts[file].list(attributes)[nth]
+        let attribute = program.sources.ast(file).list(attributes)[nth]
         if MarkerKind.of(program, file, attribute) != MarkerKind.Deprecated {
             continue
         }
         match deprecated_text(program, file, attribute) {
             Some(text) => {
                 let text = program.symbols.intern(text.as_str())
-                program.deprecated.insert(NodeKey(file:, node: of), text).drop()
+                program.markers.deprecated.insert(NodeKey(file:, node: of), text).drop()
             },
             None => {
                 let at = program.node_location(file, attribute)
-                program.errors.push(SemaError.Marker(MarkerError.DeprecatedForm(at)))
+                program.report(SemaError.Marker(MarkerError.DeprecatedForm(at))).drop()
             },
         }
         return
@@ -41,8 +39,8 @@ pub fn read_deprecated(program: &mut Program, file: FileId, of: NodeId, attribut
 
 /// The text `@deprecated` takes: one literal that nothing is put into and that says something.
 fn deprecated_text(program: &Program, file: FileId, attribute: NodeId) -> Option[String] {
-    let ast = &program.asts[file]
-    let items = ast.list(ast.marker(program.files[file].text(), attribute).args?)
+    let ast = program.sources.ast(file)
+    let items = ast.list(ast.marker(program.sources.files()[file].text(), attribute).args?)
     if items.len() != 1 {
         return None
     }
@@ -58,7 +56,7 @@ fn deprecated_text(program: &Program, file: FileId, attribute: NodeId) -> Option
             _ => { },
         }
         let token = ast.first_token(*piece)
-        ast.tokens().push_text(program.files[file].text(), token, &mut text)
+        ast.tokens().push_text(program.sources.files()[file].text(), token, &mut text)
     }
     if text.as_str().trim().is_empty() { None } else { Some(text.move()) }
 }
@@ -68,7 +66,7 @@ fn deprecated_text(program: &Program, file: FileId, attribute: NodeId) -> Option
 pub fn note_use(program: &mut Program, owner: DefId, of: NodeId, name: Symbol, at: Location) {
     let node = NodeKey(file: program.def_file(owner), node: of)
     program.note(at.file, at.span.start(), Meaning.Declared(node))
-    let text = program.deprecated.get(&node) else { return }
+    let text = program.markers.deprecated.get(&node) else { return }
     let kind = WarningKind.Deprecated(name:, text: *text)
     warn(program, Warning(kind:, at:))
 }
@@ -76,7 +74,7 @@ pub fn note_use(program: &mut Program, owner: DefId, of: NodeId, name: Symbol, a
 /// Where each thing that is deprecated is written.
 pub(parent) fn deprecated_places(program: &Program) -> Vec[Location] {
     mut places: Vec[Location] = Vec.new(program.heap)
-    for (key: item, ..) in &program.deprecated {
+    for (key: item, ..) in &program.markers.deprecated {
         places.push(program.node_location(item.file, item.node))
     }
     places.push_all(deprecated_blocks(program).as_slice())
@@ -86,7 +84,7 @@ pub(parent) fn deprecated_places(program: &Program) -> Vec[Location] {
 /// Each `impl` block of a deprecated type, which is a part of the type.
 fn deprecated_blocks(program: &Program) -> Vec[Location] {
     mut blocks = Vec.new(program.heap)
-    for block in &program.impls {
+    for block in &program.defs.impls {
         let target = match block.of {
             .Ty(target: .Done(Ok(OwnerRef(owner: .Adt(def) | .Effect(def), ..))), ..) => def,
             .Trait(header: .Done(Ok(header)), ..) => match program.types[
@@ -98,8 +96,10 @@ fn deprecated_blocks(program: &Program) -> Vec[Location] {
             .Ty(..) | .Trait(..) => continue,
         }
         let of = NodeKey(file: program.def_file(target), node: program.defs[target].node)
-        if program.deprecated.contains(&of) {
-            blocks.push(program.node_location(program.modules[block.module].file, block.node))
+        if program.markers.deprecated.contains(&of) {
+            blocks.push(
+                program.node_location(program.sources.modules[block.module].file, block.node),
+            )
         }
     }
     blocks

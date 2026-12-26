@@ -7,8 +7,8 @@ use program.adt.{field_symbol, variant_fields, variant_name}
 use program.def.DefId
 use program.member_key.MemberKey
 use program.names.ty_name
-use program.package.Symbol
 use program.ty.TyId
+use value.symbol.Symbol
 
 /// What has the fields that a program reads of a type.
 @derive(Copy, Eq)
@@ -84,7 +84,7 @@ pub fn default_of(program: &Program, of: FieldsIn, nth: usize) -> Option[DefId] 
         .Variant(..) => { return None },
     }
     match program.types[ty] {
-        .Adt(def:, ..) => match program.field_defaults.get(
+        .Adt(def:, ..) => match program.members.field_defaults.get(
             &MemberKey(def:, name: field_symbol(program, ty, nth)),
         ) {
             Some(default) => Some(*default),
@@ -100,7 +100,7 @@ pub fn is_of_type(name: &Str) -> bool {
 }
 
 /// Whether `name` is a function that reads the markers of a type, a variant or a field.
-pub(parent) fn is_marker_read(name: &Str) -> bool {
+pub fn is_marker_read(name: &Str) -> bool {
     name == "has" || name == "attr"
 }
 

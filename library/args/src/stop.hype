@@ -25,7 +25,7 @@ impl Stop {
     export fn tell(self: &Self, heap: Heap) -> u8
             uses Out, Terminal {
         match self {
-            .Help(text) | .Version(text) => match Out.write(text.as_str()) {
+            .Help(text) | .Version(text) => match Out.write(text.as_str().as_bytes()) {
                 Ok(_) => 0,
                 Err(_) => 1,
             },
@@ -33,7 +33,7 @@ impl Stop {
                 let label = Terminal.paint(Stream.Error)
                     .of(&"error", Style(color: Color.Red, is_bold: true))
                 let text = String.from(heap, "${label}: ${error}\nfor more: ${command} --help\n")
-                Out.write_error(text.as_str()) catch _ { return 1 }
+                Out.write_error(text.as_str().as_bytes()) catch _ { return 1 }
                 2
             },
         }

@@ -1,0 +1,463 @@
+//! Holds each step that changes a function to what the function does.
+
+@when(test) module
+
+use collections.id.{Id, Run}
+use core.alloc.Heap
+use core.iter.Iterator
+use core.map.Map
+use core.panic.{assert, panic}
+use core.vec.Vec
+use function.{BlockId, End, Function, OWN, Origin, Slot}
+use inline.{Facts, Finished, Going, Inliner}
+use inst.{Access, Address, Callee, Class, Cond, Inst, Op, Test, ValueId}
+use rewrite.Rewriter
+use run.{Called, Ended, Trace, trace}
+use run.random.Random
+use search.Searcher
+use sema.program.Program
+use sema.program.instance.InstanceId
+use sema.value.bin_op.BinOp
+use sema.value.panic_kind.PanicKind
+use syntax.node.NodeId
+use syntax.number_type.IntType
+use target.platform.Target
+use thread.Threader
+use verify.{Stage, verify}
+
+/// Writes a function by hand.
+struct Builder { function: Function }
+
+impl Builder {
+    fn new(heap: Heap) -> Self {
+        mut function = Function.new(heap)
+        let own = Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None)
+        function.origins.push(own).drop()
+        Builder(function: function.move())
+    }
+
+    /// Begins a block with so many words as its parameters, and gives the first.
+    fn start(self: &mut Self, params: usize) -> ValueId {
+        let first = self.function.insts.len()
+        let classes = [Class.Word, Class.Word]
+        self.function.start_block(&classes[..params], OWN).drop()
+        ValueId.new(first)
+    }
+
+    fn push(self: &mut Self, op: Op, class: Class) -> ValueId {
+        self.function.insts.push(Inst(op:, class:, origin: OWN))
+    }
+
+    fn word(self: &mut Self, op: Op) -> ValueId {
+        self.push(op, Class.Word)
+    }
+
+    fn constant(self: &mut Self, bits: u64) -> ValueId {
+        self.word(Op.Const(bits))
+    }
+
+    fn load(self: &mut Self, slot: ValueId) -> ValueId {
+        self.word(Op.Load(access: Access.Word, from: Address.of(slot)))
+    }
+
+    fn store(self: &mut Self, slot: ValueId, value: ValueId) {
+        self.push(Op.Store(access: Access.Word, to: Address.of(slot), value:), Class.Nothing).drop()
+    }
+
+    /// A call of the function of a number, and what it gives.
+    fn call(self: &mut Self, callee: usize, args: &[ValueId]) -> ValueId {
+        let args = self.function.push_list(args)
+        let call = Op.Call(callee: Callee.Function(Id.new(callee)), args:)
+        let call = self.push(call, Class.Nothing)
+        self.word(Op.Given(call:, nth: 0))
+    }
+
+    fn test(self: &mut Self, cond: Cond, lhs: ValueId, word: u64) -> Test {
+        Test(cond:, lhs:, rhs: self.constant(word))
+    }
+
+    fn branch(self: &mut Self, test: Test, yes: usize, no: usize) {
+        self.function.end_block(End.Branch(test:, yes: BlockId.new(yes), no: BlockId.new(no)), OWN)
+    }
+
+    fn jump(self: &mut Self, to: usize, args: &[ValueId]) {
+        let args = self.function.push_list(args)
+        self.function.end_block(End.Jump(to: BlockId.new(to), args:), OWN)
+    }
+
+    fn give(self: &mut Self, value: ValueId) {
+        let values = self.function.push_list(&[value])
+        self.function.end_block(End.Return(values), OWN)
+    }
+}
+
+test "a run says how it ended and what it called" fn(heap: Heap) {
+    // Counts a slot up from zero to its parameter, calls with that where it is not 5, and gives it.
+    mut builder = Builder.new(heap)
+    let param = builder.start(1)
+    builder.function.slots.push(Slot(size: 8, align: 8)).drop()
+    let slot = builder.word(Op.Slot(Id.new(0)))
+    let zero = builder.constant(0)
+    builder.store(slot, zero)
+    builder.jump(1, &[])
+    builder.start(0).drop()
+    let count = builder.load(slot)
+    builder.branch(Test(cond: Cond.Eq, lhs: count, rhs: param), 3, 2)
+    builder.start(0).drop()
+    let one = builder.constant(1)
+    let next = Op.Int(op: BinOp.Add, ty: IntType.Usize, lhs: count, rhs: one)
+    let next = builder.word(next)
+    builder.store(slot, next)
+    builder.jump(1, &[])
+    builder.start(0).drop()
+    let test = builder.test(Cond.Ne, count, 5)
+    builder.push(Op.Check(test:, kind: PanicKind.Overflow), Class.Nothing).drop()
+    builder.call(7, &[count]).drop()
+    builder.give(count)
+    assert(verify(heap, &builder.function, Stage.Finished) is Ok(_))
+
+    let of = |given: u64| trace(heap, &builder.function, &[given])
+    let call = Called(callee: Callee.Function(Id.new(7)), args: Vec.from(heap, [3_u64]))
+    assert(of(3).ended == Ended.Returned(Vec.from(heap, [3_u64])))
+    assert(of(3).calls == Vec.from(heap, [call.move()]))
+    let failed = of(5)
+    assert(failed.ended == Ended.Panicked(PanicKind.Overflow))
+    assert(failed.calls.is_empty())
+    // 1000 steps are not 1000 turns of the loop, which takes six.
+    assert(of(1000).ended == Ended.OutOfSteps)
+}
+
+comptime BLOCKS: usize = 10
+
+/// The function that a random form is, for the one that calls it, and one that it calls.
+comptime FORM: InstanceId = Id.new(1)
+
+/// A function of two words: each third one is a chain of tests, and the ways of the others lead forward alone
+/// or anywhere.
+fn random_form(heap: Heap, seed: u64) -> Function {
+    mut random = Random.new(seed)
+    match seed % 3 {
+        0 => random_chain(heap, &mut random),
+        nth => random_graph(heap, &mut random, nth == 1),
+    }
+}
+
+/// Tests of the first word one after another, as a `match` has them, where a word may come twice. Most cases
+/// test the second word, as a derived `Eq` of an enum does, and go on to one of two blocks.
+fn random_chain(heap: Heap, random: &mut Random) -> Function {
+    let count = 3 + random.below(8)
+    let ends = 2 * count
+    mut builder = Builder.new(heap)
+    mut words: Vec[u64] = Vec.new(heap)
+    for nth in 0..count {
+        builder.start(if nth == 0 { 2 } else { 0 }).drop()
+        let word = u64.from(random.below(7))
+        words.push(word)
+        let case = count + nth
+        let next = if nth + 1 == count { ends + 2 } else { nth + 1 }
+        if random.below(4) == 0 {
+            let test = builder.test(Cond.Ne, ValueId.new(0), word)
+            builder.branch(test, next, case)
+        } else {
+            let test = builder.test(Cond.Eq, ValueId.new(0), word)
+            builder.branch(test, case, next)
+        }
+    }
+    for nth in 0..count {
+        builder.start(0).drop()
+        // The first leads to both of the two.
+        if nth != 0 && random.below(4) == 0 {
+            builder.jump(ends + random.below(3), &[])
+            continue
+        }
+        let word = if random.below(4) == 0 { u64.from(random.below(7)) } else { words[nth] }
+        let cond = if random.below(4) == 0 { Cond.Ne } else { Cond.Eq }
+        let test = builder.test(cond, ValueId.new(1), word)
+        let turned = if random.below(4) == 0 { 1_usize } else { 0 }
+        builder.branch(test, ends + turned, ends + 1 - turned)
+    }
+    for nth in 0..3_usize {
+        builder.start(0).drop()
+        let nth = builder.constant(u64.from(nth))
+        builder.call(2, &[nth, ValueId.new(0)]).drop()
+        builder.give(nth)
+    }
+    builder.function.move()
+}
+
+fn random_graph(heap: Heap, random: &mut Random, is_forward: bool) -> Function {
+    // A block before each leads to it, and the last leads nowhere.
+    mut ways: Vec[Array[usize, 2]] = Vec.filled(heap, BLOCKS, [0, 0])
+    for block in 1..BLOCKS {
+        mut from = random.below(block)
+        while ways[from][1] != 0 {
+            from = (from + 1) % block
+        }
+        let nth = if ways[from][0] == 0 { 0_usize } else { 1 }
+        ways[from][nth] = block
+    }
+    for from in 0..BLOCKS - 1 {
+        let least = if is_forward { from + 1 } else { 1 }
+        for nth in 0..2_usize {
+            if ways[from][nth] == 0 && random.below(4) != 0 {
+                ways[from][nth] = least + random.below(BLOCKS - least)
+            }
+        }
+        if ways[from][0] == 0 {
+            let to = ways[from][1]
+            ways[from] = [to, 0]
+        }
+    }
+    // A block that jumps alone lead to may take a value.
+    mut has_param: Vec[bool] = (0..BLOCKS)
+        .map(|block| block != 0 && random.below(2) == 0)
+        .collect(heap)
+    for of in &ways {
+        if of[1] != 0 {
+            has_param[of[0]] = false
+            has_param[of[1]] = false
+        }
+    }
+
+    mut builder = Builder.new(heap)
+    builder.function.slots.push(Slot(size: 8, align: 8)).drop()
+    for block in 0..BLOCKS {
+        let first = builder.start(if block == 0 { 2 } else if has_param[block] { 1 } else { 0 })
+        mut values = Vec.from(heap, [ValueId.new(0), ValueId.new(1)])
+        if has_param[block] {
+            values.push(first)
+        }
+        let slot = builder.word(Op.Slot(Id.new(0)))
+        if block == 0 {
+            builder.store(slot, values[random.below(2)])
+        }
+        for _ in 0..random.below(3) {
+            match random.below(5) {
+                0 => builder.store(slot, values[random.below(values.len())]),
+                1 => values.push(builder.load(slot)),
+                2 => {
+                    let one = builder.constant(1)
+                    let lhs = builder.load(slot)
+                    let next = Op.Int(op: BinOp.AddWrapping, ty: IntType.Usize, lhs:, rhs: one)
+                    let next = builder.word(next)
+                    builder.store(slot, next)
+                },
+                3 => {
+                    let nth = builder.constant(u64.from(block))
+                    values.push(builder.call(2, &[nth, values[random.below(values.len())]]))
+                },
+                _ => {
+                    let test = random_test(&mut builder, random, values.as_slice())
+                    let kind = if random.below(2) == 0 {
+                        PanicKind.Overflow
+                    } else {
+                        PanicKind.IndexOutOfBounds
+                    }
+                    builder.push(Op.Check(test:, kind:), Class.Nothing).drop()
+                },
+            }
+        }
+        let given = values[random.below(values.len())]
+        let to = ways[block][0]
+        if to == 0 {
+            builder.give(given)
+        } else if ways[block][1] == 0 {
+            builder.jump(to, &[given][..if has_param[to] { 1 } else { 0 }])
+        } else {
+            let test = random_test(&mut builder, random, values.as_slice())
+            builder.branch(test, to, ways[block][1])
+        }
+    }
+    builder.function.move()
+}
+
+fn random_test(builder: &mut Builder, random: &mut Random, values: &[ValueId]) -> Test {
+    let nth = random.below(values.len() + 1)
+    let lhs = if nth < values.len() {
+        values[nth]
+    } else {
+        builder.constant(u64.from(random.below(4)))
+    }
+    let conds = [Cond.Eq, Cond.Ne, Cond.Below]
+    builder.test(conds[random.below(3)], lhs, u64.from(random.below(4)))
+}
+
+/// A function that gives what `FORM` gives of its own two words.
+fn caller(heap: Heap) -> Function {
+    mut builder = Builder.new(heap)
+    let first = builder.start(2)
+    let given = builder.call(FORM.index(), &[first, ValueId.new(1)])
+    builder.give(given)
+    builder.function.move()
+}
+
+/// What a function of two words did before a step changed it, for each pair of words from 0 to 7: one more
+/// than what a random form compares with. `seed` is that of the form.
+struct Held { seed: u64, runs: Vec[(given: Array[u64, 2], trace: Trace)] }
+
+impl Held {
+    fn of(heap: Heap, seed: u64, function: &Function) -> Self {
+        assert(verify(heap, function, Stage.Finished) is Ok(_))
+        mut runs = Vec.new(heap)
+        for nth in 0..64_u64 {
+            let given = [nth / 8, nth % 8]
+            runs.push((given:, trace: trace(heap, function, &given)))
+        }
+        Held(seed:, runs: runs.move())
+    }
+
+    /// How many of the runs came to an end, which alone say something.
+    fn ended(self: &Self) -> usize {
+        self.runs.iter().filter(|run| run.trace.ended != Ended.OutOfSteps).count()
+    }
+
+    fn hold(self: &Self, heap: Heap, function: &Function, stage: Stage, step: &Str) {
+        if verify(heap, function, stage) is Err(fault) {
+            panic("form ${self.seed} after ${step}: ${fault}")
+        }
+        for (given:, trace: before) in &self.runs {
+            if before.ended != Ended.OutOfSteps && trace(heap, function, given) != *before {
+                panic("form ${self.seed} after ${step}, of ${given[0]} and ${given[1]}")
+            }
+        }
+    }
+}
+
+test "a step that changes a function keeps what it does" fn(heap: Heap) {
+    let forms = 400_u64
+    let target = Target.from_name("x86_64-linux") else { panic("it is a target") }
+    let program = Program.new(heap, target)
+    let caller = caller(heap)
+    mut rewriter = Rewriter.new(heap)
+    mut threader = Threader.new(heap)
+    mut searcher = Searcher.new(heap)
+    mut inliner = Inliner.new(heap)
+    mut ended = 0_usize
+    mut changed = [0_usize, 0, 0]
+    for seed in 0..forms {
+        let held = Held.of(heap, seed, &random_form(heap, seed))
+        ended += held.ended()
+        for nth in 0..changed.len() {
+            let step = ["`thread`", "`join`", "`search`"][nth]
+            mut function = random_form(heap, seed)
+            rewriter.rewrite(&mut function).drop()
+            held.hold(heap, &function, Stage.Finished, "`rewrite`")
+            let is_changed = match nth {
+                0 => threader.thread(&mut function),
+                1 => searcher.join(&mut function),
+                _ => searcher.search(&mut function),
+            }
+            if is_changed {
+                changed[nth] += 1
+            }
+            held.hold(heap, &function, Stage.Between, step)
+            rewriter.rewrite(&mut function).drop()
+            held.hold(heap, &function, Stage.Finished, step)
+        }
+
+        mut form = random_form(heap, seed)
+        rewriter.rewrite(&mut form).drop()
+        // One that no way returns from goes into none.
+        if !form.blocks.iter().any(|block| block.end is .Return(..)) {
+            continue
+        }
+        mut places = Map.new(heap)
+        places.insert(FORM, 0_usize).drop()
+        let finished = Finished(
+            facts: Vec.from(heap, [Facts.of(&form)]),
+            functions: Vec.from(heap, [form.move()]),
+            places: places.move(),
+            going: Vec.from(heap, [Going.Always]),
+        )
+        mut whole = inliner.expand(heap, &program, &finished, &caller, &mut None) else {
+            panic("the form goes into its caller")
+        }
+        held.hold(heap, &whole, Stage.Finished, "`expand`")
+        rewriter.rewrite(&mut whole).drop()
+        held.hold(heap, &whole, Stage.Finished, "`expand` and `rewrite`")
+    }
+    assert(2 * ended >= usize.from(forms) * 64)
+    for count in &changed {
+        assert(*count >= 20)
+    }
+}
+
+test "a way is led past the tests that say where it goes" fn(heap: Heap) {
+    // `f` of `tests/run/shared_ways.hype`, of `x` and `y`, after its first round.
+    mut builder = Builder.new(heap)
+    let x = builder.start(2)
+    for (of:, word:, yes:, no:) in &[
+        (of: 1_usize, word: 0_u64, yes: 2_usize, no: 1_usize),
+        (of: 0, word: 5, yes: 2, no: 3),
+        (of: 0, word: 5, yes: 3, no: 4),
+        (of: 0, word: 7, yes: 5, no: 6),
+    ] {
+        if builder.function.blocks.len() != 1 || *of == 0 {
+            builder.start(0).drop()
+        }
+        let test = builder.test(Cond.Ne, ValueId.new(x.index() + *of), *word)
+        builder.branch(test, *yes, *no)
+    }
+    for word in &[1_u64, 3, 2] {
+        builder.start(0).drop()
+        let word = builder.constant(*word)
+        builder.give(word)
+    }
+    let held = Held.of(heap, 0, &builder.function)
+    assert(Threader.new(heap).thread(&mut builder.function))
+    held.hold(heap, &builder.function, Stage.Between, "`thread`")
+    for (x:, y:, given:) in &[
+        (x: 7_u64, y: 0_u64, given: 2_u64),
+        (x: 7, y: 1, given: 2),
+        (x: 5, y: 0, given: 3),
+        (x: 5, y: 1, given: 1),
+        (x: 6, y: 0, given: 3),
+    ] {
+        let run = trace(heap, &builder.function, &[*x, *y])
+        assert(run.ended == Ended.Returned(Vec.from(heap, [*given])))
+    }
+}
+
+test "a loop that is entered in two places is changed as another" fn(heap: Heap) {
+    // 3 and 4 only jump on to each other: once 4 goes on to a copy of 3, that reads what 4 gives.
+    mut builder = Builder.new(heap)
+    let first = builder.start(2)
+    let test = builder.test(Cond.Ne, first, 0)
+    builder.branch(test, 1, 2)
+    builder.start(0).drop()
+    builder.jump(4, &[first])
+    builder.start(0).drop()
+    builder.jump(3, &[ValueId.new(1)])
+    let given = builder.start(1)
+    builder.jump(4, &[given])
+    let given = builder.start(1)
+    builder.jump(3, &[given])
+    assert(verify(heap, &builder.function, Stage.Finished) is Ok(_))
+    assert(Threader.new(heap).thread(&mut builder.function))
+    assert(verify(heap, &builder.function, Stage.Between) is Ok(_))
+
+    // 1 goes on to 3 alone, as the first test says, and 2 stands between them: 4 after it leads there.
+    mut builder = Builder.new(heap)
+    let first = builder.start(2)
+    let second = ValueId.new(1)
+    let test = builder.test(Cond.Below, first, 2)
+    builder.branch(test, 1, 5)
+    builder.start(0).drop()
+    let test = builder.test(Cond.Below, first, 3)
+    builder.branch(test, 3, 2)
+    builder.start(0).drop()
+    let test = builder.test(Cond.Eq, second, 7)
+    builder.branch(test, 4, 5)
+    builder.start(0).drop()
+    builder.call(3, &[first]).drop()
+    builder.jump(4, &[])
+    builder.start(0).drop()
+    builder.call(4, &[second]).drop()
+    let test = builder.test(Cond.Eq, second, 0)
+    builder.branch(test, 5, 2)
+    builder.start(0).drop()
+    builder.give(second)
+    let held = Held.of(heap, 0, &builder.function)
+    Rewriter.new(heap).rewrite(&mut builder.function).drop()
+    held.hold(heap, &builder.function, Stage.Finished, "`rewrite`")
+}

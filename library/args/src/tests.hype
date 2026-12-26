@@ -427,16 +427,20 @@ struct World {
 }
 
 impl Out for World {
-    fn write(self: &Self, text: &Str) -> Result[(), IoError] {
+    fn write(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
         if self.is_full {
             fail IoError.NoSpace
         }
-        self.text.lock(|all| all.append(text))
+        self.text.lock(|all| all.append(printed(bytes)))
     }
 
-    fn write_error(self: &Self, text: &Str) -> Result[(), IoError] {
-        self.errors.lock(|all| all.append(text))
+    fn write_error(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
+        self.errors.lock(|all| all.append(printed(bytes)))
     }
+}
+
+fn printed(bytes: &[u8]) -> &Str {
+    Str.from_bytes(bytes) else { panic("a text is printed") }
 }
 
 /// Of `columns`, with color, or none where they are 0.

@@ -1,13 +1,11 @@
 //! One run of the compiler over a program.
 
 use core.alloc.Heap
-use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use load_error.LoadError
-use manifest.package.Manifest
+use package_graph.PackageGraph
 use package_loader
-use reader.Reader
 use sema.program.Program
 use sema.program.package.PackageId
 use source.diagnostic.Severity
@@ -35,14 +33,10 @@ impl Session {
         Session(heap:, program: Program.for_editor(heap, target, before.move()))
     }
 
-    /// Reads the packages in the folders `built`, and every package they depend on.
-    pub fn load(
-        self: &mut Self,
-        built: &[String],
-        reader: Reader,
-    ) -> Result[Vec[PackageId], LoadError]
+    /// Reads the packages of `graph` that are asked for, and every package they depend on.
+    pub fn load(self: &mut Self, graph: PackageGraph) -> Result[Vec[PackageId], LoadError]
             uses Clock, Env, Fs, Out, Processes {
-        package_loader.load(self.heap, &mut self.program, built, reader)
+        package_loader.load(self.heap, &mut self.program, graph.move())
     }
 
     pub fn into_program(self: Self) -> Program {
@@ -55,7 +49,7 @@ impl Session {
     pub fn report(self: &Self, page: Page, out: &mut String) -> usize {
         mut error_count = 0_usize
         for diagnostic in self.program.diagnostics() {
-            diagnostic.render(self.program.files(), page, out)
+            diagnostic.render(self.program.sources.files(), page, out)
             if diagnostic.severity == Severity.Error {
                 error_count += 1
             }

@@ -161,8 +161,7 @@ impl Inliner {
         for variable in &function.variables {
             out.variables.push(*variable).drop()
         }
-        self.now.clear()
-        self.now.resize(function.insts.len(), ValueId.new(0))
+        self.now.refill(function.insts.len(), ValueId.new(0))
         mut next = 0_usize
         for id in function.blocks.ids() {
             let block = function.blocks[id]
@@ -306,8 +305,7 @@ impl Inliner {
             })
             out.origins.push(origin).drop()
         }
-        self.inner.clear()
-        self.inner.resize(callee.insts.len(), ValueId.new(0))
+        self.inner.refill(callee.insts.len(), ValueId.new(0))
         for id in callee.blocks.ids() {
             let block = callee.blocks[id]
             if id == ENTRY {

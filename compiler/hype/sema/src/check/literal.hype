@@ -2,15 +2,17 @@
 
 use check.{Checker, Expect, Marks}
 use check.body_tables.Inferred
+use check.call.forget_args
 use check.format.{fmt, is_fmt_expected}
 use check.walk.Literal
 use core.iter.Iterator
+use core.marker.Copy
 use core.panic.panic
+use core.vec.Vec
 use hir.{Expr, ExprId}
 use program.error.SemaError
 use program.error.check_error.CheckError
-use program.reported.Reported
-use program.ty.{TyId, TyKind, VarKind}
+use program.ty.{InferVar, TyId, TyKind, VarKind}
 use resolve.types.marked_arg
 use syntax.node.{NodeId, NodeList}
 use syntax.number_literal.NumberLiteral
@@ -73,10 +75,7 @@ pub(parent) fn literal(
         Some(.Float(ty)) => checker.names.intern(TyKind.Float(ty)),
         None => {
             let kind = if number.has_point_or_exponent { VarKind.Float } else { VarKind.Int }
-            let stated = match expect.ty() {
-                Some(ty) => Some(checker.resolved(ty)),
-                None => None,
-            }
+            let stated = expect.ty().map(|ty| checker.resolved(ty))
             match stated {
                 Some(ty) if kind == VarKind.Int && checker.kind(ty) is .Int(..) => ty,
                 Some(ty) if kind == VarKind.Float && checker.kind(ty) is .Float(..) => ty,
@@ -165,22 +164,35 @@ pub(parent) fn settle(checker: &mut Checker, marks: Marks) {
     checker.walk.negations.truncate(marks.negations)
 }
 
+/// What nothing states, of a generic argument left out.
+@derive(Copy)
+enum Free { Ty(var: InferVar), Value(index: usize) }
+
 /// Ends the body: each generic argument it left out is stated by now, or is reported,
 /// and is held to its parameter's marks.
 pub(parent) fn settle_inferred(checker: &mut Checker) {
+    // One beside an error is not told of: what is wrong there may have stated it. All are asked before any is told of, so
+    // the order they stand in says nothing.
+    mut beside_error = Vec.new(checker.heap)
+    for nth in 0..checker.body.inferred.len() {
+        let args = checker.body.inferred[nth].args
+        if checker.resolved_args(args) is Err(_) {
+            beside_error.push(args)
+        }
+    }
+    for args in &beside_error {
+        forget_args(checker, *args)
+    }
     for nth in 0..checker.body.inferred.len() {
         let Inferred(def:, args:, node:) = checker.body.inferred[nth]
-        let start = checker.names.program.generics[def].start()
+        let start = checker.names.program.defs.generics[def].start()
         for position in 0..checker.names.program.types.args.get(args).len() {
-            let is_free = match checker.names.program.types.args.get(args)[position] {
+            let free = match checker.names.program.types.args.get(args)[position] {
                 .Ty(ty) => {
                     let ty = checker.body.infer.resolve(&checker.names.program.types, ty)
                     match checker.kind(ty) {
-                        .Infer(var) if var.kind == VarKind.Any => {
-                            checker.body.infer.bind(var, checker.error)
-                            true
-                        },
-                        _ => false,
+                        .Infer(var) if var.kind == VarKind.Any => Some(Free.Ty(var)),
+                        _ => None,
                     }
                 },
                 .Value(value) => {
@@ -189,19 +201,21 @@ pub(parent) fn settle_inferred(checker: &mut Checker) {
                         Ok(value) => Ok(values[value]),
                         Err(reported) => Err(reported),
                     } {
-                        Ok(.Infer(index:, ..)) => {
-                            checker.body.infer.bind_value(index, Err(Reported()))
-                            true
-                        },
-                        _ => false,
+                        Ok(.Infer(index:, ..)) => Some(Free.Value(index)),
+                        _ => None,
                     }
                 },
             }
-            if is_free {
+            if free is Some(free) {
                 let slot = start + position
-                let name = checker.names.program.generic_params[slot].name
+                let name = checker.names.program.defs.generic_params[slot].name
                 let at = checker.names.at(node)
-                checker.names.error(SemaError.Check(CheckError.CannotInfer(name:, at:))).drop()
+                let error = SemaError.Check(CheckError.CannotInfer(name:, at:))
+                let reported = checker.names.error(error)
+                match free {
+                    .Ty(var) => checker.body.infer.bind(var, checker.error),
+                    .Value(index) => checker.body.infer.bind_value(index, Err(reported)),
+                }
             }
         }
     }

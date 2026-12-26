@@ -4,8 +4,10 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: bogo/src/main.rs
 
-use client.config.ClientConfig
+use authorities.Authorities
+use certified_key.CertifiedKey
 use client.handy.ClientSessionMemoryCache
+use client_config.ClientConfig
 use common_state.HandshakeKind
 use conn.Connection
 use core.alloc.Heap
@@ -20,10 +22,9 @@ use enums.{AlertDescription, ProtocolVersion, SignatureScheme}
 use error.{Error, InvalidMessage, PeerMisbehaved}
 use msgs.codec.CodePoint
 use msgs.enums.NamedGroup
-use pki_types.server_name.ServerName
 use provider.kx.KxGroup
-use provider.sign.CertifiedKey
-use server.config.{ClientCertificate, ServerConfig}
+use server_config.{ClientCertificate, ServerConfig}
+use server_name.ServerName
 use std.clock.{Clock, Instant}
 use std.env.Env
 use std.fs.{File, Fs, OpenMode}
@@ -371,7 +372,7 @@ async fn main(heap: Heap) -> u8
 
 async fn ask(heap: Heap, opts: &Options) -> Result[(), Quit] from static
         uses Clock, Fs, Net, Random {
-    let trust = Trust.new(heap)
+    let trust = Trust.of(Authorities.new(heap))
     mut config = ClientConfig.new(heap, &trust)
     if !opts.key_file.is_empty() {
         config.present_certificate(certified(heap, opts))
@@ -404,13 +405,13 @@ async fn serve(heap: Heap, opts: &Options) -> Result[(), Quit] from static
         uses Clock, Fs, Net, Random {
     mut config = ServerConfig.new(heap, certified(heap, opts))
     if opts.asks is Some(need) {
-        mut trust = Trust.new(heap)
+        mut authorities = Authorities.new(heap)
         if !opts.trusted_file.is_empty() {
-            trust.add_pem(heap, read_file(heap, opts.trusted_file).as_slice()) catch _ {
+            authorities.add_pem(read_file(heap, opts.trusted_file).as_slice()) catch _ {
                 panic("no authority")
             }
         }
-        config.ask_certificate(trust.move(), need)
+        config.ask_certificate(authorities.move(), need)
     }
     for i in 0..opts.resumes + 1 {
         with Clock = clock_of(opts, i) {
@@ -449,8 +450,8 @@ fn read_file(heap: Heap, path: &Str) -> Vec[u8]
 
 fn tell(quit: Quit) -> u8
         uses Out {
-    Out.write_error(quit.why) catch _ { }
-    Out.write_error("\n") catch _ { }
+    Out.write_error(quit.why.as_bytes()) catch _ { }
+    Out.write_error("\n".as_bytes()) catch _ { }
     quit.status
 }
 

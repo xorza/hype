@@ -102,11 +102,13 @@ export enum LangItem {
     Parse,
     ParseError,
     ParseNumber,
+    Hash,
+    HashNumber,
     Simd,
 }
 
 /// Each item, in the order declared.
-pub comptime LANG_ITEMS: Array[LangItem, 83] = [
+pub comptime LANG_ITEMS: Array[LangItem, 85] = [
     LangItem.OptionTy,
     LangItem.ResultTy,
     LangItem.Copy,
@@ -189,6 +191,8 @@ pub comptime LANG_ITEMS: Array[LangItem, 83] = [
     LangItem.Parse,
     LangItem.ParseError,
     LangItem.ParseNumber,
+    LangItem.Hash,
+    LangItem.HashNumber,
     LangItem.Simd,
 ]
 

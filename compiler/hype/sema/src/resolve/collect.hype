@@ -17,13 +17,13 @@ use program.impl_block.{ImplBlock, ImplMark, ImplOf}
 use program.lang.{LangItem, LangMarker}
 use program.lazy.Lazy
 use program.marker.{Marked, MarkerKind, check_markers, is_name}
-use program.member_key.{ImplItemKey, MemberKey}
+use program.member_key.MemberKey
 use program.module.{Module, ModuleId}
 use program.package.PackageId
 use program.reflected.is_of_type
 use program.reported.Reported
 use syntax.ast.Ast
-use syntax.node.{Asyncness, Linkage, Node, NodeId, NodeList, Safety, TestKind, Visibility}
+use syntax.node.{Asyncness, Linkage, NodeId, NodeList, Safety, Visibility}
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
 
@@ -41,8 +41,10 @@ impl Collector {
         for module in &self.modules_in_order() {
             let module = *module
             self.parents_at_top(module)
-            let file = self.program.modules[module].file
-            let items = match self.program.asts[file].node(self.program.asts[file].root()) {
+            let file = self.program.sources.modules[module].file
+            let items = match self.program.sources
+                .ast(file)
+                .node(self.program.sources.ast(file).root()) {
                 .File(items:, ..) => items,
                 _ => {
                     self.options(module)
@@ -54,36 +56,20 @@ impl Collector {
                 self.item(module, item)
             }
         }
-        self.trait_functions()
-    }
-
-    /// Lists the functions of the traits by their names, once every item is read.
-    fn trait_functions(self: &mut Self) {
-        let program = &mut *self.program
-        mut found = Vec.new(program.heap)
-        for (key:, value: def) in &program.trait_items {
-            if program.defs[*def].kind == DefKind.Fn {
-                found.push((name: key.name, of: key.def))
-            }
-        }
-        found.as_mut_slice().sort_by(|a, b| match a.name.cmp(&b.name) {
-            .Equal => a.of.cmp(&b.of),
-            order => order,
-        })
-        program.trait_functions = found.move()
+        self.program.members.list_functions(&self.program.defs)
     }
 
     /// The modules of each package after those of the packages it depends on, `core` first, and
     /// otherwise as they were added.
     fn modules_in_order(self: &Self) -> Vec[ModuleId] {
         let heap = self.program.heap
-        let packages = &self.program.packages
-        let modules = &self.program.modules
+        let packages = &self.program.sources.packages
+        let modules = &self.program.sources.modules
         mut seen = BitSet.new(heap, packages.len())
         mut ordered: Vec[ModuleId] = Vec.new(heap)
         mut open: Vec[Open] = Vec.new(heap)
         mut roots: Vec[PackageId] = Vec.new(heap)
-        if self.program.core is Some(core) {
+        if self.program.sources.core is Some(core) {
             roots.push(core)
         }
         for package in packages.ids() {
@@ -113,7 +99,7 @@ impl Collector {
 
     /// Declares the options of a package, whose module `module` is its manifest.
     fn options(self: &mut Self, module: ModuleId) {
-        let package = &self.program.packages[self.program.modules[module].package]
+        let package = &self.program.sources.packages[self.program.sources.modules[module].package]
         let manifest = package.manifest() catch _ { panic("it declares options, so it is read") }
         let fields = manifest.options().iter().map(|option| option.field).collect(self.program.heap)
         for field in &fields {
@@ -124,45 +110,45 @@ impl Collector {
     /// Reports each `pub(parent)` of a module with none above it.
     fn parents_at_top(self: &mut Self, module: ModuleId) {
         let program = &mut *self.program
-        let file = program.modules[module].file
-        if !program.paths.get(program.modules[module].parent).is_empty() {
+        let file = program.sources.modules[module].file
+        if !program.paths.get(program.sources.modules[module].parent).is_empty() {
             return
         }
-        let tokens = program.asts[file].tokens()
+        let tokens = program.sources.ast(file).tokens()
         mut is_after_pub = false
         for id in tokens.ids() {
             let kind = tokens.get(id).kind
             // Nothing else in the language has a `(` after a `pub`.
             if is_after_pub && kind == TokenKind.LParen {
                 let at = program.token_location(file, TokenId.new(id.index() - 1))
-                program.errors.push(SemaError.Resolve(ResolveError.ParentAtTop(at)))
+                program.told.report(SemaError.Resolve(ResolveError.ParentAtTop(at))).drop()
             }
             is_after_pub = kind == TokenKind.KwPub
         }
     }
 
     fn nth(self: &Self, module: ModuleId, list: NodeList, nth: usize) -> NodeId {
-        let file = self.program.modules[module].file
-        self.program.asts[file].list(list)[nth]
+        let file = self.program.sources.modules[module].file
+        self.program.sources.ast(file).list(list)[nth]
     }
 
     /// Reports the item at `node`, of a kind that `holder` holds none of.
     fn misplaced(self: &mut Self, holder: Holder, module: ModuleId, node: NodeId) {
-        let file = self.program.modules[module].file
+        let file = self.program.sources.modules[module].file
         let at = self.program.node_location(file, node)
-        self.program.errors.push(SemaError.Resolve(ResolveError.ItemPlace(holder:, at:)))
+        self.program.report(SemaError.Resolve(ResolveError.ItemPlace(holder:, at:))).drop()
     }
 
     fn item(self: &mut Self, module: ModuleId, item: NodeId) {
-        let file = self.program.modules[module].file
-        match self.program.asts[file].node(item) {
+        let file = self.program.sources.modules[module].file
+        match self.program.sources.ast(file).node(item) {
             .Impl(attributes:, safety:, implemented:, items:, ..) => {
                 let is_of_trait = implemented is Some(_)
                 let marked = if is_of_trait { Marked.TraitImpl } else { Marked.Impl }
                 check_markers(self.program, file, attributes, marked)
                 // `@lang` alone marks a block of a built-in type's functions.
-                let ast = &self.program.asts[file]
-                let text = self.program.files[file].text()
+                let ast = self.program.sources.ast(file)
+                let text = self.program.sources.files()[file].text()
                 mut mark = ImplMark.Own
                 for marker in ast.list(attributes) {
                     match MarkerKind.read(ast, text, *marker) {
@@ -170,7 +156,7 @@ impl Collector {
                             Some(of) if !is_of_trait && mark is .Own => mark = of,
                             _ => {
                                 let at = self.program.node_location(file, *marker)
-                                self.program.errors.push(SemaError.Lang(LangError.LangForm(at)))
+                                self.program.report(SemaError.Lang(LangError.LangForm(at))).drop()
                                 return
                             },
                         },
@@ -183,17 +169,17 @@ impl Collector {
                 let of = match implemented {
                     None => if safety == Safety.Unsafe {
                         let at = self.program.node_location(file, item)
-                        self.program.errors.push(SemaError.Trait(TraitError.ImplUnsafe(at)))
+                        self.program.report(SemaError.Trait(TraitError.ImplUnsafe(at))).drop()
                         return
                     } else {
                         ImplOf.Ty(mark:, target: Lazy.Pending)
                     },
                     Some(_) => ImplOf.Trait(derived: None, safety:, header: Lazy.Pending),
                 }
-                let block = self.program.impls.push(ImplBlock(module:, node: item, of:))
+                let block = self.program.defs.declare_impl(ImplBlock(module:, node: item, of:))
                 for nth in 0..items.len() {
                     let member = self.nth(module, items, nth)
-                    match self.program.asts[file].node(member), of {
+                    match self.program.sources.ast(file).node(member), of {
                         .Fn(..), _ => self.declare(module, member, Parent.Impl(block)),
                         .AssocType(..), .Trait(..) => {
                             self.declare(module, member, Parent.Impl(block))
@@ -204,7 +190,7 @@ impl Collector {
                         .Test(kind:, name:, ..), _ => {
                             let at = self.program.token_location(file, name)
                             let wrong = MarkerError.TestPlace(kind:, at:)
-                            self.program.errors.push(SemaError.Marker(wrong))
+                            self.program.report(SemaError.Marker(wrong)).drop()
                         },
                         _, .Ty(..) => self.misplaced(Holder.Impl, module, member),
                         _, .Trait(..) => self.misplaced(Holder.ImplOfTrait, module, member),
@@ -213,7 +199,7 @@ impl Collector {
             },
             .Let(..) => {
                 let at = self.program.node_location(file, item)
-                self.program.errors.push(SemaError.Resolve(ResolveError.GlobalBinding(at)))
+                self.program.report(SemaError.Resolve(ResolveError.GlobalBinding(at))).drop()
             },
             // Resolved once every module's items are known.
             .Use(..) => { },
@@ -229,16 +215,16 @@ impl Collector {
 
     /// Declares a test or a bench, whose name is that of no other of its module.
     fn test(self: &mut Self, module: ModuleId, item: NodeId, name: TokenId) {
-        let file = self.program.modules[module].file
-        let tokens = self.program.asts[file].tokens()
-        let text = self.program.files[file].text()
+        let file = self.program.sources.modules[module].file
+        let tokens = self.program.sources.ast(file).tokens()
+        let text = self.program.sources.files()[file].text()
         let symbol = self.program.symbols.intern(token_text(tokens, text, name))
         // One whose name is wrong is reported, and has a body all the same.
         let is_named = tokens.get(name).kind == TokenKind.StrText
-        if is_named && self.program.modules[module].tests.get(&symbol) is Some(first) {
+        if is_named && self.program.sources.modules[module].tests.get(&symbol) is Some(first) {
             let at = self.program.token_location(file, name)
             let first = self.program.def_location(*first)
-            self.program.errors.push(SemaError.Resolve(ResolveError.Redeclared(at:, first:)))
+            self.program.report(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
             return
         }
         let def = self.program.push_def(
@@ -252,7 +238,7 @@ impl Collector {
             ),
         )
         if is_named {
-            self.program.modules[module].tests.insert(symbol, def).drop()
+            self.program.sources.modules[module].tests.insert(symbol, def).drop()
         }
     }
 
@@ -261,19 +247,19 @@ impl Collector {
     /// a trait or of an impl of one, under its name there. A trait's items, and the impls a
     /// struct's or an enum's `@derive` stands for, are declared with it.
     pub(parent) fn declare(self: &mut Self, module: ModuleId, item: NodeId, parent: Parent) {
-        let file = self.program.modules[module].file
-        let ast = &self.program.asts[file]
+        let file = self.program.sources.modules[module].file
+        let ast = self.program.sources.ast(file)
         let (kind:, name:, visibility:, attributes:) = match ast.node(item) {
             .Fn(attributes:, visibility:, asyncness:, linkage:, library:, name:, body:, ..) => {
                 let is_elsewhere = linkage == Linkage.Extern && (body is None || library is Some(_))
                 let kind = if is_elsewhere { DefKind.ExternFn } else { DefKind.Fn }
                 let at = self.program.token_location(file, name)
                 if parent != Parent.Module && linkage == Linkage.Extern {
-                    self.program.errors.push(SemaError.Trait(TraitError.ExternInImpl(at)))
+                    self.program.report(SemaError.Trait(TraitError.ExternInImpl(at))).drop()
                     return
                 }
                 if asyncness == Asyncness.Async && linkage == Linkage.Extern {
-                    self.program.errors.push(SemaError.Resolve(ResolveError.ExternAsync(at)))
+                    self.program.report(SemaError.Resolve(ResolveError.ExternAsync(at))).drop()
                 }
                 (kind:, name:, visibility:, attributes: Some(attributes))
             },
@@ -292,7 +278,7 @@ impl Collector {
             .Trait(attributes:, visibility:, safety:, name:, ..) => {
                 if safety == Safety.Unsafe && self.program.is_unsafe_refused(module) {
                     let at = self.program.token_location(file, name)
-                    self.program.errors.push(SemaError.Resolve(ResolveError.UnsafeRefused(at)))
+                    self.program.report(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
                 }
                 (kind: DefKind.Trait, name:, visibility:, attributes: Some(attributes))
             },
@@ -343,8 +329,8 @@ impl Collector {
             },
             _ => Ok(None),
         }
-        let ast = &self.program.asts[file]
-        let text = self.program.files[file].text()
+        let ast = self.program.sources.ast(file)
+        let text = self.program.sources.files()[file].text()
         let name_text = token_text(ast.tokens(), text, name)
         // `value.drop()` is the language's on every type, so no type declares it; a lang item
         // alone declares the name it stands for, and one whose marker is wrong is reported. No constant
@@ -353,7 +339,7 @@ impl Collector {
                 (Builtin.from_name(name_text) is Some(_) ||
                     (parent != Parent.Module && name_text == "drop") ||
                     (parent is .Impl(_) && kind == DefKind.Comptime && is_of_type(name_text))) {
-            self.program.errors.push(SemaError.Resolve(ResolveError.ReservedName(at)))
+            self.program.report(SemaError.Resolve(ResolveError.ReservedName(at))).drop()
             return
         }
         // The second of a lang item is not declared, as the first holds its name.
@@ -362,7 +348,7 @@ impl Collector {
                 if self.program.lang.get(item) is Some(first) {
                     let first = self.program.def_location(first)
                     let error = SemaError.Lang(LangError.LangTwice(item:, at:, first:))
-                    self.program.errors.push(error)
+                    self.program.report(error).drop()
                     return
                 }
             },
@@ -370,25 +356,25 @@ impl Collector {
         }
         let symbol = self.program.symbols.intern(name_text)
         let first = match parent {
-            .Module => self.program.modules[module].items.get(&symbol),
-            .Trait(def) => self.program.trait_items.get(&MemberKey(def:, name: symbol)),
-            .Impl(block) => self.program.impl_items.get(&ImplItemKey(block:, name: symbol)),
+            .Module => self.program.sources.modules[module].items.get(&symbol).map(|item| *item),
+            .Trait(def) => self.program.members.item(def, symbol),
+            .Impl(block) => self.program.members.impl_item(block, symbol),
             .Struct(..) | .Body(..) => {
                 panic("a default and a closure are declared with what they are in")
             },
         }
         if first is Some(first) {
-            let first = self.program.def_location(*first)
-            self.program.errors.push(SemaError.Resolve(ResolveError.Redeclared(at:, first:)))
+            let first = self.program.def_location(first)
+            self.program.report(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
             return
         }
         if attributes is Some(attributes) {
             // A function of a trait's impl has the name the trait gives it, and is deprecated there.
             let is_of_trait = match parent {
-                .Impl(block) => self.program.impls[block].of is .Trait(..),
+                .Impl(block) => self.program.defs.impls[block].of is .Trait(..),
                 _ => false,
             }
-            let marked = match self.program.asts[file].node(item) {
+            let marked = match self.program.sources.ast(file).node(item) {
                 .Fn(..) if kind == DefKind.ExternFn => Marked.ExternFn,
                 .Fn(body:, ..) => Marked.Fn(has_body: body is Some(_), is_named: !is_of_trait),
                 .Struct(..) => Marked.Struct,
@@ -410,14 +396,12 @@ impl Collector {
             Def(kind:, name: symbol, module:, node: item, visibility:, parent:),
         )
         match parent {
-            .Module => self.program.modules[module].items.insert(symbol, def).drop(),
-            .Trait(owner) => {
-                self.program.trait_items.insert(MemberKey(def: owner, name: symbol), def).drop()
-            },
+            .Module => self.program.sources.modules[module].items.insert(symbol, def).drop(),
+            .Trait(owner) => self.program.members.push_item(owner, symbol, def),
             // A type's functions are found by the type, once it is read.
             .Impl(block) => {
-                if self.program.impls[block].of is .Trait(..) {
-                    self.program.impl_items.insert(ImplItemKey(block:, name: symbol), def).drop()
+                if self.program.defs.impls[block].of is .Trait(..) {
+                    self.program.members.push_impl_item(block, symbol, def)
                 }
             },
             .Struct(..) | .Body(..) => {
@@ -428,21 +412,24 @@ impl Collector {
             Ok(Some(item)) => { self.program.lang.set(item, def) },
             _ => { },
         }
-        match self.program.asts[file].node(item) {
+        match self.program.sources.ast(file).node(item) {
             .Trait(items:, ..) | .Effect(items:, ..) => {
                 for nth in 0..items.len() {
                     let member = self.nth(module, items, nth)
-                    match self.program.asts[file].node(member), kind {
+                    match self.program.sources.ast(file).node(member), kind {
                         .Fn(..), _ => self.declare(module, member, Parent.Trait(def)),
                         .AssocType(..), .Trait => self.declare(module, member, Parent.Trait(def)),
                         .Test(kind:, name:, ..), _ => {
                             let at = self.program.token_location(file, name)
                             let wrong = MarkerError.TestPlace(kind:, at:)
-                            self.program.errors.push(SemaError.Marker(wrong))
+                            self.program.report(SemaError.Marker(wrong)).drop()
                         },
                         _, .Effect => self.misplaced(Holder.Effect, module, member),
                         _, _ => self.misplaced(Holder.Trait, module, member),
                     }
+                }
+                if kind == DefKind.Effect && is_shared(self.program, def) {
+                    self.program.members.shared_effects.insert(def).drop()
                 }
             },
             .Struct(attributes:, members:, ..) => {
@@ -457,18 +444,18 @@ impl Collector {
     /// Declares the default of each field of the struct `def` that has one, a constant named as the
     /// field is: of two fields of one name, which is an error, the first one's.
     fn defaults(self: &mut Self, module: ModuleId, def: DefId, members: NodeList) {
-        let file = self.program.modules[module].file
+        let file = self.program.sources.modules[module].file
         for nth in 0..members.len() {
             let member = self.nth(module, members, nth)
-            let ast = &self.program.asts[file]
+            let ast = self.program.sources.ast(file)
             let name = match ast.node(member) {
                 .FieldDecl(name:, default: Some(_), ..) => ast.first_token(name),
                 _ => continue,
             }
-            let text = self.program.files[file].text()
+            let text = self.program.sources.files()[file].text()
             let name = self.program.symbols.intern(token_text(ast.tokens(), text, name))
             let key = MemberKey(def:, name:)
-            if self.program.field_defaults.get(&key) is Some(_) {
+            if self.program.members.field_defaults.get(&key) is Some(_) {
                 continue
             }
             let default = self.program.push_def(
@@ -481,25 +468,25 @@ impl Collector {
                     parent: Parent.Struct(def),
                 ),
             )
-            self.program.field_defaults.insert(key, default).drop()
+            self.program.members.field_defaults.insert(key, default).drop()
         }
     }
 
     /// Declares the impl each trait `@derive(…)` names stands for, on the struct or the enum
     /// `def`: its header and its bounds are read with every other impl's.
     fn derives(self: &mut Self, module: ModuleId, def: DefId, attributes: NodeList) {
-        let file = self.program.modules[module].file
+        let file = self.program.sources.modules[module].file
         for nth in 0..attributes.len() {
             let attribute = self.nth(module, attributes, nth)
-            let ast = &self.program.asts[file]
-            let text = self.program.files[file].text()
+            let ast = self.program.sources.ast(file)
+            let text = self.program.sources.files()[file].text()
             if MarkerKind.read(ast, text, attribute) != MarkerKind.Derive {
                 continue
             }
             let traits = ast.marker(text, attribute).args else { continue }
             for named in ast.list(traits) {
-                self.program.impls
-                    .push(
+                self.program.defs
+                    .declare_impl(
                         ImplBlock(
                             module:,
                             node: *named,
@@ -525,12 +512,12 @@ impl Collector {
         name: TokenId,
         attributes: NodeList,
     ) -> Result[Option[LangItem], Reported] {
-        let file = self.program.modules[module].file
+        let file = self.program.sources.modules[module].file
         mut found: Result[Option[LangItem], Reported] = Ok(None)
         for nth in 0..attributes.len() {
             let attribute = self.nth(module, attributes, nth)
-            let ast = &self.program.asts[file]
-            let text = self.program.files[file].text()
+            let ast = self.program.sources.ast(file)
+            let text = self.program.sources.files()[file].text()
             if MarkerKind.read(ast, text, attribute) != MarkerKind.Lang {
                 continue
             }
@@ -560,8 +547,7 @@ impl Collector {
                     }
                 },
             }
-            self.program.errors.push(error)
-            found = Err(Reported())
+            found = Err(self.program.report(error))
         }
         found
     }
@@ -575,4 +561,31 @@ fn lang_mark(ast: &Ast, text: &Str, attribute: NodeId) -> Option[ImplMark] {
         .Named(name) if is_name(ast, text, name, "integer") => Some(ImplMark.Integer),
         .Named(..) | .Malformed => None,
     }
+}
+
+/// Whether an effect is made for sharing between threads: each of its operations takes
+/// `self` by a shared reference. It is read as written, as a type may name the effect before
+/// any signature is known.
+fn is_shared(program: &Program, effect_def: DefId) -> bool {
+    for def in program.members.items_of(effect_def) {
+        let ast = program.sources.ast(program.sources.modules[program.defs[*def].module].file())
+        let params = match ast.node(program.defs[*def].node) {
+            .Fn(params:, ..) => params,
+            _ => continue,
+        }
+        // One with no `self` is reported.
+        let this = ast.list(params).first() else { continue }
+        mut ty = match ast.node(*this) {
+            .Param(ty:, ..) => ty,
+            _ => panic("a tree with no error holds whole parameters"),
+        }
+        while ast.node(ty) is .Paren(inner) {
+            ty = inner
+        }
+        match ast.node(ty) {
+            .Unary(op: .Ref, ..) => { },
+            _ => return false,
+        }
+    }
+    true
 }

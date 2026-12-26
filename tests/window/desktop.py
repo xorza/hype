@@ -2,9 +2,10 @@
 """Runs the programs beside it on the desktop of Windows, as a person would: it types, moves the pointer, resizes and closes
 their windows, and compares what `events` prints with what was done, and the triangle on the screen with its colors.
 
-    desktop.py [--validated] [<triangle>] <events>
+    desktop.py [--validated] [--pads] [<triangle>] <events>
 
-A machine with no GPU is given `events` alone. With --validated the validation layer reads what the triangle asks of Vulkan.
+A machine with no GPU is given `events` alone. With --validated the validation layer reads what the triangle asks of Vulkan. With
+--pads there is a GameInput that makes a gamepad for tests, of version 4.1 or later, as where its library lies beside `events`.
 """
 
 import ctypes
@@ -752,6 +753,30 @@ def play_events(program):
         layouts.end()
 
 
+PAD_BUTTONS = ("South", "East", "West", "North", "Up", "Down", "Left", "Right", "LeftShoulder", "RightShoulder", "LeftStick",
+               "RightStick", "Back", "Start")
+
+
+def play_pads(program):
+    """A gamepad that GameInput makes, which `events` moves itself, as no other process can."""
+    play_start(program, "Gamepads true")
+    function_key(program, 1, True)
+    told = program.line(POINTER)
+    check(told is not None and told.startswith("PadPlugged 1 "), f"told {told!r} of a gamepad that came")
+    function_key(program, 1, False)
+    # Each button alone, so the one before is let go of with it. All of them come at once, and none is missed.
+    said = []
+    for before, button in zip((None, *PAD_BUTTONS), PAD_BUTTONS):
+        said += [f"PadPressed 1 {before} false"] if before else []
+        said += [f"PadPressed 1 {button} true"]
+    press(program, 2, *said)
+    press(program, 3, "PadPressed 1 Start false", "PadMoved 1 LeftX -1.0", "PadMoved 1 LeftY 1.0", "PadMoved 1 RightX 0.125",
+          "PadMoved 1 RightY -0.125", "PadMoved 1 LeftTrigger 0.5", "PadMoved 1 RightTrigger 0.25")
+    press(program, 4, "PadUnplugged 1")
+    program.expect_quiet()
+    program.end()
+
+
 def run(script, *command):
     program = Program(*command)
     try:
@@ -766,6 +791,11 @@ def main():
     arguments = sys.argv[1:]
     if arguments[:1] == ["--validated"]:
         os.environ["VK_INSTANCE_LAYERS"] = "VK_LAYER_KHRONOS_validation"
+        del arguments[0]
+    has_pads = arguments[:1] == ["--pads"]
+    if has_pads:
+        # It is read as the program first asks for GameInput.
+        os.environ["GAMEINPUT_AUTOMATION_ENABLE"] = "1"
         del arguments[0]
     if len(arguments) not in (1, 2):
         sys.exit(__doc__)
@@ -785,6 +815,8 @@ def main():
             (folder / name).touch()
         (folder / "sub").mkdir()
         run(lambda program: play_dialogs(program, folder), arguments[-1], "--shown", "--dialogs", str(folder))
+    if has_pads:
+        run(play_pads, arguments[-1], "--shown", "--pads")
     print("each event is told")
 
 

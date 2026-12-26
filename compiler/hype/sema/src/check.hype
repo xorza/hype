@@ -5,13 +5,15 @@ use check.body_tables.BodyTables
 use check.call.{call, check_variadic}
 use check.closure.{capture, closure, function_value, refuse_fn_of_closure, settle_closures}
 use check.comptime_value.{
-    built_word, comptime_if, comptime_match, comptime_value, constant_body, settle_constant,
+    built_word, comptime_if, comptime_match, comptime_of, comptime_value, constant_body,
+    settle_constant,
 }
 use check.construct.{array_value, tuple_value, unit_variant}
 use check.effects.{InForce, InForceBy, enter_effect, reference_to_effect, with_}
 use check.fallible.{catch_, else_, fail_, operand_hint, try_}
 use check.fit.{given, held_to, settle_asked, settle_put_off, settled_given}
 use check.flow.Flow
+use check.impl_constant.constant_ty
 use check.iteration.{for_, range_value}
 use check.literal.{character, constant, literal, settle, settle_inferred, string}
 use check.marker.markers
@@ -42,14 +44,15 @@ use core.panic.{assert, panic, unreachable}
 use core.set.Set
 use core.string.String
 use core.vec.Vec
+use drive.check
 use hir.{Binding, BindingId, Borrow, Captured, Expr, ExprId, Hir, Pat, PatId, Role}
-use mir.Mir
+use mir.{Mir, keep_mir}
 use mir.dataflow.{Dataflow, MovedUse, Unclosed}
 use mir.elaborate.Elaborator
 use mir.lower.{Branches, Lowerer, Root}
 use mir.move_paths.MovePaths
-use program.{NO_ARGS, Program}
-use program.closure.given_params_through
+use mir.prepare.prepare
+use program.Program
 use program.def.{Def, DefId, DefKind}
 use program.effect_packages.note_effect_use
 use program.error.SemaError
@@ -59,31 +62,25 @@ use program.error.pattern_error.PatternError
 use program.error.place_error.{CaptureWhy, PlaceError, Through}
 use program.error.resolve_error.{Expected, ResolveError}
 use program.impl_block.Owner
-use program.impl_constant.constant_ty
 use program.instance.Instance
-use program.layouts.{is_passed_to_c, is_returned_by_c, prepare}
 use program.lazy.Lazy
+use program.local.Local
 use program.module.{Module, ModuleId}
-use program.ownership.is_copy
-use program.package.Symbol
 use program.record.{CheckedBody, Meaning}
 use program.reported.Reported
 use program.signature.Signature
-use program.solve.{normalize_in, own_assoc_bounds}
-use program.specialize.reflects
-use program.stated.{asked_of, stated_other}
-use program.subst.fill
 use program.tests.empty_program
 use program.trait_ref.BoundedAssoc
 use program.ty.{
     Arg, ArgsId, AssocTy, DynTy, FnTy, InferVar, TupleField, TyId, TyKind, TysId, VarKind,
 }
+use program.types.NO_ARGS
 use program.used_effect.{Passing, effects_of_impl, written_count}
 use resolve.{Named, Resolver}
 use resolve.dyn_types.refuse_dyns
 use resolve.imports.imported_module
 use resolve.lang.is_lang_variant
-use resolve.scope.{Local, Scope}
+use resolve.scope.Scope
 use resolve.signatures.signature
 use resolve.stated_types.stated_elsewhere
 use resolve.type_names.{is_wrong_type_name, member_with_args, name_with_args}
@@ -94,7 +91,15 @@ use syntax.function.Function
 use syntax.node.{Linkage, Mutability, NodeId, NodeList, Safety}
 use syntax.number_type.{IntType, U8}
 use syntax.token.{TokenId, TokenKind}
+use types.closure.given_params_through
+use types.layouts.{is_passed_to_c, is_returned_by_c}
+use types.ownership.is_copy
+use types.reflects.reflects
+use types.solve.{normalize_in, own_assoc_bounds}
+use types.stated.{asked_of, stated_other}
+use types.subst.fill
 use value.Value
+use value.symbol.Symbol
 
 /// Checks the body of each function: builds its [`Hir`], from one with no error its `Mir`,
 /// and holds that to what it moves. One body at a time: the tables below are the body's, and
@@ -332,7 +337,7 @@ impl Checker {
         match self.names.program.defs[def].kind {
             .Fn | .ExternFn => self.function(def),
             .ExternLet => signature(&mut self.names, def).drop(),
-            .Comptime if !self.names.program.generics[def].is_empty() => {
+            .Comptime if !self.names.program.defs.generics[def].is_empty() => {
                 let at = self.names.program.def_location(def)
                 // What is wrong with it is reported.
                 let _ = constant_ty(self.names.program, def, at)
@@ -341,7 +346,7 @@ impl Checker {
             .Comptime => {
                 let at = self.names.program.def_location(def)
                 // What is wrong with it is reported.
-                let _ = self.names.program.comptime_value(def, at, &[])
+                let _ = comptime_of(self.names.program, def, at, &[])
             },
             .AssocType => self.assoc_type(def),
             .Struct | .Enum | .Trait | .Effect | .TypeName | .Closure => { },
@@ -357,19 +362,19 @@ impl Checker {
             .Impl(block) => block,
             _ => return,
         }
-        let header = program.impls[block].header() else { return }
-        let ty = match program.assoc_values.get(&def) {
+        let header = program.defs.impls[block].header() else { return }
+        let ty = match program.traits.assoc_values.get(&def) {
             Some(.Done(Ok(ty))) => *ty,
             _ => return,
         }
-        let env = program.impl_bounds[block]
-        for nth in 0..program.bounded_assocs.len() {
-            let BoundedAssoc(trait_def:, item:) = program.bounded_assocs[nth]
+        let env = program.defs.impl_bounds[block]
+        for nth in 0..program.traits.bounded_assocs.len() {
+            let BoundedAssoc(trait_def:, item:) = program.traits.bounded_assocs[nth]
             if trait_def != header.def || program.defs[item].name != name {
                 continue
             }
             for bound in own_assoc_bounds(program, item) {
-                let bound = program.predicates[bound]
+                let bound = program.defs.predicates[bound]
                 let asked = asked_of(program, bound, header.args, ty)
                 // What is no such type is reported.
                 if stated_other(program, asked, &env) is Some(_) {
@@ -378,7 +383,7 @@ impl Checker {
                 let same = Same.of_assoc(program, header, ty, bound)
                 let bound_at = program.location(trait_def, bound.node)
                 if same.error(program.def_location(def), Some(bound_at)) is Some(error) {
-                    program.errors.push(error)
+                    program.report(error).drop()
                 }
             }
         }
@@ -388,38 +393,37 @@ impl Checker {
     /// value that runs it asks for it before the check of every body reaches it.
     pub fn check_body(program: &mut Program, def: DefId) {
         let module = program.defs[def].module
-        mut checker = Checker.new(program, module)
-        checker.function(def)
+        Checker.new(program, module).function(def)
     }
 
     /// Checks `def`, a function or a constant of a block with parameters, where it is not checked
     /// yet: its signature, and its body, which becomes its `Mir` where nothing is wrong with it.
     pub fn function(self: &mut Self, def: DefId) {
-        if self.names.program.bodies[def] != Lazy.Pending {
+        if self.names.program.defs.bodies[def] != Lazy.Pending {
             return
         }
-        self.names.program.bodies[def] = Lazy.Running
+        self.names.program.defs.bodies[def] = Lazy.Running
         self.body.function = Some(def)
-        let dyn_count = self.names.program.dyns_written.len()
+        let dyn_count = self.names.program.traits.dyns_written.len()
         let Def(kind:, node:, ..) = self.names.program.defs[def]
         self.names.scope = Scope.of_def(self.names.program, def)
         // What is reported from here on is wrong with this function: a comptime value it
         // names, which fails, fails it too.
-        let error_count = self.names.program.errors.len()
+        let error_count = self.names.program.told.errors().len()
         if kind == DefKind.Comptime {
             constant_body(self, def)
         } else {
             self.body(def, kind, node, error_count, dyn_count)
         }
         let closures = self.end_body().closure_defs.move()
-        let body = if self.names.program.errors.len() == error_count {
+        let body = if self.names.program.told.errors().len() == error_count {
             Ok(())
         } else {
-            Err(Reported())
+            Err(self.names.assert_reported())
         }
-        self.names.program.bodies[def] = Lazy.Done(body)
+        self.names.program.defs.bodies[def] = Lazy.Done(body)
         for closure in closures.move() {
-            self.names.program.bodies[closure] = Lazy.Done(body)
+            self.names.program.defs.bodies[closure] = Lazy.Done(body)
         }
     }
 
@@ -447,9 +451,9 @@ impl Checker {
             },
             _, _ => { },
         }
-        let generics = self.names.program.generics[def]
+        let generics = self.names.program.defs.generics[def]
         if kind == DefKind.Fn && linkage == Linkage.Extern && !generics.is_empty() {
-            let param = self.names.program.generic_params[generics.start()].node
+            let param = self.names.program.defs.generic_params[generics.start()].node
             let at = self.names.at(param)
             self.names.error(SemaError.Resolve(ResolveError.ExternGeneric(at))).drop()
         }
@@ -457,7 +461,7 @@ impl Checker {
         // Read first: it finds whether the compiler supplies the function.
         let signature = signature(&mut self.names, def)
         refuse_dyns(&mut self.names, dyn_count)
-        let is_intrinsic = self.names.program.intrinsics.contains(&def)
+        let is_intrinsic = self.names.program.intrinsics.get(def) is Some(_)
         match kind, body {
             // A trait's function with no body is one each impl writes, and the compiler
             // supplies an intrinsic's.
@@ -481,7 +485,7 @@ impl Checker {
             self.names.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
         }
         let signature = signature catch _ {
-            self.names.program.assert_reported()
+            self.names.assert_reported().drop()
             return
         }
         self.flow.ret = Some(signature.ret)
@@ -521,8 +525,8 @@ impl Checker {
         // package without one, so the answer does not hang on who calls it.
         if reflects(self.names.program, def) {
             let at = self.names.at_token(name)
-            for nth in 0..self.names.program.effects.get(signature.effects).len() {
-                let used = self.names.program.effects.get(signature.effects)[nth]
+            for nth in 0..self.names.program.types.effects.get(signature.effects).len() {
+                let used = self.names.program.types.effects.get(signature.effects)[nth]
                 note_effect_use(self.names.program, def, used.def, at)
             }
             return
@@ -538,7 +542,7 @@ impl Checker {
                 let first = written_count(self.names.program, signature)
                 let passed = Vec.from_slice(
                     self.heap,
-                    self.names.program.effects.get(signature.effects),
+                    self.names.program.types.effects.get(signature.effects),
                 )
                 mut nth_next = first
                 for used in &passed {
@@ -575,13 +579,10 @@ impl Checker {
     /// it has no generic parameters, or of the instance whose body it is.
     pub fn keep_mir(self: &mut Self, def: DefId, mir: Mir) {
         let program = &mut *self.names.program
-        if program.generics[def].is_empty() {
-            let instance = match program.specialized.get(&def) {
-                Some(found) => Some(*found),
-                None => None,
-            }
+        if program.defs.generics[def].is_empty() {
+            let instance = program.defs.specialized.get(&def).map(|found| *found)
             let instance = instance else { program.instances.intern(Instance(def:, args: NO_ARGS)) }
-            program.keep_mir(instance, mir.move())
+            keep_mir(program, instance, mir.move())
         } else {
             program.generic_mirs.insert(def, mir.move()).drop()
         }
@@ -675,15 +676,16 @@ impl Checker {
             fill(program, binding.ty, &env)
         }
         let program = &*self.names.program
-        if program.errors.len() != error_count || !hir.is_whole(program, signature.ret, &env) {
-            program.assert_reported()
+        if program.told.errors().len() != error_count ||
+                !hir.is_whole(program, signature.ret, &env) {
+            program.assert_reported().drop()
             return None
         }
         let program = &mut *self.names.program
-        if program.hir_dump is Some(_) && !program.is_brought(def) {
-            mut text = replace(&mut program.hir_dump, None) else unreachable()
+        if program.told.hir_dump is Some(_) && !program.is_brought(def) {
+            mut text = replace(&mut program.told.hir_dump, None) else unreachable()
             hir.dump(program, def, signature.ret, &mut text)
-            program.hir_dump = Some(text.move())
+            program.told.hir_dump = Some(text.move())
         }
         // What an instance alone has may be a `Result` by its arguments.
         if !reflects(program, def) {
@@ -701,7 +703,7 @@ impl Checker {
         }
         let root = Root.Function(signature.ret)
         let mir = self.lower_checked(def, &hir, root, signature, &mut closures)
-        if mir is Some(_) && self.names.program.record is Some(_) && !self.names.is_in_instance() {
+        if mir is Some(_) && self.names.program.editor is Some(_) && !self.names.is_in_instance() {
             mut copied: Set[TyId] = Set.new(self.heap)
             mut seen: Set[TyId] = Set.new(self.heap)
             let env = self.names.scope.env
@@ -710,8 +712,8 @@ impl Checker {
                     copied.insert(*ty).drop()
                 }
             }
-            if &mut self.names.program.record is Some(record) {
-                record.bodies
+            if &mut self.names.program.editor is Some(editor) {
+                editor.record.bodies
                     .insert(def, CheckedBody(hir: hir.move(), copied: copied.move()))
                     .drop()
             }
@@ -792,13 +794,15 @@ impl Checker {
             let at = match self.names.node(ended) {
                 .Block(..) => {
                     let file = self.names.program.def_file(def)
-                    self.names.at_token(self.names.program.asts[file].last_token(ended))
+                    self.names.at_token(self.names.program.sources.ast(file).last_token(ended))
                 },
                 _ => self.names.at(ended),
             }
             self.names.error(SemaError.Place(PlaceError.NotClosed(name:, at:))).drop()
         }
-        self.names.program.errors.push_all(borrow_errors.as_slice())
+        for error in borrow_errors.move() {
+            self.names.error(error).drop()
+        }
         lowered_mir
     }
 
@@ -874,14 +878,14 @@ impl Checker {
             let usefulness = Usefulness(
                 program: self.names.program,
                 env: self.names.scope.env,
-                package: self.names.program.modules[self.names.scope.module].package,
+                package: self.names.program.sources.modules[self.names.scope.module].package,
                 pats: &self.body.pats,
                 tys: &self.body.pat_tys,
                 lists: &self.body.pat_lists,
                 exprs: &self.body.exprs,
             )
             // An editor offers to write them.
-            let wanted = if self.names.program.record is Some(_) &&
+            let wanted = if self.names.program.editor is Some(_) &&
                     held is .Match(looped: None, ..) {
                 Wanted.Arms
             } else {
@@ -907,14 +911,11 @@ impl Checker {
                 }
                 let error = match finding.move() {
                     .Missing(value:, grows:, arms:) => {
-                        if &mut self.names.program.record is Some(record) {
-                            record.missing_arms.add(at, arms.move())
+                        if &mut self.names.program.editor is Some(editor) {
+                            editor.record.missing_arms.add(at, arms.move())
                         }
                         let missing = self.names.program.symbols.intern(value.as_str())
-                        let grows = match grows {
-                            Some(def) => Some(self.names.program.def_location(def)),
-                            None => None,
-                        }
+                        let grows = grows.map(|def| self.names.program.def_location(def))
                         if alone.is_empty() {
                             SemaError.Pattern(PatternError.NonExhaustive(missing:, grows:, at:))
                         } else {
@@ -982,7 +983,7 @@ impl Checker {
     fn settled(self: &mut Self, ty: TyId) -> TyId {
         let ty = self.resolved(ty)
         if self.names.program.types.facts(ty).holds_infer {
-            self.names.program.assert_reported()
+            self.names.assert_reported().drop()
             return self.error
         }
         ty
@@ -992,8 +993,7 @@ impl Checker {
     fn settled_args(self: &mut Self, args: ArgsId) -> Result[ArgsId, Reported] {
         let args = self.resolved_args(args)?
         if self.names.program.types.args_facts(args).holds_infer {
-            self.names.program.assert_reported()
-            fail Reported()
+            fail self.names.assert_reported()
         }
         args
     }
@@ -1151,7 +1151,7 @@ impl Checker {
             resolved.push(self.resolved(ty))
         }
         if resolved.contains(&self.error) {
-            fail Reported()
+            fail self.names.assert_reported()
         }
         self.names.program.types.lists.intern(resolved.as_slice())
     }
@@ -1165,7 +1165,7 @@ impl Checker {
                 .Ty(ty) => {
                     let ty = self.resolved(ty)
                     if ty == self.error {
-                        result = Err(Reported())
+                        result = Err(self.names.assert_reported())
                     }
                     Arg.Ty(ty)
                 },
@@ -1554,7 +1554,7 @@ test "a type with a variable in it is an error as a body ends" fn(heap: Heap) {
     (mut program:, let package:) = empty_program(heap)
     let text = "fn main() { missing() }"
     let module = program.add_module(package, &["main"], file_of(heap, "src/main.hype", text))
-    program.check()
+    check(&mut program)
     mut checker = Checker.new(&mut program, module)
     let types = &mut checker.names.program.types
     let var = checker.body.infer.fresh(VarKind.Any, types)

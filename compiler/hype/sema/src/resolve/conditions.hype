@@ -1,25 +1,25 @@
 //! Reads the conditions items stand under, and what a condition of a body makes known.
 
-use core.cmp.Eq
+use core.cmp.{Eq, max}
 use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use program.condition.{
-    ALWAYS, ConditionId, Fact, Followed, Stated, Under, condition_of, condition_of_impl,
+    ALWAYS, ConditionId, Fact, Followed, Stated, Told, Under, condition_of, condition_of_impl,
 }
 use program.def.{Def, DefId, DefKind}
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.impl_block.ImplBlock
 use program.lang.{LANG_ITEMS, LangItem}
-use program.package.Symbol
 use resolve.Resolver
 use resolve.imports.imported_module
 use resolve.scope.Scope
 use syntax.node.{BinaryOp, NodeId, NodeList, TestKind}
 use syntax.token.TokenId
 use target.platform.{Arch, Os}
+use value.symbol.Symbol
 
 /// What of the target is asked.
 @derive(Copy, Eq)
@@ -29,12 +29,16 @@ enum Asked { Arch, Os }
 /// where they are in a circle, the binding is what is asked.
 comptime BINDING_DEPTH_MAX = 16_u32
 
+/// Of how many facts what a binding holds is written at most: a longer one is what is asked, as each name in it may stand for as many
+/// again.
+comptime FACT_COUNT_MAX = 256_usize
+
 /// Reads the condition of every file, every `impl` block and every definition: the ones in
 /// their scope are known, and no type is read yet.
 pub fn conditions(resolver: &mut Resolver) {
-    for module in resolver.program.modules.ids() {
+    for module in resolver.program.sources.modules.ids() {
         resolver.scope = Scope.of_module(resolver.program, module)
-        let when = match resolver.node(resolver.program.asts[resolver.scope.file].root()) {
+        let when = match resolver.node(resolver.program.sources.ast(resolver.scope.file).root()) {
             .File(when:, ..) => when,
             // A package's options are its manifest, and there in every build.
             _ => None,
@@ -44,8 +48,8 @@ pub fn conditions(resolver: &mut Resolver) {
             resolver.program.conditions.set_module(module, condition)
         }
     }
-    for block in resolver.program.impls.ids() {
-        let ImplBlock(module:, node:, of:) = resolver.program.impls[block]
+    for block in resolver.program.defs.impls.ids() {
+        let ImplBlock(module:, node:, of:) = resolver.program.defs.impls[block]
         resolver.scope = Scope.of_module(resolver.program, module)
         // One of a derived impl is found with its header, as that of any impl of a trait.
         if resolver.node(node) is .Impl(when: Some(when), ..) {
@@ -85,7 +89,7 @@ fn def_condition(resolver: &mut Resolver, def: DefId) {
     }
     let is_part = match parent {
         .Trait(..) => true,
-        .Impl(block) => resolver.program.impls[block].of is .Trait(..),
+        .Impl(block) => resolver.program.defs.impls[block].of is .Trait(..),
         .Module | .Struct(..) | .Body(..) => false,
     }
     // What the block's condition brings, the condition of a function in it may name.
@@ -166,17 +170,8 @@ fn implied(
             Some(Fact.Built(kind))
         },
         .Name | .Field(..) => {
-            if depth < BINDING_DEPTH_MAX && binding_at(resolver, node) is Some((def:, value:)) {
-                let followed = Followed(def:, depth:, holds:)
-                if resolver.program.conditions.followed.get(&followed) is Some(condition) {
-                    return *condition
-                }
-                let scope = Scope.of_module(resolver.program, resolver.program.defs[def].module)
-                let condition = resolver.away(scope.move(), |resolver| {
-                    implied(resolver, value, holds, TestIs.Name, depth + 1)
-                })
-                resolver.program.conditions.followed.insert(followed, condition).drop()
-                return condition
+            if depth < BINDING_DEPTH_MAX && told_by_binding(resolver, node, depth) is Some(told) {
+                return if holds { told.holds } else { told.fails }
             }
             expression_asked(resolver, node)
         },
@@ -207,6 +202,28 @@ fn implied(
     }
 }
 
+/// What the binding that `node` names tells, where it names one and that is not too long.
+fn told_by_binding(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option[Told] {
+    let (def:, value:) = binding_at(resolver, node)?
+    let followed = Followed(def:, depth:)
+    if resolver.program.conditions.followed.get(&followed) is Some(told) {
+        return *told
+    }
+    let scope = Scope.of_module(resolver.program, resolver.program.defs[def].module)
+    let (holds:, fails:) = resolver.away(
+        scope.move(),
+        |resolver| (
+            holds: implied(resolver, value, true, TestIs.Name, depth + 1),
+            fails: implied(resolver, value, false, TestIs.Name, depth + 1),
+        ),
+    )
+    let conditions = &mut resolver.program.conditions
+    let fact_count = max(conditions.fact_count(holds), conditions.fact_count(fails))
+    let told = (fact_count <= FACT_COUNT_MAX).then(|| Told(holds:, fails:))
+    conditions.followed.insert(followed, told).drop()
+    told
+}
+
 fn built_word(resolver: &Resolver, node: NodeId) -> Option[TestKind] {
     TestKind.of_word(resolver.token_text(resolver.first_token(node)))
 }
@@ -215,7 +232,7 @@ fn built_word(resolver: &Resolver, node: NodeId) -> Option[TestKind] {
 fn binding_at(resolver: &Resolver, node: NodeId) -> Option[(def: DefId, value: NodeId)] {
     let def = declared_at(resolver, node)?
     let Def(module:, node:, ..) = resolver.program.defs[def]
-    match resolver.program.asts[resolver.program.modules[module].file].node(node) {
+    match resolver.program.sources.ast(resolver.program.sources.modules[module].file).node(node) {
         .ComptimeLet(value:, ..) => Some((def:, value:)),
         _ => None,
     }
@@ -231,7 +248,7 @@ fn expression_asked(resolver: &mut Resolver, node: NodeId) -> Option[Fact] {
     }
     let at = resolver.at(node)
     mut written = String.new(heap)
-    for word in resolver.program.files[at.file].slice(at.span).split_whitespace() {
+    for word in resolver.program.sources.files()[at.file].slice(at.span).split_whitespace() {
         if !written.is_empty() {
             written.append(' ')
         }
@@ -247,7 +264,7 @@ fn push_key(resolver: &Resolver, node: NodeId, key: &mut String) -> bool {
         key.append("#${def.index()} ")
         return true
     }
-    let ast = &resolver.program.asts[resolver.scope.file]
+    let ast = resolver.program.sources.ast(resolver.scope.file)
     let first = ast.first_token(node)
     if ast.node(node) is .Name && is_of_body(resolver, first) {
         return false
@@ -396,7 +413,7 @@ fn asked(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option[Asked] {
             _ => return None,
         }
         let of = resolver.program.defs[resolver.program.lang.get(item)?]
-        let modules = &resolver.program.modules
+        let modules = &resolver.program.sources.modules
         return (modules[def.module].package == modules[of.module].package).then(|| asked)
     }
     let (def:, value:) = binding_at(resolver, node)?
@@ -450,7 +467,7 @@ fn declared_at(resolver: &Resolver, node: NodeId) -> Option[DefId] {
     match resolver.node(node) {
         .Name => {
             let name = symbol_at(resolver, first)?
-            let module = &resolver.program.modules[resolver.scope.module]
+            let module = &resolver.program.sources.modules[resolver.scope.module]
             if module.items.get(&name) is Some(def) {
                 return Some(*def)
             }
@@ -464,7 +481,9 @@ fn declared_at(resolver: &Resolver, node: NodeId) -> Option[DefId] {
                 return None
             }
             let module = imported_module(resolver, symbol_at(resolver, first)?)?
-            let def = resolver.program.modules[module].items.get(&symbol_at(resolver, name)?)?
+            let def = resolver.program.sources.modules[module].items.get(
+                &symbol_at(resolver, name)?,
+            )?
             Some(*def)
         },
         _ => None,

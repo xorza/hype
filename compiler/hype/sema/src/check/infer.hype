@@ -137,7 +137,7 @@ test "a value is what its variables lead to, or the error at their end" fn(heap:
     table.bind_value(1, Ok(three))
     assert(table.resolve_value(&values, first) == Ok(three))
     table.bind_value(2, Ok(fourth))
-    table.bind_value(3, Err(Reported()))
-    assert(table.resolve_value(&values, third) == Err(Reported()))
+    table.bind_value(3, Err(Reported.put_off()))
+    assert(table.resolve_value(&values, third) is Err(_))
     assert(table.resolve_value(&values, three) == Ok(three))
 }

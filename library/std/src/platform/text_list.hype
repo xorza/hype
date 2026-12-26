@@ -39,9 +39,9 @@ impl TextList {
             bytes += arg.len() + 1
         }
         mut list = TextList.new(command.args.len() + 1, bytes)
-        list.push(&[command.program])
+        unsafe { list.push(&[command.program]) }
         for arg in command.args {
-            list.push(&[*arg])
+            unsafe { list.push(&[*arg]) }
         }
         list.end()
         list.move()
@@ -59,35 +59,38 @@ impl TextList {
         mut kept = 0_usize
         each_kept(command, |_| kept += 1)
         mut list = TextList.new(kept + command.vars.len(), bytes)
-        each_kept(command, |text| list.push_pointer(text))
+        each_kept(command, |text| unsafe { list.push_pointer(text) })
         for one in command.vars {
             if one.value is Some(value) {
-                list.push(&[one.name, "=", value])
+                unsafe { list.push(&[one.name, "=", value]) }
             }
         }
         list.end()
         list.move()
     }
 
-    /// Adds a text, by its pieces.
-    fn push(self: &mut Self, pieces: &[&Str]) {
-        self.push_pointer(self.next)
-        for piece in pieces {
-            for byte in piece.as_bytes() {
-                self.push_byte(*byte)
+    /// Adds a text, by its pieces, for which there is room and for a zero.
+    unsafe fn push(self: &mut Self, pieces: &[&Str]) {
+        unsafe {
+            self.push_pointer(self.next)
+            for piece in pieces {
+                for byte in piece.as_bytes() {
+                    self.push_byte(*byte)
+                }
             }
+            self.push_byte(0)
         }
-        self.push_byte(0)
     }
 
-    fn push_byte(self: &mut Self, byte: u8) {
+    unsafe fn push_byte(self: &mut Self, byte: u8) {
         unsafe {
             self.next.write(byte)
             self.next = self.next.add(1)
         }
     }
 
-    fn push_pointer(self: &mut Self, text: *mut u8) {
+    /// Adds a text that a zero ends, there as long as this list.
+    unsafe fn push_pointer(self: &mut Self, text: *mut u8) {
         assert(self.count < self.room)
         unsafe { self.start.add(self.count).write(Some(text)) }
         self.count += 1

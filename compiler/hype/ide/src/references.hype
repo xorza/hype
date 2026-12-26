@@ -6,7 +6,6 @@ use core.vec.Vec
 use names.{declared_at, def_of, named, names_of}
 use sema.program.Program
 use sema.program.def.{DefId, DefKind, Parent}
-use sema.program.impl_block.ImplOf
 use sema.program.member_key.NodeKey
 use sema.program.record.Meaning
 use source.source_file.FileId
@@ -65,7 +64,7 @@ fn item_trait(program: &Program, def: DefId) -> Option[DefId] {
 pub fn trait_of(program: &Program, parent: Parent) -> Option[DefId] {
     match parent {
         .Trait(def) => Some(def),
-        .Impl(block) => match program.impls[block].of {
+        .Impl(block) => match program.defs.impls[block].of {
             .Trait(header: .Done(Ok(header)), ..) => Some(header.def),
             _ => None,
         },
@@ -96,7 +95,7 @@ export fn references(
         }
     }
     mut starts: Vec[usize] = Vec.new(program.heap)
-    for in_file in program.files().ids() {
+    for in_file in program.sources.files().ids() {
         let names = names_of(program, in_file) else { continue }
         starts.clear()
         for name in names {
@@ -105,7 +104,7 @@ export fn references(
             }
         }
         starts.as_mut_slice().sort()
-        let tokens = program.ast(in_file).tokens()
+        let tokens = program.sources.ast(in_file).tokens()
         for start in &starts {
             let place = program.token_location(in_file, tokens.at(*start))
             // Both of what a short name stands for may be meant.

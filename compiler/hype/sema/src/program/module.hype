@@ -1,12 +1,14 @@
 use collections.id.Id
+use core.alloc.Heap
 use core.cmp.Eq
 use core.map.Map
 use core.marker.Copy
 use program.def.{Def, DefId}
-use program.package.{PackageId, PathId, Symbol}
+use program.package.{PackageId, PathId}
 use program.reported.Reported
 use source.source_file.FileId
 use syntax.token.TokenId
+use value.symbol.Symbol
 
 export comptime ModuleId = Id[Module]
 
@@ -45,6 +47,25 @@ export comptime FOLDER: &Str = "src"
 export comptime EXTENSION: &Str = "hype"
 
 impl Module {
+    /// The module at `path` of `package`, below that at `parent`, with nothing read of its `file`.
+    pub(parent) fn new(
+        heap: Heap,
+        package: PackageId,
+        path: PathId,
+        parent: PathId,
+        file: FileId,
+    ) -> Module {
+        Module(
+            package:,
+            path:,
+            parent:,
+            file:,
+            items: Map.new(heap),
+            tests: Map.new(heap),
+            imports: Map.new(heap),
+        )
+    }
+
     export fn file(self: &Self) -> FileId {
         self.file
     }

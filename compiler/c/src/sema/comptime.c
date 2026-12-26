@@ -9,6 +9,10 @@
 #include <assert.h>
 #include <string.h>
 
+// The trees of the values that wait on one another are checked on one stack: two may be as deep as
+// a text nests.
+enum { CONSTANT_LEVELS_MAX = 512 };
+
 static const Type unknown = {.name = "?"};
 
 const Item *constant_item(Checker *c, const Node *n) {
@@ -102,7 +106,9 @@ static bool prepare_function(Checker *c, Function *caller, Function *f, const In
         cycle(caller->module->syntax, c->function->constant->item, call->at->node);
         return false;
     }
+    c->checked->constant_levels += master->node->height;
     check_body(c->checked, master);
+    c->checked->constant_levels -= master->node->height;
     if (master->invalid) {
         return false;
     }
@@ -454,8 +460,15 @@ void compute_item(Checker *c, const Item *item, const Node *at) {
         cycle(c->syntax, item, at);
         return;
     }
-    if (c->checked->constant_depth >= 128) {
+    if (c->checked->constant_depth > 128) {
         check_error(c, at, "more than 128 comptime values wait on this one");
+        return;
+    }
+    const size_t height = item->node->height;
+    if (c->checked->constant_levels + height > CONSTANT_LEVELS_MAX) {
+        check_error(
+            c, at,
+            "this comptime value and those that wait on it nest deeper than 512 levels together");
         return;
     }
     collect_constant(c->checked, item);
@@ -473,12 +486,14 @@ void compute_item(Checker *c, const Item *item, const Node *at) {
     }
     constant->state = EVALUATING;
     c->checked->constant_depth++;
+    c->checked->constant_levels += height;
     const FieldValue reading = {c->checked->reading, c->layout, item, at};
     if (c->layout) {
         c->checked->reading = &reading;
     }
     evaluate(&inner);
     c->checked->reading = reading.outer;
+    c->checked->constant_levels -= height;
     c->checked->constant_depth--;
     constant->state = EVALUATED;
 }
@@ -556,7 +571,8 @@ static Constant *local_value(Checker *c, const Node *n, const Token *id) {
     Constant *value = constant_definition(c, n, id, name);
     value->enclosing = c->function;
     value->turn = c->turn;
-    compute_item(c, value->item, n);
+    const Node *inner = n->kind == N_COMPTIME ? required(n, R_INNER) : n;
+    compute_item(c, value->item, inner->kind == N_IF ? required(inner, R_CONDITION) : n);
     return value;
 }
 

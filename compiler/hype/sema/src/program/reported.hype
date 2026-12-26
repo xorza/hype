@@ -1,8 +1,24 @@
 use core.cmp.Eq
 use core.marker.Copy
+use core.panic.assert
 
 /// Stands where a result is missing because of an error the user is already told about: in a
-/// tree's own errors or in `Program.errors`. So whoever meets it reports nothing more, as
-/// rustc's `ErrorGuaranteed`.
+/// tree's own errors or in [`Told`](program.told.Told). So whoever meets it reports nothing more, as
+/// rustc's [`ErrorGuaranteed`](https://rustc-dev-guide.rust-lang.org/diagnostics/error-guaranteed.html).
+/// Telling of an error makes one, and asking the program whether one is told.
 @derive(Copy, Eq)
-export struct Reported { }
+export struct Reported { evidence: () }
+
+impl Reported {
+    /// That an error is told, by who knows of one: `is_told` says so.
+    pub(parent) fn of(is_told: bool) -> Reported {
+        assert(is_told)
+        Reported(evidence: ())
+    }
+
+    /// That what is missing is asked for again once it can be known, and nothing is kept of what met it, or
+    /// that an error is [owed](program.told.Told.owe).
+    pub fn put_off() -> Reported {
+        Reported(evidence: ())
+    }
+}

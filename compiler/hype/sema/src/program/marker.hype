@@ -67,7 +67,7 @@ impl MarkerKind {
 
     /// The marker of `file` that `attribute` is.
     pub fn of(program: &Program, file: FileId, attribute: NodeId) -> Self {
-        MarkerKind.read(&program.asts[file], program.files[file].text(), attribute)
+        MarkerKind.read(program.sources.ast(file), program.sources.files()[file].text(), attribute)
     }
 }
 
@@ -158,20 +158,22 @@ pub fn check_markers(program: &mut Program, file: FileId, attributes: NodeList, 
     // One of a kind at most.
     mut firsts: Vec[(kind: MarkerKind, at: Location)] = Vec.new(program.heap)
     for nth in 0..attributes.len() {
-        let attribute = program.asts[file].list(attributes)[nth]
+        let attribute = program.sources.ast(file).list(attributes)[nth]
         let kind = MarkerKind.of(program, file, attribute)
         let at = program.node_location(file, attribute)
         if !marked.takes(kind) {
-            program.errors.push(
-                SemaError.Marker(match marked {
-                    .Test(of) => MarkerError.TestMarker(kind: of, at:),
-                    _ => MarkerError.Misplaced(kind:, at:),
-                }),
-            )
+            program
+                .report(
+                    SemaError.Marker(match marked {
+                        .Test(of) => MarkerError.TestMarker(kind: of, at:),
+                        _ => MarkerError.Misplaced(kind:, at:),
+                    }),
+                )
+                .drop()
         } else if !(kind is .Derive | .Lang | .Own) {
             if firsts.iter().find(|first| first.kind == kind) is Some((at: first, ..)) {
                 let error = ResolveError.WrittenTwice(at:, first: *first)
-                program.errors.push(SemaError.Resolve(error))
+                program.report(SemaError.Resolve(error)).drop()
             } else {
                 firsts.push((kind:, at:))
             }

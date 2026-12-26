@@ -9,12 +9,12 @@ use program.condition.ConditionId
 use program.def.DefId
 use program.error.{note, text_at, told}
 use program.names.{item_name, ty_name, ty_phrase}
-use program.package.Symbol
 use program.ty.TyId
 use program.types.{DEPTH_MAX, NODES_MAX, READ_DEPTH_MAX}
 use program.used_effect.{outer_generic_count, written_generic_count}
 use source.diagnostic.Diagnostic
 use source.span.Location
+use value.symbol.Symbol
 
 /// What is wrong with a declaration, or with a name or a type as it is written.
 @derive(Copy, Eq)
@@ -390,8 +390,8 @@ impl ResolveError {
                 } else {
                     outer_generic_count(program, def)
                 }
-                let params = &program.generic_params[
-                    program.generics[def].start() + first..program.generics[def].start() +
+                let params = &program.defs.generic_params[
+                    program.defs.generics[def].start() + first..program.defs.generics[def].start() +
                         written_generic_count(program, def),
                 ]
                 let most = params.len()

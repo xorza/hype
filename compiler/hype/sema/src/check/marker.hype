@@ -1,12 +1,12 @@
 //! The markers of a program's own: the value each is, and what a body reads of them.
 
 use check.{Checker, Expect}
-use check.comptime_value.comptime_value
+use check.comptime_value.{comptime_of, comptime_value}
 use check.construct.struct_value
 use check.literal.constant
 use check.pattern.constructor
 use check.traits.has_bound_method
-use collections.id.Run
+use collections.id.NO_RUN
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
@@ -18,14 +18,14 @@ use program.def.DefId
 use program.error.SemaError
 use program.error.marker_error.MarkerError
 use program.impl_block.Owner
-use program.member_key.{NodeKey, OwnedName}
-use program.package.Symbol
+use program.member_key.NodeKey
 use program.ty.TyId
 use resolve.reflection.reflected
 use resolve.types
 use syntax.node.{NO_NODES, NodeId, NodeList}
 use syntax.token.TokenId
 use value.Value
+use value.symbol.Symbol
 
 /// What a body asks of a marker.
 @derive(Copy, Eq)
@@ -60,20 +60,20 @@ pub(parent) fn marker_value(checker: &mut Checker, value: NodeId) -> ExprId {
 pub(parent) fn markers(checker: &mut Checker) {
     let program = &mut *checker.names.program
     mut runs = Vec.new(checker.heap)
-    for (value: item, ..) in &program.marker_runs {
+    for (value: item, ..) in program.markers.runs() {
         runs.push(*item)
     }
     for run in runs.move() {
         mut found: Vec[(ty: TyId, def: DefId)] = Vec.new(checker.heap)
         for nth in run {
-            let marker = program.markers[nth]
+            let marker = program.markers.get(nth)
             let at = program.def_location(marker)
             // What is wrong with it is reported.
-            let computed = program.comptime_value(marker, at, &[]) catch _ { continue }
+            let computed = comptime_of(program, marker, at, &[]) catch _ { continue }
             let ty = computed.ty
             if found.iter().position(|earlier| earlier.ty == ty) is Some(nth) {
                 let first = program.def_location(found[nth].def)
-                program.errors.push(SemaError.Marker(MarkerError.MarkerTwice(ty:, at:, first:)))
+                program.report(SemaError.Marker(MarkerError.MarkerTwice(ty:, at:, first:))).drop()
             }
             found.push((ty:, def: marker))
         }
@@ -134,11 +134,8 @@ pub(parent) fn marker_read(
         _ => None,
     }
     let run = match of {
-        Some(of) => match checker.names.program.marker_runs.get(&of) {
-            Some(found) => Some(*found),
-            None => None,
-        },
-        None => None,
+        Some(of) => checker.names.program.markers.of(of),
+        None => NO_RUN,
     }
     let of = checker.names.nth(args, 0)
     let ty = types.ty(&mut checker.names, of, Audience.Module)
@@ -146,10 +143,10 @@ pub(parent) fn marker_read(
         return Some(checker.error_expr(node))
     }
     mut found = None
-    for nth in (run else Run.new(0, 0)) {
-        let marker = checker.names.program.markers[nth]
+    for nth in run {
+        let marker = checker.names.program.markers.get(nth)
         let at = checker.names.at(node)
-        match checker.names.program.comptime_value(marker, at, &[]) {
+        match comptime_of(checker.names.program, marker, at, &[]) {
             Ok(computed) => if computed.ty == ty && found is None { found = Some(marker) } else { },
             Err(_) => return Some(checker.error_expr(node)),
         }
@@ -174,5 +171,5 @@ fn has_own_function(checker: &Checker, ty: TyId, name: Symbol) -> bool {
         .Adt(def:, ..) => def,
         _ => { return false },
     }
-    checker.names.program.methods.contains(&OwnedName(owner: Owner.Adt(def), name:))
+    checker.names.program.members.method(Owner.Adt(def), name) is Some(_)
 }

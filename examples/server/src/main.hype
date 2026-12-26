@@ -17,7 +17,7 @@ use core.string.String
 use core.sync.Atomic
 use http.limits.ServerLimits
 use http.request.Request
-use http.server.serve
+use http.server.{Listener, serve}
 use http.status.Status
 use http.transport.Over
 use std.clock.Clock
@@ -66,9 +66,9 @@ async fn main(heap: Heap) -> Result[u8, StartError]
         let count = Atomic.new(0_u64)
         let ended = serve(
             heap,
-            &listener,
+            Listener.Tcp(&listener),
             Over.Tcp,
-            &ServerLimits(),
+            ServerLimits(),
             async || signals.wait().await().drop(),
             async |request| answer(heap, request.move(), count.add(1) + 1).await(),
         ).await()

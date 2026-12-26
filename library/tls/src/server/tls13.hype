@@ -2,6 +2,7 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/server/tls13.rs
 
+use certified_key.CertifiedKey
 use check.inappropriate_message
 use common_state.{CommonState, HandshakeFlight, HandshakeKind}
 use core.iter.Iterator
@@ -23,12 +24,11 @@ use msgs.handshake.{
 use msgs.message.{Message, PlainMessage}
 use msgs.persist.ServerSessionValue
 use provider.secret.SecretBlock
-use provider.sign.CertifiedKey
-use server.config.{ClientAuth, ClientCertificate, ServerConfig}
 use server.hs.{
     Chosen, ExpectClientHello, PreviousClientHello, ServerState, is_same_host, misbehaved,
     process_extensions,
 }
+use server_config.{ClientAuth, ClientCertificate, ServerConfig}
 use state
 use std.clock.Clock
 use std.random.Random
@@ -398,7 +398,7 @@ fn emit_certificate_req(
     common: &CommonState,
     client_auth: &ClientAuth,
 ) {
-    let names = client_auth.trust.root_hint_subjects(common.heap)
+    let names = client_auth.authorities.root_hint_subjects(common.heap)
     let request = CertificateRequestPayloadTls13(
         context: PayloadU8.new(Vec.new(common.heap)),
         extensions: CertificateRequestExtensions(
@@ -514,7 +514,7 @@ impl ExpectCertificate {
                 Error.NoCertificatesPresented,
             )
         }
-        client_auth.trust.verify_client(common.heap, &chain, Clock.time()) catch error {
+        client_auth.authorities.verify_client(common.heap, &chain, Clock.time()) catch error {
             fail common.send_cert_verify_error_alert(Error.InvalidCertificate(error))
         }
         ServerState.ExpectCertificateVerify(

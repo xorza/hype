@@ -2,6 +2,7 @@
 #include "marker_kind.h"
 #include "reflection.h"
 #include "traits.h"
+#include <string.h>
 
 typedef struct Marker Marker;
 struct Marker {
@@ -30,22 +31,50 @@ void attach_marker(Module *m, const Node *declaration, const Node *attribute) {
     *place = entry;
 }
 
-static void collect_markers_of(Checked *checked, bool functions) {
+static void collect_type_markers(Checked *checked) {
     for (const Package *p = checked->program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             for (const Marker *a = m->scope->markers; a; a = a->next) {
-                if (a->of_function == functions) {
+                if (!a->of_function) {
                     collect_constant(checked, a->value->item);
                 }
             }
         }
     }
 }
+typedef enum { OF_TRAIT, OF_TRAIT_IMPL, OF_NO_TRAIT } Holder;
+static Holder holder_of(const Function *f) {
+    return f->implementation ? OF_TRAIT_IMPL : f->trait ? OF_TRAIT : OF_NO_TRAIT;
+}
+// A marker is named beside the function it is of: that of `Own.of` is `Own.Arg`.
+static void collect_function_markers(Checked *checked, Holder holder) {
+    Arena *arena = checked->program->arena;
+    for (const Function *f = checked->functions; f; f = f->next) {
+        if (f->node->kind != N_FN || !child(f->node, R_ATTRIBUTES) || holder_of(f) != holder) {
+            continue;
+        }
+        const Token *owner = token_of(f->node, R_NAME);
+        const char *dot = strrchr(f->name, '.');
+        const Text block = {f->name, dot ? (size_t)(dot - f->name) + 1 : 0};
+        for (const Marker *a = f->module->scope->markers; a; a = a->next) {
+            if (a->owner != owner) {
+                continue;
+            }
+            const Item *item = a->value->item;
+            collect_constant(checked, item);
+            a->value->function->qualified = qualified_name(
+                arena, checked, f->module, combine(arena, copy_text(arena, block), item->name, ""));
+        }
+    }
+}
 
-// In the order the compiler in Hype declares them: with the types, and then with the signatures.
+// In the order the compiler in Hype declares them: with the types, and then with the signatures,
+// those of traits first and those of their impls next.
 void collect_markers(Checked *checked) {
-    collect_markers_of(checked, false);
-    collect_markers_of(checked, true);
+    collect_type_markers(checked);
+    collect_function_markers(checked, OF_TRAIT);
+    collect_function_markers(checked, OF_TRAIT_IMPL);
+    collect_function_markers(checked, OF_NO_TRAIT);
 }
 
 void validate_markers(Checker *c) {

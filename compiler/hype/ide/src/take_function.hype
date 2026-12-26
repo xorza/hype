@@ -12,13 +12,13 @@ use selected.Selected
 use sema.code.Code
 use sema.code.apart.{Apart, Input, Passing, statements_apart, value_apart}
 use sema.program.Program
-use sema.program.regions.region_count
+use sema.program.adt_region.region_count
 use sema.program.ty.TyId
 use slot.Parents
 use source.source_file.FileId
 use source.span.{Location, Span}
 use syntax.ast.Ast
-use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList, TestKind, UnaryOp}
+use syntax.node.{Mutability, Node, NodeId, NodeList, TestKind}
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.{Tokens, token_text}
 use type_text.type_text
@@ -69,8 +69,8 @@ pub fn take_out_function(
     selection: Span,
     rewrite: &mut Rewrite,
 ) -> Option[()] {
-    let ast = program.ast(file)
-    let text = program.files()[file].text()
+    let ast = program.sources.ast(file)
+    let text = program.sources.files()[file].text()
     let selected = Selected.new(program, file, selection)?
     let code = Code.around(program, file, selected.at)?
     let apart = match selected.statements() {
@@ -119,8 +119,8 @@ fn value_of(code: &Code, ast: &Ast, selected: &Selected) -> Option[Apart] {
 impl House {
     fn new(program: &Program, file: FileId, at: Span) -> Option[House] {
         let heap = program.heap
-        let ast = program.ast(file)
-        let text = program.files()[file].text()
+        let ast = program.sources.ast(file)
+        let text = program.sources.files()[file].text()
         let item = around(ast, text, items_of(ast), at)?
         let whole = ast.span(text, item)
         mut generics: Vec[NodeId] = Vec.new(heap)
@@ -210,11 +210,11 @@ fn push_all(ast: &Ast, nodes: NodeList, out: &mut Vec[NodeId]) {
 
 impl Taken {
     fn text(self: &Self) -> &Str from inner(self) {
-        self.program.files()[self.file].text()
+        self.program.sources.files()[self.file].text()
     }
 
     fn ast(self: &Self) -> &Ast from inner(self) {
-        self.program.ast(self.file)
+        self.program.sources.ast(self.file)
     }
 
     fn token(self: &Self, token: TokenId) -> Span {
@@ -264,7 +264,7 @@ impl Taken {
 
     /// The `self` that it takes, where that is one of its inputs.
     fn receiver(self: &Self) -> Option[TokenId] {
-        let first = self.apart.inputs.as_slice().first()?
+        let first = self.apart.inputs.first()?
         let is_self = self.text_of(first.token) == "self"
         is_self.then(|| first.token)
     }
@@ -298,7 +298,9 @@ impl Taken {
         }
         if self.text_of(input.token) == "self" {
             // It is what the function that has it says.
-            let declared = self.program.files()[self.file].slice(self.declared_type(input.token)?)
+            let declared = self.program.sources
+                .files()[self.file]
+                .slice(self.declared_type(input.token)?)
             return Some(match input.passing {
                 .Read => String.from(heap, "&Self"),
                 _ => String.from(heap, "${before}${declared}"),
@@ -618,7 +620,7 @@ impl Taken {
                 .Behind => (before: "*", after: ""),
                 .Grouped => (before: "(*", after: ")"),
                 .Labeled => {
-                    out.push(self.word(self.program.files()[self.file].slice(*name)))
+                    out.push(self.word(self.program.sources.files()[self.file].slice(*name)))
                     (before: ": *", after: "")
                 },
                 .Short(label) => {

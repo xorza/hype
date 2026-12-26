@@ -1,0 +1,75 @@
+//- package
+name = "corpus.closure_errors"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A closure's error is the one its call's place states, whichever exit comes first.
+use core.convert.From
+use core.marker.Copy
+use core.panic.{assert, panic}
+
+@derive(Copy)
+struct Low { n: i32 }
+
+@derive(Copy)
+struct High { n: i32 }
+
+impl From[Low] for High {
+    fn from(value: Low) -> High {
+        High(n: value.n + 100)
+    }
+}
+
+fn run[E](f: fn() -> Result[i32, E]) -> Result[i32, E] {
+    f()
+}
+
+fn low(n: i32) -> Result[i32, Low] {
+    if n > 1 {
+        fail Low(n:)
+    }
+    n
+}
+
+fn high(n: i32) -> Result[i32, High] {
+    if n > 0 {
+        fail High(n:)
+    }
+    n
+}
+
+fn both(n: i32) -> Result[i32, High] {
+    run(|| {
+        let first = low(n)?
+        first + high(n)?
+    })
+}
+
+// The closure around another takes what its place states too, for the one inside it.
+fn nested(n: i32) -> Result[i32, High] {
+    let given: Result[i32, High] = made(|| run(|| low(n)? + high(n)?))
+    given
+}
+
+fn made[T](f: fn() -> T) -> T {
+    f()
+}
+
+fn main() {
+    match nested(2) {
+        Ok(_) => panic("the first fails"),
+        Err(error) => assert(error.n == 102),
+    }
+    match both(0) {
+        Ok(n) => assert(n == 0),
+        Err(_) => panic("neither fails"),
+    }
+    match both(1) {
+        Ok(_) => panic("the second fails"),
+        Err(error) => assert(error.n == 1),
+    }
+    match both(2) {
+        Ok(_) => panic("the first fails"),
+        Err(error) => assert(error.n == 102),
+    }
+}

@@ -5,6 +5,9 @@
 # Its lone carriage return is what it tests.
 tests/syntax/err_hidden.hype -text
 
+# Its line ends are what it tests.
+tests/syntax/crlf.hype -text
+
 # What `tree-sitter generate` writes: generated, as `tree-sitter init` marks it, and out of diffs,
 # where one change to a grammar rewrites thousands of its lines.
 editors/*/src/grammar.json linguist-generated -diff

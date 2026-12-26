@@ -8,6 +8,7 @@ use byteorder.le_put_u64
 use chacha20.Cipher
 use core.alloc.Heap
 use core.mem.wipe
+use core.ops.Destroy
 use core.panic.assert
 use core.vec.Vec
 use poly1305.Mac
@@ -25,6 +26,12 @@ export struct ChaCha20Poly1305 { key: Array[u8, KEY_SIZE] }
 impl ChaCha20Poly1305 {
     export fn new(key: &Array[u8, KEY_SIZE]) -> ChaCha20Poly1305 {
         ChaCha20Poly1305(key: *key)
+    }
+}
+
+impl Destroy for ChaCha20Poly1305 {
+    fn destroy(self: &mut Self) {
+        wipe(&mut self.key, 0)
     }
 }
 
@@ -54,7 +61,7 @@ impl Aead for ChaCha20Poly1305 {
             fail OpenError()
         }
         (mut stream:, let mac:) = started(&self.key, nonce)
-        if constant_time_compare(tag, &tag_of(mac.move(), text, additional_data)) != 1 {
+        if !constant_time_compare(tag, &tag_of(mac.move(), text, additional_data)) {
             wipe(text, 0)
             fail OpenError()
         }
@@ -72,7 +79,9 @@ fn started(key: &Array[u8, KEY_SIZE], nonce: &Array[u8, NONCE_SIZE]) -> (stream:
     mut stream = Cipher.new(key, nonce)
     stream.xor_key_stream(&mut poly_key)
     stream.set_counter(1) // set the counter to 1, skipping 32 bytes
-    (stream: stream.move(), mac: Mac.new(&poly_key))
+    let mac = Mac.new(&poly_key)
+    wipe(&mut poly_key, 0)
+    (stream: stream.move(), mac: mac.move())
 }
 
 fn tag_of(mac: Mac, ciphertext: &[u8], additional_data: &[u8]) -> Array[u8, TAG_SIZE] {

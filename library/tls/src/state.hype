@@ -2,6 +2,7 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/common_state.rs
 
+use certificate_error.CertificateError
 use client.common.{AwaitedVerdict, Sessions}
 use client.hs.ClientState
 use common_state.CommonState
@@ -14,7 +15,6 @@ use std.random.Random
 use tls12.ConnectionSecrets
 use tls12.handshake.receive_traffic
 use tls13.traffic
-use verification.error.CertificateError
 
 /// What takes the messages of a connection.
 pub trait Handler {

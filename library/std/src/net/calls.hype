@@ -6,10 +6,10 @@ use core.target
 use core.target.Os
 use net.calls.{linux, macos, windows}
 use net.failure.Failure
+use net.family.Family
 use net.keep_alive.{KeepAlive, Times}
 use net.raw_address.RawAddress
 use platform.system.PIECE_MAX
-use tasks.source.Family
 
 /// What a socket is for.
 @derive(Copy, Eq)
@@ -85,7 +85,7 @@ pub(parent) unsafe fn reach_all(socket: usize) -> Result[(), Failure] {
 }
 
 /// A program this one starts does not get the socket.
-pub(parent) unsafe fn new_socket(family: i32, kind: Kind) -> Result[usize, Failure] {
+pub(parent) unsafe fn new_socket(family: Family, kind: Kind) -> Result[usize, Failure] {
     unsafe {
         comptime match target.os {
             .Linux => linux.new_socket(family, kind),

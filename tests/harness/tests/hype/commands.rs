@@ -1,0 +1,1452 @@
+//! Command lines: what is asked, where what is built is written, how a package and a workspace are found and
+//! loaded, and what is told of one that is wrong.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+#[cfg(unix)]
+use std::thread;
+
+use harness::repository;
+
+use crate::SCRATCH;
+use crate::beside::{leave_out, library_beside, packages, std_and_a_program, workspace};
+#[cfg(unix)]
+use crate::bootstrap::BOOTSTRAP;
+use crate::bootstrap::bootstrap;
+use crate::compared::{Check, Expects, hold};
+#[cfg(unix)]
+use crate::compiler::scratch_left_in;
+use crate::compiler::{COMPILER, checkers, hype};
+use crate::host::{HOST, TARGETS, executable, executable_name};
+use crate::program::Program;
+use crate::run::{End, Run, ended, gave, printed};
+
+const USAGE: &str = "\
+Usage: bootstrap-c <command> [package] [options] [-- arguments]
+
+Commands:
+  check        Report every error in a package
+  interpret    Run a package's program in the compiler
+  build        Compile a package's program to an executable
+  help         Print this text
+
+Options of check, interpret and build:
+  --target <arch>-<os>    What the program is compiled for, as aarch64-linux: this machine
+                          where none is named
+
+Options of build:
+  --output <path>         Where the executable is written: build/<target>/<name> in the
+                          package's folder, or its workspace's, where none is named
+
+What follows `--` goes to the program that interpret runs.
+
+A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
+In the folder of a `workspace.hype`, a command takes each package it lists; interpret takes the one
+that has a program.
+";
+
+#[test]
+fn a_package_with_nothing_wrong_prints_nothing() {
+    let silent = printed("");
+    // It holds `src/notes.txt`, which is no source file and is not read.
+    assert_eq!(bootstrap(&packages(), &["check", "clean"]), silent);
+    assert_eq!(bootstrap(&packages().join("clean"), &["check"]), silent);
+    assert_eq!(
+        bootstrap(&packages().join("clean"), &["check", "."]),
+        silent
+    );
+    // The standard library too, which a case of `tests/run` names.
+    let library = repository().join("library");
+    assert_eq!(bootstrap(&library, &["check", "std"]), silent);
+    // Nothing runs the tests of `core` alone, and that is no error of its own.
+    assert_eq!(bootstrap(&library, &["check", "core"]), silent);
+}
+
+#[test]
+fn every_error_of_a_package_prints_in_one_order() {
+    // The manifest, then each folder's files by name, then its folders: `src/b.hype` is
+    // read, has no error, and stands before `src/a/deep.hype`.
+    let expected = "\
+errors/package.hype:1:10: error: expected `true` or `false`
+unsafe = maybe
+         ^^^^^
+errors/package.hype:2:8: error: a package's name is an owner and a package, as `\"mona.game\"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
+name = \"game\"
+       ^^^^^^
+errors/package.hype:3:1: error: a manifest has no key of this name
+title = \"Game\"
+^^^^^
+errors/src/a.hype:2:19: error: expected `,` or `)`, found the end of the line
+    let x = (1 + 2
+                  ^
+errors/src/a/deep.hype:1:12: error: expected the end of the line, found a name
+fn f() { a b }
+           ^
+";
+    assert_eq!(
+        bootstrap(&packages(), &["check", "errors"]),
+        gave(1, "", expected)
+    );
+    // From inside the package a file is named from there, by `.` or by nothing.
+    let inside = expected.replace("errors/", "");
+    for args in [&["check"][..], &["check", "."]] {
+        let run = bootstrap(&packages().join("errors"), args);
+        assert_eq!(run.stderr, inside);
+        assert_eq!(run.end, End::Status(1));
+    }
+}
+
+#[test]
+fn a_package_that_parses_is_checked() {
+    // By file in the order read, in a file by place, a note after its error.
+    let expected = "\
+mistyped/src/main.hype:4:23: error: expected `bool`, found `u8`
+    let level: bool = map.load(1)
+                      ^^^^^^^^^^^
+mistyped/src/main.hype:5:9: error: `secret` is private to its module
+    map.secret()
+        ^^^^^^
+mistyped/src/world/map.hype:5:4: note: declared here
+fn secret() { }
+   ^^^^^^
+mistyped/src/main.hype:6:5: error: this value is not used: `.drop()` discards it
+    level
+    ^^^^^
+mistyped/src/world/map.hype:2:13: error: expected `u8`, found a float
+    level + 1.5
+            ^^^
+mistyped/src/world/my-file.hype: error: `my-file` names no module: a file or a folder under `src` is named as a name is written, and no keyword
+";
+    // What is wrong with a package is the same whatever is asked for.
+    let commands = [
+        &["check", "mistyped"][..],
+        &["interpret", "mistyped"],
+        &["build", "mistyped", "--target", TARGETS[0].0],
+    ];
+    for args in commands {
+        assert_eq!(
+            bootstrap(&packages(), args),
+            gave(1, "", expected),
+            "{args:?}"
+        );
+    }
+}
+
+/// A package named `hype.core` in the workspace of what is built is the one each of them sees, where
+/// the compiler's own has no module `answer`.
+#[test]
+fn a_member_takes_the_place_of_the_core_the_compiler_holds() {
+    let run = bootstrap(&packages(), &["interpret", "own_core/app"]);
+    // 42 less its half.
+    assert_eq!(run, gave(21, "", ""));
+}
+
+#[test]
+fn a_warning_prints_and_the_command_goes_on() {
+    let main = "fn main() { old() }\n@deprecated(\"use `new`\") fn old() { }\n";
+    let above = SCRATCH.folder("warned", &[]);
+    SCRATCH.folder(
+        "warned/game",
+        &[
+            ("package.hype", b"name = \"mona.game\""),
+            ("src/main.hype", main.as_bytes()),
+        ],
+    );
+    let commands = [
+        &["check", "game"][..],
+        &["interpret", "game"],
+        &["build", "game", "--target", TARGETS[0].0],
+    ];
+    for args in commands {
+        assert_eq!(
+            bootstrap(&above, args),
+            gave(
+                0,
+                "",
+                "game/src/main.hype:1:13: warning: `old` is deprecated: use `new`\n\
+                     fn main() { old() }\n            ^^^\n"
+            ),
+            "{args:?}"
+        );
+    }
+    // It is told before the program says anything of its own.
+    let main = "fn main() { old() }\n@deprecated(\"use `new`\") fn old() { 1_u8 - 2 }\n";
+    let main = main.replace(
+        "1_u8 - 2",
+        "below(1).drop() }\nfn below(n: u8) -> u8 { n - 2",
+    );
+    fs::write(above.join("game/src/main.hype"), main).unwrap();
+    assert_eq!(
+        bootstrap(&above, &["interpret", "game"]),
+        gave(
+            101,
+            "",
+            "game/src/main.hype:1:13: warning: `old` is deprecated: use `new`\n\
+                 fn main() { old() }\n            ^^^\n\
+                 src/main.hype:3:25: panic: integer overflow\n"
+        )
+    );
+}
+
+/// What stands in a file with a `bench` is no part of the program for the bootstrap, which names the file.
+#[test]
+fn a_file_that_is_left_out_is_named() {
+    let gone: &[u8] = b"pub struct Thing { }\nbench \"none\" { }\n";
+    let package = SCRATCH.folder(
+        "left_out",
+        &[
+            ("package.hype", b"name = \"mona.game\""),
+            ("src/gone.hype", gone),
+            (
+                "src/main.hype",
+                b"use gone.Thing\nuse gone\nfn main() { }\n",
+            ),
+        ],
+    );
+    let error = "error: `src/gone.hype` holds what the bootstrap leaves out";
+    assert_eq!(
+        bootstrap(&package, &["check"]),
+        gave(
+            1,
+            "",
+            &format!(
+                "src/main.hype:1:5: {error}\nuse gone.Thing\n    ^^^^^^^^^^\n\
+                 src/main.hype:2:5: {error}\nuse gone\n    ^^^^\n"
+            )
+        )
+    );
+    fs::write(
+        package.join("src/main.hype"),
+        "fn main() { }\nbench \"none\" { }\n",
+    )
+    .unwrap();
+    assert_eq!(
+        bootstrap(&package, &["interpret"]),
+        gave(
+            1,
+            "",
+            "src/main.hype: error: holds what the bootstrap leaves out\n"
+        )
+    );
+}
+
+#[test]
+fn a_command_line_that_is_no_command_prints_the_usage() {
+    let cases = [
+        (&[][..], "no command"),
+        (&["chek", "clean"], "no command `chek`"),
+        (
+            &["check", "clean", "errors"],
+            "one argument too many: `errors`",
+        ),
+        (
+            &["interpret", "clean", "errors"],
+            "one argument too many: `errors`",
+        ),
+        (&["check", "--fast"], "no option `--fast`"),
+        (&["run", "clean"], "no command `run`"),
+        (&["build", "clean", "--target"], "`--target` names nothing"),
+        (&["build", "--target", "linux"], "no target `linux`"),
+        (&["test"], "no command `test`"),
+        (&["interpret", "--output", "a"], "no option `--output`"),
+        (
+            &["build", "--output", "a", "--output", "b"],
+            "`--output` is given twice",
+        ),
+    ];
+    for (args, error) in cases {
+        assert_eq!(
+            bootstrap(&packages(), args),
+            Run {
+                end: End::Status(2),
+                stdout: String::new(),
+                stderr: format!("error: {error}\n\n{USAGE}"),
+            },
+            "{args:?}"
+        );
+    }
+    for help in ["help", "--help", "-h"] {
+        assert_eq!(bootstrap(&packages(), &[help]), gave(0, USAGE, ""));
+    }
+}
+
+#[test]
+fn an_executable_is_written_where_it_is_asked_for() {
+    let files: [(&str, &[u8]); 2] = [
+        ("package.hype", b"name = \"mona.game\"\nunsafe = true"),
+        ("src/main.hype", b"fn main() { }"),
+    ];
+    let silent = printed("");
+    for (target, mark) in TARGETS {
+        let above = SCRATCH.folder("build_outputs", &[]);
+        let package = SCRATCH.folder("build_outputs/pong", &files);
+
+        // In the package's `build`, under the target and the package's part of the name its
+        // manifest declares, which its folder's is not, whether the package is named from
+        // above or is the current folder.
+        let built = package.join("build").join(target);
+        let built = built.join(executable_name("game", target));
+        assert_eq!(
+            bootstrap(&above, &["build", "pong", "--target", target]),
+            silent
+        );
+        let first = executable(&built, mark);
+        fs::remove_dir_all(package.join("build")).unwrap();
+        assert_eq!(bootstrap(&package, &["build", "--target", target]), silent);
+        // Two builds of one program are the same bytes, and the second replaces the first.
+        assert_eq!(executable(&built, mark), first);
+        assert_eq!(
+            bootstrap(&package, &["build", ".", "--target", target]),
+            silent
+        );
+        assert_eq!(executable(&built, mark), first);
+
+        // Or at the path named, in folders made for it.
+        let args = [
+            "build",
+            "pong",
+            "--output",
+            "out/bin/game",
+            "--target",
+            target,
+        ];
+        assert_eq!(bootstrap(&above, &args), silent);
+        assert_eq!(executable(&above.join("out/bin/game"), mark), first);
+        fs::remove_dir_all(package.join("build")).unwrap();
+
+        // It names its functions, which a debugger shows the stack by.
+        assert!(
+            first.windows(9).any(|bytes| bytes == b"main.main"),
+            "{target}"
+        );
+
+        #[cfg(unix)]
+        modes_and_pipes(&above, target);
+
+        // A path that is a folder is no place for a file.
+        let run = bootstrap(
+            &above,
+            &["build", "pong", "--target", target, "--output", "pong"],
+        );
+        assert!(run.stderr.starts_with("pong: error: "), "{run:?}");
+        assert_eq!(run.end, End::Status(1));
+    }
+
+    // A target with no backend yet is one, and says so.
+    let above = SCRATCH.folder("build_outputs", &[]);
+    SCRATCH.folder("build_outputs/pong", &files);
+    let run = bootstrap(&above, &["build", "pong", "--target", "aarch64-windows"]);
+    assert_eq!(
+        run.stderr,
+        "error: no code is generated for `aarch64-windows` yet\n"
+    );
+    assert_eq!(run.end, End::Status(1));
+}
+
+/// The mask says who may run what is built, and what is no file stays what it is.
+#[cfg(unix)]
+fn modes_and_pipes(above: &Path, target: &str) {
+    use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+    for (mask, expected) in [("077", 0o700), ("022", 0o755)] {
+        let script =
+            format!("umask {mask} && exec \"$0\" build pong --target {target} --output mode");
+        let mut command = Command::new("sh");
+        command.args(["-c", &script]).arg(BOOTSTRAP.as_path());
+        assert_eq!(ended(&mut command, above), printed(""), "{mask}");
+        let mode = fs::metadata(above.join("mode"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, expected, "{mask}");
+    }
+    let pipe = above.join("pipe");
+    let made = Command::new("mkfifo").arg(&pipe).status().unwrap();
+    assert!(made.success());
+    let args = ["build", "pong", "--target", target, "--output", "pipe"];
+    let error = gave(1, "", "pipe: error: is no file\n");
+    assert_eq!(bootstrap(above, &args), error);
+    assert!(fs::symlink_metadata(&pipe).unwrap().file_type().is_fifo());
+}
+
+#[test]
+fn a_program_runs_from_inside_its_package() {
+    let package = SCRATCH.folder(
+        "interpret_inside",
+        &[
+            ("package.hype", b"name = \"mona.game\"\nunsafe = true"),
+            (
+                "src/main.hype",
+                b"fn take(x: i64) { }\nfn main() {\n    take(7 / (7 - 7))\n}",
+            ),
+        ],
+    );
+    // From inside the package a file is named from there, by `.` or by nothing.
+    for args in [&["interpret"][..], &["interpret", "."]] {
+        assert_eq!(
+            bootstrap(&package, args),
+            gave(101, "", "src/main.hype:3:10: panic: division by zero\n")
+        );
+    }
+    // A `main` that is no function is none.
+    for main in ["", "struct main { }"] {
+        let package = SCRATCH.folder(
+            "interpret_no_main",
+            &[
+                ("package.hype", b"name = \"mona.game\""),
+                ("src/main.hype", main.as_bytes()),
+            ],
+        );
+        assert_eq!(
+            bootstrap(&package, &["interpret"]),
+            gave(1, "", "src/main.hype: error: no `fn main`\n"),
+            "{main:?}"
+        );
+    }
+}
+
+/// A system may give a name that is no UTF-8: each byte that is none is told as U+FFFD, also one that says
+/// that more follow it than there are.
+#[cfg(unix)]
+#[test]
+fn a_name_that_is_no_text_is_told() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let folder = SCRATCH.folder("name_no_text", &[]);
+    let names: [(&[u8], &str); 4] = [
+        (b"x\xf0", "x\u{fffd}"),
+        (b"x\xe2\x82", "x\u{fffd}\u{fffd}"),
+        (b"x\x80\x1by", "x\u{fffd}\\u{001B}y"),
+        ("é\u{10ffff}".as_bytes(), "é\u{10ffff}"),
+    ];
+    for (name, told) in names {
+        let mut command = Command::new(&*BOOTSTRAP);
+        let run = ended(command.arg("check").arg(OsStr::from_bytes(name)), &folder);
+        let missing = format!("{told}: error: no such file or folder\n");
+        assert_eq!(run, gave(1, "", &missing));
+    }
+}
+
+/// The run of `check` on a folder that cannot be loaded: its status is 1, it prints one
+/// line, and the line starts with this.
+fn assert_not_loaded(folder: &Path, line_start: &str) {
+    let run = bootstrap(folder, &["check"]);
+    assert_eq!(run.end, End::Status(1), "{run:?}");
+    assert_eq!(run.stdout, "");
+    assert!(run.stderr.starts_with(line_start), "{run:?}");
+    assert_eq!(run.stderr.matches('\n').count(), 1, "{run:?}");
+    assert!(run.stderr.ends_with('\n'), "{run:?}");
+}
+
+#[test]
+fn a_package_that_cannot_be_read_says_which_file() {
+    // The rest of each line is the system's own words.
+    let no_manifest = SCRATCH.folder("no_manifest", &[("src/main.hype", b"")]);
+    assert_not_loaded(&no_manifest, "package.hype: error: ");
+
+    assert_not_loaded(&no_manifest.join("src"), "package.hype: error: ");
+    let no_folder = bootstrap(&no_manifest, &["check", "src/main.hype"]);
+    assert_eq!(no_folder.end, End::Status(1));
+    assert!(
+        no_folder
+            .stderr
+            .starts_with("src/main.hype/package.hype: error: "),
+        "{no_folder:?}"
+    );
+
+    let no_src = SCRATCH.folder("no_src", &[("package.hype", b"name = \"mona.game\"")]);
+    assert_not_loaded(&no_src, "src: error: ");
+
+    // 0xff is in no UTF-8 text.
+    let not_text = SCRATCH.folder(
+        "not_text",
+        &[
+            ("package.hype", b"name = \"mona.game\""),
+            ("src/a/main.hype", b"fn main() { }\xff"),
+        ],
+    );
+    assert_not_loaded(&not_text, "src/a/main.hype: error: the text is not UTF-8\n");
+    let not_text = SCRATCH.folder("not_text_manifest", &[("package.hype", b"\xff")]);
+    assert_not_loaded(&not_text, "package.hype: error: the text is not UTF-8\n");
+}
+
+/// A package with what programs leave beside a file under names that start with a `.`: no module of it.
+fn with_dot_names(group: &str) -> PathBuf {
+    let folder = SCRATCH.folder(
+        group,
+        &[
+            ("package.hype", b"name = \"mona.game\"\n"),
+            ("src/main.hype", b"fn main() { }\n"),
+            ("src/._main.hype", b"\x00\x05\x16\x07\xff"),
+            ("src/.old/main.hype", b"no module"),
+            ("src/.hype", b"no module"),
+        ],
+    );
+    // As Emacs keeps beside a file that is being changed: it leads to nothing.
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("somebody@a.1:2", folder.join("src/.#main.hype")).unwrap();
+    folder
+}
+
+#[test]
+fn a_name_that_starts_with_a_dot_is_no_module() {
+    let folder = with_dot_names("dot_names");
+    assert_eq!(bootstrap(&folder, &["check"]), printed(""));
+}
+
+/// What each compiler tells of a link among the modules of a package: `check` is one of them, in a folder.
+#[cfg(unix)]
+fn links_among_modules_are_told(group: &str, check: fn(&Path) -> Run) {
+    use std::os::unix::fs::symlink;
+    let file = |name: &'static str| (name, &b"fn f() { }\n"[..]);
+    let root = SCRATCH.folder(
+        group,
+        &[
+            ("app/package.hype", b"name = \"mona.app\"\n"),
+            file("app/src/a.hype"),
+            file("app/src/sub/b.hype"),
+            file("app/made/c.hype"),
+            file("shared/x.hype"),
+            ("other/package.hype", b"name = \"mona.other\"\n"),
+        ],
+    );
+    let refused = |path: &str| {
+        let why = "this is a link, and a module has one path: what two packages share is a \
+                   package of its own";
+        gave(1, "", &format!("{path}: error: {why}\n"))
+    };
+    let app = root.join("app");
+    // Out of the package, to a module of it, to another file of it, and to a folder above.
+    for (to, link) in [
+        ("../../shared/x.hype", "src/x.hype"),
+        ("a.hype", "src/z.hype"),
+        ("../made/c.hype", "src/c.hype"),
+        ("../../shared", "src/shared"),
+        ("..", "src/sub/up"),
+    ] {
+        symlink(to, app.join(link)).unwrap();
+        assert_eq!(check(&app), refused(link), "{link}");
+        fs::remove_file(app.join(link)).unwrap();
+    }
+    symlink("../shared", root.join("other/src")).unwrap();
+    assert_eq!(check(&root.join("other")), refused("src"));
+    // One that is no module, and the way to the package itself.
+    symlink("a.hype", app.join("src/note.txt")).unwrap();
+    symlink("app", root.join("way")).unwrap();
+    assert_eq!(check(&root.join("way")), printed(""));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_is_no_module() {
+    links_among_modules_are_told("module_links", |folder| bootstrap(folder, &["check"]));
+}
+
+#[test]
+fn folders_nest_to_a_bound() {
+    // 32 folders under `src` are read, the file in the last one too.
+    let nested = |depth: usize| format!("src/{}", vec!["d"; depth].join("/"));
+    let wrong = b"fn f( { }";
+    let at_bound = SCRATCH.folder(
+        "depth_32",
+        &[
+            ("package.hype", b"name = \"mona.game\""),
+            (&format!("{}/deep.hype", nested(32)), wrong),
+        ],
+    );
+    let run = bootstrap(&at_bound, &["check"]);
+    assert_eq!(run.end, End::Status(1));
+    assert!(
+        run.stderr.starts_with(&format!(
+            "{}/deep.hype:1:7: error: expected a name, found `{{`\n",
+            nested(32)
+        )),
+        "{run:?}"
+    );
+
+    // The 33rd is not, with a file in it or without.
+    let past_bound = SCRATCH.folder(
+        "depth_33",
+        &[
+            ("package.hype", b"name = \"mona.game\""),
+            (&format!("{}/deep.hype", nested(33)), wrong),
+        ],
+    );
+    assert_not_loaded(
+        &past_bound,
+        &format!("{}: error: folders are nested too deep\n", nested(33)),
+    );
+}
+
+#[test]
+fn a_package_reached_by_two_paths_is_loaded_once() {
+    // `app` reaches `text` itself and through `json`, by two paths to one folder: loaded
+    // twice, its module would be two, and the error in it printed twice.
+    let packages = SCRATCH.folder(
+        "two_paths",
+        &[
+            (
+                "app/package.hype",
+                b"name = \"mona.app\"\ndependencies = (json: (path: \"../json\"), text: (path: \"../text/\"))",
+            ),
+            ("app/src/main.hype", b"use text.words\nfn main() { words.f() }"),
+            (
+                "json/package.hype",
+                b"name = \"mona.json\"\ndependencies = (text: (path: \"../app/../text\"))",
+            ),
+            ("json/src/parse.hype", b""),
+            ("text/package.hype", b"name = \"mona.text\""),
+            ("text/src/words.hype", b"export fn f() { 1_i32 }"),
+        ],
+    );
+    let run = bootstrap(&packages.join("app"), &["check"]);
+    assert_eq!(
+        run,
+        gave(
+            1,
+            "",
+            "../text/src/words.hype:1:17: error: this value is not used: \
+                 `.drop()` discards it
+export fn f() { 1_i32 }
+                ^^^^^
+"
+        )
+    );
+}
+
+/// `a/..` is not left out where `a` is a link, as what is above it lies elsewhere.
+#[cfg(unix)]
+#[test]
+fn a_path_through_a_link_is_shown_as_it_is_written() {
+    let wrong: &[u8] = b"fn f() { a b }";
+    let root = SCRATCH.folder(
+        "links",
+        &[
+            ("workspace.hype", b"members = [\"app\", \"link\"]"),
+            (
+                "app/package.hype",
+                b"name = \"mona.app\"\ndependencies = (text: (path: \"../link/../text\"))",
+            ),
+            ("app/src/main.hype", b"fn main() { }"),
+            ("text/package.hype", b"name = \"mona.other\""),
+            ("text/src/words.hype", b""),
+            ("far/lib/package.hype", b"name = \"mona.lib\""),
+            ("far/text/package.hype", b"name = \"mona.text\""),
+            ("far/text/src/words.hype", wrong),
+        ],
+    );
+    let link = root.join("link");
+    std::os::unix::fs::symlink("far/lib", &link).unwrap();
+    let run = bootstrap(&root, &["check", "app"]);
+    let stray = bootstrap(&root, &["check"]);
+    fs::remove_file(link).unwrap();
+    assert!(
+        run.stderr
+            .starts_with("app/../link/../text/src/words.hype:1:12: error: "),
+        "{run:?}"
+    );
+    let error = "workspace.hype: error: the member `link` is behind a link, or in a workspace of \
+                 its own\n";
+    assert_eq!(stray, gave(1, "", error));
+}
+
+#[test]
+fn packages_that_depend_on_each_other_are_not_loaded() {
+    let manifest = |name: &str, other: &str| {
+        format!("name = \"mona.{name}\"\ndependencies = ({other}: (path: \"../{other}\"))")
+    };
+    let (a, b) = (manifest("a", "b"), manifest("b", "a"));
+    let packages = SCRATCH.folder(
+        "cycle",
+        &[
+            ("a/package.hype", a.as_bytes()),
+            ("a/src/main.hype", b"fn main() { }"),
+            ("b/package.hype", b.as_bytes()),
+            ("b/src/lib.hype", b""),
+        ],
+    );
+    assert_eq!(
+        bootstrap(&packages.join("a"), &["check"]),
+        gave(
+            1,
+            "",
+            "package.hype: error: the package depends on itself: . -> ../b -> .\n"
+        )
+    );
+}
+
+/// A member is a program by its `src/main.hype`, and a package of the library has none.
+#[test]
+fn a_library_among_the_members_is_no_program() {
+    let root = std_and_a_program("std_and_a_program");
+    assert_eq!(bootstrap(&root, &["build"]), gave(0, "", ""));
+    let built = root.join("build").join(*HOST);
+    let names: Vec<_> = fs::read_dir(built)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(names, [executable_name("game", *HOST).as_str()]);
+}
+
+#[test]
+fn a_command_in_a_workspace_takes_its_members() {
+    let root = workspace("members");
+    let above = root.parent().unwrap();
+    for (folder, args) in [
+        (&*root, &["check"][..]),
+        (&root, &["check", "."]),
+        (above, &["check", "workspace"]),
+        (&root, &["check", "app"]),
+        (&root.join("app"), &["check"]),
+        (&root.join("libs/lib/src"), &["check", "../../../app"]),
+        (&root, &["check", "alone"]),
+    ] {
+        assert_eq!(bootstrap(folder, args), gave(0, "", ""), "{args:?}");
+    }
+
+    // Each program is what it is where its package is built alone.
+    let folder = root.join("build").join(*HOST);
+    let program = |package: &str| {
+        let program = folder.join(executable_name(package, *HOST));
+        let bytes = fs::read(&program).unwrap();
+        fs::remove_file(program).unwrap();
+        bytes
+    };
+    assert_eq!(bootstrap(&root, &["build"]), gave(0, "", ""));
+    let together = ["app", "tool"].map(program);
+    // They go to one folder, from wherever one is built.
+    assert_eq!(bootstrap(&root, &["build", "app"]), gave(0, "", ""));
+    assert_eq!(bootstrap(&root.join("tool"), &["build"]), gave(0, "", ""));
+    assert_eq!(together, ["app", "tool"].map(program));
+    assert!(!root.join("app/build").exists());
+    // A package that is not listed keeps its own.
+    assert_eq!(bootstrap(&root, &["build", "alone"]), gave(0, "", ""));
+    fs::metadata(root.join("alone/build").join(*HOST)).unwrap();
+
+    // No two members write one file, whether one is built or all, unless a path is named.
+    let manifest = fs::read_to_string(root.join("tool/package.hype")).unwrap();
+    let executable = |name: &str| {
+        let text = format!("{manifest}executable = \"{name}\"\n");
+        fs::write(root.join("tool/package.hype"), text).unwrap();
+    };
+    executable("app");
+    let shared = |first: &str, second: &str, workspace: &str| {
+        let text = format!(
+            "{workspace}: error: the executables of `mona.{first}` and `mona.{second}` are both \
+             `app`: an `executable` in the manifest of one names it another way\n"
+        );
+        gave(1, "", &text)
+    };
+    let file = "workspace.hype";
+    assert_eq!(bootstrap(&root, &["build"]), shared("app", "tool", file));
+    assert_eq!(
+        bootstrap(&root, &["build", "tool"]),
+        shared("tool", "app", file)
+    );
+    let above_file = "../workspace.hype";
+    let from_tool = bootstrap(&root.join("tool"), &["build"]);
+    assert_eq!(from_tool, shared("tool", "app", above_file));
+    let named = ["build", "tool", "--output", "tool.exe"];
+    assert_eq!(bootstrap(&root, &named), gave(0, "", ""));
+    executable("lib");
+    // `lib` has no program, so its name is free.
+    assert_eq!(bootstrap(&root, &["build"]), gave(0, "", ""));
+    program("lib");
+    program("app");
+    fs::write(root.join("tool/package.hype"), manifest).unwrap();
+
+    // Two programs: a command that takes one is told which.
+    let several = "workspace.hype: error: several members have a program: `app`, `tool`: the \
+                   command takes the folder of one\n";
+    for args in [&["interpret"][..], &["build", "--output", "program"]] {
+        assert_eq!(bootstrap(&root, args), gave(1, "", several), "{args:?}");
+    }
+    assert_eq!(bootstrap(&root, &["interpret", "tool"]), gave(2, "", ""));
+}
+
+#[test]
+fn a_workspace_lists_what_may_have_unsafe_code_for_its_members() {
+    let root = workspace("unsafe_packages");
+    let shared = "dependencies = (std: (path: \"../library/std\"), lib: (path: \"libs/lib\"))\n";
+    let members = "members = [\"app\", \"libs/lib\", \"tool\"]\n";
+    fs::write(root.join("workspace.hype"), format!("{members}{shared}")).unwrap();
+    // A member has its own word alone.
+    fs::write(
+        root.join("libs/lib/package.hype"),
+        "name = \"mona.lib\"\nunsafe = true\ndependencies = (std: workspace)\n",
+    )
+    .unwrap();
+    let refused = "workspace.hype: error: `hype.std` may have `unsafe` code, which this file \
+                   allows only to the packages it lists, as `allow_unsafe = [\"hype.std\"]`\n\
+                   app/package.hype:2:17: note: it is taken here\n\
+                   dependencies = (std: workspace, lib: workspace)\n                ^^^\n";
+    for package in [".", "app"] {
+        assert_eq!(
+            bootstrap(&root, &["check", package]),
+            gave(1, "", refused),
+            "{package}"
+        );
+    }
+}
+
+#[test]
+fn a_program_is_found_among_the_members() {
+    let root = workspace("one_program");
+    let list = |members: &str| {
+        let shared = "(std: (path: \"../library/std\"), lib: (path: \"libs/lib\"))";
+        let text = format!(
+            "members = [{members}]\nallow_unsafe = [\"hype.std\"]\ndependencies = {shared}\n"
+        );
+        fs::write(root.join("workspace.hype"), text).unwrap();
+    };
+    list("\"libs/lib\", \"tool\"");
+    assert_eq!(bootstrap(&root, &["interpret"]), gave(2, "", ""));
+    list("\"libs/lib\"");
+    for command in ["interpret", "build"] {
+        assert_eq!(
+            bootstrap(&root, &[command]),
+            gave(
+                1,
+                "",
+                "workspace.hype: error: no member has a `src/main.hype`\n"
+            )
+        );
+    }
+
+    // A package in the workspace's own folder comes before the others.
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::write(root.join("package.hype"), "name = \"mona.root\"\n").unwrap();
+    fs::write(root.join("src/main.hype"), "fn main() -> u8 { 7 }\n").unwrap();
+    list("\"tool\", \".\", \"libs/lib\"");
+    assert_eq!(bootstrap(&root, &["interpret"]), gave(7, "", ""));
+    assert_eq!(bootstrap(&root, &["interpret", "tool"]), gave(2, "", ""));
+    assert_eq!(bootstrap(&root, &["check"]), gave(0, "", ""));
+}
+
+#[test]
+fn what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path() {
+    let root = workspace("wrong_workspace");
+    let write = |file: &str, text: &str| fs::write(root.join(file), text).unwrap();
+    write(
+        "libs/lib/src/number.hype",
+        "export fn one() -> u8 { true }\n",
+    );
+    let wrong = |file: &str| {
+        gave(
+            1,
+            "",
+            &format!(
+                "{file}:1:25: error: expected `u8`, found `bool`\n\
+                 export fn one() -> u8 {{ true }}\n                        ^^^^\n"
+            ),
+        )
+    };
+    assert_eq!(
+        bootstrap(&root, &["check"]),
+        wrong("libs/lib/src/number.hype")
+    );
+    assert_eq!(
+        bootstrap(&root, &["check", "app"]),
+        wrong("libs/lib/src/number.hype")
+    );
+    assert_eq!(
+        bootstrap(&root.join("app"), &["check"]),
+        wrong("../libs/lib/src/number.hype")
+    );
+
+    // A package that no workspace lists takes nothing from one, though it lies in its folder.
+    write(
+        "alone/package.hype",
+        "name = \"mona.alone\"\ndependencies = (lib: workspace)\n",
+    );
+    assert_eq!(
+        bootstrap(&root, &["check", "alone"]),
+        gave(
+            1,
+            "",
+            "alone/package.hype:2:22: error: no workspace lists this package, so it has no \
+             dependency to take from one\n\
+             dependencies = (lib: workspace)\n                     ^^^^^^^^^\n"
+        )
+    );
+
+    // The members of a workspace whose file is wrong are not known, so it alone is told of.
+    write("workspace.hype", "members = [\"app\", 1]\ntitle = 1\n");
+    let of_the_workspace = |file: &str| {
+        gave(
+            1,
+            "",
+            &format!(
+                "{file}:1:19: error: expected a string with no substitution\n\
+                 members = [\"app\", 1]\n                  ^\n\
+                 {file}:2:1: error: a workspace has no key of this name\n\
+                 title = 1\n^^^^^\n"
+            ),
+        )
+    };
+    for args in [
+        &["check"][..],
+        &["build"],
+        &["interpret"],
+        &["check", "tool"],
+    ] {
+        let run = bootstrap(&root, args);
+        let Run { stderr, .. } = of_the_workspace("workspace.hype");
+        assert!(run.stderr.starts_with(&stderr), "{args:?}: {}", run.stderr);
+        assert_eq!(run.end, End::Status(1), "{args:?}");
+    }
+}
+
+#[test]
+fn a_member_lies_in_its_workspace() {
+    let root = SCRATCH.folder(
+        "stray",
+        &[
+            ("workspace.hype", b"members = [\"inner/lib\"]"),
+            ("inner/workspace.hype", b"members = [\"lib\"]"),
+            ("inner/lib/package.hype", b"name = \"mona.lib\""),
+            ("inner/lib/src/lib.hype", b""),
+        ],
+    );
+    let stray = "workspace.hype: error: the member `inner/lib` is behind a link, or in a \
+                 workspace of its own\n";
+    assert_eq!(bootstrap(&root, &["check"]), gave(1, "", stray));
+    // The nearest workspace is the one that counts.
+    assert_eq!(bootstrap(&root, &["check", "inner"]), gave(0, "", ""));
+    assert_eq!(bootstrap(&root, &["check", "inner/lib"]), gave(0, "", ""));
+
+    fs::write(root.join("workspace.hype"), "members = [\"gone\"]").unwrap();
+    assert_not_loaded(&root, "gone: error: ");
+}
+
+/// A program holds none of its package's tests.
+#[test]
+fn a_program_is_the_same_with_a_test_and_without() {
+    library_beside("tests-left-out");
+    let len = |name: &str, tests: &str| {
+        let main = "use core.panic.assert\nfn main() { assert(1_i32 == 1) }\n";
+        let program = Program::new("tests-left-out", name, &format!("{main}{tests}"));
+        program.build();
+        fs::metadata(program.executable(*HOST)).unwrap().len()
+    };
+    let test = "test \"a test\" { assert(\"one\" == \"two\") }\n";
+    assert_eq!(len("none", ""), len("some", test));
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_bootstrap_reads_the_rest_of_a_file_with_an_impl_for_f16() {
+    let root = SCRATCH.folder(
+        "self/subset",
+        &[
+            ("package.hype", b"name = \"test.subset\"\n"),
+            (
+                "src/main.hype",
+                b"use mixed.value\nfn main() { let n = value() }\n",
+            ),
+            (
+                "src/half.hype",
+                b"fn half() {\n    let v = 1.0_f16// A half.\n}\n",
+            ),
+            (
+                "src/mixed.hype",
+                b"pub trait Run { fn fire() }\n\
+                impl Run for f16 {\n    fn fire() { if true { 1.0_f16.drop() } }\n}\n\
+                pub fn value() -> i64 { 0x5_f16 }\n",
+            ),
+            ("src/other.hype", b"async fn f() {}\n"),
+            ("src/other/child.hype", b"fn local() -> u8 { 5 }\n"),
+        ],
+    );
+    for compiler in checkers() {
+        let run = ended(
+            Command::new(compiler).args(["check", "--dump", "mir"]),
+            &root,
+        );
+        assert_eq!(run.end, End::Status(0), "{}", run.stderr);
+        let names: Vec<_> = run
+            .stdout
+            .lines()
+            .filter(|line| !line.starts_with(' ') && !line.ends_with(':'))
+            .collect();
+        if compiler == COMPILER.as_path() {
+            assert_eq!(
+                names,
+                [
+                    "half.half",
+                    "main.main",
+                    "mixed.<f16 as Run>.fire",
+                    "mixed.value",
+                    "other.f",
+                    "other.child.local"
+                ]
+            );
+        } else {
+            assert_eq!(names, ["main.main", "mixed.value"]);
+        }
+    }
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_name_that_starts_with_a_dot_is_no_module_of_hype() {
+    let folder = with_dot_names("self/dot_names");
+    for command in ["check", "fmt"] {
+        assert_eq!(hype(&folder, &[command]), printed(""), "{command}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_link_is_no_module_of_hype() {
+    links_among_modules_are_told("self/module_links", |folder| hype(folder, &["check"]));
+}
+
+/// Whoever starts a program finds a whole one, also while it is built again.
+#[cfg(unix)]
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_program_is_there_while_it_is_built_again() {
+    let folder = SCRATCH.folder(
+        "self/built_again",
+        &[
+            ("package.hype", b"name = \"mona.game\"\nunsafe = true\n"),
+            ("src/main.hype", b"fn main() { }\n"),
+        ],
+    );
+    let build = || {
+        let mut command = Command::new(&*COMPILER);
+        command.args(["build", "--output", "game", "--target", "x86_64-linux"]);
+        command
+    };
+    assert_eq!(ended(&mut build(), &folder), printed(""));
+    let whole = fs::read(folder.join("game")).unwrap();
+    for _ in 0..5 {
+        let again = thread::scope(|scope| {
+            let again = scope.spawn(|| ended(&mut build(), &folder));
+            while !again.is_finished() {
+                assert_eq!(fs::read(folder.join("game")).unwrap(), whole);
+            }
+            again.join().unwrap()
+        });
+        assert_eq!(again, printed(""));
+    }
+    assert_eq!(scratch_left_in(&folder), [""; 0]);
+}
+
+/// The driver's own tests hold every command line to what it asks for. This is what the program does with one that asks for nothing.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_command_line_that_runs_nothing_says_so() {
+    let folder = SCRATCH.folder("self/usage", &[]);
+    let refused = |error: &str, command: &str| {
+        gave(
+            2,
+            "",
+            &format!("error: {error}\nfor more: {command} --help\n"),
+        )
+    };
+    assert_eq!(hype(&folder, &[]), refused("no command", "hype"));
+    assert_eq!(
+        hype(&folder, &["chek", "a"]),
+        refused("no command `chek`: `check` is one", "hype")
+    );
+    assert_eq!(
+        hype(&folder, &["fmt", "--stdin", "--check"]),
+        refused("`--stdin` goes without `--check`", "hype fmt")
+    );
+    let help = hype(&folder, &["--help"]);
+    assert_eq!(help.end, End::Status(0));
+    assert_eq!(help.stderr, "");
+    assert!(
+        help.stdout
+            .contains("\n  check   Report every error in a package\n"),
+        "{}",
+        help.stdout
+    );
+    // What only the harness asks for.
+    assert!(!help.stdout.contains("syntax"), "{}", help.stdout);
+    let version = hype(&folder, &["--version"]);
+    let library = fs::read_to_string(repository().join("library/core/package.hype")).unwrap();
+    let (_, stated) = library.split_once("\nversion = \"").unwrap();
+    let (stated, _) = stated.split_once('"').unwrap();
+    assert_eq!(version, gave(0, &format!("hype {stated}\n"), ""));
+}
+
+/// What a manifest gets wrong, which no case of a suite holds.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_manifest_is_read_as_the_bootstrap_reads_it() {
+    let manifests = [
+        "",
+        "// Nothing set.\n",
+        "unsafe = true\nversion = \"1.0.0\"\n",
+        "name = \"\"",
+        "name = \"game\"",
+        "name = \"mona.game\"",
+        "name = \"mona.game.extra\"",
+        "name = \"Mona.game\"",
+        "name = \"mona.g\\x61me\"",
+        "name = 1",
+        "name = mona.game",
+        "name = \"${a}.b\"",
+        "name = \"game\"\nname = \"mona.game\"",
+        "name = \"a.b\"\nname = \"a.b\"",
+        "name \"a.b\"",
+        "unsafe = true\ntitle = 1\n",
+    ];
+    // Each of these is of a manifest that names its package, after them.
+    let lines = [
+        "title = \"game\"",
+        "unsafe true",
+        "unsafe =",
+        "= true",
+        "unsafe = true false",
+        "unsafe = false",
+        "unsafe = true\nunsafe = true",
+        "unsafe = 1",
+        "unsafe = (a: true)",
+        "a = 1\nunsafe = true\nunsafe = false\nb = 2",
+        "unsafe = 1\nunsafe = true",
+        "version = 1",
+        "version = \"${a}\"",
+        "version = \"1.0.0\"\nversion = \"1.0.0\"",
+        "version = \"\"",
+        "version = \"1.2\"",
+        "version = \"1.2.3\"",
+        "version = \"1.2.3.4\"",
+        "version = \"01.2.3\"",
+        "version = \"0.10.0\"",
+        "version = \"1.2.3-a\"",
+        "version = \"1.2.3+b\"",
+        "version = \"1.2.4294967295\"",
+        "version = \"1.2.4294967296\"",
+        "version = \"1.2.18446744073709551616\"",
+        "executable = \"game\"",
+        "executable = \"my-game\"",
+        "executable = 1",
+        "executable = \"a\"\nexecutable = \"b\"",
+        "dependencies = ()",
+        "dependencies = \"std\"",
+        "dependencies = (1, 2)",
+        "dependencies = (a: 1)",
+        "dependencies = (a: (b: \"x\"))",
+        "dependencies = (a: (path: \"x\", path: \"y\"))",
+        "dependencies = (a: (path: 1))",
+        "dependencies = (a: (path: \"x\"), a: (path: \"y\"))",
+        "dependencies = (std: (path: \"../std\"), json: (path: \"\"))",
+        "allow_unsafe = true",
+        "allow_unsafe = [1, \"std\", \"a.b\", \"a.b\"]",
+        "allow_unsafe = [\"a.b\"]",
+    ];
+    let named = lines.map(|lines| format!("{lines}\nname = \"mona.game\"\n"));
+    let manifests: Vec<&str> = manifests
+        .into_iter()
+        .chain(named.iter().map(String::as_str))
+        .collect();
+    let paths: Vec<[String; 2]> = (0..manifests.len())
+        .map(|nth| ["package", "src/main"].map(|file| format!("{nth}/{file}.hype")))
+        .collect();
+    let files: Vec<(&str, &[u8])> = paths
+        .iter()
+        .zip(&manifests)
+        .flat_map(|([manifest, main], text)| {
+            [
+                (manifest.as_str(), text.as_bytes()),
+                (
+                    main.as_str(),
+                    &b"unsafe fn risky() { }\nfn main() { }\n"[..],
+                ),
+            ]
+        })
+        .collect();
+    let folder = SCRATCH.folder("self/manifests", &files);
+    let checks: Vec<Check> = (0..manifests.len())
+        .map(|nth| Check {
+            folder: folder.clone(),
+            package: nth.to_string(),
+            dump: "hir",
+            target: TARGETS[0].0,
+            expects: Expects::Anything,
+        })
+        .collect();
+    hold(&checks);
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn only_the_compiler_that_checks_the_effect_lists_accepts_them() {
+    let entry = "allow_effects = (Net: [\"mona.client\"])";
+    let manifest = "name = \"mona.app\"\n";
+    let package = format!("{manifest}{entry}\n");
+    let group = format!("members = [\"app\"]\n{entry}\n");
+    let main = b"fn main() { let allow_effects = 1_u8 }\n";
+    let root = SCRATCH.folder(
+        "self/effect_lists",
+        &[
+            ("alone/package.hype", package.as_bytes()),
+            ("alone/src/main.hype", main),
+            ("group/workspace.hype", group.as_bytes()),
+            ("group/app/package.hype", manifest.as_bytes()),
+            ("group/app/src/main.hype", main),
+        ],
+    );
+    for (folder, file, kind) in [
+        ("alone", "package", "manifest"),
+        ("group", "workspace", "workspace"),
+    ] {
+        let refused = format!(
+            "{file}.hype:2:1: error: a {kind} has no key of this name\n{entry}\n^^^^^^^^^^^^^\n"
+        );
+        for compiler in checkers() {
+            let expected = if compiler == COMPILER.as_path() {
+                printed("")
+            } else {
+                gave(1, "", &refused)
+            };
+            let run = ended(Command::new(compiler).arg("check"), &root.join(folder));
+            assert_eq!(run, expected, "{compiler:?}, {folder}");
+        }
+    }
+}
+
+/// What a workspace's file gets wrong, and what a member of it does.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_workspace_is_read_as_the_bootstrap_reads_it() {
+    const SHARED: &str = "members = [\"a\"]\ndependencies = (b: (path: \"b\"))\n";
+    let files = [
+        "",
+        "members = []",
+        "members = [\"a\"]",
+        "members = [\"a\", \"b\"]",
+        "members = \"a\"",
+        "members = [1, \"a\", \"a\"]",
+        "members = [\"\", \"/a\", \"a/\", \"./a\", \"../a\", \"a/../b\", \"a//b\", \"C:/a\", \"a\\\\b\"]",
+        "members = [\"${a}\"]",
+        "members [\"a\"]",
+        "members = [\"a\"]\nmembers = []",
+        "members = [\"a\"]\nname = \"mona.a\"",
+        "members = [\"a\"]\nallow_unsafe = [1, \"a\", \"a.b\", \"a.b\"]",
+        "members = [\"a\"]\ndependencies = (b: workspace)",
+        "members = [\"a\"]\ndependencies = 1",
+        "title = 1\ndependencies = (fn: (path: \"b\"), b: 1)",
+        "members = [\"gone\"]",
+        "members = [\"file\"]",
+        "members = [\"file/a\"]",
+        // The options of `b` are set for every member, whether or not it takes the entry.
+        "members = [\"a\"]\ndependencies = (b: (path: \"b\", options: (loud: true, size: 9)))",
+        "members = [\"a\", \"b\"]\ndependencies = (b: (path: \"b\", options: (size: 300, other: 1)))",
+        "members = [\"b\"]\ndependencies = (b: (path: \"b\", options: (loud: true)), c: (path: \"b\", options: (loud: false)))",
+    ]
+    .map(|file| (file, "dependencies = ()"));
+    let members = [
+        "dependencies = (b: workspace)",
+        "dependencies = (b: (path: \"../b\"))",
+        "dependencies = (b: elsewhere)",
+        "dependencies = (c: workspace)",
+        "dependencies = (c: (path: \"../b\"), b: workspace)",
+        "dependencies = (c: (path: \"../b\", options: (loud: true)))",
+        "pins = ()\nallow_unsafe = []",
+    ]
+    .map(|member| (SHARED, member));
+    let alone = [("members = []", "dependencies = (b: workspace)")];
+    let wrong = [("title = 1", "dependencies = (b: workspace)")];
+    let cases: Vec<(&str, &str)> = [&files[..], &members, &alone, &wrong].concat();
+    let mut checks = Vec::new();
+    for (nth, (workspace, member)) in cases.iter().enumerate() {
+        let member = format!("{member}\nname = \"mona.a\"\n");
+        let folder = SCRATCH.folder(
+            &format!("self/workspaces/{nth}"),
+            &[
+                ("workspace.hype", workspace.as_bytes()),
+                ("file", b""),
+                ("a/package.hype", member.as_bytes()),
+                ("a/src/main.hype", b"fn main() { 1 }\n"),
+                (
+                    "b/package.hype",
+                    b"name = \"mona.b\"\nunsafe = true\noptions = (loud: false, size: 8_u8)\n",
+                ),
+                (
+                    "b/src/lib.hype",
+                    b"use options\n\nexport fn f() { 2 }\nfn g() -> u8 { options.size }\n",
+                ),
+            ],
+        );
+        for package in [".", "a", "b"] {
+            checks.push(Check {
+                folder: folder.clone(),
+                package: String::from(package),
+                dump: "hir",
+                target: TARGETS[0].0,
+                expects: Expects::Anything,
+            });
+        }
+    }
+    hold(&checks);
+
+    // Set though no member takes the entry, and the same of one alone as among all.
+    let root = SCRATCH.folder(
+        "self/workspace_options",
+        &[
+            (
+                "workspace.hype",
+                b"members = [\"b\"]\ndependencies = (b: (path: \"b\", options: (size: 9)))\n",
+            ),
+            (
+                "b/package.hype",
+                b"name = \"mona.b\"\noptions = (size: 8_u8)\n",
+            ),
+            (
+                "b/src/lib.hype",
+                b"use options\n\nfn g() -> u8 { options.size }\n",
+            ),
+        ],
+    );
+    for package in [".", "b"] {
+        for compiler in checkers() {
+            let mut check = Command::new(compiler);
+            let dump = ended(check.args(["check", "--dump", "hir", package]), &root).stdout;
+            assert!(
+                dump.contains("options.size() -> u8\n  Literal 9: u8\n"),
+                "{compiler:?} {dump}"
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_command_in_a_workspace_does_what_the_bootstrap_does() {
+    let root = workspace("self/commands");
+    leave_out(&root.with_file_name("library"));
+    let programs = || {
+        ["app", "tool"].map(|name| {
+            let folder = root.join("build").join(*HOST);
+            let program = folder.join(executable_name(name, *HOST));
+            fs::remove_file(program).is_ok()
+        })
+    };
+    let same = |folder: &Path, args: &[&str]| {
+        let expected = (bootstrap(folder, args), programs());
+        let given = (hype(folder, args), programs());
+        assert_eq!(given, expected, "{args:?}");
+        expected
+            .1
+            .into_iter()
+            .filter(|&is_written| is_written)
+            .count()
+    };
+    let above = root.parent().unwrap();
+    assert_eq!(same(&root, &["build"]), 2);
+    assert_eq!(same(above, &["build", "./workspace"]), 2);
+    // Every `/` after the dot is one with it: none leads to the root.
+    assert_eq!(same(above, &["build", ".//workspace"]), 2);
+    assert_eq!(same(&root, &["build", ".///.//app"]), 1);
+    assert_eq!(same(&root, &["build", "app"]), 1);
+    assert_eq!(same(&root.join("app"), &["build"]), 1);
+    for args in [
+        &["build", "--output", "program"][..],
+        &["build", "libs/lib"],
+        &["build", "workspace.hype"],
+        &["check"],
+        &["check", "alone"],
+        &["check", "--dump", "mir", "app"],
+    ] {
+        assert_eq!(same(&root, args), 0, "{args:?}");
+    }
+
+    let with_std = std_and_a_program("self/std_and_a_program");
+    assert_eq!(hype(&with_std, &["build"]), gave(0, "", ""));
+
+    let write = |file: &str, text: &str| fs::write(root.join(file), text).unwrap();
+    // Two packages of one name are no program, in which each function has a name of its own.
+    let manifest = fs::read_to_string(root.join("libs/lib/package.hype")).unwrap();
+    write(
+        "libs/lib/package.hype",
+        &manifest.replace("mona.lib", "mona.app"),
+    );
+    for args in [&["check"][..], &["build", "app"]] {
+        assert_eq!(same(&root, args), 0, "{args:?}");
+    }
+    assert_eq!(hype(&root, &["build", "app"]).end, End::Status(1));
+    write("libs/lib/package.hype", &manifest);
+    // Two members of one executable's name.
+    let manifest = fs::read_to_string(root.join("tool/package.hype")).unwrap();
+    write(
+        "tool/package.hype",
+        &format!("{manifest}executable = \"app\"\n"),
+    );
+    assert_eq!(same(&root, &["build"]), 0);
+    assert_eq!(same(&root.join("tool"), &["build"]), 0);
+    write("tool/package.hype", &manifest);
+    write("app/src/main.hype", "fn main() { 1 }\n");
+    write(
+        "libs/lib/src/number.hype",
+        "export fn one() -> u8 { true }\n",
+    );
+    for args in [&["check"][..], &["build"], &["check", "app"]] {
+        same(&root, args);
+    }
+    same(&root, &["check", ".//app"]);
+    let error = hype(&root, &["check", ".//app"]).stderr;
+    assert!(error.starts_with("app/src/main.hype:1:"), "{error}");
+    write("app/src/main.hype", "fn main() { }\n");
+    write("libs/lib/src/number.hype", "export fn one() -> u8 { 1 }\n");
+    // A member with a workspace of its own: whoever takes the members is told, and who builds another is not.
+    write("tool/workspace.hype", "members = [\".\"]\n");
+    for args in [&["check"][..], &["build"]] {
+        assert_eq!(same(&root, args), 0, "{args:?}");
+        let stray = "workspace.hype: error: the member `tool` is behind a link, or in a workspace of its own\n";
+        assert_eq!(hype(&root, args), gave(1, "", stray), "{args:?}");
+    }
+    assert_eq!(same(&root, &["build", "app"]), 1);
+    fs::remove_file(root.join("tool/workspace.hype")).unwrap();
+    write("workspace.hype", "members = [\"libs/lib\"]\n");
+    same(&root, &["build"]);
+    write("workspace.hype", "members = [1, 2]\ntitle = 1\n= 3\n");
+    for args in [&["check"][..], &["build"], &["check", "app"]] {
+        same(&root, args);
+    }
+    write("workspace.hype", "members = [\"libs/lib\"]\n");
+    write("libs/workspace.hype", "members = [\"lib\"]\n");
+    same(&root, &["check"]);
+    same(&root.join("libs"), &["check"]);
+}
+
+/// A name that every system holds, and no terminal shows as it is: U+202E turns the text after it around.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_name_of_a_file_is_told_by_what_it_holds() {
+    let folder = SCRATCH.folder(
+        "hidden_names",
+        &[
+            ("a\u{202e}b/package.hype", b"name = \"a.b\"\n"),
+            ("a\u{202e}b/src/main.hype", b"fn main() { x }"),
+        ],
+    );
+    let undeclared = "a\\u{202E}b/src/main.hype:1:13: error: `x` is not declared\n\
+                      fn main() { x }\n            ^\n";
+    let missing = "a\\u{202E}c: error: no such file or folder\n";
+    for run in [hype, bootstrap] {
+        assert_eq!(
+            run(&folder, &["check", "a\u{202e}b"]),
+            gave(1, "", undeclared)
+        );
+        assert_eq!(run(&folder, &["check", "a\u{202e}c"]), gave(1, "", missing));
+    }
+    fs::write(folder.join("a\u{202e}b/src/main.hype"), "fn  mai() { }\n").unwrap();
+    let name = "a\\u{202E}b/src/main.hype";
+    assert_eq!(
+        hype(&folder, &["fmt", "a\u{202e}b"]),
+        gave(0, &format!("{name}\n"), "")
+    );
+    for run in [hype, bootstrap] {
+        assert_eq!(
+            run(&folder, &["build", "a\u{202e}b"]),
+            gave(1, "", &format!("{name}: error: no `fn main`\n"))
+        );
+    }
+}

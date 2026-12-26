@@ -414,3 +414,9 @@ main.everywhere.{closure#0}() -> u8
   Binding n: Never
 main.everywhere.{closure#1}() -> u8
   Literal 1: u8
+main.sized(n: Never) -> ()
+  Block: ()
+    Let: Never
+      Struct: Never
+        Binding all: Never
+      Binding n: Never

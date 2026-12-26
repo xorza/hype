@@ -11,6 +11,7 @@ use core.cmp.{Eq, min}
 use core.iter.{DoubleEndedIterator, Iterator}
 use core.marker.Copy
 use core.mem.wipe
+use core.ops.Destroy
 use core.panic.assert
 use core.simd.{Simd, rotated}
 use core.vec.Vec
@@ -189,6 +190,13 @@ impl AesGcm {
     }
 }
 
+impl Destroy for AesGcm {
+    fn destroy(self: &mut Self) {
+        let none = Simd[u64, 2].filled(0)
+        wipe(&mut self.product_table, Power(h: none, swapped: none, middle: none))
+    }
+}
+
 impl Aead for AesGcm {
     fn seal(
         self: &Self,
@@ -218,7 +226,7 @@ impl Aead for AesGcm {
         let sum = self.crypt(Way.Open, sum, nonce, text)
         let expected_tag = self.finished(sum, nonce, text.len(), additional_data.len())
         // We decrypt and authenticate concurrently, so we overwrite the text in the event of a tag mismatch.
-        if constant_time_compare(tag, &expected_tag) != 1 {
+        if !constant_time_compare(tag, &expected_tag) {
             wipe(text, 0)
             fail OpenError()
         }

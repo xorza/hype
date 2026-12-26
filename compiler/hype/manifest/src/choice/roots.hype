@@ -1,0 +1,80 @@
+use choice.conflict.Conflict
+use core.alloc.Heap
+use core.cmp.Eq
+use core.map.Map
+use core.marker.Copy
+use core.string.String
+use package.Manifest
+use release.Release
+use version.Version
+
+/// The packages that take the place of any other of their names, before anything is asked for.
+export struct Roots { heap: Heap, pub fixed: Map[String, Fixed] }
+
+/// A package that is not chosen among several.
+pub enum Fixed {
+    /// It lies in a folder, which the caller knows by `node`.
+    Folder(node: usize, folder: String, version: Option[Version], naming: Naming),
+    /// The root pins it to a release, in the file `by`.
+    Release(release: Release, by: String),
+}
+
+/// How the root names a folder.
+@derive(Copy, Eq)
+export enum Naming { Dependency, Pin }
+
+impl Roots {
+    export fn new(heap: Heap) -> Roots {
+        Roots(heap:, fixed: Map.new(heap))
+    }
+
+    /// States that the package `manifest` lies in `folder`, which the root names, itself or through other folders.
+    export fn add_folder(
+        self: &mut Self,
+        manifest: &Manifest,
+        folder: &Str,
+        node: usize,
+        naming: Naming,
+    ) -> Result[(), Conflict] {
+        let heap = self.heap
+        let name = String.from(heap, manifest.name().text.as_str())
+        if naming == Naming.Pin {
+            self.may_pin(&name)?
+        } else if self.fixed.contains(&name) {
+            // A second folder of the name is loaded too, and the check reports it.
+            return Ok(())
+        }
+        let folder = String.from(heap, folder)
+        let fixed = Fixed.Folder(node:, folder: folder.move(), version: manifest.version(), naming:)
+        self.fixed.insert(name.move(), fixed.move()).drop()
+        Ok(())
+    }
+
+    /// Pins a package to a release, which the file `by` states.
+    export fn add_pin(self: &mut Self, release: &Release, by: &Str) -> Result[(), Conflict] {
+        let heap = self.heap
+        let name = String.from(heap, release.name.text.as_str())
+        self.may_pin(&name)?
+        let fixed = Fixed.Release(release: release.copy(heap), by: String.from(heap, by))
+        self.fixed.insert(name.move(), fixed.move()).drop()
+        Ok(())
+    }
+
+    fn may_pin(self: &Self, name: &String) -> Result[(), Conflict] {
+        match self.fixed.get(name) {
+            Some(.Folder(naming: .Pin, ..)) | Some(.Release(..)) => {
+                fail Conflict.TwoPins(String.from(self.heap, name.as_str()))
+            },
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether a pin puts another package in the place of the one at `node`, which declares `name`.
+    export fn is_replaced(self: &Self, name: &Str, node: usize) -> bool {
+        match self.fixed.get(name) {
+            Some(.Folder(node: taken, naming: .Pin, ..)) => *taken != node,
+            Some(.Release(..)) => true,
+            _ => false,
+        }
+    }
+}

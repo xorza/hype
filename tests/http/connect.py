@@ -8,11 +8,11 @@ passes on to `hype.http` what it is asked, so it is the client of one and the se
 """
 
 import argparse
+import contextlib
 import dataclasses
 import itertools
 import os
 import pathlib
-import signal
 import socket
 import subprocess
 import sys
@@ -21,7 +21,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = pathlib.Path(__file__).resolve().parent
-TIMEOUT_SECONDS = 30
+sys.path.insert(0, str(HERE.parent))
+
+import peers
 
 HELLO = "hello\n"
 # More than goes over in one piece, and than is held of it before it is read.
@@ -64,25 +66,17 @@ http {{
 
 def build(hype, programs, folder):
     for name in programs:
-        subprocess.run([hype.resolve(), "build", HERE / name, "--output", folder / name], check=True)
-
-
-def openssl(*words):
-    subprocess.run(["openssl", *map(str, words)], check=True, capture_output=True)
+        peers.build(hype, HERE / name, folder / name)
 
 
 def make_certificates(folder):
     """An authority, and by it a certificate of this machine, which a server and a client show."""
-    ec = ["-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256"]
+    authority, key = folder / "authority", folder / "authority-key"
     for name in ["authority", "end"]:
-        openssl("genpkey", *ec, "-out", folder / f"{name}-key")
-    of_ca = ["-subj", "/CN=authority", "-addext", "basicConstraints=critical,CA:TRUE"]
-    openssl("req", "-x509", "-new", "-key", folder / "authority-key", "-days", "30", *of_ca, "-out", folder / "authority")
-    openssl("x509", "-in", folder / "authority", "-outform", "DER", "-out", folder / "authority.der")
-    (folder / "extensions").write_text("subjectAltName = IP:127.0.0.1, DNS:localhost\n")
-    openssl("req", "-new", "-key", folder / "end-key", "-subj", "/CN=end", "-out", folder / "request")
-    by = ["-CA", folder / "authority", "-CAkey", folder / "authority-key", "-extfile", folder / "extensions"]
-    openssl("x509", "-req", "-in", folder / "request", *by, "-days", "30", "-out", folder / "end")
+        peers.make_key(folder / f"{name}-key", "p256")
+    peers.make_authority(authority, key)
+    peers.openssl("x509", "-in", authority, "-outform", "DER", "-out", folder / "authority.der")
+    peers.make_certificate(folder / "end", folder / "end-key", authority, key, "IP:127.0.0.1, DNS:localhost")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -178,11 +172,7 @@ def client_command(talk, case, url, folder):
 
 def wrong_of(talk, case, url, folder):
     """What went wrong, and nothing where it is as it is to be."""
-    try:
-        command = client_command(talk, case, url, folder)
-        ran = subprocess.run(command, input=case.text, env=talk.env(), capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
-    except subprocess.TimeoutExpired:
-        return "it did not end"
+    ran = peers.run(client_command(talk, case, url, folder), case.text, talk.env())
     if talk.client == "curl":
         # It says the status and the version of the answer beside what came. One to a request of 1.0 is of 1.1.
         version = "1.1" if talk.version == 1 or "-0" in case.options else "2"
@@ -192,44 +182,27 @@ def wrong_of(talk, case, url, folder):
         has_sum = case.path == "/echo" and talk.server != "nginx"
         sum = len(case.body) if has_sum else "-"
         expected = (f"{case.status} {sum}\n{case.body}\n" * case.count, "")
-    if ran.returncode == 0 and (ran.stdout, ran.stderr) == expected:
-        return None
-    return f"status {ran.returncode}, {ran.stdout[:200]!r}, {ran.stderr[:400]!r}"
+    return None if ran == peers.Ended(0, *expected) else str(ran)
 
 
 def wrong_of_who(talk, url, folder, has_certificate):
     """The server is to see one connection, and who the client is where it asks for that. Some show who vouches for them too."""
     case = Case("", "/who", "", count=3)
-    command = client_command(talk, case, url, folder)
-    ran = subprocess.run(command, input="", env=talk.env(), capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
-    told = {line for line in ran.stdout.splitlines() if line and line != "200 -"}
-    if ran.returncode == 0 and len(told) == 1 and (told.pop().split()[1] != "0") == has_certificate:
+    ran = peers.run(client_command(talk, case, url, folder), env=talk.env())
+    told = {line for line in ran.output.splitlines() if line and line != "200 -"}
+    if ran.status == 0 and len(told) == 1 and (told.pop().split()[1] != "0") == has_certificate:
         return None
-    return f"status {ran.returncode}, {ran.stdout!r}, {ran.stderr!r}"
+    return str(ran)
 
 
-class Server:
-    """A program that answers until it is told to stop."""
-
-    def __init__(self, command, port=None, env=None):
-        """Where no port is given, the program says one in its first line."""
-        self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, env=env, text=True)
-        self.port = port or self.process.stdout.readline().strip()
-        if not str(self.port).isdecimal():
-            raise RuntimeError(f"no server: {command}: {self.process.communicate()}")
-
-    def wrong_of_end(self):
-        self.process.send_signal(signal.SIGTERM)
-        try:
-            _, errors = self.process.communicate(timeout=TIMEOUT_SECONDS)
-        except subprocess.TimeoutExpired:
-            self.process.kill()
-            return "it does not stop"
-        return None if self.process.returncode == 0 and not errors else f"status {self.process.returncode}, {errors[:600]!r}"
+def wrong_of_end(server):
+    """What went wrong with a server that is asked to end."""
+    ended = server.stopped()
+    return None if ended.status == 0 and not ended.errors else str(ended)
 
 
-def start_nginx(behind, talk, folder):
-    """nginx passes on to the port `behind`, by the scheme that it is asked by."""
+def nginx_command(behind, talk, folder):
+    """nginx on a port that is free now, which passes on to the port `behind`, by the scheme that it is asked by."""
     home = pathlib.Path(tempfile.mkdtemp(prefix="nginx-", dir=folder))
     with socket.create_server(("127.0.0.1", 0)) as free:
         port = free.getsockname()[1]
@@ -238,16 +211,34 @@ def start_nginx(behind, talk, folder):
     http2 = "on" if talk.version == 2 else "off"
     protocol = "HTTP/2.0" if talk.version == 2 else "HTTP/1.1"
     (home / "conf").write_text(NGINX.format(home=home, behind=behind, port=port, scheme=talk.scheme, tls=tls, http2=http2, protocol=protocol, **files))
-    nginx = Server(["nginx", "-e", "stderr", "-p", home, "-c", home / "conf"], port)
-    until = time.monotonic() + TIMEOUT_SECONDS
-    while nginx.process.poll() is None and time.monotonic() < until:
+    return ["nginx", "-e", "stderr", "-p", home, "-c", home / "conf"], port
+
+
+def is_listened_to(port, program):
+    """Whether the program comes to listen on a port, which it does not say."""
+    until = time.monotonic() + peers.PORT_SECONDS
+    while program.process.poll() is None and time.monotonic() < until:
         try:
             socket.create_connection(("127.0.0.1", port)).close()
-            return nginx
+            return True
         except ConnectionRefusedError:
             time.sleep(0.05)
-    nginx.process.kill()
-    raise RuntimeError(f"no nginx: {nginx.process.communicate()}")
+    return False
+
+
+@contextlib.contextmanager
+def nginx_before(behind, talk, folder):
+    """nginx and its port, which is `None` where it does not come to listen."""
+    for is_last in [False, False, True]:
+        command, port = nginx_command(behind, talk, folder)
+        with peers.Program(command) as nginx:
+            if is_listened_to(port, nginx):
+                yield nginx, port
+                return
+            # Another program may have taken the port since it was free.
+            if is_last or "Address already in use" not in nginx.stopped().errors:
+                yield nginx, None
+                return
 
 
 def server_command(name, is_tls, asks, folder):
@@ -264,20 +255,31 @@ def held(talk, folder):
     # nginx shows no certificate to who is behind it, and the clients show theirs to whoever asks.
     asks = is_tls and talk.server != "nginx"
     name = "hype" if talk.server == "nginx" else talk.server
-    behind = Server(server_command(name, is_tls, asks, folder), env=talk.env())
-    front = start_nginx(behind.port, talk, folder) if talk.server == "nginx" else None
-    url = f"{talk.scheme}://127.0.0.1:{front.port if front else behind.port}"
+    with peers.Program(server_command(name, is_tls, asks, folder), says_port=True, env=talk.env()) as server:
+        if server.port is None:
+            yield "the port of the server", str(server.ended())
+            return
+        if talk.server == "nginx":
+            with nginx_before(server.port, talk, folder) as (nginx, port):
+                if port is None:
+                    yield "the port of nginx", str(nginx.stopped())
+                else:
+                    yield from held_to_cases(talk, port, folder)
+                    yield "the end of nginx", wrong_of_end(nginx)
+        else:
+            yield from held_to_cases(talk, server.port, folder)
+            yield "who it is", wrong_of_who(talk, f"{talk.scheme}://127.0.0.1:{server.port}/who", folder, asks)
+        yield "the end of the server", wrong_of_end(server)
+
+
+def held_to_cases(talk, port, folder):
+    url = f"{talk.scheme}://127.0.0.1:{port}"
     for case in cases():
         if talk.client in case.clients:
             # nginx sends no more of a body that it had to wait with once the answer has begun
             # (`ngx_http_upstream_send_request_handler`), so a long one is read whole before it is given back.
-            path = "/back" if front and case.text == LONG else case.path
+            path = "/back" if talk.server == "nginx" and case.text == LONG else case.path
             yield case.title, wrong_of(talk, case, url + path, folder)
-    if front:
-        yield "the end of nginx", front.wrong_of_end()
-    else:
-        yield "who it is", wrong_of_who(talk, url + "/who", folder, asks)
-    yield "the end of the server", behind.wrong_of_end()
 
 
 def main():

@@ -45,7 +45,7 @@
 {
    whether a number of a signature is 0
    Memcheck:Cond
-   fun:*ecdsa.sign[*
+   fun:*ecdsa.assert_not_zero
 }
 {
    whether a public key is infinity, which a multiple of the generator below its order is not
@@ -113,14 +113,9 @@
    fun:*bigmod.Modulus.new*
 }
 {
-   whether a prime of RSA is even, before a product
+   whether a prime of RSA is even, before a product or a power
    Memcheck:Cond
-   fun:*bigmod.Nat.mul[*
-}
-{
-   whether a prime of RSA is even, before a power
-   Memcheck:Cond
-   fun:*bigmod.Nat.exp[*
+   fun:*bigmod.Modulus.assert_odd*
 }
 {
    whether the exponent of a prime is right
@@ -135,5 +130,5 @@
 {
    whether a signature of RSA is right, which else is not given out
    Memcheck:Cond
-   fun:*rsa.PrivateKey.decrypt
+   fun:*rsa.PublicKey.signature_if_right
 }

@@ -8,9 +8,10 @@ use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
 use program.Program
-use program.package.{Chooser, PackageId, Symbol}
+use program.package.{Chooser, PackageId}
 use source.source_file.FileId
 use source.span.Location
+use value.symbol.Symbol
 
 /// A file that lists packages, and the packages being built that it speaks for.
 pub struct Listing { pub file: FileId, pub built: Vec[PackageId] }
@@ -22,8 +23,8 @@ pub struct Taken { pub package: PackageId, pub by: PackageId, pub name: Symbol }
 /// Those of the program, each file once.
 pub fn listings(program: &Program) -> Vec[Listing] {
     mut listings: Vec[Listing] = Vec.new(program.heap)
-    for id in program.packages.ids() {
-        let package = &program.packages[id]
+    for id in program.sources.packages.ids() {
+        let package = &program.sources.packages[id]
         if !package.is_built() {
             continue
         }
@@ -41,7 +42,7 @@ impl Listing {
     /// The packages from outside, each once, in the order they are reached. The members of the workspace are
     /// none, and are gone through.
     pub fn taken(self: &Self, program: &Program) -> Vec[Taken] {
-        mut seen = BitSet.new(program.heap, program.packages.len())
+        mut seen = BitSet.new(program.heap, program.sources.packages.len())
         for id in &self.built {
             seen.insert(*id)
         }
@@ -51,13 +52,13 @@ impl Listing {
         while next < reached.len() {
             let by = reached[next]
             next += 1
-            for (key: name, value: package) in &program.packages[by].dependencies {
+            for (key: name, value: package) in &program.sources.packages[by].dependencies {
                 if seen.contains(*package) {
                     continue
                 }
                 seen.insert(*package)
                 reached.push(*package)
-                if program.packages[*package].place.workspace != Some(self.file) {
+                if program.sources.packages[*package].place.workspace != Some(self.file) {
                     taken.push(Taken(package: *package, by:, name: *name))
                 }
             }
@@ -70,12 +71,12 @@ impl Taken {
     /// Whether others alone chose where the package is from. A name says nothing of who wrote one, so a list
     /// that has it grants nothing.
     pub fn is_foreign(self: Self, program: &Program) -> bool {
-        program.packages[self.package].place.chooser == Chooser.Others
+        program.sources.packages[self.package].place.chooser == Chooser.Others
     }
 
     /// Where the manifest that names it as a dependency does.
     pub fn location(self: Self, program: &Program) -> Location {
-        let by = &program.packages[self.by]
+        let by = &program.sources.packages[self.by]
         let manifest = match by.manifest() {
             Ok(manifest) => manifest,
             Err(_) => { panic("one with dependencies is read") },

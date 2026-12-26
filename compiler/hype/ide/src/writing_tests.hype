@@ -2,7 +2,7 @@
 
 @when(test) module
 
-use completion.{AskedText, CURSOR_NAME, Completion, Form, ItemKind, Rank, completion}
+use completion.{AskedText, CURSOR_NAME, Completion, ItemKind, Rank, completion}
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
@@ -10,10 +10,12 @@ use core.panic.{assert, panic}
 use core.string.String
 use core_of_tests.add_core
 use parameters.parameters
-use sema.program.{Program, RUN}
+use sema.drive.{check, check_cursor}
+use sema.drive.read.read_program
+use sema.program.Program
+use sema.program.limits.RUN
 use sema.program.module.ModuleId
 use sema.program.package.{Chooser, PackagePlace, Role}
-use sema.program.progress.check_cursor
 use source.source_file.file_of
 use source.span.Span
 use tests.{MAIN, unchecked}
@@ -57,7 +59,7 @@ fn add_lib(heap: Heap, program: &mut Program) {
         chooser: Chooser.Root,
         release: None,
     )
-    let built = program.module(ModuleId.new(0)).package
+    let built = program.sources.modules[ModuleId.new(0)].package
     let lib = program.add_package(file_of(heap, "lib/package.hype", "name = \"a.lib\""), place)
     program.add_module(lib, &["api"], file_of(heap, "lib/api", API)).drop()
     let name = program.symbols.intern("lib")
@@ -94,7 +96,7 @@ fn completed_of(heap: Heap, marked: &Str, shapes: &Str) -> Option[Completion] {
         add_core(&mut program)
     }
     program.complete_at(CURSOR_NAME)
-    program.read_program(RUN)
+    read_program(&mut program, RUN)
     check_cursor(&mut program, MAIN, asked.word.start())
     completion(&program, MAIN, &asked, text.as_str())
 }
@@ -359,7 +361,7 @@ test "a call tells what it takes" fn(heap: Heap) {
         )
         let (text:, cursor:) = unmarked(heap, marked.as_str())
         mut program = unchecked(heap, text.as_str(), SHAPES)
-        program.check()
+        check(&mut program)
         mut said = String.new(heap)
         if parameters(&program, MAIN, cursor) is Some(parameters) {
             for nth in 0..parameters.all.len() {
@@ -384,7 +386,7 @@ test "a call tells what it takes" fn(heap: Heap) {
     // The text ends at the parenthesis.
     let text = "fn f(a: u8) { f("
     mut program = unchecked(heap, text, SHAPES)
-    program.check()
+    check(&mut program)
     let parameters = parameters(&program, MAIN, text.len()) else { panic("a call") }
     assert(parameters.head.as_str() == "f(a: u8)")
 }

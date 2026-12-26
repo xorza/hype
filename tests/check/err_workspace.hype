@@ -1,0 +1,32 @@
+//- workspace
+members = [".", "own", "other", "shared", "option"]
+dependencies = (json: (path: "json"))
+//- package
+name = "corpus.err_workspace"
+dependencies = (json: workspace, apart: (path: "apart"))
+//- main
+// What a member may not say, as its workspace says it, and one the workspace does not list.
+fn main() { }
+//- own/package
+name = "corpus.own"
+dependencies = (json: (path: "../json"))
+//- own/lib
+//- other/package
+name = "corpus.other"
+dependencies = (std: workspace)
+//- other/lib
+//- shared/package
+name = "corpus.shared"
+allow_unsafe = 1
+pins = ()
+members = ["a"]
+//- shared/lib
+//- option/package
+name = "corpus.option"
+dependencies = (apart: (path: "../apart", options: (a: true)))
+//- option/lib
+//- json/lib
+//- apart/package
+name = "corpus.apart"
+dependencies = (json: workspace)
+//- apart/lib

@@ -1,5 +1,6 @@
 #include "comptime.h"
 #include "condition.h"
+#include "inference.h"
 #include "reflection.h"
 #include <assert.h>
 
@@ -11,8 +12,14 @@ typedef struct {
     bool has_else;
 } Branches;
 
+// Whether the branches that are not chosen are left unchecked, as they may hold for no type but
+// theirs: in a turn, and in a function that reflects with the closures in it.
+static bool is_chosen_alone(const Checker *c) {
+    const Function *f = c->function;
+    return c->turn || (f && (f->reflecting || (f->enclosing && f->enclosing->reflecting)));
+}
 static Expr *chosen(Checker *c, const Node *n, Branches cases, Type want, Expect expect) {
-    if (c->turn || (c->function && c->function->reflecting)) {
+    if (is_chosen_alone(c)) {
         Expr *value = NULL;
         if (cases.picked == cases.count) {
             value = make_expr(c, n, LITERAL, unit, NULL);
@@ -23,28 +30,25 @@ static Expr *chosen(Checker *c, const Node *n, Branches cases, Type want, Expect
         }
         return make_expr(c, n, CHOSEN, value->type, value);
     }
-    const Type never = primitive("Never");
-    Expr *e = make_expr(c, n, CHOSEN, cases.has_else ? never : unit, NULL);
+    BranchType given = {.type = primitive("Never"), .want = want};
+    Expr *e = make_expr(c, n, CHOSEN, unit, NULL);
     e->value.chosen = cases.picked;
     Expr **tail = &e->first;
     for (size_t i = 0; i < cases.count; ++i) {
         const Node *branch = cases.values[i];
         const Expect use = cases.has_else ? expect : DISCARD;
-        Expr *value = check_as(c, branch, cases.has_else ? want : unit, use);
+        Expr *value = check_as(c, branch, cases.has_else ? given.want : unit, use);
         if (!cases.has_else) {
             value = statements(c, n, value);
-        } else if (value->type.kind != NEVER && value->type.kind != UNKNOWN) {
-            if (e->type.kind == NEVER) {
-                e->type = value->type;
-            }
-            if (want.kind == UNKNOWN) {
-                want = e->type;
-            }
+        } else {
+            take_branch(c, &given, value);
         }
         *tail = value;
         tail = &value->next;
     }
-    if (!cases.has_else) {
+    if (cases.has_else) {
+        e->type = given.type;
+    } else {
         *tail = make_expr(c, n, LITERAL, unit, NULL);
     }
     return e;
@@ -82,8 +86,7 @@ static Branches branches(Checker *c, const Node *n, const Node *inner) {
         remaining = both(m, remaining, facts.missed);
         cases.values[cases.count++] = body;
         at = child(at, R_OTHERWISE);
-        if (at && cases.picked < cases.count &&
-            (c->turn || (c->function && c->function->reflecting))) {
+        if (at && cases.picked < cases.count && is_chosen_alone(c)) {
             cases.has_else = true;
             return cases;
         }
@@ -157,7 +160,7 @@ static void expand(Checker *c, ListBuilder *list, const Node *nodes, bool select
             for (size_t i = 0; i < cases.count; ++i) {
                 list->count = before;
                 const bool picked = (c->layout && c->layout->derived) || i == cases.picked;
-                if (!picked && (c->turn || (c->function && c->function->reflecting))) {
+                if (!picked && is_chosen_alone(c)) {
                     continue;
                 }
                 expand(c, list, child(cases.values[i], list->role), selected && picked);

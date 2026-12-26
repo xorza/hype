@@ -6,6 +6,7 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use function.{BlockId, ENTRY, End, Function, Origin}
 use inst.{Class, Cond, Inst, Op, Test}
+use run.random.Random
 use syntax.node.NodeId
 
 /// Which blocks every way from the first to a block goes through: those that dominate it. By
@@ -49,15 +50,11 @@ impl Dominators {
     /// the order needs.
     pub fn find(self: &mut Self, function: &Function) -> bool {
         let count = function.blocks.len()
-        self.above.clear()
-        self.above.resize(count, ENTRY)
-        self.found.clear()
-        self.found.resize(count, None)
+        self.above.refill(count, ENTRY)
+        self.found.refill(count, None)
         self.found[ENTRY.index()] = Some(ENTRY)
-        self.depths.clear()
-        self.depths.resize(count, 0)
-        self.jumps.clear()
-        self.jumps.resize(count, ENTRY)
+        self.depths.refill(count, 0)
+        self.jumps.refill(count, ENTRY)
         loop {
             mut is_changed = false
             for block in function.blocks.ids() {
@@ -85,18 +82,15 @@ impl Dominators {
             }
         }
 
-        self.counts.clear()
-        self.counts.resize(count, 1)
+        self.counts.refill(count, 1)
         for nth in 1..count {
             let block = count - nth
             let above = self.above(BlockId.new(block)).index()
             let under = self.counts[block]
             self.counts[above] += under
         }
-        self.places.clear()
-        self.places.resize(count, 0)
-        self.next.clear()
-        self.next.resize(count, 1)
+        self.places.refill(count, 0)
+        self.next.refill(count, 1)
         for block in 1..count {
             let above = self.above(BlockId.new(block)).index()
             let place = self.next[above]
@@ -237,18 +231,14 @@ test "a block is dominated by those on every way" fn(heap: Heap) {
 
 test "a block is dominated by those it is not reached without" fn(heap: Heap) {
     let count = 10_usize
-    mut state = 1_u64
-    mut random = |below: usize| {
-        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
-        usize.wrapping_from(state >> 33) % below
-    }
+    mut random = Random.new(1)
     mut dominators = Dominators.new(heap)
     for _ in 0..400_usize {
         // A block before each leads to it, and what is left of the ways goes anywhere: back into the
         // middle of a loop too.
         mut parts: Vec[Array[usize, 2]] = Vec.filled(heap, count, [0, 0])
         for block in 1..count {
-            mut from = random(block)
+            mut from = random.below(block)
             while parts[from][1] != 0 {
                 from = (from + 1) % block
             }
@@ -258,7 +248,7 @@ test "a block is dominated by those it is not reached without" fn(heap: Heap) {
         for from in 0..count {
             for nth in 0..2_usize {
                 if parts[from][nth] == 0 {
-                    parts[from][nth] = 1 + random(count - 1)
+                    parts[from][nth] = 1 + random.below(count - 1)
                 }
             }
         }

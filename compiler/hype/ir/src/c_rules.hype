@@ -11,8 +11,8 @@ use leaves.Leaf
 use sema.machine.tests.Checked
 use sema.program.Program
 use sema.program.adt.field_count
-use sema.program.layouts.{array_len, field_slot, layout, repr, stride}
 use sema.program.ty.TyId
+use sema.types.layouts.{array_len, field_slot, layout, repr, stride}
 use sema.value.scalar.Repr
 use target.platform.{Arch, Os, Target}
 

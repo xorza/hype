@@ -1,0 +1,3 @@
+--- stderr
+err_programs/workspace.hype: error: several members have a program: `err_programs/game`, `err_programs/tool`: the command takes the folder of one
+--- status 1

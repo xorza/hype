@@ -4,11 +4,10 @@
 use core.mem.size_of
 use core.panic.panic
 use core.ptr.from_address
-use core.sync.Atomic
 use core.target
 use core.target.Os
 use erased.Erased
-use intrinsics.{atomic_compare_swap, atomic_load, panic_end}
+use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, panic_end}
 use platform.{linux_child, system}
 use pool.{PAGE, SystemPages, pages_of}
 use pools
@@ -22,8 +21,8 @@ struct Runtime { pools: u64 }
 @lang(runtime_alloc)
 fn runtime_alloc(state: *mut Runtime, size: usize, align: usize) -> Option[*mut u8] {
     unsafe {
-        comptime if bench {
-            system.shared_word(system.ALLOCATIONS).add(1).drop()
+        comptime if bench || test {
+            system.count_one(system.shared_word(system.ALLOCATIONS))
         }
         match started(state) {
             Some(all) => pools.alloc(all, pool_here(), SystemPages(), size, align),
@@ -86,34 +85,39 @@ fn runtime_unlock(word: *mut u64) {
     unsafe { system.unlock(word) }
 }
 
-/// How many more threads may have a processor, and 1 more.
-fn free_places() -> &Atomic[u64] {
-    let free = unsafe { system.shared_word(system.FREE) }
-    if free.load() == 0 {
-        // This thread has a processor. Where another thread was first to ask, its count stands.
-        free.compare_swap(0, u64.from(unsafe { system.processors() })).drop()
+/// Where the program says how many more threads may have a processor, and 1 more.
+fn free_places() -> *mut u64 {
+    unsafe {
+        let free = system.shared_word(system.FREE)
+        if atomic_load(free) == 0 {
+            // This thread has a processor. Where another thread was first to ask, its count stands.
+            atomic_compare_swap(free, 0, u64.from(system.processors())).drop()
+        }
+        free
     }
-    free
 }
 
 /// Takes the place of a thread that a processor is free for, and gives whether one is.
 pub fn take_place() -> bool {
     let free = free_places()
-    mut held = free.load()
-    loop {
-        if held == 1 {
-            return false
-        }
-        match free.compare_swap(held, held - 1) {
-            Ok(_) => return true,
-            Err(now) => held = now,
+    unsafe {
+        mut held = atomic_load(free)
+        loop {
+            if held == 1 {
+                return false
+            }
+            let now = atomic_compare_swap(free, held, held - 1)
+            if now == held {
+                return true
+            }
+            held = now
         }
     }
 }
 
 /// Gives back a place that `take_place` took, or that of the first thread.
 pub fn give_place() {
-    free_places().add(1).drop()
+    unsafe { system.count_one(free_places()) }
 }
 
 /// Starts a thread where a processor has none of the program's. The place it has is its own to give back.
@@ -122,7 +126,7 @@ fn runtime_start_thread(thread: *mut u64, argument: *mut u8) -> bool {
     if !take_place() {
         return false
     }
-    if unsafe { system.start_thread(thread, argument) } {
+    if unsafe { system.spawn_thread(thread, argument) } {
         return true
     }
     give_place()
@@ -179,12 +183,12 @@ pub trait Change {
 /// Has the program put it back too where it ends by none of its own ways. `kept` is made of a `&dyn Change`, and both stay where they
 /// are until the program has ended.
 pub unsafe fn keep_change(kept: *Erased) {
-    unsafe { system.shared_word(system.CHANGE) }.store(u64.from(kept.address()))
+    unsafe { atomic_store(system.shared_word(system.CHANGE), u64.from(kept.address())) }
 }
 
 /// What `keep_change` was given last.
 pub unsafe fn kept_change() -> Option[*mut Erased] {
-    from_address(usize.from(unsafe { system.shared_word(system.CHANGE) }.load()))
+    unsafe { from_address(usize.from(atomic_load(system.shared_word(system.CHANGE)))) }
 }
 
 pub unsafe fn put_back() {
@@ -199,10 +203,10 @@ pub unsafe fn put_back() {
 /// panic of the same thread inside it; any other waits for the program's end.
 @lang(runtime_panic_lock)
 fn runtime_panic_lock() {
-    let this = unsafe { system.thread_id() }
-    match unsafe { system.shared_word(system.PANICKING) }.compare_swap(0, this) {
-        Ok(_) => unsafe { put_back() },
-        Err(first) => if first != this { unsafe { system.halt() } },
+    unsafe {
+        let this = system.thread_id()
+        let first = atomic_compare_swap(system.shared_word(system.PANICKING), 0, this)
+        if first == 0 { put_back() } else if first != this { system.halt() }
     }
 }
 
@@ -211,5 +215,5 @@ fn runtime_panic_lock() {
 @lang(runtime_panic)
 fn runtime_panic(text: &Str) {
     runtime_panic_lock()
-    unsafe { system.print(2, text) } catch _ { }
+    unsafe { system.print(2, text.as_bytes()) } catch _ { }
 }

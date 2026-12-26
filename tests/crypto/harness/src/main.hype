@@ -22,5 +22,5 @@ fn main(heap: Heap) -> Result[(), IoError]
         }
         output.append("\n")
     }
-    Out.write(output.as_str())
+    Out.write(output.as_str().as_bytes())
 }

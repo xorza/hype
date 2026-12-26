@@ -14,6 +14,7 @@ use load_error.LoadError
 use manifest.content_hash.ContentHash
 use manifest.content_list.ContentList
 use manifest.release.{At, CommitId, Origin}
+use manifest.repository.Repository
 use manifest.version.Version
 use reader.Reader
 use release_error.ReleaseError
@@ -55,7 +56,7 @@ impl Releases {
                 self.kept.insert(hash, kept.move()).drop()
             } else {
                 self.may_fetch(origin, by)?
-                self.fetch(origin.repository.as_str(), origin.at, Some(hash), by)?.drop()
+                self.fetch(&origin.repository, origin.at, Some(hash), by)?.drop()
             }
         }
         Ok(self.kept.get(&hash) else { panic("it is there or was fetched") })
@@ -64,7 +65,7 @@ impl Releases {
     /// The hash of what a repository holds at a commit, which is in the cache after this.
     pub fn hash(
         self: &mut Self,
-        repository: &Str,
+        repository: &Repository,
         at: At,
         by: &Str,
     ) -> Result[ContentHash, LoadError]
@@ -73,7 +74,11 @@ impl Releases {
     }
 
     /// The highest version that a repository has a tag of. `by` is the manifest it is asked for.
-    pub fn newest(self: &mut Self, repository: &Str, by: &Str) -> Result[Option[Version], LoadError]
+    pub fn newest(
+        self: &mut Self,
+        repository: &Repository,
+        by: &Str,
+    ) -> Result[Option[Version], LoadError]
             uses Clock, Env, Fs, Processes {
         let heap = self.heap
         let (cache:, git:) = self.fetching()?
@@ -96,7 +101,7 @@ impl Releases {
     /// `stated` where one is.
     fn fetch(
         self: &mut Self,
-        repository: &Str,
+        repository: &Repository,
         at: At,
         stated: Option[ContentHash],
         by: &Str,
@@ -104,7 +109,10 @@ impl Releases {
             uses Clock, Env, Fs, Out, Processes {
         let heap = self.heap
         let (cache:, git:) = self.fetching()?
-        tell(String.from(heap, "fetching `${Untrusted(text: repository)}` ${at}\n").as_str())
+        tell(
+            String.from(heap, "fetching `${Untrusted(text: repository.as_str())}` ${at}\n")
+                .as_str(),
+        )
         let given: (kept: Kept, commit: CommitId) = cache.with_scratch(|scratch| {
             let place = join(heap, scratch, "git")
             let cause = match git.files(place.as_str(), repository, at) {
@@ -142,7 +150,7 @@ impl Releases {
             return Ok(commit)
         }
         self.may_fetch(origin, by)?
-        Ok(self.fetch(origin.repository.as_str(), origin.at, Some(origin.hash), by)?.commit)
+        Ok(self.fetch(&origin.repository, origin.at, Some(origin.hash), by)?.commit)
     }
 
     /// Whether the commit of `origin` has that of `other`, of the same repository, in its history. `by` is
@@ -155,7 +163,7 @@ impl Releases {
     ) -> Result[bool, LoadError]
             uses Clock, Env, Fs, Out, Processes {
         let heap = self.heap
-        let repository = origin.repository.as_str()
+        let repository = &origin.repository
         let commit = self.commit_of(origin, by)?
         let other = self.commit_of(other, by)?
         if self.open_cache()?.history(commit, other) is Some(holds) {
@@ -183,7 +191,7 @@ impl Releases {
             .Editor(..) => fail unusable(
                 self.heap,
                 by,
-                origin.repository.as_str(),
+                &origin.repository,
                 Some(origin.at),
                 ReleaseError.NotKept,
             ),
@@ -215,13 +223,13 @@ impl Releases {
 pub fn unusable(
     heap: Heap,
     by: &Str,
-    repository: &Str,
+    repository: &Repository,
     at: Option[At],
     cause: ReleaseError,
 ) -> LoadError {
     LoadError.Release(
         by: String.from(heap, by),
-        repository: String.from(heap, repository),
+        repository: String.from(heap, repository.as_str()),
         at:,
         cause: cause.move(),
     )

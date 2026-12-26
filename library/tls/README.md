@@ -27,8 +27,8 @@ says nothing of a translation.
 - **`unsafe` code is in `verification.apple` and `verification.windows` alone**, which ask the system.
 
 ```
-use tls.client.config.ClientConfig
-use tls.pki_types.server_name.ServerName
+use tls.client_config.ClientConfig
+use tls.server_name.ServerName
 use tls.stream.TlsStream
 use tls.trust.Trust
 
@@ -47,8 +47,8 @@ stream.close()
 A server shows its certificate, whose key PKCS #8, PKCS #1 or SEC 1 has:
 
 ```
-use tls.provider.sign.CertifiedKey
-use tls.server.config.ServerConfig
+use tls.certified_key.CertifiedKey
+use tls.server_config.ServerConfig
 
 let certified = CertifiedKey.from_pem(heap, certificates, key)?
 let config = ServerConfig.new(heap, certified.move())
@@ -67,7 +67,7 @@ let stream = TlsStream.accept(heap, tcp.move(), &config, &["http/1.1"], Duration
   every six hours, so two processes that share a name do not know each other's. By 1.3 each connection has fresh keys all the same. By 1.2 it goes on
   with those of the session, so who steals the key of a server's sessions reads the connections of the hours it counts for.
 - **`ServerConfig.add_certificate` serves another name**, chosen by the one that the client asks for.
-- **`ServerConfig.ask_certificate` has clients show who they are**, by an authority of the program's own, and `peer_certificates` gives what one showed.
+- **`ServerConfig.ask_certificate` has clients show who they are**, by one of the `Authorities` that the program lists, and `peer_certificates` gives what one showed.
   A client shows its own by `ClientConfig.present_certificate`.
 - **`conn.Connection` is the same with no input or output**, for a protocol that starts in the clear or runs over something else.
 - **`Trust.verify_server` answers about a certificate alone.**
@@ -86,12 +86,14 @@ allow_effects = (
 
 macOS and Windows are asked about each certificate, so who the machine's owner trusts or distrusts counts, and what was revoked is refused. On Linux
 webpki decides by the list that the distribution keeps, and nobody is asked what was revoked, as in Go. `SSL_CERT_FILE` is not read: a program
-that wants it gives the file to `add_pem`. `Trust.new` trusts nobody but who is added, and is judged by webpki on every system.
+that wants it gives the file to `add_pem`. `Trust.of(authorities)` trusts the `Authorities` that a program lists and nobody else, and is judged by webpki on every system.
 
 ## What differs from its sources
 
 The files, the functions, their names and their order are those of the sources, but for:
 
+- **What a program names stands at the top**: `server_name`, `certified_key`, `client_config`, `server_config` and `certificate_error` are taken out of the folders
+  they lie in there.
 - **What a closure reads of a value in DER stands after the call**, which gives a `Reader` for it, and `Reader.end` is an error where bytes are left:
   Rust's `nested(…, |contents| …)`.
 - **An error names the case, and not all that it saw.** The names a certificate has and the algorithms that are taken are left out.

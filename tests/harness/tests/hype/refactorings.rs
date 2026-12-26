@@ -9,11 +9,11 @@ use std::sync::Mutex;
 
 use harness::{Mutator, Suite, side_by_side};
 
+use crate::compared::{Case, cases};
 use crate::compiler::hype;
 use crate::host::{HOST, executable_name};
 use crate::lsp::{Server, actions, changed, opened, real, uri};
 use crate::run::{End, ended, transcript};
-use crate::self_hosted::{Case, cases};
 
 /// A place of a text as the protocol has it: a line, and a position in it in UTF-16.
 #[derive(Clone, Copy, Debug)]

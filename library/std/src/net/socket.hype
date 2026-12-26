@@ -11,11 +11,12 @@ use net.address.{Address, Ip}
 use net.calls
 use net.calls.Kind
 use net.failure.Failure
+use net.family.Family
 use net.keep_alive.{KeepAlive, USUAL}
 use net.net_error.NetError
-use net.raw_address.{RawAddress, family_number}
+use net.raw_address.RawAddress
 use tasks.scheduler.Scheduler
-use tasks.source.{Family, Side, Source}
+use tasks.source.{Side, Source}
 use tasks.task
 use tasks.task.{Task, this_task}
 
@@ -56,7 +57,7 @@ pub(parent) unsafe fn bind(at: Address, kind: Kind) -> Result[Bound, NetError] {
 unsafe fn bound(at: Address, kind: Kind) -> Result[Bound, Failure] {
     unsafe {
         let family = at.ip.family()
-        let socket = calls.new_socket(family_number(family), kind)?
+        let socket = calls.new_socket(family, kind)?
         let address = match name(socket, at, kind) {
             Ok(address) => address,
             Err(failure) => {
@@ -117,7 +118,7 @@ unsafe fn at_path(
 ) -> Result[*mut Source, NetError] {
     mut raw = RawAddress.at_path(path) else { fail NetError.BadPath }
     unsafe {
-        let socket = calls.new_socket(family_number(Family.Unix), Kind.Stream)?
+        let socket = calls.new_socket(Family.Unix, Kind.Stream)?
         match begin(socket, &mut raw) {
             Ok(_) => open_stream(socket, Family.Unix),
             Err(failure) => {
@@ -167,7 +168,7 @@ pub(parent) unsafe fn open_messages(
 @when(target.os == Os.Linux)
 unsafe fn messages(to: &mut RawAddress, family: Family) -> Result[*mut Source, Failure] {
     unsafe {
-        let socket = calls.new_socket(family_number(family), Kind.Datagram)?
+        let socket = calls.new_socket(family, Kind.Datagram)?
         if calls.connect_to(socket, to) is Err(failure) {
             calls.close_socket(socket)
             fail failure
@@ -201,7 +202,7 @@ pub(parent) fn no_connection(error: NetError) -> NetError {
 
 /// Starts what may wait, where it enters no socket first.
 pub(parent) async fn begin() -> Result[(), NetError] {
-    task.begin(task_of_system().await()).await()?
+    unsafe { task.begin(task_of_system().await()).await()? }
 }
 
 /// The task that asks, which waits for what the system tells.

@@ -79,7 +79,10 @@ static Function *operator_method(Checker *c, const Node *n, Function *f, Type se
     if (count == 2) {
         args.args[1].type = other;
     }
-    if (!check_bounds(c, n, f, args)) {
+    // By now the operand after it has stated what it can. What is still open is held to its bounds
+    // at the end of the body, where a later line has.
+    args = substitute_arguments(c->arena, (Generics){0}, args);
+    if (!argument_variable(args.args[0]) && !check_bounds(c, n, f, args)) {
         abandon_inference(other);
         if (f->result.kind != TYPE_PARAM || !type_parameter(f->result)->projection) {
             return NULL;

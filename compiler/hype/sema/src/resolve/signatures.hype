@@ -3,7 +3,7 @@
 use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
-use program.{NO_EFFECTS, NO_POSITIONS, Program}
+use program.Program
 use program.adt.option_inner
 use program.audience.audience_of_member
 use program.bodied_intrinsic.BodiedIntrinsic
@@ -16,15 +16,13 @@ use program.generic_param.GenericParam
 use program.intrinsic.{Intrinsic, START_WORDS}
 use program.lang.LangItem
 use program.lang_shapes.LangTy
-use program.layouts.elem
 use program.lazy.Lazy
 use program.marker.MarkerKind
-use program.named_values.signature_with_values
-use program.ownership.is_copy
 use program.reported.Reported
 use program.result_source.{NO_SOURCES, result_of}
 use program.signature.{Arity, Signature}
 use program.ty.{FnHead, FnTy, ParamTy, TyId, TyKind}
+use program.types.{NO_EFFECTS, NO_POSITIONS}
 use program.used_effect.{operation_of, passed_effects}
 use resolve.Resolver
 use resolve.adts.is_c_field
@@ -38,16 +36,19 @@ use resolve.reflection.holds
 use resolve.scope.{Scope, SelfOf}
 use resolve.types.{reference, ty}
 use syntax.function.Function
-use syntax.node.{Asyncness, Linkage, Mutability, NodeId, Safety}
+use syntax.node.{Asyncness, Linkage, Mutability, Safety}
 use syntax.number_type.IntType
 use syntax.token.TokenKind
+use types.layouts.elem
+use types.named_values.signature_with_values
+use types.ownership.is_copy
 
 /// What the declaration of a function states, read once.
 pub fn signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Reported] {
-    match resolver.program.signatures[def] {
+    match resolver.program.defs.signatures[def] {
         .Done(Ok(signature)) => {
             let settled = signature_with_values(resolver.program, def, signature)
-            resolver.program.signatures[def] = Lazy.Done(Ok(settled))
+            resolver.program.defs.signatures[def] = Lazy.Done(Ok(settled))
             return Ok(settled)
         },
         .Done(Err(reported)) => fail reported,
@@ -64,7 +65,7 @@ pub fn signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repor
             read_signature(resolver, def)
         }
     })
-    resolver.program.signatures[def] = Lazy.Done(signature)
+    resolver.program.defs.signatures[def] = Lazy.Done(signature)
     signature
 }
 
@@ -116,10 +117,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         None => None,
     }
     let audience = audience_of_member(resolver.program, def)
-    let self_ty = match self_of {
-        Some(of) => Some(resolver.self_of_ty(of)),
-        None => None,
-    }
+    let self_ty = self_of.map(|of| resolver.self_of_ty(of))
     let Function(
         attributes:,
         asyncness:,
@@ -135,7 +133,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     ) = resolver.function(function.node)
     // What it takes and gives is not known by the rest of its head.
     if resolver.is_head_broken(function.node, body) {
-        fail Reported()
+        fail resolver.assert_reported()
     }
     mut unsupported = Ok(())
     mut is_intrinsic = false
@@ -148,15 +146,12 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
             .Intrinsic => is_intrinsic = function.kind == DefKind.Fn,
             .Own => own_marker(resolver, def, function.node, marker),
             // What it takes and gives is not known under a marker that is not.
-            .Unknown => unsupported = Err(Reported()),
+            .Unknown => unsupported = Err(resolver.assert_reported()),
             _ => { },
         }
     }
     unsupported?
-    let effects = match resolver.program.used_effects.get(&def) {
-        Some(found) => Some(*found),
-        None => None,
-    }
+    let effects = resolver.program.traits.used_effects.get(&def).map(|found| *found)
     let effects = effects else Ok(NO_EFFECTS)
     let operation_of = operation_of(resolver.program, def)
     if operation_of is Some(_) && !used_effects.is_empty() {
@@ -266,19 +261,22 @@ pub(parent) fn intrinsic(
         Some(.Ty(target)) => Intrinsic.find(Some(target.owner), name),
         Some(.Impl(..) | .Trait) => None,
     }
-    let package = resolver.program.modules[resolver.scope.module].package
-    if found is None && has_body && self_of is None && resolver.program.core == Some(package) {
+    let package = resolver.program.sources.modules[resolver.scope.module].package
+    if found is None &&
+            has_body &&
+            self_of is None &&
+            resolver.program.sources.core == Some(package) {
         if BodiedIntrinsic.find(name) is Some(bodied) {
-            resolver.program.bodied_intrinsics.insert(def, bodied).drop()
+            resolver.program.intrinsics.insert_bodied(def, bodied)
         }
         return Ok(())
     }
     let intrinsic = found else {
         let reported = resolver.error(SemaError.Lang(LangError.UnknownIntrinsic(at)))
-        resolver.program.intrinsics.insert(def, Err(reported)).drop()
+        resolver.program.intrinsics.insert(def, Err(reported))
         fail reported
     }
-    resolver.program.intrinsics.insert(def, Ok(intrinsic)).drop()
+    resolver.program.intrinsics.insert(def, Ok(intrinsic))
     let usize_ty = resolver.intern(TyKind.Int(IntType.Usize))
     let isize_ty = resolver.intern(TyKind.Int(IntType.Isize))
     let bytes = bytes_ptr(resolver)
@@ -301,7 +299,7 @@ pub(parent) fn intrinsic(
         let item = if is_os { LangItem.Os } else { LangItem.Arch }
         let is_shape = self_ty is None &&
             signature.asyncness == Asyncness.Plain &&
-            resolver.program.generics[def].is_empty() &&
+            resolver.program.defs.generics[def].is_empty() &&
             resolver.program.types.lists.get(signature.params).is_empty() &&
             signature.safety == Safety.Safe &&
             is_read_enum(resolver, item, signature.ret)
@@ -316,8 +314,8 @@ pub(parent) fn intrinsic(
         None => false,
     }
     let program = &*resolver.program
-    let generics = program.generics[def]
-    let generics = &program.generic_params[generics.start()..generics.end()]
+    let generics = program.defs.generics[def]
+    let generics = &program.defs.generic_params[generics.start()..generics.end()]
     let params = program.types.lists.get(signature.params)
     let Signature(ret:, has_receiver:, safety:, ..) = signature
     let is_shape = signature.asyncness == intrinsic.asyncness() && match intrinsic, self_ty {
@@ -543,7 +541,7 @@ pub(parent) fn intrinsic(
                 safety == Safety.Unsafe
         },
         .RandomWord, None => {
-            generics.is_empty() && params.is_empty() && ret == word && safety == Safety.Safe
+            generics.is_empty() && params.is_empty() && ret == word && safety == Safety.Unsafe
         },
         .HeapAlloc, None => {
             generics.is_empty() &&
@@ -609,7 +607,7 @@ pub(parent) fn intrinsic(
             generics.is_empty() &&
                 params == &[text] &&
                 program.types[ret] == TyKind.Unit &&
-                safety == Safety.Safe
+                safety == Safety.Unsafe
         },
         .OutOfMemory | .Unreachable | .NotImplemented | .PanicEnd, None => {
             generics.is_empty() &&

@@ -20,7 +20,8 @@ use core.vec.Vec
 use format_run.FormatMode
 use intrinsics.core_files
 use manifest.folder_path.is_inward
-use manifest.release.{At, CommitId, is_repository}
+use manifest.release.{At, CommitId}
+use manifest.repository.Repository
 use manifest.version.Version
 use target.platform.Target
 use test_run.TestOptions
@@ -164,7 +165,7 @@ impl Format {
 
 @derive(Args)
 pub struct Add {
-    @Place @Arg(help: "The repository", value: "address") pub repository: Repository,
+    @Place @Arg(help: "The repository", value: "address") pub repository: Address,
     @Place @Arg(
         help: "The package's folder in it: its root where none is named",
     ) pub folder: Option[InnerFolder],
@@ -180,7 +181,7 @@ pub struct Add {
 }
 
 impl Add {
-    pub fn wanted(self: &Self) -> Wanted {
+    pub fn wanted(self: &Self, heap: Heap) -> Wanted {
         let folder = match &self.folder {
             Some(folder) => Some(folder.path.as_str()),
             None => None,
@@ -189,7 +190,12 @@ impl Add {
             Some(name) => Some(name.at),
             None => None,
         }
-        Wanted(repository: self.repository.address.as_str(), folder:, label: text(&self.as), at:)
+        Wanted(
+            repository: self.repository.repository.copy(heap),
+            folder:,
+            label: text(&self.as),
+            at:,
+        )
     }
 }
 
@@ -256,11 +262,11 @@ impl Value for Count {
 }
 
 /// The address of a repository.
-pub struct Repository { pub address: String }
+pub struct Address { pub repository: Repository }
 
-impl Value for Repository {
-    fn read(heap: Heap, text: &Str) -> Option[Repository] {
-        is_repository(text).then(|| Repository(address: String.from(heap, text)))
+impl Value for Address {
+    fn read(heap: Heap, text: &Str) -> Option[Address] {
+        Some(Address(repository: Repository.new(heap, text)?))
     }
 
     fn takes(out: &mut Writer) {
@@ -268,7 +274,7 @@ impl Value for Repository {
     }
 
     fn write(self: &Self, out: &mut Writer) {
-        out.write("${self.address}")
+        out.write("${self.repository}")
     }
 }
 
@@ -548,28 +554,34 @@ test "a package is formatted or held to be, or a text of the input" fn(heap: Hea
 @when(test)
 comptime ADDRESS: &Str = "https://example.org/mona/json"
 
+@when(test)
+fn address(heap: Heap) -> Repository {
+    Repository.new(heap, ADDRESS) else { panic("an address") }
+}
+
 test "a package is added from an address" fn(heap: Heap) {
     let digits = "0123456789abcdef0123456789abcdef01234567"
     let version = Version.new("1.4.0") else { panic("a version") }
     let commit = CommitId.new(digits) else { panic("a commit") }
+    let of_commit = ["add", ADDRESS, "--at", digits]
     for case in &[
         (
             args: ["add", ADDRESS].as_slice(),
-            asks: Wanted(repository: ADDRESS, folder: None, label: None, at: None),
+            asks: Wanted(repository: address(heap), folder: None, label: None, at: None),
         ),
         (
             args: &["add", "--as", "j", ADDRESS, "--at", "v1.4.0", "library/json"],
             asks: Wanted(
-                repository: ADDRESS,
+                repository: address(heap),
                 folder: Some("library/json"),
                 label: Some("j"),
                 at: Some(At.Tag(version)),
             ),
         ),
         (
-            args: &["add", ADDRESS, "--at", digits],
+            args: &of_commit,
             asks: Wanted(
-                repository: ADDRESS,
+                repository: address(heap),
                 folder: None,
                 label: None,
                 at: Some(At.Commit(commit)),
@@ -577,7 +589,7 @@ test "a package is added from an address" fn(heap: Heap) {
         ),
     ] {
         match asked(heap, case.args) {
-            .Add(add) => assert(add.wanted() == case.asks),
+            .Add(add) => assert(add.wanted(heap) == case.asks),
             _ => panic("an addition is asked for"),
         }
     }

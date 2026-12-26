@@ -3,7 +3,7 @@
 use core.alloc.Heap
 use core.cmp.min
 use core.io_error.IoError
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.string.String
 use core.sync.Mutex
 use load_error.LoadError
@@ -17,7 +17,7 @@ use std.terminal.{Stream, Terminal}
 /// no one to tell, and the exit status says the rest.
 pub fn tell(text: &Str)
         uses Out {
-    Out.write_error(text).drop()
+    Out.write_error(text.as_bytes()).drop()
 }
 
 /// What `tell` writes on.
@@ -41,7 +41,7 @@ pub fn tell_report(heap: Heap, report: &Report)
 /// Writes `text`, which the command was run for, to the standard output: a part of it is no success.
 pub fn print_all(heap: Heap, text: &Str) -> Result[(), LoadError]
         uses Out {
-    of_path(heap, "<stdout>", Out.write(text))
+    of_path(heap, "<stdout>", Out.write(text.as_bytes()))
 }
 
 /// Keeps what is printed.
@@ -54,18 +54,19 @@ impl Printed {
         Printed(text: Mutex.new(String.new(heap)))
     }
 
-    fn keep(self: &Self, text: &Str) {
+    fn keep(self: &Self, bytes: &[u8]) {
+        let text = Str.from_bytes(bytes) else panic("the compiler prints texts alone")
         self.text.lock(|all| all.append(text))
     }
 }
 
 impl Out for &Printed {
-    fn write(self: &Self, text: &Str) -> Result[(), IoError] {
-        Ok(self.keep(text))
+    fn write(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
+        Ok(self.keep(bytes))
     }
 
-    fn write_error(self: &Self, text: &Str) -> Result[(), IoError] {
-        Ok(self.keep(text))
+    fn write_error(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
+        Ok(self.keep(bytes))
     }
 }
 
@@ -74,11 +75,11 @@ impl Out for &Printed {
 struct Full { }
 
 impl Out for Full {
-    fn write(self: &Self, text: &Str) -> Result[(), IoError] {
+    fn write(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
         fail IoError.NoSpace
     }
 
-    fn write_error(self: &Self, text: &Str) -> Result[(), IoError] {
+    fn write_error(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
         fail IoError.NoSpace
     }
 }

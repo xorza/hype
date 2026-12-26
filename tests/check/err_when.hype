@@ -87,6 +87,19 @@ comptime LINUX_13 = LINUX_12
 comptime LINUX_14 = LINUX_13
 comptime LINUX_15 = LINUX_14
 fn too_far() { comptime if LINUX_15 { of_linux() } }
+// Of 256 facts, one counted wherever it stands, and of 257.
+fn is_so(nth: i32) -> bool { nth > 0 }
+comptime FACTS_2 = target.os == Os.Linux && is_so(0)
+comptime FACTS_6 = FACTS_2 && is_so(1) || FACTS_2 && is_so(2)
+comptime FACTS_14 = FACTS_6 && is_so(1) || FACTS_6 && is_so(2)
+comptime FACTS_30 = FACTS_14 && is_so(1) || FACTS_14 && is_so(2)
+comptime FACTS_62 = FACTS_30 && is_so(1) || FACTS_30 && is_so(2)
+comptime FACTS_126 = FACTS_62 && is_so(1) || FACTS_62 && is_so(2)
+comptime FACTS_254 = FACTS_126 && is_so(1) || FACTS_126 && is_so(2)
+comptime FACTS_256 = FACTS_254 && is_so(3) && is_so(4)
+comptime FACTS_257 = FACTS_256 && is_so(5)
+fn long() { comptime if FACTS_256 { of_linux() } }
+fn too_long() { comptime if FACTS_257 { of_linux() } }
 fn matched_wide() {
     comptime if target.os is Os.Linux | Os.Macos { of_linux() } else { of_linux() }
     comptime if 3_u8 is 3 { of_linux() }

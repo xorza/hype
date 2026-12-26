@@ -14,22 +14,23 @@ use program.def.{DefId, DefKind}
 use program.error.SemaError
 use program.error.effect_error.{EffectError, EffectFormWhy, ImplUsesWhy, OperationWhy}
 use program.generic_param.GenericParam
+use program.goal.self_arg
 use program.impl_block.{ImplBlock, ImplId}
 use program.marker.MarkerKind
 use program.reported.Reported
 use program.signature.Signature
-use program.solve.{is_self, self_arg}
 use program.trait_ref.{Bound, NO_STATED, TraitRef}
 use program.ty.{Arg, TyId}
 use program.used_effect.{
     EffectsId, Passing, UsedEffect, effect_pair, is_effect, operation_of, written_generic_count,
 }
-use program.vtable.dyn_why
 use resolve.{Resolver, Wanted, effect_uses}
 use resolve.scope.Scope
 use resolve.traits.{Stating, trait_written}
 use resolve.types.reference
 use syntax.node.{EffectForm, Mutability, NodeId, NodeList}
+use types.solve.is_self
+use types.vtable.dyn_why
 
 /// What a `uses` list is written on, which says how its effects may be passed.
 @derive(Copy, Eq)
@@ -118,11 +119,11 @@ pub(parent) fn read_uses(
         .Own => UsesOf.Fn,
     }
     let effects = effect_uses.used_effects(resolver, used_effects, of, audience)
-    let run = resolver.program.generics[def]
+    let run = resolver.program.defs.generics[def]
     mut effects = match effects.move() {
         Ok(effects) => effects.move(),
         Err(reported) => {
-            resolver.program.used_effects.insert(def, Err(reported)).drop()
+            resolver.program.traits.used_effects.insert(def, Err(reported)).drop()
             return
         },
     }
@@ -131,22 +132,22 @@ pub(parent) fn read_uses(
     for used in &effects {
         if used.passing == Passing.Direct {
             let nth = hidden.start() + ordered.len()
-            ordered.push((def: used.def, param: resolver.program.generic_params[nth]))
+            ordered.push((def: used.def, param: resolver.program.defs.generic_params[nth]))
         }
     }
     ordered.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
     for nth in 0..ordered.len() {
-        resolver.program.generic_params[hidden.start() + nth] = ordered[nth].param
+        resolver.program.defs.generic_params[hidden.start() + nth] = ordered[nth].param
     }
     effects.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
-    let read = resolver.program.effects.intern(effects.as_slice())
-    resolver.program.used_effects.insert(def, Ok(read)).drop()
+    let read = resolver.program.types.effects.intern(effects.as_slice())
+    resolver.program.traits.used_effects.insert(def, Ok(read)).drop()
     mut nth_next = first
     for used in &effects {
         if used.passing == Passing.Direct {
             let nth = nth_next
             nth_next += 1
-            let node = resolver.program.generic_params[run.start() + nth].node
+            let node = resolver.program.defs.generic_params[run.start() + nth].node
             bounds.push(effect_bound(resolver, used.def, nth, node))
         }
     }
@@ -177,8 +178,8 @@ pub(parent) fn effect_bounds(resolver: &mut Resolver) {
         }
         resolver.scope = Scope.of_def(resolver.program, def)
         let bound = effect_bound(resolver, def, 0, resolver.program.defs[def].node)
-        let run = resolver.program.keep_bounds(&[bound])
-        resolver.program.effect_bounds.insert(def, run.start()).drop()
+        let run = resolver.program.defs.keep_bounds(&[bound])
+        resolver.program.traits.effect_bounds.insert(def, run.start()).drop()
     }
 }
 
@@ -191,8 +192,8 @@ pub(parent) fn effect_params_of(
     tys: &mut Vec[TyId],
 ) {
     mut nth = written_generic_count(resolver.program, def)
-    for slot in 0..resolver.program.effects.get(effects).len() {
-        let UsedEffect(def:, passing:) = resolver.program.effects.get(effects)[slot]
+    for slot in 0..resolver.program.types.effects.get(effects).len() {
+        let UsedEffect(def:, passing:) = resolver.program.types.effects.get(effects)[slot]
         tys.push(match passing {
             .Nothing => continue,
             .Direct => {
@@ -235,11 +236,10 @@ pub(parent) fn operation_form(resolver: &mut Resolver, def: DefId, signature: Si
 /// Reads the `uses` of every `impl`, which that of an effect alone has: the effects that the
 /// implementation asks through what it keeps. What a program starts with keeps nothing.
 pub(parent) fn impl_effects(resolver: &mut Resolver) {
-    for block in resolver.program.impls.ids() {
-        let ImplBlock(module:, node:, of:) = resolver.program.impls[block]
-        let (attributes:, used_effects:) = match resolver.program.asts[
-            resolver.program.module(module).file(),
-        ].node(node) {
+    for block in resolver.program.defs.impls.ids() {
+        let ImplBlock(module:, node:, of:) = resolver.program.defs.impls[block]
+        let file = resolver.program.sources.modules[module].file()
+        let (attributes:, used_effects:) = match resolver.program.sources.ast(file).node(node) {
             .Impl(attributes:, used_effects:, ..) => (attributes:, used_effects:),
             // What `@derive` stands for.
             _ => continue,
@@ -269,16 +269,16 @@ pub(parent) fn impl_effects(resolver: &mut Resolver) {
             Err(_) => continue,
         }
         effects.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
-        let effects = resolver.program.effects.intern(effects.as_slice())
-        resolver.program.impl_effects.insert(block, effects).drop()
+        let effects = resolver.program.types.effects.intern(effects.as_slice())
+        resolver.program.traits.impl_effects.insert(block, effects).drop()
     }
 }
 
 /// Reads whether the impl `block` of `header` is marked `@default`: one of an effect, on a
 /// type with no fields, which a program makes with nothing. An effect has one at most.
 pub(parent) fn effect_default(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
-    let node = resolver.program.impls[block].node
-    match resolver.program.impls[block].of {
+    let node = resolver.program.defs.impls[block].node
+    match resolver.program.defs.impls[block].of {
         .Trait(derived: None, ..) => { },
         _ => { return },
     }
@@ -287,7 +287,8 @@ pub(parent) fn effect_default(resolver: &mut Resolver, block: ImplId, header: Tr
         _ => { panic("a written block's node is its `impl`") },
     }
     let file = resolver.scope.file
-    let marker = resolver.program.asts[file]
+    let marker = resolver.program.sources
+        .ast(file)
         .list(attributes)
         .iter()
         .find(|marker| MarkerKind.of(resolver.program, file, **marker) == MarkerKind.Default)
@@ -297,7 +298,7 @@ pub(parent) fn effect_default(resolver: &mut Resolver, block: ImplId, header: Tr
     let has_no_field = match resolver.program.types[self_ty] {
         .Adt(def:, ..) => {
             resolver.program.defs[def].kind == DefKind.Struct &&
-                resolver.program.generics[def].is_empty() &&
+                resolver.program.defs.generics[def].is_empty() &&
                 (match adt_fields(resolver.program, def) {
                     Some(run) => run.is_empty(),
                     None => false,
@@ -309,7 +310,7 @@ pub(parent) fn effect_default(resolver: &mut Resolver, block: ImplId, header: Tr
         resolver.error(SemaError.Effect(EffectError.DefaultForm(at))).drop()
         return
     }
-    if resolver.program.effect_defaults.get(&header.def) is Some(first) {
+    if resolver.program.traits.effect_defaults.get(&header.def) is Some(first) {
         let first = resolver.program.header_location(*first)
         resolver.error(SemaError.Effect(EffectError.DefaultTwice(at:, first:))).drop()
         return
@@ -320,5 +321,5 @@ pub(parent) fn effect_default(resolver: &mut Resolver, block: ImplId, header: Tr
         resolver.error(SemaError.Effect(EffectError.WhenOfDefault(at))).drop()
         return
     }
-    resolver.program.effect_defaults.insert(header.def, block).drop()
+    resolver.program.traits.effect_defaults.insert(header.def, block).drop()
 }

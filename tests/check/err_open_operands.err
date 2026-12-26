@@ -1,0 +1,21 @@
+src/main.hype:20:25: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let a = None < Some(0)
+                        ^
+src/main.hype:21:18: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let b = Some(1) == Some(2)
+                 ^
+src/main.hype:22:19: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let c = [Some(3), None, Some(4)]
+                  ^
+src/main.hype:24:13: error: `Plain` does not implement `Eq`
+    let d = None == Some(Plain(n: 1))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^
+hype.core/src/option.hype:16:13: note: required by this impl
+impl[T: Eq] Eq for Option[T] { }
+            ^^
+src/main.hype:25:13: error: nothing here states the argument of `T`: a call states it in `[]`
+    let e = None == None
+            ^^^^
+src/main.hype:28:25: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let g: &dyn Hash = &7
+                        ^

@@ -8,6 +8,8 @@
 use bits.rotate_left_32
 use byteorder.{be_put_u32, be_u32}
 use core.alloc.Heap
+use core.mem.wipe
+use core.ops.Destroy
 use core.panic.assert
 use core.simd.Simd
 use test_data.{array, hex, unhex}
@@ -99,6 +101,12 @@ impl Block {
         blocks[5] = b5.aes_last_round(last)
         blocks[6] = b6.aes_last_round(last)
         blocks[7] = b7.aes_last_round(last)
+    }
+}
+
+impl Destroy for Block {
+    fn destroy(self: &mut Self) {
+        wipe(&mut self.round_keys, Simd.filled(0))
     }
 }
 

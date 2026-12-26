@@ -63,7 +63,7 @@ export fn renamable(
             meaning = *one
         }
     }
-    let name = program.files()[file].slice(named.at)
+    let name = program.sources.files()[file].slice(named.at)
     for one in &with_its_kin(program, meaning) {
         let node = match *one {
             .Declared(node) => node,
@@ -71,16 +71,17 @@ export fn renamable(
             .Module(_) => fail String.from(heap, "a module has the name of its file"),
             .Undeclared => panic("what a name stands for is declared"),
         }
-        let source = program.files()[node.file].name()
+        let source = program.sources.files()[node.file].name()
         if !is_inside(folder, source) {
             fail String.from(heap, "`${name}` is declared outside of this folder, in ${source}")
         }
-        if program.ast(node.file).node(node.node) is .Fn(linkage: .Extern, ..) | .ExternLet(..) {
+        if program.sources.ast(node.file).node(node.node) is
+                .Fn(linkage: .Extern, ..) | .ExternLet(..) {
             fail String.from(heap, "`${name}` is a name of another language")
         }
     }
     let place = declared_at(program, meaning) else { panic("what a name stands for is declared") }
-    let own_name = program.files()[place.file].slice(place.span)
+    let own_name = program.sources.files()[place.file].slice(place.span)
     if own_name != name {
         fail String.from(heap, "`${name}` stands for `${own_name}`, whose name may be changed")
     }
@@ -89,7 +90,7 @@ export fn renamable(
 
 fn is_field(program: &Program, meaning: Meaning) -> bool {
     match meaning {
-        .Declared(node) => program.ast(node.file).node(node.node) is .FieldDecl(..),
+        .Declared(node) => program.sources.ast(node.file).node(node.node) is .FieldDecl(..),
         _ => false,
     }
 }
@@ -113,9 +114,9 @@ export fn rename(
     let old = of.name.as_str()
     mut changes: Vec[Change] = Vec.new(heap)
     mut starts: Vec[usize] = Vec.new(heap)
-    for in_file in program.files().ids() {
-        let source = &program.files()[in_file]
-        let tokens = program.ast(in_file).tokens()
+    for in_file in program.sources.files().ids() {
+        let source = &program.sources.files()[in_file]
+        let tokens = program.sources.ast(in_file).tokens()
         starts.clear()
         if names_of(program, in_file) is Some(names) {
             for one in names {
@@ -177,9 +178,9 @@ export fn rename(
 
 /// Whether the names of all files are known, or why not.
 pub fn names_known(program: &Program) -> Result[(), String] {
-    for one in program.files().ids() {
-        if !program.ast(one).errors().is_empty() {
-            let source = program.files()[one].name()
+    for one in program.sources.files().ids() {
+        if !program.sources.ast(one).errors().is_empty() {
+            let source = program.sources.files()[one].name()
             fail String.from(
                 program.heap,
                 "${source} has a syntax error, so not all its names are known",
@@ -191,14 +192,14 @@ pub fn names_known(program: &Program) -> Result[(), String] {
 
 /// The part of a file in which a name may stand for one of `meant`. `None` where none may.
 fn reach_in(program: &Program, meant: &[Meaning], file: FileId) -> Option[Span] {
-    let text = program.files()[file].text()
-    let package = program.module(program.file_modules[file]?).package
+    let text = program.sources.files()[file].text()
+    let package = program.sources.modules[program.sources.module_of(file)?].package
     for one in meant {
         let node = match *one {
             // Of a body, or of what is before one.
             .Binding(token) => {
                 if token.file == file {
-                    return Some(item_around(program.ast(file), text, token.token))
+                    return Some(item_around(program.sources.ast(file), text, token.token))
                 }
                 continue
             },
@@ -208,8 +209,8 @@ fn reach_in(program: &Program, meant: &[Meaning], file: FileId) -> Option[Span] 
         let is_reached = if is_private(program, node) {
             node.file == file
         } else {
-            program.file_modules[node.file] is Some(owner) &&
-                depends_on(program, package, program.module(owner).package)
+            program.sources.module_of(node.file) is Some(owner) &&
+                depends_on(program, package, program.sources.modules[owner].package)
         }
         if is_reached {
             return Some(Span.new(0, text.len()))
@@ -238,7 +239,7 @@ fn is_private(program: &Program, node: NodeKey) -> bool {
     let def = &program.defs[def]
     let is_apart = match def.parent {
         .Module => true,
-        .Impl(block) => program.impls[block].of is .Ty(..),
+        .Impl(block) => program.defs.impls[block].of is .Ty(..),
         .Trait(_) | .Struct(..) | .Body(..) => false,
     }
     is_apart && def.visibility == Visibility.Private
@@ -249,7 +250,7 @@ fn depends_on(program: &Program, from: PackageId, to: PackageId) -> bool {
     if from == to {
         return true
     }
-    for (value: next, ..) in program.package(from).dependencies.iter() {
+    for (value: next, ..) in program.sources.packages[from].dependencies.iter() {
         if depends_on(program, *next, to) {
             return true
         }
@@ -260,7 +261,7 @@ fn depends_on(program: &Program, from: PackageId, to: PackageId) -> bool {
 /// Where a file has a name written `name` that the check says nothing of: in code for another machine, in a
 /// function that reflects and that nothing calls, or where something is wrong.
 fn unread_name(program: &Program, file: FileId, reach: Span, name: &Str) -> Option[usize] {
-    let text = program.files()[file].text()
+    let text = program.sources.files()[file].text()
     if !text.contains(name) {
         return None
     }
@@ -271,7 +272,7 @@ fn unread_name(program: &Program, file: FileId, reach: Span, name: &Str) -> Opti
         }
     }
     known.as_mut_slice().sort()
-    let tokens = program.ast(file).tokens()
+    let tokens = program.sources.ast(file).tokens()
     mut before = TokenKind.Newline
     mut next = 0_usize
     for token in tokens.ids() {
@@ -297,7 +298,7 @@ fn unread_name(program: &Program, file: FileId, reach: Span, name: &Str) -> Opti
 }
 
 pub fn place_text(program: &Program, file: FileId, offset: usize) -> String {
-    let source = &program.files()[file]
+    let source = &program.sources.files()[file]
     let at = source.line_col(offset)
     String.from(program.heap, "${source.name()}:${at.line + 1}:${at.col + 1}")
 }
@@ -305,7 +306,7 @@ pub fn place_text(program: &Program, file: FileId, offset: usize) -> String {
 /// How many packages have a `main` that a system starts.
 fn entry_count(program: &Program) -> usize {
     mut count = 0_usize
-    for package in &program.packages {
+    for package in &program.sources.packages {
         if package.entry is Some(_) {
             count += 1
         }
@@ -401,7 +402,7 @@ impl Moves {
 /// Every name of the program that stands for what is declared, in order.
 fn links(program: &Program, moves: &Moves) -> Vec[Link] {
     mut links: Vec[Link] = Vec.new(program.heap)
-    for file in program.files().ids() {
+    for file in program.sources.files().ids() {
         let names = names_of(program, file) else { continue }
         for NameUse(start:, meaning:, ..) in names {
             let place = declared_at(program, *meaning) else { continue }

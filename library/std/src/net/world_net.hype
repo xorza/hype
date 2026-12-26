@@ -1,5 +1,6 @@
 //! The `Net` of a `World`: its tasks wait for the sockets of a network in memory.
 
+use bench.allocation_count
 use channel.Channel
 use clock.{Clock, Duration}
 use core.alloc.Heap
@@ -14,6 +15,7 @@ use net.net_error.NetError
 use net.network.Answer
 use net.socket.{Accepted, Bound, Received}
 use random.{Random, SeededRandom}
+use random.handed.HandedRandom
 use tasks.{Tasks, task}
 use tasks.source.{Side, Source}
 use tasks.task.{Task, spend, this_task}
@@ -126,18 +128,18 @@ impl Net for WorldNet {
     }
 
     async fn connect_tcp(self: &Self, to: Address) -> Result[usize, NetError] {
-        task.begin(self.task().await()).await()?
+        unsafe { task.begin(self.task().await()).await()? }
         let now = self.world.now_ns()
         self.connected(self.world.network(|network| network.connect(to, now))).await()
     }
 
     async fn connect_unix(self: &Self, path: &Str) -> Result[usize, NetError] {
-        task.begin(self.task().await()).await()?
+        unsafe { task.begin(self.task().await()).await()? }
         self.connected(self.world.network(|network| network.connect_at(path))?).await()
     }
 
     async fn resolve(self: &Self, heap: Heap, name: &Str) -> Result[Vec[Ip], NetError] {
-        task.begin(self.task().await()).await()?
+        unsafe { task.begin(self.task().await()).await()? }
         self.world.network(|network| network.resolve(heap, name))
     }
 
@@ -202,7 +204,7 @@ impl Net for WorldNet {
     }
 
     async fn send(self: &Self, socket: usize, bytes: &[u8], to: Address) -> Result[(), NetError] {
-        task.begin(self.task().await()).await()?
+        unsafe { task.begin(self.task().await()).await()? }
         self.world.network(|network| network.send(socket, bytes, to))
     }
 
@@ -221,15 +223,6 @@ impl Net for WorldNet {
 
     fn close(self: &Self, number: usize) {
         self.world.network(|network| network.close(number))
-    }
-}
-
-@when(test)
-struct Zeros { }
-
-impl Random for Zeros {
-    fn bits(self: &Self) -> u64 {
-        0
     }
 }
 
@@ -377,7 +370,7 @@ test "a connection by name that is stopped says so" fn(heap: Heap)
         let both = world.run(
             async || Tasks.race(
                 async || connected_to(heap).await(),
-                async || Tasks.sleep(Duration(ns: 5_000_000)).await().drop(),
+                async || Tasks.sleep(Duration.from_ms(5)).await().drop(),
             ).await(),
         )
         assert(both.left == Err(NetError.Stopped))
@@ -477,7 +470,7 @@ test "a connection is cut now and then, where the weather is so" fn(heap: Heap)
 test "what is sent takes ten microseconds at the least" fn(heap: Heap)
         uses Tasks {
     let world = World.new(heap, Weather.USUAL)
-    with Random = Zeros() {
+    with Random = HandedRandom.new(&[]) {
         assert(asked(heap, &world, &[1]) is Ok(_))
     }
     // The connection, what is asked and what is answered.
@@ -493,7 +486,7 @@ test "an address that is silent never answers, and the others do" fn(heap: Heap)
         world.run(async || {
             let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
             defer listener.close()
-            let time = Duration(ns: 1_000_000_000)
+            let time = Duration.from_s(1)
             let at = Address(ip: silent, port: 80)
             let late = Tasks.timeout(time, async || Net.connect_to(at).await()).await()
             assert(error_of(late.move(), |stream| stream.close()) == NetError.TimedOut)
@@ -509,7 +502,7 @@ test "an address that is silent never answers, and the others do" fn(heap: Heap)
 test "what is written at once waits for no room and no other task" fn(heap: Heap)
         uses Tasks {
     let world = World.new(heap, Weather.USUAL)
-    with Random = Zeros() {
+    with Random = HandedRandom.new(&[]) {
         with Net = world.net() {
             world.run(async || {
                 let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
@@ -599,7 +592,7 @@ async fn pair(listener: &TcpListener) -> (near: TcpStream, far: TcpStream) from 
 }
 
 @when(test)
-comptime LONG: Duration = Duration(ns: 1_000_000_000)
+comptime LONG: Duration = Duration.from_s(1)
 
 test "a connection holds 64 KiB that nobody reads" fn(heap: Heap)
         uses Random, Tasks {
@@ -657,7 +650,7 @@ async fn hand_out(
 )
         uses Clock, Net, Random, Tasks {
     mut left = 3_u32
-    Tasks.serve(
+    Net.serve(
         heap,
         2,
         async || {
@@ -719,6 +712,46 @@ test "what a library opened is its caller's to use, in a run for each" fn(heap: 
     assert(now.load() == 3)
     // 2 + 4 + 6
     assert(sum.load() == 12)
+}
+
+/// How many blocks a run of `count` items asks for, four at once, each of which adds its number to `sum`.
+@when(test)
+async fn blocks_asked(heap: Heap, count: u32, sum: &Atomic[u32]) -> u64
+        uses Clock, Net, Random, Tasks {
+    let before = allocation_count()
+    mut nth = 0_u32
+    Net.serve(
+        heap,
+        4,
+        async || {
+            nth += 1
+            (nth <= count).then(|| nth)
+        },
+        async |item| {
+            // So four are there at once.
+            Tasks.sleep(Duration.from_ms(1)).await().drop()
+            sum.add(item).drop()
+        },
+    ).await()
+    allocation_count() - before
+}
+
+test "a server asks for memory for each place and not for each item" fn(heap: Heap)
+        uses Random, Tasks {
+    let world = World.new(heap, Weather.USUAL)
+    let sum: Atomic[u32] = Atomic.new(0)
+    with Net = world.net() {
+        with Clock = world.clock() {
+            world.run(async || {
+                let four = blocks_asked(heap, 4, &sum).await()
+                assert(four > 0)
+                assert(blocks_asked(heap, 100, &sum).await() == four)
+                assert(blocks_asked(heap, 1, &sum).await() < four)
+            })
+        }
+    }
+    // 1 + 2 + 3 + 4, 1 + 2 + .. + 100 and 1
+    assert(sum.load() == 10 + 5_050 + 1)
 }
 
 @when(test)

@@ -2,6 +2,7 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/common_state.rs
 
+use certificate_error.CertificateError
 use core.alloc.Heap
 use core.cmp.{Eq, min}
 use core.fmt.Show
@@ -24,7 +25,6 @@ use suites.SupportedCipherSuite
 use tls12.cipher.Tls12MessageEncrypter
 use tls13.Tls13CipherSuite
 use vecbuf.ByteQueue
-use verification.error.CertificateError
 
 /// Connection state common to both client and server connections.
 pub struct CommonState {
@@ -57,6 +57,7 @@ pub struct CommonState {
 }
 
 /// Describes which sort of handshake happened.
+@non_exhaustive
 @derive(Copy, Eq, Show)
 export enum HandshakeKind {
     /// A full handshake.

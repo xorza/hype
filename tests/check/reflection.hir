@@ -60,6 +60,14 @@ main.main() -> ()
     Drop: ()
       Call plain[u8]: u8
         Literal 3: u8
+    Drop: ()
+      Call told[Point]: &Str
+        Ref: &Point
+          Binding p: Point
+    Drop: ()
+      Call told[u8]: &Str
+        Ref: &u8
+          Literal 3: u8
     Let zero: f32
       Call first[Point, f32]: f32
         Ref: &Point
@@ -172,6 +180,53 @@ main.arms[Shape](e: &Shape, own: Shape) -> Shape
         Move: Shape
           Binding own: Shape
       Binding own: Shape
+main.IS_NUMBER() -> bool
+  Literal false: bool
+main.comptime() -> bool
+  Literal false: bool
+main.told[Point](x: &Point) -> &Str
+  Block: &Str
+    Literal (): ()
+    Let number: main.told[Point].{closure#0}
+      Closure: main.told[Point].{closure#0}
+    value: CallFn: &Str
+      Binding x: &Point
+      Unsize: &fn(&Point) -> &Str
+        Ref: &main.told[Point].{closure#0}
+          Binding number: main.told[Point].{closure#0}
+main.told[Point].{closure#0}(x#1: &Point) -> &Str
+  Block: &Str
+    value: Chosen 0: &Str
+      Block: &Str
+        value: Literal "other": &Str
+main.IS_NUMBER() -> bool
+  Literal true: bool
+main.comptime() -> bool
+  Literal true: bool
+main.told[u8](x: &u8) -> &Str
+  Block: &Str
+    Literal (): ()
+    Let number: main.told[u8].{closure#0}
+      Closure: main.told[u8].{closure#0}
+    value: CallFn: &Str
+      Binding x: &u8
+      Unsize: &fn(&u8) -> &Str
+        Ref: &main.told[u8].{closure#0}
+          Binding number: main.told[u8].{closure#0}
+main.told[u8].{closure#0}(x#1: &u8) -> &Str
+  Block: &Str
+    value: Chosen 0: &Str
+      Block: &Str
+        value: If: &Str
+          cond: Eq: bool
+            Deref: u8
+              Binding x#1: &u8
+            Deref: u8
+              Binding x#1: &u8
+          then: Block: &Str
+            value: Literal "number": &Str
+          else: Block: &Str
+            value: Literal "none": &Str
 main.comptime() -> bool
   Literal false: bool
 main.first[Point, f32](x: &Point) -> f32

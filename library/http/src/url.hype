@@ -5,6 +5,7 @@ use core.cmp.Eq
 use core.fmt.{Show, Writer}
 use core.iter.Iterator
 use core.marker.Copy
+use core.number.Parse
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
@@ -22,6 +23,7 @@ export struct Url {
     target: String,
 }
 
+/// It stays these two, which are all that HTTP goes by.
 @derive(Copy, Eq)
 export enum Scheme { Http, Https }
 
@@ -35,6 +37,7 @@ pub struct Origin {
 }
 
 /// Why a text is no `Url`.
+@non_exhaustive
 @derive(Copy, Eq)
 export enum UrlError {
     /// It does not start with a scheme, as `example.org/a`.
@@ -263,7 +266,7 @@ impl Machine {
         if authority.strip_prefix("[") is Some(inside) {
             let (before:, after:) = split_at_first(inside, "]")
             let after = after else { fail UrlError.BadHost }
-            let ip = Ip.parse(before) else { fail UrlError.BadHost }
+            let ip = Ip.parse(before) catch _ { fail UrlError.BadHost }
             if ip is .V4(_) {
                 fail UrlError.BadHost
             }

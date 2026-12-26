@@ -209,10 +209,7 @@ fn decided(a: Bounds, b: Bounds) -> Option[bool] {
 }
 
 fn not(holds: Option[bool]) -> Option[bool] {
-    match holds {
-        Some(holds) => Some(!holds),
-        None => None,
-    }
+    holds.map(|holds| !holds)
 }
 
 /// Whether a sum is no more than `most`.

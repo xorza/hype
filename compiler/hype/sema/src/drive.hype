@@ -1,0 +1,225 @@
+//! The check of a program, at once or in steps, each short enough for an editor to wait for.
+
+use check.Checker
+use core.alloc.Heap
+use core.iter.Iterator
+use core.mem.replace
+use core.panic.{assert, panic, unreachable}
+use core.string.String
+use core.vec.Vec
+use drive.entry.entries
+use drive.frame.lay_out_frames
+use drive.instances.{Reach, RunBy, check_defaults}
+use drive.read.read_program
+use program.Program
+use program.def.DefId
+use program.effect_packages.hold_to_effect_lists
+use program.limits.{Limits, RUN}
+use program.progress.Progress
+use program.tests.{empty_program, rendered}
+use resolve.Resolver
+use resolve.dyn_types.refuse_dyns
+use source.source_file.{FileId, file_of}
+
+/// Checks every module added, once: what is wrong is in
+/// [`diagnostics`](Program::diagnostics) after it, and a function with nothing wrong has its
+/// body ready to run.
+/// A program with a syntax error is not checked: a tree with a part missing is not what
+/// was written, and an error found in it could be an error of the tree alone. As Go's
+/// compiler stops after the parser where a file does not parse.
+export fn check(program: &mut Program) {
+    check_into(program, RUN)
+}
+
+/// [`check`], and appends the body of each function that has nothing wrong
+/// as it is checked, with the type of every expression: what a test of the checker
+/// reads. A body lives no longer than its check, so this is the one time it can be
+/// written.
+export fn check_with_hir(program: &mut Program, hir: &mut String) {
+    program.told.hir_dump = Some(String.new(program.heap))
+    check_into(program, RUN)
+    hir.append((replace(&mut program.told.hir_dump, None) else { unreachable() }))
+}
+
+/// As [`check`], to other limits: a test lowers one to reach it.
+pub fn check_into(program: &mut Program, limits: Limits) {
+    read_program(program, limits)
+    assert(check_more(program, || false))
+}
+
+/// Checks the bodies in a file of `program` that are not checked yet, once the declarations are read, until `pause`
+/// says to stop, asked before each. Gives whether it is through.
+export fn check_file(program: &mut Program, file: FileId, pause: &mut fn() -> bool) -> bool {
+    let (next:, end:) = match program.progress {
+        .Bodies(next:, end:) => (next:, end:),
+        // They were checked with the rest.
+        _ => return true,
+    }
+    let module = program.sources.module_of(file) else { return true }
+    mut checker = Checker.new(program, module)
+    for index in next..end {
+        let def = DefId.new(index)
+        if checker.names.program.defs[def].module != module {
+            continue
+        }
+        if pause() {
+            return false
+        }
+        checker.definition(def)
+    }
+    true
+}
+
+/// Checks the body in `file` that holds `offset`, where the cursor of an editor is, and no other.
+export fn check_cursor(program: &mut Program, file: FileId, offset: usize) {
+    // A library that is not what the compiler asks for has no body to check.
+    let end = match program.progress {
+        .Bodies(end:, ..) => end,
+        _ => return,
+    }
+    let module = program.sources.module_of(file) else { return }
+    mut checker = Checker.new(program, module)
+    for index in 0..end {
+        let def = checker.names.program.defs[DefId.new(index)]
+        if def.module == module {
+            let at = checker.names.program.node_location(file, def.node).span
+            if at.start() <= offset && offset < at.end() {
+                checker.definition(DefId.new(index))
+            }
+        }
+    }
+}
+
+/// Goes on with the check, in the order the program is written in, until all is checked or `pause` says
+/// to stop, asked before each body, each default, and each instance. Gives whether it is through.
+export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
+    loop {
+        // It is set again by each stage that is left, so none is worked on twice.
+        match replace(&mut program.progress, Progress.Done) {
+            .Unread | .Reading(..) => { panic("the declarations are read first") },
+            .Stopped => {
+                program.progress = Progress.Stopped
+                return true
+            },
+            .Bodies(next:, end:) => {
+                let first = program.sources.modules.ids().next() else { unreachable() }
+                let next = Checker.new(program, first).run(next, end, pause)
+                if next is Some(next) {
+                    program.progress = Progress.Bodies(next:, end:)
+                    return false
+                }
+                program.progress = Progress.Defaults(0)
+            },
+            .Defaults(next) => {
+                if check_defaults(program, next, pause) is Some(next) {
+                    program.progress = Progress.Defaults(next)
+                    return false
+                }
+                entries(program)
+                if program.sources.modules.ids().next() is Some(first) {
+                    refuse_dyns(&mut Resolver.new(program, first), 0)
+                }
+                mut roots = Vec.new(program.heap)
+                for (key: root, ..) in &program.mirs {
+                    roots.push((instance: *root, depth: 0_usize))
+                }
+                let reach = Reach.new(program, roots.move(), RunBy.Executable)
+                program.progress = Progress.Instances(reach.move())
+            },
+            .Instances(mut reach) => {
+                let reached = reach.run(program, pause) else {
+                    program.progress = Progress.Instances(reach.move())
+                    return false
+                }
+                hold_to_effect_lists(program)
+                // Every body is checked, and one with an error reported, so what is not reached is
+                // not asked for.
+                if reached is Err(_) {
+                    program.assert_reported().drop()
+                }
+                program.told.assert_paid()
+                if reached is Ok(_) && !program.has_error() {
+                    lay_out_frames(program)
+                }
+            },
+            .Done => return true,
+        }
+    }
+}
+
+/// A program of two modules, each with an error, an instance and a comptime value.
+@when(test)
+fn two_modules(heap: Heap) -> (program: Program, b: FileId) {
+    (mut program:, let package:) = empty_program(heap)
+    let main = "
+        use b.{same, SIZE}
+        comptime TWICE = SIZE + SIZE
+        fn main() {
+            let a = same(TWICE)
+            let b: bool = 1_u8
+        }
+    "
+    let b = "
+        pub comptime SIZE = 2_usize
+        pub fn same[T](x: T) -> T { x }
+        fn wrong() -> u8 { true }
+    "
+    program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)).drop()
+    let b = program.add_module(package, &["b"], file_of(heap, "src/b.hype", b))
+    let b = program.sources.modules[b].file
+    (program: program.move(), b:)
+}
+
+test "a program with no module has nothing to check" fn(heap: Heap) {
+    (mut program:, ..) = empty_program(heap)
+    read_program(&mut program, RUN)
+    assert(check_more(&mut program, || panic("nothing is checked")))
+    assert(program.diagnostics().is_empty())
+}
+
+test "a program with a syntax error is checked no further" fn(heap: Heap) {
+    (mut program:, let package:) = empty_program(heap)
+    let main = "fn main() { let a: bool = 1_u8 }\nfn"
+    let main = program.add_module(package, &["main"], file_of(heap, "src/main.hype", main))
+    read_program(&mut program, RUN)
+    assert(program.progress is .Stopped)
+    let main = program.sources.modules[main].file
+    assert(check_file(&mut program, main, || panic("nothing is checked")))
+    assert(check_more(&mut program, || panic("nothing is checked")))
+    assert(program.progress is .Stopped)
+    assert(!program.is_sound())
+}
+
+test "a check in steps finds what one at once does" fn(heap: Heap) {
+    mut (program: whole, ..) = two_modules(heap)
+    check(&mut whole)
+
+    (program: mut stepped, let b:) = two_modules(heap)
+    read_program(&mut stepped, RUN)
+    // One that is told to stop at once checks nothing.
+    assert(!check_file(&mut stepped, b, || true))
+    assert(rendered(&stepped).is_empty())
+    assert(check_file(&mut stepped, b, || false))
+    let error = "
+        src/b.hype:3:20: error: expected `u8`, found `bool`
+        fn wrong() -> u8 { true }
+                           ^^^^
+
+    "
+    assert(rendered(&stepped).as_str() == error)
+
+    // It is asked before each step: every other time it says to stop.
+    mut step_count = 0_usize
+    mut is_over = false
+    while !check_more(&mut stepped, || {
+        is_over = !is_over
+        is_over
+    }) {
+        step_count += 1
+    }
+    // One before the first of the five definitions and of the bodies of the two comptime values, which are
+    // walked last, as nothing else with a body has no error.
+    assert(step_count == 7)
+    assert(rendered(&stepped) == rendered(&whole))
+    assert(check_more(&mut stepped, || true))
+}

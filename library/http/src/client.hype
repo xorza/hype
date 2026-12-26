@@ -19,7 +19,7 @@ use std.clock.{Clock, Duration}
 use std.net.Net
 use std.random.Random
 use std.tasks.Tasks
-use tls.client.config.ClientConfig
+use tls.client_config.ClientConfig
 use url.Url
 use way.Way
 
@@ -41,10 +41,7 @@ export struct Answer {
 /// A request whose body is written piece by piece, and its answer. One task may write as another reads, and what a server
 /// answers before it has read all is there at once.
 @must_close
-export struct Exchange {
-    /// What is answered, behind what `answer` gives.
-    export body: Body,
-}
+export struct Exchange { body: Body }
 
 impl Client {
     /// A client that takes a server of https to be who it says where `config` does.
@@ -195,7 +192,7 @@ impl Client {
             let is_of_one = stream.way() is .One(_)
             stream.close()
             let is_unseen = is_worn && error.is_gone() && method.is_idempotent()
-            if !is_unseen && error != HttpError.Refused || again_count == AGAIN_COUNT_MAX {
+            if !is_unseen && error != HttpError.NotLookedAt || again_count == AGAIN_COUNT_MAX {
                 fail error
             }
             again_count += 1
@@ -231,7 +228,7 @@ impl Answer {
             uses Clock, Net, Random, Tasks {
         mut room: Array[u8, LEFT_MAX] = Array.filled(0)
         mut length = 0_usize
-        Tasks.timeout(LEFT_TIME, async || {
+        let left: Result[(), HttpError] = Tasks.timeout(LEFT_TIME, async || {
             while length < LEFT_MAX {
                 let count = self.body.read(&mut room[length..]).await()?
                 if count == 0 {
@@ -241,7 +238,7 @@ impl Answer {
             }
             Ok(())
         }).await()
-            .drop()
+        left.drop()
         self.close()
     }
 }
@@ -249,19 +246,24 @@ impl Answer {
 /// How much is read of a body that nobody asked for, and for how long, so that its connection is kept: more costs as much as
 /// another connection.
 comptime LEFT_MAX = 4096_usize
-comptime LEFT_TIME: Duration = Duration(ns: 100_000_000)
+comptime LEFT_TIME: Duration = Duration.from_ms(100)
 
 /// How often a request is sent again, as it did not come to the server or was refused unseen.
 comptime AGAIN_COUNT_MAX = 3_usize
 
 impl Exchange {
+    /// What is answered, behind what `answer` gives.
+    export fn body(self: &Self) -> &Body {
+        &self.body
+    }
+
     /// Writes more of the body. It is on its way then, but is not known to have come.
     export async fn write(self: &Self, bytes: &[u8]) -> Result[(), HttpError]
             uses Clock, Net, Random, Tasks {
         self.body.way().write(bytes).await()
     }
 
-    /// Says that the body is over. `WrongLength` where that is not where it was said to be.
+    /// Says that the body is over. `BodyLength` where that is not where it was said to be.
     export async fn finish(self: &Self) -> Result[(), HttpError]
             uses Net, Tasks {
         self.body.way().finish(None).await()

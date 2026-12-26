@@ -17,13 +17,14 @@ use names.{Item, LineKey, Named, Names}
 use scopes.is_param
 use sema.program.Program
 use sema.program.comptime_value.{Global, GlobalId}
-use sema.program.frame.room_offset
 use sema.program.instance.{Instance, InstanceId}
 use sema.program.intrinsic.START_WORDS
-use sema.program.layouts.layout
 use sema.program.names.{instance_path, run_file}
-use sema.program.package.Symbol
-use sema.program.vtable.{VTableId, vtable_upcasts}
+use sema.program.vtable.VTableId
+use sema.types.frame.room_offset
+use sema.types.layouts.layout
+use sema.types.vtable.vtable_upcasts
+use sema.value.symbol.Symbol
 use source.source_file.FileId
 use system.System
 use types.Types
@@ -136,10 +137,7 @@ impl Symbols {
             .Function(item) => return SymbolRef.Function(self.function(item)),
             .Moved => return SymbolRef.Moved,
             .Import(name:, library:) => {
-                let library = match library {
-                    Some(library) => Some(names.text_of(library)),
-                    None => None,
-                }
+                let library = library.map(|library| names.text_of(library))
                 return SymbolRef.Import(self.import(names.text_of(name), library))
             },
             .Line(key:, line:) => self.line(key, names.text_of(line)),
@@ -282,7 +280,7 @@ impl Symbols {
             return *inlinee
         }
         let at = program.def_location(program.instances[instance].def)
-        let start = program.files[at.file].line_col(at.span.start())
+        let start = program.sources.files()[at.file].line_col(at.span.start())
         let source = self.source(program, at.file)
         let declared = SourcePlace(source:, line: start.line + 1, col: start.col + 1)
         let name = instance_path(program, program.instances[instance])
@@ -330,7 +328,7 @@ impl Symbols {
         mut open = Vec.new(self.heap)
         let made = self.datum_of(program, global, &mut open)
         while open.pop() is Some((datum:, global:)) {
-            for link in program.global(global).links {
+            for link in program.data.get(global).links {
                 let target = match link.target {
                     .Text(text) => self.text(program, text),
                     .Global(global) => self.datum_of(program, global, &mut open),
@@ -354,7 +352,7 @@ impl Symbols {
         if self.globals.get(&global) is Some(datum) {
             return *datum
         }
-        let (ty:, bytes:, links:) = program.global(global)
+        let (ty:, bytes:, links:) = program.data.get(global)
         let layout = layout(program, ty) else { panic("a comptime value's type is no error") }
         let align = usize.from(layout.align)
         let kind = if links.is_empty() { DatumKind.ReadOnly } else { DatumKind.Addresses }

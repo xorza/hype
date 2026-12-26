@@ -15,11 +15,11 @@ use mir.{ENTRY, Point}
 use mir.lower.{Given, Implementation}
 use program.Program
 use program.def.DefId
-use program.effect_holds.any_held
 use program.error.SemaError
 use program.error.effect_error.{EffectError, EffectHeld}
 use program.ty.{DynTy, TyId, TyKind}
 use program.used_effect.{is_effect, is_shared_effect, operation_of, written_generic_count}
+use types.effect_holds.any_held
 
 /// Where a closure a value holds may come from.
 @derive(Copy)

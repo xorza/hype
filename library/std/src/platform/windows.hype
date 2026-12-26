@@ -19,7 +19,7 @@ use intrinsics.{
     thread_entry,
 }
 use platform.buffer.{Buffer, SIZE, new_buffer}
-use platform.console_text.{CTRL_Z, read_console_text}
+use platform.console_text.{CTRL_Z, give_units, read_console_text}
 use platform.{kernel32, system, windows_folder, windows_start}
 use platform.system.{FAULT_STACK, Tried, Wanted}
 use platform.utf16.{Units, Utf8Writer}
@@ -38,11 +38,13 @@ comptime APPEND = 0x120114_u32
 pub(parent) comptime SHARE_ALL = 7_u32
 pub(parent) comptime OPEN_EXISTING = 3_u32
 comptime OPEN_ALWAYS = 4_u32
+comptime CREATE_NEW = 1_u32
 pub(parent) comptime FILE_ATTRIBUTE_NORMAL = 0x80_u32
 pub(parent) comptime FILE_ATTRIBUTE_READONLY = 1_u32
 pub(parent) comptime FILE_ATTRIBUTE_DIRECTORY = 0x10_u32
 /// What a folder is opened with.
 pub(parent) comptime FILE_FLAG_BACKUP_SEMANTICS = 0x2000000_u32
+pub(parent) comptime FILE_FLAG_OPEN_REPARSE_POINT = 0x200000_u32
 comptime MOVEFILE_REPLACE_EXISTING = 1_u32
 /// Of `FILE_INFO_BY_HANDLE_CLASS`.
 comptime FILE_END_OF_FILE_INFO = 6_u32
@@ -330,7 +332,13 @@ pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
         _ => GENERIC_WRITE,
     }
     // One that is there is cut to nothing once it is open: made anew, it could not be a hidden one, nor of the system.
-    let disposition = if mode is .Read { OPEN_EXISTING } else { OPEN_ALWAYS }
+    let disposition = match mode {
+        .Read => OPEN_EXISTING,
+        .WriteNew => CREATE_NEW,
+        _ => OPEN_ALWAYS,
+    }
+    // Through a link to nothing the system would make what that leads to.
+    let flags = if mode is .WriteNew { FILE_FLAG_OPEN_REPARSE_POINT } else { 0_u32 }
     mut path = new_wide_path(path)?
     unsafe {
         let file = kernel32.CreateFileW(
@@ -339,12 +347,18 @@ pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
             SHARE_ALL,
             0,
             disposition,
-            FILE_ATTRIBUTE_NORMAL,
+            FILE_ATTRIBUTE_NORMAL | flags,
             0,
         )
         let code = last_error()
         if file == -1 {
-            fail path.error(code, Wanted.File)
+            let why = path.error(code, Wanted.File)
+            // Where a folder is, some volumes refuse a new file and others say that there is one.
+            fail if mode is .WriteNew && why == IoError.IsAFolder {
+                IoError.AlreadyExists
+            } else {
+                why
+            }
         }
         if mode is .Write | .WriteProgram && code == ERROR_ALREADY_EXISTS {
             let len = 0_u64
@@ -443,7 +457,14 @@ pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoErr
             fail why
         }
     }
-    defer close_find(find)
+    unsafe {
+        defer close_find(find)
+        read_found(find, found, give)
+    }
+}
+
+/// Gives each name that `find` finds, of which the first is in `found`, a `WIN32_FIND_DATAW`.
+unsafe fn read_found(find: isize, found: *mut u8, give: &mut fn(&[u8])) -> Result[(), IoError] {
     loop {
         unsafe {
             let name: *u16 = found.add(44).cast()
@@ -460,8 +481,8 @@ pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoErr
     }
 }
 
-fn close_find(find: isize) {
-    unsafe { kernel32.FindClose(find) }.drop()
+unsafe fn close_find(find: isize) {
+    unsafe { kernel32.FindClose(find).drop() }
 }
 
 /// Three bytes a unit at most, of as many units as a buffer has bytes at most.
@@ -659,25 +680,12 @@ pub(parent) unsafe fn terminal_size(console: isize) -> Option[Size] {
     )
 }
 
-/// Writes the whole text to a console as UTF-16, as it reads bytes in a code page that may lack
-/// the characters.
-pub(parent) unsafe fn print(console: isize, text: &Str) -> Result[(), IoError] {
-    mut units: Array[u16, 2048] = Array.filled(0)
-    mut left = Units.new(text.as_bytes())
-    mut len = 0_usize
-    loop {
-        let unit = left.next()
-        if unit is Some(unit) {
-            units[len] = unit
-            len += 1
-        }
-        // A character of two units is written whole.
-        if unit is Some(_) && (len < units.len() - 1 || left.is_inside_character()) {
-            continue
-        }
+/// Writes every byte to a console as UTF-16, as it reads bytes in a code page that may lack the characters.
+pub(parent) unsafe fn print(console: isize, bytes: &[u8]) -> Result[(), IoError] {
+    give_units(bytes, |units| {
         mut written = 0_usize
-        while written < len {
-            let rest = u32.from(len - written)
+        while written < units.len() {
+            let rest = u32.from(units.len() - written)
             mut count = 0_u32
             let start = (&units[written..]).as_ptr()
             let is_written = unsafe { kernel32.WriteConsoleW(console, start, rest, &mut count, 0) }
@@ -689,12 +697,8 @@ pub(parent) unsafe fn print(console: isize, text: &Str) -> Result[(), IoError] {
             }
             written += usize.from(count)
         }
-        if unit is None {
-            return Ok(())
-        }
-        len = 0
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 /// The time since the system started.

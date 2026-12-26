@@ -13,8 +13,8 @@ use inst.Access
 use sema.machine.tests.Checked
 use sema.program.Program
 use sema.program.adt.{field_count, is_enum, variant_fields, variants_of}
-use sema.program.layouts.{array_len, field_slot, repr, stride, tag, variant_field_slot}
 use sema.program.ty.TyId
+use sema.types.layouts.{array_len, field_slot, repr, stride, tag, variant_field_slot}
 use sema.value.scalar.{PAIR_SECOND, Repr, Scalar}
 use syntax.node.Linkage
 use vectors.vectors

@@ -1,8 +1,11 @@
 //! Values found by a key, in the order of the keys.
 
 use alloc.{Alloc, Heap}
+use box.Box
 use cmp.{Eq, Ord, Ordering}
+use fmt.{Show, Writer}
 use iter.{DoubleEndedIterator, IntoIterator, Iterator}
+use map.show_pair
 use marker.{Copy, Send, Sync}
 use mem.{align_of, replace, size_of}
 use ops.Destroy
@@ -33,6 +36,19 @@ impl[@unsized K: Ord] OrderOf[&K] for K {
 impl[A: Alloc] OrderOf[String[A]] for Str {
     fn cmp_key(self: &Self, key: &String[A]) -> Ordering {
         self.cmp(key.as_str())
+    }
+}
+
+/// So a list is looked for by the values of one, with none of its own to make.
+impl[T: Ord, A: Alloc] OrderOf[Vec[T, A]] for [T] {
+    fn cmp_key(self: &Self, key: &Vec[T, A]) -> Ordering {
+        self.cmp(key.as_slice())
+    }
+}
+
+impl[@unsized K: Ord, A: Alloc] OrderOf[Box[K, A]] for K {
+    fn cmp_key(self: &Self, key: &Box[K, A]) -> Ordering {
+        self.cmp(&**key)
     }
 }
 
@@ -703,19 +719,54 @@ impl[K, V, A: Alloc] IntoIterator for &mut OrderedMap[K, V, A] {
     }
 }
 
+/// Each key and its value given away, in the order of the keys.
+impl[K, V, A: Alloc] IntoIterator for OrderedMap[K, V, A] {
+    type IntoIter = Drain[K, V, A]
+
+    fn into_iter(self: Self) -> Drain[K, V, A] {
+        Drain(map: self.move())
+    }
+}
+
+/// The keys and the values of a map given away.
+export struct Drain[K, V, A: Alloc] { map: OrderedMap[K, V, A] }
+
+impl[K, V, A: Alloc] Iterator for Drain[K, V, A] {
+    type Item = (key: K, value: V)
+
+    fn next(self: &mut Self) -> Option[(key: K, value: V)] {
+        self.map.pop_first()
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.map.len
+    }
+}
+
+impl[K, V, A: Alloc] DoubleEndedIterator for Drain[K, V, A] {
+    fn next_back(self: &mut Self) -> Option[(key: K, value: V)] {
+        self.map.pop_last()
+    }
+}
+
+/// Maps are equal where they hold equal keys with equal values.
 impl[K: Ord, V: Eq, A: Alloc] Eq for OrderedMap[K, V, A] {
     fn eq(self: &Self, other: &Self) -> bool {
-        if self.len() != other.len() {
-            return false
+        self.len == other.len &&
+            self.iter().zip(other.iter()).all(|both| {
+                *both.first.key == *both.second.key && *both.first.value == *both.second.value
+            })
+    }
+}
+
+/// `{"a": 1, "b": 2}`, in the order of the keys.
+impl[K: Show, V: Show, A: Alloc] Show for OrderedMap[K, V, A] {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put("{")
+        for (at:, item: (key:, value:)) in self.iter().enumerate() {
+            show_pair(at, &key, &value, out)
         }
-        mut others = other.iter()
-        for (key:, value:) in self {
-            let of = others.next() else unreachable()
-            if key != of.key || value != of.value {
-                return false
-            }
-        }
-        true
+        out.put("}")
     }
 }
 

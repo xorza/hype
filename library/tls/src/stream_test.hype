@@ -2,7 +2,9 @@
 
 @when(test) module
 
-use client.config.ClientConfig
+use authorities.Authorities
+use certificate_error.CertificateError
+use client_config.ClientConfig
 use common_state.HandshakeKind
 use core.alloc.Heap
 use core.iter.Iterator
@@ -13,10 +15,10 @@ use core.sync.Atomic
 use core.vec.Vec
 use enums.AlertDescription
 use error.{Error, PeerMisbehaved}
-use pki_types.server_name.ServerName
 use provider.kx.KxGroup
 use provider.secret.SecretBlock
-use server.config.{ClientCertificate, ServerConfig}
+use server_config.{ClientCertificate, ServerConfig}
+use server_name.ServerName
 use std.clock.{Clock, Duration}
 use std.net.{Net, TcpStream}
 use std.net.address.{Address, Ip}
@@ -28,7 +30,6 @@ use stream.{TlsError, TlsStream}
 use test_clock.At
 use test_ends.Cast
 use trust.Trust
-use verification.error.CertificateError
 use webpki.test_pki.{IS_SERVER, Params, Party, authority, certificate, dns_name, some}
 
 /// 15 June 2025.
@@ -37,7 +38,7 @@ comptime NOW = At(unix_s: 1_750_000_000)
 comptime HOUR_S = 3600_i64
 
 /// For a handshake.
-comptime TIME: Duration = Duration(ns: 10_000_000_000)
+comptime TIME: Duration = Duration.from_s(10)
 
 /// What one end saw of a connection.
 struct Seen {
@@ -298,7 +299,7 @@ test "a server asks a client who it is" fn(heap: Heap)
     let server = |need: ClientCertificate| {
         with Clock = NOW {
             mut server = cast.server("example.com", 2)
-            server.ask_certificate(cast.trust(), need)
+            server.ask_certificate(cast.authorities(), need)
             server.move()
         }
     }
@@ -365,7 +366,7 @@ test "a session of a client with no certificate is over once one is required" fn
         let client = ClientConfig.new(heap, &trust)
         mut server = cast.server("example.com", 2)
         hold(meet(heap, &client, &server, "example.com"), HandshakeKind.Full).drop()
-        server.ask_certificate(cast.trust(), ClientCertificate.Required)
+        server.ask_certificate(cast.authorities(), ClientCertificate.Required)
         let (server: why, ..) = wrong(meet(heap, &client, &server, "example.com"))
         assert(why == TlsError.Tls(Error.NoCertificatesPresented))
     }
@@ -374,7 +375,7 @@ test "a session of a client with no certificate is over once one is required" fn
 test "a server that no authority vouches for is refused, and told so" fn(heap: Heap)
         uses Random, Tasks {
     let cast = Cast.new(heap)
-    let nobody = Trust.new(heap)
+    let nobody = Trust.of(Authorities.new(heap))
     with Clock = NOW {
         let client = ClientConfig.new(heap, &nobody)
         let server = cast.server("example.com", 2)
@@ -524,7 +525,7 @@ test "a read that fails waits for no room, and whoever has the turn to write say
                                     let read = tls.read(&mut word).await()
                                     has_failed.store(true)
                                     assert(read == Err(TlsError.Tls(Error.DecryptError)))
-                                    assert(Clock.now() - since < Duration(ns: 2_000_000_000))
+                                    assert(Clock.now() - since < Duration.from_s(2))
                                 },
                             ).await()
                                 .drop()
@@ -541,7 +542,7 @@ test "a read that fails waits for no room, and whoever has the turn to write say
                                 TIME,
                             ).await() catch why { panic("${why}") }
                             defer tls.close()
-                            Tasks.sleep(Duration(ns: 1_000_000_000)).await().drop()
+                            Tasks.sleep(Duration.from_s(1)).await().drop()
                             // A record that no key opens.
                             mut record: Array[u8, 25] = Array.filled(0)
                             record[0] = 23

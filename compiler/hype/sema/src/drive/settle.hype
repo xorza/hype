@@ -1,0 +1,106 @@
+//! Puts each value that a type holds the name of in its place, once every declaration is read.
+
+use check.comptime_value.comptime_of
+use core.mem.replace
+use core.vec.Vec
+use program.Program
+use program.comptime_value.Comptime
+use program.condition.{Absent, Stated}
+use program.def.Parent
+use program.error.SemaError
+use program.error.trait_error.TraitError
+use program.lazy.Lazy
+use program.named_values.UnsureFn
+use resolve.Resolver
+use resolve.signatures.signature
+use resolve.traits.impl_types
+use types.named_type.hold_named
+use types.named_values.{compute_named, def_text, fn_with_values, holds_error, settle_fields}
+use types.solve.is_written_alike
+use value.Value
+
+/// Holds each function of an impl that was not known to be of its trait to the trait's.
+fn hold_unsure_fns(program: &mut Program) {
+    for nth in 0..program.named_values.unsure_fns.len() {
+        let UnsureFn(def:, declared:, written:, stated:) = program.named_values.unsure_fns[nth]
+        let within = def_text(program, def)
+        let written = fn_with_values(program, written, within)
+        let within = def_text(program, declared)
+        let stated = fn_with_values(program, stated, within)
+        // What is wrong with a value either names is reported.
+        if holds_error(program, written) || holds_error(program, stated) {
+            continue
+        }
+        let count = program.defs.generics[def].len()
+        let params = program.types.lists.get(written.params)
+        let others = program.types.lists.get(stated.params)
+        mut is_same = is_written_alike(program, written.ret, stated.ret, count)
+        for nth in 0..params.len() {
+            is_same = is_same && is_written_alike(program, params[nth], others[nth], count)
+        }
+        if is_same {
+            continue
+        }
+        // What its body and its callers are held to is what it writes.
+        if program.defs.signatures[def] is .Done(Ok(signature)) {
+            program.defs.signatures[def] = Lazy.Done(Ok(signature.of_types(written)))
+        }
+        program.traits.misfits.insert(def).drop()
+        let at = program.def_location(def)
+        program.report(SemaError.Trait(TraitError.ImplSignature(at:, declared:))).drop()
+    }
+    program.named_values.unsure_fns.clear()
+}
+
+/// Computes each value that a declaration read by now names, for what is wrong with it, and holds
+/// the impls to what their traits then state.
+pub fn settle_values(resolver: &mut Resolver) {
+    let program = &mut *resolver.program
+    mut of_fields = Vec.new(program.heap)
+    for def in program.named_values.of_fields.iter() {
+        of_fields.push(*def)
+    }
+    for def in &of_fields {
+        settle_fields(program, *def)
+    }
+    hold_unsure_fns(program)
+    for def in program.defs.ids() {
+        if resolver.program.defs.signatures[def] is .Done(_) {
+            // What is wrong with it is reported.
+            let _ = signature(resolver, def)
+        }
+    }
+    let program = &mut *resolver.program
+    let named = program.named_values.named(program.heap)
+    for value in &named {
+        mut nth = 0_usize
+        while nth < program.named_values.places(*value).len() {
+            // What is wrong with it is reported.
+            let _ = compute_named(program, *value, nth)
+            nth += 1
+        }
+    }
+    hold_named(program, named.as_slice())
+    impl_types(resolver)
+}
+
+/// Computes each `@when`, so one that is wrong is told of.
+pub fn compute_conditions(program: &mut Program) {
+    let name = program.symbols.intern("when")
+    let stated = replace(&mut program.conditions.stated, Vec.new(program.heap))
+    for each in &stated {
+        let Stated(module:, node:, known:, of:) = *each
+        let def = program.push_computed(module, Parent.Module, name, node, None)
+        program.conditions.set_def(def, known)
+        let at = program.node_location(program.sources.modules[module].file, node)
+        // What is wrong with it is reported.
+        match comptime_of(program, def, at, &[]) {
+            Ok(Comptime(value: .Value(value), ..)) => {
+                if program.types.values[value] == Value.Bool(false) {
+                    program.conditions.absent.push(Absent(module:, of:))
+                }
+            },
+            _ => { },
+        }
+    }
+}

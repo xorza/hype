@@ -1,0 +1,52 @@
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.hash.Hash
+use core.iter.Iterator
+use core.string.String
+
+/// The address of a repository, by a transport that no one between can change what is read by.
+@derive(Eq, Hash)
+export struct Repository { text: String }
+
+/// The characters of ASCII that
+/// [no address has](https://www.rfc-editor.org/rfc/rfc3986#appendix-A).
+comptime NO_ADDRESS: Array[char, 9] = ['"', '\\', '<', '>', '^', '`', '{', '|', '}']
+
+impl Repository {
+    /// The one at `text`. Neither who asks nor the host starts with a `-`, which the `ssh` that `git` runs would
+    /// take for [an option](https://nvd.nist.gov/vuln/detail/CVE-2017-1000117), and neither has a `%`, by which one
+    /// is written so that it is not seen.
+    export fn new(heap: Heap, text: &Str) -> Option[Repository] {
+        let rest = text.strip_prefix("https://") else { text.strip_prefix("ssh://")? }
+        let (before: authority, after: _) = rest.split_once('/') else (before: rest, after: "")
+        let host = match authority.rfind('@') {
+            Some(at) => &authority[at + 1..],
+            None => authority,
+        }
+        let is_safe = !authority.starts_with('-') &&
+            !authority.contains('%') &&
+            !host.is_empty() &&
+            !host.starts_with('-') &&
+            !host.starts_with("[-") &&
+            !host.starts_with(':') &&
+            // What an address is written with, so it stands in a string as it is.
+            rest.as_bytes().iter().all(|byte| *byte > 0x20 && *byte < 0x7f) &&
+            !NO_ADDRESS.iter().any(|no| rest.contains(*no))
+        is_safe.then(|| Repository(text: String.from(heap, text)))
+    }
+
+    export fn as_str(self: &Self) -> &Str {
+        self.text.as_str()
+    }
+
+    export fn copy(self: &Self, heap: Heap) -> Repository {
+        Repository(text: String.from(heap, self.text.as_str()))
+    }
+}
+
+impl Show for Repository {
+    fn show(self: &Self, out: &mut Writer) {
+        self.text.show(out)
+    }
+}

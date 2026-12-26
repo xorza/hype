@@ -1,0 +1,604 @@
+//! Every function a program runs, each with the arguments it runs with.
+
+use check.Checker
+use check.impl_constant.put_constants
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic, unreachable}
+use core.set.Set
+use core.vec.Vec
+use drive.specialize.{signature_with, specialize}
+use mir.{BlockId, Callee, Mir, Statement, keep_mir, virtual_callee}
+use mir.operators.{of_drop, of_operator}
+use mir.prepare.prepare
+use program.Program
+use program.def.DefId
+use program.error.SemaError
+use program.error.comptime_error.ComptimeError
+use program.error.instance_error.InstanceError
+use program.filled.NO_BOUNDS
+use program.instance.{Caller, DefaultTaken, Instance, InstanceId, instance}
+use program.lazy.Lazy
+use program.limits.INSTANCE_DEPTH_MAX
+use program.reported.Reported
+use program.signature.Signature
+use program.ty.{Arg, ArgsId, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind, TysId}
+use program.types.NO_ARGS
+use program.used_effect.written_count
+use program.vtable.VTable
+use syntax.node.NodeId
+use types.closure.subst_tys
+use types.frame.names_room
+use types.layouts.layout
+use types.ownership.is_unsized
+use types.reflects.reflects
+use types.solve.{Called, builtin_operator, instance_of}
+use types.subst.{fill, is_broken, subst}
+use types.vtable.{dyn_slots, first_slot}
+
+/// Who runs what is reached.
+@derive(Copy, Eq)
+pub enum RunBy {
+    /// The interpreter as the program is compiled, which answers each intrinsic itself.
+    Compiler,
+    /// An executable too, whose intrinsics call functions of the library.
+    Executable,
+}
+
+/// Makes every instance the bodies of `roots` reach, with how deep inside others each
+/// root was made, and each one's body: a function's checked where it is not yet, and a
+/// generic one's with its arguments put in, breadth first, so each is reached as shallow
+/// as it can be. Each call is changed to the instance it calls. An instance made
+/// [`INSTANCE_DEPTH_MAX`](Self::INSTANCE_DEPTH_MAX) deep inside others, or past the
+/// limit of them, is reported, and is not made. A function whose body is being checked
+/// is in a circle with the comptime value that runs it, which is reported. Where an
+/// instance reached has no body, as its function has an error, or holds a value of a type
+/// that has one, the result is that.
+pub fn reach_instances(
+    program: &mut Program,
+    roots: Vec[(instance: InstanceId, depth: usize)],
+    run_by: RunBy,
+) -> Result[(), Reported] {
+    Reach.new(program, roots.move(), run_by).run(program, || false) else { unreachable() }
+}
+
+/// The walk of [`reach_instances`], which can stop between two bodies.
+pub struct Reach {
+    /// The instances to walk, after those walked, `cursor` of them.
+    queue: Vec[(instance: InstanceId, depth: usize)],
+    cursor: usize,
+    queued: Set[InstanceId],
+    run_by: RunBy,
+    reached: Result[(), Reported],
+    /// What the body being walked calls, the tables it makes, each `dyn` it takes as one of a trait
+    /// its own builds on, each function it takes the address of, and the instances of all.
+    calls: Vec[(block: BlockId, callee: Callee, node: NodeId)],
+    tables: Vec[(ty: TyId, of: TyId, node: NodeId)],
+    upcasts: Vec[(from: DynTy, to: TyId, node: NodeId)],
+    functions: Vec[(def: DefId, node: NodeId)],
+    reaches: Vec[(instance: InstanceId, node: NodeId)],
+    /// What the table being made calls.
+    slots: Vec[InstanceId],
+}
+
+impl Reach {
+    pub(parent) fn new(
+        program: &Program,
+        roots: Vec[(instance: InstanceId, depth: usize)],
+        run_by: RunBy,
+    ) -> Reach {
+        mut queued = Set.new(program.heap)
+        for (instance: root, ..) in &roots {
+            queued.insert(*root).drop()
+        }
+        Reach(
+            queue: roots.move(),
+            cursor: 0,
+            queued: queued.move(),
+            run_by:,
+            reached: Ok(()),
+            calls: Vec.new(program.heap),
+            tables: Vec.new(program.heap),
+            upcasts: Vec.new(program.heap),
+            functions: Vec.new(program.heap),
+            reaches: Vec.new(program.heap),
+            slots: Vec.new(program.heap),
+        )
+    }
+
+    /// Goes on until every body is walked, or `pause` says to stop, asked before each: `None` then.
+    pub(parent) fn run(
+        self: &mut Self,
+        program: &mut Program,
+        pause: &mut fn() -> bool,
+    ) -> Option[Result[(), Reported]] {
+        loop {
+            if self.cursor == self.queue.len() {
+                return Some(self.reached)
+            }
+            if pause() {
+                return None
+            }
+            let (instance: caller, depth:) = self.queue[self.cursor]
+            self.cursor += 1
+            self.calls.clear()
+            self.tables.clear()
+            self.upcasts.clear()
+            self.functions.clear()
+            self.reaches.clear()
+            let mir = program.mirs.get(&caller) else { panic("walked as it has a body") }
+            // One of a type that holds an error, which the body itself has not.
+            if mir.locals.iter().any(|it| layout(program, it.ty) is None) ||
+                    mir.statements.iter().any(|it| measures_unknown(program, *it)) {
+                self.reached = Err(program.assert_reported())
+                continue
+            }
+            // What an executable runs is made with the rooms of its closures' runs, which are known after
+            // every instance.
+            if self.run_by == RunBy.Compiler && holds_room(program, mir) {
+                let at = program.def_location(program.instances[caller].def)
+                self.reached = Err(
+                    program.report(SemaError.Comptime(ComptimeError.ComptimeAsync(at))),
+                )
+                continue
+            }
+            for block in mir.blocks.ids() {
+                let node = mir.blocks[block].node
+                match mir.blocks[block].terminator {
+                    .Call(callee:, ..) => { self.calls.push((block:, callee:, node:)) },
+                    _ => { },
+                }
+                for nth in mir.blocks[block].statements {
+                    match mir.statements[nth] {
+                        .Assign(value: .Erase(operand:, ty:), ..) => {
+                            let place = match operand {
+                                .Copy(place) | .Move(place) => place,
+                                _ => { panic("a reference erased is no constant") },
+                            }
+                            let reference = mir.place_ty(program, place)
+                            let from = program.pointee(reference)
+                            if program.types[from] is .Dyn(from) {
+                                self.upcasts.push((from: from.unmarked(), to: ty, node:))
+                                continue
+                            }
+                            // The table takes the place of a second word.
+                            assert(!is_unsized(program, from))
+                            self.tables.push((ty: from, of: ty, node:))
+                        },
+                        .Assign(value: .Function(def), ..) => {
+                            let node = mir.nodes[nth]
+                            if self.run_by == RunBy.Compiler {
+                                let at = program.location(program.instances[caller].def, node)
+                                let error = ComptimeError.ComptimeExternFn(at)
+                                self.reached = Err(program.told.report(SemaError.Comptime(error)))
+                                continue
+                            }
+                            self.functions.push((def:, node:))
+                        },
+                        .Assign(value: .Own(place:, ty:), ..) => {
+                            self.tables.push((ty: mir.place_ty(program, place), of: ty, node:))
+                        },
+                        _ => { },
+                    }
+                }
+            }
+            for (block:, callee:, node:) in &self.calls {
+                match callee {
+                    .Item(def:, args:) => {
+                        let called = called_of(program, *def, *args, caller, *node) catch _ {
+                            self.reached = Err(program.assert_reported())
+                            continue
+                        }
+                        let written = match called {
+                            .Instance(called) => {
+                                let instance = reached_by(program, called, caller, *node)
+                                self.reaches.push((instance:, node: *node))
+                                Callee.Instance(instance)
+                            },
+                            .Virtual(slot) => {
+                                let signature = program.signature(*def)
+                                // What it takes after `self`, which the table's function
+                                // takes as the first word of the reference to the `dyn`.
+                                let params = Vec.from_slice(
+                                    program.heap,
+                                    &program.types.lists.get(signature.params)[1..],
+                                )
+                                let params = program.types.lists.intern(params.as_slice())
+                                let params = subst_tys(program, params, *args, None)
+                                let ret = subst(program, signature.ret, *args)
+                                let asyncness = signature.asyncness
+                                virtual_callee(program, asyncness, params, ret, slot)
+                            },
+                        }
+                        rewrite_callee(program, caller, *block, written)
+                    },
+                    .Fn(FnTy(head: FnHead(asyncness:, ..), params:, ret:, ..)) => {
+                        let slot = first_slot(program)
+                        let written = virtual_callee(program, *asyncness, *params, *ret, slot)
+                        rewrite_callee(program, caller, *block, written)
+                    },
+                    .Instance(instance) => self.reaches.push((instance: *instance, node: *node)),
+                    .Virtual(..) | .Pointer(..) => { },
+                }
+            }
+            for (def:, node:) in &self.functions {
+                let named = Instance(def: *def, args: NO_ARGS)
+                let instance = reached_by(program, named, caller, *node)
+                self.reaches.push((instance:, node: *node))
+            }
+            for (from:, to:, node:) in &self.upcasts {
+                let count = first_slot(program) + dyn_slots(program, *from).len()
+                let types = &program.types
+                for ty in program.tables.add_upcast(program.heap, types, *from, *to, count) {
+                    self.tables.push((ty:, of: *to, node: *node))
+                }
+            }
+            // A table calls each instance it holds wherever it is made. One made here puts those it
+            // names after it.
+            mut next = 0_usize
+            while next < self.tables.len() {
+                let (ty:, of:, node:) = self.tables[next]
+                next += 1
+                let table = VTable(ty:, of:)
+                if program.tables.get(&table) is Some(made) {
+                    for instance in program.tables.slots(made) {
+                        self.reaches.push((instance: *instance, node:))
+                    }
+                    continue
+                }
+                self.slots.clear()
+                mut is_whole = true
+                if program.intrinsics.drop_in_place() is Some(def) {
+                    let args = program.types.args.intern(&[Arg.Ty(ty)])
+                    let instance = reached_by(program, Instance(def:, args:), caller, node)
+                    self.slots.push(instance)
+                }
+                let dyn_ty = match program.types[of] {
+                    .Dyn(dyn_ty) => Some(dyn_ty),
+                    .Fn(..) => {
+                        let (def:, args:) = match program.types[ty] {
+                            .Closure(ClosureTy(def:, args:)) => (def:, args:),
+                            _ => { panic("a `fn` is made of a closure") },
+                        }
+                        let instance = reached_by(program, Instance(def:, args:), caller, node)
+                        self.slots.push(instance)
+                        None
+                    },
+                    _ => panic("a table is of a `dyn` or a `fn`"),
+                }
+                let trait_slots = match dyn_ty {
+                    Some(dyn_ty) => dyn_slots(program, dyn_ty),
+                    None => Vec.new(program.heap),
+                }
+                for (def:, args: trait_args) in trait_slots.move() {
+                    mut args = Vec.from_slice(program.heap, program.types.args.get(trait_args))
+                    args[0] = Arg.Ty(ty)
+                    let args = program.types.args.intern(args.as_slice())
+                    let called = match called_of(program, def, args, caller, node) {
+                        Ok(.Instance(called)) => called,
+                        Ok(.Virtual(..)) => {
+                            panic("a `dyn` is made of a type with a table of its own")
+                        },
+                        // The impl that would give it is reported, or that its type is too large.
+                        Err(reported) => {
+                            self.reached = Err(reported)
+                            is_whole = false
+                            continue
+                        },
+                    }
+                    let instance = reached_by(program, called, caller, node)
+                    self.slots.push(instance)
+                }
+                for instance in &self.slots {
+                    self.reaches.push((instance: *instance, node:))
+                }
+                if is_whole {
+                    program.tables.push(table, self.slots.as_slice())
+                    for to in program.tables.upcasts(&program.types, of) {
+                        self.tables.push((ty:, of: *to, node:))
+                    }
+                }
+            }
+            for reach in &self.reaches {
+                let (instance:, node:) = *reach
+                if self.queued.contains(&instance) {
+                    continue
+                }
+                let Instance(def:, args:) = program.instances[instance]
+                if program.is_extern(instance) {
+                    continue
+                }
+                let intrinsic = program.intrinsic_of(instance)
+                if intrinsic is Some(intrinsic) {
+                    let runtime = match self.run_by {
+                        .Compiler => None,
+                        .Executable => intrinsic.runtime(),
+                    }
+                    let runtime = match runtime {
+                        Some(item) => program.lang.get(item),
+                        None => None,
+                    }
+                    if runtime is Some(runtime) {
+                        let called = Instance(def: runtime, args: NO_ARGS)
+                        let runtime = reached_by(program, called, caller, node)
+                        let checked = body(program, called.def, node, caller)
+                        // One with an error has no body, and is reported.
+                        if checked is Err(_) || !program.mirs.contains(&runtime) {
+                            self.reached = Err(program.assert_reported())
+                        } else if !self.queued.contains(&runtime) {
+                            self.queued.insert(runtime).drop()
+                            self.queue.push((instance: runtime, depth:))
+                        }
+                    }
+                    continue
+                }
+                let called = Instance(def:, args:)
+                let is_supplied = builtin_operator(program, called) is Some(_) ||
+                    program.intrinsics.drop_in_place() == Some(def)
+                if !is_supplied {
+                    match body(program, def, node, caller) {
+                        Err(error) => {
+                            self.reached = Err(error)
+                            continue
+                        },
+                        _ => { },
+                    }
+                }
+                if !program.mirs.contains(&instance) {
+                    if program.types.args.get(args).is_empty() {
+                        // Its function has an error, which is reported.
+                        self.reached = Err(program.assert_reported())
+                        continue
+                    }
+                    if depth + 1 > INSTANCE_DEPTH_MAX {
+                        self.reached = Err(
+                            program.report(
+                                SemaError.Instance(InstanceError.InstanceTooDeep(instance)),
+                            ),
+                        )
+                        continue
+                    }
+                    if program.mirs.len() >= program.limits.instance_count_max {
+                        let at = program.location(program.instances[caller].def, node)
+                        let max = program.limits.instance_count_max
+                        return Some(
+                            Err(
+                                program.report(
+                                    SemaError.Instance(InstanceError.TooManyInstances(at:, max:)),
+                                ),
+                            ),
+                        )
+                    }
+                    let made = match program.specializations.get(&instance) {
+                        // One being checked, or with an error, which is reported.
+                        Some(specialized) => {
+                            match body(program, *specialized, node, caller) {
+                                Ok(_) => Err(program.assert_reported()),
+                                Err(reported) => Err(reported),
+                            }
+                        },
+                        None => instantiate(program, instance),
+                    }
+                    match made {
+                        Err(error) => {
+                            self.reached = Err(error)
+                            continue
+                        },
+                        _ => { },
+                    }
+                }
+                let depth = if program.types.args.get(args).is_empty() { depth } else { depth + 1 }
+                self.queued.insert(instance).drop()
+                self.queue.push((instance:, depth:))
+            }
+        }
+    }
+}
+
+/// Whether a body holds or measures what has the room of an `async` closure's run in it.
+fn holds_room(program: &Program, mir: &Mir) -> bool {
+    mir.locals.iter().any(|local| names_room(program, local.ty)) ||
+        mir.statements.iter().any(|statement| match *statement {
+            .Assign(value: .Measure(ty:, ..), ..) => names_room(program, ty),
+            _ => false,
+        })
+}
+
+/// Makes the body of `instance`, of a generic function, and its signature: the function's
+/// with the arguments put in, that of the instance alone where the function reflects, or
+/// what the compiler supplies. An error where the function or a type among the arguments
+/// has one, which is reported.
+pub fn instantiate(program: &mut Program, instance: InstanceId) -> Result[(), Reported] {
+    let called = program.instances[instance]
+    let Instance(def:, args:) = called
+    for nth in 0..program.types.args.get(args).len() {
+        match program.types.args.get(args)[nth] {
+            .Ty(ty) => {
+                fill(program, ty, &NO_BOUNDS)
+                if is_broken(program, ty, &NO_BOUNDS) {
+                    fail program.assert_reported()
+                }
+            },
+            .Value(..) => { },
+        }
+    }
+    mut signature = signature_with(program, def, args)?
+    let at = program.defs[def].node
+    let supplied = if program.intrinsics.drop_in_place() == Some(def) {
+        let pointer = program.types.lists.get(signature.params)[0]
+        Some(of_drop(program.heap, pointer, signature.ret, at))
+    } else if builtin_operator(program, called) is Some(_) {
+        let params = program.types.lists.get(signature.params)
+        Some(of_operator(program.heap, called, params, signature.ret, at))
+    } else {
+        None
+    }
+    // A body checked with nothing wrong and not kept is each instance's own.
+    let reflects = supplied is None &&
+        program.defs.bodies[def] == Lazy.Done(Ok(())) &&
+        !program.generic_mirs.contains(&def)
+    if reflects {
+        specialize(program, instance)?
+    } else {
+        mut mir = supplied.move() else {
+            let generic = program.generic_mirs.get(&def) else { fail program.assert_reported() }
+            mut mir = generic.copied(program.heap)
+            mir.substitute(program, args)
+            if holds_too_large(program, &mir) {
+                let error = SemaError.Instance(InstanceError.InstanceHoldsTooLarge(instance))
+                fail program.report(error)
+            }
+            mir.move()
+        }
+        put_constants(program, &mut mir, def)?
+        prepare(program, &mir, def)?
+        mir.keep_erased(program)
+        keep_mir(program, instance, mir.move())
+    }
+    signature.params = passed_params(program, signature)
+    program.instance_signatures.insert(instance, signature).drop()
+    Ok(())
+}
+
+/// Whether a body holds or measures a type that is [too large](TyFacts.is_too_large), as one of a generic
+/// function may once the arguments are put in.
+fn holds_too_large(program: &Program, mir: &Mir) -> bool {
+    mir.locals.iter().any(|local| program.types.facts(local.ty).is_too_large()) ||
+        mir.statements.iter().any(|statement| match *statement {
+            .Assign(value: .Measure(ty:, ..), ..) => program.types.facts(ty).is_too_large(),
+            _ => false,
+        })
+}
+
+/// The parameters of an instance of `signature` as a call passes them: `()` stands for the
+/// implementation of an effect that has no bytes, as the function knows all there is of it
+/// by its type.
+fn passed_params(program: &mut Program, signature: Signature) -> TysId {
+    mut params = Vec.from_slice(program.heap, program.types.lists.get(signature.params))
+    let first = written_count(program, signature)
+    for nth in first..params.len() {
+        let pointee = program.pointee(params[nth])
+        fill(program, pointee, &NO_BOUNDS)
+        if !is_unsized(program, pointee) &&
+                (match layout(program, pointee) {
+                    Some(of) => of.size == 0,
+                    None => false,
+                }) {
+            params[nth] = program.types.intern(TyKind.Unit)
+        }
+    }
+    program.types.lists.intern(params.as_slice())
+}
+
+/// Checks each default that reflects for the type of each impl that takes it, called or not:
+/// the impl states that the function holds for the type, as a derive of it does. One of an
+/// impl with generic parameters is checked where an instance of it is reached. It starts at the one at
+/// `from`, and gives the one it stopped before, as `pause` said, asked before each.
+pub(parent) fn check_defaults(
+    program: &mut Program,
+    from: usize,
+    pause: &mut fn() -> bool,
+) -> Option[usize] {
+    for nth in from..program.defaults_taken.len() {
+        if pause() {
+            return Some(nth)
+        }
+        let DefaultTaken(item:, args:, at:) = program.defaults_taken[nth]
+        // One of what the compiler brings is not checked yet.
+        if program.defs.bodies[item] == Lazy.Pending {
+            Checker.check_body(program, item)
+        }
+        // One with parameters of its own holds for no arguments but a call's.
+        if program.defs.generics[item].len() != program.types.args.get(args).len() ||
+                program.defs.bodies[item] != Lazy.Done(Ok(())) ||
+                !reflects(program, item) {
+            continue
+        }
+        let instance = program.instances.intern(Instance(def: item, args:))
+        if program.callers.get(&instance) is None {
+            program.callers.insert(instance, Caller(instance: None, at:)).drop()
+        }
+        if !program.specializations.contains(&instance) {
+            // What is wrong with it is reported.
+            let _ = instantiate(program, instance)
+        }
+    }
+    None
+}
+
+/// What [`instance_of`] says of a call the body of `caller` makes at `node`. One with arguments past
+/// [too large](TyFacts.is_too_large) is reported before a walk of them.
+fn called_of(
+    program: &mut Program,
+    def: DefId,
+    args: ArgsId,
+    caller: InstanceId,
+    node: NodeId,
+) -> Result[Called, Reported] {
+    if program.types.args_facts(args).is_too_large() {
+        let at = program.location(program.instances[caller].def, node)
+        fail program.report(SemaError.Instance(InstanceError.InstanceTooLarge(def:, caller:, at:)))
+    }
+    instance_of(program, def, args)
+}
+
+/// The instance `called` is, which the body of `caller` calls at `node`: the first to call
+/// one of a generic function is kept, to say how it was reached.
+fn reached_by(
+    program: &mut Program,
+    called: Instance,
+    caller: InstanceId,
+    node: NodeId,
+) -> InstanceId {
+    let is_new = program.instances.get(&called) is None
+    let instance = program.instances.intern(called)
+    if is_new && !program.types.args.get(called.args).is_empty() {
+        let at = program.location(program.instances[caller].def, node)
+        program.callers.insert(instance, Caller(instance: Some(caller), at:)).drop()
+    }
+    instance
+}
+
+/// Writes what the call that ends `block` of the body of `caller` runs.
+fn rewrite_callee(program: &mut Program, caller: InstanceId, block: BlockId, written: Callee) {
+    let mir = program.mirs.get_mut(&caller) else { panic("walked as it has a body") }
+    let callee = match &mut mir.blocks[block].terminator {
+        .Call(callee:, ..) => callee,
+        _ => { panic("found as a call") },
+    }
+    *callee = written
+}
+
+/// The body of the function `def`, called at `node` of `caller`, checked where it is not
+/// yet. One being checked waits on the comptime value being computed, which runs it: the
+/// value needs itself.
+fn body(
+    program: &mut Program,
+    def: DefId,
+    node: NodeId,
+    caller: InstanceId,
+) -> Result[(), Reported] {
+    match program.defs.bodies[def] {
+        .Pending => {
+            let height = program.def_height(def)
+            program.comptimes.enter_body(height)
+            Checker.check_body(program, def)
+            program.comptimes.leave_body(height)
+            Ok(())
+        },
+        .Running => {
+            let at = program.location(program.instances[caller].def, node)
+            let computed = program.comptimes.innermost() else {
+                panic("a body is run by a comptime value")
+            }
+            fail program.report(SemaError.Comptime(ComptimeError.ComptimeCycle(def: computed, at:)))
+        },
+        .Done(..) => Ok(()),
+    }
+}
+
+/// Whether `statement` reads the size or the alignment of a type that has no layout.
+fn measures_unknown(program: &Program, statement: Statement) -> bool {
+    statement is .Assign(value: .Measure(ty:, ..), ..) && layout(program, ty) is None
+}

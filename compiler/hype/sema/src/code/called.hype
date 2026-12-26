@@ -1,6 +1,6 @@
 //! What a call does, where the body of its function may stand for it.
 
-use code.{Code, Part, parts_of}
+use code.{Code, parts_of}
 use code.open_numbers.{OpenNumber, open_numbers}
 use code.reads.{Read, Uses, is_taken_for_another}
 use core.cmp.Eq
@@ -11,10 +11,9 @@ use hir.{BindingId, ExprId, Role}
 use program.Program
 use program.def.{DefId, DefKind}
 use program.generic_param.ParamOrigin
-use program.impl_block.ImplOf
 use program.ty.TyId
-use syntax.node.{Mutability, Node, NodeId}
-use syntax.token.{TokenId, TokenKind}
+use syntax.node.{Mutability, NodeId}
+use syntax.token.TokenId
 
 /// A call whose function gives the value that its body ends with.
 export struct Called {
@@ -84,10 +83,10 @@ export fn called(code: &Code, node: NodeId) -> Option[Called] {
     match program.defs[def].parent {
         .Module => { },
         // One that a trait gives is another for each type.
-        .Impl(block) if program.impls[block].of is .Ty(..) => { },
+        .Impl(block) if program.defs.impls[block].of is .Ty(..) => { },
         _ => return None,
     }
-    let body = match program.asts[program.def_file(def)].node(program.defs[def].node) {
+    let body = match program.sources.ast(program.def_file(def)).node(program.defs[def].node) {
         .Fn(asyncness: .Plain, safety: .Safe, linkage: .Own, body: Some(body), ..) => body,
         _ => return None,
     }
@@ -223,9 +222,9 @@ fn leaves(code: &Code) -> bool {
 
 /// Whether a call may state what a function is of, by its own parameters or those of its `impl`.
 fn is_generic(program: &Program, def: DefId) -> bool {
-    let start = program.generics[def].start()
-    let end = program.generics[def].end()
-    (start..end).any(|nth| program.generic_params[nth].origin == ParamOrigin.Written)
+    let start = program.defs.generics[def].start()
+    let end = program.defs.generics[def].end()
+    (start..end).any(|nth| program.defs.generic_params[nth].origin == ParamOrigin.Written)
 }
 
 /// Whether a function of a trait is called of a type that a call states. The type may have one of its own by that name.

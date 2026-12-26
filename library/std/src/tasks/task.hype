@@ -91,14 +91,16 @@ pub async fn this_task() -> *mut Task {
 }
 
 /// Starts what may wait, or may not and so would never end the turn: it ends it once in `BUDGET`. In a task that
-/// is stopped it gives an error at once.
-pub async fn begin(task: *mut Task) -> Result[(), Stopped] {
-    spend(task).await()
-    if unsafe { Task.is_stopped(task) } { fail Stopped() } else { Ok(()) }
+/// is stopped it gives an error at once. `task` is the one that asks.
+pub async unsafe fn begin(task: *mut Task) -> Result[(), Stopped] {
+    unsafe {
+        spend(task).await()
+        if Task.is_stopped(task) { fail Stopped() } else { Ok(()) }
+    }
 }
 
-/// Counts one more thing done in this turn, and ends the turn once in `BUDGET`.
-pub async fn spend(task: *mut Task) {
+/// Counts one more thing done in this turn, and ends the turn once in `BUDGET`. `task` is the one that asks.
+pub async unsafe fn spend(task: *mut Task) {
     unsafe {
         (*task).budget -= 1
         if (*task).budget == 0 {

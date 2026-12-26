@@ -37,8 +37,7 @@ impl KnownValues {
         while count < insts {
             count *= 2
         }
-        self.buckets.clear()
-        self.buckets.resize(count, None)
+        self.buckets.refill(count, None)
         self.entries.clear()
     }
 

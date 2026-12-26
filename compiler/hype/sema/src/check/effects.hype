@@ -22,9 +22,7 @@ use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.CheckError
 use program.error.effect_error.{EffectCallee, EffectDynWhy, EffectError, EffectUser, UnpassedUser}
 use program.error.resolve_error.ResolveError
-use program.member_key.MemberKey
 use program.names.def_path
-use program.package.Symbol
 use program.reported.Reported
 use program.ty.{Arg, ArgsId, DynTy, TyId}
 use program.used_effect.{
@@ -35,6 +33,7 @@ use resolve.signatures.signature
 use resolve.types.reference
 use syntax.node.{Mutability, NodeId, NodeList}
 use syntax.token.TokenId
+use value.symbol.Symbol
 
 /// An effect the code being checked may use, and what stands for it there.
 @derive(Copy)
@@ -264,8 +263,8 @@ pub(parent) fn pass_effects(
 ) {
     let callee = EffectCallee.Function(def)
     mut param = first
-    for nth in 0..checker.names.program.effects.get(effects).len() {
-        let used = checker.names.program.effects.get(effects)[nth]
+    for nth in 0..checker.names.program.types.effects.get(effects).len() {
+        let used = checker.names.program.types.effects.get(effects)[nth]
         let result = match used.passing {
             .Nothing => {
                 let held = hold_in_force(checker, used.def, callee, node)
@@ -283,7 +282,7 @@ pub(parent) fn pass_effects(
                     let found = checker.ty(passed)
                     // It is inferred here alone, or forgotten for what is told of another.
                     if !is_same(checker, found, declared, checker.names.at(node)) {
-                        checker.names.program.assert_reported()
+                        checker.names.assert_reported().drop()
                     }
                     checker.walk.stack.push(passed)
                 }),
@@ -291,7 +290,7 @@ pub(parent) fn pass_effects(
             },
         }
         param += 1
-        if result == Err(Reported()) {
+        if result is Err(_) {
             forget_args(checker, instance)
         }
     }
@@ -334,19 +333,13 @@ fn operation_receiver(
     }
     let symbol = checker.names.symbol(name)
     let at = checker.names.at_token(name)
-    let item = match checker.names.program.trait_items.get(
-        &MemberKey(def: effect_def, name: symbol),
-    ) {
-        Some(found) => Some(*found),
-        None => None,
-    }
-    let def = item else {
+    let def = checker.names.program.members.item(effect_def, symbol) else {
         let of = FieldsOwner.Def(effect_def)
         fail checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:)))
     }
     sees_operation(checker, def, name)?
     checker.names.used(def, at)
-    let end = checker.names.program.generics[def].end()
+    let end = checker.names.program.defs.generics[def].end()
     push_args(checker, def, Run.new(end, end), own, node)?.drop()
     let signature = signature(&mut checker.names, def)?
     let passed = effect_value(checker, effect_def, EffectCallee.Function(def), node)?
@@ -354,9 +347,8 @@ fn operation_receiver(
     let implementation = checker.names.program.pointee(implementation)
     // One with parameters of its own, or with no reference to an implementation, is no
     // operation, and is reported.
-    if checker.names.program.generics[def].len() != 1 || !signature.has_receiver {
-        checker.names.program.assert_reported()
-        fail Reported()
+    if checker.names.program.defs.generics[def].len() != 1 || !signature.has_receiver {
+        fail checker.names.assert_reported()
     }
     let instance = [Arg.Ty(implementation)]
     let instance = checker.names.program.types.args.intern(&instance)
@@ -368,10 +360,7 @@ fn operation_receiver(
         } else {
             checker.push(Expr.Implementation(passed), this, node)
         },
-        _ => {
-            checker.names.program.assert_reported()
-            fail Reported()
-        },
+        _ => fail checker.names.assert_reported(),
     }
     Ok((def:, args: instance, value: receiver))
 }
@@ -408,7 +397,7 @@ pub(parent) fn with_(
         return checker.error_expr(node)
     }
     let args = checker.names.program.types.args.intern(&[Arg.Ty(implementation)])
-    let bound = checker.names.program.effect_bounds.get(&effect_def)
+    let bound = checker.names.program.traits.effect_bounds.get(&effect_def)
     checker.body.obligations.push(
         Obligation(
             bound: *(bound else { panic("an effect has its bound") }),
@@ -471,10 +460,10 @@ fn holds_what_it_asks(
     mut result = Ok(())
     // Where more than one still may be the type's, what each asks counts.
     for (block:, ..) in impls_that_may_be(checker, effect_def, ty) {
-        let effects = checker.names.program.impl_effects.get(&block) else { continue }
+        let effects = checker.names.program.traits.impl_effects.get(&block) else { continue }
         let effects = *effects
-        for nth in 0..checker.names.program.effects.get(effects).len() {
-            let used = checker.names.program.effects.get(effects)[nth]
+        for nth in 0..checker.names.program.types.effects.get(effects).len() {
+            let used = checker.names.program.types.effects.get(effects)[nth]
             let callee = EffectCallee.Implementation(effect_def)
             if hold_in_force(checker, used.def, callee, node) is Err(reported) {
                 result = Err(reported)

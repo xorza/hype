@@ -1,0 +1,147 @@
+//! What the program keeps of closures and `fn` types: the captures of each closure type, and
+//! which regions of a `fn`'s result and of its parameters are given.
+
+use collections.id.Run
+use core.panic.panic
+use core.vec.Vec
+use program.Program
+use program.adt.captures
+use program.ty.{ArgsId, ClosureTy, FnTy, PositionsId, TyId, TysId}
+use types.regions.declared_regions
+use types.subst.{subst, subst_in}
+
+/// Finds the captures of a closure type, with its arguments put in, where they are not
+/// found yet: of a closure whose captures are known.
+pub(parent) fn fill_closure(program: &mut Program, closure: TyId) {
+    if program.closures.tuple(closure) is Some(_) {
+        return
+    }
+    let (def:, args:) = match program.types[closure] {
+        .Closure(ClosureTy(def:, args:)) => (def:, args:),
+        _ => { panic("a closure's captures are a closure type's") },
+    }
+    let captures = subst(program, program.closures.captures(def), args)
+    program.closures.insert_tuple(closure, captures)
+}
+
+/// Each of a list of types with the arguments `args` put in, as [`subst_in`] does.
+pub fn subst_tys(program: &mut Program, tys: TysId, args: ArgsId, env: Option[&Run]) -> TysId {
+    mut substituted = Vec.new(program.heap)
+    for nth in 0..program.types.lists.get(tys).len() {
+        substituted.push(subst_in(program, program.types.lists.get(tys)[nth], args, env))
+    }
+    program.types.lists.intern(substituted.as_slice())
+}
+
+/// A `fn` type with the arguments `args` put in, as [`subst_in`] does.
+pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: ArgsId, env: Option[&Run]) -> FnTy {
+    let ret = subst_in(program, fn_ty.ret, args, env)
+    let params = subst_tys(program, fn_ty.params, args, env)
+    FnTy(
+        head: fn_ty.head,
+        params:,
+        ret:,
+        given: given_through(program, fn_ty.ret, fn_ty.given, ret),
+        given_params: given_params_through(program, fn_ty.params, fn_ty.given_params, params),
+    )
+}
+
+/// The given regions of a `fn`'s result, `ret`, which is `declared`, whose given ones are
+/// `given`, with types put in for some of its parts.
+pub fn given_through(
+    program: &mut Program,
+    declared: TyId,
+    given: PositionsId,
+    ret: TyId,
+) -> PositionsId {
+    if declared == ret {
+        return given
+    }
+    let found = given_in(program, declared, given, ret)
+    program.types.positions.intern(found.as_slice())
+}
+
+/// What [`Self::given_through`] finds, before it is kept.
+pub(parent) fn given_in(
+    program: &Program,
+    declared: TyId,
+    given: PositionsId,
+    ret: TyId,
+) -> Vec[usize] {
+    mut found = GivenRegions.new(program, given)
+    found.read(program, declared, ret)
+    found.given.move()
+}
+
+/// The given regions of a `fn`'s parameters, `params`, which are `declared`, whose given ones
+/// are `given`, with types put in for some of their parts.
+pub fn given_params_through(
+    program: &mut Program,
+    declared: TysId,
+    given: PositionsId,
+    params: TysId,
+) -> PositionsId {
+    if declared == params {
+        return given
+    }
+    let found = given_params_in(program, declared, given, params)
+    program.types.positions.intern(found.as_slice())
+}
+
+/// What [`Self::given_params_through`] finds, before it is kept.
+pub(parent) fn given_params_in(
+    program: &Program,
+    declared: TysId,
+    given: PositionsId,
+    params: TysId,
+) -> Vec[usize] {
+    let declared = program.types.lists.get(declared)
+    let params = program.types.lists.get(params)
+    mut found = GivenRegions.new(program, given)
+    for nth in 0..params.len() {
+        found.read(program, declared[nth], params[nth])
+    }
+    found.given.move()
+}
+
+/// The given regions of types read one after another, each as declared and as it is.
+struct GivenRegions {
+    /// Those of the types as declared.
+    before: &[usize],
+    given: Vec[usize],
+    /// How many regions the types read have, as declared and as they are.
+    declared_count: usize,
+    count: usize,
+}
+
+impl GivenRegions {
+    fn new(program: &Program, before: PositionsId) -> Self {
+        GivenRegions(
+            before: program.types.positions.get(before),
+            given: Vec.new(program.heap),
+            declared_count: 0,
+            count: 0,
+        )
+    }
+
+    fn read(self: &mut Self, program: &Program, declared: TyId, ty: TyId) {
+        declared_regions(program, declared, ty, |region, count| {
+            match region {
+                .Written(..) => {
+                    for nth in 0..count {
+                        if self.before.contains(&(self.declared_count + nth)) {
+                            self.given.push(self.count + nth)
+                        }
+                    }
+                    self.declared_count += count
+                },
+                _ => {
+                    for item in self.count..self.count + count {
+                        self.given.push(item)
+                    }
+                },
+            }
+            self.count += count
+        })
+    }
+}

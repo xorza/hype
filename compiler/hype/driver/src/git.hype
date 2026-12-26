@@ -15,6 +15,7 @@ use load_error.LoadError
 use manifest.content_list.ContentFile
 use manifest.portable_name.PortableNames
 use manifest.release.{At, CommitId}
+use manifest.repository.Repository
 use manifest.version.Version
 use package_files.is_passed_over
 use release_error.ReleaseError
@@ -134,7 +135,7 @@ impl Git {
     pub fn files(
         self: &Self,
         scratch: &Str,
-        repository: &Str,
+        repository: &Repository,
         at: At,
     ) -> Result[CommitFiles, ReleaseError]
             uses Processes {
@@ -177,7 +178,7 @@ impl Git {
     pub fn holds(
         self: &Self,
         scratch: &Str,
-        repository: &Str,
+        repository: &Repository,
         commit: CommitId,
         other: CommitId,
     ) -> Result[bool, ReleaseError]
@@ -206,12 +207,12 @@ impl Git {
     pub fn versions(
         self: &Self,
         scratch: &Str,
-        repository: &Str,
+        repository: &Repository,
     ) -> Result[Vec[Version], ReleaseError]
             uses Processes {
         self.make(scratch)?
         mut args = self.transport(scratch)?
-        args.push_all(&["ls-remote", "--quiet", "--tags", "--refs", repository])
+        args.push_all(&["ls-remote", "--quiet", "--tags", "--refs", repository.as_str()])
         let output = self.asked(scratch, args.as_slice())?
         mut versions: Vec[Version] = Vec.new(self.heap)
         // `0a1b…\trefs/tags/v1.4.0`, a line for each. A name that is not UTF-8 is no version's.
@@ -249,7 +250,7 @@ impl Git {
     fn fetch(
         self: &Self,
         scratch: &Str,
-        repository: &Str,
+        repository: &Repository,
         commits: &[At],
         extent: Extent,
     ) -> Result[(), ReleaseError]
@@ -269,7 +270,7 @@ impl Git {
             .Files => "--depth=1",
             .History => COMMITS_ALONE,
         })
-        args.push(repository)
+        args.push(repository.as_str())
         for one in &wanted {
             args.push(one.as_str())
         }
@@ -285,7 +286,7 @@ impl Git {
         if extent == Extent.History {
             args.push(COMMITS_ALONE)
         }
-        args.push(repository)
+        args.push(repository.as_str())
         args.push_all(ALL)
         self.asked(scratch, args.as_slice())?.drop()
     }

@@ -2,6 +2,7 @@
 
 use check.{Checker, Expect, Names, pattern}
 use check.body_tables.Matched
+use check.branches.Branches
 use check.comptime_value.comptime_let
 use check.fallible.fallible
 use check.fit.fits
@@ -26,7 +27,6 @@ use program.error.check_error.CheckError
 use program.error.comptime_error.ComptimeError
 use program.error.pattern_error.PatternError
 use program.error.resolve_error.ResolveError
-use program.reported.Reported
 use program.ty.{TyId, TyKind}
 use resolve.types
 use syntax.node.{Mutability, NodeId, NodeList}
@@ -51,10 +51,7 @@ struct Arms {
     mark: usize,
     /// The types of what each matches.
     scrutinees: Vec[TyId],
-    /// What the place of the `match` takes, or else the first arm's type that has one.
-    expect: Expect,
-    /// The type of the first arm that has one, or else the error's where an arm has an error.
-    pub(parent) ty: Option[TyId],
+    given: Branches,
     /// Where, on the stack, those start that the type may leave no value: after the first arm of
     /// a loop's variant, `v(a)`, or the first loop.
     looped: Option[usize],
@@ -147,10 +144,7 @@ fn let_(
     value: NodeId,
     node: NodeId,
 ) -> ExprId {
-    let stated = match ty {
-        Some(ty) => Some(types.ty(&mut checker.names, ty, Audience.Module)),
-        None => None,
-    }
+    let stated = ty.map(|ty| types.ty(&mut checker.names, ty, Audience.Module))
     let expect = match stated {
         Some(each) => Expect.Ty(each),
         None => Expect.Anything,
@@ -269,8 +263,7 @@ pub(parent) fn match_(
         values: arm_values,
         mark:,
         scrutinees: tys.move(),
-        expect:,
-        ty: None,
+        given: Branches.new(expect),
         looped: None,
         is_known: true,
         left: Vec.new(checker.heap),
@@ -278,7 +271,7 @@ pub(parent) fn match_(
     let list = UnrolledList.of(checker, arms)
     run.is_known = list.is_whole
     list.check(checker, &mut run)
-    let Arms(ty:, looped:, is_known:, ..) = run.move()
+    let Arms(given:, looped:, is_known:, ..) = run.move()
     mut pats: Vec[PatId] = Vec.new(checker.heap)
     for nth in 0..values.len() {
         pats.clear()
@@ -291,20 +284,13 @@ pub(parent) fn match_(
         let scrutinee = values[nth]
         values[nth] = pattern.scrutinee(checker, scrutinee, pats.as_slice())
     }
-    let looped = match looped {
-        Some(looped) => Some(looped - mark),
-        None => None,
-    }
+    let looped = looped.map(|looped| looped - mark)
     let arms = checker.take_list(mark)
     let scrutinees = checker.body.lists.push(values.as_slice())
     if !is_known {
         return checker.push(Expr.Match(scrutinees:, arms:), checker.error, node)
     }
-    let ty = match ty {
-        Some(ty) => checker.resolved(ty),
-        // No arm gives a value: each leaves, or there is none.
-        None => checker.never,
-    }
+    let ty = given.ty(checker)
     let expr = checker.push(Expr.Match(scrutinees:, arms:), ty, node)
     checker.body.matched.push(Matched.Match(expr:, looped:))
     expr
@@ -379,7 +365,7 @@ fn arm(
         None => None,
     }
     let value = match run.values {
-        .Written => checker.expr(value, run.expect),
+        .Written => checker.expr(value, run.given.expect),
         .Places => {
             let place = u64.from(checker.walk.stack.len() - run.mark)
             let ty = checker.names.intern(TyKind.Int(IntType.Usize))
@@ -387,19 +373,8 @@ fn arm(
         },
     }
     checker.names.scope.leave(scope)
+    run.given.add(checker, value)
     let value_ty = checker.ty(value)
-    match checker.kind(value_ty) {
-        .NeverTy => { },
-        .Error => if run.ty is None { run.ty = Some(value_ty) },
-        _ => {
-            if run.ty is None || run.ty == Some(checker.error) {
-                run.ty = Some(value_ty)
-            }
-            if run.expect == Expect.Anything {
-                run.expect = Expect.Ty(value_ty)
-            }
-        },
-    }
     let arm = checker.push(Expr.Arm(pats:, guard:, value:), value_ty, node)
     checker.walk.stack.push(arm)
     if is_of_loop {
@@ -468,14 +443,18 @@ pub(parent) fn if_else(
     let scope = checker.names.scope.locals_mark()
     let cond = condition_of(checker, condition, Names.Read)
     // With no `else` there is no value where the condition does not hold.
-    let then = checker.expr(then, if last is Some(_) { expect } else { Expect.Discard })
+    mut given = Branches.new(if last is Some(_) { expect } else { Expect.Discard })
+    let then = checker.expr(then, given.expect)
     checker.names.scope.leave(scope)
     let other = last else {
         let expr = Expr.If(cond:, then:, otherwise: None)
         return checker.push(expr, checker.unit, node)
     }
-    let (expr: after, ty:) = otherwise(checker, then, other, expect)
+    given.add(checker, then)
+    let after = checker.expr(other, given.expect)
+    given.add(checker, after)
     let expr = Expr.If(cond:, then:, otherwise: Some(after))
+    let ty = given.ty(checker)
     checker.push(expr, ty, node)
 }
 
@@ -532,29 +511,6 @@ fn is_(
     expr
 }
 
-/// The `else` branch at `otherwise` of an `if` whose first branch is `then`, and the
-/// type of the two: with nothing stated, the first branch that has a type states it.
-pub(parent) fn otherwise(
-    checker: &mut Checker,
-    then: ExprId,
-    otherwise: NodeId,
-    expect: Expect,
-) -> (expr: ExprId, ty: TyId) {
-    let then_ty = checker.ty(then)
-    let is_typed = !(checker.kind(then_ty) is .NeverTy | .Error)
-    let expect = match expect {
-        .Anything if is_typed => { Expect.Ty(then_ty) },
-        _ => expect,
-    }
-    let otherwise = checker.expr(otherwise, expect)
-    let ty = if checker.kind(then_ty) == TyKind.NeverTy {
-        checker.ty(otherwise)
-    } else {
-        checker.resolved(then_ty)
-    }
-    (expr: otherwise, ty:)
-}
-
 /// The body of a loop, and whether a `break` leaves the loop.
 pub(parent) fn loop_body(checker: &mut Checker, body: NodeId) -> (expr: ExprId, is_left: bool) {
     checker.flow.loops.push(LoopFrame.Runs(false))
@@ -569,10 +525,7 @@ pub(parent) fn loop_body(checker: &mut Checker, body: NodeId) -> (expr: ExprId, 
 /// A `break` or a `continue`.
 pub(parent) fn jump(checker: &mut Checker, jump: Expr, node: NodeId) -> ExprId {
     jump_from_defer(checker, 1, checker.names.first_token(node))
-    let innermost = match checker.flow.loops.last() {
-        Some(frame) => Some(*frame),
-        None => None,
-    }
+    let innermost = checker.flow.loops.last().map(|frame| *frame)
     match innermost {
         Some(.Runs(has_break)) => {
             let nth = checker.flow.loops.len() - 1
@@ -601,10 +554,7 @@ pub(parent) fn return_(checker: &mut Checker, value: Option[NodeId], node: NodeI
         }
         return checker.error_expr(node)
     }
-    let value = match value {
-        Some(value) => Some(checker.expr(value, Expect.Returned(ret))),
-        None => None,
-    }
+    let value = value.map(|value| checker.expr(value, Expect.Returned(ret)))
     if value is None && !fits(checker, checker.unit, ret, checker.names.at(node)) {
         let at = checker.names.at(node)
         let holds_unit = match fallible(checker, ret) {

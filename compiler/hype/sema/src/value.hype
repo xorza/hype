@@ -13,13 +13,17 @@ use core.marker.Copy
 use core.number.{Parse, parse_f16_bits}
 use core.panic.{assert, panic}
 use core.string.String
-use program.package.Symbol
 use std.terminal.width.cells_of
 use syntax.number_type.{FloatType, IntType}
 use value.{half, int}
 use value.int.{Number, named}
+use value.symbol.Symbol
 
 export comptime ValueId = Id[Value]
+
+/// The definition that a value is the name of, by its index: a value stands below the definitions.
+@derive(Copy, Eq, Hash)
+export struct NamedId { pub index: usize }
 
 /// A value known when the program is compiled. Interned, so equal values are one id.
 @derive(Copy, Eq, Hash)
@@ -37,9 +41,9 @@ export enum Value {
     /// A `comptime` parameter of the generic definition whose body names it, by its position
     /// among the definition's parameters, of an integer type: each instance gives it a value.
     Param(index: usize, name: Symbol, ty: IntType),
-    /// The value of the `comptime` binding whose definition has the index `def`, an argument of the
-    /// integer type `ty` that a type was read with before a value could be computed.
-    Named(def: usize, name: Symbol, ty: IntType),
+    /// The value of the `comptime` binding `def`, an argument of the integer type `ty` that a type was
+    /// read with before a value could be computed.
+    Named(def: NamedId, name: Symbol, ty: IntType),
     /// A value nothing has stated yet, inside one body's inference: a generic argument of
     /// the integer type `ty` to be inferred.
     Infer(index: usize, ty: IntType),

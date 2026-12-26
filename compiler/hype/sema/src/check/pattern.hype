@@ -34,22 +34,22 @@ use program.error.pattern_error.{OrDiffers, PatternError}
 use program.error.place_error.PlaceError
 use program.error.resolve_error.{Expected, ResolveError}
 use program.lang.LangItem
-use program.member_key.{MemberKey, OwnedName}
-use program.ownership.is_must_close
-use program.package.Symbol
+use program.local.Local
+use program.member_key.MemberKey
 use program.reflected.FieldsIn
 use program.reported.Reported
 use program.ty.{Arg, TyId, TyKind}
 use resolve.adts.{enum_variants, variant}
 use resolve.lang.is_lang_variant
 use resolve.reflection.field_type
-use resolve.scope.Local
 use resolve.type_names.{member_with_args, name_with_args}
 use resolve.types.reference
 use source.span.Location
 use syntax.node.{Mutability, Node, NodeId, NodeList}
 use syntax.token.TokenId
+use types.ownership.is_must_close
 use value.Value
+use value.symbol.Symbol
 
 /// What a pattern matches: a value, or a part of one.
 @derive(Copy)
@@ -377,11 +377,17 @@ fn pattern_adt(
             _ => { },
         }
     }
+    let inferred = checker.body.inferred.len()
+    let held = checker.body.held.len()
     let args = item_args(checker, def, written, node)?
     let named = checker.names.intern(TyKind.Adt(def:, args:))
     let matched = pattern_ty(checker, named, ty, node)
-    // A value of no type known, or of another, states none of the arguments.
-    if matched == checker.error || matched == checker.never {
+    if matched == checker.never {
+        // Nothing is of the type named, so nothing asks for its arguments.
+        checker.body.inferred.truncate(inferred)
+        checker.body.held.truncate(held)
+    } else if matched == checker.error {
+        // A value of no type known, or of another, states none of the arguments.
         forget_args(checker, args)
     }
     Ok((ty: named, written: matched))
@@ -423,7 +429,7 @@ fn pattern_constructor(
     }
     let ty = known(checker, ty, callee)
     match checker.kind(ty) {
-        .Error => fail Reported(),
+        .Error => fail checker.names.assert_reported(),
         .Adt(def:, ..) => {
             if checker.names.program.defs[def].kind == DefKind.Enum {
                 let variant = variant_named(checker, def, name)?
@@ -452,7 +458,7 @@ pub(parent) fn names_variant(checker: &mut Checker, node: NodeId) -> bool {
 fn constant_after_dot(checker: &mut Checker, base: NodeId, name: TokenId) -> Option[DefId] {
     let symbol = checker.names.symbol(name)
     if checker.module_before_dot(base) is Some(module) {
-        let def = *checker.names.program.modules[module].items.get(&symbol)?
+        let def = *checker.names.program.sources.modules[module].items.get(&symbol)?
         return if checker.names.program.defs[def].kind == DefKind.Comptime {
             Some(def)
         } else {
@@ -462,11 +468,7 @@ fn constant_after_dot(checker: &mut Checker, base: NodeId, name: TokenId) -> Opt
     let (named:, ..) = checker.named_before_dot(base)?
     let named = named catch _ { return None }
     let owner = owner_named(checker, named)?
-    let constants = &checker.names.program.constants
-    match constants.get(&OwnedName(owner:, name: symbol)) {
-        Some(constant) => Some(*constant),
-        None => None,
-    }
+    checker.names.program.members.constant(owner, symbol)
 }
 
 /// What the callee of a struct or a variant pattern names: `Point`, `geometry.Point`,
@@ -489,8 +491,7 @@ pub(parent) fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Cons
                 member_with_args(&mut checker.names, module, name, callee)?
             } else {
                 let (named: owner, stated: owner_written) = checker.named_before_dot(base) else {
-                    checker.expected(Expected.Ty, base)
-                    fail Reported()
+                    fail checker.names.expected(Expected.Ty, base)
                 }
                 // A variant takes no arguments of its own.
                 if written is Some(_) {
@@ -502,10 +503,7 @@ pub(parent) fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Cons
                         let variant = variant_named(checker, def, name)?
                         Ok(Constructor.Variant(def:, variant:, written: owner_written))
                     },
-                    _ => {
-                        checker.expected(Expected.Ty, base)
-                        fail Reported()
-                    },
+                    _ => { fail checker.names.expected(Expected.Ty, base) },
                 }
             }
         },
@@ -530,10 +528,7 @@ pub(parent) fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Cons
         } else {
             Ok(Constructor.Variant(def:, variant:, written: StatedArgs.Unstated))
         },
-        _ => {
-            checker.expected(Expected.Ty, callee)
-            fail Reported()
-        },
+        _ => { fail checker.names.expected(Expected.Ty, callee) },
     }
 }
 
@@ -546,10 +541,9 @@ pub(parent) fn variant_named(
     enum_variants(&mut checker.names, def)?.drop()
     let symbol = checker.names.symbol(name)
     let at = checker.names.at_token(name)
-    let found = match checker.names.program.variant_indices.get(&MemberKey(def:, name: symbol)) {
-        Some(found) => Some(*found),
-        None => None,
-    }
+    let found = checker.names.program.adts.variant_indices
+        .get(&MemberKey(def:, name: symbol))
+        .map(|found| *found)
     if found is Some(variant) {
         checker.names.used_variant(def, variant, at)
         return variant
@@ -819,7 +813,7 @@ fn fields_pattern(
 
 /// Whether `def` is of another package than the body.
 fn is_foreign(checker: &Checker, def: DefId) -> bool {
-    let modules = &checker.names.program.modules
+    let modules = &checker.names.program.sources.modules
     let declared = checker.names.program.defs[def].module
     modules[declared].package != modules[checker.names.scope.module].package
 }
@@ -837,10 +831,7 @@ fn payload_pattern(
 ) -> PatId {
     checker.body.loop_variants += 1
     let arg = (args.len() == 1).then(|| checker.names.nth(args, 0))
-    let bound = match match arg {
-        Some(arg) => Some((at: arg, node: checker.names.node(arg))),
-        None => None,
-    } {
+    let bound = match arg.map(|arg| (at: arg, node: checker.names.node(arg))) {
         Some((node: .Wildcard, ..)) => None,
         Some((at: arg, node: .Name)) => if !is_lang_variant(
             &checker.names,

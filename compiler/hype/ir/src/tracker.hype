@@ -71,8 +71,7 @@ impl Tracker {
         self.is_settled.clear()
         self.addresses.clear()
         self.next.clear()
-        self.of_slot.clear()
-        self.of_slot.resize(old.slots.len(), None)
+        self.of_slot.refill(old.slots.len(), None)
         self.addresses.resize(old.variables.len(), Known.Nothing)
         for mark in &old.marks {
             let known = &mut self.addresses[mark.variable.index()]
@@ -240,14 +239,12 @@ impl Tracker {
             }
             if variable.home is Some(Home(base:, offset:)) {
                 variable.home = match base {
-                    .Slot(slot) => match slots[slot.index()] {
-                        Some(slot) => Some(Home(base: Base.Slot(slot), offset:)),
-                        None => None,
-                    },
-                    .Value(value) => match now[value.index()] {
-                        Some(value) => Some(based(&writer.out, value, offset)),
-                        None => None,
-                    },
+                    .Slot(slot) => slots[slot.index()].map(
+                        |slot| Home(base: Base.Slot(slot), offset:),
+                    ),
+                    .Value(value) => now[value.index()].map(
+                        |value| based(&writer.out, value, offset),
+                    ),
                     .Name(_) => variable.home,
                 }
             }
@@ -259,8 +256,7 @@ impl Tracker {
         mut lost = 0_usize
         self.marks.clear()
         self.before.clear()
-        self.lasts.clear()
-        self.lasts.resize(out.variables.len(), None)
+        self.lasts.refill(out.variables.len(), None)
         for id in out.blocks.ids() {
             let start = self.marks.len()
             while lost < writer.lost.len() && writer.lost[lost].block == id {

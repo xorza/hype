@@ -73,15 +73,13 @@ impl[M: Machine] Emitter[M] {
         self.buffers.checks.list.clear()
         self.buffers.labels.clear()
         self.buffers.aside.clear()
-        self.buffers.calls.clear()
-        self.buffers.calls.resize(function.origins.len(), None)
+        self.buffers.calls.refill(function.origins.len(), None)
         self.buffers.spots.start(self.plan.actions.len())
         for _ in function.blocks.ids() {
             let label = self.asm.code_mut().label()
             self.buffers.labels.push(label)
         }
-        self.buffers.is_header.clear()
-        self.buffers.is_header.resize(function.blocks.len(), false)
+        self.buffers.is_header.refill(function.blocks.len(), false)
         for id in function.blocks.ids() {
             for to in function.blocks[id].end.targets() {
                 if to.index() <= id.index() {

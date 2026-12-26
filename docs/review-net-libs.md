@@ -323,7 +323,7 @@ Shared ownership today, and the verdict:
 ```
 Pool.connection(&self, &Origin, Choice) -> Result[Held, HttpError]
 ├─ Pool.close_stale(&self)                                               [I/O: closes]
-├─ Monitor.wait(|state| self.turn(state, origin, choice, &mut waited)) -> Result[Turn, WaitError]   [fails: WaitError, `Stopped` before core-std-13]
+├─ Monitor.wait(|state| self.turn(state, origin, choice, &mut waited)) -> Result[Turn, WaitError]   [fails: WaitError]
 │  └─ Pool.turn(&self, &mut PoolState, &Origin, Choice, &mut Option[u64]) -> Option[Turn]
 │     ├─ Leases.find(&mut fn(&Kept, usize) -> bool) -> Option[Lease[Kept]]     told how many leases there are
 │     │  └─ Mux.reserve(&self) -> Option[usize]
@@ -420,14 +420,6 @@ None is open: each answer is among the decisions of section 2.
 
 Batches 1 and 2 come first, in any order; 3 and 4 need the helper of the tests that 2 brings, and stand in no order to each other. No batch needs a change of a compiler.
 
-#### net-libs-15. Two types for whom a server and a client believe
-Files: `library/tls/src/trust.hype`, `server/config.hype`, `server/tls12.hype`, `server/tls13.hype`, `conn.hype`, `stream_test.hype`, `library/tls/README.md`, `library/http/src/{client_test,tls_test,tls_world}.hype`, `tests/tls/{harness,bogo,connect}`, `tests/http/{client,server}`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `library/tls/src/server/config.hype:66`: that a server does not ask for clients by the system's list is an `assert` and two `unreachable()` over a flag that `Judge` could contradict. Target: `Authorities`, `Trust.of` and `ask_certificate(authorities, need)`.
-      Test: "a server is trusted by the word of who is added" by `Trust.of`, and the tests of `ask_certificate` by `Authorities`.
-- [ ] `library/tls/src/trust.hype:87`: `add` and `add_pem` take a heap that the value holds, give two types of error for one failure, and `add_pem` leaves the first half of a text that is wrong further on. Target: `add_der` and `add_pem`, both with `AddError`, and nothing added at an error.
-      Test: in "a file of certificates is trusted": a text of one right and one wrong certificate is an error, and the count stays 2.
-
 #### net-libs-16. The state of a connection is one value
 Files: `library/http/src/h1/connection.hype`, `h1/writer.hype`, `h2/session.hype`, `h2/stream.hype`, `h2/mux.hype`, `error.hype`, `server.hype`, `client.hype`, `message.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -446,23 +438,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `library/tls/src/stream_test.hype:50`: every test agrees on 1.3. Target: `joined` with a server that is held to 1.2.
       Test: a whole handshake of 1.2 with a byte each way; one whose random bytes end in the mark of a downgrade is refused by a client that offered 1.3; an end without `close_notify` is `CutOff`.
 
-#### net-libs-18. What a check of constant time allows is as small as it says
-Files: `library/crypto/src/bigmod.hype`, `ecdsa.hype`, `rsa.hype`, `mlkem.hype`, `tests/crypto/timing/public.supp`, `tests/crypto/timing/src/main.hype`, `tests/crypto/harness/src/operations.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `tests/crypto/timing/public.supp:115`: four entries allow every branch of `Nat.mul`, `Nat.exp`, `ecdsa.sign` and `rsa.PrivateKey.decrypt`, for one public decision in each. Target: `Modulus.assert_odd`, `ecdsa.is_zero_number` and `rsa.signature_if_right` hold those decisions, and the entries name them. By reading: the run needs Valgrind on Linux.
-      Test: `tests/crypto/timing.sh` passes with the smaller entries.
-- [ ] `library/crypto/src/mlkem.hype:192`: `encapsulate_with` is exported for tests alone. Target: it is private; the harness and the check of timing call `encapsulate` with a `Random` that gives the bytes, as `tests/tls/timing/main.hype` does.
-      Test: the vectors in `mlkem.hype` and those of the harness, unchanged.
-
-#### net-libs-19. Keys are erased by a rule
-Files: `library/crypto/src/{secret_bytes,ecdh,ecdsa,mlkem,chacha20poly1305,hmac,key_bytes,subtle}.hype`, `aes.hype`, `library/tls/src/provider/kx.hype`, `library/crypto/{AGENTS,README}.md`
-Needs: net-libs-18      Waits for the owner: nothing
-- [ ] `library/crypto/src/ecdh.hype:33`: private keys are `Copy` bytes that stay in memory after their end, though the secret made of them is wiped. Target: `SecretBytes` in both `PrivateKey` and in `SharedSecret`, `Destroy` for `DecapsulationKey`, and `mlkem.SharedKey`, which ends both calls of `wipe` in `kx.hype`. The rule and its limit in the notes.
-      Test: `SecretBytes` has `fn wiped(&mut Self)`, which `destroy` calls, held to give zeros; that the types are not `Copy` is held by the compiler.
-- [ ] `library/crypto/src/chacha20poly1305.hype:62`, `hmac.hype:56`, `:66`: `poly_key`, `hashed` and `expected` stay on the stack. Target: a `wipe` of each, and then `Destroy` for `ChaCha20Poly1305`, `aes.Block` and `Hmac`. `HmacDrbg`, `Mac` and the trait `Hash` stay as they are.
-- [ ] `library/crypto/src/key_bytes.hype:10`: one exported type is a key, a secret and a signature. Target: `ecdsa.Signature`, and `KeyBytes` is `pub`; `constant_time_compare` gives a `bool` to a program and its `u64` stays inside.
-      Test: those of `ecdsa` and `subtle`, with the names changed.
-
 #### net-libs-20. Speed
 Files: `library/crypto/src/{chacha20,sha3,sha3/keccakf}.hype`, `library/http/src/{headers,body,client}.hype`, `h1/writer.hype`, `library/tls/src/msgs/deframer/buffers.hype`
 Needs: net-libs-16      Waits for the owner: nothing
@@ -479,23 +454,9 @@ Needs: net-libs-16      Waits for the owner: nothing
 - [ ] `library/tls/src/msgs/deframer/buffers.hype:78`: a connection keeps up to 64 KiB of room from its handshake for good. Target: in `unfilled`, with nothing held and a room above `MAX_WIRE_SIZE`, a new `Vec` of the first size.
       Test: at the end of "the room for what is received doubles where all of it was used, and has an end": after a room of 65,535 bytes was emptied, the next is 4096.
 
-#### net-libs-21. The public names, before the first release
-Files: the exported types of the three packages, their README, the programs of `tests/{http,tls,crypto}`, and `tests/harness/tests/hype/releases.rs`
-Needs: net-libs-15      Waits for the owner: nothing
-- [ ] `library/http/src/error.hype:40`: enums that a protocol extends are closed. Target: `@non_exhaustive` as the decision lists, and a sentence at those that stay closed.
-- [ ] `library/http/src/client.hype:37` and `request.hype:41`: `Exchange` and `Reply` have one exported field and no other, so a program can build one of another's body and meets a panic. Target: `body` is private and `fn body(self: &Self) -> &Body` gives it.
-      Test: that such a construction is refused is held by the visibility; the tests of both call `body()`.
-- [ ] `library/tls/src/enums.hype:214`: `CipherSuite`, `NamedGroup` and `ProtocolVersion` are exported and no exported signature names them. Target: `pub`.
-- [ ] `library/tls/src/pki_types/server_name.hype:16`: the types a program names lie under the paths of the source. Target: the five modules of the decision on paths, in a commit of moves alone. The program at `tests/harness/tests/hype/releases.rs:1431` changes its path.
-- [ ] `library/http/src/error.hype:23`: `Refused` reads as an answer, and two enums have a `WrongLength`. Target: `NotLookedAt`, and `BodyLength` for what a program wrote. `serve` takes its limits by value, and `line_max`, `headers_max` and `unread_max` become `line_bytes_max`, `headers_bytes_max` and `unread_bytes_max`.
-- [ ] `library/http/src/request.hype:80`: `peer` and `serve` can say TCP alone. Target: `Option[Address]` and the enum `Listener`.
-- [ ] `library/http/src/status.hype:11`, `method.hype:12`, `library/tls/src/pki_types/server_name.hype:73`: no map can have these as keys. Target: `Hash` for `Method`, `Status` and `DnsName`, that of `DnsName` over its lower case, as its `Eq` ignores case; `Eq` for the public keys of `ecdh`, `ecdsa` and `mlkem`.
-      Test: `Example.com` and `example.COM` have one hash.
-- [ ] `library/crypto/src/hash.hype:6`: a hash of another package with a longer block panics by an index, and the bound is not public. Target: `export` for both constants and `Hmac.block_size`, a sentence in `Hash`, and an `assert` in `Hmac.new`. A line in the README for the short functions that are left out.
-
 #### net-libs-22. What nothing uses
 Files: `library/tls/src/{error,conn,common_state}.hype`, `msgs/handshake.hype`, `client/`, `server/`, `webpki/cert.hype`, `tls13/auth.hype`, `library/http/src/`, `library/crypto/src/ecdh.hype`, `tests/tls/bogo/main.hype`
-Needs: net-libs-15, net-libs-16      Waits for the owner: nothing
+Needs: net-libs-16      Waits for the owner: nothing
 - [ ] `library/tls/src/error.hype:172`, `:174`, `:202`, `:214`, `:216`, `:223`: six variants that nothing makes, and `CertificatePayloadTls13.new` has a parameter that is always empty (`msgs/handshake.hype:1164`). Target: they go, with the arm at `tests/tls/bogo/main.hype:743`.
 - [ ] `library/tls/src/msgs/handshake.hype:672`: the count of the extensions of a hello is a 16 that nothing ties to the struct. Target: `Self.fields.len()`.
 - [ ] `library/tls/src/server/hs.hype:336`, `:389`, `client/hs.hype:632`, `server/config.hype:31`: a parameter `config` that is not read, a function that stands twice, a field that nobody reads. Target: `CommonState.misbehaved`, and the others go.

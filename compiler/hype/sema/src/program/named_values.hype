@@ -1,34 +1,40 @@
-//! The values that the types a declaration writes name: `WIDE` of a field's `Array[u8, WIDE]`.
-//! What a value's body computes may name any type and call any impl, so declarations are read before
-//! any is computed, and a type read by then holds the name. Each reader of what a declaration states
-//! puts the value in the name's place, once one may be computed.
+//! The values that declarations name before any can be computed, and what waits for them.
 
-use collections.id.Id
-use core.iter.Iterator
+use core.alloc.Heap
+use core.cmp.Eq
+use core.map.Map
 use core.marker.Copy
 use core.mem.replace
 use core.panic.panic
+use core.set.Set
 use core.vec.Vec
-use program.{NO_ARGS, Program}
-use program.adt.adt_fields
 use program.def.DefId
-use program.error.SemaError
-use program.error.resolve_error.ResolveError
-use program.error.trait_error.TraitError
-use program.lazy.Lazy
-use program.named_type.hold_named
-use program.progress.Read
-use program.reported.Reported
-use program.signature.{FnTypes, Signature}
-use program.solve.is_written_alike
-use program.subst.subst
-use program.ty.{Arg, TyId, TyKind}
-use resolve.Resolver
-use resolve.signatures.signature
-use resolve.traits.impl_types
+use program.signature.FnTypes
+use program.trait_ref.BoundsOf
+use program.ty.ArgsId
 use source.span.Location
-use syntax.number_type.IntType
-use value.{Value, ValueId}
+use value.ValueId
+
+pub struct NamedValues {
+    /// Where each value that a type holds the name of is named.
+    places: Map[ValueId, Vec[NamedAt]],
+    /// The types named with arguments before every declaration is read, which are still to be held to
+    /// the bounds they state.
+    pub types: Vec[NamedType],
+    /// The structs and enums whose fields' types name a value: it is computed after they are read.
+    pub of_fields: Set[DefId],
+    pub unsure_fns: Vec[UnsureFn],
+}
+
+/// A struct or an enum named with its arguments, which are to meet the bounds it states.
+@derive(Copy, Eq)
+pub struct NamedType {
+    pub def: DefId,
+    pub args: ArgsId,
+    /// What names it, whose own bounds its parameters have: `None` where none are in scope.
+    pub of: Option[BoundsOf],
+    pub at: Location,
+}
 
 /// A function of an impl whose types and its trait's name values, so whether they are the same is
 /// asked again of the values.
@@ -45,227 +51,49 @@ pub struct UnsureFn {
 /// A place that names a value read before one could be computed.
 @derive(Copy)
 pub struct NamedAt {
-    at: Location,
+    pub at: Location,
     /// Whether it is reported that the value is of another type than the argument.
-    is_refused: bool,
+    pub is_refused: bool,
 }
 
-/// The value of the `comptime` binding `def`, named at `at` as an argument of the type `ty`.
-pub fn named_value(program: &mut Program, def: DefId, ty: IntType, at: Location) -> ValueId {
-    let name = program.defs[def].name
-    let value = program.types.values.intern(Value.Named(def: def.index(), name:, ty:))
-    let at = NamedAt(at:, is_refused: false)
-    match program.named_at.get_mut(&value) {
-        Some(places) => places.push(at),
-        None => program.named_at.insert(value, Vec.from(program.heap, [at])).drop(),
+impl NamedValues {
+    pub fn new(heap: Heap) -> NamedValues {
+        NamedValues(
+            places: Map.new(heap),
+            types: Vec.new(heap),
+            of_fields: Set.new(heap),
+            unsure_fns: Vec.new(heap),
+        )
     }
-    value
-}
 
-/// What the `comptime` binding `def`, named at `at`, computes, where it is an argument of the type
-/// `ty`: `None` where it is of another.
-pub fn computed_arg(
-    program: &mut Program,
-    def: DefId,
-    ty: IntType,
-    at: Location,
-) -> Result[Option[ValueId], Reported] {
-    let computed = program.comptime_value(def, at, &[])?
-    Ok(match computed.value {
-        .Value(value) if program.types[computed.ty] == TyKind.Int(ty) => Some(value),
-        .Value(_) | .Global(_) => None,
-    })
-}
-
-/// Computes the value `named` for the place `nth` that names it. What is wrong is reported there.
-fn compute_named(program: &mut Program, named: ValueId, nth: usize) -> Result[(), Reported] {
-    let (def:, ty:) = match program.types.values[named] {
-        .Named(def:, ty:, ..) => (def:, ty:),
-        _ => { panic("a value that is named is kept as its name") },
-    }
-    let at = location_named(program, named, nth)
-    if computed_arg(program, Id.new(def), ty, at)? is Some(_) {
-        return Ok(())
-    }
-    let places = program.named_at.get_mut(&named) else { panic("a name has its places") }
-    if !replace(&mut places[nth].is_refused, true) {
-        let ty = program.types.intern(TyKind.Int(ty))
-        program.report(SemaError.Resolve(ResolveError.ValueArg(ty:, at:))).drop()
-    }
-    fail Reported()
-}
-
-/// The places that name `value`.
-fn places_of(program: &Program, value: ValueId) -> &[NamedAt] {
-    let places = program.named_at.get(&value) else { panic("a name has its places") }
-    places.as_slice()
-}
-
-/// The place `nth` of those that name `value`.
-pub fn location_named(program: &Program, value: ValueId, nth: usize) -> Location {
-    places_of(program, value)[nth].at
-}
-
-/// Which of the places that name `value` is in `within`, if one is.
-pub fn place_named(program: &Program, value: ValueId, within: Location) -> Option[usize] {
-    places_of(program, value).iter().position(|place| within.holds(place.at))
-}
-
-/// `ty`, which is written in `within`, with each value it names in the name's place once values may
-/// be computed: the error where one cannot be, which is reported.
-pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
-    if !program.has_read(Read.Structs) || !program.types.facts(ty).names_value {
-        return ty
-    }
-    mut named = Vec.new(program.heap)
-    program.types.values_named(Arg.Ty(ty), &mut named)
-    for value in &named {
-        // One that a name for a type brings is written where that is declared.
-        let place = match place_named(program, *value, within) {
-            Some(nth) => nth,
-            None => 0,
-        }
-        if compute_named(program, *value, place) is Err(_) {
-            return program.types.intern(TyKind.Error)
+    /// Keeps that `value` is named at `at`.
+    pub fn push(self: &mut Self, heap: Heap, value: ValueId, at: Location) {
+        let at = NamedAt(at:, is_refused: false)
+        match self.places.get_mut(&value) {
+            Some(places) => places.push(at),
+            None => self.places.insert(value, Vec.from(heap, [at])).drop(),
         }
     }
-    hold_named(program, named.as_slice())
-    subst(program, ty, NO_ARGS)
-}
 
-/// Puts the values that the fields of `def`, a struct or an enum, name into their types.
-pub fn settle_fields(program: &mut Program, def: DefId) {
-    if !program.has_read(Read.Structs) || !program.value_fields.contains(&def) {
-        return
+    /// The places that name `value`.
+    pub fn places(self: &Self, value: ValueId) -> &[NamedAt] {
+        let places = self.places.get(&value) else { panic("a name has its places") }
+        places.as_slice()
     }
-    let fields = adt_fields(program, def) else { panic("its fields are read") }
-    for nth in fields {
-        let field = program.fields[nth]
-        if !program.types.facts(field.ty).names_value {
-            continue
+
+    /// Says that `value` is refused at the place `nth` of those that name it, and gives whether that
+    /// was not said before.
+    pub fn refuse(self: &mut Self, value: ValueId, nth: usize) -> bool {
+        let places = self.places.get_mut(&value) else { panic("a name has its places") }
+        !replace(&mut places[nth].is_refused, true)
+    }
+
+    /// Every value that is named.
+    pub fn named(self: &Self, heap: Heap) -> Vec[ValueId] {
+        mut named = Vec.new(heap)
+        for (key: value, ..) in &self.places {
+            named.push(*value)
         }
-        let file = program.def_file(def)
-        let node = match program.asts[file].node(field.node) {
-            .FieldDecl(ty:, ..) => ty,
-            _ => { panic("a field's node is its declaration") },
-        }
-        let within = program.node_location(file, node)
-        let settled = with_values(program, field.ty, within)
-        program.fields[nth].ty = settled
+        named
     }
-}
-
-/// Whether one of `types` names a value, so what they are the same as is not known.
-pub fn is_unsure(program: &Program, types: FnTypes) -> bool {
-    let params = program.types.lists.get(types.params)
-    program.types.facts(types.ret).names_value ||
-        params.iter().any(|ty| program.types.facts(*ty).names_value)
-}
-
-fn holds_error(program: &Program, types: FnTypes) -> bool {
-    let params = program.types.lists.get(types.params)
-    program.types[types.ret] == TyKind.Error ||
-        params.iter().any(|ty| program.types[*ty] == TyKind.Error)
-}
-
-/// `signature`, of the function `def`, with the values its types name.
-pub fn signature_with_values(program: &mut Program, def: DefId, signature: Signature) -> Signature {
-    let types = signature.types()
-    if !program.has_read(Read.Structs) || !is_unsure(program, types) {
-        return signature
-    }
-    let within = def_text(program, def)
-    signature.of_types(fn_with_values(program, types, within))
-}
-
-fn fn_with_values(program: &mut Program, types: FnTypes, within: Location) -> FnTypes {
-    mut params = Vec.from_slice(program.heap, program.types.lists.get(types.params))
-    for param in &mut params {
-        *param = with_values(program, *param, within)
-    }
-    let ret = with_values(program, types.ret, within)
-    FnTypes(params: program.types.lists.intern(params.as_slice()), ret:)
-}
-
-/// `ty`, which the associated type `def` of an impl states, with the values it names, kept.
-pub fn assoc_with_values(program: &mut Program, def: DefId, ty: TyId) -> TyId {
-    let within = def_text(program, def)
-    let settled = with_values(program, ty, within)
-    if settled != ty {
-        program.assoc_values.insert(def, Lazy.Done(Ok(settled))).drop()
-    }
-    settled
-}
-
-/// The whole declaration of `def`.
-pub fn def_text(program: &Program, def: DefId) -> Location {
-    program.node_location(program.def_file(def), program.defs[def].node)
-}
-
-/// Holds each function of an impl that was not known to be of its trait to the trait's.
-fn hold_unsure_fns(program: &mut Program) {
-    for nth in 0..program.unsure_fns.len() {
-        let UnsureFn(def:, declared:, written:, stated:) = program.unsure_fns[nth]
-        let within = def_text(program, def)
-        let written = fn_with_values(program, written, within)
-        let within = def_text(program, declared)
-        let stated = fn_with_values(program, stated, within)
-        // What is wrong with a value either names is reported.
-        if holds_error(program, written) || holds_error(program, stated) {
-            continue
-        }
-        let count = program.generics[def].len()
-        let params = program.types.lists.get(written.params)
-        let others = program.types.lists.get(stated.params)
-        mut is_same = is_written_alike(program, written.ret, stated.ret, count)
-        for nth in 0..params.len() {
-            is_same = is_same && is_written_alike(program, params[nth], others[nth], count)
-        }
-        if is_same {
-            continue
-        }
-        // What its body and its callers are held to is what it writes.
-        if program.signatures[def] is .Done(Ok(signature)) {
-            program.signatures[def] = Lazy.Done(Ok(signature.of_types(written)))
-        }
-        program.misfits.insert(def).drop()
-        let at = program.def_location(def)
-        program.report(SemaError.Trait(TraitError.ImplSignature(at:, declared:))).drop()
-    }
-    program.unsure_fns.clear()
-}
-
-/// Computes each value that a declaration read by now names, for what is wrong with it, and holds
-/// the impls to what their traits then state.
-pub fn settle_values(resolver: &mut Resolver) {
-    let program = &mut *resolver.program
-    mut of_fields = Vec.new(program.heap)
-    for def in program.value_fields.iter() {
-        of_fields.push(*def)
-    }
-    for def in &of_fields {
-        settle_fields(program, *def)
-    }
-    hold_unsure_fns(program)
-    for def in program.defs.ids() {
-        if resolver.program.signatures[def] is .Done(_) {
-            // What is wrong with it is reported.
-            let _ = signature(resolver, def)
-        }
-    }
-    let program = &mut *resolver.program
-    mut named = Vec.new(program.heap)
-    for (key: value, ..) in program.named_at.iter() {
-        named.push(*value)
-    }
-    for value in &named {
-        mut nth = 0_usize
-        while nth < places_of(program, *value).len() {
-            // What is wrong with it is reported.
-            let _ = compute_named(program, *value, nth)
-            nth += 1
-        }
-    }
-    hold_named(program, named.as_slice())
-    impl_types(resolver)
 }

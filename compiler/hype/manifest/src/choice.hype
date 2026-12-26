@@ -2,66 +2,49 @@
 //! [Go chooses](https://go.dev/ref/mod#minimal-version-selection). What it asks to be read is given by
 //! closures, so nothing here does I/O.
 
+use choice.candidates.Candidates
+use choice.conflict.Conflict
+use choice.roots.{Fixed, Roots}
 use core.alloc.Heap
-use core.cmp.{Eq, Ord}
-use core.fmt.{Show, Writer}
 use core.map.Map
-use core.marker.Copy
-use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use dependency.Source
 use folder_path.within
 use package.Manifest
 use package_name.PackageName
 use release.{At, Origin, Release}
-use source.hidden_char.Untrusted
-use version.Version
 
 /// The most packages of repositories a build reads, each at each commit it is asked for at.
 pub comptime NODES_MAX: usize = 1024
 
+/// The releases that a build asks for: `ask`, then `read`, and `settle` what that gives.
 export struct Choice {
-    heap: Heap,
-    /// The packages that lie in folders the root names, and those it pins, by their names. Each takes
-    /// the place of any other of its name.
-    fixed: Map[String, Fixed],
+    pub heap: Heap,
+    pub fixed: Map[String, Fixed],
     /// Each package asked for, at each commit it is, in the order they were.
-    nodes: Vec[Node],
-    places: Map[Origin, usize],
-    /// What `nodes` has of each name.
-    names: Map[String, Candidates],
+    pub nodes: Vec[Node],
+    pub places: Map[Origin, usize],
+    /// What `nodes` has of each name that is not fixed, all of one folder of one repository.
+    pub names: Map[String, Vec[usize]],
 }
-
-/// A package that is not chosen among several.
-enum Fixed {
-    /// It lies in `folder`, which the root names.
-    Folder(folder: String, version: Option[Version]),
-    /// The root pins it: to a folder, or to the node at this place.
-    Pinned(node: Option[usize]),
-}
-
-/// How the root names a folder.
-@derive(Copy, Eq)
-export enum Naming { Dependency, Pin }
-
-/// What a pin puts in the place of any other package of its name.
-@derive(Copy, Eq)
-export enum Pin { Folder, Release }
 
 /// A package of a repository at one commit.
-struct Node {
-    origin: Origin,
+pub struct Node {
+    pub origin: Origin,
     /// The name it declares, once its manifest is read, or that it is asked for by.
-    name: Option[PackageName],
+    pub name: Option[PackageName],
     /// The manifest that asks for it first, for a reader.
-    by: String,
-    /// `None` until it is read.
-    fetched: Option[Fetched],
+    pub by: String,
+    /// What it depends on, in the order its manifest names it, once that is read.
+    pub needs: Vec[Need],
 }
 
-/// The places of one package's nodes, and that of the one the build takes, once it is chosen.
-struct Candidates { nodes: Vec[usize], chosen: Option[usize] }
+/// What a package of a repository depends on, before the choice.
+pub enum Need {
+    Name(name: String),
+    /// The package in another folder of the same repository, whose name its own manifest says.
+    Neighbour(node: usize),
+}
 
 /// What a package of a repository states.
 export struct Fetched {
@@ -76,77 +59,24 @@ export struct Fetched {
 /// Why no choice is made: by what is asked, or as `E` says of what was not read.
 export enum Unchosen[E] { Conflict(conflict: Conflict), Unread(error: E) }
 
-/// Manifests that ask for what cannot be given together.
-@derive(Eq)
-export enum Conflict {
-    /// One name, from two places.
-    TwoOrigins(name: String, first: String, first_by: String, second: String, second_by: String),
-    /// One package at one commit, with two hashes.
-    TwoHashes(name: String, at: At, first_by: String, second_by: String),
-    /// A package that declares another name than it is asked for by.
-    OtherName(name: String, found: String, by: String),
-    /// A package that states another version than its tag.
-    OtherVersion(name: String, at: At, found: Option[Version]),
-    /// A path that leads out of the repository its manifest is in.
-    OutsideRepository(path: String, by: String),
-    /// A folder's package of a version below one asked for.
-    OldFolder(name: String, folder: String, version: Version, asked: Version, by: String),
-    /// A package pinned twice.
-    TwoPins(name: String),
-    /// A package asked for at commits of which none has all the others in its history.
-    NoLatest(name: String, first: At, second: At),
-    TooMany,
-}
-
 impl Choice {
-    export fn new(heap: Heap) -> Choice {
-        Choice(
+    /// A choice beside what `roots` has, whose pins are asked for first.
+    export fn new(heap: Heap, roots: Roots) -> Result[Choice, Conflict] {
+        mut choice = Choice(
             heap:,
             fixed: Map.new(heap),
             nodes: Vec.new(heap),
             places: Map.new(heap),
             names: Map.new(heap),
         )
-    }
-
-    /// States that the package `manifest` lies in `folder`, which the root names, itself or through
-    /// other folders. All of these come before the first `ask`.
-    export fn add_folder(
-        self: &mut Self,
-        manifest: &Manifest,
-        folder: &Str,
-        naming: Naming,
-    ) -> Result[(), Conflict] {
-        assert(self.names.is_empty())
-        let heap = self.heap
-        let name = String.from(heap, manifest.name().text.as_str())
-        let known = self.fixed.get(&name)
-        if naming == Naming.Pin {
-            if known is Some(.Pinned(..)) {
-                fail Conflict.TwoPins(name.move())
+        for (key: _, value: fixed) in &roots.fixed {
+            if fixed is .Release(release:, by:) {
+                let origin = release.origin.copy(heap)
+                choice.node(Some(&release.name), origin.move(), by.as_str())?.drop()
             }
-            self.fixed.insert(name.move(), Fixed.Pinned(None)).drop()
-        } else if known is None {
-            // A second folder of the name is loaded too, and the check reports it.
-            let folder = Fixed.Folder(
-                folder: String.from(heap, folder),
-                version: manifest.version(),
-            )
-            self.fixed.insert(name.move(), folder.move()).drop()
         }
-        Ok(())
-    }
-
-    /// Pins a package to a release, which `by` states. All pins come before the first `ask`.
-    export fn add_pin(self: &mut Self, release: &Release, by: &Str) -> Result[(), Conflict] {
-        let heap = self.heap
-        let name = String.from(heap, release.name.text.as_str())
-        if self.fixed.get(&name) is Some(.Pinned(..)) {
-            fail Conflict.TwoPins(name.move())
-        }
-        let node = self.node(Some(&release.name), release.origin.copy(heap), by)?
-        self.fixed.insert(name.move(), Fixed.Pinned(Some(node))).drop()
-        Ok(())
+        choice.fixed = roots.fixed.move()
+        Ok(choice.move())
     }
 
     /// Asks for a release, which the manifest at `by` depends on.
@@ -162,7 +92,7 @@ impl Choice {
     /// Whether the package `name` is none to choose, where `by` asks for it at `at`.
     fn is_fixed(self: &Self, name: &PackageName, at: At, by: &Str) -> Result[bool, Conflict] {
         match self.fixed.get(&name.text) {
-            Some(.Folder(folder:, version: Some(version))) => {
+            Some(.Folder(folder:, version: Some(version), naming: .Dependency, ..)) => {
                 if at is .Tag(asked) && *version < asked {
                     fail Conflict.OldFolder(
                         name: String.from(self.heap, name.text.as_str()),
@@ -204,12 +134,9 @@ impl Choice {
         self.nodes.push(
             Node(
                 origin: origin.copy(heap),
-                name: match name {
-                    Some(name) => Some(name.copy(heap)),
-                    None => None,
-                },
+                name: name.map(|name| name.copy(heap)),
                 by: String.from(heap, by),
-                fetched: None,
+                needs: Vec.new(heap),
             ),
         )
         self.places.insert(origin.move(), place).drop()
@@ -225,17 +152,15 @@ impl Choice {
     ) -> Result[(), Conflict] {
         let heap = self.heap
         let candidates = self.names.get_mut(&name.text) else {
-            mut nodes = Vec.new(heap)
-            nodes.push(node)
             let name = String.from(heap, name.text.as_str())
-            self.names.insert(name.move(), Candidates(nodes: nodes.move(), chosen: None)).drop()
+            self.names.insert(name.move(), Vec.from(heap, [node])).drop()
             return Ok(())
         }
-        if candidates.nodes.contains(&node) {
+        if candidates.contains(&node) {
             return Ok(())
         }
         let origin = &self.nodes[node].origin
-        for known in &candidates.nodes {
+        for known in candidates {
             let known = &self.nodes[*known]
             if !known.origin.is_same_package(origin) {
                 fail Conflict.TwoOrigins(
@@ -255,41 +180,30 @@ impl Choice {
                 )
             }
         }
-        candidates.nodes.push(node)
+        candidates.push(node)
         Ok(())
     }
 
-    /// Reads each package asked for, and what those ask for, and chooses among them. `read` gives a
-    /// package, which the manifest at its second argument asks for, and `holds` whether the commit of
-    /// the first package has that of the second in its history.
-    export fn settle[E](
-        self: &mut Self,
+    /// Reads each package asked for, and what those ask for. `read` gives a package, which the manifest at its second
+    /// argument asks for.
+    export fn read[E](
+        self: Self,
         read: &mut fn(&Origin, &Str) -> Result[Fetched, E],
-        holds: &mut fn(&Origin, &Origin, &Str) -> Result[bool, E],
-    ) -> Result[(), Unchosen[E]] {
+    ) -> Result[Candidates, Unchosen[E]] {
+        mut choice = self.move()
         mut next = 0_usize
-        while next < self.nodes.len() {
-            let node = &self.nodes[next]
+        while next < choice.nodes.len() {
+            let node = &choice.nodes[next]
             let fetched = match read(&node.origin, node.by.as_str()) {
                 Ok(fetched) => fetched.move(),
                 Err(error) => fail Unchosen.Unread(error.move()),
             }
-            if self.follow(next, &fetched) is Err(conflict) {
+            if choice.follow(next, &fetched) is Err(conflict) {
                 fail Unchosen.Conflict(conflict.move())
             }
-            self.nodes[next].fetched = Some(fetched.move())
             next += 1
         }
-        mut chosen: Vec[usize] = Vec.new(self.heap)
-        for (key: name, value: candidates) in &self.names {
-            chosen.push(self.latest(name, candidates.nodes.as_slice(), holds)?)
-        }
-        mut nth = 0_usize
-        for (key: _, value: candidates) in &mut self.names {
-            candidates.chosen = Some(chosen[nth])
-            nth += 1
-        }
-        Ok(())
+        Ok(Candidates(choice: choice.move()))
     }
 
     /// Asks for what the package at `node` depends on.
@@ -320,9 +234,13 @@ impl Choice {
                 found: manifest.version(),
             )
         }
+        mut needs: Vec[Need] = Vec.new(heap)
         for dependency in manifest.dependencies() {
-            match &dependency.source {
-                .Repository(release) => self.ask(release, path)?,
+            needs.push(match &dependency.source {
+                .Repository(release) => {
+                    self.ask(release, path)?
+                    Need.Name(String.from(heap, release.name.text.as_str()))
+                },
                 .Folder(written) => {
                     let from = match dependency.stated_by {
                         .Itself => origin.folder.as_str(),
@@ -335,90 +253,12 @@ impl Choice {
                         )
                     }
                     let neighbour = origin.neighbour(heap, folder.move())
-                    self.node(None, neighbour.move(), path)?.drop()
+                    Need.Neighbour(self.node(None, neighbour.move(), path)?)
                 },
-            }
+            })
         }
+        self.nodes[node].needs = needs.move()
         Ok(())
-    }
-
-    /// The one of `nodes`, those of the package `name`, that has all the others in its history: of
-    /// versions the highest.
-    fn latest[E](
-        self: &Self,
-        name: &String,
-        nodes: &[usize],
-        holds: &mut fn(&Origin, &Origin, &Str) -> Result[bool, E],
-    ) -> Result[usize, Unchosen[E]] {
-        mut best = nodes[0]
-        for node in &nodes[1..] {
-            if !self.is_later(best, *node, holds)? {
-                best = *node
-            }
-        }
-        // One before it may be of another branch.
-        for node in nodes {
-            if *node != best && !self.is_later(best, *node, holds)? {
-                fail Unchosen.Conflict(
-                    Conflict.NoLatest(
-                        name: String.from(self.heap, name.as_str()),
-                        first: self.nodes[*node].origin.at,
-                        second: self.nodes[best].origin.at,
-                    ),
-                )
-            }
-        }
-        Ok(best)
-    }
-
-    fn is_later[E](
-        self: &Self,
-        node: usize,
-        other: usize,
-        holds: &mut fn(&Origin, &Origin, &Str) -> Result[bool, E],
-    ) -> Result[bool, Unchosen[E]] {
-        let Node(origin:, by:, ..) = &self.nodes[node]
-        let other = &self.nodes[other].origin
-        match origin.at, other.at {
-            .Tag(version), .Tag(other) => Ok(version > other),
-            _, _ => match holds(origin, other, by.as_str()) {
-                Ok(is_later) => Ok(is_later),
-                Err(error) => fail Unchosen.Unread(error.move()),
-            },
-        }
-    }
-
-    /// What the root pins the package `name` to, where it does.
-    export fn pin(self: &Self, name: &Str) -> Option[Pin] {
-        match self.fixed.get(name)? {
-            .Folder(..) => None,
-            .Pinned(None) => Some(Pin.Folder),
-            .Pinned(Some(_)) => Some(Pin.Release),
-        }
-    }
-
-    /// The name of the package at `origin`, which was asked for or reached: `None` where it was
-    /// reached, and its manifest has errors.
-    export fn name(self: &Self, origin: &Origin) -> Option[&Str] {
-        Some(self.nodes[*self.places.get(origin)?].name.as_ref()?.text.as_str())
-    }
-
-    /// What the package at `origin` states, once the choice is settled.
-    export fn fetched(self: &Self, origin: &Origin) -> Option[&Fetched] {
-        self.nodes[*self.places.get(origin)?].fetched.as_ref()
-    }
-
-    /// The release that the build takes of the package `name`, where it takes one: of a package in a
-    /// folder it takes none. For a choice that is settled.
-    export fn chosen(self: &Self, name: &Str) -> Option[&Origin] {
-        if self.fixed.get(name) is Some(fixed) {
-            return match fixed {
-                .Pinned(Some(node)) => Some(&self.nodes[*node].origin),
-                _ => None,
-            }
-        }
-        let node = self.names.get(name)?.chosen else { panic("the choice is settled") }
-        Some(&self.nodes[node].origin)
     }
 }
 
@@ -428,39 +268,4 @@ fn other_name(heap: Heap, name: &PackageName, found: &PackageName, by: &Str) -> 
         found: String.from(heap, found.text.as_str()),
         by: String.from(heap, by),
     )
-}
-
-impl Show for Conflict {
-    fn show(self: &Self, out: &mut Writer) {
-        match self {
-            .TwoOrigins(name:, first:, first_by:, second:, second_by:) => out.write(
-                "`${name}` comes from two places, and a pin chooses one: ${Untrusted.of(first)}, which `${Untrusted.of(first_by)}` names, and ${Untrusted.of(second)}, which `${Untrusted.of(second_by)}` does",
-            ),
-            .TwoHashes(name:, at:, first_by:, second_by:) => out.write(
-                "`${name}` at ${at} has another hash in `${Untrusted.of(first_by)}` than in `${Untrusted.of(second_by)}`",
-            ),
-            .OtherName(name:, found:, by:) => out.write(
-                "`${Untrusted.of(by)}` names a package `${name}`, which declares the name `${found}`",
-            ),
-            .OtherVersion(name:, at:, found: Some(found)) => {
-                out.write("`${name}` at ${at} states the version ${found}")
-            },
-            .OtherVersion(name:, at:, found: None) => {
-                out.write("`${name}` at ${at} states no version")
-            },
-            .OutsideRepository(path:, by:) => {
-                out.write(
-                    "`${Untrusted.of(path)}` in `${Untrusted.of(by)}` leads out of its repository",
-                )
-            },
-            .OldFolder(name:, folder:, version:, asked:, by:) => out.write(
-                "`${name}` in `${Untrusted.of(folder)}` is of the version ${version}, and `${Untrusted.of(by)}` asks for ${asked}",
-            ),
-            .TwoPins(name) => out.write("`${name}` is pinned twice"),
-            .NoLatest(name:, first:, second:) => out.write(
-                "`${name}` is asked for at ${first} and at ${second}, and neither has the other in its history",
-            ),
-            .TooMany => { out.write("the build needs more than ${NODES_MAX} packages") },
-        }
-    }
 }

@@ -11,8 +11,10 @@ use core.panic.{assert, panic}
 use core.string.String
 use core_of_tests.add_core
 use rename_tests.{MAIN, NAMED, SHAPES, unchecked}
-use sema.program.{Program, RUN}
-use sema.program.progress.check_file
+use sema.drive.check_file
+use sema.drive.read.read_program
+use sema.program.Program
+use sema.program.limits.RUN
 use source.span.Span
 
 /// The text less its marks, and what is between them: `‹` and `›`, or `‹` alone for a place.
@@ -43,7 +45,7 @@ fn unread(heap: Heap, main: &Str, shapes: &Str) -> Program {
 /// The program that an editor has as it asks: the bodies of its file are checked, and then those of the other.
 fn asked(heap: Heap, main: &Str, shapes: &Str) -> Program {
     mut program = unread(heap, main, shapes)
-    program.read_program(RUN)
+    read_program(&mut program, RUN)
     check_file(&mut program, MAIN, || false).drop()
     check_file(&mut program, SHAPES, || false).drop()
     program

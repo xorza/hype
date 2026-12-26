@@ -9,10 +9,9 @@ use core.marker.Copy
 use core.mem.replace
 use core.vec.Vec
 use program.condition.ConditionId
-use program.package.Symbol
-use program.reported.Reported
-use resolve.scope.Local
+use program.local.Local
 use syntax.node.{NodeId, NodeList}
+use value.symbol.Symbol
 
 pub(parent) struct UnrolledList {
     steps: Vec[Step],

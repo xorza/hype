@@ -1,0 +1,12 @@
+//! Each line of this file ends with a carriage return and a line feed.
+
+/// It is one.
+fn f(a: i64,
+    b: i64) -> i64 {
+    let text = "
+        two
+        lines
+    "
+    a +
+        b // The end.
+}

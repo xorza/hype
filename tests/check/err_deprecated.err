@@ -58,16 +58,16 @@ src/main.hype:15:24: error: `@deprecated` takes one text, which says what to use
 src/main.hype:16:1: error: `@deprecated` takes one text, which says what to use and has no `${}`: `@deprecated("use `push`")`
 @deprecated comptime E = 1_i32
 ^^^^^^^^^^^
-src/main.hype:18:1: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant
+src/main.hype:18:1: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding, a field or a variant
 @deprecated("a") impl A { }
 ^^^^^^^^^^^^^^^^
-src/main.hype:19:1: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant
+src/main.hype:19:1: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding, a field or a variant
 @deprecated("a") impl C for A { fn c(self: &Self) { } }
 ^^^^^^^^^^^^^^^^
-src/main.hype:20:16: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant
+src/main.hype:20:16: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding, a field or a variant
 impl C for B { @deprecated("a") fn c(self: &Self) { } }
                ^^^^^^^^^^^^^^^^
-src/main.hype:21:10: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding of a module, a field or a variant
+src/main.hype:21:10: error: `@deprecated` stands on what the package names: a function, a type, a trait, an effect, a `comptime` binding, a field or a variant
 fn param[@deprecated("a") T](x: &T) { }
          ^^^^^^^^^^^^^^^^
 src/main.hype:23:1: error: `@inline` hints how fast a function should be, and stands on one with a body

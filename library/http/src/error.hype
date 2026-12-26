@@ -20,13 +20,13 @@ export enum HttpError {
     /// The connection ended before the message did, or the other end gave the message up.
     CutOff,
     /// The server has not looked at the request, so it may be sent again.
-    Refused,
+    NotLookedAt,
     /// What was sent is no message, or one that two programs could read apart.
     Malformed(why: Malformed),
     /// What was sent is longer than the limit for it.
     TooLong(part: Part),
     /// The program wrote more of a body, or less, than it had said it would, or one where none may be.
-    WrongLength,
+    BodyLength,
     /// One of the two ends does not keep to TLS, or does not trust the other.
     Tls(error: Error),
     /// The answer after as many redirects as are followed is one more.
@@ -36,12 +36,14 @@ export enum HttpError {
 }
 
 /// What of a message was too long.
+@non_exhaustive
 @derive(Copy, Eq)
 export enum Part { FirstLine, Headers, Body }
 
 /// What is wrong with a message, by [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112) and
 /// [RFC 9113](https://www.rfc-editor.org/rfc/rfc9113#section-8.1.1). Whatever it leaves a reader to choose is
 /// wrong here, as who chose otherwise reads another message in the same bytes.
+@non_exhaustive
 @derive(Copy, Eq)
 export enum Malformed {
     /// The first line is not a request's, or not an answer's, or what HTTP/2 has in its place is not.
@@ -133,8 +135,9 @@ impl From[ChannelError] for HttpError {
     fn from(error: ChannelError) -> HttpError {
         match error {
             .Stopped => HttpError.Net(NetError.Stopped),
+            .TimedOut => HttpError.Net(NetError.TimedOut),
             // A turn is a channel that nobody closes.
-            .Closed => unreachable(),
+            _ => unreachable(),
         }
     }
 }
@@ -144,12 +147,12 @@ impl Show for HttpError {
         match *self {
             .Net(error) => out.write("${error}"),
             .CutOff => out.put("the connection ended before the message did"),
-            .Refused => out.put("the server has not looked at the request"),
+            .NotLookedAt => out.put("the server has not looked at the request"),
             .Malformed(why) => out.write("not a message: ${why}"),
             .TooLong(.FirstLine) => out.put("the first line is too long"),
             .TooLong(.Headers) => out.put("the headers are too long"),
             .TooLong(.Body) => out.put("the body is too long"),
-            .WrongLength => out.put("the body is not as long as was said"),
+            .BodyLength => out.put("the body is not as long as was said"),
             .Tls(error) => out.write("${error}"),
             .TooManyRedirects => out.put("too many redirects"),
             .BadRedirect(error) => out.write("a redirect to nowhere: ${error}"),

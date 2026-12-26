@@ -19,9 +19,10 @@ use std.out.Out
 use std.random.Random
 use std.tasks.Tasks
 use std.terminal.Terminal
-use tls.client.config.ClientConfig
-use tls.pki_types.server_name.ServerName
-use tls.provider.sign.CertifiedKey
+use tls.authorities.Authorities
+use tls.certified_key.CertifiedKey
+use tls.client_config.ClientConfig
+use tls.server_name.ServerName
 use tls.stream.{TlsError, TlsStream}
 use tls.trust.Trust
 
@@ -48,8 +49,8 @@ async fn main(heap: Heap) -> u8
     let server_name = ServerName.parse(asked.name.as_str()) else { panic("no name of a server") }
     let input = In.read_text(heap) catch _ { panic("no input") }
 
-    mut trust = Trust.new(heap)
-    trust.add(heap, read_file(heap, asked.trusted.as_str()).as_slice()) catch _ {
+    mut trust = Trust.of(Authorities.new(heap))
+    trust.add_der(read_file(heap, asked.trusted.as_str()).as_slice()) catch _ {
         panic("not a certificate")
     }
     mut config = ClientConfig.new(heap, &trust)
@@ -78,7 +79,7 @@ async fn main(heap: Heap) -> u8
             server_name,
             input.as_str(),
         ).await() catch error {
-            Out.write_error(String.from(heap, "${error}\n").as_str()) catch _ { }
+            Out.write_error(String.from(heap, "${error}\n").as_str().as_bytes()) catch _ { }
             return 1
         }
     }
@@ -103,7 +104,7 @@ async fn ask(
         config,
         server_name,
         protocols,
-        Duration(ns: 10_000_000_000),
+        Duration.from_s(10),
     ).await()?
     defer stream.close()
     let protocol = stream.protocol(heap) else { String.from(heap, "-") }

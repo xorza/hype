@@ -4,18 +4,26 @@
 
 @when(test) module
 
-use choice.{Choice, Conflict, Fetched, Naming, Unchosen}
+use choice.{Choice, Fetched, NODES_MAX, Unchosen}
+use choice.candidates.Candidates
+use choice.conflict.Conflict
+use choice.roots.{Naming, Roots}
+use choice.settled.{Settled, Taken}
 use collections.interner.StrInterner
 use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
+use core.number.Parse
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
+use dependency.Dependency
 use error.ManifestError
-use package.{Manifest, Standing}
+use package.Manifest
 use release.{At, Origin}
+use standing.Standing
 use syntax.ast.Ast
+use workspace.Workspace
 
 /// A package of a repository, and what it depends on: `b`s and paths, a space between.
 @derive(Copy)
@@ -106,80 +114,89 @@ fn needs(needs: &Str) -> Root {
     Root(needs:, folders: "", pins: "")
 }
 
-/// What is taken of each package of `asked`, in that order, or why nothing is. Commit 3 has 1 and 2 in
-/// its history, 4 has 1, and 2 the version 1.0.0.
+/// What is taken of each package of `asked`, in that order, or why nothing is.
 fn choose(heap: Heap, root: Root, packages: &[Stated], asked: &Str) -> String {
-    mut choice = Choice.new(heap)
-    if settle(heap, &mut choice, root, packages) is Err(conflict) {
-        return String.from(heap, &conflict)
+    let chosen = match settle(heap, root, packages) {
+        Ok(chosen) => chosen.move(),
+        Err(conflict) => { return String.from(heap, &conflict) },
     }
     mut text = String.new(heap)
     for name in asked.split_whitespace() {
         let name = String.from(heap, "mona.${name}")
-        text.append(match choice.chosen(name.as_str()) {
-            Some(origin) => String.from(heap, "${origin.at}"),
-            None => String.from(heap, "none"),
+        text.append(match chosen.names.get(&name) {
+            Some(.Release(nth)) => String.from(heap, "${chosen.releases[*nth].origin.at}"),
+            Some(.Folder(_)) | None => String.from(heap, "none"),
         })
         text.append(" ")
     }
     String.from(heap, text.as_str().trim_end())
 }
 
-fn settle(
-    heap: Heap,
-    choice: &mut Choice,
-    root: Root,
-    packages: &[Stated],
-) -> Result[(), Conflict] {
+/// The choice of a build. The nodes of its folders are 100 and up, in their order, and those of its pins 200 and up.
+/// Commit 3 has 1 and 2 in its history, 4 has 1, and 2 the version 1.0.0.
+fn settle(heap: Heap, root: Root, packages: &[Stated]) -> Result[Settled, Conflict] {
+    mut roots = Roots.new(heap)
+    mut node = 100_usize
     for folder in root.folders.split_whitespace() {
         let one = written(folder)
         let stated = manifest(heap, one.name, one.version, "")
         let path = String.from(heap, "../${one.name}")
-        choice.add_folder(&stated, path.as_str(), Naming.Dependency)?
+        roots.add_folder(&stated, path.as_str(), node, Naming.Dependency)?
+        node += 1
     }
+    node = 200
     for pin in root.pins.split_whitespace() {
         let one = written(pin)
         if one.version == "" && one.commit == "" {
             let stated = manifest(heap, one.name, "", "")
-            choice.add_folder(&stated, one.name, Naming.Pin)?
+            roots.add_folder(&stated, one.name, node, Naming.Pin)?
+            node += 1
             continue
         }
         let stated = manifest(heap, "root", "", pin)
         if &stated.dependencies()[0].source is .Repository(release) {
-            choice.add_pin(release, "package.hype")?
+            roots.add_pin(release, "package.hype")?
         }
     }
+    mut choice = Choice.new(heap, roots.move())?
     let stated = manifest(heap, "root", "", root.needs)
     for dependency in stated.dependencies() {
         if &dependency.source is .Repository(release) {
             choice.ask(release, "package.hype")?
         }
     }
-    let settled: Result[(), Unchosen[&Str]] = choice.settle(
-        |origin, _| {
-            for package in packages {
-                if is_at(heap, package.package, origin) {
-                    let one = written(package.package)
-                    return Ok(
-                        Fetched(
-                            manifest: Some(manifest(heap, one.name, one.version, package.needs)),
-                            workspace: String.new(heap),
-                            path: String.from(heap, "${one.name}@${origin.at}/package.hype"),
-                        ),
-                    )
-                }
+    let candidates: Result[Candidates, Unchosen[&Str]] = choice.move().read(|origin, _| {
+        for package in packages {
+            if is_at(heap, package.package, origin) {
+                let one = written(package.package)
+                return Ok(
+                    fetched(heap, origin, manifest(heap, one.name, one.version, package.needs)),
+                )
             }
-            fail "no such package"
-        },
-        |later, earlier, _| Ok(match first_char(heap, later.at), first_char(heap, earlier.at) {
-            '3', '1' | '2' | 'v' => true,
-            '4', '1' => true,
-            '2', 'v' => true,
-            _, _ => false,
-        }),
+        }
+        fail "no such package"
+    })
+    held(
+        held(candidates.move())?.settle(
+            |later, earlier, _| Ok(match first_char(heap, later.at), first_char(heap, earlier.at) {
+                '3', '1' | '2' | 'v' => true,
+                '4', '1' => true,
+                '2', 'v' => true,
+                _, _ => false,
+            }),
+        ),
     )
-    match settled.move() {
-        Ok(_) => Ok(()),
+}
+
+/// A package that was read, which lies in no workspace.
+fn fetched(heap: Heap, origin: &Origin, manifest: Manifest) -> Fetched {
+    let path = String.from(heap, "${manifest.name().package()}@${origin.at}/package.hype")
+    Fetched(manifest: Some(manifest.move()), workspace: String.new(heap), path: path.move())
+}
+
+fn held[T](said: Result[T, Unchosen[&Str]]) -> Result[T, Conflict] {
+    match said.move() {
+        Ok(given) => Ok(given.move()),
         Err(.Conflict(conflict)) => fail conflict.move(),
         Err(.Unread(error)) => { panic("${error}") },
     }
@@ -324,6 +341,174 @@ test "a commit is a minimum by its history" fn(heap: Heap) {
     }
 }
 
+/// A choice with no folder and no pin, of what `root` depends on.
+fn asking(heap: Heap, root: &Manifest) -> Choice {
+    let choice = Choice.new(heap, Roots.new(heap))
+    mut choice = choice.move() catch _ { panic("nothing is pinned") }
+    for dependency in root.dependencies() {
+        if &dependency.source is .Repository(release) {
+            assert(choice.ask(release, "package.hype") is Ok(_))
+        }
+    }
+    choice
+}
+
+test "what each package takes is told by the order of its manifest" fn(heap: Heap) {
+    let packages = [
+        Stated(package: "a!r/a@1.0.0", needs: "c@1.0.0 ../b d@1.0.0 e@1.0.0 ../g"),
+        Stated(package: "b!r/b@1.0.0", needs: "c@1.1.0"),
+        Stated(package: "g!r/g@1.0.0", needs: "../a"),
+        Stated(package: "c@1.0.0", needs: "d@1.0.0"),
+        Stated(package: "c@1.1.0", needs: ""),
+        Stated(package: "e@0.5.0", needs: ""),
+    ]
+    // `d` lies in a folder, `e` is pinned to a release and `g` to a folder.
+    let root = Root(needs: "a!r/a@1.0.0", folders: "x d", pins: "e@0.5.0 g")
+    let chosen = settle(heap, root, &packages) catch _ { panic("they fit") }
+    // In the order they are read: the pin, what the root asks for, and what each of those does.
+    mut told = String.new(heap)
+    for release in &chosen.releases {
+        told.append("${release.origin.repository} ${release.origin.folder} ${release.origin.at}:")
+        for need in &release.needs {
+            match need {
+                .Folder(node) => told.append(" folder ${*node}"),
+                .Release(nth) => told.append(" ${*nth}"),
+            }
+        }
+        told.append("\n")
+    }
+    assert(told.as_str() == "
+        https://x.org/e  v0.5.0:
+        https://x.org/r a v1.0.0: 5 3 folder 101 0 folder 200
+        https://x.org/c  v1.0.0: folder 101
+        https://x.org/r b v1.0.0: 5
+        https://x.org/r g v1.0.0:
+        https://x.org/c  v1.1.0:
+
+    ")
+    for (name:, taken:) in &[
+        (name: "a", taken: Some(Taken.Release(1))),
+        (name: "b", taken: Some(Taken.Release(3))),
+        (name: "c", taken: Some(Taken.Release(5))),
+        (name: "d", taken: Some(Taken.Folder(101))),
+        (name: "e", taken: Some(Taken.Release(0))),
+        (name: "g", taken: Some(Taken.Folder(200))),
+        (name: "x", taken: Some(Taken.Folder(100))),
+        (name: "y", taken: None),
+    ] {
+        let name = String.from(heap, "mona.${*name}")
+        assert(chosen.names.get(&name).map(|taken| *taken) == *taken)
+    }
+}
+
+test "a pin puts another package in the place of one that lies in a folder" fn(heap: Heap) {
+    let of_folder = manifest(heap, "a", "1.0.0", "")
+    let root = manifest(heap, "root", "", "a@1.0.0")
+    let Dependency(source:, ..) = &root.dependencies()[0]
+    let release = match source {
+        .Repository(release) => release,
+        .Folder(_) => { panic("it is a release") },
+    }
+    mut roots = Roots.new(heap)
+    assert(!roots.is_replaced("mona.a", 1))
+    assert(roots.add_folder(&of_folder, "../a", 1, Naming.Dependency) is Ok(_))
+    // The second of one name is loaded as well, which the check reports.
+    assert(roots.add_folder(&of_folder, "../b", 2, Naming.Dependency) is Ok(_))
+    assert(!roots.is_replaced("mona.a", 1))
+    assert(!roots.is_replaced("mona.a", 2))
+    assert(roots.add_folder(&of_folder, "../c", 3, Naming.Pin) is Ok(_))
+    assert(roots.is_replaced("mona.a", 1))
+    assert(!roots.is_replaced("mona.a", 3))
+    assert(!roots.is_replaced("mona.b", 1))
+    mut roots = Roots.new(heap)
+    assert(roots.add_pin(release, "package.hype") is Ok(_))
+    assert(roots.is_replaced("mona.a", 1))
+    let again = Conflict.TwoPins(String.from(heap, "mona.a"))
+    assert(roots.add_pin(release, "package.hype") == Err(again.move()))
+}
+
+test "a commit is taken of no folder that has a version" fn(heap: Heap) {
+    // Which of the two is later nobody says, so the folder is taken as it is.
+    let packages = [Stated(package: "a@1.0.0", needs: "b#1")]
+    let root = Root(needs: "a@1.0.0 b#2", folders: "b@0.1.0", pins: "")
+    assert(choose(heap, root, &packages, "a b").as_str() == "v1.0.0 none")
+}
+
+test "a release with an error needs nothing and stops nothing" fn(heap: Heap) {
+    let root = manifest(heap, "root", "", "a!r/a@1.0.0 c@1.0.0")
+    let candidates = asking(heap, &root).read(
+        |origin, by| Ok(match origin.folder.as_str() {
+            // Its neighbour `b` is the one with the error, and so is `c`.
+            "a" => fetched(heap, origin, manifest(heap, "a", "1.0.0", "../b c@1.0.0")),
+            _ => Fetched(manifest: None, workspace: String.new(heap), path: String.from(heap, by)),
+        }),
+    )
+    let candidates = held(candidates.move()) catch _ { panic("they fit") }
+    let chosen = held(candidates.settle(|_, _, _| Ok(false))) catch _ { panic("they fit") }
+    assert(chosen.releases.len() == 3)
+    assert(chosen.releases[0].needs.as_slice() == &[Taken.Release(2), Taken.Release(1)])
+    assert(chosen.releases[1].needs.is_empty())
+    assert(chosen.releases[2].needs.is_empty())
+    // No name is known of the neighbour.
+    assert(chosen.names.len() == 2)
+}
+
+test "a path of the workspace is taken from its folder" fn(heap: Heap) {
+    let text = "members = [\"in/a\"]\ndependencies = (b: (path: \"b\"))"
+    let ast = Ast.parse_manifest(heap, text)
+    mut symbols = StrInterner.new(heap)
+    mut errors: Vec[ManifestError] = Vec.new(heap)
+    let workspace = Workspace.read(heap, &ast, text, &mut symbols, &mut errors)
+    let workspace = workspace.move() else { panic("a workspace") }
+    let text =
+        "name = \"mona.a\"\nversion = \"1.0.0\"\ndependencies = (b: workspace, c: (path: \"../c\"))"
+    let ast = Ast.parse_manifest(heap, text)
+    let root = manifest(heap, "root", "", "a!r/all/in/a@1.0.0")
+    mut folders = String.new(heap)
+    let candidates = asking(heap, &root).read(|origin, _| {
+        folders.append("${origin.folder} ")
+        if origin.folder.as_str() != "all/in/a" {
+            let name = &origin.folder.as_str()[origin.folder.len() - 1..]
+            return Ok(fetched(heap, origin, manifest(heap, name, "1.0.0", "")))
+        }
+        let standing = Standing.Member(Some(&workspace))
+        let read = Manifest.read(heap, &ast, text, standing, &mut symbols, &mut errors)
+        Ok(
+            Fetched(
+                manifest: read.move(),
+                workspace: String.from(heap, "all"),
+                path: String.from(heap, "package.hype"),
+            ),
+        )
+    })
+    assert(held(candidates.move()) is Ok(_))
+    assert(errors.is_empty())
+    assert(folders.as_str() == "all/in/a all/b all/in/c ")
+}
+
+test "a build has so many packages and no more" fn(heap: Heap) {
+    // Each has the next as its neighbour, so none is named but by its own manifest.
+    for (count:, is_read:) in &[
+        (count: NODES_MAX, is_read: true),
+        (count: NODES_MAX + 1, is_read: false),
+    ] {
+        let root = manifest(heap, "root", "", "p0!r/p0@1.0.0")
+        let read = asking(heap, &root).read(|origin, _| {
+            let nth = usize.parse(&origin.folder.as_str()[1..]) catch _ { panic("it is a number") }
+            let next = String.from(heap, "../p${nth + 1}")
+            let needs = if nth + 1 < *count { next.as_str() } else { "" }
+            Ok(fetched(heap, origin, manifest(heap, origin.folder.as_str(), "1.0.0", needs)))
+        })
+        match held(read.move()) {
+            Ok(_) => assert(*is_read),
+            Err(conflict) => {
+                assert(!*is_read)
+                assert(conflict == Conflict.TooMany)
+            },
+        }
+    }
+}
+
 test "a package is held to its name and its tag" fn(heap: Heap) {
     let root = manifest(heap, "root", "", "a@1.0.0")
     let wrong = [
@@ -336,23 +521,13 @@ test "a package is held to its name and its tag" fn(heap: Heap) {
         (name: "a", version: "", text: "`mona.a` at v1.0.0 states no version"),
     ]
     for one in &wrong {
-        mut choice = Choice.new(heap)
-        if &root.dependencies()[0].source is .Repository(release) {
-            choice.ask(release, "package.hype").drop()
-        }
-        let settled: Result[(), Unchosen[&Str]] = choice.settle(
-            |_, _| Ok(
-                Fetched(
-                    manifest: Some(manifest(heap, one.name, one.version, "")),
-                    workspace: String.new(heap),
-                    path: String.new(heap),
-                ),
-            ),
-            |_, _, _| Ok(false),
-        )
-        let conflict = match settled.move() {
-            Err(.Conflict(conflict)) => conflict.move(),
-            _ => { panic("it is refused") },
+        let choice = asking(heap, &root)
+        let read = choice
+            .move()
+            .read(|origin, _| Ok(fetched(heap, origin, manifest(heap, one.name, one.version, ""))))
+        let conflict = match held(read.move()) {
+            Err(conflict) => conflict.move(),
+            Ok(_) => { panic("it is refused") },
         }
         assert(String.from(heap, &conflict).as_str() == one.text)
     }

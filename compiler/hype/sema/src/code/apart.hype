@@ -8,12 +8,12 @@ use core.map.Map
 use core.marker.Copy
 use core.vec.Vec
 use hir.{BindingId, Expr, ExprId, Hir, Pat, PatId, Role}
+use program.adt_region.region_count
 use program.def.DefId
-use program.ownership.acts_at_end
-use program.regions.region_count
 use program.ty.{FnHead, FnTy, TyId, TyKind}
 use syntax.node.{Asyncness, Mutability, NodeId}
 use syntax.token.TokenId
+use types.ownership.acts_at_end
 
 /// A part of a body as a function.
 export struct Apart {
@@ -195,7 +195,7 @@ impl Cut {
     /// Whether a `defer` of the same block stands before the statements: it runs before what they bind ends.
     fn is_after_defer(self: &Self) -> bool {
         let hir = self.hir()
-        let first = self.roots.as_slice().first() else { return false }
+        let first = self.roots.first() else { return false }
         let block = self.code.parents[*first] else { return false }
         match hir.exprs[block] {
             .Block(stmts:, ..) => for one in hir.lists.get(stmts) {

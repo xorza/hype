@@ -37,17 +37,13 @@ comptime SERVERS_MAX = 3_usize
 
 comptime PORT = 53_u16
 
-fn seconds(count: i64) -> Duration {
-    Duration(ns: count * 1_000_000_000)
-}
-
 /// What the text of the file says. Without any it is this machine that is asked. `link_of` gives the number of a link by its name.
 pub(parent) fn parse(heap: Heap, text: &Str, link_of: &mut fn(&Str) -> Option[u32]) -> Servers {
     mut servers = Servers(
         servers: Vec.new(heap),
         search: Vec.new(heap),
         dots: 1,
-        wait: seconds(5),
+        wait: Duration.from_s(5),
         attempts: 2,
     )
     for line in text.lines() {
@@ -76,7 +72,7 @@ pub(parent) fn parse(heap: Heap, text: &Str, link_of: &mut fn(&Str) -> Option[u3
                 let value = u32.parse(value) catch _ { continue }
                 match name {
                     "ndots" => servers.dots = usize.from(min(value, 15)),
-                    "timeout" => servers.wait = seconds(i64.from(max(min(value, 30), 1))),
+                    "timeout" => servers.wait = Duration.from_s(i64.from(max(min(value, 30), 1))),
                     "attempts" => servers.attempts = max(min(value, 5), 1),
                     _ => (),
                 }
@@ -93,9 +89,10 @@ pub(parent) fn parse(heap: Heap, text: &Str, link_of: &mut fn(&Str) -> Option[u3
 /// The server of a text as `192.0.2.1`, or `fe80::1%eth0` with its link after it, by the name or the number.
 fn server_of(text: &Str, link_of: &mut fn(&Str) -> Option[u32]) -> Option[Server] {
     let (before: address, after: link) = text.split_once("%") else {
-        return Some(Server(address: Address(ip: Ip.parse(text)?, port: PORT), scope: 0))
+        let ip = Ip.parse(text) catch _ { return None }
+        return Some(Server(address: Address(ip:, port: PORT), scope: 0))
     }
-    let ip = Ip.parse(address)?
+    let ip = Ip.parse(address) catch _ { return None }
     if ip is .V4(_) {
         return None
     }
@@ -111,7 +108,7 @@ fn link_of(name: &Str) -> Option[u32] {
 
 @when(test)
 fn server(ip: &Str, scope: u32) -> Server {
-    let ip = Ip.parse(ip) else { panic("`${ip}` is an address") }
+    let ip = Ip.parse(ip) catch _ { panic("`${ip}` is an address") }
     Server(address: Address(ip:, port: 53), scope:)
 }
 
@@ -124,7 +121,7 @@ test "the file of servers is read" fn(heap: Heap) {
     assert(none.servers.as_slice() == &[server("127.0.0.1", 0)])
     assert(none.search.is_empty())
     assert(none.dots == 1)
-    assert(none.wait == seconds(5))
+    assert(none.wait == Duration.from_s(5))
     assert(none.attempts == 2)
     let some = parse(
         heap,
@@ -139,7 +136,7 @@ test "the file of servers is read" fn(heap: Heap) {
     assert(some.search[0].as_str() == "lan")
     assert(some.search[1].as_str() == "example.org")
     assert(some.dots == 2)
-    assert(some.wait == seconds(1))
+    assert(some.wait == Duration.from_s(1))
     assert(some.attempts == 5)
 }
 
@@ -156,5 +153,5 @@ test "a server may be of one link" {
         assert(server_of(*text, link_of) == *expected)
     }
     // An address alone has no link in it.
-    assert(Ip.parse("fe80::1%7") is None)
+    assert(Ip.parse("fe80::1%7") is Err(_))
 }

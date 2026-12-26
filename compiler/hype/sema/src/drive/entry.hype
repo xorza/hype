@@ -1,0 +1,556 @@
+//! Where a package's program starts: its `main` or one of its tests, and what the result ends the
+//! program with.
+
+use collections.id.Run
+use core.fmt.Show
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{panic, unreachable}
+use core.string.String
+use core.vec.Vec
+use drive.cases.{cases_ty, has_cases, stated_cases, value_is_made, value_names}
+use drive.instances.instantiate
+use mir.{Mir, keep_mir}
+use mir.operators.{CaseArgs, StartOf, of_async_start, of_cases, of_start, of_tests}
+use mir.prepare.prepare
+use program.Program
+use program.bench.bench_ty
+use program.condition.{ALWAYS, condition_of, is_test_there}
+use program.def.{Def, DefId, DefKind, Parent}
+use program.defs.Made
+use program.entry.{Entry, StartError, Test, TestRuns, Tests}
+use program.error.SemaError
+use program.error.effect_error.EffectError
+use program.error.instance_error.InstanceError
+use program.error.lang_error.{LangError, LangUse}
+use program.error.marker_error.MarkerError
+use program.error.resolve_error.ResolveError
+use program.goal.self_arg
+use program.instance.{Instance, InstanceId}
+use program.lang.LangItem
+use program.lazy.Lazy
+use program.names.{args_ty, item_name, test_kind, test_name}
+use program.package.{PackageId, PathId}
+use program.signature.{Arity, Signature}
+use program.ty.{Arg, ArgsId, ClosureTy, DynTy, NO_THREADS, TupleField, TyId, TyKind, TysId}
+use program.types.{NO_ARGS, NO_EFFECTS, NO_ITEMS, NO_POSITIONS}
+use program.used_effect.{Passing, UsedEffect, written_count, written_generic_count}
+use source.span.Location
+use syntax.node.{Asyncness, Mutability, Safety, TestKind, Visibility}
+use syntax.number_type.{U32, U8}
+use types.ownership.is_must_close
+use types.solve.solve
+use value.Value
+use value.symbol.Symbol
+
+/// What a `main` or a test returns.
+@derive(Copy)
+enum EntryResult {
+    /// Nothing, or a `u8` of a `main`.
+    Status,
+    /// A `Result` of either, whose `Err` is of the type `error`.
+    Fallible(error: TyId),
+}
+
+/// A test, and what runs it.
+@derive(Copy)
+struct TestRun { test: Test, start: InstanceId }
+
+/// The instance of a `main` or a test that a run starts.
+@derive(Copy)
+struct Started {
+    instance: InstanceId,
+    /// `None` where no run ends with what it returns, which is reported.
+    result: Option[EntryResult],
+    runs: TestRuns,
+    /// As in `Test`.
+    has_effects: bool,
+}
+
+/// Finds each package's `fn main`, in its module `main`, and makes the instance of it its
+/// run starts at, or reports why there is none. Then as much for the tests and the benches: those of a
+/// dependency, and what is not built of the two, are held to their shape and never run.
+pub(parent) fn entries(program: &mut Program) {
+    let main = program.symbols.intern("main")
+    let path = program.paths.intern(&[main])
+    for package in program.sources.packages.ids() {
+        let def = main_function(program, package, path, main) else {
+            executable_of_nothing(program, package)
+            continue
+        }
+        if written_generic_count(program, def) != 0 {
+            let at = program.def_location(def)
+            program.report(SemaError.Instance(InstanceError.GenericMain(at))).drop()
+            continue
+        }
+        if condition_of(program, def) != ALWAYS {
+            let at = program.def_location(def)
+            program.report(SemaError.Resolve(ResolveError.WhenOfLanguage(at))).drop()
+            continue
+        }
+        let Started(instance:, result: ends, ..) = entry_instance(program, Entry.Main, def) else {
+            continue
+        }
+        program.sources.packages[package].entry = Some(instance)
+        let error = match ends {
+            Some(.Fallible(error)) => Some(error),
+            _ => None,
+        }
+        if !program.has_error() && (error is Some(_) || program.is_async(def)) {
+            let started = start(program, Entry.Main, instance, error, None)
+            program.sources.packages[package].entry = Some(started)
+        }
+    }
+    mut tests: Vec[DefId] = Vec.new(program.heap)
+    for module in program.sources.modules.ids() {
+        for (value: def, ..) in &program.sources.modules[module].tests {
+            tests.push(*def)
+        }
+    }
+    let built = program.builds else TestKind.Test
+    mut is_untimed = false
+    mut started = Vec.new(program.heap)
+    for def in &tests {
+        let def = *def
+        let package = program.sources.modules[program.defs[def].module].package
+        let kind = test_kind(program, def) else { panic("each was declared as one") }
+        if kind == TestKind.Bench && bench_ty(program) is None {
+            // Once, as it is of the program and of no one bench.
+            if !is_untimed {
+                let at = program.def_location(def)
+                let error = LangError.LangMissing(item: LangItem.BenchOf, by: LangUse.Bench, at:)
+                program.report(SemaError.Lang(error)).drop()
+            }
+            is_untimed = true
+            continue
+        }
+        let entry = Entry.of_test(kind)
+        let made = entry_instance(program, entry, def)
+        match made {
+            Some(Started(instance:, result: Some(ends), runs:, has_effects:)) => {
+                if !program.has_error() &&
+                        kind == built &&
+                        program.sources.packages[package].is_built() &&
+                        is_test_there(program, def) {
+                    let error = match ends {
+                        .Status => None,
+                        .Fallible(error) => Some(error),
+                    }
+                    let start = match runs {
+                        .Alike => start(program, entry, instance, error, None),
+                        .Drawn => start_cases(program, instance, error, 1),
+                        .Cases(count) => start_cases(program, instance, error, count),
+                    }
+                    let test = Test(def:, runs:, has_effects:)
+                    started.push((package:, run: TestRun(test:, start:)))
+                }
+            },
+            _ => { },
+        }
+    }
+    for package in program.sources.packages.ids() {
+        mut own: Vec[TestRun] = Vec.new(program.heap)
+        for run in &started {
+            if run.package == package {
+                own.push(run.run)
+            }
+        }
+        if !own.is_empty() {
+            let tests = start_tests(program, own.as_slice())
+            program.sources.packages[package].tests = tests.move()
+        }
+    }
+}
+
+/// The function `name` of the module at `path` of `package`.
+fn main_function(
+    program: &Program,
+    package: PackageId,
+    path: PathId,
+    name: Symbol,
+) -> Option[DefId] {
+    let module = *program.sources.packages[package].modules.get(&path)?
+    let def = *program.sources.modules[module].items.get(&name)?
+    (program.defs[def].kind == DefKind.Fn).then(|| def)
+}
+
+/// Reports a name of an executable in the manifest of `package`, which has no `fn main`.
+fn executable_of_nothing(program: &mut Program, package: PackageId) {
+    let package = &program.sources.packages[package]
+    let file = package.manifest_file
+    if package.manifest() is Ok(manifest) && manifest.executable_at() is Some(span) {
+        let at = Location(file:, span:)
+        program.report(SemaError.Instance(InstanceError.ExecutableOfNothing(at))).drop()
+    }
+}
+
+/// The instance of `def`, an `entry` of its package, with the default implementation of each
+/// effect it uses, and what it returns, where a run ends with that. An error is reported.
+fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option[Started] {
+    let at = program.def_location(def)
+    // One that could not be read is reported as that.
+    let signature = match program.defs.signatures[def] {
+        .Done(Ok(signature)) => signature,
+        _ => { return None },
+    }
+    let heap = program.lang.get(LangItem.Heap)
+    let written = written_count(program, signature)
+    let bench = match entry {
+        .Main | .Test => None,
+        .Bench => bench_ty(program),
+    }
+    mut bench_count = 0_usize
+    // What it takes beside one heap and what times it.
+    mut values: Vec[(nth: usize, ty: TyId)] = Vec.new(program.heap)
+    for nth in 0..written {
+        let ty = program.types.lists.get(signature.params)[nth]
+        let is_heap = match program.types[ty] {
+            .Adt(def:, ..) => Some(def) == heap,
+            _ => false,
+        }
+        if Some(ty) == bench { bench_count += 1 } else if !is_heap { values.push((nth:, ty:)) }
+    }
+    // One that states them wrong is reported.
+    let cases = match entry {
+        .Main | .Bench => None,
+        .Test => stated_cases(program, def) catch _ { return None },
+    }
+    let heap_count = written - values.len() - bench_count
+    let is_taken = heap_count <= 1 &&
+        bench_count == (if entry == Entry.Bench { 1 } else { 0 }) &&
+        (values.is_empty() || cases is Some(_))
+    let ends = entry_result(program, entry, signature.ret)
+    if !is_taken || ends is None {
+        program.report(SemaError.Instance(InstanceError.EntrySignature(entry:, at:))).drop()
+    }
+    match ends {
+        Some(.Fallible(error)) => { entry_error(program, entry, error, at) },
+        _ => { },
+    }
+    if signature.asyncness == Asyncness.Async && program.lang.get(LangItem.RuntimeRun) is None {
+        let by = LangUse.AsyncEntry(entry)
+        program
+            .report(SemaError.Lang(LangError.LangMissing(item: LangItem.RuntimeRun, by:, at:)))
+            .drop()
+        return None
+    }
+    let (args:, is_drawn:, has_effects:) = default_implementations(program, entry, signature, at)?
+    if is_drawn || cases is Some(_) {
+        if !has_cases(program, def) {
+            return None
+        }
+        for (nth:, ty:) in &values {
+            value_is_made(program, def, *nth, *ty)
+        }
+        if !is_drawn && values.is_empty() && is_taken {
+            program.report(SemaError.Marker(MarkerError.CasesAlike(at))).drop()
+        }
+    }
+    let instance = program.instances.intern(Instance(def:, args:))
+    // One with an error has no body, and is reported.
+    if args != NO_ARGS && program.generic_mirs.contains(&def) && !program.mirs.contains(&instance) {
+        let made = instantiate(program, instance)
+        made catch _ { panic("its generic body is kept") }
+    }
+    let runs = match cases {
+        Some(count) => TestRuns.Cases(count),
+        None => if is_drawn { TestRuns.Drawn } else { TestRuns.Alike },
+    }
+    Some(Started(instance:, result: ends, runs:, has_effects:))
+}
+
+/// The type of the default implementation of each effect `entry` uses, of `signature`, as the
+/// arguments of its instance: `None` where one has none, which is reported at `at`. A test is given the
+/// numbers of its cases in the place of the system's: `is_drawn` says whether it uses them, and
+/// `has_effects` whether anything else.
+fn default_implementations(
+    program: &mut Program,
+    entry: Entry,
+    signature: Signature,
+    at: Location,
+) -> Option[(args: ArgsId, is_drawn: bool, has_effects: bool)] {
+    mut args = Vec.new(program.heap)
+    mut is_whole = true
+    mut is_drawn = false
+    mut has_effects = false
+    let cases = match entry {
+        .Main | .Bench => None,
+        .Test => cases_ty(program),
+    }
+    for nth in 0..program.types.effects.get(signature.effects).len() {
+        let UsedEffect(def: effect_def, passing:) = program.types.effects.get(signature.effects)[
+            nth,
+        ]
+        if passing == Passing.Table {
+            program.report(SemaError.Effect(EffectError.EntryDyn(entry:, effect_def:, at:))).drop()
+            is_whole = false
+            continue
+        }
+        if cases is Some(cases) {
+            let given = program.types.args.intern(&[Arg.Ty(cases)])
+            let goal = program.trait_ref(effect_def, given)
+            if solve(program, goal, Run.new(0, 0)) is Ok(_) {
+                is_drawn = true
+                args.push(Arg.Ty(cases))
+                continue
+            }
+        }
+        has_effects = true
+        if program.traits.effect_defaults.get(&effect_def) is Some(block) {
+            let header = program.defs.impls[*block].header()
+            let header = header else { panic("a default's header was read") }
+            args.push(Arg.Ty(self_arg(program, header)))
+        } else {
+            program
+                .report(SemaError.Effect(EffectError.EntryEffect(entry:, effect_def:, at:)))
+                .drop()
+            is_whole = false
+        }
+    }
+    is_whole.then(|| (args: program.types.args.intern(args.as_slice()), is_drawn:, has_effects:))
+}
+
+/// What `ret` is as the type `entry` returns: `None` where no run ends with one.
+fn entry_result(program: &mut Program, entry: Entry, ret: TyId) -> Option[EntryResult] {
+    if is_status(program, entry, ret) {
+        return Some(EntryResult.Status)
+    }
+    let (def:, args:) = match program.types[ret] {
+        .Adt(def:, args:) => (def:, args:),
+        _ => { return None },
+    }
+    if program.lang.get(LangItem.ResultTy) != Some(def) {
+        return None
+    }
+    let error = args_ty(program, args, 1)
+    is_status(program, entry, args_ty(program, args, 0)).then(|| EntryResult.Fallible(error))
+}
+
+/// Holds the type of the error of an `entry` to what ends a run with one: it is shown, and
+/// then dropped. An error is reported at `at`.
+fn entry_error(program: &mut Program, entry: Entry, ty: TyId, at: Location) {
+    let listed = [LangItem.Show, LangItem.MainFailed]
+    for item in &listed {
+        if program.lang.get(*item) is None {
+            let by = LangUse.EntryError(entry)
+            program.report(SemaError.Lang(LangError.LangMissing(item: *item, by:, at:))).drop()
+            return
+        }
+    }
+    if is_must_close(program, ty) {
+        program.report(SemaError.Instance(InstanceError.EntryErrorKept(entry:, ty:, at:))).drop()
+        return
+    }
+    let def = program.lang.get(LangItem.Show) else unreachable()
+    let args = program.types.args.intern(&[Arg.Ty(ty)])
+    let goal = program.trait_ref(def, args)
+    if solve(program, goal, Run.new(0, 0)) is Err(_) {
+        program.report(SemaError.Instance(InstanceError.EntryErrorHidden(entry:, ty:, at:))).drop()
+    }
+}
+
+/// The function a run starts at that runs the test `called` as `start` does, once for each of `count`
+/// cases, until one fails.
+fn start_cases(
+    program: &mut Program,
+    called: InstanceId,
+    error: Option[TyId],
+    count: u32,
+) -> InstanceId {
+    let at = program.instances[called].def
+    let cases = cases_ty(program) else { panic("the library has what makes the cases") }
+    let case = start(program, Entry.Test, called, error, Some(cases))
+    let count = Value.Int(ty: U32, bits: u64.from(count))
+    let count = program.types.values.intern(count)
+    let name = String.from(program.heap, test_name(program, at))
+    let name = Value.Text(program.symbols.intern(name.as_str()))
+    let name = program.types.values.intern(name)
+    let mir = of_cases(program, case, cases, name, count, program.defs[at].node)
+    let name = String.from(program.heap, "${item_name(program, at)}.cases")
+    let name = program.symbols.intern(name.as_str())
+    push_start(program, name, at, &[], mir.move())
+}
+
+/// The function a run starts at that ends as `called`, an `entry`, does: it takes nothing,
+/// calls it, and returns the status. An error of the type `error` is shown first. Of a test that is
+/// given values or random numbers it takes what makes them, a reference to a `cases`.
+pub(parent) fn start(
+    program: &mut Program,
+    entry: Entry,
+    called: InstanceId,
+    error: Option[TyId],
+    cases: Option[TyId],
+) -> InstanceId {
+    let error = error.map(|error| {
+        let show = program.lang.get(LangItem.Show)
+        let shown = program.types.intern(
+            TyKind.Dyn(
+                DynTy(
+                    def: show else { panic("an error is shown by it") },
+                    args: NO_ARGS,
+                    stated: NO_ITEMS,
+                    threads: NO_THREADS,
+                ),
+            ),
+        )
+        let error = program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: error))
+        let shown = program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: shown))
+        StartError(error:, shown:)
+    })
+    let at = program.instances[called].def
+    let node = program.defs[at].node
+    let cases = match cases {
+        Some(cases) => {
+            let written = written_count(program, program.signature(at))
+            let names = value_names(program, at, written)
+            Some(CaseArgs(cases:, names: names.move()))
+        },
+        None => None,
+    }
+    mut params: Vec[TyId] = Vec.new(program.heap)
+    if &cases is Some(cases) {
+        params.push(cases.lent(program))
+    }
+    let started = StartOf(called:, error:, cases: cases.move())
+    let mir = if program.is_async(at) {
+        let closure = start_closure(program, &started)
+        let lent = if params.is_empty() { None } else { Some(params[0]) }
+        of_async_start(program, closure, lent, node)
+    } else {
+        of_start(program, &started, None, node)
+    }
+    let name = match entry {
+        .Main => program.symbols.intern("start"),
+        .Test | .Bench => {
+            let name = String.from(program.heap, "${item_name(program, at)}.start")
+            program.symbols.intern(name.as_str())
+        },
+    }
+    push_start(program, name, at, params.as_slice(), mir.move())
+}
+
+/// The type of the closure of the compiler's own that calls what `started` does, a `main` or a test that
+/// may wait, as `start` does one that does not. It captures where the status goes, a `&mut u8`, and what
+/// makes the values and the numbers of a test, where it is given some.
+fn start_closure(program: &mut Program, started: &StartOf) -> TyId {
+    let at = program.instances[started.called].def
+    let name = program.symbols.intern("{start}")
+    let def = push_own(program, DefKind.Closure, name, at, Parent.Body(at))
+    let closure = program.types.intern(TyKind.Closure(ClosureTy(def:, args: NO_ARGS)))
+    let u8_ty = program.types.intern(TyKind.Int(U8))
+    let ty = program.types.intern(TyKind.Ref(mutability: Mutability.Mutable, pointee: u8_ty))
+    let name = program.symbols.intern("status")
+    mut captures = Vec.from(program.heap, [TupleField(name:, ty:)])
+    if &started.cases is Some(cases) {
+        // A tuple has its fields in the order of their names.
+        let name = program.symbols.intern("test")
+        captures.push(TupleField(name:, ty: cases.lent(program)))
+    }
+    let captures = program.tuple(captures.as_mut_slice())
+    program.closures.insert(def, captures, Vec.new(program.heap))
+    let env = program.types.intern(TyKind.Ref(mutability: Mutability.Mutable, pointee: closure))
+    let ret = program.types.intern(TyKind.Unit)
+    let params = program.types.lists.intern(&[env])
+    let mir = of_start(program, started, Some(env), program.defs[at].node)
+    settle_own(program, def, params, ret, Asyncness.Async, mir.move()).drop()
+    closure
+}
+
+/// Whether what an entry returns says by itself how the program ends.
+fn is_status(program: &mut Program, entry: Entry, ty: TyId) -> bool {
+    let u8_ty = program.types.intern(TyKind.Int(U8))
+    program.types[ty] == TyKind.Unit || entry == Entry.Main && ty == u8_ty
+}
+
+/// The tests `runs` of a package, with what an executable of them starts at: `None` where
+/// the library has nothing that says which to run, which is reported. `core` may be alone, as it
+/// can name no library, and is no worse for that until its tests are to run.
+fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option[Tests] {
+    let at = runs[0].test.def
+    let listed = [LangItem.IsTest, LangItem.NoTest]
+    for item in &listed {
+        if program.lang.get(*item) is None {
+            if program.sources.core !=
+                    Some(program.sources.modules[program.defs[at].module].package) {
+                let by = LangUse.Test
+                let at = program.def_location(at)
+                program.report(SemaError.Lang(LangError.LangMissing(item: *item, by:, at:))).drop()
+            }
+            return None
+        }
+    }
+    mut tests = Vec.new(program.heap)
+    for TestRun(test:, start:) in runs {
+        tests.push({
+            let name = String.from(program.heap, test_name(program, test.def))
+            let name = Value.Text(program.symbols.intern(name.as_str()))
+            (name: program.types.values.intern(name), instance: *start)
+        })
+    }
+    let mir = of_tests(program, tests.as_slice(), program.defs[at].node)
+    let name = program.symbols.intern("tests.start")
+    let entry = push_start(program, name, at, &[], mir.move())
+    let tests = runs.iter().map(|run| run.test).collect(program.heap)
+    Some(Tests(tests: tests.move(), entry:))
+}
+
+/// Declares the function `name` of the compiler's own, written where `at` is, that takes
+/// `params`, returns a status and has the body `mir`.
+fn push_start(
+    program: &mut Program,
+    name: Symbol,
+    at: DefId,
+    params: &[TyId],
+    mir: Mir,
+) -> InstanceId {
+    let def = push_own(program, DefKind.Fn, name, at, Parent.Module)
+    let params = program.types.lists.intern(params)
+    let ret = program.types.intern(TyKind.Int(U8))
+    settle_own(program, def, params, ret, Asyncness.Plain, mir.move())
+}
+
+/// Declares a function of the compiler's own, written where `at` is.
+fn push_own(
+    program: &mut Program,
+    kind: DefKind,
+    name: Symbol,
+    at: DefId,
+    parent: Parent,
+) -> DefId {
+    let Def(module:, node:, ..) = program.defs[at]
+    let def = Def(kind:, name:, module:, node:, visibility: Visibility.Private, parent:)
+    program.make_def(def, Made.Start)
+}
+
+/// Gives one its signature and its body.
+fn settle_own(
+    program: &mut Program,
+    def: DefId,
+    params: TysId,
+    ret: TyId,
+    asyncness: Asyncness,
+    mir: Mir,
+) -> InstanceId {
+    program.defs.signatures[def] = Lazy.Done(
+        Ok(
+            Signature(
+                params:,
+                ret:,
+                effects: NO_EFFECTS,
+                has_receiver: false,
+                safety: Safety.Safe,
+                asyncness:,
+                arity: Arity.Fixed,
+                result_from: program.types.result_sources.intern(&[]),
+                given: NO_POSITIONS,
+            ),
+        ),
+    )
+    program.defs.bodies[def] = Lazy.Done(Ok(()))
+    if prepare(program, &mir, def) is Err(_) {
+        panic("the body before `main` holds what is known alone")
+    }
+    let instance = program.instances.intern(Instance(def:, args: NO_ARGS))
+    keep_mir(program, instance, mir.move())
+    instance
+}

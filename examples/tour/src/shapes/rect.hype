@@ -1,17 +1,27 @@
-// The module `shapes.rect`: what is `pub` is seen from other modules.
+// The module `shapes.rect`: what is `pub` is seen from the other modules of the package.
+use core.number.{Parse, ParseError}
+
 pub struct Rect { pub width: i64, pub height: i64 }
 
-pub fn area(rect: Rect) -> i64 {
-    rect.width * rect.height
-}
+// What a `Rect` can do. A `&Self` reads it, a `&mut Self` changes it, and either gives it back.
+impl Rect {
+    pub fn area(self: &Self) -> i64 {
+        self.width * self.height
+    }
 
-pub fn is_square(rect: Rect) -> bool {
-    rect.width == rect.height
-}
+    pub fn is_square(self: &Self) -> bool {
+        self.width == self.height
+    }
 
-// A parameter is the function's own: the caller gave the struct away.
-pub fn grow(mut rect: Rect, by: i64) -> Rect {
-    rect.width += by
-    rect.height += by
-    rect
+    pub fn grow(self: &mut Self, by: i64) {
+        self.width += by
+        self.height += by
+    }
+
+    // The rectangle of a text as `4x3`. A `?` takes the number out of a `Result`, or returns the error from here.
+    pub fn parse(text: &Str) -> Result[Rect, ParseError] {
+        let sides = text.split_once("x") else { fail ParseError.NotANumber(text.len()) }
+        let width = i64.parse(sides.before)?
+        Rect(width:, height: i64.parse(sides.after)?)
+    }
 }

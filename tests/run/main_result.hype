@@ -13,6 +13,6 @@ use std.out.Out
 fn main(heap: Heap) -> Result[u8, IoError]
         uses Out {
     let kept = Box.new(heap, 3_u8)
-    Out.write("kept\n")?
+    Out.write("kept\n".as_bytes())?
     *kept
 }

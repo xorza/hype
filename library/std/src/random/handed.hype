@@ -1,0 +1,30 @@
+//! Random numbers that a test picks.
+
+use core.panic.assert
+use core.sync.Atomic
+use random.Random
+
+/// The words it was given, in turn, and then zeros, for a test of what each number brings: with none, all are the lowest.
+export struct HandedRandom { words: &[u64], asked: Atomic[usize] }
+
+impl HandedRandom {
+    export fn new(words: &[u64]) -> HandedRandom {
+        HandedRandom(words:, asked: Atomic.new(0))
+    }
+}
+
+impl Random for HandedRandom {
+    fn bits(self: &Self) -> u64 {
+        let nth = self.asked.add(1)
+        if nth < self.words.len() { self.words[nth] } else { 0 }
+    }
+}
+
+test "the words come in turn, and then zeros" {
+    with Random = HandedRandom.new(&[3, 4]) {
+        assert(Random.bits() == 3)
+        assert(Random.bits() == 4)
+        assert(Random.bits() == 0)
+        assert(Random.bits() == 0)
+    }
+}

@@ -16,39 +16,11 @@ use core.vec.Vec
 use std.channel.{Channel, ChannelError}
 use std.clock.Duration
 use std.out.Out
-use std.tasks.{Stopped, Tasks, TimedOut}
+use std.tasks.Tasks
 
-@derive(Copy, Eq, Show)
-enum Error { Closed, Stopped, TimedOut }
+comptime LONG: Duration = Duration.from_s(100)
 
-impl From[ChannelError] for Error {
-    fn from(error: ChannelError) -> Error {
-        match error {
-            .Closed => Error.Closed,
-            .Stopped => Error.Stopped,
-        }
-    }
-}
-
-impl From[Stopped] for Error {
-    fn from(_value: Stopped) -> Error {
-        Error.Stopped
-    }
-}
-
-impl From[TimedOut] for Error {
-    fn from(_value: TimedOut) -> Error {
-        Error.TimedOut
-    }
-}
-
-comptime LONG: Duration = Duration(ns: 100_000_000_000)
-
-fn ms(count: i64) -> Duration {
-    Duration(ns: count * 1_000_000)
-}
-
-async fn send_all(channel: &Channel[u64], count: u64) -> Result[u64, Error] {
+async fn send_all(channel: &Channel[u64], count: u64) -> Result[u64, ChannelError] {
     for n in 0..count {
         channel.send(n).await()?
     }
@@ -82,18 +54,17 @@ async fn passed(heap: Heap, length: usize, count: u64)
     Out.print("length ${length}: ${both.left}, ${count} ${is_ordered} ${last}")
 }
 
-async fn first_of(channel: &Channel[String]) -> Result[String, Error]
+async fn first_of(channel: &Channel[String]) -> Result[String, ChannelError]
         uses Tasks {
-    Tasks.timeout(ms(1), async || receive(channel).await()).await()
+    Tasks.timeout(Duration.from_ms(1), async || receive(channel).await()).await()
 }
 
-async fn receive(channel: &Channel[String]) -> Result[String, Error] {
-    Ok(channel.receive().await()?)
+async fn receive(channel: &Channel[String]) -> Result[String, ChannelError] {
+    channel.receive().await()
 }
 
-async fn send(channel: &Channel[String], text: String) -> Result[(), Error] {
-    channel.send(text.move()).await()?
-    Ok(())
+async fn send(channel: &Channel[String], text: String) -> Result[(), ChannelError] {
+    channel.send(text.move()).await()
 }
 
 // Each value is dropped once, whoever has it.
@@ -103,14 +74,14 @@ async fn left_over(heap: Heap)
     Out.print("nothing: ${first_of(&channel).await()}")
     Out.print("one: ${send(&channel, String.from(heap, "one")).await() is Ok(_)}")
     let late = Tasks.timeout(
-        ms(1),
+        Duration.from_ms(1),
         async || send(&channel, String.from(heap, "two")).await(),
     ).await()
     Out.print("full: ${late is Err(.TimedOut)}")
     let both = Tasks.join(
         async || send(&channel, String.from(heap, "three")).await() is Err(.Closed),
         async || {
-            Tasks.sleep(ms(1)).await().drop()
+            Tasks.sleep(Duration.from_ms(1)).await().drop()
             channel.close()
             channel.close()
         },
@@ -124,7 +95,7 @@ async fn left_over(heap: Heap)
     unread.send(String.from(heap, "is dropped with it")).await() catch _ { }
 }
 
-async fn hold(turn: &Channel[String]) -> Result[(), Error]
+async fn hold(turn: &Channel[String]) -> Result[(), ChannelError]
         uses Tasks {
     let held = receive(turn).await()?
     let slept = Tasks.sleep(LONG).await()
@@ -153,7 +124,7 @@ async fn taken_at_once(heap: Heap)
                 channel.try_receive()
             },
             async || {
-                Tasks.sleep(ms(1)).await().drop()
+                Tasks.sleep(Duration.from_ms(1)).await().drop()
                 channel.try_receive()
             },
         ).await()
@@ -168,10 +139,10 @@ async fn at_once(heap: Heap)
     Out.print("first: ${turn.try_send(String.from(heap, "one"))}")
     Out.print("full: ${turn.try_send(String.from(heap, "two"))}")
     // A task that was stopped puts back what it took.
-    let late = Tasks.timeout(ms(1), async || hold(&turn).await()).await()
+    let late = Tasks.timeout(Duration.from_ms(1), async || hold(&turn).await()).await()
     Out.print("late: ${late}, ${receive(&turn).await()}")
     let both = Tasks.join(async || receive(&turn).await(), async || {
-        Tasks.sleep(ms(1)).await().drop()
+        Tasks.sleep(Duration.from_ms(1)).await().drop()
         turn.try_send(String.from(heap, "three"))
     }).await()
     Out.print("waited: ${both.left} ${both.right}")
@@ -204,7 +175,7 @@ async fn fair(heap: Heap)
             },
         ).await(),
         async || {
-            Tasks.sleep(ms(1)).await().drop()
+            Tasks.sleep(Duration.from_ms(1)).await().drop()
             is_over.store(true)
         },
     ).await()
@@ -246,7 +217,7 @@ impl Running {
             self.full.close()
         }
         self.full.receive().await() catch _ { }
-        Tasks.sleep(ms(0)).await().drop()
+        Tasks.sleep(Duration.from_ms(0)).await().drop()
         self.sum.add(item).drop()
         self.now.sub(1).drop()
     }
@@ -321,7 +292,7 @@ async fn tickets(heap: Heap)
                 }
                 nth += 1
                 // The end of a wait in here is not that of the runs.
-                Tasks.timeout(ms(0), async || long().await()).await().drop()
+                Tasks.timeout(Duration.from_ms(0), async || long().await()).await().drop()
                 Some(Ticket.new(nth - 1, &open))
             },
             async |ticket| serve(ticket.move(), &closed, &enough).await(),
@@ -334,7 +305,7 @@ async fn tickets(heap: Heap)
     )
 }
 
-async fn long() -> Result[(), Error]
+async fn long() -> Result[(), ChannelError]
         uses Tasks {
     Tasks.sleep(LONG).await()?
     Ok(())
@@ -351,7 +322,7 @@ async fn until_told(heap: Heap)
             100,
             async || {
                 let either = Tasks.race(
-                    async || Tasks.sleep(Duration(ns: 100_000)).await() is Ok(_),
+                    async || Tasks.sleep(Duration.from_us(100)).await() is Ok(_),
                     async || stop.receive().await() is Err(.Stopped),
                 ).await()
                 if either.right { Some(1) } else { None }
@@ -360,7 +331,7 @@ async fn until_told(heap: Heap)
         ).await(),
         async || {
             while running.sum.load() == 0 {
-                Tasks.sleep(ms(1)).await().drop()
+                Tasks.sleep(Duration.from_ms(1)).await().drop()
             }
             stop.close()
         },

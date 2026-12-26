@@ -10,6 +10,7 @@ use entries.Reader
 use error.{Form, ManifestError}
 use folder_path.is_inward
 use package_name.PackageName
+use repository.Repository
 use std.hex
 use syntax.node.NodeId
 use syntax.tokens.token_text
@@ -27,7 +28,7 @@ export struct Release {
 /// Where a package is fetched from.
 @derive(Eq, Hash)
 export struct Origin {
-    export repository: String,
+    export repository: Repository,
     /// The package's folder from the repository's root, which is the empty path.
     export folder: String,
     export at: At,
@@ -110,7 +111,7 @@ impl Release {
         let heap = reader.heap
         let fields = Fields.read(reader, value, fields)?
         let repository = read_field(reader, fields.git, Form.Repository, |text| {
-            is_repository(text).then(|| String.from(heap, text))
+            Repository.new(heap, text)
         })
         let name = read_field(reader, fields.name, Form.Name, |text| PackageName.new(heap, text))
         let folder = match fields.path {
@@ -159,7 +160,7 @@ impl Origin {
     /// The package in another folder of the same repository, at the same commit.
     export fn neighbour(self: &Self, heap: Heap, folder: String) -> Origin {
         Origin(
-            repository: String.from(heap, self.repository.as_str()),
+            repository: self.repository.copy(heap),
             folder: folder.move(),
             at: self.at,
             hash: self.hash,
@@ -234,23 +235,4 @@ fn read_field[T](
         reader.expected(form, value)
     }
     given.move()
-}
-
-/// The characters of ASCII that
-/// [no address has](https://www.rfc-editor.org/rfc/rfc3986#appendix-A).
-comptime NO_ADDRESS: Array[char, 9] = ['"', '\\', '<', '>', '^', '`', '{', '|', '}']
-
-/// Whether `text` is an address by a transport that no one between can change what is read by. Neither it
-/// nor its host starts with a `-`, which `git`, or the `ssh` it runs, would take for
-/// [an option](https://nvd.nist.gov/vuln/detail/CVE-2017-1000117).
-export fn is_repository(text: &Str) -> bool {
-    let rest = text.strip_prefix("https://") else {
-        text.strip_prefix("ssh://") else { return false }
-    }
-    !rest.is_empty() &&
-        !rest.starts_with('/') &&
-        !rest.starts_with('-') &&
-        // What an address is written with, so it stands in a string as it is.
-        rest.as_bytes().iter().all(|byte| *byte > 0x20 && *byte < 0x7f) &&
-        !NO_ADDRESS.iter().any(|no| rest.contains(*no))
 }

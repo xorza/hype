@@ -8,11 +8,11 @@ use program.Program
 use program.def.DefId
 use program.instance.InstanceId
 use program.names.{def_path, ty_name}
-use program.package.Symbol
 use program.ty.TyId
 use value.{Value, ValueId, ValueText}
 use value.layout.POINTER
 use value.scalar.{PAIR_SECOND, bits_of, scalar_of}
+use value.symbol.Symbol
 
 export comptime GlobalId = Id[Global]
 
@@ -45,9 +45,9 @@ export struct Global {
     /// The binding, where it is one's.
     pub def: Option[DefId],
     pub(parent) ty: TyId,
-    /// Its run of the program's `global_bytes`, padding as zeros.
+    /// Its run of the bytes of the program's data, padding as zeros.
     pub(parent) bytes: Run,
-    /// Its run of the program's `global_links`.
+    /// Its run of the references in it.
     pub(parent) links: Run,
 }
 
@@ -120,11 +120,11 @@ pub fn push_wide(value: &mut Constant, target: LinkTarget, len: usize) {
 /// each reference in it refers to, by its place.
 export fn dump_global(program: &Program, global: GlobalId, out: &mut String) {
     out.append("const ")
-    if program.globals[global].def is Some(def) {
+    if program.data.def_of(global) is Some(def) {
         out.append("${def_path(program, def)}")
         return
     }
-    let (ty:, bytes:, links:) = program.global(global)
+    let (ty:, bytes:, links:) = program.data.get(global)
     out.append("${ty_name(program, ty)} \"")
     let digits = "0123456789abcdef"
     for byte in bytes {

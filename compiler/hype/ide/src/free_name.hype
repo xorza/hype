@@ -20,8 +20,8 @@ pub fn free_name(program: &Program, wanted: &Str, among: &[Location]) -> String 
 }
 
 fn has_name(program: &Program, among: Location, name: &Str) -> bool {
-    let text = program.files()[among.file].text()
-    let tokens = program.ast(among.file).tokens()
+    let text = program.sources.files()[among.file].text()
+    let tokens = program.sources.ast(among.file).tokens()
     tokens.ids().any(|token| {
         let start = tokens.get(token).start
         among.span.start() <= start &&

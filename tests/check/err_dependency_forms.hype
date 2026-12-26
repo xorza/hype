@@ -1,0 +1,71 @@
+//- package
+name = "corpus.err_dependency_forms"
+dependencies = (
+    none: (path: "none"),
+    name: (path: "name"),
+    number: (path: "number"),
+    text: (path: "text"),
+    list: (path: "list"),
+    folder: (path: "folder"),
+    more: (path: "more"),
+    where: (path: "where"),
+    twice: (path: "twice"),
+    word: (path: "word"),
+    option: (path: "option"),
+    options: (path: "options"),
+    value: (path: "value"),
+)
+//- main
+fn main() { }
+//- none/package
+version = "1.0.0"
+//- none/lib
+//- name/package
+name = "corpus.name"
+dependencies = (std)
+//- name/lib
+//- number/package
+name = "corpus.number"
+dependencies = (json: 1)
+//- number/lib
+//- text/package
+name = "corpus.text"
+dependencies = (json: (path: 1))
+//- text/lib
+//- list/package
+name = "corpus.list"
+dependencies = (json: ("a", "b"))
+//- list/lib
+//- folder/package
+name = "corpus.folder"
+dependencies = (json: (folder: "../json"))
+//- folder/lib
+//- more/package
+name = "corpus.more"
+dependencies = (json: (path: "../json", at: "1.0.0"))
+//- more/lib
+//- where/package
+name = "corpus.where"
+dependencies = (json: (options: ()))
+//- where/lib
+//- twice/package
+name = "corpus.twice"
+dependencies = (json: (path: "../json"), json: (path: "../json"))
+//- twice/lib
+//- word/package
+name = "corpus.word"
+dependencies = (json: workspace)
+//- word/lib
+//- option/package
+name = "corpus.option"
+options = (a: 1_u8, a: true, b)
+//- option/lib
+//- options/package
+name = "corpus.options"
+options = (a: 1_u8, b)
+//- options/lib
+//- value/package
+name = "corpus.value"
+options = (a: 1_u8, b: "text", c: 1.5_f32, d: -1_i8)
+//- value/lib
+//- json/lib

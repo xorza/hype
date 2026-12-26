@@ -2,11 +2,14 @@
 //!
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/hash/hash.go
 
-/// The longest `size` and `block_size` there are: those of SHA-512 and of SHA3-224.
-pub comptime SIZE_MAX = 64_usize
-pub comptime BLOCK_SIZE_MAX = 144_usize
+use core.mem.hidden_address
 
-/// A hash that is being computed. A copy of one goes on by itself.
+/// The longest `size` and `block_size` that a `Hash` may have: those of SHA-512 and of SHA3-224.
+export comptime SIZE_MAX = 64_usize
+export comptime BLOCK_SIZE_MAX = 144_usize
+
+/// A hash that is being computed. A copy of one goes on by itself. Another package may have one more, no longer than `SIZE_MAX` and
+/// `BLOCK_SIZE_MAX`.
 export trait Hash {
     fn write(self: &mut Self, p: &[u8])
 
@@ -22,4 +25,11 @@ export trait Hash {
     fn block_size(self: &Self) -> usize
 
     fn clone(self: &Self) -> Self
+}
+
+/// Has `hash` be as if nothing was written, also where nothing reads it after, as `wipe` does for bytes.
+pub fn wipe_hash[H: Hash](hash: &mut H) {
+    hash.reset()
+    let at: *mut H = hash
+    hidden_address(at.cast()).drop()
 }

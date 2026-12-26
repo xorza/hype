@@ -123,14 +123,15 @@ impl[T, A: Alloc] Deque[T, A] {
             let count = self.room - self.first
             copy_values(self.start.add(self.first), start, count)
             copy_values(self.start, start.add(count), self.first)
+            self.free()
         }
-        self.free()
         self.start = start
         self.first = 0
         self.room = room
     }
 
-    fn free(self: &mut Self) {
+    /// Gives the room back: no value is in it, and the next thing done here is to have another or to be gone.
+    unsafe fn free(self: &mut Self) {
         if self.room > 0 {
             unsafe { self.alloc.free(self.start.cast(), self.room * size_of[T](), align_of[T]()) }
         }
@@ -140,7 +141,7 @@ impl[T, A: Alloc] Deque[T, A] {
 impl[T, A: Alloc] Destroy for Deque[T, A] {
     fn destroy(self: &mut Self) {
         self.clear()
-        self.free()
+        unsafe { self.free() }
     }
 }
 
@@ -274,5 +275,35 @@ impl[T, A: Alloc] IntoIterator for &mut Deque[T, A] {
 
     fn into_iter(self: Self) -> IterMut[T, A] {
         self.iter_mut()
+    }
+}
+
+/// Each value given away, the first first.
+impl[T, A: Alloc] IntoIterator for Deque[T, A] {
+    type IntoIter = Drain[T, A]
+
+    fn into_iter(self: Self) -> Drain[T, A] {
+        Drain(deque: self.move())
+    }
+}
+
+/// The values of a deque given away.
+export struct Drain[T, A: Alloc] { deque: Deque[T, A] }
+
+impl[T, A: Alloc] Iterator for Drain[T, A] {
+    type Item = T
+
+    fn next(self: &mut Self) -> Option[T] {
+        self.deque.pop_front()
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.deque.len
+    }
+}
+
+impl[T, A: Alloc] DoubleEndedIterator for Drain[T, A] {
+    fn next_back(self: &mut Self) -> Option[T] {
+        self.deque.pop_back()
     }
 }

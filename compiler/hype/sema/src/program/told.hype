@@ -1,0 +1,94 @@
+//! What a program is told to be wrong, and what is told beside it.
+
+use collections.id.Run
+use core.alloc.Heap
+use core.map.Map
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+use program.effect_packages.EffectUse
+use program.error.SemaError
+use program.error.instance_error.RingStep
+use program.goal.Step
+use program.instance.{InstanceErrors, InstanceId}
+use program.reported.Reported
+use program.warning.Warning
+use source.span.Location
+
+/// What the check tells, but for what is wrong with the syntax, which each tree holds.
+pub struct Told {
+    errors: Vec[SemaError],
+    warnings: Vec[Warning],
+    /// The errors of each instance that has any, one inside another before it.
+    of_instances: Vec[InstanceErrors],
+    /// Whether a part of the program was left out for an error that was still to be told.
+    owes_error: bool,
+    /// What asked in turn for a trait not met, each error's a run.
+    pub unmet_chains: Vec[Step],
+    /// The runs of each ring of instances whose frames would hold themselves.
+    pub ring_steps: Vec[RingStep],
+    /// Where each package first uses an effect of another, in the order of the files.
+    pub effect_uses: Map[EffectUse, Location],
+    /// The text of each body checked, where the check is asked for it, as it is checked.
+    pub hir_dump: Option[String],
+}
+
+impl Told {
+    pub fn new(heap: Heap) -> Told {
+        Told(
+            errors: Vec.new(heap),
+            warnings: Vec.new(heap),
+            of_instances: Vec.new(heap),
+            owes_error: false,
+            unmet_chains: Vec.new(heap),
+            ring_steps: Vec.new(heap),
+            effect_uses: Map.new(heap),
+            hir_dump: None,
+        )
+    }
+
+    /// Tells of `error`, and gives what stands for the result that is missing by it.
+    pub fn report(self: &mut Self, error: SemaError) -> Reported {
+        self.errors.push(error)
+        Reported.of(true)
+    }
+
+    /// Gives what stands for a result that is missing by an error told later: that one is told is held
+    /// [once the check is through](Self.assert_paid).
+    pub fn owe(self: &mut Self) -> Reported {
+        self.owes_error = true
+        Reported.put_off()
+    }
+
+    /// Holds that each error owed is told, now that the check is through.
+    pub fn assert_paid(self: &Self) {
+        if self.owes_error {
+            assert(!self.errors.is_empty())
+        }
+    }
+
+    pub fn warn(self: &mut Self, warning: Warning) {
+        self.warnings.push(warning)
+    }
+
+    pub fn errors(self: &Self) -> &[SemaError] {
+        self.errors.as_slice()
+    }
+
+    pub fn warnings(self: &Self) -> &[Warning] {
+        self.warnings.as_slice()
+    }
+
+    /// Keeps the errors told since there were `start` of them as those of `instance`.
+    pub fn in_instance(self: &mut Self, instance: InstanceId, start: usize) {
+        if self.errors.len() > start {
+            let errors = Run.new(start, self.errors.len())
+            self.of_instances.push(InstanceErrors(errors:, instance:))
+        }
+    }
+
+    /// The errors that are of an instance alone.
+    pub fn of_instances(self: &Self) -> &[InstanceErrors] {
+        self.of_instances.as_slice()
+    }
+}

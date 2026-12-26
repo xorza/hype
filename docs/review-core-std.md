@@ -455,7 +455,7 @@ What other parts of the plan take from here:
 | `Leases.find` | `fn find(self: &Self, suits: &mut fn(&T, usize) -> bool) -> Option[Lease[T]]` | 26 | net-libs-12 |
 | `Leases.take` | `fn take(self: &Self, suits: &mut fn(&T) -> bool) -> Option[T]` | 26 | net-libs-12 |
 | `Monitor.wait`, `Monitor.lock` | `[@must_close R]` | 26 | net-libs-12 |
-| `core.mem.wipe` | `fn wipe[T: Copy](values: &mut [T], zero: T)` | 26 | net-libs-19 |
+| `core.mem.wipe` | `fn wipe[T: Copy](values: &mut [T], zero: T)` | 26 | - |
 | `Random.below` | unchanged; 128 tries, then a panic | 7 | `crypto` |
 | `Date.weekday` | `fn weekday(self: Self) -> Weekday` | 14 | net-libs, the batch of dates |
 | `Option.map` | `fn map[@must_close R](self: Self, value: fn(T) -> R) -> Option[R]` | 17 | all |
@@ -463,81 +463,9 @@ What other parts of the plan take from here:
 | `Variable.value` | `Option[&Str]` | driver-2 | `driver` |
 | `Child.write`, exports for the test runner, `read_file` in `std.fs` | not given | | |
 
-#### core-std-11. Conditions on a caller are said by the types
-Files: `std/{tasks,threads,env}.hype`, `std/tasks/{pool,task,scheduler}.hype`, `std/platform/{system,linux,macos,windows,windows_child,windows_start,text_list}.hype`, `core/deque.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `std/tasks/pool.hype:43`: `Call.new` drops the `+ Send` of the closure it is given, and `Request.new` and `run_job` the `+ Sync`, so the checker cannot see a wrong one. Target: `new(job: &mut fn() + Send)` over a `*mut fn() + Send`, and `&dyn ThreadWork + Sync`.
-      Test: `tests/check` cannot reach it; a closure over an `Rc`-like type inside `std` was refused by `hype check` once by hand.
-- [ ] `std/threads.hype:101`, `std/tasks/task.hype:95`, `std/tasks/scheduler.hype:124`, `std/platform/linux.hype:170`, `macos.hype:160`, `windows.hype:401`, `windows_child.hype:187`, `:296`, `text_list.hype:79`, `:86`, `windows_start.hype:29`, `std/threads.hype:187`, `core/deque.hype:133`: functions that are safe only under a condition are not
-      `unsafe`. Target: `unsafe fn` on each, `unsafe trait PlacedWork` with "what other threads reach of it is behind its locks", and the condition in one line at each.
-      Test: it checks; no behavior changes.
-- [ ] `std/platform/system.hype:563`, `:576`: `start_thread` and `wait_thread` take raw pointers and any module may call them, as an item of the language may not be `unsafe`. Target: the two items stay private and call `pub unsafe fn`s, which `runtime`, `scheduler` and `pool` call. No word of the language changes.
-      Test: it checks.
-- [ ] `std/env.hype:88`, `std/platform/system.hype:207`: start words are read as a `Mutex` and as `Atomic`s, whose layout nothing promises. Target: `kept_list` locks its first word by `lock` and keeps the list's address in the second; `shared_word` gives a `*mut u64`, and its callers in `runtime`, `bench` and
-      `scheduler` use `atomic_load` and the others.
-      Test: `tests/run` has a case where eight threads ask for the arguments at once and get one list.
-- [ ] `std/tasks/scheduler.hype:58`, `pool.hype:45`, `std/tasks.hype:186`, `std/threads.hype:74`, `:89`: five `unsafe impl` with no reason. Target: a line each: "each field is set before a second thread, or is behind a lock or an atomic"; "one thread takes each number"; "one `put`, and who reads waits for its end".
-
-#### core-std-12. `Out` writes bytes
-Files: `std/out.hype`, `std/platform/{system,windows}.hype`, `compiler/hype/driver/src/streams.hype`, `tests/run/{out,print,effects}.hype`, `tests/packages/children`, `library/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `std/out.hype:10`: a program cannot write bytes that are no text to its output. Target: both operations over `&[u8]`; `Out.print` passes `text.as_bytes()`; a Windows console gets U+FFFD for what is no UTF-8. The bootstrap in C reads the driver's fakes, so all change at once.
-      Test: a child writes `ff 00 41` to a pipe and the parent reads the three bytes, on every system; `print` hands on whole characters.
-
-#### core-std-13. Errors, open enums and what an implementation is handed
-Files: `std/{fs,process,channel,monitor,signals,tasks}.hype`, `std/tasks/world.hype`, callers in `library/http`, `library/tls` and `compiler/hype/driver`, `library/AGENTS.md`
-Needs: core-std-12      Waits for the owner: nothing
-- [ ] `std/fs.hype:14`, `std/process.hype:40`, `:180`, `std/channel.hype:20`: enums that will grow are closed. Target: the marks and the comments of the decision on open enums, the rule in `library/AGENTS.md`, and `OpenMode.WriteNew` (`O_EXCL`, `CREATE_NEW`), which `whole_file.make_scratch` then uses. The bootstrap in C refuses a derived impl of such an
-      enum outside `core` until c-11 lands, so no enum of `std` is marked before.
-      Test: `WriteNew` where a file, a folder and a link to nothing are is `AlreadyExists`, and the file's bytes stay.
-- [ ] `std/channel.hype:20`, `std/monitor.hype:41`, `std/signals.hype`: a `timeout` round these waits does not check. Target: `TimedOut` and `WaitError` with `From[TimedOut]` and `From[Stopped]`. The enum `told` of `tests/run/channels.hype` and that of `tasks.hype` go.
-      Test: in a `World`, `Tasks.timeout(1 s, async || channel.receive().await())` is `Err(TimedOut)`; stopped from outside it is `Stopped`.
-- [ ] `std/channel.hype:96`: `try_send` gives `None` where it succeeds. Target: `Result[(), T]`. Some 25 callers in `std`, `http` and `tls`; the two that may meet a full channel, `library/http/src/pool.hype:192` and `:398`, keep `.drop()`.
-      Test: `Ok` with room, `Err(3)` when full and after `close`.
-- [ ] `std/tasks.hype:26`: `Job` cannot be run by anybody, and `library/AGENTS.md` says that an implementation is safe to write. Target: the comment of the effect says that it is `std`'s own; the sentence goes.
-- [ ] `std/process.hype:103`: a fake of `Processes` writes -1 for what it has not. Target: `ChildFiles` of 2.1. The driver's three fakes write `ChildFiles(process:)`.
-      Test: a child of a fake with no outputs reads `Ended` at once.
-
-#### core-std-14. Names, texts and small impls of `std`
-Files: `std/{clock,date,process,random}.hype`, `std/date/weekday.hype`, `std/random/handed.hype` (new), `std/net/address.hype`, `library/http/src/{date,method}.hype`, tests with a `Duration`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `std/clock.hype:62`: a `Duration` is a count of nanoseconds at 103 places. Target: `from_s`, `from_ms`, `from_us`, which may be `comptime`; the helpers and constants made again go.
-      Test: `from_s(5).ns == 5_000_000_000`; `from_s(9_223_372_037)` panics, in `tests/run/panic_duration.hype`; `from_us(-3).ns == -3_000`.
-- [ ] `std/net/address.hype:35`, `std/date.hype:129`: three shapes of `parse`. Target: `Parse` for `Ip`, `Address`, `Date` and `Method` in one commit; the error of `Method` is `Malformed`.
-      Test: `Ip.parse("1.2.3")` is an error whose text is `not an address`; "the first line of a request has a method, a target and a version" by `parse`; a function over `T: Parse` reads each of the four.
-- [ ] `library/http/src/date.hype:37`: the day of the week is wrong before 1970. Target: `Date.weekday` by `floored`, and `http` matches on it.
-      Test: second -1 is a Wednesday, 0 a Thursday, `http` writes `Wed, 31 Dec 1969 23:59:59 GMT`.
-- [ ] `std/random/made.hype:323`, `std/tasks/world.hype:223`, `std/net/world_net.hype:211`, `std/random.hype:112`, `library/http/src/client_test.hype:402`, `compiler/hype/driver/src/case_search.hype:304`: one fake written six times. Target: `HandedRandom`.
-      Test: of `[3, 4]` it gives 3, 4, 0, 0; the test that counts the numbers `below` asks for counts them itself.
-- [ ] `Ip`, `Address`, `Duration` and `Instant` have no `Hash`, `StopError` and `Instant` no `Show`, `ArgsError` no `Eq`. Target: the derives. No derived `Hash` for a name of `tls`, whose `Eq` ignores case.
-      Test: a `Map[Address, u32]` finds a key made anew.
-- [ ] `std/process.hype:50`: `INPUT_MAX` does not say bytes. Target: `INPUT_BYTES_MAX`. `show_f16`, `parse_f16_bits` and `CaseNumbers` get a line in `library/AGENTS.md` that says why they are exported.
-
-#### core-std-16. What the language gives: `Hash`, `Ord`, and two intrinsics
-Files: `core/{hash,cmp,intrinsics,map,panic}.hype`, `compiler/hype/sema/src/program/intrinsic.hype`, `compiler/c/src/sema/intrinsic.c` and the solvers of both, `docs/DESIGN.md`, the files with an `Ord` by hand
-Needs: nothing      Waits for the owner: nothing
-- [ ] `core/hash.hype:183`: no integer but ten can be a key. Target: `@lang(hash)` on the trait and `@lang(hash_number) fn hash_number[T](value: &T, into: &mut Hasher)`, met by the solver for an integer, a `bool` and a `char`; the ten impls go.
-      Test: `tests/run/maps.hype`: `Map[u24, u8]` and a derived `Hash` of a struct with a `u3` find their keys; the hash of a `u32` is what it was.
-- [ ] `core/cmp.hype:99`: `Ord` alone has no body, so nothing derives it. Target: `cmp` by the fields in order, an enum by its variant's place first; `Option` and `Result` get the empty impl; `Date`, `Time`, `Instant`, `Duration`, `http`'s `Status`, the compiler's `Version` and `Power` derive it.
-      Test: the order of `(1, 2) < (1, 3) < (2, 0)` as a struct, `None < Some(0) < Some(1)`, and the variants of an enum in the order they are written.
-- [ ] `core/intrinsics.hype:25`, `:33`: `random_word` and `panic_text` ask the system and are not `unsafe`, against `DESIGN.md:118`. Target: `unsafe fn` in `core`, in the tables of both compilers (`compiler/hype/sema/src/program/intrinsic.hype:295`, `:305`; `RANDOM_WORD` and `PANIC_TEXT` in `compiler/c/src/sema/intrinsic.c`), and `unsafe` at their callers.
-      Test: the shared case that declares them.
-
-#### core-std-17. The containers of `core` have one interface
-Files: `core/{option,vec,deque,map,set,ordered_map}.hype`, the 95 matches in `library` and `compiler/hype`, `tests/run/{maps,rows,ordered_containers}.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `core/option.hype:24`: `Option` has no `map`. Target: that of 2.1, and the matches rewritten, 17 in `sema` that copy what an `Option` lends (`check/traits.hype:424`, `check/effects.hype:306`, `check/overload.hype:314`, `check/marker.hype:135`, `program.hype:1304` and twelve more) by `.map(|x| *x)`. A commit of its own.
-      Test: `Some(2).map(|x| x + 1) == Some(3)`, `None` stays `None` and runs nothing, a must-close value goes through.
-- [ ] `core/vec.hype:221`: `clear` and then `resize` stand as two lines at 85 places. Target: `Vec.refill` of 2.1. The callers, 81 in the backend, 2 in `collections` and 2 in `sema`, change with their files.
-      Test: `[1, 2, 3]` after `refill(2, 0)` is `[0, 0]` and asks for no memory; after `refill(5, 7)` it is five times 7; `refill(0, 1)` is empty.
-- [ ] `core/map.hype:325`, `core/ordered_map.hype:20`: a map whose key is a `Vec` or a `Box` is searched by an allocated copy alone. Target: `KeyOf[Vec[T, A]] for [T]`, `KeyOf[Box[K, A]] for K`, and the same two of `OrderOf`. Seen to check beside the impls there are.
-      Test: `tests/run/rows.hype:83` asks by a slice, with no allocation.
-- [ ] `core/map.hype:53`, `core/deque.hype:35`, `core/set.hype:15`: an owned key never comes out of a map again, `Vec` has no `first`, and the three maps have no `Eq` and no `Show`. Target: `Vec.first`; `IntoIterator` by value for `Map`, `Set`, `OrderedMap` and `Deque`; `Eq` and `Show` for the three maps, where a `Map` and a `Set` ignore the order.
-      Test: a `Map[String, u32]` becomes a list of its pairs in their order and frees each once; two `Map`s and two `Set`s filled in another order are equal, and with one value changed they are not.
-
 #### core-std-18. `fs`, `process` and `env` stand apart from `platform`
 Files: `std/{fs,process,env}.hype`, `std/{fs,process,env}/system.hype` (new), `std/platform/{child,variables}.hype` (new), `std/platform/*`
-Needs: core-std-2 to core-std-5, core-std-12, core-std-13, which writes `Variable.value`      Waits for the owner: nothing
+Needs: core-std-2 to core-std-5      Waits for the owner: nothing
 - [ ] `std/fs.hype:12`, `std/process.hype:15`, `std/env.hype:11`: each is in a ring with `platform`. Target: the modules of 2.4, moved with no other change. The bootstrap in C compiles all of them.
       Test: the suites as they are.
 - [ ] `std/platform/linux_child.hype:65`, `macos_child.hype:31`: the first lines of `start` are written twice. Target: `posix.Prepared.new(command)` alone, which holds the program, the arguments, the variables and the folder.
@@ -548,17 +476,9 @@ Needs: core-std-2 to core-std-5, core-std-12, core-std-13, which writes `Variabl
       `windows_command.hype:15` and `windows_path.hype:10` go to `platform/utf16.hype`; `FCNTL` and `CLOSE` of `linux_child.hype:23` and `net/calls/linux.hype:16` are those of `platform/linux.hype`, made `pub`.
 - [ ] `std/runtime.hype:15`: `runtime` and `threads` name each other for `ThreadStart`. Target: `ThreadStart`, `ThreadWork`, `Placed` and `PlacedWork` in `std/thread_start.hype`, which `runtime`, `threads`, `tasks.pool`, `tasks.worker`, `tasks.scheduler` and `net.names.system` name. [Z1, the ring of two files]
 
-#### core-std-19. `tasks` no longer rests on `net`
-Files: `std/tasks.hype`, `std/net.hype`, `std/net/{family (new),address,raw_address,socket,completion}.hype`, `std/net/names/system.hype`, `std/tasks/{source,place}.hype`, `library/http/src/server.hype`, `library/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `std/tasks/source.hype:25`: `Family` is `net`'s and stands in the scheduler. Target: `net/family.hype` with its numbers.
-- [ ] `std/tasks.hype:137`: `serve` ties 39 files together, and makes a copy of the handler's frame on the heap for each item where `each` makes one for each place. Target: `Net.serve`, whose closure is kept in a `Place` that takes how its job is called: `Place.new(heap, original, run)`. The decision in `library/AGENTS.md` moves with it.
-      Whether such a closure checks under the four effects is not known; if not, only the move is made.
-      Test: 100 items through 4 places ask for 4 blocks, by the count of a bench. The rest is as it was.
-
 #### core-std-20. The idle workers as a type that is tested
 Files: `std/tasks/idle.hype` (new), `std/tasks/{scheduler,worker,poller,pool,waiters,requests,source}.hype`, `std/{given (new),tasks,threads,channel,monitor}.hype`
-Needs: core-std-11      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `std/tasks/scheduler.hype:60`, `worker.hype:35`: who waits is five flags of a worker, eight fields of `Idle` and three of `Woken`, most of whose combinations never are, and no test drives them. Target: `Idle`, `Standing`, `Look`, `Wake` of 2.1; `scheduler.wake(Wake)` does what they say.
       Test: `@cases(1000)` over 1 to 8 workers and chance: after each step the counts are those of `standings`, one worker at most is the keeper, and a task that was made ready is seen by a worker that does not wait or is being called. `Dead` only where every started worker is settled.
 - [ ] `std/tasks/pool.hype:16`: the pool's bound is never met in a test. Target: `Pool.new(threads_max, start)`.
@@ -629,6 +549,14 @@ Needs: core-std-23      Waits for the owner: nothing
 
 ## Changed
 
+- **core-std-19.** A closure that a place keeps may not name the four effects, as the checker says, so `Place.new` takes no closure: each place has a copy of the
+  job and one of a closure that calls it by its type, which `each` and `serve` hand to one loop, `run_each`. A place has one block more, and an item none. The third
+  family stays `Family.Unix`, as `listen_unix` has it.
+- **core-std-17.** Of the matches that `Option.map` can stand for 88 became one. What gives back a reference into the value, as `&kept.name`, stays a match, as the result of a closure holds nothing of its own arguments
+  (`DESIGN.md`, "The result of a closure that is a type parameter"), and `wayland_protocol.hype` is written by its generator.
+- **core-std-16.** `Option` writes its `cmp`, as `Some` is declared first and `None` is to be the lowest, as in Rust, OCaml and Haskell; declaring it the other way round would move the layout of every `Option`.
+  There is no `@lang(hasher)`: the trait and `hash_number` are held to the one `Hasher` of the library by its name. Found with it and fixed in the bootstrap: an operand whose type a later one states, as in `None < Some(0_i32)`,
+  was refused, and a `&dyn` stated the type of a number in what it lends; Hype takes a number behind a `&dyn` as one that needs a type.
 - **core-std-2.** `read_names` gives every name of a folder and lets the caller fail in between, instead of one buffer at a time with a flag for more: the caller had nothing to do between two
   buffers. The place of an open folder on Windows is asked by its drive's letter, `VOLUME_NAME_DOS`, and not by `VOLUME_NAME_NT`, as a path of the first kind opens the file too. Where the folder moved meanwhile it is asked again,
   50 times at most. `Removal` counts no open folders: which are open follows from the depth.
@@ -640,6 +568,9 @@ Needs: core-std-23      Waits for the owner: nothing
 - **core-std-5.** `find_program` asks `Fs.is_program`, which takes the error of a program of the store, `ERROR_CANT_ACCESS_FILE`, for a yes, instead of its attributes: those also call a link to nothing a program. The folders of `PATH` are
   parted by `folders_of(heap, list, part)`, a list and no closure, as a folder in quotes has a text of its own. The input of 65,536 bytes beside 65 pipes of 1 MiB was tried by hand and is no test, as it takes from every
   other program of the same person.
+- **core-std-14.** `StopError` has no `Show`, as it is must-close and `Show` takes none. A port has no zeros before it either, as a byte of an address, so each address has one text.
+- **core-std-13.** `StopError` stays closed, as a `_` outside would drop the child that a case gives back. `whole_file.make_scratch` stays on folders, as it serves `WriteProgram` too and the cache needs a folder, so
+  `WriteNew` has no user in the compiler yet. `Signals.wait`, the operation of the effect, keeps `Stopped`, and `StopRequest.wait` gives `WaitError`. The enum of `tests/run/tasks.hype` stays, as it has a case of its own.
 - **core-std-26.** `Given` has its file and its panic from here on, as `Monitor.wait` puts a must-close value where only it can; `Threads` takes it up in its own batch. A `wait` tells a stop by the place being
   empty and not by a case of its own. `State.try_receive` is the half of `receive` that waits for nothing, as `try_send` is of `send`. `calls.write_to` is asked one way on the three systems.
 - **core-std-6.** The port keeps a time of its own above the timer's, as a timer that is on its way cannot be set again, and one that is up at once needs no case. The refused thread is tested by

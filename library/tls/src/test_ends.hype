@@ -2,13 +2,14 @@
 
 @when(test) module
 
+use authorities.Authorities
 use conn.Connection
 use core.alloc.Heap
 use core.cmp.min
 use core.panic.{assert, panic}
 use core.vec.Vec
 use error.Error
-use server.config.ServerConfig
+use server_config.ServerConfig
 use std.clock.Clock
 use std.random.Random
 use trust.Trust
@@ -24,10 +25,14 @@ impl Cast {
         Cast(heap:, root: root.move(), of_root: of_root.move())
     }
 
+    pub fn authorities(self: &Self) -> Authorities {
+        mut authorities = Authorities.new(self.heap)
+        assert(authorities.add_der(self.of_root.as_slice()) is Ok(_))
+        authorities
+    }
+
     pub fn trust(self: &Self) -> Trust {
-        mut trust = Trust.new(self.heap)
-        assert(trust.add(self.heap, self.of_root.as_slice()) is Ok(_))
-        trust
+        Trust.of(self.authorities())
     }
 
     pub fn server(self: &Self, name: &Str, seed: u8) -> ServerConfig

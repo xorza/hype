@@ -45,7 +45,9 @@ typedef enum {
     FORMAT,
     SHOWN,
     PARSED,
-    NUMBER_RESULT
+    NUMBER_RESULT,
+    ARGUMENT_REF,
+    HASHER_MUT
 } Form;
 typedef struct {
     const char *name;
@@ -208,6 +210,8 @@ static const LangShape shapes[LI_COUNT] = {
                                   {.name = "NotANumber", .params = {{"at", SIZE_FORM}}},
                                   {.name = "OutOfRange"}}},
     [LI_PARSE_NUMBER] = {{"T"}, {{"", NUMBER_RESULT, {{"text", TEXT}}}}},
+    [LI_HASH] = {.parts = {{"hash", VOID_FORM, {{"self", SELF_REF}, {"into", HASHER_MUT}}}}},
+    [LI_HASH_NUMBER] = {{"T"}, {{"", VOID_FORM, {{"value", ARGUMENT_REF}, {"into", HASHER_MUT}}}}},
     [LI_SIMD] = {{"T", "N"}, {{.name = "parts", .result = PARTS_FORM}}}};
 static size_t parts(const LangShape *shape) {
     size_t count = 0;
@@ -228,7 +232,7 @@ static size_t parameters_of(const LangShape *shape) {
 }
 static bool builtin_operator(Lang which) {
     return (which >= LI_ADD && which <= LI_ORD) || which == LI_SHOW || which == LI_PARSE ||
-           which == LI_INTO_ITERATOR;
+           which == LI_HASH || which == LI_INTO_ITERATOR;
 }
 static const char *form_name(const LangShape *shape, Form form) {
     static const char *const labels[] = {[VOID_FORM] = "()",
@@ -270,7 +274,9 @@ static const char *form_name(const LangShape *shape, Form form) {
                                          [FORMAT] = "Fmt",
                                          [SHOWN] = "&dyn Show",
                                          [PARSED] = "Result[Self, Self.Error]",
-                                         [NUMBER_RESULT] = "Result[T, ParseError]"};
+                                         [NUMBER_RESULT] = "Result[T, ParseError]",
+                                         [ARGUMENT_REF] = "&T",
+                                         [HASHER_MUT] = "&mut Hasher"};
     if (form == FIRST || form == SECOND) {
         return shape->parameters[form == FIRST ? 0 : 1];
     }
@@ -476,6 +482,14 @@ static bool matches(Form form, Type type, size_t first) {
         return item_type(type, LI_RESULT, 2) &&
                parameter(named_record(type)->generics.args[0].type, 0) &&
                item_type(named_record(type)->generics.args[1].type, LI_PARSE_ERROR, 0);
+    case ARGUMENT_REF:
+        return type.kind == SHARED_REF && parameter(*element_of(type), 0);
+    case HASHER_MUT:
+        // The library's own, whatever it holds.
+        return type.kind == MUT_REF && element_of(type)->kind == STRUCT_TYPE &&
+               named_record(*element_of(type))->item &&
+               strcmp(named_record(*element_of(type))->item->name, "Hasher") == 0 &&
+               !named_record(*element_of(type))->generics.count;
     case VOID_FORM:
         return type.kind == UNIT;
     case NEVER_FORM:
@@ -638,6 +652,18 @@ static ShapeCheck check_shape(Checked *checked, const Item *item, Lang which) {
                    ? SHAPE_VALID
                    : SHAPE_WRONG;
     }
+    const Item *hash = checked->lang.items[LI_HASH];
+    if (which == LI_HASH_NUMBER && hash) {
+        Function *method = method_of(hash->value.trait, "hash");
+        if (method) {
+            signature(checked, method);
+            // One that takes something else is told of there.
+            if (method->arity == 2 && matches(HASHER_MUT, method->params[1].type, 0) &&
+                !same_type(method->params[1].type, f->params[1].type)) {
+                return SHAPE_WRONG;
+            }
+        }
+    }
     return SHAPE_VALID;
 }
 bool check_lang_shapes(Checked *checked) {
@@ -669,6 +695,9 @@ bool check_lang_shapes(Checked *checked) {
                                "a number is read by");
             (void)require_lang(s, &checked->lang, LI_PARSE_NUMBER, item->at->span,
                                "a number is read by");
+        } else if (which == LI_HASH) {
+            (void)require_lang(s, &checked->lang, LI_HASH_NUMBER, item->at->span,
+                               "a number is hashed by");
         }
         if (before != s->error_count) {
             valid = false;

@@ -1,0 +1,169 @@
+//! The files of a test.
+
+@when(test) module
+
+use core.alloc.Heap
+use core.io_error.IoError
+use core.iter.Iterator
+use core.panic.panic
+use core.path.{join, name, parent}
+use core.string.String
+use core.sync.Mutex
+use core.vec.Vec
+use folder.folded
+use std.fs.{FileInfo, FileKind, Fs, OpenMode}
+use std.time.Time
+
+/// Files that are only read, by their paths, whose current folder is the root `/`. It keeps the path of each that was
+/// opened.
+pub struct ListedFs { heap: Heap, files: Vec[Listed], opened: Mutex[Vec[Opened]] }
+
+/// A file, by its path from the root.
+struct Listed { path: String, text: String }
+
+/// A file that was opened, whose number is its place, and how much of it was read.
+struct Opened { file: usize, read_size: usize }
+
+impl ListedFs {
+    pub fn new(heap: Heap, files: &[(path: &Str, text: &Str)]) -> ListedFs {
+        mut listed: Vec[Listed] = Vec.new(heap)
+        for (path:, text:) in files {
+            listed.push(Listed(path: join(heap, "/", *path), text: String.from(heap, *text)))
+        }
+        ListedFs(heap:, files: listed.move(), opened: Mutex.new(Vec.new(heap)))
+    }
+
+    /// How many times a file of this name was opened, in whichever folder.
+    pub fn opened_count(self: &Self, of: &Str) -> usize {
+        self.opened.lock(
+            |opened| opened
+                .iter()
+                .filter(|one| name(self.files[one.file].path.as_str()) == Some(of))
+                .count(),
+        )
+    }
+
+    fn at(self: &Self, path: &Str) -> Option[usize] {
+        let whole = whole(self.heap, path)
+        self.files.iter().position(|file| file.path == whole)
+    }
+
+    fn has_folder(self: &Self, path: &Str) -> bool {
+        let folder = whole(self.heap, path)
+        self.files.iter().any(|file| is_above(folder.as_str(), file.path.as_str()))
+    }
+}
+
+fn is_above(folder: &Str, path: &Str) -> bool {
+    mut below = path
+    while parent(below) is Some(above) {
+        if above == folder {
+            return true
+        }
+        below = above
+    }
+    false
+}
+
+fn whole(heap: Heap, path: &Str) -> String {
+    folded(heap, join(heap, "/", path).as_str())
+}
+
+impl Fs for &ListedFs {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+        if !(mode is .Read) {
+            fail IoError.NoPermission
+        }
+        let file = self.at(path) else { fail IoError.NotFound }
+        self.opened.lock(|opened| {
+            opened.push(Opened(file:, read_size: 0))
+            Ok(i32.wrapping_from(opened.len() - 1))
+        })
+    }
+
+    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result[usize, IoError] {
+        self.opened.lock(|opened| {
+            let one = &mut opened[usize.wrapping_from(file)]
+            let rest = &self.files[one.file].text.as_str().as_bytes()[one.read_size..]
+            let size = if rest.len() < into.len() { rest.len() } else { into.len() }
+            for nth in 0..size {
+                into[nth] = rest[nth]
+            }
+            one.read_size += size
+            Ok(size)
+        })
+    }
+
+    fn close(self: &Self, file: i32) {
+        file.drop()
+    }
+
+    fn info(self: &Self, path: &Str) -> Result[FileInfo, IoError] {
+        let modified = Time.from_unix(0, 0)
+        if self.at(path) is Some(file) {
+            let size = u64.from(self.files[file].text.len())
+            return Ok(FileInfo(kind: FileKind.File, size:, modified:))
+        }
+        if self.has_folder(path) {
+            return Ok(FileInfo(kind: FileKind.Folder, size: 0, modified:))
+        }
+        fail IoError.NotFound
+    }
+
+    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError] {
+        if self.at(path) is None && !self.has_folder(path) {
+            fail IoError.NotFound
+        }
+        Ok(whole(heap, path))
+    }
+
+    fn is_program(self: &Self, path: &Str) -> Result[bool, IoError] {
+        Ok(false)
+    }
+
+    fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError] {
+        if !self.has_folder(path) {
+            fail IoError.NotFound
+        }
+        let folder = whole(heap, path)
+        mut names: Vec[String] = Vec.new(heap)
+        for file in &self.files {
+            mut below = file.path.as_str()
+            while parent(below) is Some(above) {
+                if above == folder.as_str() {
+                    let name = String.from(heap, name(below) else "")
+                    if !names.contains(&name) {
+                        names.push(name.move())
+                    }
+                }
+                below = above
+            }
+        }
+        names.as_mut_slice().sort()
+        Ok(names.move())
+    }
+
+    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn make_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn remove(self: &Self, path: &Str) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn remove_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn remove_all(self: &Self, heap: Heap, path: &Str) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn rename(self: &Self, from: &Str, to: &Str) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+}

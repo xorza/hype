@@ -17,6 +17,7 @@ use threads.Threads
 use time.Time
 
 /// What a file is opened to do. One that is written is made where there is none.
+@non_exhaustive
 export enum OpenMode {
     Read,
     /// From its start, what it held gone.
@@ -25,11 +26,15 @@ export enum OpenMode {
     Append,
     /// As `Write`, and a file that is made may be run as a program.
     WriteProgram,
+    /// As `Write`, of a file that is made here: `AlreadyExists` where there is anything, a link too, so of several
+    /// that ask for one name one has it.
+    WriteNew,
 }
 
 impl Copy for OpenMode { }
 
 @derive(Copy, Eq, Show)
+@non_exhaustive
 export enum FileKind {
     File,
     Folder,
@@ -450,7 +455,7 @@ test "what is taken away is never outside of the tree" fn(heap: Heap) -> Result[
     Fs.make_folder("build/fs-swap/outside")?
     write_text("build/fs-swap/outside/kept", "")?
     let real = Fs.real_path(heap, "build/fs-swap/outside")?
-    let end = Clock.now() + Duration(ns: 500_000_000)
+    let end = Clock.now() + Duration.from_ms(500)
     while Clock.now() < end {
         Fs.make_folders("build/fs-swap/tree/a")?
         write_text("build/fs-swap/tree/a/kept", "")?
@@ -498,6 +503,36 @@ test "a link goes, and what it leads to stays" fn(heap: Heap) -> Result[(), IoEr
 }
 
 // More names than one buffer of any system has, and more folders in one another than are held open.
+test "a new file takes the place of nothing" fn(heap: Heap) -> Result[(), IoError]
+        uses Clock, Fs {
+    let folder = "build/fs-new"
+    make_empty(heap, folder)?
+    let real = Fs.real_path(heap, folder)?
+    let made = File.open("build/fs-new/a", OpenMode.WriteNew)?
+    let written = made.write("one".as_bytes())
+    made.close()
+    written?
+    Fs.make_folder("build/fs-new/b")?
+    let nothing = path.join(heap, real.as_str(), "none")
+    unsafe { system.make_link(nothing.as_str(), "build/fs-new/c") }?
+    let file = path.join(heap, real.as_str(), "a")
+    unsafe { system.make_link(file.as_str(), "build/fs-new/d") }?
+    for name in &["a", "b", "c", "d"] {
+        match File.open(path.join(heap, folder, *name).as_str(), OpenMode.WriteNew) {
+            Err(error) => assert(error == IoError.AlreadyExists),
+            Ok(file) => {
+                file.close()
+                panic("${*name} was there")
+            },
+        }
+    }
+    let file = File.open("build/fs-new/a", OpenMode.Read)?
+    defer file.close()
+    assert(file.read_text(heap)?.as_str() == "one")
+    assert(Fs.info(nothing.as_str()) is Err(.NotFound))
+    Fs.remove_all(heap, folder)
+}
+
 test "a wide and a deep tree is taken away" fn(heap: Heap) -> Result[(), IoError]
         uses Fs {
     make_empty(heap, "build/fs-tree")?

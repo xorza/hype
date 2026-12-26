@@ -17,6 +17,15 @@ bool written_alike(Type a, Type b);
 bool could_be(Type expected, Type found);
 bool equate(Arena *arena, Type left, Type right);
 void abandon_inference(Type type);
+// The type of branches one of which gives the value: the first that one has, `Never` before any,
+// and the unknown one where one has an error and none a type. `want` is what the next is checked
+// with.
+typedef struct {
+    Type type, want;
+} BranchType;
+// Takes the value of the next branch. After one with an error, what it leaves open, as a number
+// with no type, is not told of: the other may have stated it.
+void take_branch(Checker *c, BranchType *of, const Expr *value);
 bool known_for(Checker *c, Type type, Lang trait, const Node *at);
 void type_needed(Checker *c, Type type, const Node *at);
 bool mentions_parameter(Type type, const Parameter *p);

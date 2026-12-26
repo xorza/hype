@@ -9,13 +9,10 @@ use hover.{docs_of, docs_text}
 use names.{def_of, definitions, named}
 use sema.program.Program
 use sema.program.builtin.Builtin
-use sema.program.def.DefKind
-use sema.program.member_key.NodeKey
-use sema.program.record.Meaning
 use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
-use syntax.node.{NO_NODES, Node, NodeId, NodeList}
+use syntax.node.NO_NODES
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
 
@@ -42,8 +39,8 @@ struct Written {
 
 /// What the innermost call around `offset` takes.
 export fn parameters(program: &Program, file: FileId, offset: usize) -> Option[Parameters] {
-    let ast = program.ast(file)
-    let text = program.files()[file].text()
+    let ast = program.sources.ast(file)
+    let text = program.sources.files()[file].text()
     let tokens = ast.tokens()
     let written = written_around(ast, offset)?
     let at = tokens.get(written.name).start
@@ -56,8 +53,8 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option[P
     if place.file == file && place.span.start() == at {
         return None
     }
-    let of = program.ast(node.file)
-    let source = &program.files()[node.file]
+    let of = program.sources.ast(node.file)
+    let source = &program.sources.files()[node.file]
     let of_text = source.text()
     let (params:, ret:, from:, used_effects:) = match of.node(node.node) {
         .Fn(params:, ret:, from:, used_effects:, ..) => (params:, ret:, from:, used_effects:),
@@ -203,19 +200,19 @@ fn name_before(ast: &Ast, at: usize) -> Option[TokenId] {
 /// Whether the function at `name` is written after a type, `Point.sum`, and so takes its `self` in the
 /// parentheses.
 fn is_named_through_type(program: &Program, file: FileId, name: TokenId) -> bool {
-    let ast = program.ast(file)
+    let ast = program.sources.ast(file)
     let tokens = ast.tokens()
     if name.index() == 0 || tokens.kind_at(name.index() - 1) != TokenKind.Dot {
         return false
     }
     let base = name_before(ast, name.index() - 1) else { return false }
     let named = named(program, file, tokens.get(base).start) else {
-        let text = token_text(tokens, program.files()[file].text(), base)
+        let text = token_text(tokens, program.sources.files()[file].text(), base)
         return Builtin.from_name(text) is Some(_)
     }
     match named.meanings.as_slice()[0] {
         .Binding(_) | .Module(_) | .Undeclared => false,
-        .Declared(node) => match program.ast(node.file).node(node.node) {
+        .Declared(node) => match program.sources.ast(node.file).node(node.node) {
             .TypeParam(..) => true,
             _ => match def_of(program, node) {
                 Some(def) => {

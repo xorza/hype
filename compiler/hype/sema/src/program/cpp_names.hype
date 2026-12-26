@@ -11,9 +11,8 @@ use core.marker.Copy
 use core.panic.panic
 use program.Program
 use program.def.{Def, DefId, DefKind}
-use program.instance.Instance
+use program.instance.{Instance, specialized}
 use program.names.value_text
-use program.specialize.specialized
 use program.ty.{Arg, ClosureTy, DynTy, FnTy, TyId}
 
 /// The type of what a program holds as it runs, by that name.
@@ -83,7 +82,7 @@ impl CppName {
     /// An item by its module's path.
     fn put_path(self: Self, def: DefId, out: &mut Writer) {
         let program = self.program
-        let module = &program.modules[program.defs[def].module]
+        let module = &program.sources.modules[program.defs[def].module]
         if program.package_name(module.package) is Some(name) {
             for part in name.split('.') {
                 put_name(part, out)

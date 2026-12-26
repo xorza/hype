@@ -9,12 +9,11 @@ use core.alloc.Heap
 use core.box.Box
 use core.cmp.Eq
 use core.marker.Copy
-use core.mem.wipe
 use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
 use crypto.{ecdh, mlkem}
 use crypto.ecdh.Curve
-use crypto.mlkem.DecapsulationKey
+use crypto.mlkem.{DecapsulationKey, SharedKey}
 use error.{Error, PeerMisbehaved}
 use msgs.enums.NamedGroup
 use provider.secret.SecretBlock
@@ -136,6 +135,7 @@ impl ActiveKeyExchange {
                     .X25519 => KxGroup.X25519,
                     .P256 => KxGroup.Secp256r1,
                     .P384 => KxGroup.Secp384r1,
+                    _ => panic("no group is of another curve"),
                 }
             },
             .Hybrid(..) => KxGroup.X25519MlKem768,
@@ -169,10 +169,7 @@ impl ActiveKeyExchange {
                 mut ciphertext = Array[u8, mlkem.CIPHERTEXT_SIZE].filled(0)
                 ciphertext.as_mut_slice().copy_from(&peer_pub_key[..mlkem.CIPHERTEXT_SIZE])
                 let classical = agree(classical, &peer_pub_key[mlkem.CIPHERTEXT_SIZE..])?
-                mut shared = post_quantum.decapsulate(&ciphertext)
-                let secret = joined(&shared, &classical)
-                wipe(&mut shared, 0)
-                secret
+                joined(&post_quantum.decapsulate(&ciphertext), &classical)
             },
         }
     }
@@ -203,10 +200,9 @@ fn start_and_complete_hybrid(
     let post_quantum = mlkem.EncapsulationKey.from_bytes(&share) else { fail invalid }
     let classical = ecdh.PrivateKey.generate(Curve.X25519)
     let agreed = agree(&classical, &peer_pub_key[mlkem.ENCAPSULATION_KEY_SIZE..])?
-    mut encapsulated = post_quantum.encapsulate()
-    let secret = joined(&encapsulated.shared_key, &agreed)
-    wipe(&mut encapsulated.shared_key, 0)
-    mut pub_key = Vec.from_slice(heap, &encapsulated.ciphertext)
+    let (shared_key:, ciphertext:) = post_quantum.encapsulate()
+    let secret = joined(&shared_key, &agreed)
+    mut pub_key = Vec.from_slice(heap, &ciphertext)
     pub_key.push_all(classical.public_key().as_bytes())
     (pub_key: pub_key.move(), secret: secret.move())
 }
@@ -220,7 +216,8 @@ fn agree(key: &ecdh.PrivateKey, peer: &[u8]) -> Result[SecretBlock, Error] {
 }
 
 /// The secret of both, that of ML-KEM first.
-fn joined(post_quantum: &[u8], classical: &SecretBlock) -> SecretBlock {
+fn joined(post_quantum: &SharedKey, classical: &SecretBlock) -> SecretBlock {
+    let post_quantum = post_quantum.as_bytes()
     let at = post_quantum.len()
     mut secret = SecretBlock.zeros(at + classical.as_slice().len())
     let bytes = secret.as_mut_slice()
@@ -285,7 +282,7 @@ fn theirs_of(group: KxGroup, share: &[u8], heap: Heap) -> (share: Vec[u8], secre
         let key = mlkem.EncapsulationKey.from_bytes(&bytes) else { panic("it is no key") }
         let (shared_key:, ciphertext:) = key.encapsulate()
         sent.push_all(&ciphertext)
-        secret.push_all(&shared_key)
+        secret.push_all(shared_key.as_bytes())
         classical = &share[mlkem.ENCAPSULATION_KEY_SIZE..]
     }
     let key = ecdh.PrivateKey.generate(curve)

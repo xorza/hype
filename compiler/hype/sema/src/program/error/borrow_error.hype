@@ -7,13 +7,13 @@ use program.Program
 use program.def.DefId
 use program.error.{note, text_at, told}
 use program.names.{ty_name, ty_phrase}
-use program.package.Symbol
 use program.result_source.ResultSource
 use program.ty.TyId
 use source.diagnostic.{Diagnostic, Note}
 use source.source_file.FileId
 use source.span.Location
 use syntax.node.{Mutability, NodeId, NodeList}
+use value.symbol.Symbol
 
 /// What is wrong with a reference: what it is lent from, and until when.
 @derive(Copy, Eq)
@@ -138,9 +138,9 @@ impl BorrowError {
                 )
             },
             .SeveralSources(file:, params:, ret:, sources:) => {
-                let ast = &program.asts[file]
+                let ast = program.sources.ast(file)
                 let written = ast.list(params)
-                let sources = program.result_sources.get(sources)
+                let sources = program.types.result_sources.get(sources)
                 mut names = String.new(program.heap)
                 for place in 0..sources.len() {
                     let param = written[sources[place].param()]

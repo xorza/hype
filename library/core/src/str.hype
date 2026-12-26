@@ -120,10 +120,9 @@ impl Str {
     }
 
     fn around(self: &Self, separator: &Str) -> Option[(before: &Str, after: &Str)] {
-        match pattern.find(self.as_bytes(), separator.as_bytes()) {
-            Some(at) => Some((before: &self[..at], after: &self[at + separator.len()..])),
-            None => None,
-        }
+        pattern
+            .find(self.as_bytes(), separator.as_bytes())
+            .map(|at| (before: &self[..at], after: &self[at + separator.len()..]))
     }
 
     /// Its parts between white space, as `trim` has it, none of them empty.

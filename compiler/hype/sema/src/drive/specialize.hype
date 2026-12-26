@@ -1,0 +1,52 @@
+//! A function that reflects, checked for the arguments of each instance: its body asks what a
+//! type parameter is, so there is no one body of it, as Zig checks a generic function
+//! ([Generic Data Structures](https://ziglang.org/documentation/master/#Generic-Data-Structures)).
+
+use check.Checker
+use core.panic.panic
+use program.Program
+use program.def.DefId
+use program.defs.Made
+use program.instance.{Instance, InstanceId, specialized}
+use program.lazy.Lazy
+use program.reported.Reported
+use program.signature.{FnTypes, Signature}
+use program.ty.ArgsId
+use types.closure.subst_tys
+use types.subst.{subst, subst_args}
+
+/// The signature of `def` with the arguments `args` put in, or the error it is.
+pub(parent) fn signature_with(
+    program: &mut Program,
+    def: DefId,
+    args: ArgsId,
+) -> Result[Signature, Reported] {
+    let signature = match program.defs.signatures[def] {
+        .Done(signature) => signature?,
+        _ => { panic("the signatures are read before an instance is made") },
+    }
+    let params = subst_tys(program, signature.params, args, None)
+    Ok(signature.of_types(FnTypes(params:, ret: subst(program, signature.ret, args))))
+}
+
+/// Checks the body of `instance`, of a function that reflects, as that of a function with no
+/// generic parameters, a definition of its own. What is wrong with it is told to be so in
+/// the instance.
+pub(parent) fn specialize(program: &mut Program, instance: InstanceId) -> Result[(), Reported] {
+    let Instance(def:, args:) = program.instances[instance]
+    let signature = signature_with(program, def, args)?
+    let start = program.told.errors().len()
+    let trait_fn = match program.defs.trait_fns.get(&def) {
+        Some(of_trait) => {
+            let Instance(def:, args: given) = *of_trait
+            Some(Instance(def:, args: subst_args(program, given, args)))
+        },
+        None => None,
+    }
+    let specialized = program.make_def(program.defs[def], Made.Copy(of: instance, trait_fn:))
+    program.defs.signatures[specialized] = Lazy.Done(Ok(signature))
+    program.specializations.insert(instance, specialized).drop()
+    Checker.check_body(program, specialized)
+    program.told.in_instance(instance, start)
+    if program.mirs.contains(&instance) { Ok(()) } else { fail program.assert_reported() }
+}

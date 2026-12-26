@@ -13,7 +13,6 @@ use length.Length
 use limits.{ClientLimits, ServerLimits}
 use method.Method
 use request.Request
-use script.SECOND
 use status.Status
 use std.channel.Channel
 use std.clock.{Clock, Duration}
@@ -21,14 +20,17 @@ use std.net.{Net, TcpListener, TcpStream}
 use std.net.net_error.NetError
 use std.random.Random
 use std.tasks.Tasks
-use tls.client.config.ClientConfig
+use tls.authorities.Authorities
+use tls.certificate_error.CertificateError
+use tls.client_config.ClientConfig
 use tls.error.Error
-use tls.pki_types.server_name.ServerName
-use tls.server.config.{ClientCertificate, ServerConfig}
+use tls.server_config.{ClientCertificate, ServerConfig}
+use tls.server_name.ServerName
 use tls.stream.{TlsError, TlsStream}
 use tls.trust.Trust
-use tls.verification.error.CertificateError
-use tls_world.{AT, CERTIFICATE, at_home, bytes_of, certificate, served, trust_in_it}
+use tls_world.{
+    AT, CERTIFICATE, at_home, bytes_of, certificate, its_authorities, served, trust_in_it,
+}
 use transport.Transport
 use url.Url
 
@@ -39,7 +41,8 @@ async fn who(heap: Heap, request: Request)
     for shown in &certificates {
         assert(shown.as_slice() == bytes_of(heap, CERTIFICATE).as_slice())
     }
-    let text = String.from(heap, "${request.peer()} ${certificates.len()}")
+    let peer = request.peer() else { panic("it came over TCP") }
+    let text = String.from(heap, "${peer} ${certificates.len()}")
     request.answer(Status.OK, text.as_str().as_bytes()).await().drop()
 }
 
@@ -59,7 +62,7 @@ test "https goes over one connection as http does, and each end knows the other"
     at_home(heap, async |listener| {
         let known = ServerConfig.new(heap, certificate(heap))
         mut asks = ServerConfig.new(heap, certificate(heap))
-        asks.ask_certificate(trust_in_it(heap), ClientCertificate.Required)
+        asks.ask_certificate(its_authorities(heap), ClientCertificate.Required)
         let nobody = ClientConfig.new(heap, &trust)
         mut somebody = ClientConfig.new(heap, &trust)
         somebody.present_certificate(certificate(heap))
@@ -96,7 +99,7 @@ test "https goes over one connection as http does, and each end knows the other"
 
 test "a server that nobody trusts, or that is no name, is not asked" fn(heap: Heap)
         uses Random, Tasks {
-    let of_none = Trust.new(heap)
+    let of_none = Trust.of(Authorities.new(heap))
     let of_it = trust_in_it(heap)
     at_home(heap, async |listener| {
         let server = ServerConfig.new(heap, certificate(heap))
@@ -147,7 +150,7 @@ test "a client that says nothing holds a place for as long as a handshake may ta
                 assert(tcp.read(&mut Array[u8, 1].filled(0)).await() == Ok(0))
                 let waited = Clock.now() - since
                 assert(waited >= ServerLimits().handshake_time)
-                assert(waited < ServerLimits().handshake_time + SECOND)
+                assert(waited < ServerLimits().handshake_time + Duration.from_s(1))
             },
         ).await()
     })
@@ -191,9 +194,13 @@ test "a body that goes to the end of the connection has one where the server say
 
 async fn accepted(heap: Heap, tcp: TcpStream, config: &ServerConfig) -> TlsStream from (tcp, config)
         uses Clock, Net, Random, Tasks {
-    TlsStream.accept(heap, tcp.move(), config, &["http/1.1"], SECOND).await() catch why {
-        panic("${why}")
-    }
+    TlsStream.accept(
+        heap,
+        tcp.move(),
+        config,
+        &["http/1.1"],
+        Duration.from_s(1),
+    ).await() catch why { panic("${why}") }
 }
 
 test "a server says that an answer has ended only where it has" fn(heap: Heap)
@@ -230,7 +237,7 @@ test "a server says that an answer has ended only where it has" fn(heap: Heap)
                         &config,
                         name,
                         &[],
-                        SECOND,
+                        Duration.from_s(1),
                     ).await()
                     let tls = connected catch why { panic("${why}") }
                     defer tls.close()
@@ -287,7 +294,7 @@ test "what a write that was stopped has left goes out by a flush" fn(heap: Heap)
                     tcp.move(),
                     &config,
                     name,
-                    SECOND,
+                    Duration.from_s(1),
                 ).await() catch why { panic("${why}") }
                 defer transport.close()
                 let piece: Array[u8, 1000] = Array.filled(1)
@@ -295,13 +302,13 @@ test "what a write that was stopped has left goes out by a flush" fn(heap: Heap)
                 // The other end does not read yet, so one of them waits.
                 loop {
                     count += Tasks.timeout(
-                        SECOND,
+                        Duration.from_s(1),
                         async || transport.write_some(&piece).await(),
                     ).await() catch _ { break }
                 }
                 written.send(count).await().drop()
-                assert(transport.write_all(&[], &mut 0, SECOND).await() == Ok(()))
-                Tasks.sleep(SECOND).await().drop()
+                assert(transport.write_all(&[], &mut 0, Duration.from_s(1)).await() == Ok(()))
+                Tasks.sleep(Duration.from_s(1)).await().drop()
             },
         ).await()
             .drop()
@@ -333,13 +340,13 @@ test "what a slow client had no room for goes out before the answer has ended" f
                     &config,
                     name,
                     &[],
-                    SECOND,
+                    Duration.from_s(1),
                 ).await() catch why { panic("${why}") }
                 defer tls.close()
                 let asks = "GET / HTTP/1.1\r\nhost: a\r\n\r\n"
                 tls.write(asks.as_bytes()).await() catch why { panic("${why}") }
                 // Longer than the server waits for a piece to go out.
-                Tasks.sleep(Duration(ns: 70 * SECOND.ns)).await().drop()
+                Tasks.sleep(Duration.from_s(70)).await().drop()
                 let since = Clock.now()
                 mut room: Array[u8, 1000] = Array.filled(0)
                 mut count = 0_usize
@@ -353,7 +360,7 @@ test "what a slow client had no room for goes out before the answer has ended" f
                     }
                 }
                 assert(count == COUNT)
-                assert(Clock.now() - since < SECOND)
+                assert(Clock.now() - since < Duration.from_s(1))
             },
         ).await()
     })

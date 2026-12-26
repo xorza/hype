@@ -127,85 +127,97 @@ static Operand named_data(Builder *b, const Expr *e) {
     Operand stored = pointed_to(b->arena, (Operand){.type = ref, .slot = slot});
     return stored;
 }
-static Operand named_operand(Builder *b, const Expr *e) {
-    if (e->kind == GLOBAL) {
-        return copyable(e->type) ? named_data(b, e) : in_temp(b, e);
+static Operand constant_operand(Builder *b, const Expr *e) {
+    if (reference(e->type)) {
+        return (Operand){
+            .type = e->type, .slot = SIZE_MAX, .value = promote(b->checked, e), .literal = e};
     }
-    if (e->kind == PARAM_VALUE) {
-        return (Operand){.type = e->type, .slot = SIZE_MAX, .parameter = e->value.parameter};
+    return (Operand){.type = e->type, .slot = SIZE_MAX, .value = e->value.bits};
+}
+static Operand taken_operand(Builder *b, const Expr *e) {
+    b->mir->has_moves = true;
+    const Expr *base = e->first;
+    while (base->kind == PROJECT || base->kind == INDEX || base->kind == SLICE) {
+        base = base->first;
     }
-    if (e->kind == LITERAL) {
-        if (reference(e->type)) {
-            return (Operand){
-                .type = e->type, .slot = SIZE_MAX, .value = promote(b->checked, e), .literal = e};
-        }
-        return (Operand){.type = e->type, .slot = SIZE_MAX, .value = e->value.bits};
+    Operand taken = operand(b, e->first);
+    taken.moving = base->kind != GLOBAL || !copyable(base->type);
+    if (taken.use) {
+        taken.use = e;
     }
-    if (e->kind == TAKE) {
-        b->mir->has_moves = true;
-        const Expr *base = e->first;
-        while (base->kind == PROJECT || base->kind == INDEX || base->kind == SLICE) {
-            base = base->first;
-        }
-        Operand taken = operand(b, e->first);
-        taken.moving = base->kind != GLOBAL || !copyable(base->type);
-        if (taken.use) {
-            taken.use = e;
-        }
-        return taken;
+    return taken;
+}
+static Operand pointee_operand(Builder *b, const Expr *e) {
+    const bool apart = e->first->kind == TAKE || e->first->kind == LITERAL;
+    Operand base = apart ? in_temp(b, e->first) : operand(b, e->first);
+    base = pointed_to(b->arena, base);
+    if (base.use) {
+        base.use = e;
     }
-    if (e->kind == INDEX || e->kind == SLICE) {
-        return indexed(b, e);
+    return base;
+}
+static Operand member_operand(Builder *b, const Expr *e) {
+    const Operand base = e->first->kind == TAKE ? in_temp(b, e->first) : operand(b, e->first);
+    Operand member = project(b->arena, base, e->value.member);
+    if (member.use) {
+        member.use = e;
     }
-    if (e->kind == DEREF) {
-        Operand base = e->first->kind == TAKE || e->first->kind == LITERAL ? in_temp(b, e->first)
-                                                                           : operand(b, e->first);
+    return member;
+}
+static Operand captured_operand(Builder *b, const Expr *e) {
+    const Type env = b->function->params[0].type;
+    Operand base = {.slot = 1, .use = e, .type = env};
+    if (reference(env)) {
         base = pointed_to(b->arena, base);
-        if (base.use) {
-            base.use = e;
-        }
-        return base;
     }
-    if (e->kind == PROJECT) {
-        const Operand base = e->first->kind == TAKE ? in_temp(b, e->first) : operand(b, e->first);
-        Operand member = project(b->arena, base, e->value.member);
-        if (member.use) {
-            member.use = e;
-        }
-        return member;
+    const Member *m = record_of(base.type)->members;
+    while (m->capture != e->value.binding) {
+        ++m;
+        assert(m < record_of(base.type)->members + record_of(base.type)->count);
     }
-    if (e->kind == BINDING) {
-        if (captured(b, e->value.binding)) {
-            const Type env = b->function->params[0].type;
-            Operand base = {.slot = 1, .use = e, .type = env};
-            if (reference(env)) {
-                base = pointed_to(b->arena, base);
-            }
-            const Record *r = record_of(base.type);
-            for (size_t i = 0; i < r->count; i++) {
-                const Member *m = &r->members[i];
-                if (m->capture == e->value.binding) {
-                    Operand value = project(b->arena, base, m);
-                    if (!m->captured_by_value) {
-                        value = pointed_to(b->arena, value);
-                    }
-                    value.moving = false;
-                    return value;
-                }
-            }
-            assert(false);
-        }
-        if (e->value.binding->guard_slot) {
-            const Type lent = reference_to(b->arena, SHARED_REF, e->type);
-            return pointed_to(
-                b->arena, (Operand){.type = lent, .slot = e->value.binding->guard_slot, .use = e});
-        }
-        return (Operand){.type = e->type,
-                         .slot = e->value.binding->slot,
-                         .moving = !copyable(e->type),
-                         .use = e};
+    Operand value = project(b->arena, base, m);
+    if (!m->captured_by_value) {
+        value = pointed_to(b->arena, value);
     }
-    return in_temp(b, e);
+    value.moving = false;
+    return value;
+}
+static Operand binding_operand(Builder *b, const Expr *e) {
+    const Binding *binding = e->value.binding;
+    if (captured(b, binding)) {
+        return captured_operand(b, e);
+    }
+    if (binding->guard_slot) {
+        const Type lent = reference_to(b->arena, SHARED_REF, e->type);
+        return pointed_to(b->arena, (Operand){.type = lent, .slot = binding->guard_slot, .use = e});
+    }
+    return (Operand){
+        .type = e->type, .slot = binding->slot, .moving = !copyable(e->type), .use = e};
+}
+// Each form has a function of its own: expressions nest through this one, and a compiler that does
+// not optimize gives every form of a function room in its frame.
+static Operand named_operand(Builder *b, const Expr *e) {
+    switch (e->kind) {
+    case GLOBAL:
+        return copyable(e->type) ? named_data(b, e) : in_temp(b, e);
+    case PARAM_VALUE:
+        return (Operand){.type = e->type, .slot = SIZE_MAX, .parameter = e->value.parameter};
+    case LITERAL:
+        return constant_operand(b, e);
+    case TAKE:
+        return taken_operand(b, e);
+    case INDEX:
+    case SLICE:
+        return indexed(b, e);
+    case DEREF:
+        return pointee_operand(b, e);
+    case PROJECT:
+        return member_operand(b, e);
+    case BINDING:
+        return binding_operand(b, e);
+    default:
+        return in_temp(b, e);
+    }
 }
 Operand operand(Builder *b, const Expr *e) {
     const Operand named = named_operand(b, e);
@@ -691,6 +703,209 @@ static void write_unit(Builder *b, const Expr *expr, size_t dest) {
                               .at = expr});
     }
 }
+static void lower_block(Builder *b, const Expr *expr, size_t dest) {
+    const Expr *arg = expr->first;
+    Cleanup *outer = b->cleanup;
+    Cleanup *oldest_defer = NULL;
+    bool has_tail = false;
+    for (const Expr *stmt = arg; stmt && b->block; stmt = stmt->next) {
+        has_tail = !expr->value.statements_only && stmt->kind != LET && stmt->kind != UNPACK &&
+                   stmt->kind != DEFER;
+        if (stmt->kind == DEFER) {
+            cleanup(b, NULL, stmt->first);
+            if (!oldest_defer) {
+                oldest_defer = b->cleanup;
+            }
+            continue;
+        }
+        Cleanup *mark = b->cleanup;
+        if (stmt->kind == LET || stmt->kind == UNPACK) {
+            bind_storage(b, stmt->kind == LET ? stmt : stmt->first, oldest_defer);
+            mark = b->cleanup;
+            if (stmt->kind == LET) {
+                into(b, stmt->first, stmt->value.binding->slot);
+            } else {
+                unpack(b, stmt);
+            }
+        } else {
+            into(b, stmt, stmt->next || expr->value.statements_only ? SIZE_MAX : dest);
+        }
+        if (b->block) {
+            unwind(b, mark, stmt);
+        }
+    }
+    if (b->block) {
+        unwind(b, outer, expr);
+    } else {
+        b->cleanup = outer;
+    }
+    if (!has_tail) {
+        write_unit(b, expr, dest);
+    }
+}
+
+static void lower_call(Builder *b, const Expr *expr, size_t dest) {
+    const Expr *arg = expr->first;
+    const Function *callee = expr->value.callee;
+    if (callee->intrinsic == ASSERT_TRUE && lower_comparison_assertion(b, expr)) {
+        return;
+    }
+    const bool indirect = expr->kind == CALL_FN;
+    size_t arity = callee->arity + (indirect ? 1U : 0U);
+    if (!indirect && token_of(callee->node, R_VARIADIC)) {
+        arity = 0;
+        for (const Expr *item = arg; item; item = item->next) {
+            ++arity;
+        }
+    }
+    Operand *args = call_arguments(b, arg, arity, callee->intrinsic);
+    if (!b->block) {
+        return;
+    }
+    if (callee->intrinsic != NO_INTRINSIC && lower_primitive(b, expr, dest, args)) {
+        return;
+    }
+    BasicBlock *next = fresh(b);
+    emit(b, (Instruction){.kind = INVOKE,
+                          .dest = dest,
+                          .args = args,
+                          .target = next,
+                          .at = expr,
+                          .data.call = &(Invocation){.callee = expr->value.callee,
+                                                     .method_slot = indirect ? TABLE_METHODS : 0,
+                                                     .arity = arity}});
+    place(b, next);
+    if (expr->type.kind == NEVER) {
+        stop_after_never(b);
+    }
+}
+
+static void lower_builtin(Builder *b, const Expr *expr, size_t dest) {
+    const Expr *arg = expr->first;
+    Operand inputs[3];
+    Instruction op = {.kind = INTRINSIC, .at = expr, .dest = dest, .args = inputs};
+    Evaluation plan = evaluation(arg);
+    inputs[0] = capture(b, arg, &plan);
+    if (arg->next) {
+        inputs[1] = capture(b, arg->next, &plan);
+        if (arg->next->next) {
+            inputs[2] = operand(b, arg->next->next);
+        }
+    }
+    emit(b, op);
+}
+
+static void lower_unary(Builder *b, const Expr *expr, size_t dest) {
+    const Expr *arg = expr->first;
+    const Operand value = operand(b, arg);
+    emit(b, (Instruction){.kind = CALCULATE,
+                          .at = expr,
+                          .op = expr->value.op,
+                          .args = (Operand[1]){value},
+                          .dest = dest});
+}
+
+static void lower_length(Builder *b, const Expr *expr, size_t dest) {
+    const Expr *arg = expr->first;
+    const Operand of = operand(b, arg);
+    emit(b, (Instruction){.kind = LENGTH, .at = expr, .dest = dest, .args = (Operand[1]){of}});
+}
+
+// An operator, or a test, which may bind names.
+static void lower_test(Builder *b, const Expr *expr, size_t dest) {
+    if (!binds(expr)) {
+        binary(b, expr, dest);
+        if (expr->kind == BINARY && expr->value.op >= V_ASSIGN) {
+            write_unit(b, expr, dest);
+        }
+        return;
+    }
+    if (dest == SIZE_MAX) {
+        dest = local(b, expr->type, NULL);
+    }
+    Cleanup *mark = b->cleanup;
+    BasicBlock *no = fresh(b), *join = fresh(b);
+    conditional(b, expr, no, mark);
+    unwind(b, mark, expr);
+    emit(b,
+         (Instruction){.kind = COPY,
+                       .dest = dest,
+                       .args = (Operand[1]){{.type = expr->type, .slot = SIZE_MAX, .value = 1}}});
+    jump(b, join);
+    place(b, no);
+    emit(b, (Instruction){.kind = COPY,
+                          .dest = dest,
+                          .args = (Operand[1]){{.type = expr->type, .slot = SIZE_MAX}}});
+    jump(b, join);
+    place(b, join);
+}
+
+// A value that is of another type as it stands.
+static void lower_cast(Builder *b, const Expr *expr, size_t dest) {
+    const Expr *arg = expr->first;
+    if ((expr->kind == ERASE || expr->kind == UNSIZE) && record_if_any(expr->type)) {
+        unsize_box(b, expr, dest);
+        return;
+    }
+    Operand source = {0};
+    if (expr->kind == OWN && arg->kind == CLOSURE && promotable(arg)) {
+        const Type ref = reference_to(b->arena, MUT_REF, arg->type);
+        const size_t ptr = local(b, ref, NULL);
+        Expr *at = NEW(b->arena, Expr, 1);
+        *at = (Expr){.node = arg->node,
+                     .kind = BORROW,
+                     .first = expr->first,
+                     .type = reference_to(b->arena, SHARED_REF, arg->type)};
+        emit(b, (Instruction){.kind = ADDRESS,
+                              .at = at,
+                              .dest = ptr,
+                              .args = (Operand[1]){{.type = arg->type, .slot = SIZE_MAX}},
+                              .data.constant = promote(b->checked, arg)});
+        source = pointed_to(b->arena, (Operand){.slot = ptr, .type = ref});
+    } else if (expr->kind == OWN && arg->kind == TAKE) {
+        source = in_temp(b, arg);
+    } else {
+        source = operand(b, arg);
+    }
+    emit(b, (Instruction){.kind = (expr->kind == ERASE || expr->kind == OWN) ? ERASE_TYPE
+                                  : expr->kind == UNMARK                     ? COPY
+                                  : expr->kind == UNSIZE                     ? TO_SLICE
+                                                                             : CAST,
+                          .args = (Operand[1]){source},
+                          .dest = dest,
+                          .at = expr});
+}
+
+static void lower_parts(Builder *b, const Expr *expr, size_t dest) {
+    const Expr *arg = expr->first;
+    Evaluation plan = evaluation(arg);
+    Operand *args = NEW(b->arena, Operand, field_count(expr));
+    size_t index = 0;
+    for (const Expr *item = arg; item; item = item->next) {
+        args[item->label ? item->label->index - field_start(expr) : index++] =
+            capture(b, item, &plan);
+    }
+    emit(b, (Instruction){.kind = ASSEMBLE, .at = expr, .args = args, .dest = dest});
+}
+
+static void lower_borrow(Builder *b, const Expr *expr, size_t dest) {
+    const Expr *arg = expr->first;
+    if ((arg->kind == CLOSURE || (expr->type.kind == SHARED_REF && copyable(arg->type))) &&
+        promotable(arg)) {
+        emit(b, (Instruction){.kind = ADDRESS,
+                              .at = expr,
+                              .dest = dest,
+                              .args = (Operand[1]){{.type = arg->type, .slot = SIZE_MAX}},
+                              .data.constant = promote(b->checked, arg)});
+        return;
+    }
+    Operand of = arg->kind == GLOBAL || arg->kind == BINDING || arg->kind == PROJECT ||
+                         arg->kind == DEREF || arg->kind == INDEX || arg->kind == SLICE
+                     ? operand(b, arg)
+                     : in_temp(b, arg);
+    of.moving = false;
+    emit(b, (Instruction){.kind = ADDRESS, .at = expr, .dest = dest, .args = (Operand[1]){of}});
+}
 void into(Builder *b, const Expr *expr, size_t dest) {
     if (!b->block) {
         return;
@@ -700,215 +915,47 @@ void into(Builder *b, const Expr *expr, size_t dest) {
     case CHOSEN:
         lower_choice(b, expr, dest);
         break;
-    case BLOCK: {
-        Cleanup *outer = b->cleanup;
-        Cleanup *oldest_defer = NULL;
-        bool has_tail = false;
-        for (const Expr *stmt = arg; stmt && b->block; stmt = stmt->next) {
-            has_tail = !expr->value.statements_only && stmt->kind != LET && stmt->kind != UNPACK &&
-                       stmt->kind != DEFER;
-            if (stmt->kind == DEFER) {
-                cleanup(b, NULL, stmt->first);
-                if (!oldest_defer) {
-                    oldest_defer = b->cleanup;
-                }
-                continue;
-            }
-            Cleanup *mark = b->cleanup;
-            if (stmt->kind == LET || stmt->kind == UNPACK) {
-                bind_storage(b, stmt->kind == LET ? stmt : stmt->first, oldest_defer);
-                mark = b->cleanup;
-                if (stmt->kind == LET) {
-                    into(b, stmt->first, stmt->value.binding->slot);
-                } else {
-                    unpack(b, stmt);
-                }
-            } else {
-                into(b, stmt, stmt->next || expr->value.statements_only ? SIZE_MAX : dest);
-            }
-            if (b->block) {
-                unwind(b, mark, stmt);
-            }
-        }
-        if (b->block) {
-            unwind(b, outer, expr);
-        } else {
-            b->cleanup = outer;
-        }
-        if (!has_tail) {
-            write_unit(b, expr, dest);
-        }
+    case BLOCK:
+        lower_block(b, expr, dest);
         break;
-    }
     case CALL_FN:
-    case CALL: {
-        const Function *callee = expr->value.callee;
-        if (callee->intrinsic == ASSERT_TRUE && lower_comparison_assertion(b, expr)) {
-            return;
-        }
-        const bool indirect = expr->kind == CALL_FN;
-        size_t arity = callee->arity + (indirect ? 1U : 0U);
-        if (!indirect && token_of(callee->node, R_VARIADIC)) {
-            arity = 0;
-            for (const Expr *item = arg; item; item = item->next) {
-                ++arity;
-            }
-        }
-        Operand *args = call_arguments(b, arg, arity, callee->intrinsic);
-        if (!b->block) {
-            return;
-        }
-        if (callee->intrinsic != NO_INTRINSIC && lower_primitive(b, expr, dest, args)) {
-            return;
-        }
-        BasicBlock *next = fresh(b);
-        emit(b,
-             (Instruction){.kind = INVOKE,
-                           .dest = dest,
-                           .args = args,
-                           .target = next,
-                           .at = expr,
-                           .data.call = &(Invocation){.callee = expr->value.callee,
-                                                      .method_slot = indirect ? TABLE_METHODS : 0,
-                                                      .arity = arity}});
-        place(b, next);
-        if (expr->type.kind == NEVER) {
-            stop_after_never(b);
-        }
+    case CALL:
+        lower_call(b, expr, dest);
         break;
-    }
-    case BUILTIN: {
-        Operand inputs[3];
-        Instruction op = {.kind = INTRINSIC, .at = expr, .dest = dest, .args = inputs};
-        Evaluation plan = evaluation(arg);
-        inputs[0] = capture(b, arg, &plan);
-        if (arg->next) {
-            inputs[1] = capture(b, arg->next, &plan);
-            if (arg->next->next) {
-                inputs[2] = operand(b, arg->next->next);
-            }
-        }
-        emit(b, op);
+    case BUILTIN:
+        lower_builtin(b, expr, dest);
         break;
-    }
-    case UNARY: {
-        const Operand value = operand(b, arg);
-        emit(b, (Instruction){.kind = CALCULATE,
-                              .at = expr,
-                              .op = expr->value.op,
-                              .args = (Operand[1]){value},
-                              .dest = dest});
+    case UNARY:
+        lower_unary(b, expr, dest);
         break;
-    }
-    case SEQUENCE_LENGTH: {
-        const Operand of = operand(b, arg);
-        emit(b, (Instruction){.kind = LENGTH, .at = expr, .dest = dest, .args = (Operand[1]){of}});
+    case SEQUENCE_LENGTH:
+        lower_length(b, expr, dest);
         break;
-    }
     case MATCH:
         lower_match(b, expr, dest);
         break;
     case IS:
-    case BINARY: {
-        if (!binds(expr)) {
-            binary(b, expr, dest);
-            if (expr->kind == BINARY && expr->value.op >= V_ASSIGN) {
-                write_unit(b, expr, dest);
-            }
-            break;
-        }
-        if (dest == SIZE_MAX) {
-            dest = local(b, expr->type, NULL);
-        }
-        Cleanup *mark = b->cleanup;
-        BasicBlock *no = fresh(b), *join = fresh(b);
-        conditional(b, expr, no, mark);
-        unwind(b, mark, expr);
-        emit(b, (Instruction){
-                    .kind = COPY,
-                    .dest = dest,
-                    .args = (Operand[1]){{.type = expr->type, .slot = SIZE_MAX, .value = 1}}});
-        jump(b, join);
-        place(b, no);
-        emit(b, (Instruction){.kind = COPY,
-                              .dest = dest,
-                              .args = (Operand[1]){{.type = expr->type, .slot = SIZE_MAX}}});
-        jump(b, join);
-        place(b, join);
+    case BINARY:
+        lower_test(b, expr, dest);
         break;
-    }
     case IMPLEMENTATION:
     case UNMARK:
     case ERASE:
     case OWN:
     case TO_POINTER:
-    case UNSIZE: {
-        if ((expr->kind == ERASE || expr->kind == UNSIZE) && record_if_any(expr->type)) {
-            unsize_box(b, expr, dest);
-            break;
-        }
-        Operand source = {0};
-        if (expr->kind == OWN && arg->kind == CLOSURE && promotable(arg)) {
-            const Type ref = reference_to(b->arena, MUT_REF, arg->type);
-            const size_t ptr = local(b, ref, NULL);
-            Expr *at = NEW(b->arena, Expr, 1);
-            *at = (Expr){.node = arg->node,
-                         .kind = BORROW,
-                         .first = expr->first,
-                         .type = reference_to(b->arena, SHARED_REF, arg->type)};
-            emit(b, (Instruction){.kind = ADDRESS,
-                                  .at = at,
-                                  .dest = ptr,
-                                  .args = (Operand[1]){{.type = arg->type, .slot = SIZE_MAX}},
-                                  .data.constant = promote(b->checked, arg)});
-            source = pointed_to(b->arena, (Operand){.slot = ptr, .type = ref});
-        } else if (expr->kind == OWN && arg->kind == TAKE) {
-            source = in_temp(b, arg);
-        } else {
-            source = operand(b, arg);
-        }
-        emit(b, (Instruction){.kind = (expr->kind == ERASE || expr->kind == OWN) ? ERASE_TYPE
-                                      : expr->kind == UNMARK                     ? COPY
-                                      : expr->kind == UNSIZE                     ? TO_SLICE
-                                                                                 : CAST,
-                              .args = (Operand[1]){source},
-                              .dest = dest,
-                              .at = expr});
+    case UNSIZE:
+        lower_cast(b, expr, dest);
         break;
-    }
     case CLOSURE:
     case ARRAY:
     case VARIANT:
     case STRUCT:
-    case TUPLE: {
-        Evaluation plan = evaluation(arg);
-        Operand *args = NEW(b->arena, Operand, field_count(expr));
-        size_t index = 0;
-        for (const Expr *item = arg; item; item = item->next) {
-            args[item->label ? item->label->index - field_start(expr) : index++] =
-                capture(b, item, &plan);
-        }
-        emit(b, (Instruction){.kind = ASSEMBLE, .at = expr, .args = args, .dest = dest});
+    case TUPLE:
+        lower_parts(b, expr, dest);
         break;
-    }
-    case BORROW: {
-        if ((arg->kind == CLOSURE || (expr->type.kind == SHARED_REF && copyable(arg->type))) &&
-            promotable(arg)) {
-            emit(b, (Instruction){.kind = ADDRESS,
-                                  .at = expr,
-                                  .dest = dest,
-                                  .args = (Operand[1]){{.type = arg->type, .slot = SIZE_MAX}},
-                                  .data.constant = promote(b->checked, arg)});
-            break;
-        }
-        Operand of = arg->kind == GLOBAL || arg->kind == BINDING || arg->kind == PROJECT ||
-                             arg->kind == DEREF || arg->kind == INDEX || arg->kind == SLICE
-                         ? operand(b, arg)
-                         : in_temp(b, arg);
-        of.moving = false;
-        emit(b, (Instruction){.kind = ADDRESS, .at = expr, .dest = dest, .args = (Operand[1]){of}});
+    case BORROW:
+        lower_borrow(b, expr, dest);
         break;
-    }
     case INDEX:
     case SLICE:
     case DEREF:

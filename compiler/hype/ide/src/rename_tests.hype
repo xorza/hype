@@ -10,16 +10,17 @@ use core.panic.{assert, panic}
 use core.string.String
 use references.references
 use rename.rename
+use sema.drive.check
 use sema.program.Program
 use sema.program.package.{Chooser, PackagePlace, Role}
-use source.source_file.{FileId, SourceFile, file_of}
+use source.source_file.{FileId, file_of}
 use target.platform.Target
 use writing_tests.unmarked
 
 /// A checked program of a package in `/w` that depends on one in `/other`.
 pub fn program(heap: Heap, main: &Str, shapes: &Str) -> Program {
     mut program = unchecked(heap, NAMED, main, shapes)
-    program.check()
+    check(&mut program)
     program
 }
 
@@ -340,7 +341,7 @@ test "an option is one name in the manifest and the code" fn(heap: Heap) {
         "use options\nuse other.options.deep\n@when(options.lo|ud)\nfn f() { }\nfn g() -> bool { options.loud }\nfn h() -> u8 { deep }\n"
     let (text: main, cursor:) = unmarked(heap, marked)
     mut before = unchecked(heap, manifest, main.as_str(), "")
-    before.check()
+    check(&mut before)
     let tried = match rename(&before, "/w", MAIN, cursor, "noisy") {
         Ok(tried) => tried.move(),
         Err(why) => panic("${why}"),
@@ -364,7 +365,7 @@ test "an option is one name in the manifest and the code" fn(heap: Heap) {
     let found = references(&after, MANIFEST, set, true)
     mut places = String.new(heap)
     for place in &found {
-        let source = &after.files()[place.file]
+        let source = &after.sources.files()[place.file]
         let at = source.line_col(place.span.start())
         places.append(" ${source.name()}:${at.line + 1}:${at.col + 1}")
     }
@@ -379,7 +380,7 @@ test "an option is one name in the manifest and the code" fn(heap: Heap) {
 fn places(program: &Program, cursor: usize, has_declaration: bool) -> String {
     mut places = String.new(program.heap)
     for place in &references(program, MAIN, cursor, has_declaration) {
-        let source = &program.files()[place.file]
+        let source = &program.sources.files()[place.file]
         let at = source.line_col(place.span.start())
         let name = source.name().strip_prefix("/w/src/") else source.name()
         places.append(" ${name}:${at.line + 1}:${at.col + 1}")

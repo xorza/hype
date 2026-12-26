@@ -2,10 +2,11 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/tls12.rs
 
+use certificate_error.CertificateError
 use check.inappropriate_message
 use client.common.{AwaitedVerdict, ClientAuthDetails, ServerCertDetails}
-use client.config.ClientConfig
 use client.hs.{ClientHelloInput, ClientSessionValue, misbehaved}
+use client_config.ClientConfig
 use common_state.{CommonState, HandshakeKind}
 use core.alloc.Heap
 use core.mem.replace
@@ -22,14 +23,13 @@ use msgs.handshake.{
 }
 use msgs.message.Message
 use msgs.persist.{ClientSessionCommon, Tls12ClientSessionValue}
-use pki_types.server_name.OwnedServerName
 use provider.kx.KxGroup
+use server_name.OwnedServerName
 use state.{Handler, Traffic}
 use std.clock.Clock
 use std.random.Random
 use tls12.{ConnectionRandoms, ConnectionSecrets, DOWNGRADE_SENTINEL, Tls12CipherSuite}
 use tls12.handshake.{emit, emit_ccs_and_finished, receive_ccs, receive_finished, signed_server_kx}
-use verification.error.CertificateError
 use verification.webpki.verify_tls12_signature
 
 /// What a client waits for once the server chose TLS 1.2.

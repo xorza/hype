@@ -1,8 +1,6 @@
 //! The markers a program declares of its own, `@Range(min: 0, max: 100)`: each a value of a
 //! struct, computed as the program is compiled, which reflection reads.
 
-use collections.id.Run
-use core.panic.assert
 use program.condition.condition_of
 use program.def.DefId
 use program.member_key.NodeKey
@@ -13,18 +11,12 @@ use syntax.node.NodeId
 /// `owner` or in it, one of the program's own: a comptime value of the module it is written in.
 pub(parent) fn own_marker(resolver: &mut Resolver, owner: DefId, of: NodeId, attribute: NodeId) {
     let file = resolver.scope.file
-    let marker = resolver.program.asts[file].marker(resolver.program.files[file].text(), attribute)
+    let marker = resolver.program.sources
+        .ast(file)
+        .marker(resolver.program.sources.files()[file].text(), attribute)
     let name = resolver.symbol(resolver.last_token(marker.path))
     let known = condition_of(resolver.program, owner)
     let marker = resolver.program.push_comptime(owner, name, attribute, known)
-    let start = resolver.program.markers.len()
-    resolver.program.markers.push(marker)
     let file = resolver.program.def_file(owner)
-    if resolver.program.marker_runs.get_mut(&NodeKey(file:, node: of)) is Some(run) {
-        assert(run.end() == start)
-        *run = Run.new(run.start(), start + 1)
-    } else {
-        let run = Run.new(start, start + 1)
-        resolver.program.marker_runs.insert(NodeKey(file:, node: of), run).drop()
-    }
+    resolver.program.markers.push(NodeKey(file:, node: of), marker)
 }

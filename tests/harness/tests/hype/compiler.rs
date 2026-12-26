@@ -5,10 +5,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::LazyLock;
 
+use crate::SCRATCH;
+use crate::beside::repository_beside;
 use crate::bootstrap::BOOTSTRAP;
 use crate::host::{HOST, executable_name};
 use crate::run::{Run, WELL, ended, transcript};
-use crate::{SCRATCH, repository_beside};
 
 /// Where the compiler in Hype lies in the repository, and in a copy of it.
 pub(crate) const PACKAGE: &str = "compiler/hype/driver";

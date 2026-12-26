@@ -15,7 +15,7 @@ use core.mem.replace
 use core.panic.{panic, unreachable}
 use core.vec.Vec
 use hir.{Binding, Expr, ExprId}
-use program.{NO_ARGS, adt}
+use program.adt
 use program.adt.{adt_fields, field_count, variant_fields, variants}
 use program.audience.{audience, sees}
 use program.def.{Def, DefId}
@@ -26,20 +26,21 @@ use program.error.pattern_error.PatternError
 use program.error.resolve_error.{ArgOf, ResolveError}
 use program.member_key.MemberKey
 use program.missing.{FieldGiven, MissingField}
-use program.ownership.is_copy
-use program.package.Symbol
 use program.record.Meaning
 use program.reported.Reported
-use program.shape.{is_derived, is_shape_of, shape}
-use program.subst.is_concrete
 use program.ty.{ArgsId, NO_MARKS, TupleField, TyId, TyKind, VarKind}
+use program.types.NO_ARGS
 use resolve.{MarkedArg, adts}
 use resolve.derived.written_name
 use source.span.Location
 use syntax.node.{Node, NodeId, NodeList, Visibility}
 use syntax.number_type.IntType
 use syntax.token.TokenId
+use types.ownership.is_copy
+use types.shape.{is_derived, is_shape_of, shape}
+use types.subst.is_concrete
 use value.Value
+use value.symbol.Symbol
 
 /// `Shape.Empty`: a value of the variant of `def` named at `name`, which has no fields,
 /// with the generic arguments `written`.
@@ -92,10 +93,7 @@ pub(parent) fn array_value(
     node: NodeId,
     expect: Expect,
 ) -> ExprId {
-    let stated = match match expect.ty() {
-        Some(ty) => Some(checker.resolved(ty)),
-        None => None,
-    } {
+    let stated = match expect.ty().map(|ty| checker.resolved(ty)) {
         Some(ty) => match checker.kind(ty) {
             .ArrayTy(elem:, ..) | .Slice(elem) => Some(elem),
             // What is reported states nothing of its values.
@@ -152,10 +150,7 @@ pub(parent) fn tuple_value(
     node: NodeId,
     expect: Expect,
 ) -> ExprId {
-    let stated = match match expect.ty() {
-        Some(ty) => Some(checker.resolved(ty)),
-        None => None,
-    } {
+    let stated = match expect.ty().map(|ty| checker.resolved(ty)) {
         Some(ty) if checker.kind(ty) is .Tuple(..) => { Some(ty) },
         _ => None,
     }
@@ -181,10 +176,7 @@ pub(parent) fn tuple_value(
                     _ => unreachable(),
                 }
                 let fields = checker.names.program.types.tuples.get(fields)
-                match fields.iter().find(|field| field.name == symbol) {
-                    Some(field) => Some(field.ty),
-                    None => None,
-                }
+                fields.iter().find(|field| field.name == symbol).map(|field| field.ty)
             },
             None => None,
         }
@@ -241,7 +233,7 @@ fn unlabeled(checker: &mut Checker, field: NodeId) -> Reported {
         checker.names.error(SemaError.Check(CheckError.UnlabeledField(at))).drop()
     }
     checker.expr(field, Expect.Ty(checker.error)).drop()
-    Reported()
+    checker.names.assert_reported()
 }
 
 /// The fields of the struct `def` with the arguments `args`, as asked at `node`: a derived
@@ -434,7 +426,7 @@ pub(parent) fn field_visible_ty(
 fn field_index(checker: &mut Checker, owner: DefId, name: FieldName) -> Result[usize, Reported] {
     adts.struct_fields(&mut checker.names, owner)?.drop()
     let FieldName(symbol:, at:, ..) = name
-    if checker.names.program.field_indices.get(&MemberKey(def: owner, name: symbol)) is
+    if checker.names.program.adts.field_indices.get(&MemberKey(def: owner, name: symbol)) is
             Some(field) {
         return *field
     }
@@ -630,11 +622,11 @@ fn named_inits(
                 missing.push(field)
             }
         }
-        if !missing.is_empty() && checker.names.program.record is Some(_) {
+        if !missing.is_empty() && checker.names.program.editor is Some(_) {
             let at = checker.names.at(node)
             let fields = missing_fields(checker, of, missing.as_slice(), at)
-            if &mut checker.names.program.record is Some(record) {
-                record.missing_fields.add(at, fields.move())
+            if &mut checker.names.program.editor is Some(editor) {
+                editor.record.missing_fields.add(at, fields.move())
             }
         }
     }
@@ -695,10 +687,9 @@ fn takes_default(checker: &mut Checker, of: FieldsOf, field: usize, node: NodeId
     let at = checker.names.at(node)
     let default = match of {
         .Struct(def:, args:) => {
-            match checker.names.program.field_defaults.get(&MemberKey(def:, name: symbol)) {
-                Some(default) => Some((def: *default, args:)),
-                None => None,
-            }
+            checker.names.program.members.field_defaults
+                .get(&MemberKey(def:, name: symbol))
+                .map(|default| (def: *default, args:))
         },
         .Variant(..) | .Tuple(..) => None,
     }

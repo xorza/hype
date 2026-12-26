@@ -63,6 +63,7 @@ Expr *for_loop(Checker *c, const Node *n);
 Expr *match_arm(Checker *c, const Node *n, Expr *pat, Expr *value);
 Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect);
 Type result_type(const Checker *c);
+bool told_result(const Checker *c);
 Type success_type(Type result);
 Expr *convert_error(Checker *c, const Node *n, Type expected, Expr *held);
 // `e` as a value of `want`, as what is taken in the place of one is made it, or as it is.

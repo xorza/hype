@@ -863,7 +863,7 @@ int interpret(const Checked *checked, ProgramArguments arguments) {
         } else {
             trap_text(diagnostics, out.function, out.at->at, out.trap);
         }
-        return 101;
+        return PANICKED_STATUS;
     case CALL_LIMIT:
         trap_text(diagnostics, out.function, out.at ? out.at->at : out.function->body, STACK_FULL);
         break;
@@ -875,7 +875,9 @@ int interpret(const Checked *checked, ProgramArguments arguments) {
         write_string(diagnostics, "error: ");
         write_string(diagnostics, undefined_message(out.why));
         write_string(diagnostics, "\n");
-        break;
+        // These two are defined: the one waits for ever, and the other is a limit of the
+        // interpreter.
+        return out.why == RELOCKED || out.why == ADDRESS_LIMIT ? EXIT_FAILURE : UNDEFINED_STATUS;
     case NO_EXTERNAL:
         if (out.at->data.call->callee->intrinsic == SYSCALL) {
             write_string(diagnostics, "error: the interpreter answers no system call ");
@@ -891,5 +893,5 @@ int interpret(const Checked *checked, ProgramArguments arguments) {
         write_string(diagnostics, "error: the interpreter ran out of steps\n");
         break;
     }
-    return 1;
+    return EXIT_FAILURE;
 }

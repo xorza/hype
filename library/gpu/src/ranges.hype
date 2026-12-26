@@ -255,10 +255,7 @@ test "a bin holds what is between it and the next" {
 
 test "what is given back is one with what is free beside it" fn(heap: Heap) {
     mut ranges = Ranges.new(heap, 100)
-    let start_of = |range: Option[Range]| match range {
-        Some(range) => Some(range.start),
-        None => None,
-    }
+    let start_of = |range: Option[Range]| range.map(|range| range.start)
     let a = ranges.take(10) else { panic("there is room") }
     let b = ranges.take(20) else { panic("there is room") }
     let c = ranges.take(30) else { panic("there is room") }

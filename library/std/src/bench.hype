@@ -9,6 +9,7 @@ use core.panic.assert
 use core.string.String
 use core.sync.Atomic
 use core.vec.Vec
+use intrinsics.atomic_load
 use platform.system
 use test.{LINE_START, print}
 use time.Time
@@ -17,7 +18,7 @@ use time.Time
 export struct Bench { heap: Heap }
 
 /// How long a turn goes on before a run counts, and then how long it runs.
-comptime TURN = Duration(ns: 100_000_000)
+comptime TURN = Duration.from_ms(100)
 /// How long a run is to take: long beside a reading of the clock, and short beside a turn.
 comptime RUN_NS = 1_000_000_u64
 /// How many calls a run has at the most.
@@ -105,8 +106,8 @@ impl Reading {
 }
 
 /// How many blocks this program has asked its heap for.
-fn allocation_count() -> u64 {
-    unsafe { system.shared_word(system.ALLOCATIONS) }.load()
+pub fn allocation_count() -> u64 {
+    unsafe { atomic_load(system.shared_word(system.ALLOCATIONS)) }
 }
 
 /// What a turn found.

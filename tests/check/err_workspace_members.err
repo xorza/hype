@@ -1,0 +1,36 @@
+workspace.hype:1:17: error: this member is listed already, or differs from one by its capitals alone
+members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
+                ^^^
+workspace.hype:1:22: error: this member is listed already, or differs from one by its capitals alone
+members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
+                     ^^^
+workspace.hype:1:27: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
+members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
+                          ^^^^
+workspace.hype:1:33: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
+members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
+                                ^^^^
+workspace.hype:1:39: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
+members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
+                                      ^^^^^^
+workspace.hype:1:47: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
+members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
+                                              ^^^^^
+workspace.hype:1:54: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
+members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
+                                                     ^^^^^^
+workspace.hype:1:62: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
+members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
+                                                             ^^^^
+workspace.hype:1:68: error: expected a string with no substitution
+members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
+                                                                   ^
+workspace.hype:1:71: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
+members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
+                                                                      ^^^^^^^^
+workspace.hype:1:81: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
+members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
+                                                                                ^^^
+workspace.hype:1:86: error: a member is a folder in the workspace's own, as `"library/std"`, by a name that every system takes, or `"."` for that one
+members = ["a", "a", "A", "a/", "/b", "../c", "aux", "b\\c", "b.", 1, "a/../b", "é", ""]
+                                                                                     ^^

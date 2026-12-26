@@ -1,0 +1,109 @@
+//- package
+name = "corpus.end_order"
+unsafe = true
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// When a value ends, and what is read first. The status is the sum of the rules that are broken.
+use core.ops.Destroy
+
+/// Writes its digit behind those there as it ends.
+struct Ended { told: *mut i32, digit: i32 }
+
+impl Ended {
+    fn is_there(self: &Self) -> bool {
+        self.digit != 0
+    }
+}
+
+impl Destroy for Ended {
+    fn destroy(self: &mut Self) {
+        tell(self.told, self.digit)
+    }
+}
+
+fn tell(told: *mut i32, digit: i32) {
+    unsafe { *told = *told * 10 + digit }
+}
+
+fn is_told(told: *mut i32, digit: i32) -> bool {
+    tell(told, digit)
+    true
+}
+
+/// What hides another ends before it, and both at the end of the block.
+fn hidden(told: *mut i32) {
+    let value = Ended(told:, digit: 3)
+    let value = Ended(told:, digit: 2)
+    tell(told, 1)
+}
+
+/// What the last expression made ends before the `defer` calls and the variables.
+fn last(told: *mut i32) -> bool {
+    let value = Ended(told:, digit: 3)
+    defer tell(told, 2)
+    Ended(told:, digit: 1).is_there()
+}
+
+fn both(told: *mut i32) {
+    if Ended(told:, digit: 1).is_there() && is_told(told, 2) {
+        tell(told, 3)
+    }
+}
+
+fn either(told: *mut i32) {
+    if !Ended(told:, digit: 1).is_there() || is_told(told, 2) {
+        tell(told, 3)
+    }
+}
+
+/// What a condition made ends before the branch and before the loop's body.
+fn condition(told: *mut i32) {
+    if Ended(told:, digit: 1).is_there() {
+        tell(told, 2)
+    }
+    mut is_first = true
+    while Ended(told:, digit: 3).is_there() && is_first {
+        is_first = false
+        tell(told, 4)
+    }
+}
+
+/// The fields end by their names, whatever order they are written in.
+fn fields(told: *mut i32) {
+    let pair = (z: Ended(told:, digit: 2), a: Ended(told:, digit: 1))
+}
+
+/// The left side is read before the right one runs.
+fn sum(told: *mut i32) {
+    mut a = 1_i32
+    a += {
+        a = 10
+        2
+    }
+    tell(told, a)
+}
+
+fn told_by(f: &fn(*mut i32)) -> i32 {
+    mut told = 0_i32
+    f(&mut told)
+    told
+}
+
+fn main() -> u8 {
+    mut broken = 0_u8
+    for (rule:, told:, right:) in &[
+        (rule: 1, told: told_by(|told| hidden(told)), right: 123),
+        (rule: 2, told: told_by(|told| last(told).drop()), right: 123),
+        (rule: 4, told: told_by(|told| both(told)), right: 123),
+        (rule: 8, told: told_by(|told| either(told)), right: 123),
+        (rule: 16, told: told_by(|told| condition(told)), right: 12_343),
+        (rule: 32, told: told_by(|told| fields(told)), right: 12),
+        (rule: 64, told: told_by(|told| sum(told)), right: 3),
+    ] {
+        if *told != *right {
+            broken += *rule
+        }
+    }
+    broken
+}

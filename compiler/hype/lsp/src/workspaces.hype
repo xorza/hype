@@ -15,9 +15,11 @@ use document.Document
 use documents.Documents
 use error_list.{ErrorList, Related, Style}
 use question.{Checked, Reach}
-use sema.program.{Program, RUN}
-use sema.program.progress.{check_file, check_more}
-use source.diagnostic.{Diagnostic, Place}
+use sema.drive.{check_file, check_more}
+use sema.drive.read.read_program
+use sema.program.Program
+use sema.program.limits.RUN
+use source.diagnostic.Diagnostic
 use source.report.Report
 use source.source_file.{FileId, SourceFile}
 use source.span.Span
@@ -142,7 +144,7 @@ impl Workspaces {
             }
             match given.move() {
                 Ok(mut program) => {
-                    program.read_program(RUN)
+                    read_program(&mut program, RUN)
                     workspace.state = State.Read(program: program.move(), stage: Stage.Declared)
                 },
                 Err(report) => {
@@ -202,7 +204,7 @@ impl Workspaces {
                 .Read(program:, ..) => {
                     let file = file_at(program, uri) else { return Standing.Alone }
                     // Another document stands for the file, and a place in this one is none in that.
-                    if program.files()[file].text() != document.source.text() {
+                    if program.sources.files()[file].text() != document.source.text() {
                         return Standing.Alone
                     }
                     check_file(program, file, || false).drop()
@@ -255,8 +257,8 @@ impl Workspaces {
                 if *stage != Stage.Declared {
                     continue
                 }
-                for file in program.files().ids() {
-                    let uri = uri_of(heap, &program.files()[file]) else { continue }
+                for file in program.sources.files().ids() {
+                    let uri = uri_of(heap, &program.sources.files()[file]) else { continue }
                     if listener.documents.standing_for(uri.as_str()) is Some(_) {
                         if !check_file(program, file, pause) {
                             return false
@@ -288,7 +290,7 @@ impl Workspaces {
 /// Tells the errors a check found so far: of the open files, and once all is checked of every file.
 fn tell(heap: Heap, folder: &Str, program: &Program, stage: Stage, listener: &mut Listener) {
     let documents = listener.documents
-    let files = program.files()
+    let files = program.sources.files()
     let diagnostics = program.diagnostics()
     mut still: Set[String] = Set.new(heap)
     // They are in the order of the files.
@@ -409,7 +411,7 @@ pub fn name_of(heap: Heap, documents: &Documents, file: &SourceFile) -> Option[S
 
 /// The file whose URI is `named`. By its path it would not be found on Windows, which has two separators.
 pub fn file_at(program: &Program, named: &Str) -> Option[FileId] {
-    let files = program.files()
+    let files = program.sources.files()
     for file in files.ids() {
         if uri_of(program.heap, &files[file]) is Some(uri) && uri.as_str() == named {
             return Some(file)

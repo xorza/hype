@@ -20,19 +20,20 @@ use core.vec.Vec
 use mir.{Local, Mir, Operand, Place, Point}
 use mir.lower.Implementation
 use program.Program
+use program.adt_region.region_count
 use program.def.DefId
-use program.effect_holds.EffectHolds
 use program.error.SemaError
 use program.error.effect_error.EffectError
-use program.package.Symbol
-use program.regions.{fn_regions, region_count}
-use program.solve.match_impl
 use program.ty.{Arg, FnTy, TyId}
 use program.used_effect.{
     effect_of_pair, effects_of_impl, fn_written_count, is_shared_effect, operation_of,
     written_count,
 }
 use syntax.node.NodeId
+use types.effect_holds.EffectHolds
+use types.regions.fn_regions
+use types.solve.match_impl
+use value.symbol.Symbol
 
 /// A call of a closure's that may ask an implementation of the effect which the closure did not
 /// make, written at `node`.
@@ -158,7 +159,7 @@ pub(parent) fn check_withs(
 /// Whether the body declares the effect: a function by its `uses`, a closure by that of its `fn`
 /// type.
 fn declares(borrowck: &Borrowck, effect_def: DefId) -> bool {
-    let effects = borrowck.program.effects.get(borrowck.body.signature.effects)
+    let effects = borrowck.program.types.effects.get(borrowck.body.signature.effects)
     effects.iter().any(|used| used.def == effect_def)
 }
 
@@ -202,7 +203,7 @@ fn calls_asking(borrowck: &mut Borrowck, heap: Heap) -> Vec[Ask] {
                     Run.new(0, 1)
                 } else {
                     let signature = program.signature(def)
-                    for used in program.effects.get(signature.effects) {
+                    for used in program.types.effects.get(signature.effects) {
                         asked.push(used.def)
                     }
                     Run.new(0, written_count(program, signature))
@@ -268,11 +269,11 @@ fn implementations_asking(borrowck: &Borrowck, heap: Heap, asks: &mut Vec[Ask]) 
                 None => of(ty),
             }
             let effects = match found {
-                Some((block:, ..)) => program.impl_effects.get(&block),
+                Some((block:, ..)) => program.traits.impl_effects.get(&block),
                 None => None,
             }
             if effects is Some(effects) {
-                for used in program.effects.get(*effects) {
+                for used in program.types.effects.get(*effects) {
                     asked.push(used.def)
                 }
             }
@@ -410,9 +411,9 @@ fn given_to_closure(
     let (start:, fn_ty:) = fn_regions(program, mir.place_ty(program, place)) else {
         panic("a closure is taken as a `fn`")
     }
-    let params = program.positions.get(fn_ty.given_params)
+    let params = program.types.positions.get(fn_ty.given_params)
     let nth = params.iter().position(|given| *given == position)?
-    let before = program.positions.get(fn_ty.given).len() + nth
+    let before = program.types.positions.get(fn_ty.given).len() + nth
     let (regions:, ..) = borrowck.place(place, at)
     given.push(borrowck.regions.nth(regions, start + 1 + before))
     Some(given.move())

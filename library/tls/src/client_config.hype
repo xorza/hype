@@ -1,0 +1,31 @@
+//! What a program settles for all its connections as a client.
+//!
+//! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/client/client_conn.rs
+
+use certified_key.CertifiedKey
+use client.handy.ClientSessionMemoryCache
+use core.alloc.Heap
+use trust.Trust
+
+/// What a client's connections have in common. It is made once, and lent to each connection, so that one goes on with the session
+/// of another to the same server.
+export struct ClientConfig {
+    pub trust: &Trust,
+    pub certified: Option[CertifiedKey],
+    pub sessions: ClientSessionMemoryCache,
+    pub heap: Heap,
+}
+
+impl ClientConfig {
+    /// A client of the servers that `trust` trusts.
+    export fn new(heap: Heap, trust: &Trust) -> ClientConfig {
+        ClientConfig(trust:, certified: None, sessions: ClientSessionMemoryCache.new(heap), heap:)
+    }
+
+    /// Shows this certificate to a server that asks for one, where its key gives a signature that the server takes. No connection
+    /// goes on with a session from before.
+    export fn present_certificate(self: &mut Self, certified: CertifiedKey) {
+        self.certified = Some(certified.move())
+        self.sessions = ClientSessionMemoryCache.new(self.heap)
+    }
+}

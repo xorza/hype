@@ -53,7 +53,11 @@ impl[@must_close T] Leases[T] {
             }
             has_room
         })
-        if has_room { Ok(self.lease(place)) } else { fail unsafe { ended(self.heap, place) } }
+        if has_room {
+            Ok(unsafe { self.lease(place) })
+        } else {
+            fail unsafe { ended(self.heap, place) }
+        }
     }
 
     /// A lease of the first value that `suits`, which others may have one of too, but not of one that is retired. `suits` is
@@ -70,10 +74,7 @@ impl[@must_close T] Leases[T] {
             }
             None
         })
-        match found {
-            Some(place) => Some(self.lease(place)),
-            None => None,
-        }
+        found.map(|place| unsafe { self.lease(place) })
     }
 
     /// Takes out the first value that nobody has a lease of and that `suits`.
@@ -88,10 +89,7 @@ impl[@must_close T] Leases[T] {
             }
             None
         })
-        match found {
-            Some(place) => Some(unsafe { ended(self.heap, place) }),
-            None => None,
-        }
+        found.map(|place| unsafe { ended(self.heap, place) })
     }
 
     /// Has `end` end each value.
@@ -104,7 +102,8 @@ impl[@must_close T] Leases[T] {
         assert(places.into_value().is_empty())
     }
 
-    fn lease(self: &Self, place: *mut Place[T]) -> Lease[T] {
+    /// The lease was counted among the holders of `place`, one of these.
+    unsafe fn lease(self: &Self, place: *mut Place[T]) -> Lease[T] {
         Lease(heap: self.heap, places: &self.places, place:)
     }
 }

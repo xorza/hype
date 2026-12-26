@@ -1,7 +1,7 @@
 //! Threads that run what does not wait for its tasks: a read of a file, or a long computation. They are
 //! counted apart from the processors, as they mostly wait for the system.
 
-use core.marker.{Copy, Sync}
+use core.marker.{Copy, Send, Sync}
 use core.mem.{align_of, size_of}
 use core.sync.Mutex
 use erased.Erased
@@ -17,7 +17,7 @@ comptime THREADS_MAX = 512_usize
 
 /// What a task asks for, in its frame or in a block of the heap.
 pub struct Request {
-    /// A `&dyn ThreadWork`.
+    /// A `&dyn ThreadWork + Sync`.
     work: Erased,
     /// Who waits for it, unless that left.
     task: Option[*mut Task],
@@ -40,12 +40,14 @@ impl Block {
 }
 
 /// A closure as the work of a thread, which runs it once.
-pub struct Call { job: *mut fn() }
+pub struct Call { job: *mut fn() + Send }
 
+// One thread runs it, once, and who made it waits until then.
 unsafe impl Sync for Call { }
 
 impl Call {
-    pub fn new(job: &mut fn()) -> Call {
+    /// `job` is there until it was run, and nobody else calls it.
+    pub unsafe fn new(job: &mut fn() + Send) -> Call {
         Call(job:)
     }
 }
@@ -58,7 +60,12 @@ impl ThreadWork for Call {
 }
 
 impl Request {
-    pub unsafe fn new(work: &dyn ThreadWork, task: *mut Task, block: Option[Block]) -> Request {
+    /// `work` is there until it is done, and `task` until it was called.
+    pub unsafe fn new(
+        work: &dyn ThreadWork + Sync,
+        task: *mut Task,
+        block: Option[Block],
+    ) -> Request {
         unsafe {
             Request(
                 work: Erased.new(work),
@@ -96,7 +103,7 @@ struct PoolThread {
     next: Option[*mut PoolThread],
 }
 
-// What threads share of it is behind a lock.
+// What threads share of it is behind its lock, and a request and a thread have it until they leave it.
 unsafe impl Sync for Pool { }
 
 impl Pool {
@@ -214,7 +221,7 @@ impl Pool {
 }
 
 unsafe fn run_job(request: *mut Request) {
-    let work: &dyn ThreadWork = unsafe { (*request).work.get() }
+    let work: &dyn ThreadWork + Sync = unsafe { (*request).work.get() }
     work.work()
 }
 
@@ -236,7 +243,7 @@ unsafe fn start(pool: *Pool, request: *mut Request) -> bool {
         )
         system.new_signal(&mut (*thread).signal)
         let start: *mut ThreadStart = &mut (*thread).start
-        if system.start_thread(&mut (*thread).thread[0], start.cast()) {
+        if system.spawn_thread(&mut (*thread).thread[0], start.cast()) {
             return true
         }
         system.end_signal(&mut (*thread).signal)
@@ -245,7 +252,7 @@ unsafe fn start(pool: *Pool, request: *mut Request) -> bool {
     }
 }
 
-impl PlacedWork for PoolThread {
+unsafe impl PlacedWork for PoolThread {
     unsafe fn run(thread: *mut PoolThread) {
         unsafe {
             let pool = &*(*thread).pool

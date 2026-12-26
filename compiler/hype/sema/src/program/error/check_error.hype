@@ -7,12 +7,12 @@ use program.def.DefId
 use program.error.{FieldsOwner, note, text_at, told}
 use program.lang.LangItem
 use program.names.{is_fmt, item_name, ty_name, ty_path, ty_phrase}
-use program.package.Symbol
 use program.ty.{TyId, TyKind}
 use source.diagnostic.Diagnostic
 use source.span.Location
 use syntax.node.Asyncness
 use syntax.number_type.NumberType
+use value.symbol.Symbol
 
 /// What is wrong with an expression or a statement.
 @derive(Copy, Eq)

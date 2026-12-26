@@ -22,12 +22,12 @@ use program.error.check_error.CheckError
 use program.error.lang_error.LangUse
 use program.lang.LangItem
 use program.reported.Reported
-use program.solve.solve
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, TyId, TyKind}
 use resolve.lang.lang_def
 use syntax.node.{Mutability, NodeId, RangeLimits}
 use syntax.number_type.IntType
+use types.solve.solve
 use value.{Value, int_value}
 use value.bin_op.BinOp
 
@@ -196,7 +196,7 @@ pub(parent) fn for_(
 /// goes through none.
 fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Result[Through, Reported] {
     match checker.kind(ty) {
-        .Error => fail Reported(),
+        .Error => fail checker.names.assert_reported(),
         .NeverTy => return Through.Unmade,
         .Adt(def:, args:) => {
             if limits_of(checker, def) is Some(limits) &&
@@ -205,7 +205,7 @@ fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Result[Through,
                 match checker.kind(bound) {
                     .Int(int) => return Through.Range(ty: int, limits:),
                     // A literal with no type is reported as the body ends.
-                    .Infer(..) | .Error => fail Reported(),
+                    .Infer(..) | .Error => fail checker.names.assert_reported(),
                     .NeverTy => return Through.Unmade,
                     _ => { },
                 }
@@ -229,7 +229,7 @@ fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Result[Through,
     }
     if is_open_assoc(checker, ty) {
         not_known(checker, ty, iterable).drop()
-        fail Reported()
+        fail checker.names.assert_reported()
     }
     let at = checker.names.at(iterable)
     fail checker.names.error(SemaError.Check(CheckError.NotIterable(ty:, at:)))

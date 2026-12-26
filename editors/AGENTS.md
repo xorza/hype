@@ -49,7 +49,9 @@ Decisions:
   are not `HEAD`'s, and on a query that its grammar does not hold.
 - **Zed starts the server, VS Code does not yet.** Zed asks an extension's Rust code for the command, so `zed` has a
   crate on [`zed_extension_api`](https://docs.rs/zed_extension_api), the one dependency of the repository, apart
-  from the package of the tests, which has none. It takes the `hype` of the settings, `lsp.hype.binary.path`, or of the project's path.
+  from the package of the tests, which has none. It takes the `hype` of the project's path. One that the
+  settings name is started by Zed itself, with the words that stand there and no other:
+  `"lsp": {"hype": {"binary": {"path": "…", "arguments": ["lsp"]}}}`.
   Refused: a `hype` that the extension fetches, until a release has one.
 - **`semantic_token_rules.json` says what Zed's own rules leave out**: a constant is a `variable` that is
   `readonly`, the protocol's word, where Zed's rule looks for `constant`, and a variant has the color the
@@ -63,8 +65,6 @@ Decisions:
   not start yet. Refused: tree-sitter compiled to wasm inside an
   extension of code, a dependency on `web-tree-sitter` and a build of its own.
 - **The extension holds no code and no dependency**: a manifest and JSON, loaded as they are.
-  Its `engines.vscode` is a release known to hold every contribution it uses: no release note
-  dates `autoCloseBefore`, so an older floor would be a guess.
 - **`check_grammars.py` holds the TextMate grammars to the tree-sitter one**: each token the
   tree-sitter grammar finds in the corpus must carry the scope its kind expects. `textmate.py`
   tokenizes as `vscode-textmate` does, with Python's `re` for Oniguruma, so a pattern keeps to

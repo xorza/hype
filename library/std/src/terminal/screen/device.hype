@@ -74,9 +74,9 @@ impl Device {
                 posix.change(self, resized)?
             }
             if self.is_full {
-                system.print(self.output, FULL_START)?
+                system.print(self.output, FULL_START.as_bytes())?
             }
-            system.print(self.output, sequences.START)
+            system.print(self.output, sequences.START.as_bytes())
         }
     }
 
@@ -85,7 +85,7 @@ impl Device {
     pub(parent) unsafe fn put_back(self: &Self) {
         unsafe {
             for text in &[sequences.END, PLAIN, if self.is_full { FULL_END } else { "" }] {
-                system.print(self.output, *text).drop()
+                system.print(self.output, text.as_bytes()).drop()
             }
             comptime if target.os == Os.Windows {
                 windows.put_back(self)

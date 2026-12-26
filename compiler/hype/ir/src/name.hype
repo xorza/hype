@@ -4,8 +4,8 @@ use core.marker.Copy
 use sema.program.comptime_value.{Global, GlobalId}
 use sema.program.def.DefId
 use sema.program.instance.InstanceId
-use sema.program.package.Symbol
 use sema.program.vtable.VTableId
+use sema.value.symbol.Symbol
 
 /// Something of the executable that code holds the address of.
 @derive(Copy, Eq, Hash)

@@ -1,0 +1,119 @@
+//- package
+name = "corpus.comptime_halves"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// Each conversion from and to an `f16` gives at compile time what it gives in a run, by a hash of all results,
+// where the numbers of the run are known to nobody. The operators are in `half`.
+use core.float.{f32_bits, f64_bits, f64_of}
+use core.half.{f16_bits, f16_of}
+use core.mem.hidden_address
+use std.out.Out
+
+comptime AT_COMPTIME = of_all(false)
+
+fn gathered(hash: u64, bits: u64) -> u64 {
+    (hash ^ bits).wrapping_mul(1_099_511_628_211)
+}
+
+fn hide(words: &mut [u64]) {
+    hidden_address(words.as_mut_ptr().cast()).drop()
+}
+
+/// What the compiler computed of each conversion, or its run did where `is_hidden`.
+fn of_all(is_hidden: bool) -> u64 {
+    // Zeros of both signs, the least, the largest that is not normal, the least that is, 1 and what is before it
+    // of both signs, 64 and -64 and what is past them, 256 and what is before it, the largest of both signs,
+    // infinities and a NaN.
+    mut halves = [
+        0_u64, 0x8000, 1, 0x3ff, 0x400, 0x3bff, 0xbbff, 0x3c00, 0x53ff, 0x5400, 0xd400, 0xd40f,
+        0xd410, 0x5bff, 0x5c00, 0x7bff, 0xfbff, 0x7c00, 0xfc00, 0x7e00,
+    ]
+    // Those of 12 bits that round down, not at all and up, the largest, the last that rounds to it and the first
+    // that does not, and what an `i32` and an `i64` have at their ends.
+    mut words = [
+        0_u64, 1, 2047, 2049, 2050, 2051, 65_503, 65_504, 65_519, 65_520, 0x7fff_ffff,
+        0x7fff_ffff_ffff_ffff, 0xffff_ffff_ffff_0010, 0xffff_ffff_ffff_0011, 0xffff_ffff_ffff_ffff,
+    ]
+    // The same with a fraction, half of the least and what is above it, and the least of an `f32` and an `f64`.
+    mut floats = [
+        f64_bits(2049.0),
+        f64_bits(2049.0000000001),
+        f64_bits(-2051.0),
+        f64_bits(65_519.0),
+        f64_bits(65_519.99),
+        f64_bits(65_519.9999999),
+        f64_bits(65_520.0),
+        f64_bits(-65_519.9999999),
+        f64_bits(-65_520.0),
+        0x3e60_0000_0000_0000,
+        0x3e60_0000_0000_0001,
+        0x36a0_0000_0000_0000,
+        1,
+        0x7fef_ffff_ffff_ffff,
+        0x7ff0_0000_0000_0000,
+        0xfff0_0000_0000_0000,
+        0x7ff8_0000_0000_0000,
+    ]
+    if is_hidden {
+        hide(&mut halves)
+        hide(&mut words)
+        hide(&mut floats)
+    }
+    mut hash = 14_695_981_039_346_656_037_u64
+    for bits in &halves {
+        let half = f16_of(u16.from(*bits))
+        hash = into[f16, i7](hash, half)
+        hash = into[f16, u8](hash, half)
+        hash = into[f16, i32](hash, half)
+        hash = into[f16, u64](hash, half)
+        hash = into[f16, f32](hash, half)
+        hash = into[f16, f64](hash, half)
+    }
+    for word in &words {
+        hash = into[i7, f16](hash, i7.wrapping_from(*word))
+        hash = into[u8, f16](hash, u8.wrapping_from(*word))
+        hash = into[i32, f16](hash, i32.wrapping_from(*word))
+        hash = into[u64, f16](hash, *word)
+        hash = into[i64, f16](hash, i64.wrapping_from(*word))
+    }
+    for bits in &floats {
+        let float = f64_of(*bits)
+        hash = into[f64, f16](hash, float)
+        if f32.checked_from(float) is Some(narrow) {
+            hash = into[f32, f16](hash, narrow)
+        }
+    }
+    hash
+}
+
+fn into[S, T](hash: u64, value: S) -> u64 {
+    comptime NAME = T.name
+    let made = T.checked_from(value) else { return gathered(hash, 1) }
+    mut hash = hash
+    for number in &[made, T.from(value)] {
+        let number = *number
+        // Processors give a NaN of different bits.
+        let bits = if number != number {
+            2
+        } else {
+            comptime if NAME == "f16" {
+                u64.from(f16_bits(number))
+            } else if NAME == "f32" {
+                u64.from(f32_bits(number))
+            } else if NAME == "f64" {
+                f64_bits(number)
+            } else {
+                u64.wrapping_from(number)
+            }
+        }
+        hash = gathered(hash, bits)
+    }
+    hash
+}
+
+fn main()
+        uses Out {
+    let in_run = of_all(true)
+    Out.print("${AT_COMPTIME:x} ${in_run:x} ${AT_COMPTIME == in_run}")
+}

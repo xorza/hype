@@ -38,19 +38,20 @@ export struct Variable { export name: &Str, export value: Option[&Str] }
 
 /// What a child reads and prints to. It has no other open file of this program.
 @derive(Copy, Eq)
+@non_exhaustive
 export enum Streams {
     /// This program's three streams.
     Shared,
-    /// An input of these bytes, and two outputs that `Child.read` gives. More than `INPUT_MAX` bytes are an
+    /// An input of these bytes, and two outputs that `Child.read` gives. More than `INPUT_BYTES_MAX` bytes are an
     /// error.
     Read(input: &[u8]),
 }
 
 /// How many bytes a child is given as its input at the most: what a pipe holds on each system, so all of them are
 /// there before the child starts, and nobody waits for it to read them.
-export comptime INPUT_MAX = 0x10000_usize
+export comptime INPUT_BYTES_MAX = 0x10000_usize
 
-/// How a child ended.
+/// How a child ended. No system has a third way.
 @derive(Copy, Eq)
 export enum Ended {
     Exited(status: u32),
@@ -67,7 +68,7 @@ impl Show for Ended {
     }
 }
 
-/// What `Child.read` gives.
+/// What `Child.read` gives, all of it: whoever reads a child answers each.
 @derive(Copy, Eq, Show)
 export enum ChildRead {
     /// The first `count` bytes are of the standard output.
@@ -103,19 +104,13 @@ export effect Processes {
 /// The numbers of a child.
 export struct ChildFiles {
     export process: i64,
-    /// The file that says that it ended, where the system has one, and those its outputs are read
-    /// from: each -1 where there is none.
-    export end: i32,
-    export output: i32,
-    export error: i32,
+    /// The file that says that it ended, where the system has one.
+    export end: Option[i32] = None,
+    /// The files its outputs are read from, each until it is at its end.
+    export output: Option[i32] = None,
+    export error: Option[i32] = None,
     /// What is left of the outputs once the child has ended.
-    export rest: Option[Rest],
-}
-
-impl ChildFiles {
-    fn new(started: Started, output: i32, error: i32) -> ChildFiles {
-        ChildFiles(process: started.process, end: started.end, output:, error:, rest: None)
-    }
+    export rest: Option[Rest] = None,
 }
 
 /// How many bytes are left of each output of a child.
@@ -177,7 +172,7 @@ impl Child {
     }
 }
 
-/// Why `Child.stop` does not say how a child ended.
+/// Why `Child.stop` does not say how a child ended. It gains no case: a `_` could not end a child that a case gives back.
 export enum StopError {
     /// It may not be killed, and runs on.
     NotKilled(child: Child, why: IoError),
@@ -203,9 +198,9 @@ export fn find_program(heap: Heap, name: &Str) -> Result[Option[String], VarErro
     Ok(None)
 }
 
-/// A child as the system starts it: its number, and the file that says that it ended, or -1.
+/// A child as the system starts it: its number, and the file that says that it ended, where there is one.
 @derive(Copy)
-pub struct Started { export process: i64, export end: i32 }
+pub struct Started { export process: i64, export end: Option[i32] }
 
 /// A pipe: what is written to `to`, which a child may be given, is read from `from`.
 @derive(Copy)
@@ -231,10 +226,10 @@ impl Processes for SystemProcesses {
             let input = match command.streams {
                 .Shared => {
                     let started = system.start_child(command, None)?
-                    return Ok(ChildFiles.new(started, -1, -1))
+                    return Ok(ChildFiles(process: started.process, end: started.end))
                 },
                 .Read(input) => {
-                    if input.len() > INPUT_MAX {
+                    if input.len() > INPUT_BYTES_MAX {
                         fail IoError.InvalidArgument
                     }
                     system.input_of(input)?
@@ -252,7 +247,14 @@ impl Processes for SystemProcesses {
             }
             defer system.close(error.to)
             match system.start_child(command, Some([input, output.to, error.to])) {
-                Ok(started) => Ok(ChildFiles.new(started, output.from, error.from)),
+                Ok(started) => Ok(
+                    ChildFiles(
+                        process: started.process,
+                        end: started.end,
+                        output: Some(output.from),
+                        error: Some(error.from),
+                    ),
+                ),
                 Err(why) => {
                     system.close(output.from)
                     system.close(error.from)
@@ -288,20 +290,20 @@ impl Processes for SystemProcesses {
                     child.rest = Some(
                         Rest(output: left_in(child.output)?, error: left_in(child.error)?),
                     )
-                } else if ready.is_output {
-                    let count = system.read_pipe(child.output, into)?
+                } else if ready.is_output && child.output is Some(output) {
+                    let count = system.read_pipe(output, into)?
                     if count > 0 {
                         return Ok(ChildRead.Output(count))
                     }
-                    system.close(child.output)
-                    child.output = -1
-                } else if ready.is_error {
-                    let count = system.read_pipe(child.error, into)?
+                    system.close(output)
+                    child.output = None
+                } else if ready.is_error && child.error is Some(error) {
+                    let count = system.read_pipe(error, into)?
                     if count > 0 {
                         return Ok(ChildRead.Error(count))
                     }
-                    system.close(child.error)
-                    child.error = -1
+                    system.close(error)
+                    child.error = None
                 }
             }
         }
@@ -319,17 +321,17 @@ impl Processes for SystemProcesses {
 
 /// The next piece of a child that has ended.
 fn read_rest(child: &mut ChildFiles, rest: Rest, into: &mut [u8]) -> Result[ChildRead, IoError] {
-    if rest.output > 0 {
+    if rest.output > 0 && child.output is Some(output) {
         let wanted = min(rest.output, into.len())
-        let count = unsafe { system.read_pipe(child.output, &mut into[..wanted]) }?
+        let count = unsafe { system.read_pipe(output, &mut into[..wanted]) }?
         // They are in the pipe, and nobody else reads it.
         assert(count > 0)
         child.rest = Some(Rest(output: rest.output - count, error: rest.error))
         return Ok(ChildRead.Output(count))
     }
-    if rest.error > 0 {
+    if rest.error > 0 && child.error is Some(error) {
         let wanted = min(rest.error, into.len())
-        let count = unsafe { system.read_pipe(child.error, &mut into[..wanted]) }?
+        let count = unsafe { system.read_pipe(error, &mut into[..wanted]) }?
         assert(count > 0)
         child.rest = Some(Rest(output: 0, error: rest.error - count))
         return Ok(ChildRead.Error(count))
@@ -342,14 +344,17 @@ fn min(a: usize, b: usize) -> usize {
 }
 
 /// How many bytes a pipe holds: none where it was closed.
-fn left_in(file: i32) -> Result[usize, IoError] {
-    if file < 0 { Ok(0) } else { unsafe { system.unread(file) } }
+fn left_in(file: Option[i32]) -> Result[usize, IoError] {
+    match file {
+        Some(file) => unsafe { system.unread(file) },
+        None => Ok(0),
+    }
 }
 
 fn close_all(child: &ChildFiles) {
     for file in &[child.end, child.output, child.error] {
-        if *file >= 0 {
-            unsafe { system.close(*file) }
+        if *file is Some(file) {
+            unsafe { system.close(file) }
         }
     }
 }

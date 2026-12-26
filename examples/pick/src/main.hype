@@ -95,7 +95,7 @@ async fn main(heap: Heap) -> Result[u8, IoError]
 async fn pick(heap: Heap, choices: &[String], list: &mut List) -> Result[Done, IoError]
         uses Out, Screens, Terminal {
     mut screen = Screens.open(heap, ScreenOptions(is_full: true)) catch why {
-        Out.write_error(String.from(heap, "pick: ${why}\n").as_str())?
+        Out.write_error(String.from(heap, "pick: ${why}\n").as_str().as_bytes())?
         return Ok(Done.Left)
     }
     defer screen.close()
@@ -141,7 +141,7 @@ fn draw(
             text.append("  ${choice}${end}")
         }
     }
-    Out.write_error(text.as_str())
+    Out.write_error(text.as_str().as_bytes())
 }
 
 // As much of the text as `columns` cells show.

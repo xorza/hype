@@ -94,7 +94,7 @@ touches no network, and the `Mux` reads and writes for it.
   body going out as the answer is read, for which it would refer to the body, and no function could make a body and return the answer to it. Cost: `send` of a
   long body to a server that gives it back as it comes waits for 60 s, then fails.
 - **What is waited for the start of an answer is 60 s from the end of the request, or from the last that said that it is still to come**,
-  as [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout) waits as a client, for which the plan names no number. Refused: no
+  as [nginx](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_read_timeout) waits as a client. Refused: no
   bound, as Go's, for which a program that forgot one hangs.
 - **No header is added that a program did not give**, as `user-agent`, by which a program tells of itself what it did not mean to.
 - **A client asks for gzip and unpacks it where its limits say `packing: Packing.Gzip`, and else does neither**, as no header is added unasked. So do
@@ -122,7 +122,9 @@ touches no network, and the `Mux` reads and writes for it.
   for the 100 that the client was told of, as it [does not for the client](https://www.rfc-editor.org/rfc/rfc9113#section-5.1.2). A handler whose client left is told by
   its next read or write. It gives nothing, so what fails in it is its own to tell. A request closed with no answer ends its stream, or its connection of 1.1.
 - **The type of a handler declares the effects a request asks**, `uses dyn Clock, dyn Net, dyn Random, dyn Tasks`, as the connection is of the `Net` that
-  `serve` was given; [`Tasks.serve`](../AGENTS.md#tasks) runs it.
+  `serve` was given; [`Net.serve`](../AGENTS.md#tasks) runs it.
+- **Room is kept for sockets of Unix**: `serve` takes an enum `Listener`, which has `Tcp` alone for now, and `peer` gives an `Option[Address]`, also of a `TlsStream`. Go's
+  `http.Serve` takes any [`net.Listener`](https://pkg.go.dev/net/http#Serve). Refused: all of it now, which nobody asked for; signatures that rule it out.
 - **What a server speaks over is an argument, `Over.Tcp` or `Over.Tls(&config)`**, so nobody serves in the clear by leaving something out. Refused: a second
   function for TLS, as Go's [`ServeTLS`](https://pkg.go.dev/net/http#Server.ServeTLS); a listener of either sort, which takes a trait for the two there are.
 - **Once the closure `until` ends, `serve` takes no more, closes the quiet connections, lets each request end for 30 s and stops the rest.** So it is given a
@@ -138,7 +140,7 @@ touches no network, and the `Mux` reads and writes for it.
   version, 417 for an expectation other than `100-continue`, 414 and 431 for what is too long, 408 for what is late. The connection ends behind it, as nobody
   knows where the next request starts. Refused: a hook by which the program answers these, until one asks for it.
 - **An answer has a `date` where the program gave none**, as the [RFC](https://www.rfc-editor.org/rfc/rfc9110#section-6.6.1) asks of who has a clock. It is
-  the one header that is added.
+  the one header added that a program may give itself.
 - **A connection that ends with something unread is read on for 5 s and 256 KiB at most**, once this end has said that it writes no more, as the last answer
   is [lost](https://www.rfc-editor.org/rfc/rfc9112#section-9.6-9) otherwise. nginx's
   [`lingering_close`](https://nginx.org/en/docs/http/ngx_http_core_module.html#lingering_close) waits 5 s for each piece, and 30 s in all.

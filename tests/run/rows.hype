@@ -12,6 +12,7 @@ use core.fmt.Show
 use core.hash.{Hash, Hasher}
 use core.io_error.IoError
 use core.map.Map
+use core.ordered_map.OrderedMap
 use core.panic.assert
 use core.string.String
 use core.vec.Vec
@@ -81,6 +82,21 @@ fn hashed(heap: Heap) {
     seen.insert(Vec.from(heap, [1, 2]), 13).drop()
     assert(seen.len() == 2)
     assert(seen.get(&Vec.from(heap, [1_u32, 2])) == Some(&13))
+    // By its values alone, of a slice and of what a box holds, in a map of either kind.
+    assert(seen.get([2_u32, 1].as_slice()) == Some(&21))
+    assert(seen.get([2_u32].as_slice()) is None)
+    mut boxed: Map[Box[u32], i32] = Map.new(heap)
+    boxed.insert(Box.new(heap, 7), 70).drop()
+    assert(boxed.get(&7_u32) == Some(&70))
+    assert(boxed.get(&8_u32) is None)
+    mut in_order: OrderedMap[Vec[u32], i32] = OrderedMap.new(heap)
+    in_order.insert(Vec.from(heap, [2, 1]), 21).drop()
+    in_order.insert(Vec.from(heap, [1, 2]), 12).drop()
+    assert(in_order.get([2_u32, 1].as_slice()) == Some(&21))
+    assert(in_order.get([1_u32].as_slice()) is None)
+    mut boxes: OrderedMap[Box[u32], i32] = OrderedMap.new(heap)
+    boxes.insert(Box.new(heap, 7), 70).drop()
+    assert(boxes.remove(&7_u32) == Some(70))
 }
 
 fn copied(heap: Heap)

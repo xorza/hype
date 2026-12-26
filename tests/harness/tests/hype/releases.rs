@@ -13,12 +13,13 @@ use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::process::Command;
 use std::thread;
 
-use harness::sha256;
+use harness::{repository, sha256};
 
+use crate::SCRATCH;
+use crate::beside::{copy_tree, library_beside};
 use crate::compiler::COMPILER;
 use crate::lsp::real;
 use crate::run::{End, Run, ended, gave, printed};
-use crate::{SCRATCH, copy_tree, library_beside, repository};
 
 /// What stands for a server: `https://example.org/<name>` is the repository `remotes/<name>`.
 struct Remotes {
@@ -751,6 +752,56 @@ fn a_release_that_cannot_be_used_says_why() {
     let no_git =
         "error: no `git` in the folders of `PATH`: a package of a repository is fetched by it\n";
     assert_eq!(ended(&mut without, &remotes.root), gave(1, "", no_git));
+}
+
+/// Each error of a manifest once, by the line, whoever's it is: also where a release is chosen, which reads the manifests
+/// before the packages are loaded.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn what_is_wrong_in_a_manifest_is_told_once() {
+    let remotes = Remotes::new("manifests");
+    let source = ("src/a.hype", "");
+    let good = remotes.release(
+        "a",
+        "v1.0.0",
+        &[("package.hype", &manifest("a", "1.0.0", "")), source],
+    );
+    let wrong = "colour = 1\nname = \"mona.b\"\nversion = 2\n";
+    let bad = remotes.release("b", "v1.0.0", &[("package.hype", wrong), source]);
+    let told = |path: &str| {
+        format!(
+            "{path}:1:1: error: a manifest has no key of this name\ncolour = 1\n^^^^^^\n\
+             {path}:3:11: error: expected a string with no substitution\nversion = 2\n          ^\n"
+        )
+    };
+    remotes.write(&[
+        ("app/src/main.hype", "fn main() { }\n"),
+        (
+            "app/package.hype",
+            &app(&format!("b: {}", entry("b", "v1.0.0", &bad)), ""),
+        ),
+        ("all/workspace.hype", "members = [\"app\", \"b\"]\n"),
+        (
+            "all/app/package.hype",
+            &app(&format!("a: {}", entry("a", "v1.0.0", &good)), ""),
+        ),
+        ("all/app/src/main.hype", "fn main() { }\n"),
+        ("all/b/package.hype", wrong),
+        ("all/b/src/b.hype", ""),
+        ("b/package.hype", wrong),
+        ("b/src/b.hype", ""),
+    ]);
+    let release = format!(
+        "fetching `https://example.org/b` v1.0.0\n{}",
+        told("https://example.org/b@v1.0.0/package.hype")
+    );
+    for (folder, expected) in [
+        ("app", release),
+        ("all", told("all/b/package.hype")),
+        ("b", told("b/package.hype")),
+    ] {
+        assert_eq!(remotes.hype(&["check", folder]), gave(1, "", &expected));
+    }
 }
 
 #[test]
@@ -1667,7 +1718,7 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
         ("app/package.hype", "name = \"mona.app\"\n"),
         (
             "app/src/main.hype",
-            "use std.out.Out\n\nfn main() -> u8\n        uses Out {\n    Out.write(\"hello\\n\").drop()\n    0\n}\n",
+            "use std.out.Out\n\nfn main() -> u8\n        uses Out {\n    Out.write(\"hello\\n\".as_bytes()).drop()\n    0\n}\n",
         ),
     ]);
     assert_eq!(
@@ -1723,7 +1774,7 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
     );
     remotes.write(&[(
         "app/src/main.hype",
-        "use std.out.Out\nuse tls.pki_types.server_name.ServerName\n\nfn main()\n        uses Out {\n    let name = ServerName.parse(\"example.com.\") else { return }\n    Out.print(name)\n}\n",
+        "use std.out.Out\nuse tls.server_name.ServerName\n\nfn main()\n        uses Out {\n    let name = ServerName.parse(\"example.com.\") else { return }\n    Out.print(name)\n}\n",
     )]);
     // It asks two of the systems, reads the list of the third, and connects.
     let refused = remotes.hype_in("app", &["run"]);

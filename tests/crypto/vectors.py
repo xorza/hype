@@ -1,8 +1,8 @@
 """Wycheproof's vectors as requests that `harness` answers."""
 
 import json
-import pathlib
-import subprocess
+
+import peers
 
 COMMIT = "cb2308fa39a7451e03405ef4796d62dc9924d82d"
 SOURCE = f"https://raw.githubusercontent.com/C2SP/wycheproof/{COMMIT}/testvectors_v1/"
@@ -170,11 +170,8 @@ FILES = {
 
 
 def fetched(name, folder):
-    kept = folder / COMMIT / f"{name}_test.json"
-    if not kept.exists():
-        # GitHub turns some of so many away for a while.
-        fetch = ["curl", "--fail", "--silent", "--show-error", "--retry", "5", "--create-dirs", "--output"]
-        subprocess.run([*fetch, kept, f"{SOURCE}{name}_test.json"], check=True)
+    kept = folder / f"wycheproof-{COMMIT}" / f"{name}_test.json"
+    peers.fetch(f"{SOURCE}{name}_test.json", kept)
     return json.loads(kept.read_text())
 
 
@@ -186,7 +183,7 @@ def all_requests(folder):
     """Each request with what its answer is to be, and where it is from."""
     for name, requests in FILES.items():
         count = 0
-        for group in fetched(name, pathlib.Path(folder))["testGroups"]:
+        for group in fetched(name, folder)["testGroups"]:
             for test in group["tests"]:
                 for words, is_right in requests(group, test):
                     count += 1

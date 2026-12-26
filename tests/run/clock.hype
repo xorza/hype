@@ -38,7 +38,7 @@ fn main()
     let passed = elapsed(start)
     say(if passed >= Duration(ns: 0) { 1 } else { 0 })
     // A minute is more than the case takes.
-    say(if passed < Duration(ns: 60_000_000_000) { 1 } else { 0 })
+    say(if passed < Duration.from_s(60) { 1 } else { 0 })
     // Later than the case was written, and before the year 2500, by which a wrong unit is told.
     let time = Clock.time()
     say(if time > Time.from_unix(1_782_000_000, 0) && time.date().year() < 2500 { 1 } else { 0 })

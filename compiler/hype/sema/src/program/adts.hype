@@ -1,0 +1,62 @@
+//! What the structs and the enums of a program are made of.
+
+use collections.bit_set.BitSet
+use core.alloc.Heap
+use core.map.Map
+use core.vec.Vec
+use program.adt_region.AdtRegion
+use program.def.{Def, DefId}
+use program.destroys.Destroys
+use program.field.Field
+use program.member_key.MemberKey
+use program.must_close.MustClose
+use program.shape.Shape
+use program.ty.TyId
+use program.variant.Variant
+
+/// All is found once the declarations are read, but for the shapes, each with its fields: one is made when it
+/// is asked for.
+pub struct Adts {
+    /// The fields of every struct read so far, each struct's a run in the order declared.
+    pub fields: Vec[Field],
+    /// The variants of every enum read so far, each enum's a run in the order declared.
+    pub variants: Vec[Variant],
+    /// Where each struct's field of a name is in the struct.
+    pub field_indices: Map[MemberKey, usize],
+    /// Where each enum's variant of a name is in the enum.
+    pub variant_indices: Map[MemberKey, usize],
+    /// Each struct and enum that is must-close, found once every one's fields are read.
+    pub must_close: Map[DefId, MustClose],
+    /// The enums marked `@non_exhaustive`: outside their package a `match` covers the variants
+    /// they may gain.
+    pub non_exhaustive: BitSet[Def],
+    /// The structs and enums whose value may run a destructor where it ends, for some
+    /// arguments at the least.
+    pub destroys: Map[DefId, Destroys],
+    /// The region of each struct and enum that holds a reference, found once every one's
+    /// fields are read.
+    pub regions: Map[DefId, AdtRegion],
+    /// Each struct with a `comptime if` or a `comptime for` among its members. Its own fields
+    /// are those of every branch and of one turn of every loop, where a type a loop's field has
+    /// stands as the parameter it is a field of: what any type of it may hold. Those of one type
+    /// are its shape's.
+    pub derived: BitSet[Def],
+    pub shapes: Map[TyId, Shape],
+}
+
+impl Adts {
+    pub fn new(heap: Heap) -> Adts {
+        Adts(
+            fields: Vec.new(heap),
+            variants: Vec.new(heap),
+            field_indices: Map.new(heap),
+            variant_indices: Map.new(heap),
+            must_close: Map.new(heap),
+            non_exhaustive: BitSet.new(heap, 0),
+            destroys: Map.new(heap),
+            regions: Map.new(heap),
+            derived: BitSet.new(heap, 0),
+            shapes: Map.new(heap),
+        )
+    }
+}

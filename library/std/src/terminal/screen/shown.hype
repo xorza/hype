@@ -120,8 +120,8 @@ impl Shown {
                 }
                 let is_waiting = came.is_waiting()
                 mut given = Came.Nothing
-                let bytes: *mut Array[u8, 4096] = &mut shown.bytes
-                mut wait = || unsafe { given = device.wait((*bytes).as_mut_slice(), is_waiting) }
+                let bytes = shown.bytes.as_mut_slice()
+                mut wait = || unsafe { given = device.wait(bytes, is_waiting) }
                 let call = Call.new(&mut wait)
                 mut request = Request.new(&call, task, None)
                 scheduler.pool.run(&mut request)

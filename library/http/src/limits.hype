@@ -9,12 +9,12 @@ use std.clock.Duration
 @derive(Copy)
 export struct MessageLimits {
     /// The bytes of its first line, of the line of one header and of the size of a chunk.
-    export line_max: usize = 8192,
+    export line_bytes_max: usize = 8192,
     /// The bytes of its headers, or of its trailers, each counted with 32 more.
-    export headers_max: usize = 32_768,
+    export headers_bytes_max: usize = 32_768,
     export header_count_max: usize = 100,
     /// For each next piece of a body, read or written, and for the headers of an answer.
-    export piece_time: Duration = Duration(ns: 60_000_000_000),
+    export piece_time: Duration = Duration.from_s(60),
 }
 
 /// What a client holds, and what it follows.
@@ -24,9 +24,9 @@ export struct ClientLimits {
     /// The connections it has open at once. A request for which there is none waits for its turn.
     export connection_count_max: usize = 100,
     /// One that had no request for so long is not used again, as the other end may be about to close it.
-    export quiet_time: Duration = Duration(ns: 90_000_000_000),
+    export quiet_time: Duration = Duration.from_s(90),
     /// For reaching a server, all of its addresses together, as in [Go](https://pkg.go.dev/net/http#DefaultTransport).
-    export connect_time: Duration = Duration(ns: 30_000_000_000),
+    export connect_time: Duration = Duration.from_s(30),
     /// For agreeing with a server of https on keys.
     export handshake_time: Duration = HANDSHAKE_TIME,
     /// How many redirects of one request it follows. One more is an error.
@@ -53,20 +53,20 @@ export struct ServerLimits {
     /// For agreeing with a client of https on keys.
     export handshake_time: Duration = HANDSHAKE_TIME,
     /// For a request up to its body, from the first byte on.
-    export head_time: Duration = Duration(ns: 30_000_000_000),
+    export head_time: Duration = Duration.from_s(30),
     /// A connection with no request for so long is closed.
-    export quiet_time: Duration = Duration(ns: 75_000_000_000),
+    export quiet_time: Duration = Duration.from_s(75),
     /// For the requests that are there once the server is to stop.
-    export grace_time: Duration = Duration(ns: 30_000_000_000),
+    export grace_time: Duration = Duration.from_s(30),
     /// How much is read of a body that its handler left, so that the answer comes through and the connection is of use again.
-    export unread_max: usize = 262_144,
+    export unread_bytes_max: usize = 262_144,
     /// And for how long.
-    export unread_time: Duration = Duration(ns: 5_000_000_000),
+    export unread_time: Duration = Duration.from_s(5),
 }
 
 /// As in [Kestrel](https://learn.microsoft.com/en-us/dotnet/api/microsoft.aspnetcore.server.kestrel.https.httpsconnectionadapteroptions.handshaketimeout)
 /// and [Go](https://pkg.go.dev/net/http#pkg-variables).
-comptime HANDSHAKE_TIME: Duration = Duration(ns: 10_000_000_000)
+comptime HANDSHAKE_TIME: Duration = Duration.from_s(10)
 
 /// How many answers that say that the answer is still to come are read for one request.
 pub comptime INTERIM_COUNT_MAX = 100_usize

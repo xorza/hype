@@ -8,10 +8,10 @@ use program.def.DefId
 use program.entry.Entry
 use program.error.{note, told}
 use program.names.item_name
-use program.package.Symbol
 use program.used_effect.effects_of_impl
 use source.diagnostic.Diagnostic
 use source.span.Location
+use value.symbol.Symbol
 
 /// What is wrong with an effect, an implementation of one, or a `uses`.
 @derive(Copy, Eq)

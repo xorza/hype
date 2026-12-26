@@ -7,6 +7,7 @@ use core.marker.Copy
 use core.ops.Rem
 use core.panic.{assert, panic}
 use core.sync.Atomic
+use random.handed.HandedRandom
 
 /// Where random numbers come from. The system's, with which a program starts, nobody can guess, so keys and
 /// tokens are made of them too. A test or a game that is to go the same way again puts a `SeededRandom` in
@@ -112,16 +113,6 @@ impl Random for SeededRandom {
     }
 }
 
-/// Gives the words of a list in turn.
-@when(test)
-struct Told { words: &[u64], next: Atomic[usize] }
-
-impl Random for Told {
-    fn bits(self: &Self) -> u64 {
-        self.words[self.next.add(1)]
-    }
-}
-
 test "a seed gives the same numbers for good" fn(heap: Heap) {
     with Random = SeededRandom.new(1234567) {
         assert(Random.bits() == 6457827717110365317)
@@ -148,7 +139,7 @@ test "a seed gives the same numbers for good" fn(heap: Heap) {
 
 test "each number below an end is as likely" {
     let most = 0xffff_ffff_ffff_ffff_u64
-    with Random = Told(words: &[most, most - 1, most, 0, most], next: Atomic.new(0)) {
+    with Random = HandedRandom.new(&[most, most - 1, most, 0, most]) {
         // 2^64 is one more than a number of threes, so its last word is passed over, and of fours it is a whole number.
         assert(Random.below(3_u64) == 2)
         assert(Random.below(4_u64) == 3)

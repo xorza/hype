@@ -1,7 +1,6 @@
 use allocate.Allocator
 use check_plan.check
 use code.Link
-use collections.id.Id
 use core.alloc.Heap
 use core.cmp.Eq
 use core.marker.Copy
@@ -23,13 +22,13 @@ use machine.{BranchForm, Machine, Main, Start, Status, Then}
 use names.{Item, Names}
 use plan.Plan
 use registers.Registers
-use rows.{CodeCall, CodePlace, Rows}
+use rows.{CodePlace, Rows}
 use scopes.Scopes
 use select.{Selected, Target}
 use sema.program.Program
 use sema.program.instance.{Instance, InstanceId}
-use sema.program.layouts.repr
 use sema.program.names.instance_path
+use sema.types.layouts.repr
 use sema.value.scalar.{Repr, Scalar}
 use source.source_file.FileId
 use system.System
@@ -301,10 +300,9 @@ impl[M: Machine] Writer[M] {
         } else {
             Status.Returned
         }
-        let runtime = match program.runtime_start() {
-            Some(runtime) => Some(self.names.function(Item.Instance(runtime))),
-            None => None,
-        }
+        let runtime = program
+            .runtime_start()
+            .map(|runtime| self.names.function(Item.Instance(runtime)))
         Main(runtime:, function:, status:)
     }
 
@@ -329,10 +327,7 @@ impl[M: Machine] Writer[M] {
                 self.asm.write_main(main)
             },
             .Panic => {
-                let lock = match program.panic_lock() {
-                    Some(lock) => Some(self.names.function(Item.Instance(lock))),
-                    None => None,
-                }
+                let lock = program.panic_lock().map(|lock| self.names.function(Item.Instance(lock)))
                 self.asm.write_panic(&mut self.names, system, lock)
             },
             .ThreadEntry(runtime) => {
@@ -410,7 +405,7 @@ fn line_place(program: &Program, rows: &Rows, instance: InstanceId, place: CodeP
         None => instance,
     }
     let file = program.def_file(program.instances[instance].def)
-    let at = program.files[file].line_col(place.source)
+    let at = program.sources.files()[file].line_col(place.source)
     LinePlace(file:, line: at.line + 1, col: at.col + 1)
 }
 

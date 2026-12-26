@@ -12,8 +12,8 @@ use core.string.String
 use core.sync.Mutex
 use core.vec.Vec
 use msgs.persist.{Tls12ClientSessionValue, Tls13ClientSessionValue, session, session_of_tls12}
-use pki_types.server_name.{OwnedServerName, ServerName}
 use provider.kx.KxGroup
+use server_name.{OwnedServerName, ServerName}
 use webpki.test_pki.some
 
 /// The most servers there are, of which the one that came first makes room for another.

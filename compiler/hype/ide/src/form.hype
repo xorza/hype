@@ -80,8 +80,8 @@ impl Form {
         selection: Span,
         is_one: &fn(Node) -> bool,
     ) -> Option[Form] from program {
-        let ast = program.ast(file)
-        let text = program.files()[file].text()
+        let ast = program.sources.ast(file)
+        let text = program.sources.files()[file].text()
         for nth in 0..ast.node_count() {
             let node = NodeId.new(nth)
             if !is_one(ast.node(node)) {
@@ -111,11 +111,11 @@ impl Form {
     }
 
     pub fn ast(self: &Self) -> &Ast from inner(self) {
-        self.program.ast(self.file)
+        self.program.sources.ast(self.file)
     }
 
     pub fn text(self: &Self) -> &Str from inner(self) {
-        self.program.files()[self.file].text()
+        self.program.sources.files()[self.file].text()
     }
 
     /// Whether it is the `if` of an `else if`, where nothing else may stand.

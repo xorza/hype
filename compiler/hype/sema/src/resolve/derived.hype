@@ -7,26 +7,28 @@ use core.mem.replace
 use core.panic.{panic, unreachable}
 use core.vec.Vec
 use program.adt.variant_field_index
-use program.assoc_regions.{OfRegion, through}
+use program.adt_region.region_count
 use program.audience.Audience
 use program.def.DefId
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.error.trait_error.TraitError
 use program.field.Field
+use program.local.Local
 use program.member_key.MemberKey
-use program.package.Symbol
-use program.regions
-use program.regions.{arg_regions, field_regions, region_count}
 use program.reported.Reported
-use program.shape.ShapeRegions
+use program.shape.{OfRegion, ShapeRegions}
 use program.ty.{TyId, TyKind}
 use resolve.{Resolver, types}
 use resolve.adts.{each_member, member_markers, stored_ty}
 use resolve.conditions.known_where
 use resolve.reflection.{Turns, field_type, holds, reflected, turns}
-use resolve.scope.{Local, Scope}
+use resolve.scope.Scope
 use syntax.node.{Node, NodeId, NodeList}
+use types.assoc_regions.through
+use types.regions
+use types.regions.{arg_regions, field_regions}
+use value.symbol.Symbol
 
 /// What reading the fields of one type of a derived struct holds.
 struct Reading {
@@ -130,10 +132,10 @@ pub fn shape(
     each_member(resolver, members, |resolver, member| {
         read_member(resolver, &mut reading, member)
     })?
-    let start = resolver.program.fields.len()
-    resolver.program.fields.push_all(resolver.fields.as_slice())
+    let start = resolver.program.adts.fields.len()
+    resolver.program.adts.fields.push_all(resolver.fields.as_slice())
     resolver.fields.clear()
-    let end = resolver.program.fields.len()
+    let end = resolver.program.adts.fields.len()
     Ok((fields: Run.new(start, end), regions: reading.regions.move()))
 }
 
@@ -243,7 +245,8 @@ fn derived_field(
     let symbol = written_name(resolver, name)?
     let position = resolver.fields.len()
     let shape = reading.shape
-    if resolver.program.field_indices.get(&MemberKey(def: shape, name: symbol)) is Some(first) {
+    if resolver.program.adts.field_indices.get(&MemberKey(def: shape, name: symbol)) is
+            Some(first) {
         let first = resolver.fields[*first]
         let first = resolver.program.field_location(shape, &first)
         fail resolver.error(SemaError.Trait(TraitError.DerivedTwice(name: symbol, at:, first:)))
@@ -251,9 +254,9 @@ fn derived_field(
     // Who sees the type is told where the member is declared.
     let ty = stored_ty(resolver, written, Audience.Module)?
     if resolver.program.types[ty] == TyKind.Error {
-        fail Reported()
+        fail resolver.assert_reported()
     }
-    resolver.program.field_indices.insert(MemberKey(def: shape, name: symbol), position).drop()
+    resolver.program.adts.field_indices.insert(MemberKey(def: shape, name: symbol), position).drop()
     resolver.fields.push(Field(name: symbol, ty:, visibility:, node: member))
     member_regions(resolver, reading, written, ty)
     let end = reading.regions.positions.len()

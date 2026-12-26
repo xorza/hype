@@ -3,11 +3,16 @@
 use collections.bit_set.BitSet
 use core.alloc.Heap
 use core.iter.{DoubleEndedIterator, Iterator}
+use core.panic.panic
 use core.vec.Vec
-use mir.{Block, BlockId, ENTRY, Local, Mir, Place, Point, Projection, RESULT, Statement}
+use mir.{
+    Block, BlockId, Callee, ENTRY, Local, Mir, Operand, Place, Point, Projection, RESULT, Statement,
+    callee_types,
+}
 use mir.move_paths.{Effect, MovePaths}
 use program.Program
-use program.frame.{is_lent, wait_of}
+use program.frame.WaitOf
+use types.frame.is_lent
 
 /// The call at the end of `block`, which may wait.
 pub struct HeldAt {
@@ -75,7 +80,7 @@ impl Held {
                 after.insert(local)
             }
             mut locals: BitSet[Local] = BitSet.new(heap, count)
-            let params = program.callee_types(callee).params
+            let params = callee_types(program, callee).params
             for nth in 0..args.len() {
                 if nth < params.len() && is_lent(program, params[nth]) {
                     match args[nth] {
@@ -329,4 +334,43 @@ fn written_place(mir: &Mir, at: Point) -> Option[Place] {
 /// Whether a place is in what a reference or a pointer leads to, and not in its local.
 pub fn is_behind_address(mir: &Mir, place: Place) -> bool {
     mir.projection(place).iter().any(|step| *step == Projection.Deref)
+}
+
+/// What a call waits for, or `None` for one that does not wait.
+export fn wait_of(
+    program: &Program,
+    mir: &Mir,
+    callee: Callee,
+    args: &[Operand],
+) -> Option[WaitOf] {
+    match callee {
+        .Instance(instance) => {
+            let def = program.instances[instance].def
+            if !program.is_async(def) {
+                return None
+            }
+            match program.intrinsic_of(instance) {
+                Some(.EndTurn) => Some(WaitOf.Turn),
+                // What it gives is there.
+                Some(_) => None,
+                None => Some(WaitOf.Function(instance)),
+            }
+        },
+        .Virtual(asyncness: .Async, slot:, ..) => {
+            let ty = match args[0] {
+                .Copy(place) | .Move(place) => mir.place_ty(program, place),
+                .Const(..) => panic("a closure or an implementation is no constant"),
+            }
+            let ty = match program.types[ty] {
+                .Ref(pointee:, ..) => pointee,
+                _ => ty,
+            }
+            Some(match program.types[ty] {
+                .Dyn(ty) => WaitOf.Dyn(ty:, slot:),
+                _ => WaitOf.Fn,
+            })
+        },
+        .Virtual(..) | .Pointer(..) => None,
+        .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
+    }
 }

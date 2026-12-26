@@ -1,0 +1,360 @@
+//! Long and deep texts, and the memory they take.
+
+use std::fmt::Write as _;
+use std::fs;
+use std::process::Command;
+
+use crate::SCRATCH;
+use crate::beside::library_beside;
+use crate::compiler::{COMPILER, checkers, hype};
+use crate::host::{HOST, TARGETS};
+use crate::program::Program;
+use crate::run::{End, Run, ended, printed, transcript};
+use crate::texts::{Text, deepest, trees};
+
+/// How many of each thing that nests stand in one another at most, in both compilers: one more, and the text is
+/// told to be too deep, with nothing said beside that. What stands around them takes the rest of the 256 levels.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn what_nests_is_as_deep_as_the_bootstrap_has_it() {
+    /// What is before the nest, what opens a level, what is in the innermost, what closes a level, and the
+    /// most levels.
+    type Nest<'text> = (&'text str, &'text str, &'text str, &'text str, usize);
+
+    let nests: [Nest<'_>; 12] = [
+        ("fn f() { ", "[", "1", "]", 253),
+        ("fn f() { ", "g(", "1", ")", 253),
+        ("fn f() { ", "|| ", "1", "", 253),
+        // Three levels each: two operators and the parentheses.
+        ("fn f() { ", "2 * (1 + ", "1", ")", 84),
+        // A text and its substitution.
+        ("fn f() { ", "\"${", "1", "}\"", 126),
+        // A block and the statement it is.
+        ("fn f() {\n", "{\n", "", "}\n", 127),
+        ("fn f() {\n", "comptime if a {\n", "", "}\n", 84),
+        (
+            "fn f() {\n",
+            "comptime match x {\n_ => {\n",
+            "",
+            "}\n}\n",
+            63,
+        ),
+        ("fn f() { let ", "A(", "a", ")", 252),
+        ("struct S { a: ", "*", "u8", "", 253),
+        ("struct S { a: ", "V[", "u8", "]", 253),
+        ("struct S { a: ", "fn(", "", ")", 254),
+    ];
+    let texts: Vec<(String, String)> = nests
+        .iter()
+        .enumerate()
+        .flat_map(|(nth, &(before, open, inner, close, most))| {
+            let end = match before {
+                "fn f() { let " => " = b }\n",
+                before if before.ends_with('\n') => "}\n",
+                _ => " }\n",
+            };
+            [most, most + 1].map(|count| {
+                let (open, close) = (open.repeat(count), close.repeat(count));
+                (
+                    format!("{nth}_{count}.hype"),
+                    format!("{before}{open}{inner}{close}{end}"),
+                )
+            })
+        })
+        .collect();
+    let files: Vec<(&str, &[u8])> = texts
+        .iter()
+        .map(|(path, text)| (path.as_str(), text.as_bytes()))
+        .collect();
+    let folder = SCRATCH.folder("self/nests", &files);
+    let sources: Vec<Text<'_>> = texts
+        .iter()
+        .map(|(path, text)| Text::of_file(path, text))
+        .collect();
+    for (nth, ((path, _), expected)) in texts.iter().zip(trees(&sources)).enumerate() {
+        let errors = expected.matches(": error: ").count();
+        let told = "error: nested deeper than 256 levels, ";
+        let is_past = nth % 2 == 1;
+        assert_eq!(errors, usize::from(is_past), "{path}");
+        assert_eq!(expected.contains(told), is_past, "{path}");
+        assert_eq!(
+            hype(&folder, &["syntax", path]),
+            printed(&expected),
+            "{path}"
+        );
+    }
+}
+
+/// A tree as deep as the parser takes is checked whole on the stack that each system gives a program.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_deepest_tree_is_checked() {
+    /// What opens a level, what is in the innermost, and what closes a level.
+    type Nest<'text> = (&'text str, &'text str, &'text str);
+
+    let nests: [Nest<'_>; 12] = [
+        ("0 + (", "a", ")"),
+        ("-!", "a", ""),
+        ("{ ", "a", " }"),
+        ("f(", "a", ")"),
+        ("if a > 0 { ", "a", " } else { 0 }"),
+        ("if a > 0 { 1 } else ", "{ 0 }", ""),
+        ("", "a", " + a"),
+        ("", "a", ".next()"),
+        ("S(s: ", "a", ").s"),
+        // The rest are statements.
+        ("loop {\n", "", "break\n}\n"),
+        ("while a > 0 {\n", "", "}\n"),
+        ("{\ns.s = a\n", "", "}\n"),
+    ];
+    for (nth, (open, inner, close)) in nests.into_iter().enumerate() {
+        let nested = |count: usize| {
+            let (open, close) = (open.repeat(count), close.repeat(count));
+            let end = if open.ends_with('\n') { "s.s\n" } else { "" };
+            format!(
+                "trait Next {{ fn next(self: &Self) -> Self }}\n\
+                 impl Next for i64 {{ fn next(self: &Self) -> i64 {{ *self }} }}\n\
+                 struct S {{ s: i64 }}\n\
+                 fn f(a: i64) -> i64 {{ a }}\n\
+                 fn deep(a: i64) -> i64 {{\nmut s = S(s: a)\ns.s += 1\n{open}{inner}{close}{end}\n}}\n\
+                 fn main() {{ }}\n"
+            )
+        };
+        let count = deepest(nested);
+        assert!(count >= 64, "{open}{inner}{close}: {count}");
+        let program = Program::of_case("self/deepest", &format!("nest_{nth}"), &nested(count));
+        for compiler in checkers() {
+            let run = ended(
+                Command::new(compiler).args(["check", "."]),
+                &program.folder(),
+            );
+            assert_eq!(run, printed(""), "{open}{inner}{close}: {count}");
+        }
+    }
+}
+
+/// A long function takes memory by its length, not by its square: 4,000 formatted writes are checked
+/// in 100 MB, of which the library takes 52, and 4,000 more take 48 more. Only Linux holds a process to such a limit.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_check_of_a_long_function_takes_memory_by_its_length() {
+    if !HOST.ends_with("-linux") {
+        return;
+    }
+    library_beside("self/long");
+    for (write_count, limit_mb) in [(4000, 100), (8000, 148)] {
+        let mut text = String::from("use core.fmt.Writer\n\nfn write(out: &mut Writer) {\n");
+        for nth in 0..write_count {
+            writeln!(
+                text,
+                "    let a{nth} = 1_i64\n    out.write(\"${{a{nth}}}\")"
+            )
+            .unwrap();
+        }
+        text.push_str("}\n\nfn main() { }\n");
+        let program = Program::new("self/long", &format!("writes_{write_count}"), &text);
+        for compiler in checkers() {
+            let limited = format!(
+                "ulimit -c 0 && ulimit -d {} && exec \"$@\"",
+                limit_mb * 1024
+            );
+            let mut command = Command::new("sh");
+            command
+                .args(["-c", &limited, "sh"])
+                .arg(compiler)
+                .args(["check", "."]);
+            assert_eq!(ended(&mut command, &program.folder()), printed(""));
+        }
+    }
+}
+
+/// A function of 1.2 MB of code for aarch64 is built, though a conditional branch across it reaches 1 MiB: a thousand
+/// lines copy a row of 128 bytes 16 times each. The test it begins with goes past them all, and each check of an index to
+/// the panics after them.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_function_is_longer_than_a_conditional_branch_reaches() {
+    let mut text = String::from(
+        "//- package\nname = \"corpus.far\"\nallow_unsafe = [\"hype.std\"]\ndependencies = (std: (path: \"../library/std\"))\n\
+         //- main\nuse core.panic.assert\n\ncomptime Rows = Array[Array[u64, 16], 16]\n\n\
+         @cold\nfn long(rows: &mut Rows, is_on: bool, at: usize) -> u64 {\n    if is_on {\n",
+    );
+    for nth in 0..1_000 {
+        writeln!(
+            text,
+            "        let r{nth} = rows[at + {}]\n        *rows = [{}]",
+            nth % 7,
+            vec![format!("r{nth}"); 16].join(", ")
+        )
+        .unwrap();
+    }
+    text.push_str(
+        "    }\n    rows[3][2]\n}\n\nfn main() {\n    \
+         let row = [5_u64, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]\n    \
+         mut other = row\n    other[2] = 9\n    \
+         mut rows = [other, row, row, row, row, row, row, row, row, row, row, row, row, row, row, row]\n    \
+         assert(long(&mut rows, false, 0) == 5)\n    assert(long(&mut rows, true, 0) == 9)\n}\n",
+    );
+    library_beside("self/far");
+    let program = Program::of_case("self/far", "far", &text);
+    for (target, _) in TARGETS {
+        let args = ["build", "--target", target, &program.name];
+        assert_eq!(transcript(hype(&program.above, &args)), "--- status 0\n");
+    }
+    assert_eq!(ended(&mut program.native(), &program.above), printed(""));
+}
+
+/// A body that awaits 2,000 calls is built in 120 MB, with 150 bytes a call for a debugger, and goes on after each where it left off: every
+/// third gives its value at once, so a place is come to from the call before it too. On one processor,
+/// as each more has a thread and memory of its own. Only Linux holds a process to that.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_build_of_a_long_async_body_takes_memory_by_its_length() {
+    const LIMIT_MB: usize = 120;
+
+    if !HOST.ends_with("-linux") {
+        return;
+    }
+    library_beside("self/waits");
+    let mut text = String::from(
+        "//- package\nname = \"corpus.long\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
+         dependencies = (std: (path: \"../library/std\"))\n//- main\nuse core.panic.assert\n\n\
+         @intrinsic\nunsafe fn start_run(job: &mut async fn())\n\n\
+         @intrinsic\nunsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool\n\n\
+         @intrinsic\nasync unsafe fn end_turn()\n\n\
+         async fn given(n: u32) -> u32 {\n    \
+         if n % 3 != 0 {\n        unsafe { end_turn().await() }\n    }\n    n\n}\n\n\
+         async fn long(sum: &mut u32) {\n",
+    );
+    let mut sum = 0_u32;
+    for nth in 0..2_000_u32 {
+        sum = sum.wrapping_mul(31).wrapping_add(nth);
+        writeln!(
+            text,
+            "    let n{nth} = given({nth}).await()\n    *sum = sum.wrapping_mul(31).wrapping_add(n{nth})"
+        )
+        .unwrap();
+    }
+    write!(
+        text,
+        "}}\n\n\
+         fn turns(job: &mut async fn()) -> u32 {{\n    \
+         unsafe {{ start_run(job) }}\n    \
+         mut task = 0_u8\n    mut count = 1_u32\n    \
+         while !unsafe {{ resume(job, &mut task) }} {{\n        count += 1\n    }}\n    \
+         count\n}}\n\n\
+         fn main() {{\n    mut sum = 0_u32\n    \
+         assert(turns(async || long(&mut sum).await()) == 1334)\n    \
+         assert(sum == {sum})\n}}\n"
+    )
+    .unwrap();
+    let program = Program::of_case("self/waits", "long", &text);
+    let limited = format!(
+        "ulimit -c 0 && ulimit -d {} && exec taskset -c 0 \"$@\"",
+        LIMIT_MB * 1024
+    );
+    let mut build = Command::new("sh");
+    build
+        .args(["-c", &limited, "sh"])
+        .arg(&*COMPILER)
+        .args(["build", "."]);
+    assert_eq!(ended(&mut build, &program.folder()), printed(""));
+    let debug = fs::metadata(program.executable(*HOST).with_extension("debug")).unwrap();
+    assert!(debug.len() < 2_000 * 150, "{}", debug.len());
+    assert_eq!(ended(&mut program.native(), &program.folder()), printed(""));
+}
+
+/// The nesting bound is on syntax. The next type in the chain can be declared before or after
+/// this one. Each wrapper holds one value, so a chain has the size of its one leaf.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_chain_of_named_types_may_be_longer_than_the_syntax_nests() {
+    const LAST: usize = 256;
+
+    let mut text =
+        String::from("use core.box.Box\nuse core.mem.size_of\nstruct After0 { value: u64 }\n");
+    for index in 0..LAST {
+        let next = index + 1;
+        writeln!(
+            text,
+            "struct Before{index} {{ next: Held[Array[(item: Before{next}), 1]] }}"
+        )
+        .unwrap();
+        writeln!(text, "struct After{next} {{ next: After{index} }}").unwrap();
+    }
+    writeln!(text, "struct Before{LAST} {{ value: u8 }}").unwrap();
+    writeln!(text, "comptime WIDE = size_of[After{LAST}]()").unwrap();
+    text.push_str(
+        "struct Held[T] { contents: T }\n\
+         comptime NARROW = size_of[Before0]()\n\
+         fn wide(a: Array[u8, WIDE]) -> Array[u8, 8] { a }\n\
+         fn narrow(a: Array[u8, NARROW]) -> Array[u8, 1] { a }\n\
+         struct Point { x: i32 }\n\
+         impl Point { fn y(self: &Self) -> i32 { self.x } }\n",
+    );
+    // A type nests 512 deep at most, the `Point` in its boxes among it.
+    let boxes = |count: usize, held: &str| "Box[".repeat(count) + held + &"]".repeat(count);
+    writeln!(text, "comptime Inner = {}", boxes(200, "Point")).unwrap();
+    writeln!(text, "comptime Middle = {}", boxes(200, "Inner")).unwrap();
+    writeln!(text, "comptime Outer = {}", boxes(111, "Middle")).unwrap();
+    text.push_str("fn of_boxes(at: &Outer) -> i32 { at.x + at.y() }\n");
+    let program = Program::of_case("self/records", "chain", &text);
+    for compiler in checkers() {
+        let mut check = Command::new(compiler);
+        assert_eq!(
+            ended(check.args(["check", "."]), &program.folder()),
+            printed("")
+        );
+    }
+}
+
+/// A `match` may have any number of arms: 22,500 are taken, and of 2,050 the 50 that no value reaches
+/// are each told of. The steps are bounded for each arm, which has two or three.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_match_of_any_length_is_checked_whole() {
+    library_beside("self/match");
+    let mut text = String::from("fn texts(s: &Str) -> i32 {\n    match s {\n");
+    for nth in 0..22_500 {
+        writeln!(text, "        \"k{nth}\" => {nth},").unwrap();
+    }
+    text.push_str("        _ => 0,\n    }\n}\n\nfn main() { }\n");
+    let taken = Program::new("self/match", "taken", &text);
+
+    let mut text = String::from("fn numbers(n: i32) -> i32 {\n    match n {\n");
+    let mut told = String::new();
+    for nth in 0..2_050 {
+        // The last 50 are those from 1,950 to 1,999 again, and the first arm is on the third line.
+        let number = if nth < 2_000 { nth } else { nth - 50 };
+        writeln!(text, "        {number} => 0,").unwrap();
+        if nth >= 2_000 {
+            write!(
+                told,
+                "src/main.hype:{}:9: error: no value reaches this pattern\n        {number} => 0,\n        ^^^^\n\
+                 src/main.hype:{}:9: note: every value it matches is matched here\n        {number} => 0,\n        ^^^^\n",
+                nth + 3,
+                number + 3,
+            )
+            .unwrap();
+        }
+    }
+    text.push_str("        _ => 0,\n    }\n}\n\nfn main() { }\n");
+    let unreached = Program::new("self/match", "unreached", &text);
+
+    for compiler in checkers() {
+        let mut check = Command::new(compiler);
+        assert_eq!(
+            ended(check.args(["check", "."]), &taken.folder()),
+            printed("")
+        );
+        let mut check = Command::new(compiler);
+        assert_eq!(
+            ended(check.args(["check", "."]), &unreached.folder()),
+            Run {
+                end: End::Status(1),
+                stdout: String::new(),
+                stderr: told.clone(),
+            }
+        );
+    }
+}

@@ -6,6 +6,7 @@ dependencies = (std: (path: "../library/std"))
 // Connections to a name, of those that every machine answers for itself.
 use core.alloc.Heap
 use core.fmt.Show
+use core.number.Parse
 use std.net.Net
 use std.net.address.{Address, Ip}
 use std.net.net_error.NetError
@@ -33,7 +34,7 @@ async fn is_here(heap: Heap, name: &Str) -> Result[bool, NetError]
     let v6 = Ip.parse("::1")
     mut has_v4 = false
     for ip in &ips {
-        if Some(*ip) == v4 { has_v4 = true } else if Some(*ip) != v6 { return Ok(false) }
+        if Ok(*ip) == v4 { has_v4 = true } else if Ok(*ip) != v6 { return Ok(false) }
     }
     Ok(has_v4)
 }

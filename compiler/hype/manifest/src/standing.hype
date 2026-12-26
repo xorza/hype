@@ -1,0 +1,10 @@
+use core.marker.Copy
+use workspace.Workspace
+
+/// Whether a workspace lists a package.
+@derive(Copy)
+export enum Standing {
+    Alone,
+    /// It does: `None` where the workspace's own file has errors, so what it shares is not known.
+    Member(workspace: Option[&Workspace]),
+}

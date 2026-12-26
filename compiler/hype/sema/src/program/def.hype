@@ -5,11 +5,11 @@ use core.marker.Copy
 use core.panic.panic
 use program.impl_block.ImplId
 use program.module.{Module, ModuleId}
-use program.package.Symbol
 use program.ty.TyId
 use syntax.ast.Ast
 use syntax.node.{NodeId, Visibility}
 use syntax.token.TokenId
+use value.symbol.Symbol
 
 export comptime DefId = Id[Def]
 

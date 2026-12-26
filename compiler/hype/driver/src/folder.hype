@@ -86,7 +86,7 @@ fn real_path(heap: Heap, at: &Str) -> Result[String, IoError]
 }
 
 /// A path without its `.` parts, nor a name and the `..` after it.
-fn folded(heap: Heap, whole: &Str) -> String {
+pub fn folded(heap: Heap, whole: &Str) -> String {
     // From the last part to the first: a `..` takes away the next name.
     mut rest = whole
     mut up_count = 0_usize

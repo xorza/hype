@@ -21,7 +21,7 @@ use msgs.enums.{
     CertificateStatusType, ClientCertificateType, Compression, EcCurveType, EcPointFormat,
     ExtensionType, KeyUpdateRequest, NamedGroup, PskKeyExchangeMode, ServerNameType,
 }
-use pki_types.server_name.{DnsName, ServerName}
+use server_name.{DnsName, ServerName}
 use std.random.Random
 
 /// An extension that a message may have.

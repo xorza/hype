@@ -32,6 +32,10 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   not to matter, and the line has the newer commit then. Refused: the main branch upstream, where most changes are no release yet.
 - **`export` is what a program names, and `pub` what a package's own files share**: `platform`, the pools, `big` and
   `decimal` export nothing, so a version may change them.
+- **An `export enum` that a system, a protocol or a later feature may extend is `@non_exhaustive`**, as `OpenMode`, `FileKind`, `Streams` and
+  the errors, as Rust's [`ErrorKind`](https://doc.rust-lang.org/std/io/enum.ErrorKind.html). One that stays closed though it looks as if it may grow says why in its comment, as `Ended`, `ChildRead`, `Ip` and `Ordering`; so does
+  `StopError`, as a `_` outside would drop the child that a case gives back. Refused: open unless marked closed, against the
+  [language's rule](../docs/DESIGN.md); by taste. Cost: a `_` arm in each `match` outside.
 - **A private part is tested beside its code**, by a `test`; what a program sees of the library is a case
   of `tests/run/`, which every compiler is held to and the interpreter runs too. What computes for
   long is a `test` all the same, as the interpreter would take a second over it. Refused: `export` on
@@ -109,6 +113,9 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   [`BTreeMap`](https://doc.rust-lang.org/std/collections/struct.BTreeMap.html), walked from either end and by `iter_from(&key)` from a key on.
   Refused: a `Map` whose keys are sorted at each change. Cost: a key among 100,000 is found in 60 ns, where a `Map` takes 5. A key is searched by what stands among
   the keys as it does, an `OrderOf[K]`, so one of `String` by a `&Str`.
+- **What finds by a key is equal to another where both hold the same**, of a `Map` and a `Set` in whatever order they were filled, as Python's
+  [`dict`](https://docs.python.org/3/library/stdtypes.html#mapping-types-dict) and Rust's `HashMap`, and shows as `{"a": 1}`, a `Set` as `{"a"}`, the way both write them. Neither has a `Hash`
+  or an `Ord`, which two that are equal and filled in another order would have to share. `for` over one given away gives what it owns, a key too.
 - **A key is hashed by rustc's FxHash until a block of 512 places is full, and then by SipHash-1-3 with a key of the map's own**, which the system
   gives. Keys that someone chose to be slow, 30,000 of them, take 1.2 ms for 660, and others what they took: keys nobody chose fill no such
   block. No result depends on it, as a map goes through its keys in the order they came. .NET's
@@ -187,8 +194,14 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
 - **A `Date` is in UTC, and its text is RFC 3339's with a `Z`**, one text for each date, written and read. Refused: `Time` alone, by which each program
   computes the calendar; time zones, whose table changes some times a year and is another on Windows; a text with an offset, `+02:00`, of
   which the date would not be the one written.
+- **What a text states whole is read by the trait `Parse`**, as a number is: an `Ip`, an `Address`, a `Date` and a `Method` of `http`, each with an error of
+  its own that has a text, as Rust's [`FromStr` for `IpAddr`](https://doc.rust-lang.org/std/net/enum.IpAddr.html). A number in an address has no zeros before it, a
+  port neither, which some read as the mark of base 8. Refused: an `Option`, a second shape for one thing. A `Url` takes a heap, and the names of `tls` borrow
+  their text, which the trait cannot give.
+- **A `Duration` is written `Duration.from_s(5)`, `from_ms` or `from_us`**, beside `Duration(ns:)`. Refused: `Duration.s(5)`, which reads as a field; more units, which
+  a number times 60 has.
 - **Random numbers are one effect, `Random`, with one operation, 64 bits**, and `below`, `fraction`, `pick`, `shuffle` and `fill` are written over it once. A
-  program starts with the system's, which nobody can guess, and a test or a game puts a `SeededRandom` in the place. Refused: an effect for secrets and a
+  program starts with the system's, which nobody can guess, and a test or a game puts a `SeededRandom` in the place, or a `HandedRandom`, which gives the words it was handed and then zeros. Refused: an effect for secrets and a
   generator passed by hand, as [Go](https://go.dev/blog/randv2) and [Rust](https://docs.rs/rand/latest/rand/) part them, two ways to ask for a number;
   a buffer of the system's numbers, global state. Cost: a caller can hand a library that makes a key numbers that can be guessed, and each of the
   system's is a call to it.
@@ -203,7 +216,8 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
 - **The numbers of a test follow from its name, and a case has two rows of them**, one for its values and one for what it asks `Random` for itself, so
   one more of either moves none of the other. Its values are made of 4,096 by chance and then zeros, so one that holds its own type ends, and
   of more than 65,536 is a panic. The test's own go on by chance. Refused: zeros there too, by which a test that shuffles a long list would
-  shuffle a part of it, and not say so.
+  shuffle a part of it, and not say so. `CaseNumbers`
+  is exported for the compiler, which makes the same ones to look for a smaller case.
 - **What runs the cases is three `@lang` functions of `std.random`**, which the compiler's own start of a test calls, so a test that takes nothing by
   chance has none of it. What an executable of tests is asked for by its arguments is theirs to read.
 - **A made number has first a count of bits and then those, and is an end of its type one time in ten**, so 3 comes as often as what is past 2^62.
@@ -213,6 +227,10 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   for a folder.
 - **`Out.print` takes any value with `Show`, hands on 512 bytes at a time and keeps nothing after it
   returns.** Refused: a buffer kept between calls, global state to flush at every way a program ends.
+- **`Out.write` takes bytes**, as Rust's `Write` and Go's `io.Writer` do, so an archive or a picture goes to a pipe; a text is
+  `text.as_bytes()`. A console of Windows shows U+FFFD for what is no UTF-8. Refused: an operation for texts beside it, which each
+  stand-in has to have too; an error of a console, as [Rust](https://doc.rust-lang.org/std/io/struct.Stdout.html) has, by which a
+  program that prints a name of a file fails there alone.
 - **A panic's message is written the same way, from the stack**: the heap may be what ran out.
 - **`panic` and `assert` are supplied by the compiler, so each is placed where it is called**: a call of
   `panic`, and an `assert` of a comparison that does not hold, becomes one of the library's `panic_at` and
@@ -287,7 +305,8 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   input](../docs/research/2026-12-25-f16.md#is-it-rounded-once), all 65,536 of each held by a test. Refused: the `f32`'s, wrong for 29 of them; code of its own,
   faster, until a program needs it.
 - **An `f16` has a module of its own, and `core` names the type nowhere else but in an `impl` for it**, as [the bootstrap](../compiler/c/AGENTS.md)
-  knows no such type. `Piece.F16` holds an `f32`, which has the number exactly, and `parse` hands the bits over by a pointer.
+  knows no such type. `Piece.F16` holds an `f32`, which has the number exactly, and `parse` hands the bits over by a pointer. `show_f16` and `parse_f16_bits` are exported for the
+  compiler, which the bootstrap builds, so it prints and reads one with no `f16`.
 - **Those of an `f64` have a first step in two floats, right to 2^-72 of the result, and one second step for all**, in numbers of 320 bits, which
   says on which side of the middle between two floats the result is, [Ziv's](https://dl.acm.org/doi/10.1145/114697.116813) way. The bound the first is trusted to is
   2^-68, 16 times what [was measured](../docs/research/2026-12-24-hidden-tags-and-library.md#functions-of-floats) at the most. `asin`, `acos`, `atan` and `atan2` are one function of a point. Refused:
@@ -297,8 +316,8 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
 - **One of these that changes is run against [MPFR](https://www.mpfr.org/)**: one of an `f32` for each of the 2^32 there are, which takes seconds, and the others
   for some million random numbers of each kind and CORE-MATH's lists of the hardest. The case `tests/run/float_functions` has sums of the results of
   each and the hardest ones, by MPFR. Refused: a proof of each step, kept beside it.
-- **Windows is asked through `kernel32.dll`, and for the network `ws2_32.dll` and `mswsock.dll`**, each loaded by a
-  program that uses it alone. The library splits the
+- **Windows is asked through `kernel32.dll`, for the network and a wait through `ws2_32.dll`, `mswsock.dll` and [`ntdll.dll`](#the-network), and for random
+  numbers through `bcryptprimitives.dll`**, as [Rust's `std`](https://github.com/rust-lang/rust/pull/121337) does. Each is loaded by a program that uses it alone. The library splits the
   command line itself. Refused: `CommandLineToArgvW`, which loads `shell32.dll` into every program that
   reads its arguments.
 - **A program's arguments and environment are made UTF-8 on Windows at the first use of `Env`**, into the
@@ -360,7 +379,7 @@ and all that waits goes on by `Task.call`.
 
 - **`join`, `race`, `timeout` and `blocking` are functions of the effect over its operations**, as `join` and `each` are of
   `Threads`: a generic operation has no place in the effect's table. A closure an implementation did not run, or a result it
-  did not give, is a panic, so none is `unsafe` to write. `join` and `race` are the two ends of one operation for two closures,
+  did not give, is a panic. An implementation is `std`'s alone, as nobody else can run a `Job`. `join` and `race` are the two ends of one operation for two closures,
   `both`, which needs no memory. Refused: one for a slice of them, as `each` is for a list whose length the program computes.
 - **`timeout` runs its closure in the task it is called in**, and a timer marks what waits in it as stopped. So the closure is
   not asked to be `Send`, and may use the caller's arena. Refused: a task beside a `sleep`, as a `race`.
@@ -382,11 +401,12 @@ and all that waits goes on by `Task.call`.
 - **Each place of `each` has a copy of the closure, byte for byte**, as a closure runs one call at a time, in the room it has for its
   run. What it captures is `Sync` and only read, and the copy ends nothing. The next item takes the place of one whose run has ended, so
   a server asks for memory only as more connections are open at once than ever before.
-- **`Tasks.serve` is `each` for a library that hands what it has opened to its caller**, as a server does each request. The type of its closure
+- **`Net.serve` is `each` for a library that hands what it has opened to its caller**, as a server does each request. The type of its closure
   declares `dyn Clock`, `dyn Net`, `dyn Random` and `dyn Tasks`, as what is handed over holds the library's own, which the caller's closure may ask by
-  [no other way](../docs/DESIGN.md#side-effects). It is here as a closure is copied by `unsafe` alone, which `hype.http` has none of. Refused: those effects in the type of
-  `each`, by which every closure is called through a table; a closure that makes one for each request, which could capture nothing by reference; a trait for a
-  handler, by which each server is a type.
+  [no other way](../docs/DESIGN.md#side-effects). It is here as a closure is copied by `unsafe` alone, which `hype.http` has none of, and `Net`'s as what is
+  handed over is of `Net`, so that `tasks` names nothing of the network. Each place has a copy of that closure too, and none is made for an item. Refused: those
+  effects in the type of `each`, by which every closure is called through a table; a closure that makes one for each request, which could capture nothing by
+  reference; a trait for a handler, by which each server is a type.
 - **A group of tasks belongs to the scope it was opened in**, so a `timeout` around the `accept` of a server that `each` runs stops that
   alone, and one around the `each` stops every connection.
 - **A `Channel` declares no effect, as a `Mutex` does not**, and hands a value from task to task where one waits, so each is served

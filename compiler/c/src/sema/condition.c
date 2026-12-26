@@ -17,10 +17,12 @@ const char *arch_variant(Arch arch) {
 typedef enum { SHIPPED, TESTED, BENCHED, MODE_COUNT } BuildMode;
 // How many constants that name one another are followed: past them, as where they are in a circle,
 // the constant itself is what is asked.
-enum { FOLLOWED_MAX = 16 };
+// Of how many facts what a constant holds is written at most: a longer one is what is asked, as
+// each name in it may stand for as many again.
+enum { FOLLOWED_MAX = 16, FACT_COUNT_MAX = 256 };
 struct FollowedFacts {
     BuildFacts facts;
-    bool known;
+    bool known, too_long;
 };
 enum { BUILD_COUNT = (OS_WINDOWS + 1) * (ARCH_X86_64 + 1) * MODE_COUNT, ASKED_MAX = 16 };
 static const unsigned all_builds = (1U << (unsigned)BUILD_COUNT) - 1U;
@@ -29,7 +31,8 @@ typedef enum { PLATFORM, ASKED, AND, OR } Form;
 typedef struct Question Question;
 struct BuildCondition {
     Form form;
-    size_t depth;
+    // Of a pair, of how many facts it is written, one counted again wherever it stands.
+    size_t fact_count;
     union {
         struct {
             unsigned mask;
@@ -141,6 +144,12 @@ static const BuildCondition *make(Module *m, BuildCondition value) {
     *term = value;
     return term;
 }
+static size_t fact_count(const BuildCondition *term) {
+    if (!term) {
+        return 0;
+    }
+    return term->form == AND || term->form == OR ? term->fact_count : 1;
+}
 static const BuildCondition *pair(Module *m, Form form, const BuildCondition *a,
                                   const BuildCondition *b) {
     if (implies(a, b)) {
@@ -151,13 +160,9 @@ static const BuildCondition *pair(Module *m, Form form, const BuildCondition *a,
     }
     assert(a);
     assert(b);
-    const size_t depth = a->depth > b->depth ? a->depth : b->depth;
-    if (depth >= 512) {
-        diagnose(m->syntax, (Problem){.span = span_of(m->root),
-                                      .text = "a condition has more than 512 nested parts"});
-        return NULL;
-    }
-    return make(m, (BuildCondition){.form = form, .depth = depth + 1, .value.pair = {a, b}});
+    return make(m, (BuildCondition){.form = form,
+                                    .fact_count = fact_count(a) + fact_count(b),
+                                    .value.pair = {a, b}});
 }
 const BuildCondition *both(Module *m, const BuildCondition *left, const BuildCondition *right) {
     if (!left || !right) {
@@ -533,9 +538,11 @@ static BuildFacts read_expression(const Checker *c, const Node *n, TestIs test, 
             const Checker of_constant = in_module(c, item->module);
             read->facts =
                 read_expression(&of_constant, required(item->node, R_VALUE), PLAIN_NAME, names + 1);
+            read->too_long = fact_count(read->facts.taken) > FACT_COUNT_MAX ||
+                             fact_count(read->facts.missed) > FACT_COUNT_MAX;
             read->known = true;
         }
-        return read->facts;
+        return read->too_long ? asked(c, n) : read->facts;
     }
     return asked(c, n);
 }

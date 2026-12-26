@@ -1,0 +1,34 @@
+use core.iter.Iterator
+use core.mem.replace
+use core.vec.Vec
+use program.Program
+use program.named_values.NamedType
+use program.types.NO_ARGS
+use resolve.Resolver
+use resolve.types.hold_elsewhere
+use types.subst.subst_args
+use value.ValueId
+
+/// Holds the types named before one of the values their arguments name could be computed, each
+/// of whose are now among `known`, to the bounds they state.
+pub fn hold_named(program: &mut Program, known: &[ValueId]) {
+    mut held = Vec.new(program.heap)
+    mut kept = Vec.new(program.heap)
+    for named in replace(&mut program.named_values.types, Vec.new(program.heap)) {
+        mut values = Vec.new(program.heap)
+        for arg in program.types.args.get(named.args) {
+            program.types.values_named(*arg, &mut values)
+        }
+        if values.iter().all(|value| known.contains(value)) {
+            held.push(named)
+        } else {
+            kept.push(named)
+        }
+    }
+    program.named_values.types = kept.move()
+    for NamedType(def:, args:, of:, at:) in held.move() {
+        let args = subst_args(program, args, NO_ARGS)
+        let module = program.defs[def].module
+        hold_elsewhere(&mut Resolver.new(program, module), NamedType(def:, args:, of:, at:))
+    }
+}

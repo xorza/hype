@@ -7,8 +7,8 @@ use core.panic.panic
 use function.{ENTRY, Slot}
 use inst.{Access, Op, ValueId}
 use sema.mir.{Place, Projection}
-use sema.program.layouts.field_slot
 use sema.program.ty.TyId
+use sema.types.layouts.field_slot
 use sema.value.bin_op.BinOp
 use simplify
 use variable.{Base, Bytes, Home, Mark, Named, Reach, Shown, Told, Variable}

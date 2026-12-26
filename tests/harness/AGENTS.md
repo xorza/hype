@@ -6,8 +6,10 @@ a compiler: `cargo` is needed to test Hype and not to build it. Every `cargo` co
 
 - **`src/`** — a folder of cases with the expected output beside each, a case split into packages, the changes made to
   a case, and readers of the executables and the debug info that are written.
-- **`tests/hype/`** — the compilers under test. `main.rs` holds what is of the bootstrap, and the modules what is of the
-  compiler in Hype.
+- **`tests/hype/`** — the compilers under test, a module for what is asked of them: `suites.rs` the folders of cases, `mutants.rs`
+  changed copies of these, `images.rs` what is in an executable, `commands.rs` command lines, packages and workspaces, `processes.rs` what
+  a program asks of the system, `limits.rs` what is long or deep, and a module for each tool of the compiler in Hype. `beside.rs` and
+  `compared.rs` are what they share.
 
 Decisions:
 
@@ -43,6 +45,8 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
   mistake in the code for another target is green here, even one that fails the build: CI's answer is the one that counts.
 - **`run` may take longer than the second a test has**, as each case checks the whole library again. Refused: a check of the
   functions that a program reaches alone, by which an error in the rest of a package is not told, in both compilers.
+- **`soundness.rs` runs what the bootstrap accepts of changed cases**, by `interpret`, which ends with 102 where a program does what no rule gives a meaning. That `hype` accepts the same is what the changed copies of
+  `gate-self` hold. A case with `unsafe`, or that reaches the system by more than `Out`, is left out: a change could make it do anything to this machine.
 - **`gate-self` holds the compiler in Hype to the bootstrap**, and what that one alone has, its formatter, its debug info and
   its tools, to the suites and to the readers of `src/`. It is a lane of its own, as it builds that compiler, twice: what it
   runs is the one that compiler built. Its tests are ignored ones, so a filter goes after its name too:

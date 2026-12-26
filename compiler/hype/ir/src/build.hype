@@ -20,18 +20,18 @@ use inst.{Access, Address, Callee, Class, Cond, Inst, Op, Test, ValueId}
 use leaves.{Leaves, Passed}
 use name.{Name, TABLE_ALIGN, TABLE_SIZE, slot_offset}
 use sema.mir
-use sema.mir.{LocalId, Measure, Mir, Operand, Place, Projection, RESULT, Rvalue}
+use sema.mir.{LocalId, Measure, Mir, Operand, Place, Projection, RESULT, Rvalue, callee_types}
 use sema.program.Program
 use sema.program.def.{DefId, DefKind}
 use sema.program.frame.Frame
 use sema.program.instance.{Instance, InstanceId}
 use sema.program.intrinsic.Intrinsic
-use sema.program.layouts.{
+use sema.program.ty.TyId
+use sema.types.layouts.{
     array_len, elem, field_slot, layout, range_ty, repr, second_word, stride, tag,
     variant_field_slot,
 }
-use sema.program.ty.TyId
-use sema.program.vtable.{upcast_slot, vtable}
+use sema.types.vtable.{upcast_slot, vtable}
 use sema.value.bin_op.BinOp
 use sema.value.conversion.{Conversion, ConvertTy}
 use sema.value.int
@@ -148,7 +148,7 @@ impl Builder {
             out: out.move(),
             origin:,
             result: None,
-            frame: program.frames.get(&instance),
+            frame: program.frames.get(instance),
             hidden: None,
         )
         building.function()?
@@ -160,8 +160,7 @@ impl Builder {
     fn lay_out_blocks(self: &mut Self, program: &Program, mir: &Mir) {
         self.order.clear()
         self.walk.clear()
-        self.blocks.clear()
-        self.blocks.resize(mir.blocks.len(), None)
+        self.blocks.refill(mir.blocks.len(), None)
         // Any id marks a block as met.
         self.blocks[FIRST.index()] = Some(ENTRY)
         self.walk.push((block: FIRST, taken: 0))
@@ -214,7 +213,7 @@ fn way_count(program: &Program, mir: &Mir, block: mir.BlockId) -> usize {
     match mir.blocks[block].terminator {
         .Goto(..) | .Drop(..) | .Assert(..) => 1,
         .Switch(cases:, ..) => mir.cases(cases).len() + 1,
-        .Call(callee:, ..) => if program.is_never(program.callee_types(callee).ret) {
+        .Call(callee:, ..) => if program.is_never(callee_types(program, callee).ret) {
             0
         } else {
             1
@@ -1395,7 +1394,7 @@ impl Building {
             },
             .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
         }
-        let (params:, ret:) = program.callee_types(callee)
+        let (params:, ret:) = callee_types(program, callee)
         // The function's address is no argument of it.
         let args = if callee is .Pointer(..) { &args[1..] } else { args }
         self.call(target, state, params, ret, args, dest)

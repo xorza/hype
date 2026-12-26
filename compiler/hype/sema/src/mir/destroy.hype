@@ -6,20 +6,19 @@ use core.vec.Vec
 use hir.Borrow
 use mir.{
     Block, BlockId, Callee, Case, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator,
+    virtual_callee,
 }
 use program.Program
 use program.adt.{field_count, field_ty, variant_field_ty, variants_of}
 use program.def.{DefId, DefKind}
-use program.instances.virtual_callee
 use program.lang.LangItem
-use program.layouts.position_ty
-use program.member_key.MemberKey
-use program.ownership.{has_destructor, may_destroy}
-use program.solve.solve
 use program.ty.{Arg, TyId, TyKind}
-use program.vtable.{DROP_SLOT, drop_in_place}
 use syntax.node.{Asyncness, Mutability, NodeId}
 use syntax.number_type.IntType
+use types.layouts.position_ty
+use types.ownership.{has_destructor, may_destroy}
+use types.solve.solve
+use types.vtable.DROP_SLOT
 use value.Value
 use value.bin_op.BinOp
 
@@ -46,11 +45,10 @@ impl Destroyer {
     pub fn run(program: &mut Program, mir: &mut Mir) {
         let trait_def = program.lang.get(LangItem.Destroy) else { return }
         let name = program.symbols.intern("destroy")
-        let destroy = program.trait_items.get(&MemberKey(def: trait_def, name:)) else {
+        let destroy = program.members.item(trait_def, name) else {
             panic("a checked `Destroy` declares `destroy`")
         }
         let heap = program.heap
-        let destroy = *destroy
         mut destroyer = Destroyer(program:, mir:, trait_def:, destroy:)
         // The blocks the drops add follow, and end in no `Drop` of their own.
         let block_count = destroyer.mir.blocks.len()
@@ -121,7 +119,7 @@ impl Destroyer {
             },
             .Dyn(..) | .Fn(..) => {
                 // No table says how to end what it is of where `core` declares no `drop_in_place`.
-                if drop_in_place(self.program) is None {
+                if self.program.intrinsics.drop_in_place() is None {
                     return next
                 }
                 // A `fn` held by value says where its closure is itself.

@@ -7,10 +7,11 @@ use manifest.error.ManifestError
 use program.Program
 use program.error.{note, text_at}
 use program.module.{FOLDER, ModuleId}
-use program.package.{PackageId, Symbol}
+use program.package.PackageId
 use source.diagnostic.{Diagnostic, Place, Severity}
 use source.source_file.FileId
 use source.span.{Location, Span}
+use value.symbol.Symbol
 
 /// What is wrong with the packages of a build, their manifests, options and files.
 @derive(Copy, Eq)
@@ -139,21 +140,21 @@ impl PackageError {
                     program.heap,
                     "`${program.symbols.text(part)}` names no module: a file or a folder under `${FOLDER}` is named as a name is written, and no keyword",
                 )
-                (message: message.move(), place: Place.File(program.module(module).file()))
+                (message: message.move(), place: Place.File(program.sources.modules[module].file()))
             },
             .OptionsModule(module) => {
                 let message = String.from(
                     program.heap,
                     "the module `options` is the options that `package.hype` declares, so no file is it too",
                 )
-                (message: message.move(), place: Place.File(program.module(module).file()))
+                (message: message.move(), place: Place.File(program.sources.modules[module].file()))
             },
             .CoreModule(module) => {
                 let message = String.from(
                     program.heap,
                     "`core` starts a path in the package that every other one sees, so no module of a package's own is named so",
                 )
-                (message: message.move(), place: Place.File(program.module(module).file()))
+                (message: message.move(), place: Place.File(program.sources.modules[module].file()))
             },
             .OptionUnknown(at:, package:) => (
                 message: String.from(
@@ -180,7 +181,7 @@ impl PackageError {
                 place: Place.Span(at),
             ),
             .DependencyNamesModule(at:, module:) => {
-                let file = program.files()[program.module(module).file()].name()
+                let file = program.sources.files()[program.sources.modules[module].file()].name()
                 let message = String.from(
                     program.heap,
                     "the dependency `${text_at(program, at)}` has the name the module in `${file}` starts with",
@@ -188,7 +189,7 @@ impl PackageError {
                 (message: message.move(), place: Place.Span(at))
             },
             .SharesModuleName(at:, module:) => {
-                let file = program.files()[program.module(module).file()].name()
+                let file = program.sources.files()[program.sources.modules[module].file()].name()
                 (
                     message: String.from(
                         program.heap,
@@ -204,7 +205,7 @@ impl PackageError {
 
 /// The name a package declares, and where.
 pub fn named(program: &Program, package: PackageId) -> (name: &Str, at: Location) {
-    let package = &program.packages[package]
+    let package = &program.sources.packages[package]
     let manifest = match package.manifest() {
         Ok(manifest) => manifest,
         Err(_) => { panic("a package with a name") },

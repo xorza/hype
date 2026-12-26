@@ -2,12 +2,12 @@
 //!
 //! rustls b2228364e2f5165f81be82d9d1e8f871a22cf190: rustls/src/webpki/anchors.rs
 
+use certificate_error.CertificateError
 use core.alloc.Heap
 use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
 use msgs.handshake.DistinguishedName
-use verification.error.CertificateError
 use webpki.der
 use webpki.trust_anchor.{TrustAnchor, anchor_from_trusted_cert}
 
@@ -26,6 +26,10 @@ struct Root {
     spki_end: usize,
     name_constraints_end: Option[usize],
 }
+
+/// How much a store had at some time.
+@derive(Copy)
+pub struct Mark { byte_count: usize, root_count: usize }
 
 impl RootCertStore {
     /// Create a new, empty `RootCertStore`.
@@ -49,6 +53,17 @@ impl RootCertStore {
             name_constraints_end = Some(self.bytes.len())
         }
         self.roots.push(Root(start:, subject_end:, spki_end:, name_constraints_end:))
+    }
+
+    /// How much there is, for `cut_to`.
+    pub fn mark(self: &Self) -> Mark {
+        Mark(byte_count: self.bytes.len(), root_count: self.roots.len())
+    }
+
+    /// Takes back what was added after `mark`.
+    pub fn cut_to(self: &mut Self, mark: Mark) {
+        self.bytes.truncate(mark.byte_count)
+        self.roots.truncate(mark.root_count)
     }
 
     /// The number of certificates in the store.

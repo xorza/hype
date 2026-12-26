@@ -1,5 +1,5 @@
-//! Choices and comparisons that take the same time whatever is chosen or compared. What they choose by and what
-//! they give is a `u64` that is 0 or 1.
+//! Choices and comparisons that take the same time whatever is chosen or compared. What they choose by, and what
+//! those within the package give, is a `u64` that is 0 or 1.
 //!
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/fips140/subtle/constant_time.go
 //! Go f5502b774a978526436e7e00b1ddcdd37467d183: src/crypto/internal/constanttime/constant_time.go
@@ -19,8 +19,13 @@ pub fn byte_eq(x: u8, y: u8) -> u64 {
     u64.from(x ^ y).wrapping_sub(1) >> 63
 }
 
+/// Whether the bytes are equal and as many. The time tells of the lengths, and not of where two differ.
+export fn constant_time_compare(x: &[u8], y: &[u8]) -> bool {
+    bytes_eq(x, y) == 1
+}
+
 /// 1 where the bytes are equal, and 0 where they are not or are not as many. The time tells of the lengths.
-export fn constant_time_compare(x: &[u8], y: &[u8]) -> u64 {
+pub fn bytes_eq(x: &[u8], y: &[u8]) -> u64 {
     if x.len() != y.len() {
         return 0
     }
@@ -79,17 +84,17 @@ test "bytes compare as the numbers they write" {
     for at in 0..10_usize {
         mut high = low
         high[at] += 1
-        assert(constant_time_compare(&low, &high) == 0)
+        assert(!constant_time_compare(&low, &high))
         assert(constant_time_less_or_eq_bytes(&low, &high) == 1)
         assert(constant_time_less_or_eq_bytes(&high, &low) == 0)
 
         constant_time_copy(0, &mut high, &low)
         assert(high[at] == low[at] + 1)
         constant_time_copy(1, &mut high, &low)
-        assert(constant_time_compare(&low, &high) == 1)
+        assert(constant_time_compare(&low, &high))
         assert(constant_time_less_or_eq_bytes(&low, &high) == 1)
     }
-    assert(constant_time_compare(&low, &low[..9]) == 0)
+    assert(!constant_time_compare(&low, &low[..9]))
     assert(constant_time_less_or_eq_bytes(&low[..9], &low) == 0)
-    assert(constant_time_compare(&[], &[]) == 1)
+    assert(constant_time_compare(&[], &[]))
 }

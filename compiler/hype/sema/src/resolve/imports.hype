@@ -8,7 +8,6 @@ use program.error.SemaError
 use program.error.package_error.PackageError
 use program.error.resolve_error.ResolveError
 use program.module.{Entity, Import, Module, ModuleId}
-use program.package.Symbol
 use program.record.Meaning
 use program.reported.Reported
 use resolve.Resolver
@@ -16,10 +15,11 @@ use resolve.scope.Scope
 use source.span.Location
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
+use value.symbol.Symbol
 
 /// The module a `use` brought in under `name`.
 pub fn imported_module(resolver: &Resolver, name: Symbol) -> Option[ModuleId] {
-    match resolver.program.modules[resolver.scope.module].imports.get(&name)?.target {
+    match resolver.program.sources.modules[resolver.scope.module].imports.get(&name)?.target {
         Ok(.Module(module)) => Some(module),
         Ok(.Def(..)) | Err(_) => None,
     }
@@ -29,7 +29,7 @@ pub fn imported_module(resolver: &Resolver, name: Symbol) -> Option[ModuleId] {
 /// beside it, and a dependency that has the name of a module of its package.
 pub fn imports(resolver: &mut Resolver) {
     mut clashes = Vec.new(resolver.program.heap)
-    for package in &resolver.program.packages {
+    for package in &resolver.program.sources.packages {
         let manifest = package.manifest() catch _ { continue }
         let paths = &resolver.program.paths
         for dependency in manifest.dependencies() {
@@ -45,10 +45,10 @@ pub fn imports(resolver: &mut Resolver) {
     for (at:, module:) in clashes.move() {
         resolver.error(SemaError.Package(PackageError.DependencyNamesModule(at:, module:))).drop()
     }
-    for module in resolver.program.modules.ids() {
+    for module in resolver.program.sources.modules.ids() {
         resolver.scope = Scope.of_module(resolver.program, module)
         shared_name(resolver)
-        let items = match resolver.node(resolver.program.asts[resolver.scope.file].root()) {
+        let items = match resolver.node(resolver.program.sources.ast(resolver.scope.file).root()) {
             .File(items:, ..) => items,
             // A package's options are its manifest.
             _ => { continue },
@@ -65,10 +65,10 @@ pub fn imports(resolver: &mut Resolver) {
 /// Reports the item of the module's parent that has the module's name.
 fn shared_name(resolver: &mut Resolver) {
     let module = resolver.scope.module
-    let Module(package:, path:, parent:, ..) = &resolver.program.modules[module]
-    let parent = resolver.program.packages[*package].modules.get(parent) else { return }
+    let Module(package:, path:, parent:, ..) = &resolver.program.sources.modules[module]
+    let parent = resolver.program.sources.packages[*package].modules.get(parent) else { return }
     let name = resolver.program.paths.get(*path).last() else { panic("a module has a name") }
-    if resolver.program.modules[*parent].items.get(name) is Some(def) {
+    if resolver.program.sources.modules[*parent].items.get(name) is Some(def) {
         let at = resolver.program.def_location(*def)
         resolver.error(SemaError.Package(PackageError.SharesModuleName(at:, module:))).drop()
     }
@@ -114,26 +114,25 @@ fn import_one(resolver: &mut Resolver, tokens: &[TokenId], at: Location) {
 
     // A path that starts with a dependency's name, or with `core`, and goes on, is a path in that
     // package. `core` names its own modules as any other does.
-    let package = resolver.program.modules[resolver.scope.module].package
+    let package = resolver.program.sources.modules[resolver.scope.module].package
     let is_core = resolver.program.symbols.text(path[0]) == CORE &&
-        resolver.program.core != Some(package)
-    let dependency = if is_core && resolver.program.core is Some(core) {
+        resolver.program.sources.core != Some(package)
+    let dependency = if is_core && resolver.program.sources.core is Some(core) {
         Some(core)
     } else {
-        match resolver.program.packages[package].dependencies.get(&path[0]) {
-            Some(dependency) => Some(*dependency),
-            None => None,
-        }
+        resolver.program.sources.packages[package].dependencies
+            .get(&path[0])
+            .map(|dependency| *dependency)
     }
     let (package:, start:) = match dependency {
         Some(dependency) if path.len() > 1 => { (package: dependency, start: 1_usize) },
         _ => (package:, start: 0),
     }
-    if resolver.program.record is Some(_) {
+    if resolver.program.editor is Some(_) {
         // The modules on the way.
         for end in start + 1..path.len() {
             let path = resolver.program.paths.intern(&path[start..end])
-            if resolver.program.packages[package].modules.get(&path) is Some(module) {
+            if resolver.program.sources.packages[package].modules.get(&path) is Some(module) {
                 let meaning = Meaning.Module(*module)
                 resolver.note(tokens[end - 1], meaning)
             }
@@ -143,7 +142,7 @@ fn import_one(resolver: &mut Resolver, tokens: &[TokenId], at: Location) {
         let path = resolver.program.paths.intern(&path[start..path.len() - 1])
         resolver.program.offer(Slot.Used(package:, path:)).drop()
     }
-    let modules = &resolver.program.packages[package].modules
+    let modules = &resolver.program.sources.packages[package].modules
     let whole = resolver.program.paths.intern(&path[start..])
     let parent = resolver.program.paths.intern(&path[start..path.len() - 1])
     let target: Result[Entity, Reported] = if modules.get(&whole) is Some(module) {
@@ -173,5 +172,5 @@ fn import_one(resolver: &mut Resolver, tokens: &[TokenId], at: Location) {
         return
     }
     let import = Import(target:, name: last)
-    resolver.program.modules[resolver.scope.module].imports.insert(name, import).drop()
+    resolver.program.sources.modules[resolver.scope.module].imports.insert(name, import).drop()
 }

@@ -111,6 +111,10 @@ impl[T, A: Alloc] Vec[T, A] {
         }
     }
 
+    export fn first(self: &Self) -> Option[&T] {
+        self.as_slice().first()
+    }
+
     export fn last(self: &Self) -> Option[&T] {
         self.as_slice().last()
     }
@@ -227,6 +231,12 @@ impl[T: Copy, A: Alloc] Vec[T, A] {
         self.reserve(values.len())
         unsafe { copy_values(values.as_ptr(), self.start.add(self.len), values.len()) }
         self.len += values.len()
+    }
+
+    /// Makes it `len` values, each `value`, in the memory it has where that is enough.
+    export fn refill(self: &mut Self, len: usize, value: T) {
+        self.clear()
+        self.resize(len, value)
     }
 
     /// Makes it `len` values long: more are each `value`, and those past `len` end.
@@ -407,4 +417,23 @@ impl[T, A: Alloc] Destroy for Drain[T, A] {
             }
         }
     }
+}
+
+test "a list is filled anew in the memory it has" fn(heap: Heap) {
+    mut list = Vec.from(heap, [1_u32, 2, 3, 4, 5])
+    assert(list.first() == Some(&1))
+    let room = list.room
+    list.refill(2, 0)
+    assert(list.as_slice() == &[0, 0])
+    list.refill(room, 7)
+    assert(list.len() == room)
+    assert(list.as_slice().iter().all(|x| *x == 7))
+    assert(list.room == room)
+    list.refill(room + 1, 8)
+    assert(list.len() == room + 1)
+    assert(list.first() == Some(&8))
+    assert(list.last() == Some(&8))
+    list.refill(0, 1)
+    assert(list.is_empty())
+    assert(list.first() is None)
 }

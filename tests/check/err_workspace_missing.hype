@@ -1,0 +1,2 @@
+//- workspace
+allow_unsafe = ["hype.std"]

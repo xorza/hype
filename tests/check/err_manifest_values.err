@@ -1,0 +1,21 @@
+package.hype:1:8: error: a package's name is an owner and a package, as `"mona.game"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
+name = "Corpus.values"
+       ^^^^^^^^^^^^^^^
+package.hype:2:11: error: expected a version of three numbers, as `"1.4.0"`
+version = "1.4"
+          ^^^^^
+package.hype:3:14: error: an executable is named as `"game"`: a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
+executable = "Game"
+             ^^^^^^
+package.hype:4:10: error: expected `true` or `false`
+unsafe = 1
+         ^
+package.hype:5:11: error: expected a named tuple of options, as `(audio: false, tracks_max: 8_usize)`
+options = [audio]
+          ^^^^^^^
+package.hype:6:16: error: expected an array of packages' names, as `["hype.std"]`
+allow_unsafe = "hype.std"
+               ^^^^^^^^^^
+package.hype:7:16: error: expected a named tuple of dependencies, as `(std: (path: "../std"))`
+dependencies = "std"
+               ^^^^^

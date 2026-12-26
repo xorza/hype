@@ -5,11 +5,9 @@ use core.vec.Vec
 use program.Program
 use program.def.{Def, DefId}
 use program.error.{FieldsOwner, note, text_at, told}
+use program.goal.{SOLVE_DEPTH_MAX, SUPERTRAITS_MAX, StatedPair, UnmetWhy, self_arg}
 use program.lang.LangItem
 use program.names.{def_path, step_note, trait_name, ty_name, ty_phrase}
-use program.package.Symbol
-use program.solve.{SOLVE_DEPTH_MAX, SUPERTRAITS_MAX, UnmetWhy, self_arg}
-use program.stated.StatedPair
 use program.trait_ref.TraitRef
 use program.ty.TyId
 use program.types.{DEPTH_MAX, NODES_MAX}
@@ -17,6 +15,7 @@ use program.used_effect.{is_effect, operation_of}
 use source.diagnostic.{Diagnostic, Note}
 use source.span.Location
 use syntax.node.{Asyncness, Safety}
+use value.symbol.Symbol
 
 /// What is wrong with a trait, or with an `impl` block.
 @derive(Copy, Eq)
@@ -476,7 +475,7 @@ impl TraitError {
                 if bound_at is Some(bound_at) {
                     notes = note(program, "required by this bound", bound_at)
                 }
-                for step in &program.unmet_chains[chain_start..chain_end] {
+                for step in &program.told.unmet_chains[chain_start..chain_end] {
                     notes.push(step_note(program, *step))
                 }
                 let self_ty = self_arg(program, goal)

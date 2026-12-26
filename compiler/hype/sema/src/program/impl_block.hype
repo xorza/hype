@@ -3,13 +3,12 @@ use core.cmp.Eq
 use core.hash.Hash
 use core.marker.Copy
 use core.panic.panic
-use program.NO_ARGS
 use program.def.DefId
 use program.lazy.Lazy
 use program.module.ModuleId
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, TyId, TyKind}
-use program.types.Types
+use program.types.{NO_ARGS, Types}
 use syntax.node.{Mutability, NodeId, Safety}
 
 export comptime ImplId = Id[ImplBlock]

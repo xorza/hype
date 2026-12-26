@@ -17,24 +17,23 @@ use core.mem.replace
 use core.panic.panic
 use core.vec.Vec
 use hir.{Borrow, Env, Expr, ExprId}
-use program.closure.{given_params_through, given_through}
 use program.def.DefId
 use program.error.SemaError
 use program.error.check_error.CheckError
 use program.error.place_error.PlaceError
 use program.lang.LangItem
-use program.ownership.{is_copy, is_must_close, is_unsized}
-use program.solve.solve
 use program.ty.{
     ArgsId, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, VarKind,
 }
 use program.types.Types
 use program.used_effect.is_effect
-use program.vtable.dyn_traits
 use resolve.traits
 use resolve.types.reference
 use source.span.Location
 use syntax.node.{Mutability, NodeId}
+use types.closure.{given_params_through, given_through}
+use types.ownership.{is_copy, is_must_close, is_unsized}
+use types.vtable.dyn_traits
 use value.{Value, ValueId}
 
 /// What an expression is where its value is given away. A place's value is copied where
@@ -51,14 +50,8 @@ pub(parent) fn given(checker: &mut Checker, expr: ExprId, expect: Expect, lend: 
     match checker.kind(ty) {
         .Ref(mutability: .Mutable, pointee:) => {
             // A reference is no `Option`, so what the function returns of one is what that holds.
-            let taken = match operand_hint(checker, expect).ty() {
-                Some(taken) => Some(checker.resolved(taken)),
-                None => None,
-            }
-            let mutability = match match taken {
-                Some(taken) => Some(checker.kind(taken)),
-                None => None,
-            } {
+            let taken = operand_hint(checker, expect).ty().map(|taken| checker.resolved(taken))
+            let mutability = match taken.map(|taken| checker.kind(taken)) {
                 Some(.Ref(mutability:, ..)) => mutability,
                 _ => Mutability.Mutable,
             }
@@ -439,8 +432,8 @@ fn is_unsized_to(checker: &mut Checker, found: TyId, expected: TyId, at: NodeId)
         // The effect's name alone gives a reference to an implementation: one in force, whose
         // `with` has seen that it holds no effect.
         _, .Dyn(DynTy(def:, ..)) if is_effect(checker.names.program, def) => false,
-        // One being inferred is not known to implement the trait.
-        .Infer(..), .Dyn(..) => false,
+        // One being inferred may be the `dyn` itself, but for a number.
+        .Infer(InferVar(kind: .Any, ..)), .Dyn(..) => false,
         // One that differs in its marks alone is no other `dyn`, and what fewer marks do not
         // tell is that it lacks one. One of another trait is taken as one it builds on.
         .Dyn(from), .Dyn(to) if from.unmarked() == to.unmarked() => false,
@@ -499,7 +492,7 @@ fn is_unmarked_to(checker: &mut Checker, found: TyId, expected: TyId, at: Locati
     // `from` with the marks of `to`, and taking the references that `to` does, is `to`.
     let from = match checker.kind(from), checker.kind(to) {
         .Fn(from), .Fn(to) => if from.head.threads.cover(to.head.threads) {
-            let positions = &checker.names.program.positions
+            let positions = &checker.names.program.types.positions
             let given = positions.get(to.given_params)
             let takes_more = positions.get(from.given_params).iter().all(|at| given.contains(at))
             TyKind.Fn(

@@ -1,0 +1,117 @@
+//- package
+name = "corpus.comptime_integers"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// Each operator of integers of each kind of width gives at compile time what it gives in a run, by a hash of
+// all results, where the numbers of the run are known to nobody.
+use core.mem.hidden_address
+use std.out.Out
+
+comptime AT_COMPTIME = of_all(false)
+
+fn gathered(hash: u64, bits: u64) -> u64 {
+    (hash ^ bits).wrapping_mul(1_099_511_628_211)
+}
+
+fn hide(words: &mut [u64]) {
+    hidden_address(words.as_mut_ptr().cast()).drop()
+}
+
+/// What the compiler computed of each operator, or its run did where `is_hidden`.
+fn of_all(is_hidden: bool) -> u64 {
+    mut hash = 14_695_981_039_346_656_037_u64
+    hash = of_type[i1](hash, 1, is_hidden)
+    hash = of_type[u1](hash, 1, is_hidden)
+    hash = of_type[i7](hash, 7, is_hidden)
+    hash = of_type[u7](hash, 7, is_hidden)
+    hash = of_type[i8](hash, 8, is_hidden)
+    hash = of_type[u8](hash, 8, is_hidden)
+    hash = of_type[i9](hash, 9, is_hidden)
+    hash = of_type[u9](hash, 9, is_hidden)
+    hash = of_type[i31](hash, 31, is_hidden)
+    hash = of_type[u31](hash, 31, is_hidden)
+    hash = of_type[i32](hash, 32, is_hidden)
+    hash = of_type[u32](hash, 32, is_hidden)
+    hash = of_type[i33](hash, 33, is_hidden)
+    hash = of_type[u33](hash, 33, is_hidden)
+    hash = of_type[i63](hash, 63, is_hidden)
+    hash = of_type[u63](hash, 63, is_hidden)
+    hash = of_type[i64](hash, 64, is_hidden)
+    of_type[u64](hash, 64, is_hidden)
+}
+
+/// Gathers each operator of each two of the numbers at the ends of a type of `width` bits, where it does not
+/// panic, and the shifts by each count of them that the type has.
+fn of_type[T](hash: u64, width: u64, is_hidden: bool) -> u64 {
+    comptime IS_SIGNED = T.wrapping_from(-1_i64) < T.wrapping_from(0_u64)
+    let top = 1_u64 << width - 1
+    mut numbers = [top, top + 1, top - 1, top.wrapping_sub(2), 0, 1, 0xffff_ffff_ffff_ffff]
+    mut counts = [0, 1 % width, width / 2, width - 1]
+    if is_hidden {
+        hide(&mut numbers)
+        hide(&mut counts)
+    }
+    let zero = T.wrapping_from(0_u64)
+    let least = if IS_SIGNED { T.wrapping_from(numbers[0]) } else { zero }
+    // -1 of a type with a sign.
+    let ones = T.wrapping_from(numbers[6])
+    mut hash = hash
+    for bits in &numbers {
+        let a = T.wrapping_from(*bits)
+        for made in &[!a, a.wrapping_add(a)] {
+            hash = gathered(hash, u64.wrapping_from(*made))
+        }
+        comptime if IS_SIGNED {
+            if a != least {
+                hash = gathered(hash, u64.wrapping_from(-a))
+            }
+        } else {
+            for count in &[a.count_ones(), a.leading_zeros(), a.trailing_zeros()] {
+                hash = gathered(hash, u64.from(*count))
+            }
+        }
+        for count in &counts {
+            let by = T.checked_from(*count) else { continue }
+            hash = gathered(hash, u64.wrapping_from(a << by))
+            hash = gathered(hash, u64.wrapping_from(a >> by))
+        }
+        for bits in &numbers {
+            let b = T.wrapping_from(*bits)
+            let sum = a.wrapping_add(b)
+            let difference = a.wrapping_sub(b)
+            let product = a.wrapping_mul(b)
+            for made in &[sum, difference, product, a & b, a | b, a ^ b] {
+                hash = gathered(hash, u64.wrapping_from(*made))
+            }
+            for is_so in &[a == b, a != b, a < b, a <= b, a > b, a >= b] {
+                hash = gathered(hash, if *is_so { 1 } else { 0 })
+            }
+            if if b >= zero { sum >= a } else { sum < a } {
+                hash = gathered(hash, u64.wrapping_from(a + b))
+            }
+            if if b >= zero { difference <= a } else { difference > a } {
+                hash = gathered(hash, u64.wrapping_from(a - b))
+            }
+            if b == zero {
+                continue
+            }
+            hash = gathered(hash, u64.wrapping_from(a % b))
+            // The least number by -1 is past the largest.
+            if IS_SIGNED && b == ones && a == least {
+                continue
+            }
+            hash = gathered(hash, u64.wrapping_from(a / b))
+            if product / b == a {
+                hash = gathered(hash, u64.wrapping_from(a * b))
+            }
+        }
+    }
+    hash
+}
+
+fn main()
+        uses Out {
+    let in_run = of_all(true)
+    Out.print("${AT_COMPTIME:x} ${in_run:x} ${AT_COMPTIME == in_run}")
+}

@@ -1,18 +1,18 @@
 length 0: Ok(1000), 1000 true the channel is closed
 length 1: Ok(1000), 1000 true the channel is closed
 length 64: Ok(100000), 100000 true the channel is closed
-nothing: Err(TimedOut)
+nothing: Err(the time is up)
 one: true
 full: true
 closed: true
 left: Ok("one")
-then: Err(Closed)
+then: Err(the channel is closed)
 sent: true
-first: None
-full: Some("two")
-late: Err(TimedOut), Ok("one")
-waited: Ok("three") None
-closed: Some("four")
+first: Ok(())
+full: Err("two")
+late: Err(the time is up), Ok("one")
+waited: Ok("three") Ok(())
+closed: Err("four")
 taken: Some(1), then Some(2) Some(3) None
 of a sender at 0: Some(0), then None
 of a sender at 1: Some(0), then Some(1)
@@ -23,5 +23,5 @@ each 0 at 1000: 0, 0
 tickets: true, 0 open, 10 closed, 3 first, 9 seventh
 told: true, 0 left
 --- stderr
-hype.std/src/tasks/scheduler.hype:367:13: panic: every task waits, and nothing can wake one
+hype.std/src/tasks/scheduler.hype:366:13: panic: every task waits, and nothing can wake one
 --- status 101

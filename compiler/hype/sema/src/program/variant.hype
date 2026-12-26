@@ -1,8 +1,8 @@
 use collections.id.Run
 use core.cmp.Eq
 use core.marker.Copy
-use program.package.Symbol
 use syntax.node.NodeId
+use value.symbol.Symbol
 
 /// A variant of an enum.
 @derive(Copy, Eq)

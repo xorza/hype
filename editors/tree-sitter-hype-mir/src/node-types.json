@@ -636,6 +636,16 @@
     "type": "dyn",
     "named": true,
     "fields": {
+      "marker": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "type",
+            "named": true
+          }
+        ]
+      },
       "module": {
         "multiple": true,
         "required": false,

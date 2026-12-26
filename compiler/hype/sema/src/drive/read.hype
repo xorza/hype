@@ -1,0 +1,100 @@
+//! Reads what a program declares, once, after which its bodies are checked.
+
+use core.iter.Iterator
+use core.panic.assert
+use core.vec.Vec
+use drive.settle.{compute_conditions, settle_values}
+use program.Program
+use program.def.DefId
+use program.filled.NO_BOUNDS
+use program.limits.Limits
+use program.module.ModuleId
+use program.options.set_options
+use program.progress.{Progress, Read}
+use program.trees.Trees
+use program.ty.TyKind
+use program.types.NO_ARGS
+use program.unsafe_packages.hold_to_unsafe_lists
+use resolve.{Declarations, Resolver}
+use resolve.adts.structs
+use resolve.collect.Collector
+use resolve.conditions.conditions
+use resolve.dyn_types.refuse_dyns
+use resolve.generics.generics
+use resolve.imports.imports
+use resolve.lang.{drop_in_place, lang_shapes}
+use resolve.stated_types.hold_stated_bounds
+use resolve.traits.{assoc_values, bounds, coherence, trait_impls, trait_signatures}
+use resolve.type_names.{find_type_names, type_names}
+use syntax.ast.Unreadable
+use types.named_type.hold_named
+use types.subst.fill
+
+/// Reads what the program declares, once, after which its bodies are checked: with a syntax error,
+/// or in a library that is not what the compiler asks for, nothing is left to check.
+export fn read_program(program: &mut Program, limits: Limits) {
+    assert(program.progress is .Unread)
+    // Those of files that are gone.
+    program.sources.trees = Trees.new(program.heap, program.sources.trees.unreadable)
+    program.limits = limits
+    hold_to_unsafe_lists(program)
+    for file in program.sources.files().ids() {
+        // What a manifest means says what every module of its package does.
+        let is_whole = program.sources.trees.unreadable == Unreadable.Kept ||
+            program.sources.module_of(file) is None
+        if is_whole && !program.sources.ast(file).errors().is_empty() {
+            program.progress = Progress.Stopped
+            return
+        }
+    }
+    // Each pass starts at the first module, and a program with none has nothing in it.
+    let first = program.sources.modules.ids().next() else {
+        program.progress = Progress.Done
+        return
+    }
+    Collector(program:).run()
+    set_options(program)
+    program.progress = Progress.Reading(Read.Names)
+    let nested = read_declarations(program, first) else {
+        program.progress = Progress.Stopped
+        return
+    }
+    hold_named(program, &[])
+    program.progress = Progress.Reading(Read.Structs)
+    // Each after those it holds, so none waits on the depth they nest to.
+    for def in nested.move() {
+        let args = NO_ARGS
+        let ty = program.types.intern(TyKind.Adt(def:, args:))
+        fill(program, ty, &NO_BOUNDS)
+    }
+    refuse_dyns(&mut Resolver.new(program, first), 0)
+    hold_stated_bounds(&mut Resolver.new(program, first))
+    settle_values(&mut Resolver.new(program, first))
+    type_names(&mut Resolver.new(program, first))
+    compute_conditions(program)
+    program.progress = Progress.Bodies(next: 0, end: program.defs.len())
+}
+
+/// Reads what every module declares, and says which structs hold others, each after those it
+/// holds, or `None` where what the library declares is not what the compiler asks of it.
+fn read_declarations(program: &mut Program, first: ModuleId) -> Option[Vec[DefId]] {
+    mut resolver = Resolver.new(program, first)
+    resolver.declarations = Some(Declarations.new(resolver.program.heap))
+    generics(&mut resolver)
+    imports(&mut resolver)
+    conditions(&mut resolver)
+    find_type_names(&mut resolver)
+    resolver.impls()
+    resolver.program.progress = Progress.Reading(Read.Members)
+    bounds(&mut resolver)
+    assoc_values(&mut resolver)
+    coherence(&mut resolver)
+    drop_in_place(&mut resolver)
+    let nested = structs(&mut resolver)
+    if lang_shapes(&mut resolver) is Err(_) {
+        return None
+    }
+    trait_signatures(&mut resolver)
+    trait_impls(&mut resolver)
+    Some(nested.move())
+}

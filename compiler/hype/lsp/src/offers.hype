@@ -10,7 +10,7 @@ use core.vec.Vec
 use documents.Documents
 use error_list.Style
 use ide.change.Change
-use ide.completion.{Completion, Form, Item, Rank}
+use ide.completion.{Completion, Form, Item}
 use ide.parameters.Parameters
 use position.{Encoding, range, units}
 use protocol.item_kind
@@ -135,7 +135,7 @@ pub fn workspace_edit(
     mut files: Vec[TextDocumentEdit] = Vec.new(heap)
     mut last: Option[FileId] = None
     for change in changes {
-        let source = &program.files()[change.file]
+        let source = &program.sources.files()[change.file]
         if last != Some(change.file) {
             let uri = name_of(heap, documents, source) else {
                 panic("only a file of a folder is changed")

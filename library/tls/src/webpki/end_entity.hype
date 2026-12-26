@@ -5,7 +5,7 @@
 use core.alloc.Heap
 use core.iter.Iterator
 use core.vec.Vec
-use pki_types.server_name.ServerName
+use server_name.ServerName
 use std.time.Time
 use webpki.algs.Algorithm
 use webpki.cert.Cert

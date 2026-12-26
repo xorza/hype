@@ -2,6 +2,7 @@
 
 use alloc.{Alloc, Heap}
 use cmp.Eq
+use fmt.{Show, Writer}
 use hash.Hash
 use iter.{DoubleEndedIterator, IntoIterator, Iterator}
 use map
@@ -124,5 +125,57 @@ impl[T, A: Alloc + Copy] IntoIterator for &Set[T, A] {
 
     fn into_iter(self: Self) -> Iter[T] {
         self.iter()
+    }
+}
+
+/// Each value given away, in the order they came in.
+impl[T, A: Alloc + Copy] IntoIterator for Set[T, A] {
+    type IntoIter = Drain[T, A]
+
+    fn into_iter(self: Self) -> Drain[T, A] {
+        let Set(values:) = self.move()
+        Drain(values: values.move().into_iter())
+    }
+}
+
+/// The values of a set given away.
+export struct Drain[T, A: Alloc] { values: map.Drain[T, (), A] }
+
+impl[T, A: Alloc] Iterator for Drain[T, A] {
+    type Item = T
+
+    fn next(self: &mut Self) -> Option[T] {
+        self.values.next().map(|(key:, ..)| key.move())
+    }
+
+    fn left_min(self: &Self) -> usize {
+        self.values.left_min()
+    }
+}
+
+impl[T, A: Alloc] DoubleEndedIterator for Drain[T, A] {
+    fn next_back(self: &mut Self) -> Option[T] {
+        self.values.next_back().map(|(key:, ..)| key.move())
+    }
+}
+
+/// Sets are equal where they hold the same values, whatever their order.
+impl[T: Hash + Eq, A: Alloc + Copy] Eq for Set[T, A] {
+    fn eq(self: &Self, other: &Self) -> bool {
+        self.values == other.values
+    }
+}
+
+/// `{1, 2, 3}`, in the order the values came in.
+impl[T: Show, A: Alloc + Copy] Show for Set[T, A] {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put("{")
+        for (at:, item: value) in self.iter().enumerate() {
+            if at > 0 {
+                out.put(", ")
+            }
+            out.show(&value)
+        }
+        out.put("}")
     }
 }

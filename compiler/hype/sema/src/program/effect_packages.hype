@@ -12,11 +12,10 @@ use program.def.{Def, DefId}
 use program.error.SemaError
 use program.error.package_error.PackageError
 use program.listing.{Listing, Taken, listings}
-use program.package.{PackageId, Symbol}
-use program.reported.Reported
+use program.package.{PackageId, rules_of}
 use program.warning.{Warning, WarningKind}
 use source.span.Location
-use syntax.node.Node
+use value.symbol.Symbol
 
 /// A package that uses an effect of another, by the effect's name, as a list has it.
 @derive(Copy, Eq, Hash)
@@ -26,18 +25,18 @@ pub struct EffectUse { package: PackageId, effect_name: Symbol }
 /// count, as nobody else runs one.
 pub fn note_effect_use(program: &mut Program, user: DefId, effect_def: DefId, at: Location) {
     let Def(module:, node:, ..) = program.defs[user]
-    let package = program.modules[module].package
+    let package = program.sources.modules[module].package
     let Def(module: declared, name: effect_name, ..) = program.defs[effect_def]
-    if program.modules[declared].package == package ||
-            program.asts[program.def_file(user)].node(node) is .Test(..) {
+    if program.sources.modules[declared].package == package ||
+            program.sources.ast(program.def_file(user)).node(node) is .Test(..) {
         return
     }
     let key = EffectUse(package:, effect_name:)
     // An editor has the bodies checked in another order.
-    if program.effect_uses.get(&key) is Some(first) && order(first, &at) != Ordering.Greater {
+    if program.told.effect_uses.get(&key) is Some(first) && order(first, &at) != Ordering.Greater {
         return
     }
-    program.effect_uses.insert(key, at).drop()
+    program.told.effect_uses.insert(key, at).drop()
 }
 
 /// Which of two places the program is written to have first.
@@ -51,12 +50,13 @@ fn order(a: &Location, b: &Location) -> Ordering {
 
 /// Reports each package that uses an effect it is not to use, once for each list that leaves it out. In a program
 /// with no error, each use is known, and a package listed for an effect it does not use is told of.
-pub(parent) fn hold_to_effect_lists(program: &mut Program) {
+pub fn hold_to_effect_lists(program: &mut Program) {
     mut errors: Vec[SemaError] = Vec.new(program.heap)
     mut warnings: Vec[Warning] = Vec.new(program.heap)
     for listing in &listings(program) {
         // A file that is wrong states nothing, so nothing is refused by it.
-        let allowed = effect_lists(program, listing.built[0]) catch _ { continue }
+        let rules = rules_of(program, listing.built[0]) catch _ { continue }
+        let allowed = rules.allow_effects.as_ref()
         let taken = listing.taken(program)
         for taken in &taken {
             hold_to_effect_list(program, listing, *taken, allowed, &mut errors)
@@ -66,18 +66,12 @@ pub(parent) fn hold_to_effect_lists(program: &mut Program) {
         }
     }
     for error in errors.move() {
-        program.errors.push(error)
+        program.report(error).drop()
     }
     if !program.has_error() {
-        program.warnings.push_all(warnings.as_slice())
-    }
-}
-
-fn effect_lists(program: &Program, built: PackageId) -> Result[Option[&EffectLists], Reported] {
-    let package = &program.packages[built]
-    match package.place.workspace {
-        Some(file) => Ok(program.workspace(file)?.allow_effects()),
-        None => Ok(package.manifest()?.allow_effects()),
+        for warning in warnings.move() {
+            program.told.warn(warning)
+        }
     }
 }
 
@@ -91,9 +85,9 @@ fn hold_to_effect_list(
 ) {
     let package = taken.package
     let file = listing.file
-    let manifest = program.packages[package].manifest() catch _ { return }
+    let manifest = program.sources.packages[package].manifest() catch _ { return }
     mut found: Vec[(effect_name: Symbol, at: Location)] = Vec.new(program.heap)
-    for (key: used, value: at) in &program.effect_uses {
+    for (key: used, value: at) in &program.told.effect_uses {
         if used.package == package {
             found.push((effect_name: used.effect_name, at: *at))
         }
@@ -141,8 +135,8 @@ fn tell_unused(
         let effect_name = list.effect_name
         for taken in taken {
             let package = taken.package
-            let manifest = program.packages[package].manifest() catch _ { continue }
-            if program.effect_uses.contains(&EffectUse(package:, effect_name:)) {
+            let manifest = program.sources.packages[package].manifest() catch _ { continue }
+            if program.told.effect_uses.contains(&EffectUse(package:, effect_name:)) {
                 continue
             }
             if list.packages.place_of(manifest.name()) is Some(span) {

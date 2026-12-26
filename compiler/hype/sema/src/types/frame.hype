@@ -1,0 +1,93 @@
+//! What the frame of an `async` function takes of a type.
+
+use core.iter.Iterator
+use core.panic.panic
+use program.Program
+use program.adt.captures
+use program.ty.{ArgsId, ClosureTy, TyId}
+use types.layouts.known_layout
+use value.layout.{Layout, POINTER}
+
+/// The number of the wait a run goes on from, which a frame starts with: 0 where it has not run.
+pub comptime STATE: Layout = Layout(size: 4, align: 4)
+
+/// The room of a run of a closure that nothing runs: some, so that no such closure is of no bytes.
+pub comptime NEVER_RUN: Layout = STATE
+
+/// The largest value a frame is given itself. A larger one lies with the caller, which gives its
+/// address, as moving it out would have both hold it.
+comptime GIVEN_MAX: u64 = 32
+
+/// Whether a run is given a parameter of the type by its address: a closure, as its own run lies after
+/// it, and what is large.
+export fn is_lent(program: &Program, ty: TyId) -> bool {
+    program.types[ty] is .Closure(..) || known_layout(program, ty).size > GIVEN_MAX
+}
+
+/// Where a run of a function that returns `ret` leaves its result in its frame.
+export fn result_offset(program: &Program, ret: TyId) -> u64 {
+    placed(STATE, known_layout(program, ret)).offset
+}
+
+/// Where a run is given the parameter at the position `nth` of `params` in its frame, or its address.
+export fn param_offset(program: &Program, params: &[TyId], nth: usize) -> u64 {
+    mut before = STATE
+    for param in &params[..nth] {
+        before = placed(before, given(program, *param)).layout
+    }
+    placed(before, given(program, params[nth])).offset
+}
+
+/// Where the room of a run of an `async` closure starts, from where the closure does.
+export fn room_offset(program: &Program, closure: TyId) -> u64 {
+    placed(known_layout(program, captures(program, closure)), room(program, closure)).offset
+}
+
+/// The room of a run of an `async` closure. Before every body is known, what no closure has less than.
+pub fn room(program: &Program, closure: TyId) -> Layout {
+    match program.frames.room(closure) {
+        Some(room) => room,
+        None => NEVER_RUN,
+    }
+}
+
+/// How a parameter lies in the frame it is given to.
+pub fn given(program: &Program, ty: TyId) -> Layout {
+    if is_lent(program, ty) { POINTER } else { known_layout(program, ty) }
+}
+
+/// What a frame has at the same place whatever instance it is of. Each is small, or a pointer, but a
+/// result, which is in a layout already.
+pub fn placed(before: Layout, next: Layout) -> (layout: Layout, offset: u64) {
+    before.extend(next) else { panic("a signature's values lie in a frame that is laid out") }
+}
+
+/// Whether a value of the type, or what it leads to, may be an `async` closure or hold one: its bytes
+/// are known once every body is.
+pub fn names_room(program: &Program, ty: TyId) -> bool {
+    match program.types[ty] {
+        .Closure(ClosureTy(def:, args:)) => program.is_async(def) ||
+            of_args(program, args) ||
+            match program.closures.tuple(ty) {
+                Some(captures) => names_room(program, captures),
+                // Nothing holds one of these by value.
+                None => false,
+            },
+        .Adt(args:, ..) => of_args(program, args),
+        .Tuple(fields) => program.types.tuples
+            .get(fields)
+            .iter()
+            .any(|field| names_room(program, field.ty)),
+        .ArrayTy(elem: of, ..) | .Slice(of) | .Ref(pointee: of, ..) | .Ptr(pointee: of, ..) => {
+            names_room(program, of)
+        },
+        _ => false,
+    }
+}
+
+fn of_args(program: &Program, args: ArgsId) -> bool {
+    program.types.args.get(args).iter().any(|arg| match *arg {
+        .Ty(ty) => names_room(program, ty),
+        .Value(..) => false,
+    })
+}

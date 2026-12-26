@@ -38,7 +38,7 @@ impl Kept {
             Err(.NotFound) => fail self.changed(heap, at.move()),
             Err(cause) => fail LoadError.Io(path: at.move(), cause:),
         }
-        if !self.list.holds(heap, path, bytes.as_slice()) {
+        if !self.list.holds(path, bytes.as_slice()) {
             fail self.changed(heap, at.move())
         }
         let text = String.from_bytes(bytes.move()) else {

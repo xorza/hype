@@ -9,9 +9,10 @@ use core.vec.Vec
 use program.Program
 use program.deprecated.deprecated_places
 use program.error.package_error.named
-use program.package.{PackageId, Symbol}
+use program.package.PackageId
 use source.diagnostic.{Diagnostic, Place, Severity}
 use source.span.Location
+use value.symbol.Symbol
 
 @derive(Copy)
 pub struct Warning { pub kind: WarningKind, pub at: Location }
@@ -51,22 +52,22 @@ fn message(program: &Program, kind: WarningKind) -> String {
 
 /// Keeps `warning` where a module of the package being built holds it.
 pub fn warn(program: &mut Program, warning: Warning) {
-    let module = program.file_modules[warning.at.file] else {
+    let module = program.sources.module_of(warning.at.file) else {
         panic("what is told of is in a module")
     }
-    if program.packages[program.modules[module].package].is_built() {
-        program.warnings.push(warning)
+    if program.sources.packages[program.sources.modules[module].package].is_built() {
+        program.told.warn(warning)
     }
 }
 
 /// Each warning kept, but one inside what is deprecated itself, which goes when that does.
 pub(parent) fn warning_diagnostics(program: &Program) -> Vec[Diagnostic] {
-    if program.warnings.is_empty() {
+    if program.told.warnings().is_empty() {
         return Vec.new(program.heap)
     }
     let leaving = deprecated_places(program)
     mut found = Vec.new(program.heap)
-    for warning in &program.warnings {
+    for warning in program.told.warnings() {
         if !leaving.iter().any(|of| {
             of.file == warning.at.file &&
                 of.span.start() <= warning.at.span.start() &&

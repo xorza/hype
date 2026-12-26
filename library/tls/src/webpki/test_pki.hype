@@ -2,6 +2,7 @@
 
 @when(test) module
 
+use certified_key.CertifiedKey
 use core.alloc.Heap
 use core.cmp.min
 use core.fmt.Show
@@ -12,7 +13,6 @@ use core.vec.Vec
 use crypto.ecdsa.{Curve, PrivateKey}
 use crypto.sha256
 use pki_types.alg_id.{ECDSA_P256, ECDSA_SHA256}
-use provider.sign.CertifiedKey
 use std.time.Time
 use webpki.der
 

@@ -13,8 +13,8 @@ export struct KeepAlive { export idle: Duration, export interval: Duration, expo
 
 /// What each connection has from the start, as [Go's](https://pkg.go.dev/net#KeepAliveConfig).
 pub comptime USUAL: KeepAlive = KeepAlive(
-    idle: Duration(ns: 15_000_000_000),
-    interval: Duration(ns: 15_000_000_000),
+    idle: Duration.from_s(15),
+    interval: Duration.from_s(15),
     count: 9,
 )
 
@@ -58,9 +58,7 @@ test "a time is rounded up to a second" {
     ]
     for case in &cases {
         let time = Duration(ns: case.ns)
-        let times = Times.of(
-            KeepAlive(idle: time, interval: Duration(ns: 5_000_000_000), count: 127),
-        )
+        let times = Times.of(KeepAlive(idle: time, interval: Duration.from_s(5), count: 127))
         assert(times == Times(idle_s: case.seconds, interval_s: 5, count: 127))
     }
     assert(Times.of(USUAL) == Times(idle_s: 15, interval_s: 15, count: 9))

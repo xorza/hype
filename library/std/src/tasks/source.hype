@@ -1,8 +1,8 @@
 //! What tasks wait at for an open socket.
 
-use core.cmp.Eq
 use core.marker.{Copy, Sync}
 use core.sync.Mutex
+use net.family.Family
 use tasks.Stopped
 use tasks.run.end_turn
 use tasks.scheduler.Scheduler
@@ -20,16 +20,6 @@ pub struct Source {
     state: Mutex[State],
     /// The next of those that are free.
     pub next: Option[*mut Source],
-}
-
-/// Which addresses a socket has.
-@derive(Copy, Eq)
-pub enum Family {
-    V4,
-    /// Those of IPv4 too.
-    V6,
-    /// Paths of files.
-    Unix,
 }
 
 /// One task at a time reads from a socket, and one writes to it.
@@ -79,7 +69,7 @@ impl Source {
     /// that.
     pub async unsafe fn enter(source: *mut Source, side: Side) -> Result[(), Stopped] {
         let task = this_task().await()
-        begin(task).await()?
+        unsafe { begin(task).await()? }
         mut waiter: Waiter[()] = Waiter.new(task, None)
         let at: *mut Waiter[()] = &mut waiter
         unsafe {

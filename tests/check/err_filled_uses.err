@@ -1,9 +1,6 @@
 src/main.hype:8:17: error: nothing here states the argument of `N`: a call states it in `[]`
     let bytes = Array.filled(0_u8)
                 ^^^^^
-src/main.hype:11:33: error: nothing here states the argument of `N`: a call states it in `[]`
-    let names: Array[Name, 2] = Array.filled(name)
-                                ^^^^^
 src/main.hype:11:46: error: `Name` is not copyable: `.move()` gives it away
     let names: Array[Name, 2] = Array.filled(name)
                                              ^^^^
@@ -58,15 +55,9 @@ src/main.hype:47:5: error: `Array` takes the type of its values and their number
 src/main.hype:52:22: error: `Missing` is not declared
     mut bytes: Array[Missing, 64] = Array.filled(0)
                      ^^^^^^^
-src/main.hype:53:13: error: nothing here states the argument of `N`: a call states it in `[]`
-    bytes = Array.filled(bytes[1])
-            ^^^^^
 src/main.hype:54:22: error: `Missing` is not declared
     let names: Array[Missing, 2] = Array.filled(name)
                      ^^^^^^^
-src/main.hype:54:36: error: nothing here states the argument of `N`: a call states it in `[]`
-    let names: Array[Missing, 2] = Array.filled(name)
-                                   ^^^^^
 src/main.hype:54:49: error: `Name` is not copyable: `.move()` gives it away
     let names: Array[Missing, 2] = Array.filled(name)
                                                 ^^^^

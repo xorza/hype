@@ -1,0 +1,124 @@
+//! What a program is read from: its files, and the modules and the packages they make.
+
+use collections.table.{SideTable, Table}
+use core.alloc.Heap
+use core.iter.{IntoIterator, Iterator}
+use core.map.Map
+use core.panic.{assert, panic}
+use manifest.workspace.Workspace
+use program.module.{Module, ModuleId}
+use program.package.{Package, PackageId, PathId}
+use program.reported.Reported
+use program.trees.Trees
+use source.source_file.{FileId, SourceFile}
+use syntax.ast.Ast
+
+/// Each file has its tree and what it is the text of from when it is [added](Self.add).
+export struct Sources {
+    files: Table[SourceFile],
+    asts: SideTable[SourceFile, Ast],
+    /// The module each file is the text of: none for a manifest.
+    of_files: SideTable[SourceFile, Option[ModuleId]],
+    has_syntax_error: bool,
+    export modules: Table[Module],
+    export packages: Table[Package],
+    /// The package that every other one sees by the name `core`: the first of its name.
+    export core: Option[PackageId],
+    /// The workspaces its packages are members of, by their files.
+    pub workspaces: Map[FileId, Result[Workspace, Reported]],
+    /// Those of the program this one is read after, less those that are taken.
+    pub trees: Trees,
+}
+
+impl Sources {
+    pub fn new(heap: Heap, trees: Trees) -> Sources {
+        Sources(
+            files: Table.new(heap),
+            asts: SideTable.new(heap),
+            of_files: SideTable.new(heap),
+            has_syntax_error: false,
+            modules: Table.new(heap),
+            packages: Table.new(heap),
+            core: None,
+            workspaces: Map.new(heap),
+            trees: trees.move(),
+        )
+    }
+
+    /// Adds `file`, whose tree is `ast`: the text of `module`, or a manifest.
+    pub(parent) fn add(
+        self: &mut Self,
+        file: SourceFile,
+        ast: Ast,
+        module: Option[ModuleId],
+    ) -> FileId {
+        self.has_syntax_error = self.has_syntax_error || !ast.errors().is_empty()
+        let id = self.files.push(file.move())
+        let row = self.asts.push(ast.move())
+        assert(row == id)
+        let row = self.of_files.push(module)
+        assert(row == id)
+        id
+    }
+
+    /// Adds `file`, whose tree is `ast`, as the module at `path` of `package`, below that at `parent`.
+    pub(parent) fn add_module(
+        self: &mut Self,
+        heap: Heap,
+        file: SourceFile,
+        ast: Ast,
+        package: PackageId,
+        path: PathId,
+        parent: PathId,
+    ) -> ModuleId {
+        let next = ModuleId.new(self.modules.len())
+        let file = self.add(file.move(), ast.move(), Some(next))
+        self.modules.push(Module.new(heap, package, path, parent, file))
+    }
+
+    /// The first package that declares `name`, where one does.
+    pub(parent) fn package_named(self: &Self, name: &Str) -> Option[PackageId] {
+        for id in self.packages.ids() {
+            if self.packages[id].manifest() is Ok(manifest) &&
+                    manifest.name().text.as_str() == name {
+                return Some(id)
+            }
+        }
+        None
+    }
+
+    export fn files(self: &Self) -> &Table[SourceFile] {
+        &self.files
+    }
+
+    export fn ast(self: &Self, file: FileId) -> &Ast {
+        &self.asts[file]
+    }
+
+    /// The module that `file` is the text of: none for a manifest.
+    export fn module_of(self: &Self, file: FileId) -> Option[ModuleId] {
+        self.of_files[file]
+    }
+
+    /// Whether the syntax of some file is wrong.
+    pub fn has_syntax_error(self: &Self) -> bool {
+        self.has_syntax_error
+    }
+
+    /// The trees of the modules, for a program that is read in place of this one.
+    pub fn into_trees(self: Self, heap: Heap) -> Trees {
+        let Sources(files:, asts:, of_files:, trees:, ..) = self.move()
+        mut trees = Trees.new(heap, trees.unreadable)
+        mut asts = asts.into_values().into_iter()
+        mut of_files = of_files.into_values().into_iter()
+        for file in files.into_rows() {
+            let ast = asts.next() else { panic("a file has a tree") }
+            let module = of_files.next() else { panic("a file is a module's or not") }
+            // A manifest's is of another grammar.
+            if module is Some(_) {
+                trees.push(heap, file.move(), ast.move())
+            }
+        }
+        trees
+    }
+}

@@ -9,19 +9,16 @@ use core.hash.Hash
 use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
-use core.mem.replace
 use core.panic.{assert, unreachable}
 use core.string.String
 use core.vec.Vec
 use program.Program
-use program.comptime_value.Comptime
-use program.def.{Def, DefId, Parent}
+use program.def.{Def, DefId}
 use program.impl_block.ImplId
+use program.instance.specialized
 use program.module.ModuleId
-use program.specialize.specialized
 use syntax.node.{NodeId, TestKind}
 use target.platform.{Arch, Os}
-use value.Value
 
 pub comptime ConditionId = Id[Condition]
 
@@ -52,10 +49,13 @@ pub enum Condition {
 @derive(Copy, Eq, Hash)
 struct Pair { known: ConditionId, needed: ConditionId }
 
-/// A `comptime` binding of a module as what a condition names, which holds or does not, with how
-/// many bindings lead to it.
+/// A `comptime` binding of a module as what a condition names, with how many bindings lead to it.
 @derive(Copy, Eq, Hash)
-pub struct Followed { pub def: DefId, pub depth: u32, pub holds: bool }
+pub struct Followed { pub def: DefId, pub depth: u32 }
+
+/// What is known where something holds, and where it does not.
+@derive(Copy)
+pub struct Told { pub holds: ConditionId, pub fails: ConditionId }
 
 /// One build, as far as a condition asks.
 @derive(Copy)
@@ -89,18 +89,20 @@ pub enum Under {
 }
 
 @derive(Copy, Eq)
-struct Absent { module: ModuleId, of: Under }
+pub struct Absent { pub module: ModuleId, pub of: Under }
 
 /// The conditions of a program, and what stands under each.
 pub struct Conditions {
     heap: Heap,
     rows: Interner[Condition],
+    /// Of how many facts each of `rows` is written.
+    fact_counts: Vec[usize],
     asked: StrInterner,
     /// How each expression of `asked` was first written.
     written: Vec[String],
     pub stated: Vec[Stated],
-    /// What is known by each binding that a condition named.
-    pub followed: Map[Followed, ConditionId],
+    /// What is known by each binding that a condition named, or `None` where that is too long.
+    pub followed: Map[Followed, Option[Told]],
     /// Whether the second holds wherever the first does, for each pair asked.
     implied: Map[Pair, bool],
     /// The condition of each file, block and definition that states one, its file's with it: any
@@ -109,7 +111,7 @@ pub struct Conditions {
     of_impl: Map[ImplId, ConditionId],
     of_def: Map[DefId, ConditionId],
     /// The files and the definitions whose own condition does not hold in this build.
-    absent: Vec[Absent],
+    pub absent: Vec[Absent],
 }
 
 pub comptime ALWAYS = ConditionId.new(0)
@@ -120,12 +122,10 @@ comptime ASKED_MAX = 16_usize
 
 impl Conditions {
     pub fn new(heap: Heap) -> Self {
-        mut rows = Interner.new(heap)
-        let always = rows.intern(Condition.Always)
-        assert(always == ALWAYS)
-        Conditions(
+        mut conditions = Conditions(
             heap:,
-            rows: rows.move(),
+            rows: Interner.new(heap),
+            fact_counts: Vec.new(heap),
             asked: StrInterner.new(heap),
             written: Vec.new(heap),
             stated: Vec.new(heap),
@@ -136,10 +136,30 @@ impl Conditions {
             of_def: Map.new(heap),
             absent: Vec.new(heap),
         )
+        let always = conditions.kept(Condition.Always)
+        assert(always == ALWAYS)
+        conditions
+    }
+
+    fn kept(self: &mut Self, condition: Condition) -> ConditionId {
+        let id = self.rows.intern(condition)
+        if id.index() == self.fact_counts.len() {
+            self.fact_counts.push(match condition {
+                .Always => 0,
+                .Fact(..) => 1,
+                .And(a:, b:) | .Or(a:, b:) => self.fact_count(a) + self.fact_count(b),
+            })
+        }
+        id
+    }
+
+    /// Of how many facts `condition` is written, one counted again wherever it stands.
+    pub fn fact_count(self: &Self, condition: ConditionId) -> usize {
+        self.fact_counts[condition.index()]
     }
 
     pub fn fact(self: &mut Self, fact: Fact, holds: bool) -> ConditionId {
-        self.rows.intern(Condition.Fact(fact:, holds:))
+        self.kept(Condition.Fact(fact:, holds:))
     }
 
     /// The fact that the expression of the tokens `key` holds, `written` so.
@@ -157,7 +177,7 @@ impl Conditions {
         } else if self.implies(b, a) {
             b
         } else {
-            self.rows.intern(Condition.And(a:, b:))
+            self.kept(Condition.And(a:, b:))
         }
     }
 
@@ -167,7 +187,7 @@ impl Conditions {
         } else if self.implies(b, a) {
             a
         } else {
-            self.rows.intern(Condition.Or(a:, b:))
+            self.kept(Condition.Or(a:, b:))
         }
     }
 
@@ -337,27 +357,6 @@ fn variant_name[T](value: &T) -> &Str from static {
     }
 }
 
-/// Computes each `@when`, so one that is wrong is told of.
-pub fn compute_conditions(program: &mut Program) {
-    let name = program.symbols.intern("when")
-    let stated = replace(&mut program.conditions.stated, Vec.new(program.heap))
-    for each in &stated {
-        let Stated(module:, node:, known:, of:) = *each
-        let def = program.push_computed(module, Parent.Module, name, node)
-        program.conditions.set_def(def, known)
-        let at = program.node_location(program.modules[module].file, node)
-        // What is wrong with it is reported.
-        match program.comptime_value(def, at, &[]) {
-            Ok(Comptime(value: .Value(value), ..)) => {
-                if program.types.values[value] == Value.Bool(false) {
-                    program.conditions.absent.push(Absent(module:, of:))
-                }
-            },
-            _ => { },
-        }
-    }
-}
-
 /// Whether the test `def` is there in this build.
 pub fn is_test_there(program: &Program, def: DefId) -> bool {
     let module = program.defs[def].module
@@ -369,7 +368,7 @@ pub fn is_test_there(program: &Program, def: DefId) -> bool {
 pub fn condition_of_impl(program: &Program, block: ImplId) -> ConditionId {
     match program.conditions.of_impl.get(&block) {
         Some(stated) => *stated,
-        None => program.conditions.of_module(program.impls[block].module),
+        None => program.conditions.of_module(program.defs.impls[block].module),
     }
 }
 

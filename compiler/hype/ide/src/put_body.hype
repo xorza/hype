@@ -13,7 +13,6 @@ use sema.code.Code
 use sema.code.called.{Argument, Called, called}
 use sema.program.Program
 use sema.program.audience.sees
-use sema.program.def.{DefId, Parent}
 use sema.program.member_key.NodeKey
 use sema.program.module.ModuleId
 use sema.program.record.NameUse
@@ -51,8 +50,8 @@ pub fn put_body(
     rewrite: &mut Rewrite,
 ) -> Option[()] {
     let heap = program.heap
-    let ast = program.ast(file)
-    let text = program.files()[file].text()
+    let ast = program.sources.ast(file)
+    let text = program.sources.files()[file].text()
     let Named(at:, ..) = named_whole(program, file, selection)?
     let code = Code.around(program, file, at)?
     let call = call_of(ast, at.start())?
@@ -67,13 +66,16 @@ pub fn put_body(
         return None
     }
     let of = program.def_file(called.def)
-    let body = match program.ast(of).node(program.defs[called.def].node) {
+    let body = match program.sources.ast(of).node(program.defs[called.def].node) {
         .Fn(body: Some(body), ..) => body,
         _ => return None,
     }
     let among = [
         Location(file:, span: rewrite.item_around(ast.span(text, call))),
-        Location(file: of, span: program.ast(of).span(program.files()[of].text(), body)),
+        Location(
+            file: of,
+            span: program.sources.ast(of).span(program.sources.files()[of].text(), body),
+        ),
     ]
     let this = rewrite.new_name("this", &among)
     mut put = Put(
@@ -152,8 +154,8 @@ impl Put {
 
     /// Whether the argument `nth` has `name`, but for one after a dot.
     fn names_in(self: &Self, nth: usize, name: &Str) -> bool {
-        let ast = self.program.ast(self.file)
-        let text = self.program.files()[self.file].text()
+        let ast = self.program.sources.ast(self.file)
+        let text = self.program.sources.files()[self.file].text()
         let tokens = ast.tokens()
         let node = self.called.args[nth].node
         (ast.first_token(node).index()..ast.last_token(node).index() + 1).any(|at| {
@@ -166,7 +168,11 @@ impl Put {
     /// The text of a name in the file of the function.
     fn name_of(self: &Self, token: TokenId) -> &Str from inner(self) {
         let program = self.program
-        token_text(program.ast(self.of).tokens(), program.files()[self.of].text(), token)
+        token_text(
+            program.sources.ast(self.of).tokens(),
+            program.sources.files()[self.of].text(),
+            token,
+        )
     }
 
     /// The name that a `let` in the body's place has for one that the body binds.
@@ -181,8 +187,8 @@ impl Put {
 
     /// What the body is alone, where that may stand for the call with no block around it.
     fn expression(self: &Self) -> Option[NodeId] {
-        let ast = self.program.ast(self.of)
-        let text = self.program.files()[self.of].text()
+        let ast = self.program.sources.ast(self.of)
+        let text = self.program.sources.files()[self.of].text()
         let statement = match ast.node(self.body) {
             .Block(statements) if statements.len() == 1 => ast.list(statements)[0],
             _ => return None,
@@ -195,7 +201,7 @@ impl Put {
         // One that gives nothing may be no expression, as `a = b`.
         let gives = ast.node(self.program.defs[self.called.def].node) is .Fn(ret: Some(_), ..)
         let is_statement = self.parents.of(self.call) is Some(above) &&
-            self.program.ast(self.file).node(above) is .Block(_)
+            self.program.sources.ast(self.file).node(above) is .Block(_)
         (gives || is_statement).then(|| unwrapped(ast, statement))
     }
 
@@ -206,8 +212,8 @@ impl Put {
         changes: &mut Vec[Edit],
     ) -> Option[Option[Node]] {
         let heap = self.program.heap
-        let ast = self.program.ast(self.of)
-        let text = self.program.files()[self.of].text()
+        let ast = self.program.sources.ast(self.of)
+        let text = self.program.sources.files()[self.of].text()
         let parents = Parents.new(heap, ast)
         mut written: Option[Node] = None
         for nth in 0..self.placed.len() {
@@ -256,9 +262,9 @@ impl Put {
     /// The call as `one`, the expression that the body is.
     fn in_expression(self: &Self, one: NodeId, mut changes: Vec[Edit]) -> Option[Vec[Piece]] {
         let heap = self.program.heap
-        let ast = self.program.ast(self.file)
-        let of = self.program.ast(self.of)
-        let text = self.program.files()[self.of].text()
+        let ast = self.program.sources.ast(self.file)
+        let of = self.program.sources.ast(self.of)
+        let text = self.program.sources.files()[self.of].text()
         let at = of.span(text, one)
         if self.parents.is_in_text(ast, self.call) && text[at.start()..at.end()].contains("\n") {
             return None
@@ -278,9 +284,9 @@ impl Put {
 
     /// The call as a block of the body, after a `let` for each argument that is one.
     fn in_block(self: &Self, mut changes: Vec[Edit], rewrite: &mut Rewrite) -> Option[Vec[Piece]] {
-        let ast = self.program.ast(self.file)
-        let of = self.program.ast(self.of)
-        let text = self.program.files()[self.of].text()
+        let ast = self.program.sources.ast(self.file)
+        let of = self.program.sources.ast(self.of)
+        let text = self.program.sources.files()[self.of].text()
         if self.parents.is_in_text(ast, self.call) {
             return None
         }
@@ -318,7 +324,10 @@ impl Put {
         if self.name_of(arg.token) == "self" {
             out.push(Piece.Declares(self.this))
         } else {
-            let at = program.ast(self.of).tokens().span(program.files()[self.of].text(), arg.token)
+            let at = program.sources
+                .ast(self.of)
+                .tokens()
+                .span(program.sources.files()[self.of].text(), arg.token)
             out.push(Piece.Kept(file: self.of, at:))
         }
         if arg.is_taken_for_another || !arg.numbers.is_empty() {
@@ -341,8 +350,8 @@ impl Put {
         rewrite: &mut Rewrite,
     ) -> Option[()] {
         let program = self.program
-        let ast = program.ast(self.of)
-        let text = program.files()[self.of].text()
+        let ast = program.sources.ast(self.of)
+        let text = program.sources.files()[self.of].text()
         let tokens = ast.tokens()
         let whole = ast.span(text, self.body)
         let is_here = program.defs[self.called.def].module == module
@@ -360,7 +369,8 @@ impl Put {
                 .Declared(_) if word == "Self" => if !self.called.is_of_one_type { return None },
                 .Declared(node) => {
                     // What it stands for is stated by the call alone.
-                    if program.ast(node.file).node(node.node) is .TypeParam(..) | .ValueParam(..) {
+                    if program.sources.ast(node.file).node(node.node) is
+                            .TypeParam(..) | .ValueParam(..) {
                         return None
                     }
                     if is_here {
@@ -397,8 +407,8 @@ impl Put {
     /// Whether code of `module` may name what `node` declares.
     fn is_seen(self: &Self, node: NodeKey, module: ModuleId) -> bool {
         let program = self.program
-        let of = program.file_modules[node.file] else { return false }
-        let visibility = match program.ast(node.file).node(node.node) {
+        let of = program.sources.module_of(node.file) else { return false }
+        let visibility = match program.sources.ast(node.file).node(node.node) {
             .FieldDecl(visibility:, ..) => visibility,
             _ => match def_of(program, node) {
                 // What a trait declares is seen where that is.

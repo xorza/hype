@@ -1,6 +1,5 @@
 //! `fmt`: the files of a package in the one style, or the text of the standard input.
 
-use asked
 use collections.table.Table
 use core.alloc.Heap
 use core.cmp.Eq
@@ -10,9 +9,9 @@ use core.string.String
 use core.vec.Vec
 use fmt.format_tree.format
 use load_error.LoadError
-use package_files.{
-    exists, folder_of, manifest, modules, of_path, read, replace, source, unmarked, workspace,
-}
+use manifest.workspace.WORKSPACE_FILE
+use package_files.{manifest, modules, of_path, read, replace, source, unmarked}
+use package_graph.PackageGraph
 use reader.Reader
 use source.hidden_char.{BYTE_ORDER_MARK, Untrusted}
 use source.source_file.SourceFile
@@ -67,14 +66,14 @@ pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[boo
     mut files = Table.new(heap)
     // A row a file.
     mut rows: Vec[Row] = Vec.new(heap)
-    let packages = asked.packages(heap, folder, Reader.Formatter)?
-    let workspace = workspace(heap, folder)
-    if exists(heap, workspace.as_str())? {
-        let file = read(heap, workspace.move(), Reader.Command)?
+    let graph = PackageGraph.asked(heap, folder, Reader.Formatter)?
+    if graph.asked_workspace is Some(place) {
+        let (at:, ..) = graph.workspaces[place].folder.file(heap, WORKSPACE_FILE)
+        let file = read(heap, at.move(), Reader.Command)?
         push(heap, file.move(), true, &mut files, &mut rows)?
     }
-    for package in &packages {
-        let package = folder_of(package.as_str())
+    for root in &graph.roots {
+        let package = graph.nodes[*root].folder.at.as_str()
         let file = read(heap, manifest(heap, package), Reader.Command)?
         push(heap, file.move(), true, &mut files, &mut rows)?
         for module in modules(heap, package)? {

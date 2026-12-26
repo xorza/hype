@@ -1,7 +1,8 @@
-use collections.id.Id
+use collections.id.{Id, Run}
 use core.cmp.Eq
 use core.hash.Hash
 use core.marker.Copy
+use program.Program
 use program.def.DefId
 use program.ty.ArgsId
 use source.span.Location
@@ -21,4 +22,20 @@ pub struct DefaultTaken { pub item: DefId, pub args: ArgsId, pub at: Location }
 /// What an instance of a generic function was first reached by: a call, with the instance it is
 /// written in, or with none the header of an impl that takes the function as a default, `at`.
 @derive(Copy, Eq)
-pub struct Caller { pub(parent) instance: Option[InstanceId], pub(parent) at: Location }
+pub struct Caller { pub instance: Option[InstanceId], pub at: Location }
+
+/// The errors found in the body of one instance: a run of the program's.
+@derive(Eq)
+pub struct InstanceErrors { pub errors: Run, pub instance: InstanceId }
+
+/// The instance `def` is the body of, or a comptime value in it, where it is one of a
+/// function that reflects.
+pub fn specialized(program: &Program, def: DefId) -> Option[Instance] {
+    let instance = program.defs.specialized.get(&def)?
+    Some(program.instances[*instance])
+}
+
+/// What an instance is: its function and the arguments of the function's parameters.
+pub fn instance(program: &Program, instance: InstanceId) -> Instance {
+    program.instances[instance]
+}

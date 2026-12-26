@@ -16,10 +16,10 @@ use program.error.check_error.CheckError
 use program.error.place_error.PlaceError
 use program.lang.LangItem
 use program.lang_operator.LangOperator
-use program.ownership.is_unsized
 use program.ty.{TyId, VarKind}
 use syntax.node.{BinaryOp, Mutability, NodeId, UnaryOp}
 use syntax.number_type.Signedness
+use types.ownership.is_unsized
 use value.bin_op.BinOp
 use value.un_op.UnOp
 

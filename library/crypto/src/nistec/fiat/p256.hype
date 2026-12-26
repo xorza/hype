@@ -8,7 +8,7 @@ use nistec.fiat.p256_fiat64.{
     p256_add, p256_from_bytes, p256_from_montgomery, p256_mul, p256_one, p256_selectznz,
     p256_square, p256_sub, p256_to_bytes, p256_to_montgomery,
 }
-use subtle.{constant_time_compare, constant_time_less_or_eq_bytes}
+use subtle.{bytes_eq, constant_time_less_or_eq_bytes}
 
 /// An integer modulo 2²⁵⁶ - 2²²⁴ + 2¹⁹² + 2⁹⁶ - 1. The all-zero value is a valid element.
 @derive(Copy)
@@ -35,12 +35,12 @@ impl P256Element {
 
     /// 1 where the two are equal, and 0 where they are not.
     pub fn equal(self: &Self, t: &P256Element) -> u64 {
-        constant_time_compare(&self.bytes(), &t.bytes())
+        bytes_eq(&self.bytes(), &t.bytes())
     }
 
     /// 1 where it is 0, and 0 where it is not.
     pub fn is_zero(self: &Self) -> u64 {
-        constant_time_compare(&self.bytes(), &Array[u8, P256_ELEMENT_LEN].filled(0))
+        bytes_eq(&self.bytes(), &Array[u8, P256_ELEMENT_LEN].filled(0))
     }
 
     /// The 32-byte big-endian encoding.

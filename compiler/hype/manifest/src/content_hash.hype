@@ -6,13 +6,12 @@ use core.hash.Hash
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
-use core.vec.Vec
 use std.hex
 
 /// The hash of what a repository holds at one commit, `h1:` and 64 digits: that of the text of its
 /// [`ContentList`](content_list::ContentList). The form's name stands first, so another can follow.
 @derive(Copy, Eq, Hash)
-export struct ContentHash { digest: Array[u8, 32] }
+export struct ContentHash { digest: Array[u8, DIGEST_LEN] }
 
 comptime FORM: &Str = "h1:"
 
@@ -28,12 +27,8 @@ impl ContentHash {
         Some(hash)
     }
 
-    pub fn of_bytes(heap: Heap, bytes: &[u8]) -> Self {
-        mut out = Vec.new(heap)
-        digest(heap, bytes, &mut out)
-        mut hash = ContentHash(digest: Array.filled(0))
-        hash.digest.as_mut_slice().copy_from(out.as_slice())
-        hash
+    pub fn of_bytes(bytes: &[u8]) -> Self {
+        ContentHash(digest: digest(bytes))
     }
 
     /// Its digits alone, which name a folder on every system.
@@ -52,7 +47,7 @@ test "a hash is written and read" fn(heap: Heap) {
     // Of nothing.
     let none = "h1:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     let read = ContentHash.new(none) else { panic("a hash") }
-    assert(ContentHash.of_bytes(heap, &[]) == read)
+    assert(ContentHash.of_bytes(&[]) == read)
     assert(String.from(heap, read).as_str() == none)
     assert(read.digits(heap).as_str() == &none[3..])
     assert(ContentHash.of_digits(&none[3..]) == Some(read))

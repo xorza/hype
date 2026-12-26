@@ -4,11 +4,12 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
 
+use crate::SCRATCH;
+use crate::beside::{library_beside, package_beside, repository_beside, workspace};
 use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, executable_name};
 use crate::program::Program;
 use crate::run::{End, Run, ended, fed, gave, printed};
-use crate::{SCRATCH, library_beside, package_beside, repository_beside, workspace};
 
 /// Tests that end in each way there is, the first of them the slowest.
 const TESTED: &str = r#"//- package
@@ -57,11 +58,11 @@ use std.clock.Duration
 use std.tasks.{Stopped, Tasks}
 
 test "waits" async fn() -> Result[(), Stopped] uses Tasks {
-    Tasks.sleep(Duration(ns: 1000)).await()
+    Tasks.sleep(Duration.from_us(1)).await()
 }
 
 test "waits and fails" async fn() -> Result[(), u8] uses Tasks {
-    Tasks.sleep(Duration(ns: 1000)).await().drop()
+    Tasks.sleep(Duration.from_us(1)).await().drop()
     fail 9
 }
 "#;
@@ -621,7 +622,7 @@ fn main(heap: Heap) -> u8 uses Env, In, Out {
         Out.print("[${*arg}]")
     }
     let input = In.read_text(heap) catch _ { panic("not read") }
-    Out.write_error(input.as_str()).drop()
+    Out.write_error(input.as_str().as_bytes()).drop()
     3
 }
 

@@ -10,13 +10,15 @@ import argparse
 import json
 import pathlib
 import re
-import shutil
 import subprocess
 import sys
 
-import inside
-
 HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+
+import inside
+import peers
+
 SHOWN_MAX = 40
 
 # What rustls tests itself with at the commit that `hype.tls` is a translation of.
@@ -58,33 +60,21 @@ ERRORS = {
 }
 
 
-def run(*command, **options):
-    subprocess.run([str(part) for part in command], check=True, **options)
-
-
 def runner(folder):
-    """The folder of BoringSSL's runner, built."""
-    checkout = folder / f"boringssl-{RUNNER}"
-    place = checkout / "ssl/test/runner"
-    if not (place / "runner.test").exists():
-        shutil.rmtree(checkout, ignore_errors=True)
-        checkout.mkdir(parents=True)
-        run("git", "init", "--quiet", "--initial-branch", "main", ".", cwd=checkout)
-        run("git", "config", "core.sparsecheckout", "1", cwd=checkout)
-        kept = "go.mod\ngo.sum\nssl/test/runner\nutil/testresult\n"
-        (checkout / ".git/info/sparse-checkout").write_text(kept)
-        run("git", "fetch", "--quiet", "--depth=1", "https://github.com/rustls/boringssl.git", RUNNER, cwd=checkout)
-        run("git", "checkout", "--quiet", "FETCH_HEAD", cwd=checkout)
-        run("go", "test", "-c", "-o", "runner.test", ".", cwd=place)
-    return place
+    """The folder of BoringSSL's runner, which reads files beside it, and the program."""
+    checkout = folder / f"fetched/boringssl-{RUNNER}"
+    kept = ["/go.mod", "/go.sum", "/ssl/test/runner/", "/util/testresult/"]
+    peers.fetch_commit("https://github.com/rustls/boringssl.git", RUNNER, kept, checkout)
+    place, program = checkout / "ssl/test/runner", folder / "runner.test"
+    subprocess.run(["go", "test", "-c", "-o", program, "."], cwd=place, check=True)
+    return place, program
 
 
 def config(folder):
     """Which tests are left out and what each error is called: rustls', and what differs here."""
-    url = f"https://raw.githubusercontent.com/rustls/rustls/{RUSTLS}/bogo/config.json.in"
-    fetch = ["curl", "--fail", "--silent", "--show-error", "--retry", "5"]
-    text = subprocess.run([*fetch, url], stdout=subprocess.PIPE, check=True).stdout
-    made = subprocess.run(["cpp", "-P", "-DRING"], input=text, stdout=subprocess.PIPE, check=True)
+    kept = folder / f"fetched/bogo-{RUSTLS}.json.in"
+    peers.fetch(f"https://raw.githubusercontent.com/rustls/rustls/{RUSTLS}/bogo/config.json.in", kept)
+    made = subprocess.run(["cpp", "-P", "-DRING"], input=kept.read_bytes(), stdout=subprocess.PIPE, check=True)
     settings = json.loads(made.stdout)
     for name in ENABLED:
         del settings["DisabledTests"][name]
@@ -104,11 +94,11 @@ def main():
     folder = given.folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
 
-    place = runner(folder)
+    place, tests = runner(folder)
     program = folder / "bogo_shim"
-    inside.build(given.hype.resolve(), inside.package_with([HERE / "bogo/main.hype"], folder / "shim"), program)
+    peers.build(given.hype, inside.package_with([HERE / "bogo/main.hype"], folder / "shim"), program)
     command = [
-        "./runner.test", "-shim-path", program, "-shim-config", config(folder), "-pipe", "-allow-unimplemented",
+        tests, "-shim-path", program, "-shim-config", config(folder), "-pipe", "-allow-unimplemented",
         "-test.timeout", "300s", "-test", given.test,
     ]
     ran = subprocess.run(command, cwd=place, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")

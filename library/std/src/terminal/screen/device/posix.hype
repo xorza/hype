@@ -139,7 +139,7 @@ pub(parent) unsafe fn wait(device: &Device, into: &mut [u8], is_waiting: bool) -
         let input = i32.wrapping_from(device.input)
         let woken = i32.wrapping_from(device.woken)
         // It waits for two files, whichever they are.
-        let files = ChildFiles(process: 0, end: -1, output: input, error: woken, rest: None)
+        let files = ChildFiles(process: 0, output: Some(input), error: Some(woken))
         let ready = system.wait_ready(&files, if is_waiting { Some(REST_NS) } else { None })
         let ready = ready catch _ { return Came.Gone }
         if ready.is_error {

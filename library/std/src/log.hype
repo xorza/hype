@@ -130,7 +130,7 @@ fn print_line(record: &Record, form: &dyn LogForm) {
     let line = FormedLine(form:, time: unsafe { system.time() }, record:)
     show_whole[LINE_LEN]("${line}", |text| {
         // There is nobody to tell.
-        unsafe { system.print(2, text) }.drop()
+        unsafe { system.print(2, text.as_bytes()) }.drop()
     })
 }
 

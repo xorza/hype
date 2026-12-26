@@ -6,8 +6,8 @@ use inst.{Class, Op, ValueId}
 use lanes.{Lanes, VectorOp}
 use sema.mir.{Operand, Place}
 use sema.program.instance.InstanceId
-use sema.program.layouts.repr
 use sema.program.vector_intrinsic.VectorIntrinsic
+use sema.types.layouts.repr
 use sema.value.bin_op.BinOp
 use syntax.number_type.{FloatType, IntType, U64}
 use vectors.{Vectors, vectors}

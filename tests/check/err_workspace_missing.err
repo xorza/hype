@@ -1,0 +1,1 @@
+workspace.hype: error: a workspace lists its packages, as `members = ["game", "library/std"]`

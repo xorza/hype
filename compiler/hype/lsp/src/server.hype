@@ -31,8 +31,10 @@ use protocol.{Failure, REQUEST_FAILED, fold_kind, symbol_kind}
 use question.{AskedQuestion, Checked, Question, QuestionKind, Reach}
 use said.{Edit, answer, answer_null, ask, edit, fail_request, refuse}
 use search.Search
-use sema.program.{Program, RUN}
-use sema.program.progress.check_cursor
+use sema.drive.check_cursor
+use sema.drive.read.read_program
+use sema.program.Program
+use sema.program.limits.RUN
 use serial.decode.Decode
 use serial.encode.Encode
 use serial.json.value.Json
@@ -253,10 +255,10 @@ impl Server {
             },
         }
         let Checked(program:, folder:, ..) = checked
-        let file_count = program.files().len()
+        let file_count = program.sources.files().len()
         mut texts = self.documents.texts()
-        for one in program.files().ids() {
-            let source = &program.files()[one]
+        for one in program.sources.files().ids() {
+            let source = &program.sources.files()[one]
             if changed(heap, changes.as_slice(), one, source.text()) is Some(text) {
                 texts.insert(uri.of_path(heap, source.name()), text.move()).drop()
             }
@@ -322,7 +324,7 @@ impl Server {
                 let program = given.move() catch _ {
                     return self.refuse(&question.id, FILES_CHANGED, out)
                 }
-                if program.files().len() != file_count {
+                if program.sources.files().len() != file_count {
                     return self.outdated(folder, program.move(), question.move(), out)
                 }
                 let id = &question.id
@@ -853,7 +855,7 @@ fn completion_in(
     }
     let file = file_at(program, uri)?
     program.complete_at(CURSOR_NAME)
-    program.read_program(RUN)
+    read_program(program, RUN)
     check_cursor(program, file, asked.word.start())
     completion(program, file, asked, document.source.text())
 }

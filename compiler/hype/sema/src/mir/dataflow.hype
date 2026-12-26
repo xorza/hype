@@ -15,10 +15,10 @@ use program.Program
 use program.adt.{field_count, field_ty_in}
 use program.def.DefKind
 use program.must_close.MustClose
-use program.ownership.{is_must_close, may_destroy}
-use program.package.Symbol
-use program.ty.{TyId, TyKind}
+use program.ty.TyId
 use syntax.node.NodeId
+use types.ownership.{is_must_close, may_destroy}
+use value.symbol.Symbol
 
 /// Which places of a body may hold a value and which may hold none, where each of its blocks
 /// starts. Rustc's two analyses of the places that may be initialized and that may not be,
@@ -239,10 +239,7 @@ impl Dataflow {
             .Drop(place) => {
                 let ty = mir.place_ty(program, place)
                 if self.is_open(program, self.paths.find(mir, place), ty, &mir.env, state) {
-                    let name = match mir.locals[place.local].name {
-                        Some(name) => Some(name.text()),
-                        None => None,
-                    }
+                    let name = mir.locals[place.local].name.map(|name| name.text())
                     found.push(Unclosed(name:, ended: mir.blocks[at.block].node))
                 }
             },
@@ -265,7 +262,7 @@ impl Dataflow {
         let is_by_field = match program.types[ty] {
             // A struct that holds one, by a field or by an argument, is open where a field is.
             .Adt(def:, ..) => program.defs[def].kind == DefKind.Struct &&
-                match program.must_close.get(&def) {
+                match program.adts.must_close.get(&def) {
                     Some(found) => *found != MustClose.Marked,
                     None => true,
                 },

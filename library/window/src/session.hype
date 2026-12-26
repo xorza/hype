@@ -220,7 +220,7 @@ test "a session tells each event until it is stopped" fn(heap: Heap) {
 test "a session ends with the error of the program, and with that of the desktop" fn(heap: Heap) {
     mut failing = told(heap)
     mut session = Session(windows: &mut failing)
-    let of_program = session.run(|_session, event| {
+    let of_program: Result[(), DesktopError] = session.run(|_session, event| {
         if event is .CloseAsked(_) { fail DesktopError.Refused(5) } else { Ok(()) }
     })
     assert(of_program is Err(DesktopError.Refused(5)))

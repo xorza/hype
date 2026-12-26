@@ -1,0 +1,37 @@
+none/package.hype: error: a manifest states its package's name, as `name = "mona.game"`
+name/package.hype:2:16: error: expected a named tuple of dependencies, as `(std: (path: "../std"))`
+dependencies = (std)
+               ^^^^^
+number/package.hype:2:23: error: expected where the package is, as `(path: "../std")`
+dependencies = (json: 1)
+                      ^
+text/package.hype:2:30: error: expected a string with no substitution
+dependencies = (json: (path: 1))
+                             ^
+list/package.hype:2:23: error: expected where the package is, as `(path: "../std")`
+dependencies = (json: ("a", "b"))
+                      ^^^^^^^^^^
+folder/package.hype:2:23: error: expected where the package is, as `(path: "../std")`
+dependencies = (json: (folder: "../json"))
+                      ^^^^^^^^^^^^^^^^^^^
+more/package.hype:2:23: error: expected where the package is, as `(path: "../std")`
+dependencies = (json: (path: "../json", at: "1.0.0"))
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+where/package.hype:2:23: error: expected where the package is, as `(path: "../std")`
+dependencies = (json: (options: ()))
+                      ^^^^^^^^^^^^^
+twice/package.hype:2:42: error: this dependency is named twice
+dependencies = (json: (path: "../json"), json: (path: "../json"))
+                                         ^^^^
+word/package.hype:2:23: error: no workspace lists this package, so it has no dependency to take from one
+dependencies = (json: workspace)
+                      ^^^^^^^^^
+option/package.hype:2:21: error: this option is named twice
+options = (a: 1_u8, a: true, b)
+                    ^
+options/package.hype:2:21: error: expected a named tuple of options, as `(audio: false, tracks_max: 8_usize)`
+options = (a: 1_u8, b)
+                    ^
+value/package.hype:2:24: error: expected `true`, `false` or a number, as `8_usize`
+options = (a: 1_u8, b: "text", c: 1.5_f32, d: -1_i8)
+                       ^^^^^^

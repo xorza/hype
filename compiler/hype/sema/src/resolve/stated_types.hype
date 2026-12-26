@@ -1,54 +1,52 @@
 //! The associated types that a trait written with some states: `[Item = i32]` of `dyn Iterator[Item = i32]`
 //! and of the bound `I: Iterator[Item = i32]`.
 
-use core.cmp.{Eq, Ord}
+use core.cmp.Ord
 use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
 use core.vec.Vec
 use program.Program
+use program.adt_region.region_count
 use program.audience.Audience
 use program.def.{DefId, DefKind, Parent}
 use program.error.SemaError
 use program.error.trait_error.TraitError
-use program.member_key.MemberKey
+use program.generic_param.own_args
+use program.goal.self_arg
+use program.held_later.StatedWritten
+use program.member_key.TraitItem
 use program.progress.Read
-use program.regions.region_count
 use program.reported.Reported
-use program.solve.{is_self, normalize_in, self_arg, with_supertraits}
-use program.stated.{TraitItem, asked_by}
-use program.trait_ref.{Asked, BoundsOf, Stated, TraitRef}
+use program.trait_ref.{Asked, Stated, TraitRef}
 use program.ty.{AssocTy, ItemsId, TyId, TyKind}
-use resolve.{Behind, Resolver, own_args}
+use resolve.{Behind, Resolver}
 use resolve.scope.Scope
 use resolve.traits.{bound_list, dropped_assoc, hold_assoc, item_at, own_supertraits}
 use resolve.types.ty_behind
 use source.span.Location
 use syntax.node.NodeId
 use syntax.token.TokenId
+use types.solve.{is_self, normalize_in, with_supertraits}
+use types.stated.asked_by
 
 /// That the associated type `item` is `ty`, stated at `at`.
 @derive(Copy)
 struct StatedType { item: DefId, ty: TyId, at: Location }
 
-/// A bound that states associated types, told of what is wrong with them once every declaration is read.
-pub struct StatedWritten {
-    pub(parent) of: BoundsOf,
-    pub(parent) asked: Asked,
-    /// Where each is stated.
-    pub(parent) at: Vec[Location],
-}
-
 /// Holds each associated type that a bound states to what its trait says of it, and to what the bounds
 /// beside it and those of its trait state. One that holds a reference is refused: which value's it would
 /// be, a caller could not tell, where a type parameter in its place says it.
 pub fn hold_stated_bounds(resolver: &mut Resolver) {
-    let written = replace(&mut resolver.program.stated_written, Vec.new(resolver.program.heap))
+    let written = replace(
+        &mut resolver.program.traits.stated_written,
+        Vec.new(resolver.program.heap),
+    )
     for StatedWritten(of:, asked:, at:) in written.move() {
         let scope = Scope.of_bounds(resolver.program, of)
         resolver.away(scope.move(), |resolver| hold_stated(resolver, asked, at.as_slice()))
     }
-    if resolver.program.has_stated {
+    if resolver.program.traits.has_stated {
         for def in resolver.program.defs.ids() {
             if resolver.program.defs[def].kind == DefKind.Trait {
                 state_by_trait(resolver.program, def)
@@ -62,8 +60,8 @@ fn state_by_trait(program: &mut Program, trait_def: DefId) {
     let args = own_args(program, trait_def) else { return }
     let of = Vec.from(program.heap, [TraitRef(def: trait_def, args:)])
     for held in with_supertraits(program, of.move()) {
-        for nth in program.bounds[held.def] {
-            let bound = program.predicates[nth]
+        for nth in program.defs.bounds[held.def] {
+            let bound = program.defs.predicates[nth]
             if !is_self(program, self_arg(program, bound.trait_ref)) {
                 continue
             }
@@ -71,9 +69,11 @@ fn state_by_trait(program: &mut Program, trait_def: DefId) {
             for at in 0..program.types.items.get(items).len() {
                 let key = TraitItem(trait_def:, item: program.types.items.get(items)[at])
                 let ty = program.types.lists.get(tys)[at]
-                let is_other = program.stated_by_traits.get(&key) is Some(found) &&
+                let is_other = program.traits.stated_by_traits.get(&key) is Some(found) &&
                     *found != Some(ty)
-                program.stated_by_traits.insert(key, if is_other { None } else { Some(ty) }).drop()
+                program.traits.stated_by_traits
+                    .insert(key, if is_other { None } else { Some(ty) })
+                    .drop()
             }
         }
     }
@@ -155,7 +155,7 @@ pub(parent) fn stated_types(
             continue
         }
         if resolver.program.types[ty] == TyKind.Error {
-            result = Err(Reported())
+            result = Err(resolver.assert_reported())
         }
         stated.push(StatedType(item:, ty:, at:))
     }
@@ -177,9 +177,8 @@ fn item_named(resolver: &mut Resolver, def: DefId, name: TokenId) -> Result[DefI
     while nth < traits.len() {
         let of = traits[nth]
         nth += 1
-        if resolver.program.trait_items.get(&MemberKey(def: of, name: symbol)) is Some(item) &&
-                resolver.program.defs[*item].kind == DefKind.AssocType {
-            let item = *item
+        if resolver.program.members.item(of, symbol) is Some(item) &&
+                resolver.program.defs[item].kind == DefKind.AssocType {
             if found is Some((of: first, ..)) {
                 let at = resolver.at_token(name)
                 let error = TraitError.StatedOfTwo(trait_def: def, first:, second: of, at:)
@@ -206,7 +205,7 @@ fn built_on(resolver: &mut Resolver, def: DefId) -> Vec[DefId] {
     mut found = Vec.new(resolver.program.heap)
     if resolver.program.has_read(Read.Supertraits) {
         for nth in own_supertraits(resolver.program, def) {
-            found.push(resolver.program.predicates[nth].trait_ref.def)
+            found.push(resolver.program.defs.predicates[nth].trait_ref.def)
         }
         return found
     }

@@ -17,7 +17,7 @@ is a case. The file beside it holds the expected result, with its extension nami
 - **`target/`** — a program whose result is its target's, a part of the `.out` for each.
 - **`build/`** — a program that is no executable, and what `build` says of it, `.out`.
 - **`interpret/`** — what the bootstrap meets in `interpret`, such as the stack limit, `.out`,
-  for `aarch64-linux`, whose system call numbers a case holds.
+  for `aarch64-linux`, whose system call numbers a case holds. Its status is 102 where the program does what has no meaning.
 - **`packages/`** — whole packages as they lie on a disk, which a test names one by one.
 
 `harness/` is no suite: it is the package in Rust that runs both compilers over all of this.
@@ -42,6 +42,9 @@ Valgrind runs, with each secret marked as undefined.
 - **`h2spec.py`** has `server` answer [h2spec](https://github.com/summerwind/h2spec), which asks what RFC 9113 and RFC 7541 forbid. `h2spec/go.mod` pins a commit behind
   its last release, whose tests take a closed connection for the refusal it is.
 
+`peers.py` is what the scripts of these three do alike: they fetch what they compare with, build, make certificates and run programs, none of which outlives its
+case. `peers_test.py` holds it to that, and needs neither the network nor a compiler. What a comparison finds wrong is whole in `wrong.txt` of its folder.
+
 `platform/` holds [`hype.platform`](../library/platform/AGENTS.md) to the systems' own headers, in the job `graphics`: **`layouts.py`** has a C program say how large
 each struct is and where its fields are, and `layouts` print what is declared. **`methods.py`** asks the frameworks of macOS for the types of each method that is
 declared, and of each that AppKit calls, in the job `desktop (macos-26)`, as a call with others would go wrong with no word of it.
@@ -49,7 +52,8 @@ declared, and of each that AppKit calls, in the job `desktop (macos-26)`, as a c
 `window/` holds [`hype.window`](../library/window/AGENTS.md) and [`hype.gpu`](../library/gpu/AGENTS.md) to what is seen, in the same job: **`compositor.py`** is a
 compositor with no screen that runs `examples/triangle`, resizes it as it draws, and reads each picture, and compares what `events` prints of what it is told. It speaks the protocol itself, as a real one tells nobody
 which picture was for which size. **`desktop.py`** does the same on the desktop of Windows, by what a person does there: it types, points, touches, resizes
-and minimizes, and reads the screen. It takes the keys and the pointer of whoever sits there for half a minute. In CI it runs with no triangle, as nothing draws one there.
+and minimizes, and reads the screen. It takes the keys and the pointer of whoever sits there for half a minute. With `--pads` it has `events` make a gamepad by
+[`IGameInputAutomation`](https://www.nuget.org/packages/Microsoft.GameInput) and move it, as GameInput takes a gamepad of tests in the process that listens alone.
 **`mac_desktop.py`** does it on a Mac, by `mac_hand.m`, a library in the program that gives AppKit the events. It needs nobody's leave and no screen, by
 `--ticks`. In CI it has no triangle either.
 
@@ -60,8 +64,18 @@ pseudo-console, which has the keys of any terminal and takes the rest for itself
 `gpu/` holds [`hype.gpu`](../library/gpu/AGENTS.md) to what the GPU gives back, in the same job and with the validation layer: a program with no window
 that computes, copies and draws, and compares numbers and pixels. Its shaders are in `gpu/shaders`, and
 [`compile_shaders.py`](../library/gpu/compile_shaders.py) writes them as Hype. With `--whole` a GPU has to have what only some have, as that of CI does.
+It runs in the job `desktop (windows-2025)` too, without the layer.
 On ARM CI adds `--no-rays`: Mesa 26.2.4 crashes there in its own shader that builds a scene, with none of ours, and not on x86-64.
 No machine of CI has Metal 4, so on a Mac it is run by hand, with `MTL_DEBUG_LAYER=1`.
+
+What Windows lacks for these the job `desktop (windows-2025)` fetches, each held to a hash:
+
+- **Mesa's `lavapipe` is of [`mesa-dist-win`](https://github.com/pal1000/mesa-dist-win), with Khronos' loader from [LunarG](https://vulkan.lunarg.com/doc/sdk/latest/windows/runtime_installer.html).**
+  The user's choice. Its builds are one person's and not Mesa's, and [wgpu's CI](https://github.com/gfx-rs/wgpu/blob/trunk/.github/actions/install-mesa/action.yml) draws by them too. Refused:
+  [`build-mesa`](https://github.com/mmozeiko/build-mesa), which is smaller and which no large project was found to use; `events` alone, by which nothing holds Vulkan's half of Windows.
+- **The driver is named in the registry**, as the loader
+  [reads no variable](https://github.com/KhronosGroup/Vulkan-Loader/blob/main/docs/LoaderInterfaceArchitecture.md#elevated-privilege-caveats) of a program with an administrator's rights, which those of CI have.
+- **`GameInputRedist.dll` is from Microsoft's package**, 6 MB a run and on Microsoft's terms. The user's choice. Refused: a real gamepad by hand, which holds one change and not the next.
 
 `bogo/` and `timing/` are no packages: `inside.py` builds each with a copy of the package's source, as they use what no program sees.
 
@@ -70,12 +84,14 @@ path, `//- package` the manifest, and what stands before the first is `main`, as
 fixtures are split at
 [`//- /path`](https://github.com/rust-lang/rust-analyzer/blob/master/crates/test-fixture/src/lib.rs).
 A line `//- json/package` starts the manifest of a dependency in the folder `json`, and
-`//- json/parse` its module, which a manifest names as `(path: "json")`. The repository's `library`
+`//- json/parse` its module, which a manifest names as `(path: "json")`. `//- workspace` starts the `workspace.hype` of the folder,
+whose members are the packages of the case. The repository's `library`
 is copied beside a program's package, so one names the standard library as
 `(path: "../library/std")`. A package with no manifest is named `corpus.<case>`, a dependency
 `corpus.<folder>`, and a manifest of a program names it so too: its executable is looked for under
 that name. Every case has the repository's `core`, but one that is named `hype.core` and declares items of the
-language itself, as those of their shapes and their errors do.
+language itself, as those of their shapes and their errors do. It shows the whole of what it rests on, and is checked in 2 to 3 ms
+where one with `core` takes 15 to 23 (a high-end laptop CPU), of which the changed copies are thousands.
 
 Decisions:
 

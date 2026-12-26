@@ -31,7 +31,6 @@ use core.cmp.min
 use core.mem.replace
 use core.panic.{assert, panic, unreachable}
 use hir.{Borrow, Expr, ExprId}
-use program.{NO_ARGS, NO_EFFECTS}
 use program.audience.{Audience, sees}
 use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind}
@@ -41,17 +40,14 @@ use program.error.place_error.PlaceError
 use program.error.resolve_error.{ArgOf, Expected, ResolveError}
 use program.error.trait_error.TraitError
 use program.impl_block.{Owner, OwnerRef}
-use program.layouts.is_c_pointer
-use program.member_key.{MemberKey, OwnedName}
+use program.member_key.MemberKey
 use program.names.owner_ref
-use program.ownership.is_destructor
-use program.package.Symbol
 use program.reported.Reported
 use program.signature.{Arity, Signature}
-use program.subst.{subst, subst_args}
 use program.ty.{
     Arg, ArgsId, AssocTy, Closing, DynTy, FnTy, Marks, NO_MARKS, Sizing, TyId, TyKind, VarKind,
 }
+use program.types.{NO_ARGS, NO_EFFECTS}
 use program.used_effect.{operation_of, outer_generic_count, written_count, written_generic_count}
 use program.warning.{Warning, WarningKind, warn}
 use resolve.{MarkedArg, Named, traits, types}
@@ -64,7 +60,11 @@ use source.span.Location
 use syntax.node.{Mutability, Node, NodeId, NodeList}
 use syntax.number_type.{FloatType, IntType}
 use syntax.token.TokenId
+use types.layouts.is_c_pointer
+use types.ownership.is_destructor
+use types.subst.{subst, subst_args}
 use value.ValueId
+use value.symbol.Symbol
 
 /// Holds each argument a call gives past a variadic function's parameters to the types
 /// C's promotions leave: an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64`, a raw
@@ -117,7 +117,7 @@ pub(parent) fn item_args(
     written: StatedArgs,
     node: NodeId,
 ) -> Result[ArgsId, Reported] {
-    let params = checker.names.program.generics[def]
+    let params = checker.names.program.defs.generics[def]
     match written {
         .Unstated => if params.is_empty() { return NO_ARGS } else { },
         .Own(args) => return args,
@@ -148,14 +148,14 @@ fn method_args(
     if !checker.names.program.types.are_params(target.args) {
         return args_of_header(checker, def, target, owner_args, written, at, node)
     }
-    let params = checker.names.program.generics[def]
+    let params = checker.names.program.defs.generics[def]
     let owned = checker.names.program.types.args.get(owner_args).len()
     assert(owned <= params.end() - params.start())
     for nth in 0..owned {
         let type_marks = match owner {
             .Adt(owner) => {
-                let slot = checker.names.program.generics[owner].start() + nth
-                match checker.names.program.generic_params[slot].kind {
+                let slot = checker.names.program.defs.generics[owner].start() + nth
+                match checker.names.program.defs.generic_params[slot].kind {
                     .Ty(marks:, ..) => marks,
                     .Value(..) => continue,
                 }
@@ -165,7 +165,7 @@ fn method_args(
             // The values of an array and a slice are of a type with neither mark.
             .Builtin(..) | .Integer | .StrTy | .ArrayTy | .Slice | .Effect(..) => break,
         }
-        let of_impl = checker.names.program.generic_params[params.start() + nth]
+        let of_impl = checker.names.program.defs.generic_params[params.start() + nth]
         match of_impl.kind, checker.names.program.types.args.get(owner_args)[nth] {
             .Ty(marks:, ..), .Ty(ty) => {
                 if marks != type_marks {
@@ -206,7 +206,7 @@ fn args_of_header(
     node: NodeId,
 ) -> Result[ArgsId, Reported] {
     let mark = checker.walk.arg_stack.len()
-    let params = checker.names.program.generics[def]
+    let params = checker.names.program.defs.generics[def]
     let own = params.start() + outer_generic_count(checker.names.program, def)
     let of_block = push_args(checker, def, Run.new(params.start(), own), None, node)?
     let inference = push_args(
@@ -255,7 +255,7 @@ pub(parent) fn push_args(
         None => 0,
     }
     // What stands for an effect's implementation is no argument written.
-    let first = checker.names.program.generics[def].start()
+    let first = checker.names.program.defs.generics[def].start()
     let end = first + written_generic_count(checker.names.program, def)
     if written is Some(written) && params.start() + found > min(end, params.end()) {
         let at = checker.names.at(written.node)
@@ -263,7 +263,7 @@ pub(parent) fn push_args(
     }
     mut result = Ok(if found < count { Inference.SomeLeft } else { Inference.NothingLeft })
     for nth in 0..count {
-        let param = checker.names.program.generic_params[params.start() + nth]
+        let param = checker.names.program.defs.generic_params[params.start() + nth]
         // A trait's `Self` is a type of no size too, a `dyn` of the trait.
         let is_trait_self = params.start() + nth == first &&
             checker.names.program.defs[def].kind == DefKind.Trait
@@ -377,7 +377,10 @@ fn forget_value(checker: &mut Checker, value: ValueId) {
         Ok(value) => Ok(values[value]),
         Err(reported) => Err(reported),
     } {
-        Ok(.Infer(index:, ..)) => checker.body.infer.bind_value(index, Err(Reported())),
+        Ok(.Infer(index:, ..)) => checker.body.infer.bind_value(
+            index,
+            Err(checker.names.assert_reported()),
+        ),
         _ => { },
     }
 }
@@ -569,7 +572,7 @@ fn call_on_type(
         Ok((before: .Param(ty), ..)) => {
             let found = trait_method(checker, ty, method, node) else {
                 if traits.has_unread_bound(&mut checker.names, ty) {
-                    Err(Reported())
+                    Err(checker.names.assert_reported())
                 } else {
                     Err(no_method(checker, ty, FieldsOwner.Ty(ty), name))
                 }
@@ -588,7 +591,7 @@ fn call_on_type(
             if checker.names.program.defs[owner].kind == DefKind.Enum &&
                     enum_variants(&mut checker.names, owner) is Ok(_) {
                 let symbol = checker.names.symbol(name)
-                let variant = match checker.names.program.variant_indices.get(
+                let variant = match checker.names.program.adts.variant_indices.get(
                     &MemberKey(def: owner, name: symbol),
                 ) {
                     Some(found) => Some(*found),
@@ -727,7 +730,7 @@ pub(parent) fn constant_of(
 ) -> Option[ExprId] {
     let owner = owner_named(checker, named)?
     let symbol = checker.names.symbol(name)
-    let def = *checker.names.program.constants.get(&OwnedName(owner:, name: symbol))?
+    let def = checker.names.program.members.constant(owner, symbol)?
     let at = checker.names.at_token(name)
     if !may_call(checker, def) {
         checker.names.unseen(def, at).drop()
@@ -784,15 +787,8 @@ fn array_args(
     base: NodeId,
 ) -> Result[ArgsId, Reported] {
     let symbol = checker.names.symbol(name)
-    let own = OwnedName(owner: Owner.ArrayTy, name: symbol)
     let program = &*checker.names.program
-    let own = match program.methods.get(&own) {
-        Some(own) => Some(*own),
-        None => match program.constants.get(&own) {
-            Some(own) => Some(*own),
-            None => None,
-        },
-    }
+    let own = program.members.of_type(Owner.ArrayTy, symbol)
     let ty = match written, own {
         .Own(args), _ => return Ok(args),
         .Unstated, Some(def) => {
@@ -806,10 +802,7 @@ fn array_args(
             return Ok(args)
         },
         _, _ => {
-            let written = match written.first() {
-                Some(written) => Some(written.args),
-                None => None,
-            }
+            let written = written.first().map(|written| written.args)
             array_ty(&mut checker.names, written, Audience.Module, base)
         },
     }
@@ -818,7 +811,7 @@ fn array_args(
         .ArrayTy(elem:, len:) => {
             Ok(checker.names.program.types.args.intern(&[Arg.Ty(elem), Arg.Value(len)]))
         },
-        _ => fail Reported(),
+        _ => fail checker.names.assert_reported(),
     }
 }
 
@@ -833,7 +826,7 @@ fn function_of_effect(
 ) -> Option[Result[(def: DefId, args: ArgsId), Reported]] {
     let owner = Owner.Effect(effect_def)
     let symbol = checker.names.symbol(method.at)
-    if !checker.names.program.methods.contains(&OwnedName(owner:, name: symbol)) {
+    if checker.names.program.members.method(owner, symbol) is None {
         return None
     }
     if written.first() is Some(_) {
@@ -846,10 +839,7 @@ fn function_of_effect(
 /// Whether `symbol` is a function of the type `ty` itself, `owner`, for the module being checked:
 /// one private to another module stands behind a trait's.
 fn has_own_method(checker: &mut Checker, owner: Owner, ty: TyId, symbol: Symbol) -> bool {
-    let own = match checker.names.program.methods.get(&OwnedName(owner:, name: symbol)) {
-        Some(own) => *own,
-        None => return false,
-    }
+    let own = checker.names.program.members.method(owner, symbol) else { return false }
     may_call(checker, own) || trait_candidates(checker, ty, symbol).is_empty()
 }
 
@@ -940,11 +930,7 @@ fn method_named(
 ) -> Result[DefId, Reported] {
     let symbol = checker.names.symbol(name)
     let at = checker.names.at_token(name)
-    let found = match checker.names.program.methods.get(&OwnedName(owner:, name: symbol)) {
-        Some(found) => Some(*found),
-        None => None,
-    }
-    let def = found else {
+    let def = checker.names.program.members.method(owner, symbol) else {
         fail checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:)))
     }
     if !may_call(checker, def) {
@@ -975,7 +961,7 @@ fn method_call(
     }
     mut receiver = place(checker, base, Expect.Anything)
     // Each `Box` on the way is of a value whose type is the smaller, so this ends.
-    mut found: Result[(def: DefId, args: ArgsId), Reported] = Err(Reported())
+    mut found: Option[(def: DefId, args: ArgsId)] = None
     loop {
         mut ty = checker.ty(receiver)
         loop {
@@ -996,7 +982,9 @@ fn method_call(
             break
         }
         if method_of(checker, ty, method, node) is Some(own) {
-            found = own
+            if own is Ok(own) {
+                found = Some(own)
+            }
             break
         }
         // Its value's where a `Box` has none, and last what a field holds.
@@ -1032,7 +1020,7 @@ fn method_call(
         no_method(checker, ty, of, name).drop()
         break
     }
-    let (def:, args: instance) = found catch _ {
+    let (def:, args: instance) = found else {
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }
@@ -1110,11 +1098,11 @@ fn method_of(
     if has_bound_method(checker, ty, symbol) || !has_own_method(checker, owner, ty, symbol) {
         return trait_method(checker, ty, method, node)
     }
-    let own = *(checker.names.program.methods.get(&OwnedName(owner:, name: symbol)) else {
+    let own = checker.names.program.members.method(owner, symbol) else {
         panic("it has one of its own")
-    })
+    }
     if may_call(checker, own) {
-        if trait_candidates(checker, ty, symbol).as_slice().first() is Some(given) {
+        if trait_candidates(checker, ty, symbol).first() is Some(given) {
             let given_by = given.def
             let at = checker.names.at_token(name)
             let own = checker.names.program.def_location(own)
@@ -1151,7 +1139,7 @@ pub(parent) fn call_function(
         },
         _ => { },
     }
-    if checker.names.program.intrinsics.get(&def) is Some(Ok(.NotImplemented)) {
+    if checker.names.program.intrinsics.get(def) is Some(Ok(.NotImplemented)) {
         let at = checker.names.at(node)
         warn(checker.names.program, Warning(kind: WarningKind.NotImplemented, at:))
     }
@@ -1213,10 +1201,7 @@ pub(parent) fn call_function(
         } {
             Some(signature) => {
                 let params = checker.names.program.types.lists.get(signature.params)
-                let param = match params.get(nth + first) {
-                    Some(found) => Some(*found),
-                    None => None,
-                }
+                let param = params.get(nth + first).map(|found| *found)
                 match param {
                     Some(found) => (nth < param_count).then(|| found),
                     None => None,

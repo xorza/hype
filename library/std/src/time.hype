@@ -1,7 +1,7 @@
 //! Moments of the world's clock.
 
 use clock.Duration
-use core.cmp.{Eq, Ord, Ordering}
+use core.cmp.{Eq, Ord}
 use core.fmt.{Show, Writer}
 use core.hash.Hash
 use core.marker.Copy
@@ -15,7 +15,7 @@ use date.Date
 ///
 /// Whole seconds stand apart from the nanoseconds, so it holds each time that a file may have: in one
 /// `i64` of nanoseconds are the years from 1677 to 2262, and what Windows keeps for no time is of 1601.
-@derive(Copy, Eq, Hash)
+@derive(Copy, Eq, Hash, Ord)
 export struct Time {
     /// From the start of 1970, below zero before it.
     s: i64,
@@ -46,13 +46,6 @@ impl Time {
     /// The day and the hour it is in UTC.
     export fn date(self: Self) -> Date {
         Date.of(self)
-    }
-}
-
-impl Ord for Time {
-    fn cmp(self: &Self, other: &Self) -> Ordering {
-        let by_s = self.s.cmp(&other.s)
-        if by_s == Ordering.Equal { self.ns.cmp(&other.ns) } else { by_s }
     }
 }
 

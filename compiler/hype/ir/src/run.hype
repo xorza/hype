@@ -1,0 +1,203 @@
+//! Runs a function in the form, so that a test asks what a function does and not how it is written.
+
+@when(test) module
+
+use collections.id.Run
+use core.alloc.Heap
+use core.cmp.Eq
+use core.panic.{assert, panic}
+use core.vec.Vec
+use function.{ENTRY, End, Function}
+use inst.{Address, Callee, Class, Inst, Test, ValueId}
+use sema.value.bin_op.bit
+use sema.value.int
+use sema.value.panic_kind.PanicKind
+use sema.value.un_op.mul_add
+use syntax.number_type.{FloatType, U64}
+
+/// How a run ended.
+@derive(Eq)
+pub enum Ended {
+    Returned(values: Vec[u64]),
+    Panicked(kind: PanicKind),
+    /// After a call that does not return.
+    Stopped,
+    OutOfSteps,
+}
+
+/// A call that was made.
+@derive(Eq)
+pub struct Called { pub callee: Callee, pub args: Vec[u64] }
+
+/// What can be seen of a run from outside: the calls stand in the order they were made.
+@derive(Eq)
+pub struct Trace { pub ended: Ended, pub calls: Vec[Called] }
+
+/// How many instructions a run takes at most, each way on among them.
+comptime STEPS_MAX: usize = 1000
+
+/// Where the first slot lies.
+comptime FRAME: u64 = 0x10000
+
+/// Runs a function on the words given to its parameters. Each call gives the number of calls before it, so
+/// two runs that make the same calls are given the same.
+pub fn trace(heap: Heap, function: &Function, given: &[u64]) -> Trace {
+    mut slots = Vec.new(heap)
+    mut end = FRAME
+    for slot in &function.slots {
+        // The least multiple of the alignment, a power of two, that is not below the end.
+        let start = (end + slot.align - 1) & !(slot.align - 1)
+        slots.push(start)
+        end = start + slot.size
+    }
+    mut run = Running(
+        function:,
+        values: Vec.filled(heap, function.insts.len(), 0),
+        slots: slots.move(),
+        frame: Vec.filled(heap, usize.from(end - FRAME), 0),
+        calls: Vec.new(heap),
+        given: Vec.from_slice(heap, given),
+    )
+    let ended = run.blocks(heap)
+    let Running(calls:, ..) = run.move()
+    Trace(ended: ended.move(), calls: calls.move())
+}
+
+struct Running {
+    function: &Function,
+    /// The bits of each value, by its index, but of one that is made again where it is read.
+    values: Vec[u64],
+    /// Where each slot starts.
+    slots: Vec[u64],
+    frame: Vec[u8],
+    calls: Vec[Called],
+    /// What the way to the next block gives its parameters.
+    given: Vec[u64],
+}
+
+impl Running {
+    fn blocks(self: &mut Self, heap: Heap) -> Ended {
+        mut at = ENTRY
+        mut left = STEPS_MAX
+        loop {
+            let block = self.function.blocks[at]
+            if left <= block.insts.len() {
+                return Ended.OutOfSteps
+            }
+            left -= block.insts.len() + 1
+            assert(self.given.len() == block.params.len())
+            for nth in 0..self.given.len() {
+                self.values[block.params.start() + nth] = self.given[nth]
+            }
+            for nth in block.insts {
+                let inst = self.function.insts[ValueId.new(nth)]
+                let bits = self.inst(heap, inst) catch kind { return Ended.Panicked(kind) }
+                self.values[nth] = bits
+            }
+            self.given.clear()
+            at = match block.end {
+                .Jump(to:, args:) => {
+                    self.read(args)
+                    to
+                },
+                .Branch(test:, yes:, no:) => if self.holds(test) { yes } else { no },
+                .Return(values) => {
+                    self.read(values)
+                    return Ended.Returned(Vec.from_slice(heap, self.given.as_slice()))
+                },
+                .Stop => return Ended.Stopped,
+            }
+        }
+    }
+
+    /// What a list holds, for the next block or the caller.
+    fn read(self: &mut Self, list: Run) {
+        for value in self.function.list(list) {
+            self.given.push(self.of(*value))
+        }
+    }
+
+    fn of(self: &Self, value: ValueId) -> u64 {
+        match self.function.insts[value].op {
+            // Made again where it is read, so it need not stand on the way there.
+            .Const(bits) => bits,
+            .Slot(slot) => self.slots[slot.index()],
+            _ => self.values[value.index()],
+        }
+    }
+
+    fn inst(self: &mut Self, heap: Heap, inst: Inst) -> Result[u64, PanicKind] {
+        match inst.op {
+            .Const(..) | .Slot(..) => 0,
+            .Int(op:, ty:, lhs:, rhs:) => op.eval_int(ty, self.of(lhs), self.of(rhs)),
+            .Float(op:, lhs:, rhs:) => {
+                op.eval_float(float(inst.class), self.of(lhs), self.of(rhs))
+            },
+            .FloatUnary(op:, value:) => op.eval_float(float(inst.class), self.of(value)),
+            .MulAdd(a:, b:, c:) => mul_add(float(inst.class), self.of(a), self.of(b), self.of(c)),
+            .Count(op:, value:) => op.eval_int(U64, self.of(value)),
+            .Compare(test) => bit(self.holds(test)),
+            .Extend(ty:, value:) => int.extend(ty, self.of(value)),
+            .Bits(value) => self.of(value),
+            .Load(access:, from:) => {
+                let start = self.place(from)
+                mut bits = 0_u64
+                for nth in 0..access.bytes() {
+                    bits |= u64.from(self.frame[start + usize.from(nth)]) << 8 * nth
+                }
+                if access.int() is Some(ty) { int.extend(ty, bits) } else { bits }
+            },
+            .Store(access:, to:, value:) => {
+                let start = self.place(to)
+                let bits = self.of(value)
+                for nth in 0..access.bytes() {
+                    self.frame[start + usize.from(nth)] = u8.wrapping_from(bits >> 8 * nth)
+                }
+                0
+            },
+            .Check(test:, kind:) => if self.holds(test) { 0 } else { fail kind },
+            .Call(callee:, args:) => {
+                let nth = self.calls.len()
+                mut given = Vec.new(heap)
+                for value in self.function.list(args) {
+                    given.push(self.of(*value))
+                }
+                self.calls.push(Called(callee:, args: given.move()))
+                u64.from(nth)
+            },
+            .Given(call:, ..) => self.of(call),
+            _ => panic("the tests write no other"),
+        }
+    }
+
+    fn holds(self: &Self, test: Test) -> bool {
+        let lhs = self.of(test.lhs)
+        let rhs = self.of(test.rhs)
+        match self.function.insts[test.lhs].class {
+            .Word => test.cond.holds(lhs, rhs),
+            class => {
+                let op = test.cond.op() else { panic("a float is compared by its sign") }
+                op.eval_float(float(class), lhs, rhs) == 1
+            },
+        }
+    }
+
+    /// Where an address is in the frame.
+    fn place(self: &Self, address: Address) -> usize {
+        let index = match address.index {
+            Some(index) => self.of(index.value).wrapping_mul(u64.from(index.by)),
+            None => 0,
+        }
+        let at = self.of(address.base).wrapping_add(index)
+        usize.from(at.wrapping_add(u64.wrapping_from(address.offset)) - FRAME)
+    }
+}
+
+fn float(class: Class) -> FloatType {
+    match class {
+        .F16 => FloatType.F16,
+        .F32 => FloatType.F32,
+        .F64 => FloatType.F64,
+        _ => panic("it is no float"),
+    }
+}

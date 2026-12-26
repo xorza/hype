@@ -34,7 +34,9 @@ impl BuildError {
     pub fn render(self: &Self, heap: Heap, program: &Program, page: Page, out: &mut String) {
         let of = |path: &String| String.from(heap, path.as_str())
         let report = match self {
-            .Codegen(cause) => return cause.diagnostic(program).render(program.files(), page, out),
+            .Codegen(cause) => return cause
+                .diagnostic(program)
+                .render(program.sources.files(), page, out),
             .Link(cause) => Report.nowhere(heap, String.from(heap, "${*cause}")),
             .Output(path:, cause:) => Report.of_path(
                 heap,

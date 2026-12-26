@@ -2,7 +2,6 @@
 
 import pathlib
 import shutil
-import subprocess
 
 LIBRARY = pathlib.Path(__file__).resolve().parent.parent.parent / "library"
 
@@ -22,7 +21,3 @@ def package_with(modules, folder):
         f'dependencies = (std: (path: "{LIBRARY}/std"), crypto: (path: "{LIBRARY}/crypto"))\n'
     )
     return folder
-
-
-def build(hype, package, output):
-    subprocess.run([hype, "build", package, "--output", output], check=True)

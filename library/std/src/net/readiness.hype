@@ -10,10 +10,11 @@ use net.address.Address
 use net.calls
 use net.calls.Kind
 use net.failure.Failure
+use net.family.Family
 use net.net_error.NetError
-use net.raw_address.{RawAddress, family_number}
+use net.raw_address.RawAddress
 use net.socket.{Received, close, enter, no_connection, open_stream}
-use tasks.source.{Family, Side, Source}
+use tasks.source.{Side, Source}
 use tasks.task.{spend, this_task}
 
 /// The next connection, and who made it to `from`.
@@ -44,7 +45,7 @@ pub(parent) async unsafe fn connect_to(
     family: Family,
 ) -> Result[*mut Source, NetError] {
     unsafe {
-        let socket = calls.new_socket(family_number(family), Kind.Stream)?
+        let socket = calls.new_socket(family, Kind.Stream)?
         let is_there = match calls.connect_to(socket, to) {
             Ok(_) => true,
             Err(.NotYet | .Again) => false,

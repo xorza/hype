@@ -105,8 +105,10 @@ impl Threader {
                 is_led = true
                 continue
             }
-            // One that takes its parameters since now is for the next time.
-            let is_new = block.params.start() >= self.homes.len()
+            // For the next time is one that takes its parameters since now, and one that goes on to a copy of
+            // a block before it, which reads what it gives: in a loop that is entered in two places.
+            let is_new = block.params.start() >= self.homes.len() ||
+                block.end != self.ends[id.index()]
             if !is_new && self.is_copied(function, id) {
                 self.block(function, id)
             }
@@ -127,16 +129,14 @@ impl Threader {
             self.ends.push(block.end)
         }
         let count = function.insts.len()
-        self.homes.clear()
-        self.homes.resize(count, ENTRY)
+        self.homes.refill(count, ENTRY)
         for id in function.blocks.ids() {
             let block = function.blocks[id]
             for nth in block.params.start()..block.insts.end() {
                 self.homes[nth] = id
             }
         }
-        self.readers.clear()
-        self.readers.resize(count, None)
+        self.readers.refill(count, None)
         for id in function.blocks.ids() {
             let block = function.blocks[id]
             for nth in block.insts {
@@ -148,10 +148,8 @@ impl Threader {
             self.reads(id, operands.own())
             self.reads(id, function.list(operands.listed))
         }
-        self.stands.clear()
-        self.stands.resize(count, None)
-        self.is_copied.clear()
-        self.is_copied.resize(function.blocks.len(), false)
+        self.stands.refill(count, None)
+        self.is_copied.refill(function.blocks.len(), false)
         self.between.clear()
     }
 

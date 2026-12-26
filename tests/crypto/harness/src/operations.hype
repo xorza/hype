@@ -1,6 +1,7 @@
 //! What is asked of the package.
 
 use core.alloc.Heap
+use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
 use crypto.aead.Aead
@@ -13,6 +14,8 @@ use crypto.legacy.{md5, sha1}
 use crypto.rsa.pkcs1v15.HashName
 use crypto.sha3.shake.Shake
 use request.Request
+use std.random.Random
+use std.random.handed.HandedRandom
 
 /// `None` where the package refuses what it is given.
 pub fn answer(heap: Heap, asked: &Request) -> Option[Vec[u8]] {
@@ -65,12 +68,19 @@ pub fn answer(heap: Heap, asked: &Request) -> Option[Vec[u8]] {
         },
         "mlkem_open" => {
             let key = mlkem.DecapsulationKey.from_seed(&asked.array(0)?)
-            Some(copied(heap, &key.decapsulate(&asked.array(1)?)))
+            Some(copied(heap, key.decapsulate(&asked.array(1)?).as_bytes()))
         },
         "mlkem_seal" => {
             let key = mlkem.EncapsulationKey.from_bytes(asked.bytes(0).as_slice())?
-            let (shared_key:, ciphertext:) = key.encapsulate_with(&asked.array(1)?)
-            mut answer = copied(heap, &shared_key)
+            let message: Array[u8, 32] = asked.array(1)?
+            mut words = Array[u64, 4].filled(0)
+            for (at:, item: byte) in message.iter().enumerate() {
+                words[at / 8] |= u64.from(*byte) << u64.from(at % 8 * 8)
+            }
+            let (shared_key:, ciphertext:) = with Random = HandedRandom.new(&words) {
+                key.encapsulate()
+            }
+            mut answer = copied(heap, shared_key.as_bytes())
             answer.push_all(&ciphertext)
             Some(answer.move())
         },

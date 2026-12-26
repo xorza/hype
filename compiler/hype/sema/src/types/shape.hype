@@ -1,0 +1,107 @@
+//! What a struct whose body reflects, as `Columns[T]`, is made of for one list of arguments: its
+//! members say which fields it has only once they are known.
+
+use collections.id.Run
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.vec.Vec
+use program.Program
+use program.adt.{adt_fields, fields}
+use program.def.DefId
+use program.defs.Made
+use program.error.SemaError
+use program.error.instance_error.InstanceError
+use program.instance.Instance
+use program.lazy.Lazy
+use program.progress.Read
+use program.reported.Reported
+use program.shape.{Shape, ShapeRegions}
+use program.ty.{TyId, TyKind}
+use resolve.{Resolver, derived}
+use types.named_values.settle_fields
+use types.subst.is_concrete
+
+/// Whether `def` has the fields of `ty`, a type of a derived struct.
+pub fn is_shape_of(program: &Program, def: DefId, ty: TyId) -> bool {
+    match program.adts.shapes.get(&ty) {
+        Some(shape) => shape.def == def,
+        None => false,
+    }
+}
+
+/// The definition that has the fields of `ty`, a derived struct with every argument known:
+/// read the first time, once every declaration is. An error where the struct or a member of
+/// it is wrong for these arguments, which is reported.
+pub fn shape(program: &mut Program, ty: TyId) -> Result[DefId, Reported] {
+    assert(is_concrete(program, ty))
+    let (def:, args:) = match program.types[ty] {
+        .Adt(def:, args:) => (def:, args:),
+        _ => { panic("a derived struct is a struct") },
+    }
+    if program.adts.shapes.get(&ty) is Some(Shape(def: shape, ..)) {
+        return match &program.defs.struct_fields[*shape] {
+            .Done(fields) => match fields {
+                Ok(_) => Ok(*shape),
+                Err(reported) => fail *reported,
+            },
+            .Running | .Pending => {
+                let at = program.def_location(def)
+                fail program.report(SemaError.Instance(InstanceError.ShapeCycle(ty:, at:)))
+            },
+        }
+    }
+    settle_fields(program, def)
+    // One that holds itself has a field that is an error, and would have no end.
+    let declared = adt_fields(program, def) else { fail program.assert_reported() }
+    if fields(program, declared).iter().any(|field| program.types[field.ty] == TyKind.Error) {
+        fail program.assert_reported()
+    }
+    assert(program.has_read(Read.Structs))
+    let instance = program.instances.intern(Instance(def:, args:))
+    let shape = program.make_def(program.defs[def], Made.Shape(instance))
+    let regions = ShapeRegions(positions: Vec.new(program.heap), of_field: Vec.new(program.heap))
+    program.adts.shapes.insert(ty, Shape(def: shape, regions: regions.move())).drop()
+    let start = program.told.errors().len()
+    let module = program.defs[def].module
+    let read = derived.shape(&mut Resolver.new(program, module), ty, shape)
+    let fields = match read.move() {
+        Ok((fields:, regions:)) => {
+            program.adts.shapes.insert(ty, Shape(def: shape, regions: regions.move())).drop()
+            Ok(fields)
+        },
+        Err(reported) => Err(reported),
+    }
+    program.told.in_instance(instance, start)
+    program.defs.struct_fields[shape] = Lazy.Done(fields)
+    match fields {
+        Ok(_) => Ok(shape),
+        Err(reported) => fail reported,
+    }
+}
+
+/// The fields of `ty`, a struct or an enum, and the arguments to put in their types: a
+/// derived struct's have them put in. `None` where they are an error, or which they are is
+/// not known.
+pub(parent) fn held_fields(program: &mut Program, ty: TyId) -> Option[Run] {
+    let def = match program.types[ty] {
+        .Adt(def:, ..) => def,
+        _ => { panic("a field is a struct's or an enum's") },
+    }
+    if !is_derived(program, def) {
+        settle_fields(program, def)
+        return adt_fields(program, def)
+    }
+    if !is_concrete(program, ty) {
+        return None
+    }
+    let shape = (match shape(program, ty) {
+        Ok(value) => Some(value),
+        Err(_) => None,
+    })?
+    adt_fields(program, shape)
+}
+
+/// Whether the members of the struct `def` say which fields it has by its arguments.
+pub fn is_derived(program: &Program, def: DefId) -> bool {
+    program.adts.derived.contains(def)
+}

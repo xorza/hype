@@ -16,8 +16,8 @@ use std.process.{Child, Command, Ended, Processes, Streams}
 use std.signals.{Signals, StopRequest}
 use std.tasks.{Stopped, Tasks, TimedOut}
 
-comptime SHORT: Duration = Duration(ns: 20_000_000)
-comptime LONG: Duration = Duration(ns: 5_000_000_000)
+comptime SHORT: Duration = Duration.from_ms(20)
+comptime LONG: Duration = Duration.from_s(5)
 
 /// The one that nobody has a program ignore, and how it ends one that does not listen.
 comptime SURE: &Str = if target.os == Os.Windows { "INT" } else { "TERM" }
@@ -73,7 +73,7 @@ async fn kid(this: &Str, name: &Str, signal: &Str) -> u8
     match name {
         "nobody" => {
             ask(signal)
-            Tasks.sleep(Duration(ns: 1_000_000_000)).await().drop()
+            Tasks.sleep(Duration.from_s(1)).await().drop()
         },
         "listens" => {
             let stop = Signals.listen()

@@ -1,0 +1,43 @@
+err_direction.hype:3:18: error: U+202A is invisible and turns the text after it around
+    let first = "\u{202A}"
+                 ^^^^^^^^
+err_direction.hype:4:17: error: U+202E is invisible and turns the text after it around
+    let last = "\u{202E}"
+                ^^^^^^^^
+err_direction.hype:5:26: error: U+2066 is invisible and turns the text after it around
+    let first_isolate = "\u{2066}"
+                         ^^^^^^^^
+err_direction.hype:6:25: error: U+2069 is invisible and turns the text after it around
+    let last_isolate = "\u{2069}"
+                        ^^^^^^^^
+
+File
+  items:
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+      body: Block
+        statements:
+          Let
+            pattern: Name first
+            value: Str
+              pieces:
+                StrText ‪
+          Let
+            pattern: Name last
+            value: Str
+              pieces:
+                StrText ‮
+          Let
+            pattern: Name first_isolate
+            value: Str
+              pieces:
+                StrText ⁦
+          Let
+            pattern: Name last_isolate
+            value: Str
+              pieces:
+                StrText ⁩
+          Let
+            pattern: Name beside
+            value: Str
+              pieces:
+                StrText  | |⁥|⁪

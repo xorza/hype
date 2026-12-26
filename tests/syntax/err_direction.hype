@@ -1,0 +1,8 @@
+// The first and the last of each run that turns the direction, and what stands beside them, which does not.
+fn f() {
+    let first = "‪"
+    let last = "‮"
+    let first_isolate = "⁦"
+    let last_isolate = "⁩"
+    let beside = " | |⁥|⁪"
+}

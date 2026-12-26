@@ -163,7 +163,7 @@ struct Scripted { status: u32, waited: &Atomic[u32], stopped: &Atomic[u32] }
 
 impl Processes for Scripted {
     fn start(self: &Self, command: &Command) -> Result[ChildFiles, IoError] {
-        Ok(ChildFiles(process: i64.from(self.status), end: -1, output: -1, error: -1, rest: None))
+        Ok(ChildFiles(process: i64.from(self.status)))
     }
 
     fn read(

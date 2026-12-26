@@ -8,30 +8,21 @@ use program.Program
 use program.error.SemaError
 use program.error.package_error.PackageError
 use program.listing.{Listing, listings}
-use program.package.PackageId
-use program.reported.Reported
+use program.package.rules_of
 use source.span.Location
 
 /// Reports each package that is not to have `unsafe` code, once for each list that leaves it
 /// out, where a build first reaches it.
-pub(parent) fn hold_to_unsafe_lists(program: &mut Program) {
+pub fn hold_to_unsafe_lists(program: &mut Program) {
     mut errors = Vec.new(program.heap)
     for listing in &listings(program) {
         // A file that is wrong states nothing, so nothing is refused by it.
-        if unsafe_list(program, listing.built[0]) is Ok(allowed) {
-            hold_to_unsafe_list(program, listing, allowed, &mut errors)
+        if rules_of(program, listing.built[0]) is Ok(rules) {
+            hold_to_unsafe_list(program, listing, rules.allow_unsafe.as_ref(), &mut errors)
         }
     }
     for error in errors.move() {
-        program.errors.push(error)
-    }
-}
-
-fn unsafe_list(program: &Program, built: PackageId) -> Result[Option[&PackageList], Reported] {
-    let package = &program.packages[built]
-    match package.place.workspace {
-        Some(file) => Ok(program.workspace(file)?.allow_unsafe()),
-        None => Ok(package.manifest()?.allow_unsafe()),
+        program.report(error).drop()
     }
 }
 
@@ -45,14 +36,11 @@ fn hold_to_unsafe_list(
     let file = listing.file
     for taken in &listing.taken(program) {
         let package = taken.package
-        let manifest = program.packages[package].manifest() catch _ { continue }
+        let manifest = program.sources.packages[package].manifest() catch _ { continue }
         if manifest.unsafe_code() == UnsafeCode.Refused {
             continue
         }
-        let list = match allowed {
-            Some(allowed) => Some(allowed.at),
-            None => None,
-        }
+        let list = allowed.map(|allowed| allowed.at)
         let is_listed = allowed is Some(allowed) && allowed.contains(manifest.name())
         let at = taken.location(program)
         if !is_listed {

@@ -28,7 +28,7 @@ fn say_info(path: &Str)
             // Made by the case a moment ago: a disk may keep two seconds as one time, and a system the time of
             // a clock's last tick.
             let age = Clock.time() - info.modified
-            let is_new = Duration(ns: -1_000_000_000) < age && age < Duration(ns: 600_000_000_000)
+            let is_new = Duration.from_s(-1) < age && age < Duration.from_s(600)
             Out.print("${info.kind} of ${info.size}, new: ${is_new}")
         },
         Err(e) => Out.print(e),

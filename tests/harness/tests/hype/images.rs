@@ -1,0 +1,245 @@
+//! What is in an executable: the addresses its data holds, and the libraries it names.
+
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::Path;
+
+use harness::Executable;
+
+use crate::beside::library_beside;
+use crate::bootstrap::bootstrap;
+use crate::compiler::hype;
+use crate::host::{HOST, LINUX_HOSTS, TARGETS, WINDOWS, executable, mark, mark_of_hype};
+use crate::program::Program;
+use crate::run::{End, Run, ended, gave, printed, transcript};
+
+/// Each address the data of an executable holds is listed for the loader, and is of what the
+/// program refers to: for every target, as the machine that runs this is one alone.
+#[test]
+fn an_executable_lists_each_address_its_data_holds() {
+    lists_addresses("tables", bootstrap, |target| Vec::from(mark(target)));
+}
+
+fn lists_addresses(group: &str, compiler: fn(&Path, &[&str]) -> Run, mark: fn(&str) -> Vec<u8>) {
+    const PROGRAM: &str = "\
+comptime LINE = [\"many\", \"last\", \"many\", \"many\"]
+comptime LINES = [LINE, LINE, LINE, LINE, LINE, LINE, LINE, LINE]
+comptime PAGES = [LINES, LINES, LINES, LINES, LINES, LINES, LINES, LINES, LINES]
+comptime TABLE = Table(first: &PAGES, copies: [PAGES, PAGES, PAGES, PAGES])
+comptime Pages = Array[Array[Array[&Str, 4], 8], 9]
+
+struct Table { first: &Pages, copies: Array[Pages, 4] }
+
+fn text(table: &Table, nth: usize) -> &Str { table.copies[nth][0][0][0] }
+
+fn main() -> u8 { u8.wrapping_from(text(&TABLE, 1).len()) }
+";
+    library_beside(group);
+    let program = Program::new(group, "tables", PROGRAM);
+    for (target, _) in TARGETS {
+        let args = ["build", "--target", target, &program.name];
+        assert_eq!(compiler(&program.above, &args), printed(""), "{target}");
+        let file = executable(&program.executable(target), &mark(target));
+        let read = Executable::read(&file);
+        let word = |bytes: &[u8]| u64::from_le_bytes(bytes[..8].try_into().unwrap());
+        let addresses = Executable::addresses(&file).unwrap_or_else(|| {
+            // One that is not moved has them in a section of their own, and no other word of
+            // it is past the first page.
+            let data = read.section("data.rel.ro").unwrap();
+            let words = (data.addr..).step_by(8).zip(data.bytes.as_chunks::<8>().0);
+            let words = words.map(|(at, bytes)| (at, u64::from_le_bytes(*bytes)));
+            words.filter(|&(_, held)| held > 0x1000).collect()
+        });
+        // `PAGES` is there five times, of 9 * 8 * 4 texts, a quarter of them the last, and one
+        // more address is of the first.
+        let mut texts = [0; 2];
+        let mut others = Vec::new();
+        for &(place, held) in &addresses {
+            assert_eq!(place % 8, 0, "{target}");
+            match read.at(held).get(..4) {
+                Some(b"many") => texts[0] += 1,
+                Some(b"last") => texts[1] += 1,
+                _ => {
+                    others.push(held);
+                    continue;
+                }
+            }
+            assert_eq!(word(&read.at(place)[8..]), 4, "{target}");
+        }
+        assert_eq!(texts, [5 * 9 * 8 * 3, 5 * 9 * 8], "{target}");
+        let held: HashMap<u64, u64> = addresses.iter().copied().collect();
+        assert_eq!(held.len(), addresses.len(), "{target}");
+        // The library's data has some of its own, as the table of what a panic prints.
+        let is_first = |at: &&u64| {
+            held.get(at)
+                .is_some_and(|&to| read.at(to).starts_with(b"many"))
+        };
+        assert_eq!(others.iter().filter(is_first).count(), 1, "{target}");
+    }
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn an_executable_of_the_one_in_hype_lists_each_address_its_data_holds() {
+    lists_addresses("self/tables", hype, mark_of_hype);
+}
+
+/// The system puts a program at another address each time, whether or not it loads a library, and what it says of
+/// its own addresses is right. No one writes to them once it has started.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_program_is_at_an_address_no_one_knows() {
+    const PROGRAM: &str = "\
+use core.alloc.Heap
+use std.env.Env
+use std.out.Out
+
+EXTERN
+comptime NAMES = [\"a\", \"b\"]
+
+fn main(heap: Heap) uses Env, Out {
+    CALL
+    let names = &NAMES
+    let at: *Array[&Str, 2] = names
+    Out.print(\"${names[0]}${names[1]} ${at.address()}\")
+    let args = Env.args() catch _ { return }
+    if args.len() > 1 {
+        let at: *mut usize = at.cast_mut().cast()
+        unsafe { at.write(0) }
+        Out.print(\"written\")
+    }
+}
+";
+    library_beside("self/moved");
+    let mut programs = vec![("bare", *HOST, "", "")];
+    for target in &*LINUX_HOSTS {
+        let declared = "unsafe extern \"libc.so.6\" fn getpid() -> i32";
+        programs.push(("linked", target, declared, "unsafe { getpid() }.drop()"));
+    }
+    for (name, target, declared, call) in programs {
+        let text = PROGRAM.replace("EXTERN", declared).replace("CALL", call);
+        let text = format!(
+            "//- package\nname = \"corpus.{name}\"\nunsafe = true\nallow_unsafe = [\"hype.std\"]\n\
+             dependencies = (std: (path: \"../library/std\"))\n//- main\n{text}"
+        );
+        let program = Program::of_case("self/moved", name, &text);
+        let args = ["build", "--verify", "--target", target, &program.name];
+        assert_eq!(hype(&program.above, &args), printed(""));
+        let run = |args: &[&str]| ended(program.native_of(target).args(args), &program.above);
+        let address = |run: &Run| {
+            let line = run.stdout.lines().next().unwrap();
+            line.strip_prefix("ab ").unwrap().parse::<u64>().unwrap()
+        };
+        let runs = [(); 8].map(|()| run(&[]));
+        for one in &runs {
+            assert_eq!((one.end, &*one.stderr), (End::Status(0), ""));
+        }
+        let addresses: HashSet<u64> = runs.iter().map(address).collect();
+        // Windows chooses one for as long as the system runs.
+        if *HOST != WINDOWS {
+            assert!(addresses.len() > 1, "{name}: {addresses:?}");
+        }
+        let written = run(&["write"]);
+        assert_eq!(written.end, End::FAULT, "{name}");
+        assert_eq!(written.stdout.lines().count(), 1, "{name}");
+    }
+}
+
+/// An executable for Windows and one for macOS load each library that a function it calls is declared of, and
+/// no other. On Linux each is named.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn an_executable_loads_the_libraries_its_functions_name() {
+    const PROGRAM: &str = "\
+//- package
+name = \"mona.sockets\"
+unsafe = true
+allow_unsafe = [\"hype.std\"]
+dependencies = (std: (path: \"../library/std\"))
+//- main
+unsafe extern \"ws2_32.dll\" fn WSASetLastError(error: i32)
+unsafe extern fn GetTickCount64() -> u64
+unsafe extern \"ws2_32.dll\" fn WSAGetLastError() -> i32
+unsafe extern \"bcrypt.dll\" fn BCryptCloseAlgorithmProvider(handle: usize, flags: u32) -> i32
+unsafe extern \"unused.dll\" fn unused()
+
+fn main() -> u8 {
+    unsafe {
+        WSASetLastError(7)
+        if GetTickCount64() == 0 || BCryptCloseAlgorithmProvider(0, 0) == 0 { return 1 }
+        WSASetLastError(7)
+        u8.wrapping_from(WSAGetLastError())
+    }
+}
+
+fn never_called() { unsafe { unused() } }
+";
+    library_beside("self/libraries");
+    let program = Program::of_case("self/libraries", "sockets", PROGRAM);
+    let built = |target: &str| {
+        let args = ["build", "--verify", "--target", target, &program.name];
+        transcript(hype(&program.above, &args))
+    };
+    assert_eq!(built(WINDOWS), "--- status 0\n");
+    let file = fs::read(program.executable(WINDOWS)).unwrap();
+    let mut slots = Vec::new();
+    let libraries: Vec<(String, Vec<String>)> = Executable::pe_imports(&file)
+        .into_iter()
+        .map(|(library, functions)| {
+            slots.extend(functions.iter().map(|&(_, slot)| slot));
+            let mut names: Vec<_> = functions.into_iter().map(|(name, _)| name).collect();
+            names.sort_unstable();
+            (library, names)
+        })
+        .collect();
+    let of = |library: &str| {
+        let found: Vec<_> = libraries
+            .iter()
+            .filter(|(name, _)| name == library)
+            .collect();
+        assert_eq!(found.len(), 1, "{libraries:?}");
+        found[0].1.join(" ")
+    };
+    assert_eq!(libraries.len(), 3, "{libraries:?}");
+    assert_eq!(of("ws2_32.dll"), "WSAGetLastError WSASetLastError");
+    assert_eq!(of("bcrypt.dll"), "BCryptCloseAlgorithmProvider");
+    assert!(of("kernel32.dll").contains("GetTickCount64"));
+    slots.sort_unstable();
+    let count = slots.len();
+    slots.dedup();
+    assert_eq!(slots.len(), count, "a slot each");
+    if *HOST == WINDOWS {
+        assert_eq!(
+            ended(&mut program.native(), &program.above),
+            gave(7, "", "")
+        );
+    }
+
+    assert_eq!(built("aarch64-macos"), "--- status 0\n");
+    let file = fs::read(program.executable("aarch64-macos")).unwrap();
+    let libraries = Executable::macho_imports(&file);
+    let paths: Vec<_> = libraries.iter().map(|(path, _)| &**path).collect();
+    let system = "/usr/lib/libSystem.B.dylib";
+    assert_eq!(paths, [system, "ws2_32.dll", "bcrypt.dll"]);
+    // The program ends by `exit`, which writes what C holds of its files, and a panic by `_exit`.
+    for function in ["_GetTickCount64", "_exit", "__exit"] {
+        assert!(
+            libraries[0].1.iter().any(|name| name == function),
+            "{function}"
+        );
+    }
+    assert_eq!(libraries[1].1, ["_WSASetLastError", "_WSAGetLastError"]);
+    assert_eq!(libraries[2].1, ["_BCryptCloseAlgorithmProvider"]);
+
+    let of_linux = format!(
+        "\
+--- stderr
+{}/src/main.hype:2:18: error: an external function names its library on Linux, as `extern \"libc.so.6\"`, and `GetTickCount64` names none
+unsafe extern fn GetTickCount64() -> u64
+                 ^^^^^^^^^^^^^^
+--- status 1
+",
+        program.name
+    );
+    assert_eq!(built("x86_64-linux"), of_linux);
+}

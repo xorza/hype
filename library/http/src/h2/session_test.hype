@@ -250,9 +250,9 @@ test "a body that is longer or shorter than was said is an error" fn(heap: Heap)
     server.say(GET).drop()
     let (nth:, ..) = server.take_request()
     assert(server.reply(nth, Status.OK, Length.Known(2)) == Ok(()))
-    assert(server.session.put(nth, "abc".as_bytes()) == Err(HttpError.WrongLength))
+    assert(server.session.put(nth, "abc".as_bytes()) == Err(HttpError.BodyLength))
     assert(server.session.put(nth, "a".as_bytes()) == Ok(1))
-    assert(server.session.finish(nth, None) == Err(HttpError.WrongLength))
+    assert(server.session.finish(nth, None) == Err(HttpError.BodyLength))
     server.out().drop()
     // The client is told that the answer is not whole.
     server.session.close(nth)
@@ -413,7 +413,7 @@ test "a server that goes away has not looked at the requests behind the last it 
     client.ask(1, Method.Get, Length.Known(0))
     client.say("GOAWAY 0 1 0").drop()
     assert(client.session.answer(0) is None)
-    assert(client.session.answer(1) is Some(Err(.Refused)))
+    assert(client.session.answer(1) is Some(Err(.NotLookedAt)))
     let headers = Headers.new(heap)
     let head = RequestHead(
         method: Method.Get,
@@ -423,7 +423,7 @@ test "a server that goes away has not looked at the requests behind the last it 
         headers: &headers,
         length: Length.Known(0),
     )
-    assert(client.session.ask(2, &head) == Err(HttpError.Refused))
+    assert(client.session.ask(2, &head) == Err(HttpError.NotLookedAt))
     assert(!client.session.is_open())
     client.say("HEADERS+end 1 :status=200").drop()
     assert(client.session.answer(0) is Some(Ok(_)))
