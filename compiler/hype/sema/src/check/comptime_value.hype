@@ -179,8 +179,7 @@ pub fn compute(
         ),
         .TooDeep(at) => SemaError.Comptime(ComptimeError.ComptimeTooDeepCalls(def:, at:)),
     }
-    program.errors.push(error)
-    fail Reported()
+    fail program.report(error)
 }
 
 /// The expression of the `comptime` binding, condition or default `def`, checked as a body that
@@ -207,7 +206,7 @@ fn comptime_body(
         fail reported
     }
     let audience = audience_of_member(checker.names.program, def)
-    let error_count = checker.names.program.errors.len()
+    let error_count = checker.names.program.told.errors().len()
     let dyn_count = checker.names.program.dyns_written.len()
     mut params: Vec[TyId] = Vec.new(checker.heap)
     let (value:, stated:) = match checker.names.node(node) {
@@ -277,7 +276,7 @@ fn comptime_body(
         program.signatures[def] = Lazy.Done(Ok(signature))
     }
     let mir = checker.lower_body(def, root, signature, params.len(), error_count, dyn_count) else {
-        fail Reported()
+        fail checker.names.assert_reported()
     }
     Ok((mir: mir.move(), signature:))
 }
@@ -349,10 +348,7 @@ fn comptime_fn(
     }
     let heap_ty = types.ty(&mut checker.names, ty, audience)
     let is_heap = match checker.kind(heap_ty) {
-        .Error => {
-            checker.names.program.assert_reported()
-            fail Reported()
-        },
+        .Error => { fail checker.names.assert_reported() },
         .Adt(def:, ..) => checker.names.program.lang.get(LangItem.Heap) == Some(def),
         _ => false,
     }

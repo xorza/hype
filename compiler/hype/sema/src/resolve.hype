@@ -424,8 +424,21 @@ impl Resolver {
     }
 
     pub fn error(self: &mut Self, error: SemaError) -> Reported {
-        self.program.errors.push(error)
-        Reported()
+        self.program.report(error)
+    }
+
+    /// Holds that what is missing here is told of, as [`assert_reported`](Program.assert_reported) does, or
+    /// that what is read is read again by [`kept_ty`](Self.kept_ty). A body may ask before it is told
+    /// of: a bound that is not met is told of as the body ends, and what it would state is missing till
+    /// then.
+    pub fn assert_reported(self: &mut Self) -> Reported {
+        if self.scope.kept_names_assoc == Some(true) {
+            return Reported.put_off()
+        }
+        if self.program.has_error() {
+            return self.program.assert_reported()
+        }
+        self.program.told.owe()
     }
 
     /// Reports that `what` belongs where `node` stands.
@@ -745,7 +758,7 @@ impl Resolver {
                 let variant = self.program.variant_indices.get(&MemberKey(def:, name:))
                 match variant {
                     Some(variant) => Ok(Named.Variant(def:, variant: *variant)),
-                    None => fail Reported(),
+                    None => fail self.assert_reported(),
                 }
             },
             Some(builtin) => Ok(Named.Builtin(builtin)),
@@ -849,7 +862,7 @@ impl Resolver {
             )
             let at = self.at(written)
             let target = match mark, self.program.types[ty] {
-                _, .Error => Err(Reported()),
+                _, .Error => Err(self.assert_reported()),
                 .Own, _ => self.own_target(ty, &scope, module, written),
                 .Integer, .Param(..) => self.whole_target(Owner.Integer, &[Arg.Ty(ty)], at),
                 // A block's parameters would be the type's, and these have none.
@@ -983,7 +996,7 @@ impl Resolver {
                 }
                 header_arg(self, Arg.Ty(ty), node)?
                 if !names_each_param(self, args, *scope) {
-                    fail Reported()
+                    fail self.assert_reported()
                 }
                 Ok(OwnerRef(owner: Owner.Adt(def), args:))
             },
@@ -1004,7 +1017,7 @@ impl Resolver {
             .ExternFn(..) |
             .Dyn(..) => fail self.error(SemaError.Trait(TraitError.ImplBuiltin(ty:, at:))),
             .Tuple(..) => fail self.error(SemaError.Trait(TraitError.ImplOfTuple(at))),
-            .Error => fail Reported(),
+            .Error => fail self.assert_reported(),
             .Infer(..) => panic("a type written is stated"),
             .Closure(..) => panic("a closure's type is written nowhere"),
         }

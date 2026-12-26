@@ -552,7 +552,7 @@ fn adt_ty(
             _, .Ty(default: Some(_), marks:) => {
                 let default = default_ty(resolver, def, nth) else {
                     resolver.assoc_too_early(ResolveError.DefaultInHeader(at)).drop()
-                    result = Err(Reported())
+                    result = Err(resolver.assert_reported())
                     break
                 }
                 // Which regions of what a `fn` gives and takes its argument brings is not known while
@@ -576,7 +576,7 @@ fn adt_ty(
         }
         match arg {
             Ok(.Ty(ty)) => if resolver.program.types[ty] == TyKind.Error {
-                result = Err(Reported())
+                result = Err(resolver.assert_reported())
             } else {
                 resolver.args.push(Arg.Ty(ty))
             },
@@ -661,12 +661,12 @@ pub fn arg(
             if resolver.node(node) is .Int | .Float | .Unary(op: .Neg | .Not, ..) {
                 let kind = not_a_type(resolver, node)
                 assert(kind == TyKind.Error)
-                fail Reported()
+                fail resolver.assert_reported()
             }
             let ty = ty_behind(resolver, node, audience, Behind.Mark)
             let ty = resolver.in_instance(ty)
             if resolver.program.types[ty] == TyKind.Error {
-                fail Reported()
+                fail resolver.assert_reported()
             }
             let at = resolver.at(node)
             marked_arg(
@@ -713,8 +713,8 @@ pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Result[V
                         .Value(value) => Ok(value),
                         .Ty(..) => panic("a value parameter is a value"),
                     }
-                } else if param.kind == GenericKind.Value(Err(Reported())) {
-                    fail Reported()
+                } else if param.kind == GenericKind.Value(Err(resolver.assert_reported())) {
+                    fail resolver.assert_reported()
                 } else {
                     fail value_arg_error(resolver, node, ty)
                 },
@@ -737,7 +737,7 @@ pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Result[V
         _ => fail value_arg_error(resolver, node, ty),
     }
     let text = resolver.token_text(resolver.first_token(literal))
-    let number = NumberLiteral.read(text) else { fail Reported() }
+    let number = NumberLiteral.read(text) else { fail resolver.assert_reported() }
     let is_typed = match number.suffix {
         None => !number.has_point_or_exponent,
         Some(suffix) => suffix == NumberType.Int(ty),
@@ -766,7 +766,7 @@ fn comptime_arg(
     ty: IntType,
 ) -> Result[ValueId, Reported] {
     if is_wrong_type_name(resolver, def) {
-        fail Reported()
+        fail resolver.assert_reported()
     }
     if resolver.program.defs[def].kind != DefKind.Comptime {
         fail value_arg_error(resolver, node, ty)

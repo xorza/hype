@@ -196,7 +196,7 @@ pub(parent) fn for_(
 /// goes through none.
 fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Result[Through, Reported] {
     match checker.kind(ty) {
-        .Error => fail Reported(),
+        .Error => fail checker.names.assert_reported(),
         .NeverTy => return Through.Unmade,
         .Adt(def:, args:) => {
             if limits_of(checker, def) is Some(limits) &&
@@ -205,7 +205,7 @@ fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Result[Through,
                 match checker.kind(bound) {
                     .Int(int) => return Through.Range(ty: int, limits:),
                     // A literal with no type is reported as the body ends.
-                    .Infer(..) | .Error => fail Reported(),
+                    .Infer(..) | .Error => fail checker.names.assert_reported(),
                     .NeverTy => return Through.Unmade,
                     _ => { },
                 }
@@ -229,7 +229,7 @@ fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Result[Through,
     }
     if is_open_assoc(checker, ty) {
         not_known(checker, ty, iterable).drop()
-        fail Reported()
+        fail checker.names.assert_reported()
     }
     let at = checker.names.at(iterable)
     fail checker.names.error(SemaError.Check(CheckError.NotIterable(ty:, at:)))

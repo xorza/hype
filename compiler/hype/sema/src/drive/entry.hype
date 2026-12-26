@@ -78,12 +78,12 @@ pub(parent) fn entries(program: &mut Program) {
         }
         if written_generic_count(program, def) != 0 {
             let at = program.def_location(def)
-            program.errors.push(SemaError.Instance(InstanceError.GenericMain(at)))
+            program.report(SemaError.Instance(InstanceError.GenericMain(at))).drop()
             continue
         }
         if condition_of(program, def) != ALWAYS {
             let at = program.def_location(def)
-            program.errors.push(SemaError.Resolve(ResolveError.WhenOfLanguage(at)))
+            program.report(SemaError.Resolve(ResolveError.WhenOfLanguage(at))).drop()
             continue
         }
         let Started(instance:, result: ends, ..) = entry_instance(program, Entry.Main, def) else {
@@ -117,7 +117,7 @@ pub(parent) fn entries(program: &mut Program) {
             if !is_untimed {
                 let at = program.def_location(def)
                 let error = LangError.LangMissing(item: LangItem.BenchOf, by: LangUse.Bench, at:)
-                program.errors.push(SemaError.Lang(error))
+                program.report(SemaError.Lang(error)).drop()
             }
             is_untimed = true
             continue
@@ -178,7 +178,7 @@ fn executable_of_nothing(program: &mut Program, package: PackageId) {
     let file = package.manifest_file
     if package.manifest() is Ok(manifest) && manifest.executable_at() is Some(span) {
         let at = Location(file:, span:)
-        program.errors.push(SemaError.Instance(InstanceError.ExecutableOfNothing(at)))
+        program.report(SemaError.Instance(InstanceError.ExecutableOfNothing(at))).drop()
     }
 }
 
@@ -219,7 +219,7 @@ fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option[Sta
         (values.is_empty() || cases is Some(_))
     let ends = entry_result(program, entry, signature.ret)
     if !is_taken || ends is None {
-        program.errors.push(SemaError.Instance(InstanceError.EntrySignature(entry:, at:)))
+        program.report(SemaError.Instance(InstanceError.EntrySignature(entry:, at:))).drop()
     }
     match ends {
         Some(.Fallible(error)) => { entry_error(program, entry, error, at) },
@@ -227,9 +227,9 @@ fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option[Sta
     }
     if signature.asyncness == Asyncness.Async && program.lang.get(LangItem.RuntimeRun) is None {
         let by = LangUse.AsyncEntry(entry)
-        program.errors.push(
-            SemaError.Lang(LangError.LangMissing(item: LangItem.RuntimeRun, by:, at:)),
-        )
+        program
+            .report(SemaError.Lang(LangError.LangMissing(item: LangItem.RuntimeRun, by:, at:)))
+            .drop()
         return None
     }
     let (args:, is_drawn:, has_effects:) = default_implementations(program, entry, signature, at)?
@@ -241,7 +241,7 @@ fn entry_instance(program: &mut Program, entry: Entry, def: DefId) -> Option[Sta
             value_is_made(program, def, *nth, *ty)
         }
         if !is_drawn && values.is_empty() && is_taken {
-            program.errors.push(SemaError.Marker(MarkerError.CasesAlike(at)))
+            program.report(SemaError.Marker(MarkerError.CasesAlike(at))).drop()
         }
     }
     let instance = program.instances.intern(Instance(def:, args:))
@@ -278,7 +278,7 @@ fn default_implementations(
     for nth in 0..program.effects.get(signature.effects).len() {
         let UsedEffect(def: effect_def, passing:) = program.effects.get(signature.effects)[nth]
         if passing == Passing.Table {
-            program.errors.push(SemaError.Effect(EffectError.EntryDyn(entry:, effect_def:, at:)))
+            program.report(SemaError.Effect(EffectError.EntryDyn(entry:, effect_def:, at:))).drop()
             is_whole = false
             continue
         }
@@ -297,7 +297,9 @@ fn default_implementations(
             let header = header else { panic("a default's header was read") }
             args.push(Arg.Ty(self_arg(program, header)))
         } else {
-            program.errors.push(SemaError.Effect(EffectError.EntryEffect(entry:, effect_def:, at:)))
+            program
+                .report(SemaError.Effect(EffectError.EntryEffect(entry:, effect_def:, at:)))
+                .drop()
             is_whole = false
         }
     }
@@ -327,19 +329,19 @@ fn entry_error(program: &mut Program, entry: Entry, ty: TyId, at: Location) {
     for item in &listed {
         if program.lang.get(*item) is None {
             let by = LangUse.EntryError(entry)
-            program.errors.push(SemaError.Lang(LangError.LangMissing(item: *item, by:, at:)))
+            program.report(SemaError.Lang(LangError.LangMissing(item: *item, by:, at:))).drop()
             return
         }
     }
     if is_must_close(program, ty) {
-        program.errors.push(SemaError.Instance(InstanceError.EntryErrorKept(entry:, ty:, at:)))
+        program.report(SemaError.Instance(InstanceError.EntryErrorKept(entry:, ty:, at:))).drop()
         return
     }
     let def = program.lang.get(LangItem.Show) else unreachable()
     let args = program.types.args.intern(&[Arg.Ty(ty)])
     let goal = program.trait_ref(def, args)
     if solve(program, goal, Run.new(0, 0)) is Err(_) {
-        program.errors.push(SemaError.Instance(InstanceError.EntryErrorHidden(entry:, ty:, at:)))
+        program.report(SemaError.Instance(InstanceError.EntryErrorHidden(entry:, ty:, at:))).drop()
     }
 }
 
@@ -467,7 +469,7 @@ fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option[Tests] {
             if program.core != Some(program.modules[program.defs[at].module].package) {
                 let by = LangUse.Test
                 let at = program.def_location(at)
-                program.errors.push(SemaError.Lang(LangError.LangMissing(item: *item, by:, at:)))
+                program.report(SemaError.Lang(LangError.LangMissing(item: *item, by:, at:))).drop()
             }
             return None
         }

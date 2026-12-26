@@ -73,7 +73,7 @@ pub(parent) fn markers(checker: &mut Checker) {
             let ty = computed.ty
             if found.iter().position(|earlier| earlier.ty == ty) is Some(nth) {
                 let first = program.def_location(found[nth].def)
-                program.errors.push(SemaError.Marker(MarkerError.MarkerTwice(ty:, at:, first:)))
+                program.report(SemaError.Marker(MarkerError.MarkerTwice(ty:, at:, first:))).drop()
             }
             found.push((ty:, def: marker))
         }

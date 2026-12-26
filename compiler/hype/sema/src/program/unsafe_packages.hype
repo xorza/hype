@@ -22,7 +22,7 @@ pub fn hold_to_unsafe_lists(program: &mut Program) {
         }
     }
     for error in errors.move() {
-        program.errors.push(error)
+        program.report(error).drop()
     }
 }
 

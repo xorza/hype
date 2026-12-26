@@ -62,7 +62,7 @@ fn read_stated(resolver: &mut Resolver, def: DefId) -> Option[Result[Signature, 
     let audience = audience_of_member(resolver.program, def)
     let ty = ty(resolver, written, audience)
     if resolver.program.types[ty] == TyKind.Error {
-        return Some(Err(Reported()))
+        return Some(Err(resolver.assert_reported()))
     }
     Some(Ok(signature_of_constant(resolver.program, ty)))
 }
@@ -113,7 +113,7 @@ fn constant_after(
     } else {
         let ty = ty(resolver, base, Audience.Module)
         if resolver.program.types[ty] == TyKind.Error {
-            fail Reported()
+            fail resolver.assert_reported()
         }
         let of = FieldsOwner.Ty(ty)
         let target = OwnerRef.of(ty, &mut resolver.program.types) else {

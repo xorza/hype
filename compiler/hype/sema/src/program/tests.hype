@@ -47,6 +47,20 @@ fn checks_within(heap: Heap, main: &Str, limits: Limits, expected: &Str) {
     assert(rendered(&program).as_str() == expected)
 }
 
+test "an error is told, be it one of the syntax or one that the check finds" fn(heap: Heap) {
+    let cases = [
+        (main: "fn main() { let }", error_count: 0_usize),
+        (main: "fn main() { let a: i32 = true }", error_count: 1),
+    ]
+    for one in &cases {
+        (mut program:, let package:) = empty_program(heap)
+        program.add_module(package, &["main"], file_of(heap, "src/main.hype", one.main)).drop()
+        check(&mut program)
+        assert(program.told.errors().len() == one.error_count)
+        program.assert_reported().drop()
+    }
+}
+
 test "a `comptime` value is computed within its fuel" fn(heap: Heap) {
     // `_0 = 1_i32`, then `return`: two steps.
     let main = "comptime ONE = 1_i32"

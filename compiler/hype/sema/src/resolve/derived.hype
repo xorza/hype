@@ -253,7 +253,7 @@ fn derived_field(
     // Who sees the type is told where the member is declared.
     let ty = stored_ty(resolver, written, Audience.Module)?
     if resolver.program.types[ty] == TyKind.Error {
-        fail Reported()
+        fail resolver.assert_reported()
     }
     resolver.program.field_indices.insert(MemberKey(def: shape, name: symbol), position).drop()
     resolver.fields.push(Field(name: symbol, ty:, visibility:, node: member))

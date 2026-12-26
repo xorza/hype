@@ -34,10 +34,10 @@ pub fn note_effect_use(program: &mut Program, user: DefId, effect_def: DefId, at
     }
     let key = EffectUse(package:, effect_name:)
     // An editor has the bodies checked in another order.
-    if program.effect_uses.get(&key) is Some(first) && order(first, &at) != Ordering.Greater {
+    if program.told.effect_uses.get(&key) is Some(first) && order(first, &at) != Ordering.Greater {
         return
     }
-    program.effect_uses.insert(key, at).drop()
+    program.told.effect_uses.insert(key, at).drop()
 }
 
 /// Which of two places the program is written to have first.
@@ -67,10 +67,12 @@ pub fn hold_to_effect_lists(program: &mut Program) {
         }
     }
     for error in errors.move() {
-        program.errors.push(error)
+        program.report(error).drop()
     }
     if !program.has_error() {
-        program.warnings.push_all(warnings.as_slice())
+        for warning in warnings.move() {
+            program.told.warn(warning)
+        }
     }
 }
 
@@ -86,7 +88,7 @@ fn hold_to_effect_list(
     let file = listing.file
     let manifest = program.packages[package].manifest() catch _ { return }
     mut found: Vec[(effect_name: Symbol, at: Location)] = Vec.new(program.heap)
-    for (key: used, value: at) in &program.effect_uses {
+    for (key: used, value: at) in &program.told.effect_uses {
         if used.package == package {
             found.push((effect_name: used.effect_name, at: *at))
         }
@@ -135,7 +137,7 @@ fn tell_unused(
         for taken in taken {
             let package = taken.package
             let manifest = program.packages[package].manifest() catch _ { continue }
-            if program.effect_uses.contains(&EffectUse(package:, effect_name:)) {
+            if program.told.effect_uses.contains(&EffectUse(package:, effect_name:)) {
                 continue
             }
             if list.packages.place_of(manifest.name()) is Some(span) {

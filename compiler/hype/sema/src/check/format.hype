@@ -154,7 +154,7 @@ fn substitution(
     settle(checker, marks)
     let ty = known_or_assoc(checker, checker.body.tys[value], node)
     if ty == checker.error {
-        fail Reported()
+        fail checker.names.assert_reported()
     }
     let format = match spec {
         Some(token) => {

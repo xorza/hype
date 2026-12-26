@@ -132,7 +132,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     ) = resolver.function(function.node)
     // What it takes and gives is not known by the rest of its head.
     if resolver.is_head_broken(function.node, body) {
-        fail Reported()
+        fail resolver.assert_reported()
     }
     mut unsupported = Ok(())
     mut is_intrinsic = false
@@ -145,7 +145,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
             .Intrinsic => is_intrinsic = function.kind == DefKind.Fn,
             .Own => own_marker(resolver, def, function.node, marker),
             // What it takes and gives is not known under a marker that is not.
-            .Unknown => unsupported = Err(Reported()),
+            .Unknown => unsupported = Err(resolver.assert_reported()),
             _ => { },
         }
     }

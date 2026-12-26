@@ -184,7 +184,7 @@ impl InstanceError {
                 location: at,
             ),
             .AsyncRing(ring) => {
-                let steps = items_of(program.ring_steps.as_slice(), ring)
+                let steps = items_of(program.told.ring_steps.as_slice(), ring)
                 notes = Vec.new(program.heap)
                 for step in &steps[1..] {
                     let def = program.instances[step.instance].def

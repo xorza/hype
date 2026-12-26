@@ -268,7 +268,7 @@ pub(parent) fn pass_effects(
                     let found = checker.ty(passed)
                     // It is inferred here alone, or forgotten for what is told of another.
                     if !is_same(checker, found, declared, checker.names.at(node)) {
-                        checker.names.program.assert_reported()
+                        checker.names.assert_reported().drop()
                     }
                     checker.walk.stack.push(passed)
                 }),
@@ -276,7 +276,7 @@ pub(parent) fn pass_effects(
             },
         }
         param += 1
-        if result == Err(Reported()) {
+        if result is Err(_) {
             forget_args(checker, instance)
         }
     }
@@ -340,8 +340,7 @@ fn operation_receiver(
     // One with parameters of its own, or with no reference to an implementation, is no
     // operation, and is reported.
     if checker.names.program.generics[def].len() != 1 || !signature.has_receiver {
-        checker.names.program.assert_reported()
-        fail Reported()
+        fail checker.names.assert_reported()
     }
     let instance = [Arg.Ty(implementation)]
     let instance = checker.names.program.types.args.intern(&instance)
@@ -353,10 +352,7 @@ fn operation_receiver(
         } else {
             checker.push(Expr.Implementation(passed), this, node)
         },
-        _ => {
-            checker.names.program.assert_reported()
-            fail Reported()
-        },
+        _ => fail checker.names.assert_reported(),
     }
     Ok((def:, args: instance, value: receiver))
 }

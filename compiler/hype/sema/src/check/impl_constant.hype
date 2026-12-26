@@ -5,7 +5,6 @@
 
 use check.Checker
 use check.comptime_value.compute
-use collections.id.Run
 use core.panic.panic
 use drive.instances.instantiate
 use mir.{Mir, Rvalue, Statement}
@@ -15,7 +14,7 @@ use program.def.DefId
 use program.error.SemaError
 use program.error.instance_error.InstanceError
 use program.filled.NO_BOUNDS
-use program.instance.{Instance, InstanceErrors, InstanceId}
+use program.instance.{Instance, InstanceId}
 use program.lazy.Lazy
 use program.reported.Reported
 use program.ty.TyId
@@ -69,12 +68,10 @@ pub fn constant(
     program.computed(ComptimeOf.Instance(instance), at, |program| {
         instantiate(program, instance)?
         let ty = subst(program, ty, args)
-        let start = program.errors.len()
+        let start = program.told.errors().len()
         let done = compute(program, instance, ty)
         if done is Err(_) {
-            program.instance_errors.push(
-                InstanceErrors(errors: Run.new(start, program.errors.len()), instance:),
-            )
+            program.told.in_instance(instance, start)
         }
         done
     })

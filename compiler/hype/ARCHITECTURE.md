@@ -83,6 +83,7 @@ interpreted first. That is why `sema` is one package.
   salsa's, built for incremental rebuilds this compiler does not do.
 - **A stage hands `Reported` to the next and no error**: a token that the error is told already, so
   none is told twice or dropped, as rustc's
-  [`ErrorGuaranteed`](https://rustc-dev-guide.rust-lang.org/diagnostics/error-guaranteed.html).
+  [`ErrorGuaranteed`](https://rustc-dev-guide.rust-lang.org/diagnostics/error-guaranteed.html). Only what tells of an error
+  makes one, and what asks the program whether one is told, so a result left out with nothing said stops the compiler.
 - **Every recursion, table and run has a stated bound**, a constant beside the code it limits: past
   what written code reaches, and low enough that meeting it is an error message and no hang.

@@ -135,7 +135,7 @@ impl Collector {
             // Nothing else in the language has a `(` after a `pub`.
             if is_after_pub && kind == TokenKind.LParen {
                 let at = program.token_location(file, TokenId.new(id.index() - 1))
-                program.errors.push(SemaError.Resolve(ResolveError.ParentAtTop(at)))
+                program.told.report(SemaError.Resolve(ResolveError.ParentAtTop(at))).drop()
             }
             is_after_pub = kind == TokenKind.KwPub
         }
@@ -150,7 +150,7 @@ impl Collector {
     fn misplaced(self: &mut Self, holder: Holder, module: ModuleId, node: NodeId) {
         let file = self.program.modules[module].file
         let at = self.program.node_location(file, node)
-        self.program.errors.push(SemaError.Resolve(ResolveError.ItemPlace(holder:, at:)))
+        self.program.report(SemaError.Resolve(ResolveError.ItemPlace(holder:, at:))).drop()
     }
 
     fn item(self: &mut Self, module: ModuleId, item: NodeId) {
@@ -170,7 +170,7 @@ impl Collector {
                             Some(of) if !is_of_trait && mark is .Own => mark = of,
                             _ => {
                                 let at = self.program.node_location(file, *marker)
-                                self.program.errors.push(SemaError.Lang(LangError.LangForm(at)))
+                                self.program.report(SemaError.Lang(LangError.LangForm(at))).drop()
                                 return
                             },
                         },
@@ -183,7 +183,7 @@ impl Collector {
                 let of = match implemented {
                     None => if safety == Safety.Unsafe {
                         let at = self.program.node_location(file, item)
-                        self.program.errors.push(SemaError.Trait(TraitError.ImplUnsafe(at)))
+                        self.program.report(SemaError.Trait(TraitError.ImplUnsafe(at))).drop()
                         return
                     } else {
                         ImplOf.Ty(mark:, target: Lazy.Pending)
@@ -204,7 +204,7 @@ impl Collector {
                         .Test(kind:, name:, ..), _ => {
                             let at = self.program.token_location(file, name)
                             let wrong = MarkerError.TestPlace(kind:, at:)
-                            self.program.errors.push(SemaError.Marker(wrong))
+                            self.program.report(SemaError.Marker(wrong)).drop()
                         },
                         _, .Ty(..) => self.misplaced(Holder.Impl, module, member),
                         _, .Trait(..) => self.misplaced(Holder.ImplOfTrait, module, member),
@@ -213,7 +213,7 @@ impl Collector {
             },
             .Let(..) => {
                 let at = self.program.node_location(file, item)
-                self.program.errors.push(SemaError.Resolve(ResolveError.GlobalBinding(at)))
+                self.program.report(SemaError.Resolve(ResolveError.GlobalBinding(at))).drop()
             },
             // Resolved once every module's items are known.
             .Use(..) => { },
@@ -238,7 +238,7 @@ impl Collector {
         if is_named && self.program.modules[module].tests.get(&symbol) is Some(first) {
             let at = self.program.token_location(file, name)
             let first = self.program.def_location(*first)
-            self.program.errors.push(SemaError.Resolve(ResolveError.Redeclared(at:, first:)))
+            self.program.report(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
             return
         }
         let def = self.program.push_def(
@@ -269,11 +269,11 @@ impl Collector {
                 let kind = if is_elsewhere { DefKind.ExternFn } else { DefKind.Fn }
                 let at = self.program.token_location(file, name)
                 if parent != Parent.Module && linkage == Linkage.Extern {
-                    self.program.errors.push(SemaError.Trait(TraitError.ExternInImpl(at)))
+                    self.program.report(SemaError.Trait(TraitError.ExternInImpl(at))).drop()
                     return
                 }
                 if asyncness == Asyncness.Async && linkage == Linkage.Extern {
-                    self.program.errors.push(SemaError.Resolve(ResolveError.ExternAsync(at)))
+                    self.program.report(SemaError.Resolve(ResolveError.ExternAsync(at))).drop()
                 }
                 (kind:, name:, visibility:, attributes: Some(attributes))
             },
@@ -292,7 +292,7 @@ impl Collector {
             .Trait(attributes:, visibility:, safety:, name:, ..) => {
                 if safety == Safety.Unsafe && self.program.is_unsafe_refused(module) {
                     let at = self.program.token_location(file, name)
-                    self.program.errors.push(SemaError.Resolve(ResolveError.UnsafeRefused(at)))
+                    self.program.report(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
                 }
                 (kind: DefKind.Trait, name:, visibility:, attributes: Some(attributes))
             },
@@ -353,7 +353,7 @@ impl Collector {
                 (Builtin.from_name(name_text) is Some(_) ||
                     (parent != Parent.Module && name_text == "drop") ||
                     (parent is .Impl(_) && kind == DefKind.Comptime && is_of_type(name_text))) {
-            self.program.errors.push(SemaError.Resolve(ResolveError.ReservedName(at)))
+            self.program.report(SemaError.Resolve(ResolveError.ReservedName(at))).drop()
             return
         }
         // The second of a lang item is not declared, as the first holds its name.
@@ -362,7 +362,7 @@ impl Collector {
                 if self.program.lang.get(item) is Some(first) {
                     let first = self.program.def_location(first)
                     let error = SemaError.Lang(LangError.LangTwice(item:, at:, first:))
-                    self.program.errors.push(error)
+                    self.program.report(error).drop()
                     return
                 }
             },
@@ -379,7 +379,7 @@ impl Collector {
         }
         if first is Some(first) {
             let first = self.program.def_location(*first)
-            self.program.errors.push(SemaError.Resolve(ResolveError.Redeclared(at:, first:)))
+            self.program.report(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
             return
         }
         if attributes is Some(attributes) {
@@ -438,7 +438,7 @@ impl Collector {
                         .Test(kind:, name:, ..), _ => {
                             let at = self.program.token_location(file, name)
                             let wrong = MarkerError.TestPlace(kind:, at:)
-                            self.program.errors.push(SemaError.Marker(wrong))
+                            self.program.report(SemaError.Marker(wrong)).drop()
                         },
                         _, .Effect => self.misplaced(Holder.Effect, module, member),
                         _, _ => self.misplaced(Holder.Trait, module, member),
@@ -560,8 +560,7 @@ impl Collector {
                     }
                 },
             }
-            self.program.errors.push(error)
-            found = Err(Reported())
+            found = Err(self.program.report(error))
         }
         found
     }

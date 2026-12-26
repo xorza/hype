@@ -150,7 +150,7 @@ pub(parent) fn stated_types(
             continue
         }
         if resolver.program.types[ty] == TyKind.Error {
-            result = Err(Reported())
+            result = Err(resolver.assert_reported())
         }
         stated.push(StatedType(item:, ty:, at:))
     }

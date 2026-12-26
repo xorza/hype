@@ -231,7 +231,7 @@ fn unlabeled(checker: &mut Checker, field: NodeId) -> Reported {
         checker.names.error(SemaError.Check(CheckError.UnlabeledField(at))).drop()
     }
     checker.expr(field, Expect.Ty(checker.error)).drop()
-    Reported()
+    checker.names.assert_reported()
 }
 
 /// The fields of the struct `def` with the arguments `args`, as asked at `node`: a derived

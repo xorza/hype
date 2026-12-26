@@ -377,7 +377,10 @@ fn forget_value(checker: &mut Checker, value: ValueId) {
         Ok(value) => Ok(values[value]),
         Err(reported) => Err(reported),
     } {
-        Ok(.Infer(index:, ..)) => checker.body.infer.bind_value(index, Err(Reported())),
+        Ok(.Infer(index:, ..)) => checker.body.infer.bind_value(
+            index,
+            Err(checker.names.assert_reported()),
+        ),
         _ => { },
     }
 }
@@ -569,7 +572,7 @@ fn call_on_type(
         Ok((before: .Param(ty), ..)) => {
             let found = trait_method(checker, ty, method, node) else {
                 if traits.has_unread_bound(&mut checker.names, ty) {
-                    Err(Reported())
+                    Err(checker.names.assert_reported())
                 } else {
                     Err(no_method(checker, ty, FieldsOwner.Ty(ty), name))
                 }
@@ -812,7 +815,7 @@ fn array_args(
         .ArrayTy(elem:, len:) => {
             Ok(checker.names.program.types.args.intern(&[Arg.Ty(elem), Arg.Value(len)]))
         },
-        _ => fail Reported(),
+        _ => fail checker.names.assert_reported(),
     }
 }
 
@@ -968,7 +971,7 @@ fn method_call(
     }
     mut receiver = place(checker, base, Expect.Anything)
     // Each `Box` on the way is of a value whose type is the smaller, so this ends.
-    mut found: Result[(def: DefId, args: ArgsId), Reported] = Err(Reported())
+    mut found: Option[(def: DefId, args: ArgsId)] = None
     loop {
         mut ty = checker.ty(receiver)
         loop {
@@ -989,7 +992,9 @@ fn method_call(
             break
         }
         if method_of(checker, ty, method, node) is Some(own) {
-            found = own
+            if own is Ok(own) {
+                found = Some(own)
+            }
             break
         }
         // Its value's where a `Box` has none, and last what a field holds.
@@ -1025,7 +1030,7 @@ fn method_call(
         no_method(checker, ty, of, name).drop()
         break
     }
-    let (def:, args: instance) = found catch _ {
+    let (def:, args: instance) = found else {
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }

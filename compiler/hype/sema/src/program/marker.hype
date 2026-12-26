@@ -162,16 +162,18 @@ pub fn check_markers(program: &mut Program, file: FileId, attributes: NodeList, 
         let kind = MarkerKind.of(program, file, attribute)
         let at = program.node_location(file, attribute)
         if !marked.takes(kind) {
-            program.errors.push(
-                SemaError.Marker(match marked {
-                    .Test(of) => MarkerError.TestMarker(kind: of, at:),
-                    _ => MarkerError.Misplaced(kind:, at:),
-                }),
-            )
+            program
+                .report(
+                    SemaError.Marker(match marked {
+                        .Test(of) => MarkerError.TestMarker(kind: of, at:),
+                        _ => MarkerError.Misplaced(kind:, at:),
+                    }),
+                )
+                .drop()
         } else if !(kind is .Derive | .Lang | .Own) {
             if firsts.iter().find(|first| first.kind == kind) is Some((at: first, ..)) {
                 let error = ResolveError.WrittenTwice(at:, first: *first)
-                program.errors.push(SemaError.Resolve(error))
+                program.report(SemaError.Resolve(error)).drop()
             } else {
                 firsts.push((kind:, at:))
             }

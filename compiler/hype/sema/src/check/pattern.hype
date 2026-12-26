@@ -377,11 +377,17 @@ fn pattern_adt(
             _ => { },
         }
     }
+    let inferred = checker.body.inferred.len()
+    let held = checker.body.held.len()
     let args = item_args(checker, def, written, node)?
     let named = checker.names.intern(TyKind.Adt(def:, args:))
     let matched = pattern_ty(checker, named, ty, node)
-    // A value of no type known, or of another, states none of the arguments.
-    if matched == checker.error || matched == checker.never {
+    if matched == checker.never {
+        // Nothing is of the type named, so nothing asks for its arguments.
+        checker.body.inferred.truncate(inferred)
+        checker.body.held.truncate(held)
+    } else if matched == checker.error {
+        // A value of no type known, or of another, states none of the arguments.
         forget_args(checker, args)
     }
     Ok((ty: named, written: matched))
@@ -423,7 +429,7 @@ fn pattern_constructor(
     }
     let ty = known(checker, ty, callee)
     match checker.kind(ty) {
-        .Error => fail Reported(),
+        .Error => fail checker.names.assert_reported(),
         .Adt(def:, ..) => {
             if checker.names.program.defs[def].kind == DefKind.Enum {
                 let variant = variant_named(checker, def, name)?
@@ -486,8 +492,7 @@ pub(parent) fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Cons
                 member_with_args(&mut checker.names, module, name, callee)?
             } else {
                 let (named: owner, stated: owner_written) = checker.named_before_dot(base) else {
-                    checker.expected(Expected.Ty, base)
-                    fail Reported()
+                    fail checker.names.expected(Expected.Ty, base)
                 }
                 // A variant takes no arguments of its own.
                 if written is Some(_) {
@@ -499,10 +504,7 @@ pub(parent) fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Cons
                         let variant = variant_named(checker, def, name)?
                         Ok(Constructor.Variant(def:, variant:, written: owner_written))
                     },
-                    _ => {
-                        checker.expected(Expected.Ty, base)
-                        fail Reported()
-                    },
+                    _ => { fail checker.names.expected(Expected.Ty, base) },
                 }
             }
         },
@@ -527,10 +529,7 @@ pub(parent) fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Cons
         } else {
             Ok(Constructor.Variant(def:, variant:, written: StatedArgs.Unstated))
         },
-        _ => {
-            checker.expected(Expected.Ty, callee)
-            fail Reported()
-        },
+        _ => { fail checker.names.expected(Expected.Ty, callee) },
     }
 }
 

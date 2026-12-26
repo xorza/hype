@@ -20,7 +20,7 @@ use types.subst.{fill, is_broken, is_concrete}
 /// where a local holds one, as what an impl gives for an associated type may be, so the body
 /// does not run.
 pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) -> Result[(), Reported] {
-    let errors = program.errors.len()
+    let errors = program.told.errors().len()
     for local in &mir.locals {
         prepare_ty(program, local.ty, &mir.env, def, errors)?
     }
@@ -65,19 +65,19 @@ fn prepare_ty(
 ) -> Result[(), Reported] {
     fill(program, ty, env)
     if program.types.facts(ty).holds_error || is_broken(program, ty, env) {
-        fail Reported()
+        fail program.assert_reported()
     }
     if !is_concrete(program, ty) || layout(program, ty) is Some(_) || has_reported(program, ty) {
         return ()
     }
-    let said = &program.errors[errors..]
+    let said = &program.told.errors()[errors..]
     let is_said = said.iter().any(|error| match *error {
         .Instance(.ValueTooLarge(ty: found, ..)) => found == ty,
         _ => false,
     })
     if !is_said {
         let at = program.def_location(def)
-        program.errors.push(SemaError.Instance(InstanceError.ValueTooLarge(ty:, at:)))
+        program.report(SemaError.Instance(InstanceError.ValueTooLarge(ty:, at:))).drop()
     }
 }
 

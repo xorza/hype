@@ -755,8 +755,7 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result[Ca
         Ok(.Dyn(dyn_ty)) => {
             // One that no table is of is reported where it is written.
             if dyn_refusal(program, dyn_ty) is Some(_) {
-                program.assert_reported()
-                fail Reported()
+                fail program.assert_reported()
             }
             let slot = dyn_slot(program, dyn_ty, def, trait_args)
             return Called.Virtual(slot)
@@ -771,14 +770,13 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result[Ca
         _ => {
             // A call is checked to have its bounds: only an impl reported, as one whose supertrait is unmet, is not
             // there.
-            program.assert_reported()
-            fail Reported()
+            fail program.assert_reported()
         },
     }
     let name = program.defs[def].name
     Ok(
         Called.Instance(match program.impl_items.get(&ImplItemKey(block:, name:)) {
-            Some(written) if program.misfits.contains(written) => fail Reported(),
+            Some(written) if program.misfits.contains(written) => fail program.assert_reported(),
             Some(written) => {
                 mut all = Vec.from_slice(program.heap, program.types.args.get(impl_args))
                 all.push_all(&program.types.args.get(args)[count..])
@@ -1214,7 +1212,7 @@ fn assoc_value(
 ) -> Option[Result[TyId, Reported]] {
     let key = ImplItemKey(block:, name: program.defs[item].name)
     let def = *(program.impl_items.get(&key) else {
-        return program.lacked_assocs.contains(&key).then(|| Err(Reported()))
+        return program.lacked_assocs.contains(&key).then(|| Err(program.assert_reported()))
     })
     match *program.assoc_values.get(&def)? {
         .Done(Ok(ty)) => Some(Ok(assoc_with_values(program, def, ty))),

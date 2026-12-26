@@ -329,13 +329,13 @@ pub fn lay_out(program: &mut Program, ty: TyId) {
                 Unlaid.TooLarge
             } else {
                 let at = program.def_location(def)
-                program.errors.push(SemaError.Instance(InstanceError.TooLarge(at)))
+                program.report(SemaError.Instance(InstanceError.TooLarge(at))).drop()
                 Unlaid.Reported
             }
             program.unlaid.insert(ty, why).drop()
         },
         Err(.Reported) => {
-            program.assert_reported()
+            program.assert_reported().drop()
             program.field_offsets.truncate(start)
             program.unlaid.insert(ty, Unlaid.Reported).drop()
         },

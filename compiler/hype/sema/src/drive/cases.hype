@@ -70,7 +70,7 @@ pub fn has_cases(program: &mut Program, def: DefId) -> bool {
         if program.lang.get(*item) is None {
             let at = program.def_location(def)
             let by = LangUse.Cases
-            program.errors.push(SemaError.Lang(LangError.LangMissing(item: *item, by:, at:)))
+            program.report(SemaError.Lang(LangError.LangMissing(item: *item, by:, at:))).drop()
             return false
         }
     }
@@ -88,7 +88,9 @@ pub fn value_is_made(program: &mut Program, def: DefId, nth: usize, ty: TyId) {
         if solve_asked(program, asked, NO_BOUNDS) is Err(_) {
             let file = program.def_file(def)
             let at = program.node_location(file, param(program, def, nth))
-            program.errors.push(SemaError.Instance(InstanceError.ValueNotMade(ty:, missing:, at:)))
+            program
+                .report(SemaError.Instance(InstanceError.ValueNotMade(ty:, missing:, at:)))
+                .drop()
             return
         }
     }

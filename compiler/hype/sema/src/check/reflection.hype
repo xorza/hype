@@ -308,7 +308,7 @@ pub(parent) fn field_by_name(
 fn known_field_name(checker: &mut Checker, name: NodeId) -> Result[FieldName, Reported] {
     let value = checker.expr(name, Expect.Ty(checker.text_ref))
     if checker.body.tys[value] == checker.error {
-        fail Reported()
+        fail checker.names.assert_reported()
     }
     let at = checker.names.at(name)
     match checker.body.exprs[value] {

@@ -56,18 +56,18 @@ pub fn warn(program: &mut Program, warning: Warning) {
         panic("what is told of is in a module")
     }
     if program.packages[program.modules[module].package].is_built() {
-        program.warnings.push(warning)
+        program.told.warn(warning)
     }
 }
 
 /// Each warning kept, but one inside what is deprecated itself, which goes when that does.
 pub(parent) fn warning_diagnostics(program: &Program) -> Vec[Diagnostic] {
-    if program.warnings.is_empty() {
+    if program.told.warnings().is_empty() {
         return Vec.new(program.heap)
     }
     let leaving = deprecated_places(program)
     mut found = Vec.new(program.heap)
-    for warning in &program.warnings {
+    for warning in program.told.warnings() {
         if !leaving.iter().any(|of| {
             of.file == warning.at.file &&
                 of.span.start() <= warning.at.span.start() &&

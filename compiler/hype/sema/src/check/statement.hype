@@ -323,7 +323,7 @@ fn arm_node(checker: &mut Checker, run: &mut Arms, node: NodeId) -> Result[(), R
             run.loop_ends(checker.walk.stack.len())
             result
         },
-        _ => fail Reported(),
+        _ => fail checker.names.assert_reported(),
     }
 }
 

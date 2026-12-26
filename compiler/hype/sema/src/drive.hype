@@ -36,9 +36,9 @@ export fn check(program: &mut Program) {
 /// reads. A body lives no longer than its check, so this is the one time it can be
 /// written.
 export fn check_with_hir(program: &mut Program, hir: &mut String) {
-    program.hir_dump = Some(String.new(program.heap))
+    program.told.hir_dump = Some(String.new(program.heap))
     check_into(program, RUN)
-    hir.append((replace(&mut program.hir_dump, None) else { unreachable() }))
+    hir.append((replace(&mut program.told.hir_dump, None) else { unreachable() }))
 }
 
 /// As [`check`], to other limits: a test lowers one to reach it.
@@ -135,8 +135,10 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
                 // Every body is checked, and one with an error reported, so what is not reached is
                 // not asked for.
                 if reached is Err(_) {
-                    program.assert_reported()
-                } else if !program.has_error() {
+                    program.assert_reported().drop()
+                }
+                program.told.assert_paid()
+                if reached is Ok(_) && !program.has_error() {
                     lay_out_frames(program)
                 }
             },

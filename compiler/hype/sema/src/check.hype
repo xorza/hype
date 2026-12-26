@@ -382,7 +382,7 @@ impl Checker {
                 let same = Same.of_assoc(program, header, ty, bound)
                 let bound_at = program.location(trait_def, bound.node)
                 if same.error(program.def_location(def), Some(bound_at)) is Some(error) {
-                    program.errors.push(error)
+                    program.report(error).drop()
                 }
             }
         }
@@ -408,17 +408,17 @@ impl Checker {
         self.names.scope = Scope.of_def(self.names.program, def)
         // What is reported from here on is wrong with this function: a comptime value it
         // names, which fails, fails it too.
-        let error_count = self.names.program.errors.len()
+        let error_count = self.names.program.told.errors().len()
         if kind == DefKind.Comptime {
             constant_body(self, def)
         } else {
             self.body(def, kind, node, error_count, dyn_count)
         }
         let closures = self.end_body().closure_defs.move()
-        let body = if self.names.program.errors.len() == error_count {
+        let body = if self.names.program.told.errors().len() == error_count {
             Ok(())
         } else {
-            Err(Reported())
+            Err(self.names.assert_reported())
         }
         self.names.program.bodies[def] = Lazy.Done(body)
         for closure in closures.move() {
@@ -484,7 +484,7 @@ impl Checker {
             self.names.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
         }
         let signature = signature catch _ {
-            self.names.program.assert_reported()
+            self.names.assert_reported().drop()
             return
         }
         self.flow.ret = Some(signature.ret)
@@ -668,15 +668,16 @@ impl Checker {
             fill(program, binding.ty, &env)
         }
         let program = &*self.names.program
-        if program.errors.len() != error_count || !hir.is_whole(program, signature.ret, &env) {
-            program.assert_reported()
+        if program.told.errors().len() != error_count ||
+                !hir.is_whole(program, signature.ret, &env) {
+            program.assert_reported().drop()
             return None
         }
         let program = &mut *self.names.program
-        if program.hir_dump is Some(_) && !program.is_brought(def) {
-            mut text = replace(&mut program.hir_dump, None) else unreachable()
+        if program.told.hir_dump is Some(_) && !program.is_brought(def) {
+            mut text = replace(&mut program.told.hir_dump, None) else unreachable()
             hir.dump(program, def, signature.ret, &mut text)
-            program.hir_dump = Some(text.move())
+            program.told.hir_dump = Some(text.move())
         }
         // What an instance alone has may be a `Result` by its arguments.
         if !reflects(program, def) {
@@ -791,7 +792,9 @@ impl Checker {
             }
             self.names.error(SemaError.Place(PlaceError.NotClosed(name:, at:))).drop()
         }
-        self.names.program.errors.push_all(borrow_errors.as_slice())
+        for error in borrow_errors.move() {
+            self.names.error(error).drop()
+        }
         lowered_mir
     }
 
@@ -972,7 +975,7 @@ impl Checker {
     fn settled(self: &mut Self, ty: TyId) -> TyId {
         let ty = self.resolved(ty)
         if self.names.program.types.facts(ty).holds_infer {
-            self.names.program.assert_reported()
+            self.names.assert_reported().drop()
             return self.error
         }
         ty
@@ -982,8 +985,7 @@ impl Checker {
     fn settled_args(self: &mut Self, args: ArgsId) -> Result[ArgsId, Reported] {
         let args = self.resolved_args(args)?
         if self.names.program.types.args_facts(args).holds_infer {
-            self.names.program.assert_reported()
-            fail Reported()
+            fail self.names.assert_reported()
         }
         args
     }
@@ -1141,7 +1143,7 @@ impl Checker {
             resolved.push(self.resolved(ty))
         }
         if resolved.contains(&self.error) {
-            fail Reported()
+            fail self.names.assert_reported()
         }
         self.names.program.types.lists.intern(resolved.as_slice())
     }
@@ -1155,7 +1157,7 @@ impl Checker {
                 .Ty(ty) => {
                     let ty = self.resolved(ty)
                     if ty == self.error {
-                        result = Err(Reported())
+                        result = Err(self.names.assert_reported())
                     }
                     Arg.Ty(ty)
                 },

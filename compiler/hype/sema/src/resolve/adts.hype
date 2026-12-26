@@ -150,7 +150,7 @@ fn markers(resolver: &mut Resolver, def: DefId, attributes: NodeList) -> Result[
                 }
             },
             .Own => own_marker(resolver, def, of, attribute),
-            .Unknown => result = Err(Reported()),
+            .Unknown => result = Err(resolver.assert_reported()),
             // Read where items are declared, or told there to say nothing of a type.
             _ => { },
         }
@@ -466,7 +466,7 @@ pub(parent) fn member_markers(
         let attribute = resolver.nth(attributes, nth)
         match MarkerKind.of(resolver.program, file, attribute) {
             .Own => own_marker(resolver, owner, member, attribute),
-            .Unknown => result = Err(Reported()),
+            .Unknown => result = Err(resolver.assert_reported()),
             _ => { },
         }
     }

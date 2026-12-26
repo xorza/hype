@@ -475,7 +475,7 @@ impl TraitError {
                 if bound_at is Some(bound_at) {
                     notes = note(program, "required by this bound", bound_at)
                 }
-                for step in &program.unmet_chains[chain_start..chain_end] {
+                for step in &program.told.unmet_chains[chain_start..chain_end] {
                     notes.push(step_note(program, *step))
                 }
                 let self_ty = self_arg(program, goal)

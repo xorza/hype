@@ -179,7 +179,7 @@ pub(parent) fn trait_written(
     result?
     let error = resolver.intern(TyKind.Error)
     if args.iter().any(|arg| *arg == Arg.Ty(error)) {
-        fail Reported()
+        fail resolver.assert_reported()
     }
     Ok(def)
 }
@@ -220,7 +220,7 @@ pub(parent) fn trait_header(resolver: &mut Resolver, block: ImplId) {
         }
         let self_ty = ty_behind(resolver, ty, Audience.Module, Behind.Mark)
         if resolver.program.types[self_ty] == TyKind.Error {
-            fail Reported()
+            fail resolver.assert_reported()
         } else if behind_references(resolver.program, self_ty) is .Tuple(..) {
             let at = resolver.at(ty)
             fail resolver.error(SemaError.Trait(TraitError.ImplOfTuple(at)))
@@ -1003,10 +1003,10 @@ pub fn unmet(
     bound_at: Option[Location],
 ) -> Reported {
     if has_unread_bound(resolver, self_arg(resolver.program, unmet.goal)) {
-        return Reported()
+        return resolver.assert_reported()
     }
-    let start = resolver.program.unmet_chains.len()
-    resolver.program.unmet_chains.push_all(unmet.chain.as_slice())
+    let start = resolver.program.told.unmet_chains.len()
+    resolver.program.told.unmet_chains.push_all(unmet.chain.as_slice())
     resolver.error(
         SemaError.Trait(
             TraitError.Unmet(
@@ -1014,7 +1014,7 @@ pub fn unmet(
                 at:,
                 bound_at:,
                 chain_start: start,
-                chain_end: resolver.program.unmet_chains.len(),
+                chain_end: resolver.program.told.unmet_chains.len(),
                 why: unmet.why,
             ),
         ),

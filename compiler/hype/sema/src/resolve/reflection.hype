@@ -122,7 +122,7 @@ pub(parent) fn reflected_ty(
         Ok(.Ty(ty)) => Ok(ty),
         Ok(_) => {
             not_a_type(resolver, node).drop()
-            Err(Reported())
+            Err(resolver.assert_reported())
         },
         Err(reported) => Err(reported),
     })
@@ -135,7 +135,7 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Refl
     let (what:, found:) = match of {
         .Ty(ty) => {
             if resolver.program.types[ty] == TyKind.Error {
-                fail Reported()
+                fail resolver.assert_reported()
             }
             let kind = resolver.program.types[ty]
             let found = match read {

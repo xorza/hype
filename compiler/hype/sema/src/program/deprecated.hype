@@ -32,7 +32,7 @@ pub fn read_deprecated(program: &mut Program, file: FileId, of: NodeId, attribut
             },
             None => {
                 let at = program.node_location(file, attribute)
-                program.errors.push(SemaError.Marker(MarkerError.DeprecatedForm(at)))
+                program.report(SemaError.Marker(MarkerError.DeprecatedForm(at))).drop()
             },
         }
         return

@@ -171,7 +171,7 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
             },
             .Struct => match adt_fields(resolver.program, def) {
                 Some(_) => Ok(is_lang_struct(resolver, item, def)),
-                None => Err(Reported()),
+                None => Err(resolver.assert_reported()),
             },
             _ => match enum_variants(resolver, def) {
                 Ok(_) => Ok(is_lang_enum(resolver, item, def)),

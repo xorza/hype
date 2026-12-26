@@ -812,17 +812,9 @@ Three things hold for all of them:
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
 
-#### sema-tables-12. One way to tell an error
-Files: new `program/told.hype`, `program/reported.hype`, the 22 files that push to `errors`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `program.hype:308`: 82 places push to `errors` and 7 call `report`; 78 write `Reported()` by hand, which proves nothing. Target: `Told` with private lists, `report` and `warn`; `Reported` with a private field.
-      Test: the suites as they are. A `Reported()` outside the file does not compile.
-- [ ] `program.hype:921`: `assert_reported` walks every tree and gives nothing back. Target: it returns `Reported`, for the places that meet a missing row; `Sources.has_syntax_error` replaces the walk.
-      Test: in `program/tests.hype`, a program with a syntax error alone and one with a type error alone both pass `assert_reported`.
-
 #### sema-tables-13. The small parts of `Program`
 Files: `program.hype`, new `program/{named_values,markers,intrinsics,closures,comptimes,data,frames,editor}.hype`, their one to four writers each
-Needs: sema-tables-12      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 No change in behaviour but the first item's speed.
 - [ ] `program/vtable.hype:157`: `drop_in_place` searches the map of intrinsics at each instance and each table, and finds it first only as another pass reads it before all others. Target: `Intrinsics.drop_in_place`, set by `insert`; the function goes.
       Test: the suites as they are.
@@ -976,6 +968,7 @@ Needs: nothing      Waits for the owner: nothing
 
 - **sema-tables-10.** `Frame`, `Spot`, `Wait` and `WaitOf` are in `program/frame.hype`, as the tables hold them, and `wait_of` is in `mir/held.hype`, as it reads a `Mir`. What tells a type's regions in their order went down to `program/adt_region.hype`, and `param_arg` to `program/generic_param.hype`. The list of `layers.rs` also holds the tables' uses of `Hir`, `Mir` and the walk of `drive.instances`, which `Program` keeps.
 - **sema-tables-11.** What was `Program.comptime_value` is `comptime_of` of `check/comptime_value.hype`, where a `comptime_value` of an expression stands already; `check` and its steps are `drive.hype`, the reading of declarations `drive/read.hype`, `keep_mir` and `callee_types` functions of `mir.hype`, and what the compiler makes as data `types/globals.hype`.
+- **sema-tables-12.** What names an associated type before the bounds are read is an error that nobody is told of yet, as the type is read again: `Reported.put_off` stands for it, and `Resolver.assert_reported` tells the two apart. `Program.has_syntax_error` goes to `Sources` with sema-tables-14.
 - **sema-tables-1.** The type of a field is told of at the field's name, as one that holds itself is. A written type and a constant have a text of their own: "this type is written with more than 65536 types",
   at the innermost that is, and "`Grid.N` is asked here of a type written with more than 65536 types". In C the walk without an end was not one loop: an instance found its fields when it was named, also what
   stands behind a pointer, so the right program `struct Tree[T] { value: T, left: Option[&Tree[L[T]]], right: Option[&Tree[R[T]]] }` did not end either. An instance finds its fields when they are first asked for,

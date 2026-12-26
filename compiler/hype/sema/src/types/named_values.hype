@@ -74,7 +74,7 @@ pub fn compute_named(program: &mut Program, named: ValueId, nth: usize) -> Resul
         let ty = program.types.intern(TyKind.Int(ty))
         program.report(SemaError.Resolve(ResolveError.ValueArg(ty:, at:))).drop()
     }
-    fail Reported()
+    fail program.assert_reported()
 }
 
 /// The places that name `value`.

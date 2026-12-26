@@ -70,8 +70,8 @@ export fn missing(program: &Program, file: FileId, within: Span) -> Vec[Missing]
     mut missing: Vec[Missing] = Vec.new(program.heap)
     let record = program.record.as_ref() else { return missing }
     let broken = program.broken_names()
-    for nth in 0..program.errors.len() {
-        let error = &program.errors[nth]
+    for nth in 0..program.told.errors().len() {
+        let error = &program.told.errors()[nth]
         let (at:, what:) = match *error {
             .Resolve(.Unresolved(at)) => (at:, what: What.Name),
             .Pattern(.NonExhaustive(at:, ..)) => {
@@ -104,7 +104,7 @@ export fn missing(program: &Program, file: FileId, within: Span) -> Vec[Missing]
             at.span.start() <= within.end() &&
             at.span.end() >= within.start() &&
             !program.asts[file].is_broken(at.span)
-        if !is_here || program.instance_errors.iter().any(|of| of.errors.contains(nth)) {
+        if !is_here || program.told.of_instances().iter().any(|of| of.errors.contains(nth)) {
             continue
         }
         if error.missing_name(program) is Some(name) && broken.contains(&name) {

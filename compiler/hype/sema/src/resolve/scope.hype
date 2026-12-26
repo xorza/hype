@@ -107,7 +107,7 @@ impl Scope {
             .Trait(..) => Some(Ok(SelfOf.Trait)),
             .Struct(owner) => Some(match own_args(program, owner) {
                 Some(args) => Ok(SelfOf.Ty(OwnerRef(owner: Owner.Adt(owner), args:))),
-                None => Err(Reported()),
+                None => Err(program.assert_reported()),
             }),
             .Body(..) => panic("a closure is checked with its body"),
         }

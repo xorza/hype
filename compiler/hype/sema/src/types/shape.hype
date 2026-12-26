@@ -10,7 +10,7 @@ use program.adt.{adt_fields, fields}
 use program.def.DefId
 use program.error.SemaError
 use program.error.instance_error.InstanceError
-use program.instance.{Instance, InstanceErrors}
+use program.instance.Instance
 use program.lazy.Lazy
 use program.progress.Read
 use program.reported.Reported
@@ -51,9 +51,9 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result[DefId, Reported] {
     }
     settle_fields(program, def)
     // One that holds itself has a field that is an error, and would have no end.
-    let declared = adt_fields(program, def) else { fail Reported() }
+    let declared = adt_fields(program, def) else { fail program.assert_reported() }
     if fields(program, declared).iter().any(|field| program.types[field.ty] == TyKind.Error) {
-        fail Reported()
+        fail program.assert_reported()
     }
     assert(program.has_read(Read.Structs))
     let shape = program.push_def(program.defs[def])
@@ -66,7 +66,7 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result[DefId, Reported] {
     program.struct_fields[shape] = Lazy.Running
     let regions = ShapeRegions(positions: Vec.new(program.heap), of_field: Vec.new(program.heap))
     program.shapes.insert(ty, Shape(def: shape, regions: regions.move())).drop()
-    let start = program.errors.len()
+    let start = program.told.errors().len()
     let module = program.defs[def].module
     let read = derived.shape(&mut Resolver.new(program, module), ty, shape)
     let fields = match read.move() {
@@ -76,11 +76,7 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result[DefId, Reported] {
         },
         Err(reported) => Err(reported),
     }
-    if program.errors.len() > start {
-        program.instance_errors.push(
-            InstanceErrors(errors: Run.new(start, program.errors.len()), instance:),
-        )
-    }
+    program.told.in_instance(instance, start)
     program.struct_fields[shape] = Lazy.Done(fields)
     match fields {
         Ok(_) => Ok(shape),

@@ -100,12 +100,11 @@ impl Framer {
             return Ok(frame.layout)
         }
         if self.failed.contains(&instance) {
-            fail Reported()
+            fail self.program.assert_reported()
         }
         let start = self.going.iter().position(|going| going.instance == instance)
         if start is Some(start) {
-            self.report_ring(start)
-            fail Reported()
+            fail self.report_ring(start)
         }
         let def = self.program.instances[instance].def
         self.going.push(Going(instance:, node: self.program.defs[def].node))
@@ -124,14 +123,14 @@ impl Framer {
         }
     }
 
-    fn report_ring(self: &mut Self, start: usize) {
-        let first = self.program.ring_steps.len()
+    fn report_ring(self: &mut Self, start: usize) -> Reported {
+        let first = self.program.told.ring_steps.len()
         for going in &self.going[start..] {
             let at = self.program.location(self.program.instances[going.instance].def, going.node)
-            self.program.ring_steps.push(RingStep(instance: going.instance, at:))
+            self.program.told.ring_steps.push(RingStep(instance: going.instance, at:))
         }
-        let ring = Run.new(first, self.program.ring_steps.len())
-        self.program.errors.push(SemaError.Instance(InstanceError.AsyncRing(ring)))
+        let ring = Run.new(first, self.program.told.ring_steps.len())
+        self.program.report(SemaError.Instance(InstanceError.AsyncRing(ring)))
     }
 
     /// Finds the layout of a type whose own has the room of a run in it.
@@ -142,14 +141,16 @@ impl Framer {
         if names_room(self.program, ty) {
             match self.program.types[ty] {
                 .Adt(def:, ..) => {
-                    let fields = adt_fields(self.program, def) else { fail Reported() }
+                    let fields = adt_fields(self.program, def) else {
+                        fail self.program.assert_reported()
+                    }
                     for field in 0..fields.len() {
                         self.settle(adt_field_ty(self.program, ty, field, &NO_BOUNDS))?
                     }
                     self.program.laid.remove(&ty).drop()
                     lay_out(self.program, ty)
                     if !self.program.laid.contains(&ty) {
-                        fail Reported()
+                        fail self.program.assert_reported()
                     }
                 },
                 .Tuple(fields) => for nth in 0..self.program.types.tuples.get(fields).len() {
@@ -194,8 +195,7 @@ impl Framer {
     fn too_large(self: &mut Self) -> Reported {
         let instance = self.going[self.going.len() - 1].instance
         let at = self.program.def_location(self.program.instances[instance].def)
-        self.program.errors.push(SemaError.Instance(InstanceError.FrameTooLarge(at)))
-        Reported()
+        self.program.report(SemaError.Instance(InstanceError.FrameTooLarge(at)))
     }
 
     /// What is held next is so for what is written at `node`.

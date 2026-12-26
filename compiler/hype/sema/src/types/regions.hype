@@ -75,7 +75,7 @@ pub fn find_held_params(program: &mut Program, marked: &[ExactParam]) {
     hold_all_params(program)
     for ExactParam(param:, at:) in marked {
         if is_known[*param] && program.generic_params[*param].held.invariant {
-            program.errors.push(SemaError.Marker(MarkerError.ExactAlready(*at)))
+            program.report(SemaError.Marker(MarkerError.ExactAlready(*at))).drop()
         }
     }
     for ExactParam(param:, ..) in marked {

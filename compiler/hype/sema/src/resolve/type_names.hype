@@ -63,8 +63,8 @@ pub fn find_type_names(resolver: &mut Resolver) {
             resolver.program.defs[*named].kind = DefKind.TypeName
             if resolver.program.defs[*named].parent != Parent.Module {
                 let at = resolver.program.def_location(*named)
-                resolver.error(SemaError.Resolve(ResolveError.TypeNamePlace(at))).drop()
-                resolver.program.type_names[*named] = Lazy.Done(Err(Reported()))
+                let reported = resolver.error(SemaError.Resolve(ResolveError.TypeNamePlace(at)))
+                resolver.program.type_names[*named] = Lazy.Done(Err(reported))
             }
         }
     }
@@ -250,10 +250,10 @@ fn through_type_name(
     let ty = named_ty(resolver, def) else {
         let at = resolver.at(node)
         resolver.assoc_too_early(ResolveError.DefaultInHeader(at)).drop()
-        fail Reported()
+        fail resolver.assert_reported()
     }
     let builtin = match resolver.program.types[ty] {
-        .Error => fail Reported(),
+        .Error => fail resolver.assert_reported(),
         .Adt(def:, args:) => return Ok((named: Named.Def(def), own: Some(args))),
         .ArrayTy(elem:, len:) => {
             let args = resolver.program.types.args.intern(&[Arg.Ty(elem), Arg.Value(len)])

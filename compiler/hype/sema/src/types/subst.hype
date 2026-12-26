@@ -297,7 +297,8 @@ fn holds_itself(program: &mut Program, open: &[TyId]) -> bool {
                 continue
             }
             let at = program.field_location(def, &field)
-            let is_reported = program.errors
+            let is_reported = program.told
+                .errors()
                 .iter()
                 .any(|error| *error is .Instance(.HoldsItself(at: other, ..)) && other == at)
             if !is_reported {
