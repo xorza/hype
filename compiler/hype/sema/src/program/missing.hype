@@ -7,7 +7,6 @@ use core.string.String
 use core.vec.Vec
 use program.Program
 use program.def.{Def, DefId, DefKind}
-use program.member_key.MemberKey
 use source.diagnostic.Diagnostic
 use source.source_file.FileId
 use source.span.Span
@@ -141,7 +140,7 @@ fn declaring(program: &Program, user: DefId, effect_def: DefId) -> Option[DefId]
     }
     let declared = match parent {
         .Impl(block) => match program.impls[block].header() {
-            Some(header) => *program.trait_items.get(&MemberKey(def: header.def, name:))?,
+            Some(header) => program.members.item(header.def, name)?,
             None => return Some(user),
         },
         .Module | .Trait(_) => return Some(user),

@@ -140,7 +140,7 @@ fn behind_references(checker: &mut Checker, ty: TyId) -> TyId {
 
 /// The constants that the blocks of a type or an effect hold.
 fn own_constants(checker: &Checker, owner: Owner, out: &mut Vec[DefId]) {
-    for (key:, value: def) in &checker.names.program.constants {
+    for (key:, value: def) in &checker.names.program.members.constants {
         if key.owner == owner && may_call(checker, *def) {
             out.push(*def)
         }
@@ -156,7 +156,7 @@ fn own_functions(
     out: &mut Vec[OfferedFunction],
 ) {
     mut found: Vec[DefId] = Vec.new(checker.heap)
-    for (key:, value: def) in &checker.names.program.methods {
+    for (key:, value: def) in &checker.names.program.members.methods {
         if key.owner != owner || !may_call(checker, *def) {
             continue
         }
@@ -189,8 +189,8 @@ fn functions_of_trait(
 ) {
     mut found: Vec[DefId] = Vec.new(checker.heap)
     let program = &*checker.names.program
-    for (key:, value: def) in &program.trait_items {
-        if key.def == trait_def && program.defs[*def].kind == DefKind.Fn {
+    for def in program.members.items_of(trait_def) {
+        if program.defs[*def].kind == DefKind.Fn {
             found.push(*def)
         }
     }

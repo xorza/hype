@@ -11,7 +11,7 @@ use program.error.check_error.CheckError
 use program.error.resolve_error.ResolveError
 use program.impl_block.{Owner, OwnerRef}
 use program.lazy.Lazy
-use program.member_key.{MemberKey, OwnedName}
+use program.member_key.MemberKey
 use program.names.owner_ref
 use program.progress.Read
 use program.reported.Reported
@@ -122,10 +122,10 @@ fn constant_after(
         }
         (of:, target:)
     }
-    let key = OwnedName(owner: target.owner, name: resolver.symbol(name))
-    let def = *(resolver.program.constants.get(&key) else {
+    let symbol = resolver.symbol(name)
+    let def = resolver.program.members.constant(target.owner, symbol) else {
         fail resolver.error(SemaError.Check(CheckError.NoConstant(of:, at:)))
-    })
+    }
     let Def(module:, visibility:, ..) = resolver.program.defs[def]
     if !sees(resolver.program, resolver.scope.module, module, visibility) {
         fail resolver.unseen(def, at)

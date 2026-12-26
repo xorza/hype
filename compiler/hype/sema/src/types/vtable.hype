@@ -78,8 +78,8 @@ pub fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec[(def: DefId, args:
     let traits = dyn_traits(program, dyn_ty)
     mut slots = Vec.new(program.heap)
     for held in traits.move() {
-        for (key:, value: item) in &program.trait_items {
-            if key.def != held.def || program.defs[*item].kind != DefKind.Fn {
+        for item in program.members.items_of(held.def) {
+            if program.defs[*item].kind != DefKind.Fn {
                 continue
             }
             let signature = trait_signature(program, *item) else { continue }
@@ -128,8 +128,8 @@ pub fn dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[NoDyn] {
 fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[NoDyn] {
     for held in dyn_traits(program, dyn_ty) {
         mut open: Vec[DefId] = Vec.new(program.heap)
-        for (key:, value: item) in &program.trait_items {
-            if key.def == held.def && program.defs[*item].kind == DefKind.AssocType {
+        for item in program.members.items_of(held.def) {
+            if program.defs[*item].kind == DefKind.AssocType {
                 open.push(*item)
             }
         }
@@ -157,10 +157,7 @@ fn trait_refusal(program: &Program, def: DefId, unstated: &[DefId]) -> Option[No
     if gives_self(program, def) {
         return Some(NoDyn.SelfGiven(def))
     }
-    for (key:, value: item) in &program.trait_items {
-        if key.def != def {
-            continue
-        }
+    for item in program.members.items_of(def) {
         if program.defs[*item].kind == DefKind.AssocType {
             if unstated.contains(item) {
                 return Some(NoDyn.AssocType(*item))
@@ -178,7 +175,7 @@ fn trait_refusal(program: &Program, def: DefId, unstated: &[DefId]) -> Option[No
         if signature.asyncness == Asyncness.Async && !is_effect(program, def) {
             return Some(NoDyn.Function(def: *item, why: DynWhy.Async))
         }
-        if dyn_why(program, key.def, *item, signature) is Some(why) {
+        if dyn_why(program, def, *item, signature) is Some(why) {
             return Some(NoDyn.Function(def: *item, why:))
         }
     }

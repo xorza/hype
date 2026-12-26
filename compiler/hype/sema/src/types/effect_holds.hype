@@ -170,8 +170,8 @@ fn trait_may_ask(program: &Program, def: DefId, effect_def: DefId, seen: &mut Ve
         return false
     }
     seen.push(def)
-    for (key:, value: item) in &program.trait_items {
-        if key.def != def || program.defs[*item].kind != DefKind.Fn {
+    for item in program.members.items_of(def) {
+        if program.defs[*item].kind != DefKind.Fn {
             continue
         }
         let signature = program.signature(*item)

@@ -20,7 +20,7 @@ use program.impl_block.Owner
 use program.lang.LangItem
 use program.lazy.Lazy
 use program.marker.{Marked, MarkerKind, check_markers, is_c_layout}
-use program.member_key.{MemberKey, OwnedName}
+use program.member_key.MemberKey
 use program.must_close.MustClose
 use program.reported.Reported
 use program.ty.{TyId, TyKind}
@@ -312,13 +312,8 @@ pub fn variant(
         fail resolver.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:)))
     }
     // A function and a constant of the enum's are named as a variant is: `Shape.Circle`.
-    let member = OwnedName(owner: Owner.Adt(owner), name: symbol)
-    let named_so = match resolver.program.methods.get(&member) {
-        Some(method) => Some(method),
-        None => resolver.program.constants.get(&member),
-    }
-    if named_so is Some(member) {
-        let at = resolver.program.def_location(*member)
+    if resolver.program.members.of_type(Owner.Adt(owner), symbol) is Some(member) {
+        let at = resolver.program.def_location(member)
         let first = resolver.at_token(name)
         resolver.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
     }

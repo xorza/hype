@@ -812,19 +812,9 @@ Three things hold for all of them:
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
 
-#### sema-tables-15. The items of a trait and of an impl
-Files: new `program/members.hype`, `resolve/{collect,traits,lang,dyn_types}.hype`, `program/{vtable,effect_holds,used_effect}.hype`, `check/{traits,offered,effects}.hype`
-Needs: sema-tables-14; soundness-8, which mends two of the loops      Waits for the owner: nothing
-- [ ] `check/traits.hype:388`, `check/offered.hype:192`, `program/used_effect.hype:52`, `program/vtable.hype:199`, `program/vtable.hype:233`, `program/effect_holds.hype:180`, `resolve/dyn_types.hype:30`, `resolve/collect.hype:64`, `resolve/lang.hype:217`, `resolve/lang.hype:258`, `resolve/traits.hype:818`, `resolve/traits.hype:851`, `resolve/traits.hype:1158`: thirteen loops go through the items of every trait or impl for those of one, and rest on the order of a map. Target: `Members.items_of` and `items_of_impl`, filled by the collector as it declares the items of a trait or a block, one after another.
-      Test: in `members.hype`, two traits with the items `a, b` and `c`, an impl of the first with `b, a`: `items_of` gives `[a, b]` and `[c]`, `items_of_impl` `[b, a]`, a trait with none `[]`. The files of `tests/ir/` with a table stay as they are, which holds the order of slots.
-- [ ] `program/used_effect.hype:52`: `is_shared_effect` reads the operations' trees at each of nine callers. Target: `Members.shared_effects`, set by the collector from the first parameter of each operation.
-      Test: the suites as they are.
-- [ ] `check/traits.hype:381`: `traits_of` asks `bounds_on` three times for one method. Target: once, and `has_bound_method` takes the list.
-      Test: the suites as they are.
-
 #### sema-tables-16. A definition has all its rows
 Files: new `program/defs.hype`, `program.hype`, `program/{specialize,shape,entry,signature}.hype`, `check/closure.hype`, `resolve/{generics,traits,type_names}.hype`
-Needs: sema-tables-15      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `program.hype:994`, `program.hype:909`, `program/specialize.hype:231`, `program/shape.hype:85`, `program/entry.hype:569`, `check/closure.hype:776`: `push_def` pushes six rows and its callers two more, with the same four lines, or a later pass does. Target: `Defs.declare` and `Defs.make`; the passes over generics and bounds assign. What a copy takes over (`specialized`, `trait_fns`) is in `make`.
       Test: in `defs.hype`, after one `declare` and one `make` of each `Made`, every column has as many rows as `defs`, and `generics` and `bounds` of the made ones are empty and `Done`. "Who owns what" in `compiler/hype/ARCHITECTURE.md` then names the parts of `Program`.
 - [ ] `program/specialize.hype:209`: `signature_with` spells out `Signature.of_types`. Target: call it.

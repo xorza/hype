@@ -20,7 +20,6 @@ use program.error.trait_error.TraitError
 use program.goal.{StatedPair, Unmet, UnmetWhy, self_arg}
 use program.impl_block.ImplId
 use program.lang.LangItem
-use program.member_key.MemberKey
 use program.module.ModuleId
 use program.reported.Reported
 use program.trait_ref.{Asked, NO_STATED, TraitRef}
@@ -71,8 +70,9 @@ pub(parent) fn trait_method(
             ),
         )
     }
-    let def = *(checker.names.program.trait_items.get(&MemberKey(def: first.def, name: symbol)) else
-        { panic("a candidate has the method") })
+    let def = checker.names.program.members.item(first.def, symbol) else {
+        panic("a candidate has the method")
+    }
     let at = checker.names.at_token(name)
     checker.names.used(def, at)
     let trait_params = checker.names.program.generics[first.def]
@@ -146,28 +146,35 @@ impl Sought {
 pub(parent) fn traits_of(checker: &mut Checker, ty: TyId, sought: Sought) -> Vec[Candidate] {
     let module_id = checker.names.scope.module
     mut found: Vec[Candidate] = Vec.new(checker.heap)
-    let is_bound = match sought {
-        .Method(name) => has_bound_method(checker, ty, name),
-        .All => false,
-    }
     let bounds = bounds_on(checker, ty)
+    let is_in_instance = checker.names.is_in_instance()
     let program = &mut *checker.names.program
     // A parameter has the functions of its bounds, and a `dyn` those of its trait, and
     // of every trait each builds on.
     let held = match program.types[ty] {
-        .Param(..) | .Assoc(..) => Some(bounds.move()),
-        .Dyn(dyn_ty) => Some(Vec.from(checker.heap, [dyn_trait_ref(program, ty, dyn_ty)])),
-        _ => if is_bound { Some(bounds.move()) } else { None },
+        .Param(..) | .Assoc(..) => Some(with_supertraits(program, bounds.move())),
+        .Dyn(dyn_ty) => {
+            let of_dyn = Vec.from(checker.heap, [dyn_trait_ref(program, ty, dyn_ty)])
+            Some(with_supertraits(program, of_dyn.move()))
+        },
+        _ => match sought {
+            .Method(name) if is_in_instance => {
+                let held = with_supertraits(program, bounds.move())
+                let is_bound = held.iter().any(|held| has_function(program, held.def, name))
+                if is_bound { Some(held.move()) } else { None }
+            },
+            _ => None,
+        },
     }
     if held.move() is Some(held) {
-        for held in with_supertraits(program, held.move()) {
+        for held in held.move() {
             if sought.is_met_by(program, held.def) {
                 found.push(Candidate(def: held.def, args: Some(held.args)))
             }
         }
     } else {
         let traits = match sought {
-            .Method(name) => traits_with(program, name),
+            .Method(name) => program.members.traits_with(program.heap, name),
             .All => all_traits(program),
         }
         for def in traits.move() {
@@ -180,18 +187,6 @@ pub(parent) fn traits_of(checker: &mut Checker, ty: TyId, sought: Sought) -> Vec
         }
     }
     found
-}
-
-/// The traits that have a function `name`, in their order.
-fn traits_with(program: &Program, name: Symbol) -> Vec[DefId] {
-    let functions = program.trait_functions.as_slice()
-    let first = functions.count_before(|each| each.name < name)
-    let end = functions.count_before(|each| each.name <= name)
-    mut found = Vec.new(program.heap)
-    for each in &functions[first..end] {
-        found.push(each.of)
-    }
-    found.move()
 }
 
 fn all_traits(program: &Program) -> Vec[DefId] {
@@ -284,7 +279,7 @@ fn fitting_impls(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec[TyId] {
         return fitting.move()
     }
     let module_id = checker.names.scope.module
-    for def in traits_with(checker.names.program, symbol) {
+    for def in checker.names.program.members.traits_with(checker.heap, symbol) {
         let program = &*checker.names.program
         if is_effect(program, def) || !is_in_scope(program, module_id, def) {
             continue
@@ -394,8 +389,8 @@ fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec[TraitRef]) {
         let next = held[nth]
         let program = &*checker.names.program
         mut items: Vec[DefId] = Vec.new(checker.heap)
-        for (key:, value: item) in &program.trait_items {
-            if key.def == next.def && program.defs[*item].kind == DefKind.AssocType {
+        for item in program.members.items_of(next.def) {
+            if program.defs[*item].kind == DefKind.AssocType {
                 items.push(*item)
             }
         }
@@ -436,13 +431,7 @@ pub(parent) fn trait_call(
     let MethodName(at: name, written: own) = method
     let symbol = checker.names.symbol(name)
     let at = checker.names.at_token(name)
-    let item = match checker.names.program.trait_items.get(
-        &MemberKey(def: trait_def, name: symbol),
-    ) {
-        Some(found) => Some(*found),
-        None => None,
-    }
-    let def = (match item {
+    let def = (match checker.names.program.members.item(trait_def, symbol) {
         Some(def) => (checker.names.program.defs[def].kind == DefKind.Fn).then(|| def),
         None => None,
     }) else {
@@ -763,8 +752,8 @@ pub(parent) fn settle_crossings(checker: &mut Checker) {
 
 /// Whether the trait `def` has a function `name`.
 fn has_function(program: &Program, def: DefId, name: Symbol) -> bool {
-    match program.trait_items.get(&MemberKey(def:, name:)) {
-        Some(item) => program.defs[*item].kind == DefKind.Fn,
+    match program.members.item(def, name) {
+        Some(item) => program.defs[item].kind == DefKind.Fn,
         None => false,
     }
 }

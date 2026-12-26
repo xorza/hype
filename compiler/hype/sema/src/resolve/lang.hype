@@ -14,7 +14,6 @@ use program.impl_block.Owner
 use program.lang.{LANG_ITEMS, LangItem}
 use program.lang_operator.LangOperator
 use program.lang_shapes.{KnownTys, LangTy}
-use program.member_key.{MemberKey, OwnedName}
 use program.reported.Reported
 use program.signature.Signature
 use program.ty.{Arg, TyId, TyKind}
@@ -27,7 +26,6 @@ use syntax.node.{Asyncness, Mutability, Safety}
 use syntax.number_type.{IntType, U32, U64, U8}
 use syntax.token.TokenId
 use types.ownership.is_unsized
-use value.int.value
 
 /// The library's item `item`, taken at `at` as `by` says: an error where no package
 /// declares it.
@@ -92,9 +90,9 @@ pub fn is_lang_variant(resolver: &Resolver, token: TokenId) -> bool {
 pub fn drop_in_place(resolver: &mut Resolver) {
     let name = resolver.program.symbols.intern("drop_in_place")
     let owner = Owner.Ptr(Mutability.Mutable)
-    if resolver.program.methods.get(&OwnedName(owner:, name:)) is Some(def) {
+    if resolver.program.members.method(owner, name) is Some(def) {
         // An error in it is reported.
-        let _ = signature(resolver, *def)
+        let _ = signature(resolver, def)
     }
 }
 
@@ -223,18 +221,12 @@ fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result[
     }
     let stated = Vec.from_slice(resolver.program.heap, resolver.program.lang_shapes.items(item))
     if stated.is_empty() {
-        for (key:, ..) in &resolver.program.trait_items {
-            if key.def == def {
-                return false
-            }
-        }
-        return true
+        return resolver.program.members.items_of(def).is_empty()
     }
     for declared in &stated {
         let name = resolver.program.lang_shapes.text(declared.name)
         let name = resolver.program.symbols.find(name) else { return false }
-        let found = resolver.program.trait_items.get(&MemberKey(def:, name:)) else { return false }
-        let found = *found
+        let found = resolver.program.members.item(def, name) else { return false }
         if resolver.program.defs[found].kind != declared.kind() {
             return false
         }
@@ -264,9 +256,9 @@ fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result[
     }
     // A number has an operator's trait with no impl, which would state any other item.
     let program = &*resolver.program
-    for (key:, value: found) in &program.trait_items {
-        if key.def == def && !program.has_default(*found) {
-            let name = program.symbols.text(key.name)
+    for found in program.members.items_of(def) {
+        if !program.has_default(*found) {
+            let name = program.name(*found)
             if !stated.iter().any(|known| program.lang_shapes.text(known.name) == name) {
                 return false
             }
@@ -411,7 +403,7 @@ fn is_hash_number(resolver: &mut Resolver, def: DefId, signature: Signature) -> 
 fn hashed_into(resolver: &mut Resolver) -> Option[TyId] {
     let def = resolver.program.lang.get(LangItem.Hash)?
     let name = resolver.program.symbols.find("hash")?
-    let hash = *resolver.program.trait_items.get(&MemberKey(def:, name:))?
+    let hash = resolver.program.members.item(def, name)?
     let signature = signature(resolver, hash) catch _ { return None }
     let params = resolver.program.types.lists.get(signature.params)
     if params.len() != 2 {

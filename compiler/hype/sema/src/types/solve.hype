@@ -774,13 +774,13 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result[Ca
     }
     let name = program.defs[def].name
     Ok(
-        Called.Instance(match program.impl_items.get(&ImplItemKey(block:, name:)) {
-            Some(written) if program.traits.misfits.contains(written) =>
+        Called.Instance(match program.members.impl_item(block, name) {
+            Some(written) if program.traits.misfits.contains(&written) =>
                 fail program.assert_reported(),
             Some(written) => {
                 mut all = Vec.from_slice(program.heap, program.types.args.get(impl_args))
                 all.push_all(&program.types.args.get(args)[count..])
-                Instance(def: *written, args: program.types.args.intern(all.as_slice()))
+                Instance(def: written, args: program.types.args.intern(all.as_slice()))
             },
             None => Instance(def:, args:),
         }),
@@ -1211,9 +1211,9 @@ fn assoc_value(
     block: ImplId,
 ) -> Option[Result[TyId, Reported]] {
     let key = ImplItemKey(block:, name: program.defs[item].name)
-    let def = *(program.impl_items.get(&key) else {
+    let def = program.members.impl_item(block, key.name) else {
         return program.traits.lacked_assocs.contains(&key).then(|| Err(program.assert_reported()))
-    })
+    }
     match *program.traits.assoc_values.get(&def)? {
         .Done(Ok(ty)) => Some(Ok(assoc_with_values(program, def, ty))),
         .Done(Err(reported)) => Some(Err(reported)),

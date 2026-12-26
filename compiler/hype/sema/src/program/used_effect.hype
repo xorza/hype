@@ -47,33 +47,9 @@ pub fn operation_of(program: &Program, def: DefId) -> Option[DefId] {
 }
 
 /// Whether an effect is made for sharing between threads: each of its operations takes
-/// `self` by a shared reference. It is read as written, as a type may name the effect before
-/// any signature is known.
+/// `self` by a shared reference.
 pub fn is_shared_effect(program: &Program, effect_def: DefId) -> bool {
-    for (key:, value: def) in &program.trait_items {
-        if key.def != effect_def {
-            continue
-        }
-        let ast = program.sources.ast(program.sources.modules[program.defs[*def].module].file())
-        let params = match ast.node(program.defs[*def].node) {
-            .Fn(params:, ..) => params,
-            _ => continue,
-        }
-        // One with no `self` is reported.
-        let this = ast.list(params).first() else { continue }
-        mut ty = match ast.node(*this) {
-            .Param(ty:, ..) => ty,
-            _ => panic("a tree with no error holds whole parameters"),
-        }
-        while ast.node(ty) is .Paren(inner) {
-            ty = inner
-        }
-        match ast.node(ty) {
-            .Unary(op: .Ref, ..) => { },
-            _ => return false,
-        }
-    }
-    true
+    program.members.shared_effects.contains(&effect_def)
 }
 
 /// Who calls the operation `def` of an effect, as it is marked. Its types are seen as far as the

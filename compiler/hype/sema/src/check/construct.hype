@@ -678,7 +678,7 @@ fn takes_default(checker: &mut Checker, of: FieldsOf, field: usize, node: NodeId
     let at = checker.names.at(node)
     let default = match of {
         .Struct(def:, args:) => {
-            checker.names.program.field_defaults
+            checker.names.program.members.field_defaults
                 .get(&MemberKey(def:, name: symbol))
                 .map(|default| (def: *default, args:))
         },

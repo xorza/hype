@@ -18,9 +18,7 @@ use program.error.lang_error.{LangError, LangUse}
 use program.goal.self_arg
 use program.lang.LangItem
 use program.lang_operator.{LangOperator, OperatorMethod}
-use program.member_key.MemberKey
 use program.reported.Reported
-use program.trait_ref.TraitRef
 use program.ty.{Arg, TyId, VarKind}
 use resolve.lang.lang_def
 use resolve.signatures.signature
@@ -313,7 +311,7 @@ fn lang_function(checker: &Checker, item: LangItem, name: &Str) -> Option[DefId]
     let program = &*checker.names.program
     let trait_def = program.lang.get(item)?
     let symbol = program.symbols.find(name)?
-    program.trait_items.get(&MemberKey(def: trait_def, name: symbol)).map(|found| *found)
+    program.members.item(trait_def, symbol)
 }
 
 /// The function of a lang trait that an operator at `node` calls for `operator`.

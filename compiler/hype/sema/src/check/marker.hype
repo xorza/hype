@@ -18,7 +18,7 @@ use program.def.DefId
 use program.error.SemaError
 use program.error.marker_error.MarkerError
 use program.impl_block.Owner
-use program.member_key.{NodeKey, OwnedName}
+use program.member_key.NodeKey
 use program.ty.TyId
 use resolve.reflection.reflected
 use resolve.types
@@ -171,5 +171,5 @@ fn has_own_function(checker: &Checker, ty: TyId, name: Symbol) -> bool {
         .Adt(def:, ..) => def,
         _ => { return false },
     }
-    checker.names.program.methods.contains(&OwnedName(owner: Owner.Adt(def), name:))
+    checker.names.program.members.method(Owner.Adt(def), name) is Some(_)
 }

@@ -21,7 +21,6 @@ use program.error.{FieldsOwner, SemaError}
 use program.error.check_error.CheckError
 use program.error.effect_error.{EffectCallee, EffectDynWhy, EffectError, EffectUser}
 use program.error.resolve_error.ResolveError
-use program.member_key.MemberKey
 use program.names.def_path
 use program.reported.Reported
 use program.ty.{Arg, ArgsId, TyId}
@@ -319,13 +318,7 @@ fn operation_receiver(
     }
     let symbol = checker.names.symbol(name)
     let at = checker.names.at_token(name)
-    let item = match checker.names.program.trait_items.get(
-        &MemberKey(def: effect_def, name: symbol),
-    ) {
-        Some(found) => Some(*found),
-        None => None,
-    }
-    let def = item else {
+    let def = checker.names.program.members.item(effect_def, symbol) else {
         let of = FieldsOwner.Def(effect_def)
         fail checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:)))
     }

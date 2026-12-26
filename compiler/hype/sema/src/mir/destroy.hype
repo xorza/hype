@@ -12,7 +12,6 @@ use program.Program
 use program.adt.{field_count, field_ty, variant_field_ty, variants_of}
 use program.def.{DefId, DefKind}
 use program.lang.LangItem
-use program.member_key.MemberKey
 use program.ty.{Arg, TyId, TyKind}
 use syntax.node.{Asyncness, Mutability, NodeId}
 use syntax.number_type.IntType
@@ -46,11 +45,10 @@ impl Destroyer {
     pub fn run(program: &mut Program, mir: &mut Mir) {
         let trait_def = program.lang.get(LangItem.Destroy) else { return }
         let name = program.symbols.intern("destroy")
-        let destroy = program.trait_items.get(&MemberKey(def: trait_def, name:)) else {
+        let destroy = program.members.item(trait_def, name) else {
             panic("a checked `Destroy` declares `destroy`")
         }
         let heap = program.heap
-        let destroy = *destroy
         mut destroyer = Destroyer(program:, mir:, trait_def:, destroy:)
         // The blocks the drops add follow, and end in no `Drop` of their own.
         let block_count = destroyer.mir.blocks.len()

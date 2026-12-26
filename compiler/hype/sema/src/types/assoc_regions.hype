@@ -10,7 +10,7 @@ use core.range.Range
 use core.vec.Vec
 use program.Program
 use program.adt_region.region_count
-use program.member_key.{ImplItemKey, TraitItem}
+use program.member_key.TraitItem
 use program.shape.OfRegion
 use program.ty.{Arg, AssocTy, TyId}
 use types.regions.{declared_regions, dyn_arg_regions, stated_regions}
@@ -197,8 +197,8 @@ fn through_impl[R: Copy](
     let target = given.iter().map(|given| given.arg).collect(program.heap)
     let (block:, args: bindings) = match_impl(program, trait_def, target.as_slice())?
     let name = program.defs[assocty.item].name
-    let item = program.impl_items.get(&ImplItemKey(block:, name:))?
-    let value = match *program.traits.assoc_values.get(item)? {
+    let item = program.members.impl_item(block, name)?
+    let value = match *program.traits.assoc_values.get(&item)? {
         .Done(Ok(value)) => value,
         _ => return None,
     }

@@ -909,24 +909,21 @@ impl Resolver {
                 _ => { continue },
             }
             let operation = match owner {
-                .Effect(def) => self.program.trait_items.get(&MemberKey(def:, name:)),
+                .Effect(def) => self.program.members.item(def, name),
                 _ => None,
             }
             let first = match operation {
                 Some(_) => operation,
-                None => match self.program.methods.get(&OwnedName(owner:, name:)) {
-                    Some(first) => Some(first),
-                    None => self.program.constants.get(&OwnedName(owner:, name:)),
-                },
+                None => self.program.members.of_type(owner, name),
             }
             if first is Some(first) {
                 let at = self.program.def_location(def)
-                let first = self.program.def_location(*first)
+                let first = self.program.def_location(first)
                 self.error(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
             } else if kind == DefKind.Fn {
-                self.program.methods.insert(OwnedName(owner:, name:), def).drop()
+                self.program.members.methods.insert(OwnedName(owner:, name:), def).drop()
             } else {
-                self.program.constants.insert(OwnedName(owner:, name:), def).drop()
+                self.program.members.constants.insert(OwnedName(owner:, name:), def).drop()
             }
         }
     }

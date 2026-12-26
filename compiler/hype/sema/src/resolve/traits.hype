@@ -24,7 +24,7 @@ use program.impl_block.{ImplBlock, ImplId, ImplOf}
 use program.instance.{DefaultTaken, Instance, specialized}
 use program.lang.LangItem
 use program.lazy.Lazy
-use program.member_key.{ImplItemKey, MemberKey}
+use program.member_key.ImplItemKey
 use program.named_values.UnsureFn
 use program.progress.{Progress, Read}
 use program.reported.Reported
@@ -819,8 +819,9 @@ fn is_placed(resolver: &Resolver, header: TraitRef, block: ImplId) -> bool {
 /// value computed while the program is read may make one.
 pub fn trait_signatures(resolver: &mut Resolver) {
     mut functions = Vec.new(resolver.program.heap)
-    for (key: _, value: item) in &resolver.program.trait_items {
-        if resolver.program.defs[*item].kind == DefKind.Fn {
+    for item in resolver.program.members.items() {
+        let Def(kind:, parent:, ..) = resolver.program.defs[*item]
+        if kind == DefKind.Fn && parent is .Trait(_) {
             functions.push(*item)
         }
     }
@@ -1025,16 +1026,12 @@ pub fn unmet(
 /// Holds the items of the impl `block` to its trait's.
 fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     // What it lacks first, as the shape of a function may name it.
-    mut declared: Vec[DefId] = Vec.new(resolver.program.heap)
-    for (key:, value: def) in &resolver.program.trait_items {
-        if key.def == header.def {
-            declared.push(*def)
-        }
-    }
+    let program = &*resolver.program
+    let declared = Vec.from_slice(program.heap, program.members.items_of(header.def))
     mut lacked: Vec[DefId] = Vec.new(resolver.program.heap)
     for item in declared.move() {
         let name = resolver.program.defs[item].name
-        if resolver.program.impl_items.contains(&ImplItemKey(block:, name:)) {
+        if resolver.program.members.impl_item(block, name) is Some(_) {
             continue
         }
         if !resolver.program.has_default(item) {
@@ -1059,19 +1056,9 @@ fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
         }
     }
     mut items: Vec[(item: DefId, of: DefId)] = Vec.new(resolver.program.heap)
-    for (key:, value: def) in &resolver.program.impl_items {
-        if key.block == block {
-            let name = key.name
-            items.push({
-                let declared = match resolver.program.trait_items.get(
-                    &MemberKey(def: header.def, name:),
-                ) {
-                    Some(found) => Some(*found),
-                    None => None,
-                }
-                (item: *def, of: declared else *def)
-            })
-        }
+    for item in resolver.program.members.items_of_impl(block) {
+        let declared = resolver.program.members.item(header.def, resolver.program.defs[*item].name)
+        items.push((item: *item, of: declared else *item))
     }
     for (item: def, of: declared) in items.move() {
         let at = resolver.program.def_location(def)
@@ -1285,11 +1272,11 @@ fn dyn_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
             }
         },
         .Param(_) if is_unsized(resolver.program, ty) => {
-            let own = resolver.program.trait_items.iter().find(|row| {
-                row.key.def == header.def &&
-                    resolver.program.defs[*row.value].kind == DefKind.AssocType
-            }) else return
-            let item = *own.value
+            let program = &*resolver.program
+            let item = *(program.members
+                .items_of(header.def)
+                .iter()
+                .find(|item| program.defs[**item].kind == DefKind.AssocType) else return)
             if has_dyn(resolver.program, header) {
                 resolver.error(SemaError.Trait(TraitError.ImplOfAnyDyn(ty:, item:, at:))).drop()
             }
@@ -1362,10 +1349,7 @@ fn assoc_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
             continue
         }
         let name = resolver.program.defs[def].name
-        let item = match resolver.program.trait_items.get(&MemberKey(def: header.def, name:)) {
-            Some(item) => *item,
-            None => { continue },
-        }
+        let item = resolver.program.members.item(header.def, name) else { continue }
         if resolver.program.defs[item].kind != DefKind.AssocType {
             continue
         }
@@ -1396,12 +1380,10 @@ pub(parent) fn hold_assoc(
 /// The associated types the impl `block` gives, each with its type.
 fn assoc_types(resolver: &Resolver, block: ImplId) -> Vec[(def: DefId, ty: TyId)] {
     mut values: Vec[(def: DefId, ty: TyId)] = Vec.new(resolver.program.heap)
-    for (key:, value: def) in &resolver.program.impl_items {
-        if key.block == block {
-            match resolver.program.traits.assoc_values.get(def) {
-                Some(.Done(Ok(ty))) => values.push((def: *def, ty: *ty)),
-                _ => { },
-            }
+    for def in resolver.program.members.items_of_impl(block) {
+        match resolver.program.traits.assoc_values.get(def) {
+            Some(.Done(Ok(ty))) => values.push((def: *def, ty: *ty)),
+            _ => { },
         }
     }
     values.move()
@@ -1489,9 +1471,9 @@ pub(parent) fn own_assoc_ty(resolver: &mut Resolver, self_ty: TyId, name: TokenI
         Some(.Impl(block)) => block,
         _ => { panic("`Self` of an impl is read in an item of one") },
     }
-    let key = ImplItemKey(block:, name: resolver.symbol(name))
-    let def = match resolver.program.impl_items.get(&key) {
-        Some(def) if resolver.program.defs[*def].kind == DefKind.AssocType => *def,
+    let symbol = resolver.symbol(name)
+    let def = match resolver.program.members.impl_item(block, symbol) {
+        Some(def) if resolver.program.defs[def].kind == DefKind.AssocType => def,
         _ => return no_assoc_ty(resolver, self_ty, name),
     }
     resolver.note_def(name, def)
@@ -1521,9 +1503,8 @@ pub(parent) fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node
     let symbol = resolver.symbol(name)
     mut found: Option[(assoc: AssocTy, of: TraitRef)] = None
     for of in with_supertraits(resolver.program, bounds.move()) {
-        let key = MemberKey(def: of.def, name: symbol)
-        let item = resolver.program.trait_items.get(&key) else { continue }
-        if resolver.program.defs[*item].kind != DefKind.AssocType {
+        let item = resolver.program.members.item(of.def, symbol) else { continue }
+        if resolver.program.defs[item].kind != DefKind.AssocType {
             continue
         }
         if found is Some((of: first, ..)) {
@@ -1533,7 +1514,7 @@ pub(parent) fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node
                 .drop()
             return resolver.intern(TyKind.Error)
         }
-        found = Some((assoc: AssocTy(item: *item, args: of.args), of:))
+        found = Some((assoc: AssocTy(item:, args: of.args), of:))
     }
     let (assoc:, ..) = found else { return no_assoc_ty(resolver, base, name) }
     resolver.note_def(name, assoc.item)

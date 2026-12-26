@@ -45,7 +45,8 @@ use program.lang_shapes.{LangShapes, LangTy}
 use program.lazy.Lazy
 use program.limits.{COMPTIME_DEPTH_MAX, COMPTIME_LEVELS_MAX, Limits, RUN}
 use program.markers.Markers
-use program.member_key.{ImplItemKey, MemberKey, NodeKey, OwnedName}
+use program.member_key.NodeKey
+use program.members.Members
 use program.module.{EXTENSION, FOLDER, Module, ModuleId}
 use program.named_values.NamedValues
 use program.names.{PathKind, args_text, args_ty, def_path, instance_path, item_name}
@@ -89,18 +90,7 @@ export struct Program {
     export paths: SliceInterner[Symbol],
     export defs: Table[Def],
     export impls: Table[ImplBlock],
-    /// The function of each name that a type's `impl` blocks declare.
-    pub methods: Map[OwnedName, DefId],
-    /// The constant of each name that they declare: a `comptime` binding, named after the type.
-    pub constants: Map[OwnedName, DefId],
-    /// The default of each field that has one, by its struct and its name.
-    pub field_defaults: Map[MemberKey, DefId],
-    /// The method or associated type of each name that a trait declares.
-    pub trait_items: Map[MemberKey, DefId],
-    /// Each function of a trait by its name, with the trait: sorted by the name, then the trait.
-    pub trait_functions: Vec[(name: Symbol, of: DefId)],
-    /// The function or associated type of each name an impl of a trait declares.
-    pub impl_items: Map[ImplItemKey, DefId],
+    pub members: Members,
     /// The bounds of every definition and `impl` block, each one's a run: a definition's
     /// has its block's or its trait's first.
     pub predicates: Vec[Bound],
@@ -199,12 +189,7 @@ impl Program {
             paths: SliceInterner.new(heap),
             defs: Table.new(heap),
             impls: Table.new(heap),
-            methods: Map.new(heap),
-            constants: Map.new(heap),
-            field_defaults: Map.new(heap),
-            trait_items: Map.new(heap),
-            trait_functions: Vec.new(heap),
-            impl_items: Map.new(heap),
+            members: Members.new(heap),
             predicates: Vec.new(heap),
             bounds: SideTable.new(heap),
             impl_bounds: SideTable.new(heap),

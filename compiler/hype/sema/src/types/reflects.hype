@@ -9,7 +9,6 @@ use program.Program
 use program.def.{DefId, Parent}
 use program.generic_param.GenericParam
 use program.instance.{Instance, specialized}
-use program.member_key.MemberKey
 use program.module.ModuleId
 use program.reflected.{is_marker_read, is_of_type}
 use program.ty.TyId
@@ -150,13 +149,7 @@ fn is_bound_function(program: &Program, def: DefId, name: &Str) -> bool {
     let bounds = program.bounds_of(def)
     match program.symbols.find(name) {
         Some(name) => {
-            bounds
-                .iter()
-                .any(
-                    |bound| program.trait_items.contains(
-                        &MemberKey(def: bound.trait_ref.def, name:),
-                    ),
-                )
+            bounds.iter().any(|bound| program.members.item(bound.trait_ref.def, name) is Some(_))
         },
         None => false,
     }

@@ -40,7 +40,7 @@ use program.error.place_error.PlaceError
 use program.error.resolve_error.{ArgOf, Expected, ResolveError}
 use program.error.trait_error.TraitError
 use program.impl_block.{Owner, OwnerRef}
-use program.member_key.{MemberKey, OwnedName}
+use program.member_key.MemberKey
 use program.names.owner_ref
 use program.reported.Reported
 use program.signature.{Arity, Signature}
@@ -730,7 +730,7 @@ pub(parent) fn constant_of(
 ) -> Option[ExprId] {
     let owner = owner_named(checker, named)?
     let symbol = checker.names.symbol(name)
-    let def = *checker.names.program.constants.get(&OwnedName(owner:, name: symbol))?
+    let def = checker.names.program.members.constant(owner, symbol)?
     let at = checker.names.at_token(name)
     if !may_call(checker, def) {
         checker.names.unseen(def, at).drop()
@@ -787,12 +787,8 @@ fn array_args(
     base: NodeId,
 ) -> Result[ArgsId, Reported] {
     let symbol = checker.names.symbol(name)
-    let own = OwnedName(owner: Owner.ArrayTy, name: symbol)
     let program = &*checker.names.program
-    let own = match program.methods.get(&own) {
-        Some(own) => Some(*own),
-        None => program.constants.get(&own).map(|own| *own),
-    }
+    let own = program.members.of_type(Owner.ArrayTy, symbol)
     let ty = match written, own {
         .Own(args), _ => return Ok(args),
         .Unstated, Some(def) => {
@@ -830,7 +826,7 @@ fn function_of_effect(
 ) -> Option[Result[(def: DefId, args: ArgsId), Reported]] {
     let owner = Owner.Effect(effect_def)
     let symbol = checker.names.symbol(method.at)
-    if !checker.names.program.methods.contains(&OwnedName(owner:, name: symbol)) {
+    if checker.names.program.members.method(owner, symbol) is None {
         return None
     }
     if written.first() is Some(_) {
@@ -843,10 +839,7 @@ fn function_of_effect(
 /// Whether `symbol` is a function of the type `ty` itself, `owner`, for the module being checked:
 /// one private to another module stands behind a trait's.
 fn has_own_method(checker: &mut Checker, owner: Owner, ty: TyId, symbol: Symbol) -> bool {
-    let own = match checker.names.program.methods.get(&OwnedName(owner:, name: symbol)) {
-        Some(own) => *own,
-        None => return false,
-    }
+    let own = checker.names.program.members.method(owner, symbol) else { return false }
     may_call(checker, own) || trait_candidates(checker, ty, symbol).is_empty()
 }
 
@@ -937,10 +930,7 @@ fn method_named(
 ) -> Result[DefId, Reported] {
     let symbol = checker.names.symbol(name)
     let at = checker.names.at_token(name)
-    let found = checker.names.program.methods
-        .get(&OwnedName(owner:, name: symbol))
-        .map(|found| *found)
-    let def = found else {
+    let def = checker.names.program.members.method(owner, symbol) else {
         fail checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:)))
     }
     if !may_call(checker, def) {
@@ -1108,9 +1098,9 @@ fn method_of(
     if has_bound_method(checker, ty, symbol) || !has_own_method(checker, owner, ty, symbol) {
         return trait_method(checker, ty, method, node)
     }
-    let own = *(checker.names.program.methods.get(&OwnedName(owner:, name: symbol)) else {
+    let own = checker.names.program.members.method(owner, symbol) else {
         panic("it has one of its own")
-    })
+    }
     if may_call(checker, own) {
         if trait_candidates(checker, ty, symbol).first() is Some(given) {
             let given_by = given.def

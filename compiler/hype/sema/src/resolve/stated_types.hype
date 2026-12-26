@@ -15,7 +15,7 @@ use program.error.trait_error.TraitError
 use program.generic_param.own_args
 use program.goal.self_arg
 use program.held_later.StatedWritten
-use program.member_key.{MemberKey, TraitItem}
+use program.member_key.TraitItem
 use program.progress.Read
 use program.reported.Reported
 use program.trait_ref.{Asked, Stated, TraitRef}
@@ -177,9 +177,8 @@ fn item_named(resolver: &mut Resolver, def: DefId, name: TokenId) -> Result[DefI
     while nth < traits.len() {
         let of = traits[nth]
         nth += 1
-        if resolver.program.trait_items.get(&MemberKey(def: of, name: symbol)) is Some(item) &&
-                resolver.program.defs[*item].kind == DefKind.AssocType {
-            let item = *item
+        if resolver.program.members.item(of, symbol) is Some(item) &&
+                resolver.program.defs[item].kind == DefKind.AssocType {
             if found is Some((of: first, ..)) {
                 let at = resolver.at_token(name)
                 let error = TraitError.StatedOfTwo(trait_def: def, first:, second: of, at:)

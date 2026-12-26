@@ -17,7 +17,7 @@ use program.impl_block.{ImplBlock, ImplMark, ImplOf}
 use program.lang.{LangItem, LangMarker}
 use program.lazy.Lazy
 use program.marker.{Marked, MarkerKind, check_markers, is_name}
-use program.member_key.{ImplItemKey, MemberKey}
+use program.member_key.MemberKey
 use program.module.{Module, ModuleId}
 use program.package.PackageId
 use program.reflected.is_of_type
@@ -56,23 +56,7 @@ impl Collector {
                 self.item(module, item)
             }
         }
-        self.trait_functions()
-    }
-
-    /// Lists the functions of the traits by their names, once every item is read.
-    fn trait_functions(self: &mut Self) {
-        let program = &mut *self.program
-        mut found = Vec.new(program.heap)
-        for (key:, value: def) in &program.trait_items {
-            if program.defs[*def].kind == DefKind.Fn {
-                found.push((name: key.name, of: key.def))
-            }
-        }
-        found.as_mut_slice().sort_by(|a, b| match a.name.cmp(&b.name) {
-            .Equal => a.of.cmp(&b.of),
-            order => order,
-        })
-        program.trait_functions = found.move()
+        self.program.members.list_functions(&self.program.defs)
     }
 
     /// The modules of each package after those of the packages it depends on, `core` first, and
@@ -372,15 +356,15 @@ impl Collector {
         }
         let symbol = self.program.symbols.intern(name_text)
         let first = match parent {
-            .Module => self.program.sources.modules[module].items.get(&symbol),
-            .Trait(def) => self.program.trait_items.get(&MemberKey(def:, name: symbol)),
-            .Impl(block) => self.program.impl_items.get(&ImplItemKey(block:, name: symbol)),
+            .Module => self.program.sources.modules[module].items.get(&symbol).map(|item| *item),
+            .Trait(def) => self.program.members.item(def, symbol),
+            .Impl(block) => self.program.members.impl_item(block, symbol),
             .Struct(..) | .Body(..) => {
                 panic("a default and a closure are declared with what they are in")
             },
         }
         if first is Some(first) {
-            let first = self.program.def_location(*first)
+            let first = self.program.def_location(first)
             self.program.report(SemaError.Resolve(ResolveError.Redeclared(at:, first:))).drop()
             return
         }
@@ -413,13 +397,11 @@ impl Collector {
         )
         match parent {
             .Module => self.program.sources.modules[module].items.insert(symbol, def).drop(),
-            .Trait(owner) => {
-                self.program.trait_items.insert(MemberKey(def: owner, name: symbol), def).drop()
-            },
+            .Trait(owner) => self.program.members.push_item(owner, symbol, def),
             // A type's functions are found by the type, once it is read.
             .Impl(block) => {
                 if self.program.impls[block].of is .Trait(..) {
-                    self.program.impl_items.insert(ImplItemKey(block:, name: symbol), def).drop()
+                    self.program.members.push_impl_item(block, symbol, def)
                 }
             },
             .Struct(..) | .Body(..) => {
@@ -446,6 +428,9 @@ impl Collector {
                         _, _ => self.misplaced(Holder.Trait, module, member),
                     }
                 }
+                if kind == DefKind.Effect && is_shared(self.program, def) {
+                    self.program.members.shared_effects.insert(def).drop()
+                }
             },
             .Struct(attributes:, members:, ..) => {
                 self.derives(module, def, attributes)
@@ -470,7 +455,7 @@ impl Collector {
             let text = self.program.sources.files()[file].text()
             let name = self.program.symbols.intern(token_text(ast.tokens(), text, name))
             let key = MemberKey(def:, name:)
-            if self.program.field_defaults.get(&key) is Some(_) {
+            if self.program.members.field_defaults.get(&key) is Some(_) {
                 continue
             }
             let default = self.program.push_def(
@@ -483,7 +468,7 @@ impl Collector {
                     parent: Parent.Struct(def),
                 ),
             )
-            self.program.field_defaults.insert(key, default).drop()
+            self.program.members.field_defaults.insert(key, default).drop()
         }
     }
 
@@ -576,4 +561,31 @@ fn lang_mark(ast: &Ast, text: &Str, attribute: NodeId) -> Option[ImplMark] {
         .Named(name) if is_name(ast, text, name, "integer") => Some(ImplMark.Integer),
         .Named(..) | .Malformed => None,
     }
+}
+
+/// Whether an effect is made for sharing between threads: each of its operations takes
+/// `self` by a shared reference. It is read as written, as a type may name the effect before
+/// any signature is known.
+fn is_shared(program: &Program, effect_def: DefId) -> bool {
+    for def in program.members.items_of(effect_def) {
+        let ast = program.sources.ast(program.sources.modules[program.defs[*def].module].file())
+        let params = match ast.node(program.defs[*def].node) {
+            .Fn(params:, ..) => params,
+            _ => continue,
+        }
+        // One with no `self` is reported.
+        let this = ast.list(params).first() else { continue }
+        mut ty = match ast.node(*this) {
+            .Param(ty:, ..) => ty,
+            _ => panic("a tree with no error holds whole parameters"),
+        }
+        while ast.node(ty) is .Paren(inner) {
+            ty = inner
+        }
+        match ast.node(ty) {
+            .Unary(op: .Ref, ..) => { },
+            _ => return false,
+        }
+    }
+    true
 }

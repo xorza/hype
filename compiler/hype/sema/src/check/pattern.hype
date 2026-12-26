@@ -35,7 +35,7 @@ use program.error.place_error.PlaceError
 use program.error.resolve_error.{Expected, ResolveError}
 use program.lang.LangItem
 use program.local.Local
-use program.member_key.{MemberKey, OwnedName}
+use program.member_key.MemberKey
 use program.reflected.FieldsIn
 use program.reported.Reported
 use program.ty.{Arg, TyId, TyKind}
@@ -468,8 +468,7 @@ fn constant_after_dot(checker: &mut Checker, base: NodeId, name: TokenId) -> Opt
     let (named:, ..) = checker.named_before_dot(base)?
     let named = named catch _ { return None }
     let owner = owner_named(checker, named)?
-    let constants = &checker.names.program.constants
-    constants.get(&OwnedName(owner:, name: symbol)).map(|constant| *constant)
+    checker.names.program.members.constant(owner, symbol)
 }
 
 /// What the callee of a struct or a variant pattern names: `Point`, `geometry.Point`,

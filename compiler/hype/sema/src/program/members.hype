@@ -1,0 +1,182 @@
+//! What is found by a name in a type, a trait or an impl.
+
+use collections.id.{Run, items_of}
+use collections.table.Table
+use core.alloc.Heap
+use core.cmp.{Eq, Ord}
+use core.iter.Iterator
+use core.map.Map
+use core.marker.Copy
+use core.panic.assert
+use core.set.Set
+use core.vec.Vec
+use program.def.{Def, DefId, DefKind}
+use program.impl_block.{ImplId, Owner}
+use program.member_key.{ImplItemKey, MemberKey, OwnedName}
+use value.symbol.Symbol
+
+pub struct Members {
+    /// The function of each name that a type's `impl` blocks declare.
+    pub methods: Map[OwnedName, DefId],
+    /// The constant of each name that they declare: a `comptime` binding, named after the type.
+    pub constants: Map[OwnedName, DefId],
+    /// The default of each field that has one, by its struct and its name.
+    pub field_defaults: Map[MemberKey, DefId],
+    /// The items of the traits, the effects and the impls of traits, those of one together, in the order
+    /// written: the slots of a table go by it.
+    items: Vec[DefId],
+    /// The method or associated type of each name that a trait declares.
+    trait_items: Map[MemberKey, DefId],
+    /// The run of `items` of each trait that has any.
+    trait_runs: Map[DefId, Run],
+    /// The function or associated type of each name that an impl of a trait declares.
+    impl_items: Map[ImplItemKey, DefId],
+    /// The run of `items` of each impl of a trait that has any.
+    impl_runs: Map[ImplId, Run],
+    /// Each function of a trait by its name: sorted by the name, then the trait.
+    trait_functions: Vec[TraitFunction],
+    /// The effects made for sharing between threads: each operation takes `self` by a shared reference.
+    pub shared_effects: Set[DefId],
+}
+
+/// That the trait `of` has a function `name`.
+@derive(Copy)
+struct TraitFunction { name: Symbol, of: DefId }
+
+impl Members {
+    pub fn new(heap: Heap) -> Members {
+        Members(
+            methods: Map.new(heap),
+            constants: Map.new(heap),
+            field_defaults: Map.new(heap),
+            items: Vec.new(heap),
+            trait_items: Map.new(heap),
+            trait_runs: Map.new(heap),
+            impl_items: Map.new(heap),
+            impl_runs: Map.new(heap),
+            trait_functions: Vec.new(heap),
+            shared_effects: Set.new(heap),
+        )
+    }
+
+    /// Adds `item`, named `name`, to the trait or the effect `of`, whose others were added just before.
+    pub fn push_item(self: &mut Self, of: DefId, name: Symbol, item: DefId) {
+        self.trait_items.insert(MemberKey(def: of, name:), item).drop()
+        let run = grown(&mut self.items, self.trait_runs.get(&of), item)
+        self.trait_runs.insert(of, run).drop()
+    }
+
+    /// Adds `item`, named `name`, to the impl `block` of a trait, whose others were added just before.
+    pub fn push_impl_item(self: &mut Self, block: ImplId, name: Symbol, item: DefId) {
+        self.impl_items.insert(ImplItemKey(block:, name:), item).drop()
+        let run = grown(&mut self.items, self.impl_runs.get(&block), item)
+        self.impl_runs.insert(block, run).drop()
+    }
+
+    /// The function that a type's `impl` blocks declare under a name.
+    pub fn method(self: &Self, owner: Owner, name: Symbol) -> Option[DefId] {
+        self.methods.get(&OwnedName(owner:, name:)).map(|method| *method)
+    }
+
+    /// The constant that they declare under a name.
+    pub fn constant(self: &Self, owner: Owner, name: Symbol) -> Option[DefId] {
+        self.constants.get(&OwnedName(owner:, name:)).map(|constant| *constant)
+    }
+
+    /// What they declare under a name: of one name there is a function or a constant.
+    pub fn of_type(self: &Self, owner: Owner, name: Symbol) -> Option[DefId] {
+        match self.method(owner, name) {
+            Some(method) => Some(method),
+            None => self.constant(owner, name),
+        }
+    }
+
+    /// The item of the trait or the effect `of` with a name.
+    pub fn item(self: &Self, of: DefId, name: Symbol) -> Option[DefId] {
+        self.trait_items.get(&MemberKey(def: of, name:)).map(|item| *item)
+    }
+
+    /// The items of the trait or the effect `of`, in the order written.
+    pub fn items_of(self: &Self, of: DefId) -> &[DefId] {
+        match self.trait_runs.get(&of) {
+            Some(run) => items_of(self.items.as_slice(), *run),
+            None => &[],
+        }
+    }
+
+    /// The item of the impl `block` of a trait with a name.
+    pub fn impl_item(self: &Self, block: ImplId, name: Symbol) -> Option[DefId] {
+        self.impl_items.get(&ImplItemKey(block:, name:)).map(|item| *item)
+    }
+
+    /// The items of the impl `block` of a trait, in the order written.
+    pub fn items_of_impl(self: &Self, block: ImplId) -> &[DefId] {
+        match self.impl_runs.get(&block) {
+            Some(run) => items_of(self.items.as_slice(), *run),
+            None => &[],
+        }
+    }
+
+    /// The items of every trait, effect and impl of a trait.
+    pub fn items(self: &Self) -> &[DefId] {
+        self.items.as_slice()
+    }
+
+    /// Lists the functions of the traits by their names, once every item is added.
+    pub fn list_functions(self: &mut Self, defs: &Table[Def]) {
+        for item in &self.items {
+            let Def(kind:, name:, parent:, ..) = defs[*item]
+            if kind == DefKind.Fn && parent is .Trait(of) {
+                self.trait_functions.push(TraitFunction(name:, of:))
+            }
+        }
+        self.trait_functions.as_mut_slice().sort_by(|a, b| match a.name.cmp(&b.name) {
+            .Equal => a.of.cmp(&b.of),
+            order => order,
+        })
+    }
+
+    /// The traits that have a function `name`, in their order.
+    pub fn traits_with(self: &Self, heap: Heap, name: Symbol) -> Vec[DefId] {
+        let functions = self.trait_functions.as_slice()
+        let first = functions.count_before(|each| each.name < name)
+        let end = functions.count_before(|each| each.name <= name)
+        functions[first..end].iter().map(|row| row.of).collect(heap)
+    }
+}
+
+/// Adds `item` to `items`, and gives the run of what it is of, which was `run`: the last there is.
+fn grown(items: &mut Vec[DefId], run: Option[&Run], item: DefId) -> Run {
+    let end = items.len()
+    let start = match run {
+        Some(run) => {
+            assert(run.end() == end)
+            run.start()
+        },
+        None => end,
+    }
+    items.push(item)
+    Run.new(start, end + 1)
+}
+
+test "the items of a trait and of an impl are in the order written" fn(heap: Heap) {
+    mut members = Members.new(heap)
+    let (a:, b:) = (a: Symbol.new(0), b: Symbol.new(1))
+    let (first:, second:, third:) = (first: DefId.new(0), second: DefId.new(3), third: DefId.new(9))
+    members.push_item(first, a, DefId.new(1))
+    members.push_item(first, b, DefId.new(2))
+    members.push_item(second, a, DefId.new(4))
+    let block = ImplId.new(7)
+    members.push_impl_item(block, b, DefId.new(5))
+    members.push_impl_item(block, a, DefId.new(6))
+    assert(members.items_of(first) == &[DefId.new(1), DefId.new(2)])
+    assert(members.items_of(second) == &[DefId.new(4)])
+    assert(members.items_of(third).is_empty())
+    assert(members.items_of_impl(block) == &[DefId.new(5), DefId.new(6)])
+    assert(members.items_of_impl(ImplId.new(0)).is_empty())
+    assert(members.item(first, b) == Some(DefId.new(2)))
+    assert(members.item(second, b) is None)
+    assert(members.item(third, a) is None)
+    assert(members.impl_item(block, a) == Some(DefId.new(6)))
+    assert(members.impl_item(ImplId.new(0), a) is None)
+}
