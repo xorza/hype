@@ -12,40 +12,36 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+
+import peers
 import vectors
 
-HERE = pathlib.Path(__file__).resolve().parent
-SHOWN_MAX = 10
 
-
-def answers_of(harness, requests):
-    text = "".join(request + "\n" for request in requests)
-    ran = subprocess.run([harness], input=text, stdout=subprocess.PIPE, text=True, check=True)
-    answers = ran.stdout.split("\n")[:-1]
-    assert len(answers) == len(requests), f"{len(answers)} answers to {len(requests)} requests"
-    return answers
-
-
-def held(what, requests, answers, rights, places):
-    """How many of the answers are wrong."""
-    wrong = 0
+def hold(what, requests, answers, rights, places, wrong):
+    before = wrong.count
     for request, answer, right, place in zip(requests, answers, rights, places):
         if not right(answer):
-            wrong += 1
-            if wrong <= SHOWN_MAX:
-                print(f"{place}\n    {request[:400]}\n    gives {answer[:400]}")
-    print(f"{what}: {len(requests)} asked, {wrong} wrong")
+            wrong.add(f"{place}\n    {request}\n    gives {answer}")
+    print(f"{what}: {len(requests)} asked, {wrong.count - before} wrong")
     assert requests, what
-    return wrong
 
 
 def asked_of_go(seed, rounds, folder):
-    asked, answered = folder / "requests.txt", folder / "answers.txt"
+    asked, answered = folder / "go.txt", folder / "answers.txt"
     subprocess.run(["go", "run", ".", seed, rounds, asked, answered], cwd=HERE / "peer", check=True)
     requests, answers = (path.read_text().split("\n")[:-1] for path in (asked, answered))
     rights = [vectors.is_bytes(answer) for answer in answers]
-    places = [f"line {number}, where Go gives {answer[:400]}" for number, answer in enumerate(answers, 1)]
-    return requests, rights, places
+    places = [f"line {number}, where Go gives {answer}" for number, answer in enumerate(answers, 1)]
+    return asked, requests, rights, places
+
+
+def asked_by_wycheproof(folder):
+    asked = folder / "wycheproof.txt"
+    requests, rights, places = zip(*vectors.all_requests(folder / "fetched"))
+    asked.write_text("".join(f"{request}\n" for request in requests))
+    return asked, requests, rights, places
 
 
 def main():
@@ -59,17 +55,17 @@ def main():
     folder.mkdir(parents=True, exist_ok=True)
 
     harness = folder / "harness"
-    subprocess.run([given.hype.resolve(), "build", HERE / "harness", "--output", harness], check=True)
+    peers.build(given.hype, HERE / "harness", harness)
 
     with ThreadPoolExecutor() as pool:
         of_go = pool.submit(asked_of_go, given.seed, given.rounds, folder)
-        of_wycheproof = pool.submit(lambda: list(zip(*vectors.all_requests(folder / "wycheproof"))))
+        of_wycheproof = pool.submit(asked_by_wycheproof, folder)
         both = [("Go", *of_go.result()), ("Wycheproof", *of_wycheproof.result())]
-        answers = [pool.submit(answers_of, harness, requests) for _, requests, _, _ in both]
-        wrong = 0
-        for (what, requests, rights, places), answer in zip(both, answers):
-            wrong += held(what, requests, answer.result(), rights, places)
-    sys.exit(wrong != 0)
+        answers = [pool.submit(peers.answers_of, harness, asked) for _, asked, *_ in both]
+        with peers.Wrong(folder) as wrong:
+            for (what, _, requests, rights, places), answer in zip(both, answers):
+                hold(what, requests, answer.result(), rights, places, wrong)
+    sys.exit(wrong.count != 0)
 
 
 if __name__ == "__main__":

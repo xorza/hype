@@ -14,6 +14,10 @@ import sys
 
 import connect
 
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+
+import peers
 
 TIMEOUT_SECONDS = 300
 
@@ -31,16 +35,17 @@ def main():
 
     connect.build(given.hype, ["server"], folder)
     tool = "github.com/summerwind/h2spec/cmd/h2spec"
-    subprocess.run(["go", "build", "-o", folder / "h2spec", tool], cwd=connect.HERE / "h2spec", check=True)
+    subprocess.run(["go", "build", "-o", folder / "h2spec", tool], cwd=HERE / "h2spec", check=True)
     connect.make_certificates(folder)
-    server = connect.Server(connect.server_command("hype", True, False, folder))
-    # What it asks for is to have a body, and is not to be there before all of what is asked: behind its answer a server passes over
-    # what is wrong with the rest.
-    asked = ["-t", "-k", "-h", "127.0.0.1", "-p", server.port, "-P", "/heard"]
-    try:
+    with peers.Program(connect.server_command("hype", True, False, folder), says_port=True) as server:
+        if server.port is None:
+            print(f"the server says no port: {server.ended()}")
+            return 1
+        # What it asks for is to have a body, and is not to be there before all of what is asked: behind its answer a server passes
+        # over what is wrong with the rest.
+        asked = ["-t", "-k", "-h", "127.0.0.1", "-p", server.port, "-P", "/heard"]
         ran = subprocess.run([folder / "h2spec", *asked], capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
-    finally:
-        of_end = server.wrong_of_end()
+        of_end = connect.wrong_of_end(server)
     lines = ran.stdout.splitlines()
     last = lines[-1] if lines else "nothing ran"
     is_right = ran.returncode == 0 and last == RIGHT

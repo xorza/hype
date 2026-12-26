@@ -371,6 +371,8 @@ fn every_folder_of_the_tests_is_a_suite() {
         .map(Result::unwrap)
         .filter(|entry| entry.file_type().unwrap().is_dir())
         .map(|entry| entry.file_name().into_string().unwrap())
+        // What Python keeps of `peers.py`.
+        .filter(|name| name != "__pycache__")
         .collect();
     folders.sort();
     let mut named: Vec<&str> = Suite::ALL.into_iter().map(Suite::name).collect();

@@ -217,30 +217,9 @@ harness-1 to harness-15 are checks and faults, harness-16 to harness-20 the stru
 moves what it left. `formatter.rs`, `lsp.rs`, `messages.rs`, `releases.rs`, `refactorings.rs` and `run_and_test.rs` are not split, so front-5, front-14, front-20 and backend-35 may go at any time. The test of the layers of `sema`, `layers.rs`, is a file of
 its own and belongs to sema-tables-10. A test that c-14 or driver-12 adds to `main.rs` goes to `commands.rs` once that is there.
 
-#### harness-4. What CI fetches is fetched once
-Files: `tests/peers.py` (new), `tests/crypto/vectors.py`, `tests/tls/{compare,bogo}.py`, `.github/workflows/ci.yml`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `tests/crypto/vectors.py:170-176`, `tests/tls/compare.py:28-32`, `tests/tls/bogo.py:85`: 63 files are asked for one by one, in two jobs and at each push. Each has five tries now and no time limit. Target: `peers.fetch` for all, with a limit for each try, and
-      `actions/cache` over the folder of what was fetched, its key the hash of the three scripts, which hold the commits.
-      Test: a path that does not exist ends with status 1 and names itself; a file cut short is not kept.
-
-#### harness-5. The scripts start and end a program in one way
-Files: `tests/peers.py`, all scripts of `tests/{crypto,tls,http}/`
-Needs: harness-4      Waits for the owner: nothing
-- [ ] `tests/tls/connect.py:185-191`: `port_of` reads a line with no limit, and what it raises neither caller catches, so `list(pool.map(…))` loses the results of every case. Target: `peers.Program`; a server with no port is the result of its case.
-      Test: a server that prints nothing fails its cases within 30 s, the others are told, and no process is left.
-- [ ] `tests/http/connect.py:168-218`, `:247-266`: the same with the server's first line, `:206`; and on a timeout the case says "it did not end" and drops what the program printed. Target: `peers.Program`, and the last 400 characters of both streams in the message. `TIMEOUT_SECONDS` is 90, above the 60 s
-      after which the package itself says why.
-      Test: a case against a server that never answers names what the client said.
-- [ ] `tests/http/connect.py:220-238`: nginx gets a port that another program may take in between. Target: it is started again, three times at most, where it ends with "Address already in use".
-      Test: with the first port held by hand the run is green. Needs nginx.
-- [ ] `tests/crypto/compare.py:36,47`, `tests/tls/compare.py:195`: a wrong line is printed cut, and then lost. Target: `peers.Wrong`, `folder/wrong.txt` with whole lines, which harness-14 uploads.
-      Test: one expected answer changed by hand is in `wrong.txt` whole.
-- [ ] `answers_of`, `openssl`, `build` and the making of certificates are written two to five times over these scripts. Target: `tests/peers.py`. Test: each script gives the counts it gave.
-
 #### harness-6. The same inputs by a seed, and inputs that were missing
 Files: `tests/crypto/peer/main.go`, `tests/tls/compare.py`, `tests/tls/harness/src/main.hype`, `tests/tls/peer/src/main.rs`, `tests/http/connect.py`, `tests/http/client/src/main.hype`
-Needs: harness-5; net-libs-14 for the fourth and the fifth item      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `tests/tls/compare.py:149`: one `random.Random` is drawn on by all rounds, by lengths that differ with the fresh keys of `signed_questions`, so a seed does not give a failure again. Target: `random.Random(f"{seed}:{number}")` for each round, and the rounds draw on the cases of
       x509-limbo before the signed ones are added, or name a signed one by its place.
       Test: two runs of one seed write the same lines outside `signed_questions`.
@@ -271,7 +250,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### harness-14. CI runs every check, and each once
 Files: `.github/workflows/ci.yml`, `compiler/c/AGENTS.md`, `AGENTS.md`
-Needs: harness-5 for the artifact; which takes `tsan` out      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/c/AGENTS.md:77-83`: clang-format and clang-tidy are of the bootstrap's gate, and no lane runs them; `AGENTS.md:39` says that CI runs that gate. Target: both in the job `bootstrap-c` on x86-64, behind `debug`, whose compilation database clang-tidy reads. They come in the place of `tsan`, which c-17 takes out. The versions are named in the step.
       If the runner's system has no version 23, LLVM's own packages are added. The sentence in `AGENTS.md` says which hosts run what.
       Test: a line of 200 characters, planted, is red.
@@ -349,7 +328,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### harness-22. Pins that are one fact
 Files: `tests/tls/bogo.py`, `.github/dependabot.yml`
-Needs: harness-4      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `tests/tls/bogo.py:23`: the commit of rustls is written there and at the head of the files of `library/tls/src`. Target: `bogo.py` ends with an error where the two are not one. Test: one digit changed fails.
 - [ ] `.github/dependabot.yml`: the Go modules and the crates of `tests/tls/peer` are never proposed. Target: `gomod` for `tests/crypto/peer`, `tests/http/{peer,h2spec}` and `tests/tls/connect/peer`, and `cargo` for `tests/tls/peer`.
 
@@ -396,5 +375,7 @@ Needs: nothing      Waits for the owner: nothing
 
 - **harness-1.** The limit is ten minutes, not five: the tests of the repository's packages run for the longest, and a slow machine of CI is given room. A stream that a program left open to another is waited for 5 s after
   its end. The case `field_order` is out of the test of the refactorings, as it prints the size of a closure, which is of how it is written.
+- **harness-4.** The runner of BoringSSL is fetched by `peers.fetch_commit`, and built outside what is kept: the job of each processor has one cache with the other, and a program is of one.
+- **harness-5.** That nginx is started again was held by a program in its place that finds the port taken twice, as nginx is not on every machine. The line by which a server says its port is no part of its output.
 - **harness-10.** `0x5_f16` is no error: `f`, `1` and `6` are digits of base 16, so it is the number 0x5f16, and stands in `tests/syntax/literals.hype` as such. The error is held by `0b1_f16`. The error of a substitution without `@lang(fmt)` was shown by the line of `err_text_patterns` alone, and is a line of `err_missing_lang` now.
 - **harness-3.** The other end is to have an error wherever `hype.tls` has one, but for one that made it itself by a cut, and OpenSSL's server, which goes on to the next client.

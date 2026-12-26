@@ -117,7 +117,7 @@ jobs:
           cd "$RUNNER_TEMP"
           curl --fail --silent --show-error --location --retry 5 --output tcc.zip "$TINYCC"
           echo "$SHA256 *tcc.zip" | sha256sum --check
-          unzip -q tcc.zip
+          cmake -E tar xf tcc.zip
           export PATH="$PWD/tcc:$PATH"
           cd "$GITHUB_WORKSPACE/compiler/c"
           cmake --preset tcc -G Ninja
@@ -161,11 +161,14 @@ jobs:
           (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
           compiler/c/build/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
           "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
-      # GitHub turns some downloads away for a while. What is fetched changes only with the file that names it.
+      # GitHub turns some downloads away for a while. What is fetched changes only with the files that name it.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ${{ runner.temp }}/crypto/wycheproof
-          key: wycheproof-${{ hashFiles('tests/crypto/vectors.py') }}
+          path: |
+            ${{ runner.temp }}/crypto/fetched
+            ${{ runner.temp }}/tls/fetched
+          key: fetched-${{ hashFiles('tests/crypto/vectors.py', 'tests/tls/compare.py', 'tests/tls/bogo.py') }}
+      - run: tests/peers_test.py
       - run: tests/crypto/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto" --rounds 2000
       - if: ${{ !cancelled() }}
         run: tests/tls/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls" --rounds 60000

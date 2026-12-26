@@ -18,18 +18,17 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = pathlib.Path(__file__).resolve().parent
-SHOWN_MAX = 10
+sys.path.insert(0, str(HERE.parent))
+
+import peers
 
 # Chains of certificates that are right and wrong, those of BetterTLS among them.
 LIMBO = "815c1fbd1e84768bfb7d4b830f358a3e234a0901"
 
 
 def limbo_cases(folder):
-    kept = folder / f"limbo-{LIMBO}.json"
-    if not kept.exists():
-        url = f"https://raw.githubusercontent.com/C2SP/x509-limbo/{LIMBO}/limbo.json"
-        fetch = ["curl", "--fail", "--silent", "--show-error", "--retry", "5", "--output"]
-        subprocess.run([*fetch, kept, url], check=True)
+    kept = folder / f"fetched/limbo-{LIMBO}.json"
+    peers.fetch(f"https://raw.githubusercontent.com/C2SP/x509-limbo/{LIMBO}/limbo.json", kept)
     return json.loads(kept.read_text())["testcases"]
 
 
@@ -79,36 +78,19 @@ class Question:
         return line
 
 
-def openssl(*words):
-    subprocess.run(["openssl", *words], check=True, capture_output=True)
-
-
 def signed_questions(folder):
     """A chain for each algorithm that a certificate is signed by, and for some that are not taken."""
     folder.mkdir(exist_ok=True)
-    keys = {
-        "rsa": ["-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
-        "short-rsa": ["-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:1024"],
-        "p256": ["-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-256"],
-        "p384": ["-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-384"],
-        "p521": ["-algorithm", "EC", "-pkeyopt", "ec_paramgen_curve:P-521"],
-        "ed25519": ["-algorithm", "ED25519"],
-    }
-    for name, words in keys.items():
-        openssl("genpkey", *words, "-out", folder / name)
+    for kind in peers.KEYS:
+        peers.make_key(folder / kind, kind)
     pss = lambda digest, salt: [f"-{digest}", "-sigopt", "rsa_padding_mode:pss", "-sigopt", f"rsa_pss_saltlen:{salt}"]
     ways = [(key, [f"-{digest}"]) for key in ["rsa", "p256", "p384", "p521"] for digest in ["sha1", "sha256", "sha384", "sha512"]]
     ways += [("rsa", pss("sha256", 32)), ("rsa", pss("sha384", 48)), ("rsa", pss("sha512", 64)), ("rsa", pss("sha256", 20))]
     ways += [("short-rsa", ["-sha256"]), ("ed25519", [])]
-    extensions = folder / "extensions"
-    extensions.write_text("subjectAltName = DNS:example.com\n")
     for number, (key, way) in enumerate(ways):
-        authority, request, server = (folder / f"{kind}-{number}" for kind in ("authority", "request", "server"))
-        of_ca = ["-subj", "/CN=authority", "-addext", "basicConstraints=critical,CA:TRUE"]
-        openssl("req", "-x509", "-new", "-key", folder / key, "-days", "30", *of_ca, "-out", authority)
-        openssl("req", "-new", "-key", folder / "p256", "-subj", "/CN=server", "-out", request)
-        by = ["-CA", authority, "-CAkey", folder / key, "-days", "30", *way]
-        openssl("x509", "-req", "-in", request, *by, "-extfile", extensions, "-out", server)
+        authority, server = (folder / f"{kind}-{number}" for kind in ("authority", "server"))
+        peers.make_authority(authority, folder / key)
+        peers.make_certificate(server, folder / "p256", authority, folder / key, "DNS:example.com", *way)
         yield Question({
             "id": f"{key} {' '.join(way)}",
             "trusted_certs": [authority.read_text()],
@@ -156,14 +138,6 @@ def lines_of(folder, seed, rounds):
     return places, lines
 
 
-def answers_of(program, lines):
-    text = "".join(line + "\n" for line in lines)
-    ran = subprocess.run([program], input=text, stdout=subprocess.PIPE, text=True, check=True)
-    answers = ran.stdout.split("\n")[:-1]
-    assert len(answers) == len(lines), f"{len(answers)} answers to {len(lines)} lines"
-    return answers
-
-
 def main():
     arguments = argparse.ArgumentParser()
     arguments.add_argument("hype", type=pathlib.Path)
@@ -175,27 +149,27 @@ def main():
     folder.mkdir(parents=True, exist_ok=True)
 
     harness = folder / "harness"
-    subprocess.run([given.hype.resolve(), "build", HERE / "harness", "--output", harness], check=True)
+    peers.build(given.hype, HERE / "harness", harness)
     target = folder / "target"
     build = ["cargo", "build", "--locked", "--release", "--quiet", "--manifest-path", HERE / "peer/Cargo.toml", "--target-dir", target]
     subprocess.run(build, check=True)
 
     places, lines = lines_of(folder, given.seed, given.rounds)
+    asked = folder / "questions.txt"
+    asked.write_text("".join(f"{line}\n" for line in lines))
     with ThreadPoolExecutor() as pool:
-        ours = pool.submit(answers_of, harness, lines)
-        theirs = pool.submit(answers_of, target / "release/peer", lines)
+        ours = pool.submit(peers.answers_of, harness, asked)
+        theirs = pool.submit(peers.answers_of, target / "release/peer", asked)
         ours, theirs = ours.result(), theirs.result()
 
-    wrong = 0
-    for place, line, our, their in zip(places, lines, ours, theirs):
-        if our != their:
-            wrong += 1
-            if wrong <= SHOWN_MAX:
-                print(f"{place}\n    {line[:2000]}\n    gives {our}, where rustls gives {their}")
+    with peers.Wrong(folder) as wrong:
+        for place, line, our, their in zip(places, lines, ours, theirs):
+            if our != their:
+                wrong.add(f"{place}\n    {line}\n    gives {our}, where rustls gives {their}")
     for answer, count in collections.Counter(theirs).most_common():
         print(f"{count:7} {answer}")
-    print(f"{len(lines)} asked, {wrong} wrong")
-    sys.exit(wrong != 0)
+    print(f"{len(lines)} asked, {wrong.count} wrong")
+    sys.exit(wrong.count != 0)
 
 
 if __name__ == "__main__":
