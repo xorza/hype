@@ -454,7 +454,7 @@ void compute_item(Checker *c, const Item *item, const Node *at) {
         cycle(c->syntax, item, at);
         return;
     }
-    if (c->checked->constant_depth >= 128) {
+    if (c->checked->constant_depth > 128) {
         check_error(c, at, "more than 128 comptime values wait on this one");
         return;
     }

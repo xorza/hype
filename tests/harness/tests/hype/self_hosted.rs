@@ -1716,7 +1716,8 @@ fn the_build_of_a_long_async_body_takes_memory_by_its_length() {
 fn a_chain_of_named_types_may_be_longer_than_the_syntax_nests() {
     const LAST: usize = 256;
 
-    let mut text = String::from("use core.mem.size_of\nstruct After0 { value: u64 }\n");
+    let mut text =
+        String::from("use core.box.Box\nuse core.mem.size_of\nstruct After0 { value: u64 }\n");
     for index in 0..LAST {
         let next = index + 1;
         writeln!(
@@ -1732,8 +1733,16 @@ fn a_chain_of_named_types_may_be_longer_than_the_syntax_nests() {
         "struct Held[T] { contents: T }\n\
          comptime NARROW = size_of[Before0]()\n\
          fn wide(a: Array[u8, WIDE]) -> Array[u8, 8] { a }\n\
-         fn narrow(a: Array[u8, NARROW]) -> Array[u8, 1] { a }\n",
+         fn narrow(a: Array[u8, NARROW]) -> Array[u8, 1] { a }\n\
+         struct Point { x: i32 }\n\
+         impl Point { fn y(self: &Self) -> i32 { self.x } }\n",
     );
+    // A type nests 512 deep at most, the `Point` in its boxes among it.
+    let boxes = |count: usize, held: &str| "Box[".repeat(count) + held + &"]".repeat(count);
+    writeln!(text, "comptime Inner = {}", boxes(200, "Point")).unwrap();
+    writeln!(text, "comptime Middle = {}", boxes(200, "Inner")).unwrap();
+    writeln!(text, "comptime Outer = {}", boxes(111, "Middle")).unwrap();
+    text.push_str("fn of_boxes(at: &Outer) -> i32 { at.x + at.y() }\n");
     let program = Program::of_case("self/records", "chain", &text);
     for compiler in checkers() {
         let mut check = Command::new(compiler);

@@ -1399,7 +1399,8 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         type_needed(c, type, base);
         return failed_call(c, n);
     }
-    for (size_t depth = 0;; depth++) {
+    // A type nests `TYPE_DEPTH_LIMIT` deep at most, so its boxes end.
+    for (;;) {
         const size_t before = c->syntax->error_count;
         Function *fn = number_method(op, type) ? method_named(c->checked, type, text(c, at))
                                                : receiver_method(c, type, at);
@@ -1411,10 +1412,6 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
         }
         if (!is_lang(type, LI_BOX)) {
             break;
-        }
-        if (depth == 256) {
-            check_error(c, base, "more than 256 nested boxes");
-            return failed_call(c, n);
         }
         Expr *got = box_get(c, base, auto_deref(c, value));
         if (!got) {

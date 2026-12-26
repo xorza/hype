@@ -1,0 +1,60 @@
+//- package
+name = "corpus.panic_in_called"
+unsafe = true
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A panic in a function that C calls ends the program there, so nothing goes back through C.
+use core.target
+use linux
+use macos
+use std.out.Out
+use windows
+
+unsafe extern fn order(a: *u8, b: *u8) -> i32 {
+    let ranks = [0_i32, 1, 2]
+    ranks[usize.from(unsafe { *a })] - ranks[usize.from(unsafe { *b })]
+}
+
+fn sort(bytes: &mut Array[u8, 2]) {
+    let base: *mut u8 = &mut bytes[0]
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.qsort(base, 2, 1, order),
+            .Macos => macos.qsort(base, 2, 1, order),
+            .Windows => windows.qsort(base, 2, 1, order),
+        }
+    }
+}
+
+fn main()
+        uses Out {
+    mut bytes = [2_u8, 1]
+    sort(&mut bytes)
+    Out.print("${bytes[0]} ${bytes[1]}")
+    // Neither has a rank, so it is the same which of them C hands over first.
+    bytes = [3, 3]
+    sort(&mut bytes)
+    Out.print("not reached")
+}
+//- linux
+pub unsafe extern "libc.so.6" fn qsort(
+    base: *mut u8,
+    count: usize,
+    size: usize,
+    order: extern fn(*u8, *u8) -> i32,
+)
+//- macos
+pub unsafe extern fn qsort(
+    base: *mut u8,
+    count: usize,
+    size: usize,
+    order: extern fn(*u8, *u8) -> i32,
+)
+//- windows
+pub unsafe extern "msvcrt.dll" fn qsort(
+    base: *mut u8,
+    count: usize,
+    size: usize,
+    order: extern fn(*u8, *u8) -> i32,
+)

@@ -175,7 +175,7 @@ Every test, check, script and decision of the tree before `9705fe97` was looked 
 
 | Lost | Comes back in |
 | --- | --- |
-| the examples of `docs/DESIGN.md` parse | harness-13 |
+| the examples of `docs/DESIGN.md` parse | - |
 | the deepest tree is checked, in twelve forms; what is accepted is run, and does nothing undefined | harness-15 |
 | the exact bounds of nesting | harness-9 for chains, front-12 for brackets, blocks and types |
 | manifests with changes give the same tree in both compilers | harness-2 |
@@ -276,46 +276,12 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `tests/syntax/blocks.hype`: no block opens on the line that closes another. Target: the case. VS Code colors one line of it wrong, which `editors/AGENTS.md` states and the TextMate comparison leaves out.
       Test: the `.ast` from both compilers, and `check_grammars.py` reads the file a second time with CR LF.
 
-#### harness-9. What the documents state wrongly of the language
-Files: `docs/DESIGN.md`, `docs/{todo,release-roadmap}.md`, `README.md`, `library/AGENTS.md`, `library/http/`, `tests/syntax/`, `compiler/hype/sema/src/program/error/marker_error.hype`, `compiler/c/src/sema/`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `docs/DESIGN.md:40-44`: "only three things" is denied at `:71-72` and `:148`. Target: a fourth, what a value it was given carries: a `Mutex`, an `Atomic`, an allocator, a closure or a `dyn`.
-- [ ] `docs/DESIGN.md:236`, `:495`, `:1282`: two of ten `async` functions are named, a list of commands lacks `bench`, and a list of warnings has two of three others. Target: the first and the third list go, the second gets `bench`.
-- [ ] `README.md:67-71`: names one table that is made of Unicode's and not the one in `library/core/src/unicode.hype` nor that in `compiler/c/src/source/width.inc`, and not CORE-MATH, whose code is in `library/core/src/elementary.hype` and so in each `hype`. Target: all are named.
-- [ ] `library/AGENTS.md:279`: names three libraries of Windows where `std` asks five. Target: `ntdll.dll` and `bcryptprimitives.dll` too, each with a link to where its reason stands.
-- [ ] `compiler/hype/sema/src/program/error/marker_error.hype:138`: `@deprecated` is said to stand on "a `comptime` binding of a module", and it stands on one of an `impl` too. Target: "a `comptime` binding", in both compilers.
-      Test: the `.err` files with that text.
-- [ ] `library/http/AGENTS.md:89`, `:124-125`, `library/http/package.hype:1`, `docs/release-roadmap.md:13`, `docs/todo.md`: a plan that is gone is cited; `date` is called the one header that is added, where HTTP adds what frames a message too; "HTTP/1.1" of a package with HTTP/2; "two examples" of three; two entries that are done, on the order of the tests and
-      the number of the runner's threads. Target: the clause goes, "the one a program may give itself", "HTTP/1.1 and HTTP/2", "three", and the entries go.
-
-#### harness-11. Rules and limits that no case shows
-Files: `tests/{run,check,syntax}/`, `.gitattributes`, `compiler/c/AGENTS.md`, `docs/DESIGN.md`, `tests/AGENTS.md`, `limits.rs` or `self_hosted.rs`
-Needs: harness-9      Waits for the owner: nothing
-- [ ] `docs/DESIGN.md:298`, `:364`, `:576`, `:751`: when a value ends is shown by a dump or not at all: a hidden name, a last expression before its `defer`, the sides of `&&` and `||`, a whole condition, the fields of a tuple, `a += b`.
-      Test: `tests/run/end_order.hype`, whose status is the sum of the rules that are broken, 1, 2, 4, 8, 16, 32 and 64, so its `.out` is `--- status 0`. Both compilers give it.
-- [ ] `docs/DESIGN.md:263-271`, `:454`, `:1026`: no suite has a function that C calls and that panics, a program without `std` whose check fails, a struct given to C by value, or the end of the stack.
-      Test: `tests/run/called.hype` and `bare.hype` with `panic: index out of bounds` and 101; `struct_by_value.hype` with status 64; `out_of_stack.hype` with `panic: out of stack` and 101. All four were seen to do so. The first and the third are for `hype` alone, as they have an `extern` with a library.
-- [ ] `docs/DESIGN.md:289`: the C bootstrap has no test of U+202A, U+2066 and U+2069 or of their neighbours, and neither has a shared case with CR LF. Test: `tests/syntax/err_direction.hype` has U+202A, U+202E, U+2066 and U+2069 refused, and U+2029, U+202F, U+2065 and U+206A in a text taken; `tests/syntax/crlf.hype`, with a
-      line in `.gitattributes`.
-- [ ] `tests/check/err_comptime_chain.hype`: shows that 129 waiting values are refused and not that 128 pass. Test: `tests/check/comptime_chain.hype` with 128. The bound goes to `docs/DESIGN.md:1073`.
-- [ ] `compiler/c/src/sema/{check.c:1349, place.c:213, record.c:483, type_name.c:135, condition.c:139}`: the bootstrap refuses 256 nested boxes, 256 nested structs, 256 types that name each other in turn and conditions 512 deep, and `hype` does not. No document says so. Target: `compiler/c/AGENTS.md` states each and that the compiler in
-      Hype stays below it; the texts say "the C bootstrap cannot", as `record.c:483` does, so nobody takes them for a rule of the language.
-      Test: `tests/check/deep_types.hype` has 255 of each and passes both; 257 types in turn are refused by the bootstrap with that text and taken by `hype`, beside `a_chain_of_named_types_may_be_longer_than_the_syntax_nests` (`self_hosted.rs:1561`).
-- [ ] `tests/AGENTS.md:56`: 69 cases declare items of `core` themselves, and nothing says why. Target: that a check with `core` takes 17 to 25 ms and without it 2 to 3 (a high-end laptop CPU), and that the changed copies are made of these.
-
 #### harness-12. What a manifest and a workspace mean has shared cases
 Files: `compiler/c/tests/fixture.c`, `tests/harness/src/fixture.rs`, `program.rs`, `tests/check/`, `tests/AGENTS.md`
 Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/c/tests/fixture.c`, `tests/harness/src/fixture.rs`: a case cannot have a `workspace.hype`. Target: the line `//- workspace`, in both readers. Test: `tests/check/workspace.hype` with two members and a dependency of the workspace.
 - [ ] `compiler/c/src/manifest/manifest.c:20-30,148-152,342-355`, `compiler/c/src/driver/program.c:98-425`: some 45 texts of either compiler are in no `.err`. The comparisons at `self_hosted.rs:1158,1284` show that the two agree, and not that what they say is right.
       Test: `err_manifest_keys` (an unknown key, a key twice, a key of the workspace), `err_manifest_values` (a wrong value for each key), `err_dependency_forms`, `err_workspace` (`members` that is no array, a member outside, a ring, two executables of one name).
-
-#### harness-13. The examples of the design are read by both parsers
-Files: `examples.rs` (new), `docs/DESIGN.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `docs/DESIGN.md`: its 52 fenced blocks were parsed by a test, and are by none now. Target: `a_block_of_the_design_is_code_or_a_manifest`, in `gate-test` for the bootstrap and in `gate-self` for `hype`. A piece starts at each line whose first character is no blank, `/`, closing bracket or `"`. One that starts with `@` or
-      with the word of an item goes to the module, any other into `fn example() { … }`, all at the line they had. `{ ... }` is read as `{ }`. A block with a line `name =`, `members =`, `dependencies =` or `options =` in front is a manifest. The folder tree at `:396` is marked `text`.
-      Test: `pieces` of a text with one block of each kind, and one of `let = 1`, which fails and names the line of its fence; the document has 51 that pass.
 
 #### harness-14. CI runs every check, and each once
 Files: `.github/workflows/ci.yml`, `compiler/c/AGENTS.md`, `AGENTS.md`
@@ -341,6 +307,8 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] No test checks a tree as deep as the parser takes, so a checker that needs more stack than its thread has is found by a user. Target: `the_deepest_tree_is_checked`, for both compilers, over twelve forms: `0 + (`, `-!`, `{`, `f(`, `if a > 0 { … } else { 0 }`, `else if`, `a +`, `+ a`, `loop {`, `while`, `S(s: … ).s`, and blocks that
       each assign `s.s = a`. `deepest` finds the last that parses.
       Test: that depth is at least 64 and `check` gives status 0 with no error, on each system, as the stacks differ.
+- [ ] `Program.comptime_of` (`compiler/hype/sema/src/program.hype`): 128 values may wait on one another and each nest 256 deep, and 16 that each add 240 numbers, the last declared first, end `hype` by `panic: out of stack`; the bootstrap bears them. Target: a bound on how deep the values that wait nest together, the same in both.
+      Test: the deepest that passes and one more, in `tests/check/`.
 
 #### harness-16. The two large files stand by what they ask
 Files: `main.rs`, `self_hosted.rs`, the files of the table *Modules*, `tests/harness/AGENTS.md`
@@ -398,13 +366,6 @@ Files: `tests/tls/bogo.py`, `.github/dependabot.yml`
 Needs: harness-4      Waits for the owner: nothing
 - [ ] `tests/tls/bogo.py:23`: the commit of rustls is written there and at the head of the files of `library/tls/src`. Target: `bogo.py` ends with an error where the two are not one. Test: one digit changed fails.
 - [ ] `.github/dependabot.yml`: the Go modules and the crates of `tests/tls/peer` are never proposed. Target: `gomod` for `tests/crypto/peer`, `tests/http/{peer,h2spec}` and `tests/tls/connect/peer`, and `cargo` for `tests/tls/peer`.
-
-#### harness-23. The tour
-Files: `examples/tour/`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `examples/tour/src/main.hype:5,34-45,70`: `hype build` writes to the workspace's `build/` and not to the package's; from 27 it is the eighth step that is past 127 and not the ninth; `largest_side` of 100 by 100 with the limit 100 gives 99, as it stops one short. The program is the one that the README sends a reader to, and it shows the first days of the language. Target: the
-      mistakes mended, `largest_side` without a limit, `Rect` with an `impl`, and one place each for `match`, a `Result` with `?`, a `Vec` with its `Heap` and a `test`, some 80 lines in all.
-      Test: in the tour itself: `largest_side` is 100 for 100 by 100 and 9 for 9 by 11.
 
 #### harness-24. The documents say one thing once
 Files: `library/{http,tls,crypto}/`, `library/AGENTS.md`, `docs/DESIGN.md`, `docs/research/`

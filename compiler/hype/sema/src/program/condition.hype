@@ -52,10 +52,13 @@ pub enum Condition {
 @derive(Copy, Eq, Hash)
 struct Pair { known: ConditionId, needed: ConditionId }
 
-/// A `comptime` binding of a module as what a condition names, which holds or does not, with how
-/// many bindings lead to it.
+/// A `comptime` binding of a module as what a condition names, with how many bindings lead to it.
 @derive(Copy, Eq, Hash)
-pub struct Followed { pub def: DefId, pub depth: u32, pub holds: bool }
+pub struct Followed { pub def: DefId, pub depth: u32 }
+
+/// What is known where something holds, and where it does not.
+@derive(Copy)
+pub struct Told { pub holds: ConditionId, pub fails: ConditionId }
 
 /// One build, as far as a condition asks.
 @derive(Copy)
@@ -95,12 +98,14 @@ struct Absent { module: ModuleId, of: Under }
 pub struct Conditions {
     heap: Heap,
     rows: Interner[Condition],
+    /// Of how many facts each of `rows` is written.
+    fact_counts: Vec[usize],
     asked: StrInterner,
     /// How each expression of `asked` was first written.
     written: Vec[String],
     pub stated: Vec[Stated],
-    /// What is known by each binding that a condition named.
-    pub followed: Map[Followed, ConditionId],
+    /// What is known by each binding that a condition named, or `None` where that is too long.
+    pub followed: Map[Followed, Option[Told]],
     /// Whether the second holds wherever the first does, for each pair asked.
     implied: Map[Pair, bool],
     /// The condition of each file, block and definition that states one, its file's with it: any
@@ -120,12 +125,10 @@ comptime ASKED_MAX = 16_usize
 
 impl Conditions {
     pub fn new(heap: Heap) -> Self {
-        mut rows = Interner.new(heap)
-        let always = rows.intern(Condition.Always)
-        assert(always == ALWAYS)
-        Conditions(
+        mut conditions = Conditions(
             heap:,
-            rows: rows.move(),
+            rows: Interner.new(heap),
+            fact_counts: Vec.new(heap),
             asked: StrInterner.new(heap),
             written: Vec.new(heap),
             stated: Vec.new(heap),
@@ -136,10 +139,30 @@ impl Conditions {
             of_def: Map.new(heap),
             absent: Vec.new(heap),
         )
+        let always = conditions.kept(Condition.Always)
+        assert(always == ALWAYS)
+        conditions
+    }
+
+    fn kept(self: &mut Self, condition: Condition) -> ConditionId {
+        let id = self.rows.intern(condition)
+        if id.index() == self.fact_counts.len() {
+            self.fact_counts.push(match condition {
+                .Always => 0,
+                .Fact(..) => 1,
+                .And(a:, b:) | .Or(a:, b:) => self.fact_count(a) + self.fact_count(b),
+            })
+        }
+        id
+    }
+
+    /// Of how many facts `condition` is written, one counted again wherever it stands.
+    pub fn fact_count(self: &Self, condition: ConditionId) -> usize {
+        self.fact_counts[condition.index()]
     }
 
     pub fn fact(self: &mut Self, fact: Fact, holds: bool) -> ConditionId {
-        self.rows.intern(Condition.Fact(fact:, holds:))
+        self.kept(Condition.Fact(fact:, holds:))
     }
 
     /// The fact that the expression of the tokens `key` holds, `written` so.
@@ -157,7 +180,7 @@ impl Conditions {
         } else if self.implies(b, a) {
             b
         } else {
-            self.rows.intern(Condition.And(a:, b:))
+            self.kept(Condition.And(a:, b:))
         }
     }
 
@@ -167,7 +190,7 @@ impl Conditions {
         } else if self.implies(b, a) {
             a
         } else {
-            self.rows.intern(Condition.Or(a:, b:))
+            self.kept(Condition.Or(a:, b:))
         }
     }
 

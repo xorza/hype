@@ -1,0 +1,11 @@
+//- package
+name = "corpus.panic_bare"
+//- main
+// A program with no library but `core` tells of its panic too.
+fn at(values: &[u8], place: usize) -> u8 {
+    values[place]
+}
+
+fn main() -> u8 {
+    at(&[1, 2, 3], 3)
+}

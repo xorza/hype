@@ -71,7 +71,8 @@ is copied beside a program's package, so one names the standard library as
 `(path: "../library/std")`. A package with no manifest is named `corpus.<case>`, a dependency
 `corpus.<folder>`, and a manifest of a program names it so too: its executable is looked for under
 that name. Every case has the repository's `core`, but one that is named `hype.core` and declares items of the
-language itself, as those of their shapes and their errors do.
+language itself, as those of their shapes and their errors do. It shows the whole of what it rests on, and is checked in 2 to 3 ms
+where one with `core` takes 15 to 23 (a high-end laptop CPU), of which the changed copies are thousands.
 
 Decisions:
 

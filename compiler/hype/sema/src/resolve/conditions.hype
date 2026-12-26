@@ -1,12 +1,12 @@
 //! Reads the conditions items stand under, and what a condition of a body makes known.
 
-use core.cmp.Eq
+use core.cmp.{Eq, max}
 use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use program.condition.{
-    ALWAYS, ConditionId, Fact, Followed, Stated, Under, condition_of, condition_of_impl,
+    ALWAYS, ConditionId, Fact, Followed, Stated, Told, Under, condition_of, condition_of_impl,
 }
 use program.def.{Def, DefId, DefKind}
 use program.error.SemaError
@@ -28,6 +28,10 @@ enum Asked { Arch, Os }
 /// How many bindings that name one another are read to tell a condition: past this one, as
 /// where they are in a circle, the binding is what is asked.
 comptime BINDING_DEPTH_MAX = 16_u32
+
+/// Of how many facts what a binding holds is written at most: a longer one is what is asked, as each name in it may stand for as many
+/// again.
+comptime FACT_COUNT_MAX = 256_usize
 
 /// Reads the condition of every file, every `impl` block and every definition: the ones in
 /// their scope are known, and no type is read yet.
@@ -166,17 +170,8 @@ fn implied(
             Some(Fact.Built(kind))
         },
         .Name | .Field(..) => {
-            if depth < BINDING_DEPTH_MAX && binding_at(resolver, node) is Some((def:, value:)) {
-                let followed = Followed(def:, depth:, holds:)
-                if resolver.program.conditions.followed.get(&followed) is Some(condition) {
-                    return *condition
-                }
-                let scope = Scope.of_module(resolver.program, resolver.program.defs[def].module)
-                let condition = resolver.away(scope.move(), |resolver| {
-                    implied(resolver, value, holds, TestIs.Name, depth + 1)
-                })
-                resolver.program.conditions.followed.insert(followed, condition).drop()
-                return condition
+            if depth < BINDING_DEPTH_MAX && told_by_binding(resolver, node, depth) is Some(told) {
+                return if holds { told.holds } else { told.fails }
             }
             expression_asked(resolver, node)
         },
@@ -205,6 +200,28 @@ fn implied(
         Some(fact) => resolver.program.conditions.fact(fact, holds),
         None => ALWAYS,
     }
+}
+
+/// What the binding that `node` names tells, where it names one and that is not too long.
+fn told_by_binding(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option[Told] {
+    let (def:, value:) = binding_at(resolver, node)?
+    let followed = Followed(def:, depth:)
+    if resolver.program.conditions.followed.get(&followed) is Some(told) {
+        return *told
+    }
+    let scope = Scope.of_module(resolver.program, resolver.program.defs[def].module)
+    let (holds:, fails:) = resolver.away(
+        scope.move(),
+        |resolver| (
+            holds: implied(resolver, value, true, TestIs.Name, depth + 1),
+            fails: implied(resolver, value, false, TestIs.Name, depth + 1),
+        ),
+    )
+    let conditions = &mut resolver.program.conditions
+    let fact_count = max(conditions.fact_count(holds), conditions.fact_count(fails))
+    let told = (fact_count <= FACT_COUNT_MAX).then(|| Told(holds:, fails:))
+    conditions.followed.insert(followed, told).drop()
+    told
 }
 
 fn built_word(resolver: &Resolver, node: NodeId) -> Option[TestKind] {

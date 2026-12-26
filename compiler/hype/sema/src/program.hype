@@ -1029,7 +1029,7 @@ impl Program {
             .Running => fail self.comptime_cycle(def, at),
             .Pending => { },
         }
-        if self.comptime_chain.len() == COMPTIME_DEPTH_MAX {
+        if self.comptime_chain.len() > COMPTIME_DEPTH_MAX {
             self.errors.push(
                 SemaError.Comptime(ComptimeError.ComptimeTooDeep(max: COMPTIME_DEPTH_MAX, at:)),
             )
