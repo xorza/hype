@@ -4,6 +4,7 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
+use core.panic.panic
 use core.vec.Vec
 use inst.{Class, Inst, Op, Operands, Test, ValueId}
 use sema.program.instance.InstanceId
@@ -57,6 +58,14 @@ export enum End {
     Stop,
 }
 
+/// One of the ways on from a block: the first is that of a jump, or where a test holds.
+@derive(Copy, Eq)
+pub enum Arm { First, Second }
+
+/// The way from a block that one of its arms is.
+@derive(Copy)
+pub struct WayTo { pub from: BlockId, pub arm: Arm }
+
 /// Memory of the frame, which holds nothing as the function starts.
 @derive(Copy, Eq)
 export struct Slot { export size: u64, export align: u64 }
@@ -91,6 +100,25 @@ impl End {
             .Jump(to:, args:) => End.Jump(to: now(to), args:),
             .Branch(test:, yes:, no:) => End.Branch(test:, yes: now(yes), no: now(no)),
             .Return(..) | .Stop => self,
+        }
+    }
+
+    /// The block that one of its arms leads to.
+    pub fn along(self: Self, arm: Arm) -> Option[BlockId] {
+        let targets = self.targets()
+        match arm {
+            .First => targets.first,
+            .Second => targets.second,
+        }
+    }
+
+    /// The same with one of its arms led to another block.
+    pub fn led(self: Self, arm: Arm, to: BlockId) -> Self {
+        match self {
+            .Jump(args:, ..) if arm == Arm.First => End.Jump(to:, args:),
+            .Branch(test:, no:, ..) if arm == Arm.First => End.Branch(test:, yes: to, no:),
+            .Branch(test:, yes:, ..) => End.Branch(test:, yes:, no: to),
+            .Jump(..) | .Return(..) | .Stop => panic("it has no such arm"),
         }
     }
 

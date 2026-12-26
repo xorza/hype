@@ -230,7 +230,7 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
             *parts = make_expr(c, arm, LITERAL, primitive("usize"), NULL);
             (*parts)->value.bits = index++;
         } else {
-            *parts = check_as(c, required(arm, R_VALUE), want, expect);
+            *parts = check_tail(c, required(arm, R_VALUE), want, expect);
         }
         branch->type = (*parts)->type;
         c->bindings = outer;

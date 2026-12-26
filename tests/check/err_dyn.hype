@@ -183,3 +183,10 @@ trait Chained: Put[&dyn Chained] { }
 fn given_self(both: &mut dyn Both, over: &dyn Over, beside: &dyn Beside[Square], called: &dyn Called) { }
 fn unsaid(tagged: &dyn Tagged, labelled: &dyn Labelled) { }
 fn given_another(counts: &mut dyn Counts, chained: &mut dyn Chained) { counts.put(1) }
+
+// What a trait does not hold is told of where it stands, and not again by its `dyn`.
+trait Misplaced {
+    impl Square { }
+    fn area(self: &Self) -> i64
+}
+fn misplaced(it: &dyn Misplaced) -> i64 { it.area() }

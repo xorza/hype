@@ -28,7 +28,7 @@ main.prints(into: *mut u8, n: i32) -> ()
             Binding into#1: *Handed
         Binding n: i32
       value: Call asks: ()
-    value: Match: ()
+    Match: ()
       Arm: ()
         Binding Out: Quiet
         Block: ()
@@ -36,10 +36,28 @@ main.prints(into: *mut u8, n: i32) -> ()
             Ref: &Quiet
               Binding Out: Quiet
           value: Block: ()
-            value: Call Out.print[Quiet]: ()
+            Call Out.print[Quiet]: ()
               Binding Out#1: &Quiet
               Binding n: i32
+            value: Call gives: ()
+              Unsize: &fn(i32)
+                Ref: &main.prints.{closure#0}
+                  Closure: main.prints.{closure#0}
+                    main.Out: Binding Out#1: &Quiet
       Struct: Quiet
+    value: Block: ()
+      value: Call says: ()
+        Binding n: i32
+main.prints.{closure#0}(m: i32) -> ()
+  captures Out#1
+  Block: ()
+    value: Call says: ()
+      Binding m: i32
+main.gives(f: &fn(i32)) -> ()
+  Block: ()
+    value: CallFn: ()
+      Literal 1: i32
+      Binding f: &fn(i32)
 main.runs(f: &fn(i64) -> i64) -> i64
   Block: i64
     value: CallFn: i64

@@ -7,6 +7,7 @@
 3.0 -0.0 2.5
 -10170.0
 65500.0 None
+Some(-65500.0) None None
 Some(65500.0) None None
 0.3333 None -7.0
 -2 None Some(255)
@@ -24,5 +25,5 @@ three
 [-5470.0, -54.25, 15.55, -9590.0, 1288.0, 32770.0, inf, 27.8, 1.174, -75.9, -126.2, 712.5]
 3ea0e0e7 true
 --- stderr
-src/main.hype:145:52: panic: integer overflow
+src/main.hype:149:52: panic: integer overflow
 --- status 101

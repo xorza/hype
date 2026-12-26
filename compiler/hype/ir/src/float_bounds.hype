@@ -3,22 +3,28 @@ use core.float.{f32_bits, f64_bits, f64_of}
 use core.marker.Copy
 use core.panic.{assert, panic}
 use sema.value.half
-use syntax.number_type.{BitWidth, FloatType, IntType, Signedness}
+use syntax.number_type.{BitWidth, FloatType, IntType, Signedness, U32, U64}
 
 /// The first whole number that is an infinity as the nearest `f16`, halfway from the largest to what would
 /// follow it.
 pub comptime PAST_F16: u64 = 65_520
 
 /// The bits, doubled so that the sign is gone, of the first finite float of the type `from` that is an
-/// infinity as the nearest one of the narrower type `to`, and how far the infinity is above.
-pub fn past(from: FloatType, to: FloatType) -> (first: u64, len: u64) {
+/// infinity as the nearest one of the narrower type `to`, and how far the infinity is above. In the
+/// integer that they are doubled in, which has no bit for the sign.
+pub fn past(from: FloatType, to: FloatType) -> (ty: IntType, first: u64, len: u64) {
     let first = bits(from, match to {
         .F16 => f64.from(PAST_F16),
         // 2^128 - 2^103.
         .F32 => 340_282_356_779_733_661_637_539_395_458_142_568_448.0,
         .F64 => panic("no float is wider"),
     })
-    (first: first * 2, len: (bits(from, 1.0 / 0.0) - first) * 2)
+    let ty = match from {
+        .F16 => panic("no float is narrower"),
+        .F32 => U32,
+        .F64 => U64,
+    }
+    (ty:, first: first * 2, len: (bits(from, 1.0 / 0.0) - first) * 2)
 }
 
 /// Between which floats lies each one that is an integer of a type with its fraction dropped.
@@ -135,11 +141,13 @@ test "a bound is a float of the type converted from" {
     holds(narrow, int(Signedness.Unsigned, 8), excluded, 256.0)
 
     // Each with its sign shifted out.
-    let (first:, len:) = past(wide, narrow)
+    let (ty:, first:, len:) = past(wide, narrow)
+    assert(ty == U64)
     assert(first == 0x8fdf_ffff_e000_0000)
     assert(len == 0x7000_0000_2000_0000)
     // 65520 is 0x477f_f000 as an `f32`, and an infinity 0x7f80_0000.
-    let (first:, len:) = past(narrow, FloatType.F16)
+    let (ty:, first:, len:) = past(narrow, FloatType.F16)
+    assert(ty == U32)
     assert(first == 0x8eff_e000)
     assert(len == 0x7000_2000)
 

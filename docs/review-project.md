@@ -2,15 +2,15 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 244 batches with 772 items in ten areas. No question for the owner is open.
+There are 237 batches with 760 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
-| `soundness` | rules of the language that are broken, in both compilers | 6 | 19 |
+| `soundness` | rules of the language that are broken, in both compilers | 4 | 15 |
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 29 | 82 |
-| `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 21 | 49 |
+| `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 20 | 45 |
 | `c` | the bootstrap, `compiler/c` | 24 | 80 |
-| `backend` | `ir`, `codegen` and `link` | 37 | 91 |
+| `backend` | `ir`, `codegen` and `link` | 33 | 87 |
 | `front` | text, syntax, formatter, errors and the editor | 26 | 88 |
 | `driver` | the driver, manifests, collections and targets | 26 | 55 |
 | `core-std` | `library/core` and `library/std` | 25 | 130 |
@@ -499,13 +499,6 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| soundness-13 | Reflection and bounds by what is meant | A generic body gives the wrong text, and an effect the wrong call | - |
-| soundness-14 | A closure holds the effect it needs, passed or not | A function with an effect leaves with no `uses` to show it | - |
-| backend-1 | Lead one way past a test, and not both | A right program takes the wrong branch | - |
-| backend-2 | Double the bits of an `f32` in 32 bits | A number that does not fit an `f16` passes | - |
-| backend-3 | Compare a hidden tag in the bytes it has | A comparison of a hidden tag is wrong | - |
-| backend-4 | Save every register that a function called by C writes | A C caller's registers are changed | - |
-| sema-bodies-4 | The machine panics on what `unsafe` code did, and keeps an address as 0 | An address becomes 0 in a comptime value, and `unsafe` code ends the compiler | - |
 | c-3 | A condition knows the names of the body | C builds with a condition of another meaning; two batches of C rest on it | - |
 | c-1 | The table of an upcast, and the slot of a captured name | C calls through the wrong table and destroys a value twice | - |
 | c-2 | One state of a layout | C gives one type two layouts | - |
@@ -644,8 +637,8 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| backend-9 | Hold each step of `ir` to what a function does | A net under the moves of `ir` | backend-1, backend-5 |
-| backend-10 | Compare each operation at compile time with a run | The same, for values at compile time | backend-2, backend-3 |
+| backend-9 | Hold each step of `ir` to what a function does | A net under the moves of `ir` | backend-5 |
+| backend-10 | Compare each operation at compile time with a run | The same, for values at compile time | - |
 | c-17 | Lanes that compare every byte | A lane that skips a case is seen, before the moves of C | - |
 | harness-4 | What CI fetches is fetched once | Fetched once, before the scripts change | - |
 | harness-5 | The scripts start and end a program in one way | The scripts report alike; needed by two batches | harness-3, harness-4 |
@@ -680,19 +673,19 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | sema-bodies-16 | Starts, dumps and the walk over operands | One walk over operands in place of four | sema-bodies-15 |
 | sema-bodies-18 | The borrow check is split into files | The borrow check in files, after its fixes | sema-bodies-16 |
 | sema-bodies-19 | What is solved cannot be added to | Solved is a type, so nothing is added to it; the quadratic search goes | sema-bodies-18 |
-| sema-bodies-9 | The stack of the machine is two buffers | The machine's stack is two buffers | sema-bodies-4, sema-bodies-8 |
+| sema-bodies-9 | The stack of the machine is two buffers | The machine's stack is two buffers | sema-bodies-8 |
 | sema-bodies-20 | The machine holds the program it runs | The machine holds what it runs | sema-bodies-9 |
 | backend-6 | Part the object from what writes it | The object apart from its writers; cuts the largest ring of `link` | - |
 | backend-7 | Part each format's numbers from its writer | Numbers of each format in a leaf | backend-6 |
 | backend-18 | Say that debug info is too large, and leave room for its length | Debug info that is too large is told and not cut | backend-7 |
 | backend-8 | Part the names of registers from what is made of them | The names of registers in a leaf | - |
-| backend-11 | Let the checker of a plan hold all that `Needs` says | The checker of a plan holds what it says, before allocation changes | backend-4, backend-8 |
-| backend-12 | Hold the other targets to their own code | The other targets are held too | backend-4, backend-11 |
+| backend-11 | Let the checker of a plan hold all that `Needs` says | The checker of a plan holds what it says, before allocation changes | backend-8 |
+| backend-12 | Hold the other targets to their own code | The other targets are held too | backend-11 |
 | backend-13 | Hold a function of the form to its signature | A function is held to its signature | backend-9, backend-12 |
 | backend-21 | Hold the bytes that the three writers make | The bytes of the writers are held, before their layout changes | backend-7 |
 | backend-22 | Say where each part of a file is before it is written | A file is laid out before it is written | backend-21 |
 | backend-23 | Name each library once | A library has one name | backend-22 |
-| backend-25 | Move conversions and calls out of `build.hype` | The conversions out of the largest file of `ir` | backend-2, backend-3 |
+| backend-25 | Move conversions and calls out of `build.hype` | The conversions out of the largest file of `ir` | - |
 | backend-26 | Say each thing about the form once | Each rule of the form once | backend-9, backend-25 |
 | backend-27 | Give a call its convention, and a register its kind | A call has its convention by its type | backend-11 |
 | backend-28 | Write the common part of the runtime once | The runtime's common half once | backend-8 |

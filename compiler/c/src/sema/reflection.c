@@ -70,6 +70,9 @@ static bool bound_function(Checker *c, Text method) {
 }
 static bool parameter_field(const Checker *c, const Node *node) {
     const Node *base = required(node, R_BASE);
+    while (base->kind == N_PAREN) {
+        base = required(base, R_INNER);
+    }
     return base->kind == N_NAME && parameter_word(c, spelling(c->syntax, base->first));
 }
 bool reflects(Checker *c, const Node *node) {

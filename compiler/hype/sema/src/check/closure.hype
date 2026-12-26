@@ -3,7 +3,7 @@
 use check.{Change, Checker, Expect, Reach, StatedArgs, Use}
 use check.body_tables.PutOff
 use check.call.{arguments_alone, declared, forget_args, item_args}
-use check.effects.{capture_name, enter_effect, in_force, pass_effects, pass_pair}
+use check.effects.{capture_name, enter_effect, hold_in_force, pass_effects, pass_pair}
 use check.fallible.could_be
 use check.fit.{allowed, fits, given, is_same, known, settled_given, taken, takes_and_returns}
 use check.flow.Flow
@@ -461,7 +461,7 @@ fn extern_fn_value(
     }
     for nth in 0..checker.names.program.effects.get(signature.effects).len() {
         let used = checker.names.program.effects.get(signature.effects)[nth]
-        if in_force(checker, used.def, EffectCallee.Function(def), node) is Err(_) {
+        if hold_in_force(checker, used.def, EffectCallee.Function(def), node) is Err(_) {
             forget_args(checker, generics)
             return checker.error_expr(node)
         }

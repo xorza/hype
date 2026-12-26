@@ -1,0 +1,12 @@
+src/main.hype:11:51: error: the result refers to `Out`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
+fn wrapped(heap: Heap) -> Box[fn(i32)] uses Out { Box.new(heap, |n| wraps(n)) }
+                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:12:48: error: the result refers to `Out`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
+fn made(heap: Heap) -> Box[fn(i32)] uses Out { Box.new(heap, |n| unsafe { says(n) }) }
+                                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:13:50: error: the result refers to `Out`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
+fn nested(heap: Heap) -> Box[fn(i32)] uses Out { Box.new(heap, |n| run(|| unsafe { says(n) })) }
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:14:63: error: the result refers to `Out`, and a function's result depends on its one parameter that holds a reference, unless `from` after its type names others
+fn lent(heap: Heap, out: &dyn Out) -> Box[fn(i32)] uses Out { Box.new(heap, move |n| out.print(n)) }
+                                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

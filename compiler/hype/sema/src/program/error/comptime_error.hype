@@ -75,6 +75,8 @@ pub enum ComptimeError {
     ComptimeMoved(def: DefId, ty: TyId),
     /// A comptime value, `def`, that holds a `fn`, a `dyn` or a reference into itself.
     ComptimeRefers(def: DefId),
+    /// A comptime value, `def`, that holds the address of a pointer as a number.
+    ComptimeAddress(def: DefId),
     /// What the function of a `comptime` value has beside its heap and its result, or the function,
     /// where it takes no heap.
     ComptimeFnShape(at: Location),
@@ -299,6 +301,13 @@ impl ComptimeError {
                 message: String.from(
                     program.heap,
                     "${computed_name(program, def)} holds a `fn`, a `dyn` or a reference into itself, which no comptime value does",
+                ),
+                location: program.def_location(def),
+            ),
+            .ComptimeAddress(def) => (
+                message: String.from(
+                    program.heap,
+                    "${computed_name(program, def)} holds the address of a pointer, which is known as the program runs",
                 ),
                 location: program.def_location(def),
             ),

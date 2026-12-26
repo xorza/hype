@@ -43,6 +43,18 @@ export struct VTable {
 }
 
 impl VTable {
+    /// Whether a reference to `ty`, a `dyn` or a `fn`, may hold it: what a reference is taken as in
+    /// its place, with fewer marks or a result that lives less long, holds the same one.
+    pub fn is_for(self: Self, program: &Program, ty: TyId) -> bool {
+        match program.types[self.of], program.types[ty] {
+            .Dyn(of), .Dyn(asked) => of == asked.unmarked(),
+            .Fn(of), .Fn(asked) => of.head.asyncness == asked.head.asyncness &&
+                of.params == asked.params &&
+                of.ret == asked.ret,
+            _, _ => false,
+        }
+    }
+
     /// Whether it is of an `async fn`.
     export fn is_async(self: Self, program: &Program) -> bool {
         program.types[self.of] is .Fn(FnTy(head: FnHead(asyncness: .Async, ..), ..))

@@ -36,6 +36,9 @@ pub enum EffectError {
     /// A call at `at` of `callee`, which takes the implementation of `effect` in force, in a function
     /// that C calls, which is handed none.
     EffectNotPassed(effect_def: DefId, callee: EffectCallee, at: Location),
+    /// A use of `effect` at `at`, which is passed nothing for it, by a closure in a function that C
+    /// calls, which has none for the closure to hold.
+    EffectNotHeld(effect_def: DefId, at: Location),
     /// A `main` or a test uses an effect no impl of which is marked `@default`. `at` is its
     /// name.
     EntryEffect(entry: Entry, effect_def: DefId, at: Location),
@@ -177,6 +180,13 @@ impl EffectError {
                 )
                 (message: message.move(), location: at)
             },
+            .EffectNotHeld(effect_def:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "no `${program.name(effect_def)}` is in force in a function that C calls, for this closure to hold",
+                ),
+                location: at,
+            ),
             .EntryEffect(entry:, effect_def:, at:) => (
                 message: String.from(
                     program.heap,

@@ -144,9 +144,14 @@ typedef struct {
     const char *reason;
 } Retention;
 
+static bool refused(const Retention *keep) {
+    return keep->reason || keep->storage->fault;
+}
+static bool is_number(Type type) {
+    return !reference(type) && !pointer(type) && type.bits;
+}
 static void reach(Retention *keep, KeptBlock *block, size_t offset, Type element, size_t count) {
-    if (count && (reference(element) || pointer(element) || element.kind == ARRAY_TYPE ||
-                  record_if_any(element) || element.kind == FUNCTION_TYPE)) {
+    if (count) {
         Reached *item = NEW(keep->storage->arena, Reached, 1);
         *item = (Reached){block, element, offset, count, keep->open};
         keep->open = item;
@@ -221,6 +226,13 @@ static void retain_reference(Retention *keep, KeptBlock *block, size_t offset, T
     }
     reach(keep, saved, to.offset, elem, count);
 }
+static void retain_numbers(Retention *keep, Cells at, size_t size) {
+    Storage *s = keep->storage;
+    if (!check_bytes(s, at, size) && s->fault == POINTER_AS_NUMBER) {
+        s->fault = NO_FAULT;
+        keep->reason = "` holds the address of a pointer, which is known as the program runs";
+    }
+}
 static void retain_item(Retention *keep, KeptBlock *block, size_t offset, Type type) {
     if (reference(type) || pointer(type)) {
         for (const KeptLink *link = block->links; link; link = link->next) {
@@ -259,11 +271,14 @@ static bool retain_blocks(Checked *checked, KeptBlock *root, Retention *keep) {
         const size_t stride = layout_of(item->element).size;
         // A zero-sized closure still has a type a constant may not retain.
         const size_t count = stride ? item->count : 1;
-        for (size_t i = 0; i < count; i++) {
+        if (is_number(item->element)) {
+            retain_numbers(keep, cells_at(item->block->cells, item->offset), count * stride);
+        }
+        for (size_t i = 0; i < count && !is_number(item->element) && !refused(keep); i++) {
             retain_item(keep, item->block, item->offset + i * stride, item->element);
-            if (keep->reason || keep->storage->fault) {
-                return false;
-            }
+        }
+        if (refused(keep)) {
+            return false;
         }
     }
     // References can lead through arbitrarily many allocations. The blocks reachable in
@@ -308,13 +323,27 @@ static bool retain_blocks(Checked *checked, KeptBlock *root, Retention *keep) {
     }
     return true;
 }
+static Expr *refuse_value(Checker *c, const Retention *keep) {
+    if (!keep->storage->fault) {
+        const Item *item = c->function->constant->item;
+        diagnose(c->syntax, (Problem){.span = item->at->span,
+                                      .text = combine(c->arena, "`", item->name, keep->reason)});
+    }
+    return NULL;
+}
 static Expr *keep_value(Checker *c, Storage *s) {
     const Type type = c->function->result;
     Constant *constant = c->function->constant;
     Expr *value = make_expr(c, c->function->node, LITERAL, type, NULL);
     const Layout layout = layout_of(type);
-    if ((!reference(type) && !pointer(type) && type.bits) || type.kind == UNIT) {
-        value->value.bits = get_number(s, s->root, layout.size) & mask_of(type);
+    KeptBlock root = {.cells = s->root, .layout = layout};
+    Retention keep = {.storage = s, .blocks = &root};
+    if (is_number(type) || type.kind == UNIT) {
+        retain_numbers(&keep, s->root, layout.size);
+        if (refused(&keep)) {
+            return refuse_value(c, &keep);
+        }
+        value->value.bits = read_bits(s->root.bytes, layout.size) & mask_of(type);
         return value;
     }
     if (type.kind == SHARED_REF && element_of(type)->kind == STR_TYPE) {
@@ -329,17 +358,9 @@ static Expr *keep_value(Checker *c, Storage *s) {
             return value;
         }
     }
-    KeptBlock root = {.cells = s->root, .layout = layout};
-    Retention keep = {.storage = s, .blocks = &root};
     reach(&keep, &root, 0, type, 1);
     if (!retain_blocks(c->checked, &root, &keep)) {
-        if (s->fault) {
-            return NULL;
-        }
-        diagnose(c->syntax,
-                 (Problem){.span = constant->item->at->span,
-                           .text = combine(c->arena, "`", constant->item->name, keep.reason)});
-        return NULL;
+        return refuse_value(c, &keep);
     }
     constant->offset = root.start;
     value->kind = GLOBAL;

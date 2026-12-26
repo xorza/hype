@@ -254,6 +254,16 @@ static Expr *implementation(Checker *c, const Node *n, Trait *effect, const Func
     return NULL;
 }
 
+bool hold_effect(Checker *c, const Node *n, const Function *callee, Trait *effect) {
+    Expr *ref = implementation(c, n, effect, callee);
+    Function *f = c->function;
+    if (ref && f->enclosing && ref->value.binding->function != f) {
+        ref->next = f->held;
+        f->held = ref;
+    }
+    return ref != NULL;
+}
+
 static Expr *as_table(Checker *c, const Node *n, Trait *trait, Expr *ref) {
     if (element_of(ref->type)->kind == DYN_TYPE) {
         return ref;
@@ -291,20 +301,19 @@ bool pass_effects(Checker *c, const Node *n, const Function *f, Generics g, Expr
     bool valid = true;
     for (size_t i = 0; i < effects.count; i++) {
         const UsedEffect *use = &effects.items[i];
+        if (use->passing == EXTERNAL_EFFECT) {
+            valid = hold_effect(c, n, f, use->trait) && valid;
+            continue;
+        }
         Expr *value = implementation(c, n, use->trait, f);
         if (!value) {
             valid = false;
             continue;
         }
-        switch (use->passing) {
-        case EXTERNAL_EFFECT:
-            continue;
-        case DIRECT_EFFECT:
+        if (use->passing == DIRECT_EFFECT) {
             g.args[next++].type = *element_of(value->type);
-            break;
-        case TABLE_EFFECT:
+        } else {
             value = as_table(c, n, use->trait, value);
-            break;
         }
         *tail = value;
         tail = &value->next;

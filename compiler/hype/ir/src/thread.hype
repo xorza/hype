@@ -9,7 +9,7 @@ use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
 use dominators.Dominators
-use function.{Block, BlockId, ENTRY, End, Function}
+use function.{Arm, Block, BlockId, ENTRY, End, Function, WayTo}
 use inst.{Class, Cond, Inst, Op, Test, ValueId}
 use order.Order
 use preds.Preds
@@ -226,66 +226,76 @@ impl Threader {
     fn lead_past(self: &mut Self, function: &mut Function, id: BlockId) -> bool {
         mut is_any = false
         for nth in 0..self.preds.of(id).len() {
-            let way = self.preds.of(id)[nth]
-            mut to = id
-            self.passed.clear()
-            for _ in 0..PASSED_MAX {
-                let test = tested(function, to) else { break }
-                // A loop would be entered in two places.
-                if to.index() >= self.ends.len() || self.is_header(to) {
-                    break
+            for arm in &[Arm.First, Arm.Second] {
+                let way = WayTo(from: self.preds.of(id)[nth], arm: *arm)
+                if self.lead_way(function, id, way) {
+                    is_any = true
                 }
-                let holds = self.decided(function, way, id, test) else { break }
-                let (yes:, no:) = match function.blocks[to].end {
-                    .Branch(yes:, no:, ..) => (yes:, no:),
-                    _ => break,
-                }
-                self.passed.push(to)
-                to = if holds { yes } else { no }
-            }
-            if to != id {
-                for nth in 0..self.passed.len() {
-                    function.forget(to, self.passed[nth])
-                }
-                let end = function.blocks[way].end
-                function.blocks[way].end = end.to(|now| if now == id { to } else { now })
-                is_any = true
             }
         }
         is_any
     }
 
-    /// Whether a test holds on the way from one block to another, by the tests that lead there.
-    fn decided(
-        self: &Self,
-        function: &Function,
-        from: BlockId,
-        to: BlockId,
-        test: Test,
-    ) -> Option[bool] {
-        mut from = from
-        mut to = to
+    /// Leads one way past the block it led to as the walk began, and says whether it did.
+    fn lead_way(self: &mut Self, function: &mut Function, id: BlockId, way: WayTo) -> bool {
+        let end = function.blocks[way.from].end
+        // Another arm of the block may lead there since: of that one the walk's tests say nothing.
+        let is_way = self.ends[way.from.index()].along(way.arm) == Some(id) &&
+            end.along(way.arm) == Some(id)
+        if !is_way {
+            return false
+        }
+        mut to = id
+        self.passed.clear()
+        for _ in 0..PASSED_MAX {
+            let test = tested(function, to) else { break }
+            // A loop would be entered in two places.
+            if to.index() >= self.ends.len() || self.is_header(to) {
+                break
+            }
+            let holds = self.decided(function, way, test) else { break }
+            let (yes:, no:) = match function.blocks[to].end {
+                .Branch(yes:, no:, ..) => (yes:, no:),
+                _ => break,
+            }
+            self.passed.push(to)
+            to = if holds { yes } else { no }
+        }
+        if to == id {
+            return false
+        }
+        for nth in 0..self.passed.len() {
+            function.forget(to, self.passed[nth])
+        }
+        function.blocks[way.from].end = end.led(way.arm, to)
+        true
+    }
+
+    /// Whether a test holds on a way, by the tests that lead there.
+    fn decided(self: &Self, function: &Function, way: WayTo, test: Test) -> Option[bool] {
+        mut way = way
         for _ in 0..ABOVE_MAX {
             // As it was before any way was led past another.
-            if self.ends[from.index()] is .Branch(test: known, yes:, no:) && yes != no {
+            if self.ends[way.from.index()] is .Branch(test: known, ..) {
                 // One of floats that does not hold says nothing of another.
                 if function.insts[known.lhs].class == Class.Word {
-                    let known = if to == yes { known } else { known.negated() }
+                    let known = if way.arm == Arm.First { known } else { known.negated() }
                     if implied(function, known, test) is Some(holds) {
                         return Some(holds)
                     }
                 }
             }
             // Up to one that a single way leads to: on that way its test is known too.
-            mut at = from
+            mut at = way.from
             while self.preds.of(at).len() != 1 {
                 if at == ENTRY {
                     return None
                 }
                 at = self.dominators.above(at)
             }
-            to = at
-            from = self.preds.of(at)[0]
+            let from = self.preds.of(at)[0]
+            let is_first = self.ends[from.index()].along(Arm.First) == Some(at)
+            way = WayTo(from:, arm: if is_first { Arm.First } else { Arm.Second })
         }
         None
     }
@@ -344,7 +354,7 @@ impl Threader {
                 .Same | .Of(..) => break,
             }
         }
-        self.decided(function, way, id, test)
+        self.decided(function, WayTo(from: way, arm: Arm.First), test)
     }
 
     /// Lists the values of a block that others read, first those that `yes` leads to, and says how

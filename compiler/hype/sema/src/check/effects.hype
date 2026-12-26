@@ -118,6 +118,25 @@ pub(parent) fn in_force(
     )
 }
 
+/// Holds the code being checked to have in force the `effect` that `callee`, which is passed nothing
+/// for it, uses at `node`. A closure holds the implementation all the same, so it does not outlive
+/// the function that uses the effect.
+pub(parent) fn hold_in_force(
+    checker: &mut Checker,
+    effect_def: DefId,
+    callee: EffectCallee,
+    node: NodeId,
+) -> Result[(), Reported] {
+    let InForce(binding:, ..) = in_force(checker, effect_def, callee, node)?
+    if binding is Some(binding) {
+        capture(checker, binding, node)
+    } else if !checker.walk.closure_frames.is_empty() {
+        let at = checker.names.at(node)
+        fail checker.names.error(SemaError.Effect(EffectError.EffectNotHeld(effect_def:, at:)))
+    }
+    Ok(())
+}
+
 /// What the code being checked passes for `effect`, as an expression at `node`.
 fn effect_value(
     checker: &mut Checker,
@@ -213,8 +232,7 @@ pub(parent) fn operation_on_reference(
     node: NodeId,
 ) -> Result[(), Reported] {
     sees_operation(checker, def, name)?
-    in_force(checker, effect_def, EffectCallee.Function(def), node)?.drop()
-    Ok(())
+    hold_in_force(checker, effect_def, EffectCallee.Function(def), node)
 }
 
 /// Pushes to the arguments of a call of `def` at `node`, whose generic arguments are
@@ -234,15 +252,11 @@ pub(parent) fn pass_effects(
         let used = checker.names.program.effects.get(effects)[nth]
         let result = match used.passing {
             .Nothing => {
-                // What is not passed is not captured either.
-                let found = in_force(checker, used.def, callee, node)
-                if found is Ok(_) {
+                let held = hold_in_force(checker, used.def, callee, node)
+                if held is Ok(_) {
                     continue
                 }
-                match found {
-                    Ok(_) => Ok(()),
-                    Err(reported) => Err(reported),
-                }
+                held
             },
             .Table => pass_pair(checker, used.def, callee, node),
             .Direct => match effect_value(checker, used.def, callee, node) {

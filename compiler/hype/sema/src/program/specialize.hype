@@ -62,8 +62,7 @@ pub fn reflects(program: &Program, def: DefId) -> bool {
             .Call(callee:, args:) => match ast.node(callee) {
                 .Field(base:, name:) => {
                     let name = token_text(ast.tokens(), text, name)
-                    if ast.node(base) == Node.Name &&
-                            named.is_param(token_text(ast.tokens(), text, ast.first_token(base))) &&
+                    if named.param_at(base) &&
                             is_marker_read(name) &&
                             !is_bound_function(program, def, name) {
                         return true
@@ -74,14 +73,8 @@ pub fn reflects(program: &Program, def: DefId) -> bool {
                 },
                 _ => { },
             },
-            .Field(base:, name:) => {
-                let of = ast.first_token(base)
-                if ast.node(base) == Node.Name &&
-                        named.is_param(token_text(ast.tokens(), text, of)) &&
-                        is_of_type(token_text(ast.tokens(), text, name)) {
-                    return true
-                }
-            },
+            .Field(base:, name:) if named.param_at(base) &&
+                    is_of_type(token_text(ast.tokens(), text, name)) => { return true },
             .ComptimeLet(..) if named.has_any(node) => { return true },
             .Comptime(inner) => {
                 match ast.node(inner) {
@@ -140,6 +133,17 @@ impl ParamsNamed {
     fn is_param(self: Self, name: &Str) -> bool {
         self.has_self && name == "Self" ||
             self.params.iter().any(|param| self.program.symbols.text(param.name) == name)
+    }
+
+    /// Whether `node` is one, in parentheses or not.
+    fn param_at(self: Self, node: NodeId) -> bool {
+        match self.ast.node(node) {
+            .Paren(inner) => self.param_at(inner),
+            .Name => self.is_param(
+                token_text(self.ast.tokens(), self.text, self.ast.first_token(node)),
+            ),
+            _ => false,
+        }
     }
 
     /// Whether a token of `node` names one.

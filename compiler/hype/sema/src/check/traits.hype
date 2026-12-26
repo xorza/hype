@@ -355,6 +355,10 @@ fn bounds_on(checker: &mut Checker, ty: TyId) -> Vec[TraitRef] {
     }
     for nth in env {
         mut bound = checker.names.program.predicates[nth].trait_ref
+        // The type of an effect's implementation, which no value of the program's is of by its bound.
+        if is_effect(checker.names.program, bound.def) {
+            continue
+        }
         if self_arg(checker.names.program, bound) != ty {
             bound.args = checker.names.args_in_instance(bound.args)
         }

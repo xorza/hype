@@ -1,0 +1,33 @@
+src/main.hype:7:20: error: this is behind a pointer, and what is not copyable is not moved out of one
+    match unsafe { *p } {
+                   ^^
+src/main.hype:13:13: error: this is behind a reference, and what is not copyable is not moved out of one
+    match { *p } {
+            ^^
+src/main.hype:18:40: error: this is behind a pointer, and what is not copyable is not moved out of one
+fn by_is(p: *Light) -> bool { unsafe { *p } is .Red }
+                                       ^^
+src/main.hype:19:41: error: this is behind a pointer, and what is not copyable is not moved out of one
+fn by_let(p: *Light) { let x = unsafe { *p } }
+                                        ^^
+src/main.hype:20:52: error: this is behind a pointer, and what is not copyable is not moved out of one
+fn by_unpack(p: *Two) { let Two(a:, b:) = unsafe { *p } }
+                                                   ^^
+src/main.hype:22:20: error: this is behind a pointer, and what is not copyable is not moved out of one
+    match unsafe { (*p).a } {
+                   ^^^^^^
+src/main.hype:35:21: error: `Light` is not copyable: `.move()` gives it away
+    let n = match { light } { .Red => 1_i32, .Green => 2 }
+                    ^^^^^
+src/main.hype:38:67: error: this is behind a reference, and what is not copyable is not moved out of one
+fn by_if(a: &Light, b: &Light, first: bool) -> bool { (if first { *a } else { *b }) is .Red }
+                                                                  ^^
+src/main.hype:38:79: error: this is behind a reference, and what is not copyable is not moved out of one
+fn by_if(a: &Light, b: &Light, first: bool) -> bool { (if first { *a } else { *b }) is .Red }
+                                                                              ^^
+src/main.hype:41:17: error: this is behind a reference, and what is not copyable is not moved out of one
+        true => *a,
+                ^^
+src/main.hype:42:18: error: this is behind a reference, and what is not copyable is not moved out of one
+        false => *b,
+                 ^^

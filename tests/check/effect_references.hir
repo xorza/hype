@@ -194,9 +194,10 @@ main.captured(Fs: &impl Fs) -> i64
       Unsize: &fn() -> i64
         Ref: &main.captured.{closure#0}[impl Fs]
           Closure: main.captured.{closure#0}[impl Fs]
+            files.Fs: Binding Fs: &impl Fs
             fs: Ref: &&dyn Fs
               Binding fs: &dyn Fs
 main.captured.{closure#0}() -> i64
-  captures &fs
+  captures Fs, &fs
   Call Fs.size[dyn Fs]: i64
     Binding fs: &dyn Fs

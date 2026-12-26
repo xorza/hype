@@ -180,8 +180,7 @@ fn given(above: &Path, name: &str, output: &Path) -> String {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_program_in_another_form_does_what_it_did() {
-    // Of 10: no case has an `if` that is all another holds.
-    const REFACTORINGS: usize = 9;
+    const REFACTORINGS: usize = 10;
     // One case of so many: all of them at 16 rounds, 2 min here, found nothing that these do not.
     const STEP: usize = 3;
     const ROUNDS_PER_CASE: usize = 7;

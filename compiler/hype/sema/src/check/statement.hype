@@ -53,7 +53,7 @@ struct Arms {
     scrutinees: Vec[TyId],
     /// What the place of the `match` takes, or else the first arm's type that has one.
     expect: Expect,
-    /// The type of the first arm that has one.
+    /// The type of the first arm that has one, or else the error's where an arm has an error.
     pub(parent) ty: Option[TyId],
     /// Where, on the stack, those start that the type may leave no value: after the first arm of
     /// a loop's variant, `v(a)`, or the first loop.
@@ -428,13 +428,17 @@ fn arm(
     }
     checker.names.leave(scope)
     let value_ty = checker.ty(value)
-    if !(checker.kind(value_ty) is .NeverTy | .Error) {
-        if run.ty is None {
-            run.ty = Some(value_ty)
-        }
-        if run.expect == Expect.Anything {
-            run.expect = Expect.Ty(value_ty)
-        }
+    match checker.kind(value_ty) {
+        .NeverTy => { },
+        .Error => if run.ty is None { run.ty = Some(value_ty) },
+        _ => {
+            if run.ty is None || run.ty == Some(checker.error) {
+                run.ty = Some(value_ty)
+            }
+            if run.expect == Expect.Anything {
+                run.expect = Expect.Ty(value_ty)
+            }
+        },
     }
     let arm = checker.push(Expr.Arm(pats:, guard:, value:), value_ty, node)
     checker.walk.stack.push(arm)

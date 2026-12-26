@@ -108,6 +108,7 @@ pub fn compute(
                     }
                 },
                 Err(.Reference) => SemaError.Comptime(ComptimeError.ComptimeRefers(def)),
+                Err(.Address) => SemaError.Comptime(ComptimeError.ComptimeAddress(def)),
                 Err(.Held) => SemaError.Comptime(ComptimeError.ComptimeHeld(def)),
                 Err(.Undefined(what)) => SemaError.Comptime(
                     ComptimeError.ComptimeUndefined(def:, what:, inside: program.def_location(def)),

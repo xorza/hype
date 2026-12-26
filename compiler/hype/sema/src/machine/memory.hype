@@ -78,8 +78,11 @@ pub(parent) struct Allocation {
 pub(parent) struct Written { pub at: u64, pub to: Pointer }
 
 /// A place in memory: in an allocation, during one of its lives.
+///
+/// The offset may be past the allocation's end, which a read or a write then finds. It changes by
+/// [`moved`](Self::moved) and [`along`](Self::along) alone.
 @derive(Copy, Eq, Hash)
-pub struct Pointer { base: Base, life: u64, pub(parent) offset: u64 }
+pub struct Pointer { base: Base, life: u64, offset: u64 }
 
 impl Pointer {
     /// Where the allocation it points into starts, in the same life.
@@ -87,9 +90,30 @@ impl Pointer {
         Pointer(base: self.base, life: self.life, offset: 0)
     }
 
-    /// The place `size` bytes further on, inside the same value.
-    pub(parent) fn moved(self: Self, size: u64) -> Self {
-        Pointer(base: self.base, life: self.life, offset: self.offset + size)
+    /// The place `size` bytes further on in a value that lies here: a number points to none of any
+    /// byte.
+    pub(parent) fn moved(self: Self, size: u64) -> Result[Self, Undefined] {
+        self.along(1, size)
+    }
+
+    /// The place of the value after `count` of `stride` bytes, the first of which lies here.
+    pub(parent) fn along(self: Self, count: u64, stride: u64) -> Result[Self, Undefined] {
+        if count == 0 || stride == 0 {
+            return Ok(self)
+        }
+        if self.is_number() {
+            fail Undefined.NoPointer
+        }
+        let size = product(count, stride) else { fail Undefined.OutOfBounds }
+        if size > !0 - self.offset {
+            fail Undefined.OutOfBounds
+        }
+        Ok(Pointer(base: self.base, life: self.life, offset: self.offset + size))
+    }
+
+    /// How far it is into its allocation, or its number.
+    pub(parent) fn offset(self: Self) -> u64 {
+        self.offset
     }
 
     /// Whether the `size` bytes from it on share one with those from `other` on.
@@ -102,6 +126,11 @@ impl Pointer {
     pub(parent) fn is_number(self: Self) -> bool {
         self.base == Base.Number
     }
+}
+
+/// `a * b`, or `None` where it is past 64 bits.
+pub(parent) fn product(a: u64, b: u64) -> Option[u64] {
+    if b != 0 && a > !0 / b { None } else { Some(a * b) }
 }
 
 /// The allocation a pointer points into.
@@ -675,7 +704,7 @@ impl Memory {
     ) -> Result[usize, Undefined] {
         match tag(program, ty) {
             .Stated(ty: tag, offset:) => {
-                let variant = self.read(at.moved(offset), Scalar.Int(tag).size())?
+                let variant = self.read(at.moved(offset)?, Scalar.Int(tag).size())?
                 let variant = usize.from(variant)
                 if variant >= variants_of(program, ty).len() {
                     fail Undefined.Invalid
@@ -683,7 +712,7 @@ impl Memory {
                 Ok(variant)
             },
             .Hidden(tag) => {
-                let at = at.moved(tag.spare.offset)
+                let at = at.moved(tag.spare.offset)?
                 if tag.spare.scalar == Scalar.Pointer && !self.read_pointer(at)?.is_number() {
                     return Ok(tag.holder)
                 }
@@ -702,7 +731,7 @@ impl Memory {
     ) -> Result[(), Undefined] {
         match tag.value(variant) {
             Some(TagValue(offset:, scalar:, number:)) => {
-                self.write(at.moved(offset), scalar.size(), number)
+                self.write(at.moved(offset)?, scalar.size(), number)
             },
             None => Ok(()),
         }
@@ -1022,9 +1051,24 @@ test "an allocation begins unset and within the bound" fn(heap: Heap) {
 /// `at`, moved on by `offset`.
 @when(test)
 fn at_offset(at: Pointer, offset: u64) -> Pointer {
-    mut moved = at
-    moved.offset += offset
-    moved
+    at.moved(offset) catch _ { panic("it is in a value") }
+}
+
+test "a pointer moves past the end of its value and not past the last address" fn(heap: Heap) {
+    mut memory = Memory.new(heap)
+    let start = memory.data("hi!".as_bytes(), 1, Vec.new(heap))
+    let last = Pointer(base: start.base, life: start.life, offset: !0)
+    assert(start.moved(!0) == Ok(last))
+    assert(
+        start.along(5, 1 << 61) == Ok(Pointer(base: start.base, life: start.life, offset: 5 << 61)),
+    )
+    assert(last.moved(0) == Ok(last))
+    assert(last.moved(1) == Err(Undefined.OutOfBounds))
+    // 8 * 2^61 is 2^64.
+    assert(start.along(8, 1 << 61) == Err(Undefined.OutOfBounds))
+    let number = Pointer(base: Base.Number, life: 0, offset: 8)
+    assert(number.along(1 << 62, 0) == Ok(number))
+    assert(number.moved(1) == Err(Undefined.NoPointer))
 }
 
 test "data is read and never written outside the bound of the calls" fn(heap: Heap) {

@@ -7,7 +7,7 @@ use core.alloc.{Alloc, Heap}
 use core.box.Box
 use core.sync.Atomic
 use core.vec.Vec
-use core.marker.Send
+use core.marker.{Copy, Send}
 
 comptime NOTHING = fn() -> i32 { 1 }
 comptime SECOND = fn(heap: Heap, n: i32) -> i32 { n }
@@ -73,6 +73,28 @@ comptime UNSET = fn(heap: Heap) -> u8 {
 comptime FULL = fn(heap: Heap) -> usize {
     heap.alloc(2_000_000_000, 1).drop()
     1
+}
+// Nor is the address of what a pointer points to, which is a number once the program runs, or a byte
+// that nobody wrote.
+comptime AT = fn(heap: Heap) -> usize {
+    let x = 5_i32
+    let p: *i32 = &x
+    p.address()
+}
+comptime ADDRESSES = fn(heap: Heap) -> Array[usize, 1] {
+    let x = 5_i32
+    let p: *i32 = &x
+    [p.address()]
+}
+@derive(Copy)
+struct Bytes { a: u8, b: u8 }
+comptime HALF_WRITTEN = fn(heap: Heap) -> Bytes {
+    let at = heap.alloc(2, 1)
+    unsafe {
+        *at = 1
+        let bytes: *mut Bytes = at.cast()
+        *bytes
+    }
 }
 effect Log {
     fn note(self: &Self, x: i32)

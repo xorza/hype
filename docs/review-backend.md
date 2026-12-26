@@ -548,42 +548,6 @@ A case in `tests/run/` is held by both compilers, and the bootstrap writes its `
 
 ### Programs that are built wrong
 
-#### backend-1. Lead one way past a test, and not both
-Files: `ir/src/thread.hype`, `ir/src/function.hype`, `tests/run/shared_ways.hype`, `tests/run/shared_ways.out`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `ir/src/thread.hype:250`: `lead_past` decides a test by one arm of the way's end, then changes every arm that leads to the block now. Where both arms of a branch come to lead there in one walk, the second arm goes where only the first may.
-      A right program then takes the wrong branch. `--verify` sees nothing, as the result is well formed. Target: `lead_past` goes over the arms of `self.ends[way]` that led to `id` as the walk began. It decides by `WayTo(from: way, arm:)` and sets that arm alone, by `End.led`, and only
-      where `function.blocks[way].end.along(arm)` is still `id`. `decided` takes the `WayTo`.
-      Test: `tests/run/shared_ways.hype` with `f`, whose body is `if y || x != 5 { if x == 5 { return 1 } }` and then `if x == 7 { 2 } else { 3 }`, and `g`, the same by a `loop` with two `break`s, each `@cold`. It prints `f(7, false)`, `f(5, false)`, `f(5, true)`, `f(6, false)`: `2 3 1 3`, and the same of `g`: `2 3 1 3`. Today
-      one of the two functions gives 3 for the first.
-
-#### backend-2. Double the bits of an `f32` in 32 bits
-Files: `ir/src/build.hype`, `ir/src/float_bounds.hype`, `tests/run/half.hype`, `tests/run/half.out`, `tests/run/panic_from_f16.hype`, `tests/run/panic_from_each_f16.hype` with their `.out`, `library/core/src/half.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `ir/src/build.hype:1201`: `fit` drops the sign of a float by adding its bits to themselves in 64 bits. The sign of an `f32` then stays as bit 32, so each `f32` of -65,520 and below passes for one that fits an `f16`: `f16.checked_from(-70_000.0_f32)` is `Some(-inf)`, and `f16.from` does not panic. Target:
-      `past(from, to)` gives `(ty: IntType, first: u64, len: u64)`, with `ty` `u32` for an `f32` and `u64` for an `f64`. `fit` doubles by `Op.Int(op: BinOp.AddWrapping, ty:, lhs: bits, rhs: bits)`. The subtraction after it stays in 64 bits, as both sides are then below 2^32 or whole.
-      Test: `tests/run/half.hype` prints `f16.checked_from` of `-65_519.0_f32`, `-65_520.0_f32` and `-70_000.0_f32`, each through a `@cold` function: `Some(-65500.0) None None` (-65,504 is shown as the shortest text that reads back). `tests/run/panic_from_f16.hype` prints `f16.from(-65_519.0_f32)`, `-65500.0`, and then
-      panics at `f16.from(-65_520.0_f32)` with `integer overflow` and status 101, and `tests/run/panic_from_each_f16.hype` does the same with `Simd[f16, 4].from_each` of four such numbers. `library/core/src/half.hype:187` tries `-*value` beside `*value` for the three `f32`s, as it does above for `f64`.
-
-
-#### backend-3. Compare a hidden tag in the bytes it has
-Files: `ir/src/build.hype`, `tests/run/hidden_tags.hype`, `tests/run/hidden_tags.out`, `compiler/hype/sema/src/value/tag.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `ir/src/build.hype:785`: where three or more variants share a tag in a signed integer, `variant_test` takes the first number from the held one in 64 bits. A held `i7` with the byte 0x80 is loaded as -128, so -128 - 64 is no small number and the variant is taken for the one with a value. A `match` goes the wrong way, and the end of the enum
-      ends a value that nobody made. Target: in that branch alone, and only for a scalar with a sign, `nth` goes through `Op.Extend` to the integer without a sign of the same bytes. Refused: a load without a sign, which would add an instruction to each read of an `Option[i7]`.
-      Test: `tests/run/hidden_tags.hype` gets `enum Many { Held(a: i7), V0, …, V64 }`. Its numbers are 0x40 for `V0` to 0x80 for `V64`, so `V63` has 0x7f and `V64` is the first past the sign bit. A `@cold` function says which are `Held`: of `V64`, `V63`, `V0`, `Held(-64)`, `Held(63)` it prints `false false false true true`.
-      A second enum holds a struct of an `i7` whose `destroy` prints. The end of its `V63` and its `V64` prints nothing, that of `Held(1)` prints one line. The test in `compiler/hype/sema/src/value/tag.hype:69` gets an `i7` with 66 variants: the number of the last is 0x80, and `variant(0x80)` is 65.
-
-#### backend-4. Save every register that a function called by C writes
-Files: `codegen/src/allocate.hype`, `codegen/src/plan.hype`, `codegen/src/allocate/tests.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `codegen/src/allocate.hype:141`: what to save is found by three routes: the registers a value is put in, the scratch register of floats, and, where a call returns, all that a call loses. A register that another instruction loses is in none. `lt_each` of `u64` parts writes `xmm14`, which Windows has a function give back. So an
-      `extern fn` with one builds to code that changes a number of its C caller, and `--verify` ends the compiler with `NotSaved`. An `extern fn` whose only call is a panic has the same fault with `rdi` and `rsi`. Target: `Allocating.read` does `self.saved = self.saved.with_all(written.common(self.given_back))` once `written` has
-      `needs.lost`, each `Need.In` and each `Pass` to a register. The block at `:141-144` goes. `mark` and the scratch register of floats stay. The comment of `Plan.saved` says "the registers it writes".
-      Test: `is_planned` in `codegen/src/allocate/tests.hype:109` takes the linkage and the system, and the sweep runs x86-64 on Linux and Windows and aarch64 on Linux and macOS, each as its own and as one that C calls. A function of one `Op.Vector(op: .Lt, lanes: .U64)`, called by C on Windows, has
-      `saved_floats` of exactly `xmm14`, `xmm15`, and on Linux none. One that ends in a call that does not return, with two arguments, has `saved` of exactly `rsi`, `rdi` in the order of their indexes.
-      By reading for a run with a caller in C: that needs Windows, where `tests/harness/tests/hype/random_calls.rs` makes such calls. Its functions that C calls get a comparison of `u64` parts.
-
 #### backend-5. Leave out a dead part with a loop that has two entries
 Files: `ir/src/rewrite.hype`, `ir/src/writer.hype`, `tests/run/dead_waits.hype`, `tests/run/dead_waits.out`
 Needs: nothing      Waits for the owner: nothing
@@ -626,7 +590,7 @@ Moves alone.
 
 #### backend-9. Hold each step of `ir` to what a function does
 Files: `ir/src/run.hype`, `ir/src/run/tests.hype`, `ir/src/writer.hype`, `ir/src/thread.hype`, `ir/src/search.hype`, `ir/src/dominators.hype`
-Needs: backend-1, backend-5      Waits for the owner: nothing
+Needs: backend-5      Waits for the owner: nothing
 - [ ] `ir/src/writer.hype:467`: `eval` runs one block for the tests of the writer, and no test runs a function over its blocks. No step that changes ways has a unit test. Target: `ir/src/run.hype` as in section 2. The tests of the writer use `trace`, and `eval` goes.
       Test: a function that adds 1 to a slot in a loop until it is its parameter, then calls with it: for 3, `Returned([3])` with one call `[3]`; for a limit of steps too small, `OutOfSteps`; a check that fails, `Panicked(Overflow)` and no later call.
 - [ ] `ir/src/thread.hype`, `rewrite.hype`, `joins.hype`, `search.hype`, `inline.hype`: nothing holds that they keep what a function does. Target: `ir/src/run/tests.hype`. `random_form` makes 10 blocks with two parameters. A test compares a parameter or a constant with a constant from 0 to 3 by `Eq`, `Ne` or `Below`. A block may write a slot, read it, call with its number, or check. Half of the forms lead forward only, half anywhere.
@@ -636,7 +600,7 @@ Needs: backend-1, backend-5      Waits for the owner: nothing
 
 #### backend-10. Compare each operation at compile time with a run
 Files: `tests/run/comptime_integers.hype`, `comptime_conversions.hype`, `comptime_halves.hype`, `comptime_floats.hype`, `comptime_tags.hype`, each with its `.out`, all in `tests/run`
-Needs: backend-2, backend-3      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `tests/run/half.hype:23`: what an operation means is written in `compiler/hype/sema/src/value/` for the interpreter and in `ir/src/build.hype` with `codegen` for a run. One case compares the two, for `f16` alone. Target: five cases by its pattern. One function for each operation gathers a hash over a table of numbers. The program prints the hash of a `comptime` constant and the one of a run
       whose numbers went through `hidden_address`, and `true` where they are equal.
       Test, the tables:
@@ -649,7 +613,7 @@ Needs: backend-2, backend-3      Waits for the owner: nothing
 
 #### backend-11. Let the checker of a plan hold all that `Needs` says
 Files: `codegen/src/check_plan.hype`, `codegen/src/allocate/tests.hype`, `codegen/src/moves.hype`, `codegen/src/moves/tests.hype`, `codegen/src/frame.hype`, `codegen/AGENTS.md`
-Needs: backend-4, backend-8      Waits for the owner: nothing
+Needs: backend-8      Waits for the owner: nothing
 - [ ] `codegen/src/check_plan.hype:203`: `inst` never reads `needs.result`. A plan with the quotient in `rbx`, or the two results of a call exchanged, passes. Target: `Fault.WrongResult` where `needs.result` names another register than `plan.given`.
 - [ ] `codegen/src/check_plan.hype:232`: an operand that may be in any register is accepted in one that the instruction overwrites before it read all. Target: for `Need.Any`, `Fault.Overwritten` where the register is in `needs.lost`, or is a `Need.In` or a `Pass` of another value. The use at `:224` becomes `NoRegister`.
 - [ ] `codegen/src/check_plan.hype:84`: what the first block begins with is taken for true. Target: each `Held` of `starts[ENTRY]` is held to `selected.incoming`, and the parameters that came on the stack to `plan.came_on_stack`: `Fault.WrongStart`.
@@ -661,7 +625,7 @@ Needs: backend-4, backend-8      Waits for the owner: nothing
 
 #### backend-12. Hold the other targets to their own code
 Files: `tests/harness/tests/hype/self_hosted.rs`, `tests/run/called_by_system.hype`, `tests/run/called_by_system.out`, `tests/ir/numbers.hype`, `tests/ir/vectors.x86_64-linux.ir`, `tests/ir/numbers.x86_64-linux.ir`, `tests/ir/called_by_c.x86_64-windows.ir`
-Needs: backend-4, backend-11      Waits for the owner: nothing
+Needs: backend-11      Waits for the owner: nothing
 - [ ] `tests/harness/tests/hype/self_hosted.rs:684`: each case of `tests/run/` is built with `--verify` for this machine and one other target, and CI has a machine for each target. That is decided in `tests/harness/AGENTS.md`, as all cases for all targets take the suite past its 30 seconds. The fault of backend-4 was missed for another reason: no case has a function that C calls and that compares `u64` parts.
       Target: the decision stays. `tests/run/called_by_system.hype` has one `extern fn` for each way to lose a register: a comparison of `Simd[u64, 4]`, a quotient, a call, a call that panics, and more floats than an instruction leaves. `EVERY_TARGET`, a list of names in the harness, says which cases are built for all four targets: this one, `simd_instructions` and
       `integer_edges`, 6 builds more. Test: with backend-4 taken back, the suite fails on every machine with `NotSaved` for x86_64-windows.
@@ -764,7 +728,7 @@ Needs: backend-8      Waits for the owner: nothing
 
 #### backend-25. Move conversions and calls out of `build.hype`
 Files: `ir/src/build.hype`, `ir/src/build/convert.hype`, `ir/src/build/call.hype`, `ir/src/float_bounds.hype`
-Needs: backend-2, backend-3      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 Moves alone.
 - [ ] `ir/src/build.hype:1118`, `:1326`: 500 of 1,691 lines are conversions and calls. The test of a conversion is in one file and its bounds in another, which is how backend-2 came to be. Target: `convert`, `fit`, `fit_f16`, `holds`, `largest` and all of `float_bounds.hype` in `build/convert.hype`; `held_to_library`, `call_any`, `instruction`, `call` and the helpers for C in `build/call.hype`. Free functions over `&mut Building`, as in the rest of the folder. Test: the bytes of `hype` are the same.
 
@@ -865,3 +829,7 @@ Needs: backend-6, backend-7, backend-8, backend-25      Waits for the owner: not
 - [ ] 19 names in `codegen/src`, 17 in `ir/src` and 5 in `link/src` are imported and never written again: in `codegen/src` in `aarch64/{runtime,vector}`, `allocate`, `allocate/tests`, `locate`, `locate/tests`, `scopes`, `writer`, `x86_64/{runtime,vector}` and `x86_64/runtime/linux`; in `ir/src` in `build`, `build/{bodied,float,variables,vector,wait}`, `c_rules`, `dominators`, `simplify`, `tracker` and `vectors`; in `link/src` in `dwarf/{frames,types,variables}`,
       `elf/dynamic` and `pdb`. Target: they go. Test: the packages check with no error.
 
+
+## Changed
+
+- **backend-4**: the function that C calls with a comparison of `u64` parts is `compared` in the program of `a_library_of_c_calls_functions_of_the_program` and not one of the random calls: those call other functions, for which every register is saved anyway.

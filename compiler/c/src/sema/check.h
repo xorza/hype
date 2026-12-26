@@ -76,6 +76,8 @@ void type_mismatch(Checker *c, const Node *n, Type want, Type actual);
 bool require_type(Checker *c, const Node *n, Type want, Type actual);
 Type hint(Checker *c, const Node *n);
 void check_discard(Checker *c, const Node *at, Type type);
+// What a block or an arm gives: a value, also where the whole may be a place.
+Expr *check_tail(Checker *c, const Node *n, Type want, Expect expect);
 Expr *check_as(Checker *c, const Node *n, Type want, Expect expect);
 bool read_integer(Checker *c, const Node *n, Type type, uint64_t *bits);
 typedef struct {

@@ -104,6 +104,9 @@ fn all_gathered() -> u32 {
     hash
 }
 
+@cold
+fn narrowed(wide: f32) -> Option[f16] { f16.checked_from(wide) }
+
 fn main(heap: Heap)
         uses Out {
     let tenth: f16 = 0.1
@@ -118,6 +121,7 @@ fn main(heap: Heap)
     Out.print("${(-5376.0_f16).mul_add(1.890625, -0.00021076202)}")
 
     Out.print("${f16.from(65_519.0_f32)} ${f16.checked_from(65_520.0_f32)}")
+    Out.print("${narrowed(-65_519.0)} ${narrowed(-65_520.0)} ${narrowed(-70_000.0)}")
     Out.print("${f16.checked_from(65_519_u16)} ${f16.checked_from(65_520_u16)} ${f16.checked_from(-65_520_i32)}")
     Out.print("${f16.from(1.0_f64 / 3.0)} ${f16.checked_from(1e300_f64)} ${f16.from(-7_i8)}")
     Out.print("${i32.from(-2.9_f16)} ${u8.checked_from(256.0_f16)} ${u8.checked_from(255.9_f16)}")

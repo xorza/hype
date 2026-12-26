@@ -1,0 +1,169 @@
+//- package
+name = "corpus.err_comptime_undefined"
+unsafe = true
+//- main
+// What `unsafe` code did that has no meaning ends the computing of a value and not the compiler: a
+// value for each way there is, then those of places that are far from any memory.
+use core.alloc.{Alloc, Heap}
+use core.ptr.from_address
+use core.slice.from_parts
+use core.sync.Mutex
+
+struct Pair { a: u64, b: u64 }
+
+@layout(c)
+struct Tagged { tag: u8, value: i64 }
+
+enum Light { Red, Green }
+
+comptime TABLE = [1_i64, 2]
+
+@intrinsic
+unsafe fn copy_bytes(from: *u8, to: *mut u8, size: usize)
+
+@intrinsic
+unsafe fn unlock(word: *mut u64)
+
+fn local() -> *i64 {
+    let x = 7_i64
+    &x
+}
+
+comptime OUT_OF_BOUNDS = fn(heap: Heap) -> isize {
+    let values = [1_i64, 2, 3]
+    let p: *i64 = &values[0]
+    unsafe { p.add(4).offset_from(p) }
+}
+
+comptime DEAD = fn(heap: Heap) -> i64 {
+    let p = local()
+    unsafe { *p }
+}
+
+comptime READ_ONLY = fn(heap: Heap) -> i64 {
+    let first: *i64 = &TABLE[0]
+    let first: *mut i64 = unsafe { first.cast_mut() }
+    unsafe { *first = 3 }
+    TABLE[0]
+}
+
+comptime UNSET = fn(heap: Heap) -> u8 {
+    let tagged = Tagged(tag: 1, value: 2)
+    let p: *Tagged = &tagged
+    let bytes: *u8 = p.cast()
+    unsafe { *bytes.add(1) }
+}
+
+comptime MISALIGNED = fn(heap: Heap) -> i64 {
+    let values = [1_i64, 2]
+    let p: *i64 = &values[0]
+    let bytes: *u8 = p.cast()
+    let inside: *i64 = unsafe { bytes.add(1) }.cast()
+    unsafe { *inside }
+}
+
+comptime NO_POINTER = fn(heap: Heap) -> i64 {
+    let x = 8_i64
+    let p: *i64 = &x
+    let as_pointer: **i64 = p.cast()
+    unsafe { **as_pointer }
+}
+
+comptime POINTER_READ = fn(heap: Heap) -> usize {
+    let x = 7_i64
+    let p: *i64 = &x
+    p.address() + 1
+}
+
+comptime INVALID = fn(heap: Heap) -> bool {
+    let two = 2_u8
+    let p: *u8 = &two
+    let flag: *bool = p.cast()
+    unsafe { *flag }
+}
+
+comptime FREE_MISMATCH = fn(heap: Heap) -> i32 {
+    let block = heap.alloc(16, 8)
+    unsafe { heap.free(block, 8, 8) }
+    1
+}
+
+comptime APART = fn(heap: Heap) -> isize {
+    let x = 7_i64
+    let y = 8_i64
+    let p: *i64 = &x
+    let q: *i64 = &y
+    unsafe { p.offset_from(q) }
+}
+
+comptime OVERLAP = fn(heap: Heap) -> u8 {
+    mut word = [1_u8, 2, 3, 4, 5, 6, 7, 8]
+    let first: *mut u8 = &mut word[0]
+    unsafe { copy_bytes(first, first.add(3), 4) }
+    word[3]
+}
+
+comptime RELOCKED = fn(heap: Heap) -> i64 {
+    let n = Mutex.new(1_i64)
+    n.lock(|a| n.lock(|b| *a + *b))
+}
+
+comptime NOT_LOCKED = fn(heap: Heap) -> u64 {
+    mut word = 0_u64
+    unsafe { unlock(&mut word) }
+    word
+}
+
+// A field of a value, a value of a slice and a tag, each at a number near the last address or past it.
+comptime FAR: usize = 0xffff_ffff_ffff_fff8
+
+comptime FIELD = fn(heap: Heap) -> u64 {
+    let p: *mut Pair = from_address(FAR) else { return 0 }
+    unsafe { (*p).b }
+}
+
+comptime ELEMENT = fn(heap: Heap) -> u64 {
+    let x = 7_u64
+    let p: *u64 = &x
+    let values = unsafe { from_parts(p, 1 << 62) }
+    values[1 << 61]
+}
+
+comptime VARIANT = fn(heap: Heap) -> i32 {
+    let p: *mut Light = from_address(FAR) else { return 0 }
+    match unsafe { *p } {
+        .Red => 1,
+        .Green => 2,
+    }
+}
+
+trait Shape { fn area(self: &Self) -> i32 }
+
+trait Other { fn other(self: &Self) -> i32 }
+
+impl Shape for Pair { fn area(self: &Self) -> i32 { 1 } }
+
+impl Other for Pair { fn other(self: &Self) -> i32 { 2 } }
+
+@layout(c)
+struct Raw { at: *Pair, table: usize }
+
+// A table that is none, and one of another trait.
+comptime NO_TABLE = fn(heap: Heap) -> i32 {
+    let pair = Pair(a: 1, b: 2)
+    let raw = Raw(at: &pair, table: 999)
+    let raw: *Raw = &raw
+    let shape: *&dyn Shape = raw.cast()
+    unsafe { *shape }.area()
+}
+
+comptime OTHER_TABLE = fn(heap: Heap) -> i32 {
+    let pair = Pair(a: 1, b: 2)
+    let other: &dyn Other = &pair
+    let shape: &dyn Shape = &pair
+    let other: *&dyn Other = &other
+    let taken: *&dyn Shape = other.cast()
+    unsafe { *taken }.area() + shape.area()
+}
+
+fn main() { }

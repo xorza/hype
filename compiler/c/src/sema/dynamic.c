@@ -121,6 +121,10 @@ static void check_declared(Checker *c, const Node *at, Type object) {
         }
         const Syntax *syntax = &item->module->syntax;
         for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
+            // Any other item in a trait is an error of its own, and an `impl` has no name.
+            if (n->kind != N_FN && n->kind != N_ASSOC_TYPE) {
+                continue;
+            }
             const Token *name = token_of(n, R_NAME);
             if (n->kind == N_ASSOC_TYPE) {
                 const char *text = combine(c->arena, of, " does not say what its `",
@@ -128,7 +132,7 @@ static void check_declared(Checker *c, const Node *at, Type object) {
                 no_dyn(c, at, item, name, combine(c->arena, text, "` is", ""));
                 return;
             }
-            const char *why = n->kind == N_FN ? unavailable(syntax, n) : NULL;
+            const char *why = unavailable(syntax, n);
             if (!why) {
                 continue;
             }

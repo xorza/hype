@@ -1,0 +1,105 @@
+src/main.hype:28:10: error: computing `OUT_OF_BOUNDS`: a value is read or written past its end, or a pointer moved past it
+comptime OUT_OF_BOUNDS = fn(heap: Heap) -> isize {
+         ^^^^^^^^^^^^^
+src/main.hype:31:14: note: here
+    unsafe { p.add(4).offset_from(p) }
+             ^^^^^^^^
+src/main.hype:34:10: error: computing `DEAD`: a reference or a pointer is used after what it refers to ended
+comptime DEAD = fn(heap: Heap) -> i64 {
+         ^^^^
+src/main.hype:36:14: note: here
+    unsafe { *p }
+             ^^
+src/main.hype:39:10: error: computing `READ_ONLY`: the program's data, which never changes, is written to
+comptime READ_ONLY = fn(heap: Heap) -> i64 {
+         ^^^^^^^^^
+src/main.hype:42:14: note: here
+    unsafe { *first = 3 }
+             ^^^^^^^^^^
+src/main.hype:46:10: error: computing `UNSET`: a byte that was never written is read
+comptime UNSET = fn(heap: Heap) -> u8 {
+         ^^^^^
+src/main.hype:50:14: note: here
+    unsafe { *bytes.add(1) }
+             ^^^^^^^^^^^^^
+src/main.hype:53:10: error: computing `MISALIGNED`: a value is read or written where its alignment is not
+comptime MISALIGNED = fn(heap: Heap) -> i64 {
+         ^^^^^^^^^^
+src/main.hype:58:14: note: here
+    unsafe { *inside }
+             ^^^^^^^
+src/main.hype:61:10: error: computing `NO_POINTER`: bytes that hold no pointer are used as one
+comptime NO_POINTER = fn(heap: Heap) -> i64 {
+         ^^^^^^^^^^
+src/main.hype:65:14: note: here
+    unsafe { **as_pointer }
+             ^^^^^^^^^^^^
+src/main.hype:68:10: error: computing `POINTER_READ`: the bytes of a pointer are read as a number
+comptime POINTER_READ = fn(heap: Heap) -> usize {
+         ^^^^^^^^^^^^
+src/main.hype:71:5: note: here
+    p.address() + 1
+    ^^^^^^^^^^^^^^^
+src/main.hype:74:10: error: computing `INVALID`: a value is read that its type does not have
+comptime INVALID = fn(heap: Heap) -> bool {
+         ^^^^^^^
+src/main.hype:78:14: note: here
+    unsafe { *flag }
+             ^^^^^
+src/main.hype:81:10: error: computing `FREE_MISMATCH`: memory is freed that the heap did not give, or with another size or alignment than it was asked
+comptime FREE_MISMATCH = fn(heap: Heap) -> i32 {
+         ^^^^^^^^^^^^^
+hype.core/src/alloc.hype:40:18: note: here
+        unsafe { heap_free(pointer, size, align) }
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:87:10: error: computing `APART`: the distance of two pointers is asked that do not point into one value a whole number of values apart
+comptime APART = fn(heap: Heap) -> isize {
+         ^^^^^
+src/main.hype:92:14: note: here
+    unsafe { p.offset_from(q) }
+             ^^^^^^^^^^^^^^^^
+src/main.hype:95:10: error: computing `OVERLAP`: bytes are copied to a place that shares some with where they are
+comptime OVERLAP = fn(heap: Heap) -> u8 {
+         ^^^^^^^
+src/main.hype:98:14: note: here
+    unsafe { copy_bytes(first, first.add(3), 4) }
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:102:10: error: computing `RELOCKED`: a lock is taken again inside itself, which would wait for ever
+comptime RELOCKED = fn(heap: Heap) -> i64 {
+         ^^^^^^^^
+hype.core/src/sync.hype:25:13: note: here
+            lock(word)
+            ^^^^^^^^^^
+src/main.hype:107:10: error: computing `NOT_LOCKED`: a lock is given up that is not held
+comptime NOT_LOCKED = fn(heap: Heap) -> u64 {
+         ^^^^^^^^^^
+src/main.hype:109:14: note: here
+    unsafe { unlock(&mut word) }
+             ^^^^^^^^^^^^^^^^^
+src/main.hype:116:10: error: computing `FIELD`: bytes that hold no pointer are used as one
+comptime FIELD = fn(heap: Heap) -> u64 {
+         ^^^^^
+src/main.hype:118:14: note: here
+    unsafe { (*p).b }
+             ^^^^^^
+src/main.hype:121:10: error: computing `ELEMENT`: a value is read or written past its end, or a pointer moved past it
+comptime ELEMENT = fn(heap: Heap) -> u64 {
+         ^^^^^^^
+src/main.hype:125:5: note: here
+    values[1 << 61]
+    ^^^^^^^^^^^^^^^
+src/main.hype:130:20: error: this is behind a pointer, and what is not copyable is not moved out of one
+    match unsafe { *p } {
+                   ^^
+src/main.hype:148:10: error: computing `NO_TABLE`: a value is read that its type does not have
+comptime NO_TABLE = fn(heap: Heap) -> i32 {
+         ^^^^^^^^
+src/main.hype:153:5: note: here
+    unsafe { *shape }.area()
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:156:10: error: computing `OTHER_TABLE`: a value is read that its type does not have
+comptime OTHER_TABLE = fn(heap: Heap) -> i32 {
+         ^^^^^^^^^^^
+src/main.hype:162:5: note: here
+    unsafe { *taken }.area() + shape.area()
+    ^^^^^^^^^^^^^^^^^^^^^^^^

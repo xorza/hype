@@ -181,12 +181,55 @@ fn held(x: i64) -> i64
     named(0).scaled(x) + written(0).scaled(1)
 }
 
+// A value of the type that is in force for an effect has its own methods, where the body is checked
+// for each type too, as what the function's own bounds give it.
+struct Ticks { at: i64, step: i64 }
+
+impl Ticks {
+    fn now(self: &Self) -> i64 {
+        -1
+    }
+}
+
+impl Clock for Ticks {
+    fn now(self: &mut Self) -> i64 {
+        self.at
+    }
+}
+
+trait Stepped {
+    fn step(self: &Self) -> i64
+}
+
+impl Stepped for Ticks {
+    fn step(self: &Self) -> i64 {
+        self.step
+    }
+}
+
+fn read[T: Stepped](x: &T, ticks: &Ticks) -> i64
+        uses Clock {
+    mut fields = 0_i64
+    comptime for _field in T.fields {
+        fields += 1
+    }
+    ticks.now() + x.step() * 10 + fields * 100 + Clock.now() * 1000
+}
+
 fn main(heap: Heap)
         uses First, out.Out {
     with Scale = By(times: 3) {
         out.Out.print(held(5))
     }
     out.Out.print(First.first())
+    let ticks = Ticks(at: 3, step: 4)
+    // 3000 + 200 + 40 - 1, then 1000 of the clock of another type
+    with Clock = Ticks(at: 3, step: 5) {
+        out.Out.print(read(&ticks, &ticks))
+    }
+    with Clock = Fake(t: 0) {
+        out.Out.print(read(&ticks, &ticks))
+    }
     mut values: Vec[i64] = Vec.new(heap)
     with Out = Kept(values: &mut values) {
         all()

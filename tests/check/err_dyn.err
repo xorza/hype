@@ -157,3 +157,6 @@ fn unsaid(tagged: &dyn Tagged, labelled: &dyn Labelled) { }
 src/main.hype:177:10: note: declared here
     type Tag
          ^^^
+src/main.hype:189:5: error: a trait holds functions and associated types alone
+    impl Square { }
+    ^^^^^^^^^^^^^^^
