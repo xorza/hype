@@ -1,0 +1,280 @@
+//! The matrices, held to numbers worked out by hand.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.string.String
+use mat3.Mat3
+use mat4.Mat4
+use placement.Placement
+use projection.{Orthographic, Perspective}
+use quat.Quat
+use vec3.Vec3
+use vec4.Vec4
+use view.View
+
+fn counted() -> Mat4 {
+    Mat4.of_columns(
+        [
+            Vec4(x: 1.0, y: 2.0, z: 3.0, w: 4.0),
+            Vec4(x: 5.0, y: 6.0, z: 7.0, w: 8.0),
+            Vec4(x: 9.0, y: 10.0, z: 11.0, w: 12.0),
+            Vec4(x: 13.0, y: 14.0, z: 15.0, w: 16.0),
+        ],
+    )
+}
+
+fn other() -> Mat4 {
+    Mat4.of_columns(
+        [
+            Vec4(x: 2.0, y: 0.0, z: 1.0, w: 0.0),
+            Vec4(x: 0.0, y: -1.0, z: 3.0, w: 0.0),
+            Vec4(x: 4.0, y: 0.0, z: 0.0, w: 1.0),
+            Vec4(x: 1.0, y: 1.0, z: 1.0, w: 1.0),
+        ],
+    )
+}
+
+test "a product is each row by each column" {
+    let product = Mat4.of_columns(
+        [
+            Vec4(x: 11.0_f32, y: 14.0, z: 17.0, w: 20.0),
+            Vec4(x: 22.0, y: 24.0, z: 26.0, w: 28.0),
+            Vec4(x: 17.0, y: 22.0, z: 27.0, w: 32.0),
+            Vec4(x: 28.0, y: 32.0, z: 36.0, w: 40.0),
+        ],
+    )
+    assert(counted() * other() == product)
+    assert(other() * counted() != product)
+    assert(counted() * Mat4.ONE == counted())
+    assert(Mat4.ONE * counted() == counted())
+    // 1 * 1 + 5 * 2 - 9 * 1 + 13 * 3, and so on.
+    let v = counted() * Vec4(x: 1.0, y: 2.0, z: -1.0, w: 3.0)
+    assert(v == Vec4(x: 41.0, y: 46.0, z: 51.0, w: 56.0))
+    let small = Mat3.of_columns(
+        [
+            Vec3(x: 0.0_f64, y: 2.0, z: 1.0),
+            Vec3(x: 4.0, y: 0.0, z: -1.0),
+            Vec3(x: 1.0, y: 1.0, z: 0.0),
+        ],
+    )
+    let by = Mat3.of_columns(
+        [
+            Vec3(x: 1.0_f64, y: 2.0, z: 0.0),
+            Vec3(x: 0.0, y: 1.0, z: 3.0),
+            Vec3(x: 2.0, y: 0.0, z: 1.0),
+        ],
+    )
+    let product = Mat3.of_columns(
+        [
+            Vec3(x: 8.0_f64, y: 2.0, z: -1.0),
+            Vec3(x: 7.0, y: 3.0, z: -1.0),
+            Vec3(x: 1.0, y: 5.0, z: 2.0),
+        ],
+    )
+    assert(small * by == product)
+    assert(small * Vec3(x: 1.0, y: 2.0, z: 0.0) == product.column(0))
+}
+
+test "a place is moved and a direction is not" {
+    let m = Mat4.of_columns(
+        [
+            Vec4(x: 0.0_f32, y: 2.0, z: 0.0, w: 0.0),
+            Vec4(x: -1.0, y: 0.0, z: 0.0, w: 0.0),
+            Vec4(x: 0.0, y: 0.0, z: 3.0, w: 0.0),
+            Vec4(x: 10.0, y: 20.0, z: 30.0, w: 1.0),
+        ],
+    )
+    let v = Vec3(x: 1.0_f32, y: 2.0, z: 3.0)
+    assert(m.point(v) == Vec3(x: 8.0, y: 22.0, z: 39.0))
+    assert(m.direction(v) == Vec3(x: -2.0, y: 2.0, z: 9.0))
+    assert(m * v.with_w(1.0) == m.point(v).with_w(1.0))
+    assert(m * v.with_w(0.0) == m.direction(v).with_w(0.0))
+}
+
+test "the rows of one are the columns of the other" {
+    assert(counted().column(1) == Vec4(x: 5.0, y: 6.0, z: 7.0, w: 8.0))
+    assert(counted().transposed().column(1) == Vec4(x: 2.0, y: 6.0, z: 10.0, w: 14.0))
+    assert(counted().transposed().column(3) == Vec4(x: 4.0, y: 8.0, z: 12.0, w: 16.0))
+    assert(counted().transposed().transposed() == counted())
+    let small = Mat3.of_columns([Vec3.X, Vec3.X, Vec3.Z]).transposed()
+    assert(small == Mat3.of_columns([Vec3(x: 1.0_f32, y: 1.0, z: 0.0), Vec3.ZERO, Vec3.Z]))
+}
+
+test "what a determinant is" {
+    assert(Mat4[f32].ONE.determinant() == 1.0)
+    assert(counted().determinant() == 0.0)
+    assert(other().determinant() == 11.0)
+    // Of two rows in turn the sign is the other.
+    let turned = Mat3.of_columns([Vec3.Y, Vec3[f32].X * 2.0, Vec3.Z])
+    assert(turned.determinant() == -2.0)
+}
+
+test "an inverse undoes" {
+    let m = Mat4.of_columns(
+        [
+            Vec4(x: 2.0_f32, y: 0.0, z: 0.0, w: 0.0),
+            Vec4(x: 1.0, y: 4.0, z: 0.0, w: 0.0),
+            Vec4(x: 3.0, y: -2.0, z: 1.0, w: 0.0),
+            Vec4(x: 0.0, y: 5.0, z: 8.0, w: -2.0),
+        ],
+    )
+    // A sixteenth has all its digits in an `f32`.
+    let inverse = Mat4.of_columns(
+        [
+            Vec4(x: 0.5_f32, y: 0.0, z: 0.0, w: 0.0),
+            Vec4(x: -0.125, y: 0.25, z: 0.0, w: 0.0),
+            Vec4(x: -1.75, y: 0.5, z: 1.0, w: 0.0),
+            Vec4(x: -7.3125, y: 2.625, z: 4.0, w: -0.5),
+        ],
+    )
+    assert(m.determinant() == -16.0)
+    assert(m.inverse() == Some(inverse))
+    assert(inverse.inverse() == Some(m))
+    assert(m.transposed().inverse() == Some(inverse.transposed()))
+    let small = Mat3.of_columns(
+        [
+            Vec3(x: 0.0_f32, y: 2.0, z: 1.0),
+            Vec3(x: 4.0, y: 0.0, z: -1.0),
+            Vec3(x: 1.0, y: 1.0, z: 0.0),
+        ],
+    )
+    let undoes = Mat3.of_columns(
+        [
+            Vec3(x: 0.5_f32, y: 0.5, z: -1.0),
+            Vec3(x: -0.5, y: -0.5, z: 2.0),
+            Vec3(x: 2.0, y: 1.0, z: -4.0),
+        ],
+    )
+    assert(small.inverse() == Some(undoes))
+}
+
+test "what nothing undoes has no inverse" {
+    assert(counted().inverse() is None)
+    assert(Mat3[f64].of_columns([Vec3.X, Vec3.Y, Vec3.ZERO]).inverse() is None)
+    let infinite = 1.0_f32 / 0.0
+    assert(Mat3[f32].of_columns([Vec3[f32].X * infinite, Vec3.Y, Vec3.Z]).inverse() is None)
+    // One over 2 to the power of -129 is past `f32`.
+    let least = 1.4693679e-39_f32
+    assert(Mat3[f32].of_columns([Vec3[f32].X * least, Vec3.Y, Vec3.Z]).inverse() is None)
+}
+
+/// Whether each part is `1` where `ONE` has it, and else `0`, up to `error`.
+fn is_one(m: &Mat4, error: f32) -> bool {
+    for at in 0..4_usize {
+        let beside = m.column(at) - Mat4.ONE.column(at)
+        let size = beside.abs()
+        if !(size.x <= error && size.y <= error && size.z <= error && size.w <= error) {
+            return false
+        }
+    }
+    true
+}
+
+@cases(500)
+test "a matrix by its inverse is one" fn(bits: u64) {
+    // Whole numbers from -8 to 7, so each product of three, 512 at most, and the sums of six and of twenty-four
+    // of them are exact. What is rounded is one over the determinant, the product with it, and four sums as the
+    // two are multiplied: six times, by a half of 2 to the power of -23. The sums are of four products of 8
+    // and 6 * 512 / determinant.
+    mut left = bits
+    mut cells = Array[f32, 16].filled(0.0)
+    for cell in cells.iter_mut() {
+        *cell = f32.from(left & 15) - 8.0
+        left = left >> 4
+    }
+    let column = |at: usize| {
+        Vec4(x: cells[at], y: cells[at + 1], z: cells[at + 2], w: cells[at + 3])
+    }
+    let m = Mat4.of_columns([column(0), column(4), column(8), column(12)])
+    let size = m.determinant().abs()
+    match m.inverse() {
+        Some(inverse) => {
+            let error = 6.0 * 0.5 * 1.1920929e-7 * 4.0 * 8.0 * 6.0 * 512.0 / size
+            assert(is_one(&(m * inverse), error))
+            assert(is_one(&(inverse * m), error))
+        },
+        None => assert(size == 0.0),
+    }
+}
+
+test "a thing is scaled, turned and put in its place" {
+    let stretched = Placement(
+        at: Vec3(x: 1.0_f32, y: 0.0, z: 5.0),
+        scaled: Vec3(x: 2.0, y: 3.0, z: 4.0),
+    )
+    assert(stretched.matrix().point(Vec3.ONE) == Vec3(x: 3.0, y: 3.0, z: 9.0))
+    // A half turn about `y` takes x and z to the other side, exactly for this quaternion.
+    let half = Quat(x: 0.0_f32, y: 1.0, z: 0.0, w: 0.0)
+    let all = Placement(at: Vec3.X, turned: half, scaled: Vec3(x: 2.0, y: 3.0, z: 4.0))
+    assert(all.matrix().point(Vec3.ONE) == Vec3(x: -1.0, y: 3.0, z: -4.0))
+    assert(Placement[f64]().matrix() == Mat4.ONE)
+}
+
+test "an eye sees what is before it at negative z" {
+    let view = View(eye: Vec3(x: 0.0_f32, y: 0.0, z: 5.0), target: Vec3.ZERO)
+    let m = view.matrix() else { panic("it looks somewhere") }
+    assert(m.point(Vec3.ZERO) == Vec3(x: 0.0, y: 0.0, z: -5.0))
+    assert(m.point(Vec3.X) == Vec3(x: 1.0, y: 0.0, z: -5.0))
+    assert(m.point(Vec3.Y) == Vec3(x: 0.0, y: 1.0, z: -5.0))
+    // From the side of `x`, `z` is to the left.
+    let view = View(eye: Vec3(x: 3.0_f32, y: 1.0, z: 0.0), target: Vec3.Y)
+    let m = view.matrix() else { panic("it looks somewhere") }
+    assert(m.point(Vec3(x: 0.0, y: 2.0, z: 1.0)) == Vec3(x: -1.0, y: 1.0, z: -3.0))
+    // `up` need not be at right angles.
+    let tilted = View(
+        eye: Vec3(x: 3.0_f32, y: 1.0, z: 0.0),
+        target: Vec3.Y,
+        up: Vec3(x: 5.0, y: 1.0, z: 0.0),
+    )
+    assert(tilted.matrix() == Some(m))
+    assert(View(eye: Vec3[f32].ONE, target: Vec3.ONE).matrix() is None)
+    assert(View(eye: Vec3[f32].Y, target: Vec3.ZERO).matrix() is None)
+}
+
+test "what is near has a depth of 1 and what is far one of 0" {
+    // 2 * atan(0.5), so what is 2 ahead shows from -1 to 1 in height.
+    let m = Perspective(fov_y: 0.9272952, aspect: 2.0, near: 0.5).matrix()
+    let near = m * Vec4(x: 0.0, y: 0.0, z: -0.5, w: 1.0)
+    assert(near == Vec4(x: 0.0, y: 0.0, z: 0.5, w: 0.5))
+    let corner = m * Vec4(x: 2.0, y: 1.0, z: -2.0, w: 1.0)
+    // The depth is 0.5 / 2.
+    assert(corner.z == 0.5)
+    assert(corner.w == 2.0)
+    // The angle and its tangent are each rounded once.
+    assert((corner.x - 2.0).abs() <= 4.8e-7)
+    assert((corner.y - 2.0).abs() <= 4.8e-7)
+    let far = m * Vec4(x: 0.0, y: 0.0, z: -1.0e30, w: 1.0)
+    assert(far.z / far.w == 5.0e-31)
+}
+
+test "a box is seen with no perspective" {
+    let screen = Orthographic(left: 0.0, right: 1024.0, bottom: 512.0, top: 0.0).matrix()
+    assert(screen.point(Vec3.ZERO) == Vec3(x: -1.0, y: 1.0, z: 0.5))
+    assert(screen.point(Vec3(x: 1024.0, y: 512.0, z: 1.0)) == Vec3(x: 1.0, y: -1.0, z: 1.0))
+    assert(screen.point(Vec3(x: 256.0, y: 128.0, z: -1.0)) == Vec3(x: -0.5, y: 0.5, z: 0.0))
+    let room = Orthographic(left: -1.0, right: 3.0, bottom: -2.0, top: 2.0, near: 2.0, far: 10.0)
+    assert(room.matrix().point(Vec3(x: 3.0, y: -2.0, z: -2.0)) == Vec3(x: 1.0, y: -1.0, z: 1.0))
+    assert(room.matrix().point(Vec3(x: 1.0, y: 0.0, z: -10.0)) == Vec3(x: 0.0, y: 0.0, z: 0.0))
+}
+
+test "a matrix is told by its columns" fn(heap: Heap) {
+    let shown = String.from(heap, "${Mat3[f32].ONE}")
+    let three = "
+        Mat3[f32].of_columns([Vec3[f32](x: 1.0, y: 0.0, z: 0.0), Vec3[f32](x: 0.0, y: 1.0, z: 0.0), Vec3[f32](x: 0.0, y: 0.0, z: 1.0)])
+    "
+    assert(shown.as_str() == three)
+    let first = Mat4.of_columns([Vec4[f64].X, Vec4.ZERO, Vec4.ZERO, Vec4.ZERO])
+    let shown = String.from(heap, "${first}")
+    let four = "
+        Mat4[f64].of_columns([Vec4[f64](x: 1.0, y: 0.0, z: 0.0, w: 0.0), Vec4[f64](x: 0.0, y: 0.0, z: 0.0, w: 0.0), Vec4[f64](x: 0.0, y: 0.0, z: 0.0, w: 0.0), Vec4[f64](x: 0.0, y: 0.0, z: 0.0, w: 0.0)])
+    "
+    assert(shown.as_str() == four)
+    // Nor does it tell of the fourth parts, which an infinity makes a NaN.
+    let infinite = 1.0_f32 / 0.0
+    let ones = Mat3[f32].of_columns([Vec3.ONE, Vec3.ONE, Vec3.ONE])
+    let wide = Mat3.of_columns([Vec3(x: infinite, y: 0.0, z: 0.0), Vec3.Y, Vec3.Z])
+    let product = Mat3.of_columns([Vec3(x: infinite, y: infinite, z: infinite), Vec3.ONE, Vec3.ONE])
+    assert(ones * wide == product)
+    assert(ones * wide != ones)
+}

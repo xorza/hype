@@ -5,4 +5,4 @@ version = "0.1.0"
 unsafe = true
 // The first with Metal 4.
 macos = 26
-dependencies = (std: workspace, platform: workspace)
+dependencies = (std: workspace, platform: workspace, linear: workspace)

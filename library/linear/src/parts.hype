@@ -1,0 +1,181 @@
+//! What each vector does part by part, once for all of them.
+
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.simd.{FloatPart, Part, Simd}
+
+/// A struct whose fields are all of the type `Number`, which is a float's where a function says so.
+pub trait Parts: Copy {
+    type Number: Part
+
+    fn filled(part: Self.Number) -> Self {
+        Self(comptime for f in Self.fields { f.name: part })
+    }
+
+    /// Each as a number of another type, by its `from`.
+    fn converted[V](from: V) -> Self {
+        Self(comptime for f in Self.fields { f.name: number_from(from.field(f.name)) })
+    }
+
+    fn plus(self: Self, b: Self) -> Self {
+        Self(comptime for f in Self.fields { f.name: self.get(f) + b.get(f) })
+    }
+
+    fn minus(self: Self, b: Self) -> Self {
+        Self(comptime for f in Self.fields { f.name: self.get(f) - b.get(f) })
+    }
+
+    fn times(self: Self, b: Self) -> Self {
+        Self(comptime for f in Self.fields { f.name: self.get(f) * b.get(f) })
+    }
+
+    fn over(self: Self, b: Self) -> Self {
+        Self(comptime for f in Self.fields { f.name: self.get(f) / b.get(f) })
+    }
+
+    fn negated(self: Self) -> Self {
+        Self(comptime for f in Self.fields { f.name: -self.get(f) })
+    }
+
+    fn sizes(self: Self) -> Self {
+        Self(comptime for f in Self.fields { f.name: self.get(f).abs() })
+    }
+
+    fn least(self: Self, b: Self) -> Self {
+        Self(comptime for f in Self.fields { f.name: lesser(self.get(f), b.get(f)) })
+    }
+
+    fn most(self: Self, b: Self) -> Self {
+        Self(comptime for f in Self.fields { f.name: greater(self.get(f), b.get(f)) })
+    }
+
+    fn sum_of_products(self: Self, b: Self) -> Self.Number {
+        mut sum: Self.Number = number(0)
+        comptime for f in Self.fields {
+            sum = sum + self.get(f) * b.get(f)
+        }
+        sum
+    }
+
+    /// Of floats.
+    fn floors(self: Self) -> Self {
+        Self(comptime for f in Self.fields { f.name: self.get(f).floor() })
+    }
+
+    /// Of floats.
+    fn rounds(self: Self) -> Self {
+        Self(comptime for f in Self.fields { f.name: self.get(f).round() })
+    }
+
+    /// Of floats: `self` where `by` is 0 and `to` where it is 1, both exactly.
+    fn between(self: Self, to: Self, by: Self.Number) -> Self {
+        Self(comptime for f in Self.fields {
+            f.name: by.mul_add(to.get(f), (-by).mul_add(self.get(f), self.get(f))),
+        })
+    }
+
+    /// Of floats: its length, right for parts whose squares are too large or too small as well.
+    fn norm(self: Self) -> Self.Number {
+        let squares = self.sum_of_products(self)
+        if is_exact(squares) {
+            return root(squares)
+        }
+        let largest = self.largest()
+        if !is_length(largest) {
+            return largest
+        }
+        let scaled = self.over(Self.filled(largest))
+        product(largest, root(scaled.sum_of_products(scaled)))
+    }
+
+    /// Of floats: it with a length of 1, or `None` where it has no direction, as it is zero or a part is
+    /// not finite.
+    fn direction(self: Self) -> Option[Self] {
+        let largest = self.largest()
+        if !is_length(largest) {
+            return None
+        }
+        let scaled = self.over(Self.filled(largest))
+        Some(scaled.over(Self.filled(root(scaled.sum_of_products(scaled)))))
+    }
+
+    /// Of floats: the size of its largest part, a NaN where one is.
+    fn largest(self: Self) -> Self.Number {
+        mut largest: Self.Number = number(0)
+        comptime for f in Self.fields {
+            largest = greater(largest, self.get(f).abs())
+        }
+        largest
+    }
+}
+
+/// `n` as a part.
+pub fn number[T: Part](n: i8) -> T {
+    number_from(n)
+}
+
+fn number_from[T: Part, U: Part](from: U) -> T {
+    comptime HELD: () = assert(T.is_number)
+    T.from(from)
+}
+
+/// The lesser as the parts of a `Simd` have it: a NaN where either is one, and `-0.0` is less than `0.0`.
+fn lesser[T: Part](a: T, b: T) -> T {
+    Simd[T, 2].filled(a).min(Simd.filled(b)).to_array()[0]
+}
+
+fn greater[T: Part](a: T, b: T) -> T {
+    Simd[T, 2].filled(a).max(Simd.filled(b)).to_array()[0]
+}
+
+/// `a * b - c * d`, rounded about once: where the two are close, what is left is right to the last digit or two,
+/// and `0` where they are equal. As by [Kahan](https://people.eecs.berkeley.edu/~wkahan/Qdrtcs.pdf).
+pub fn difference[T: FloatPart](a: T, b: T, c: T, d: T) -> T {
+    comptime HELD: () = assert(T.is_number)
+    let less = c * d
+    a.mul_add(b, -less) + (-c).mul_add(d, less)
+}
+
+fn root[T: Part](of: T) -> T {
+    comptime HELD: () = assert(T.is_number)
+    of.sqrt()
+}
+
+fn product[T: Part](a: T, b: T) -> T {
+    comptime HELD: () = assert(T.is_number)
+    a * b
+}
+
+pub fn is_above[T: Part](a: T, b: T) -> bool {
+    comptime HELD: () = assert(T.is_number)
+    a > b
+}
+
+/// Whether something is as long as this: it is above 0 and finite.
+fn is_length[T: Part](size: T) -> bool {
+    comptime INFINITY: T = T.from(1_u8) / T.from(0_u8)
+    size > T.from(0_u8) && size < INFINITY
+}
+
+/// Whether a sum of squares has lost nothing to one that is too large, or too small for a normal number:
+/// it is above the smallest of those over the distance from 1 to the next number.
+fn is_exact[T: Part](squares: T) -> bool {
+    comptime HALVINGS = match T.name {
+        "f16" => 14 - 10,
+        "f32" => 126 - 23,
+        "f64" => 1022 - 52_i32,
+        _ => panic("a part that is a float is one of these"),
+    }
+    comptime LEAST: T = halved(T.from(1_u8), HALVINGS)
+    squares > LEAST && is_length(squares)
+}
+
+fn halved[T: Part](of: T, times: i32) -> T {
+    comptime HALF: T = T.from(1_u8) / T.from(2_u8)
+    mut left = of
+    for _ in 0..times {
+        left = left * HALF
+    }
+    left
+}

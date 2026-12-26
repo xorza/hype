@@ -1,0 +1,172 @@
+use core.cmp.Eq
+use core.fmt.Show
+use core.hash.Hash
+use core.marker.Copy
+use core.ops.{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Neg, Sub, SubAssign}
+use core.simd.{FloatPart, Part}
+use parts.{Parts, number}
+use vec3.Vec3
+
+/// Four numbers: a color with its opacity, a place before the division by `w`.
+@derive(Copy, Eq, Hash, Show)
+export struct Vec4[T: Part = f32] { export x: T, export y: T, export z: T, export w: T }
+
+impl[T: Part] Parts for Vec4[T] {
+    type Number = T
+}
+
+impl[T: Part] Vec4[T] {
+    export comptime ZERO: Self = Self.filled(number[T](0))
+    export comptime ONE: Self = Self.filled(number[T](1))
+    export comptime X: Self = Vec4(x: number(1), y: number(0), z: number(0), w: number(0))
+    export comptime Y: Self = Vec4(x: number(0), y: number(1), z: number(0), w: number(0))
+    export comptime Z: Self = Vec4(x: number(0), y: number(0), z: number(1), w: number(0))
+    export comptime W: Self = Vec4(x: number(0), y: number(0), z: number(0), w: number(1))
+
+    /// Each part as `T.from` gives it: a panic where one does not fit.
+    export fn from_each[U: Part](from: Vec4[U]) -> Self {
+        Self.converted(from)
+    }
+
+    export fn dot(self: Self, b: Self) -> T {
+        self.sum_of_products(b)
+    }
+
+    /// The lesser of the two at each part: a NaN where either is one, and `-0.0` is less than `0.0`.
+    export fn min(self: Self, b: Self) -> Self {
+        self.least(b)
+    }
+
+    /// The greater of the two at each part, as `min`.
+    export fn max(self: Self, b: Self) -> Self {
+        self.most(b)
+    }
+
+    export fn xyz(self: Self) -> Vec3[T] {
+        Vec3(x: self.x, y: self.y, z: self.z)
+    }
+}
+
+impl[T: Part + Neg] Vec4[T] {
+    /// Each part without its sign.
+    export fn abs(self: Self) -> Self {
+        self.sizes()
+    }
+}
+
+impl[T: FloatPart] Vec4[T] {
+    /// Right for parts whose squares are past what `T` holds as well.
+    export fn length(self: Self) -> T {
+        self.norm()
+    }
+
+    /// With no square root, so cheaper where two lengths are compared.
+    export fn length_squared(self: Self) -> T {
+        self.sum_of_products(self)
+    }
+
+    export fn distance(self: Self, to: Self) -> T {
+        (self - to).norm()
+    }
+
+    /// It with a length of 1: `None` where it is zero or a part is not finite, which has no direction.
+    export fn normalized(self: Self) -> Option[Self] {
+        self.direction()
+    }
+
+    /// The place on the way to `to`: `self` at 0 and `to` at 1, both exactly.
+    export fn lerp(self: Self, to: Self, by: T) -> Self {
+        self.between(to, by)
+    }
+
+    export fn floor(self: Self) -> Self {
+        self.floors()
+    }
+
+    /// Each part to the nearest whole number, of two as near the one further from zero.
+    export fn round(self: Self) -> Self {
+        self.rounds()
+    }
+}
+
+impl[T: Part] Add[Vec4[T]] for Vec4[T] {
+    type Output = Self
+
+    fn add(self: Self, b: Self) -> Self {
+        self.plus(b)
+    }
+}
+
+impl[T: Part] Sub[Vec4[T]] for Vec4[T] {
+    type Output = Self
+
+    fn sub(self: Self, b: Self) -> Self {
+        self.minus(b)
+    }
+}
+
+impl[T: Part] Mul[Vec4[T]] for Vec4[T] {
+    type Output = Self
+
+    /// Part by part, as in GLSL. `dot` and `cross` have names.
+    fn mul(self: Self, b: Self) -> Self {
+        self.times(b)
+    }
+}
+
+impl[T: Part] Div[Vec4[T]] for Vec4[T] {
+    type Output = Self
+
+    /// Part by part.
+    fn div(self: Self, b: Self) -> Self {
+        self.over(b)
+    }
+}
+
+impl[T: Part] Mul[T] for Vec4[T] {
+    type Output = Self
+
+    fn mul(self: Self, by: T) -> Self {
+        self.times(Self.filled(by))
+    }
+}
+
+impl[T: Part] Div[T] for Vec4[T] {
+    type Output = Self
+
+    fn div(self: Self, by: T) -> Self {
+        self.over(Self.filled(by))
+    }
+}
+
+impl[T: Part + Neg] Neg for Vec4[T] {
+    type Output = Self
+
+    fn neg(self: Self) -> Self {
+        self.negated()
+    }
+}
+
+impl[T: Part] AddAssign[Vec4[T]] for Vec4[T] {
+    fn add_assign(self: &mut Self, b: Self) {
+        *self = *self + b
+    }
+}
+
+impl[T: Part] SubAssign[Vec4[T]] for Vec4[T] {
+    fn sub_assign(self: &mut Self, b: Self) {
+        *self = *self - b
+    }
+}
+
+impl[T: Part] MulAssign[T] for Vec4[T] {
+    fn mul_assign(self: &mut Self, by: T) {
+        *self = *self * by
+    }
+}
+
+impl[T: Part] DivAssign[T] for Vec4[T] {
+    fn div_assign(self: &mut Self, by: T) {
+        *self = *self / by
+    }
+}

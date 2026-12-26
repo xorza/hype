@@ -1,0 +1,130 @@
+//! The vectors, held to numbers worked out by hand.
+
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use vec2.Vec2
+use vec3.Vec3
+use vec4.Vec4
+
+comptime INFINITY = 1.0_f32 / 0.0
+comptime NO_NUMBER = 0.0_f32 / 0.0
+
+test "each operator works part by part" {
+    let a = Vec3(x: 1_i32, y: -2, z: 3)
+    let b = Vec3(x: 4_i32, y: 5, z: -6)
+    assert(a + b == Vec3(x: 5, y: 3, z: -3))
+    assert(a - b == Vec3(x: -3, y: -7, z: 9))
+    assert(a * b == Vec3(x: 4, y: -10, z: -18))
+    assert(b / a == Vec3(x: 4, y: -2, z: -2))
+    assert(a * 3 == Vec3(x: 3, y: -6, z: 9))
+    assert(b / 2 == Vec3(x: 2, y: 2, z: -3))
+    assert(-a == Vec3(x: -1, y: 2, z: -3))
+    assert(a.abs() == Vec3(x: 1, y: 2, z: 3))
+    assert(a.min(b) == Vec3(x: 1, y: -2, z: -6))
+    assert(a.max(b) == Vec3(x: 4, y: 5, z: 3))
+    // 4 - 10 - 18
+    assert(a.dot(b) == -24)
+    let c = Vec2(x: 1.5_f64, y: 2.0)
+    assert(c * c + c / 0.5 - Vec2.ONE == Vec2(x: 4.25, y: 7.0))
+    let d = Vec4(x: 1_u8, y: 2, z: 3, w: 4)
+    assert(d * d + Vec4.W == Vec4(x: 1, y: 4, z: 9, w: 17))
+    assert(d.dot(Vec4.ONE) == 10)
+}
+
+test "a vector is changed in its place" {
+    mut a = Vec2(x: 1_i64, y: 2)
+    a += Vec2(x: 10, y: 20)
+    assert(a == Vec2(x: 11, y: 22))
+    a -= Vec2.X
+    assert(a == Vec2(x: 10, y: 22))
+    a *= 3
+    assert(a == Vec2(x: 30, y: 66))
+    a /= 4
+    assert(a == Vec2(x: 7, y: 16))
+}
+
+test "the constants are what they are named" {
+    assert(Vec2[i32].ZERO + Vec2.X + Vec2[i32].Y * 2 == Vec2(x: 1, y: 2))
+    assert(Vec3[i32].X + Vec3[i32].Y * 2 + Vec3[i32].Z * 3 == Vec3(x: 1, y: 2, z: 3))
+    let each = Vec4[f16].X + Vec4[f16].Y * 2.0 + Vec4[f16].Z * 3.0 + Vec4[f16].W * 4.0
+    assert(each == Vec4(x: 1.0, y: 2.0, z: 3.0, w: 4.0))
+}
+
+test "a vector becomes one of other numbers or of another length" {
+    assert(Vec3[i32].from_each(Vec3(x: 1.9_f32, y: -1.9, z: 0.0)) == Vec3(x: 1, y: -1, z: 0))
+    assert(Vec2[f32].from_each(Vec2(x: 255_u8, y: 0)) == Vec2(x: 255.0, y: 0.0))
+    let v = Vec2(x: 1_u8, y: 2).with_z(3).with_w(4)
+    assert(v == Vec4(x: 1, y: 2, z: 3, w: 4))
+    assert(v.xyz() == Vec3(x: 1, y: 2, z: 3))
+    assert(v.xyz().xy() == Vec2(x: 1, y: 2))
+}
+
+test "a length" {
+    assert(Vec2(x: 3.0_f32, y: -4.0).length() == 5.0)
+    // 4 + 9 + 36
+    assert(Vec3(x: 2.0_f64, y: 3.0, z: 6.0).length() == 7.0)
+    assert(Vec3(x: 2.0_f64, y: 3.0, z: 6.0).length_squared() == 49.0)
+    // 1 + 16 + 16 + 256
+    assert(Vec4(x: 1.0_f32, y: 4.0, z: 4.0, w: 16.0).length() == 17.0)
+    assert(Vec2(x: 1.0_f32, y: 1.0).distance(Vec2(x: 4.0, y: 5.0)) == 5.0)
+    assert(Vec3[f32].ZERO.length() == 0.0)
+}
+
+test "a length is right where the squares are too large or too small" {
+    // 3, 4 and 5 by a power of two, whose square is past `f32`.
+    let long = Vec2(x: 3.0_f32, y: 4.0) * 1.0e20
+    assert(long.length_squared() == INFINITY)
+    assert(near(long.length(), 5.0e20))
+    assert(near(Vec2(x: 3.0e-30_f32, y: 4.0e-30).length(), 5.0e-30))
+    assert(Vec2(x: 300.0_f16, y: 400.0).length() == 500.0)
+    let direction = long.normalized() else { panic("it has one") }
+    assert(near(direction.x, 0.6))
+    assert(near(direction.y, 0.8))
+    assert(Vec2(x: INFINITY, y: 1.0).length() == INFINITY)
+}
+
+/// Whether `a` is `b` but for the two roundings of a division and a product.
+fn near(a: f32, b: f32) -> bool {
+    (a - b).abs() <= b.abs() * 2.4e-7
+}
+
+test "what has no direction is none" {
+    assert(Vec3(x: 0.0_f32, y: 0.0, z: -2.0).normalized() == Some(Vec3(x: 0.0, y: 0.0, z: -1.0)))
+    for v in &[
+        Vec3.ZERO,
+        Vec3(x: INFINITY, y: 0.0, z: 0.0),
+        Vec3(x: 1.0, y: NO_NUMBER, z: 0.0),
+        Vec3(x: 1.0, y: 1.0, z: -INFINITY),
+    ] {
+        assert(v.normalized() is None)
+    }
+}
+
+test "a way between two is exact at its ends" {
+    let a = Vec2(x: 0.1_f32, y: 1.0e8)
+    let b = Vec2(x: 0.7_f32, y: -0.3)
+    assert(a.lerp(b, 0.0) == a)
+    assert(a.lerp(b, 1.0) == b)
+    assert(Vec2(x: 2.0_f32, y: 8.0).lerp(Vec2(x: 4.0, y: 0.0), 0.25) == Vec2(x: 2.5, y: 6.0))
+}
+
+test "floats are rounded part by part, and a NaN stays one" {
+    let v = Vec4(x: 1.5_f32, y: -1.5, z: 2.4, w: -0.2)
+    assert(v.floor() == Vec4(x: 1.0, y: -2.0, z: 2.0, w: -1.0))
+    assert(v.round() == Vec4(x: 2.0, y: -2.0, z: 2.0, w: -0.0))
+    let least = Vec2(x: NO_NUMBER, y: 0.0).min(Vec2(x: 1.0, y: -0.0))
+    assert(least.x != least.x)
+    assert(1.0 / least.y == -INFINITY)
+    let most = Vec2(x: 1.0, y: -0.0).max(Vec2(x: NO_NUMBER, y: 0.0))
+    assert(most.x != most.x)
+    assert(1.0 / most.y == INFINITY)
+}
+
+test "a cross product is at right angles, by the right hand" {
+    assert(Vec3[f32].X.cross(Vec3.Y) == Vec3.Z)
+    assert(Vec3[f32].Y.cross(Vec3.Z) == Vec3.X)
+    assert(Vec3[f32].Z.cross(Vec3.X) == Vec3.Y)
+    // 2 * 6 - 3 * 5, 3 * 4 - 1 * 6, 1 * 5 - 2 * 4
+    let crossed = Vec3(x: 1.0_f32, y: 2.0, z: 3.0).cross(Vec3(x: 4.0, y: 5.0, z: 6.0))
+    assert(crossed == Vec3(x: -3.0, y: 6.0, z: -3.0))
+}

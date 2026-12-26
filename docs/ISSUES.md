@@ -12,6 +12,11 @@
   Metal 4, so nothing is drawn there. On a lit screen the test's own loop stands in for the system's as an edge is held.
 - **`editors/tree-sitter-hype/src/` is of an older `grammar.js`**, in which an `impl` has no `uses`, so an editor marks `impl Log for FileLog uses Fs` as an error.
 - **`run.input` of the C tests reads the input that `ctest` was started with**, so where that is open and nothing is written to it, the case waits its 30 seconds and fails.
+- **The compiler takes the error type of a closure from its first `?`**, also where the place of the call states another: in a function that gives
+  `Result[(), B]`, `run(|| { a()?` and then `b() })` with `fn run[E](f: fn() -> Result[(), E]) -> Result[(), E]` is "expected `Result[(), B]`, found `Result[(), A]`". The bootstrap
+  takes it. `DESIGN.md` says of the type of the first exit that it is refused.
+- **The bootstrap lays out a tuple too small that holds the struct it stands in**: with `struct Shape { n: i32, all: Vec[(name: &Str, shape: Shape)] }` the interpreter stops at
+  `shapes.all[0].shape.n` with "a byte that was never written is read". With a named struct in the tuple's place it does not.
 
 ## Decide
 

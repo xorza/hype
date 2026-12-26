@@ -1,0 +1,29 @@
+use core.marker.Copy
+use core.simd.FloatPart
+use mat3.Mat3
+use mat4.Mat4
+use parts.number
+use quat.Quat
+use vec3.Vec3
+
+/// Where a thing stands: first it is scaled, then it is turned, then it is put in its place.
+@derive(Copy)
+export struct Placement[T: FloatPart = f32] {
+    export at: Vec3[T] = Vec3.ZERO,
+    export turned: Quat[T] = Quat.ONE,
+    export scaled: Vec3[T] = Vec3.ONE,
+}
+
+impl[T: FloatPart] Placement[T] {
+    export fn matrix(self: &Self) -> Mat4[T] {
+        let turn = Mat3.of(self.turned)
+        Mat4.of_columns(
+            [
+                (turn.column(0) * self.scaled.x).with_w(number(0)),
+                (turn.column(1) * self.scaled.y).with_w(number(0)),
+                (turn.column(2) * self.scaled.z).with_w(number(0)),
+                self.at.with_w(number(1)),
+            ],
+        )
+    }
+}

@@ -1,0 +1,115 @@
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use core.ops.Mul
+use core.panic.panic
+use core.simd.{FloatPart, Simd}
+use mat4.{narrow, one_over, wide}
+use quat.Quat
+use vec3.Vec3
+
+/// Three columns of three, as a turn or a stretch about the origin.
+@derive(Copy)
+export struct Mat3[T: FloatPart = f32] {
+    // Each with a fourth part of 0.
+    x: Simd[T, 4],
+    y: Simd[T, 4],
+    z: Simd[T, 4],
+}
+
+impl[T: FloatPart] Mat3[T] {
+    /// What changes nothing.
+    export comptime ONE: Self = Self.of_columns([Vec3.X, Vec3.Y, Vec3.Z])
+
+    export fn of_columns(columns: Array[Vec3[T], 3]) -> Self {
+        Mat3(x: padded(columns[0]), y: padded(columns[1]), z: padded(columns[2]))
+    }
+
+    /// What turns as `quat` does.
+    export fn of(quat: Quat[T]) -> Self {
+        Self.of_columns([quat.turn(Vec3.X), quat.turn(Vec3.Y), quat.turn(Vec3.Z)])
+    }
+
+    /// Column `at`, from 0 on. One past 2 is a panic.
+    export fn column(self: &Self, at: usize) -> Vec3[T] {
+        let column = match at {
+            0 => self.x,
+            1 => self.y,
+            2 => self.z,
+            _ => panic("a matrix of 3 columns has none ${at}"),
+        }
+        narrow(column).xyz()
+    }
+
+    export fn transposed(self: &Self) -> Self {
+        let x = self.column(0)
+        let y = self.column(1)
+        let z = self.column(2)
+        Self.of_columns(
+            [
+                Vec3(x: x.x, y: y.x, z: z.x),
+                Vec3(x: x.y, y: y.y, z: z.y),
+                Vec3(x: x.z, y: y.z, z: z.z),
+            ],
+        )
+    }
+
+    export fn determinant(self: &Self) -> T {
+        self.column(0).cross(self.column(1)).dot(self.column(2))
+    }
+
+    /// What undoes it: `None` where nothing does, as its determinant is 0, or `T` holds no number that is one over
+    /// it.
+    export fn inverse(self: &Self) -> Option[Self] {
+        let x = self.column(0)
+        let y = self.column(1)
+        let z = self.column(2)
+        let xy = x.cross(y)
+        let by = one_over(xy.dot(z))?
+        Some(Self.of_columns([y.cross(z) * by, z.cross(x) * by, xy * by]).transposed())
+    }
+
+    /// `self` times the column `v`.
+    fn times(self: &Self, v: Simd[T, 4]) -> Simd[T, 4] {
+        let parts = v.to_array()
+        let sum = Simd.filled(parts[1]).mul_add(self.y, Simd.filled(parts[0]) * self.x)
+        Simd.filled(parts[2]).mul_add(self.z, sum)
+    }
+}
+
+/// By the parts that there are.
+impl[T: FloatPart + Eq] Eq for Mat3[T] {
+    fn eq(self: &Self, b: &Self) -> bool {
+        self.column(0) == b.column(0) &&
+            self.column(1) == b.column(1) &&
+            self.column(2) == b.column(2)
+    }
+}
+
+/// As what makes it.
+impl[T: FloatPart] Show for Mat3[T] {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("${Self.name}.of_columns(${[self.column(0), self.column(1), self.column(2)]})")
+    }
+}
+
+impl[T: FloatPart] Mul[Mat3[T]] for Mat3[T] {
+    type Output = Self
+
+    fn mul(self: Self, b: Self) -> Self {
+        Mat3(x: self.times(b.x), y: self.times(b.y), z: self.times(b.z))
+    }
+}
+
+impl[T: FloatPart] Mul[Vec3[T]] for Mat3[T] {
+    type Output = Vec3[T]
+
+    fn mul(self: Self, v: Vec3[T]) -> Vec3[T] {
+        narrow(self.times(padded(v))).xyz()
+    }
+}
+
+fn padded[T: FloatPart](v: Vec3[T]) -> Simd[T, 4] {
+    comptime ZERO: T = T.from(0_u8)
+    wide(v.with_w(ZERO))
+}

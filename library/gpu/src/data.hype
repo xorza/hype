@@ -5,7 +5,14 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.mem.size_of
 use core.panic.{assert, panic}
+use core.simd.{FloatPart, Part}
 use core.slice
+use linear.mat3.Mat3
+use linear.mat4.Mat4
+use linear.quat.Quat
+use linear.vec2.Vec2
+use linear.vec3.Vec3
+use linear.vec4.Vec4
 
 /// A type whose values a shader reads as its own struct of the same fields. Each stands at the next multiple of its largest
 /// number's size, as GLSL's `scalar` layout and C have it, wherever Hype keeps it. `@derive(GpuData)` gives a struct all of it.
@@ -277,6 +284,46 @@ impl[T: GpuData, comptime N: usize] GpuData for Array[T, N] {
     }
 }
 
+impl[T: GpuData + Part] GpuData for Vec2[T] { }
+
+impl[T: GpuData + Part] GpuData for Vec3[T] { }
+
+impl[T: GpuData + Part] GpuData for Vec4[T] { }
+
+impl[T: GpuData + FloatPart] GpuData for Quat[T] { }
+
+/// Its columns, one after another, as a `mat3` of the `scalar` layout has them, in 36 bytes. In Metal they are a `packed_float3[3]`,
+/// as its `float3x3` has 48.
+impl[T: GpuData + FloatPart] GpuData for Mat3[T] {
+    fn layout() -> Layout {
+        layout_of[Array[Vec3[T], 3]]()
+    }
+
+    fn write(self: &Self, to: &mut [u8]) {
+        [self.column(0), self.column(1), self.column(2)].write(to)
+    }
+
+    fn read(from: &[u8]) -> Mat3[T] {
+        Mat3.of_columns(Array[Vec3[T], 3].read(from))
+    }
+}
+
+/// Its columns, one after another, as a `mat4` has them. In Metal they are a `packed_float4[4]`, as its `float4x4` stands at a
+/// multiple of 16.
+impl[T: GpuData + FloatPart] GpuData for Mat4[T] {
+    fn layout() -> Layout {
+        layout_of[Array[Vec4[T], 4]]()
+    }
+
+    fn write(self: &Self, to: &mut [u8]) {
+        [self.column(0), self.column(1), self.column(2), self.column(3)].write(to)
+    }
+
+    fn read(from: &[u8]) -> Mat4[T] {
+        Mat4.of_columns(Array[Vec4[T], 4].read(from))
+    }
+}
+
 @when(test)
 @derive(Copy, Eq, GpuData)
 struct Inner { a: u8, b: u8, c: u16 }
@@ -318,4 +365,46 @@ test "an address goes on by whole values" {
     assert(start.at(3).number == 0x100c)
     let floats: Address[Array[f32, 4]] = Address(number: 0x1000)
     assert(floats.at(3).number == 0x1030)
+}
+
+@when(test)
+@derive(Copy, Eq, GpuData)
+struct Spatial { small: u8, at: Vec3, turn: Mat3, clip: Mat4, turned: Quat, cell: Vec2[u16] }
+
+test "a matrix is its columns with nothing between them" {
+    // small 0, at 4 to 16, turn to 52, clip to 116, turned to 132, cell to 136.
+    let layout = Spatial.layout()
+    assert(layout.size == 136)
+    assert(layout.align == 4)
+    let turn = Mat3.of_columns(
+        [
+            Vec3(x: 4.0_f32, y: 5.0, z: 6.0),
+            Vec3(x: 7.0, y: 8.0, z: 9.0),
+            Vec3(x: 10.0, y: 11.0, z: 12.0),
+        ],
+    )
+    let clip = Mat4.of_columns(
+        [
+            Vec4(x: 13.0_f32, y: 14.0, z: 15.0, w: 16.0),
+            Vec4(x: 17.0, y: 18.0, z: 19.0, w: 20.0),
+            Vec4(x: 21.0, y: 22.0, z: 23.0, w: 24.0),
+            Vec4(x: 25.0, y: 26.0, z: 27.0, w: 28.0),
+        ],
+    )
+    let value = Spatial(
+        small: 9,
+        at: Vec3(x: 1.0, y: 2.0, z: 3.0),
+        turn:,
+        clip:,
+        turned: Quat(x: 29.0, y: 30.0, z: 31.0, w: 32.0),
+        cell: Vec2(x: 0x0201, y: 0x0403),
+    )
+    mut bytes: Array[u8, 136] = Array.filled(0xff)
+    value.write(bytes.as_mut_slice())
+    assert(&bytes[..4] == [9, 0, 0, 0].as_slice())
+    for nth in 0..32_usize {
+        assert(f32.read(&bytes[4 + nth * 4..8 + nth * 4]) == f32.from(nth + 1))
+    }
+    assert(&bytes[132..] == [1, 2, 3, 4].as_slice())
+    assert(Spatial.read(bytes.as_slice()) == value)
 }

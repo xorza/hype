@@ -2,6 +2,7 @@
 
 use checks.{Bench, same}
 use core.marker.Copy
+use core.panic.panic
 use core.vec.Vec
 use gpu.buffer.Buffer
 use gpu.commands.{ColorTarget, DepthTarget, DispatchArguments, Load, Region, Targets}
@@ -19,6 +20,12 @@ use gpu.pipeline.{
 }
 use gpu.shader.Shader
 use gpu.texture.{Shape, Texture, TextureOptions}
+use linear.mat3.Mat3
+use linear.mat4.Mat4
+use linear.projection.Perspective
+use linear.quat.Quat
+use linear.vec3.Vec3
+use linear.view.View
 use pixels.PaintRoot
 use platform.surface.Pixels
 use shaders
@@ -31,6 +38,9 @@ struct Rect { place: Array[f32, 4], color: Array[f32, 4], depth: f32 }
 
 @derive(Copy, GpuData)
 struct Root { rects: Address[Rect] }
+
+@derive(Copy, GpuData)
+struct CornerRoot { clip: Mat4, turn: Mat3, at: Vec3 }
 
 comptime ALL = [-1.0_f32, -1.0, 1.0, 1.0]
 comptime BLACK = 0xff000000_u32
@@ -47,6 +57,7 @@ pub fn run(bench: &Bench) -> Result[(), GpuError]
     draws_by_indices(bench)?
     draws_by_lists(bench)?
     keeps_the_nearest(bench)?
+    projects(bench)?
     blends(bench)?
     leaves_out_sides(bench)?
     takes_means(bench)?
@@ -296,6 +307,59 @@ fn keeps_the_nearest(bench: &Bench) -> Result[(), GpuError]
     // What the last round left.
     let left = bench.pixels(&depths, &Region(), 1, 0_u32)?
     same("0.25 of the far one", left.as_slice(), &[0x3e800000])
+}
+
+/// `clip * turn * at`, at the pixel and the depth that are worked out by hand.
+fn projects(bench: &Bench) -> Result[(), GpuError]
+        uses Gpu {
+    let colors = [Format.Rgba8]
+    let drawing = pipeline(bench, "a corner", &colors, |options| {
+        options.geometry = Geometry.Vertices(
+            shader: unsafe { Shader.new(&shaders.CORNER_VERT) },
+            topology: Topology.Points,
+        )
+        options.depth = Some(Depth(compare: Compare.Greater, is_written: true))
+    })?
+    let texture = canvas(bench, 16, 8)?
+    let depths = Texture.new(
+        bench.device,
+        TextureOptions(
+            label: "how far the corner is",
+            format: Format.Depth32,
+            size: Pixels(width: 16, height: 8),
+            is_drawn_to: true,
+        ),
+    )?
+    // A quarter turn takes z to x and x to -z, so the corner is at (2.5, 1.5, -3), 8 before the eye. The view is as
+    // high as what is seen is far and twice as wide.
+    let view = View(eye: Vec3(x: 0.0_f32, y: 0.0, z: 5.0), target: Vec3.ZERO)
+    let view = view.matrix() else { panic("it looks somewhere") }
+    let root = CornerRoot(
+        clip: Perspective(fov_y: 0.9272952, aspect: 2.0, near: 0.5).matrix() * view,
+        turn: Mat3.of(Quat.about(Vec3.Y, 1.5707964)),
+        at: Vec3(x: 3.0, y: 1.5, z: 2.5),
+    )
+    bench.run(|commands| {
+        let colors = [on_black(&texture)]
+        let targets = Targets(
+            colors: &colors,
+            depth: Some(DepthTarget(picture: depths.picture(0, 0), clear: Some(0.0))),
+        )
+        commands.draw_pass(&targets, |pass| {
+            pass.set_pipeline(&drawing)
+            pass.draw(&root, Draw(vertices: 1))
+        })
+    })?
+    // From the left 8 * (1 + 2.5 / 8) = 10.5, and from above 4 * (1 - 1.5 / 4) = 2.5.
+    mut want = Array[u32, 128].filled(BLACK)
+    want[2 * 16 + 10] = GREEN
+    let drawn = bench.pixels(&texture, &Region(), 128, 0_u32)?
+    same("where a corner is seen", drawn.as_slice(), want.as_slice())
+    // 0.5 / 8, but for a few roundings.
+    let depth = bench.pixels(&depths, &Region(), 128, 0.0_f32)?[2 * 16 + 10]
+    if (depth - 0.0625).abs() > 1.0e-7 {
+        panic("a corner has the depth ${depth}, not 0.0625")
+    }
 }
 
 fn blends(bench: &Bench) -> Result[(), GpuError]

@@ -1,0 +1,199 @@
+// A window with a cube that turns and a small one that goes around it, by the matrices of `hype.linear` and a picture of depths. From
+// this folder, where `examples/triangle` runs:
+//
+//     hype run
+//
+// It ends as the window is closed.
+use core.alloc.Heap
+use core.convert.From
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use gpu.buffer.{Buffer, BufferOptions}
+use gpu.commands.{ColorTarget, Commands, DepthTarget, Load, Targets}
+use gpu.data.{Address, GpuData}
+use gpu.device.Device
+use gpu.draw_pass.{Draw, DrawPass}
+use gpu.format.Format
+use gpu.gpu.Gpu
+use gpu.gpu_error.GpuError
+use gpu.memory.Memory
+use gpu.pipeline.{Compare, Depth, DrawPipeline, DrawPipelineOptions, Geometry, Topology}
+use gpu.shader.Shader
+use gpu.swapchain.{ColorRange, Swapchain}
+use gpu.texture.{Texture, TextureOptions}
+use linear.mat3.Mat3
+use linear.mat4.Mat4
+use linear.placement.Placement
+use linear.projection.Perspective
+use linear.quat.Quat
+use linear.vec3.Vec3
+use linear.view.View
+use platform.surface.Pixels
+use shaders
+use std.clock.Clock
+use window.desktop.Desktop
+use window.desktop_error.DesktopError
+use window.session.Session
+use window.window.WindowOptions
+
+/// Of a triangle of the cube: where it is, and which way its side looks.
+@derive(Copy, GpuData)
+struct Corner { at: Vec3, out_of: Vec3 }
+
+/// What the vertex shader is given for each draw.
+@derive(Copy, GpuData)
+struct Root { clip: Mat4, turn: Mat3, corners: Address[Corner] }
+
+/// Two triangles for each of the six sides.
+comptime CORNERS = 36_u32
+
+comptime TURN_NS = 8_000_000_000_i64
+
+enum Problem { Desktop(error: DesktopError), Gpu(error: GpuError) }
+
+impl From[DesktopError] for Problem {
+    fn from(error: DesktopError) -> Problem {
+        Problem.Desktop(error)
+    }
+}
+
+impl From[GpuError] for Problem {
+    fn from(error: GpuError) -> Problem {
+        Problem.Gpu(error)
+    }
+}
+
+impl Show for Problem {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .Desktop(error) => out.write("${error}"),
+            .Gpu(error) => out.write("${error}"),
+        }
+    }
+}
+
+fn main(heap: Heap) -> Result[(), Problem]
+        uses Clock, Desktop, Gpu {
+    let device = Gpu.open(heap)?
+    defer device.close()
+    Desktop.run(heap, |session| turn(session, heap, &device))
+}
+
+/// Draws until the window is closed.
+fn turn(session: &mut Session, heap: Heap, device: &Device) -> Result[(), Problem]
+        uses Clock, Gpu {
+    let window = session.open(&WindowOptions(title: "Cube"))?
+    defer window.close(session)
+    mut swapchain = Swapchain.new(device, window.surface(session), ColorRange.Standard)?
+    defer swapchain.close()
+    let colors = [swapchain.format()]
+    let options = DrawPipelineOptions(
+        label: "cube",
+        geometry: Geometry.Vertices(
+            shader: unsafe { Shader.new(&shaders.CUBE_VERT) },
+            topology: Topology.Triangles,
+        ),
+        fragment: unsafe { Shader.new(&shaders.CUBE_FRAG) },
+        colors: &colors,
+        depth: Some(Depth(compare: Compare.Greater, is_written: true)),
+    )
+    let cube = corners_of_a_cube(heap)
+    let kept = BufferOptions(label: "corners", len: cube.len(), memory: Memory.Upload)
+    mut corners = Buffer.new(device, kept)?
+    corners.write(0, cube.as_slice())
+    mut scene = Scene(
+        device:,
+        pipeline: DrawPipeline.new(device, options)?,
+        corners: corners.move(),
+        depths: depths_of(device, window.size(session))?,
+    )
+    let start = Clock.now()
+    session.run(|session, event| {
+        match event {
+            .Redraw(_) => {
+                // Of the turn alone that it is in, as an `f32` has fewer digits for a larger angle.
+                let part = f64.from((Clock.now() - start).ns % TURN_NS) / f64.from(TURN_NS)
+                let angle = f32.from(part * 6.283185307179586)
+                scene.draw(&mut swapchain, window.size(session), angle)?
+                window.ask_redraw(session)
+            },
+            .CloseAsked(_) => session.stop(),
+            _ => { },
+        }
+        Ok(())
+    })
+}
+
+/// The corners of a cube of 2 about the origin, those of each side against the clock as it is seen from outside.
+fn corners_of_a_cube(heap: Heap) -> Vec[Corner] {
+    mut corners = Vec.new(heap)
+    for side in &[Vec3.X, Vec3.Y, Vec3.Z, -Vec3[f32].X, -Vec3[f32].Y, -Vec3[f32].Z] {
+        let out_of = *side
+        let right = Vec3(x: out_of.y, y: out_of.z, z: out_of.x)
+        let up = out_of.cross(right)
+        let lower = out_of - right - up
+        let upper = out_of + right + up
+        for at in &[lower, lower + right * 2.0, upper, lower, upper, upper - right * 2.0] {
+            corners.push(Corner(at: *at, out_of:))
+        }
+    }
+    corners
+}
+
+/// How far each pixel of a picture of `size` is.
+fn depths_of(device: &Device, size: Pixels) -> Result[Texture, GpuError] {
+    let options = TextureOptions(label: "depths", format: Format.Depth32, size:, is_drawn_to: true)
+    Texture.new(device, options)?
+}
+
+/// What stays from one frame to the next.
+struct Scene { device: &Device, pipeline: DrawPipeline, corners: Buffer[Corner], depths: Texture }
+
+impl Scene {
+    /// Draws a frame of `size`, with the cube turned by `angle`.
+    fn draw(
+        self: &mut Self,
+        swapchain: &mut Swapchain,
+        size: Pixels,
+        angle: f32,
+    ) -> Result[(), Problem]
+            uses Gpu {
+        swapchain.next(size)?
+        if self.depths.size() != size {
+            self.depths = depths_of(self.device, size)?
+        }
+        let eye = View(eye: Vec3(x: 0.0_f32, y: 2.0, z: 6.0), target: Vec3.ZERO)
+        let view = eye.matrix() else { panic("the eye is beside what it looks at") }
+        let aspect = f32.from(size.width) / f32.from(size.height)
+        let clip = Perspective(fov_y: 0.8, aspect:, near: 0.1).matrix() * view
+        let turned = Quat.about(Vec3(x: 0.3, y: 1.0, z: 0.0), angle)
+        let around = Quat.about(Vec3.Y, -angle)
+        let cubes = [
+            Placement(turned:),
+            Placement(at: around.turn(Vec3.X * 2.6), turned: around, scaled: Vec3.ONE * 0.3),
+        ]
+        mut commands = Commands.new(self.device)?
+        let colors = [
+            ColorTarget(picture: swapchain.picture(), load: Load.Clear([0.02, 0.02, 0.02, 1.0])),
+        ]
+        let targets = Targets(
+            colors: &colors,
+            // Far is 0.
+            depth: Some(DepthTarget(picture: self.depths.picture(0, 0), clear: Some(0.0))),
+        )
+        commands.draw_pass(&targets, |pass| {
+            pass.set_pipeline(&self.pipeline)
+            for cube in &cubes {
+                let root = Root(
+                    clip: clip * cube.matrix(),
+                    turn: Mat3.of(cube.turned),
+                    corners: self.corners.address(),
+                )
+                pass.draw(&root, Draw(vertices: CORNERS))
+            }
+        })
+        swapchain.present(commands.move())?
+    }
+}

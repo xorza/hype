@@ -1,0 +1,104 @@
+//! The turns, each held to what a turn by hand gives.
+
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use mat3.Mat3
+use quat.Quat
+use vec3.Vec3
+
+comptime PI = 3.141592653589793_f64
+
+/// Whether two places are one but for some roundings of numbers of about 1.
+fn near(a: Vec3[f64], b: Vec3[f64]) -> bool {
+    a.distance(b) <= 1.0e-15
+}
+
+test "a turn is by the right hand" {
+    let quarter = Quat.about(Vec3.Z, PI / 2.0)
+    assert(near(quarter.turn(Vec3.X), Vec3.Y))
+    assert(near(quarter.turn(Vec3.Y), -Vec3[f64].X))
+    assert(near(quarter.turn(Vec3.Z), Vec3.Z))
+    // The length of the axis says nothing.
+    assert(near(Quat.about(Vec3[f64].X * 7.0, PI / 2.0).turn(Vec3.Y), Vec3.Z))
+    // cos 30° and sin 30°
+    let v = Quat.about(Vec3.Y, PI / 6.0).turn(Vec3.Z)
+    assert(near(v, Vec3(x: 0.5, y: 0.0, z: 0.8660254037844386)))
+    assert(Quat[f64].ONE.turn(v) == v)
+}
+
+test "a turn is the matrix of the same turn" {
+    let angle = 0.7_f64
+    let s = angle.sin()
+    let c = angle.cos()
+    let of_axes = [
+        (axis: Vec3[f64].X, columns: [Vec3.X, Vec3(x: 0.0, y: c, z: s), Vec3(x: 0.0, y: -s, z: c)]),
+        (axis: Vec3[f64].Y, columns: [Vec3(x: c, y: 0.0, z: -s), Vec3.Y, Vec3(x: s, y: 0.0, z: c)]),
+        (axis: Vec3[f64].Z, columns: [Vec3(x: c, y: s, z: 0.0), Vec3(x: -s, y: c, z: 0.0), Vec3.Z]),
+    ]
+    let v = Vec3(x: 0.3_f64, y: -0.5, z: 0.6)
+    for (axis:, columns:) in &of_axes {
+        let turn = Quat.about(*axis, angle)
+        let m = Mat3.of_columns(*columns)
+        for at in 0..3_usize {
+            assert(near(Mat3.of(turn).column(at), m.column(at)))
+        }
+        assert(near(turn.turn(v), m * v))
+        assert(near(turn.conjugate().turn(v), m.transposed() * v))
+    }
+}
+
+test "a product turns by the right one first" {
+    let a = Quat.about(Vec3.X, 0.4_f64)
+    let b = Quat.about(Vec3(x: 1.0_f64, y: 2.0, z: 3.0), 1.9)
+    let v = Vec3(x: 0.3_f64, y: -0.5, z: 0.6)
+    assert(near((a * b).turn(v), a.turn(b.turn(v))))
+    assert(!near((b * a).turn(v), a.turn(b.turn(v))))
+    assert(near((a * a.conjugate()).turn(v), v))
+}
+
+test "one direction is turned to another" {
+    let quarter = Quat.between(Vec3.X * 3.0, Vec3.Y * 0.1_f64) else { panic("each has one") }
+    assert(near(quarter.turn(Vec3.X), Vec3.Y))
+    assert(near(quarter.turn(Vec3.Z), Vec3.Z))
+    assert(Quat.between(Vec3[f64].ONE, Vec3.ONE * 2.0) == Some(Quat.ONE))
+    // Close to a half turn, and at one, no digits are lost.
+    let from = Vec3(x: 0.48_f64, y: 0.6, z: 0.64)
+    let across = Vec3(x: 0.8_f64, y: 0.0, z: -0.6)
+    for off in &[0.0, 1.0e-16, 1.0e-12, 1.0e-8, 1.0e-4, 0.1, 1.0] {
+        for side in &[-1.0, 1.0] {
+            let to = (from * *side + across * *off).normalized() else { panic("it has one") }
+            let turn = Quat.between(from, to) else { panic("each has one") }
+            assert(near(turn.turn(from), to))
+            let length = turn.x * turn.x + turn.y * turn.y + turn.z * turn.z + turn.w * turn.w
+            assert((length - 1.0).abs() <= 1.0e-15)
+        }
+    }
+    assert(Quat.between(Vec3.ZERO, Vec3[f32].X) is None)
+    assert(Quat.between(Vec3[f32].X, Vec3.ZERO) is None)
+}
+
+test "the way between two turns has one speed" {
+    let axis = Vec3(x: 1.0_f64, y: 2.0, z: -2.0)
+    let from = Quat.about(axis, 0.2)
+    let to = Quat.about(axis, 1.4)
+    let v = Vec3(x: 0.3_f64, y: -0.5, z: 0.6)
+    for (by:, angle:) in &[
+        (by: 0.0, angle: 0.2),
+        (by: 0.25, angle: 0.5),
+        (by: 0.5, angle: 0.8),
+        (by: 1.0, angle: 1.4),
+    ] {
+        let turned = Quat.about(axis, *angle).turn(v)
+        assert(near(from.slerp(to, *by).turn(v), turned))
+        // `-q` is the same turn, and the way to it no longer.
+        let other = Quat(x: -to.x, y: -to.y, z: -to.z, w: -to.w)
+        assert(near(from.slerp(other, *by).turn(v), turned))
+    }
+    assert(from.slerp(from, 0.3) == from)
+}
+
+test "a quaternion is made a turn again" {
+    let long = Quat(x: 0.0_f32, y: 3.0, z: 0.0, w: 4.0)
+    assert(long.normalized() == Some(Quat(x: 0.0, y: 0.6, z: 0.0, w: 0.8)))
+    assert(Quat(x: 0.0_f32, y: 0.0, z: 0.0, w: 0.0).normalized() is None)
+}

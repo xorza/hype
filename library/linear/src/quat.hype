@@ -1,0 +1,116 @@
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use core.ops.Mul
+use core.panic.{assert, panic}
+use core.simd.FloatPart
+use parts.{Parts, is_above, number}
+use vec3.Vec3
+
+/// A turn in space, as a unit quaternion: what is made here has a length of 1, and what else a program puts in
+/// one is made so by `normalized`.
+@derive(Copy, Eq, Show)
+export struct Quat[T: FloatPart = f32] { export x: T, export y: T, export z: T, export w: T }
+
+impl[T: FloatPart] Parts for Quat[T] {
+    type Number = T
+}
+
+impl[T: FloatPart] Quat[T] {
+    /// No turn.
+    export comptime ONE: Self = Quat(x: number(0), y: number(0), z: number(0), w: number(1))
+
+    /// By `angle` in radians about `axis`, of any length: against the clock for who looks along the axis to where it comes
+    /// from, so by a quarter about `Z` turns `X` to `Y`. An axis with no direction is a panic.
+    export fn about(axis: Vec3[T], angle: T) -> Self {
+        comptime HALF: T = T.from(1_u8) / T.from(2_u8)
+        let axis = axis.normalized() else { panic("an axis has a direction") }
+        let half = angle * HALF
+        Self.of_parts(axis * half.sin(), half.cos())
+    }
+
+    /// The shortest turn that takes the direction of `from` to that of `to`: `None` where either has none.
+    /// Of two that are opposite it is a half turn about one of the axes at right angles to them.
+    export fn between(from: Vec3[T], to: Vec3[T]) -> Option[Self] {
+        let from = from.normalized()?
+        let to = to.normalized()?
+        // The sine and the cosine of half the angle, twice each: neither loses digits at any angle.
+        let sine = from.distance(to)
+        let cosine = (from + to).length()
+        let axis = from.cross(to).normalized() else {
+            if is_above(from.dot(to), number(0)) {
+                return Some(Self.ONE)
+            }
+            return Some(Self.of_parts(beside(from)?, number(0)))
+        }
+        Self.of_parts(axis * sine, cosine).normalized()
+    }
+
+    fn of_parts(v: Vec3[T], w: T) -> Self {
+        Quat(x: v.x, y: v.y, z: v.z, w:)
+    }
+
+    fn axis(self: Self) -> Vec3[T] {
+        Vec3(x: self.x, y: self.y, z: self.z)
+    }
+
+    /// The turn back.
+    export fn conjugate(self: Self) -> Self {
+        Self.of_parts(-self.axis(), self.w)
+    }
+
+    /// `v` turned.
+    export fn turn(self: Self, v: Vec3[T]) -> Vec3[T] {
+        let across = self.axis().cross(v) * number[T](2)
+        v + across * self.w + self.axis().cross(across)
+    }
+
+    /// It with a length of 1, as many products leave it a little beside: `None` where it is zero or a part is not finite.
+    export fn normalized(self: Self) -> Option[Self] {
+        self.direction()
+    }
+
+    /// The turn on the shortest way to `to`, at an even speed: `self` at 0, and what turns as `to` does at 1.
+    export fn slerp(self: Self, to: Self, by: T) -> Self {
+        comptime ONE: T = T.from(1_u8)
+        // `-q` turns as `q` does, and one of the two is near.
+        let to = if self.sum_of_products(to) < T.from(0_u8) { to.negated() } else { to }
+        let half = self.minus(to).norm().atan2(self.plus(to).norm())
+        let whole = (half + half).sin()
+        if whole == T.from(0_u8) {
+            return self
+        }
+        let of_self = ((ONE - by) * (half + half)).sin() / whole
+        let of_to = (by * (half + half)).sin() / whole
+        self.times(Self.filled(of_self)).plus(to.times(Self.filled(of_to)))
+    }
+}
+
+/// A direction at right angles to `v`, which has one.
+fn beside[T: FloatPart](v: Vec3[T]) -> Option[Vec3[T]] {
+    // By the axis that `v` is the furthest from, so the product is not small.
+    let size = v.abs()
+    let axis = if !is_above(size.x, size.y) && !is_above(size.x, size.z) {
+        Vec3[T].X
+    } else if !is_above(size.y, size.z) {
+        Vec3[T].Y
+    } else {
+        Vec3[T].Z
+    }
+    v.cross(axis).normalized()
+}
+
+/// `a * b` turns by `b` first and by `a` then, as a product of matrices does.
+impl[T: FloatPart] Mul[Quat[T]] for Quat[T] {
+    type Output = Self
+
+    fn mul(self: Self, b: Self) -> Self {
+        comptime HELD: () = assert(T.is_number)
+        Quat(
+            x: self.w * b.x + self.x * b.w + self.y * b.z - self.z * b.y,
+            y: self.w * b.y - self.x * b.z + self.y * b.w + self.z * b.x,
+            z: self.w * b.z + self.x * b.y - self.y * b.x + self.z * b.w,
+            w: self.w * b.w - self.x * b.x - self.y * b.y - self.z * b.z,
+        )
+    }
+}

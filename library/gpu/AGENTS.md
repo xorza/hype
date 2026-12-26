@@ -1,7 +1,7 @@
 # `hype.gpu`
 
 The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on macOS.
-[`examples/triangle`](../../examples/triangle/src/main.hype) is a whole program.
+[`examples/triangle`](../../examples/triangle/src/main.hype) is a whole program, and [`examples/cube`](../../examples/cube/src/main.hype) one with a picture of depths.
 
 `driver.hype` is what the driver of a system is asked, a trait, and `system.hype` alone picks one. `vulkan/` has the one of Linux and Windows, and
 `metal/` that of macOS. All else is the same everywhere: what a program sees, what it may not do, which memory is free, and when a thing ends.

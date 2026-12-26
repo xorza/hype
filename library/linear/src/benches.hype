@@ -1,0 +1,64 @@
+//! What a matrix is held as `Simd` for.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.vec.Vec
+use mat4.Mat4
+use quat.Quat
+use std.bench.Bench
+use vec3.Vec3
+use vec4.Vec4
+
+fn sample() -> Mat4 {
+    let column = Vec4(x: 1.0_f32, y: 0.5, z: 0.25, w: 1.0)
+    Mat4.of_columns([column, Vec4.Y, Vec4.Z, column])
+}
+
+bench "a matrix by a matrix" fn(bench: Bench) {
+    bench.run_on(|| (a: sample(), b: sample()), |p| p.a * p.b)
+}
+
+bench "the inverse of a matrix" fn(bench: Bench) {
+    bench.run_on(|| Mat4[f32].of_columns([Vec4.X, Vec4.ONE, Vec4.Z, Vec4.W]), |m| m.inverse())
+}
+
+bench "1000 places by a matrix" fn(heap: Heap, bench: Bench) {
+    let m = sample()
+    mut places = Vec.filled(heap, 1000, Vec3(x: 1.0_f32, y: 2.0, z: 3.0))
+    bench.run(|| {
+        for place in places.iter_mut() {
+            *place = m.point(*place)
+        }
+    })
+}
+
+bench "1000 places turned" fn(heap: Heap, bench: Bench) {
+    let turn = Quat.about(Vec3.Y, 0.1_f32)
+    mut places = Vec.filled(heap, 1000, Vec3(x: 1.0_f32, y: 2.0, z: 3.0))
+    bench.run(|| {
+        for place in places.iter_mut() {
+            *place = turn.turn(*place)
+        }
+    })
+}
+
+bench "1000 sums of places" fn(heap: Heap, bench: Bench) {
+    let by = Vec3(x: 0.0_f32, y: 0.5, z: 0.25)
+    mut places = Vec.filled(heap, 1000, Vec3(x: 1.0_f32, y: 2.0, z: 3.0))
+    bench.run(|| {
+        for place in places.iter_mut() {
+            *place += by
+        }
+    })
+}
+
+bench "1000 lengths" fn(heap: Heap, bench: Bench) {
+    let places = Vec.filled(heap, 1000, Vec3(x: 1.0_f32, y: 2.0, z: 3.0))
+    bench.run(|| {
+        mut sum = 0.0_f32
+        for place in places.iter() {
+            sum += place.length()
+        }
+        sum
+    })
+}
