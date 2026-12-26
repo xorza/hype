@@ -168,12 +168,46 @@ static wchar_t *wide_path(Arena *arena, const char *path) {
     return resolved - 4;
 }
 
+static wchar_t *after_root(wchar_t *path) {
+    wchar_t *p = path + 4;
+    if (!wcsncmp(p, L"UNC\\", 4)) {
+        p = wcschr(p + 4, L'\\');
+        if (p) {
+            p = wcschr(p + 1, L'\\');
+        }
+    } else {
+        p = wcschr(p, L'\\');
+    }
+    return p ? p + 1 : NULL;
+}
+
+// Windows says of a name below a file only that its path is not there. The other systems tell the
+// two apart.
+static bool is_below_file(wchar_t *name) {
+    for (wchar_t *p = after_root(name); p && *p; ++p) {
+        if (*p != L'\\') {
+            continue;
+        }
+        *p = 0;
+        const DWORD attrs = GetFileAttributesW(name);
+        *p = L'\\';
+        if (attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool failed_at(wchar_t *name, DWORD error) {
+    return failed(error == ERROR_PATH_NOT_FOUND && is_below_file(name) ? ERROR_DIRECTORY : error);
+}
+
 FILE *open_input(Arena *arena, const char *path) {
     const ArenaMark mark = arena_mark(arena);
-    const wchar_t *name = wide_path(arena, path);
+    wchar_t *name = wide_path(arena, path);
     FILE *file = NULL;
-    if (name) {
-        (void)_wfopen_s(&file, name, L"rb");
+    if (name && _wfopen_s(&file, name, L"rb") == ENOENT && is_below_file(name)) {
+        errno = ENOTDIR;
     }
     const int saved = errno;
     arena_rewind(arena, mark);
@@ -183,29 +217,30 @@ FILE *open_input(Arena *arena, const char *path) {
 
 PathKind path_kind(Arena *arena, const char *path) {
     const ArenaMark mark = arena_mark(arena);
-    const wchar_t *name = wide_path(arena, path);
+    wchar_t *name = wide_path(arena, path);
     if (!name) {
         return PATH_ERROR;
     }
     const DWORD attrs = GetFileAttributesW(name);
-    const DWORD error = GetLastError();
+    if (attrs == INVALID_FILE_ATTRIBUTES) {
+        failed_at(name, GetLastError());
+    }
     arena_rewind(arena, mark);
     if (attrs == INVALID_FILE_ATTRIBUTES) {
-        failed(error);
-        return errno == ENOENT ? PATH_MISSING : PATH_ERROR;
+        return errno == ENOENT || errno == ENOTDIR ? PATH_MISSING : PATH_ERROR;
     }
     return attrs & FILE_ATTRIBUTE_DIRECTORY ? PATH_DIRECTORY : PATH_FILE;
 }
 
 const char *canonical(Arena *arena, const char *path) {
-    const wchar_t *name = wide_path(arena, path);
+    wchar_t *name = wide_path(arena, path);
     if (!name) {
         return NULL;
     }
     HANDLE file = CreateFileW(name, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
                               OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
     if (file == INVALID_HANDLE_VALUE) {
-        failed(GetLastError());
+        failed_at(name, GetLastError());
         return NULL;
     }
     const DWORD size = GetFinalPathNameByHandleW(file, NULL, 0, 0);
@@ -231,7 +266,7 @@ const char *canonical(Arena *arena, const char *path) {
 }
 
 bool directory_entries(Arena *arena, const char *path, Directory *dir) {
-    const wchar_t *glob = wide_path(arena, combine(arena, path, "/", "*"));
+    wchar_t *glob = wide_path(arena, combine(arena, path, "/", "*"));
     if (!glob) {
         return false;
     }
@@ -239,7 +274,7 @@ bool directory_entries(Arena *arena, const char *path, Directory *dir) {
     HANDLE it = FindFirstFileW(glob, &data);
     if (it == INVALID_HANDLE_VALUE) {
         const DWORD error = GetLastError();
-        return error == ERROR_FILE_NOT_FOUND || failed(error);
+        return error == ERROR_FILE_NOT_FOUND || failed_at(glob, error);
     }
     do {
         if (wcscmp(data.cFileName, L".") && wcscmp(data.cFileName, L"..")) {
@@ -266,19 +301,6 @@ void system_error(Buffer *out, int number) {
     repeat(out, ')', 1);
 }
 
-static wchar_t *after_root(wchar_t *path) {
-    wchar_t *p = path + 4;
-    if (!wcsncmp(p, L"UNC\\", 4)) {
-        p = wcschr(p + 4, L'\\');
-        if (p) {
-            p = wcschr(p + 1, L'\\');
-        }
-    } else {
-        p = wcschr(p, L'\\');
-    }
-    return p ? p + 1 : NULL;
-}
-
 bool write_file(Arena *arena, const char *path, Text bytes, FileMode mode) {
     (void)mode;
     wchar_t *name = wide_path(arena, path);
@@ -294,7 +316,7 @@ bool write_file(Arena *arena, const char *path, Text bytes, FileMode mode) {
         const DWORD error = GetLastError();
         *p = L'\\';
         if (!made && error != ERROR_ALREADY_EXISTS) {
-            return failed(error);
+            return failed_at(name, error);
         }
     }
     const size_t count = wcslen(name);
@@ -404,7 +426,7 @@ HostFile host_stream(unsigned file) {
     return (HostFile){(intptr_t)GetStdHandle(streams[file])};
 }
 bool host_open(Arena *arena, const char *path, OpenMode mode, HostFile *out) {
-    const wchar_t *name = wide_path(arena, path);
+    wchar_t *name = wide_path(arena, path);
     if (!name) {
         return false;
     }
@@ -415,7 +437,7 @@ bool host_open(Arena *arena, const char *path, OpenMode mode, HostFile *out) {
         CreateFileW(name, access, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
                     disposition, FILE_ATTRIBUTE_NORMAL, NULL);
     if (handle == INVALID_HANDLE_VALUE) {
-        return failed(GetLastError());
+        return failed_at(name, GetLastError());
     }
     *out = (HostFile){(intptr_t)handle};
     return true;
@@ -457,12 +479,12 @@ bool host_empty(HostFile file) {
            failed(GetLastError());
 }
 bool host_mkdir(Arena *arena, const char *path) {
-    const wchar_t *name = wide_path(arena, path);
-    return name && (CreateDirectoryW(name, NULL) || failed(GetLastError()));
+    wchar_t *name = wide_path(arena, path);
+    return name && (CreateDirectoryW(name, NULL) || failed_at(name, GetLastError()));
 }
 bool host_remove(Arena *arena, const char *path) {
-    const wchar_t *name = wide_path(arena, path);
-    return name && (DeleteFileW(name) || failed(GetLastError()));
+    wchar_t *name = wide_path(arena, path);
+    return name && (DeleteFileW(name) || failed_at(name, GetLastError()));
 }
 static UnixTime unix_time(FILETIME time) {
     const uint64_t ticks = ((uint64_t)time.dwHighDateTime << 32) | time.dwLowDateTime;
@@ -481,7 +503,7 @@ bool host_file_info(HostFile file, HostInfo *info) {
     return true;
 }
 bool host_info(Arena *arena, const char *path, HostInfo *info) {
-    const wchar_t *name = wide_path(arena, path);
+    wchar_t *name = wide_path(arena, path);
     if (!name) {
         return false;
     }
@@ -489,7 +511,7 @@ bool host_info(Arena *arena, const char *path, HostInfo *info) {
         CreateFileW(name, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
                     OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
     if (handle == INVALID_HANDLE_VALUE) {
-        return failed(GetLastError());
+        return failed_at(name, GetLastError());
     }
     const HostFile file = {(intptr_t)handle};
     const bool ok = host_file_info(file, info);
