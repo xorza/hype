@@ -129,6 +129,8 @@ class Case:
     at_once: int = 1
     # curl is told beside what is below.
     options: tuple[str, ...] = ()
+    # Whether the client asks for gzip and unpacks it, as Go's does unasked.
+    unpacks: bool = False
     # The clients that can ask it, if not all.
     clients: tuple[str, ...] = ("hype", "go", "curl")
 
@@ -139,6 +141,8 @@ def cases():
     yield Case("the start of an answer alone", "/hello", "", method="HEAD")
     yield Case("nothing", "/none", "", status=404)
     yield Case("a redirect", "/redirect", HELLO, options=("-L",))
+    yield Case("a packed body", "/packed", LONG, options=("--compressed", "-H", "accept-encoding: gzip"), unpacks=True, count=3)
+    yield Case("a packed body that nobody asks for", "/packed", "", status=406, clients=("hype", "curl"))
     yield Case("one connection", "/hello", HELLO, count=20)
     yield Case("many connections", "/hello", HELLO, count=200, at_once=20)
     for way in ["whole", "known", "unknown"]:
@@ -159,6 +163,8 @@ def client_command(talk, case, url, folder):
             return [folder / "peer", "client", *end, case.way, str(case.count), str(case.at_once), case.method, url]
         files = zip(["--trusted", "--certificate", "--key"], end)
         options = ["--body", case.way, "--count", str(case.count), "--at-once", str(case.at_once)]
+        if case.unpacks:
+            options.append("--unpack")
         return [folder / "client", *itertools.chain(*files), *options, case.method, url]
     command = ["curl", "-sS", "--http2" if talk.version == 2 else "--http1.1", "--cacert", folder / "authority", "--cert", folder / "end", "--key", folder / "end-key"]
     command += {"GET": [], "HEAD": ["-I", "-o", "/dev/null"], "POST": ["-X", "POST"]}[case.method]

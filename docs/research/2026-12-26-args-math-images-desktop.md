@@ -1,7 +1,7 @@
 # A command line, vectors, images, and what a window lacks
 
-2026-12-26. For [`hype.linear`](../../library/linear/AGENTS.md), [`hype.args`](../../library/args/AGENTS.md) [`hype.window`](../../library/window/AGENTS.md)
-and the proposal on [images](../proposal-images.md).
+2026-12-26. For [`hype.linear`](../../library/linear/AGENTS.md), [`hype.args`](../../library/args/AGENTS.md), [`hype.window`](../../library/window/AGENTS.md)
+and [`hype.image`](../../library/image/AGENTS.md).
 
 ## What reflection reads today
 

@@ -18,6 +18,8 @@ pub enum Step {
     /// It waits for just this text, in which `DATE` is the header of the hour that a world starts at.
     Hear(text: &Str),
     Say(text: &Str),
+    /// As `Say`, of what is no text.
+    Send(bytes: &[u8]),
     /// It says no more, and reads on.
     Finish,
     Close,
@@ -48,6 +50,7 @@ pub async fn follow(heap: Heap, tcp: &TcpStream, steps: &[Step]) -> usize
                 said.append(text)
                 tcp.write(text.as_bytes()).await().drop()
             },
+            .Send(bytes) => tcp.write(bytes).await().drop(),
             .Finish => tcp.finish().drop(),
             .Close => break,
             .Pause(count_s) => Tasks.sleep(Duration(ns: count_s * SECOND.ns)).await().drop(),

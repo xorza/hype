@@ -1,0 +1,109 @@
+//! What a body was before the server packed it.
+
+use core.alloc.Heap
+use core.cmp.min
+use core.vec.Vec
+use deflate.format.Format
+use deflate.unpacker.Unpacker
+use error.{HttpError, Malformed}
+use message.PIECE_MAX
+use std.channel.Channel
+use std.clock.Clock
+use std.net.Net
+use std.random.Random
+use std.tasks.Tasks
+use way.Way
+
+/// Unpacks a body as it is read.
+pub struct Unpacking {
+    /// Who took it out is the one that reads.
+    turn: Channel[Packed],
+}
+
+struct Packed {
+    unpacker: Unpacker,
+    /// What came last, unpacked up to `came_at`.
+    came: Vec[u8],
+    came_at: usize,
+    came_end: usize,
+    /// What it gave, read up to `given_at`.
+    given: Vec[u8],
+    given_at: usize,
+    /// Whether the body may end here, as an empty one may.
+    may_end: bool,
+    has_failed: bool,
+}
+
+impl Unpacking {
+    pub fn new(heap: Heap) -> Unpacking {
+        let turn = Channel.new(heap, 1)
+        turn
+            .try_send(
+                Packed(
+                    unpacker: Unpacker.new(heap, Format.Gzip),
+                    came: Vec.filled(heap, PIECE_MAX, 0),
+                    came_at: 0,
+                    came_end: 0,
+                    given: Vec.new(heap),
+                    given_at: 0,
+                    may_end: true,
+                    has_failed: false,
+                ),
+            )
+            .drop()
+        Unpacking(turn: turn.move())
+    }
+
+    /// Fills `into` from its start with the next of what `way` brings, unpacked, and gives how many bytes that is: 0 at its end.
+    pub async fn read(self: &Self, way: Way, into: &mut [u8]) -> Result[usize, HttpError]
+            uses Clock, Net, Random, Tasks {
+        mut packed = self.turn.receive().await()?
+        let result = packed.read(way, into).await()
+        self.turn.try_send(packed.move()).drop()
+        result
+    }
+}
+
+impl Packed {
+    async fn read(self: &mut Self, way: Way, into: &mut [u8]) -> Result[usize, HttpError]
+            uses Clock, Net, Random, Tasks {
+        while self.given_at == self.given.len() {
+            if !self.unpack()? {
+                let count = way.read(self.came.as_mut_slice()).await()?
+                if count == 0 {
+                    if self.may_end {
+                        return 0
+                    }
+                    fail BAD
+                }
+                self.came_at = 0
+                self.came_end = count
+            }
+        }
+        let given = &self.given.as_slice()[self.given_at..]
+        let count = min(given.len(), into.len())
+        into[..count].copy_from(&given[..count])
+        self.given_at += count
+        Ok(count)
+    }
+
+    /// Unpacks the next of what came, and gives whether there was any.
+    fn unpack(self: &mut Self) -> Result[bool, HttpError] {
+        if self.has_failed {
+            fail BAD
+        }
+        let step = self.unpacker.step(&self.came.as_slice()[self.came_at..self.came_end]) catch _ {
+            self.has_failed = true
+            fail BAD
+        }
+        self.came_at += step.read
+        self.given.clear()
+        self.given.push_all(step.bytes)
+        self.given_at = 0
+        // Nothing of a gzip file is not yet the end of one.
+        self.may_end = step.is_done || self.may_end && step.read == 0
+        Ok(!step.bytes.is_empty() || self.came_at < self.came_end)
+    }
+}
+
+comptime BAD: HttpError = HttpError.Malformed(Malformed.BadPacking)

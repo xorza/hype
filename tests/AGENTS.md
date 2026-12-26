@@ -38,7 +38,7 @@ Valgrind runs, with each secret marked as undefined.
 `http/` holds [`hype.http`](../library/http/README.md) to others there too:
 
 - **`connect.py`** has `client` and `server` speak with Go, curl and nginx, each case without TLS, and with it by HTTP/1.1 and by HTTP/2. nginx passes what it is
-  asked on to `server`, so one case holds both ends to it.
+  asked on to `server`, so one case holds both ends to it. Both servers have a body that is packed by gzip.
 - **`h2spec.py`** has `server` answer [h2spec](https://github.com/summerwind/h2spec), which asks what RFC 9113 and RFC 7541 forbid. `h2spec/go.mod` pins a commit behind
   its last release, whose tests take a closed connection for the refusal it is.
 

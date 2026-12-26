@@ -11,10 +11,11 @@ use core.marker.{Copy, Send}
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
+use deflate.format.{Effort, Format}
 use error.{HttpError, Malformed, Part}
 use headers.Headers
 use length.Length
-use limits.{ClientLimits, MessageLimits}
+use limits.{ClientLimits, MessageLimits, Packing}
 use method.Method
 use script.{SECOND, Step, follow, mixed}
 use status.Status
@@ -1157,4 +1158,206 @@ test "the headers of an answer go on with another request, and say nothing of th
     ]
     let done = met(heap, ClientLimits(), &steps, async |client| pass_on(heap, client).await())
     assert(done == Ok(()))
+}
+
+comptime UNPACKS: ClientLimits = ClientLimits(packing: Packing.Gzip)
+comptime ASKED_GZIP = "GET / HTTP/1.1\r\nhost: a\r\naccept-encoding: gzip\r\n\r\n"
+
+/// What a client that unpacks makes of an answer with `headers` and `body`.
+fn unpacked(heap: Heap, headers: &Str, body: &[u8]) -> Result[Read, HttpError]
+        uses Random, Tasks {
+    let head = String.from(heap, "HTTP/1.1 200 OK\r\n${headers}\r\n")
+    let steps = [
+        Step.Hear(ASKED_GZIP),
+        Step.Say(head.as_str()),
+        Step.Send(body),
+        Step.Finish,
+        Step.Close,
+    ]
+    met(heap, UNPACKS, &steps, async |client| {
+        let answer = client.get(&url(heap, "http://a/")).await()?
+        assert(answer.length is None)
+        read(heap, answer.move()).await()
+    })
+}
+
+@cases(10)
+test "a client that unpacks gives what was packed" fn(heap: Heap)
+        uses Random, Tasks {
+    let hello = Format.Gzip.pack(heap, "hello".as_bytes(), Effort.Fast)
+    mut twice = Vec.new(heap)
+    twice.push_all(hello.as_slice())
+    twice.push_all(hello.as_slice())
+    let none = Format.Gzip.pack(heap, "".as_bytes(), Effort.Fast)
+    // It gives more than is read of it at once, and less than `read` takes.
+    let long = Format.Gzip.pack(heap, Vec.filled(heap, 1000, 120_u8).as_slice(), Effort.Fast)
+    let gzip = "content-encoding: gzip\r\nx: y\r\n"
+    for (headers:, body:, gives:, length:) in &[
+        (headers: gzip, body: hello.as_slice(), gives: "hello", length: 5_usize),
+        (
+            headers: "Content-Encoding: X-GZip\r\nx: y\r\n",
+            body: hello.as_slice(),
+            gives: "hello",
+            length: 5,
+        ),
+        (headers: gzip, body: twice.as_slice(), gives: "hellohello", length: 10),
+        (headers: gzip, body: none.as_slice(), gives: "", length: 0),
+        (headers: gzip, body: "".as_bytes(), gives: "", length: 0),
+        (headers: gzip, body: long.as_slice(), gives: "xxxx", length: 1000),
+        (headers: "x: y\r\n", body: "hello".as_bytes(), gives: "hello", length: 5),
+    ] {
+        let read = unpacked(heap, *headers, *body) catch error { panic("${error}") }
+        assert(read.body.len() == *length)
+        assert(read.body.as_slice().starts_with(gives.as_bytes()))
+        assert(read.headers.len() == 1)
+        assert(read.headers.get("x") == Some("y"))
+    }
+    // In what it does not know, or did not ask for, it is left as it was sent.
+    for headers in &[
+        "content-encoding: br\r\n",
+        "content-encoding: gzip\r\ncontent-encoding: gzip\r\n",
+        "content-encoding: gzip, gzip\r\n",
+    ] {
+        let read = unpacked(heap, *headers, hello.as_slice()) catch error { panic("${error}") }
+        assert(read.body.as_slice() == hello.as_slice())
+        assert(!(read.headers.get("content-encoding") is None))
+    }
+}
+
+test "what is packed wrongly, cut short, or longer than it may be is an error" fn(heap: Heap)
+        uses Random, Tasks {
+    let hello = Format.Gzip.pack(heap, "hello".as_bytes(), Effort.Fast)
+    let cut = &hello.as_slice()[..hello.len() - 1]
+    mut more = Vec.new(heap)
+    more.push_all(hello.as_slice())
+    more.push(0_u8)
+    let long = Format.Gzip.pack(heap, Vec.filled(heap, 1001, 120_u8).as_slice(), Effort.Fast)
+    let bad = HttpError.Malformed(Malformed.BadPacking)
+    for (body:, error:) in &[
+        (body: "hello".as_bytes(), error: bad),
+        (body: cut, error: bad),
+        (body: &cut[..1], error: bad),
+        (body: more.as_slice(), error: bad),
+        (body: long.as_slice(), error: HttpError.TooLong(Part.Body)),
+    ] {
+        match unpacked(heap, "content-encoding: gzip\r\n", *body) {
+            Ok(_) => panic("${body.len()} bytes are read"),
+            Err(refused) => assert(refused == *error),
+        }
+    }
+}
+
+/// Reads all of a packed body `into.len()` bytes at a time, and once more after its end.
+async fn in_pieces(heap: Heap, client: &Client, into: &mut [u8]) -> Result[Vec[u8], HttpError]
+        uses Clock, Net, Random, Tasks {
+    let answer = client.get(&url(heap, "http://a/")).await()?
+    defer answer.close()
+    mut all = Vec.new(heap)
+    loop {
+        // It is stopped as it waits, which loses nothing.
+        let read = Tasks.timeout(SECOND, async || answer.body.read(into).await()).await()
+        let count = match read {
+            Ok(count) => count,
+            Err(.Net(.TimedOut)) => continue,
+            Err(error) => fail error,
+        }
+        if count == 0 {
+            break
+        }
+        all.push_all(&into[..count])
+    }
+    assert(answer.body.read(into).await()? == 0)
+    all
+}
+
+test "a packed body is read as it comes, and its connection used again" fn(heap: Heap)
+        uses Random, Tasks {
+    let hello = Format.Gzip.pack(heap, "hello".as_bytes(), Effort.Fast)
+    let half = hello.len() / 2
+    let head = String.from(
+        heap,
+        "HTTP/1.1 200 OK\r\ncontent-encoding: gzip\r\ncontent-length: ${hello.len()}\r\n\r\n",
+    )
+    let steps = [
+        Step.Hear(ASKED_GZIP),
+        Step.Say(head.as_str()),
+        Step.Send(&hello.as_slice()[..half]),
+        Step.Pause(3),
+        Step.Send(&hello.as_slice()[half..]),
+        Step.Hear(ASKED_GZIP),
+        Step.Say(ONE),
+        Step.Wait,
+    ]
+    let done: Result[(), HttpError] = met(heap, UNPACKS, &steps, async |client| {
+        mut into: Array[u8, 2] = [0, 0]
+        let all = in_pieces(heap, client, &mut into).await()?
+        assert(all.as_slice() == "hello".as_bytes())
+        assert(text_at(heap, client, "http://a/").await().as_str() == "one")
+        Ok(())
+    })
+    assert(done == Ok(()))
+}
+
+test "a client asks for gzip where the program leaves that to it" fn(heap: Heap)
+        uses Random, Tasks {
+    let hello = Format.Gzip.pack(heap, "hello".as_bytes(), Effort.Fast)
+    let head = String.from(
+        heap,
+        "HTTP/1.1 200 OK\r\ncontent-encoding: gzip\r\ncontent-length: ${hello.len()}\r\n\r\n",
+    )
+    for (limits:, method:, name:, value:, hears:) in &[
+        (
+            limits: ClientLimits(),
+            method: Method.Get,
+            name: "x",
+            value: "y",
+            hears: "GET / HTTP/1.1\r\nhost: a\r\nx: y\r\n\r\n",
+        ),
+        (
+            limits: UNPACKS,
+            method: Method.Get,
+            name: "Accept-Encoding",
+            value: "gzip",
+            hears: "GET / HTTP/1.1\r\nhost: a\r\naccept-encoding: gzip\r\n\r\n",
+        ),
+        (
+            limits: UNPACKS,
+            method: Method.Get,
+            name: "range",
+            value: "bytes=0-9",
+            hears: "GET / HTTP/1.1\r\nhost: a\r\nrange: bytes=0-9\r\n\r\n",
+        ),
+        (
+            limits: UNPACKS,
+            method: Method.Head,
+            name: "x",
+            value: "y",
+            hears: "HEAD / HTTP/1.1\r\nhost: a\r\nx: y\r\n\r\n",
+        ),
+    ] {
+        let steps = [
+            Step.Hear(*hears),
+            Step.Say(head.as_str()),
+            Step.Send(if *method == Method.Head { "".as_bytes() } else { hello.as_slice() }),
+            Step.Close,
+        ]
+        let done: Result[(), HttpError] = met(heap, *limits, &steps, async |client| {
+            mut headers = Headers.new(heap)
+            headers.add(*name, *value) catch _ { panic("it is one") }
+            let answer = client.send(
+                *method,
+                &url(heap, "http://a/"),
+                &headers,
+                "".as_bytes(),
+            ).await()?
+            assert(answer.length == Some(u64.from(hello.len())))
+            assert(answer.headers.get("content-encoding") == Some("gzip"))
+            let read = read(heap, answer.move()).await()?
+            if *method == Method.Get {
+                assert(read.body.as_slice() == hello.as_slice())
+            }
+            Ok(())
+        })
+        assert(done == Ok(()))
+    }
 }

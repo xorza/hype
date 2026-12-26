@@ -45,6 +45,7 @@ client.close()
 - **An answer that two programs could read apart is an error**, as one with two lengths, or a length beside chunks, and so is one longer than the
   limits.
 - **No header is sent that the program did not give**, but for `host` and those that tell a body's length. Some servers want a `user-agent`.
+- **`ClientLimits(packing: Packing.Gzip)` asks for gzip**, and `get` and `send` give what was packed. The answer then tells no length.
 
 A server is one call, which runs its last argument with each request:
 

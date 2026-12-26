@@ -2,6 +2,7 @@
 //!
 //! `/hello` is a line, `/heard` the same once all of the body has come, `/redirect` leads to the first, `/who` tells the port that is
 //! asked from and how many certificates the client showed, `/back` gives the body back once all of it has come, and `/echo` as it comes, with its length as the trailer `sum`.
+//! `/packed` is a long text by gzip, for who asks for that alone.
 
 use args.about.About
 use args.arg.Arg
@@ -10,6 +11,7 @@ use core.alloc.Heap
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
+use deflate.format.{Effort, Format}
 use http.error.HttpError
 use http.headers.Headers
 use http.length.Length
@@ -33,6 +35,7 @@ use tls.server.config.{ClientCertificate, ServerConfig}
 use tls.trust.Trust
 
 comptime BODY_MAX = 100_000_000_usize
+comptime NUMBER_COUNT = 400_000_u32
 
 @derive(Args)
 struct Asked {
@@ -110,6 +113,16 @@ async fn answer(heap: Heap, request: Request) -> Result[(), HttpError]
             body.drop()
             request.answer(Status.OK, "hello\n".as_bytes()).await()
         },
+        "/packed" => {
+            if request.headers.get("accept-encoding") != Some("gzip") {
+                let status = Status.new(406) else { panic("it is one") }
+                return request.answer(status, "".as_bytes()).await()
+            }
+            request.answer_headers.add("content-encoding", "gzip") catch _ { panic("it is one") }
+            let text = numbers(heap)
+            let packed = Format.Gzip.pack(heap, text.as_str().as_bytes(), Effort.Fast)
+            request.answer(Status.OK, packed.as_slice()).await()
+        },
         "/redirect" => {
             request.answer_headers.add("location", "/hello") catch _ { panic("it is one") }
             request.answer(Status.FOUND, "".as_bytes()).await()
@@ -129,6 +142,15 @@ async fn answer(heap: Heap, request: Request) -> Result[(), HttpError]
         "/echo" => echo(heap, request.move()).await(),
         _ => request.answer(Status.NOT_FOUND, "".as_bytes()).await(),
     }
+}
+
+/// A line of seven digits for each number.
+fn numbers(heap: Heap) -> String {
+    mut text = String.new(heap)
+    for number in 0..NUMBER_COUNT {
+        text.append(String.from(heap, "${number:07}\n").as_str())
+    }
+    text
 }
 
 async fn echo(heap: Heap, request: Request) -> Result[(), HttpError]

@@ -17,7 +17,7 @@ use http.client.{Client, Exchange}
 use http.error.HttpError
 use http.headers.Headers
 use http.length.Length
-use http.limits.ClientLimits
+use http.limits.{ClientLimits, Packing}
 use http.method.Method
 use http.status.Status
 use http.url.Url
@@ -47,6 +47,7 @@ struct Line {
     @Arg(help: "The file of a certificate to show", value: "file") certificate: Option[String],
     @Arg(help: "The file of its key", value: "file") key: Option[String],
     @Arg(help: "How the body goes out", value: "way") body: Way = Way.Whole,
+    @Arg(help: "Ask for gzip, and unpack it") unpack: bool,
     @Arg(help: "How many requests there are") count: u32 = 1,
     @Arg(help: "How many of them at once", value: "count") at_once: usize = 1,
 }
@@ -104,7 +105,11 @@ async fn main(heap: Heap) -> u8
     let turn = Mutex.new(())
     let asked = Asked(method:, url: &url, length:, input: input.as_str(), turn: &turn)
 
-    let client = Client.new(heap, &config, ClientLimits())
+    let client = Client.new(
+        heap,
+        &config,
+        ClientLimits(packing: if line.unpack { Packing.Gzip } else { Packing.AsSent }),
+    )
     let has_failed = Atomic.new(false)
     mut left = line.count
     Tasks.each(
