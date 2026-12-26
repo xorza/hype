@@ -589,16 +589,16 @@ pub unsafe fn write(file: i32, bytes: &[u8]) -> Result[(), IoError] {
     Ok(())
 }
 
-/// Writes the whole text to a standard stream, 1 the output and 2 the error: where that is a
-/// console, as its characters.
-pub unsafe fn print(stream: i32, text: &Str) -> Result[(), IoError] {
+/// Writes every byte to a standard stream, 1 the output and 2 the error: where that is a console of Windows,
+/// as the characters they are.
+pub unsafe fn print(stream: i32, bytes: &[u8]) -> Result[(), IoError] {
     unsafe {
         comptime if target.os == Os.Windows {
             if windows.console(stream) is Some(console) {
-                return windows.print(console, text)
+                return windows.print(console, bytes)
             }
         }
-        write(stream, text.as_bytes())
+        write(stream, bytes)
     }
 }
 

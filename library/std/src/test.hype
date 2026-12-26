@@ -49,5 +49,5 @@ fn asked() -> &[u8] {
 
 /// Who runs it may not read what it prints.
 pub fn print(stream: i32, text: Fmt) {
-    show_buffered(text, |text| unsafe { system.print(stream, text) } catch _ { })
+    show_buffered(text, |text| unsafe { system.print(stream, text.as_bytes()) } catch _ { })
 }

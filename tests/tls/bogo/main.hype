@@ -449,8 +449,8 @@ fn read_file(heap: Heap, path: &Str) -> Vec[u8]
 
 fn tell(quit: Quit) -> u8
         uses Out {
-    Out.write_error(quit.why) catch _ { }
-    Out.write_error("\n") catch _ { }
+    Out.write_error(quit.why.as_bytes()) catch _ { }
+    Out.write_error("\n".as_bytes()) catch _ { }
     quit.status
 }
 

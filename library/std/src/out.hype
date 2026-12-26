@@ -8,11 +8,12 @@ use platform.system
 
 /// The two streams a program prints to. Its operations are `&Self`, so threads share it.
 export effect Out {
-    /// Writes the whole text to the standard output.
-    export fn write(self: &Self, text: &Str) -> Result[(), IoError]
+    /// Writes each of the bytes to the standard output. What a console is given is to be UTF-8 from the first to the
+    /// last: it shows U+FFFD for the rest.
+    export fn write(self: &Self, bytes: &[u8]) -> Result[(), IoError]
 
-    /// Writes the whole text to the standard error, which is for what is not the result.
-    export fn write_error(self: &Self, text: &Str) -> Result[(), IoError]
+    /// As `write`, to the standard error, which is for what is not the result.
+    export fn write_error(self: &Self, bytes: &[u8]) -> Result[(), IoError]
 }
 
 impl Out {
@@ -20,23 +21,23 @@ impl Out {
     /// It panics where that cannot be written.
     export fn print[T: Show](value: T)
             uses Out {
-        show_buffered("${value}\n", |text| match Out.write(text) {
+        show_buffered("${value}\n", |text| match Out.write(text.as_bytes()) {
             Ok(_) => (),
             Err(error) => panic("nothing more is printed: ${error}"),
         })
     }
 }
 
-/// The system's streams, with no buffer: each text is one write or more.
+/// The system's streams, with no buffer: what each call is given is one write or more.
 struct SystemOut { }
 
 @default
 impl Out for SystemOut {
-    fn write(self: &Self, text: &Str) -> Result[(), IoError] {
-        unsafe { system.print(1, text) }
+    fn write(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
+        unsafe { system.print(1, bytes) }
     }
 
-    fn write_error(self: &Self, text: &Str) -> Result[(), IoError] {
-        unsafe { system.print(2, text) }
+    fn write_error(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
+        unsafe { system.print(2, bytes) }
     }
 }

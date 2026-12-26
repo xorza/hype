@@ -212,6 +212,10 @@ and the GPU, and [`window`](window/AGENTS.md) and [`gpu`](gpu/AGENTS.md) are wha
   for a folder.
 - **`Out.print` takes any value with `Show`, hands on 512 bytes at a time and keeps nothing after it
   returns.** Refused: a buffer kept between calls, global state to flush at every way a program ends.
+- **`Out.write` takes bytes**, as Rust's `Write` and Go's `io.Writer` do, so an archive or a picture goes to a pipe; a text is
+  `text.as_bytes()`. A console of Windows shows U+FFFD for what is no UTF-8. Refused: an operation for texts beside it, which each
+  stand-in has to have too; an error of a console, as [Rust](https://doc.rust-lang.org/std/io/struct.Stdout.html) has, by which a
+  program that prints a name of a file fails there alone.
 - **A panic's message is written the same way, from the stack**: the heap may be what ran out.
 - **`panic` and `assert` are supplied by the compiler, so each is placed where it is called**: a call of
   `panic`, and an `assert` of a comparison that does not hold, becomes one of the library's `panic_at` and

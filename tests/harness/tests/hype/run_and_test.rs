@@ -598,7 +598,7 @@ fn main(heap: Heap) -> u8 uses Env, In, Out {
         Out.print("[${*arg}]")
     }
     let input = In.read_text(heap) catch _ { panic("not read") }
-    Out.write_error(input.as_str()).drop()
+    Out.write_error(input.as_str().as_bytes()).drop()
     3
 }
 

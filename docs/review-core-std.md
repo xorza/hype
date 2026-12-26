@@ -463,15 +463,9 @@ What other parts of the plan take from here:
 | `Variable.value` | `Option[&Str]` | driver-2 | `driver` |
 | `Child.write`, exports for the test runner, `read_file` in `std.fs` | not given | | |
 
-#### core-std-12. `Out` writes bytes
-Files: `std/out.hype`, `std/platform/{system,windows}.hype`, `compiler/hype/driver/src/streams.hype`, `tests/run/{out,print,effects}.hype`, `tests/packages/children`, `library/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `std/out.hype:10`: a program cannot write bytes that are no text to its output. Target: both operations over `&[u8]`; `Out.print` passes `text.as_bytes()`; a Windows console gets U+FFFD for what is no UTF-8. The bootstrap in C reads the driver's fakes, so all change at once.
-      Test: a child writes `ff 00 41` to a pipe and the parent reads the three bytes, on every system; `print` hands on whole characters.
-
 #### core-std-13. Errors, open enums and what an implementation is handed
 Files: `std/{fs,process,channel,monitor,signals,tasks}.hype`, `std/tasks/world.hype`, callers in `library/http`, `library/tls` and `compiler/hype/driver`, `library/AGENTS.md`
-Needs: core-std-12      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `std/fs.hype:14`, `std/process.hype:40`, `:180`, `std/channel.hype:20`: enums that will grow are closed. Target: the marks and the comments of the decision on open enums, the rule in `library/AGENTS.md`, and `OpenMode.WriteNew` (`O_EXCL`, `CREATE_NEW`), which `whole_file.make_scratch` then uses. The bootstrap in C refuses a derived impl of such an
       enum outside `core` until c-11 lands, so no enum of `std` is marked before.
       Test: `WriteNew` where a file, a folder and a link to nothing are is `AlreadyExists`, and the file's bytes stay.
@@ -522,7 +516,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### core-std-18. `fs`, `process` and `env` stand apart from `platform`
 Files: `std/{fs,process,env}.hype`, `std/{fs,process,env}/system.hype` (new), `std/platform/{child,variables}.hype` (new), `std/platform/*`
-Needs: core-std-2 to core-std-5, core-std-12, core-std-13, which writes `Variable.value`      Waits for the owner: nothing
+Needs: core-std-2 to core-std-5, core-std-13, which writes `Variable.value`      Waits for the owner: nothing
 - [ ] `std/fs.hype:12`, `std/process.hype:15`, `std/env.hype:11`: each is in a ring with `platform`. Target: the modules of 2.4, moved with no other change. The bootstrap in C compiles all of them.
       Test: the suites as they are.
 - [ ] `std/platform/linux_child.hype:65`, `macos_child.hype:31`: the first lines of `start` are written twice. Target: `posix.Prepared.new(command)` alone, which holds the program, the arguments, the variables and the folder.

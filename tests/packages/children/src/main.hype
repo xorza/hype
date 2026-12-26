@@ -39,6 +39,7 @@ fn main(heap: Heap) -> Result[u8, IoError]
     assert(given.ended == Ended.Exited(0))
     Out.print("both outputs")
 
+    bytes(this)?
     arguments(heap, this)?
     variables(heap, this)?
     ends(heap, this)?
@@ -129,6 +130,20 @@ fn inputs(heap: Heap, this: &Str) -> Result[(), IoError]
     let streams = Streams.Read(bytes.as_slice())
     assert(why_not(this, &["echo"], None, streams) == IoError.InvalidArgument)
     Out.print("an input")
+    Ok(())
+}
+
+/// What is no text reaches the reader as it was written.
+fn bytes(this: &Str) -> Result[(), IoError]
+        uses Out, Processes {
+    mut child = start(this, &["bytes"], None, Streams.Read(&[]))?
+    mut room = [0_u8, 0, 0, 0]
+    let read = child.read(&mut room, None)
+    let ended = child.wait()?
+    assert(read == Ok(ChildRead.Output(3)))
+    assert(room == [0xff, 0, 0x41, 0])
+    assert(ended == Ended.Exited(0))
+    Out.print("bytes")
     Ok(())
 }
 

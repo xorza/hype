@@ -19,7 +19,7 @@ use intrinsics.{
     thread_entry,
 }
 use platform.buffer.{Buffer, SIZE, new_buffer}
-use platform.console_text.{CTRL_Z, read_console_text}
+use platform.console_text.{CTRL_Z, give_units, read_console_text}
 use platform.{kernel32, system, windows_folder, windows_start}
 use platform.system.{FAULT_STACK, Tried, Wanted}
 use platform.utf16.{Units, Utf8Writer}
@@ -623,25 +623,12 @@ pub(parent) unsafe fn console(stream: i32) -> Option[isize] {
     is_console.then(|| stream)
 }
 
-/// Writes the whole text to a console as UTF-16, as it reads bytes in a code page that may lack
-/// the characters.
-pub(parent) unsafe fn print(console: isize, text: &Str) -> Result[(), IoError] {
-    mut units: Array[u16, 2048] = Array.filled(0)
-    mut left = Units.new(text.as_bytes())
-    mut len = 0_usize
-    loop {
-        let unit = left.next()
-        if unit is Some(unit) {
-            units[len] = unit
-            len += 1
-        }
-        // A character of two units is written whole.
-        if unit is Some(_) && (len < units.len() - 1 || left.is_inside_character()) {
-            continue
-        }
+/// Writes every byte to a console as UTF-16, as it reads bytes in a code page that may lack the characters.
+pub(parent) unsafe fn print(console: isize, bytes: &[u8]) -> Result[(), IoError] {
+    give_units(bytes, |units| {
         mut written = 0_usize
-        while written < len {
-            let rest = u32.from(len - written)
+        while written < units.len() {
+            let rest = u32.from(units.len() - written)
             mut count = 0_u32
             let start = (&units[written..]).as_ptr()
             let is_written = unsafe { kernel32.WriteConsoleW(console, start, rest, &mut count, 0) }
@@ -653,12 +640,8 @@ pub(parent) unsafe fn print(console: isize, text: &Str) -> Result[(), IoError] {
             }
             written += usize.from(count)
         }
-        if unit is None {
-            return Ok(())
-        }
-        len = 0
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 /// The time since the system started.

@@ -20,7 +20,7 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
     match args[0] {
         "say" => {
             Out.print("one")
-            Out.write_error("two\n")?
+            Out.write_error("two\n".as_bytes())?
             Out.print("three")
         },
         "args" => for arg in &args[1..] {
@@ -47,8 +47,8 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
         "much" => {
             // 10,000 times 100 bytes.
             for _ in 0..10_000_u64 {
-                Out.write(HUNDRED)?
-                Out.write_error(HUNDRED)?
+                Out.write(HUNDRED.as_bytes())?
+                Out.write_error(HUNDRED.as_bytes())?
             }
         },
         "wait" => pass(Duration(ns: 5_000_000_000)),
@@ -71,11 +71,12 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
             let file = File.open("bare", OpenMode.Write)?
             defer file.close()
             Out.print("out")
-            Out.write_error("error")?
+            Out.write_error("error".as_bytes())?
             mut room = [0_u8, 0, 0, 0]
             assert(In.read(&mut room) == Ok(0))
             return Ok(5)
         },
+        "bytes" => Out.write(&[0xff, 0, 0x41])?,
         "echo" => {
             mut room: Array[u8, 1000] = Array.filled(0)
             loop {
@@ -83,7 +84,7 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
                 if count == 0 {
                     break
                 }
-                Out.write(Str.from_bytes(&room[..count]) else { "?" })?
+                Out.write(&room[..count])?
             }
         },
         "leave" => {
@@ -99,7 +100,7 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
             // Until nobody reads it.
             let start = Clock.now()
             while Clock.now() - start < Duration(ns: 5_000_000_000) {
-                Out.write(HUNDRED)?
+                Out.write(HUNDRED.as_bytes())?
             }
         },
         other => panic("no child does `${other}`"),

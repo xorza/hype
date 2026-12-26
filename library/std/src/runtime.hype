@@ -188,5 +188,5 @@ fn runtime_panic_lock() {
 @lang(runtime_panic)
 fn runtime_panic(text: &Str) {
     runtime_panic_lock()
-    unsafe { system.print(2, text) } catch _ { }
+    unsafe { system.print(2, text.as_bytes()) } catch _ { }
 }

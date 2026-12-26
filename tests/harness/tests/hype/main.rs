@@ -711,8 +711,8 @@ use std.env.Env
 use std.out.Out
 
 fn print(text: &Str) uses Out {
-    Out.write(text) catch _ { }
-    Out.write("\n") catch _ { }
+    Out.write(text.as_bytes()) catch _ { }
+    Out.write("\n".as_bytes()) catch _ { }
 }
 
 fn print_args() uses Env, Out {
@@ -836,6 +836,7 @@ fn main() uses Env, Out {
 fn starts_others(package: &Path) {
     const SEEN: &str = "\
 both outputs
+bytes
 19 arguments
 variables
 each end
@@ -972,7 +973,7 @@ fn main() -> Result[(), IoError] uses Fs, In, Out {
     first.write(\"1\".as_bytes())?
     second.write(\"2\".as_bytes())?
     Out.print(\"out\")
-    Out.write_error(\"error\\n\")?
+    Out.write_error(\"error\\n\".as_bytes())?
     mut room = [0_u8, 0, 0, 0]
     let read = if In.read(&mut room)? == 0 { \"none\" } else { \"some\" }
     first.write(read.as_bytes())
@@ -1014,8 +1015,8 @@ fn a_print_that_cannot_be_written_panics() {
 use std.out.Out
 
 fn main() uses Out {
-    if Out.write(\"1\") == Err(IoError.BrokenPipe) {
-        Out.write_error(\"nobody reads\\n\").drop()
+    if Out.write(\"1\".as_bytes()) == Err(IoError.BrokenPipe) {
+        Out.write_error(\"nobody reads\\n\".as_bytes()).drop()
     }
     Out.print(1_i64)
 }
@@ -1027,7 +1028,7 @@ fn main() uses Out {
         drop(reader);
         let error = "\
 nobody reads
-hype.std/src/out.hype:25:27: panic: nothing more is printed: the pipe is closed
+hype.std/src/out.hype:26:27: panic: nothing more is printed: the pipe is closed
 ";
         let run = ended_into(&mut command, &program.above, writer.into());
         assert_eq!(run, gave(101, "", error), "{command:?}");

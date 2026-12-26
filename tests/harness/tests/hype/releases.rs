@@ -1667,7 +1667,7 @@ fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
         ("app/package.hype", "name = \"mona.app\"\n"),
         (
             "app/src/main.hype",
-            "use std.out.Out\n\nfn main() -> u8\n        uses Out {\n    Out.write(\"hello\\n\").drop()\n    0\n}\n",
+            "use std.out.Out\n\nfn main() -> u8\n        uses Out {\n    Out.write(\"hello\\n\".as_bytes()).drop()\n    0\n}\n",
         ),
     ]);
     assert_eq!(

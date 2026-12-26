@@ -97,7 +97,7 @@ async fn main(heap: Heap) -> u8
         },
         async |_| {
             ask(heap, &client, asked).await() catch error {
-                Out.write_error(String.from(heap, "${error}\n").as_str()) catch _ { }
+                Out.write_error(String.from(heap, "${error}\n").as_str().as_bytes()) catch _ { }
                 has_failed.store(true)
             }
         },

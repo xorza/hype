@@ -13,29 +13,29 @@ use std.out.Out
 
 fn greet(name: &Str)
         uses Out {
-    Out.write("hello, ") catch _ { }
-    Out.write(name) catch _ { }
-    Out.write("") catch _ { }
-    Out.write("\n") catch _ { }
+    Out.write("hello, ".as_bytes()) catch _ { }
+    Out.write(name.as_bytes()) catch _ { }
+    Out.write("".as_bytes()) catch _ { }
+    Out.write("\n".as_bytes()) catch _ { }
 }
 
 fn warn()
         uses dyn Out {
-    Out.write_error("careful\n") catch _ { }
+    Out.write_error("careful\n".as_bytes()) catch _ { }
 }
 
 struct Buffer { text: &Mutex[String] }
 
 impl Out for Buffer {
-    fn write(self: &Self, text: &Str) -> Result[(), IoError] {
-        self.text.lock(|t| t.append(text))
+    fn write(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
+        self.text.lock(|t| t.append(Str.from_bytes(bytes) else "?"))
         Ok(())
     }
 
-    fn write_error(self: &Self, text: &Str) -> Result[(), IoError] {
+    fn write_error(self: &Self, bytes: &[u8]) -> Result[(), IoError] {
         self.text.lock(|t| {
             t.append("! ")
-            t.append(text)
+            t.append(Str.from_bytes(bytes) else "?")
         })
         Ok(())
     }
@@ -50,6 +50,6 @@ fn main(heap: Heap)
         greet("buffer")
         warn()
     }
-    Out.write("caught: ") catch _ { }
-    text.lock(|t| Out.write(t.as_str()) catch _ { })
+    Out.write("caught: ".as_bytes()) catch _ { }
+    text.lock(|t| Out.write(t.as_str().as_bytes()) catch _ { })
 }

@@ -141,7 +141,7 @@ fn made_value[T: Made + Show](heap: Heap, name: &Str, cases: &Cases) -> T {
     if cases.is_told {
         let told = Told(name:, value: &value)
         // A test whose output is closed runs on.
-        show_buffered("${told}", |text| unsafe { system.print(1, text) } catch _ { })
+        show_buffered("${told}", |text| unsafe { system.print(1, text.as_bytes()) } catch _ { })
     }
     value.move()
 }

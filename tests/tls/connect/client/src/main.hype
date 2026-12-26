@@ -54,7 +54,7 @@ async fn main(heap: Heap) -> u8
 
     for _ in 0..count {
         ask(heap, port, &config, protocols, server_name, input.as_str()).await() catch error {
-            Out.write_error(String.from(heap, "${error}\n").as_str()) catch _ { }
+            Out.write_error(String.from(heap, "${error}\n").as_str().as_bytes()) catch _ { }
             return 1
         }
     }

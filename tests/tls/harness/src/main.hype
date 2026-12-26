@@ -25,7 +25,7 @@ fn main(heap: Heap) -> Result[(), IoError]
         output.append(answer(heap, line))
         output.append("\n")
     }
-    Out.write(output.as_str())
+    Out.write(output.as_str().as_bytes())
 }
 
 fn answer(heap: Heap, line: &Str) -> &Str from static {

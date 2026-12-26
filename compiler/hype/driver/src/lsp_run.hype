@@ -29,7 +29,7 @@ pub fn serve(heap: Heap) -> u8
     mut out = String.new(heap)
     mut piece: Vec[u8] = Vec.filled(heap, PIECE_BYTES, 0)
     loop {
-        if Out.write(out.as_str()) is Err(_) {
+        if Out.write(out.as_str().as_bytes()) is Err(_) {
             return GONE
         }
         out.clear()
