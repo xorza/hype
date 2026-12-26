@@ -10,7 +10,6 @@ use program.def.DefId
 use program.error.SemaError
 use program.error.borrow_error.{BorrowError, FromWhy}
 use program.error.resolve_error.ResolveError
-use program.regions.{params_in, region_count}
 use program.reported.Reported
 use program.result_source.{NO_SOURCES, ResultOf, ResultSource, sources_meant}
 use program.ty.{TyId, TyKind}
@@ -18,6 +17,7 @@ use program.used_effect.is_shared_effect
 use resolve.Resolver
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
+use types.regions.{params_in, region_count}
 
 /// What is written after the parameters of a `fn` type: its result, `()` where it has none, and
 /// the names after `from`.

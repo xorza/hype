@@ -9,6 +9,7 @@ use check.flow.LoopFrame
 use check.literal.constant
 use check.place.{box_get, field_of, place, through_references}
 use core.panic.panic
+use drive.specialize.sees_as_impl
 use hir.{Binding, BindingId, Expr, ExprId}
 use program.adt.field
 use program.error.SemaError
@@ -17,7 +18,6 @@ use program.error.resolve_error.Expected
 use program.module.ModuleId
 use program.reflected.{FieldsIn, Reflected}
 use program.reported.Reported
-use program.specialize.sees_as_impl
 use program.ty.{TyId, TyKind}
 use resolve.reflection
 use resolve.reflection.{Turns, field_type, reflected, turns}

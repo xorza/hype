@@ -12,14 +12,15 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use program.{Program, assoc_regions}
+use program.Program
 use program.adt_region.{TypeRegion, Variance}
-use program.assoc_regions.{ArgRegions, OfRegion}
-use program.regions.{declared_regions, handed_params, region_count, regions_of_type}
 use program.result_source.ResultSource
 use program.tests.{empty_program, rendered}
 use program.ty.{Arg, TyId, TysId}
 use source.source_file.file_of
+use types.assoc_regions
+use types.assoc_regions.{ArgRegions, OfRegion}
+use types.regions.{declared_regions, handed_params, region_count, regions_of_type}
 
 /// One thing a signature states: that `long` outlives `short`.
 @derive(Copy, Eq)

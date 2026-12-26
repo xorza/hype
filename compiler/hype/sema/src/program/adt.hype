@@ -3,7 +3,6 @@
 use collections.id.{Run, items_of}
 use core.panic.panic
 use program.{Program, adt}
-use program.closure.captures
 use program.def.{DefId, DefKind}
 use program.field.Field
 use program.filled.{Filled, NO_BOUNDS}
@@ -11,6 +10,7 @@ use program.lang.LangItem
 use program.package.Symbol
 use program.ty.{Arg, TyId}
 use program.variant.Variant
+use types.closure.captures
 
 /// The positions of `Option`'s variants: `Some`'s, then `None`'s.
 pub fn option_variants(program: &Program) -> (first: usize, second: usize) {
@@ -108,7 +108,7 @@ pub fn variant_field_index(program: &Program, ty: TyId, variant: usize, field: u
 
 /// The type of the field at a position of the run of a struct's or an enum's fields, where the bounds
 /// `env` hold.
-pub(parent) fn adt_field_ty(program: &Program, ty: TyId, field: usize, env: &Run) -> TyId {
+pub fn adt_field_ty(program: &Program, ty: TyId, field: usize, env: &Run) -> TyId {
     let run = program.field_tys.get(&Filled.new(program, ty, env)) else {
         panic("a type that a body holds has its fields' types")
     }
@@ -117,7 +117,7 @@ pub(parent) fn adt_field_ty(program: &Program, ty: TyId, field: usize, env: &Run
 
 /// The type of the field at a position of the run of the fields of a struct that is not
 /// derived or of an enum, `ty`'s, as declared.
-pub(parent) fn declared_field_ty(program: &Program, ty: TyId, field: usize) -> TyId {
+pub fn declared_field_ty(program: &Program, ty: TyId, field: usize) -> TyId {
     let def = match program.types[ty] {
         .Adt(def:, ..) => def,
         _ => { panic("a field is a struct's, an enum's or a tuple's") },

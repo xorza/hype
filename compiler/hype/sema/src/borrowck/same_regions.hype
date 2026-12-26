@@ -15,22 +15,23 @@ use core.mem.replace
 use core.panic.panic
 use core.vec.Vec
 use mir.{Mir, Statement}
-use program.{Program, assoc_regions}
-use program.assoc_regions.{ArgRegions, OfRegion}
+use program.Program
 use program.def.{DefId, Parent}
 use program.error.SemaError
 use program.error.trait_error.TraitError
 use program.instance.Instance
-use program.regions.{arg_region_count, declared_regions, region_count}
-use program.solve.{UnmetWhy, is_self, match_impl, own_assoc_bounds, self_arg}
-use program.stated.asked_by
-use program.subst.subst_args
 use program.trait_ref.{Asked, Bound, BoundedAssoc, NO_STATED, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, ItemsId, TyId}
 use program.used_effect.operation_of
-use program.vtable.{dyn_trait_ref, trait_arg_count}
 use resolve.own_args
 use source.span.Location
+use types.assoc_regions
+use types.assoc_regions.{ArgRegions, OfRegion}
+use types.regions.{arg_region_count, declared_regions, region_count}
+use types.solve.{UnmetWhy, is_self, match_impl, own_assoc_bounds, self_arg}
+use types.stated.asked_by
+use types.subst.subst_args
+use types.vtable.{dyn_trait_ref, trait_arg_count}
 
 /// What the impls that the bounds of a call are met by say of the regions of its generic
 /// arguments, which are counted from 0, one argument's after another's.

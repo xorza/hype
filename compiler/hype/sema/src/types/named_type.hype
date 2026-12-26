@@ -6,12 +6,12 @@ use core.mem.replace
 use core.vec.Vec
 use program.{NO_ARGS, Program}
 use program.def.DefId
-use program.subst.subst_args
 use program.trait_ref.BoundsOf
 use program.ty.ArgsId
 use resolve.Resolver
 use resolve.types.hold_elsewhere
 use source.span.Location
+use types.subst.subst_args
 use value.ValueId
 
 /// A struct or an enum named with its arguments, which are to meet the bounds it states.

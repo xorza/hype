@@ -10,15 +10,15 @@ use core.vec.Vec
 use function.{BlockId, End, OWN}
 use inst.{Access, Callee, Class, Cond, Op, Test, ValueId}
 use name.TABLE_ROOM
+use sema.drive.frame.{
+    CLOSURE_OFFSET, Frame, Wait, WaitOf, is_lent, param_offset, result_offset, wait_of,
+}
 use sema.mir
 use sema.mir.{LocalId, Mir, Operand, Place, RESULT}
 use sema.program.Program
-use sema.program.frame.{
-    CLOSURE_OFFSET, Frame, Wait, WaitOf, is_lent, param_offset, result_offset, wait_of,
-}
-use sema.program.layouts.{layout, repr}
 use sema.program.ty.TyId
-use sema.program.vtable.first_slot
+use sema.types.layouts.{layout, repr}
+use sema.types.vtable.first_slot
 use sema.value.bin_op.BinOp
 use sema.value.scalar.{PAIR_SECOND, Repr, Scalar}
 use variable.Shown

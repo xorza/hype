@@ -10,10 +10,10 @@ use core.panic.{assert, panic}
 use core.string.String
 use core_of_tests.add_core
 use parameters.parameters
+use sema.drive.progress.check_cursor
 use sema.program.{Program, RUN}
 use sema.program.module.ModuleId
 use sema.program.package.{Chooser, PackagePlace, Role}
-use sema.program.progress.check_cursor
 use source.source_file.file_of
 use source.span.Span
 use tests.{MAIN, unchecked}

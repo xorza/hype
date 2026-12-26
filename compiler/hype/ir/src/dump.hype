@@ -10,7 +10,7 @@ use sema.program.Program
 use sema.program.comptime_value.dump_global
 use sema.program.instance.InstanceId
 use sema.program.names.{instance_path, ty_name}
-use sema.program.vtable.VTable
+use sema.types.vtable.VTable
 use sema.value.{Value, ValueText}
 use syntax.number_type.{FloatType, IntType}
 use variable.{Bytes, Mark, Variable}

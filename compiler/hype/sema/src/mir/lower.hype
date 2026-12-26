@@ -25,12 +25,8 @@ use program.def.DefId
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
 use program.lang_operator.LangOperator
-use program.layouts.position_ty
 use program.names.{run_place, ty_phrase}
-use program.ownership.{has_destructor, is_copy, is_unsized, needs_drop}
 use program.package.Symbol
-use program.regions.region_count
-use program.solve.{operator_of, solve}
 use program.ty.{Arg, ArgsId, DynTy, NO_THREADS, TyId, TyKind}
 use source.source_file.FileId
 use source.span.Span
@@ -39,6 +35,10 @@ use syntax.number_type.{IntType, U8}
 use syntax.token.TokenKind
 use syntax.tokens.token_text
 use target.platform.Target
+use types.layouts.position_ty
+use types.ownership.{has_destructor, is_copy, is_unsized, needs_drop}
+use types.regions.region_count
+use types.solve.{operator_of, solve}
 use value.{Value, ValueId}
 use value.bin_op.BinOp
 use value.panic_kind.PanicKind

@@ -11,21 +11,22 @@ use core.mem.replace
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
+use drive.instances
 use hir.Borrow
-use program.{Program, instances}
+use program.Program
 use program.adt.{field_name, field_ty_in, variant_field_ty_in, variant_fields, variant_name}
-use program.closure.{subst_fn, subst_tys}
 use program.comptime_value.{Global, GlobalId, dump_global}
 use program.def.DefId
 use program.instance.{Instance, InstanceId}
-use program.layouts.{elem, range_ty}
 use program.names.{args_text, def_path, instance_path, ty_name, typed_value_text}
-use program.ownership.is_unsized
 use program.package.Symbol
-use program.subst.{subst, subst_args, subst_value}
 use program.ty.{ArgsId, FnTy, TyId, TysId}
 use source.span.Span
 use syntax.node.{Asyncness, NodeId}
+use types.closure.{subst_fn, subst_tys}
+use types.layouts.{elem, range_ty}
+use types.ownership.is_unsized
+use types.subst.{subst, subst_args, subst_value}
 use value.{ValueId, int}
 use value.bin_op.BinOp
 use value.conversion.{Conversion, ConvertTy}

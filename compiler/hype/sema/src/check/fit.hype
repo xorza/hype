@@ -17,24 +17,24 @@ use core.mem.replace
 use core.panic.panic
 use core.vec.Vec
 use hir.{Borrow, Env, Expr, ExprId}
-use program.closure.{given_params_through, given_through}
 use program.def.DefId
 use program.error.SemaError
 use program.error.check_error.CheckError
 use program.error.place_error.PlaceError
 use program.lang.LangItem
-use program.ownership.{is_copy, is_must_close, is_unsized}
-use program.solve.solve
 use program.ty.{
     ArgsId, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, VarKind,
 }
 use program.types.Types
 use program.used_effect.is_effect
-use program.vtable.dyn_traits
 use resolve.traits
 use resolve.types.reference
 use source.span.Location
 use syntax.node.{Mutability, NodeId}
+use types.closure.{given_params_through, given_through}
+use types.ownership.{is_copy, is_must_close, is_unsized}
+use types.solve.solve
+use types.vtable.dyn_traits
 use value.{Value, ValueId}
 
 /// What an expression is where its value is given away. A place's value is copied where

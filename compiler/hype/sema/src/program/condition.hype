@@ -13,12 +13,12 @@ use core.mem.replace
 use core.panic.{assert, unreachable}
 use core.string.String
 use core.vec.Vec
+use drive.specialize.specialized
 use program.Program
 use program.comptime_value.Comptime
 use program.def.{Def, DefId, Parent}
 use program.impl_block.ImplId
 use program.module.ModuleId
-use program.specialize.specialized
 use syntax.node.{NodeId, TestKind}
 use target.platform.{Arch, Os}
 use value.Value

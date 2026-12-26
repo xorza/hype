@@ -8,6 +8,7 @@ use core.mem.replace
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
+use drive.progress.Read
 use hir.Binding
 use program.{NO_ARGS, Program}
 use program.adt.variants
@@ -29,13 +30,9 @@ use program.impl_block.{ImplBlock, ImplId, ImplMark, ImplOf, Owner, OwnerRef}
 use program.lazy.Lazy
 use program.member_key.{MemberKey, NodeKey, OwnedName}
 use program.module.{Entity, Module, ModuleId}
-use program.ownership.{is_must_close, is_unsized}
 use program.package.Symbol
-use program.progress.Read
 use program.record.{Meaning, TokenKey}
 use program.reported.Reported
-use program.solve.solve_asked
-use program.subst.{subst, subst_args, subst_value}
 use program.trait_ref.Asked
 use program.ty.{Arg, ArgsId, Closing, Marks, ParamTy, Sizing, TupleField, TyId, TyKind}
 use program.used_effect.is_effect
@@ -52,6 +49,9 @@ use syntax.function.{Function, function}
 use syntax.node.{Node, NodeId, NodeList, Visibility}
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
+use types.ownership.{is_must_close, is_unsized}
+use types.solve.solve_asked
+use types.subst.{subst, subst_args, subst_value}
 use value.{Value, ValueId}
 
 /// The program as one module sees it: what each name written in the module's file stands

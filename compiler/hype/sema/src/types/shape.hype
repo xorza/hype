@@ -7,27 +7,27 @@ use core.cmp.Eq
 use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.vec.Vec
+use drive.progress.Read
+use drive.specialize.InstanceErrors
 use program.Program
 use program.adt.{adt_fields, fields}
-use program.assoc_regions.OfRegion
 use program.def.DefId
 use program.error.SemaError
 use program.error.instance_error.InstanceError
 use program.instance.Instance
 use program.lazy.Lazy
-use program.named_values.settle_fields
-use program.progress.Read
 use program.reported.Reported
-use program.specialize.InstanceErrors
-use program.subst.is_concrete
 use program.ty.{TyId, TyKind}
 use resolve.{Resolver, derived}
+use types.assoc_regions.OfRegion
+use types.named_values.settle_fields
+use types.subst.is_concrete
 
 /// The fields of one type of a derived struct.
 @derive(Eq)
 pub struct Shape {
     /// The definition that has them, a struct with no generic parameters.
-    pub(parent) def: DefId,
+    pub def: DefId,
     pub(parent) regions: ShapeRegions,
 }
 

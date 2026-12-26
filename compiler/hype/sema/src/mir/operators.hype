@@ -6,6 +6,7 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
+use drive.entry.StartError
 use hir.Borrow
 use mir.{
     BlockId, Callee, Case, Mir, Operand, Place, Projection, RESULT, Rvalue, Statement, Terminator,
@@ -15,16 +16,15 @@ use program.{NO_ARGS, Program}
 use program.adt.{result_variants, variant_field_ty}
 use program.bench.bench_ty
 use program.def.DefId
-use program.entry.StartError
 use program.filled.NO_BOUNDS
 use program.instance.{Instance, InstanceId}
 use program.lang.{FillKind, LangItem, PieceKind}
 use program.lang_operator.LangOperator
-use program.layouts.position
-use program.solve.builtin_operator
 use program.ty.{Arg, ArgsId, TyId, TyKind}
 use syntax.node.{Mutability, NodeId}
 use syntax.number_type.{IntType, U8}
+use types.layouts.position
+use types.solve.builtin_operator
 use value.{Value, ValueId}
 use value.bin_op.BinOp
 use value.conversion.{Conversion, ConvertTy}

@@ -6,8 +6,8 @@ use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
 use rename.{Rename, new_error, place_text, would_be_wrong}
+use sema.drive.progress.check_file
 use sema.program.{Program, RUN}
-use sema.program.progress.check_file
 use source.diagnostic.{Diagnostic, Place}
 use standing.Standing
 

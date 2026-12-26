@@ -75,24 +75,19 @@ pub struct Held {
     pub by_value: bool,
     /// It stands behind a `&mut`, a `fn` takes it, it is marked `@exact` or no field uses it, so a
     /// region it has is one with the type's, as a `&mut T`'s is with `T`'s.
-    pub(parent) invariant: bool,
+    pub invariant: bool,
     /// It stands behind a reference, which every region it has outlives.
-    pub(parent) lent: bool,
+    pub lent: bool,
     /// A field names it, not only as an argument that its type does not use.
-    pub(parent) is_used: bool,
+    pub is_used: bool,
 }
 
 /// How a field that is the parameter holds it.
-pub(parent) comptime BY_VALUE: Held = Held(
-    by_value: true,
-    invariant: false,
-    lent: false,
-    is_used: true,
-)
+pub comptime BY_VALUE: Held = Held(by_value: true, invariant: false, lent: false, is_used: true)
 
 impl Held {
     /// What two fields hold of it together.
-    pub(parent) fn join(self: Self, other: Self) -> Self {
+    pub fn join(self: Self, other: Self) -> Self {
         Held(
             by_value: self.by_value || other.by_value,
             invariant: self.invariant || other.invariant,

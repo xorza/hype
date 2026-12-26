@@ -11,7 +11,6 @@ use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.lazy.Lazy
 use program.module.{Module, ModuleId}
-use program.named_values.{def_text, with_values}
 use program.reported.Reported
 use program.ty.{Arg, ArgsId, TyId, TyKind}
 use resolve.{Behind, Named, Resolver}
@@ -21,6 +20,7 @@ use resolve.types.ty_behind
 use syntax.node.NodeId
 use syntax.number_type.NumberType
 use syntax.token.TokenId
+use types.named_values.{def_text, with_values}
 
 /// What the first name in an expression says the expression is.
 @derive(Copy)

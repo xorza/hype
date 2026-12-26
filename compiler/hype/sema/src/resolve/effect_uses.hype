@@ -18,18 +18,18 @@ use program.impl_block.ImplId
 use program.marker.MarkerKind
 use program.reported.Reported
 use program.signature.Signature
-use program.solve.{is_self, self_arg}
 use program.trait_ref.{Bound, NO_STATED, TraitRef}
 use program.ty.{Arg, TyId}
 use program.used_effect.{
     EffectsId, Passing, UsedEffect, effect_pair, is_effect, operation_of, written_generic_count,
 }
-use program.vtable.dyn_why
 use resolve.{Resolver, Wanted, effect_uses}
 use resolve.scope.Scope
 use resolve.traits.{Stating, trait_written}
 use resolve.types.reference
 use syntax.node.{EffectForm, Mutability, NodeId, NodeList}
+use types.solve.{is_self, self_arg}
+use types.vtable.dyn_why
 
 /// What a `uses` list is written on, which says how its effects may be passed.
 @derive(Copy, Eq)

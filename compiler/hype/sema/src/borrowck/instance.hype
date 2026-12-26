@@ -6,13 +6,13 @@
 use borrowck.{Body, Borrowck}
 use collections.id.Run
 use core.panic.panic
+use drive.specialize.specialized
 use mir.{LocalId, RESULT}
 use program.Program
 use program.adt_region.DeclaredRegion
 use program.instance.Instance
 use program.lazy.Lazy
-use program.regions.declared_regions
-use program.specialize.specialized
+use types.regions.declared_regions
 
 /// What a caller knows a body's function by: the trait's where it is of an impl, or else the
 /// one it is an instance of. A closure's own signature, and a comptime value's, declares no

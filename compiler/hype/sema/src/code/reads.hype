@@ -6,9 +6,9 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.vec.Vec
 use hir.{BindingId, Expr, ExprId, Hir}
-use program.ownership.acts_at_end
 use program.ty.TyKind
 use syntax.node.NodeId
+use types.ownership.acts_at_end
 
 /// A place that names a binding.
 @derive(Copy, Eq)

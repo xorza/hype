@@ -9,6 +9,7 @@ use core.marker.Copy
 use core.mem.replace
 use core.panic.panic
 use core.vec.Vec
+use drive.progress.Read
 use program.{NO_ARGS, Program}
 use program.adt.adt_fields
 use program.def.DefId
@@ -16,18 +17,17 @@ use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.error.trait_error.TraitError
 use program.lazy.Lazy
-use program.named_type.hold_named
-use program.progress.Read
 use program.reported.Reported
 use program.signature.{FnTypes, Signature}
-use program.solve.is_written_alike
-use program.subst.subst
 use program.ty.{Arg, TyId, TyKind}
 use resolve.Resolver
 use resolve.signatures.signature
 use resolve.traits.impl_types
 use source.span.Location
 use syntax.number_type.IntType
+use types.named_type.hold_named
+use types.solve.is_written_alike
+use types.subst.subst
 use value.{Value, ValueId}
 
 /// A function of an impl whose types and its trait's name values, so whether they are the same is

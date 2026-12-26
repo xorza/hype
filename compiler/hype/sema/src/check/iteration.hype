@@ -22,12 +22,12 @@ use program.error.check_error.CheckError
 use program.error.lang_error.LangUse
 use program.lang.LangItem
 use program.reported.Reported
-use program.solve.solve
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, TyId, TyKind}
 use resolve.lang.lang_def
 use syntax.node.{Mutability, NodeId, RangeLimits}
 use syntax.number_type.IntType
+use types.solve.solve
 use value.{Value, int_value}
 use value.bin_op.BinOp
 

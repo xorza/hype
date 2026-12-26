@@ -13,10 +13,10 @@ use machine.memory.{Memory, Pointer}
 use program.Program
 use program.adt.{field_count, is_enum, variants_of}
 use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
-use program.layouts.{array_len, elem, field_slot, known_layout, variant_field_slot}
 use program.ty.{TyId, TyKind}
 use syntax.node.Mutability
 use syntax.number_type.IntType
+use types.layouts.{array_len, elem, field_slot, known_layout, variant_field_slot}
 use value.scalar.{PAIR_SECOND, Scalar}
 use value.undefined.Undefined
 

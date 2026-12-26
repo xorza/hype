@@ -1,6 +1,7 @@
-use check.{Checker, Expect, Marks}
+use check.{Checker, Expect, Marks, impl_constant}
 use check.branches.Branches
 use check.flow.LoopFrame
+use check.impl_constant.{constant_ty, signature_of_constant}
 use check.literal.{constant, settle}
 use check.marker.marker_value
 use check.statement.{ArmValues, match_}
@@ -12,10 +13,12 @@ use core.mem.replace
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
+use drive.instances.{RunBy, reach_instances}
+use drive.specialize.reflects
 use hir.{Expr, ExprId}
 use machine.Machine
 use mir.Mir
-use program.{COMPTIME_CALLS_MAX, NO_ARGS, Program, impl_constant}
+use program.{COMPTIME_CALLS_MAX, NO_ARGS, Program}
 use program.audience.{Audience, audience_of_member}
 use program.comptime_value.{Comptime, ComptimeValue}
 use program.condition.ConditionId
@@ -23,20 +26,15 @@ use program.def.{Def, DefId}
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.resolve_error.ResolveError
-use program.impl_constant.{constant_ty, signature_of_constant}
 use program.instance.{Instance, InstanceId}
-use program.instances.{RunBy, reach_instances}
 use program.lang.LangItem
 use program.lazy.Lazy
 use program.names.run_place
 use program.options.SetOption
-use program.ownership.is_copy
 use program.package.Symbol
 use program.reflected.Reflected
 use program.reported.Reported
 use program.signature.Signature
-use program.specialize.reflects
-use program.subst.subst
 use program.ty.{ArgsId, TyId, TyKind}
 use resolve.conditions.{known_in_arms, known_where}
 use resolve.impl_constant.defaulted_ty
@@ -47,6 +45,8 @@ use resolve.types
 use source.readable.readable
 use syntax.node.{Asyncness, NodeId, NodeList, TestKind}
 use syntax.number_type.IntType
+use types.ownership.is_copy
+use types.subst.subst
 use value.Value
 
 /// Computes what the `comptime` binding or condition `def` holds: its expression checked

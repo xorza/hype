@@ -6,11 +6,11 @@ use hir.{ExprId, Hir}
 use program.Program
 use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
 use program.filled.NO_BOUNDS
-use program.layouts.{array_len, field_slot, layout, tag, variant_field_slot}
-use program.ownership.is_copy
-use program.subst.{fill, is_concrete}
 use program.ty.{ClosureTy, TyKind}
 use program.used_effect.written_generic_count
+use types.layouts.{array_len, field_slot, layout, tag, variant_field_slot}
+use types.ownership.is_copy
+use types.subst.{fill, is_concrete}
 use value.tag.TagValue
 
 /// Writes an expression that is a constant in place: a literal, the name of a `comptime`

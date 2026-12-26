@@ -17,13 +17,13 @@ use program.instance.InstanceId
 use program.intrinsic.Intrinsic
 use program.names.def_path
 use program.signature.Signature
-use program.solve.{is_self, self_arg, with_supertraits}
-use program.stated.stated_of
 use program.trait_ref.{Asked, Bound, NO_STATED, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnHead, FnTy, TyId, TyKind}
 use program.types.Types
 use program.used_effect.{is_effect, written_generic_count}
 use syntax.node.Asyncness
+use types.solve.{is_self, self_arg, with_supertraits}
+use types.stated.stated_of
 
 export comptime VTableId = Id[VTable]
 
@@ -82,7 +82,7 @@ export struct Tables {
 }
 
 impl Tables {
-    pub(parent) fn new(heap: Heap) -> Tables {
+    pub fn new(heap: Heap) -> Tables {
         Tables(
             ids: Interner.new(heap),
             runs: SideTable.new(heap),
@@ -94,7 +94,7 @@ impl Tables {
     /// Notes that a `from`, whose tables call `function_count` functions, is taken as a `to`, and
     /// gives the types whose tables of `from` are made already, where that is new: each needs one
     /// of `to`.
-    pub(parent) fn add_upcast(
+    pub fn add_upcast(
         self: &mut Self,
         heap: Heap,
         types: &Types,
@@ -121,7 +121,7 @@ impl Tables {
     }
 
     /// What a `of` is taken as, in the order of the slots of its tables.
-    pub(parent) fn upcasts(self: &Self, types: &Types, of: TyId) -> &[TyId] {
+    pub fn upcasts(self: &Self, types: &Types, of: TyId) -> &[TyId] {
         match types[of] {
             .Dyn(dyn_ty) => match self.upcasts.get(&dyn_ty) {
                 Some(upcasts) => upcasts.to.as_slice(),
@@ -141,7 +141,7 @@ impl Tables {
     }
 
     /// Adds `table`, which is not made yet, whose slots call `slots` in their order.
-    pub(parent) fn push(self: &mut Self, table: VTable, slots: &[InstanceId]) {
+    pub fn push(self: &mut Self, table: VTable, slots: &[InstanceId]) {
         let id = self.ids.intern(table)
         let start = self.slots.len()
         self.slots.push_all(slots)
@@ -233,7 +233,7 @@ pub fn dyn_traits(program: &mut Program, dyn_ty: DynTy) -> Vec[TraitRef] {
 /// trait, the `dyn` its `Self`: every function of [`dyn_traits`](Self::dyn_traits) that
 /// takes `self` by reference, in the order each trait declares them. One that takes
 /// `self` by value is not called through a `dyn`.
-pub(parent) fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec[(def: DefId, args: ArgsId)] {
+pub fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec[(def: DefId, args: ArgsId)] {
     let traits = dyn_traits(program, dyn_ty)
     mut slots = Vec.new(program.heap)
     for held in traits.move() {

@@ -16,11 +16,8 @@ use program.generic_param.GenericParam
 use program.intrinsic.{Intrinsic, START_WORDS}
 use program.lang.LangItem
 use program.lang_shapes.LangTy
-use program.layouts.elem
 use program.lazy.Lazy
 use program.marker.MarkerKind
-use program.named_values.signature_with_values
-use program.ownership.is_copy
 use program.reported.Reported
 use program.result_source.{NO_SOURCES, result_of}
 use program.signature.{Arity, Signature}
@@ -41,6 +38,9 @@ use syntax.function.Function
 use syntax.node.{Asyncness, Linkage, Mutability, NodeId, Safety}
 use syntax.number_type.IntType
 use syntax.token.TokenKind
+use types.layouts.elem
+use types.named_values.signature_with_values
+use types.ownership.is_copy
 
 /// What the declaration of a function states, read once.
 pub fn signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Reported] {

@@ -8,17 +8,17 @@ use core.panic.panic
 use core.vec.Vec
 use program.{NO_ARGS, Program}
 use program.adt.adt_fields
-use program.closure.{captures, fill_closure, subst_fn, subst_tys}
 use program.comptime_value.Comptime
 use program.def.DefId
 use program.error.SemaError
 use program.error.instance_error.InstanceError
 use program.error.resolve_error.ResolveError
 use program.filled.Filled
-use program.layouts.lay_out
-use program.shape.held_fields
-use program.solve.{normalize, normalize_in}
 use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, TupleField, TyId, TyKind}
+use types.closure.{captures, fill_closure, subst_fn, subst_tys}
+use types.layouts.lay_out
+use types.shape.held_fields
+use types.solve.{normalize, normalize_in}
 use value.{Value, ValueId}
 
 /// `ty` with the argument of each generic parameter in it, from `args`, put in. A

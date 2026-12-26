@@ -6,9 +6,9 @@ use core.iter.Iterator
 use core.panic.panic
 use core.vec.Vec
 use program.Program
-use program.regions.declared_regions
-use program.subst.{subst, subst_in}
 use program.ty.{ArgsId, ClosureTy, FnTy, PositionsId, TyId, TysId}
+use types.regions.declared_regions
+use types.subst.{subst, subst_in}
 
 /// The captures of a closure type a body holds, as a tuple of them, or `()`.
 pub fn captures(program: &Program, closure: TyId) -> TyId {

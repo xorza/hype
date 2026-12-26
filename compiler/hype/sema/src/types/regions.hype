@@ -6,19 +6,20 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
-use program.{Program, adt, assoc_regions}
+use program.{Program, adt}
 use program.adt.{adt_fields, declared_field_ty}
 use program.adt_region.{AdtRegion, DeclaredRegion, TypeRegion, Variance}
-use program.assoc_regions.{ArgRegions, OfRegion}
-use program.closure.captures
 use program.def.DefId
 use program.error.SemaError
 use program.error.marker_error.MarkerError
 use program.generic_param.{BY_VALUE, ExactParam, Held}
 use program.trait_ref.Bound
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, ParamTy, TyId, TysId}
-use program.vtable.trait_arg_count
 use syntax.node.Mutability
+use types.assoc_regions
+use types.assoc_regions.{ArgRegions, OfRegion}
+use types.closure.captures
+use types.vtable.trait_arg_count
 
 /// Finds the own region of each struct and enum whose declaration writes a reference, once
 /// every one's fields are read and none holds itself by value. What one holds of its

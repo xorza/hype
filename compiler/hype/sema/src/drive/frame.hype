@@ -15,17 +15,17 @@ use mir.{BlockId, Callee, Local, LocalId, Mir, Operand, RESULT, Slot}
 use mir.held.{Held, is_behind_address}
 use program.Program
 use program.adt.{adt_field_ty, adt_fields}
-use program.closure.captures
 use program.error.SemaError
 use program.error.instance_error.{InstanceError, RingStep}
 use program.filled.NO_BOUNDS
 use program.instance.{Instance, InstanceId}
-use program.layouts.{known_layout, lay_out, layout}
 use program.reported.Reported
-use program.subst.is_concrete
 use program.ty.{ArgsId, ClosureTy, DynTy, TyId, TysId}
-use program.vtable.VTableId
 use syntax.node.NodeId
+use types.closure.captures
+use types.layouts.{known_layout, lay_out, layout}
+use types.subst.is_concrete
+use types.vtable.VTableId
 use value.layout.{EMPTY, Layout, POINTER, rounded_up}
 
 /// The number of the wait a run goes on from, which a frame starts with: 0 where it has not run.

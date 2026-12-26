@@ -16,7 +16,6 @@ use program.error.SemaError
 use program.error.check_error.{CheckError, FormatPart}
 use program.error.lang_error.LangUse
 use program.lang.{FillKind, LangItem, PieceKind}
-use program.ownership.is_unsized
 use program.reported.Reported
 use program.ty.{DynTy, NO_THREADS, TyId, TyKind}
 use resolve.lang.lang_def
@@ -24,6 +23,7 @@ use resolve.types.reference
 use syntax.node.{Mutability, NodeId, NodeList}
 use syntax.number_type.{FloatType, IntType, NumberType, Signedness}
 use syntax.token.TokenId
+use types.ownership.is_unsized
 use value.Value
 use value.conversion.{Conversion, ConvertTy}
 

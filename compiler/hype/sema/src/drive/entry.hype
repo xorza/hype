@@ -9,11 +9,12 @@ use core.marker.Copy
 use core.panic.{assert, panic, unreachable}
 use core.string.String
 use core.vec.Vec
+use drive.cases.{TestRuns, cases_ty, has_cases, stated_cases, value_is_made, value_names}
+use drive.instances.instantiate
 use mir.Mir
 use mir.operators.{CaseArgs, StartOf, of_async_start, of_cases, of_start, of_tests}
 use program.{NO_ARGS, NO_EFFECTS, NO_ITEMS, NO_POSITIONS, Program}
 use program.bench.bench_ty
-use program.cases.{TestRuns, cases_ty, has_cases, stated_cases, value_is_made, value_names}
 use program.condition.{ALWAYS, condition_of, is_test_there}
 use program.def.{Def, DefId, DefKind, Parent}
 use program.error.SemaError
@@ -23,21 +24,20 @@ use program.error.lang_error.{LangError, LangUse}
 use program.error.marker_error.MarkerError
 use program.error.resolve_error.ResolveError
 use program.instance.{Instance, InstanceId}
-use program.instances.instantiate
 use program.lang.LangItem
-use program.layouts.prepare
 use program.lazy.Lazy
 use program.names.{args_ty, item_name, test_kind, test_name}
-use program.ownership.is_must_close
 use program.package.{PackageId, PathId, Symbol}
 use program.signature.{Arity, Signature}
-use program.solve.{self_arg, solve}
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, ClosureTy, DynTy, NO_THREADS, TupleField, TyId, TyKind, TysId}
 use program.used_effect.{Passing, UsedEffect, written_count, written_generic_count}
 use source.span.Location
 use syntax.node.{Asyncness, Mutability, Safety, TestKind, Visibility}
 use syntax.number_type.{U32, U8}
+use types.layouts.prepare
+use types.ownership.is_must_close
+use types.solve.{self_arg, solve}
 use value.Value
 
 /// What a run starts at.

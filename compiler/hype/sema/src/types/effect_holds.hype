@@ -7,11 +7,11 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use program.Program
 use program.adt.{adt_fields, fields}
-use program.closure.captures
 use program.def.{DefId, DefKind}
-use program.regions.region_count
 use program.ty.{Arg, ArgsId, DynTy, FnTy, TyId, TyKind}
 use program.used_effect.{effect_of_pair, is_effect, written_generic_count}
+use types.closure.captures
+use types.regions.region_count
 
 /// What a value may ask an effect through, and a region of its type that leads to it: its own, or
 /// that of a reference or a struct around it, which what is taken out of the value has.

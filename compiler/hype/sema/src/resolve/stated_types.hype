@@ -6,17 +6,14 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
 use core.vec.Vec
+use drive.progress.Read
 use program.Program
 use program.audience.Audience
 use program.def.{DefId, DefKind, Parent}
 use program.error.SemaError
 use program.error.trait_error.TraitError
 use program.member_key.MemberKey
-use program.progress.Read
-use program.regions.region_count
 use program.reported.Reported
-use program.solve.{is_self, normalize_in, self_arg, with_supertraits}
-use program.stated.{TraitItem, asked_by}
 use program.trait_ref.{Asked, BoundsOf, Stated, TraitRef}
 use program.ty.{AssocTy, ItemsId, TyId, TyKind}
 use resolve.{Behind, Resolver, own_args}
@@ -26,6 +23,9 @@ use resolve.types.ty_behind
 use source.span.Location
 use syntax.node.NodeId
 use syntax.token.TokenId
+use types.regions.region_count
+use types.solve.{is_self, normalize_in, self_arg, with_supertraits}
+use types.stated.{TraitItem, asked_by}
 
 /// That the associated type `item` is `ty`, stated at `at`.
 @derive(Copy)

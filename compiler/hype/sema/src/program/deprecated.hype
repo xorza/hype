@@ -10,12 +10,12 @@ use program.marker.MarkerKind
 use program.member_key.NodeKey
 use program.package.Symbol
 use program.record.Meaning
-use program.solve.self_arg
 use program.warning.{Warning, WarningKind, warn}
 use source.source_file.FileId
 use source.span.Location
 use syntax.node.{Node, NodeId, NodeList}
 use syntax.tokens.token_text
+use types.solve.self_arg
 
 /// Keeps what the `@deprecated` among `attributes`, the markers of the item, the field or the
 /// variant `of` in `file`, says, the first where there are more. One that says nothing is reported.

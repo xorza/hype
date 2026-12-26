@@ -7,6 +7,8 @@ use check.Checker
 use check.comptime_value.compute
 use collections.id.Run
 use core.panic.panic
+use drive.instances.instantiate
+use drive.specialize.InstanceErrors
 use mir.{Mir, Rvalue, Statement}
 use program.{NO_EFFECTS, NO_POSITIONS, Program}
 use program.comptime_value.{Comptime, ComptimeOf, Constant, GlobalId}
@@ -15,19 +17,17 @@ use program.error.SemaError
 use program.error.instance_error.InstanceError
 use program.filled.NO_BOUNDS
 use program.instance.{Instance, InstanceId}
-use program.instances.instantiate
-use program.layouts.layout
 use program.lazy.Lazy
 use program.reported.Reported
 use program.result_source.NO_SOURCES
 use program.signature.{Arity, Signature}
-use program.specialize.InstanceErrors
-use program.subst.{fill, subst}
 use program.ty.TyId
 use resolve.Resolver
 use resolve.impl_constant.stated_constant
 use source.span.Location
 use syntax.node.{Asyncness, Safety}
+use types.layouts.layout
+use types.subst.{fill, subst}
 use value.ValueId
 
 /// What the body of a constant of the type `ty` is, as a function's.
@@ -101,11 +101,7 @@ pub fn constant(
 
 /// Computes each constant that `mir`, the body of an instance of `def`, names, and puts its data in
 /// the name's place.
-pub(parent) fn put_constants(
-    program: &mut Program,
-    mir: &mut Mir,
-    def: DefId,
-) -> Result[(), Reported] {
+pub fn put_constants(program: &mut Program, mir: &mut Mir, def: DefId) -> Result[(), Reported] {
     for nth in 0..mir.statements.len() {
         let (place:, constant_def:, args:) = match mir.statements[nth] {
             .Assign(place:, value: .LendConstant(def: constant_def, args:)) => (

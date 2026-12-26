@@ -15,10 +15,10 @@ use program.Program
 use program.adt.{field_count, field_ty_in}
 use program.def.DefKind
 use program.must_close.MustClose
-use program.ownership.{is_must_close, may_destroy}
 use program.package.Symbol
 use program.ty.{TyId, TyKind}
 use syntax.node.NodeId
+use types.ownership.{is_must_close, may_destroy}
 
 /// Which places of a body may hold a value and which may hold none, where each of its blocks
 /// starts. Rustc's two analyses of the places that may be initialized and that may not be,

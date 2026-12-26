@@ -4,10 +4,10 @@ use collections.bit_set.BitSet
 use core.alloc.Heap
 use core.iter.{DoubleEndedIterator, Iterator}
 use core.vec.Vec
+use drive.frame.{is_lent, wait_of}
 use mir.{Block, BlockId, ENTRY, Local, Mir, Place, Point, Projection, RESULT, Statement}
 use mir.move_paths.{Effect, MovePaths}
 use program.Program
-use program.frame.{is_lent, wait_of}
 
 /// The call at the end of `block`, which may wait.
 pub struct HeldAt {

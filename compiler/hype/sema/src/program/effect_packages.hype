@@ -50,7 +50,7 @@ fn order(a: &Location, b: &Location) -> Ordering {
 
 /// Reports each package that uses an effect it is not to use, once for each list that leaves it out. In a program
 /// with no error, each use is known, and a package listed for an effect it does not use is told of.
-pub(parent) fn hold_to_effect_lists(program: &mut Program) {
+pub fn hold_to_effect_lists(program: &mut Program) {
     mut errors: Vec[SemaError] = Vec.new(program.heap)
     mut warnings: Vec[Warning] = Vec.new(program.heap)
     for listing in &listings(program) {

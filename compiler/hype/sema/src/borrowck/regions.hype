@@ -13,11 +13,11 @@ use mir.{Block, LocalId, Mir, Place, Point, Projection}
 use program.Program
 use program.adt.variant_field_index
 use program.adt_region.{TypeRegion, Variance}
-use program.assoc_regions.OfRegion
-use program.closure.captures
-use program.regions.{field_regions, region_count, regions_of_type}
 use program.ty.TyId
 use syntax.node.Mutability
+use types.assoc_regions.OfRegion
+use types.closure.captures
+use types.regions.{field_regions, region_count, regions_of_type}
 
 pub comptime RegionId = Id[Region]
 

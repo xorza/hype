@@ -8,6 +8,7 @@ use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
+use drive.specialize.specialized
 use program.Program
 use program.def.{Def, DefId}
 use program.generic_param.TyDefault
@@ -15,10 +16,7 @@ use program.impl_block.{Owner, OwnerRef}
 use program.instance.Instance
 use program.lang.LangItem
 use program.module.{EXTENSION, FOLDER, Module, ModuleId}
-use program.regions.region_count
 use program.result_source.{ResultOf, is_by_rule}
-use program.solve.{Step, self_arg}
-use program.specialize.specialized
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind}
 use program.used_effect.{effect_of_pair, fn_written_count, is_effect}
@@ -26,6 +24,8 @@ use source.diagnostic.Note
 use source.source_file.{FileId, LineCol}
 use source.span.Location
 use syntax.node.TestKind
+use types.regions.region_count
+use types.solve.{Step, self_arg}
 use value.{Value, ValueId, ValueText}
 use value.panic_kind.PanicKind
 
@@ -132,7 +132,7 @@ pub(parent) fn step_note(program: &Program, step: Step) -> Note {
 }
 
 /// The type of the argument `nth` of `args`, which is a type's.
-pub(parent) fn args_ty(program: &Program, args: ArgsId, nth: usize) -> TyId {
+pub fn args_ty(program: &Program, args: ArgsId, nth: usize) -> TyId {
     match program.types.args.get(args)[nth] {
         .Ty(ty) => ty,
         .Value(..) => panic("the argument is a type parameter's"),

@@ -11,8 +11,8 @@ use core.panic.{assert, panic}
 use core.string.String
 use core_of_tests.add_core
 use rename_tests.{MAIN, NAMED, SHAPES, unchecked}
+use sema.drive.progress.check_file
 use sema.program.{Program, RUN}
-use sema.program.progress.check_file
 use source.span.Span
 
 /// The text less its marks, and what is between them: `‹` and `›`, or `‹` alone for a place.

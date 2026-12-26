@@ -28,8 +28,8 @@ use scopes.Scopes
 use select.{Selected, Target}
 use sema.program.Program
 use sema.program.instance.{Instance, InstanceId}
-use sema.program.layouts.repr
 use sema.program.names.instance_path
+use sema.types.layouts.repr
 use sema.value.scalar.{Repr, Scalar}
 use source.source_file.FileId
 use system.System

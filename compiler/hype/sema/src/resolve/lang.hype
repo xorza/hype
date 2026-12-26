@@ -15,7 +15,6 @@ use program.lang.{LANG_ITEMS, LangItem}
 use program.lang_operator.LangOperator
 use program.lang_shapes.{KnownTys, LangTy}
 use program.member_key.{MemberKey, OwnedName}
-use program.ownership.is_unsized
 use program.reported.Reported
 use program.signature.Signature
 use program.ty.{Arg, TyId, TyKind}
@@ -26,6 +25,7 @@ use source.span.Location
 use syntax.node.{Asyncness, Mutability, NodeId, Safety}
 use syntax.number_type.{IntType, U32, U64, U8}
 use syntax.token.TokenId
+use types.ownership.is_unsized
 use value.int.value
 
 /// The library's item `item`, taken at `at` as `by` says: an error where no package

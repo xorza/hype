@@ -15,8 +15,8 @@ use document.Document
 use documents.Documents
 use error_list.{ErrorList, Related, Style}
 use question.{Checked, Reach}
+use sema.drive.progress.{check_file, check_more}
 use sema.program.{Program, RUN}
-use sema.program.progress.{check_file, check_more}
 use source.diagnostic.{Diagnostic, Place}
 use source.report.Report
 use source.source_file.{FileId, SourceFile}

@@ -16,8 +16,8 @@ use ir.simplify.constant
 use machine.Machine
 use registers.{AnyReg, NO_REGS, Need, Needs, Registers}
 use sema.program.Program
-use sema.program.layouts.repr
 use sema.program.ty.TyId
+use sema.types.layouts.repr
 use sema.value.bin_op.BinOp
 use sema.value.scalar.Repr
 use syntax.node.Linkage

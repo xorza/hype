@@ -10,10 +10,10 @@ use core.range.Range
 use core.vec.Vec
 use program.Program
 use program.member_key.ImplItemKey
-use program.regions.{declared_regions, dyn_arg_regions, region_count, stated_regions}
-use program.solve.{match_impl, param_index}
-use program.stated.TraitItem
 use program.ty.{Arg, AssocTy, TyId}
+use types.regions.{declared_regions, dyn_arg_regions, region_count, stated_regions}
+use types.solve.{match_impl, param_index}
+use types.stated.TraitItem
 
 /// A generic argument with the regions of the type it is, each an `R` to who asks.
 @derive(Eq)

@@ -25,6 +25,7 @@ use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
+use drive.specialize.specialized
 use hir.Borrow
 use mir.{
     Block, BlockId, Callee, LocalId, Mir, Operand, OperandsId, Place, Point, Projection, RESULT,
@@ -34,8 +35,6 @@ use mir.entry_states.EntryStates
 use mir.lower.{Given, Lowered, Root}
 use program.Program
 use program.adt_region.{TypeRegion, Variance}
-use program.assoc_regions.ArgRegions
-use program.closure.captures
 use program.def.DefId
 use program.error.SemaError
 use program.error.borrow_error.{
@@ -43,20 +42,21 @@ use program.error.borrow_error.{
 }
 use program.generic_param.ParamOrigin
 use program.instance.Instance
-use program.ownership.has_destructor
 use program.package.Symbol
-use program.regions.{
-    asked_regions, fn_regions, given_regions, handed_params, nested_regions, params_in,
-    region_count, regions_of_type,
-}
 use program.result_source.{ResultSource, is_by_rule, result_of}
 use program.signature.Signature
-use program.specialize.specialized
 use program.ty.{ArgsId, FnTy, TupleField, TyId}
 use program.used_effect.{is_shared_effect, passed_effect, written_count}
 use source.source_file.FileId
 use source.span.Location
 use syntax.node.{Mutability, NodeId}
+use types.assoc_regions.ArgRegions
+use types.closure.captures
+use types.ownership.has_destructor
+use types.regions.{
+    asked_regions, fn_regions, given_regions, handed_params, nested_regions, params_in,
+    region_count, regions_of_type,
+}
 
 comptime LoanId = Id[Loan]
 

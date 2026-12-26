@@ -4,14 +4,14 @@ use core.vec.Vec
 use program.def.Parent
 use program.error.SemaError
 use program.error.trait_error.TraitError
-use program.stated.stated_of
 use program.trait_ref.{Asked, BoundsOf, NO_STATED}
 use program.ty.{AssocTy, DynTy, TyKind}
-use program.vtable.{dyn_refusal, dyn_trait_ref, dyn_traits, stated_ty}
 use resolve.Resolver
 use resolve.scope.Scope
 use resolve.traits.{dropped_assoc, hold_assoc}
 use source.span.Location
+use types.stated.stated_of
+use types.vtable.{dyn_refusal, dyn_trait_ref, dyn_traits, stated_ty}
 
 /// A `dyn` of a trait a program writes, at `at`, told of once the functions of every trait are read:
 /// one may take the `dyn` itself, as a node's next does.

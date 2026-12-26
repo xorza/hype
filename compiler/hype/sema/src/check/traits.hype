@@ -23,19 +23,19 @@ use program.member_key.MemberKey
 use program.module.ModuleId
 use program.package.Symbol
 use program.reported.Reported
-use program.solve.{
-    Unmet, UnmetWhy, assoc_bounds, impls_of, is_given, iterator_bound, may_hold, self_arg, solve,
-    solve_asked, thread_goal, with_supertraits,
-}
-use program.stated.{StatedPair, asked_by, stated_by_dyn, stated_pairs}
-use program.subst.subst
 use program.trait_ref.{Asked, NO_STATED, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, NO_THREADS, ThreadMarks, ThreadTrait, TyId, VarKind}
 use program.used_effect.is_effect
-use program.vtable.dyn_trait_ref
 use resolve.traits
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
+use types.solve.{
+    Unmet, UnmetWhy, assoc_bounds, impls_of, is_given, iterator_bound, may_hold, self_arg, solve,
+    solve_asked, thread_goal, with_supertraits,
+}
+use types.stated.{StatedPair, asked_by, stated_by_dyn, stated_pairs}
+use types.subst.subst
+use types.vtable.dyn_trait_ref
 
 /// A trait that gives a method of the name looked up, with its arguments where a bound
 /// states them.

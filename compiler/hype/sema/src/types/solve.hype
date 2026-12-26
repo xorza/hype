@@ -9,29 +9,29 @@ use core.panic.{assert, panic}
 use core.path.name
 use core.set.Set
 use core.vec.Vec
+use drive.progress.Read
 use program.{NO_ARGS, Program}
-use program.closure.{captures, fill_closure, given_in, given_params_in}
 use program.def.DefId
 use program.impl_block.ImplId
 use program.instance.Instance
 use program.lang.LangItem
 use program.lang_operator.LangOperator
 use program.member_key.ImplItemKey
-use program.named_values.assoc_with_values
 use program.names.owner_ref
-use program.ownership.{copy_rule, is_must_close, is_unsized}
 use program.package.Symbol
-use program.progress.Read
 use program.reported.Reported
-use program.shape.{held_fields, is_derived}
-use program.stated.{StatedPair, asked_by, stated_in, stated_other}
-use program.subst.{is_concrete, subst, subst_args, subst_in}
 use program.trait_ref.{Asked, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, Sizing, ThreadTrait, TyId, TyKind}
 use program.types.DEPTH_MAX
 use program.used_effect.is_shared_effect
-use program.vtable.{dyn_assoc_ty, dyn_refusal, dyn_slot, dyn_traits}
 use syntax.number_type.IntType
+use types.closure.{captures, fill_closure, given_in, given_params_in}
+use types.named_values.assoc_with_values
+use types.ownership.{copy_rule, is_must_close, is_unsized}
+use types.shape.{held_fields, is_derived}
+use types.stated.{StatedPair, asked_by, stated_in, stated_other}
+use types.subst.{is_concrete, subst, subst_args, subst_in}
+use types.vtable.{dyn_assoc_ty, dyn_refusal, dyn_slot, dyn_traits}
 use value.{Value, ValueId}
 
 /// What gives a type a trait: an impl with its arguments, a bound of the body being read,
@@ -42,7 +42,7 @@ pub enum Source { Impl(block: ImplId, args: ArgsId), Bound, Builtin, Dyn(dyn_ty:
 
 /// What a call runs, as [`Program::instance_of`] finds it.
 @derive(Copy, Eq)
-pub(parent) enum Called {
+pub enum Called {
     Instance(value: Instance),
     /// The function in the slot of the table that the second word of the call's first
     /// argument, a reference to a `dyn`, names.
@@ -815,11 +815,7 @@ pub fn fits_impl_self(program: &Program, block: ImplId, ty: TyId) -> bool {
 /// for a trait's function, the impl's that the arguments name, or the trait's default
 /// where the impl writes none, and for one of a `dyn`, the slot of its table. An error
 /// where the impl or its function is one reported.
-pub(parent) fn instance_of(
-    program: &mut Program,
-    def: DefId,
-    args: ArgsId,
-) -> Result[Called, Reported] {
+pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result[Called, Reported] {
     let trait_def = match program.defs[def].parent {
         .Trait(trait_def) => trait_def,
         _ => { return Called.Instance(Instance(def:, args:)) },

@@ -11,7 +11,6 @@ use core.panic.{assert, panic}
 use core.path.name
 use core.vec.Vec
 use program.Program
-use program.closure.subst_tys
 use program.def.{DefId, Parent}
 use program.generic_param.GenericParam
 use program.instance.{Instance, InstanceId}
@@ -21,17 +20,18 @@ use program.module.{Module, ModuleId}
 use program.reflected.{is_marker_read, is_of_type}
 use program.reported.Reported
 use program.signature.Signature
-use program.solve.match_impl
-use program.subst.{subst, subst_args}
 use program.ty.{ArgsId, TyId}
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
 use syntax.token.TokenId
 use syntax.tokens.token_text
+use types.closure.subst_tys
+use types.solve.match_impl
+use types.subst.{subst, subst_args}
 
 /// The errors found in the body of one instance: a run of the program's.
 @derive(Eq)
-pub struct InstanceErrors { pub(parent) errors: Run, pub(parent) instance: InstanceId }
+pub struct InstanceErrors { pub errors: Run, pub instance: InstanceId }
 
 /// Whether the body of `def`, a function or a constant, asks what a generic parameter in its scope is:
 /// it reads one's `name`, `fields` or another reflection of it, or computes something of it

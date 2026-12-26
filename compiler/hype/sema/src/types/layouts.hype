@@ -5,26 +5,26 @@ use core.cmp.max
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
+use drive.frame.room
 use mir.{Mir, Place, Slot}
 use program.Program
 use program.adt.{
     adt_field_ty, adt_fields, field_count, field_ty, field_ty_in, option_inner, variant_field_index,
     variant_field_ty, variant_field_ty_in, variants_of,
 }
-use program.closure.captures
 use program.def.DefId
 use program.error.SemaError
 use program.error.instance_error.InstanceError
 use program.filled.NO_BOUNDS
-use program.frame.room
 use program.lang.LangItem
 use program.marker.is_c_layout
-use program.ownership.is_unsized
 use program.reported.Reported
 use program.second_word.SecondWord
-use program.subst.{fill, is_broken, is_concrete}
 use program.ty.{ClosureTy, TyId, TyKind}
 use syntax.number_type.{BitWidth, IntType, Signedness, U8}
+use types.closure.captures
+use types.ownership.is_unsized
+use types.subst.{fill, is_broken, is_concrete}
 use value.layout.{BOOL, CHAR, EMPTY, Layout, POINTER, WIDE_POINTER}
 use value.scalar.{Repr, Scalar}
 use value.spare.{OF_ADDRESS, Spare, most}
@@ -406,7 +406,7 @@ export fn range_ty(program: &Program, ty: TyId) -> TyId {
 /// too large. An enum is each variant's fields as a struct's, all from its start, and its tag
 /// after the largest of them, or in it where that alone has bytes and never holds a number for
 /// each of the others. One with a field of no layout, as its type is an error, has none either.
-pub(parent) fn lay_out(program: &mut Program, ty: TyId) {
+pub fn lay_out(program: &mut Program, ty: TyId) {
     let def = match program.types[ty] {
         .Adt(def:, ..) => def,
         _ => { panic("a struct or an enum is laid out") },

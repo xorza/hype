@@ -14,14 +14,14 @@ use program.filled.NO_BOUNDS
 use program.lang.LangItem
 use program.marker.MarkerKind
 use program.reported.Reported
-use program.solve.solve_asked
-use program.stated.asked_by
 use program.ty.{Arg, TyId}
 use resolve.Resolver
 use resolve.types.value_arg
 use syntax.node.NodeId
 use syntax.number_type.U32
 use syntax.tokens.token_text
+use types.solve.solve_asked
+use types.stated.asked_by
 use value.{Value, ValueId}
 
 /// How often a run of tests runs one.

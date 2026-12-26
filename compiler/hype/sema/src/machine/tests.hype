@@ -6,10 +6,10 @@
 use core.alloc.Heap
 use core.panic.{assert, panic}
 use core.string.String
+use drive.instances.instance
 use machine.{Machine, Outcome, STACK_BYTES_MAX}
 use program.Program
 use program.instance.InstanceId
-use program.instances.instance
 use program.tests.{empty_program, rendered}
 use source.source_file.file_of
 use source.span.{Location, Span}

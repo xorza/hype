@@ -18,14 +18,10 @@ use program.error.trait_error.TraitError
 use program.field.Field
 use program.impl_block.Owner
 use program.lang.LangItem
-use program.layouts.{has_c_layout, is_c_pointer}
 use program.lazy.Lazy
 use program.marker.{Marked, MarkerKind, check_markers, is_c_layout}
 use program.member_key.{MemberKey, OwnedName}
 use program.must_close.MustClose
-use program.named_values.settle_fields
-use program.ownership.find_must_close
-use program.regions.{find_adt_regions, find_held_params}
 use program.reported.Reported
 use program.ty.{TyId, TyKind}
 use program.variant.Variant
@@ -35,6 +31,10 @@ use resolve.markers.own_marker
 use resolve.scope.Scope
 use resolve.types.{default_ty, marked_arg, ty}
 use syntax.node.{NodeId, NodeList, Visibility}
+use types.layouts.{has_c_layout, is_c_pointer}
+use types.named_values.settle_fields
+use types.ownership.find_must_close
+use types.regions.{find_adt_regions, find_held_params}
 
 /// Reads the fields of every struct and the variants of every enum, reports each that
 /// holds itself; then finds which are must-close and which hold a reference. Gives the

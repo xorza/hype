@@ -3,8 +3,8 @@ use core.panic.panic
 use inst.Access
 use lanes.Lanes
 use sema.program.Program
-use sema.program.layouts.{layout, repr}
 use sema.program.ty.TyId
+use sema.types.layouts.{layout, repr}
 use target.platform.Arch
 
 /// The vectors a `Simd` is, one after another: as many registers as hold it, or a part of one.

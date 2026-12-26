@@ -7,6 +7,7 @@ use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
+use drive.instances.instance
 use machine.kept.Kept
 use machine.memory.{AllocationId, BYTES_MAX, Full, Memory, Pointer, Written, product}
 use mir.{Block, BlockId, ENTRY, LocalId, Mir, Operand, Place, RESULT, Rvalue}
@@ -15,20 +16,19 @@ use program.adt.{option_variants, variants_of}
 use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
 use program.def.DefId
 use program.instance.{Instance, InstanceId}
-use program.instances.instance
 use program.intrinsic.Intrinsic
 use program.lang.PLACED
-use program.layouts.{
-    array_len, elem, field_slot, known_layout, layout, position, range_ty, repr, second_word,
-    stride, tag, variant_field_slot,
-}
-use program.ownership.is_unsized
 use program.package.Symbol
 use program.ty.{TyId, TyKind}
-use program.vtable.{VTableId, vtable}
 use source.span.Location
 use syntax.node.NodeId
 use syntax.number_type.IntType
+use types.layouts.{
+    array_len, elem, field_slot, known_layout, layout, position, range_ty, repr, second_word,
+    stride, tag, variant_field_slot,
+}
+use types.ownership.is_unsized
+use types.vtable.{VTableId, vtable}
 use value.Value
 use value.bin_op.BinOp
 use value.conversion.ConvertTy

@@ -21,4 +21,4 @@ pub struct DefaultTaken { pub item: DefId, pub args: ArgsId, pub at: Location }
 /// What an instance of a generic function was first reached by: a call, with the instance it is
 /// written in, or with none the header of an impl that takes the function as a default, `at`.
 @derive(Copy, Eq)
-pub struct Caller { pub(parent) instance: Option[InstanceId], pub(parent) at: Location }
+pub struct Caller { pub instance: Option[InstanceId], pub at: Location }

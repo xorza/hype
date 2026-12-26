@@ -5,6 +5,7 @@ use core.map.Map
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
+use drive.specialize.specialized
 use hir.BindingId
 use program.Program
 use program.condition.{ConditionId, condition_of, condition_of_impl}
@@ -15,14 +16,13 @@ use program.module.ModuleId
 use program.package.Symbol
 use program.reflected.{FieldsIn, Reflected}
 use program.reported.Reported
-use program.solve.self_arg
-use program.specialize.specialized
 use program.trait_ref.BoundsOf
 use program.ty.{ArgsId, TyId}
 use resolve.own_args
 use source.source_file.FileId
 use syntax.node.NodeId
 use syntax.token.TokenId
+use types.solve.self_arg
 
 /// Where something is read: which names stand there, and what holds.
 pub struct Scope {

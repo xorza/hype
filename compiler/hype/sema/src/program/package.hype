@@ -3,10 +3,10 @@ use core.cmp.Eq
 use core.map.Map
 use core.marker.Copy
 use core.panic.panic
+use drive.entry.Tests
 use manifest.package.Manifest
 use manifest.root_rules.RootRules
 use program.Program
-use program.entry.Tests
 use program.instance.InstanceId
 use program.module.ModuleId
 use program.reported.Reported
@@ -31,7 +31,7 @@ export struct Package {
     /// uses, found by the check.
     export entry: Option[InstanceId],
     /// Its tests, where it is being built and has one, found by the check.
-    pub(parent) tests: Option[Tests],
+    pub tests: Option[Tests],
 }
 
 /// What lists a package, and why it is in the program: what its files do not say.

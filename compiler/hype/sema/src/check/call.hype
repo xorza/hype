@@ -41,14 +41,11 @@ use program.error.place_error.PlaceError
 use program.error.resolve_error.{ArgOf, Expected, ResolveError}
 use program.error.trait_error.TraitError
 use program.impl_block.{Owner, OwnerRef}
-use program.layouts.is_c_pointer
 use program.member_key.{MemberKey, OwnedName}
 use program.names.owner_ref
-use program.ownership.is_destructor
 use program.package.Symbol
 use program.reported.Reported
 use program.signature.{Arity, Signature}
-use program.subst.{subst, subst_args}
 use program.ty.{
     Arg, ArgsId, AssocTy, Closing, DynTy, FnTy, Marks, NO_MARKS, Sizing, TyId, TyKind, VarKind,
 }
@@ -64,6 +61,9 @@ use source.span.Location
 use syntax.node.{Mutability, Node, NodeId, NodeList}
 use syntax.number_type.{FloatType, IntType}
 use syntax.token.TokenId
+use types.layouts.is_c_pointer
+use types.ownership.is_destructor
+use types.subst.{subst, subst_args}
 use value.ValueId
 
 /// Holds each argument a call gives past a variadic function's parameters to the types

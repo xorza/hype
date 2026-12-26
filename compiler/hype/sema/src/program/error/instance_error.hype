@@ -4,9 +4,9 @@ use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
+use drive.entry.Entry
 use program.{INSTANCE_DEPTH_MAX, Program}
 use program.def.DefId
-use program.entry.Entry
 use program.error.{text_at, told}
 use program.instance.{Caller, InstanceId}
 use program.names.{item_name, ty_name, ty_phrase}

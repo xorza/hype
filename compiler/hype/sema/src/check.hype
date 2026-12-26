@@ -12,6 +12,7 @@ use check.effects.{InForce, enter_effect, reference_to_effect, with_}
 use check.fallible.{catch_, else_, fail_, operand_hint, try_}
 use check.fit.{given, held_to, settle_asked, settle_put_off, settled_given}
 use check.flow.Flow
+use check.impl_constant.constant_ty
 use check.iteration.{for_, range_value}
 use check.literal.{character, constant, literal, settle, settle_inferred, string}
 use check.marker.markers
@@ -42,6 +43,7 @@ use core.panic.{assert, panic, unreachable}
 use core.set.Set
 use core.string.String
 use core.vec.Vec
+use drive.specialize.reflects
 use hir.{Binding, BindingId, Borrow, Captured, Expr, ExprId, Hir, Pat, PatId, Role}
 use mir.Mir
 use mir.dataflow.{Dataflow, MovedUse, Unclosed}
@@ -49,7 +51,6 @@ use mir.elaborate.Elaborator
 use mir.lower.{Branches, Lowerer, Root}
 use mir.move_paths.MovePaths
 use program.{NO_ARGS, Program}
-use program.closure.given_params_through
 use program.def.{Def, DefId, DefKind}
 use program.effect_packages.note_effect_use
 use program.error.SemaError
@@ -59,20 +60,13 @@ use program.error.pattern_error.PatternError
 use program.error.place_error.{CaptureWhy, PlaceError, Through}
 use program.error.resolve_error.{Expected, ResolveError}
 use program.impl_block.Owner
-use program.impl_constant.constant_ty
 use program.instance.Instance
-use program.layouts.{is_passed_to_c, is_returned_by_c, prepare}
 use program.lazy.Lazy
 use program.module.{Module, ModuleId}
-use program.ownership.is_copy
 use program.package.Symbol
 use program.record.{CheckedBody, Meaning}
 use program.reported.Reported
 use program.signature.Signature
-use program.solve.{normalize_in, own_assoc_bounds}
-use program.specialize.reflects
-use program.stated.{asked_of, stated_other}
-use program.subst.fill
 use program.tests.empty_program
 use program.trait_ref.BoundedAssoc
 use program.ty.{
@@ -94,6 +88,12 @@ use syntax.function.Function
 use syntax.node.{Linkage, Mutability, NodeId, NodeList, Safety}
 use syntax.number_type.{IntType, U8}
 use syntax.token.{TokenId, TokenKind}
+use types.closure.given_params_through
+use types.layouts.{is_passed_to_c, is_returned_by_c, prepare}
+use types.ownership.is_copy
+use types.solve.{normalize_in, own_assoc_bounds}
+use types.stated.{asked_of, stated_other}
+use types.subst.fill
 use value.Value
 
 /// Checks the body of each function: builds its [`Hir`], from one with no error its `Mir`,

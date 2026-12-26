@@ -16,12 +16,9 @@ use program.error.comptime_error.{ComptimeError, Reflecting}
 use program.error.resolve_error.Expected
 use program.impl_block.OwnerRef
 use program.names.ty_name
-use program.ownership.is_copy
 use program.package.Symbol
 use program.reflected.{FieldsIn, Reflected, is_of_type, reflected_symbol}
 use program.reported.Reported
-use program.shape.{is_derived, shape}
-use program.subst.fill
 use program.ty.{TyId, TyKind}
 use resolve.Resolver
 use resolve.adts.{enum_variants, struct_fields}
@@ -29,6 +26,9 @@ use resolve.scope.Local
 use resolve.types.not_a_type
 use syntax.node.{Node, NodeId}
 use syntax.token.TokenId
+use types.ownership.is_copy
+use types.shape.{is_derived, shape}
+use types.subst.fill
 
 /// The turns of a `comptime for`.
 @derive(Copy, Eq)

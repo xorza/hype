@@ -8,6 +8,8 @@ use core.map.Map
 use core.marker.Copy
 use core.panic.{panic, unreachable}
 use core.vec.Vec
+use drive.progress.{Progress, Read}
+use drive.specialize.specialized
 use program.{NO_ITEMS, Program}
 use program.adt.adt_fields
 use program.audience.{Audience, audience_of, with_args, with_def}
@@ -22,26 +24,13 @@ use program.instance.{DefaultTaken, Instance}
 use program.lang.LangItem
 use program.lazy.Lazy
 use program.member_key.{ImplItemKey, MemberKey}
-use program.named_values.{UnsureFn, assoc_with_values, is_unsure, location_named, place_named}
-use program.ownership.{find_destroys, has_destructor, is_copy, is_must_close, is_unsized}
-use program.progress.{Progress, Read}
-use program.regions.region_count
 use program.reported.Reported
 use program.signature.FnTypes
-use program.solve.{
-    SUPERTRAITS_MAX, Step, Unmet, assoc_bounds, impls_of, is_self, is_written_alike, normalize,
-    overlaps, overlaps_builtin, own_assoc_bounds, param_index, self_arg, solve, solve_asked,
-    supertraits_past, thread_goal, with_self, with_supertraits,
-}
-use program.specialize.specialized
-use program.stated.{asked_by, asked_of, stated_in}
-use program.subst.{subst, subst_in}
 use program.trait_ref.{
     Asked, Bound, BoundedAssoc, BoundsOf, NO_STATED, Stated, TraitRef, UnreadBound,
 }
 use program.ty.{Arg, ArgsId, AssocTy, Closing, Marks, Sizing, ThreadTrait, TyId, TyKind}
 use program.used_effect.{is_effect, is_shared_effect, outer_generic_count}
-use program.vtable.{dyn_traits, has_dyn}
 use resolve.{Behind, Named, Resolver, Wanted, own_args, param_arg, traits, types}
 use resolve.borrowed_from.{Returned, reports_several}
 use resolve.effect_uses.{effect_bounds, effect_default, read_uses}
@@ -52,6 +41,17 @@ use resolve.types.{held_to, self_ty, ty, ty_behind, value_arg}
 use source.span.Location
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
+use types.named_values.{UnsureFn, assoc_with_values, is_unsure, location_named, place_named}
+use types.ownership.{find_destroys, has_destructor, is_copy, is_must_close, is_unsized}
+use types.regions.region_count
+use types.solve.{
+    SUPERTRAITS_MAX, Step, Unmet, assoc_bounds, impls_of, is_self, is_written_alike, normalize,
+    overlaps, overlaps_builtin, own_assoc_bounds, param_index, self_arg, solve, solve_asked,
+    supertraits_past, thread_goal, with_self, with_supertraits,
+}
+use types.stated.{asked_by, asked_of, stated_in}
+use types.subst.{subst, subst_in}
+use types.vtable.{dyn_traits, has_dyn}
 
 /// The trait written at `node`, `Eq`, `cmp.Ord` or `Mul[Vec2]`, with `self_ty` for its
 /// `Self`: a name of what is `wanted`, which an item that `audience` sees names only where it is

@@ -9,11 +9,11 @@ use core.marker.Copy
 use core.vec.Vec
 use hir.{BindingId, Expr, ExprId, Hir, Pat, PatId, Role}
 use program.def.DefId
-use program.ownership.acts_at_end
-use program.regions.region_count
 use program.ty.{FnHead, FnTy, TyId, TyKind}
 use syntax.node.{Asyncness, Mutability, NodeId}
 use syntax.token.TokenId
+use types.ownership.acts_at_end
+use types.regions.region_count
 
 /// A part of a body as a function.
 export struct Apart {

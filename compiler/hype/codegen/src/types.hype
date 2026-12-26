@@ -16,12 +16,10 @@ use sema.program.adt.{
     field_count, field_symbol, is_enum, variant_fields, variant_symbol, variants_of,
 }
 use sema.program.cpp_names.ty_cpp
-use sema.program.layouts.{
-    array_len, field_slot, int_ty, is_laid_out, layout, tag, variant_field_slot,
-}
 use sema.program.names.ty_symbol
-use sema.program.ownership.is_unsized
 use sema.program.ty.{TyId, TyKind}
+use sema.types.layouts.{array_len, field_slot, int_ty, is_laid_out, layout, tag, variant_field_slot}
+use sema.types.ownership.is_unsized
 use sema.value.layout.Layout
 use sema.value.scalar.Scalar
 use syntax.number_type.{BitWidth, IntType, Signedness, U32, U8}

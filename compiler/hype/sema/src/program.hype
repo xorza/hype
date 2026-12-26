@@ -14,6 +14,10 @@ use core.panic.{assert, panic, unreachable}
 use core.set.Set
 use core.string.String
 use core.vec.Vec
+use drive.entry.Tests
+use drive.frame.Frame
+use drive.progress.{Progress, Read, check_more}
+use drive.specialize.InstanceErrors
 use manifest.dependency.CORE
 use manifest.error.ManifestError
 use manifest.package.{CORE_PACKAGE, MANIFEST_FILE, Manifest, UnsafeCode}
@@ -32,7 +36,6 @@ use program.cursor.{Cursor, Slot}
 use program.def.{Def, DefId, DefKind, Parent}
 use program.destroys.Destroys
 use program.effect_packages.EffectUse
-use program.entry.Tests
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.instance_error.RingStep
@@ -40,33 +43,23 @@ use program.error.package_error.PackageError
 use program.error.trait_error.NoDyn
 use program.field.Field
 use program.filled.{Filled, NO_BOUNDS}
-use program.frame.Frame
 use program.generic_param.GenericParam
 use program.impl_block.{ImplBlock, ImplId}
 use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
 use program.intrinsic.Intrinsic
 use program.lang.{LangItem, LangItems}
 use program.lang_shapes.{LangShapes, LangTy}
-use program.layouts.{Laid, Unlaid}
 use program.lazy.Lazy
 use program.member_key.{ImplItemKey, MemberKey, NodeKey, OwnedName}
 use program.module.{EXTENSION, FOLDER, Module, ModuleId}
 use program.must_close.MustClose
-use program.named_type.{NamedType, hold_named}
-use program.named_values.{NamedAt, UnsureFn, settle_values}
 use program.names.{PathKind, args_text, args_ty, def_path, instance_path, item_name}
 use program.options.{OPTIONS, Options, Shared, set_options}
 use program.package.{Package, PackageId, PackagePlace, Symbol}
-use program.progress.{Progress, Read, check_more}
 use program.record.{Meaning, Record}
 use program.reported.Reported
 use program.result_source.{NO_SOURCES, ResultSource}
-use program.shape.Shape
 use program.signature.{Arity, Signature}
-use program.solve.{AssocWalk, Goal, Source, Step, Unmet}
-use program.specialize.InstanceErrors
-use program.stated.TraitItem
-use program.subst.fill
 use program.trait_ref.{Bound, BoundedAssoc, BoundsOf, TraitRef, UnreadBound}
 use program.trees.Trees
 use program.ty.{ArgsId, AssocTy, DynTy, FnTy, ItemsId, PositionsId, TupleField, TyId, TyKind, TysId}
@@ -74,7 +67,6 @@ use program.types.Types
 use program.unsafe_packages.hold_to_unsafe_lists
 use program.used_effect.{EffectsId, UsedEffect}
 use program.variant.Variant
-use program.vtable.Tables
 use program.warning.{Warning, warning_diagnostics}
 use resolve.{Declarations, Resolver}
 use resolve.adts.structs
@@ -98,6 +90,14 @@ use syntax.node.{Asyncness, Linkage, NodeId, Safety, TestKind, Visibility}
 use syntax.number_type.{BitWidth, IntType, Signedness}
 use syntax.token.TokenId
 use target.platform.Target
+use types.layouts.{Laid, Unlaid}
+use types.named_type.{NamedType, hold_named}
+use types.named_values.{NamedAt, UnsureFn, settle_values}
+use types.shape.Shape
+use types.solve.{AssocWalk, Goal, Source, Step, Unmet}
+use types.stated.TraitItem
+use types.subst.fill
+use types.vtable.Tables
 use value.{Value, ValueId}
 use value.int.value
 use value.layout.Layout

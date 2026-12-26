@@ -20,13 +20,13 @@ use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.impl_block.{Owner, OwnerRef}
 use program.member_key.NodeKey
-use program.solve.has_function
 use program.ty.{ArgsId, TyId, TyKind}
 use program.used_effect.written_count
 use resolve.adts
 use resolve.signatures.signature
 use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
+use types.solve.has_function
 
 /// What a function is offered on.
 @derive(Copy, Eq)

@@ -5,6 +5,7 @@ use collections.id.Run
 use core.iter.Iterator
 use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
+use drive.progress.Read
 use program.{NO_ARGS, NO_POSITIONS}
 use program.audience.{Audience, audience_of, is_seen_by}
 use program.builtin.Builtin
@@ -17,17 +18,8 @@ use program.error.resolve_error.{ArgOf, Expected, ResolveError}
 use program.error.trait_error.TraitError
 use program.generic_param.{GenericKind, GenericParam, TyDefault}
 use program.lang.LangItem
-use program.layouts.{is_passed_to_c, is_returned_by_c}
 use program.lazy.Lazy
-use program.named_type.NamedType
-use program.named_values.{computed_arg, named_value, with_values}
-use program.ownership.is_unsized
-use program.progress.Read
-use program.regions.gives_param
 use program.reported.Reported
-use program.solve.solve
-use program.stated.asked_by
-use program.subst.subst
 use program.ty.{
     Arg, ArgsId, DynTy, FnHead, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, TupleField, TyId,
     TyKind,
@@ -48,6 +40,14 @@ use source.span.Location
 use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList}
 use syntax.number_literal.NumberLiteral
 use syntax.number_type.{IntType, NumberType}
+use types.layouts.{is_passed_to_c, is_returned_by_c}
+use types.named_type.NamedType
+use types.named_values.{computed_arg, named_value, with_values}
+use types.ownership.is_unsized
+use types.regions.gives_param
+use types.solve.solve
+use types.stated.asked_by
+use types.subst.subst
 use value.{Value, ValueId, int_value}
 
 /// The type written at `node`, in what something that `audience` sees declares: a `pub`

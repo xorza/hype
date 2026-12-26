@@ -15,15 +15,15 @@ use link.variable.{Base, ShownSpan, VariableKind}
 use locate.NamedSpan
 use names.{Item, LineKey, Named, Names}
 use scopes.is_param
+use sema.drive.frame.room_offset
 use sema.program.Program
 use sema.program.comptime_value.{Global, GlobalId}
-use sema.program.frame.room_offset
 use sema.program.instance.{Instance, InstanceId}
 use sema.program.intrinsic.START_WORDS
-use sema.program.layouts.layout
 use sema.program.names.{instance_path, run_file}
 use sema.program.package.Symbol
-use sema.program.vtable.{VTableId, vtable_upcasts}
+use sema.types.layouts.layout
+use sema.types.vtable.{VTableId, vtable_upcasts}
 use source.source_file.FileId
 use system.System
 use types.Types

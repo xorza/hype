@@ -8,12 +8,12 @@ use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
+use drive.entry.entries
+use drive.frame.lay_out_frames
+use drive.instances.{Reach, RunBy, check_defaults}
 use program.{Program, RUN}
 use program.def.DefId
 use program.effect_packages.hold_to_effect_lists
-use program.entry.entries
-use program.frame.lay_out_frames
-use program.instances.{Reach, RunBy, check_defaults}
 use program.tests.{empty_program, rendered}
 use resolve.Resolver
 use resolve.dyn_types.refuse_dyns

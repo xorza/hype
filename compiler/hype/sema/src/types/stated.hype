@@ -9,13 +9,13 @@ use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
 use program.{NO_ITEMS, Program}
-use program.closure.subst_tys
 use program.def.{DefId, Parent}
-use program.solve.{is_self, normalize_in, own_assoc_bounds, self_arg, with_self, with_supertraits}
-use program.subst.subst_args_in
 use program.trait_ref.{Asked, Bound, Stated, TraitRef}
 use program.ty.{ArgsId, AssocTy, DynTy, ItemsId, TyId}
-use program.vtable.trait_arg_count
+use types.closure.subst_tys
+use types.solve.{is_self, normalize_in, own_assoc_bounds, self_arg, with_self, with_supertraits}
+use types.subst.subst_args_in
+use types.vtable.trait_arg_count
 
 /// An associated type that a bound states of a type: `found` is what the type's own is.
 @derive(Copy, Eq)

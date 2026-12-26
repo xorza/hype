@@ -77,7 +77,7 @@ pub fn is_of_type(name: &Str) -> bool {
 }
 
 /// Whether `name` is a function that reads the markers of a type, a variant or a field.
-pub(parent) fn is_marker_read(name: &Str) -> bool {
+pub fn is_marker_read(name: &Str) -> bool {
     name == "has" || name == "attr"
 }
 

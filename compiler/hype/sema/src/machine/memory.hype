@@ -11,8 +11,8 @@ use core.vec.Vec
 use mir.{Local, Step}
 use program.Program
 use program.adt.variants_of
-use program.layouts.{layout, tag}
 use program.ty.TyId
+use types.layouts.{layout, tag}
 use value.layout.{Layout, POINTER}
 use value.scalar.Scalar
 use value.tag.{Tag, TagValue}
