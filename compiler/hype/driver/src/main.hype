@@ -2,12 +2,13 @@
 //! stages in order; no stage does I/O.
 
 use add_run.add
+use args.commands.Commands
 use asked
 use bench_run
 use bench_run.OlderBuild
 use collections.table.Table
 use command
-use command.{Dump, USAGE}
+use command.{Command, Dump, text}
 use core.alloc.Heap
 use core.iter.Iterator
 use core.path
@@ -47,48 +48,52 @@ use test_run
 use test_run.TestOptions
 use update_run.update
 
-/// The status of a command that failed, and that of a command line that is none.
+/// The status of a command that failed.
 comptime FAILURE: u8 = 1
-comptime NO_COMMAND: u8 = 2
 
 fn main(heap: Heap) -> u8
         uses Clock, Env, Fs, In, Out, Processes, Threads {
-    let args = match Env.args() {
-        Ok(args) => args,
-        Err(error) => {
-            tell(String.from(heap, "error: ${error}\n").as_str())
-            return NO_COMMAND
+    let asked = Command.from_env(heap, &command.about()) catch stop { return stop.tell(heap) }
+    match &asked {
+        .Check(asked) => {
+            let target = command.target(asked.target) else host()
+            check(heap, command.folder(&asked.package), target, asked.dump)
         },
-    }
-    match command.parse(&args[1..]) {
-        Ok(.Check(package:, target:, dump:)) => { check(heap, package, target else host(), dump) },
-        Ok(.Build(package:, target:, output:, verify:)) => {
-            build(heap, package, target else host(), output, verify)
+        .Build(asked) => {
+            let target = command.target(asked.target) else host()
+            let verify = if asked.verify { Verify.Every } else { Verify.Skip }
+            build(heap, command.folder(&asked.package), target, text(&asked.output), verify)
         },
-        Ok(.Run(package:, args:)) => run(heap, package, args),
-        Ok(.Test(package:, only:, options:)) => test(heap, package, only, options),
-        Ok(.Bench(package:, only:, against:)) => bench(heap, package, only, against),
-        Ok(.Format(package:, mode:)) => {
-            match format_packages(heap, package, mode) {
-                Ok(is_well) => if is_well { 0 } else { FAILURE },
-                Err(error) => not_read(heap, &error),
+        .Run(asked) => {
+            let args = command.texts(heap, asked.args.as_slice())
+            run(heap, command.folder(&asked.package), args.as_slice())
+        },
+        .Test(asked) => {
+            test(heap, command.folder(&asked.package), text(&asked.only), asked.options())
+        },
+        .Bench(asked) => {
+            bench(heap, command.folder(&asked.package), text(&asked.only), text(&asked.against))
+        },
+        .Format(asked) => {
+            let is_well = match asked.formatted(heap) {
+                Ok(.Package(folder:, mode:)) => format_packages(heap, folder, mode),
+                Ok(.Input) => format_input(heap),
+                Err(stop) => return stop.tell(heap),
+            }
+            match &is_well {
+                Ok(is_well) => if *is_well { 0 } else { FAILURE },
+                Err(error) => not_read(heap, error),
             }
         },
-        Ok(.FormatInput) => {
-            match format_input(heap) {
-                Ok(is_well) => if is_well { 0 } else { FAILURE },
-                Err(error) => not_read(heap, &error),
-            }
+        .Add(asked) => ended(heap, add(heap, asked.wanted())),
+        .Update(asked) => {
+            let labels = command.texts(heap, asked.labels.as_slice())
+            ended(heap, update(heap, labels.as_slice()))
         },
-        Ok(.Add(wanted)) => ended(heap, add(heap, wanted)),
-        Ok(.Update(labels)) => ended(heap, update(heap, labels)),
-        Ok(.Serve) => serve(heap),
-        Ok(.Help) => { ended(heap, print_all(heap, USAGE)) },
-        Ok(.Syntax(files:, is_manifest:)) => syntax(heap, files, is_manifest),
-        Err(error) => {
-            tell(String.from(heap, "error: ${error}\n\n").as_str())
-            tell(USAGE)
-            NO_COMMAND
+        .Lsp => serve(heap),
+        .Syntax(asked) => {
+            let files = command.texts(heap, asked.files.as_slice())
+            syntax(heap, files.as_slice(), asked.manifest)
         },
     }
 }

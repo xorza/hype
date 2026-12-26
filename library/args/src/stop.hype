@@ -1,0 +1,36 @@
+use core.alloc.Heap
+use core.string.String
+use std.out.Out
+use usage_error.UsageError
+
+/// Why a program has nothing to run.
+export enum Stop {
+    /// The help was asked for, and this is it.
+    Help(text: String),
+    /// The program's name and its version were asked for.
+    Version(text: String),
+    Wrong(
+        error: UsageError,
+        /// What was understood of the line, as `hype test`: the help of it says more.
+        command: String,
+    ),
+}
+
+impl Stop {
+    /// Prints it, what is wrong on the standard error, and gives the status that `main` ends with: 0, 2 for a line that is
+    /// wrong, or 1 where nothing could be printed.
+    export fn tell(self: &Self, heap: Heap) -> u8
+            uses Out {
+        match self {
+            .Help(text) | .Version(text) => match Out.write(text.as_str()) {
+                Ok(_) => 0,
+                Err(_) => 1,
+            },
+            .Wrong(error:, command:) => {
+                let text = String.from(heap, "error: ${error}\nfor more: ${command} --help\n")
+                Out.write_error(text.as_str()) catch _ { return 1 }
+                2
+            },
+        }
+    }
+}

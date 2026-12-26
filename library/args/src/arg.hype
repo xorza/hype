@@ -1,0 +1,30 @@
+//! What a program says of a field or a command beside its type, by markers.
+
+use core.marker.Copy
+
+/// What the help says of an option, a place or a command. Each field and each variant has one.
+@derive(Copy)
+export struct Arg {
+    export help: &Str,
+    /// What it is typed as, `name: "fmt"`, where that is no name a field or a variant can have. Its own where it is empty.
+    export name: &Str = "",
+    /// One letter that is short for the option's name, `short: "j"` for `-j`. None where it is empty.
+    export short: &Str = "",
+    /// What the help calls the value that is given, `value: "count"` for `--jobs <count>`: the field's own name where it is
+    /// empty.
+    export value: &Str = "",
+    /// Whether the help leaves it out.
+    export is_hidden: bool = false,
+}
+
+/// A field that is told by its place on the line and not by its name. A `Vec` takes all that are left, and is the last.
+@derive(Copy)
+export struct Place { }
+
+/// A `Vec[String]` that takes all that follows `--`, as it stands: what is for another program.
+@derive(Copy)
+export struct Rest { }
+
+/// A field that is a command, an enum with `Commands`, whose options may stand beside those of the struct it is in.
+@derive(Copy)
+export struct Sub { }

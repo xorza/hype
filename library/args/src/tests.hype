@@ -1,0 +1,598 @@
+//! Command lines, each with what it gives or its exact error, and the help word for word.
+
+use about.About
+use arg.{Arg, Place, Rest, Sub}
+use args.Args
+use commands.Commands
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.io_error.IoError
+use core.iter.Iterator
+use core.marker.Copy
+use core.number.Parse
+use core.panic.{assert, panic}
+use core.string.String
+use core.sync.Mutex
+use core.vec.Vec
+use flaw.{flaw_of_fields, flaw_of_variants}
+use std.env.{ArgsError, Env, VarError}
+use std.out.Out
+use stop.Stop
+use usage_error.UsageError
+use value.Value
+
+@derive(Copy, Eq, Show, Value)
+enum Style { Plain, DryRun }
+
+/// A count from 1 on, a type of a program's own.
+@derive(Copy, Eq, Show)
+struct Count { n: u32 }
+
+impl Value for Count {
+    fn read(_heap: Heap, text: &Str) -> Option[Count] {
+        let n = u32.parse(text) catch _ { return None }
+        if n == 0 { None } else { Count(n:) }
+    }
+
+    fn takes(out: &mut Writer) {
+        out.put("a number from 1 on")
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${self.n}")
+    }
+}
+
+@derive(Args, Eq, Show)
+struct Test {
+    @Place @Arg(help: "The package's folder: the current one where none is named") package: Option[
+        String,
+    ],
+    @Arg(help: "How many run at once", short: "j", value: "count") jobs: u32 = 4,
+    @Arg(
+        help:
+            "The tests to run: those whose name holds the text, any of them where it is given more than once",
+        value: "text",
+    ) only: Vec[String],
+    @Arg(help: "Print each as it starts", short: "v") verbose: bool,
+    @Arg(help: "Stop at the first that fails", short: "x") is_short: bool = false,
+    @Arg(help: "How", value: "style") style: Style = Style.DryRun,
+    @Arg(help: "How many times", value: "count") times: Option[Count],
+    @Arg(help: "For its own tests", is_hidden: true) inner: bool,
+}
+
+/// A line and what is said of it.
+@derive(Copy)
+struct Case { args: &[&Str], says: &Str }
+
+comptime ABOUT: About = About(name: "tool", version: "1.2.0", says: "Tests things")
+
+/// Reads `args`, and shows what comes of it.
+fn read[T: Args + Show](heap: Heap, args: &[&Str]) -> String {
+    match T.parse(heap, &ABOUT, args) {
+        Ok(value) => String.from(heap, &value),
+        Err(stop) => told(heap, stop.move()),
+    }
+}
+
+fn told(heap: Heap, stop: Stop) -> String {
+    match stop.move() {
+        .Help(text) | .Version(text) => text.move(),
+        .Wrong(error:, command:) => String.from(heap, "${command}: ${error}"),
+    }
+}
+
+/// The value of a line that changes nothing.
+fn plain(heap: Heap) -> Test {
+    Test(
+        package: None,
+        jobs: 4,
+        only: Vec.new(heap),
+        verbose: false,
+        is_short: false,
+        style: Style.DryRun,
+        times: None,
+        inner: false,
+    )
+}
+
+fn gives(heap: Heap, args: &[&Str], change: fn(&mut Test)) {
+    mut wanted = plain(heap)
+    change(&mut wanted)
+    match Test.parse(heap, &ABOUT, args) {
+        Ok(test) => assert(test == wanted),
+        Err(stop) => { panic("${told(heap, stop.move())}") },
+    }
+}
+
+test "a field is what its option or its place says" fn(heap: Heap) {
+    let text = |text: &Str| String.from(heap, text)
+    gives(heap, &[], |_| { })
+    gives(heap, &["here"], |it| { it.package = Some(text("here")) })
+    gives(heap, &["--jobs", "8"], |it| { it.jobs = 8 })
+    gives(heap, &["--jobs=8"], |it| { it.jobs = 8 })
+    gives(heap, &["-j", "8"], |it| { it.jobs = 8 })
+    gives(heap, &["-j8"], |it| { it.jobs = 8 })
+    gives(heap, &["-j=8"], |it| { it.jobs = 8 })
+    gives(heap, &["--verbose", "here", "--is-short"], |it| {
+        it.verbose = true
+        it.is_short = true
+        it.package = Some(text("here"))
+    })
+    // Letters in one argument, the last of which may take a value.
+    gives(heap, &["-vxj8"], |it| {
+        it.verbose = true
+        it.is_short = true
+        it.jobs = 8
+    })
+    gives(heap, &["-xvj", "8"], |it| {
+        it.verbose = true
+        it.is_short = true
+        it.jobs = 8
+    })
+    gives(heap, &["--only", "a", "b", "--only=c=d"], |it| {
+        it.only.push(text("a"))
+        it.only.push(text("c=d"))
+        it.package = Some(text("b"))
+    })
+    gives(heap, &["--style", "plain"], |it| { it.style = Style.Plain })
+    gives(heap, &["--style", "dry-run", "--times", "3"], |it| { it.times = Some(Count(n: 3)) })
+    gives(heap, &["--inner"], |it| { it.inner = true })
+}
+
+test "what starts with a dash" fn(heap: Heap) {
+    let text = |text: &Str| String.from(heap, text)
+    // Alone it is a value, and so is a number.
+    gives(heap, &["-"], |it| { it.package = Some(text("-")) })
+    gives(heap, &["-5"], |it| { it.package = Some(text("-5")) })
+    gives(heap, &["--only", "-.5"], |it| { it.only.push(text("-.5")) })
+    // What else does is given by `=`, or after `--`.
+    gives(heap, &["--only=--verbose"], |it| { it.only.push(text("--verbose")) })
+    gives(heap, &["--only="], |it| { it.only.push(text("")) })
+    gives(heap, &["-v", "--", "--jobs"], |it| {
+        it.verbose = true
+        it.package = Some(text("--jobs"))
+    })
+    gives(heap, &["--"], |_| { })
+}
+
+test "a line that is wrong says why" fn(heap: Heap) {
+    for case in &[
+        Case(args: &["--job", "8"], says: "no option `--job`: `--jobs` is one"),
+        Case(args: &["--jbos=8"], says: "no option `--jbos`: `--jobs` is one"),
+        Case(args: &["--quiet"], says: "no option `--quiet`"),
+        // One that the help leaves out is not told of either.
+        Case(args: &["--iner"], says: "no option `--iner`"),
+        Case(args: &["-q"], says: "no option `-q`"),
+        Case(args: &["-vé"], says: "no option `-é`"),
+        Case(args: &["--jobs"], says: "`--jobs` takes a value, `--jobs <count>`"),
+        Case(args: &["--jobs", "--"], says: "`--jobs` takes a value, `--jobs <count>`"),
+        Case(
+            args: &["--only", "--verbose"],
+            says: "`--only` takes a value, `--only <text>`: `--verbose` is given to it by `=`",
+        ),
+        Case(args: &["--verbose=yes"], says: "`--verbose` takes no value"),
+        Case(args: &["-v=yes"], says: "`--verbose` takes no value"),
+        Case(
+            args: &["--jobs", "two"],
+            says: "`--jobs` takes a whole number from 0 to 4294967295, not `two`",
+        ),
+        Case(
+            args: &["-j", "-1"],
+            says: "`--jobs` takes a whole number from 0 to 4294967295, not `-1`",
+        ),
+        Case(
+            args: &["--style", "DryRun"],
+            says: "`--style` takes `plain` or `dry-run`, not `DryRun`",
+        ),
+        Case(args: &["--times", "0"], says: "`--times` takes a number from 1 on, not `0`"),
+        Case(args: &["--jobs", "1", "-j2"], says: "`--jobs` is given twice"),
+        Case(args: &["-vv"], says: "`--verbose` is given twice"),
+        Case(args: &["a", "b"], says: "one argument too many: `b`"),
+        Case(args: &["a", "--", "b"], says: "one argument too many: `b`"),
+        // The first on the line.
+        Case(args: &["--quiet", "--jobs"], says: "no option `--quiet`"),
+    ] {
+        let said = read[Test](heap, case.args)
+        assert(said.as_str() == String.from(heap, "tool: ${case.says}").as_str())
+    }
+}
+
+@derive(Args, Eq, Show)
+struct Copy2 {
+    @Place @Arg(help: "What to copy") from: String,
+    @Place @Arg(help: "Where to") to: String,
+    @Place @Arg(help: "And where else") others: Vec[String],
+    @Arg(help: "Who does") by: String,
+    @Rest @Arg(help: "What the copier is given") args: Vec[String],
+}
+
+test "what has to be given is, and places are filled in their order" fn(heap: Heap) {
+    for case in &[
+        Case(args: &[], says: "tool: `<from>` is missing"),
+        Case(args: &["a"], says: "tool: `<to>` is missing"),
+        Case(args: &["a", "b"], says: "tool: `--by` is missing"),
+        Case(
+            args: &["a", "--by", "me", "b"],
+            says: "Copy2(from: \"a\", to: \"b\", others: [], by: \"me\", args: [])",
+        ),
+        Case(
+            args: &["a", "b", "c", "--by", "me", "d", "--", "--by", "--", "e"],
+            says:
+                "Copy2(from: \"a\", to: \"b\", others: [\"c\", \"d\"], by: \"me\", args: [\"--by\", \"--\", \"e\"])",
+        ),
+    ] {
+        assert(read[Copy2](heap, case.args).as_str() == case.says)
+    }
+}
+
+@derive(Args, Show)
+struct Tool {
+    @Arg(help: "Say more", short: "v") verbose: bool,
+    @Arg(help: "The folder to begin in", value: "path") from: Option[String],
+    @Sub command: Command,
+}
+
+@derive(Commands, Show)
+enum Command {
+    @Arg(help: "Run the tests of a package") Test(of: Test),
+    @Arg(help: "What the package knows of others") Remote(of: Remote),
+    @Arg(help: "Take all away") CleanUp,
+    @Arg(help: "For the tool's own tests", is_hidden: true) Inner,
+}
+
+@derive(Args, Show)
+struct Remote { @Sub command: RemoteCommand }
+
+@derive(Commands, Show)
+enum RemoteCommand { @Arg(help: "Add one") Add(of: Address), @Arg(help: "Name each") List }
+
+@derive(Args, Show)
+struct Address { @Place @Arg(help: "Where it is") address: String }
+
+test "a command is one of an enum's, and its options stand with those above it" fn(heap: Heap) {
+    for case in &[
+        Case(args: &["clean-up"], says: "Tool(verbose: false, from: None, command: CleanUp)"),
+        Case(
+            args: &["-v", "remote", "--from", "a", "add", "b"],
+            says:
+                "Tool(verbose: true, from: Some(\"a\"), command: Remote(Remote(command: Add(Address(address: \"b\")))))",
+        ),
+        Case(
+            args: &["inner", "--verbose"],
+            says: "Tool(verbose: true, from: None, command: Inner)",
+        ),
+        Case(args: &[], says: "tool: no command"),
+        Case(args: &["--verbose"], says: "tool: no command"),
+        Case(args: &["remote"], says: "tool remote: no command"),
+        Case(args: &["tset"], says: "tool: no command `tset`: `test` is one"),
+        Case(args: &["iner"], says: "tool: no command `iner`"),
+        Case(args: &["cleanup"], says: "tool: no command `cleanup`: `clean-up` is one"),
+        Case(args: &["--jobs", "1", "test"], says: "tool: no option `--jobs`"),
+        Case(args: &["clean-up", "all"], says: "tool clean-up: one argument too many: `all`"),
+        Case(args: &["remote", "add"], says: "tool remote add: `<address>` is missing"),
+        Case(
+            args: &["remote", "list", "--form", "a"],
+            says: "tool remote list: no option `--form`: `--from` is one",
+        ),
+        // `-v` of `test` is its own.
+        Case(args: &["-v", "test", "-vv"], says: "tool test: `--verbose` is given twice"),
+        Case(
+            args: &["test", "--jobs", "a"],
+            says: "tool test: `--jobs` takes a whole number from 0 to 4294967295, not `a`",
+        ),
+        Case(args: &["help", "remot"], says: "tool: no command `remot`: `remote` is one"),
+        Case(args: &["help", "clean-up", "a"], says: "tool clean-up: one argument too many: `a`"),
+    ] {
+        assert(read[Tool](heap, case.args).as_str() == case.says)
+    }
+    match Command.parse(heap, &ABOUT, &["remote", "list"]) {
+        Ok(.Remote(remote)) => assert(remote.command is .List),
+        _ => { panic("a list is asked for") },
+    }
+    assert(!(Command.parse(heap, &ABOUT, &["--verbose", "clean-up"]) is Ok(_)))
+}
+
+test "the help is told whatever else is wrong" fn(heap: Heap) {
+    let whole = "
+        tool 1.2.0
+        Tests things
+
+        Usage: tool [options] <command>
+
+        Commands:
+          test      Run the tests of a package
+          remote    What the package knows of others
+          clean-up  Take all away
+
+        Options:
+          -v, --verbose      Say more
+              --from <path>  The folder to begin in
+          -h, --help         Print this text
+              --version      Print the version
+
+    "
+    let test = "
+        Run the tests of a package
+
+        Usage: tool test [options] [package]
+
+        Arguments:
+          [package]  The package's folder: the current one where none is named
+
+        Options:
+          -j, --jobs <count>    How many run at once [default: 4]
+              --only <text>...  The tests to run: those whose name holds the text, any
+                                of them where it is given more than once
+          -v, --verbose         Print each as it starts
+          -x, --is-short        Stop at the first that fails
+              --style <style>   How [default: dry-run]
+              --times <count>   How many times
+          -h, --help            Print this text
+
+        Options of tool:
+          -v, --verbose      Say more
+              --from <path>  The folder to begin in
+
+    "
+    let of_all: Array[&[&Str], 7] = [
+        &["--help"],
+        &["-h"],
+        &["help"],
+        &["--quiet", "--help"],
+        &["-vh"],
+        &["--from", "--help"],
+        &["tset", "-h"],
+    ]
+    for args in &of_all {
+        assert(read[Tool](heap, *args).as_str() == whole)
+    }
+    let of_test: Array[&[&Str], 3] = [
+        &["test", "--help"],
+        &["help", "test"],
+        &["test", "a", "b", "--jobs", "-h"],
+    ]
+    for args in &of_test {
+        assert(read[Tool](heap, *args).as_str() == test)
+    }
+    // What follows `--` is no option.
+    assert(
+        read[Tool](heap, &["test", "--", "--help", "b"]).as_str() ==
+            "tool test: one argument too many: `b`",
+    )
+    let add = "
+        Add one
+
+        Usage: tool remote add [options] <address>
+
+        Arguments:
+          <address>  Where it is
+
+        Options:
+          -h, --help  Print this text
+
+        Options of tool:
+          -v, --verbose      Say more
+              --from <path>  The folder to begin in
+
+    "
+    assert(read[Tool](heap, &["help", "remote", "add"]).as_str() == add)
+    let copies = "
+        tool 1.2.0
+        Tests things
+
+        Usage: tool [options] <from> <to> [others]... [-- args...]
+
+        Arguments:
+          <from>        What to copy
+          <to>          Where to
+          [others]...   And where else
+          [-- args...]  What the copier is given
+
+        Options:
+              --by <by>  Who does
+          -h, --help     Print this text
+              --version  Print the version
+
+    "
+    assert(read[Copy2](heap, &["-h"]).as_str() == copies)
+}
+
+test "the version is told as the help is" fn(heap: Heap) {
+    assert(read[Tool](heap, &["--version"]).as_str() == "tool 1.2.0\n")
+    assert(read[Tool](heap, &["test", "--quiet", "--version"]).as_str() == "tool 1.2.0\n")
+}
+
+/// What a program is started with, for as long as it runs.
+comptime STARTS: &[&[&Str]] = &[
+    &["/bin/tool", "remote", "list"],
+    &["/bin/tool", "--version"],
+    &["/bin/tool", "remote", "list", "a"],
+    &[],
+]
+
+/// A program that is started by one of `STARTS`, or where there is none by what is not UTF-8. It keeps what is printed.
+struct World { nth: usize, text: Mutex[String], errors: Mutex[String], is_full: bool }
+
+impl Out for World {
+    fn write(self: &Self, text: &Str) -> Result[(), IoError] {
+        if self.is_full {
+            fail IoError.NoSpace
+        }
+        self.text.lock(|all| all.append(text))
+    }
+
+    fn write_error(self: &Self, text: &Str) -> Result[(), IoError] {
+        self.errors.lock(|all| all.append(text))
+    }
+}
+
+impl Env for World {
+    fn args(self: &Self) -> Result[&[&Str], ArgsError] {
+        if self.nth == STARTS.len() {
+            fail ArgsError(index: 2)
+        }
+        STARTS[self.nth]
+    }
+
+    fn var(self: &Self, _name: &Str) -> Result[Option[&Str], VarError] from static {
+        None
+    }
+}
+
+/// Holds a program to the status it ends with, 100 where it has a command to run, and to what it prints.
+fn ends(heap: Heap, nth: usize, is_full: bool, status: u8, text: &Str, errors: &Str) {
+    let world = World(
+        nth:,
+        text: Mutex.new(String.new(heap)),
+        errors: Mutex.new(String.new(heap)),
+        is_full:,
+    )
+    let ended = with Env = &world {
+        with Out = &world {
+            match Command.from_env(heap, &ABOUT) {
+                Ok(_) => 100,
+                Err(stop) => stop.tell(heap),
+            }
+        }
+    }
+    assert(ended == status)
+    world.text.lock(|all| assert(all.as_str() == text))
+    world.errors.lock(|all| assert(all.as_str() == errors))
+}
+
+test "a program that has nothing to run says so and ends" fn(heap: Heap) {
+    ends(heap, 0, false, 100, "", "")
+    ends(heap, 1, false, 0, "tool 1.2.0\n", "")
+    ends(heap, 1, true, 1, "", "")
+    let wrong = "
+        error: one argument too many: `a`
+        for more: tool remote list --help
+
+    "
+    ends(heap, 2, false, 2, "", wrong)
+    // Started with not even a name.
+    let none = "
+        error: no command
+        for more: tool --help
+
+    "
+    ends(heap, 3, false, 2, "", none)
+    let bytes = "
+        error: argument 2 is not UTF-8
+        for more: tool --help
+
+    "
+    ends(heap, 4, false, 2, "", bytes)
+}
+
+struct NoArg { @Arg(help: "") a: bool, b: bool }
+struct Taken { @Arg(help: "") a: bool, @Arg(help: "") version: Option[String] }
+struct NoName { @Arg(help: "", name: "A") a: bool }
+struct DashFirst { @Arg(help: "", name: "-a") a: bool }
+struct SameName { @Arg(help: "", name: "b") a: bool, @Arg(help: "") b: bool }
+struct SameTyped { @Arg(help: "") dryRun: bool, @Arg(help: "") dry_run: bool }
+/// The one is no option.
+struct NameOfPlace { @Place @Arg(help: "") a: String, @Arg(help: "", name: "a") b: bool }
+enum SameCommand { @Arg(help: "") A, @Arg(help: "", name: "a") B }
+struct NoLetter { @Arg(help: "", short: "ab") a: bool }
+struct Digit { @Arg(help: "", short: "1") a: bool }
+struct OwnLetter { @Arg(help: "", short: "h") a: bool }
+struct SameLetter { @Arg(help: "", short: "b") a: bool, @Arg(help: "", short: "b") b: bool }
+struct PlaceWithLetter { @Place @Arg(help: "", short: "a") a: String }
+struct PlaceOfNoValue { @Place @Arg(help: "") a: bool }
+struct PlaceAndRest { @Place @Rest @Arg(help: "") a: Vec[String] }
+struct AfterAll { @Place @Arg(help: "") a: Vec[String], @Place @Arg(help: "") b: Vec[String] }
+struct RequiredAfterOptional { @Place @Arg(help: "") a: i32 = 1, @Place @Arg(help: "") b: i32 }
+struct OneRest { @Rest @Arg(help: "") a: Vec[String], @Rest @Arg(help: "") b: Vec[String] }
+struct NoVec { @Rest @Arg(help: "") a: Option[String] }
+struct AlwaysTrue { @Arg(help: "") a: bool = true }
+struct OneSub { @Sub a: Command, @Sub b: Command }
+struct PlaceBesideSub { @Place @Arg(help: "") a: String, @Sub b: Command }
+/// A place may have the name of the library's options.
+struct Well {
+    @Place @Arg(help: "") help: i32,
+    @Place @Arg(help: "") version: Option[i32],
+    @Rest @Arg(help: "") rest: Vec[char],
+}
+enum NoCommandArg { @Arg(help: "") A, B }
+enum CommandTaken { @Arg(help: "") Help }
+enum NoStruct { @Arg(help: "") A(of: Well, by: Well) }
+
+test "what no line can fill is found" fn(heap: Heap) {
+    for case in &[
+        (found: flaw_of_fields[NameOfPlace](), says: "None"),
+        (
+            found: flaw_of_fields[NoName](),
+            says:
+                "Some(`A` of `a` is not made of small letters, digits and dashes, a letter first)",
+        ),
+        (
+            found: flaw_of_fields[DashFirst](),
+            says:
+                "Some(`-a` of `a` is not made of small letters, digits and dashes, a letter first)",
+        ),
+        (found: flaw_of_fields[SameName](), says: "Some(`a` and `b` have one name)"),
+        (found: flaw_of_fields[SameTyped](), says: "Some(`dryRun` and `dry_run` have one name)"),
+        (found: flaw_of_variants[SameCommand](), says: "Some(`A` and `B` have one name)"),
+        (found: flaw_of_fields[Test](), says: "None"),
+        (found: flaw_of_fields[Tool](), says: "None"),
+        (found: flaw_of_fields[Well](), says: "None"),
+        (found: flaw_of_variants[Command](), says: "None"),
+        (found: flaw_of_fields[NoArg](), says: "Some(`b` has no `Arg`)"),
+        (found: flaw_of_fields[Taken](), says: "Some(`version` is a name of the library's own)"),
+        (
+            found: flaw_of_fields[NoLetter](),
+            says: "Some(`ab` of `a` is not one letter of `a` to `z` or `A` to `Z`, but for `h`)",
+        ),
+        (
+            found: flaw_of_fields[Digit](),
+            says: "Some(`1` of `a` is not one letter of `a` to `z` or `A` to `Z`, but for `h`)",
+        ),
+        (
+            found: flaw_of_fields[OwnLetter](),
+            says: "Some(`h` of `a` is not one letter of `a` to `z` or `A` to `Z`, but for `h`)",
+        ),
+        (found: flaw_of_fields[SameLetter](), says: "Some(`a` and `b` have one letter)"),
+        (
+            found: flaw_of_fields[PlaceWithLetter](),
+            says: "Some(`a` is told by its place, and has no letter)",
+        ),
+        (
+            found: flaw_of_fields[PlaceOfNoValue](),
+            says: "Some(`a` is told by its place, and a `bool` by its name)",
+        ),
+        (found: flaw_of_fields[PlaceAndRest](), says: "Some(`a` is a `Place` or a `Rest`)"),
+        (
+            found: flaw_of_fields[AfterAll](),
+            says: "Some(nothing is left for `b`, as the place before it takes all)",
+        ),
+        (
+            found: flaw_of_fields[RequiredAfterOptional](),
+            says: "Some(`b` has to be given, and the place before it may be left out)",
+        ),
+        (found: flaw_of_fields[OneRest](), says: "Some(`b` is a second `Rest`)"),
+        (found: flaw_of_fields[NoVec](), says: "Some(`a` is a `Rest` and no `Vec`)"),
+        (
+            found: flaw_of_fields[AlwaysTrue](),
+            says: "Some(`a` is `true` whether it is given or not)",
+        ),
+        (found: flaw_of_fields[OneSub](), says: "Some(`b` is a second `Sub`)"),
+        (
+            found: flaw_of_fields[PlaceBesideSub](),
+            says: "Some(a struct with a `Sub` has no `Place`, as a word would be either)",
+        ),
+        (found: flaw_of_variants[NoCommandArg](), says: "Some(`B` has no `Arg`)"),
+        (
+            found: flaw_of_variants[CommandTaken](),
+            says: "Some(`Help` is a name of the library's own)",
+        ),
+        (
+            found: flaw_of_variants[NoStruct](),
+            says: "Some(`A` holds more than one struct, that of its arguments)",
+        ),
+    ] {
+        assert(String.from(heap, case.found).as_str() == case.says)
+    }
+}

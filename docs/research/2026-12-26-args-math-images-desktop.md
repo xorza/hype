@@ -1,6 +1,6 @@
 # A command line, vectors, images, and what a window lacks
 
-2026-12-26. For [`hype.linear`](../../library/linear/AGENTS.md) and the proposals on [arguments](../proposal-args.md), [images](../proposal-images.md) and [the rest of
+2026-12-26. For [`hype.linear`](../../library/linear/AGENTS.md), [`hype.args`](../../library/args/AGENTS.md) and the proposals on [images](../proposal-images.md) and [the rest of
 `hype.window`](../proposal-window-rest.md).
 
 ## What reflection reads today

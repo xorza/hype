@@ -1,9 +1,10 @@
 // Has the GPU compute, copy and draw, reads back what came of it, and panics where that is not what it has to be. What only some GPUs
 // have is left out on the others, or with `--whole` is a panic there too. `--no-rays` is for a driver that has them and crashes.
+use args.about.About
+use args.arg.Arg
+use args.args.Args
 use checks.Bench
 use core.alloc.Heap
-use core.iter.Iterator
-use core.panic.panic
 use draws
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
@@ -14,20 +15,31 @@ use std.env.Env
 use std.out.Out
 use std.threads.Threads
 
-fn main(heap: Heap) -> Result[(), GpuError]
+@derive(Args)
+struct Asked {
+    @Arg(help: "Have what only some GPUs have be there") whole: bool,
+    @Arg(help: "Trace no rays: for a driver that has them and crashes") no_rays: bool,
+}
+
+comptime ABOUT: About = About(
+    name: "gpu",
+    version: "0.1.0",
+    says: "Holds `hype.gpu` to what the GPU gives back",
+)
+
+fn main(heap: Heap) -> Result[u8, GpuError]
         uses Env, Gpu, Out, Threads {
-    let args = Env.args() catch _ { panic("no arguments") }
-    let is_whole = args.iter().any(|it| *it == "--whole")
-    let has_rays = !args.iter().any(|it| *it == "--no-rays")
+    let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     let device = Gpu.open(heap)?
     defer device.close()
-    let bench = Bench(heap:, device: &device, is_whole:)
+    let bench = Bench(heap:, device: &device, is_whole: asked.whole)
     numbers.run(&bench)?
     pixels.run(&bench)?
     draws.run(&bench)?
-    if has_rays {
+    if !asked.no_rays {
         rays.run(&bench)?
     }
     Gpu.wait(&device)?
     Out.print("the GPU gives back what it has to")
+    0
 }

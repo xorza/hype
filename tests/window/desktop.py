@@ -655,7 +655,7 @@ def main():
         with WholeWindows():
             run(play_triangle, triangle)
         print("the triangle is as large as its window")
-    run(play_events, arguments[-1], "shown")
+    run(play_events, arguments[-1], "--shown")
     print("each event is told")
 
 

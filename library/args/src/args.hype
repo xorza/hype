@@ -1,0 +1,156 @@
+use about.About
+use arg.{Arg, Place, Rest, Sub}
+use commands.Commands
+use core.alloc.Heap
+use core.fmt.Writer
+use core.iter.Iterator
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use flaw.{flaw_of_fields, hold}
+use line.Line
+use name.Typed
+use shape.{Command, Kind, Part, Shape, Told}
+use std.env.Env
+use stop.Stop
+use usage_error.UsageError
+use value.{Times, Value}
+
+/// A struct whose fields are what a command line holds: `@derive(Args)` gives it all of this. A field is an option of its name,
+/// `dry_run` as `--dry-run`, but for those that are a `Place`, a `Rest` or a `Sub`, and its type says how often it stands: `bool` is
+/// an option with no value, an `Option` may be left out, a `Vec` stands any number of times, and all else is given once, or left out where
+/// the field has a default.
+export trait Args {
+    /// What the line says that the program was started with.
+    fn from_env(heap: Heap, about: &About) -> Result[Self, Stop]
+            uses Env {
+        Self.parse(heap, about, args_of_env(heap, about)?)
+    }
+
+    /// What `args` say, a line with no name of a program before them.
+    fn parse(heap: Heap, about: &About, args: &[&Str]) -> Result[Self, Stop] {
+        let shape = Self.shape(heap)
+        let line = Line.read(heap, about, &shape, args)?
+        Self.of_line(heap, &shape, &line, 0) catch error { fail line.wrong(heap, error.move()) }
+    }
+
+    /// The library's own: what a line may hold.
+    fn shape(heap: Heap) -> Shape {
+        comptime CHECKED: () = hold(flaw_of_fields[Self]())
+        mut parts = Vec.new(heap)
+        mut commands: Vec[Command] = Vec.new(heap)
+        comptime for f in Self.fields {
+            comptime if f.has(Sub) {
+                commands = commands_of[f.type](heap)
+            } else if f.has(Arg) {
+                comptime ARG: Arg = f.attr(Arg)
+                mut fallback: Option[String] = None
+                comptime if f.has_default {
+                    comptime DEFAULT: f.type = f.default
+                    fallback = shown(heap, &DEFAULT)
+                }
+                let times = times_of[f.type]()
+                parts.push(
+                    Part(
+                        name: String.from(heap, "${Typed(name: f.name, given: ARG.name)}"),
+                        told: Told.new(heap, ARG),
+                        kind: kind_of(f.has(Place), f.has(Rest)),
+                        times:,
+                        fallback: fallback.move(),
+                        is_required: times is .Once && !f.has_default,
+                    ),
+                )
+            }
+        }
+        Shape(parts: parts.move(), commands: commands.move())
+    }
+
+    /// The library's own: the value that `line` holds below `level` commands.
+    fn of_line(heap: Heap, shape: &Shape, line: &Line, level: usize) -> Result[Self, UsageError] {
+        mut parts = Parts(shape:, line:, level:, at: 0)
+        Ok(
+            Self(comptime for f in Self.fields {
+                comptime if f.has(Sub) {
+                    f.name: command_of[f.type](heap, shape, line, level)?,
+                } else {
+                    f.name: match field_of[f.type](heap, &mut parts)? {
+                        Some(value) => value.move(),
+                        None => comptime if f.has_default {
+                            f.default
+                        } else {
+                            panic("what a line has to hold is there")
+                        },
+                    },
+                }
+            }),
+        )
+    }
+}
+
+/// The arguments after the program's name.
+pub fn args_of_env(heap: Heap, about: &About) -> Result[&[&Str], Stop]
+        uses Env {
+    match Env.args() {
+        Ok(args) => if args.is_empty() { args } else { &args[1..] },
+        Err(error) => fail Stop.Wrong(
+            error: UsageError.NotUtf8(error.index),
+            command: String.from(heap, about.name),
+        ),
+    }
+}
+
+fn kind_of(is_place: bool, is_rest: bool) -> Kind {
+    if is_place { Kind.Place } else if is_rest { Kind.Rest } else { Kind.Named }
+}
+
+fn commands_of[T: Commands](heap: Heap) -> Vec[Command] {
+    T.shape(heap).commands.move()
+}
+
+fn command_of[T: Commands](
+    heap: Heap,
+    shape: &Shape,
+    line: &Line,
+    level: usize,
+) -> Result[T, UsageError] {
+    T.of_line(heap, shape, line, level)
+}
+
+pub fn times_of[T: Value]() -> Times {
+    T.times()
+}
+
+/// How a default is typed, where it says more than that nothing is given.
+fn shown[T: Value](heap: Heap, default: &T) -> Option[String] {
+    if default.is_unset() {
+        return None
+    }
+    mut text = String.new(heap)
+    default.write(&mut Writer.new(|part| text.append(part)))
+    text
+}
+
+/// Where the reading of a struct is in its parts.
+struct Parts { shape: &Shape, line: &Line, level: usize, at: usize }
+
+/// The value of the next part, or `None` where it is not given and its type does not say what that is.
+fn field_of[T: Value](heap: Heap, parts: &mut Parts) -> Result[Option[T], UsageError] {
+    let at = parts.at
+    parts.at += 1
+    let texts = parts.line.texts(heap, parts.level, at)
+    if texts.is_empty() {
+        return Ok(T.unset(heap))
+    }
+    match T.read_all(heap, texts.as_slice()) {
+        Ok(value) => Ok(Some(value.move())),
+        Err(nth) => {
+            mut takes = String.new(heap)
+            T.takes(&mut Writer.new(|part| takes.append(part)))
+            fail UsageError.WrongValue(
+                name: String.from(heap, &parts.shape.parts[at]),
+                takes: takes.move(),
+                text: String.from(heap, texts[nth]),
+            )
+        },
+    }
+}

@@ -1,0 +1,139 @@
+//! How a field's name and a variant's are typed.
+
+use core.chars.Chars
+use core.cmp.min
+use core.fmt.{Show, Writer}
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.replace
+
+/// A name as it is typed: a field's `dry_run` and a variant's `DryRun` as `dry-run`.
+@derive(Copy)
+pub struct Typed {
+    pub name: &Str,
+    /// What an `Arg` says in its place, where it says one.
+    pub given: &Str = "",
+}
+
+impl Typed {
+    fn letters(self: Self) -> Letters {
+        let name = if self.given.is_empty() { self.name } else { self.given }
+        Letters(chars: name.chars(), is_start: true, held: None)
+    }
+
+    pub fn is_text(self: Self, text: &Str) -> bool {
+        mut chars = text.chars()
+        self.is_of(|| chars.next())
+    }
+
+    pub fn is_that_of(self: Self, other: Self) -> bool {
+        mut letters = other.letters()
+        self.is_of(|| letters.next())
+    }
+
+    fn is_of(self: Self, other: &mut fn() -> Option[char]) -> bool {
+        mut letters = self.letters()
+        loop {
+            let next = letters.next()
+            if next != other() {
+                return false
+            }
+            if next is None {
+                return true
+            }
+        }
+    }
+}
+
+impl Show for Typed {
+    fn show(self: &Self, out: &mut Writer) {
+        for c in self.letters() {
+            out.write("${c}")
+        }
+    }
+}
+
+struct Letters {
+    chars: Chars,
+    is_start: bool,
+    /// What follows a dash that was put before it.
+    held: Option[char],
+}
+
+impl Iterator for Letters {
+    type Item = char
+
+    fn next(self: &mut Self) -> Option[char] {
+        if replace(&mut self.held, None) is Some(c) {
+            return Some(c)
+        }
+        let c = self.chars.next()?
+        let is_start = replace(&mut self.is_start, false)
+        if c == '_' {
+            return Some('-')
+        }
+        if !is_capital(c) || is_start {
+            return Some(c.to_ascii_lower())
+        }
+        self.held = Some(c.to_ascii_lower())
+        Some('-')
+    }
+}
+
+/// The one of `names` that is the nearest to `text`, where it is near enough to have been meant: at most two letters
+/// are another, missing, too many or in turned order, and no more than one in three.
+pub fn nearest(text: &Str, names: &[&Str]) -> Option[&Str] from inner(names) {
+    mut best: Option[(name: &Str, steps: usize)] = None
+    for candidate in names {
+        let candidate = *candidate
+        let steps = steps_between(text, candidate)
+        if steps > STEPS_MAX || 3 * steps > candidate.len() {
+            continue
+        }
+        if best is Some(best) && best.steps <= steps {
+            continue
+        }
+        best = Some((name: candidate, steps:))
+    }
+    Some(best?.name)
+}
+
+comptime STEPS_MAX = 2_usize
+/// No name that is longer is compared: it is no slip of the hand in a name of a program.
+comptime BYTES_MAX = 32_usize
+comptime ROW = BYTES_MAX + 1
+
+/// How many bytes to change, to add, to take out or to turn with the next make `a` of `b`: more than `STEPS_MAX` where either is too long.
+/// As the [optimal string alignment](https://en.wikipedia.org/wiki/Damerau%E2%80%93Levenshtein_distance#Optimal_string_alignment_distance)
+/// counts them.
+fn steps_between(a: &Str, b: &Str) -> usize {
+    if a.len() > BYTES_MAX || b.len() > BYTES_MAX {
+        return STEPS_MAX + 1
+    }
+    let a = a.as_bytes()
+    let b = b.as_bytes()
+    // The rows for one byte of `a` less, for two less, and for this one.
+    mut before = Array[usize, ROW].filled(0)
+    mut last = Array[usize, ROW].filled(0)
+    for at in 0..=b.len() {
+        last[at] = at
+    }
+    for row in 1..=a.len() {
+        mut this = Array[usize, ROW].filled(row)
+        for at in 1..=b.len() {
+            let changed = last[at - 1] + if a[row - 1] == b[at - 1] { 0 } else { 1 }
+            mut least = min(changed, min(last[at], this[at - 1]) + 1)
+            if row > 1 && at > 1 && a[row - 1] == b[at - 2] && a[row - 2] == b[at - 1] {
+                least = min(least, before[at - 2] + 1)
+            }
+            this[at] = least
+        }
+        before = last
+        last = this
+    }
+    last[b.len()]
+}
+
+fn is_capital(c: char) -> bool {
+    c >= 'A' && c <= 'Z'
+}

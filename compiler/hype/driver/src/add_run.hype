@@ -2,6 +2,7 @@
 //! folder.
 
 use core.alloc.Heap
+use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
@@ -34,7 +35,7 @@ use syntax.ast.Ast
 use syntax.name.is_name
 
 /// The package to add.
-@derive(Copy)
+@derive(Copy, Eq)
 pub struct Wanted {
     pub repository: &Str,
     /// Its folder from the repository's root.

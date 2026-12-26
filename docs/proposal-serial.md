@@ -137,7 +137,7 @@ export fn read[T: Decode](heap: Heap, bytes: &[u8], lists: Lists) -> Result[T, R
 
 - **One derive for each way, and the format is a type parameter.** Refused: a derive for each format, by which a type names every format it is ever written in; a tree of values between, which allocates each value twice.
 - **`Encode` and `Decode` are two**, as a type that holds a `&Str` is written and never read. As Swift's and serde's.
-- **A field that is missing takes its default, `lives: u32 = 3`**, then `None` where it is an `Option`, and is an error else. It is what [arguments](proposal-args.md) do, by the same `f.default`.
+- **A field that is missing takes its default, `lives: u32 = 3`**, then `None` where it is an `Option`, and is an error else. It is what [arguments](../library/args/AGENTS.md) do, by the same `f.default`.
 - **An `Option` in an `Option` is an error as the program is compiled**, since JSON has one `null` for both.
 - **Reading never panics and never trusts.** 128 values deep at most, as `serde_json`. A length is held to the bytes that are left, and room for at most 1 MiB is made ahead by one, as serde does. A type with nothing in it takes one byte, so a length always costs what it says.
 - **An error says what, where and in which field**, `items[3].heals: expected a number, at 118`, and owns its text.

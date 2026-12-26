@@ -1,0 +1,71 @@
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.string.String
+
+/// Why a command line is none. Each name is as it is typed: `--jobs`, and `<package>` of a place.
+@derive(Eq)
+@non_exhaustive
+export enum UsageError {
+    NoCommand,
+    UnknownCommand(
+        name: String,
+        /// The command that was meant, it seems.
+        nearest: Option[String],
+    ),
+    UnknownOption(option: String, nearest: Option[String]),
+    /// An option that takes a value and has none: it is the last, or what follows starts with `-`.
+    NoValue(option: String, value: String, next: Option[String]),
+    /// A value for an option that takes none.
+    ValueOfFlag(option: String),
+    WrongValue(
+        name: String,
+        /// What it takes, as `Value.takes` says it.
+        takes: String,
+        text: String,
+    ),
+    /// What has to be given and is not.
+    Missing(name: String),
+    Repeated(option: String),
+    OneTooMany(text: String),
+    /// The argument of this number is not UTF-8.
+    NotUtf8(index: usize),
+    /// What the program itself finds wrong, as two options that exclude each other.
+    Other(text: String),
+}
+
+impl Show for UsageError {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .NoCommand => out.put("no command"),
+            .UnknownCommand(name:, nearest:) => {
+                out.write("no command `${name}`")
+                write_nearest(out, nearest)
+            },
+            .UnknownOption(option:, nearest:) => {
+                out.write("no option `${option}`")
+                write_nearest(out, nearest)
+            },
+            .NoValue(option:, value:, next:) => {
+                out.write("`${option}` takes a value, `${option} <${value}>`")
+                if next is Some(next) {
+                    out.write(": `${next}` is given to it by `=`")
+                }
+            },
+            .ValueOfFlag(option) => out.write("`${option}` takes no value"),
+            .WrongValue(name:, takes:, text:) => out.write(
+                "`${name}` takes ${takes}, not `${text}`",
+            ),
+            .Missing(name) => out.write("`${name}` is missing"),
+            .Repeated(option) => out.write("`${option}` is given twice"),
+            .OneTooMany(text) => out.write("one argument too many: `${text}`"),
+            .NotUtf8(index) => out.write("argument ${*index} is not UTF-8"),
+            .Other(text) => out.write("${text}"),
+        }
+    }
+}
+
+fn write_nearest(out: &mut Writer, nearest: &Option[String]) {
+    if nearest is Some(name) {
+        out.write(": `${name}` is one")
+    }
+}

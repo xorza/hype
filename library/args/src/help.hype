@@ -1,0 +1,184 @@
+//! The help, made of the shape of a command line. Lines of up to 80 columns, with no color.
+
+use about.About
+use core.alloc.Heap
+use core.cmp.max
+use core.fmt.{Show, Writer}
+use core.iter.Iterator
+use core.string.String
+use core.vec.Vec
+use shape.{Kind, Part, Shape}
+
+comptime COLUMNS = 80_usize
+/// The widest that what stands at the left may be, for the help to begin beside it and not on a line of its own.
+comptime LEFT_MAX = 26_usize
+comptime INDENT = 2_usize
+comptime GAP = 2_usize
+
+/// The help of what stands below the commands of the numbers `path`, which are typed `command`.
+pub fn help_of(heap: Heap, about: &About, root: &Shape, path: &[usize], command: &Str) -> String {
+    mut text = String.new(heap)
+    let shape = root.below(path)
+    if path.last() is Some(nth) {
+        text.append("${root.below(&path[..path.len() - 1]).commands[*nth].told.help}\n")
+    } else {
+        text.append("${about.name} ${about.version}\n${about.says}\n")
+    }
+    text.append("\nUsage: ${command} [options]")
+    if !shape.commands.is_empty() {
+        text.append(" <command>")
+    }
+    mut places = Vec.new(heap)
+    for kind in &[Kind.Place, Kind.Rest] {
+        for (at: _, part:) in shape.of_kind(*kind) {
+            if part.told.is_hidden {
+                continue
+            }
+            let left = String.from(heap, Usage(part:))
+            text.append(" ${left}")
+            places.push(
+                Row(left: left.move(), help: part.told.help.as_str(), fallback: part.default()),
+            )
+        }
+    }
+    text.append("\n")
+    write_rows(&mut text, "Arguments", places.as_slice())
+    mut commands = Vec.new(heap)
+    for command in shape.commands.iter() {
+        if !command.told.is_hidden {
+            let left = String.from(heap, command.name.as_str())
+            commands.push(Row(left: left.move(), help: command.told.help.as_str(), fallback: None))
+        }
+    }
+    write_rows(&mut text, "Commands", commands.as_slice())
+    mut own = options(heap, shape)
+    own.push(Row(left: String.from(heap, "-h, --help"), help: "Print this text", fallback: None))
+    if path.is_empty() {
+        let left = String.from(heap, "    --version")
+        own.push(Row(left: left.move(), help: "Print the version", fallback: None))
+    }
+    write_rows(&mut text, "Options", own.as_slice())
+    // Those of what it is a command of stand beside its own.
+    mut names = String.from(heap, about.name)
+    for level in 0..path.len() {
+        let above = root.below(&path[..level])
+        let title = String.from(heap, "Options of ${names}")
+        write_rows(&mut text, title.as_str(), options(heap, above).as_slice())
+        names.append(" ${above.commands[path[level]].name}")
+    }
+    if path.is_empty() && !about.more.is_empty() {
+        text.append("\n${about.more.trim_end()}\n")
+    }
+    text
+}
+
+/// Of a table, with what is told of it at its right.
+struct Row { left: String, help: &Str, fallback: Option[&Str] }
+
+fn options(heap: Heap, shape: &Shape) -> Vec[Row] {
+    mut rows = Vec.new(heap)
+    for (at: _, part:) in shape.of_kind(Kind.Named) {
+        if !part.told.is_hidden {
+            let left = String.from(heap, Usage(part:))
+            rows.push(
+                Row(left: left.move(), help: part.told.help.as_str(), fallback: part.default()),
+            )
+        }
+    }
+    rows
+}
+
+/// A part as it is typed: `-j, --jobs <count>`, `<address>`, and in brackets what may be left out.
+struct Usage { part: &Part }
+
+impl Show for Usage {
+    fn show(self: &Self, out: &mut Writer) {
+        let part = self.part
+        let value = part.value()
+        let more = if part.is_many() { "..." } else { "" }
+        match part.kind {
+            .Named => {
+                if part.told.short.is_empty() {
+                    out.write("    --${part.name}")
+                } else {
+                    out.write("-${part.told.short}, --${part.name}")
+                }
+                if !part.is_flag() {
+                    out.write(" <${value}>${more}")
+                }
+            },
+            .Place => if part.is_required {
+                out.write("<${value}>")
+            } else {
+                out.write("[${value}]${more}")
+            },
+            .Rest => out.write("[-- ${value}...]"),
+        }
+    }
+}
+
+/// Writes a table under `title`, or nothing where it has no row.
+fn write_rows(text: &mut String, title: &Str, rows: &[Row]) {
+    if rows.is_empty() {
+        return
+    }
+    text.append("\n${title}:\n")
+    mut width = 0_usize
+    for row in rows {
+        let len = columns(row.left.as_str())
+        if len <= LEFT_MAX {
+            width = max(width, len)
+        }
+    }
+    let start = INDENT + width + GAP
+    for row in rows {
+        for _ in 0..INDENT {
+            text.append(" ")
+        }
+        text.append(&row.left)
+        mut at = INDENT + columns(row.left.as_str())
+        if columns(row.left.as_str()) > width {
+            text.append("\n")
+            at = 0
+        }
+        // The first word stands where the table says, and each other where it still fits.
+        mut is_first = true
+        for word in row.help.split_whitespace() {
+            put_word(text, &mut at, start, word, is_first)
+            is_first = false
+        }
+        if row.fallback is Some(fallback) {
+            put_word(text, &mut at, start, "[default:", is_first)
+            text.append(" ${fallback}]")
+        }
+        text.append("\n")
+    }
+}
+
+/// Puts a word at the column `at`, after a space or on a new line that starts at the column `start`.
+fn put_word(text: &mut String, at: &mut usize, start: usize, word: &Str, is_first: bool) {
+    let len = columns(word)
+    if !is_first && *at + 1 + len <= COLUMNS {
+        text.append(" ${word}")
+        *at += 1 + len
+        return
+    }
+    if !is_first {
+        text.append("\n")
+        *at = 0
+    }
+    for _ in *at..start {
+        text.append(" ")
+    }
+    text.append(word)
+    *at = start + len
+}
+
+/// How many characters `text` has, which are taken to be a column each.
+fn columns(text: &Str) -> usize {
+    mut count = 0_usize
+    for _ in text.chars() {
+        count += 1
+    }
+    count
+}

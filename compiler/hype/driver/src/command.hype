@@ -1,82 +1,214 @@
-//! The command line, parsed once.
+//! The command line: what `hype` is asked, and what its help says.
 
 use add_run.Wanted
+use args.about.About
+use args.arg.{Arg, Place, Rest}
+use args.args.Args
+use args.commands.Commands
+use args.stop.Stop
+use args.usage_error.UsageError
+use args.value.Value
 use core.alloc.Heap
 use core.cmp.Eq
-use core.fmt.{Show, Writer}
+use core.fmt.Writer
+use core.iter.Iterator
 use core.marker.Copy
-use core.mem.replace
 use core.number.Parse
 use core.panic.{assert, panic}
 use core.string.String
+use core.vec.Vec
 use format_run.FormatMode
-use ir.verify.Verify
+use intrinsics.core_files
 use manifest.folder_path.is_inward
 use manifest.release.{At, CommitId, is_repository}
 use manifest.version.Version
 use target.platform.Target
 use test_run.TestOptions
 
+@derive(Commands)
 pub enum Command {
-    /// Report every error in a package.
-    Check(
-        package: &Str,
-        /// What the program is checked for: this machine where none is named.
-        target: Option[Target],
-        /// The form of the program to print where nothing is wrong with it.
-        dump: Option[Dump],
+    @Arg(help: "Report every error in a package") Check(of: Check),
+    @Arg(help: "Compile a package's program to an executable") Build(of: Build),
+    @Arg(help: "Build a package's program for this machine and run it") Run(of: Run),
+    @Arg(help: "Run a package's tests on this machine") Test(of: Test),
+    @Arg(help: "Time a package's benches on this machine") Bench(of: Bench),
+    @Arg(
+        help: "Write a package's files in the one style, and name those that change",
+        name: "fmt",
+    ) Format(of: Format),
+    @Arg(
+        help: "Make a package of a repository a dependency of what lies in the current folder",
+    ) Add(of: Add),
+    @Arg(
+        help: "Move the dependencies of what lies in the current folder to their newest versions",
+    ) Update(of: Update),
+    @Arg(help: "Answer an editor, by the language server protocol") Lsp,
+    /// What the harness reads of a file.
+    @Arg(help: "Print the tree of each file, after what is wrong with it", is_hidden: true) Syntax(
+        of: Syntax,
     ),
-    /// Compile a package's program to an executable.
-    Build(
-        package: &Str,
-        /// What the executable runs on: this machine where none is named.
-        target: Option[Target],
-        /// Where the executable is written: in the package's `build` where none is named.
-        output: Option[&Str],
-        /// Whether the compiler holds what it makes to its own rules.
-        verify: Verify,
-    ),
-    /// Write a package's files in the one style, or name those that are not.
-    Format(package: &Str, mode: FormatMode),
-    /// Write the text of the standard input in the one style to the standard output.
-    FormatInput,
-    /// Build a package's program for this machine and run it.
-    Run(
-        package: &Str,
-        /// The program's own arguments, after its name.
-        args: &[&Str],
-    ),
-    /// Run a package's tests on this machine.
-    Test(
-        package: &Str,
-        /// What the name of each test to run holds: every test where nothing is given.
-        only: Option[&Str],
-        options: TestOptions,
-    ),
-    /// Time a package's benches on this machine.
-    Bench(
-        package: &Str,
-        /// As that of `Test`.
-        only: Option[&Str],
-        /// The executable of an older build, whose benches run in turns with these.
-        against: Option[&Str],
-    ),
-    /// Make a package of a repository a dependency of what lies in the current folder.
-    Add(wanted: Wanted),
-    /// Move what the current folder's package or workspace depends on to newer versions.
-    Update(
-        /// The dependencies to move: every one where none is named.
-        labels: &[&Str],
-    ),
-    /// Answer an editor, by the language server protocol.
-    Serve,
-    Help,
-    /// Print the tree of each file named, a manifest's or a module's, after what is wrong with it.
-    Syntax(files: &[&Str], is_manifest: bool),
+}
+
+comptime PACKAGE: &Str = "The package's folder: the current one where none is named"
+comptime TARGET: &Str =
+    "What the program is compiled for, as aarch64-linux, or aarch64-linux-musl where the C library is musl: this machine where none is named"
+
+@derive(Args)
+pub struct Check {
+    @Place @Arg(help: PACKAGE) pub package: Option[String],
+    @Arg(help: TARGET, value: "arch-os") pub target: Option[TargetName],
+    /// What the compilers are compared by.
+    @Arg(
+        help: "The form of the program to print where nothing is wrong with it",
+        is_hidden: true,
+    ) pub dump: Option[Dump],
+}
+
+@derive(Args)
+pub struct Build {
+    @Place @Arg(help: PACKAGE) pub package: Option[String],
+    @Arg(help: TARGET, value: "arch-os") pub target: Option[TargetName],
+    @Arg(
+        help:
+            "Where the executable is written: build/<target>/<name> in the package's folder, or its workspace's, where none is named",
+        value: "path",
+    ) pub output: Option[String],
+    /// Asked for by the compiler's own tests.
+    @Arg(help: "Hold what the compiler makes to its own rules", is_hidden: true) pub verify: bool,
+}
+
+@derive(Args)
+pub struct Run {
+    @Place @Arg(help: PACKAGE) pub package: Option[String],
+    @Rest @Arg(help: "What the program is given") pub args: Vec[String],
+}
+
+@derive(Args)
+pub struct Test {
+    @Place @Arg(help: PACKAGE) pub package: Option[String],
+    @Arg(
+        help: "The tests to run: those whose name, as \"world.map: a row is read\", holds the text",
+        value: "text",
+    ) pub only: Option[String],
+    @Arg(
+        help: "How many run at once at most: no more run than this machine has processors",
+        value: "count",
+    ) pub jobs: Option[Count],
+    @Arg(
+        help:
+            "Where the numbers begin that a test's values and its random numbers are made of: at one of its own where none is given",
+        value: "number",
+    ) pub seed: Option[u64],
+    @Arg(
+        help: "How many times as many cases a test runs as its `@cases` states",
+        value: "count",
+    ) pub times: Count = Count(number: 1),
+}
+
+impl Test {
+    pub fn options(self: &Self) -> TestOptions {
+        let jobs = match self.jobs {
+            Some(count) => Some(usize.from(count.number)),
+            None => None,
+        }
+        TestOptions(jobs:, seed: self.seed, times: self.times.number)
+    }
+}
+
+@derive(Args)
+pub struct Bench {
+    @Place @Arg(help: PACKAGE) pub package: Option[String],
+    @Arg(
+        help: "The benches to run: those whose name holds the text",
+        value: "text",
+    ) pub only: Option[String],
+    @Arg(
+        help:
+            "An executable of an older build, a copy of build/<target>/<name>.bench: its benches run in turns with these, and what changed is told",
+        value: "path",
+    ) pub against: Option[String],
+}
+
+@derive(Args)
+pub struct Format {
+    @Place @Arg(help: PACKAGE) pub package: Option[String],
+    @Arg(help: "Write nothing, and fail where a file would change") pub check: bool,
+    @Arg(
+        help: "Format the text of the standard input to the standard output, with no package",
+    ) pub stdin: bool,
+}
+
+/// What is to be formatted.
+@derive(Copy, Eq)
+pub enum Formatted { Package(folder: &Str, mode: FormatMode), Input }
+
+impl Format {
+    pub fn formatted(self: &Self, heap: Heap) -> Result[Formatted, Stop] {
+        let mode = if self.check { FormatMode.Check } else { FormatMode.Write }
+        if !self.stdin {
+            return Formatted.Package(folder: folder(&self.package), mode:)
+        }
+        let beside = if self.check {
+            "--check"
+        } else if text(&self.package) is Some(package) {
+            package
+        } else {
+            return Formatted.Input
+        }
+        fail Stop.Wrong(
+            error: UsageError.Other(String.from(heap, "`--stdin` goes without `${beside}`")),
+            command: String.from(heap, "hype fmt"),
+        )
+    }
+}
+
+@derive(Args)
+pub struct Add {
+    @Place @Arg(help: "The repository", value: "address") pub repository: Repository,
+    @Place @Arg(
+        help: "The package's folder in it: its root where none is named",
+    ) pub folder: Option[InnerFolder],
+    @Arg(
+        help:
+            "What the package's paths start with in `use`: the second part of its name where nothing is given",
+        value: "name",
+    ) pub as: Option[String],
+    @Arg(
+        help: "Which of its versions: the newest where nothing is given",
+        value: "tag or commit",
+    ) pub at: Option[AtName],
+}
+
+impl Add {
+    pub fn wanted(self: &Self) -> Wanted {
+        let folder = match &self.folder {
+            Some(folder) => Some(folder.path.as_str()),
+            None => None,
+        }
+        let at = match self.at {
+            Some(name) => Some(name.at),
+            None => None,
+        }
+        Wanted(repository: self.repository.address.as_str(), folder:, label: text(&self.as), at:)
+    }
+}
+
+@derive(Args)
+pub struct Update {
+    @Place @Arg(
+        help: "What to move: every dependency where none is named",
+        value: "name",
+    ) pub labels: Vec[String],
+}
+
+@derive(Args)
+pub struct Syntax {
+    @Arg(help: "Each is a manifest and no module") pub manifest: bool,
+    @Place @Arg(help: "The files") pub files: Vec[String],
 }
 
 /// A form of the checked program, as text: what the compiler is compared with the bootstrap by.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Value)
 pub enum Dump {
     /// Each body with the type of every expression.
     Hir,
@@ -86,640 +218,443 @@ pub enum Dump {
     Ir,
 }
 
-/// A command line that is no command.
-@derive(Eq)
-pub enum UsageError {
-    NoCommand,
-    UnknownCommand(name: &Str),
-    UnexpectedArgument(argument: &Str),
-    /// An argument that starts with `-` and is no option of the command.
-    UnknownOption(option: &Str),
-    /// An option at the end of the line, with nothing after it.
-    NoValue(option: &Str),
-    RepeatedOption(option: &Str),
-    /// What follows `--target` and is no `<arch>-<os>` the compiler names.
-    UnknownTarget(target: &Str),
-    /// What is given beside `--stdin`, which takes nothing more.
-    BesideInput(argument: &Str),
-    /// What follows `--dump` and is no form of a program.
-    UnknownDump(form: &Str),
-    /// An `add` that says nothing to add.
-    NoRepository,
-    /// What is to be added and is no address of a repository.
-    NoAddress(address: &Str),
-    /// What names a package in a repository and is no path to a folder of it.
-    NoFolder(folder: &Str),
-    /// What follows `--at` and is neither a version's tag nor a commit.
-    NoCommit(at: &Str),
-    /// What follows `--jobs` or `--times` and is no number from 1 on.
-    NoCount(option: &Str, count: &Str),
-    /// What follows `--seed` and is no number of 64 bits.
-    NoSeed(seed: &Str),
-}
+/// A target by its name.
+@derive(Copy)
+pub struct TargetName { pub target: Target }
 
-impl Show for UsageError {
-    fn show(self: &Self, out: &mut Writer) {
-        match *self {
-            .NoCommand => out.put("no command"),
-            .UnknownCommand(name) => out.write("no command `${name}`"),
-            .UnexpectedArgument(argument) => { out.write("one argument too many: `${argument}`") },
-            .UnknownOption(option) => out.write("no option `${option}`"),
-            .NoValue(option) => out.write("`${option}` names nothing"),
-            .RepeatedOption(option) => out.write("`${option}` is given twice"),
-            .UnknownTarget(target) => out.write("no target `${target}`"),
-            .BesideInput(argument) => { out.write("`--stdin` goes without `${argument}`") },
-            .UnknownDump(form) => out.write("no form `${form}`"),
-            .NoRepository => out.put("`add` takes the address of a repository"),
-            .NoAddress(address) => out.write(
-                "`${address}` is no address of a repository, as `https://example.org/mona/json`",
-            ),
-            .NoFolder(folder) => out.write("`${folder}` is no folder inside a repository"),
-            .NoCommit(at) => out.write(
-                "`--at` takes a tag, as `v1.4.0`, or the 40 digits of a commit, not `${at}`",
-            ),
-            .NoCount(option:, count:) => out.write(
-                "`${option}` takes a number from 1 on, not `${count}`",
-            ),
-            .NoSeed(seed) => out.write(
-                "`--seed` takes a number from 0 to 18446744073709551615, not `${seed}`",
-            ),
-        }
+impl Value for TargetName {
+    fn read(_heap: Heap, text: &Str) -> Option[TargetName] {
+        Some(TargetName(target: Target.from_name(text)?))
+    }
+
+    fn takes(out: &mut Writer) {
+        out.put("a target, as `aarch64-linux`")
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${self.target}")
     }
 }
 
-/// What a command line that is none is answered with.
-pub comptime USAGE: &Str = "
-    Usage: hype <command> [package] [options] [-- arguments]
+/// A number from 1 on.
+@derive(Copy)
+pub struct Count { pub number: u32 }
 
-    Commands:
-      check        Report every error in a package
-      build        Compile a package's program to an executable
-      run          Build a package's program for this machine and run it
-      test         Run a package's tests on this machine
-      bench        Time a package's benches on this machine
-      fmt          Write a package's files in the one style, and name those that change
-      add          Make a package of a repository a dependency: hype add <address> [folder]
-      update       Move dependencies to their newest versions: hype update [name]...
-      lsp          Answer an editor, by the language server protocol
-      help         Print this text
+impl Value for Count {
+    fn read(_heap: Heap, text: &Str) -> Option[Count] {
+        let number = u32.parse(text) catch _ { return None }
+        (number > 0).then(|| Count(number:))
+    }
 
-    Options of check and build:
-      --target <arch>-<os>    What the program is compiled for, as aarch64-linux, or
-                              aarch64-linux-musl where the C library is musl: this machine
-                              where none is named
+    fn takes(out: &mut Writer) {
+        out.put("a number from 1 on")
+    }
 
-    Options of build:
-      --output <path>         Where the executable is written: build/<target>/<name> in the
-                              package's folder, or its workspace's, where none is named
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${self.number}")
+    }
+}
 
-    Options of test:
-      --only <text>           The tests to run: those whose name, as "world.map: a row is read", holds
-                              the text
-      --jobs <count>          How many run at once at most: no more run than this machine has
-                              processors
-      --seed <number>         Where the numbers begin that a test's values and its random numbers
-                              are made of: at one of its own where none is given
-      --times <count>         How many times as many cases a test runs as its `@cases` states
+/// The address of a repository.
+pub struct Repository { pub address: String }
 
-    Options of bench:
-      --only <text>           The benches to run, as of test
-      --against <path>        An executable of an older build, a copy of build/<target>/<name>.bench:
-                              its benches run in turns with these, and what changed is told
+impl Value for Repository {
+    fn read(heap: Heap, text: &Str) -> Option[Repository] {
+        is_repository(text).then(|| Repository(address: String.from(heap, text)))
+    }
 
-    Options of fmt:
-      --check                 Write nothing, and fail where a file would change
-      --stdin                 Format the text of the standard input to the standard output, with
-                              no package
+    fn takes(out: &mut Writer) {
+        out.put("the address of a repository, as `https://example.org/mona/json`")
+    }
 
-    Options of add:
-      --as <name>             What the package's paths start with in `use`: the second part of
-                              its name where nothing is given
-      --at <tag or commit>    Which of its versions: the newest where nothing is given
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${self.address}")
+    }
+}
 
-    What follows `--` goes to the program that run starts.
+/// The path to a folder of a repository, from its root.
+pub struct InnerFolder { pub path: String }
 
-    A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
-    In the folder of a `workspace.hype`, a command takes each package it lists; run takes the one that
-    has a program. add and update are of the package or the workspace in the current folder.
+impl Value for InnerFolder {
+    fn read(heap: Heap, text: &Str) -> Option[InnerFolder] {
+        is_inward(text).then(|| InnerFolder(path: String.from(heap, text)))
+    }
+
+    fn takes(out: &mut Writer) {
+        out.put("a folder inside the repository")
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${self.path}")
+    }
+}
+
+/// A version by its tag, or a commit.
+@derive(Copy)
+pub struct AtName { pub at: At }
+
+impl Value for AtName {
+    fn read(_heap: Heap, text: &Str) -> Option[AtName] {
+        Some(AtName(at: At.of_text(text)?))
+    }
+
+    fn takes(out: &mut Writer) {
+        out.put("a tag, as `v1.4.0`, or the 40 digits of a commit")
+    }
+
+    fn write(self: &Self, out: &mut Writer) {
+        out.write("${self.at}")
+    }
+}
+
+/// What is compiled for, where it is named.
+pub fn target(given: Option[TargetName]) -> Option[Target] {
+    match given {
+        Some(name) => Some(name.target),
+        None => None,
+    }
+}
+
+/// The folder that is named, or the current one.
+pub fn folder(package: &Option[String]) -> &Str {
+    text(package) else "."
+}
+
+pub fn text(given: &Option[String]) -> Option[&Str] {
+    match given {
+        Some(text) => Some(text.as_str()),
+        None => None,
+    }
+}
+
+pub fn texts(heap: Heap, given: &[String]) -> Vec[&Str] {
+    mut texts = Vec.new(heap)
+    texts.reserve(given.len())
+    for text in given {
+        texts.push(text.as_str())
+    }
+    texts.move()
+}
+
+comptime MORE: &Str = "
+    A package is a folder with a `package.hype` and a `src`. In the folder of a
+    `workspace.hype` a command takes each package that it lists, and run the one that
+    has a program.
 
 "
 
-/// What the arguments after a command's name hold.
-struct Arguments {
-    package: Option[&Str],
-    target: Option[Target],
-    dump: Option[Dump],
-    output: Option[&Str],
-    /// Asked for by the compiler's own tests, so the usage does not name it.
-    is_verified: bool,
-    is_check: bool,
-    is_input: bool,
-    only: Option[&Str],
-    against: Option[&Str],
-    jobs: Option[usize],
-    seed: Option[u64],
-    times: Option[u32],
-    folder: Option[&Str],
-    label: Option[&Str],
-    at: Option[At],
-    args: &[&Str],
-}
-
-/// The command that `args` are, the command line after the program's name.
-pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
-    if args.is_empty() {
-        fail UsageError.NoCommand
-    }
-    let rest = &args[1..]
-    match args[0] {
-        "check" => {
-            let given = arguments(rest, Kind.Check)?
-            let package = given.package else "."
-            Ok(Command.Check(package:, target: given.target, dump: given.dump))
-        },
-        "build" => {
-            let given = arguments(rest, Kind.Build)?
-            Ok(
-                Command.Build(
-                    package: given.package else ".",
-                    target: given.target,
-                    output: given.output,
-                    verify: if given.is_verified { Verify.Every } else { Verify.Skip },
-                ),
-            )
-        },
-        "fmt" => {
-            let given = arguments(rest, Kind.Format)?
-            if given.is_input {
-                if given.is_check {
-                    fail UsageError.BesideInput("--check")
-                }
-                return match given.package {
-                    Some(package) => fail UsageError.BesideInput(package),
-                    None => Ok(Command.FormatInput),
-                }
-            }
-            let mode = if given.is_check { FormatMode.Check } else { FormatMode.Write }
-            Ok(Command.Format(package: given.package else ".", mode:))
-        },
-        "run" => {
-            let given = arguments(rest, Kind.Run)?
-            Ok(Command.Run(package: given.package else ".", args: given.args))
-        },
-        "test" => {
-            let given = arguments(rest, Kind.Test)?
-            let package = given.package else "."
-            let options = TestOptions(jobs: given.jobs, seed: given.seed, times: given.times else 1)
-            Ok(Command.Test(package:, only: given.only, options:))
-        },
-        "bench" => {
-            let given = arguments(rest, Kind.Bench)?
-            let package = given.package else "."
-            Ok(Command.Bench(package:, only: given.only, against: given.against))
-        },
-        "add" => {
-            let given = arguments(rest, Kind.Add)?
-            let repository = given.package else { fail UsageError.NoRepository }
-            if !is_repository(repository) {
-                fail UsageError.NoAddress(repository)
-            }
-            Ok(
-                Command.Add(
-                    Wanted(repository:, folder: given.folder, label: given.label, at: given.at),
-                ),
-            )
-        },
-        "update" => {
-            for label in rest {
-                if label.starts_with('-') {
-                    fail UsageError.UnknownOption(*label)
-                }
-            }
-            Ok(Command.Update(rest))
-        },
-        "lsp" => {
-            match rest.first() {
-                Some(argument) => fail UsageError.UnexpectedArgument(*argument),
-                None => Ok(Command.Serve),
-            }
-        },
-        "help" | "--help" | "-h" => {
-            match arguments(rest, Kind.Help)?.package {
-                Some(argument) => fail UsageError.UnexpectedArgument(argument),
-                None => Ok(Command.Help),
-            }
-        },
-        "syntax" => {
-            let is_manifest = !rest.is_empty() && rest[0] == "--manifest"
-            let first = if is_manifest { 1_usize } else { 0 }
-            Ok(Command.Syntax(files: &rest[first..], is_manifest:))
-        },
-        name => fail UsageError.UnknownCommand(name),
-    }
-}
-
-/// The commands whose arguments are a package and options.
-@derive(Copy, Eq)
-enum Kind { Check, Build, Run, Test, Bench, Format, Add, Help }
-
-impl Kind {
-    fn takes(self: Self, option: &Str) -> bool {
-        match option {
-            "--target" => self == Kind.Check || self == Kind.Build,
-            "--dump" => self == Kind.Check,
-            "--output" | "--verify" => self == Kind.Build,
-            "--only" => self == Kind.Test || self == Kind.Bench,
-            "--against" => self == Kind.Bench,
-            "--jobs" | "--seed" | "--times" => self == Kind.Test,
-            "--check" | "--stdin" => self == Kind.Format,
-            "--as" | "--at" => self == Kind.Add,
-            _ => false,
-        }
-    }
-}
-
-/// Reads the arguments of a command.
-fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
-    mut given = Arguments(
-        package: None,
-        target: None,
-        dump: None,
-        output: None,
-        is_verified: false,
-        is_check: false,
-        is_input: false,
-        only: None,
-        against: None,
-        jobs: None,
-        seed: None,
-        times: None,
-        folder: None,
-        label: None,
-        at: None,
-        args: &args[args.len()..],
+/// What the help says of the program. Its version is that of the `core` it holds, as a release has one for all.
+pub fn about() -> About {
+    About(
+        name: "hype",
+        version: version(core_files()[1]),
+        says: "The compiler of Hype, and its tools",
+        more: MORE,
     )
-    mut at = 0_usize
-    while at < args.len() {
-        let argument = args[at]
-        at += 1
-        if of == Kind.Run && argument == "--" {
-            given.args = &args[at..]
-            break
-        }
-        if !argument.starts_with('-') {
-            if of == Kind.Add && given.package is Some(_) && given.folder is None {
-                if !is_inward(argument) {
-                    fail UsageError.NoFolder(argument)
-                }
-                given.folder = Some(argument)
-                continue
-            }
-            if given.package is Some(_) {
-                fail UsageError.UnexpectedArgument(argument)
-            }
-            given.package = Some(argument)
-            continue
-        }
-        if !of.takes(argument) {
-            fail UsageError.UnknownOption(argument)
-        }
-        let is_repeated = match argument {
-            "--verify" => replace(&mut given.is_verified, true),
-            "--check" => replace(&mut given.is_check, true),
-            "--stdin" => replace(&mut given.is_input, true),
-            _ => {
-                let value = *(args.get(at) else { fail UsageError.NoValue(argument) })
-                at += 1
-                match argument {
-                    "--target" => {
-                        let target = Target.from_name(value) else {
-                            fail UsageError.UnknownTarget(value)
-                        }
-                        replace(&mut given.target, Some(target)) is Some(_)
-                    },
-                    "--output" => replace(&mut given.output, Some(value)) is Some(_),
-                    "--only" => replace(&mut given.only, Some(value)) is Some(_),
-                    "--against" => replace(&mut given.against, Some(value)) is Some(_),
-                    "--as" => replace(&mut given.label, Some(value)) is Some(_),
-                    "--at" => {
-                        let at = At.of_text(value) else { fail UsageError.NoCommit(value) }
-                        replace(&mut given.at, Some(at)) is Some(_)
-                    },
-                    "--jobs" => {
-                        let count = usize.parse(value) catch _ { 0 }
-                        if count == 0 {
-                            fail UsageError.NoCount(option: argument, count: value)
-                        }
-                        replace(&mut given.jobs, Some(count)) is Some(_)
-                    },
-                    "--times" => {
-                        let count = u32.parse(value) catch _ { 0 }
-                        if count == 0 {
-                            fail UsageError.NoCount(option: argument, count: value)
-                        }
-                        replace(&mut given.times, Some(count)) is Some(_)
-                    },
-                    "--seed" => {
-                        let seed = u64.parse(value) catch _ { fail UsageError.NoSeed(value) }
-                        replace(&mut given.seed, Some(seed)) is Some(_)
-                    },
-                    _ => {
-                        let dump = match value {
-                            "hir" => Dump.Hir,
-                            "mir" => Dump.Mir,
-                            "ir" => Dump.Ir,
-                            form => fail UsageError.UnknownDump(form),
-                        }
-                        replace(&mut given.dump, Some(dump)) is Some(_)
-                    },
-                }
-            },
-        }
-        if is_repeated {
-            fail UsageError.RepeatedOption(argument)
+}
+
+/// The version that `manifest` states.
+fn version(manifest: &Str) -> &Str {
+    let (after:, ..) = manifest.split_once("\nversion = \"") else { panic("`core` has a version") }
+    let (before:, ..) = after.split_once('"') else { panic("`core` has a version") }
+    before
+}
+
+test "the version is that of the library" {
+    assert(version("name = \"hype.core\"\nversion = \"1.20.3\"\noptions = ()\n") == "1.20.3")
+}
+
+/// What `args` ask for.
+@when(test)
+fn asked(heap: Heap, args: &[&Str]) -> Command {
+    Command.parse(heap, &about(), args) catch stop {
+        match &stop {
+            .Wrong(error:, ..) => panic("${error}"),
+            _ => panic("a command is asked for"),
         }
     }
-    Ok(given.move())
 }
 
 /// Holds a command line that is none to what is said of it.
 @when(test)
-fn refused(heap: Heap, args: &[&Str], expected: &Str) {
-    match parse(args) {
-        Ok(_) => panic("${args[0]} is a command"),
-        Err(error) => assert(String.from(heap, error.move()).as_str() == expected),
+fn refused(heap: Heap, args: &[&Str], command: &Str, expected: &Str) {
+    let given = Command.parse(heap, &about(), args) catch stop {
+        match &stop {
+            .Wrong(error:, command: told) => {
+                assert(String.from(heap, "${error}").as_str() == expected)
+                assert(told.as_str() == command)
+            },
+            _ => panic("no help is asked for"),
+        }
+        return
     }
-}
-
-/// Holds a check to the package, the target and the form it is of.
-@when(test)
-fn checks(args: &[&Str], expected: (package: &Str, target: Option[&Str], dump: Option[Dump])) {
-    match parse(args) {
-        Ok(.Check(package:, target:, dump:)) => {
-            assert(package == expected.package)
-            assert(target == match expected.target {
-                Some(name) => Target.from_name(name),
-                None => None,
-            })
-            assert(dump == expected.dump)
+    match &given {
+        .Format(format) => match format.formatted(heap) {
+            Err(.Wrong(error:, command: told)) => {
+                assert(String.from(heap, "${error}").as_str() == expected)
+                assert(told.as_str() == command)
+            },
+            _ => panic("`${args[0]}` is a command"),
         },
-        _ => panic("a check is asked for"),
+        _ => panic("`${args[0]}` is a command"),
     }
 }
 
-test "a check is of a package for a target" {
-    checks(&["check"], (package: ".", target: None, dump: None))
-    checks(&["check", "games/pong"], (package: "games/pong", target: None, dump: None))
-    checks(
-        &["check", "--target", "aarch64-macos", "pong"],
-        (package: "pong", target: Some("aarch64-macos"), dump: None),
-    )
-    checks(&["check", "a", "--dump", "hir"], (package: "a", target: None, dump: Some(Dump.Hir)))
-    checks(&["check", "--dump", "mir"], (package: ".", target: None, dump: Some(Dump.Mir)))
-    checks(&["check", "--dump", "ir"], (package: ".", target: None, dump: Some(Dump.Ir)))
-}
-
-/// Holds a build to the package, the target, the path and the checks it is of.
-@when(test)
-fn builds(
-    args: &[&Str],
-    expected: (package: &Str, target: Option[&Str], output: Option[&Str], verify: Verify),
-) {
-    match parse(args) {
-        Ok(.Build(package:, target:, output:, verify:)) => {
-            assert(package == expected.package)
-            assert(target == match expected.target {
-                Some(name) => Target.from_name(name),
-                None => None,
-            })
-            assert(output == expected.output)
-            assert(verify == expected.verify)
-        },
-        _ => panic("a build is asked for"),
-    }
-}
-
-test "a build is written where it is told" {
-    builds(&["build"], (package: ".", target: None, output: None, verify: Verify.Skip))
-    builds(
-        &["build", "pong", "--output", "out/p", "--target", "x86_64-linux"],
-        (package: "pong", target: Some("x86_64-linux"), output: Some("out/p"), verify: Verify.Skip),
-    )
-    builds(&["build", "--verify"], (package: ".", target: None, output: None, verify: Verify.Every))
-}
-
-test "a command line that is no command says why" fn(heap: Heap) {
-    refused(heap, &[], "no command")
-    refused(heap, &["chek"], "no command `chek`")
-    refused(heap, &["check", "a", "b"], "one argument too many: `b`")
-    refused(heap, &["check", "--fast"], "no option `--fast`")
-    refused(heap, &["check", "--target"], "`--target` names nothing")
-    refused(heap, &["check", "--target", "linux"], "no target `linux`")
-    refused(heap, &["check", "--dump", "ast"], "no form `ast`")
-    refused(heap, &["check", "--dump", "hir", "--dump", "mir"], "`--dump` is given twice")
-    refused(heap, &["check", "--verify"], "no option `--verify`")
-    refused(heap, &["check", "--output", "a"], "no option `--output`")
-    refused(heap, &["build", "--dump", "hir"], "no option `--dump`")
-    refused(heap, &["build", "--verify", "--verify"], "`--verify` is given twice")
-    refused(heap, &["build", "--output", "a", "--output", "b"], "`--output` is given twice")
-    refused(heap, &["check", "--stdin"], "no option `--stdin`")
-    refused(heap, &["fmt", "--stdin", "--check"], "`--stdin` goes without `--check`")
-    refused(heap, &["fmt", "pong", "--stdin"], "`--stdin` goes without `pong`")
-    refused(heap, &["fmt", "--check", "--check"], "`--check` is given twice")
-    refused(heap, &["help", "me"], "one argument too many: `me`")
-    refused(heap, &["add"], "`add` takes the address of a repository")
-    refused(
-        heap,
-        &["add", "../json"],
-        "`../json` is no address of a repository, as `https://example.org/mona/json`",
-    )
-    refused(heap, &["add", ADDRESS, "../a"], "`../a` is no folder inside a repository")
-    refused(heap, &["add", ADDRESS, "a", "b"], "one argument too many: `b`")
-    refused(heap, &["add", ADDRESS, "--as", "a", "--as", "b"], "`--as` is given twice")
-    for at in &["1.4.0", "v1.4", "main", "0a1b2c3"] {
-        let expected = String.from(
-            heap,
-            "`--at` takes a tag, as `v1.4.0`, or the 40 digits of a commit, not `${*at}`",
-        )
-        refused(heap, &["add", ADDRESS, "--at", *at], expected.as_str())
-    }
-    refused(heap, &["lsp", "a"], "one argument too many: `a`")
-    refused(heap, &["check", "--as", "a"], "no option `--as`")
-    refused(heap, &["update", "a", "--at"], "no option `--at`")
-    refused(heap, &["run", "--target", "aarch64-linux"], "no option `--target`")
-    refused(heap, &["run", "--jobs", "1"], "no option `--jobs`")
-    refused(heap, &["check", "--", "a"], "no option `--`")
-    refused(heap, &["test", "--", "a"], "no option `--`")
-    refused(heap, &["test", "--output", "a"], "no option `--output`")
-    refused(heap, &["test", "--only", "a", "--only", "b"], "`--only` is given twice")
-    refused(heap, &["test", "--jobs", "1", "--jobs", "2"], "`--jobs` is given twice")
-    refused(heap, &["bench", "--jobs", "1"], "no option `--jobs`")
-    refused(heap, &["test", "--against", "a"], "no option `--against`")
-    for count in &["0", "-1", "two", ""] {
-        let expected = String.from(heap, "`--jobs` takes a number from 1 on, not `${*count}`")
-        refused(heap, &["test", "--jobs", *count], expected.as_str())
-        let expected = String.from(heap, "`--times` takes a number from 1 on, not `${*count}`")
-        refused(heap, &["test", "--times", *count], expected.as_str())
-    }
-    refused(
-        heap,
-        &["test", "--seed", "-1"],
-        "`--seed` takes a number from 0 to 18446744073709551615, not `-1`",
-    )
-}
-
-/// Holds a run to the package and the arguments it is of.
-@when(test)
-fn runs(args: &[&Str], expected: (package: &Str, args: &[&Str])) {
-    match parse(args) {
-        Ok(.Run(package:, args:)) => {
-            assert(package == expected.package)
-            assert(args == expected.args)
-        },
-        _ => panic("a run is asked for"),
-    }
-}
-
-test "what follows two dashes is the program's" {
-    runs(&["run"], (package: ".", args: &[]))
-    runs(&["run", "games/pong"], (package: "games/pong", args: &[]))
-    runs(&["run", "--"], (package: ".", args: &[]))
-    // Another `--` and an option among it.
-    runs(&["run", "a", "--", "b", "--", "--jobs"], (package: "a", args: &["b", "--", "--jobs"]))
-}
-
-/// Holds a run of tests to the package, the text and the options it is of.
-@when(test)
-fn tests(args: &[&Str], expected: (package: &Str, only: Option[&Str], options: TestOptions)) {
-    match parse(args) {
-        Ok(.Test(package:, only:, options:)) => {
-            assert(package == expected.package)
-            assert(only == expected.only)
-            assert(options == expected.options)
-        },
-        _ => panic("a run of tests is asked for"),
-    }
-}
-
-test "a run of tests names them, how many at once and their numbers" {
-    let options = TestOptions(jobs: None, seed: None, times: 1)
-    tests(&["test"], (package: ".", only: None, options:))
-    tests(&["test", "--only", ""], (package: ".", only: Some(""), options:))
-    tests(
-        &["test", "--only", "map.", "pong", "--jobs", "1"],
+test "a check is of a package for a target" fn(heap: Heap) {
+    for case in &[
+        (args: ["check"].as_slice(), package: ".", target: "", dump: None),
+        (args: &["check", "games/pong"], package: "games/pong", target: "", dump: None),
         (
+            args: &["check", "--target", "aarch64-macos", "pong"],
+            package: "pong",
+            target: "aarch64-macos",
+            dump: None,
+        ),
+        (args: &["check", "a", "--dump", "hir"], package: "a", target: "", dump: Some(Dump.Hir)),
+        (args: &["check", "--dump", "mir"], package: ".", target: "", dump: Some(Dump.Mir)),
+        (args: &["check", "--dump=ir"], package: ".", target: "", dump: Some(Dump.Ir)),
+    ] {
+        match asked(heap, case.args) {
+            .Check(check) => {
+                assert(folder(&check.package) == case.package)
+                assert(target(check.target) == Target.from_name(case.target))
+                assert(check.dump == case.dump)
+            },
+            _ => panic("a check is asked for"),
+        }
+    }
+}
+
+test "a build is written where it is told" fn(heap: Heap) {
+    for case in &[
+        (args: ["build"].as_slice(), package: ".", target: "", output: None, verify: false),
+        (
+            args: &["build", "pong", "--output", "out/p", "--target", "x86_64-linux"],
+            package: "pong",
+            target: "x86_64-linux",
+            output: Some("out/p"),
+            verify: false,
+        ),
+        (args: &["build", "--verify"], package: ".", target: "", output: None, verify: true),
+    ] {
+        match asked(heap, case.args) {
+            .Build(build) => {
+                assert(folder(&build.package) == case.package)
+                assert(target(build.target) == Target.from_name(case.target))
+                assert(text(&build.output) == case.output)
+                assert(build.verify == case.verify)
+            },
+            _ => panic("a build is asked for"),
+        }
+    }
+}
+
+test "what follows two dashes is the program's" fn(heap: Heap) {
+    for case in &[
+        (args: ["run"].as_slice(), package: ".", rest: 1_usize),
+        (args: &["run", "games/pong"], package: "games/pong", rest: 2),
+        (args: &["run", "--"], package: ".", rest: 2),
+        // Another `--` and an option among it.
+        (args: &["run", "a", "--", "b", "--", "--jobs"], package: "a", rest: 3),
+    ] {
+        match asked(heap, case.args) {
+            .Run(run) => {
+                assert(folder(&run.package) == case.package)
+                assert(texts(heap, run.args.as_slice()).as_slice() == &case.args[case.rest..])
+            },
+            _ => panic("a run is asked for"),
+        }
+    }
+}
+
+test "a run of tests names them, how many at once and their numbers" fn(heap: Heap) {
+    for case in &[
+        (
+            args: ["test"].as_slice(),
+            package: ".",
+            only: None,
+            options: TestOptions(jobs: None, seed: None, times: 1),
+        ),
+        (
+            args: &["test", "--only", ""],
+            package: ".",
+            only: Some(""),
+            options: TestOptions(jobs: None, seed: None, times: 1),
+        ),
+        (
+            args: &["test", "--only", "map.", "pong", "--jobs", "1"],
             package: "pong",
             only: Some("map."),
             options: TestOptions(jobs: Some(1), seed: None, times: 1),
         ),
-    )
-    tests(
-        &["test", "--seed", "18446744073709551615", "--times", "50"],
         (
+            args: &["test", "--seed", "18446744073709551615", "--times", "50"],
             package: ".",
             only: None,
             options: TestOptions(jobs: None, seed: Some(0xffff_ffff_ffff_ffff), times: 50),
         ),
-    )
-}
-
-/// Holds a run of benches to the package, the text and the older build it is of.
-@when(test)
-fn benches(args: &[&Str], expected: (package: &Str, only: Option[&Str], against: Option[&Str])) {
-    match parse(args) {
-        Ok(.Bench(package:, only:, against:)) => {
-            assert(package == expected.package)
-            assert(only == expected.only)
-            assert(against == expected.against)
-        },
-        _ => panic("a run of benches is asked for"),
+    ] {
+        match asked(heap, case.args) {
+            .Test(test) => {
+                assert(folder(&test.package) == case.package)
+                assert(text(&test.only) == case.only)
+                assert(test.options() == case.options)
+            },
+            _ => panic("a run of tests is asked for"),
+        }
     }
 }
 
-test "a run of benches names them and an older build" {
-    benches(&["bench"], (package: ".", only: None, against: None))
-    benches(
-        &["bench", "--against", "old.bench", "pong", "--only", "map."],
-        (package: "pong", only: Some("map."), against: Some("old.bench")),
-    )
-}
-
-test "a package is formatted or held to be" {
-    match parse(&["fmt"]) {
-        Ok(.Format(package:, mode:)) => {
-            assert(package == ".")
-            assert(mode == FormatMode.Write)
-        },
-        _ => panic("a format is asked for"),
-    }
-    match parse(&["fmt", "--check", "pong"]) {
-        Ok(.Format(package:, mode:)) => {
-            assert(package == "pong")
-            assert(mode == FormatMode.Check)
-        },
-        _ => panic("a check of the format is asked for"),
+test "a run of benches names them and an older build" fn(heap: Heap) {
+    for case in &[
+        (args: ["bench"].as_slice(), package: ".", only: None, against: None),
+        (
+            args: &["bench", "--against", "old.bench", "pong", "--only", "map."],
+            package: "pong",
+            only: Some("map."),
+            against: Some("old.bench"),
+        ),
+    ] {
+        match asked(heap, case.args) {
+            .Bench(bench) => {
+                assert(folder(&bench.package) == case.package)
+                assert(text(&bench.only) == case.only)
+                assert(text(&bench.against) == case.against)
+            },
+            _ => panic("a run of benches is asked for"),
+        }
     }
 }
 
-test "a text is formatted from the input" {
-    match parse(&["fmt", "--stdin"]) {
-        Ok(.FormatInput) => { },
-        _ => panic("a format of the input is asked for"),
+test "a package is formatted or held to be, or a text of the input" fn(heap: Heap) {
+    for case in &[
+        (args: ["fmt"].as_slice(), asks: Formatted.Package(folder: ".", mode: FormatMode.Write)),
+        (
+            args: &["fmt", "--check", "pong"],
+            asks: Formatted.Package(folder: "pong", mode: FormatMode.Check),
+        ),
+        (args: &["fmt", "--stdin"], asks: Formatted.Input),
+    ] {
+        match asked(heap, case.args) {
+            .Format(format) => {
+                let formatted = format.formatted(heap) catch _ { panic("one of them") }
+                assert(formatted == case.asks)
+            },
+            _ => panic("a format is asked for"),
+        }
     }
 }
 
 @when(test)
 comptime ADDRESS: &Str = "https://example.org/mona/json"
 
-/// Holds an addition to what it is of.
-@when(test)
-fn adds(args: &[&Str], expected: Wanted) {
-    match parse(args) {
-        Ok(.Add(wanted)) => {
-            assert(wanted.repository == expected.repository)
-            assert(wanted.folder == expected.folder)
-            assert(wanted.label == expected.label)
-            assert(wanted.at == expected.at)
-        },
-        _ => panic("an addition is asked for"),
+test "a package is added from an address" fn(heap: Heap) {
+    let digits = "0123456789abcdef0123456789abcdef01234567"
+    let version = Version.new("1.4.0") else { panic("a version") }
+    let commit = CommitId.new(digits) else { panic("a commit") }
+    for case in &[
+        (
+            args: ["add", ADDRESS].as_slice(),
+            asks: Wanted(repository: ADDRESS, folder: None, label: None, at: None),
+        ),
+        (
+            args: &["add", "--as", "j", ADDRESS, "--at", "v1.4.0", "library/json"],
+            asks: Wanted(
+                repository: ADDRESS,
+                folder: Some("library/json"),
+                label: Some("j"),
+                at: Some(At.Tag(version)),
+            ),
+        ),
+        (
+            args: &["add", ADDRESS, "--at", digits],
+            asks: Wanted(
+                repository: ADDRESS,
+                folder: None,
+                label: None,
+                at: Some(At.Commit(commit)),
+            ),
+        ),
+    ] {
+        match asked(heap, case.args) {
+            .Add(add) => assert(add.wanted() == case.asks),
+            _ => panic("an addition is asked for"),
+        }
     }
 }
 
-test "a package is added from an address" {
-    adds(&["add", ADDRESS], Wanted(repository: ADDRESS, folder: None, label: None, at: None))
-    let version = Version.new("1.4.0") else { panic("a version") }
-    adds(
-        &["add", "--as", "j", ADDRESS, "--at", "v1.4.0", "library/json"],
-        Wanted(
-            repository: ADDRESS,
-            folder: Some("library/json"),
-            label: Some("j"),
-            at: Some(At.Tag(version)),
-        ),
-    )
-    let digits = "0123456789abcdef0123456789abcdef01234567"
-    let commit = CommitId.new(digits) else { panic("a commit") }
-    adds(
-        &["add", ADDRESS, "--at", digits],
-        Wanted(repository: ADDRESS, folder: None, label: None, at: Some(At.Commit(commit))),
-    )
-}
-
-test "an update names what moves" {
-    for expected in &[(count: 0_usize), (count: 2)] {
-        let args = ["update", "json", "std"]
-        match parse(&args[..expected.count + 1]) {
-            Ok(.Update(labels)) => assert(labels == &args[1..expected.count + 1]),
+test "an update names what moves" fn(heap: Heap) {
+    let args = ["update", "json", "std"]
+    for count in &[0_usize, 2] {
+        match asked(heap, &args[..*count + 1]) {
+            .Update(update) => assert(
+                texts(heap, update.labels.as_slice()).as_slice() == &args[1..*count + 1],
+            ),
             _ => panic("an update is asked for"),
         }
     }
 }
 
-test "help is asked for by three names" {
-    for name in &["help", "--help", "-h"] {
-        match parse(&[*name]) {
-            Ok(.Help) => { },
-            _ => panic("help is asked for"),
-        }
+test "a command line that is no command says why" fn(heap: Heap) {
+    for case in &[
+        (
+            args: ["check", "a", "b"].as_slice(),
+            command: "hype check",
+            says: "one argument too many: `b`",
+        ),
+        (
+            args: &["check", "--target", "linux"],
+            command: "hype check",
+            says: "`--target` takes a target, as `aarch64-linux`, not `linux`",
+        ),
+        (args: &["check", "--verify"], command: "hype check", says: "no option `--verify`"),
+        (args: &["build", "--dump", "hir"], command: "hype build", says: "no option `--dump`"),
+        (
+            args: &["fmt", "--stdin", "--check"],
+            command: "hype fmt",
+            says: "`--stdin` goes without `--check`",
+        ),
+        (
+            args: &["fmt", "pong", "--stdin"],
+            command: "hype fmt",
+            says: "`--stdin` goes without `pong`",
+        ),
+        (
+            args: &["add", "../json"],
+            command: "hype add",
+            says:
+                "`<address>` takes the address of a repository, as `https://example.org/mona/json`, not `../json`",
+        ),
+        (
+            args: &["add", ADDRESS, "../a"],
+            command: "hype add",
+            says: "`<folder>` takes a folder inside the repository, not `../a`",
+        ),
+        (args: &["lsp", "a"], command: "hype lsp", says: "one argument too many: `a`"),
+        (
+            args: &["test", "--jobs", "0"],
+            command: "hype test",
+            says: "`--jobs` takes a number from 1 on, not `0`",
+        ),
+        (
+            args: &["test", "--times", "two"],
+            command: "hype test",
+            says: "`--times` takes a number from 1 on, not `two`",
+        ),
+        (
+            args: &["test", "--seed=-1"],
+            command: "hype test",
+            says: "`--seed` takes a whole number from 0 to 18446744073709551615, not `-1`",
+        ),
+    ] {
+        refused(heap, case.args, case.command, case.says)
+    }
+    refused(heap, &[], "hype", "no command")
+    for at in &["1.4.0", "v1.4", "main", "0a1b2c3"] {
+        let expected = String.from(
+            heap,
+            "`--at` takes a tag, as `v1.4.0`, or the 40 digits of a commit, not `${*at}`",
+        )
+        refused(heap, &["add", ADDRESS, "--at", *at], "hype add", expected.as_str())
     }
 }

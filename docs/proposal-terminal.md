@@ -4,7 +4,7 @@ An effect of `std`, `Terminal`: whether a stream is one, how large it is, its co
 
 ## Why
 
-A program cannot tell whether a person or a file gets what it prints, so it can neither color a word nor fit a line. It gets what is typed by whole lines. `hype.args` [wraps its help](proposal-args.md#decided) at 80 columns for want of a width.
+A program cannot tell whether a person or a file gets what it prints, so it can neither color a word nor fit a line. It gets what is typed by whole lines. `hype.args` [wraps its help](../library/args/AGENTS.md) at 80 columns for want of a width.
 
 ## What it looks like
 

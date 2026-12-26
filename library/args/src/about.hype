@@ -1,0 +1,13 @@
+use core.marker.Copy
+
+/// What the help says of the program.
+@derive(Copy)
+export struct About {
+    /// What it is started by.
+    export name: &Str,
+    export version: &Str,
+    /// What it is for, in a line.
+    export says: &Str,
+    /// What the help of the whole program ends with, in lines that are written as they stand.
+    export more: &Str = "",
+}

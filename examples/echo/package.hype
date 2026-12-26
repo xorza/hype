@@ -1,2 +1,2 @@
 name = "examples.echo"
-dependencies = (std: workspace)
+dependencies = (std: workspace, args: workspace)

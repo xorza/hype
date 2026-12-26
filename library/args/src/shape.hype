@@ -1,0 +1,111 @@
+//! What a command line may hold, read off the types of a program once.
+
+use arg.Arg
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.iter.Iterator
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
+use value.Times
+
+/// Of a struct with `Args`, or of an enum with `Commands`, which has commands alone. The library's own: a program sees it in the
+/// signatures of what `@derive` gives it.
+export struct Shape { pub parts: Vec[Part], pub commands: Vec[Command] }
+
+/// A field but for a command.
+pub struct Part {
+    /// As it is typed, with no `--`.
+    pub name: String,
+    pub told: Told,
+    pub kind: Kind,
+    pub times: Times,
+    /// What it is where it is not given, as it is typed, where the field has a default that says more than nothing.
+    pub fallback: Option[String],
+    pub is_required: bool,
+}
+
+@derive(Copy, Eq)
+pub enum Kind { Named, Place, Rest }
+
+pub struct Command { pub name: String, pub told: Told, pub shape: Shape }
+
+/// What an `Arg` says. Its texts are the shape's own, as a shape that refers to nothing is lent and walked through with no more said.
+pub struct Told { pub help: String, pub short: String, pub value: String, pub is_hidden: bool }
+
+impl Told {
+    pub fn new(heap: Heap, arg: Arg) -> Told {
+        Told(
+            help: String.from(heap, arg.help),
+            short: String.from(heap, arg.short),
+            value: String.from(heap, arg.value),
+            is_hidden: arg.is_hidden,
+        )
+    }
+}
+
+impl Part {
+    pub fn value(self: &Self) -> &Str {
+        if self.told.value.is_empty() { self.name.as_str() } else { self.told.value.as_str() }
+    }
+
+    pub fn default(self: &Self) -> Option[&Str] {
+        match &self.fallback {
+            Some(text) => Some(text.as_str()),
+            None => None,
+        }
+    }
+
+    pub fn is_flag(self: &Self) -> bool {
+        self.times is .Flag
+    }
+
+    pub fn is_many(self: &Self) -> bool {
+        self.times is .Any
+    }
+}
+
+/// As an error names it.
+impl Show for Part {
+    fn show(self: &Self, out: &mut Writer) {
+        match self.kind {
+            .Named => out.write("--${self.name}"),
+            .Place => out.write("<${self.value()}>"),
+            .Rest => out.write("-- <${self.value()}>"),
+        }
+    }
+}
+
+impl Shape {
+    /// What stands below the commands of the numbers `path`, each of those of the one before.
+    pub fn below(self: &Self, path: &[usize]) -> &Shape {
+        mut shape = self
+        for nth in path {
+            shape = &shape.commands[*nth].shape
+        }
+        shape
+    }
+
+    pub fn of_kind(self: &Self, kind: Kind) -> OfKind {
+        OfKind(parts: self.parts.as_slice(), at: 0, kind:)
+    }
+}
+
+/// The parts of one kind, each with its number.
+pub struct OfKind { parts: &[Part], at: usize, kind: Kind }
+
+impl Iterator for OfKind {
+    type Item = (at: usize, part: &Part)
+
+    fn next(self: &mut Self) -> Option[(at: usize, part: &Part)] {
+        while self.at < self.parts.len() {
+            let at = self.at
+            self.at += 1
+            if self.parts[at].kind == self.kind {
+                return (at:, part: &self.parts[at])
+            }
+        }
+        None
+    }
+}

@@ -1,0 +1,379 @@
+//! Which argument is which, told by the shape of what is read: nothing here knows of the types themselves.
+
+use about.About
+use core.alloc.Heap
+use core.fmt.Show
+use core.iter.{DoubleEndedIterator, Iterator}
+use core.string.String
+use core.vec.Vec
+use help.help_of
+use name.nearest
+use shape.{Kind, Part, Shape}
+use stop.Stop
+use usage_error.UsageError
+
+/// The arguments of a command line, each to what it belongs. The library's own, as `Shape` is.
+export struct Line {
+    args: &[&Str],
+    given: Vec[Given],
+    /// The numbers of the commands, each of those of the one before.
+    pub commands: Vec[usize],
+    /// What was understood of it: the program's name and those of the commands.
+    command: String,
+}
+
+struct Given {
+    /// How many commands stand above what it belongs to.
+    level: usize,
+    /// The number of the part among its shape's.
+    part: usize,
+    /// The number of the argument, and the byte of it that the text starts at.
+    arg: usize,
+    start: usize,
+}
+
+impl Line {
+    /// What stops a program whose line is wrong by `error`.
+    pub fn wrong(self: &Self, heap: Heap, error: UsageError) -> Stop {
+        Stop.Wrong(error: error.move(), command: String.from(heap, &self.command))
+    }
+
+    /// The texts of the part `part` below `level` commands, in the order they stand in.
+    pub fn texts(self: &Self, heap: Heap, level: usize, part: usize) -> Vec[&Str] from inner(self) {
+        mut texts = Vec.new(heap)
+        for given in self.given.iter() {
+            if given.level == level && given.part == part {
+                texts.push(&self.args[given.arg][given.start..])
+            }
+        }
+        texts
+    }
+
+    /// Reads `args`, which are the line after the program's name.
+    pub fn read(
+        heap: Heap,
+        about: &About,
+        shape: &Shape,
+        args: &[&Str],
+    ) -> Result[Line, Stop] from args {
+        mut reading = Reading(
+            heap:,
+            line: Line(
+                args:,
+                given: Vec.new(heap),
+                commands: Vec.new(heap),
+                command: String.from(heap, about.name),
+            ),
+            at: 0,
+        )
+        // Help is had whatever else is wrong with the line, so what is wrong waits for its end.
+        mut wrong: Option[Stop] = None
+        while !reading.is_done() {
+            match reading.next(shape) {
+                Ok(.More) => { },
+                Ok(.End) => break,
+                Ok(.Help) => fail Stop.Help(
+                    help_of(
+                        heap,
+                        about,
+                        shape,
+                        reading.line.commands.as_slice(),
+                        reading.line.command.as_str(),
+                    ),
+                ),
+                Ok(.Version) => fail Stop.Version(
+                    String.from(heap, "${about.name} ${about.version}\n"),
+                ),
+                Err(error) => {
+                    if wrong is None {
+                        wrong = Some(reading.line.wrong(heap, error.move()))
+                    }
+                },
+            }
+        }
+        if wrong.move() is Some(stop) {
+            fail stop.move()
+        }
+        if reading.missing(shape) is Some(error) {
+            fail reading.line.wrong(heap, error.move())
+        }
+        Ok(reading.line.move())
+    }
+}
+
+enum Step { More, End, Help, Version }
+
+struct Reading {
+    heap: Heap,
+    line: Line,
+    /// The number of the next argument.
+    at: usize,
+}
+
+impl Reading {
+    /// How many commands are named so far.
+    fn level(self: &Self) -> usize {
+        self.line.commands.len()
+    }
+
+    /// What stands below all of them.
+    fn shape(self: &Self, root: &Shape) -> &Shape from root {
+        root.below(self.line.commands.as_slice())
+    }
+
+    fn is_done(self: &Self) -> bool {
+        self.at == self.line.args.len()
+    }
+
+    fn take(self: &mut Self) -> &Str from inner(self) {
+        self.at += 1
+        self.line.args[self.at - 1]
+    }
+
+    fn own[T: Show](self: &Self, value: T) -> String {
+        String.from(self.heap, value.move())
+    }
+
+    fn next(self: &mut Self, root: &Shape) -> Result[Step, UsageError] {
+        let arg = self.take()
+        if arg == "--" {
+            self.take_all(root)?
+            return Step.End
+        }
+        if arg.strip_prefix("--") is Some(option) {
+            return self.take_named(root, option)
+        }
+        if is_option(arg) {
+            return self.take_letters(root, arg)
+        }
+        if !self.shape(root).commands.is_empty() {
+            return self.take_command(root, arg)
+        }
+        self.take_place(root)?
+        Step.More
+    }
+
+    /// `option` is without its `--`.
+    fn take_named(self: &mut Self, root: &Shape, option: &Str) -> Result[Step, UsageError] {
+        // Where the value starts in the argument, after `--` and `=`.
+        let (name:, start:) = match option.split_once('=') {
+            Some(parts) => (name: parts.before, start: Some(parts.before.len() + 3)),
+            None => (name: option, start: None),
+        }
+        match name {
+            "help" => return Step.Help,
+            "version" => return Step.Version,
+            _ => { },
+        }
+        for level in (0..=self.level()).rev() {
+            for (at:, part:) in root.below(&self.line.commands[..level]).of_kind(Kind.Named) {
+                if part.name.as_str() == name {
+                    self.take_option(level, at, part, start)?
+                    return Step.More
+                }
+            }
+        }
+        mut known: Vec[&Str] = Vec.new(self.heap)
+        for level in (0..=self.level()).rev() {
+            for (at: _, part:) in root.below(&self.line.commands[..level]).of_kind(Kind.Named) {
+                if !part.told.is_hidden {
+                    known.push(part.name.as_str())
+                }
+            }
+        }
+        known.push("help")
+        known.push("version")
+        let near = match nearest(name, known.as_slice()) {
+            Some(near) => Some(self.own("--${near}")),
+            None => None,
+        }
+        fail UsageError.UnknownOption(option: self.own("--${name}"), nearest: near.move())
+    }
+
+    /// `-j 8`, `-j8`, `-j=8` or `-abc`: `arg` is all of it.
+    fn take_letters(self: &mut Self, root: &Shape, arg: &Str) -> Result[Step, UsageError] {
+        mut at = 1_usize
+        while at < arg.len() {
+            let letter = letter_at(arg, at)
+            at += letter.len()
+            if letter == "h" {
+                return Step.Help
+            }
+            let (level:, part: nth) = self.short(root, letter) else {
+                fail UsageError.UnknownOption(option: self.own("-${letter}"), nearest: None)
+            }
+            let part = &root.below(&self.line.commands[..level]).parts[nth]
+            let start = if arg[at..].starts_with('=') {
+                Some(at + 1)
+            } else if at == arg.len() || part.is_flag() {
+                None
+            } else {
+                Some(at)
+            }
+            self.take_option(level, nth, part, start)?
+            if start is Some(_) {
+                break
+            }
+        }
+        Step.More
+    }
+
+    fn short(self: &Self, root: &Shape, letter: &Str) -> Option[(level: usize, part: usize)] {
+        for level in (0..=self.level()).rev() {
+            for (at:, part:) in root.below(&self.line.commands[..level]).of_kind(Kind.Named) {
+                if part.told.short.as_str() == letter {
+                    return (level:, part: at)
+                }
+            }
+        }
+        None
+    }
+
+    /// Takes the option `part`, with the value that starts at the byte `start` of its own argument, or else the next one.
+    fn take_option(
+        self: &mut Self,
+        level: usize,
+        nth: usize,
+        part: &Part,
+        start: Option[usize],
+    ) -> Result[(), UsageError] {
+        if part.is_flag() {
+            if start is Some(_) {
+                fail UsageError.ValueOfFlag(self.own(part))
+            }
+            return self.give(level, nth, part, 0)
+        }
+        if start is Some(start) {
+            return self.give(level, nth, part, start)
+        }
+        mut next: Option[String] = None
+        if !self.is_done() && self.line.args[self.at] != "--" {
+            let text = self.line.args[self.at]
+            if !is_option(text) {
+                self.at += 1
+                return self.give(level, nth, part, 0)
+            }
+            next = Some(self.own(text))
+        }
+        fail UsageError.NoValue(
+            option: self.own(part),
+            value: self.own(part.value()),
+            next: next.move(),
+        )
+    }
+
+    fn take_command(self: &mut Self, root: &Shape, name: &Str) -> Result[Step, UsageError] {
+        if name != "help" {
+            self.go_to(root, name)?
+            return Step.More
+        }
+        // What is asked about may lie deeper: `help remote add`.
+        while !self.is_done() {
+            let name = self.take()
+            if !is_option(name) {
+                self.go_to(root, name)?
+            }
+        }
+        Step.Help
+    }
+
+    fn go_to(self: &mut Self, root: &Shape, name: &Str) -> Result[(), UsageError] {
+        let shape = self.shape(root)
+        if shape.commands.is_empty() {
+            fail UsageError.OneTooMany(self.own(name))
+        }
+        for (at:, item: command) in shape.commands.iter().enumerate() {
+            if command.name.as_str() == name {
+                self.line.commands.push(at)
+                self.line.command.append(" ${name}")
+                return ()
+            }
+        }
+        mut known: Vec[&Str] = Vec.new(self.heap)
+        for command in shape.commands.iter() {
+            if !command.told.is_hidden {
+                known.push(command.name.as_str())
+            }
+        }
+        known.push("help")
+        let near = match nearest(name, known.as_slice()) {
+            Some(near) => Some(self.own(near)),
+            None => None,
+        }
+        fail UsageError.UnknownCommand(name: self.own(name), nearest: near.move())
+    }
+
+    /// Takes the argument that was read last.
+    fn take_place(self: &mut Self, root: &Shape) -> Result[(), UsageError] {
+        let level = self.level()
+        for (at:, part:) in root.below(&self.line.commands[..level]).of_kind(Kind.Place) {
+            if part.is_many() || !self.is_given(level, at) {
+                return self.give(level, at, part, 0)
+            }
+        }
+        fail UsageError.OneTooMany(self.own(self.line.args[self.at - 1]))
+    }
+
+    /// Takes what follows `--`.
+    fn take_all(self: &mut Self, root: &Shape) -> Result[(), UsageError] {
+        let level = self.level()
+        let rest = root.below(&self.line.commands[..level]).of_kind(Kind.Rest).next()
+        while !self.is_done() {
+            self.at += 1
+            if rest is Some(rest) {
+                self.give(level, rest.at, rest.part, 0)?
+            } else {
+                self.take_place(root)?
+            }
+        }
+    }
+
+    /// Gives the argument that was read last, from its byte `start` on, to a part.
+    fn give(
+        self: &mut Self,
+        level: usize,
+        nth: usize,
+        part: &Part,
+        start: usize,
+    ) -> Result[(), UsageError] {
+        if !part.is_many() && self.is_given(level, nth) {
+            fail UsageError.Repeated(self.own(part))
+        }
+        self.line.given.push(Given(level:, part: nth, arg: self.at - 1, start:))
+    }
+
+    fn is_given(self: &Self, level: usize, part: usize) -> bool {
+        self.line.given.iter().any(|given| given.level == level && given.part == part)
+    }
+
+    /// What has to be given and is not.
+    fn missing(self: &Self, root: &Shape) -> Option[UsageError] {
+        for level in 0..=self.level() {
+            for (at:, item: part) in root
+                .below(&self.line.commands[..level])
+                .parts
+                .iter()
+                .enumerate() {
+                if part.is_required && !self.is_given(level, at) {
+                    return UsageError.Missing(self.own(part))
+                }
+            }
+        }
+        if self.shape(root).commands.is_empty() { None } else { UsageError.NoCommand }
+    }
+}
+
+/// The whole character of `text` that starts at `at`.
+fn letter_at(text: &Str, at: usize) -> &Str {
+    let rest = &text[at..]
+    mut chars = rest.chars()
+    chars.next().drop()
+    &rest[..rest.len() - chars.as_str().len()]
+}
+
+/// Whether `arg` is an option and no value: it starts with `-`, and is neither that alone nor a number.
+fn is_option(arg: &Str) -> bool {
+    let rest = arg.strip_prefix('-') else { return false }
+    let first = rest.chars().next() else { return false }
+    !(first.is_ascii_digit() || first == '.')
+}

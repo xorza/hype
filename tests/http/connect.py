@@ -9,6 +9,7 @@ passes on to `hype.http` what it is asked, so it is the client of one and the se
 
 import argparse
 import dataclasses
+import itertools
 import os
 import pathlib
 import signal
@@ -153,9 +154,12 @@ def cases():
 
 def client_command(talk, case, url, folder):
     if talk.client != "curl":
-        program = [folder / "client"] if talk.client == "hype" else [folder / "peer", "client"]
         end = [folder / "authority.der", folder / "end", folder / "end-key"]
-        return [*program, *end, case.way, str(case.count), str(case.at_once), case.method, url]
+        if talk.client == "go":
+            return [folder / "peer", "client", *end, case.way, str(case.count), str(case.at_once), case.method, url]
+        files = zip(["--trusted", "--certificate", "--key"], end)
+        options = ["--body", case.way, "--count", str(case.count), "--at-once", str(case.at_once)]
+        return [folder / "client", *itertools.chain(*files), *options, case.method, url]
     command = ["curl", "-sS", "--http2" if talk.version == 2 else "--http1.1", "--cacert", folder / "authority", "--cert", folder / "end", "--key", folder / "end-key"]
     command += {"GET": [], "HEAD": ["-I", "-o", "/dev/null"], "POST": ["-X", "POST"]}[case.method]
     if case.method == "POST":
@@ -241,9 +245,11 @@ def start_nginx(behind, talk, folder):
 
 
 def server_command(name, is_tls, asks, folder):
-    program = [folder / "server"] if name == "hype" else [folder / "peer", "server"]
-    files = [folder / "end", folder / "end-key"] if is_tls else ["", ""]
-    return [*program, *files, folder / "authority.der" if asks else ""]
+    if name == "go":
+        files = [folder / "end", folder / "end-key"] if is_tls else ["", ""]
+        return [folder / "peer", "server", *files, folder / "authority.der" if asks else ""]
+    files = ["--certificate", folder / "end", "--key", folder / "end-key"] if is_tls else []
+    return [folder / "server", *files, *(["--trusted", folder / "authority.der"] if asks else [])]
 
 
 def held(talk, folder):

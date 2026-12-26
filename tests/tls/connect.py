@@ -240,7 +240,10 @@ def wrong_of_client(case, folder):
     try:
         port = port_of(server, command)
         trusted = folder / f"{case.trusted}.der"
-        client = [folder / "client", str(len(case.kinds)), port, case.name, trusted, case.protocol, *pair_of(folder, case.shown)]
+        options = ["--count", str(len(case.kinds)), *(["--protocol", case.protocol] if case.protocol else [])]
+        if case.shown:
+            options += ["--certificate", folder / case.shown, "--key", folder / f"{case.shown}-key"]
+        client = [folder / "client", port, case.name, trusted, *options]
         ran = run(client, case.text)
         said, _ = server.communicate(timeout=TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired as error:
@@ -254,9 +257,10 @@ def wrong_of_client(case, folder):
 
 
 def wrong_of_server(case, folder):
-    trusted = folder / f"{case.asked}.der" if case.asked else ""
-    pair = pair_of(folder, case.certificate)
-    command = [folder / "server", str(len(case.kinds)), str(len(case.text)), *pair, case.protocol, trusted]
+    options = ["--count", str(len(case.kinds)), *(["--protocol", case.protocol] if case.protocol else [])]
+    if case.asked:
+        options += ["--trusted", folder / f"{case.asked}.der"]
+    command = [folder / "server", *pair_of(folder, case.certificate), str(len(case.text)), *options]
     server = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True)
     try:
         port = port_of(server, command)

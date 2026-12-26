@@ -372,7 +372,7 @@ def main():
                     "-framework", "Carbon", "-framework", "IOSurface", "-framework", "Metal", "-framework", "QuartzCore", HERE / "mac_hand.m", "-o", hand], check=True)
     parts = [play_keyboard, play_pointer, play_clipboard, play_text, play_state, *([] if has_ticks else [play_screen]), play_end]
     for played in (parts, *([[play_drag]] if has_ticks else []), [play_edge], [play_menu]):
-        program = Program(hand, events, "shown", has_ticks=has_ticks)
+        program = Program(hand, events, "--shown", has_ticks=has_ticks)
         try:
             play_start(program)
             for play in played:
