@@ -26,9 +26,11 @@ macro(add_text name text)
     string(APPEND ${name} "${text}")
     string(APPEND ${name}_hex "${digits}")
 endmacro()
-# Runs a command in a folder and reads what it gave into `out` and `err`.
+# Runs a command in a folder with nothing to read and reads what it gave into `out` and `err`.
 macro(given folder)
+    file(WRITE "${scratch}/given.in" "")
     execute_process(COMMAND ${ARGN} WORKING_DIRECTORY "${folder}" RESULT_VARIABLE status
+        INPUT_FILE "${scratch}/given.in"
         OUTPUT_FILE "${scratch}/given.out" ERROR_FILE "${scratch}/given.err" TIMEOUT 30)
     read_bytes("${scratch}/given.out" out)
     read_bytes("${scratch}/given.err" err)
