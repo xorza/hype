@@ -190,6 +190,26 @@ impl Function {
         )
     }
 
+    /// Has all that another has in the place of its own, in the memory it has.
+    pub fn copy_from(self: &mut Self, other: &Self) {
+        self.blocks.copy_from(&other.blocks)
+        self.insts.copy_from(&other.insts)
+        self.values.clear()
+        self.values.push_all(other.values.as_slice())
+        self.slots.copy_from(&other.slots)
+        self.origins.copy_from(&other.origins)
+        self.variables.copy_from(&other.variables)
+        self.marks.clear()
+        self.marks.push_all(other.marks.as_slice())
+    }
+
+    /// A copy to keep, with room for what it has alone.
+    pub fn fitted(self: &Self, heap: Heap) -> Self {
+        mut fitted = Function.new(heap)
+        fitted.copy_from(self)
+        fitted
+    }
+
     /// Ends it, and keeps the memory for another.
     pub fn clear(self: &mut Self) {
         self.blocks.clear()

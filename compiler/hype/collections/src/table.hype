@@ -2,6 +2,7 @@
 
 use core.alloc.Heap
 use core.iter.{IntoIterator, Iterator}
+use core.marker.Copy
 use core.ops.{Index, IndexMut}
 use core.panic.assert
 use core.slice.Iter
@@ -46,6 +47,15 @@ impl[T] Table[T] {
     /// runs; a row pushed meanwhile is not visited.
     export fn ids(self: &Self) -> Ids[T] {
         Ids.of(Run.new(0, self.rows.len()))
+    }
+}
+
+impl[T: Copy] Table[T] {
+    /// Has the rows of another in the place of its own. One that had none gets room for those alone, where one that
+    /// is pushed to has up to twice as much.
+    export fn copy_from(self: &mut Self, other: &Self) {
+        self.rows.clear()
+        self.rows.push_all(other.rows.as_slice())
     }
 }
 
@@ -176,4 +186,22 @@ test "a row has the id of its place" fn(heap: Heap) {
     assert(rows.len() == 40)
     assert(beside.ids().count() == 20)
     assert(beside.into_values().len() == 20)
+}
+
+test "a table has a copy of another's rows, whatever it had" fn(heap: Heap) {
+    mut rows = Table.new(heap)
+    for nth in 0_usize..5 {
+        rows.push(nth * 2).drop()
+    }
+    mut copy = Table.new(heap)
+    copy.push(9_usize).drop()
+    copy.copy_from(&rows)
+    copy.push(10).drop()
+    assert(rows.into_rows().as_slice() == &[0, 2, 4, 6, 8])
+    let none: Table[usize] = Table.new(heap)
+    mut other = Table.new(heap)
+    other.copy_from(&copy)
+    copy.copy_from(&none)
+    assert(copy.len() == 0)
+    assert(other.into_rows().as_slice() == &[0, 2, 4, 6, 8, 10])
 }

@@ -137,48 +137,35 @@ impl Inliner {
         )
     }
 
-    /// A function with callees in the place of their calls, and a call through a table that is known
-    /// as one of its function, or `None` where it has neither. `room` is how much memory may still go in,
-    /// where that has a bound.
+    /// Writes a function with callees in the place of their calls, and a call through a table that is known
+    /// as one of its function, in the place of what `out` had, or says that it has neither. `room` is how much
+    /// memory may still go in, where that has a bound.
     pub fn expand(
         self: &mut Self,
-        heap: Heap,
         program: &Program,
         finished: &Finished,
         function: &Function,
         room: &mut Option[u64],
-    ) -> Option[Function] {
+        out: &mut Function,
+    ) -> bool {
         if !self.pick(program, finished, function, room) {
-            return None
+            return false
         }
-        mut out = Function.new(heap)
-        for slot in &function.slots {
-            out.slots.push(*slot).drop()
-        }
-        for origin in &function.origins {
-            out.origins.push(*origin).drop()
-        }
-        for variable in &function.variables {
-            out.variables.push(*variable).drop()
-        }
+        out.clear()
+        out.slots.copy_from(&function.slots)
+        out.origins.copy_from(&function.origins)
+        out.variables.copy_from(&function.variables)
         self.now.refill(function.insts.len(), ValueId.new(0))
         mut next = 0_usize
         for id in function.blocks.ids() {
             let block = function.blocks[id]
-            let started = start(
-                &mut self.classes,
-                &mut self.now,
-                function,
-                block,
-                NO_SHIFT,
-                &mut out,
-            )
+            let started = start(&mut self.classes, &mut self.now, function, block, NO_SHIFT, out)
             assert(started == self.blocks[id.index()])
             mut nth = block.insts.start()
             mut mark = block.marks.start()
             while nth < block.insts.end() {
                 let marks = Run.new(mark, block.marks.end())
-                mark = copy_marks(&self.now, function, marks, nth, NO_SHIFT, &mut out)
+                mark = copy_marks(&self.now, function, marks, nth, NO_SHIFT, out)
                 let value = ValueId.new(nth)
                 nth += 1
                 if next < self.picked.len() && self.picked[next].call == value {
@@ -189,25 +176,25 @@ impl Inliner {
                             function.insts[ValueId.new(nth)].op is .Given(..) {
                         nth += 1
                     }
-                    self.put_in(function, value, Run.new(given, nth), callee, &mut out)
+                    self.put_in(function, value, Run.new(given, nth), callee, out)
                     continue
                 }
                 mut inst = function.insts[value]
                 if inst.op is .Call(callee:, args:) {
                     inst.op = Op.Call(callee: known_callee(program, function, callee), args:)
                 }
-                let copy = copied(&mut self.values, &self.now, function, inst, NO_SHIFT, &mut out)
+                let copy = copied(&mut self.values, &self.now, function, inst, NO_SHIFT, out)
                 self.now[value.index()] = out.insts.push(copy)
             }
             let marks = Run.new(mark, block.marks.end())
-            copy_marks(&self.now, function, marks, nth, NO_SHIFT, &mut out).drop()
-            let end = ended(&mut self.values, &self.now, function, block.end, &mut out)
+            copy_marks(&self.now, function, marks, nth, NO_SHIFT, out).drop()
+            let end = ended(&mut self.values, &self.now, function, block.end, out)
             out.end_block(end.to(|to| self.blocks[to.index()]), block.origin)
         }
         for id in function.variables.ids() {
             out.variables[id] = placed(&self.now, function.variables[id], NO_SHIFT)
         }
-        Some(out.move())
+        true
     }
 
     /// Finds the calls that are replaced, and where each block goes: whether there is anything to do.

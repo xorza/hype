@@ -93,6 +93,10 @@ struct Worker {
     threader: Threader,
     searcher: Searcher,
     inliner: Inliner,
+    /// The function that is made, and one to write it into anew. They grow as they are written, so one that is
+    /// kept is a copy.
+    work: Function,
+    next: Function,
     made: Vec[(nth: usize, function: Function)],
     error: Option[(nth: usize, error: Unbuilt)],
 }
@@ -116,6 +120,8 @@ impl Functions {
                     threader: Threader.new(heap),
                     searcher: Searcher.new(heap),
                     inliner: Inliner.new(heap),
+                    work: Function.new(heap),
+                    next: Function.new(heap),
                     made: Vec.new(heap),
                     error: None,
                 ),
@@ -170,14 +176,16 @@ impl Functions {
                         function,
                         Stage.Between,
                     )
-                    worker.rewriter.rewrite(function).drop()
+                    worker.work.copy_from(function)
+                    worker.rewriter.rewrite(&mut worker.work).drop()
                     steps.hold(
                         "rewrite",
                         reached.list[*nth],
                         &mut worker.builder.leaves,
-                        function,
+                        &worker.work,
                         Stage.Finished,
                     )
+                    *function = worker.work.fitted(heap)
                 }
             }
         })
@@ -313,18 +321,17 @@ fn build_reached(
         let start = functions.len()
         let round = &reached.list[start..]
         let made = by_all(heap, workers, round.len(), |worker, nth| {
-            match worker.builder.build(program, round[nth]) {
-                Ok(function) => {
-                    mut function = function.move()
+            match worker.builder.build(program, round[nth], &mut worker.work) {
+                Ok(_) => {
                     steps.hold(
                         "build",
                         round[nth],
                         &mut worker.builder.leaves,
-                        &function,
+                        &worker.work,
                         Stage.Finished,
                     )
-                    simplify(steps, worker, round[nth], &mut function)
-                    Some(function.move())
+                    simplify(steps, worker, round[nth])
+                    Some(worker.work.fitted(heap))
                 },
                 Err(error) => {
                     if worker.error is None {
@@ -400,7 +407,9 @@ fn gather(heap: Heap, workers: &mut [Worker], count: usize) -> Vec[Option[Functi
     functions
 }
 
-fn simplify(steps: Steps, worker: &mut Worker, instance: InstanceId, function: &mut Function) {
+/// Makes the function that a thread works on simple.
+fn simplify(steps: Steps, worker: &mut Worker, instance: InstanceId) {
+    let function = &mut worker.work
     for _ in 0..REWRITES_MAX {
         let has_more = worker.rewriter.rewrite(function)
         steps.hold("rewrite", instance, &mut worker.builder.leaves, function, Stage.Finished)
@@ -437,23 +446,21 @@ fn inline_layer(
         ready.functions[*b].insts.len().cmp(&ready.functions[*a].insts.len())
     })
     let made = by_all(heap, workers, layer.len(), |worker, nth| {
-        mut now: Option[Function] = None
+        mut is_made = false
         mut room = layers.is_ring(layer[nth]).then(|| MEMORY_MAX)
         for _ in 0..ROUNDS_MAX {
-            let from = match &now {
-                Some(function) => function,
-                None => &ready.functions[layer[nth]],
-            }
-            let expanded = worker.inliner.expand(heap, program, ready, from, &mut room) else {
+            let from = if is_made { &worker.work } else { &ready.functions[layer[nth]] }
+            if !worker.inliner.expand(program, ready, from, &mut room, &mut worker.next) {
                 break
             }
-            mut function = expanded.move()
+            let made = replace(&mut worker.next, Function.new(heap))
+            worker.next = replace(&mut worker.work, made.move())
+            is_made = true
             let instance = instances[layer[nth]]
-            steps.hold("expand", instance, &mut worker.builder.leaves, &function, Stage.Between)
-            simplify(steps, worker, instance, &mut function)
-            now = Some(function.move())
+            steps.hold("expand", instance, &mut worker.builder.leaves, &worker.work, Stage.Between)
+            simplify(steps, worker, instance)
         }
-        now
+        is_made.then(|| worker.work.fitted(heap))
     })
     mut nth = 0_usize
     for function in made.move() {

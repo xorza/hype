@@ -256,8 +256,10 @@ fn fault_of(
     for made in program.instances.made() {
         if program.name(program.instances[made.instance].def) == name {
             mut builder = Builder.new(heap)
-            let built = builder.build(program, made.instance)
-            mut function = built.move() catch _ { panic("`${name}` is built") }
+            mut function = Function.new(heap)
+            builder.build(program, made.instance, &mut function) catch _ {
+                panic("`${name}` is built")
+            }
             change(&mut function)
             let leaves = &mut builder.leaves
             return check_signatures(heap, program, leaves, made.instance, &function)

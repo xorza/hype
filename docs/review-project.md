@@ -522,8 +522,6 @@ Each has its number before and after, measured on the final shape.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| driver-26 | A table is copied at its own size | Needed by the next one | - |
-| backend-14 | Keep a finished function in lists of its own size | 250 MiB less at the peak of a build | driver-26 |
 | c-21 | Instances are found by hash | Half of the time of the bootstrap | - |
 | c-22 | A type with nothing to put in stays as it is | The rest of the same walk | c-21 |
 | c-23 | Literals, copies and memory | Constants cost 4 % of the bootstrap's check | - |
@@ -534,7 +532,7 @@ Each has its number before and after, measured on the final shape.
 | backend-24 | Write all functions in one pass | One pass where there are 19 rounds and joins on one thread | - |
 | backend-32 | Write each file once, at its size | A file is written once | - |
 | backend-34 | Sign the pages of a Mach-O file on all threads | The signature on all threads | - |
-| backend-33 | Build what the tests of all packages share once | A fifth of that build is work done again for each package | backend-14 |
+| backend-33 | Build what the tests of all packages share once | A fifth of that build is work done again for each package | - |
 | backend-29 | Take the checks off a difference that a test before allows | A check that a test before it makes needless | - |
 | backend-30 | Shorter code for numbers on x86-64 | Shorter code on x86-64 | - |
 | backend-31 | Hold the sequences of the aarch64 assembler, and end a copy in one chunk | Shorter copies on aarch64 | - |
@@ -574,7 +572,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | harness-28 | Programs in strings of CMake become cases | Programs in strings become cases | - |
 | harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4, c-7 to c-16 to front-12 |
 | driver-20 | An interner is read one way | A change of names over all of `sema`, when it is quiet | - |
-| driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23, driver-26 |
+| driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23 |
 | front-25 | Cleanup | What nothing uses in the editor | - |
 | backend-37 | Remove imports that nothing reads | What nothing uses in the backend | backend-6 to backend-8 |
 | net-libs-22 | What nothing uses | What nothing uses in the libraries | - |

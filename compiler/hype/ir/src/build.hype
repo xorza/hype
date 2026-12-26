@@ -75,7 +75,7 @@ pub struct Building {
     pub instance: InstanceId,
     pub mir: &Mir,
     pub by: &mut Builder,
-    pub out: Function,
+    pub out: &mut Function,
     /// Where what is built was written.
     pub origin: Id[Origin],
     /// Where the caller has the result go, for one that is not passed apart.
@@ -121,18 +121,19 @@ impl Builder {
         )
     }
 
-    /// The function an instance with a body is.
+    /// Writes the function that an instance with a body is, in the place of what `out` had.
     pub fn build(
         self: &mut Self,
         program: &Program,
         instance: InstanceId,
-    ) -> Result[Function, Unbuilt] {
+        out: &mut Function,
+    ) -> Result[(), Unbuilt] {
         let mir = program.mir(instance)
         self.homes.clear()
         self.values.clear()
         self.given.clear()
         self.lay_out_blocks(program, mir)
-        mut out = Function.new(self.heap)
+        out.clear()
         let origin = out.origins.push(
             Origin(instance:, node: mir.blocks[FIRST].node, inlined_at: None),
         )
@@ -141,14 +142,13 @@ impl Builder {
             instance:,
             mir:,
             by: self,
-            out: out.move(),
+            out:,
             origin:,
             result: None,
             frame: program.frames.get(instance),
             hidden: None,
         )
-        building.function()?
-        Ok(building.out.move())
+        building.function()
     }
 
     /// Finds the blocks something leads to and their order, each after one that leads to it: the

@@ -601,12 +601,6 @@ End-to-end tests of `hype` live in `tests/harness/tests/hype/` and run by `cargo
 
 The order is that of `Needs`. driver-26 stands where it belongs, before what waits for it.
 
-#### driver-26. A table is copied at its own size
-Files: `collections/table.hype`, `library/core/src/vec.hype` (a test)
-Needs: nothing      Waits for the owner: nothing
-- [ ] `collections/table.hype:12`: a table that grew by doubling cannot be kept without the room it does not use. backend-14 keeps 3,628 functions of the compiler so, with 253 MiB that hold nothing. Target: `Table.fitted`.
-      Test: five rows pushed, where a table has room for 8: `fitted` has the same rows under the same ids, and a row pushed to the copy is not in the first; an empty table gives an empty one. A `Heap` is one type that no test can put a counter into, so the room is held where it is made: in `vec.hype`, `Vec.from_slice` of 5 values has `room` 5, of one 4, of none 0.
-
 #### driver-20. An interner is read one way
 Files: `collections/interner.hype`, and the callers in `compiler/hype`
 Needs: nothing      Waits for the owner: nothing
@@ -657,3 +651,4 @@ Needs: driver-1 to driver-23, driver-26: it is the last of this area      Waits 
   `Conflict` and `Candidates` have files of their own.
 - **driver-18.** The name of an executable is held against members that are strays too, as the bootstrap does: who builds another member is not told of a stray.
 - **driver-25.** A `LoadedFile` names no package: a `LoadedPackage` counts its modules, which follow each other. `declare` is a function that takes the loader whole, so nothing is read after it.
+- **driver-26**: `Table.copy_from` in place of `Table.fitted`, as it also puts a table's rows into one that has memory already. The room is held in `vec.hype`: 5 for 5 values, 4 for 4, and the 4 of any first push for one.

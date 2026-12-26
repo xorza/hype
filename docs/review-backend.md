@@ -554,14 +554,6 @@ A case in `tests/run/` is held by both compilers, and the bootstrap writes its `
 
 ### Memory of the build
 
-#### backend-14. Keep a finished function in lists of its own size
-Files: `ir/src/function.hype`, `ir/src/program.hype`, `ir/src/build.hype`, `ir/src/inline.hype`, `ir/src/rewrite.hype`
-Needs: driver-26, for `Table.fitted`      Waits for the owner: nothing
-- [ ] `ir/src/program.hype:274`, `:405`, `ir/src/rewrite.hype:150`: each step writes into a buffer that grew by doubling, and the function takes the buffer along. In a build of the compiler `Functions.list` has 3,628 functions with 392 MiB of lists, of which 253 MiB hold nothing. The build's peak of 1,197 MiB is while they live. Target: `Builder.build` and `Inliner.expand` write into the worker's
-      `work` and `next`. A function enters `functions` of `build_reached`, `finished.functions` and `Functions.list` through `Function.fitted` alone. The last search does the same for the functions it changes. The bytes built do not change. Test: a function of 5 instructions and one slot that is `fitted` equals the old one list by list, and has room for 5, by a counting `Heap` as `core`'s tests have: the bytes asked for are the sums of the lists' sizes.
-      Measure: the peak of a build of the compiler, 1,197 MiB before. 250 MiB less is expected, and under 150 less means that the list was not the cause.
-- [ ] `ir/src/inline.hype:152`: `expand` makes a new function with empty lists for each function and each of up to 4 rounds. Target: `out`, cleared and filled again.
-
 ### Other bugs
 
 ### Structure
@@ -656,3 +648,4 @@ Needs: backend-6, backend-7, backend-8, backend-25      Waits for the owner: not
 - **backend-22**: each place in a PE image is made by one function that refuses what passes 2 GiB, not checked at three of them, as a table made between two checks writes its address in 32 bits.
 - **backend-23**: each library has its name, also the system's, which the backend takes from the target, so no import is of none. For Mach-O a list of numbers by library, not an order, as a program loads the system's where no import names it.
 - **backend-28**: three functions over a `Machine`, not a `Runtime[M]` of three fields: each uses two of them, and the end of a panic that is told asks the system, which is each architecture's own.
+- **backend-14**: `Function.copy_from` beside `fitted`, as the last search writes a function anew in the thread's memory too. The peak of a build of the compiler is 213 MiB less, 1,270 MiB where it was 1,483, and the bytes built are the same. That each list is of its own size is held to by the test of `Vec`, as a `Heap` cannot be counted.

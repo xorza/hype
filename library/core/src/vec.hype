@@ -419,6 +419,24 @@ impl[T, A: Alloc] Destroy for Drain[T, A] {
     }
 }
 
+test "a list of a slice has room for no more than a push would give" fn(heap: Heap) {
+    let values = [1_u32, 2, 3, 4, 5]
+    for (len:, room:) in &[
+        (len: 5_usize, room: 5_usize),
+        (len: 4, room: 4),
+        (len: 1, room: ROOM_MIN),
+        (len: 0, room: 0),
+    ] {
+        assert(Vec.from_slice(heap, &values[..*len]).room == *room)
+    }
+    // In what is had already, nothing is asked for.
+    mut list = Vec.filled(heap, 9, 0_u32)
+    let room = list.room
+    list.clear()
+    list.push_all(&values)
+    assert(list.room == room)
+}
+
 test "a list is filled anew in the memory it has" fn(heap: Heap) {
     mut list = Vec.from(heap, [1_u32, 2, 3, 4, 5])
     assert(list.first() == Some(&1))

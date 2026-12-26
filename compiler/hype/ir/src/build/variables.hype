@@ -93,7 +93,7 @@ fn home(b: &Building, address: ValueId) -> (home: Home, reach: Reach) {
     match b.out.insts[address].op {
         .Slot(slot) => (home: Home(base: Base.Slot(slot), offset: 0), reach: Reach.Own),
         .Int(op: BinOp.AddWrapping, lhs:, rhs:, ..) => {
-            let offset = simplify.constant(&b.out, rhs) else {
+            let offset = simplify.constant(b.out, rhs) else {
                 panic("a local is a known way into the frame of a run")
             }
             (home: Home(base: Base.Value(lhs), offset:), reach: Reach.Own)

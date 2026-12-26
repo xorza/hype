@@ -369,9 +369,8 @@ test "a step that changes a function keeps what it does" fn(heap: Heap) {
             places: places.move(),
             going: Vec.from(heap, [Going.Always]),
         )
-        mut whole = inliner.expand(heap, &program, &finished, &caller, &mut None) else {
-            panic("the form goes into its caller")
-        }
+        mut whole = Function.new(heap)
+        assert(inliner.expand(&program, &finished, &caller, &mut None, &mut whole))
         held.hold(heap, &whole, Stage.Finished, "`expand`")
         rewriter.rewrite(&mut whole).drop()
         held.hold(heap, &whole, Stage.Finished, "`expand` and `rewrite`")
