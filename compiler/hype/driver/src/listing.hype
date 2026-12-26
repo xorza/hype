@@ -43,20 +43,18 @@ impl Listing {
     /// Reads those of the package or the workspace in `folder`.
     pub fn read(heap: Heap, folder: &Str) -> Result[Listing, LoadError]
             uses Fs {
-        mut graph = PackageGraph.new(heap, Reader.Command)
-        let folder = Folder.asked(heap, folder, Reader.Command)?
-        let workspace_file = folder.file(heap, WORKSPACE_FILE)
-        let package_file = folder.file(heap, MANIFEST_FILE)
-        let (here:, workspace:) = if exists(heap, workspace_file.at.as_str())? {
-            let place = graph.read_workspace(folder.move())?
-            (here: Stating.Workspace(place), workspace: Some(place))
-        } else if exists(heap, package_file.at.as_str())? {
-            let node = graph.reach(folder.move())
-            graph.roots.push(node)
-            graph.require(node)?
-            (here: Stating.Package(node), workspace: graph.nodes[node].workspace)
-        } else {
-            fail LoadError.Edit(path: package_file.shown.move(), cause: EditError.NoManifest)
+        mut graph = PackageGraph.asked(heap, folder, Reader.Command)?
+        let (here:, workspace:) = match graph.asked_workspace {
+            Some(place) => (here: Stating.Workspace(place), workspace: Some(place)),
+            None => {
+                let node = graph.roots[0]
+                let (at:, shown:) = graph.nodes[node].folder.file(heap, MANIFEST_FILE)
+                if !exists(heap, at.as_str())? {
+                    fail LoadError.Edit(path: shown.move(), cause: EditError.NoManifest)
+                }
+                graph.require(node)?
+                (here: Stating.Package(node), workspace: graph.nodes[node].workspace)
+            },
         }
         mut files: Vec[Stating] = Vec.new(heap)
         if workspace is Some(workspace) {

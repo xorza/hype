@@ -2,7 +2,6 @@
 //! stages in order; no stage does I/O.
 
 use add_run.add
-use asked
 use bench_run
 use bench_run.OlderBuild
 use collections.table.Table
@@ -23,6 +22,7 @@ use load_error.LoadError
 use lsp_run.serve
 use package_files
 use package_files.of_path
+use package_graph.PackageGraph
 use package_tests.{PackageTest, PackageTests, TestLabel}
 use reader.Reader
 use sema.program.instance.InstanceId
@@ -100,11 +100,11 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
         uses Clock, Env, Fs, Out, Processes, Threads {
     mut form = String.new(heap)
     let hir = (dump == Some(Dump.Hir)).then(|| &mut form)
-    let packages = match asked.packages(heap, package, Reader.Command) {
-        Ok(packages) => packages.move(),
+    let graph = match PackageGraph.asked(heap, package, Reader.Command) {
+        Ok(graph) => graph.move(),
         Err(error) => return not_read(heap, error.move()),
     }
-    let (session:, roots:) = checked(heap, packages.as_slice(), target, None, hir.move()) else {
+    let (session:, roots:) = checked(heap, graph.move(), target, None, hir.move()) else {
         return FAILURE
     }
     if dump == Some(Dump.Mir) {
@@ -144,19 +144,19 @@ fn not_read(heap: Heap, error: LoadError) -> u8
     FAILURE
 }
 
-/// Reads the packages in the folders `packages` and checks them for `target` as one program, to build
+/// Reads the packages that `graph` was asked for and checks them for `target` as one program, to build
 /// `tests` of it, and prints what there is to tell. Its bodies are appended to `hir`, where one is given. `None` with
 /// anything wrong.
 fn checked(
     heap: Heap,
-    packages: &[String],
+    graph: PackageGraph,
     target: Target,
     tests: Option[TestKind],
     hir: Option[&mut String],
 ) -> Option[(session: Session, roots: Vec[PackageId])]
         uses Clock, Env, Fs, Out, Processes {
     mut session = Session.new(heap, target, tests)
-    let roots = match session.load(packages, Reader.Command) {
+    let roots = match session.load(graph.move()) {
         Ok(roots) => roots.move(),
         Err(error) => {
             not_read(heap, error.move()).drop()
@@ -177,53 +177,65 @@ fn checked(
 /// program of `folder` to `output`, where that is given.
 fn build(heap: Heap, folder: &Str, target: Target, output: Option[&Str], verify: Verify) -> u8
         uses Clock, Env, Fs, Out, Processes, Threads {
-    mut packages = Vec.new(heap)
-    if output is Some(_) {
-        match asked.program(heap, folder) {
-            Ok(package) => packages.push(package.move()),
-            Err(error) => return not_read(heap, error.move()),
-        }
-    } else {
-        match asked.programs(heap, folder) {
-            Ok(found) => { packages = found.move() },
-            Err(error) => return not_read(heap, error.move()),
-        }
+    match PackageGraph.asked(heap, folder, Reader.Command) {
+        Ok(graph) => build_programs(heap, graph.move(), target, output, verify),
+        Err(error) => not_read(heap, error.move()),
+    }
+}
+
+fn build_programs(
+    heap: Heap,
+    graph: PackageGraph,
+    target: Target,
+    output: Option[&Str],
+    verify: Verify,
+) -> u8
+        uses Clock, Env, Fs, Out, Processes, Threads {
+    mut graph = graph.move()
+    let programs = match output {
+        Some(_) => match graph.program() {
+            Ok(node) => Ok(Vec.from_slice(heap, &[node])),
+            Err(error) => Err(error.move()),
+        },
+        None => graph.programs(),
+    }
+    let programs = match programs.move() {
+        Ok(programs) => programs.move(),
+        Err(error) => return not_read(heap, error.move()),
     }
     // Each is a program of its own, so an executable is the same bytes whether its package is built
     // alone or with the others.
-    for package in packages.move() {
-        if build_package(heap, package.move(), target, output, verify) is None {
+    for node in &programs {
+        if build_package(heap, &mut graph, *node, target, output, verify) is None {
             return FAILURE
         }
     }
     0
 }
 
-/// Compiles a package's program to an executable, written to `output`, or where one goes that is
+/// Compiles the program of a package of `graph` to an executable, written to `output`, or where one goes that is
 /// not told, and gives its path. `None` with anything in the way, which is printed.
 fn build_package(
     heap: Heap,
-    folder: String,
+    graph: &mut PackageGraph,
+    node: usize,
     target: Target,
     output: Option[&Str],
     verify: Verify,
 ) -> Option[String]
         uses Clock, Env, Fs, Out, Processes, Threads {
-    mut packages = Vec.new(heap)
-    packages.push(folder.move())
-    let (session:, roots:) = checked(heap, packages.as_slice(), target, None, None)?
-    let package = packages[0].as_str()
-    let root = roots[0]
-    let entry = session.program.entry(root) else {
-        let folder = package_files.folder_of(package)
-        let main = path.join(heap, folder, "src/main.hype")
+    let folder = &graph.nodes[node].folder
+    let alone = PackageGraph.of_package(heap, folder.copy(heap), Reader.Command)
+    let (session:, roots:) = checked(heap, alone.move(), target, None, None)?
+    let entry = session.program.entry(roots[0]) else {
+        let main = path.join(heap, folder.shown.as_str(), "src/main.hype")
         tell_report(heap, &Report.of_path(heap, main.move(), String.from(heap, "no `fn main`")))
         return None
     }
     let output = match output {
         Some(output) => String.from(heap, output),
-        None => match destination.of_program(heap, &session.program, root) {
-            Ok(output) => output.move(),
+        None => match graph.executable_name(node) {
+            Ok(name) => { destination.of_program(heap, &session.program, roots[0], name.as_str()) },
             Err(error) => {
                 not_read(heap, error.move()).drop()
                 return None
@@ -258,11 +270,16 @@ fn write_executable(
 /// streams, and gives its status.
 fn run(heap: Heap, folder: &Str, args: &[&Str]) -> u8
         uses Clock, Env, Fs, Out, Processes, Threads {
-    let package = match asked.program(heap, folder) {
-        Ok(package) => package.move(),
+    let graph = PackageGraph.asked(heap, folder, Reader.Command)
+    mut graph = match graph.move() {
+        Ok(graph) => graph.move(),
         Err(error) => return not_read(heap, error.move()),
     }
-    let output = build_package(heap, package.move(), host(), None, Verify.Skip) else {
+    let node = match graph.program() {
+        Ok(node) => node,
+        Err(error) => return not_read(heap, error.move()),
+    }
+    let output = build_package(heap, &mut graph, node, host(), None, Verify.Skip) else {
         return FAILURE
     }
     match executable.run(heap, output.as_str(), args) {
@@ -354,14 +371,22 @@ struct FoundPackage { package: PackageId, of: PackageTests, entry: InstanceId }
 /// anything wrong, or where none has such a name, which is printed.
 fn found_tests(heap: Heap, folder: &Str, only: Option[&Str], kind: TestKind) -> Option[FoundTests]
         uses Clock, Env, Fs, Out, Processes, Threads {
-    let folders = match asked.packages(heap, folder, Reader.Command) {
-        Ok(folders) => folders.move(),
+    let graph = match PackageGraph.asked(heap, folder, Reader.Command) {
+        Ok(graph) => graph.move(),
         Err(error) => {
             not_read(heap, error.move()).drop()
             return None
         },
     }
-    let (session:, roots:) = checked(heap, folders.as_slice(), host(), Some(kind), None)?
+    let folders = graph.roots
+        .iter()
+        .map(|root| {
+            let folder = graph.nodes[*root].folder.at.as_str()
+            // A program is started in no folder of an empty path.
+            String.from(heap, if folder.is_empty() { "." } else { folder })
+        })
+        .collect(heap)
+    let (session:, roots:) = checked(heap, graph.move(), host(), Some(kind), None)?
     mut packages: Vec[FoundPackage] = Vec.new(heap)
     mut left_out = 0_usize
     for nth in 0..roots.len() {

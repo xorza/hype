@@ -1,38 +1,19 @@
 //! Where an executable goes when no path is named.
 
-use collections.interner.StrInterner
 use core.alloc.Heap
 use core.panic.{assert, panic}
 use core.path.{join, parent}
 use core.string.String
-use core.vec.Vec
-use load_error.LoadError
-use manifest.error.ManifestError
 use manifest.package.Manifest
-use manifest.standing.Standing
-use manifest.workspace.Workspace
-use package_files
-use package_files.{exists, has_program}
-use reader.Reader
 use sema.program.Program
 use sema.program.package.PackageId
-use std.fs.Fs
-use syntax.ast.Ast
 use syntax.node.TestKind
 use target.platform.{Os, Target}
 
 /// `build/<target>/<name>` in the folder of the workspace that lists the package, or in the package's
-/// own where none does, `name` the one its manifest gives. No other member may write the same file. For
-/// a program with no error, as the next.
-pub fn of_program(heap: Heap, program: &Program, package: PackageId) -> Result[String, LoadError]
-        uses Fs {
-    let manifest = manifest_of(program, package)
-    let folder = folder_of(program, package)
-    if program.package(package).workspace() is Some(workspace) {
-        let workspace = program.workspace(workspace) catch _ { panic("a program with no error") }
-        is_alone(heap, folder, workspace, manifest)?
-    }
-    Ok(place(heap, folder, manifest.executable_name(), program.target))
+/// own where none does. For a program with no error, as the next.
+pub fn of_program(heap: Heap, program: &Program, package: PackageId, name: &Str) -> String {
+    place(heap, folder_of(program, package), name, program.target)
 }
 
 /// Where the executable of a package's tests or benches goes, beside that of its program. It has the whole
@@ -50,42 +31,6 @@ fn folder_of(program: &Program, package: PackageId) -> &Str {
     let package = program.package(package)
     let stated = package.workspace() else package.manifest_file
     parent(program.files()[stated].name()) else ""
-}
-
-/// Holds `manifest`, of a member of the workspace in `folder`, to be the one member with a program whose
-/// executable has its name.
-fn is_alone(
-    heap: Heap,
-    folder: &Str,
-    workspace: &Workspace,
-    manifest: &Manifest,
-) -> Result[(), LoadError]
-        uses Fs {
-    for member in workspace.members() {
-        let package = join(heap, folder, member.path.as_str())
-        let path = package_files.manifest(heap, package.as_str())
-        if !has_program(heap, package.as_str())? || !exists(heap, path.as_str())? {
-            continue
-        }
-        let source = package_files.read(heap, path.move(), Reader.Command)?
-        let ast = Ast.parse_manifest(heap, source.text())
-        let standing = Standing.Member(Some(workspace))
-        mut symbols = StrInterner.new(heap)
-        mut errors: Vec[ManifestError] = Vec.new(heap)
-        let other = Manifest.read(heap, &ast, source.text(), standing, &mut symbols, &mut errors)
-        // What is wrong with it is told where it is built.
-        let other = other.move() else { continue }
-        if other.name() != manifest.name() &&
-                other.executable_name() == manifest.executable_name() {
-            fail LoadError.SameExecutable(
-                workspace: package_files.workspace(heap, folder),
-                name: String.from(heap, manifest.executable_name()),
-                first: String.from(heap, manifest.name().text.as_str()),
-                second: String.from(heap, other.name().text.as_str()),
-            )
-        }
-    }
-    Ok(())
 }
 
 /// Windows runs no file whose name does not end in `.exe`.

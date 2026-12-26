@@ -28,7 +28,7 @@ use manifest.root_rules.RootRules
 use manifest.standing.Standing
 use manifest.workspace.{ROOT, WORKSPACE_FILE, Workspace}
 use package_files
-use package_files.{exists, nearest_workspace, read, read_as}
+use package_files.{exists, has_program, nearest_workspace, read, read_as}
 use reader.Reader
 use release_error.ReleaseError
 use releases.{Releases, unusable}
@@ -45,6 +45,8 @@ use syntax.ast.Ast
 pub struct PackageGraph {
     heap: Heap,
     pub reader: Reader,
+    /// The workspace whose folder the command names, where it names no package's.
+    pub asked_workspace: Option[usize],
     /// The packages asked for, in their order.
     pub roots: Vec[usize],
     pub nodes: Vec[PackageNode],
@@ -108,6 +110,7 @@ impl PackageGraph {
         PackageGraph(
             heap:,
             reader:,
+            asked_workspace: None,
             roots: Vec.new(heap),
             nodes: Vec.new(heap),
             workspaces: Vec.new(heap),
@@ -119,34 +122,131 @@ impl PackageGraph {
         )
     }
 
-    /// The packages in the folders `built`, and every one they depend on.
-    pub fn resolve(
+    /// The packages that a command over `folder` takes, a package's or a workspace's: those of its members, in the order
+    /// its workspace lists them, or itself.
+    pub fn asked(
         heap: Heap,
-        built: &[String],
+        folder: &Str,
         reader: Reader,
     ) -> Result[PackageGraph, LoadError] from reader
-            uses Clock, Env, Fs, Out, Processes {
-        mut graph = PackageGraph.new(heap, reader)
-        for folder in built {
-            let root = graph.reach(Folder.asked(heap, folder.as_str(), reader)?)
-            graph.roots.push(root)
+            uses Fs {
+        let folder = Folder.asked(heap, folder, reader)?
+        if !exists(heap, folder.file(heap, WORKSPACE_FILE).at.as_str())? {
+            return Ok(PackageGraph.of_package(heap, folder.move(), reader))
         }
-        graph.core = graph.member_core()?
-        mut asked: Vec[Vec[Asked]] = Vec.new(heap)
-        graph.follow_folders(&mut asked)
-        let has_pins = graph.rules() is Some(rules) && !rules.pins.is_empty()
+        mut graph = PackageGraph.new(heap, reader)
+        let place = graph.read_workspace(folder.move())?
+        graph.asked_workspace = Some(place)
+        graph.roots = graph.members(Some(place))?
+        Ok(graph.move())
+    }
+
+    /// The one package in `folder`, also where a workspace lies there too.
+    pub fn of_package(heap: Heap, folder: Folder, reader: Reader) -> PackageGraph
+            uses Fs {
+        mut graph = PackageGraph.new(heap, reader)
+        let root = graph.reach(folder.move())
+        graph.roots.push(root)
+        graph
+    }
+
+    /// Those of the packages asked for that have a program. One package that is asked for alone is one, and is told
+    /// that it has none where it is checked.
+    pub fn programs(self: &Self) -> Result[Vec[usize], LoadError]
+            uses Fs {
+        let heap = self.heap
+        let place = self.asked_workspace else {
+            return Ok(Vec.from_slice(heap, self.roots.as_slice()))
+        }
+        mut programs: Vec[usize] = Vec.new(heap)
+        for root in &self.roots {
+            if has_program(heap, self.nodes[*root].folder.at.as_str())? {
+                programs.push(*root)
+            }
+        }
+        if programs.is_empty() {
+            fail LoadError.NoProgram(self.workspace_file(place))
+        }
+        Ok(programs.move())
+    }
+
+    /// The one package asked for that has a program. One in the workspace's own folder comes before the other members.
+    pub fn program(self: &Self) -> Result[usize, LoadError]
+            uses Fs {
+        let programs = self.programs()?
+        if self.asked_workspace is Some(place) && programs.len() > 1 {
+            let own = &self.workspaces[place].folder.real
+            let found = programs.iter().find(|one| &self.nodes[**one].folder.real == own)
+            if found is Some(one) {
+                return Ok(*one)
+            }
+            fail LoadError.SeveralPrograms(
+                workspace: self.workspace_file(place),
+                programs: programs
+                    .iter()
+                    .map(|one| String.from(self.heap, self.nodes[*one].folder.shown.as_str()))
+                    .collect(self.heap),
+            )
+        }
+        Ok(programs[0])
+    }
+
+    /// The name of the executable of a package's program, which no other member of its workspace with a program has, as
+    /// they are written to one folder.
+    pub fn executable_name(self: &mut Self, node: usize) -> Result[String, LoadError]
+            uses Fs {
+        let heap = self.heap
+        self.require(node)?
+        let place = self.nodes[node].workspace else {
+            return Ok(String.from(heap, self.whole_manifest(node).executable_name()))
+        }
+        mut members: Vec[usize] = Vec.new(heap)
+        while self.member(place, members.len()) is Some(path) {
+            members.push(self.reach_path(path.move()))
+        }
+        let manifest = self.whole_manifest(node)
+        let name = manifest.executable_name()
+        for member in &members {
+            // What is wrong with another is told where that is built.
+            let other = self.nodes[*member].manifest() else { continue }
+            let is_shared = *member != node &&
+                other.executable_name() == name &&
+                has_program(heap, self.nodes[*member].folder.at.as_str())?
+            if is_shared {
+                fail LoadError.SameExecutable(
+                    workspace: self.workspace_file(place),
+                    name: String.from(heap, name),
+                    first: String.from(heap, manifest.name().text.as_str()),
+                    second: String.from(heap, other.name().text.as_str()),
+                )
+            }
+        }
+        Ok(String.from(heap, name))
+    }
+
+    /// The path of a workspace's file, for a reader.
+    fn workspace_file(self: &Self, place: usize) -> String {
+        self.workspaces[place].folder.file(self.heap, WORKSPACE_FILE).shown.move()
+    }
+
+    /// Finds every package that those asked for depend on.
+    pub fn resolve(self: &mut Self) -> Result[(), LoadError]
+            uses Clock, Env, Fs, Out, Processes {
+        self.core = self.member_core()?
+        mut asked: Vec[Vec[Asked]] = Vec.new(self.heap)
+        self.follow_folders(&mut asked)
+        let has_pins = self.rules() is Some(rules) && !rules.pins.is_empty()
         if has_pins || asked.iter().any(|all| all.iter().any(|one| *one is .Name(_))) {
-            graph.choose(asked.move())?
-            return Ok(graph.move())
+            return self.choose(asked.move())
         }
         for (at: node, item: all) in asked.iter().enumerate() {
             for one in all {
                 if *one is .Folder(need) {
-                    graph.nodes[node].needs.push(need)
+                    self.nodes[node].needs.push(need)
                 }
             }
         }
-        Ok(graph.move())
+        Ok(())
     }
 
     /// The node of the member named `hype.core` of a workspace that lists what is asked for.
@@ -444,9 +544,7 @@ impl PackageGraph {
         let members = self.members(workspace)?
         // The file whose pins count, for a reader.
         let root = match workspace {
-            Some(workspace) => {
-                self.workspaces[workspace].folder.file(heap, WORKSPACE_FILE).shown.move()
-            },
+            Some(workspace) => self.workspace_file(workspace),
             None => self.nodes[members[0]].folder.file(heap, MANIFEST_FILE).shown.move(),
         }
         let root = root.as_str()
@@ -554,8 +652,8 @@ impl PackageGraph {
             let above = self.workspaces[place].folder.shown.as_str()
             let node = self.reach_path(join(heap, above, path.as_str()))
             if !(self.nodes[node].file is .Unread(_)) && self.nodes[node].workspace != Some(place) {
-                let (shown:, ..) = self.workspaces[place].folder.file(heap, WORKSPACE_FILE)
-                fail LoadError.StrayMember(workspace: shown.move(), member: path.move())
+                let workspace = self.workspace_file(place)
+                fail LoadError.StrayMember(workspace: workspace.move(), member: path.move())
             }
             members.push(node)
         }
@@ -830,17 +928,14 @@ fn settled[T](
 
 test "a manifest is read once, also to find the member that is `core`" fn(heap: Heap)
         uses Clock, Env, Out, Processes {
-    let built: Vec[String] = Vec.from(
-        heap,
-        [String.from(heap, "w/a"), String.from(heap, "w/b"), String.from(heap, "w/c")],
-    )
-    // Of the members, the first are built. `core` is read again, as a package.
-    for (last:, built_count:, core: core_folder, opened_count:) in &[
-        (last: "name = \"mona.d\"", built_count: 3_usize, core: None, opened_count: 4_usize),
-        (last: "name = \"mona.d\"", built_count: 1, core: None, opened_count: 4),
-        (last: "name = \"hype.core\"", built_count: 3, core: Some("w/d"), opened_count: 5),
+    // `core` is read again, as a package, where it is not asked for.
+    for (last:, folder:, core: core_folder, opened_count:) in &[
+        (last: "name = \"mona.d\"", folder: "w", core: None, opened_count: 4_usize),
+        (last: "name = \"mona.d\"", folder: "w/a", core: None, opened_count: 4),
+        (last: "name = \"hype.core\"", folder: "w", core: Some("w/d"), opened_count: 4),
+        (last: "name = \"hype.core\"", folder: "w/a", core: Some("w/d"), opened_count: 5),
         // One with an error is none.
-        (last: "name = \"hype.core\"\nx = 1", built_count: 3, core: None, opened_count: 4),
+        (last: "name = \"hype.core\"\nx = 1", folder: "w/a", core: None, opened_count: 4),
     ] {
         let files = ListedFs.new(
             heap,
@@ -853,8 +948,10 @@ test "a manifest is read once, also to find the member that is `core`" fn(heap: 
             ],
         )
         with Fs = &files {
-            match PackageGraph.resolve(heap, &built[..*built_count], Reader.Command) {
+            match PackageGraph.asked(heap, *folder, Reader.Command) {
                 Ok(graph) => {
+                    mut graph = graph.move()
+                    assert(graph.resolve() is Ok(_))
                     let core = graph.core.map(|node| graph.nodes[node].folder.shown.as_str())
                     assert(core == *core_folder)
                 },
@@ -863,4 +960,126 @@ test "a manifest is read once, also to find the member that is `core`" fn(heap: 
         }
         assert(files.opened_count(MANIFEST_FILE) == *opened_count)
     }
+}
+
+test "a command takes the members of a workspace, and the program of one" fn(heap: Heap)
+        uses Fs {
+    let files = ListedFs.new(
+        heap,
+        &[
+            (path: "all/workspace.hype", text: "members = [\"b\", \"a\", \"in/c\"]\n"),
+            (path: "all/a/package.hype", text: "name = \"mona.a\"\n"),
+            (path: "all/a/src/main.hype", text: ""),
+            (path: "all/b/package.hype", text: "name = \"mona.b\"\n"),
+            (path: "all/in/c/package.hype", text: "name = \"mona.c\"\n"),
+            (path: "own/workspace.hype", text: "members = [\"a\", \".\"]\n"),
+            (path: "own/package.hype", text: "name = \"mona.own\"\n"),
+            (path: "own/src/main.hype", text: ""),
+            (path: "own/a/package.hype", text: "name = \"mona.a\"\n"),
+            (path: "own/a/src/main.hype", text: ""),
+            (path: "two/workspace.hype", text: "members = [\"b\", \"a\"]\n"),
+            (path: "two/a/package.hype", text: "name = \"mona.a\"\n"),
+            (path: "two/a/src/main.hype", text: ""),
+            (path: "two/b/package.hype", text: "name = \"mona.b\"\n"),
+            (path: "two/b/src/main.hype", text: ""),
+            (path: "none/workspace.hype", text: "members = [\"a\"]\n"),
+            (path: "none/a/package.hype", text: "name = \"mona.a\"\n"),
+            (path: "far/workspace.hype", text: "members = [\"in/a\"]\n"),
+            (path: "far/in/workspace.hype", text: "members = [\"a\"]\n"),
+            (path: "far/in/a/package.hype", text: "name = \"mona.a\"\n"),
+            (path: "far/in/a/src/main.hype", text: ""),
+        ],
+    )
+    let several =
+        "two/workspace.hype: error: several members have a program: `two/b`, `two/a`: the command takes the folder of one\n"
+    let far =
+        "far/workspace.hype: error: the member `in/a` is behind a link, or in a workspace of its own\n"
+    for (folder:, packages:, programs:, program:) in &[
+        (folder: "all", packages: "all/b all/a all/in/c", programs: "all/a", program: "all/a"),
+        (folder: "./all/b", packages: "all/b", programs: "all/b", program: "all/b"),
+        (folder: "own", packages: "own/a own", programs: "own/a own", program: "own"),
+        (folder: "own/a", packages: "own/a", programs: "own/a", program: "own/a"),
+        (folder: "two", packages: "two/b two/a", programs: "two/b two/a", program: several),
+        (
+            folder: "none",
+            packages: "none/a",
+            programs: "none/workspace.hype: error: no member has a `src/main.hype`\n",
+            program: "none/workspace.hype: error: no member has a `src/main.hype`\n",
+        ),
+        (folder: "far", packages: far, programs: far, program: far),
+    ] {
+        let asked = with Fs = &files { PackageGraph.asked(heap, *folder, Reader.Command) }
+        let graph = match asked.move() {
+            Ok(graph) => graph.move(),
+            Err(error) => {
+                let told = told(heap, error.move())
+                assert(told.as_str() == *packages)
+                assert(*programs == *packages && *program == *packages)
+                continue
+            },
+        }
+        let shown = |nodes: &[usize]| {
+            mut text = String.new(heap)
+            for node in nodes {
+                text.append(if text.is_empty() { "" } else { " " })
+                text.append(graph.nodes[*node].folder.shown.as_str())
+            }
+            text
+        }
+        assert(shown(graph.roots.as_slice()).as_str() == *packages)
+        let found = match with Fs = &files { graph.programs() } {
+            Ok(nodes) => shown(nodes.as_slice()),
+            Err(error) => told(heap, error.move()),
+        }
+        assert(found.as_str() == *programs)
+        let found = match with Fs = &files { graph.program() } {
+            Ok(node) => shown(&[node]),
+            Err(error) => told(heap, error.move()),
+        }
+        assert(found.as_str() == *program)
+    }
+}
+
+test "two programs of a workspace have two names" fn(heap: Heap) {
+    let files = ListedFs.new(
+        heap,
+        &[
+            (path: "workspace.hype", text: "members = [\"a\", \"b\", \"c\", \"d\", \"e\"]\n"),
+            (path: "a/package.hype", text: "name = \"mona.a\"\nexecutable = \"game\"\n"),
+            (path: "a/src/main.hype", text: ""),
+            // One whose manifest has an error is passed over, and so is one with no program.
+            (path: "b/package.hype", text: "name = \"mona.b\"\nexecutable = \"game\"\nx = 1\n"),
+            (path: "b/src/main.hype", text: ""),
+            (path: "c/package.hype", text: "name = \"mona.game\"\n"),
+            (path: "d/package.hype", text: "name = \"mona.d\"\n"),
+            (path: "d/src/main.hype", text: ""),
+            (path: "e/package.hype", text: "name = \"rita.d\"\n"),
+            (path: "e/src/main.hype", text: ""),
+        ],
+    )
+    let two =
+        "workspace.hype: error: the executables of `mona.d` and `rita.d` are both `d`: an `executable` in the manifest of one names it another way\n"
+    for (folder:, name:) in &[(folder: "a", name: "game"), (folder: "d", name: two)] {
+        let found = with Fs = &files {
+            match PackageGraph.asked(heap, *folder, Reader.Command) {
+                Ok(graph) => {
+                    mut graph = graph.move()
+                    let node = graph.roots[0]
+                    graph.executable_name(node)
+                },
+                Err(error) => Err(error.move()),
+            }
+        }
+        match found.move() {
+            Ok(found) => assert(found.as_str() == *name),
+            Err(error) => assert(told(heap, error.move()).as_str() == *name),
+        }
+    }
+}
+
+@when(test)
+fn told(heap: Heap, error: LoadError) -> String {
+    mut text = String.new(heap)
+    error.report(heap).render(&mut text)
+    text
 }

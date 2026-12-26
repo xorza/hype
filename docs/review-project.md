@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 107 batches with 315 items in nine areas. No question for the owner is open.
+There are 106 batches with 314 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -11,7 +11,7 @@ There are 107 batches with 315 items in nine areas. No question for the owner is
 | `c` | the bootstrap, `compiler/c` | 7 | 18 |
 | `backend` | `ir`, `codegen` and `link` | 25 | 75 |
 | `front` | text, syntax, formatter, errors and the editor | 10 | 29 |
-| `driver` | the driver, manifests, collections and targets | 9 | 18 |
+| `driver` | the driver, manifests, collections and targets | 8 | 17 |
 | `core-std` | `library/core` and `library/std` | 7 | 36 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 4 | 18 |
 | `harness` | tests, CI, editors and documents | 14 | 44 |
@@ -515,8 +515,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| driver-18 | A command has one list of its packages | One list, for the loader | - |
-| driver-25 | Files are read first and declared after | Reads first and declares after; front-23 needs it | driver-18 |
+| driver-25 | Files are read first and declared after | Reads first and declares after; front-23 needs it | - |
 | driver-21 | A digest is a value | A digest is a value; backend-34 needs it | - |
 | driver-19 | The interners' table keeps the hash | The interners' table, before `sema-tables` writes into the file | - |
 | sema-tables-10 | The modules stand in an order | The order of the modules is written and checked | - |

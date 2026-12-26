@@ -601,16 +601,9 @@ End-to-end tests of `hype` live in `tests/harness/tests/hype/` and run by `cargo
 
 The order is that of `Needs`. driver-25 and driver-26 stand where they belong, before what waits for them.
 
-#### driver-18. A command has one list of its packages
-Files: `driver/{asked,package_graph,destination,main,format_run,editor,session,package_loader}.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `driver/asked.hype:21-112`, `driver/package_graph.hype:486-514`, `driver/destination.hype:56-88`: the members of a workspace are found twice, "is it a member of this one" is decided twice, and their files are read three times, once more for each program built. Target: `PackageGraph.asked`, `.programs`, `.program`, `.executable_name`. `Session.load` takes the graph. `build` and `run` make one for the command and one for each program. The folder of a test is `node.folder.at`, and `.` where that is empty.
-      What stays: a program is checked alone, and a manifest that is not read is told when its package's turn comes.
-      Test: `a_workspace_runs_its_program_and_the_tests_of_its_members` as it is, from the root, from `..` and by a path with a link in it; `StrayMember` for a member with a workspace of its own, by `check` and by `build`, with one text; two members with one `executable`, `SameExecutable`, also where the second has a manifest with errors, which is passed over.
-
 #### driver-25. Files are read first and declared after
 Files: `driver/{package_loader,loaded_file}.hype`
-Needs: driver-18      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `driver/package_loader.hype:216-268,95-134`: a file is given to the program, which parses it, as soon as it is read, so files are parsed one after another. front-23 parses them on threads and needs them side by side. Target: `LoadedFile`, `LoadedPackage`, `read_package`, `read_core`, `declare`. `load_package`, `load_core` and `dependency` go. No behaviour changes.
       Test, first over today's code: a workspace of `app`, which needs `b` and `a`, where `b` needs `a`: the names of `program.files()` are the workspace, then `app`, `b`, `a`, each with its manifest before its modules, then `core`. `a` needing `b` too is `Cycle` with the folders in today's order. A module of `b` that is not UTF-8 is the error told where there is a cycle behind it. `check --dump` of the compiler's own packages is the same before and after.
 

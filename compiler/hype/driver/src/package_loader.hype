@@ -41,16 +41,16 @@ struct PackageLoader {
 @derive(Copy)
 struct Open { node: usize, id: PackageId, next: usize }
 
-/// Reads the packages in the folders `built`, and every package they depend on, depth first in the
+/// Reads the packages of `graph` that are asked for, and every package they depend on, depth first in the
 /// order a manifest names them.
 pub fn load(
     heap: Heap,
     program: &mut Program,
-    built: &[String],
-    reader: Reader,
+    graph: PackageGraph,
 ) -> Result[Vec[PackageId], LoadError]
         uses Clock, Env, Fs, Out, Processes {
-    let graph = PackageGraph.resolve(heap, built, reader)?
+    mut graph = graph.move()
+    graph.resolve()?
     let ids = Vec.filled(heap, graph.nodes.len(), None)
     let workspaces = Vec.filled(heap, graph.workspaces.len(), None)
     let roots = Vec.from_slice(heap, graph.roots.as_slice())

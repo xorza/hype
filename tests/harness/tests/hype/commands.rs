@@ -1388,6 +1388,17 @@ fn a_command_in_a_workspace_does_what_the_bootstrap_does() {
     same(&root, &["check", ".//app"]);
     let error = hype(&root, &["check", ".//app"]).stderr;
     assert!(error.starts_with("app/src/main.hype:1:"), "{error}");
+    write("app/src/main.hype", "fn main() { }\n");
+    write("libs/lib/src/number.hype", "export fn one() -> u8 { 1 }\n");
+    // A member with a workspace of its own: whoever takes the members is told, and who builds another is not.
+    write("tool/workspace.hype", "members = [\".\"]\n");
+    for args in [&["check"][..], &["build"]] {
+        assert_eq!(same(&root, args), 0, "{args:?}");
+        let stray = "workspace.hype: error: the member `tool` is behind a link, or in a workspace of its own\n";
+        assert_eq!(hype(&root, args), gave(1, "", stray), "{args:?}");
+    }
+    assert_eq!(same(&root, &["build", "app"]), 1);
+    fs::remove_file(root.join("tool/workspace.hype")).unwrap();
     write("workspace.hype", "members = [\"libs/lib\"]\n");
     same(&root, &["build"]);
     write("workspace.hype", "members = [1, 2]\ntitle = 1\n= 3\n");

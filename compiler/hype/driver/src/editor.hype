@@ -1,12 +1,10 @@
 //! What the server of an editor asks of the disk. `reader` is the editor's.
 
-use asked
 use core.alloc.Heap
 use core.cmp.Eq
 use core.map.Map
 use core.path.{join, name, parent}
 use core.string.String
-use core.vec.Vec
 use folder.Folder
 use host.host
 use ide.file_kind.FileKind
@@ -53,9 +51,9 @@ pub fn home(heap: Heap, path: &Str, reader: Reader) -> Option[Homed]
     if kind == FileKind.Manifest && name(path)? == WORKSPACE_FILE {
         return Some(Homed(folder: String.from(heap, above), kind:))
     }
-    mut graph = PackageGraph.new(heap, reader)
-    let node = graph.reach(Folder.of_real(heap, String.from(heap, above)))
-    let folder = match graph.nodes[node].workspace {
+    let folder = Folder.of_real(heap, String.from(heap, above))
+    let graph = PackageGraph.of_package(heap, folder.move(), reader)
+    let folder = match graph.nodes[graph.roots[0]].workspace {
         Some(workspace) => graph.workspaces[workspace].folder.real.as_str(),
         None => above,
     }
@@ -106,8 +104,8 @@ pub fn program(
 ) -> Result[Program, Report]
         uses Clock, Env, Fs, Out, Processes {
     mut session = Session.for_editor(heap, host(), before.move())
-    let read = match asked.packages(heap, folder, reader) {
-        Ok(packages) => session.load(packages.as_slice(), reader),
+    let read = match PackageGraph.asked(heap, folder, reader) {
+        Ok(graph) => session.load(graph.move()),
         Err(error) => Err(error.move()),
     }
     match read.move() {
