@@ -516,8 +516,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
 | backend-18 | Say that debug info is too large, and leave room for its length | Debug info that is too large is told and not cut | - |
-| backend-12 | Hold the other targets to their own code | The other targets are held too | - |
-| backend-13 | Hold a function of the form to its signature | A function is held to its signature | backend-12 |
+| backend-13 | Hold a function of the form to its signature | A function is held to its signature | - |
 | backend-21 | Hold the bytes that the three writers make | The bytes of the writers are held, before their layout changes | - |
 | backend-22 | Say where each part of a file is before it is written | A file is laid out before it is written | backend-21 |
 | backend-23 | Name each library once | A library has one name | backend-22 |

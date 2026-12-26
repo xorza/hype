@@ -537,6 +537,11 @@ impl Operands {
 comptime NO_VALUE: ValueId = ValueId.new(0)
 
 impl Op {
+    /// Whether it gives its values by the [`Op.Given`]s that follow it, and none itself.
+    pub fn gives_after(self: Self) -> bool {
+        self is .Call(..) | .MulWide(..)
+    }
+
     export fn operands(self: Self) -> Operands {
         match self {
             .Param | .Const(..) | .Undefined | .Name(..) | .Slot(..) => Operands.none(),

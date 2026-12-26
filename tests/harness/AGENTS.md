@@ -54,7 +54,7 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
 - **What `gate-self` asks of a case is what the case alone can answer**, as the library is checked again in every run, which is
   most of what one costs. The cases with the library are checked as one workspace; the debug info is read of the compiler
   itself and of the tour, not of each case; and a case is built for this machine, where it runs, and for one other target in
-  turn, the compiler itself for all. Refused: every case for every target, which takes the suite past the 30 seconds one may
+  turn, the compiler itself and `FOR_EVERY_TARGET`, whose instructions differ most, for all. Refused: every case for every target, which takes the suite past the 30 seconds one may
   take. Cost: a build that fails for one other target alone may go unseen on this machine.
 - **By default `gate-self` starts at the compiler its last run kept**, in cargo's own folder for what tests write, as what the
   bootstrap builds is not optimized and is slow to build the next. The build that starts at the bootstrap still runs, beside

@@ -3,15 +3,16 @@ b0:
     v3: word = Call main.sums(1, 2)
     v5: word = Call main.narrow(1, 2)
     v7: word = Call main.shifts(1, 2)
-    v11: word = Call main.floats(1.0, 2.0)
-    v14: word = Call main.both(1, 0)
-    v16: word = Call main.wider(1)
-    v18: word, v19: word, v20: word, v21: word = Call main.checked(1, 2)
-    v23: word = Call main.wrapped(1)
-    v25: word = Call main.characters(1)
-    v27: word = Call main.fits(1)
-    v30: word, v31: word, v32: f32 = Call main.from_floats(1.0)
-    v34: f64 = Call main.to_floats(1)
+    v9: word, v10: word = Call main.whole_product(1, 2)
+    v14: word = Call main.floats(1.0, 2.0)
+    v17: word = Call main.both(1, 0)
+    v19: word = Call main.wider(1)
+    v21: word, v22: word, v23: word, v24: word = Call main.checked(1, 2)
+    v26: word = Call main.wrapped(1)
+    v28: word = Call main.characters(1)
+    v30: word = Call main.fits(1)
+    v33: word, v34: word, v35: f32 = Call main.from_floats(1.0)
+    v37: f64 = Call main.to_floats(1)
     return
 main.sums
 b0(v0: word, v1: word):
@@ -42,6 +43,13 @@ b0(v0: word, v1: word):
     v4: word = Shr[u64](v0, 3)
     v5: word = BitOr[u64](v2, v4)
     return v5
+main.whole_product
+b0(v0: word, v1: word):
+    ; a = v0
+    ; b = v1
+    v2: word = MulHigh(v0, v1)
+    v3: word = MulWrapping[u64](v0, v1)
+    return v2, v3
 main.floats
 b0(v0: f32, v1: f32):
     ; a = v0

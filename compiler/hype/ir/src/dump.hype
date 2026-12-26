@@ -162,7 +162,7 @@ impl Dump {
             return
         }
         self.out.append("    ")
-        if inst.op is .Call(..) {
+        if inst.op.gives_after() {
             mut next = id.index() + 1
             loop {
                 if next == function.insts.len() {

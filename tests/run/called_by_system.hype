@@ -1,0 +1,64 @@
+//- package
+name = "corpus.called_by_system"
+unsafe = true
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+//! Functions that C's rule calls, one for each way that the code of one may write a register that its caller
+//! has back: `build --verify` holds that each is saved.
+
+use core.iter.Iterator
+use core.simd.Simd
+use core.slice.from_parts
+use std.out.Out
+
+/// A comparison of `u64` takes a second register of vectors on its way.
+extern fn compared(a: *u64, b: *u64) -> u64 {
+    let a: Simd[u64, 4] = Simd.load(unsafe { from_parts(a, 4) })
+    let b: Simd[u64, 4] = Simd.load(unsafe { from_parts(b, 4) })
+    let least = a.lt_each(b).select(a, b).to_array()
+    least[0] + least[1] + least[2] + least[3]
+}
+
+/// A quotient and what remains are each in a register of their own.
+extern fn divided(a: u64, b: u64) -> u64 {
+    a / b * 1000 + a % b
+}
+
+/// What a function called takes and gives.
+extern fn called(a: u64, b: u64, c: f64) -> u64 {
+    spread(a, b, c) + a * b
+}
+
+@cold
+fn spread(a: u64, b: u64, c: f64) -> u64 {
+    a + b + u64.from(c)
+}
+
+/// The sum is over what the function that panics is given.
+extern fn added(a: u32, b: u32) -> u32 {
+    a + b
+}
+
+/// More floats at once than the registers that C keeps for nobody.
+extern fn mixed(from: *f64) -> f64 {
+    let at = unsafe { from_parts(from, 16) }
+    let (a:, b:, c:, d:) = (a: at[0], b: at[1], c: at[2], d: at[3])
+    let (e:, f:, g:, h:) = (e: at[4], f: at[5], g: at[6], h: at[7])
+    let (i:, j:, k:, l:) = (i: at[8], j: at[9], k: at[10], l: at[11])
+    let most = a * l + b * k + c * j + d * i + e * h + f * g
+    most + (a - b) * (c - d) * (e - f) * (g - h) * (i - j) * (k - l) + a + b + c + d + e + f
+}
+
+fn main()
+        uses Out {
+    let (low:, high:) = (low: [1_u64, 20, 3, 1 << 63], high: [10_u64, 2, 30, 4])
+    Out.print("${compared(low.as_slice().as_ptr(), high.as_slice().as_ptr())}")
+    Out.print("${divided(1234, 100)} ${called(3, 4, 5.0)} ${added(1 << 31, 7)}")
+    mut floats: Array[f64, 16] = Array.filled(0.0)
+    for nth in 0..16_usize {
+        floats[nth] = f64.from(nth + 1)
+    }
+    Out.print("${mixed(floats.as_slice().as_ptr())}")
+    added(1 << 31, 1 << 31).drop()
+}

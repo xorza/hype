@@ -58,7 +58,7 @@ impl Suite {
                 Self::Fmt => &["fmt"],
                 Self::Check => &["hir", "err"],
                 Self::Mir => &["mir"],
-                Self::Ir => &["ir"],
+                Self::Ir => &["ir", "x86_64-linux.ir", "x86_64-windows.ir"],
                 Self::Run | Self::Target | Self::Build | Self::Interpret => &["out"],
             },
         }

@@ -3,6 +3,7 @@
 
 use std::fmt::Write as _;
 use std::fs;
+use std::iter;
 use std::path::Path;
 use std::process::Command;
 use std::slice;
@@ -249,6 +250,13 @@ fn checks_together(suite: Suite) -> Vec<Check> {
     checks.collect()
 }
 
+/// The cases of `ir/` that hold what the builder makes for another architecture or system besides.
+const ANOTHER_FORM: [(&str, &str, &str); 3] = [
+    ("numbers.hype", "x86_64-linux", "x86_64-linux.ir"),
+    ("vectors.hype", "x86_64-linux", "x86_64-linux.ir"),
+    ("called_by_c.hype", "x86_64-windows", "x86_64-windows.ir"),
+];
+
 /// What the backend is given of each program, which the compiler in Hype alone has.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
@@ -256,13 +264,22 @@ fn ir() {
     library_beside("ir");
     Suite::Ir.corpus().check(Mode::from_env(), |case, text| {
         let Program { above, name } = Program::of_case("ir", case, text);
-        let args = ["check", "--dump", "ir", "--target", TARGETS[0].0, &name];
-        let run = hype(&above, &args);
-        assert_eq!(run.end, End::Status(0), "{}", run.stderr);
-        vec![Outcome {
-            extension: "ir",
-            text: run.stdout,
-        }]
+        let forms = ANOTHER_FORM.iter().filter(|(of, ..)| *of == case);
+        let forms = forms.map(|&(_, target, extension)| (target, extension));
+        iter::once((TARGETS[0].0, "ir"))
+            .chain(forms)
+            .map(|(target, extension)| {
+                let run = hype(
+                    &above,
+                    &["check", "--dump", "ir", "--target", target, &name],
+                );
+                assert_eq!(run.end, End::Status(0), "{}", run.stderr);
+                Outcome {
+                    extension,
+                    text: run.stdout,
+                }
+            })
+            .collect()
     });
 }
 
@@ -488,10 +505,14 @@ fn a_package_is_checked_as_the_bootstrap_checks_it() {
     hold(&checks);
 }
 
+/// The cases of `run/` whose instructions differ most between the targets: what C's rule has a function give back,
+/// vectors, and numbers at their bounds.
+const FOR_EVERY_TARGET: [&str; 3] = ["called_by_system", "integer_edges", "simd_instructions"];
+
 /// Machine code and the executable around it: of the compiler itself for every target, and of
 /// each case that is no error, whose program gives what its `.out` says. A case of `run/` is built
-/// for this machine and for one other target, which come in turn. Cost: a build that fails for one
-/// target alone is found only where the case has its turn, and what a program gives there is not
+/// for this machine and for one other target, which come in turn, and those of [`FOR_EVERY_TARGET`] for all. Cost: a build that fails
+/// for one target alone is found only where the case has its turn, and what a program gives there is not
 /// known here: each target is a machine of CI's.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
@@ -521,9 +542,15 @@ fn a_program_gives_what_its_case_says() {
             ran: None,
         })
         .collect();
+    let mut for_every_target = 0;
     for (nth, (case, expected)) in expected("self/executables", Suite::Run).enumerate() {
-        let other = others[nth % others.len()];
-        builds.extend(here.iter().chain([&other]).map(|&target| Build {
+        let others = if FOR_EVERY_TARGET.contains(&case.name().as_str()) {
+            for_every_target += 1;
+            &others[..]
+        } else {
+            &others[nth % others.len()..][..1]
+        };
+        builds.extend(here.iter().chain(others).map(|&target| Build {
             above: case.above(),
             package: case.name(),
             target,
@@ -532,6 +559,7 @@ fn a_program_gives_what_its_case_says() {
             ran: is_host(target).then(|| expected.clone()),
         }));
     }
+    assert_eq!(for_every_target, FOR_EVERY_TARGET.len());
     for (case, expected) in expected("self/executables", Suite::Build) {
         builds.extend(targets.map(|target| Build {
             above: case.above(),

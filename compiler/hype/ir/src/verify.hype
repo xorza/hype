@@ -127,8 +127,8 @@ impl Checked {
                 fail Fault.WrongResult(value)
             }
             if inst.op is .Given(call:, nth: result) {
-                let is_call = function.insts[call].op is .Call(..) | .MulWide(..)
-                if !is_call || call.index() + 1 + usize.from(result) != nth {
+                let is_given = function.insts[call].op.gives_after()
+                if !is_given || call.index() + 1 + usize.from(result) != nth {
                     fail Fault.NoCall(value)
                 }
             }

@@ -552,14 +552,6 @@ A case in `tests/run/` is held by both compilers, and the bootstrap writes its `
 
 ### Tests that would have found them
 
-#### backend-12. Hold the other targets to their own code
-Files: `tests/harness/tests/hype/self_hosted.rs`, `tests/run/called_by_system.hype`, `tests/run/called_by_system.out`, `tests/ir/numbers.hype`, `tests/ir/vectors.x86_64-linux.ir`, `tests/ir/numbers.x86_64-linux.ir`, `tests/ir/called_by_c.x86_64-windows.ir`
-Needs: backend-11      Waits for the owner: nothing
-- [ ] `tests/harness/tests/hype/self_hosted.rs:684`: each case of `tests/run/` is built with `--verify` for this machine and one other target, and CI has a machine for each target. That is decided in `tests/harness/AGENTS.md`, as all cases for all targets take the suite past its 30 seconds. The fault of backend-4 was missed for another reason: no case has a function that C calls and that compares `u64` parts.
-      Target: the decision stays. `tests/run/called_by_system.hype` has one `extern fn` for each way to lose a register: a comparison of `Simd[u64, 4]`, a quotient, a call, a call that panics, and more floats than an instruction leaves. `EVERY_TARGET`, a list of names in the harness, says which cases are built for all four targets: this one, `simd_instructions` and
-      `integer_edges`, 6 builds more. Test: with backend-4 taken back, the suite fails on every machine with `NotSaved` for x86_64-windows.
-- [ ] `tests/harness/tests/hype/self_hosted.rs:434`: every form in `tests/ir/` is of aarch64-linux, and five places of the builder make other instructions for x86-64. Target: `ir()` gives a second `Outcome` for three cases, with the target in the extension: `vectors` and `numbers` for x86_64-linux, `called_by_c` for x86_64-windows. Test: `tests/ir/numbers.hype` gets a product of two `u64` whose halves are both read; its form has a `MulWide` for x86_64-linux and none for aarch64-linux.
-
 #### backend-13. Hold a function of the form to its signature
 Files: `ir/src/verify.hype`, `ir/src/program.hype`, `ir/src/dump.hype`, `ir/src/inst.hype`
 Needs: backend-12      Waits for the owner: nothing
