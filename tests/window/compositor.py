@@ -709,8 +709,10 @@ class Compositor:
 
     def check_picture(self):
         shown = self.buffers[self.surfaces[self.surface].buffer]
-        wrong = picture.wrong_with(shown.rows(), shown.width, shown.height)
-        expect(wrong is None, wrong)
+        rows = shown.rows()
+        wrong = picture.wrong_with(rows, shown.width, shown.height)
+        if wrong is not None:
+            raise Failure(f"{wrong}, in {picture.kept(rows, shown.width, shown.height)}")
 
 
 def render_node():

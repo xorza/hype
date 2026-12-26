@@ -439,6 +439,7 @@ def play_triangle(program, folder):
         until = time.monotonic() + PATIENCE_S
         while True:
             told = program.ask("picture", path)
+            lines = None
             if told.startswith("picture "):
                 columns, rows = (int(it) for it in told.split(" ")[1:])
                 scale = columns // width
@@ -451,7 +452,8 @@ def play_triangle(program, folder):
                 wrong = told
             if wrong is None:
                 return data
-            check(time.monotonic() < until, f"{what}: {wrong}")
+            if time.monotonic() >= until:
+                fail(f"{what}: {wrong}" + (f", in {picture.kept(lines, columns, rows)}" if lines else ""))
             time.sleep(0.05)
 
     until = time.monotonic() + PATIENCE_S

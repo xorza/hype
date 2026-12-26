@@ -648,6 +648,7 @@ def play_triangle(program):
         until = time.monotonic() + PATIENCE_S
         while True:
             x, y, width, height = program.rect()
+            rows = None
             if wanted in (None, (width, height)):
                 rows = screen_of(x, y, width, height)
                 # Windows rounds the lower corners of a window.
@@ -656,7 +657,8 @@ def play_triangle(program):
                 wrong = f"the window is {width} by {height}"
             if wrong is None:
                 return rows
-            check(time.monotonic() < until, f"{what}: {wrong}")
+            if time.monotonic() >= until:
+                fail(f"{what}: {wrong}" + (f", in {picture.kept(rows, width, height)}" if rows else ""))
 
     user32.SetWindowPos(program.window, None, 100, 50, 0, 0, 0x5)
     first = shows("as it starts")

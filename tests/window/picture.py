@@ -1,6 +1,10 @@
 """What `examples/triangle` draws, as its programs beside this one read it."""
 
 import math
+import os
+import struct
+import tempfile
+import zlib
 
 # What it clears with, and how much of the smaller side of the window it fills.
 CLEAR = 0.02
@@ -45,3 +49,22 @@ def wrong_with(rows, width, height, inset=0):
     # Red, green, blue go around to the left, where y goes down: a picture upside down has them to the right.
     turn = (green[0] - red[0]) * (blue[1] - red[1]) - (green[1] - red[1]) * (blue[0] - red[0])
     return None if turn < 0 else "the triangle is mirrored"
+
+
+def kept(rows, width, height):
+    """Where a picture that is wrong was saved, to be looked at."""
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    raw = bytearray()
+    for row in rows:
+        # Red goes before blue, and what is behind a window is not seen.
+        line = bytearray(row[: width * 4])
+        line[0::4], line[2::4], line[3::4] = line[2::4], line[0::4], b"\xff" * width
+        raw += b"\0" + line
+    file, path = tempfile.mkstemp(".png", "wrong-")
+    with os.fdopen(file, "wb") as png:
+        png.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)))
+        png.write(chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+    return path
