@@ -5,7 +5,6 @@ use program.Program
 use program.def.{DefId, DefKind}
 use program.error.trait_error.{DynWhy, NoDyn}
 use program.goal.self_arg
-use program.intrinsic.Intrinsic
 use program.names.def_path
 use program.signature.Signature
 use program.trait_ref.{Asked, Bound, NO_STATED, TraitRef}
@@ -19,19 +18,9 @@ use types.stated.stated_of
 /// The slot of the function that ends a value.
 pub comptime DROP_SLOT: usize = 0
 
-/// The library's `drop_in_place`, where it declares one.
-pub fn drop_in_place(program: &Program) -> Option[DefId] {
-    for (key: def, value: found) in &program.intrinsics {
-        if *found == Ok(Intrinsic.DropInPlace) {
-            return Some(*def)
-        }
-    }
-    None
-}
-
 /// The slot of the first function a table holds for its trait, or of a closure's.
 export fn first_slot(program: &Program) -> usize {
-    match drop_in_place(program) {
+    match program.intrinsics.drop_in_place() {
         Some(_) => DROP_SLOT + 1,
         None => DROP_SLOT,
     }

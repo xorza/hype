@@ -74,7 +74,8 @@ export fn colors(program: &Program, file: FileId) -> Vec[NameColor] {
                 None => kind_of(program.ast(node.file).node(node.node)),
             },
         }
-        let is_deprecated = name.meaning is .Declared(node) && program.deprecated.contains(&node)
+        let is_deprecated = name.meaning is .Declared(node) &&
+            program.markers.deprecated.contains(&node)
         let is_declaration = declared_at(program, name.meaning) == Some(Location(file:, span: at))
         colors.push(NameColor(at:, kind:, is_declaration:, is_deprecated:))
     }

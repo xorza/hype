@@ -1,0 +1,99 @@
+//! The values that declarations name before any can be computed, and what waits for them.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.map.Map
+use core.marker.Copy
+use core.mem.replace
+use core.panic.panic
+use core.set.Set
+use core.vec.Vec
+use program.def.DefId
+use program.signature.FnTypes
+use program.trait_ref.BoundsOf
+use program.ty.ArgsId
+use source.span.Location
+use value.ValueId
+
+pub struct NamedValues {
+    /// Where each value that a type holds the name of is named.
+    places: Map[ValueId, Vec[NamedAt]],
+    /// The types named with arguments before every declaration is read, which are still to be held to
+    /// the bounds they state.
+    pub types: Vec[NamedType],
+    /// The structs and enums whose fields' types name a value: it is computed after they are read.
+    pub of_fields: Set[DefId],
+    pub unsure_fns: Vec[UnsureFn],
+}
+
+/// A struct or an enum named with its arguments, which are to meet the bounds it states.
+@derive(Copy, Eq)
+pub struct NamedType {
+    pub def: DefId,
+    pub args: ArgsId,
+    /// What names it, whose own bounds its parameters have: `None` where none are in scope.
+    pub of: Option[BoundsOf],
+    pub at: Location,
+}
+
+/// A function of an impl whose types and its trait's name values, so whether they are the same is
+/// asked again of the values.
+@derive(Copy)
+pub struct UnsureFn {
+    /// The function, and the trait's.
+    pub def: DefId,
+    pub declared: DefId,
+    /// What it writes, and what the trait states for the impl's arguments.
+    pub written: FnTypes,
+    pub stated: FnTypes,
+}
+
+/// A place that names a value read before one could be computed.
+@derive(Copy)
+pub struct NamedAt {
+    pub at: Location,
+    /// Whether it is reported that the value is of another type than the argument.
+    pub is_refused: bool,
+}
+
+impl NamedValues {
+    pub fn new(heap: Heap) -> NamedValues {
+        NamedValues(
+            places: Map.new(heap),
+            types: Vec.new(heap),
+            of_fields: Set.new(heap),
+            unsure_fns: Vec.new(heap),
+        )
+    }
+
+    /// Keeps that `value` is named at `at`.
+    pub fn push(self: &mut Self, heap: Heap, value: ValueId, at: Location) {
+        let at = NamedAt(at:, is_refused: false)
+        match self.places.get_mut(&value) {
+            Some(places) => places.push(at),
+            None => self.places.insert(value, Vec.from(heap, [at])).drop(),
+        }
+    }
+
+    /// The places that name `value`.
+    pub fn places(self: &Self, value: ValueId) -> &[NamedAt] {
+        let places = self.places.get(&value) else { panic("a name has its places") }
+        places.as_slice()
+    }
+
+    /// Says that `value` is refused at the place `nth` of those that name it, and gives whether that
+    /// was not said before.
+    pub fn refuse(self: &mut Self, value: ValueId, nth: usize) -> bool {
+        let places = self.places.get_mut(&value) else { panic("a name has its places") }
+        !replace(&mut places[nth].is_refused, true)
+    }
+
+    /// Every value that is named.
+    pub fn named(self: &Self, heap: Heap) -> Vec[ValueId] {
+        mut named = Vec.new(heap)
+        for (key: value, ..) in &self.places {
+            named.push(*value)
+        }
+        named
+    }
+}

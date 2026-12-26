@@ -263,16 +263,16 @@ pub(parent) fn intrinsic(
     let package = resolver.program.modules[resolver.scope.module].package
     if found is None && has_body && self_of is None && resolver.program.core == Some(package) {
         if BodiedIntrinsic.find(name) is Some(bodied) {
-            resolver.program.bodied_intrinsics.insert(def, bodied).drop()
+            resolver.program.intrinsics.insert_bodied(def, bodied)
         }
         return Ok(())
     }
     let intrinsic = found else {
         let reported = resolver.error(SemaError.Lang(LangError.UnknownIntrinsic(at)))
-        resolver.program.intrinsics.insert(def, Err(reported)).drop()
+        resolver.program.intrinsics.insert(def, Err(reported))
         fail reported
     }
-    resolver.program.intrinsics.insert(def, Ok(intrinsic)).drop()
+    resolver.program.intrinsics.insert(def, Ok(intrinsic))
     let usize_ty = resolver.intern(TyKind.Int(IntType.Usize))
     let isize_ty = resolver.intern(TyKind.Int(IntType.Isize))
     let bytes = bytes_ptr(resolver)

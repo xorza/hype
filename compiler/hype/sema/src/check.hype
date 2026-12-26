@@ -460,7 +460,7 @@ impl Checker {
         // Read first: it finds whether the compiler supplies the function.
         let signature = signature(&mut self.names, def)
         refuse_dyns(&mut self.names, dyn_count)
-        let is_intrinsic = self.names.program.intrinsics.contains(&def)
+        let is_intrinsic = self.names.program.intrinsics.get(def) is Some(_)
         match kind, body {
             // A trait's function with no body is one each impl writes, and the compiler
             // supplies an intrinsic's.
@@ -695,7 +695,7 @@ impl Checker {
         }
         let root = Root.Function(signature.ret)
         let mir = self.lower_checked(def, &hir, root, signature, &mut closures)
-        if mir is Some(_) && self.names.program.record is Some(_) && !self.names.is_in_instance() {
+        if mir is Some(_) && self.names.program.editor is Some(_) && !self.names.is_in_instance() {
             mut copied: Set[TyId] = Set.new(self.heap)
             mut seen: Set[TyId] = Set.new(self.heap)
             let env = self.names.scope.env
@@ -704,8 +704,8 @@ impl Checker {
                     copied.insert(*ty).drop()
                 }
             }
-            if &mut self.names.program.record is Some(record) {
-                record.bodies
+            if &mut self.names.program.editor is Some(editor) {
+                editor.record.bodies
                     .insert(def, CheckedBody(hir: hir.move(), copied: copied.move()))
                     .drop()
             }
@@ -877,7 +877,7 @@ impl Checker {
                 exprs: &self.body.exprs,
             )
             // An editor offers to write them.
-            let wanted = if self.names.program.record is Some(_) &&
+            let wanted = if self.names.program.editor is Some(_) &&
                     held is .Match(looped: None, ..) {
                 Wanted.Arms
             } else {
@@ -903,8 +903,8 @@ impl Checker {
                 }
                 let error = match finding.move() {
                     .Missing(value:, grows:, arms:) => {
-                        if &mut self.names.program.record is Some(record) {
-                            record.missing_arms.add(at, arms.move())
+                        if &mut self.names.program.editor is Some(editor) {
+                            editor.record.missing_arms.add(at, arms.move())
                         }
                         let missing = self.names.program.symbols.intern(value.as_str())
                         let grows = grows.map(|def| self.names.program.def_location(def))

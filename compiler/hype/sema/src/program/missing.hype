@@ -68,7 +68,8 @@ export enum FieldGiven {
 /// were found. What is so in one instance of a function alone is none, as others may lack nothing there.
 export fn missing(program: &Program, file: FileId, within: Span) -> Vec[Missing] {
     mut missing: Vec[Missing] = Vec.new(program.heap)
-    let record = program.record.as_ref() else { return missing }
+    let editor = program.editor.as_ref() else { return missing }
+    let record = &editor.record
     let broken = program.broken_names()
     for nth in 0..program.told.errors().len() {
         let error = &program.told.errors()[nth]

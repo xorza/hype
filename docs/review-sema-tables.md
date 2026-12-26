@@ -812,20 +812,9 @@ Three things hold for all of them:
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
 
-#### sema-tables-13. The small parts of `Program`
-Files: `program.hype`, new `program/{named_values,markers,intrinsics,closures,comptimes,data,frames,editor}.hype`, their one to four writers each
-Needs: nothing      Waits for the owner: nothing
-No change in behaviour but the first item's speed.
-- [ ] `program/vtable.hype:157`: `drop_in_place` searches the map of intrinsics at each instance and each table, and finds it first only as another pass reads it before all others. Target: `Intrinsics.drop_in_place`, set by `insert`; the function goes.
-      Test: the suites as they are.
-- [ ] `program.hype:102`: 23 fields that one to four files write are open to all. Target: `NamedValues`, `Markers`, `Intrinsics`, `Closures`, `Comptimes`, `Data`, `Frames` and `Editor`, private where the table of section 2 names one writer. `push_global`, `push_block`, `push_list`, `push_texts` and `global` become methods of `Data`.
-      Test: the suites as they are.
-- [ ] `program.hype:1495`, `program.hype:1513`, `program.hype:1412`: two calls of `fill` on types with nothing to fill, and `ty_list`, which nobody calls. Target: delete the three.
-      Test: the suites as they are.
-
 #### sema-tables-14. Sources, types, and what declarations state
 Files: `program.hype`, new `program/{sources,adts,traits,solver}.hype`, `program/types.hype`, their readers
-Needs: sema-tables-13      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 No change in behaviour. Two commits: `Sources` and `Types` first, the readers of `asts` and `files` are many and mechanical.
 - [ ] `program.hype:102`, `program.hype:666`: target `Sources`, whose `add_module` takes a tree that the loader has parsed, with `known_tree` for one of the program before and `unreadable` for how to parse, and `effects`, `result_sources` and `positions` in `Types`, whose `new` interns the empty lists that `program.hype:783` interns by hand.
       Test: the suites as they are.
@@ -968,7 +957,7 @@ Needs: nothing      Waits for the owner: nothing
 
 - **sema-tables-10.** `Frame`, `Spot`, `Wait` and `WaitOf` are in `program/frame.hype`, as the tables hold them, and `wait_of` is in `mir/held.hype`, as it reads a `Mir`. What tells a type's regions in their order went down to `program/adt_region.hype`, and `param_arg` to `program/generic_param.hype`. The list of `layers.rs` also holds the tables' uses of `Hir`, `Mir` and the walk of `drive.instances`, which `Program` keeps.
 - **sema-tables-11.** What was `Program.comptime_value` is `comptime_of` of `check/comptime_value.hype`, where a `comptime_value` of an expression stands already; `check` and its steps are `drive.hype`, the reading of declarations `drive/read.hype`, `keep_mir` and `callee_types` functions of `mir.hype`, and what the compiler makes as data `types/globals.hype`.
-- **sema-tables-12.** What names an associated type before the bounds are read is an error that nobody is told of yet, as the type is read again: `Reported.put_off` stands for it, and `Resolver.assert_reported` tells the two apart. `Program.has_syntax_error` goes to `Sources` with sema-tables-14.
+- **sema-tables-12.** What names an associated type before the bounds are read is an error that nobody is told of yet, as the type is read again: `Reported.put_off` stands for it, and `Resolver.assert_reported` tells the two apart. An error of a body that is told only as the body ends, such as a bound that is not met, is owed till then (`Told.owe`), and the end of the check holds that it was told. `Program.has_syntax_error` goes to `Sources` with sema-tables-14.
 - **sema-tables-1.** The type of a field is told of at the field's name, as one that holds itself is. A written type and a constant have a text of their own: "this type is written with more than 65536 types",
   at the innermost that is, and "`Grid.N` is asked here of a type written with more than 65536 types". In C the walk without an end was not one loop: an instance found its fields when it was named, also what
   stands behind a pointer, so the right program `struct Tree[T] { value: T, left: Option[&Tree[L[T]]], right: Option[&Tree[R[T]]] }` did not end either. An instance finds its fields when they are first asked for,

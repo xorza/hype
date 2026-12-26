@@ -5,13 +5,14 @@ use core.cmp.Eq
 use core.mem.replace
 use hir.{Binding, Role}
 use program.cursor.Cursor
+use program.editor.Editor
 use program.record.{Holds, TokenKey}
 use syntax.node.Node
 
 /// Writes down the bindings of the body and where each is named, once their types are known. One that no
 /// name in the text declares, as what is passed for an effect, is none here.
 pub(parent) fn note_bindings(checker: &mut Checker) {
-    if checker.names.program.record is None {
+    if checker.names.program.editor is None {
         return
     }
     let file = checker.names.scope.file
@@ -21,13 +22,14 @@ pub(parent) fn note_bindings(checker: &mut Checker) {
         if role == Role.Named && checker.names.symbol(token) == name {
             let place = TokenKey(file:, token:)
             checker.names.note_binding(token, token)
-            if &mut checker.names.program.record is Some(record) {
-                record.hold(place, Some(Holds(ty:, mutability:)))
+            if &mut checker.names.program.editor is Some(editor) {
+                editor.record.hold(place, Some(Holds(ty:, mutability:)))
             }
         }
     }
     if replace(&mut checker.names.has_offered, false) {
-        if &mut checker.names.program.cursor is Some(Cursor(slot: Some(.Name(locals:, ..)), ..)) {
+        if &mut checker.names.program.editor is
+                Some(Editor(cursor: Some(Cursor(slot: Some(.Name(locals:, ..)), ..)), ..)) {
             for local in locals {
                 if local.binding is Some(binding) {
                     let Binding(ty:, mutability:, ..) = checker.body.bindings[binding]

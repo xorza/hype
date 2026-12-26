@@ -220,7 +220,5 @@ export fn field_symbol(program: &Program, ty: TyId, field: usize) -> Symbol {
 
 /// The captures of a closure type a body holds, as a tuple of them, or `()`.
 pub fn captures(program: &Program, closure: TyId) -> TyId {
-    *(program.closure_tuples.get(&closure) else {
-        panic("a closure type a body holds has its captures")
-    })
+    program.closures.tuple(closure) else { panic("a closure type a body holds has its captures") }
 }

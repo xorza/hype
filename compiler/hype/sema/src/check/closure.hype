@@ -26,6 +26,7 @@ use core.vec.Vec
 use hir.{Binding, BindingId, Borrow, CaptureBy, Captured, ClosureBody, Env, Expr, ExprId, Role}
 use program.NO_POSITIONS
 use program.audience.Audience
+use program.closures.ClosureEffect
 use program.def.{Def, DefId, DefKind, Parent}
 use program.error.SemaError
 use program.error.borrow_error.BorrowError
@@ -1222,7 +1223,7 @@ fn keep_captures(checker: &mut Checker, nth: usize) {
         let Captured(binding:, by:, name:, ..) = checker.body.captures[nth]
         let Binding(ty:, role:, ..) = checker.body.bindings[binding]
         match role {
-            .Effect(effect_def) => { held.push((field: name, effect_def:)) },
+            .Effect(effect_def) => { held.push(ClosureEffect(field: name, effect_def:)) },
             _ => { },
         }
         let ty = checker.resolved(ty)
@@ -1239,9 +1240,8 @@ fn keep_captures(checker: &mut Checker, nth: usize) {
     } else {
         program.tuple(fields.as_mut_slice())
     }
-    program.closure_captures.insert(def, captures).drop()
-    program.closure_effects.insert(def, held.move()).drop()
-    program.closure_tuples.insert(closure_ty, captures).drop()
+    program.closures.insert(def, captures, held.move())
+    program.closures.insert_tuple(closure_ty, captures)
 }
 
 /// Reports the first expression whose type holds a `fn` that takes or gives a closure's own

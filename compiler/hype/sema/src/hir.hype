@@ -439,7 +439,7 @@ impl Hir {
         match self.exprs[expr] {
             .Literal(value) => out.append("Literal ${value_text(program, value)}"),
             .Global(global) => {
-                let def = program.globals[global].def else { panic("a name's data is a binding's") }
+                let def = program.data.def_of(global) else { panic("a name's data is a binding's") }
                 out.append("Comptime ${def_path(program, def)}")
             },
             .Constant(def:, generics:) => {

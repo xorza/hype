@@ -58,7 +58,7 @@ pub(parent) fn lay_out_frames(program: &mut Program) {
         let ty = TyId.new(nth)
         let is_laid_out = match framer.program.types[ty] {
             .Adt(..) => framer.program.laid.contains(&ty),
-            .Closure(..) => framer.program.closure_tuples.contains(&ty) &&
+            .Closure(..) => framer.program.closures.tuple(ty) is Some(_) &&
                 is_concrete(framer.program, ty),
             _ => false,
         }
@@ -96,7 +96,7 @@ enum RoomOf { Local(local: LocalId), Wait(nth: usize) }
 impl Framer {
     /// The layout of an instance's frame.
     fn frame(self: &mut Self, instance: InstanceId) -> Result[Layout, Reported] {
-        if self.program.frames.get(&instance) is Some(frame) {
+        if self.program.frames.get(instance) is Some(frame) {
             return Ok(frame.layout)
         }
         if self.failed.contains(&instance) {
@@ -113,7 +113,7 @@ impl Framer {
         match made.move() {
             Ok(frame) => {
                 let layout = frame.layout
-                self.program.frames.insert(instance, frame.move()).drop()
+                self.program.frames.insert(instance, frame.move())
                 Ok(layout)
             },
             Err(reported) => {
@@ -163,7 +163,7 @@ impl Framer {
                     if self.program.is_async(def) && run is Some(run) {
                         if self.program.mirs.contains(&run) {
                             let room = self.frame(run)?
-                            self.program.closure_rooms.insert(ty, room).drop()
+                            self.program.frames.insert_room(ty, room)
                         }
                     }
                 },
@@ -599,7 +599,7 @@ test "a frame holds what is there at a wait, once" fn(heap: Heap) {
     ]
     for (name:, size:, align:) in &expected {
         mut is_found = false
-        for (key: instance, value: frame) in &program.frames {
+        for (key: instance, value: frame) in program.frames.all() {
             if program.name(program.instances[*instance].def) == *name {
                 assert(frame.layout.size == *size)
                 assert(frame.layout.align == *align)

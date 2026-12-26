@@ -36,7 +36,8 @@ export fn hints(program: &Program, file: FileId, within: Span) -> Vec[Hint] {
     let heap = program.heap
     mut hints: Vec[Hint] = Vec.new(heap)
     let names = names_of(program, file) else { return hints }
-    let record = program.record.as_ref() else { return hints }
+    let editor = program.editor.as_ref() else { return hints }
+    let record = &editor.record
     let tokens = program.ast(file).tokens()
     let text = program.files()[file].text()
     let typed = typed_names(program, file)

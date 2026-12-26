@@ -527,10 +527,7 @@ impl Resolver {
 
     /// Whether the name at `token` is the one an editor asks about.
     pub fn is_cursor(self: &mut Self, token: TokenId) -> bool {
-        let name = match &self.program.cursor {
-            Some(cursor) => cursor.name,
-            None => return false,
-        }
+        let name = self.program.asked_name() else { return false }
         self.symbol(token) == name
     }
 
@@ -561,7 +558,7 @@ impl Resolver {
 
     /// Keeps what the name at `token` stands for, where the program is an editor's.
     pub fn note(self: &mut Self, token: TokenId, meaning: Meaning) {
-        if self.program.record is Some(_) {
+        if self.program.editor is Some(_) {
             let start = self.program.asts[self.scope.file].tokens().get(token).start
             self.program.note(self.scope.file, start, meaning)
         }
@@ -580,8 +577,8 @@ impl Resolver {
     /// [`note`](Self::note) of the name that the field `node` of the type `ty` is declared by.
     pub fn note_field(self: &mut Self, token: TokenId, node: NodeId, ty: TyId) {
         self.note_node(token, node)
-        if &mut self.program.record is Some(record) {
-            record.field(NodeKey(file: self.scope.file, node:), ty)
+        if &mut self.program.editor is Some(editor) {
+            editor.record.field(NodeKey(file: self.scope.file, node:), ty)
         }
     }
 
@@ -593,8 +590,8 @@ impl Resolver {
     /// [`note`](Self::note) of the name, declared at `token`, of all that a variant holds.
     pub fn note_payload(self: &mut Self, token: TokenId) {
         self.note_binding(token, token)
-        if &mut self.program.record is Some(record) {
-            record.hold(TokenKey(file: self.scope.file, token:), None)
+        if &mut self.program.editor is Some(editor) {
+            editor.record.hold(TokenKey(file: self.scope.file, token:), None)
         }
     }
 

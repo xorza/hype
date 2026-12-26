@@ -286,7 +286,7 @@ impl Kept {
                 None => {
                     let place = self.places.get(&link.to.start()) else { panic("it was reached") }
                     let nth = self.nths[*place]
-                    LinkTarget.Global(GlobalId.new(self.program.globals.len() + nth))
+                    LinkTarget.Global(GlobalId.new(self.program.data.len() + nth))
                 },
             }
             links.push(GlobalLink(at: link.at, target:, offset: link.to.offset()))

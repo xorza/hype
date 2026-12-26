@@ -103,14 +103,12 @@ pub fn put_constants(program: &mut Program, mir: &mut Mir, def: DefId) -> Result
 
 /// The data that holds `value`, of the type `ty`.
 fn value_global(program: &mut Program, ty: TyId, value: ValueId) -> GlobalId {
-    if program.value_globals.get(&value) is Some(global) {
-        return *global
+    if program.data.of_value(value) is Some(global) {
+        return global
     }
     fill(program, ty, &NO_BOUNDS)
     let layout = layout(program, ty) else { panic("a value's type has a size") }
     mut data = Constant.zeroed(program.heap, layout.size)
     data.write_value(program, 0, program.types.values[value])
-    let global = program.push_global(None, ty, &data)
-    program.value_globals.insert(value, global).drop()
-    global
+    program.data.push_value(value, ty, &data)
 }

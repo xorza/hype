@@ -45,8 +45,8 @@ export fn room_offset(program: &Program, closure: TyId) -> u64 {
 
 /// The room of a run of an `async` closure. Before every body is known, what no closure has less than.
 pub fn room(program: &Program, closure: TyId) -> Layout {
-    match program.closure_rooms.get(&closure) {
-        Some(room) => *room,
+    match program.frames.room(closure) {
+        Some(room) => room,
         None => NEVER_RUN,
     }
 }
@@ -68,8 +68,8 @@ pub fn names_room(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Closure(ClosureTy(def:, args:)) => program.is_async(def) ||
             of_args(program, args) ||
-            match program.closure_tuples.get(&ty) {
-                Some(captures) => names_room(program, *captures),
+            match program.closures.tuple(ty) {
+                Some(captures) => names_room(program, captures),
                 // Nothing holds one of these by value.
                 None => false,
             },

@@ -443,7 +443,7 @@ fn start_closure(program: &mut Program, started: &StartOf) -> TyId {
         captures.push(TupleField(name:, ty: cases.lent(program)))
     }
     let captures = program.tuple(captures.as_mut_slice())
-    program.closure_captures.insert(def, captures).drop()
+    program.closures.insert(def, captures, Vec.new(program.heap))
     let env = program.types.intern(TyKind.Ref(mutability: Mutability.Mutable, pointee: closure))
     let ret = program.types.intern(TyKind.Unit)
     let params = program.types.lists.intern(&[env])

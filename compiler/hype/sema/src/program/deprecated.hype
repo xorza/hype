@@ -1,4 +1,3 @@
-use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use program.Program
@@ -28,7 +27,7 @@ pub fn read_deprecated(program: &mut Program, file: FileId, of: NodeId, attribut
         match deprecated_text(program, file, attribute) {
             Some(text) => {
                 let text = program.symbols.intern(text.as_str())
-                program.deprecated.insert(NodeKey(file:, node: of), text).drop()
+                program.markers.deprecated.insert(NodeKey(file:, node: of), text).drop()
             },
             None => {
                 let at = program.node_location(file, attribute)
@@ -68,7 +67,7 @@ fn deprecated_text(program: &Program, file: FileId, attribute: NodeId) -> Option
 pub fn note_use(program: &mut Program, owner: DefId, of: NodeId, name: Symbol, at: Location) {
     let node = NodeKey(file: program.def_file(owner), node: of)
     program.note(at.file, at.span.start(), Meaning.Declared(node))
-    let text = program.deprecated.get(&node) else { return }
+    let text = program.markers.deprecated.get(&node) else { return }
     let kind = WarningKind.Deprecated(name:, text: *text)
     warn(program, Warning(kind:, at:))
 }
@@ -76,7 +75,7 @@ pub fn note_use(program: &mut Program, owner: DefId, of: NodeId, name: Symbol, a
 /// Where each thing that is deprecated is written.
 pub(parent) fn deprecated_places(program: &Program) -> Vec[Location] {
     mut places: Vec[Location] = Vec.new(program.heap)
-    for (key: item, ..) in &program.deprecated {
+    for (key: item, ..) in &program.markers.deprecated {
         places.push(program.node_location(item.file, item.node))
     }
     places.push_all(deprecated_blocks(program).as_slice())
@@ -98,7 +97,7 @@ fn deprecated_blocks(program: &Program) -> Vec[Location] {
             .Ty(..) | .Trait(..) => continue,
         }
         let of = NodeKey(file: program.def_file(target), node: program.defs[target].node)
-        if program.deprecated.contains(&of) {
+        if program.markers.deprecated.contains(&of) {
             blocks.push(program.node_location(program.modules[block.module].file, block.node))
         }
     }

@@ -3,7 +3,7 @@
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.{assert, panic}
+use core.panic.assert
 use core.vec.Vec
 use program.Program
 use program.adt.{adt_fields, captures, fields}
@@ -258,9 +258,7 @@ pub fn any_held(
         },
         // In the types of its function's parameters, as the closure has them.
         .Closure(closure) => {
-            let captures = program.closure_captures.get(&closure.def)
-            let captures = *(captures else { panic("a closure's captures are settled") })
-            any_held(program, captures, is_arg, seen, is_one)
+            any_held(program, program.closures.captures(closure.def), is_arg, seen, is_one)
         },
         .Adt(def:, args:) => {
             for arg in program.types.args.get(args) {

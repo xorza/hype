@@ -126,7 +126,7 @@ fn import_one(resolver: &mut Resolver, tokens: &[TokenId], at: Location) {
         Some(dependency) if path.len() > 1 => { (package: dependency, start: 1_usize) },
         _ => (package:, start: 0),
     }
-    if resolver.program.record is Some(_) {
+    if resolver.program.editor is Some(_) {
         // The modules on the way.
         for end in start + 1..path.len() {
             let path = resolver.program.paths.intern(&path[start..end])

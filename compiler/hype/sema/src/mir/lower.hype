@@ -21,7 +21,6 @@ use mir.move_paths.{Effect, MovePaths}
 use program.{NO_ARGS, NO_ITEMS, Program}
 use program.adt.field
 use program.adt_region.region_count
-use program.comptime_value.GlobalId
 use program.def.DefId
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
@@ -35,7 +34,6 @@ use syntax.number_type.{IntType, U8}
 use syntax.token.TokenKind
 use syntax.tokens.token_text
 use target.platform.Target
-use types.globals.push_texts
 use types.layouts.position_ty
 use types.ownership.{has_destructor, is_copy, is_unsized, needs_drop}
 use types.solve.{operator_of, solve}
@@ -1180,8 +1178,8 @@ impl Lowerer {
         let node = hir.nodes[expr]
         // What the compiler supplies is done where it is called, but for a call the
         // interpreter and the backend each answer.
-        let intrinsic = match self.program.intrinsics.get(&callee) {
-            Some(Ok(intrinsic)) => Some(*intrinsic),
+        let intrinsic = match self.program.intrinsics.get(callee) {
+            Some(Ok(intrinsic)) => Some(intrinsic),
             _ => None,
         }
         if intrinsic == Some(Intrinsic.Assert) {
@@ -1928,8 +1926,15 @@ impl Lowerer {
         }
         if intrinsic == Intrinsic.CoreFiles {
             let files = self.program.core_files()
-            let files = push_texts(self.program, self.ty(call), files.as_slice())
-            let ty = self.program.global(files).ty
+            let ty = self.ty(call)
+            let program = &mut *self.program
+            let files = program.data.push_texts(
+                program.heap,
+                &mut program.types,
+                &mut program.symbols,
+                ty,
+                files.as_slice(),
+            )
             let data = self.data(Rvalue.Lend(files), ty, self.hir.nodes[call])
             return Rvalue.Use(Operand.Copy(data))
         }

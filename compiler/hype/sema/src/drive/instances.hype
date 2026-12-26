@@ -34,7 +34,7 @@ use types.ownership.is_unsized
 use types.reflects.reflects
 use types.solve.{Called, builtin_operator, instance_of}
 use types.subst.{fill, is_broken, subst}
-use types.vtable.{drop_in_place, dyn_slots, first_slot}
+use types.vtable.{dyn_slots, first_slot}
 
 /// Who runs what is reached.
 @derive(Copy, Eq)
@@ -248,7 +248,7 @@ impl Reach {
                 }
                 self.slots.clear()
                 mut is_whole = true
-                if drop_in_place(program) is Some(def) {
+                if program.intrinsics.drop_in_place() is Some(def) {
                     let args = program.types.args.intern(&[Arg.Ty(ty)])
                     let instance = reached_by(program, Instance(def:, args:), caller, node)
                     self.slots.push(instance)
@@ -334,7 +334,7 @@ impl Reach {
                 }
                 let called = Instance(def:, args:)
                 let is_supplied = builtin_operator(program, called) is Some(_) ||
-                    drop_in_place(program) == Some(def)
+                    program.intrinsics.drop_in_place() == Some(def)
                 if !is_supplied {
                     match body(program, def, node, caller) {
                         Err(error) => {
@@ -424,7 +424,7 @@ pub fn instantiate(program: &mut Program, instance: InstanceId) -> Result[(), Re
     }
     mut signature = signature_with(program, def, args)?
     let at = program.defs[def].node
-    let supplied = if drop_in_place(program) == Some(def) {
+    let supplied = if program.intrinsics.drop_in_place() == Some(def) {
         let pointer = program.types.lists.get(signature.params)[0]
         Some(of_drop(program.heap, pointer, signature.ret, at))
     } else if builtin_operator(program, called) is Some(_) {
@@ -581,16 +581,16 @@ fn body(
     match program.bodies[def] {
         .Pending => {
             let height = program.def_height(def)
-            program.comptime_levels += height
+            program.comptimes.enter_body(height)
             Checker.check_body(program, def)
-            program.comptime_levels -= height
+            program.comptimes.leave_body(height)
             Ok(())
         },
         .Running => {
             let at = program.location(program.instances[caller].def, node)
-            let computed = *(program.comptime_chain.last() else {
+            let computed = program.comptimes.innermost() else {
                 panic("a body is run by a comptime value")
-            })
+            }
             fail program.report(SemaError.Comptime(ComptimeError.ComptimeCycle(def: computed, at:)))
         },
         .Done(..) => Ok(()),

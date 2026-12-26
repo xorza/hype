@@ -148,7 +148,7 @@ impl Builder {
             out: out.move(),
             origin:,
             result: None,
-            frame: program.frames.get(&instance),
+            frame: program.frames.get(instance),
             hidden: None,
         )
         building.function()?

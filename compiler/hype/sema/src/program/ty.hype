@@ -64,7 +64,7 @@ export enum TyKind {
     /// `extern fn(A) -> R`: the address of a function called as C's are, copied, which owns nothing.
     ExternFn(params: TysId, ret: TyId),
     /// The value a closure, `def`, makes of what it captures: a struct of its captures, which
-    /// `Program::closure_captures` gives as a tuple, and of no other type.
+    /// [`Closures`](program.closures.Closures) gives as a tuple, and of no other type.
     Closure(closure: ClosureTy),
     /// A generic parameter of the declaration or the body being read.
     Param(param: ParamTy),

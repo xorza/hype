@@ -47,7 +47,6 @@ use source.readable.readable
 use source.span.Location
 use syntax.node.{Asyncness, NodeId, NodeList, TestKind}
 use syntax.number_type.IntType
-use types.globals.push_block
 use types.ownership.is_copy
 use types.reflects.reflects
 use types.subst.subst
@@ -118,9 +117,9 @@ pub fn compute(
                         SemaError.Comptime(ComptimeError.ComptimeMoved(def:, ty: kept[nth]))
                     } else {
                         for block in &blocks {
-                            push_block(program, block.align, &block.data)
+                            program.data.push_block(&mut program.types, block.align, &block.data)
                         }
-                        let global = program.push_global(Some(def), ty, &value)
+                        let global = program.data.push(Some(def), ty, &value)
                         let value = ComptimeValue.Global(global)
                         return Comptime(ty:, value:)
                     }

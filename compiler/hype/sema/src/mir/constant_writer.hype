@@ -48,7 +48,7 @@ pub(parent) fn constant_data(
             // It holds nothing, so its data is that of a `()`.
             let unit = program.types.intern(TyKind.Unit)
             let value = Constant.zeroed(program.heap, 0)
-            return Some(program.push_global(None, unit, &value))
+            return Some(program.data.push(None, unit, &value))
         },
         .Literal(..) | .Struct(..) | .Variant(..) | .ArrayOf(..) | .Ref(..) | .Unsize(..) => { },
         _ => return None,
@@ -69,7 +69,7 @@ pub(parent) fn constant_data(
     }
     // A struct's fields are written in the order they are set in.
     value.links.as_mut_slice().sort_by(|a, b| a.at.cmp(&b.at))
-    Some(program.push_global(None, ty, &value))
+    Some(program.data.push(None, ty, &value))
 }
 
 impl ConstantWriter {
@@ -83,7 +83,7 @@ impl ConstantWriter {
                 value => self.value.write_value(self.program, at, value),
             },
             .Global(global) => {
-                let (bytes:, links:, ..) = self.program.global(global)
+                let (bytes:, links:, ..) = self.program.data.get(global)
                 let start = usize.from(at)
                 self.value.bytes[start..start + bytes.len()].copy_from(bytes)
                 for link in links {

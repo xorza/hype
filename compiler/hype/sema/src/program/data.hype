@@ -1,0 +1,127 @@
+//! What a program holds as data: the values that comptime computed, and what the compiler makes.
+
+use collections.id.{Run, items_of}
+use collections.interner.StrInterner
+use collections.table.Table
+use core.alloc.Heap
+use core.map.Map
+use core.panic.panic
+use core.string.String
+use core.vec.Vec
+use program.comptime_value.{Constant, Global, GlobalId, GlobalLink, LinkTarget, push_wide}
+use program.def.DefId
+use program.ty.{TyId, TyKind}
+use program.types.Types
+use syntax.number_type.{BitWidth, IntType, Signedness}
+use value.{Value, ValueId}
+
+export struct Data {
+    globals: Table[Global],
+    /// The bytes of the globals, each one's a run.
+    bytes: Vec[u8],
+    /// The references in them, each global's a run.
+    links: Vec[GlobalLink],
+    /// The data of each value that a body lends as a constant.
+    of_values: Map[ValueId, GlobalId],
+}
+
+impl Data {
+    pub fn new(heap: Heap) -> Data {
+        Data(
+            globals: Table.new(heap),
+            bytes: Vec.new(heap),
+            links: Vec.new(heap),
+            of_values: Map.new(heap),
+        )
+    }
+
+    pub fn len(self: &Self) -> usize {
+        self.globals.len()
+    }
+
+    /// The `comptime` binding that the data is the value of, where it is one's.
+    pub fn def_of(self: &Self, global: GlobalId) -> Option[DefId] {
+        self.globals[global].def
+    }
+
+    /// The type and the bytes of a value, and the references among them, in the order of their
+    /// places.
+    export fn get(self: &Self, global: GlobalId) -> (ty: TyId, bytes: &[u8], links: &[GlobalLink]) {
+        let Global(ty:, bytes:, links:, ..) = self.globals[global]
+        (
+            ty:,
+            bytes: items_of(self.bytes.as_slice(), bytes),
+            links: items_of(self.links.as_slice(), links),
+        )
+    }
+
+    pub fn push(self: &mut Self, def: Option[DefId], ty: TyId, value: &Constant) -> GlobalId {
+        let start = self.bytes.len()
+        self.bytes.push_all(value.bytes.as_slice())
+        let bytes = Run.new(start, self.bytes.len())
+        let start = self.links.len()
+        self.links.push_all(value.links.as_slice())
+        let links = Run.new(start, self.links.len())
+        self.globals.push(Global(def:, ty:, bytes:, links:))
+    }
+
+    /// What holds `value`, once [`push_value`](Self.push_value) added it.
+    pub fn of_value(self: &Self, value: ValueId) -> Option[GlobalId] {
+        self.of_values.get(&value).map(|global| *global)
+    }
+
+    /// Adds what holds `value`, of the type `ty`, written out as `data`.
+    pub fn push_value(self: &mut Self, value: ValueId, ty: TyId, data: &Constant) -> GlobalId {
+        let global = self.push(None, ty, data)
+        self.of_values.insert(value, global).drop()
+        global
+    }
+
+    /// What a block of the heap held: an array of numbers of the size it is aligned to.
+    pub fn push_block(self: &mut Self, types: &mut Types, align: u64, data: &Constant) {
+        let width = BitWidth.new(align * 8) else { panic("a value is aligned to 8 bytes at most") }
+        let elem = IntType.Bits(signedness: Signedness.Unsigned, width:)
+        let elem = types.intern(TyKind.Int(elem))
+        self.push_list(types, elem, u64.from(data.bytes.len()) / align, data).drop()
+    }
+
+    /// `len` values of the type `elem`, one after another.
+    fn push_list(
+        self: &mut Self,
+        types: &mut Types,
+        elem: TyId,
+        len: u64,
+        values: &Constant,
+    ) -> GlobalId {
+        let len = types.values.intern(Value.Int(ty: IntType.Usize, bits: len))
+        let array = types.intern(TyKind.ArrayTy(elem:, len:))
+        self.push(None, array, values)
+    }
+
+    /// A slice of `texts`, of the type `ty`, a `&[&Str]`.
+    pub fn push_texts(
+        self: &mut Self,
+        heap: Heap,
+        types: &mut Types,
+        symbols: &mut StrInterner,
+        ty: TyId,
+        texts: &[String],
+    ) -> GlobalId {
+        let text = match types[ty] {
+            .Ref(pointee:, ..) => match types[pointee] {
+                .Slice(text) => text,
+                _ => { panic("it is a slice") },
+            },
+            _ => { panic("a slice is lent") },
+        }
+        mut value = Constant(bytes: Vec.new(heap), links: Vec.new(heap))
+        for one in texts {
+            let target = LinkTarget.Text(symbols.intern(one.as_str()))
+            push_wide(&mut value, target, one.len())
+        }
+        let array = self.push_list(types, text, u64.from(texts.len()), &value)
+        mut value = Constant(bytes: Vec.new(heap), links: Vec.new(heap))
+        push_wide(&mut value, LinkTarget.Global(array), texts.len())
+        self.push(None, ty, &value)
+    }
+}

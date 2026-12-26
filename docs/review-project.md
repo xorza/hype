@@ -2,11 +2,11 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 100 batches with 302 items in nine areas. No question for the owner is open.
+There are 99 batches with 299 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
-| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 17 | 41 |
+| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 16 | 38 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 11 | 29 |
 | `c` | the bootstrap, `compiler/c` | 7 | 18 |
 | `backend` | `ir`, `codegen` and `link` | 25 | 75 |
@@ -515,8 +515,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-tables-13 | The small parts of `Program` | `Program` is parted, the small parts first | - |
-| sema-tables-14 | Sources, types, and what declarations state | The large parts; the loader gives a tree | sema-tables-13 |
+| sema-tables-14 | Sources, types, and what declarations state | The large parts; the loader gives a tree | - |
 | sema-tables-15 | The items of a trait and of an impl | Thirteen loops become two lists | sema-tables-14 |
 | sema-tables-16 | A definition has all its rows | A definition is made in one place | sema-tables-15 |
 | sema-tables-17 | An instance has one state | Six maps become one state | sema-tables-16 |

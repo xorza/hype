@@ -1,0 +1,48 @@
+//! The functions of a program that the compiler supplies.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.map.Map
+use program.bodied_intrinsic.BodiedIntrinsic
+use program.def.DefId
+use program.intrinsic.Intrinsic
+use program.reported.Reported
+
+pub struct Intrinsics {
+    /// What each function marked `@intrinsic` is, where the compiler supplies one of its name.
+    found: Map[DefId, Result[Intrinsic, Reported]],
+    /// The functions of `core` that a backend may have an instruction for.
+    bodied: Map[DefId, BodiedIntrinsic],
+    drop_in_place: Option[DefId],
+}
+
+impl Intrinsics {
+    pub fn new(heap: Heap) -> Intrinsics {
+        Intrinsics(found: Map.new(heap), bodied: Map.new(heap), drop_in_place: None)
+    }
+
+    /// Keeps what the function `def`, marked `@intrinsic`, is, once its signature is read.
+    pub fn insert(self: &mut Self, def: DefId, found: Result[Intrinsic, Reported]) {
+        if found == Ok(Intrinsic.DropInPlace) {
+            self.drop_in_place = Some(def)
+        }
+        self.found.insert(def, found).drop()
+    }
+
+    pub fn get(self: &Self, def: DefId) -> Option[Result[Intrinsic, Reported]] {
+        self.found.get(&def).map(|found| *found)
+    }
+
+    /// The library's `drop_in_place`, where it declares one.
+    pub fn drop_in_place(self: &Self) -> Option[DefId] {
+        self.drop_in_place
+    }
+
+    pub fn insert_bodied(self: &mut Self, def: DefId, intrinsic: BodiedIntrinsic) {
+        self.bodied.insert(def, intrinsic).drop()
+    }
+
+    pub fn bodied(self: &Self, def: DefId) -> Option[BodiedIntrinsic] {
+        self.bodied.get(&def).map(|intrinsic| *intrinsic)
+    }
+}

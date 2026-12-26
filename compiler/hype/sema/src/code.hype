@@ -105,7 +105,7 @@ impl Code {
     export fn around(program: &Program, file: FileId, at: Span) -> Option[Code] {
         let module = program.file_modules[file]?
         let text = program.files[file].text()
-        let bodies = &program.record.as_ref()?.bodies
+        let bodies = &program.editor.as_ref()?.record.bodies
         for (key: def, value: body) in bodies {
             let Def(kind:, module: of, node:, parent:, ..) = program.defs[*def]
             if of != module || kind != DefKind.Fn || parent is .Body(_) {
@@ -121,7 +121,7 @@ impl Code {
 
     /// The body of `def`. `None` where it has none, or as [`around`](Code.around) has it.
     pub fn of(program: &Program, def: DefId) -> Option[Code] {
-        Some(Code.new(program, def, program.record.as_ref()?.bodies.get(&def)?))
+        Some(Code.new(program, def, program.editor.as_ref()?.record.bodies.get(&def)?))
     }
 
     fn new(program: &Program, def: DefId, body: &CheckedBody) -> Code from (program, body) {

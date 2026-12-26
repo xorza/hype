@@ -147,8 +147,8 @@ export fn is_laid_out(program: &Program, ty: TyId) -> bool {
         .ArrayTy(elem:, len:) => {
             program.types.values[len] is .Int(..) && is_laid_out(program, elem)
         },
-        .Closure(..) => match program.closure_tuples.get(&ty) {
-            Some(captures) => is_laid_out(program, *captures),
+        .Closure(..) => match program.closures.tuple(ty) {
+            Some(captures) => is_laid_out(program, captures),
             None => false,
         },
         .StrTy | .Slice(..) | .Dyn(..) | .Param(..) | .Assoc(..) | .Infer(..) | .Error => false,

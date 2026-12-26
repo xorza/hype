@@ -15,9 +15,10 @@ use program.error.effect_error.{EffectDynWhy, EffectError}
 use program.error.resolve_error.{ArgOf, Expected, ResolveError}
 use program.error.trait_error.TraitError
 use program.generic_param.{GenericKind, GenericParam, TyDefault}
-use program.held_later.{DynWritten, NamedType}
+use program.held_later.DynWritten
 use program.lang.LangItem
 use program.lazy.Lazy
+use program.named_values.NamedType
 use program.progress.Read
 use program.reported.Reported
 use program.ty.{
@@ -612,7 +613,7 @@ fn hold_type(resolver: &mut Resolver, def: DefId, args: ArgsId, at: Location) {
     if resolver.program.has_read(Read.Structs) {
         hold_args(resolver, named)
     } else {
-        resolver.program.named_types.push(named)
+        resolver.program.named_values.types.push(named)
     }
 }
 

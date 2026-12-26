@@ -660,7 +660,7 @@ impl Machine {
         while open.last() is Some(next) {
             let next = *next
             let waiting = open.len()
-            let (ty:, bytes:, links:) = program.global(next)
+            let (ty:, bytes:, links:) = program.data.get(next)
             mut pointers = Vec.new(program.heap)
             for link in links {
                 let to = match link.target {

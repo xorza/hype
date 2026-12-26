@@ -328,7 +328,7 @@ impl Symbols {
         mut open = Vec.new(self.heap)
         let made = self.datum_of(program, global, &mut open)
         while open.pop() is Some((datum:, global:)) {
-            for link in program.global(global).links {
+            for link in program.data.get(global).links {
                 let target = match link.target {
                     .Text(text) => self.text(program, text),
                     .Global(global) => self.datum_of(program, global, &mut open),
@@ -352,7 +352,7 @@ impl Symbols {
         if self.globals.get(&global) is Some(datum) {
             return *datum
         }
-        let (ty:, bytes:, links:) = program.global(global)
+        let (ty:, bytes:, links:) = program.data.get(global)
         let layout = layout(program, ty) else { panic("a comptime value's type is no error") }
         let align = usize.from(layout.align)
         let kind = if links.is_empty() { DatumKind.ReadOnly } else { DatumKind.Addresses }

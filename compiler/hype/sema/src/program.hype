@@ -1,5 +1,5 @@
 use collections.bit_set.BitSet
-use collections.id.{Id, Run, items_of}
+use collections.id.{Id, Run}
 use collections.interner.{Interner, SliceInterner, StrInterner}
 use collections.table.{SideTable, Table}
 use core.alloc.Heap
@@ -20,11 +20,15 @@ use manifest.workspace.Workspace
 use mir.Mir
 use program.adt_region.AdtRegion
 use program.bodied_intrinsic.BodiedIntrinsic
-use program.comptime_value.{Comptime, ComptimeOf, Constant, Global, GlobalId, GlobalLink}
+use program.closures.Closures
+use program.comptime_value.{Comptime, ComptimeOf}
+use program.comptimes.Comptimes
 use program.condition.{ConditionId, Conditions}
 use program.cursor.{Cursor, Slot}
+use program.data.Data
 use program.def.{Def, DefId, DefKind, Parent}
 use program.destroys.Destroys
+use program.editor.Editor
 use program.entry.Tests
 use program.error.SemaError
 use program.error.comptime_error.ComptimeError
@@ -32,26 +36,29 @@ use program.error.package_error.PackageError
 use program.error.trait_error.NoDyn
 use program.field.Field
 use program.filled.Filled
-use program.frame.Frame
+use program.frames.Frames
 use program.generic_param.GenericParam
 use program.goal.{AssocWalk, Goal, Source, Unmet}
-use program.held_later.{DynWritten, NamedAt, NamedType, StatedWritten, UnsureFn}
+use program.held_later.{DynWritten, StatedWritten}
 use program.impl_block.{ImplBlock, ImplId}
 use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
 use program.intrinsic.Intrinsic
+use program.intrinsics.Intrinsics
 use program.laid.{Laid, Unlaid}
 use program.lang.{LangItem, LangItems}
 use program.lang_shapes.{LangShapes, LangTy}
 use program.lazy.Lazy
 use program.limits.{COMPTIME_DEPTH_MAX, COMPTIME_LEVELS_MAX, Limits, RUN}
+use program.markers.Markers
 use program.member_key.{ImplItemKey, MemberKey, NodeKey, OwnedName, TraitItem}
 use program.module.{EXTENSION, FOLDER, Module, ModuleId}
 use program.must_close.MustClose
+use program.named_values.NamedValues
 use program.names.{PathKind, args_text, args_ty, def_path, instance_path, item_name}
 use program.options.{OPTIONS, Options, Shared}
 use program.package.{Package, PackageId, PackagePlace}
 use program.progress.{Progress, Read}
-use program.record.{Meaning, Record}
+use program.record.Meaning
 use program.reported.Reported
 use program.result_source.ResultSource
 use program.shape.Shape
@@ -75,7 +82,6 @@ use syntax.token.TokenId
 use target.platform.Target
 use value.{Value, ValueId}
 use value.int.value
-use value.layout.Layout
 use value.symbol.Symbol
 
 /// Everything known about the packages being compiled, and the one owner of it. It reads no
@@ -138,9 +144,6 @@ export struct Program {
     /// The bounds that hold inside an item or a block with an unread one: its own, and that each
     /// type so bounded is copied, as the one unread may have said.
     pub assumed_bounds: Map[BoundsOf, Run],
-    /// The types named with arguments before every declaration is read, which are still to be held to
-    /// the bounds they state.
-    pub named_types: Vec[NamedType],
     /// Each associated type with a bound of its own.
     pub bounded_assocs: Vec[BoundedAssoc],
     /// Each definition's run of `predicates`: a trait's holds what it bounds `Self` by.
@@ -216,11 +219,7 @@ export struct Program {
     /// Why each other struct and enum of no parameter has no layout, once one is asked.
     pub unlaid: Map[TyId, Unlaid],
     pub field_offsets: Vec[u64],
-    /// The frame of each instance that may wait, once every instance is made.
-    export frames: Map[InstanceId, Frame],
-    /// The room each type of an `async` closure has for its run, once every instance is made. None is
-    /// made of one that nothing runs.
-    pub closure_rooms: Map[TyId, Layout],
+    export frames: Frames,
     /// Every instance of a function a body without an error is, or calls.
     export instances: Interner[Instance],
     /// The call each instance of a generic function was first reached by.
@@ -249,45 +248,16 @@ export struct Program {
     /// The trait's function that each function of an impl gives, for what the impl has the trait's
     /// parameters stand for: what a caller knows it by.
     pub trait_fns: Map[DefId, Instance],
-    /// What each closure captures, as a tuple of a field for each, by the name it has in
-    /// the body: `&T`, `&mut T` or `T`, in the types of the body's own parameters. `()`
-    /// where it captures nothing.
-    pub closure_captures: Map[DefId, TyId],
-    /// The effects each closure holds what is passed for, each by the name of the field.
-    pub closure_effects: Map[DefId, Vec[(field: Symbol, effect_def: DefId)]],
-    /// The function the compiler supplies that each function marked `@intrinsic` is, where
-    /// it supplies one of its name.
-    pub intrinsics: Map[DefId, Result[Intrinsic, Reported]],
-    /// The functions of `core` that a backend may have an instruction for.
-    pub bodied_intrinsics: Map[DefId, BodiedIntrinsic],
-    /// The captures of each closure type a body holds, with its arguments put in.
-    pub closure_tuples: Map[TyId, TyId],
+    pub closures: Closures,
+    pub intrinsics: Intrinsics,
     /// Whether each function's body is checked, which is done when first asked for: by the
     /// check of every one, or by a comptime value that runs it.
     pub bodies: SideTable[Def, Lazy[()]],
-    /// What each `comptime` binding and condition computes, when first named.
-    pub comptimes: SideTable[Def, Lazy[Comptime]],
-    /// What each constant of an `impl` block with parameters computes in an instance.
-    pub instance_comptimes: Map[InstanceId, Lazy[Comptime]],
-    /// The data of each value that a body lends as such a constant.
-    pub value_globals: Map[ValueId, GlobalId],
+    pub comptimes: Comptimes,
     /// The type each name for one stands for.
     pub type_names: SideTable[Def, Lazy[TyId]],
-    /// The comptime values being computed, the innermost last: each waits on the next.
-    pub comptime_chain: Vec[DefId],
-    /// How many levels the trees have together of the values in `comptime_chain`, and of the functions that
-    /// are checked as one of them runs them.
-    pub comptime_levels: usize,
-    /// The values comptime computed that are bytes, each one's a run of `global_bytes`.
-    pub globals: Table[Global],
-    pub global_bytes: Vec[u8],
-    /// The references in them, each global's a run.
-    pub global_links: Vec[GlobalLink],
-    /// The structs and enums whose fields' types name a value: it is computed after they are read.
-    pub value_fields: Set[DefId],
-    /// Where each value that a type holds the name of is named.
-    pub named_at: Map[ValueId, Vec[NamedAt]],
-    pub unsure_fns: Vec[UnsureFn],
+    export data: Data,
+    pub named_values: NamedValues,
     pub limits: Limits,
     pub told: Told,
     /// Each struct with a `comptime if` or a `comptime for` among its members. Its own fields
@@ -296,13 +266,7 @@ export struct Program {
     /// are its shape's.
     pub derived: BitSet[Def],
     pub shapes: Map[TyId, Shape],
-    /// The program's own markers, a comptime value each, those of one item together.
-    pub markers: Vec[DefId],
-    /// The run of `markers` each field, variant, type and function that has any has, by its node.
-    pub marker_runs: Map[NodeKey, Run],
-    /// What `@deprecated` says of each function, type, trait, effect, `comptime` binding, field
-    /// and variant that has it, by its node.
-    export deprecated: Map[NodeKey, Symbol],
+    export markers: Markers,
     /// Where each thing is there.
     pub conditions: Conditions,
     /// Whether the tests are built, or the benches: what `test` and `bench` are in a condition.
@@ -311,10 +275,8 @@ export struct Program {
     pub progress: Progress,
     /// Those of the program this one is read after, less those that are taken.
     pub trees: Trees,
-    /// What each name of its files stands for, where an editor asks.
-    export record: Option[Record],
-    /// The name an editor asks about, where it asks.
-    export cursor: Option[Cursor],
+    /// What an editor asks, where the program is one's.
+    export editor: Option[Editor],
 }
 
 /// The arguments of a definition with no generic parameters: the first list, as
@@ -371,7 +333,6 @@ impl Program {
             stated_written: Vec.new(heap),
             unread_bounds: Vec.new(heap),
             assumed_bounds: Map.new(heap),
-            named_types: Vec.new(heap),
             bounded_assocs: Vec.new(heap),
             bounds: SideTable.new(heap),
             impl_bounds: SideTable.new(heap),
@@ -407,8 +368,7 @@ impl Program {
             laid: Map.new(heap),
             unlaid: Map.new(heap),
             field_offsets: Vec.new(heap),
-            frames: Map.new(heap),
-            closure_rooms: Map.new(heap),
+            frames: Frames.new(heap),
             instances: Interner.new(heap),
             callers: Map.new(heap),
             mirs: Map.new(heap),
@@ -420,38 +380,24 @@ impl Program {
             dyns_written: Vec.new(heap),
             dyn_refusals: Map.new(heap),
             trait_fns: Map.new(heap),
-            closure_captures: Map.new(heap),
-            closure_effects: Map.new(heap),
-            intrinsics: Map.new(heap),
-            bodied_intrinsics: Map.new(heap),
-            closure_tuples: Map.new(heap),
+            closures: Closures.new(heap),
+            intrinsics: Intrinsics.new(heap),
             bodies: SideTable.new(heap),
-            comptimes: SideTable.new(heap),
-            instance_comptimes: Map.new(heap),
-            value_globals: Map.new(heap),
+            comptimes: Comptimes.new(heap),
             type_names: SideTable.new(heap),
-            comptime_chain: Vec.new(heap),
-            comptime_levels: 0,
-            globals: Table.new(heap),
-            global_bytes: Vec.new(heap),
-            global_links: Vec.new(heap),
-            value_fields: Set.new(heap),
-            named_at: Map.new(heap),
-            unsure_fns: Vec.new(heap),
+            data: Data.new(heap),
+            named_values: NamedValues.new(heap),
             limits: RUN,
             told: Told.new(heap),
             derived: BitSet.new(heap, 0),
             shapes: Map.new(heap),
-            markers: Vec.new(heap),
-            marker_runs: Map.new(heap),
-            deprecated: Map.new(heap),
+            markers: Markers.new(heap),
             conditions: Conditions.new(heap),
             builds: None,
             defaults_taken: Vec.new(heap),
             progress: Progress.Unread,
             trees: Trees.new(heap, Unreadable.Kept),
-            record: None,
-            cursor: None,
+            editor: None,
         )
     }
 
@@ -464,7 +410,7 @@ impl Program {
             Some(before) => Trees.of(heap, before.move()),
             None => Trees.new(heap, Unreadable.LeftOut),
         }
-        program.record = Some(Record.new(heap))
+        program.editor = Some(Editor.new(heap))
         program
     }
 
@@ -810,25 +756,19 @@ impl Program {
         at: Location,
         compute: fn(&mut Self) -> Result[Comptime, Reported],
     ) -> Result[Comptime, Reported] {
-        let (def:, found:) = match of {
-            .Def(def) => (def:, found: self.comptimes[def]),
-            .Instance(instance) => (
-                def: self.instances[instance].def,
-                found: match self.instance_comptimes.get(&instance) {
-                    Some(found) => *found,
-                    None => Lazy.Pending,
-                },
-            ),
+        let def = match of {
+            .Def(def) => def,
+            .Instance(instance) => self.instances[instance].def,
         }
-        match found {
+        match self.comptimes.get(of) {
             .Done(done) => return done,
             .Running => fail self.comptime_cycle(def, at),
             .Pending => { },
         }
         let done = self.nested(def, at, move |program| {
-            program.keep_computed(of, Lazy.Running)
+            program.comptimes.set(of, Lazy.Running)
             let done = compute(program)
-            program.keep_computed(of, Lazy.Done(done))
+            program.comptimes.set(of, Lazy.Done(done))
             Ok(done)
         })?
         done
@@ -843,24 +783,22 @@ impl Program {
         at: Location,
         work: fn(&mut Self) -> Result[T, Reported],
     ) -> Result[T, Reported] {
-        if self.comptime_chain.len() > COMPTIME_DEPTH_MAX {
+        if self.comptimes.depth() > COMPTIME_DEPTH_MAX {
             fail self.report(
                 SemaError.Comptime(ComptimeError.ComptimeTooDeep(max: COMPTIME_DEPTH_MAX, at:)),
             )
         }
         let height = self.def_height(def)
-        if self.comptime_levels + height > COMPTIME_LEVELS_MAX {
+        if self.comptimes.levels() + height > COMPTIME_LEVELS_MAX {
             fail self.report(
                 SemaError.Comptime(
                     ComptimeError.ComptimeNestsTooDeep(max: COMPTIME_LEVELS_MAX, at:),
                 ),
             )
         }
-        self.comptime_chain.push(def)
-        self.comptime_levels += height
+        self.comptimes.enter(def, height)
         let done = work(self)
-        self.comptime_levels -= height
-        self.comptime_chain.pop().drop()
+        self.comptimes.leave(height)
         done
     }
 
@@ -868,13 +806,6 @@ impl Program {
     pub fn def_height(self: &Self, def: DefId) -> usize {
         let Def(module:, node:, ..) = self.defs[def]
         self.asts[self.modules[module].file].height(node)
-    }
-
-    fn keep_computed(self: &mut Self, of: ComptimeOf, computed: Lazy[Comptime]) {
-        match of {
-            .Def(def) => { self.comptimes[def] = computed },
-            .Instance(instance) => self.instance_comptimes.insert(instance, computed).drop(),
-        }
     }
 
     /// Reports that what `def` computes, or its type, needs itself, named at `at`.
@@ -895,8 +826,7 @@ impl Program {
         assert(variants == id)
         let body = self.bodies.push(Lazy.Pending)
         assert(body == id)
-        let computed = self.comptimes.push(Lazy.Pending)
-        assert(computed == id)
+        self.comptimes.add_def(id)
         let type_name = self.type_names.push(Lazy.Pending)
         assert(type_name == id)
         id
@@ -905,12 +835,18 @@ impl Program {
     /// Has the check say what may stand where `name` does, which no text but an editor's declares or names.
     export fn complete_at(self: &mut Self, name: &Str) {
         assert(self.progress is .Unread)
-        self.cursor = Some(Cursor(name: self.symbols.intern(name), slot: None))
+        let editor = self.editor.as_mut() else { panic("an editor asks it") }
+        editor.cursor = Some(Cursor(name: self.symbols.intern(name), slot: None))
+    }
+
+    /// The name an editor asks about, where one asks.
+    pub fn asked_name(self: &Self) -> Option[Symbol] {
+        Some(self.editor.as_ref()?.cursor.as_ref()?.name)
     }
 
     /// Keeps what may stand at the cursor, the first time, and gives whether it is that.
     pub fn offer(self: &mut Self, slot: Slot) -> bool {
-        if &mut self.cursor is Some(cursor) {
+        if &mut self.editor is Some(Editor(cursor: Some(cursor), ..)) {
             if cursor.slot is None {
                 cursor.slot = Some(slot.move())
                 return true
@@ -921,14 +857,14 @@ impl Program {
 
     /// Keeps what the name that starts at `start` stands for, where the program is an editor's.
     pub fn note(self: &mut Self, file: FileId, start: usize, meaning: Meaning) {
-        if &mut self.record is Some(record) {
-            record.name(file, start, meaning)
+        if &mut self.editor is Some(editor) {
+            editor.record.name(file, start, meaning)
         }
     }
 
     /// Keeps where a definition's name is written, of one that has a name.
     fn note_def(self: &mut Self, def: &Def) {
-        if self.record is None || def.kind == DefKind.Closure {
+        if self.editor is None || def.kind == DefKind.Closure {
             return
         }
         let file = self.modules[def.module].file
@@ -1182,15 +1118,15 @@ impl Program {
     /// The function the compiler supplies an instance is of, where it is one a call of it
     /// runs with no body: `drop_in_place` has one, which a table names.
     export fn intrinsic_of(self: &Self, instance: InstanceId) -> Option[Intrinsic] {
-        match self.intrinsics.get(&self.instances[instance].def) {
-            Some(Ok(intrinsic)) => (*intrinsic != Intrinsic.DropInPlace).then(|| *intrinsic),
+        match self.intrinsics.get(self.instances[instance].def) {
+            Some(Ok(intrinsic)) => (intrinsic != Intrinsic.DropInPlace).then(|| intrinsic),
             _ => None,
         }
     }
 
     /// What an instance is of the functions of `core` that a backend may have an instruction for.
     export fn bodied_intrinsic_of(self: &Self, instance: InstanceId) -> Option[BodiedIntrinsic] {
-        self.bodied_intrinsics.get(&self.instances[instance].def).map(|intrinsic| *intrinsic)
+        self.intrinsics.bodied(self.instances[instance].def)
     }
 
     /// The number that the last generic parameter of an instance is given, which is a value.
@@ -1294,11 +1230,6 @@ impl Program {
         source.slice(ast.tokens().span(source.text(), library))
     }
 
-    /// The types of a list a call through a table names.
-    export fn ty_list(self: &Self, tys: TysId) -> &[TyId] {
-        self.types.lists.get(tys)
-    }
-
     /// Whether a call of the function `def` gives it arguments past its parameters.
     export fn arity(self: &Self, def: DefId) -> Arity {
         self.signature(def).arity
@@ -1337,35 +1268,6 @@ impl Program {
     /// A value a body names.
     export fn value(self: &Self, value: ValueId) -> Value {
         self.types.values[value]
-    }
-
-    pub fn push_global(
-        self: &mut Self,
-        def: Option[DefId],
-        ty: TyId,
-        value: &Constant,
-    ) -> GlobalId {
-        let start = self.global_bytes.len()
-        self.global_bytes.push_all(value.bytes.as_slice())
-        let bytes = Run.new(start, self.global_bytes.len())
-        let start = self.global_links.len()
-        self.global_links.push_all(value.links.as_slice())
-        let links = Run.new(start, self.global_links.len())
-        self.globals.push(Global(def:, ty:, bytes:, links:))
-    }
-
-    /// The type and the bytes of a value the program holds as data, and the references among
-    /// them, in the order of their places.
-    export fn global(
-        self: &Self,
-        global: GlobalId,
-    ) -> (ty: TyId, bytes: &[u8], links: &[GlobalLink]) {
-        let Global(ty:, bytes:, links:, ..) = self.globals[global]
-        (
-            ty:,
-            bytes: items_of(self.global_bytes.as_slice(), bytes),
-            links: items_of(self.global_links.as_slice(), links),
-        )
     }
 
     /// The text of a string literal.

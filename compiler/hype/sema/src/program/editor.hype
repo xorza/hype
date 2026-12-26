@@ -1,0 +1,18 @@
+//! What an editor asks of the check of its program.
+
+use core.alloc.Heap
+use program.cursor.Cursor
+use program.record.Record
+
+export struct Editor {
+    /// What each name of the program's files stands for.
+    export record: Record,
+    /// The name it asks about, where it asks.
+    export cursor: Option[Cursor],
+}
+
+impl Editor {
+    pub fn new(heap: Heap) -> Editor {
+        Editor(record: Record.new(heap), cursor: None)
+    }
+}

@@ -351,8 +351,7 @@ fn solve_thread(
         },
         .Closure(ClosureTy(def: closure, ..)) => {
             fill_closure(program, ty)
-            let effects = program.closure_effects.get(&closure)
-            let effects = effects else { panic("a closure's captures are settled") }
+            let effects = program.closures.effects(closure)
             if effects.iter().find(|used| !is_shared_effect(program, used.effect_def)) is
                     Some(used) {
                 fail search.unmet(program.heap, goal, UnmetWhy.Uses(used.effect_def))

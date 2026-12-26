@@ -100,7 +100,7 @@ pub(parent) fn no_method(
     name: TokenId,
 ) -> Reported {
     let at = checker.names.at_token(name)
-    if checker.names.program.record is Some(_) {
+    if checker.names.program.editor is Some(_) {
         let symbol = checker.names.symbol(name)
         mut traits: Vec[DefId] = Vec.new(checker.heap)
         for candidate in traits_of(checker, ty, Sought.All) {
@@ -108,8 +108,8 @@ pub(parent) fn no_method(
                 traits.push(candidate.def)
             }
         }
-        if &mut checker.names.program.record is Some(record) {
-            record.missing_traits.add(at, Some(traits.move()))
+        if &mut checker.names.program.editor is Some(editor) {
+            editor.record.missing_traits.add(at, Some(traits.move()))
         }
     }
     checker.names.error(SemaError.Check(CheckError.NoMethod(of:, at:)))

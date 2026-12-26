@@ -44,7 +44,7 @@ pub fn named_whole(program: &Program, file: FileId, selection: Span) -> Option[N
 }
 
 pub fn names_of(program: &Program, file: FileId) -> Option[&Set[NameUse]] {
-    program.record.as_ref()?.names_of(file)
+    program.editor.as_ref()?.record.names_of(file)
 }
 
 /// The name that ends at `offset` is meant where none starts there.
@@ -122,10 +122,10 @@ export fn type_definitions(program: &Program, file: FileId, offset: usize) -> Ve
 fn ty_of(program: &Program, meaning: Meaning) -> Option[TyId] {
     let node = match meaning {
         .Declared(node) => node,
-        .Binding(place) => return Some(program.record.as_ref()?.holds_of(place)?.ty),
+        .Binding(place) => return Some(program.editor.as_ref()?.record.holds_of(place)?.ty),
         .Module(..) | .Undeclared => return None,
     }
-    let field = program.record.as_ref()?.field_ty(node)
+    let field = program.editor.as_ref()?.record.field_ty(node)
     if field is Some(_) {
         return field
     }

@@ -147,7 +147,7 @@ export fn completion(
     asked: &AskedText,
     text: &Str,
 ) -> Option[Completion] {
-    let slot = program.cursor.as_ref()?.slot.as_ref()?
+    let slot = program.editor.as_ref()?.cursor.as_ref()?.slot.as_ref()?
     let module = program.file_modules[file]?
     let typed = &text[asked.word.start()..asked.cursor]
     let after = &text[asked.word.end()..]

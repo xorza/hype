@@ -19,7 +19,7 @@ use syntax.number_type.IntType
 use types.layouts.position_ty
 use types.ownership.{has_destructor, may_destroy}
 use types.solve.solve
-use types.vtable.{DROP_SLOT, drop_in_place}
+use types.vtable.DROP_SLOT
 use value.Value
 use value.bin_op.BinOp
 
@@ -121,7 +121,7 @@ impl Destroyer {
             },
             .Dyn(..) | .Fn(..) => {
                 // No table says how to end what it is of where `core` declares no `drop_in_place`.
-                if drop_in_place(self.program) is None {
+                if self.program.intrinsics.drop_in_place() is None {
                     return next
                 }
                 // A `fn` held by value says where its closure is itself.

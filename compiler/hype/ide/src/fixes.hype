@@ -42,7 +42,8 @@ pub fn write_arms(
     let heap = program.heap
     let ast = program.ast(file)
     let text = program.files()[file].text()
-    let record = program.record.as_ref() else { panic("an editor's program has one") }
+    let editor = program.editor.as_ref() else { panic("an editor's program has one") }
+    let record = &editor.record
     let arms = record.missing_arms.get(Location(file:, span: at)) else {
         panic("they were offered")
     }
@@ -179,7 +180,7 @@ pub fn mut_of(program: &Program, file: FileId, name: Span) -> Option[(at: Span, 
     let is_alone = statement is Some(pattern) && ast.node(pattern) == Node.Name
     if !is_alone {
         // What a pattern binds to a reference is no place of its own.
-        let held = program.record.as_ref()?.holds_of(TokenKey(file:, token:))?
+        let held = program.editor.as_ref()?.record.holds_of(TokenKey(file:, token:))?
         if program.types[held.ty] is .Ref(..) {
             return None
         }

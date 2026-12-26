@@ -13,18 +13,15 @@ use types.subst.{subst, subst_in}
 /// Finds the captures of a closure type, with its arguments put in, where they are not
 /// found yet: of a closure whose captures are known.
 pub(parent) fn fill_closure(program: &mut Program, closure: TyId) {
-    if program.closure_tuples.contains(&closure) {
+    if program.closures.tuple(closure) is Some(_) {
         return
     }
     let (def:, args:) = match program.types[closure] {
         .Closure(ClosureTy(def:, args:)) => (def:, args:),
         _ => { panic("a closure's captures are a closure type's") },
     }
-    let declared = *(program.closure_captures.get(&def) else {
-        panic("a closure's captures are known once its body is checked")
-    })
-    let captures = subst(program, declared, args)
-    program.closure_tuples.insert(closure, captures).drop()
+    let captures = subst(program, program.closures.captures(def), args)
+    program.closures.insert_tuple(closure, captures)
 }
 
 /// Each of a list of types with the arguments `args` put in, as [`subst_in`] does.

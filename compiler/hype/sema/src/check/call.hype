@@ -1149,7 +1149,7 @@ pub(parent) fn call_function(
         },
         _ => { },
     }
-    if checker.names.program.intrinsics.get(&def) is Some(Ok(.NotImplemented)) {
+    if checker.names.program.intrinsics.get(def) is Some(Ok(.NotImplemented)) {
         let at = checker.names.at(node)
         warn(checker.names.program, Warning(kind: WarningKind.NotImplemented, at:))
     }

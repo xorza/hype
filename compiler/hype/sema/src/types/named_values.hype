@@ -5,7 +5,6 @@
 
 use check.comptime_value.comptime_of
 use core.iter.Iterator
-use core.mem.replace
 use core.panic.panic
 use core.vec.Vec
 use program.{NO_ARGS, Program}
@@ -13,7 +12,6 @@ use program.adt.adt_fields
 use program.def.DefId
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
-use program.held_later.NamedAt
 use program.lazy.Lazy
 use program.progress.Read
 use program.reported.Reported
@@ -31,11 +29,7 @@ pub fn named_value(program: &mut Program, def: DefId, ty: IntType, at: Location)
     let value = program.types.values.intern(
         Value.Named(def: NamedId(index: def.index()), name:, ty:),
     )
-    let at = NamedAt(at:, is_refused: false)
-    match program.named_at.get_mut(&value) {
-        Some(places) => places.push(at),
-        None => program.named_at.insert(value, Vec.from(program.heap, [at])).drop(),
-    }
+    program.named_values.push(program.heap, value, at)
     value
 }
 
@@ -69,28 +63,21 @@ pub fn compute_named(program: &mut Program, named: ValueId, nth: usize) -> Resul
     if computed_arg(program, def_named(def), ty, at)? is Some(_) {
         return Ok(())
     }
-    let places = program.named_at.get_mut(&named) else { panic("a name has its places") }
-    if !replace(&mut places[nth].is_refused, true) {
+    if program.named_values.refuse(named, nth) {
         let ty = program.types.intern(TyKind.Int(ty))
         program.report(SemaError.Resolve(ResolveError.ValueArg(ty:, at:))).drop()
     }
     fail program.assert_reported()
 }
 
-/// The places that name `value`.
-pub fn places_of(program: &Program, value: ValueId) -> &[NamedAt] {
-    let places = program.named_at.get(&value) else { panic("a name has its places") }
-    places.as_slice()
-}
-
 /// The place `nth` of those that name `value`.
 pub fn location_named(program: &Program, value: ValueId, nth: usize) -> Location {
-    places_of(program, value)[nth].at
+    program.named_values.places(value)[nth].at
 }
 
 /// Which of the places that name `value` is in `within`, if one is.
 pub fn place_named(program: &Program, value: ValueId, within: Location) -> Option[usize] {
-    places_of(program, value).iter().position(|place| within.holds(place.at))
+    program.named_values.places(value).iter().position(|place| within.holds(place.at))
 }
 
 /// `ty`, which is written in `within`, with each value it names in the name's place once values may
@@ -117,7 +104,7 @@ pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
 
 /// Puts the values that the fields of `def`, a struct or an enum, name into their types.
 pub fn settle_fields(program: &mut Program, def: DefId) {
-    if !program.has_read(Read.Structs) || !program.value_fields.contains(&def) {
+    if !program.has_read(Read.Structs) || !program.named_values.of_fields.contains(&def) {
         return
     }
     let fields = adt_fields(program, def) else { panic("its fields are read") }

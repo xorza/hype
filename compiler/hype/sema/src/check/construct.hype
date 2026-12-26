@@ -612,11 +612,11 @@ fn named_inits(
                 missing.push(field)
             }
         }
-        if !missing.is_empty() && checker.names.program.record is Some(_) {
+        if !missing.is_empty() && checker.names.program.editor is Some(_) {
             let at = checker.names.at(node)
             let fields = missing_fields(checker, of, missing.as_slice(), at)
-            if &mut checker.names.program.record is Some(record) {
-                record.missing_fields.add(at, fields.move())
+            if &mut checker.names.program.editor is Some(editor) {
+                editor.record.missing_fields.add(at, fields.move())
             }
         }
     }

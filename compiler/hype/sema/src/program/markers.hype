@@ -1,0 +1,55 @@
+//! What the markers say of each field, variant, type and function, by its node.
+
+use collections.id.{NO_RUN, Run}
+use core.alloc.Heap
+use core.hash.Hash
+use core.map.Map
+use core.panic.assert
+use core.vec.Vec
+use program.def.DefId
+use program.member_key.NodeKey
+use value.symbol.Symbol
+
+export struct Markers {
+    /// The program's own, a comptime value each, those of one item together.
+    own: Vec[DefId],
+    /// The run of `own` of each item that has any.
+    runs: Map[NodeKey, Run],
+    /// What `@deprecated` says of each that has it.
+    export deprecated: Map[NodeKey, Symbol],
+}
+
+impl Markers {
+    pub fn new(heap: Heap) -> Markers {
+        Markers(own: Vec.new(heap), runs: Map.new(heap), deprecated: Map.new(heap))
+    }
+
+    /// Adds `marker`, one of the program's own, to `of`, whose others were added just before.
+    pub fn push(self: &mut Self, of: NodeKey, marker: DefId) {
+        let start = self.own.len()
+        self.own.push(marker)
+        if self.runs.get_mut(&of) is Some(run) {
+            assert(run.end() == start)
+            *run = Run.new(run.start(), start + 1)
+        } else {
+            self.runs.insert(of, Run.new(start, start + 1)).drop()
+        }
+    }
+
+    /// The run of the program's own that `of` has.
+    pub fn of(self: &Self, of: NodeKey) -> Run {
+        match self.runs.get(&of) {
+            Some(run) => *run,
+            None => NO_RUN,
+        }
+    }
+
+    /// The run of each item that has some.
+    pub fn runs(self: &Self) -> &Map[NodeKey, Run] {
+        &self.runs
+    }
+
+    pub fn get(self: &Self, nth: usize) -> DefId {
+        self.own[nth]
+    }
+}

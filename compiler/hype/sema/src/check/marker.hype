@@ -6,7 +6,7 @@ use check.construct.struct_value
 use check.literal.constant
 use check.pattern.constructor
 use check.traits.has_bound_method
-use collections.id.Run
+use collections.id.NO_RUN
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
@@ -60,13 +60,13 @@ pub(parent) fn marker_value(checker: &mut Checker, value: NodeId) -> ExprId {
 pub(parent) fn markers(checker: &mut Checker) {
     let program = &mut *checker.names.program
     mut runs = Vec.new(checker.heap)
-    for (value: item, ..) in &program.marker_runs {
+    for (value: item, ..) in program.markers.runs() {
         runs.push(*item)
     }
     for run in runs.move() {
         mut found: Vec[(ty: TyId, def: DefId)] = Vec.new(checker.heap)
         for nth in run {
-            let marker = program.markers[nth]
+            let marker = program.markers.get(nth)
             let at = program.def_location(marker)
             // What is wrong with it is reported.
             let computed = comptime_of(program, marker, at, &[]) catch _ { continue }
@@ -134,8 +134,8 @@ pub(parent) fn marker_read(
         _ => None,
     }
     let run = match of {
-        Some(of) => checker.names.program.marker_runs.get(&of).map(|found| *found),
-        None => None,
+        Some(of) => checker.names.program.markers.of(of),
+        None => NO_RUN,
     }
     let of = checker.names.nth(args, 0)
     let ty = types.ty(&mut checker.names, of, Audience.Module)
@@ -143,8 +143,8 @@ pub(parent) fn marker_read(
         return Some(checker.error_expr(node))
     }
     mut found = None
-    for nth in (run else Run.new(0, 0)) {
-        let marker = checker.names.program.markers[nth]
+    for nth in run {
+        let marker = checker.names.program.markers.get(nth)
         let at = checker.names.at(node)
         match comptime_of(checker.names.program, marker, at, &[]) {
             Ok(computed) => if computed.ty == ty && found is None { found = Some(marker) } else { },

@@ -20,12 +20,13 @@ use program.error.resolve_error.{Expected, ResolveError}
 use program.error.trait_error.TraitError
 use program.generic_param.{own_args, param_arg}
 use program.goal.{SUPERTRAITS_MAX, Step, Unmet, self_arg}
-use program.held_later.{StatedWritten, UnsureFn}
+use program.held_later.StatedWritten
 use program.impl_block.{ImplBlock, ImplId, ImplOf}
 use program.instance.{DefaultTaken, Instance, specialized}
 use program.lang.LangItem
 use program.lazy.Lazy
 use program.member_key.{ImplItemKey, MemberKey}
+use program.named_values.UnsureFn
 use program.progress.{Progress, Read}
 use program.reported.Reported
 use program.signature.FnTypes
@@ -1051,7 +1052,7 @@ fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
             resolver.program.defaults_taken.push(DefaultTaken(item:, args:, at:))
         }
     }
-    if resolver.program.record is Some(_) {
+    if resolver.program.editor is Some(_) {
         // An editor writes them, by what their names stand for.
         for item in lacked.move() {
             signature(resolver, item).drop()
@@ -1180,7 +1181,9 @@ fn is_fn_of_trait(
         let written = signature.types()
         let stated = FnTypes(params:, ret:)
         if is_unsure(resolver.program, written) || is_unsure(resolver.program, stated) {
-            resolver.program.unsure_fns.push(UnsureFn(def:, declared:, written:, stated:))
+            resolver.program.named_values.unsure_fns.push(
+                UnsureFn(def:, declared:, written:, stated:),
+            )
         }
         resolver.program.trait_fns.insert(def, Instance(def: declared, args:)).drop()
         resolver.program.signatures[def] = Lazy.Done(Ok(signature.of_types(stated)))

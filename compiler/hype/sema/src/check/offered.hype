@@ -225,7 +225,7 @@ fn offer_functions(
 /// Says which fields may be named in `written`, the fields of a value or a pattern of `of`, where the cursor
 /// is among them.
 pub(parent) fn among_fields(checker: &mut Checker, of: FieldsOf, written: NodeList) {
-    if checker.names.program.cursor is None {
+    if checker.names.program.asked_name() is None {
         return
     }
     mut has_cursor = false
