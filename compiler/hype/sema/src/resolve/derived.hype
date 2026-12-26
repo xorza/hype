@@ -21,10 +21,11 @@ use program.regions.{arg_regions, field_regions, region_count}
 use program.reported.Reported
 use program.shape.ShapeRegions
 use program.ty.{TyId, TyKind}
-use resolve.{Local, Resolver, types}
+use resolve.{Resolver, types}
 use resolve.adts.{each_member, member_markers, stored_ty}
 use resolve.conditions.known_where
 use resolve.reflection.{Turns, field_type, holds, reflected, turns}
+use resolve.scope.{Local, Scope}
 use syntax.node.{Node, NodeId, NodeList}
 
 /// What reading the fields of one type of a derived struct holds.
@@ -75,16 +76,16 @@ fn declared_member(resolver: &mut Resolver, def: DefId, member: NodeId) -> Resul
         .Members(members) => declared_members(resolver, def, members),
         .Comptime(inner) => declared_member(resolver, def, inner),
         .If(condition:, then:, otherwise:) => {
-            let around = resolver.known
-            resolver.known = known_where(resolver, condition, true)
+            let around = resolver.scope.known
+            resolver.scope.known = known_where(resolver, condition, true)
             let then = declared_member(resolver, def, then)
-            resolver.known = around
-            resolver.known = known_where(resolver, condition, false)
+            resolver.scope.known = around
+            resolver.scope.known = known_where(resolver, condition, false)
             let otherwise = match otherwise {
                 Some(node) => declared_member(resolver, def, node),
                 None => Ok(()),
             }
-            resolver.known = around
+            resolver.scope.known = around
             match then {
                 Ok(_) => otherwise,
                 Err(reported) => fail reported,
@@ -92,10 +93,10 @@ fn declared_member(resolver: &mut Resolver, def: DefId, member: NodeId) -> Resul
         },
         .For(pattern:, iterable:, body:) => {
             let Turns(name:, first:, ..) = turns(resolver, pattern, iterable, &mut 0)?
-            let scope = resolver.locals_mark()
-            resolver.declare_local(name, Local.Reflected(first))
+            let scope = resolver.scope.locals_mark()
+            resolver.scope.declare_local(name, Local.Reflected(first))
             let read = declared_member(resolver, def, body)
-            resolver.leave(scope)
+            resolver.scope.leave(scope)
             read
         },
         _ => panic("this is no member of a struct"),
@@ -113,8 +114,8 @@ pub fn shape(
         .Adt(def:, args:) => (def:, args:),
         _ => { panic("a derived struct is a struct") },
     }
-    resolver.enter_adt(def)
-    resolver.instance_args = Some(args)
+    resolver.scope = Scope.of_def(resolver.program, def)
+    resolver.scope.instance_args = Some(args)
     let members = match resolver.node(resolver.program.defs[def].node) {
         .Struct(members:, ..) => members,
         _ => { panic("a struct's node is its declaration") },
@@ -185,15 +186,15 @@ fn read_member(
                     // Its fields hold what the enum does.
                     _ => regions_of(resolver, reading, iterable),
                 }
-                let scope = resolver.locals_mark()
-                resolver.declare_local(name, Local.Reflected(reflected))
+                let scope = resolver.scope.locals_mark()
+                resolver.scope.declare_local(name, Local.Reflected(reflected))
                 reading.around.push((name:, regions: regions.move()))
                 result = match read_member(resolver, reading, body) {
                     Ok(_) => result,
                     Err(reported) => Err(reported),
                 }
                 reading.around.pop().drop()
-                resolver.leave(scope)
+                resolver.scope.leave(scope)
             }
             result
         },
@@ -214,17 +215,17 @@ fn member_if(
         _ => { panic("matched by both callers") },
     }
     let keyword = resolver.symbol(resolver.first_token(node))
-    let def = resolver.program.push_comptime(reading.shape, keyword, node, resolver.known)
+    let def = resolver.program.push_comptime(reading.shape, keyword, node, resolver.scope.known)
     mut scope = Vec.new(resolver.program.heap)
-    resolver.outer_scope(&mut scope)
+    resolver.scope.outer_scope(&mut scope)
     let holds = holds(resolver, def, condition, scope.as_slice())?
-    let around = resolver.known
-    resolver.known = known_where(resolver, condition, holds)
+    let around = resolver.scope.known
+    resolver.scope.known = known_where(resolver, condition, holds)
     let read = match if holds { Some(then) } else { otherwise } {
         Some(node) => read_member(resolver, reading, node),
         None => Ok(()),
     }
-    resolver.known = around
+    resolver.scope.known = around
     read
 }
 
@@ -283,11 +284,11 @@ fn member_regions(resolver: &mut Resolver, reading: &mut Reading, node: NodeId, 
     if region_count(resolver.program, ty) == 0 {
         return
     }
-    let args = replace(&mut resolver.instance_args, None)
-    resolver.given = Some(Vec.new(resolver.program.heap))
+    let args = replace(&mut resolver.scope.instance_args, None)
+    resolver.scope.given = Some(Vec.new(resolver.program.heap))
     let declared = types.ty(resolver, node, Audience.Module)
-    let nodes = replace(&mut resolver.given, None) else unreachable()
-    resolver.instance_args = args
+    let nodes = replace(&mut resolver.scope.given, None) else unreachable()
+    resolver.scope.instance_args = args
     mut given: Vec[Vec[OfRegion[usize]]] = Vec.new(resolver.program.heap)
     for node in nodes.move() {
         given.push(regions_of(resolver, reading, node))

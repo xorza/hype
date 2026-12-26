@@ -831,18 +831,9 @@ Three things hold for all of them:
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
 
-#### sema-tables-2. The scope of a reader is one value
-Files: `resolve.hype`, new `resolve/scope.hype`, every file of `resolve/` and `check/` that reads a field of the scope
-Needs: nothing      Waits for the owner: nothing
-No change in behaviour.
-- [ ] `resolve.hype:61`: 26 fields, of which 12 are the scope. `away` (`resolve.hype:472`) saves ten by name, and `given` is not among them. Target: `Scope` with `of_module`, `of_def` and `of_impl`; `away` takes the scope to go to and swaps it whole; `enter`, `enter_item`, `enter_function` and `enter_adt` become `enter(Scope.…)`. The methods `module()` and `env()` go.
-      Test: the suites `check/` and `mir/` as they are.
-- [ ] `resolve/imports.hype`: `path` and `path_tokens` are fields for one pass. Target: locals of the pass over imports.
-      Test: the suites as they are.
-
 #### sema-tables-3. A header is read one way
 Files: `resolve/traits.hype`, `resolve/conditions.hype`, `resolve/type_names.hype`, `resolve.hype`, `program/trait_ref.hype`, `tests/check/{err_kinds,when,type_names,err_type_bounds}`, new `tests/check/derive_args.hype`; `compiler/c/src/sema/traits.c`, `when.c`, `conformance.c`
-Needs: sema-tables-2      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `resolve/traits.hype:345`: a derive bounds each type parameter by the trait with its own arguments dropped, `T: Has` for `Has[i32]`. No type meets the bound, and with a supertrait the compiler reads past the list and panics (`program/subst.hype:36`). Target: the header's arguments with the first replaced by the parameter, made by `Program.trait_ref`, which asserts the count.
       Test: `tests/check/derive_args.hype`, two programs' items in one file. `trait Has[T] { }`, `impl Has[i32] for u32 { }`, `@derive(Has[i32]) struct Holder[T] { value: T }`, `fn need[T: Has[i32]](value: T) { }`, `need(Holder(value: 5_u32))`: no error. `trait Other[T] { }`, `trait Sub[T]: Other[T] { }`, `impl[T] Other[i32] for Held[T] { }`, `@derive(Sub[i32]) struct Held[T] { value: T }`: no error. In `tests/check/err_kinds.err` the error at `need(Holder(value: 5_u32))` says `Has[i32]` for `Has`. Shared cases.
 - [ ] `compiler/c/src/sema/traits.c:446`: `bound.args.count = 1` does the same on purpose. Target: the header's arguments, the first replaced by `g.args[i]`.
@@ -862,7 +853,7 @@ Needs: sema-tables-2      Waits for the owner: nothing
 
 #### sema-tables-5. "Not read yet" is not "none"
 Files: `program/progress.hype`, `program.hype`, `resolve/traits.hype`, `resolve/types.hype`, `resolve/signatures.hype`, `resolve/adts.hype`, `resolve/generics.hype`, `program/solve.hype`, `program/named_values.hype`, `program/shape.hype`; `compiler/c/src/sema/check.c`, `traits.c`, `generics.c`
-Needs: sema-tables-2, and c-7 (`settle_supertraits`) for the item of C      Waits for the owner: nothing
+Needs: and c-7 (`settle_supertraits`) for the item of C      Waits for the owner: nothing
 - [ ] `resolve/traits.hype:264`: the bounds of a trait are read in the order of the file, and `own_assoc_bounds` (`program/solve.hype:731`) tells "not read" from "none" by the length of the table. With the trait that is used written first, a false second error is told. Target: `bounds: SideTable[Def, Lazy[Run]]`, read by `Resolver.bounds_of`; `Running` is a circle, which `trait_cycles` reports; `unread_types` goes.
       Test: `struct Keyed[I: Listed, T = I.Item] { names: I, item: T }`, `trait Listed: Iterator { }`, `trait Wide: Put[Keyed[Names]] { }`, and the same with the last two exchanged. Both give the one error at `Put[Keyed[Names]]`, that an argument left out is an associated type by its default. Shared case, `err_type_bounds`.
 - [ ] `compiler/c/src/sema/check.c:2835`: C reads the bounds of all traits, and so the default of `T`, before those of the structs, so `I` has none yet and the false error is told in both orders, alone. Target: the bounds of a struct and of a trait are read when they are asked for, with a mark while they are.
@@ -1049,7 +1040,7 @@ Needs: sema-tables-24      Waits for the owner: nothing
 
 #### sema-tables-26. Small things in `resolve/`
 Files: `resolve.hype`, `resolve/{types,signatures,imports,type_names,conditions}.hype`
-Needs: sema-tables-2      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `resolve/types.hype:617`: an arm that ends as `ty_behind` does. `resolve/types.hype:815`: `!(… != …)`. `resolve/signatures.hype:194`: a list copied from a scratch list that nobody else uses. `resolve/imports.hype:64`: the parent's path is built and interned to find what `Module.parent` holds. `resolve/type_names.hype:36`: a `SideTable[Def, bool]` for a `BitSet[Def]`. Target: each as it says.
       Test: the suites as they are.
 - [ ] `resolve/conditions.hype:427`: how a name is found in a module, written again. Target: `resolver.item_known(symbol)`.

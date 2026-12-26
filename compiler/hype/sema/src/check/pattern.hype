@@ -40,10 +40,10 @@ use program.package.Symbol
 use program.reflected.FieldsIn
 use program.reported.Reported
 use program.ty.{Arg, TyId, TyKind}
-use resolve.Local
 use resolve.adts.{enum_variants, variant}
 use resolve.lang.is_lang_variant
 use resolve.reflection.field_type
+use resolve.scope.Local
 use resolve.type_names.{member_with_args, name_with_args}
 use resolve.types.reference
 use source.span.Location
@@ -819,7 +819,7 @@ fn fields_pattern(
 fn is_foreign(checker: &Checker, def: DefId) -> bool {
     let modules = &checker.names.program.modules
     let declared = checker.names.program.defs[def].module
-    modules[declared].package != modules[checker.names.module()].package
+    modules[declared].package != modules[checker.names.scope.module].package
 }
 
 /// `v(a)`, where `v` stands for the variant at `variant` of the enum `of`: binds each of
@@ -889,7 +889,7 @@ fn payload_pattern(
     if bound is Some((token:, ..)) && checker.names.declarable(token) is Ok(_) {
         let name = checker.names.symbol(token)
         let of = fields
-        checker.names.declare_local(name, Local.Payload(of:, first:, token:))
+        checker.names.scope.declare_local(name, Local.Payload(of:, first:, token:))
         checker.names.note_payload(token)
     }
     let fields = checker.body.pat_lists.push(&checker.walk.pat_stack[mark..])

@@ -1,0 +1,220 @@
+use collections.id.Run
+use core.alloc.Heap
+use core.cmp.Eq
+use core.map.Map
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use hir.BindingId
+use program.Program
+use program.condition.{ConditionId, condition_of, condition_of_impl}
+use program.def.DefId
+use program.impl_block.{ImplId, Owner, OwnerRef}
+use program.instance.Instance
+use program.module.ModuleId
+use program.package.Symbol
+use program.reflected.{FieldsIn, Reflected}
+use program.reported.Reported
+use program.solve.self_arg
+use program.specialize.specialized
+use program.trait_ref.BoundsOf
+use program.ty.{ArgsId, TyId}
+use resolve.own_args
+use source.source_file.FileId
+use syntax.node.NodeId
+use syntax.token.TokenId
+
+/// Where something is read: which names stand there, and what holds.
+pub struct Scope {
+    pub module: ModuleId,
+    /// The module's file.
+    pub file: FileId,
+    /// What `Self` stands for, where an item of an `impl` block or of a trait is being read.
+    pub self_of: Option[Result[SelfOf, Reported]],
+    /// What states the bounds that hold where a type is being read, where anything does: the item,
+    /// or the `impl` block whose header it is.
+    pub reading: Option[BoundsOf],
+    /// The bounds that hold where the item is being read, a run of the program's
+    /// `predicates`.
+    pub env: Run,
+    /// The generic parameters whose names a type written here may name: a run of the
+    /// program's.
+    pub generic_scope: Run,
+    /// What those parameters stand for in the body of one instance, where one is being read: a
+    /// type written there is read by its parameters, and then has these put in.
+    pub instance_args: Option[ArgsId],
+    /// What holds in every build that has what is being read: an item under a condition is named
+    /// where this implies it.
+    pub known: ConditionId,
+    /// While the header of an `impl` block is read, the condition of each item it names: the block
+    /// is there where they are.
+    pub gathered: Option[ConditionId],
+    /// Where a type a `comptime for` gives is written in the member of a derived struct whose
+    /// regions are being found: each stands as a parameter past the struct's own.
+    pub given: Option[Vec[NodeId]],
+    /// What each name a body declares stands for where the body is being read, `None` past the
+    /// block it is declared in: so a type written in a body sees it, as its expressions do.
+    visible: Map[Symbol, Option[Local]],
+    /// What each declaration of an open block hid, to put back at the block's end.
+    hidden: Vec[(name: Symbol, local: Option[Local])],
+}
+
+/// What a name a body declares stands for.
+@derive(Copy, Eq)
+pub enum Local {
+    /// A `let`, a `mut`, a parameter or a pattern's: a value the program computes as it runs.
+    Binding(binding: BindingId),
+    /// A `comptime` binding: a value known when the program is compiled.
+    Comptime(def: DefId),
+    /// A binding of the body around a comptime value, which the value cannot read: it is
+    /// computed before the body runs.
+    Outer,
+    /// The `a` of the pattern `v(a)`: all that the variant `of` holds, no value of its own.
+    /// `first` and those after it are the bindings of its fields, in their order, all declared at
+    /// `token`.
+    Payload(of: FieldsIn, first: BindingId, token: TokenId),
+    /// The name of a `comptime for`, or a `comptime` binding of a type, a field or another
+    /// thing a type is asked of.
+    Reflected(value: Reflected),
+}
+
+/// What `Self` stands for in an item of an `impl` block or of a trait.
+@derive(Copy, Eq)
+pub enum SelfOf {
+    /// The type of a block of its functions, or of a field's default.
+    Ty(target: OwnerRef),
+    /// The type of an impl of a trait.
+    Impl(ty: TyId),
+    /// A trait's first parameter: the type that implements it.
+    Trait,
+}
+
+impl Scope {
+    /// Outside every item of a module.
+    pub fn of_module(program: &Program, module: ModuleId) -> Scope {
+        Scope(
+            module:,
+            file: program.modules[module].file,
+            self_of: None,
+            reading: None,
+            env: Run.new(0, 0),
+            generic_scope: Run.new(0, 0),
+            instance_args: None,
+            known: program.conditions.of_module(module),
+            gathered: None,
+            given: None,
+            visible: Map.new(program.heap),
+            hidden: Vec.new(program.heap),
+        )
+    }
+
+    /// An item: its module, the `impl` block, the trait or the struct it is in, whose header is
+    /// read, its parameters, and its bounds, where they are read. The body of one instance names
+    /// the parameters of its function.
+    pub fn of_def(program: &mut Program, def: DefId) -> Scope {
+        let (declared:, instance_args:) = match specialized(program, def) {
+            Some(Instance(def:, args:)) => (declared: def, instance_args: Some(args)),
+            None => (declared: def, instance_args: None),
+        }
+        mut scope = Scope.of_module(program, program.defs[def].module)
+        scope.known = condition_of(program, def)
+        scope.self_of = match program.defs[def].parent {
+            .Module => None,
+            .Impl(block) => block_self(program, block),
+            .Trait(..) => Some(Ok(SelfOf.Trait)),
+            .Struct(owner) => Some(match own_args(program, owner) {
+                Some(args) => Ok(SelfOf.Ty(OwnerRef(owner: Owner.Adt(owner), args:))),
+                None => Err(Reported()),
+            }),
+            .Body(..) => panic("a closure is checked with its body"),
+        }
+        scope.reading = Some(BoundsOf.Def(def))
+        scope.env = program.bounds[declared]
+        scope.generic_scope = program.generics[declared]
+        scope.instance_args = instance_args
+        scope
+    }
+
+    /// An `impl` block: its parameters, its condition, and its bounds, where they are read. Its
+    /// header says what `Self` is, and so names none.
+    pub fn of_impl(program: &Program, block: ImplId) -> Scope {
+        mut scope = Scope.of_module(program, program.impls[block].module)
+        scope.known = condition_of_impl(program, block)
+        scope.reading = Some(BoundsOf.Impl(block))
+        scope.env = program.impl_bounds[block]
+        scope.generic_scope = program.impl_generics[block]
+        scope
+    }
+
+    /// What a name a body declares stands for where the body is being read, if one does.
+    pub fn local(self: &Self, name: Symbol) -> Option[Local] {
+        *self.visible.get(&name)?
+    }
+
+    /// Declares `name` for `local`: it hides what has the name until the block it is in
+    /// ends.
+    pub fn declare_local(self: &mut Self, name: Symbol, local: Local) {
+        let before = self.local(name)
+        self.visible.insert(name, Some(local)).drop()
+        self.hidden.push((name:, local: before))
+    }
+
+    /// The names that a body declares here, the innermost first, each as often as it is declared,
+    /// with what it stands for.
+    pub fn declared_names(self: &Self, heap: Heap) -> Vec[(name: Symbol, local: Local)] {
+        mut names = Vec.new(heap)
+        for back in 1..=self.hidden.len() {
+            let name = self.hidden[self.hidden.len() - back].name
+            let local = self.local(name) else { panic("a name declared is visible") }
+            names.push((name:, local:))
+        }
+        names
+    }
+
+    /// The names declared where the body being read is, as a comptime value of it sees
+    /// them, written to `out`: its bindings as ones it cannot read.
+    pub fn outer_scope(self: &Self, out: &mut Vec[(name: Symbol, local: Local)]) {
+        out.clear()
+        for (name:, ..) in &self.hidden {
+            let item = {
+                let local = self.local(*name) else { panic("a name declared is visible") }
+                let local = match local {
+                    .Binding(..) | .Payload(..) | .Outer => Local.Outer,
+                    .Comptime(..) | .Reflected(..) => local,
+                }
+                (name: *name, local:)
+            }
+            out.push(item)
+        }
+    }
+
+    /// Where the names declared from here on start: what [`leave`](Self::leave) takes.
+    pub fn locals_mark(self: &Self) -> usize {
+        self.hidden.len()
+    }
+
+    /// Ends the blocks opened since the names declared were `mark` many.
+    pub fn leave(self: &mut Self, mark: usize) {
+        while self.hidden.len() > mark {
+            let (name:, local: before) = self.hidden.pop() else { panic("longer than the mark") }
+            self.visible.insert(name, before).drop()
+        }
+    }
+}
+
+/// What `Self` stands for in the `impl` block `block`, whose type is read: nothing in one of an
+/// effect.
+fn block_self(program: &Program, block: ImplId) -> Option[Result[SelfOf, Reported]] {
+    match program.impls[block].of {
+        .Ty(target: .Done(target), ..) => match target {
+            Ok(OwnerRef(owner: .Effect(..), ..)) => None,
+            Ok(each) => Some(Ok(SelfOf.Ty(each))),
+            Err(reported) => Some(Err(reported)),
+        },
+        .Trait(header: .Done(header), ..) => Some(match header {
+            Ok(header) => Ok(SelfOf.Impl(self_arg(program, header))),
+            Err(reported) => Err(reported),
+        }),
+        .Ty(..) | .Trait(..) => { panic("an item is read after every block's type") },
+    }
+}

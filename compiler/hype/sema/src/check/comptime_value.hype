@@ -38,11 +38,12 @@ use program.signature.Signature
 use program.specialize.reflects
 use program.subst.subst
 use program.ty.{ArgsId, TyId, TyKind}
-use resolve.{Local, types}
 use resolve.conditions.{known_in_arms, known_where}
 use resolve.impl_constant.defaulted_ty
 use resolve.reflection.{holds, reflected}
+use resolve.scope.{Local, Scope}
 use resolve.type_names.{head, is_wrong_type_name}
+use resolve.types
 use syntax.node.{Asyncness, NodeId, NodeList, TestKind}
 use syntax.number_type.IntType
 use value.Value
@@ -58,10 +59,7 @@ pub fn evaluate(
     let module = program.defs[def].module
     let (mir:, signature: Signature(ret: ty, ..)) = {
         mut checker = Checker.new(program, module)
-        for (name:, local:) in scope {
-            checker.names.declare_local(*name, *local)
-        }
-        let lowered = comptime_body(&mut checker, def)
+        let lowered = comptime_body(&mut checker, def, scope)
         let closures = checker.end_body().closure_defs.move()
         let done = match &lowered {
             Ok(_) => Ok(()),
@@ -172,6 +170,7 @@ pub fn compute(
 fn comptime_body(
     checker: &mut Checker,
     def: DefId,
+    scope: &[(name: Symbol, local: Local)],
 ) -> Result[(mir: Mir, signature: Signature), Reported] {
     let Def(node:, parent:, ..) = checker.names.program.defs[def]
     // A constant's that states it is read before its body is checked.
@@ -180,8 +179,11 @@ fn comptime_body(
         .Running | .Pending => None,
     }
     checker.body.function = Some(def)
-    checker.names.enter_function(def)
-    if checker.names.self_of is Some(Err(reported)) {
+    checker.names.scope = Scope.of_def(checker.names.program, def)
+    for (name:, local:) in scope {
+        checker.names.scope.declare_local(*name, *local)
+    }
+    if checker.names.scope.self_of is Some(Err(reported)) {
         fail reported
     }
     let audience = audience_of_member(checker.names.program, def)
@@ -265,7 +267,7 @@ fn comptime_body(
 pub(parent) fn constant_body(checker: &mut Checker, def: DefId) {
     // The body of one that asks what its parameters are is each instance's own.
     let done = if !reflects(checker.names.program, def) {
-        match comptime_body(checker, def) {
+        match comptime_body(checker, def, &[]) {
             Ok((mir:, ..)) => {
                 checker.keep_mir(def, mir.move())
                 Ok(())
@@ -352,14 +354,14 @@ fn set_value(checker: &mut Checker, set: SetOption, default: ExprId, node: NodeI
     let all = Marks(literals: 0, negations: 0)
     settle(checker, all)
     let ty = checker.ty(default)
-    let own = replace(&mut checker.names.file, set.file)
+    let own = replace(&mut checker.names.scope.file, set.file)
     let value = match checker.names.node(set.field) {
         .Labeled(value:, ..) => value,
         _ => { panic("an option is set by a field") },
     }
     let root = checker.expr(value, Expect.Ty(ty))
     settle(checker, all)
-    checker.names.file = own
+    checker.names.scope.file = own
     match checker.body.exprs[root] {
         .Literal(value) => {
             let value = checker.names.program.types.values[value]
@@ -460,7 +462,7 @@ pub(parent) fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
             Some(reflected) => {
                 match checker.names.declarable(name), reflected {
                     Ok(()), Ok(reflected) => {
-                        checker.names.declare_local(symbol, Local.Reflected(reflected))
+                        checker.names.scope.declare_local(symbol, Local.Reflected(reflected))
                     },
                     _, _ => { },
                 }
@@ -472,19 +474,19 @@ pub(parent) fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
             checker.names.error(SemaError.Resolve(ResolveError.TypeNamePlace(at))).drop()
             if checker.names.declarable(name) is Ok(_) {
                 let error = Local.Reflected(Reflected.Ty(checker.error))
-                checker.names.declare_local(symbol, error)
+                checker.names.scope.declare_local(symbol, error)
             }
             return constant(checker, Value.Unit, checker.unit, node)
         }
     }
     let owner = checker.body.function else { panic("a body is being checked") }
-    let def = checker.names.program.push_comptime(owner, symbol, node, checker.names.known)
+    let def = checker.names.program.push_comptime(owner, symbol, node, checker.names.scope.known)
     let at = checker.names.at_token(name)
-    checker.names.outer_scope(&mut checker.scope)
+    checker.names.scope.outer_scope(&mut checker.scope)
     // What is wrong with it is reported, and the name stands for it all the same.
     let _ = checker.names.program.comptime_value(def, at, checker.scope.as_slice())
     if checker.names.declarable(name) is Ok(_) {
-        checker.names.declare_local(symbol, Local.Comptime(def))
+        checker.names.scope.declare_local(symbol, Local.Comptime(def))
     }
     constant(checker, Value.Unit, checker.unit, node)
 }
@@ -502,17 +504,17 @@ pub(parent) fn comptime_if(
     mut at = inner
     mut declared = node
     mut has_else = true
-    let around = checker.names.known
+    let around = checker.names.scope.known
     while checker.names.node(at) is .If(condition:, then:, otherwise:) {
         let holds = picks(checker, condition, declared) catch _ {
-            checker.names.known = around
+            checker.names.scope.known = around
             return checker.error_expr(node)
         }
         if holds && chosen is None {
             chosen = Some(branches.len())
         }
         branches.push((node: then, known: known_where(&mut checker.names, condition, true)))
-        checker.names.known = known_where(&mut checker.names, condition, false)
+        checker.names.scope.known = known_where(&mut checker.names, condition, false)
         let otherwise = otherwise else {
             has_else = false
             break
@@ -524,9 +526,9 @@ pub(parent) fn comptime_if(
         declared = otherwise
     }
     if !(checker.names.node(at) is .If(..)) {
-        branches.push((node: at, known: checker.names.known))
+        branches.push((node: at, known: checker.names.scope.known))
     }
-    checker.names.known = around
+    checker.names.scope.known = around
     chosen_of(checker, branches.as_slice(), chosen, has_else, node, expect)
 }
 
@@ -580,15 +582,15 @@ fn chosen_of(
     mut expect = if has_else { expect } else { Expect.Discard }
     mut ty = None
     let mark = checker.walk.stack.len()
-    let around = checker.names.known
+    let around = checker.names.scope.known
     for nth in 0..branches.len() {
         if is_alone && chosen != Some(nth) {
             continue
         }
         let (node: branch, known:) = branches[nth]
-        checker.names.known = known
+        checker.names.scope.known = known
         let value = checker.expr(branch, expect)
-        checker.names.known = around
+        checker.names.scope.known = around
         let value_ty = checker.ty(value)
         if has_else && !(checker.kind(value_ty) is .NeverTy | .Error) {
             if ty is None {
@@ -674,8 +676,8 @@ fn picks(checker: &mut Checker, condition: NodeId, node: NodeId) -> Result[bool,
 fn picking(checker: &mut Checker, node: NodeId) -> DefId {
     let keyword = checker.names.symbol(checker.names.first_token(node))
     let owner = checker.body.function else { panic("a body is being checked") }
-    let def = checker.names.program.push_comptime(owner, keyword, node, checker.names.known)
-    checker.names.outer_scope(&mut checker.scope)
+    let def = checker.names.program.push_comptime(owner, keyword, node, checker.names.scope.known)
+    checker.names.scope.outer_scope(&mut checker.scope)
     def
 }
 

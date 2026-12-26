@@ -93,7 +93,7 @@ pub(parent) fn taken(checker: &mut Checker, expr: ExprId) -> ExprId {
     let node = checker.node(expr)
     let from = reach(checker, expr) else { return expr }
     if from == Reach.Owned {
-        if !is_copy(checker.names.program, ty, checker.names.env()) {
+        if !is_copy(checker.names.program, ty, checker.names.scope.env) {
             return checker.push(Expr.Move(expr), ty, node)
         }
         if is_open(checker, ty) {
@@ -123,7 +123,7 @@ pub(parent) fn allowed(checker: &mut Checker, ty: TyId, at: Location, of: Use) -
 /// The error of a value of `ty` used so at `at`, where the type does not allow it.
 fn refusal(checker: &mut Checker, ty: TyId, at: Location, of: Use) -> Option[SemaError] {
     let is_allowed = match of {
-        .Given(..) | .Bound(..) => is_copy(checker.names.program, ty, checker.names.env()),
+        .Given(..) | .Bound(..) => is_copy(checker.names.program, ty, checker.names.scope.env),
         .Dropped | .ErrorDropped | .Captured => !is_must_close(checker.names.program, ty),
     }
     if is_allowed {
@@ -251,7 +251,7 @@ pub(parent) fn settle_asked(checker: &mut Checker) {
         }
         let error = match what {
             .Moved(moved) => {
-                if is_copy(checker.names.program, ty, checker.names.env()) {
+                if is_copy(checker.names.program, ty, checker.names.scope.env) {
                     match checker.body.exprs[moved] {
                         .Move(place) => {
                             let taken = checker.body.exprs[place]

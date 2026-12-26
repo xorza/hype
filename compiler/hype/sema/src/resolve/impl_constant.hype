@@ -20,6 +20,7 @@ use program.ty.{TyId, TyKind}
 use resolve.Resolver
 use resolve.adts.struct_fields
 use resolve.effect_uses.effect_named
+use resolve.scope.Scope
 use resolve.type_names.{Head, head}
 use resolve.types.ty
 use syntax.node.{Node, NodeId}
@@ -28,17 +29,15 @@ use syntax.token.TokenId
 /// Reads the type that `def`, a constant of a block with parameters or a field's default, states, as
 /// what a function of none returns, where it states one.
 pub fn stated_constant(resolver: &mut Resolver, def: DefId) {
-    let signature = resolver.away(|resolver| {
-        resolver.enter_function(def)
-        read_stated(resolver, def)
-    })
+    let scope = Scope.of_def(resolver.program, def)
+    let signature = resolver.away(scope.move(), |resolver| { read_stated(resolver, def) })
     if signature is Some(signature) {
         resolver.program.signatures[def] = Lazy.Done(signature)
     }
 }
 
 fn read_stated(resolver: &mut Resolver, def: DefId) -> Option[Result[Signature, Reported]] {
-    if resolver.self_of is Some(Err(reported)) {
+    if resolver.scope.self_of is Some(Err(reported)) {
         return Some(Err(reported))
     }
     let Def(node:, parent:, ..) = resolver.program.defs[def]
@@ -126,7 +125,7 @@ fn constant_after(
         fail resolver.error(SemaError.Check(CheckError.NoConstant(of:, at:)))
     })
     let Def(module:, visibility:, ..) = resolver.program.defs[def]
-    if !sees(resolver.program, resolver.module(), module, visibility) {
+    if !sees(resolver.program, resolver.scope.module, module, visibility) {
         fail resolver.unseen(def, at)
     }
     resolver.used(def, at)
@@ -160,7 +159,7 @@ fn is_type_with_members(resolver: &mut Resolver, node: NodeId) -> bool {
         let name = resolver.symbol(token)
         let builtin = Builtin.from_name(resolver.token_text(token))
         if builtin == Some(Builtin.SelfType) {
-            return resolver.self_of is Some(Ok(.Ty(_)))
+            return resolver.scope.self_of is Some(Ok(.Ty(_)))
         }
         if resolver.generic_named(name) is Some(_) ||
                 builtin is None && resolver.item_known(name) is None {

@@ -17,7 +17,7 @@ use syntax.node.NodeId
 /// Reports the marker `attribute` of what takes no marker of the program's own, and not this
 /// one of the compiler's.
 pub(parent) fn refuse_marker(resolver: &mut Resolver, attribute: NodeId) {
-    let file = resolver.program.modules[resolver.module].file
+    let file = resolver.scope.file
     if misplaced_marker(resolver.program, file, attribute) is Some(error) {
         resolver.error(error).drop()
     } else {
@@ -58,7 +58,7 @@ pub(parent) fn own_marker(
         _ => false,
     }
     if !is_own {
-        let file = resolver.program.modules[resolver.module].file
+        let file = resolver.scope.file
         let error = misplaced_marker(resolver.program, file, attribute)
         let at = resolver.at(attribute)
         fail resolver.error(error else SemaError.Marker(MarkerError.MarkerUnknown(at)))

@@ -6,7 +6,7 @@ dependencies = (std: (path: "../library/std"))
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
-use core.marker.Send
+use core.marker.{Copy, Send}
 use core.mem.{replace, size_of}
 use core.ops.Destroy
 use core.string.String
@@ -173,6 +173,30 @@ struct Of[T] { a: Count, b: T }
 // Each field of another struct behind the bounded type.
 struct Peeks[T] { comptime for f in T.fields { f.name: Peek[f.type] } }
 
+/// What makes a `T`: a function of a block and one of an impl are bounded by it for their `Self`.
+trait Makes[T] {
+    fn make(self: Self) -> T
+}
+struct Made { from: i32 }
+impl Makes[Made] for i32 {
+    fn make(self: Self) -> Made {
+        Made(from: self)
+    }
+}
+trait FromMaker {
+    fn from_maker[M: Makes[Self]](maker: M) -> Self
+}
+impl FromMaker for Made {
+    fn from_maker[M: Makes[Self]](maker: M) -> Self {
+        maker.make()
+    }
+}
+impl Made {
+    fn twice[M: Makes[Self] + Copy](maker: M) -> (a: Self, b: Self) {
+        (a: maker.make(), b: maker.make())
+    }
+}
+
 fn main(heap: Heap)
         uses Out {
     let both = Both(keep: Small(x: 1), item: 2)
@@ -217,4 +241,6 @@ fn main(heap: Heap)
     )
     peeks.b.held = peeks.b.iter.next()
     Out.print("${peeks.a.held} ${peeks.b.held}")
+    let twice = Made.twice(7_i32)
+    Out.print("${Made.from_maker(6_i32).from} ${twice.a.from + twice.b.from}")
 }

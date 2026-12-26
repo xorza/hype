@@ -239,7 +239,7 @@ pub(parent) fn box_get(checker: &mut Checker, expr: ExprId) -> Option[ExprId] {
 /// [`box_get`](Self::box_get), but in the module of `Box`, whose code names its fields.
 fn value_of_box(checker: &mut Checker, expr: ExprId) -> Option[ExprId] {
     let def = checker.names.program.lang.get(LangItem.Box)?
-    if checker.names.program.defs[def].module == checker.names.module() {
+    if checker.names.program.defs[def].module == checker.names.scope.module {
         return None
     }
     box_get(checker, expr)

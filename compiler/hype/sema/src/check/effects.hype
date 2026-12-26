@@ -213,7 +213,7 @@ fn sees_operation(checker: &mut Checker, def: DefId, name: TokenId) -> Result[()
     let program = &*checker.names.program
     let module = program.defs[def].module
     let visibility = operation_visibility(program, def)
-    if sees(program, checker.names.module(), module, visibility) {
+    if sees(program, checker.names.scope.module, module, visibility) {
         return Ok(())
     }
     let at = checker.names.at_token(name)

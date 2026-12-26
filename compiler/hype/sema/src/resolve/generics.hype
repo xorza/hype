@@ -16,6 +16,7 @@ use program.ty.{Closing, Marks, NO_MARKS, Sizing}
 use resolve.{ParamsOf, Resolver}
 use resolve.lang.is_lang
 use resolve.markers.refuse_marker
+use resolve.scope.Scope
 use resolve.signatures.is_marker
 use syntax.node.{NO_NODES, Node, NodeId, NodeList}
 use syntax.number_type.IntType
@@ -27,7 +28,7 @@ use syntax.number_type.IntType
 pub fn generics(resolver: &mut Resolver) {
     for block in resolver.program.impls.ids() {
         let ImplBlock(module:, node:, of:) = resolver.program.impls[block]
-        resolver.enter(module)
+        resolver.scope = Scope.of_module(resolver.program, module)
         let start = resolver.program.generic_params.len()
         // A derived impl's are its type's, which are read below.
         if !(of is .Trait(derived: Some(_), ..)) {
@@ -40,15 +41,19 @@ pub fn generics(resolver: &mut Resolver) {
         let run = Run.new(start, resolver.program.generic_params.len())
         let row = resolver.program.impl_generics.push(run)
         assert(row == block)
+        let row = resolver.program.impl_bounds.push(Run.new(0, 0))
+        assert(row == block)
     }
     for def in resolver.program.defs.ids() {
         let Def(module:, node:, parent:, ..) = resolver.program.defs[def]
+        let row = resolver.program.bounds.push(Run.new(0, 0))
+        assert(row == def)
         if parent is .Struct(owner) {
             let row = resolver.program.generics.push(resolver.program.generics[owner])
             assert(row == def)
             continue
         }
-        resolver.enter(module)
+        resolver.scope = Scope.of_module(resolver.program, module)
         let start = resolver.program.generic_params.len()
         let before = match parent {
             .Module => Run.new(0, 0),
@@ -81,7 +86,7 @@ pub fn generics(resolver: &mut Resolver) {
             .Effect(attributes:, ..) => {
                 for nth in 0..attributes.len() {
                     let attribute = resolver.nth(attributes, nth)
-                    if !is_deprecated(resolver.program, resolver.file, attribute) {
+                    if !is_deprecated(resolver.program, resolver.scope.file, attribute) {
                         refuse_marker(resolver, attribute)
                     }
                 }
@@ -272,7 +277,7 @@ fn trait_markers(resolver: &mut Resolver, attributes: NodeList) -> Marks {
     for nth in 0..attributes.len() {
         let attribute = resolver.nth(attributes, nth)
         if is_lang(resolver, attribute) ||
-                is_deprecated(resolver.program, resolver.file, attribute) {
+                is_deprecated(resolver.program, resolver.scope.file, attribute) {
             continue
         }
         if is_marker(resolver, attribute, "must_close") {

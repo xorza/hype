@@ -79,10 +79,11 @@ use program.ty.{
 }
 use program.types.NODES_MAX
 use program.used_effect.{Passing, written_count}
-use resolve.{Local, Named, Resolver}
+use resolve.{Named, Resolver}
 use resolve.dyn_types.refuse_dyns
 use resolve.imports.imported_module
 use resolve.lang.is_lang_variant
+use resolve.scope.{Local, Scope}
 use resolve.signatures.signature
 use resolve.type_names.{is_wrong_type_name, member_with_args, name_with_args}
 use resolve.types.reference
@@ -384,7 +385,7 @@ impl Checker {
         self.body.function = Some(def)
         let dyn_count = self.names.program.dyns_written.len()
         let Def(kind:, node:, ..) = self.names.program.defs[def]
-        self.names.enter_function(def)
+        self.names.scope = Scope.of_def(self.names.program, def)
         // What is reported from here on is wrong with this function: a comptime value it
         // names, which fails, fails it too.
         let error_count = self.names.program.errors.len()
@@ -458,7 +459,7 @@ impl Checker {
             _, _ => { },
         }
         if (kind == DefKind.ExternFn || safety == Safety.Unsafe) &&
-                self.names.program.is_unsafe_refused(self.names.module()) {
+                self.names.program.is_unsafe_refused(self.names.scope.module) {
             let at = self.names.at_token(name)
             self.names.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
         }
@@ -677,7 +678,7 @@ impl Checker {
         if mir is Some(_) && self.names.program.record is Some(_) && !self.names.is_in_instance() {
             mut copied: Set[TyId] = Set.new(self.heap)
             mut seen: Set[TyId] = Set.new(self.heap)
-            let env = self.names.env()
+            let env = self.names.scope.env
             for ty in &hir.tys {
                 if seen.insert(*ty) && is_copy(self.names.program, *ty, env) {
                     copied.insert(*ty).drop()
@@ -708,7 +709,7 @@ impl Checker {
         mut destroyed_moves: Vec[(node: NodeId, ty: TyId)] = Vec.new(self.heap)
         mut unclosed: Vec[Unclosed] = Vec.new(self.heap)
         mut borrow_errors: Vec[SemaError] = Vec.new(self.heap)
-        let env = self.names.env()
+        let env = self.names.scope.env
         let program = &mut *self.names.program
         let file = program.def_file(def)
         let lowered = Lowerer.run(program, file, hir, root, env, Branches.All)
@@ -777,7 +778,7 @@ impl Checker {
 
     /// Ends the body checked, and gives what was known of it.
     pub fn end_body(self: &mut Self) -> BodyTables {
-        self.names.leave(0)
+        self.names.scope.leave(0)
         assert(self.walk.is_empty())
         assert(self.flow.loops.is_empty())
         replace(&mut self.body, BodyTables.new(self.heap))
@@ -846,7 +847,7 @@ impl Checker {
             }
             let usefulness = Usefulness(
                 program: self.names.program,
-                package: self.names.program.modules[self.names.module()].package,
+                package: self.names.program.modules[self.names.scope.module].package,
                 pats: &self.body.pats,
                 tys: &self.body.pat_tys,
                 lists: &self.body.pat_lists,
@@ -1091,7 +1092,7 @@ impl Checker {
             // What its arguments are known as may name the impl that states it.
             .Assoc(AssocTy(item:, args:)) => match self.resolved_args(args) {
                 Ok(resolved) => {
-                    let env = self.names.env()
+                    let env = self.names.scope.env
                     let assoc = AssocTy(item:, args: resolved)
                     let normal = normalize_in(self.names.program, assoc, &env)
                     // What an impl states may hold another.
@@ -1180,7 +1181,7 @@ impl Checker {
 
     /// The binding a name stands for, where a binding has it.
     fn binding_named(self: &Self, name: Symbol) -> Option[BindingId] {
-        match self.names.local(name)? {
+        match self.names.scope.local(name)? {
             .Binding(binding) => Some(binding),
             .Payload(..) | .Comptime(..) | .Outer | .Reflected(..) => None,
         }
@@ -1193,7 +1194,7 @@ impl Checker {
         // The language's name stays the language's.
         if self.names.declarable(token) is Ok(_) {
             let name = self.body.bindings[binding].name
-            self.names.declare_local(name, Local.Binding(binding))
+            self.names.scope.declare_local(name, Local.Binding(binding))
         }
         binding
     }
@@ -1298,10 +1299,10 @@ impl Checker {
                 self.error_expr(node)
             },
             .While(condition:, body:) => {
-                let scope = self.names.locals_mark()
+                let scope = self.names.scope.locals_mark()
                 let cond = condition_of(self, condition, Names.Read)
                 let (expr: body, ..) = loop_body(self, body)
-                self.names.leave(scope)
+                self.names.scope.leave(scope)
                 self.push(Expr.While(cond:, body:), self.unit, node)
             },
             .For(pattern:, iterable:, body:) => for_(self, pattern, iterable, body, node),
@@ -1354,7 +1355,7 @@ impl Checker {
         }
         let token = self.names.first_token(node)
         let name = self.names.symbol(token)
-        match self.names.local(name) {
+        match self.names.scope.local(name) {
             Some(.Binding(binding)) => {
                 capture(self, binding, node)
                 return self.push(Expr.Binding(binding), self.body.bindings[binding].ty, node)
@@ -1444,7 +1445,7 @@ impl Checker {
         }
         let token = self.names.first_token(base)
         let name = self.names.symbol(token)
-        if self.names.local(name) is Some(_) {
+        if self.names.scope.local(name) is Some(_) {
             return None
         }
         let module = imported_module(&self.names, name)?
@@ -1464,7 +1465,7 @@ impl Checker {
                 let token = self.names.first_token(node)
                 let name = self.names.symbol(token)
                 // `None` is a value, and `Some` a variant called.
-                if self.names.local(name) is Some(_) || is_lang_variant(&self.names, token) {
+                if self.names.scope.local(name) is Some(_) || is_lang_variant(&self.names, token) {
                     return None
                 }
                 let named = name_with_args(&mut self.names, token, node)

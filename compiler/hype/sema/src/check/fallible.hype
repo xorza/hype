@@ -400,7 +400,7 @@ fn split(
     absent: Absent,
     node: NodeId,
 ) -> ExprId {
-    let scope = checker.names.locals_mark()
+    let scope = checker.names.scope.locals_mark()
     let (pat: present_pat, binding: held) = bound_variant(
         checker,
         fallible,
@@ -411,10 +411,10 @@ fn split(
     )
     let value = checker.push(Expr.Binding(held), fallible.value, node)
     let value = given(checker, value, Expect.Returned(fallible.value), Borrow.Mutable)
-    checker.names.leave(scope)
+    checker.names.scope.leave(scope)
     let present = arm_of(checker, present_pat, value, node)
 
-    let scope = checker.names.locals_mark()
+    let scope = checker.names.scope.locals_mark()
     let (pat:, value:) = match absent {
         .Returned(ret) => {
             let (pat:, value: error) = match fallible.error {
@@ -450,7 +450,7 @@ fn split(
             (pat:, value: checker.expr(handler, Expect.Ty(fallible.value)))
         },
     }
-    checker.names.leave(scope)
+    checker.names.scope.leave(scope)
     let absent = arm_of(checker, pat, value, node)
 
     let scrutinee = pattern.scrutinee(checker, scrutinee, &[present_pat, pat])

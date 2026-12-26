@@ -165,7 +165,7 @@ pub(parent) fn for_(
     body: NodeId,
     node: NodeId,
 ) -> ExprId {
-    let scope = checker.names.locals_mark()
+    let scope = checker.names.scope.locals_mark()
     let value = checker.expr(iterable, Expect.Anything)
     let ty = known_or_assoc(checker, checker.body.tys[value], iterable)
     let through = through(checker, ty, iterable)
@@ -188,7 +188,7 @@ pub(parent) fn for_(
         Ok(.Unmade) => never_looped(checker, value, pattern, body, node),
         Err(_) => unlooped(checker, pattern, body, node),
     }
-    checker.names.leave(scope)
+    checker.names.scope.leave(scope)
     expr
 }
 
@@ -297,7 +297,7 @@ fn count(
         None => range.compared(checker, BinOp.Lt),
         Some(more) => checker.push(Expr.Binding(more), checker.bool_ty, node),
     }
-    let scope = checker.names.locals_mark()
+    let scope = checker.names.scope.locals_mark()
     let item = range.field(checker, 0)
     let item_ty = checker.ty(item)
     let item = let_apart(checker, pattern, item, item_ty, node)
@@ -326,7 +326,7 @@ fn count(
         step = checker.push(Expr.If(cond:, then:, otherwise: None), checker.unit, node)
     }
     let (expr: body, ..) = loop_body(checker, body)
-    checker.names.leave(scope)
+    checker.names.scope.leave(scope)
     let body = match asked {
         None => statements(checker, &[item, step, body], node),
         Some(asked) => statements(checker, &[item, asked, step, body], node),
@@ -387,7 +387,7 @@ fn positions(
     let len = checker.push(Expr.Len(of), usize_ty, node)
     let cond = Expr.Binary(op: BinOp.Lt, lhs: at, rhs: len)
     let cond = checker.push(cond, checker.bool_ty, node)
-    let scope = checker.names.locals_mark()
+    let scope = checker.names.scope.locals_mark()
     let base = checker.push(Expr.Binding(items), reference_ty, node)
     let base = checker.push(Expr.Deref(base), pointee, node)
     let index = checker.push(Expr.Binding(position), usize_ty, node)
@@ -402,7 +402,7 @@ fn positions(
     let step = Expr.Assign(op: Some(BinOp.Add), place:, value: one)
     let step = checker.push(step, checker.unit, node)
     let (expr: body, ..) = loop_body(checker, body)
-    checker.names.leave(scope)
+    checker.names.scope.leave(scope)
     let body = statements(checker, &[item, step, body], node)
     let each = checker.push(Expr.While(cond:, body:), checker.unit, node)
     let each = statements(checker, &[start, each], node)
@@ -428,7 +428,7 @@ fn never_looped(
 ) -> ExprId {
     let binding = loop_binding(checker, value, Mutability.Shared, node)
     let cond = constant(checker, Value.Bool(true), checker.bool_ty, node)
-    let scope = checker.names.locals_mark()
+    let scope = checker.names.scope.locals_mark()
     let value_ty = checker.ty(value)
     mut item = checker.push(Expr.Binding(binding), value_ty, node)
     if value_ty != checker.never {
@@ -436,7 +436,7 @@ fn never_looped(
     }
     let item = let_apart(checker, pattern, item, checker.never, node)
     let (expr: body, ..) = loop_body(checker, body)
-    checker.names.leave(scope)
+    checker.names.scope.leave(scope)
     let body = statements(checker, &[item, body], node)
     let each = checker.push(Expr.While(cond:, body:), checker.unit, node)
     held(checker, value, binding, each, node)
@@ -472,12 +472,12 @@ fn iterate(
         // What is wrong with the type's `Item` is reported.
         return unlooped(checker, pattern, body, node)
     }
-    let scope = checker.names.locals_mark()
+    let scope = checker.names.scope.locals_mark()
     let held = pattern_top(checker, pattern, Part.given(option.value))
     checker.body.matched.push(Matched.Pat(held))
     let present = variant_pat(checker, option, PRESENT, Some(held), node)
     let (expr: body, ..) = loop_body(checker, body)
-    checker.names.leave(scope)
+    checker.names.scope.leave(scope)
     let absent = variant_pat(checker, option, ABSENT, None, node)
     let scrutinee = scrutinee(checker, call, &[present, absent])
     let present = arm_of(checker, present, body, node)
@@ -504,6 +504,6 @@ fn range_bound(checker: &Checker, args: ArgsId) -> Option[TyId] {
 fn implements(checker: &mut Checker, ty: TyId, item: LangItem) -> bool {
     let def = checker.names.program.lang.get(item) else { return false }
     let args = checker.names.program.types.args.intern(&[Arg.Ty(ty)])
-    let env = checker.names.env()
+    let env = checker.names.scope.env
     solve(checker.names.program, TraitRef(def:, args:), env) is Ok(_)
 }

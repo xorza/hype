@@ -90,7 +90,7 @@ pub(parent) fn mixed_operator(
         return None
     }
     let args = program.types.args.intern(&[Arg.Ty(left), Arg.Ty(right)])
-    let env = checker.names.env()
+    let env = checker.names.scope.env
     let found = solve(checker.names.program, TraitRef(def:, args:), env)
     (found is Ok(_)).then(|| function)
 }

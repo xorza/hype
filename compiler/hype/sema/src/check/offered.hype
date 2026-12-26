@@ -171,7 +171,7 @@ fn own_functions(
 
 /// The functions that the traits of a type give it, brought in or not.
 fn trait_functions(checker: &mut Checker, ty: TyId, on: On, out: &mut Vec[OfferedFunction]) {
-    let module = checker.names.module()
+    let module = checker.names.scope.module
     for candidate in traits_of(checker, ty, Sought.All) {
         // A bound of a parameter is as good as a `use`.
         let is_in_scope = candidate.args is Some(_) ||
@@ -283,7 +283,7 @@ fn offer_fields(checker: &mut Checker, of: FieldsOf, out: &mut Vec[OfferedField]
     }
     let file = checker.names.program.def_file(owner)
     let module = checker.names.program.defs[owner].module
-    let from = checker.names.module()
+    let from = checker.names.scope.module
     for field in &fields {
         if of is .Struct(..) && !sees(checker.names.program, from, module, field.visibility) {
             continue

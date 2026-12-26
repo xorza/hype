@@ -2,12 +2,12 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 169 batches with 513 items in ten areas. No question for the owner is open.
+There are 168 batches with 511 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `soundness` | rules of the language that are broken, in both compilers | 4 | 15 |
-| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 26 | 72 |
+| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 25 | 70 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 14 | 32 |
 | `c` | the bootstrap, `compiler/c` | 8 | 23 |
 | `backend` | `ir`, `codegen` and `link` | 29 | 83 |
@@ -506,9 +506,8 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-tables-2 | The scope of a reader is one value | One value for the scope, under the next three | - |
-| sema-tables-3 | A header is read one way | A header is read in two ways, with two answers | sema-tables-2 |
-| sema-tables-5 | "Not read yet" is not "none" | The errors depend on the order in the file | sema-tables-2 |
+| sema-tables-3 | A header is read one way | A header is read in two ways, with two answers | - |
+| sema-tables-5 | "Not read yet" is not "none" | The errors depend on the order in the file | - |
 | sema-tables-6 | A depth that is passed is told | A type that has a trait is told to lack it | sema-tables-5 |
 | sema-tables-8 | The bootstrap takes a `dyn` with an operation by value | C refuses a right `dyn` | - |
 | sema-bodies-5 | One walk says whether two types could be one | Right programs are refused, as three arms are missing | - |
@@ -678,7 +677,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 |---|---|---|---|
 | driver-23 | Both ends of the protocol of a test meet | Holds the two texts of one protocol together | driver-9 |
 | sema-tables-23 | One key for no bounds | One key for no bounds | sema-tables-16 |
-| sema-tables-26 | Small things in `resolve/` | Small things | sema-tables-2 |
+| sema-tables-26 | Small things in `resolve/` | Small things | - |
 | sema-tables-27 | Small things in `program/` and `check/` | Small things | sema-tables-11 |
 | sema-tables-29 | The slots of a table have a test of their own | A test of a table's slots | sema-tables-11 |
 | sema-bodies-22 | Tests and one loop of the move analysis | Tests of the move analysis, and one loop | - |
