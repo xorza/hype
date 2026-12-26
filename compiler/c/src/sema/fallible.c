@@ -31,9 +31,21 @@ static bool returns_wrong_type(const Checker *c) {
     return !c->function->enclosing && !standalone_constant(c->function) &&
            result_type(c).kind == UNKNOWN;
 }
-static bool missing_result(Checker *c, const Token *site) {
-    Type type = result_type(c);
-    if (!c->function->enclosing || (type.kind != UNKNOWN && type.kind != INFER_TYPE)) {
+// Whether an exit of the closure being checked was told of, as nothing states what it returns.
+bool told_result(const Checker *c) {
+    return c->function->enclosing && c->function->result.kind != UNKNOWN &&
+           result_type(c).kind == UNKNOWN;
+}
+// Whether an exit leaves a closure with a `lang` that nothing states, or whose error nothing does.
+static bool missing_result(Checker *c, Lang lang, const Token *site) {
+    if (told_result(c)) {
+        return true;
+    }
+    const Type type = result_type(c);
+    const bool open_error =
+        lang == LI_RESULT && holds(type, LI_RESULT) && record_of(type)->members[1].type.variable;
+    if (!c->function->enclosing ||
+        (type.kind != UNKNOWN && type.kind != INFER_TYPE && !open_error)) {
         return false;
     }
     abandon_inference(type);
@@ -56,11 +68,13 @@ Expr *fail_expr(Checker *c, const Node *n) {
         diagnose(c->syntax,
                  (Problem){.span = n->first->span, .text = "`fail` cannot leave a deferred call"});
     }
-    if (!standalone_constant(c->function) && holds(result, LI_RESULT)) {
+    if (returns_wrong_type(c) || missing_result(c, LI_RESULT, n->first)) {
+        // It is told of.
+    } else if (!standalone_constant(c->function) && holds(result, LI_RESULT)) {
         const Type error = record_of(result)->members[1].type;
         Expr *given_error = check_as(c, required(n, R_VALUE), error, RETURNED);
         value = make_variant(c, n, result, 1, given_error);
-    } else if (!returns_wrong_type(c) && !missing_result(c, n->first)) {
+    } else {
         diagnose(
             c->syntax,
             (Problem){.span = n->first->span,
@@ -241,7 +255,7 @@ Expr *split_fallible(Checker *c, const Node *n) {
     const Token *op = n->last;
     if (n->kind == N_TRY) {
         const Lang expected = option ? LI_OPTION : LI_RESULT;
-        if (returns_wrong_type(c) || missing_result(c, op)) {
+        if (returns_wrong_type(c) || missing_result(c, expected, op)) {
             return make_expr(c, n, MATCH, (Type){.name = "?"}, NULL);
         }
         if (standalone_constant(c->function) || !holds(result_type(c), expected)) {

@@ -23,7 +23,3 @@
   - CI takes `GameInputRedist.dll` from Microsoft's [package](https://www.nuget.org/packages/Microsoft.GameInput), held to a hash, and a test makes a gamepad by `IGameInputAutomation`, which version 4.1 has for this. It takes 6 MB a run and Microsoft's terms for
     whoever runs it. **My pick**, as nothing else holds the declarations to the library.
   - By hand with a real gamepad, on a machine with GameInput 4 from Microsoft's installer. It costs nothing and holds one change, not the next.
-- **What is the error of a closure whose call states its result in part, where no place states the rest?** With `fn run[E](f: fn() -> Result[(), E]) -> Result[(), E]`,
-  `let r = run(|| { a()?` and then `Ok(()) })` takes `E` from `a()?`, in both compilers. `DESIGN.md` refuses the type of the first exit where the call states no type at all, and says nothing of a part.
-  - An error, as where nothing is stated, so that the order of two lines never decides a type. It costs a written type on such a `let`. **My pick**, as it is the reason `DESIGN.md` gives.
-  - The first exit, as now. A second `?` of another error is then told of by the type of the first.

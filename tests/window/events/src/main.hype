@@ -40,7 +40,7 @@ comptime ABOUT: About = About(name: "events", version: "0.1.0", says: "Tells wha
 fn main(heap: Heap) -> Result[u8, DesktopError]
         uses Desktop, Env, Out, Terminal, Threads {
     let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
-    Desktop.run(heap, |session| {
+    let ran: Result[(), DesktopError] = Desktop.run(heap, |session| {
         let window = session.open(
             &WindowOptions(
                 title: "Events",
@@ -145,7 +145,8 @@ fn main(heap: Heap) -> Result[u8, DesktopError]
             }
             Ok(())
         })
-    })?
+    })
+    ran?
     0
 }
 

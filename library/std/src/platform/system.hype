@@ -464,16 +464,7 @@ pub unsafe fn read_names(
     is_again: bool,
     give: &mut fn(&[u8], bool) -> Result[(), IoError],
 ) -> Result[(), IoError] {
-    mut give_name = |name: &[u8], is_folder: bool| {
-        if name == ".".as_bytes() || name == "..".as_bytes() {
-            return Ok(())
-        }
-        // What another machine's disk says is its own.
-        if !is_one_name(name) {
-            fail IoError.InvalidPath
-        }
-        give(name, is_folder)
-    }
+    mut give_name = |name: &[u8], is_folder: bool| give_thing(name, is_folder, give)
     unsafe {
         comptime match target.os {
             .Linux => linux.read_names(folder.place, is_again, &mut give_name),
@@ -481,6 +472,22 @@ pub unsafe fn read_names(
             .Windows => windows_folder.read_names(folder.place, is_again, &mut give_name),
         }
     }
+}
+
+/// Gives the name of a thing in a folder, where it is not the folder itself or the one around it.
+fn give_thing(
+    name: &[u8],
+    is_folder: bool,
+    give: &mut fn(&[u8], bool) -> Result[(), IoError],
+) -> Result[(), IoError] {
+    if name == ".".as_bytes() || name == "..".as_bytes() {
+        return Ok(())
+    }
+    // What another machine's disk says is its own.
+    if !is_one_name(name) {
+        fail IoError.InvalidPath
+    }
+    give(name, is_folder)
 }
 
 /// Whether a byte of a path parts two names.

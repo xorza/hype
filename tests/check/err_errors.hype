@@ -157,3 +157,40 @@ fn of_unknown(text: Result[i32, bool]) -> Result[i32, Unknown] {
     text? + 1
 }
 fn of_unknown_value(value: Option[i32]) -> Option[Unknown] { value? }
+
+// A call that states a part of its closure's result states no error by it: the one of the first exit is none.
+fn part[T, E](f: fn() -> Result[T, E]) -> Result[T, E] { f() }
+fn first_of[T](f: fn() -> Option[T]) -> Option[T] { f() }
+fn parts(id: u32, value: Option[i32]) -> Result[i32, Error] {
+    let a = part(|| {
+        parse(id)?
+        Ok(())
+    })
+    let b = part(|| {
+        if id == 1 { fail ParseError(at: 1) }
+        if id == 2 { return Ok(1) }
+        2
+    })
+    // One is told of once.
+    let c = made(|| {
+        parse(id)?
+        parse(id)?
+        Ok(())
+    })
+    let d = part(|| value? + 1)
+    let e: Result[i32, ParseError] = part(|| parse(id)? + 1)
+    let f = part(|| parse(id))
+    let g = first_of(|| value? + 1)
+    // What is stated outside is the error of the closure in the closure.
+    let h: Result[i32, Error] = made(|| part(|| parse(id)? + 1))
+    part(|| parse(id)? + 1)
+}
+
+// An error of which a part is not stated is not stated either.
+struct Held[T] { value: T }
+fn of_held[E](f: fn() -> Result[i32, Held[E]]) -> Result[i32, Held[E]] { f() }
+fn held(id: u32) -> Result[i32, Held[u32]] { if id == 0 { fail Held(value: 0) } else { 1_i32 } }
+fn of_part(id: u32) {
+    let a = of_held(|| held(id)? + held(id)?)
+    let b: Result[i32, Held[u32]] = of_held(|| held(id)? + held(id)?)
+}

@@ -45,7 +45,21 @@ fn both(n: i32) -> Result[i32, High] {
     })
 }
 
+// The closure around another takes what its place states too, for the one inside it.
+fn nested(n: i32) -> Result[i32, High] {
+    let given: Result[i32, High] = made(|| run(|| low(n)? + high(n)?))
+    given
+}
+
+fn made[T](f: fn() -> T) -> T {
+    f()
+}
+
 fn main() {
+    match nested(2) {
+        Ok(_) => panic("the first fails"),
+        Err(error) => assert(error.n == 102),
+    }
     match both(0) {
         Ok(n) => assert(n == 0),
         Err(_) => panic("neither fails"),

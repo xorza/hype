@@ -6,6 +6,7 @@
 
 use check.{Checker, Expect, FieldsOf, Use, pattern}
 use check.body_tables.Question
+use check.call.forget_ty
 use check.closure.is_in_own_closure
 use check.construct.{has_fields, positional_field}
 use check.fit.{Unify, allowed, ask, coerced, could_be, given, is_open_assoc, known, unify}
@@ -228,7 +229,8 @@ pub(parent) fn try_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprI
 }
 
 /// What the function or the closure being checked returns, where it is one of the library's `item`,
-/// which an exit at `at` leaves it with. Else that is reported, as `other` where it is another type.
+/// which an exit at `at` leaves it with. Else that is reported, as `other` where it is another type, and
+/// so is a closure's where nothing states it yet, or its error.
 fn exit_result(
     checker: &mut Checker,
     item: LangItem,
@@ -237,14 +239,23 @@ fn exit_result(
 ) -> Option[Fallible] {
     mut error = other.move()
     if returned(checker) is Some(ty) {
+        mut open = if checker.kind(ty) is .Infer(..) { Some(ty) } else { None }
         if fallible(checker, ty) is Some(ret) && ret.item == item {
-            return ret
+            let left_with = ret.error else { return ret }
+            let left_with = checker.resolved(left_with)
+            if !checker.names.program.types.facts(left_with).holds_infer {
+                return ret
+            }
+            // Taken from this exit, it would be the order of a closure's lines that decides it.
+            open = Some(left_with)
         }
         // The type it states is wrong, which is told where it stands.
         if ty == checker.error {
             return None
         }
-        if checker.kind(ty) is .Infer(..) {
+        if open is Some(open) {
+            // It is told of once.
+            forget_ty(checker, open)
             error = SemaError.Check(
                 if is_in_own_closure(checker) {
                     CheckError.OwnClosureResult(at)

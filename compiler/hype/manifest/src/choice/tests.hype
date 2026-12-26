@@ -165,7 +165,7 @@ fn settle(heap: Heap, root: Root, packages: &[Stated]) -> Result[Settled, Confli
             choice.ask(release, "package.hype")?
         }
     }
-    let candidates = choice.move().read(|origin, _| {
+    let candidates: Result[Candidates, Unchosen[&Str]] = choice.move().read(|origin, _| {
         for package in packages {
             if is_at(heap, package.package, origin) {
                 let one = written(package.package)

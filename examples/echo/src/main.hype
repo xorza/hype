@@ -85,11 +85,12 @@ async fn echo(heap: Heap, stream: &TcpStream) -> Result[(), NetError]
         uses Net, Tasks {
     mut room = Vec.filled(heap, 4096, 0_u8)
     loop {
-        let len = Tasks.timeout(QUIET_MAX, async || {
+        let echoed: Result[usize, NetError] = Tasks.timeout(QUIET_MAX, async || {
             let len = stream.read(room.as_mut_slice()).await()?
             stream.write(&room.as_slice()[..len]).await()?
             Ok(len)
-        }).await()?
+        }).await()
+        let len = echoed?
         if len == 0 {
             return Ok(())
         }

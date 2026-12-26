@@ -118,3 +118,24 @@ fn of_unknown(text: Result[i32, bool]) -> Result[i32, Unknown] {
 src/main.hype:156:51: error: `Unknown` is not declared
 fn of_unknown_value(value: Option[i32]) -> Option[Unknown] { value? }
                                                   ^^^^^^^
+src/main.hype:163:18: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result[i32, Error] = ...`
+        parse(id)?
+                 ^
+src/main.hype:167:22: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result[i32, Error] = ...`
+        if id == 1 { fail ParseError(at: 1) }
+                     ^^^^
+src/main.hype:173:18: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result[i32, Error] = ...`
+        parse(id)?
+                 ^
+src/main.hype:177:26: error: `?` on an `Option` returns its `None`, and what it leaves returns no `Option`
+    let d = part(|| value? + 1)
+                         ^
+src/main.hype:182:49: error: `Error` does not implement `From[ParseError]`
+    let h: Result[i32, Error] = made(|| part(|| parse(id)? + 1))
+                                                ^^^^^^^^^^
+src/main.hype:183:13: error: `Error` does not implement `From[ParseError]`
+    part(|| parse(id)? + 1)
+            ^^^^^^^^^^
+src/main.hype:191:32: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result[i32, Error] = ...`
+    let a = of_held(|| held(id)? + held(id)?)
+                               ^

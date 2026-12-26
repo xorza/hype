@@ -14,6 +14,7 @@ use kept.Kept
 use listed_fs.ListedFs
 use load_error.{LoadError, broken}
 use manifest.choice.{Choice, Fetched, Unchosen}
+use manifest.choice.candidates.Candidates
 use manifest.choice.conflict.Conflict
 use manifest.choice.roots.{Naming, Roots}
 use manifest.choice.settled.Taken
@@ -593,7 +594,7 @@ impl PackageGraph {
         mut releases = Releases.new(heap, self.reader)
         // Of each release that is read, in that order.
         mut nodes: Vec[usize] = Vec.new(heap)
-        let candidates = choice.move().read(|origin, by| {
+        let candidates: Result[Candidates, Unchosen[LoadError]] = choice.move().read(|origin, by| {
             let kept = releases.repository(origin, by)?
             let (node:, fetched:) = self.read_release(kept, origin, by)?
             nodes.push(node)

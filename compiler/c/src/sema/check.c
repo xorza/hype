@@ -812,10 +812,8 @@ typedef struct {
     // `Conv[i32]` of `Conv[i32].conv(x)`, whose function is called by the name of its trait.
     const Node *trait;
 } CallSite;
+// Also in a closure inside it, whose own result may be that of the one around it.
 static bool has_exit(const Node *n) {
-    if (n->kind == N_CLOSURE) {
-        return false;
-    }
     if (n->kind == N_TRY || n->kind == N_FAIL || n->kind == N_RETURN) {
         return true;
     }
@@ -1862,7 +1860,9 @@ static Expr *check_block(Checker *c, const Node *n, Type want, Expect expect) {
         const bool value = !stmt->next && stmt->kind != N_LET && stmt->kind != N_COMPTIME_LET &&
                            stmt->kind != N_DEFER;
         has_value = value;
-        const Expect usage = value ? expect : DISCARD;
+        const Expect usage = !value                                 ? DISCARD
+                             : expect == RETURNED && told_result(c) ? INVALID_HINT
+                                                                    : expect;
         if (value && usage == RETURNED && want.kind == UNKNOWN && c->function->enclosing) {
             want = result_type(c);
         }
@@ -2287,8 +2287,9 @@ static Expr *return_expr(Checker *c, const Node *n) {
     const Type result = result_type(c);
     Expr *value = NULL;
     if (v) {
-        const Expect usage =
-            result.kind == UNKNOWN && !c->function->enclosing ? INVALID_HINT : RETURNED;
+        const Expect usage = result.kind == UNKNOWN && (!c->function->enclosing || told_result(c))
+                                 ? INVALID_HINT
+                                 : RETURNED;
         value = check_as(c, v, result, usage);
     } else if (result.kind != UNIT && success_type(result).kind == UNIT) {
         check_error(

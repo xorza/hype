@@ -168,7 +168,7 @@ impl Mux {
                 .Headers => limits.head_time,
                 .Request | .Any => limits.quiet_time,
             }
-            let changed = Tasks.timeout(time, async || {
+            let changed: Result[(), HttpError] = Tasks.timeout(time, async || {
                 self.session.wait(|session| if session.awaited() == awaited {
                     None
                 } else {
@@ -227,7 +227,7 @@ impl Mux {
     /// read is lost otherwise.
     pub async fn part(self: &Self, limits: &ServerLimits)
             uses Clock, Net, Random, Tasks {
-        Tasks.timeout(limits.unread_time, async || {
+        let parted: Result[(), HttpError] = Tasks.timeout(limits.unread_time, async || {
             self.flush().await()?
             mut input = self.reading.receive().await()?
             self.transport.finish().await()?
@@ -242,7 +242,7 @@ impl Mux {
             }
             Ok(())
         }).await()
-            .drop()
+        parted.drop()
     }
 
     /// Fills `into` from its start with the next of the body, and gives how many bytes that is: 0 at its end.

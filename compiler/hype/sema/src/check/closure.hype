@@ -1023,7 +1023,8 @@ fn stated_result(checker: &mut Checker, ret: TyId, body: NodeId) -> TyId {
     checker.resolved(ret)
 }
 
-/// Whether the code at `body` has a `return`, a `?` or a `fail`, in no closure inside it.
+/// Whether the code at `body` has a `return`, a `?` or a `fail`, also in a closure inside it, whose own
+/// result may be this one's.
 fn has_exit(checker: &Checker, body: NodeId) -> bool {
     mut open = Vec.new(checker.heap)
     open.push(body)
@@ -1031,7 +1032,6 @@ fn has_exit(checker: &Checker, body: NodeId) -> bool {
         let node = open.pop() else { return false }
         match checker.names.node(node) {
             .Return(..) | .Fail(..) | .Try(..) => return true,
-            .Closure(..) => { },
             _ => checker.names.children(node, &mut open),
         }
     }

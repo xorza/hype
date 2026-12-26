@@ -228,7 +228,7 @@ impl Answer {
             uses Clock, Net, Random, Tasks {
         mut room: Array[u8, LEFT_MAX] = Array.filled(0)
         mut length = 0_usize
-        Tasks.timeout(LEFT_TIME, async || {
+        let left: Result[(), HttpError] = Tasks.timeout(LEFT_TIME, async || {
             while length < LEFT_MAX {
                 let count = self.body.read(&mut room[length..]).await()?
                 if count == 0 {
@@ -238,7 +238,7 @@ impl Answer {
             }
             Ok(())
         }).await()
-            .drop()
+        left.drop()
         self.close()
     }
 }
