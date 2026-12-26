@@ -8,7 +8,7 @@ use core.panic.{assert, panic}
 use core.sync.Atomic
 use core.vec.Vec
 use net.{Net, TcpListener, TcpStream}
-use net.address.{Address, Ip}
+use net.address.{Address, Ip, LOCAL_V4, LOCAL_V6}
 use net.keep_alive.{KeepAlive, Times}
 use net.net_error.NetError
 use net.network.Answer
@@ -406,6 +406,24 @@ test "an address of IPv4 written as IPv6 is the same one" fn(heap: Heap)
                 assert(byte[0] == 7)
                 socket.close()
             }
+        })
+    }
+}
+
+test "a world knows the names it was told, and its own" fn(heap: Heap)
+        uses Random, Tasks {
+    let world = World.new(heap, AT_ONCE)
+    world.name("a.test", &[named(1), named(2)])
+    with Net = world.net() {
+        world.run(async || {
+            for (name:, ips:) in &[
+                (name: "A.test.", ips: [named(1), named(2)]),
+                (name: "a.LOCALHOST", ips: [LOCAL_V6, LOCAL_V4]),
+            ] {
+                let given = Net.resolve(heap, *name).await() catch why { panic("${why}") }
+                assert(given.as_slice() == ips)
+            }
+            assert(Net.resolve(heap, "b.test").await() is Err(.NameNotFound))
         })
     }
 }

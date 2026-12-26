@@ -5,6 +5,7 @@ use core.iter.Iterator
 use core.panic.assert
 use core.vec.Vec
 use net.address.Ip
+use net.names
 
 /// Writes the addresses `text` has for a name. A line it does not understand is left out.
 pub(parent) fn find(text: &Str, name: &Str, into: &mut Vec[Ip]) {
@@ -19,7 +20,7 @@ pub(parent) fn find(text: &Str, name: &Str, into: &mut Vec[Ip]) {
         let ip = Ip.parse(first) else { continue }
         for word in words.move() {
             if plain.eq_ignoring_ascii_case(word.strip_suffix(".") else { word }) {
-                into.push(ip)
+                names.keep(ip, into)
                 break
             }
         }

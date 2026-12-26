@@ -463,19 +463,6 @@ What other parts of the plan take from here:
 | `Variable.value` | `Option[&Str]` | driver-2 | `driver` |
 | `Child.write`, exports for the test runner, `read_file` in `std.fs` | not given | | |
 
-#### core-std-7. Times, dates and random numbers
-Files: `std/{time,date,random}.hype`, `std/random/made.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `std/time.hype:62`: `Time - Time` panics where the seconds alone are past a `Duration` and the two together are not. Target: a second arm for `s > 0 && ns < 0`.
-      Test: `at(9_223_372_037, 0) - at(0, 500_000_000)` is 9_223_372_036_500_000_000 ns; `at(9_223_372_037, 0) - at(0, 145_224_193)` is 9_223_372_036_854_775_807 ns.
-- [ ] `std/date.hype:30`: a `Time` near its ends has a date that `Date.new` refuses and whose text `parse` refuses. Target: `Date.checked` of 2.1, which `new`, `at` and `parse` call; `YEAR_MAX` goes. A bound on the year from the same constants stands before the multiplication.
-      Test: for the least and the largest `Time`, `Date.parse("${time}") == Some(time.date())`; one second past each is `None`.
-- [ ] Test: three laws under `@cases(1000)`: `Date.parse("${t}") == Some(t.date())`; `t.date().time() == t`; `(a + d) - a == d` where `a + d` is in range. And the first and the last second of the first and the last day of a `Time`.
-- [ ] `std/random.hype:65`: `below` asks again as long as a number is refused, so a source that gives one number for ever hangs a program. Target: 128 tries, each refused by less than a half, and then a panic: "the source of random numbers gives none that fits".
-      Test: `tests/run/panic_random_stuck.hype`: a `Random` that gives only the largest `u64` panics for `below(3_u64 << 62)`; `SeededRandom` gives the numbers it gave. [found with net-libs-13]
-- [ ] `std/date.hype:152`, `std/random/made.hype:54`: two comments state what the code does not do: `parse` takes zeros at the end of a fraction, and a made list has 7 values on average. Target: the comments say so.
-      Test: `.250Z` and `.25Z` in "a date and its text" are one date.
-
 #### core-std-8. Numbers, texts and the arena
 Files: `core/{arena,simd,fmt,character,str}.hype`, `core/elementary/inverse64.hype`, `compiler/hype/source/src/hidden_char.hype`, `tests/run/{containers,float_functions,show}.hype`, `tests/check/err_simd.hype`
 Needs: for the case of the third item      Waits for the owner: nothing
@@ -494,27 +481,6 @@ Needs: for the case of the third item      Waits for the owner: nothing
 - [ ] Test: a table in `core/str.hype`, `(bytes, is_text)`: `7f`, `c2 80`, `df bf`, `e0 a0 80`, `ed 9f bf`, `ee 80 80`, `ef bf bf`, `f0 90 80 80`, `f4 8f bf bf`, the one before and after each, each one byte short, and all again behind 7, 8 and 9 letters.
 - [ ] `docs/DESIGN.md:813`: "a float's remainder is a function of the library", and there is none. With a no the sentence goes and a line in `docs/roadmap.md` holds the wish. Target, with a yes: the sentence links it, and `export fn remainder(self: Self, by: Self) -> Self` beside `round` in `core/float.hype`, exact, with the sign of `self` as `%` of an integer has; by `0.0`, or of an infinity, it is no number.
       Test: `7.5` by `2.0` is `1.5`, `-7.5` by `2.0` is `-1.5`, `1.0` by an infinity is `1.0`, the largest `f64` by the smallest is `0.0`.
-
-#### core-std-9. The resolver of Linux by its rules
-Files: `std/net/names.hype`, `std/net/names/{exchange (new),resolver,message,servers,system}.hype`, `std/net/network.hype`, `library/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `std/net/names/resolver.hype:102`: which server is asked for which name, in which order, runs only against real sockets. Target: `Exchange`, `SystemExchange` and `look_up[E: Exchange]` of 2.1. First, with no rule changed.
-      Test: in a `World`, a table `(server, name, kind) → reply or silence` and the exact list of questions, for one name with `ndots:1` and one with `ndots:5`. Over sockets stay one case each for UDP, a wrong number, and TCP after a cut.
-- [ ] `std/net/names/resolver.hype:125`: a server that is silent is waited for again with each end of the search list. Target: `Asked`. After `Silent` the other ends are passed over, the name as it is is asked once if it was not, and then it is `NoAnswer`.
-      Test: `ndots:5`, three ends, one silent server, two attempts of 5 s: `example.org.a.test` and `example.org` are asked, and the clock of the world stands at 20 s, not 40.
-- [ ] `std/net/names/message.hype:69`: an answer with the code 0, nothing in it, no authority and no recursion is taken for "there is no such address". Target: with no additional record either it is `Reply.Failed`, and the next server is asked, as
-      [glibc](https://github.com/bminor/glibc/blob/master/resolv/res_send.c).
-      Test: flags `81 00` give `Failed`, `85 00` give `Given`, `81 80` give `Given`, `81 00` with one additional record gives `Given`.
-- [ ] `std/net/names/message.hype:109`: no limit on the addresses of a name on Linux, and 16 of both kinds together elsewhere. Target: `ADDRESSES_MAX` of each kind in both readers, said at `Net.resolve`.
-      Test: an answer of 40 gives the first 16; `Lookup` over 20 of IPv6 and 20 of IPv4 gives 16 and 16.
-- [ ] `std/net/names/message.hype:45`: the question does not say how much room there is, so each answer over 512 bytes takes TCP and fails where that is shut. Target: `Question` with an OPT record of 1232 bytes; after the code 1 the server is asked again without it.
-      Test: the 11 bytes `00 00 29 04 d0 00 00 00 00 00 00` stand at the end and the count of additional records is 1; a server that answers with the code 1 gets a second question with `has_size: false`.
-- [ ] `std/net/names/resolver.hype:34`: `LOCALHOST` is asked of the servers, a `World` does not know `localhost`, and two systems decide by themselves. Target: `names.local_of(name)`, with no regard to case, asked by `names.resolve` before a system is, after the file of hosts on Linux, and by the `World`.
-      Test: `localhost`, `LOCALHOST`, `a.LocalHost`, `localhost.` give `::1` and `127.0.0.1` on Linux and in a `World`; `notlocalhost` does not.
-- [ ] `std/net/names.hype:33`: `1::2::3`, `[::1]` and `fe80::1%eth0` go to the servers as names. Target: `is_name` refuses `:`, `%`, `[`, `]` and `/`.
-      Test: the three in the second table at `names.hype:65`.
-- [ ] `std/net/names/servers.hype:53`: a server at a link-local address is passed over, and with no other this machine is asked. Target: `Server` with a scope that is read from the text after the `%`, a number or a link's name by `SIOCGIFINDEX`.
-      Test: `nameserver fe80::1%7` gives the scope 7; `fe80::1%nolink` is passed over; `Ip.parse("fe80::1%7")` is `None` still.
 
 #### core-std-11. Conditions on a caller are said by the types
 Files: `std/{tasks,threads,env}.hype`, `std/tasks/{pool,task,scheduler}.hype`, `std/platform/{system,linux,macos,windows,windows_child,windows_start,text_list}.hype`, `core/deque.hype`
@@ -553,7 +519,7 @@ Needs: core-std-12, c-11      Waits for the owner: nothing
 
 #### core-std-14. Names, texts and small impls of `std`
 Files: `std/{clock,date,process,random}.hype`, `std/date/weekday.hype`, `std/random/handed.hype` (new), `std/net/address.hype`, `library/http/src/{date,method}.hype`, tests with a `Duration`
-Needs: core-std-7      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `std/clock.hype:62`: a `Duration` is a count of nanoseconds at 103 places. Target: `from_s`, `from_ms`, `from_us`, which may be `comptime`; the helpers and constants made again go.
       Test: `from_s(5).ns == 5_000_000_000`; `from_s(9_223_372_037)` panics, in `tests/run/panic_duration.hype`; `from_us(-3).ns == -3_000`.
 - [ ] `std/net/address.hype:35`, `std/date.hype:129`: three shapes of `parse`. Target: `Parse` for `Ip`, `Address`, `Date` and `Method` in one commit; the error of `Method` is `Malformed`.
@@ -700,3 +666,5 @@ Needs: core-std-23      Waits for the owner: nothing
 - **core-std-10.** That IPv6 is turned off was tried by hand in a network of its own, and is tested as a table, as a runner may forbid such networks. What waits for room on Windows is tested by a wait that ends with its time,
   with no counter. The world's addresses may be late as well as silent, for the test of two that answer at once. `keep_alive` forgives `TimedOut` too, by which Windows says that a connection is gone, and
   `EINVAL` of an option is that on macOS.
+- **core-std-9.** A server that does not understand a question may answer with none in it, which is read as that too. A refused server counts as a silent one, as nobody said anything. The text after the `%`
+  is read by a closure that is handed in, so the file of servers is tested with no link.

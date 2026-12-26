@@ -1,0 +1,208 @@
+//! One question to one server of names, over the network.
+
+@when(target.os == Os.Linux) module
+
+use clock.Duration
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use core.string.String
+use core.target
+use core.target.Os
+use core.vec.Vec
+use net.{Net, TcpListener, UdpSocket, readiness, socket}
+use net.address.{Address, Ip}
+use net.names.message
+use net.names.message.{MESSAGE_MAX, Question, Record, Reply}
+use net.names.servers.Server
+use net.net_error.NetError
+use net.raw_address.RawAddress
+use tasks.Tasks
+use tasks.source.Source
+
+/// What asks a server a question, so that whom the resolver asks, for what and in which order, is tested with no network.
+pub(parent) trait Exchange {
+    /// What a server says to `question`. The addresses go to `into`. A server that is silent is waited for without end.
+    async fn ask(
+        self: &Self,
+        server: Server,
+        question: &Question,
+        into: &mut Vec[Ip],
+    ) -> Result[Reply, NetError]
+}
+
+/// Asks over UDP, and over TCP where an answer is cut.
+pub(parent) struct SystemExchange { heap: Heap }
+
+impl SystemExchange {
+    pub(parent) fn new(heap: Heap) -> SystemExchange {
+        SystemExchange(heap:)
+    }
+
+    /// Asks over TCP, where a message has its length before it.
+    async unsafe fn ask_whole(
+        self: &Self,
+        server: Server,
+        question: &Question,
+        into: &mut Vec[Ip],
+    ) -> Result[Reply, NetError] {
+        unsafe {
+            let family = server.address.ip.family()
+            let source = readiness.connect_to(&mut raw_of(server), family).await()?
+            defer socket.close(source)
+            let bytes = question.bytes.as_slice()
+            mut sent: Vec[u8] = Vec.from(self.heap, length_of(bytes))
+            sent.push_all(bytes)
+            readiness.write(source, sent.as_slice()).await()?
+            mut len = [0_u8, 0]
+            read_whole(source, &mut len).await()?
+            let len = usize.from(len[0]) << 8 | usize.from(len[1])
+            mut answer: Vec[u8] = Vec.filled(self.heap, len, 0)
+            read_whole(source, answer.as_mut_slice()).await()?
+            match message.read_answer(answer.as_slice(), question, into) {
+                // What it had no room for here is nowhere else.
+                .Other | .Cut => Ok(Reply.Failed),
+                reply => Ok(reply),
+            }
+        }
+    }
+}
+
+impl Exchange for SystemExchange {
+    async fn ask(
+        self: &Self,
+        server: Server,
+        question: &Question,
+        into: &mut Vec[Ip],
+    ) -> Result[Reply, NetError] {
+        unsafe {
+            let family = server.address.ip.family()
+            let source = socket.open_messages(&mut raw_of(server), family)?
+            defer socket.close(source)
+            readiness.write(source, question.bytes.as_slice()).await()?
+            mut room: Vec[u8] = Vec.filled(self.heap, usize.from(MESSAGE_MAX), 0)
+            loop {
+                let len = readiness.read(source, room.as_mut_slice()).await()?
+                match message.read_answer(&room.as_slice()[..len], question, into) {
+                    .Other => (),
+                    .Cut => break,
+                    reply => return Ok(reply),
+                }
+            }
+        }
+        unsafe { self.ask_whole(server, question, into).await() }
+    }
+}
+
+fn raw_of(server: Server) -> RawAddress {
+    mut raw = RawAddress.of(server.address, server.address.ip.family())
+    if server.scope != 0 {
+        raw.set_scope(server.scope)
+    }
+    raw
+}
+
+/// The two bytes before a message that is sent over TCP.
+fn length_of(message: &[u8]) -> Array[u8, 2] {
+    [u8.from(message.len() >> 8), u8.from(message.len() & 0xff)]
+}
+
+async unsafe fn read_whole(source: *mut Source, into: &mut [u8]) -> Result[(), NetError] {
+    mut at = 0_usize
+    while at < into.len() {
+        let len = unsafe { readiness.read(source, &mut into[at..]).await()? }
+        if len == 0 {
+            fail NetError.Reset
+        }
+        at += len
+    }
+    Ok(())
+}
+
+/// Answers each question over UDP that nothing fits in a message, after an answer with another number.
+@when(test)
+async fn cut_each(heap: Heap, server: &UdpSocket) -> Result[(), NetError]
+        uses Net {
+    mut room: Vec[u8] = Vec.filled(heap, 512, 0)
+    loop {
+        let got = server.receive(room.as_mut_slice()).await()?
+        let asked = &room.as_slice()[..got.count]
+        // One whose name is as long as this one's alone has its answer here.
+        let is_cut = asked[12] == 1
+        let reply = if is_cut {
+            message.answer_of(heap, asked, (high: 0x83, low: 0x80), &[])
+        } else {
+            message.answer_of(heap, asked, (high: 0x81, low: 0x80), &[&ADDRESS])
+        }
+        mut other = message.answer_of(heap, asked, (high: 0x81, low: 0x83), &[])
+        other[1] ^= 1
+        server.send(other.as_slice(), got.from).await()?
+        server.send(reply.as_slice(), got.from).await()?
+    }
+}
+
+/// The record of 192.0.2.1.
+@when(test)
+comptime ADDRESS: Array[u8, 16] = [0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 192, 0, 2, 1]
+
+/// Answers each question over TCP, in two parts, as a network may cut it.
+@when(test)
+async fn answer_each(heap: Heap, server: &TcpListener) -> Result[(), NetError]
+        uses Net {
+    loop {
+        let stream = server.accept().await()?
+        defer stream.close()
+        mut room: Vec[u8] = Vec.filled(heap, 512, 0)
+        // What is asked is written at once, and is short.
+        let len = stream.read(room.as_mut_slice()).await()?
+        let asked = &room.as_slice()[2..len]
+        let reply = message.answer_of(heap, asked, (high: 0x81, low: 0x80), &[&ADDRESS])
+        let length = length_of(reply.as_slice())
+        stream.write(&[length[0], length[1], reply[0]]).await()?
+        stream.write(&reply.as_slice()[1..]).await()?
+    }
+}
+
+test "a server is asked over UDP, and over TCP where its answer is cut" async fn(
+    heap: Heap,
+) -> Result[(), NetError]
+        uses Net, Tasks {
+    let whole = Net.listen(Address.local(0))?
+    defer whole.close()
+    let messages = Net.bind(whole.address())?
+    defer messages.close()
+    let server = Server(address: whole.address(), scope: 0)
+    // The longest name there is, 253 characters: how long what is asked is takes two bytes.
+    mut long = String.new(heap)
+    for nth in 1..254_usize {
+        long.append(if nth % 64 == 0 || nth == 2 { "." } else { "c" })
+    }
+    Tasks.race(
+        async || Tasks.join(
+            async || cut_each(heap, &messages).await() catch _ { },
+            async || answer_each(heap, &whole).await() catch _ { },
+        ).await()
+            .drop(),
+        async || for name in &["here", "c", long.as_str()] {
+            let question = Question.new(heap, 7, *name, Record.V4, true)
+            mut ips: Vec[Ip] = Vec.new(heap)
+            let exchange = SystemExchange.new(heap)
+            // On a machine that is busy an answer may take long, but not so long.
+            let given = Tasks.timeout(
+                Duration(ns: 5_000_000_000),
+                async || exchange.ask(server, &question, &mut ips).await(),
+            ).await()
+            assert(given == Ok(Reply.Given))
+            assert(ips.as_slice() == &[Ip.V4([192, 0, 2, 1])])
+        },
+    ).await()
+        .drop()
+    Ok(())
+}
+
+test "a server that is not there is an error" async fn(heap: Heap) {
+    let nobody = Server(address: Address.local(1), scope: 0)
+    let question = Question.new(heap, 7, "a", Record.V4, true)
+    mut ips: Vec[Ip] = Vec.new(heap)
+    let given = SystemExchange.new(heap).ask(nobody, &question, &mut ips).await()
+    assert(given == Err(NetError.Refused))
+}

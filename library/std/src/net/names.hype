@@ -5,7 +5,7 @@ use core.panic.assert
 use core.target
 use core.target.Os
 use core.vec.Vec
-use net.address.Ip
+use net.address.{Ip, LOCAL_V4, LOCAL_V6}
 use net.names.{resolver, system}
 use net.net_error.NetError
 use tasks.{SystemTasks, Tasks}
@@ -24,7 +24,39 @@ pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], N
     comptime if target.os == Os.Linux {
         with Tasks = SystemTasks() { unsafe { resolver.resolve(heap, name).await() } }
     } else {
+        if is_local(name) {
+            return Ok(Vec.from(heap, LOCAL))
+        }
         unsafe { system.resolve(heap, name).await() }
+    }
+}
+
+/// What a name of this machine is of, in the order they are to be tried.
+pub comptime LOCAL: Array[Ip, 2] = [LOCAL_V6, LOCAL_V4]
+
+/// Whether a name is this machine's on every network, by
+/// [RFC 6761](https://www.rfc-editor.org/rfc/rfc6761#section-6.3), so that no server is asked for it.
+pub fn is_local(name: &Str) -> bool {
+    mut last = ""
+    for label in (name.strip_suffix(".") else { name }).split(".") {
+        last = label
+    }
+    last.eq_ignoring_ascii_case("localhost")
+}
+
+/// The most addresses of a name that are kept, of each of the two kinds.
+pub(parent) comptime ADDRESSES_MAX = 16_usize
+
+/// Adds an address of a name, unless there are as many of its kind as are kept.
+pub(parent) fn keep(ip: Ip, into: &mut Vec[Ip]) {
+    mut count = 0_usize
+    for other in &*into {
+        if other.family() == ip.family() {
+            count += 1
+        }
+    }
+    if count < ADDRESSES_MAX {
+        into.push(ip)
     }
 }
 
@@ -42,6 +74,10 @@ pub fn is_name(name: &Str) -> bool {
         }
         for byte in label.as_bytes() {
             if *byte <= 0x20 || *byte >= 0x7f {
+                return false
+            }
+            // Of an address that is written wrong, or with more than is one.
+            if char.from(*byte) is ':' | '%' | '[' | ']' | '/' {
                 return false
             }
         }
@@ -62,7 +98,31 @@ test "a name is one to every system" {
     ] {
         assert(is_name(*name))
     }
-    for name in &["", ".", "a..b", ".a", "a b", "bücher.example", "127.1", "1", "a.0x7f", "a.1."] {
+    for name in &[
+        "",
+        ".",
+        "a..b",
+        ".a",
+        "a b",
+        "bücher.example",
+        "127.1",
+        "1",
+        "a.0x7f",
+        "a.1.",
+        "1::2::3",
+        "[::1]",
+        "fe80::1%eth0",
+        "a/b",
+    ] {
         assert(!is_name(*name))
+    }
+}
+
+test "a name of this machine is one however it is written" {
+    for name in &["localhost", "LOCALHOST", "a.LocalHost", "localhost."] {
+        assert(is_local(*name))
+    }
+    for name in &["notlocalhost", "localhost.example", "local", ""] {
+        assert(!is_local(*name))
     }
 }

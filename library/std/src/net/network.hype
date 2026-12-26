@@ -12,7 +12,7 @@ use core.ptr.dangling
 use core.string.String
 use core.vec.Vec
 use net.address.{Address, Ip}
-use net.names.is_name
+use net.names.{LOCAL, is_local, is_name}
 use net.net_error.NetError
 use net.raw_address.RawAddress
 use net.socket.{Accepted, Bound, Received, WAITING_MAX}
@@ -179,6 +179,9 @@ impl Network {
             if known.name.as_str().eq_ignoring_ascii_case(plain) {
                 return Ok(Vec.from_slice(heap, known.ips.as_slice()))
             }
+        }
+        if is_local(name) {
+            return Ok(Vec.from(heap, LOCAL))
         }
         fail NetError.NameNotFound
     }
