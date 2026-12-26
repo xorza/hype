@@ -2,11 +2,12 @@
 
 use core.alloc.Heap
 use core.iter.Iterator
+use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use error.{HttpError, Malformed, Part}
-use headers.{Headers, headers_of, is_value}
+use headers.{COUNTED_MORE, Headers, headers_of, is_value}
 use limits.MessageLimits
 use message.{Asked, expects, has_bad_trailer, is_host}
 use method.Method
@@ -18,12 +19,38 @@ use url.Scheme
 pub struct Fields {
     heap: Heap,
     limits: MessageLimits,
-    /// Those with a `:` before the name, which stand first and say what a first line does.
-    first: Headers,
+    method: Option[String],
+    scheme: Option[String],
+    authority: Option[String],
+    path: Option[String],
+    status: Option[String],
+    /// Whether a header came, behind which no pseudo-header may stand.
+    has_header: bool,
     headers: Headers,
-    /// Every `cookie`, which may [come in pieces](https://www.rfc-editor.org/rfc/rfc9113#section-8.2.3).
-    cookie: Vec[u8],
+    /// Every `cookie`, which may [come in pieces](https://www.rfc-editor.org/rfc/rfc9113#section-8.2.3), joined by `; `.
+    cookie: Option[Vec[u8]],
+    /// Of all that came, a piece of a cookie counted as any other.
+    count: usize,
+    size: usize,
     wrong: Option[HttpError],
+}
+
+/// The headers with a `:` before the name, which stand first and say what a first line does.
+@derive(Copy)
+enum Pseudo { Method, Scheme, Authority, Path, Status }
+
+impl Pseudo {
+    fn of(name: &[u8]) -> Option[Pseudo] {
+        // One that is no text is none of them.
+        match Str.from_bytes(name)? {
+            ":method" => Some(Pseudo.Method),
+            ":scheme" => Some(Pseudo.Scheme),
+            ":authority" => Some(Pseudo.Authority),
+            ":path" => Some(Pseudo.Path),
+            ":status" => Some(Pseudo.Status),
+            _ => None,
+        }
+    }
 }
 
 /// The headers that are of HTTP/1.1 alone.
@@ -40,9 +67,16 @@ impl Fields {
         Fields(
             heap:,
             limits:,
-            first: Headers.new(heap),
+            method: None,
+            scheme: None,
+            authority: None,
+            path: None,
+            status: None,
+            has_header: false,
             headers: Headers.new(heap),
-            cookie: Vec.new(heap),
+            cookie: None,
+            count: 0,
+            size: 0,
             wrong: None,
         )
     }
@@ -60,109 +94,114 @@ impl Fields {
             fail HttpError.Malformed(Malformed.BadHeaderValue)
         }
         if name.starts_with(":".as_bytes()) {
-            if !self.headers.is_empty() ||
-                    !self.cookie.is_empty() ||
-                    self.first_of(name) is Some(_) {
-                fail HttpError.Malformed(Malformed.BadFirstLine)
-            }
-            self.first.push(name, value)
+            self.put_pseudo(name, value)?
         } else {
-            if !is_token(name) || has_upper(name) {
-                fail HttpError.Malformed(Malformed.BadHeaderName)
-            }
-            for old in &OLD {
-                if name == (*old).as_bytes() {
-                    fail HttpError.Malformed(Malformed.OldHeader)
-                }
-            }
-            if name == "te".as_bytes() && value != "trailers".as_bytes() {
-                fail HttpError.Malformed(Malformed.OldHeader)
-            }
-            if name == "cookie".as_bytes() {
-                if !self.cookie.is_empty() {
-                    self.cookie.push_all("; ".as_bytes())
-                }
-                self.cookie.push_all(value)
-            } else {
-                self.headers.push(name, value)
-            }
+            self.has_header = true
+            self.put_header(name, value)?
         }
-        let count = self.first.len() + self.headers.len()
-        let size = self.first.size() + self.headers.size() + self.cookie.len()
-        if count > self.limits.header_count_max || size > self.limits.headers_max {
+        self.count += 1
+        self.size += name.len() + value.len() + COUNTED_MORE
+        if self.count > self.limits.header_count_max || self.size > self.limits.headers_max {
             fail HttpError.TooLong(Part.Headers)
         }
         Ok(())
     }
 
-    fn first_of(self: &Self, name: &[u8]) -> Option[&Str] {
-        for header in self.first.iter() {
-            if header.name.as_bytes() == name {
-                return Some(header.value)
-            }
+    fn put_pseudo(self: &mut Self, name: &[u8], value: &[u8]) -> Result[(), Malformed] {
+        let pseudo = Pseudo.of(name) else { fail Malformed.BadFirstLine }
+        let value = Str.from_bytes(value) else { fail Malformed.BadFirstLine }
+        let kept = match pseudo {
+            .Method => &mut self.method,
+            .Scheme => &mut self.scheme,
+            .Authority => &mut self.authority,
+            .Path => &mut self.path,
+            .Status => &mut self.status,
         }
-        None
+        if self.has_header || kept is Some(_) {
+            fail Malformed.BadFirstLine
+        }
+        *kept = Some(String.from(self.heap, value))
+        Ok(())
     }
 
-    /// The headers, where of those that stand first there are `known` at most.
-    fn whole(self: Self, known: &[&Str]) -> Result[(first: Headers, headers: Headers), HttpError] {
-        let Fields(first:, headers:, cookie:, wrong:, ..) = self.move()
-        if wrong is Some(error) {
-            fail error
+    fn put_header(self: &mut Self, name: &[u8], value: &[u8]) -> Result[(), Malformed] {
+        if !is_token(name) || has_upper(name) {
+            fail Malformed.BadHeaderName
         }
-        for header in first.iter() {
-            if !known.contains(&header.name) {
-                fail HttpError.Malformed(Malformed.BadFirstLine)
+        for old in &OLD {
+            if name == (*old).as_bytes() {
+                fail Malformed.OldHeader
             }
         }
-        mut headers = headers.move()
-        if !cookie.is_empty() {
-            headers.push("cookie".as_bytes(), cookie.as_slice())
+        if name == "te".as_bytes() && value != "trailers".as_bytes() {
+            fail Malformed.OldHeader
         }
-        Ok((first: first.move(), headers: headers.move()))
+        if name != "cookie".as_bytes() {
+            self.headers.push(name, value)
+        } else if &mut self.cookie is Some(cookie) {
+            cookie.push_all("; ".as_bytes())
+            cookie.push_all(value)
+        } else {
+            self.cookie = Some(Vec.from_slice(self.heap, value))
+        }
+        Ok(())
     }
 
     /// The request that they are, whose body is still to come where `has_body` says so.
     pub fn request(self: Self, has_body: bool) -> Result[Asked, HttpError] {
         let heap = self.heap
-        let (first:, headers:) = self.move().whole(&[":method", ":scheme", ":authority", ":path"])?
-        let method = first.get(":method") else { fail HttpError.Malformed(Malformed.BadFirstLine) }
-        if !is_token(method.as_bytes()) {
+        let Fields(method:, scheme:, authority:, path:, status:, headers:, cookie:, wrong:, ..) =
+            self.move()
+        if wrong is Some(error) {
+            fail error
+        }
+        if status is Some(_) {
             fail HttpError.Malformed(Malformed.BadFirstLine)
         }
-        let method = Method.of_bytes(method.as_bytes()) else {
+        let headers = whole(headers.move(), cookie.move())
+        let method = method.move() else { fail HttpError.Malformed(Malformed.BadFirstLine) }
+        if !is_token(method.as_str().as_bytes()) {
+            fail HttpError.Malformed(Malformed.BadFirstLine)
+        }
+        let method = Method.of_bytes(method.as_str().as_bytes()) else {
             fail HttpError.Malformed(Malformed.UnknownMethod)
         }
-        let scheme = first.get(":scheme") else { fail HttpError.Malformed(Malformed.BadFirstLine) }
-        if Scheme.of(scheme) is None {
+        let scheme = scheme.move() else { fail HttpError.Malformed(Malformed.BadFirstLine) }
+        if Scheme.of(scheme.as_str()) is None {
             fail HttpError.Malformed(Malformed.BadFirstLine)
         }
-        let target = first.get(":path") else { fail HttpError.Malformed(Malformed.BadTarget) }
-        let is_path = target.starts_with("/") || target == "*" && method == Method.Options
-        if !is_path || !is_target(target.as_bytes()) {
+        let target = path.move() else { fail HttpError.Malformed(Malformed.BadTarget) }
+        let text = target.as_str()
+        let is_path = text.starts_with("/") || text == "*" && method == Method.Options
+        if !is_path || !is_target(text.as_bytes()) {
             fail HttpError.Malformed(Malformed.BadTarget)
         }
-        let host = host_of(first.get(":authority"), &headers)?
+        let authority = match &authority {
+            Some(authority) => Some(authority.as_str()),
+            None => None,
+        }
+        let host = String.from(heap, host_of(authority, &headers)?)
         let waits = expects(&headers)? && has_body
-        Asked(
-            method:,
-            target: String.from(heap, target),
-            host: String.from(heap, host),
-            headers: headers.move(),
-            waits:,
-        )
+        Asked(method:, target: target.move(), host: host.move(), headers: headers.move(), waits:)
     }
 
     /// The status that they state, which may be one below 200, and the headers beside it.
     pub fn answer(self: Self) -> Result[(code: u16, headers: Headers), HttpError] {
-        let (first:, headers:) = self.move().whole(&[":status"])?
-        let code = first.get(":status") else { fail HttpError.Malformed(Malformed.BadFirstLine) }
+        let Fields(method:, scheme:, authority:, path:, status:, headers:, cookie:, wrong:, ..) =
+            self.move()
+        if wrong is Some(error) {
+            fail error
+        }
+        if method is Some(_) || scheme is Some(_) || authority is Some(_) || path is Some(_) {
+            fail HttpError.Malformed(Malformed.BadFirstLine)
+        }
+        let headers = whole(headers.move(), cookie.move())
+        let code = status.move() else { fail HttpError.Malformed(Malformed.BadFirstLine) }
+        let code = code.as_str().as_bytes()
         if code.len() != 3 {
             fail HttpError.Malformed(Malformed.BadFirstLine)
         }
-        let code = decimal(code.as_bytes()) else {
-            fail HttpError.Malformed(Malformed.BadFirstLine)
-        }
+        let code = decimal(code) else { fail HttpError.Malformed(Malformed.BadFirstLine) }
         if code < 100 {
             fail HttpError.Malformed(Malformed.BadFirstLine)
         }
@@ -170,12 +209,33 @@ impl Fields {
     }
 
     pub fn trailers(self: Self) -> Result[Headers, HttpError] {
-        let (headers:, ..) = self.move().whole(&[])?
+        let Fields(method:, scheme:, authority:, path:, status:, headers:, cookie:, wrong:, ..) =
+            self.move()
+        if wrong is Some(error) {
+            fail error
+        }
+        if method is Some(_) ||
+                scheme is Some(_) ||
+                authority is Some(_) ||
+                path is Some(_) ||
+                status is Some(_) {
+            fail HttpError.Malformed(Malformed.BadFirstLine)
+        }
+        let headers = whole(headers.move(), cookie.move())
         if has_bad_trailer(&headers) {
             fail HttpError.Malformed(Malformed.BadTrailer)
         }
         headers
     }
+}
+
+/// The headers with what the pieces of a cookie are together behind them.
+fn whole(headers: Headers, cookie: Option[Vec[u8]]) -> Headers {
+    mut headers = headers.move()
+    if &cookie is Some(cookie) {
+        headers.push("cookie".as_bytes(), cookie.as_slice())
+    }
+    headers
 }
 
 /// Whom a request is for. Both ways to say so say one thing, and one of them does.
@@ -266,6 +326,9 @@ test "a request that has too little, too much or what is of 1.1 is none" fn(heap
         (line: ":protocol=x", why: Malformed.BadFirstLine),
         (line: "x=y\n:path=/", why: Malformed.BadFirstLine),
         (line: "cookie=y\n:path=/", why: Malformed.BadFirstLine),
+        (line: ":PATH=/", why: Malformed.BadFirstLine),
+        (line: ":other=x", why: Malformed.BadFirstLine),
+        (line: ":=x", why: Malformed.BadFirstLine),
         (line: "host=b", why: Malformed.BadHost),
         (line: "host=a\nhost=a", why: Malformed.BadHost),
         (line: "X=y", why: Malformed.BadHeaderName),
@@ -305,6 +368,101 @@ test "an answer has a status alone before its headers" fn(heap: Heap) {
             why_not(fields_of(heap, *lines).answer()) ==
                 HttpError.Malformed(Malformed.BadFirstLine),
         )
+    }
+}
+
+test "a name that starts with a colon is one of five, by its bytes, once and before all others" fn(
+    heap: Heap,
+) {
+    let bad = HttpError.Malformed(Malformed.BadFirstLine)
+    let of = |names: &Str| {
+        mut fields = Fields.new(heap, MessageLimits())
+        for name in names.split(" ") {
+            fields.push(name.as_bytes(), "/".as_bytes())
+        }
+        fields
+    }
+    for names in &[":PATH", ":PATH :path", ":path :path", ":other", "x :path"] {
+        assert(why_not(of(*names).request(false)) == bad)
+        assert(why_not(of(*names).answer()) == bad)
+        assert(why_not(of(*names).trailers()) == bad)
+    }
+    // One that is no text.
+    mut fields = Fields.new(heap, MessageLimits())
+    fields.push(&[0x3a, 0xff], "/".as_bytes())
+    assert(fields.wrong == Some(bad))
+    // An empty piece of a cookie is a header too.
+    mut fields = Fields.new(heap, MessageLimits())
+    fields.push("cookie".as_bytes(), &[])
+    fields.push(":path".as_bytes(), "/".as_bytes())
+    assert(fields.wrong == Some(bad))
+}
+
+test "each piece of a cookie counts as a header" fn(heap: Heap) {
+    let of = |count: usize| {
+        mut fields = fields_of(heap, ":method=GET\n:path=/\n:scheme=https\n:authority=a")
+        for _ in 0..count {
+            fields.push("cookie".as_bytes(), "x".as_bytes())
+        }
+        fields.request(false)
+    }
+    // Four stand before them, of 100. 96 bytes, and `; ` between them 95 times.
+    let asked = of(96)
+    let asked = asked.move() catch _ { panic("it is one") }
+    assert(asked.headers.len() == 1)
+    assert(asked.headers.get("cookie") is Some(cookie) && cookie.len() == 286)
+    assert(why_not(of(97)) == HttpError.TooLong(Part.Headers))
+}
+
+@cases(300)
+test "whatever headers come, they are a message or an error" fn(
+    heap: Heap,
+    picks: Vec[u8],
+    bytes: Vec[u8],
+) {
+    let names: Array[&Str, 12] = [
+        ":method",
+        ":scheme",
+        ":authority",
+        ":path",
+        ":status",
+        ":",
+        "host",
+        "cookie",
+        "content-length",
+        "expect",
+        "te",
+        "x",
+    ]
+    let values: Array[&Str, 9] = ["GET", "OPTIONS", "https", "a", "/", "*", "200", "5", ""]
+    let made = || {
+        mut fields = Fields.new(heap, MessageLimits())
+        // Most often what every request has, so that some of them are one.
+        if picks.len() % 4 != 0 {
+            fields.push(":method".as_bytes(), "OPTIONS".as_bytes())
+            fields.push(":scheme".as_bytes(), "https".as_bytes())
+            fields.push(":authority".as_bytes(), "a".as_bytes())
+        }
+        for nth in 0..picks.len() {
+            let pick = usize.from(picks[nth])
+            let start = pick % (bytes.len() + 1)
+            let chance = &bytes.as_slice()[start..]
+            let name = if pick % 8 == 7 { chance } else { names[pick % 12].as_bytes() }
+            let value = if pick / 32 == 7 { chance } else { values[pick / 16 % 9].as_bytes() }
+            fields.push(name, value)
+        }
+        fields
+    }
+    if made().request(false) is .Ok(asked) {
+        let target = asked.target.as_str()
+        assert(target.starts_with("/") || target == "*")
+        assert(asked.host.as_str().len() > 0)
+    }
+    if made().answer() is .Ok(answer) {
+        assert(100 <= answer.code && answer.code <= 999)
+    }
+    if made().trailers() is .Ok(trailers) {
+        assert(trailers.get("host") is None)
     }
 }
 

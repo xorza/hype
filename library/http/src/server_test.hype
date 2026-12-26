@@ -83,9 +83,15 @@ async fn by_path(heap: Heap, request: Request)
     let path = String.from(heap, request.path())
     match path.as_str() {
         "/echo" => echo(heap, request.move()).await().drop(),
-        "/stream" => stream(heap, request.move(), Length.Unknown).await().drop(),
-        "/known" => stream(heap, request.move(), Length.Known(3)).await().drop(),
-        "/short" => stream(heap, request.move(), Length.Known(4)).await().drop(),
+        "/stream" => stream(heap, request.move(), Status.OK, Length.Unknown).await().drop(),
+        "/known" => stream(heap, request.move(), Status.OK, Length.Known(3)).await().drop(),
+        "/short" => stream(heap, request.move(), Status.OK, Length.Known(4)).await().drop(),
+        "/bare/204" => {
+            stream(heap, request.move(), Status.NO_CONTENT, Length.Unknown).await().drop()
+        },
+        "/bare/304" => {
+            stream(heap, request.move(), Status.NOT_MODIFIED, Length.Unknown).await().drop()
+        },
         "/none" => request.answer(Status.NO_CONTENT, "".as_bytes()).await().drop(),
         "/silent" => request.close(),
         "/said" => {
@@ -123,9 +129,14 @@ async fn echo(heap: Heap, request: Request) -> Result[(), HttpError]
 }
 
 /// Answers with `abc` in two pieces, and something behind it where nobody knows its length.
-async fn stream(heap: Heap, request: Request, length: Length) -> Result[(), HttpError]
+async fn stream(
+    heap: Heap,
+    request: Request,
+    status: Status,
+    length: Length,
+) -> Result[(), HttpError]
         uses Clock, Net, Random, Tasks {
-    let reply = request.start(Status.OK, length).await()?
+    let reply = request.start(status, length).await()?
     defer reply.close()
     reply.write("ab".as_bytes()).await()?
     reply.write("c".as_bytes()).await()?
@@ -190,6 +201,15 @@ test "a request is answered, and the connection is there for the next" fn(heap: 
         (
             says: "GET /none HTTP/1.1\r\nhost: a\r\n\r\n",
             hears: "HTTP/1.1 204 No Content\r\nDATE\r\n",
+        ),
+        // One without a body may be written as if it had one, with headers behind it.
+        (
+            says: "GET /bare/204 HTTP/1.1\r\nhost: a\r\n\r\n",
+            hears: "HTTP/1.1 204 No Content\r\nDATE\r\n",
+        ),
+        (
+            says: "GET /bare/304 HTTP/1.1\r\nhost: a\r\n\r\n",
+            hears: "HTTP/1.1 304 Not Modified\r\nDATE\r\n",
         ),
         // A body that the handler leaves is read, and what stands behind it is the next request.
         (says: "POST / HTTP/1.1\r\nhost: a\r\ncontent-length: 9\r\n\r\nGET /none", hears: HELLO),

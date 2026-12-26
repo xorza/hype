@@ -41,7 +41,7 @@ export enum HeaderError {
 }
 
 /// What a header is counted beside its bytes, by [RFC 9113](https://www.rfc-editor.org/rfc/rfc9113#section-6.5.2-2.12.1).
-comptime COUNTED_MORE = 32_usize
+pub comptime COUNTED_MORE = 32_usize
 
 comptime RESERVED: Array[&Str, 7] = [
     "connection",

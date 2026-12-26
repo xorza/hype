@@ -55,7 +55,7 @@ impl Body {
         mut length = 0_usize
         loop {
             // One byte more than there may be, so that its end is seen.
-            let room = min(max(length * 2, FIRST_ROOM), length_max + 1)
+            let room = min(max(length * 2, FIRST_ROOM) - 1, length_max) + 1
             if room > bytes.len() {
                 bytes.resize(room, 0_u8)
             }

@@ -159,12 +159,13 @@ test "a request is answered, and both have a body with headers behind it" fn(hea
 }
 
 test "a body whose length is known ends with its last byte" fn(heap: Heap) {
-    for (method:, status:, length:, body:, out:) in &[
+    for (method:, status:, length:, body:, sum:, out:) in &[
         (
             method: "GET",
             status: Status.OK,
             length: Length.Known(2),
             body: "ab",
+            sum: "",
             out: "HEADERS 1 :status=200;date=D;content-length=2\nDATA+end 1 ab\n",
         ),
         (
@@ -172,6 +173,7 @@ test "a body whose length is known ends with its last byte" fn(heap: Heap) {
             status: Status.OK,
             length: Length.Known(0),
             body: "",
+            sum: "",
             out: "HEADERS+end 1 :status=200;date=D;content-length=0\n",
         ),
         (
@@ -179,6 +181,7 @@ test "a body whose length is known ends with its last byte" fn(heap: Heap) {
             status: Status.OK,
             length: Length.Unknown,
             body: "",
+            sum: "",
             out: "HEADERS 1 :status=200;date=D\nDATA+end 1\n",
         ),
         (
@@ -186,6 +189,7 @@ test "a body whose length is known ends with its last byte" fn(heap: Heap) {
             status: Status.OK,
             length: Length.Known(2),
             body: "ab",
+            sum: "",
             out: "HEADERS+end 1 :status=200;date=D;content-length=2\n",
         ),
         (
@@ -193,6 +197,7 @@ test "a body whose length is known ends with its last byte" fn(heap: Heap) {
             status: Status.OK,
             length: Length.Unknown,
             body: "ab",
+            sum: "",
             out: "HEADERS+end 1 :status=200;date=D\n",
         ),
         (
@@ -200,7 +205,24 @@ test "a body whose length is known ends with its last byte" fn(heap: Heap) {
             status: Status.NO_CONTENT,
             length: Length.Unknown,
             body: "",
+            sum: "",
             out: "HEADERS+end 1 :status=204;date=D\n",
+        ),
+        (
+            method: "GET",
+            status: Status.NO_CONTENT,
+            length: Length.Unknown,
+            body: "ab",
+            sum: "2",
+            out: "HEADERS+end 1 :status=204;date=D\n",
+        ),
+        (
+            method: "GET",
+            status: Status.NOT_MODIFIED,
+            length: Length.Unknown,
+            body: "ab",
+            sum: "2",
+            out: "HEADERS+end 1 :status=304;date=D\n",
         ),
     ] {
         mut server = Talk.with_client(heap)
@@ -212,7 +234,10 @@ test "a body whose length is known ends with its last byte" fn(heap: Heap) {
         let (nth:, ..) = server.take_request()
         assert(server.reply(nth, *status, *length) == Ok(()))
         assert(server.session.put(nth, body.as_bytes()) == Ok(body.len()))
-        assert(server.session.finish(nth, None) == Ok(()))
+        mut trailers = Headers.new(heap)
+        trailers.push("sum".as_bytes(), sum.as_bytes())
+        let behind = if sum.is_empty() { None } else { Some(&trailers) }
+        assert(server.session.finish(nth, behind) == Ok(()))
         server.session.close(nth)
         server.says(*out)
     }
