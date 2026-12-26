@@ -1,14 +1,16 @@
 //! Expressions that name a place, and what is done with one: read, lent, changed.
 
-use check.{Change, Checker, Expect, FieldName, FieldsOf, Reach, call}
+use check.{Checker, call}
 use check.body_tables.Lending
 use check.call.constant_of
 use check.closure.{capture_changed, captured_reach}
 use check.construct.{field_position, field_visible_ty, struct_fields, variant_without_fields}
+use check.expect.{Change, Expect, FieldName, FieldsOf, Reach}
 use check.fit.{held_to, known, known_for}
 use check.offered.after_dot
 use check.overload.{borrowed, index_trait, is_builtin_operand, lang_call, lent_mut}
 use check.reflection.reflected_value
+use check.resolved.resolved
 use collections.list_pool.no_ids
 use core.iter.Iterator
 use core.panic.panic
@@ -99,7 +101,7 @@ pub(parent) fn reference(
     // The place a reference goes to states what it refers to.
     let hint = match expect.ty() {
         Some(ty) => {
-            let ty = checker.resolved(ty)
+            let ty = resolved(checker, ty)
             match checker.kind(ty) {
                 // A value of any type that implements the trait is taken where a `dyn` is
                 // stated, and the reference is held to it.
@@ -289,7 +291,7 @@ pub(parent) fn fn_field(checker: &mut Checker, base: ExprId, name: TokenId) -> O
     let fields = adt_fields(checker.names.program, def)?
     let declared = adt.fields(checker.names.program, fields)[field].ty
     mut ty = call.declared(checker, declared, args)
-    ty = checker.resolved(ty)
+    ty = resolved(checker, ty)
     loop {
         ty = match checker.kind(ty) {
             .Fn(..) | .ExternFn(..) | .Closure(..) => {

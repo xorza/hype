@@ -1,9 +1,11 @@
 //! What a name after a dot, or among the fields of a value, may be, as an editor's cursor asks it.
 
-use check.{Checker, Expect, FieldsOf, StatedArgs}
+use check.Checker
 use check.call.{declared, forget_args, item_args, may_call, type_before_dot}
 use check.construct.fields_len
+use check.expect.{Expect, FieldsOf, StatedArgs}
 use check.place.{box_get, place}
+use check.resolved.resolved
 use check.traits.{Sought, is_in_scope, traits_of}
 use core.cmp.Eq
 use core.iter.Iterator
@@ -129,10 +131,10 @@ pub(parent) fn after_dot(
 }
 
 fn behind_references(checker: &mut Checker, ty: TyId) -> TyId {
-    mut ty = checker.resolved(ty)
+    mut ty = resolved(checker, ty)
     loop {
         match checker.kind(ty) {
-            .Ref(pointee:, ..) => ty = checker.resolved(pointee),
+            .Ref(pointee:, ..) => ty = resolved(checker, pointee),
             _ => return ty,
         }
     }
@@ -289,7 +291,7 @@ fn offer_fields(checker: &mut Checker, of: FieldsOf, out: &mut Vec[OfferedField]
             continue
         }
         let ty = declared(checker, field.ty, args)
-        let ty = checker.resolved(ty)
+        let ty = resolved(checker, ty)
         let node = Some(NodeKey(file:, node: field.node))
         out.push(OfferedField(name: field.name, ty:, node:))
     }

@@ -1,7 +1,8 @@
 //! `.await()`, and the calls that may wait.
 
-use check.{Checker, Expect}
+use check.Checker
 use check.call.call
+use check.expect.Expect
 use hir.ExprId
 use program.def.DefKind
 use program.error.SemaError

@@ -1,12 +1,14 @@
 //! Operators on a type of the program: each the call of the function of the library's trait
 //! that the operator stands for, its lang item. A number's, a `char`'s and a `bool`'s stay the compiler's.
 
-use check.{Change, Checker, Expect}
+use check.Checker
 use check.body_tables.Lending
 use check.call.declared
+use check.expect.{Change, Expect}
 use check.fit.{could_be, given, held_to, is_same}
 use check.iteration.{range_index, range_item, range_of}
 use check.place.{changeable, place}
+use check.resolved.resolved
 use check.traits.oblige
 use core.iter.Iterator
 use core.panic.{assert, panic}
@@ -74,8 +76,8 @@ pub(parent) fn mixed_operator(
     left: TyId,
     right: TyId,
 ) -> Option[DefId] {
-    let left = checker.resolved(left)
-    let right = checker.resolved(right)
+    let left = resolved(checker, left)
+    let right = resolved(checker, right)
     if is_builtin_operand(checker, right) ||
             checker.kind(right) is .Infer(..) ||
             !(checker.kind(left) is .Int(..) | .Float(..)) {

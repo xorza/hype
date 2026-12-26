@@ -5,13 +5,14 @@
 //! operators are; any other value is iterated by the library's `Iterator`, or first made one
 //! by its `IntoIterator`.
 
-use check.{Checker, Expect, statement}
+use check.{Checker, statement}
+use check.expect.Expect
 use check.fallible.{ABSENT, PRESENT, fallible, variant_pat}
 use check.fit.{is_open_assoc, known_or_assoc, not_known}
 use check.literal.constant
+use check.matched.Matched
 use check.overload.{lang_call, lang_method}
 use check.pattern.{Part, pattern_top, push_pat, scrutinee}
-use check.pending.Matched
 use check.statement.{arm_of, held, let_apart, loop_body, match_of}
 use core.marker.Copy
 use core.panic.panic

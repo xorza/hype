@@ -1,8 +1,9 @@
 //! Closures, plain functions given where a `fn` is taken, and calls through a `fn`.
 
-use check.{Change, Checker, Expect, Reach, StatedArgs, Use}
+use check.Checker
 use check.call.{arguments_alone, declared, forget_args, item_args}
 use check.effects.{capture_name, enter_effect, hold_in_force, pass_effects, pass_pair}
+use check.expect.{Change, Expect, Reach, StatedArgs, Use}
 use check.fit.{
     Unify, allowed, could_be, fits, given, is_same, known, never_where_unstated, settled_given,
     taken, takes_and_returns,
@@ -11,6 +12,7 @@ use check.flow.Flow
 use check.pattern.bound_beside
 use check.pending.{Asked, PutOff, Question, crosses}
 use check.place.{box_get, changeable, reach}
+use check.resolved.resolved
 use check.statement.let_beside
 use check.traits.oblige
 use check.walk.Called
@@ -342,7 +344,7 @@ pub(parent) fn settle_env(checker: &mut Checker, closure: usize, exprs: Run) {
 /// what the closure captures.
 fn fn_found(checker: &mut Checker, params: Run, ret: TyId) -> FnTy {
     let params = param_tys(checker, params)
-    let found = checker.resolved(ret)
+    let found = resolved(checker, ret)
     let program = &mut *checker.names.program
     let params_written = program.types.lists.get(params)
     let sources = sources_meant(program, params_written, found, ResultOf.Function)
@@ -364,7 +366,7 @@ fn fn_found(checker: &mut Checker, params: Run, ret: TyId) -> FnTy {
 fn param_tys(checker: &mut Checker, params: Run) -> TysId {
     mut tys = Vec.new(checker.heap)
     for binding in params {
-        tys.push(checker.resolved(checker.body.bindings[BindingId.new(binding)].ty))
+        tys.push(resolved(checker, checker.body.bindings[BindingId.new(binding)].ty))
     }
     checker.names.program.types.lists.intern(tys.as_slice())
 }
@@ -663,7 +665,7 @@ fn written_fn(checker: &mut Checker, fn_ty: FnTy, count: usize) -> FnTy {
 
 /// Whether the place is of a type that is reported, and says nothing more.
 fn is_error_taken(checker: &mut Checker, expect: Expect) -> bool {
-    expect.ty() is Some(ty) && checker.resolved(ty) == checker.error
+    expect.ty() is Some(ty) && resolved(checker, ty) == checker.error
 }
 
 /// A binding that no name of the program reaches, of what is written at `node`.
@@ -686,7 +688,7 @@ fn fn_taken(checker: &mut Checker, expect: Expect) -> Option[Taken] {
         .Boxed(fn_ty:, ..) => { return Some(Taken(env: Env.Shared, fn_ty:, ty: None)) },
         _ => { },
     }
-    let ty = checker.resolved(expect.ty()?)
+    let ty = resolved(checker, expect.ty()?)
     let (env:, fn_ty:) = match checker.kind(ty) {
         .Ref(mutability:, pointee:) => match checker.kind(pointee) {
             .Fn(fn_ty) => {
@@ -810,7 +812,7 @@ fn captured_value(
     by: CaptureBy,
     node: NodeId,
 ) -> (value: ExprId, ty: TyId) {
-    let ty = checker.resolved(checker.body.bindings[binding].ty)
+    let ty = resolved(checker, checker.body.bindings[binding].ty)
     let place = checker.push(Expr.Binding(binding), ty, node)
     let value = match by {
         .Ref | .Mut => {
@@ -893,7 +895,7 @@ pub(parent) fn closure_as(
         let found = FnTy(
             head: found.head,
             params: found.params,
-            ret: checker.resolved(found.ret),
+            ret: resolved(checker, found.ret),
             given: found.given,
             given_params: found.given_params,
         )
@@ -1155,7 +1157,7 @@ pub(parent) fn capture(checker: &mut Checker, binding: BindingId, node: NodeId) 
 /// all of that yet and the body has a `return`, a `?` or a `fail`, what takes the result of the call the
 /// closure is an argument of does, as the type of `let x: Option[i32] = made(|| find()? + 1)`.
 fn stated_result(checker: &mut Checker, ret: TyId, body: NodeId) -> TyId {
-    let ret = checker.resolved(ret)
+    let ret = resolved(checker, ret)
     if !checker.names.program.types.facts(ret).holds_infer {
         return ret
     }
@@ -1166,7 +1168,7 @@ fn stated_result(checker: &mut Checker, ret: TyId, body: NodeId) -> TyId {
         fits(checker, ty, expected, checker.names.at(body)).drop()
         checker.body.pending.put_off.truncate(mark)
     }
-    checker.resolved(ret)
+    resolved(checker, ret)
 }
 
 /// Whether the code at `body` has a `return`, a `?` or a `fail`, also in a closure inside it, whose own
@@ -1366,7 +1368,7 @@ fn keep_captures(checker: &mut Checker, nth: usize) {
             .Effect(effect_def) => { held.push(ClosureEffect(field: name, effect_def:)) },
             _ => { },
         }
-        let ty = checker.resolved(ty)
+        let ty = resolved(checker, ty)
         let ty = match by {
             .Ref => reference(&mut checker.names, Mutability.Shared, ty),
             .Mut => reference(&mut checker.names, Mutability.Mutable, ty),
@@ -1413,7 +1415,7 @@ pub(parent) fn settle_closures(checker: &mut Checker) {
         let ClosureBody(def:, ty:, params: own, asyncness:, env:, ret:, result_from:, given:, ..) =
             checker.body.closures[nth]
         let given = settled_given(checker, ret, given)
-        let ret = checker.resolved(ret)
+        let ret = resolved(checker, ret)
         checker.body.closures[nth].ret = ret
         checker.body.closures[nth].given = given
         let env_ty = match env {

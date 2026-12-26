@@ -1,0 +1,194 @@
+//! A type with what is known by now put in for its variables.
+
+use check.Checker
+use check.fit.settled_given
+use core.vec.Vec
+use program.reported.Reported
+use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind, TysId}
+use resolve.types.reference
+use types.closure.given_params_through
+use types.normalize.normalize_in
+
+/// The type `ty` stands for now, what it refers to and the fields of a tuple with it.
+pub fn resolved(checker: &mut Checker, ty: TyId) -> TyId {
+    let ty = checker.body.infer.resolve(&checker.names.program.types, ty)
+    let facts = checker.names.program.types.facts(ty)
+    if !(facts.holds_infer || facts.holds_assoc || facts.holds_error) {
+        return ty
+    }
+    match checker.kind(ty) {
+        .Ref(mutability:, pointee:) => {
+            let inner = resolved(checker, pointee)
+            if inner == pointee { ty } else { reference(&mut checker.names, mutability, inner) }
+        },
+        .Ptr(mutability:, pointee:) => {
+            // One to an error is the error, as a reference's is.
+            let inner = resolved(checker, pointee)
+            if inner == pointee {
+                ty
+            } else if inner == checker.error {
+                inner
+            } else {
+                checker.names.intern(TyKind.Ptr(mutability:, pointee: inner))
+            }
+        },
+        .Tuple(fields) => {
+            let mark = checker.walk.tuple_fields.len()
+            mut is_changed = false
+            for nth in 0..checker.names.program.types.tuples.get(fields).len() {
+                let field = checker.names.program.types.tuples.get(fields)[nth]
+                let inner = resolved(checker, field.ty)
+                if inner != field.ty {
+                    is_changed = true
+                }
+                checker.walk.tuple_fields.push(TupleField(name: field.name, ty: inner))
+            }
+            let ty = if is_changed {
+                let count = checker.walk.tuple_fields.len()
+                let fields = &mut checker.walk.tuple_fields[mark..count]
+                checker.names.program.tuple(fields)
+            } else {
+                ty
+            }
+            checker.walk.tuple_fields.truncate(mark)
+            ty
+        },
+        .Adt(def:, args:) => match resolved_args(checker, args) {
+            Ok(known) => if known == args {
+                ty
+            } else {
+                checker.names.intern(TyKind.Adt(def:, args: known))
+            },
+            // A type with an argument that is an error is the error.
+            Err(_) => checker.error,
+        },
+        .Dyn(dyn_ty) => match resolved_args(checker, dyn_ty.args) {
+            Ok(known) => if known == dyn_ty.args {
+                ty
+            } else {
+                let DynTy(def:, stated:, threads:, ..) = dyn_ty
+                let dyn_ty = DynTy(def:, args: known, stated:, threads:)
+                checker.names.intern(TyKind.Dyn(dyn_ty))
+            },
+            Err(_) => checker.error,
+        },
+        .Fn(FnTy(head:, params:, ret:, given:, given_params:)) => {
+            let known = resolved_list(checker, params)
+            let given = settled_given(checker, ret, given)
+            let ret = resolved(checker, ret)
+            let declared = params
+            let params = known catch _ { return checker.error }
+            if ret == checker.error {
+                return checker.error
+            }
+            let program = &mut *checker.names.program
+            let given_params = given_params_through(program, declared, given_params, params)
+            checker.names.intern(TyKind.Fn(FnTy(head:, params:, ret:, given:, given_params:)))
+        },
+        .ArrayTy(elem:, len:) => {
+            let known = resolved(checker, elem)
+            let values = &checker.names.program.types.values
+            match checker.body.infer.resolve_value(values, len) {
+                Ok(known_len) => if known == checker.error {
+                    checker.error
+                } else if known == elem && known_len == len {
+                    ty
+                } else {
+                    checker.names.intern(TyKind.ArrayTy(elem: known, len: known_len))
+                },
+                Err(_) => checker.error,
+            }
+        },
+        .Slice(elem) => match resolved(checker, elem) {
+            known => if known == elem {
+                ty
+            } else if known == checker.error {
+                checker.error
+            } else {
+                checker.names.intern(TyKind.Slice(known))
+            },
+        },
+        .ExternFn(params:, ret:) => {
+            let known = resolved_list(checker, params)
+            let known_ret = resolved(checker, ret)
+            match known {
+                Ok(_) if known_ret == checker.error => checker.error,
+                Ok(known) => if known == params && known_ret == ret {
+                    ty
+                } else {
+                    checker.names.intern(TyKind.ExternFn(params: known, ret: known_ret))
+                },
+                Err(_) => checker.error,
+            }
+        },
+        // What its arguments are known as may name the impl that states it.
+        .Assoc(AssocTy(item:, args:)) => match resolved_args(checker, args) {
+            Ok(known) => {
+                let env = checker.names.scope.env
+                let assoc = AssocTy(item:, args: known)
+                let normal = normalize_in(checker.names.program, assoc, &env)
+                // What an impl states may hold another.
+                if normal == ty { ty } else { resolved(checker, normal) }
+            },
+            Err(_) => checker.error,
+        },
+        .Bool |
+        .Char |
+        .Int(..) |
+        .Float(..) |
+        .Unit |
+        .NeverTy |
+        .StrTy |
+        .Param(..) |
+        // The arguments of a closure are the parameters of what it is written in.
+        .Closure(..) |
+        .Infer(..) |
+        .Error => ty,
+    }
+}
+
+/// The types of a list, each resolved: an error where one is.
+fn resolved_list(checker: &mut Checker, tys: TysId) -> Result[TysId, Reported] {
+    mut known = Vec.new(checker.heap)
+    for nth in 0..checker.names.program.types.lists.get(tys).len() {
+        let ty = checker.names.program.types.lists.get(tys)[nth]
+        known.push(resolved(checker, ty))
+    }
+    if known.contains(&checker.error) {
+        fail checker.names.assert_reported()
+    }
+    checker.names.program.types.lists.intern(known.as_slice())
+}
+
+/// Generic arguments as far as they are known now, each resolved: an error where one is.
+pub fn resolved_args(checker: &mut Checker, args: ArgsId) -> Result[ArgsId, Reported] {
+    let mark = checker.walk.arg_stack.len()
+    mut result = Ok(())
+    for nth in 0..checker.names.program.types.args.get(args).len() {
+        let arg = match checker.names.program.types.args.get(args)[nth] {
+            .Ty(ty) => {
+                let ty = resolved(checker, ty)
+                if ty == checker.error {
+                    result = Err(checker.names.assert_reported())
+                }
+                Arg.Ty(ty)
+            },
+            .Value(value) => {
+                match checker.body.infer.resolve_value(&checker.names.program.types.values, value) {
+                    Ok(value) => Arg.Value(value),
+                    Err(reported) => {
+                        result = Err(reported)
+                        Arg.Value(value)
+                    },
+                }
+            },
+        }
+        checker.walk.arg_stack.push(arg)
+    }
+    let known = match result {
+        Ok(()) => Ok(checker.names.program.types.args.intern(&checker.walk.arg_stack[mark..])),
+        Err(reported) => Err(reported),
+    }
+    checker.walk.arg_stack.truncate(mark)
+    known
+}

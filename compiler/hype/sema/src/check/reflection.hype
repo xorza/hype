@@ -1,10 +1,11 @@
 //! What a body does with what is read of a type as it is compiled: loops over its fields, and
 //! values and fields read by them.
 
-use check.{Checker, Expect, FieldName, FieldsOf}
+use check.Checker
 use check.closure.capture
 use check.comptime_value.named_constant
 use check.construct.{field_position, field_visible_ty, struct_fields}
+use check.expect.{Expect, FieldName, FieldsOf}
 use check.fit.known
 use check.flow.LoopFrame
 use check.literal.constant

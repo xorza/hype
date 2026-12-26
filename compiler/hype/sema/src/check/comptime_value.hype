@@ -1,8 +1,9 @@
-use check.{Checker, Expect, Marks, impl_constant}
+use check.{Checker, impl_constant}
 use check.branches.Branches
+use check.expect.Expect
 use check.flow.LoopFrame
 use check.impl_constant.constant_ty
-use check.literal.{constant, settle}
+use check.literal.{Marks, constant, settle}
 use check.marker.marker_value
 use check.pending.settle_body
 use check.statement.{ArmValues, match_}

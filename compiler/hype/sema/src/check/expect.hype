@@ -1,0 +1,169 @@
+//! What the place an expression is written in takes, and how what is written is reached, changed and used.
+
+use core.cmp.Eq
+use core.marker.Copy
+use hir.BindingId
+use program.def.DefId
+use program.error.place_error.{CaptureWhy, Through}
+use program.impl_block.Owner
+use program.ty.{ArgsId, FnTy, TyId}
+use source.span.Location
+use syntax.node.{NodeId, NodeList}
+use syntax.token.TokenId
+use value.symbol.Symbol
+
+/// Whether anything reads the names that an `is` binds.
+@derive(Copy, Eq)
+pub enum Names {
+    /// What stands after it in an `&&`, or what its condition guards.
+    Read,
+    Unread,
+}
+
+/// What the place an expression is written in takes.
+@derive(Copy, Eq)
+pub enum Expect {
+    /// Anything: the expression states its own type.
+    Anything,
+    Ty(ty: TyId),
+    /// The function's result, of its type: a place written there is moved out of with no
+    /// `.move()`.
+    Returned(ty: TyId),
+    /// The type of a value a `Box` is made of, `ty`, where the place states a `Box` of a `fn`:
+    /// a closure written there is taken as that `fn` is, and is a value of its own type.
+    Boxed(ty: TyId, fn_ty: FnTy),
+    /// No value: the place drops what it is given, so a value there would be lost.
+    Discard,
+}
+
+impl Expect {
+    /// The type the place states, where it states one.
+    pub fn ty(self: Self) -> Option[TyId] {
+        match self {
+            .Ty(ty) | .Returned(ty) | .Boxed(ty:, ..) => Some(ty),
+            .Anything | .Discard => None,
+        }
+    }
+}
+
+/// How a place an expression names is reached.
+@derive(Copy, Eq)
+pub enum Reach {
+    /// A binding, or a part of one: the body's own to give away.
+    Owned,
+    /// Through a reference or a pointer: what is not copied stays where it is.
+    Borrowed(value: Through),
+    /// A value of an array or a slice, or a part of one: what is not copied stays where it
+    /// is, as the array is given away whole.
+    Indexed,
+    /// A binding the closure being checked captures, or a part of one, which the closure
+    /// does not own, as `why` says.
+    Captured(binding: BindingId, value: CaptureWhy),
+    /// A binding of an arm, or a part of one, in the arm's guard.
+    Guarded(value: BindingId),
+}
+
+/// What a value with fields is of, whose fields are set or matched by name.
+@derive(Copy)
+pub enum FieldsOf {
+    Struct(def: DefId, args: ArgsId),
+    Variant(ty: TyId, variant: usize),
+    /// A tuple, its type.
+    Tuple(ty: TyId),
+}
+
+/// A field's name, and where it is written, or what gives it.
+@derive(Copy)
+pub struct FieldName {
+    pub symbol: Symbol,
+    pub at: Location,
+    /// Whether the name itself is written there, and no expression that gives it.
+    pub is_written: bool,
+}
+
+/// How a place is changed.
+@derive(Copy, Eq)
+pub enum Change {
+    Assign,
+    /// Lent as `&mut`, written or as a method's `self`: a value in no place is lent too.
+    Borrow,
+    /// Lent to the run of an `async` closure in it, for which no other reaches it: what a program
+    /// sees of it is as it was, so it needs no `mut`.
+    Run,
+}
+
+/// What a value is used for that not every type allows.
+@derive(Copy, Eq)
+pub enum Use {
+    /// Given to another with no `.move()`, out of the place reached so: it is copied.
+    Given(value: Reach),
+    /// Bound by a pattern as a part of the place reached so: it is copied.
+    Bound(value: Reach),
+    /// Ended by `.drop()`, as no must-close value is.
+    Dropped,
+    /// An error that `catch _` drops: as `Dropped`.
+    ErrorDropped,
+    /// Held by a closure, which no must-close value is.
+    Captured,
+}
+
+/// The generic arguments in `[]` after a name, `node` the name with them.
+@derive(Copy)
+pub struct WrittenArgs { pub args: NodeList, pub node: NodeId }
+
+/// The generic arguments an expression states of what it names.
+@derive(Copy)
+pub enum StatedArgs {
+    Unstated,
+    /// Those in `[]` after it: the first ones.
+    First(value: WrittenArgs),
+    /// Those of `Self` or of a name for a type, which has every argument.
+    Own(value: ArgsId),
+}
+
+impl StatedArgs {
+    pub fn own(args: Option[ArgsId]) -> Self {
+        match args {
+            Some(args) => StatedArgs.Own(args),
+            None => StatedArgs.Unstated,
+        }
+    }
+
+    /// Those in `[]`, where any are.
+    pub fn first(self: Self) -> Option[WrittenArgs] {
+        match self {
+            .First(args) => Some(args),
+            .Unstated | .Own(..) => None,
+        }
+    }
+}
+
+/// The name of a function after a dot, where it is called, and the generic arguments written after it:
+/// `pair[u8]` of `x.pair[u8](1)`.
+@derive(Copy)
+pub struct MethodName { pub at: TokenId, pub written: Option[WrittenArgs] }
+
+/// Whether generic arguments of something named are left to infer.
+@derive(Copy, Eq)
+pub enum Inference { NothingLeft, SomeLeft }
+
+impl Inference {
+    /// Whether any of two runs of arguments is left to infer.
+    pub fn or(self: Self, other: Self) -> Self {
+        match self, other {
+            .NothingLeft, .NothingLeft => Inference.NothingLeft,
+            _, _ => Inference.SomeLeft,
+        }
+    }
+}
+
+/// What stands before the dot of a call, where a type or a trait does.
+@derive(Copy)
+pub enum BeforeDot {
+    Ty(owner: Owner),
+    /// A type parameter, or a trait's `Self`, which takes its functions from its bounds.
+    Param(ty: TyId),
+    Trait(def: DefId),
+    /// An effect, whose operations are called on what is in force for it.
+    Effect(def: DefId),
+}

@@ -1,12 +1,14 @@
 //! Effects in a body: what each call of a function that uses one is passed for it, calls of an
 //! effect's operations, and `with`.
 
-use check.{Checker, Expect, MethodName, WrittenArgs, call}
+use check.{Checker, call}
 use check.call.{arguments_alone, call_function, declared, forget_args, push_args}
 use check.closure.capture
+use check.expect.{Expect, MethodName, WrittenArgs}
 use check.fit.{is_same, known_or_assoc}
 use check.pattern.push_pat
 use check.pending.Obligation
+use check.resolved.resolved
 use check.statement.held
 use check.traits.impls_that_may_be
 use collections.id.Run
@@ -436,7 +438,7 @@ pub(parent) fn with_(
 /// value is one itself, or nothing implements the effect.
 fn implementation_behind(checker: &mut Checker, effect_def: DefId, ty: TyId) -> Option[TyId] {
     let pointee = match checker.kind(ty) {
-        .Ref(mutability: .Shared, pointee:) => checker.resolved(pointee),
+        .Ref(mutability: .Shared, pointee:) => resolved(checker, pointee),
         _ => return None,
     }
     let is_one = match checker.kind(pointee) {

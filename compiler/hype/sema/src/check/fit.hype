@@ -1,13 +1,15 @@
 //! Whether a value fits the place it is given to, and what makes it fit.
 
-use check.{Change, Checker, Expect, Reach, Use}
+use check.Checker
 use check.call.forget_ty
 use check.closure.{closure_as, closure_given, out_of_capture}
+use check.expect.{Change, Expect, Reach, Use}
 use check.fallible.{is_err_returned, operand_hint, wrapped}
 use check.infer.InferTable
 use check.pattern.not_bound
 use check.pending.{Hiding, PutOff, Question, ask, crosses, discarded}
 use check.place.{boxed, changeable, reach, taken_in_guard}
+use check.resolved.resolved
 use check.traits.{hides_other, is_bounded_by}
 use collections.all_below.all_below
 use core.cmp.Eq
@@ -49,7 +51,7 @@ pub(parent) fn given(checker: &mut Checker, expr: ExprId, expect: Expect, lend: 
     match checker.kind(ty) {
         .Ref(mutability: .Mutable, pointee:) => {
             // A reference is no `Option`, so what the function returns of one is what that holds.
-            let taken = operand_hint(checker, expect).ty().map(|taken| checker.resolved(taken))
+            let taken = operand_hint(checker, expect).ty().map(|taken| resolved(checker, taken))
             let mutability = match taken.map(|taken| checker.kind(taken)) {
                 Some(.Ref(mutability:, ..)) => mutability,
                 _ => Mutability.Mutable,
@@ -173,7 +175,7 @@ pub(parent) fn known(checker: &mut Checker, ty: TyId, node: NodeId) -> TyId {
 /// As [`known`], where a trait may give the use: an associated type has its bounds, whatever the
 /// arguments it is of turn out to be.
 pub(parent) fn known_or_assoc(checker: &mut Checker, ty: TyId, node: NodeId) -> TyId {
-    let ty = checker.resolved(ty)
+    let ty = resolved(checker, ty)
     match checker.kind(ty) {
         .Infer(var) if var.kind == VarKind.Any => not_known(checker, ty, node),
         _ => ty,
@@ -216,7 +218,7 @@ pub(parent) fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> E
     let error = match expect {
         .Anything => return expr,
         .Ty(expected) | .Returned(expected) | .Boxed(ty: expected, ..) => {
-            let expected = checker.resolved(expected)
+            let expected = resolved(checker, expected)
             if expect is .Returned(..) && wrapped(checker, expr, found, expected) is Some(wrapped) {
                 return wrapped
             }
@@ -230,8 +232,8 @@ pub(parent) fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> E
                 }
                 return held
             }
-            let expected = checker.resolved(expected)
-            let found = checker.resolved(found)
+            let expected = resolved(checker, expected)
+            let found = resolved(checker, found)
             // What the other type would have stated is not told of again. A number alone is: it may
             // need a type for the two to be one.
             for ty in &[expected, found] {
@@ -320,7 +322,7 @@ fn is_unsized_to(checker: &mut Checker, found: TyId, expected: TyId, at: NodeId)
         },
         _, _ => return false,
     }
-    let pointee = checker.resolved(array)
+    let pointee = resolved(checker, array)
     match checker.kind(pointee), checker.kind(slice) {
         .ArrayTy(elem: found, ..), .Slice(expected) => {
             is_same(checker, found, expected, checker.names.at(at))
@@ -392,8 +394,8 @@ fn is_unmarked_to(checker: &mut Checker, found: TyId, expected: TyId, at: Locati
         },
         _, _ => return false,
     }
-    let from = checker.resolved(from)
-    let to = checker.resolved(to)
+    let from = resolved(checker, from)
+    let to = resolved(checker, to)
     // `from` with the marks of `to`, and taking the references that `to` does, is `to`.
     let from = match checker.kind(from), checker.kind(to) {
         .Fn(from), .Fn(to) => if from.head.threads.cover(to.head.threads) {
@@ -481,7 +483,7 @@ pub(parent) fn is_same(checker: &mut Checker, found: TyId, expected: TyId, at: L
 /// `Never`: one fits any type, and no other says which. One that a call states is left to the
 /// arguments after this.
 pub(parent) fn never_where_unstated(checker: &mut Checker, ty: TyId, at: Location) {
-    let ty = checker.resolved(ty)
+    let ty = resolved(checker, ty)
     if checker.kind(ty) is .Infer(..) {
         is_same(checker, checker.never, ty, at).drop()
     }
@@ -491,7 +493,7 @@ pub(parent) fn never_where_unstated(checker: &mut Checker, ty: TyId, at: Locatio
 /// none of them.
 pub(parent) fn could_be(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
     mut is_open = false
-    let found = checker.resolved(found)
+    let found = resolved(checker, found)
     checker.kind(found) == TyKind.NeverTy ||
         unify(checker, found, expected, Unify.Ask, &mut is_open)
 }
@@ -517,11 +519,11 @@ pub(parent) fn unify(
     mut found = checker.body.infer.resolve(&checker.names.program.types, found)
     mut expected = checker.body.infer.resolve(&checker.names.program.types, expected)
     match checker.kind(found) {
-        .Assoc(..) => { found = checker.resolved(found) },
+        .Assoc(..) => { found = resolved(checker, found) },
         _ => { },
     }
     match checker.kind(expected) {
-        .Assoc(..) => { expected = checker.resolved(expected) },
+        .Assoc(..) => { expected = resolved(checker, expected) },
         _ => { },
     }
     if found == expected {
@@ -643,19 +645,19 @@ pub(parent) fn takes_and_returns(
 
 /// The regions of a `fn`'s result, `ret`, that are given, as far as its type is known now.
 pub(parent) fn settled_given(checker: &mut Checker, ret: TyId, given: PositionsId) -> PositionsId {
-    let found = checker.resolved(ret)
+    let found = resolved(checker, ret)
     given_through(checker.names.program, ret, given, found)
 }
 
 /// The regions of a `fn`'s parameters that are given, as far as their types are known now.
 fn settled_given_params(checker: &mut Checker, fn_ty: FnTy) -> PositionsId {
-    mut resolved = Vec.new(checker.heap)
+    mut known = Vec.new(checker.heap)
     for nth in 0..checker.names.program.types.lists.get(fn_ty.params).len() {
         let param = checker.names.program.types.lists.get(fn_ty.params)[nth]
-        resolved.push(checker.resolved(param))
+        known.push(resolved(checker, param))
     }
     let program = &mut *checker.names.program
-    let params = program.types.lists.intern(resolved.as_slice())
+    let params = program.types.lists.intern(known.as_slice())
     given_params_through(program, fn_ty.params, fn_ty.given_params, params)
 }
 

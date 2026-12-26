@@ -1,12 +1,13 @@
 //! Calls: what is named, its generic arguments, and the arguments it takes.
 
-use check.{
-    BeforeDot, Change, Checker, Expect, Inference, MethodName, Reach, StatedArgs, Use, WrittenArgs,
-}
+use check.Checker
 use check.closure.{call_fn, out_of_capture}
 use check.comptime_value.named_constant
 use check.construct.{reflected_variant_value, struct_value, variant_value}
 use check.effects.{operation, operation_on_reference, pass_effects}
+use check.expect.{
+    BeforeDot, Change, Expect, Inference, MethodName, Reach, StatedArgs, Use, WrittenArgs,
+}
 use check.fallible.operand_hint
 use check.fit.{allowed, is_open_assoc, is_same, known_or_assoc, not_known, taken}
 use check.literal.marks
@@ -21,6 +22,7 @@ use check.place.{
 use check.reflection.{
     field_by_name, get, holds_items, payload_field, reflected_len, variant_of_name,
 }
+use check.resolved.resolved
 use check.traits.{
     has_bound_method, infer_stated, may_have_method, no_method, oblige, trait_call,
     trait_candidates, trait_method, trait_method_of_type,
@@ -232,7 +234,7 @@ fn args_of_header(
     forget_args(checker, args)
     let error = CheckError.MethodOfOther(
         header: target.ty(&mut checker.names.program.types),
-        ty: checker.resolved(found),
+        ty: resolved(checker, found),
         at:,
         declared: checker.names.program.def_location(def),
     )
@@ -1089,7 +1091,7 @@ fn method_of(
     node: NodeId,
 ) -> Option[Result[(def: DefId, args: ArgsId), Reported]] {
     let name = method.at
-    let ty = checker.resolved(ty)
+    let ty = resolved(checker, ty)
     let OwnerRef(owner:, args:) = OwnerRef.of(ty, &mut checker.names.program.types) else {
         return trait_method(checker, ty, method, node)
     }
@@ -1225,7 +1227,7 @@ pub(parent) fn call_function(
             Some(param), _ => {
                 let ty = declared(checker, param, instance)
                 match boxed {
-                    Some((ty: of, fn_ty:)) if checker.resolved(ty) == of => {
+                    Some((ty: of, fn_ty:)) if resolved(checker, ty) == of => {
                         Expect.Boxed(ty:, fn_ty:)
                     },
                     _ => Expect.Ty(ty),
@@ -1264,15 +1266,15 @@ fn boxed_fn(
 ) -> Option[(ty: TyId, fn_ty: FnTy)] {
     // The result is a `Box`, or this says nothing.
     let expected = operand_hint(checker, expect).ty()?
-    let expected = checker.resolved(expected)
+    let expected = resolved(checker, expected)
     let fn_ty = match checker.kind(boxed(checker, expected)?) {
         .Fn(fn_ty) => fn_ty,
         _ => { return None },
     }
     let ret = declared(checker, ret, instance)
-    let ret = checker.resolved(ret)
+    let ret = resolved(checker, ret)
     let of = boxed(checker, ret)?
-    let of = checker.resolved(of)
+    let of = resolved(checker, of)
     if checker.kind(of) is .Infer(..) { Some((ty: of, fn_ty:)) } else { None }
 }
 

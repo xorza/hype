@@ -1,9 +1,11 @@
 //! `"${x}: ${y:.2}"`: a literal with substitutions, a `Fmt` of its texts and its values.
 
-use check.{Checker, Expect}
+use check.Checker
+use check.expect.Expect
 use check.fit.{held_to, known_or_assoc}
 use check.literal.{constant, marks, settle}
 use check.overload.borrowed
+use check.resolved.resolved
 use collections.variant_index.VariantIndex
 use core.cmp.Eq
 use core.iter.Iterator
@@ -73,7 +75,7 @@ impl Format {
 /// Whether the place an expression is written in states a `Fmt`.
 pub(parent) fn is_fmt_expected(checker: &mut Checker, expect: Expect) -> bool {
     let ty = expect.ty() else { return false }
-    let ty = checker.resolved(ty)
+    let ty = resolved(checker, ty)
     let fmt = checker.names.program.lang.get(LangItem.FmtTy)
     match checker.kind(ty) {
         .Adt(def:, ..) => Some(def) == fmt,

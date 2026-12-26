@@ -1,0 +1,172 @@
+//! Whether the patterns of a body match each value they are held to, asked once every type in it is known.
+
+use check.Checker
+use check.usefulness.{Arm, Finding, Side, Usefulness, Wanted}
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.replace
+use core.panic.panic
+use core.vec.Vec
+use hir.{Expr, ExprId, PatId}
+use program.error.SemaError
+use program.error.pattern_error.PatternError
+use program.ty.{TyId, TyKind}
+use source.span.Location
+
+/// What patterns are held to what they match.
+@derive(Copy, Eq)
+pub enum Matched {
+    /// A `let`, whose pattern matches every value.
+    Let(value: ExprId),
+    /// A `match`, whose arms cover every value. Those from `looped` on, after an arm of a loop's
+    /// variant, may each be left with none, by the type.
+    Match(expr: ExprId, looped: Option[usize]),
+    /// An `is`, whose pattern leaves some value out, but for one of a loop's variant, which may
+    /// be the only one of its type.
+    Is(expr: ExprId, is_of_loop: bool),
+    /// A pattern that matches every value of its type: a loop's, under `Some`.
+    Pat(value: PatId),
+}
+
+/// Holds the patterns of each `let` and `match` of the body to the values they match:
+/// a `match` covers every value, a `let` matches every one, and no value reaches past
+/// what matches it.
+pub(parent) fn settle_matched(checker: &mut Checker) {
+    // What is reported states nothing of what is missing.
+    let is_reported = checker.body.exprs.iter().any(|expr| *expr == Expr.Error) ||
+        checker.body.pat_tys.iter().any(|ty| checker.kind(*ty) == TyKind.Error)
+    if is_reported {
+        return
+    }
+    mut findings: Vec[Finding] = Vec.new(checker.heap)
+    // The one pattern of what is no `match`.
+    mut alone: Vec[PatId] = Vec.new(checker.heap)
+    for nth in 0..checker.body.pending.matched.len() {
+        let held = checker.body.pending.matched[nth]
+        alone.clear()
+        match held {
+            .Pat(pat) => alone.push(pat),
+            .Let(expr) => match checker.body.exprs[expr] {
+                .Let(pat:, ..) => alone.push(pat),
+                _ => panic("pushed as a `let`"),
+            },
+            .Is(expr:, ..) => match checker.body.exprs[expr] {
+                .Is(pat:, ..) => alone.push(pat),
+                _ => panic("pushed as an `is`"),
+            },
+            .Match(..) => { },
+        }
+        mut tys: Vec[TyId] = Vec.new(checker.heap)
+        mut arms: Vec[Arm] = Vec.new(checker.heap)
+        let (at:, looped:) = match held {
+            .Match(expr:, looped:) => {
+                let (scrutinees:, list:) = match checker.body.exprs[expr] {
+                    .Match(scrutinees:, arms: list) => (scrutinees:, list:),
+                    _ => panic("pushed as a `match`"),
+                }
+                let scrutinees = checker.body.lists.get(scrutinees)
+                for scrutinee in scrutinees {
+                    tys.push(checker.body.tys[*scrutinee])
+                }
+                for arm in checker.body.lists.get(list) {
+                    let (pats:, is_guarded:) = match checker.body.exprs[*arm] {
+                        .Arm(pats:, guard:, ..) => (pats:, is_guarded: guard is Some(_)),
+                        _ => panic("a match's arms are arms"),
+                    }
+                    arms.push(Arm(pats: checker.body.pat_lists.get(pats), is_guarded:))
+                }
+                let first = checker.body.nodes[scrutinees[0]]
+                let last = checker.body.nodes[scrutinees[scrutinees.len() - 1]]
+                (at: checker.names.at_run(first, last), looped:)
+            },
+            _ => {
+                tys.push(checker.body.pat_tys[alone[0]])
+                arms.push(Arm(pats: alone.as_slice(), is_guarded: false))
+                (at: checker.names.at(checker.body.pat_nodes[alone[0]]), looped: None)
+            },
+        }
+        // No value of `Never` is made, so nothing refers to one.
+        if tys.iter().any(|ty| is_never_made(checker, *ty)) {
+            continue
+        }
+        let usefulness = Usefulness(
+            program: checker.names.program,
+            env: checker.names.scope.env,
+            package: checker.names.program.sources.modules[checker.names.scope.module].package,
+            pats: &checker.body.pats,
+            tys: &checker.body.pat_tys,
+            lists: &checker.body.pat_lists,
+            exprs: &checker.body.exprs,
+        )
+        // An editor offers to write them.
+        let wanted = if checker.names.program.editor is Some(_) &&
+                held is .Match(looped: None, ..) {
+            Wanted.Arms
+        } else {
+            Wanted.Errors
+        }
+        usefulness.check(
+            checker.heap,
+            arms.as_slice(),
+            looped,
+            tys.as_slice(),
+            wanted,
+            &mut findings,
+        )
+        if held is .Is(is_of_loop:, ..) {
+            let is_total = !findings.iter().any(|finding| finding is .Missing(..) | .TooComplex)
+            if is_total && !is_of_loop {
+                checker.names.error(SemaError.Pattern(PatternError.AlwaysMatches(at))).drop()
+            }
+        }
+        for finding in replace(&mut findings, Vec.new(checker.heap)) {
+            if held is .Is(..) && &finding is .Missing(..) {
+                continue
+            }
+            let error = match finding.move() {
+                .Missing(value:, grows:, arms:) => {
+                    if &mut checker.names.program.editor is Some(editor) {
+                        editor.record.missing_arms.add(at, arms.move())
+                    }
+                    let missing = checker.names.program.symbols.intern(value.as_str())
+                    let grows = grows.map(|def| checker.names.program.def_location(def))
+                    if alone.is_empty() {
+                        SemaError.Pattern(PatternError.NonExhaustive(missing:, grows:, at:))
+                    } else {
+                        SemaError.Pattern(PatternError.Refutable(missing:, grows:, at:))
+                    }
+                },
+                .Unreachable(side:, covered:) => SemaError.Pattern(
+                    PatternError.Unreachable(
+                        at: at_side(checker, arms.as_slice(), side),
+                        covered: at_side(checker, arms.as_slice(), covered),
+                    ),
+                ),
+                .TooComplex => SemaError.Pattern(PatternError.PatternTooComplex(at)),
+            }
+            checker.names.error(error).drop()
+        }
+    }
+}
+
+/// Whether `ty`, or what it refers to, is `Never` or one that is reported.
+fn is_never_made(checker: &Checker, ty: TyId) -> bool {
+    match checker.kind(ty) {
+        .Ref(pointee:, ..) => is_never_made(checker, pointee),
+        .Error | .NeverTy => true,
+        _ => false,
+    }
+}
+
+/// Where a side of the patterns of `arms` is written.
+fn at_side(checker: &Checker, arms: &[Arm], side: Side) -> Location {
+    match side {
+        .Pat(pat) => checker.names.at(checker.body.pat_nodes[pat]),
+        .Arm(nth) => {
+            let pats = arms[nth].pats
+            let last = pats[pats.len() - 1]
+            checker.names.at_run(checker.body.pat_nodes[pats[0]], checker.body.pat_nodes[last])
+        },
+    }
+}

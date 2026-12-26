@@ -1,17 +1,19 @@
 //! The patterns of `let` and of `match`, checked against the type of the value they match.
 
-use check.{Checker, Expect, FieldName, FieldsOf, Reach, StatedArgs, Use, WrittenArgs}
+use check.Checker
 use check.call.{forget_args, item_args, owner_named}
 use check.construct.{
     field_position, field_symbol, field_visible_ty, fields_len, has_fields, positional_arg,
     positional_field, struct_fields,
 }
+use check.expect.{Expect, FieldName, FieldsOf, Reach, StatedArgs, Use, WrittenArgs}
 use check.fit.{allowed, fits, is_open_assoc, is_same, known, not_known}
 use check.literal.{character, constant, literal, string}
 use check.offered.among_fields
 use check.overload.lang_method
 use check.place.{changeable_through, reach, taken_in_guard}
 use check.reflection.variant_of_name
+use check.resolved.resolved
 use check.traits.oblige
 use collections.list_pool.{IdList, no_ids}
 use core.cmp.Eq
@@ -123,7 +125,7 @@ pub(parent) fn pattern_top(checker: &mut Checker, node: NodeId, part: Part) -> P
 /// Checks a pattern of an arm, which binds no name the ones before it do.
 pub(parent) fn pattern_beside(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
     assert(checker.walk.or_frames.is_empty())
-    let part = Part(ty: checker.resolved(part.ty), lent: part.lent)
+    let part = Part(ty: resolved(checker, part.ty), lent: part.lent)
     let pat = pattern(checker, node, part)
     assert(checker.walk.or_frames.is_empty())
     assert(checker.walk.or_names.is_empty())
@@ -156,7 +158,7 @@ pub(parent) fn behind_references(
 ) -> (part: Part, passed: Vec[TyId]) {
     mut layers = Vec.new(checker.heap)
     loop {
-        part.ty = checker.resolved(part.ty)
+        part.ty = resolved(checker, part.ty)
         let (mutability:, pointee:) = match checker.kind(part.ty) {
             .Ref(mutability:, pointee:) => (mutability:, pointee:),
             _ => { return (part:, passed: layers.move()) },
@@ -1083,7 +1085,7 @@ fn bind(
                 )
                 .drop()
         }
-        let expected = checker.resolved(checker.body.bindings[first].ty)
+        let expected = resolved(checker, checker.body.bindings[first].ty)
         if !fits(checker, ty, expected, at) {
             checker.names
                 .error(SemaError.Check(CheckError.Mismatch(expected:, found: ty, at:)))
@@ -1247,7 +1249,7 @@ pub(parent) fn scrutinee(checker: &mut Checker, scrutinee: ExprId, pats: &[PatId
         if lent is Some(_) {
             continue
         }
-        let ty = checker.resolved(checker.body.bindings[binding].ty)
+        let ty = resolved(checker, checker.body.bindings[binding].ty)
         let token = checker.body.binding_tokens[binding.index()]
         let at = checker.names.at_token(token)
         allowed(checker, ty, at, Use.Bound(reach)).drop()

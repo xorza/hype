@@ -1,17 +1,19 @@
 //! Blocks, what they hold and what leaves them.
 
-use check.{Checker, Expect, Names, pattern}
+use check.{Checker, pattern}
 use check.branches.Branches
 use check.comptime_value.comptime_let
+use check.expect.{Expect, Names}
 use check.fallible.fallible
 use check.fit.fits
 use check.flow.LoopFrame
 use check.literal.{constant, marks, settle}
+use check.matched.Matched
 use check.pattern.{
     Bound, Part, bound_by, names_variant, pattern_beside, pattern_top, push_pat, rest_of, scrutinee,
 }
-use check.pending.Matched
 use check.place.place
+use check.resolved.resolved
 use check.unrolled_list.{ListWork, UnrolledList}
 use collections.id.Run
 use collections.list_pool.IdList
@@ -558,7 +560,7 @@ pub(parent) fn return_(checker: &mut Checker, value: Option[NodeId], node: NodeI
     if value is None && !fits(checker, checker.unit, ret, checker.names.at(node)) {
         let at = checker.names.at(node)
         let holds_unit = match fallible(checker, ret) {
-            Some(fallible) => checker.resolved(fallible.value) == checker.unit,
+            Some(fallible) => resolved(checker, fallible.value) == checker.unit,
             None => false,
         }
         let error = if holds_unit {

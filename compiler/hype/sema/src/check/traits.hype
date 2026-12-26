@@ -1,10 +1,12 @@
 //! What the checker reads of traits: the method a trait gives a type, a function named
 //! through its trait, and the bounds of each call, held once the body's types are known.
 
-use check.{Checker, Inference, MethodName, WrittenArgs}
+use check.Checker
 use check.call.{forget_args, push_args, take_args}
+use check.expect.{Inference, MethodName, WrittenArgs}
 use check.fit.{Unify, could_be, is_same, unify}
 use check.pending.Obligation
+use check.resolved.{resolved, resolved_args}
 use collections.id.Run
 use core.cmp.Eq
 use core.iter.Iterator
@@ -220,7 +222,7 @@ pub(parent) fn trait_method_of_type(
     let own = *fitting.first()?
     if fitting.len() > 1 {
         // No other type is named with an argument left out.
-        let ty = checker.resolved(ty)
+        let ty = resolved(checker, ty)
         let (def:, args:) = match checker.names.program.types[ty] {
             .Adt(def:, args:) => (def:, args:),
             _ => return None,
@@ -236,7 +238,7 @@ pub(parent) fn trait_method_of_type(
     if !is_same(checker, ty, own, checker.names.at(base)) {
         return None
     }
-    let ty = checker.resolved(ty)
+    let ty = resolved(checker, ty)
     trait_method(checker, ty, method, node)
 }
 
@@ -527,7 +529,7 @@ fn own_args(
 /// reported at once, as a number with no type would else be told of in its place, and so is an associated
 /// type that is another than a bound states. What is not known yet of either becomes what the other says.
 pub(parent) fn oblige(checker: &mut Checker, def: DefId, args: ArgsId, node: NodeId) {
-    let is_open = match checker.resolved_args(args) {
+    let is_open = match resolved_args(checker, args) {
         Ok(args) => checker.names.program.types.args_facts(args).holds_infer,
         Err(_) => false,
     }
@@ -568,7 +570,7 @@ fn unmet_by_any(checker: &mut Checker, obligation: Obligation) -> Option[Unmet] 
 /// where one is an error, which is reported, and where it asks for an effect, which what is in
 /// force for it implements, as its `with` is held to.
 pub(parent) fn goal_of(checker: &mut Checker, obligation: Obligation) -> Option[Asked] {
-    let args = checker.resolved_args(obligation.args) catch _ { return None }
+    let args = resolved_args(checker, obligation.args) catch _ { return None }
     let program = &mut *checker.names.program
     let bound = program.defs.predicates[obligation.bound]
     if is_effect(program, bound.trait_ref.def) && obligation.callee != bound.trait_ref.def {
@@ -593,11 +595,11 @@ pub(parent) fn infer_stated(checker: &mut Checker, def: DefId, args: ArgsId, nod
         let obligation = Obligation(bound: nth, callee: def, args:, node:)
         let asked = goal_of(checker, obligation) else { return is_told }
         for StatedPair(found:, stated:, ..) in stated_pairs(checker.names.program, asked, &env) {
-            let known = (found: checker.resolved(found), stated: checker.resolved(stated))
+            let known = (found: resolved(checker, found), stated: resolved(checker, stated))
             mut is_open = false
             unify(checker, found, stated, Unify.Bind, &mut is_open).drop()
-            let is_same = checker.resolved(found) == known.found &&
-                checker.resolved(stated) == known.stated
+            let is_same = resolved(checker, found) == known.found &&
+                resolved(checker, stated) == known.stated
             is_told = is_told || !is_same
         }
     }
@@ -653,8 +655,8 @@ fn differs(checker: &mut Checker, asked: Asked) -> Option[StatedPair] {
     for StatedPair(item:, found:, stated:) in stated_pairs(checker.names.program, asked, &env) {
         mut is_open = false
         if !unify(checker, found, stated, Unify.Bind, &mut is_open) {
-            let found = checker.resolved(found)
-            let stated = checker.resolved(stated)
+            let found = resolved(checker, found)
+            let stated = resolved(checker, stated)
             return Some(StatedPair(item:, found:, stated:))
         }
     }

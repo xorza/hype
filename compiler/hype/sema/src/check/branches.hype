@@ -1,7 +1,9 @@
 //! What the branches of an `if`, the arms of a `match` and those a `comptime` picks from give.
 
-use check.{Checker, Expect}
+use check.Checker
 use check.call.forget_ty
+use check.expect.Expect
+use check.resolved.resolved
 use hir.ExprId
 use program.ty.{TyId, TyKind}
 
@@ -25,7 +27,7 @@ impl Branches {
         if self.ty == Some(checker.error) {
             forget_ty(checker, ty)
         }
-        let ty = checker.resolved(ty)
+        let ty = resolved(checker, ty)
         match checker.kind(ty) {
             .NeverTy => { },
             .Error => if self.ty is None { self.ty = Some(ty) },
@@ -43,7 +45,7 @@ impl Branches {
     /// The type of them all: `Never` where each leaves, or there is none.
     pub(parent) fn ty(self: &Self, checker: &mut Checker) -> TyId {
         match self.ty {
-            Some(ty) => checker.resolved(ty),
+            Some(ty) => resolved(checker, ty),
             None => checker.never,
         }
     }

@@ -1,8 +1,9 @@
 //! The markers of a program's own: the value each is, and what a body reads of them.
 
-use check.{Checker, Expect}
+use check.Checker
 use check.comptime_value.{comptime_of, comptime_value}
 use check.construct.struct_value
+use check.expect.Expect
 use check.literal.constant
 use check.pattern.constructor
 use check.traits.has_bound_method

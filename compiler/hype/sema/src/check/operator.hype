@@ -1,4 +1,5 @@
-use check.{Change, Checker, Expect}
+use check.Checker
+use check.expect.{Change, Expect}
 use check.fit.{given, held_to, known_for}
 use check.literal.literal
 use check.overload.{
@@ -6,6 +7,7 @@ use check.overload.{
     unary_trait,
 }
 use check.place.{changeable, deref, place, reference}
+use check.resolved.resolved
 use check.statement.condition_alone
 use core.cmp.Eq
 use core.convert.From
@@ -162,7 +164,7 @@ pub(parent) fn binary(
             let right = held_to(checker, right, beside)
             let ty = match checker.kind(left_ty) {
                 .NeverTy => checker.ty(right),
-                _ => checker.resolved(left_ty),
+                _ => resolved(checker, left_ty),
             }
             let ty = operand(checker, op, ty, lhs)
             let ty = if op.is_comparison() { checker.bool_ty } else { ty }

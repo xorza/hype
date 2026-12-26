@@ -3,11 +3,13 @@
 //! as well, and what a value has: `x.wrapping_add(y)`, `x.count_ones()`, `x.sqrt()` and the others
 //! of `ValueFunction`.
 
-use check.{Checker, Expect}
+use check.Checker
 use check.call.arguments_alone
+use check.expect.Expect
 use check.fallible.{ABSENT, PRESENT, fallible, variant_of}
 use check.fit.taken
 use check.pattern.push_pat
+use check.resolved.resolved
 use core.marker.Copy
 use core.panic.panic
 use hir.{Expr, ExprId, Pat}
@@ -97,7 +99,7 @@ pub(parent) fn conversion(
         return checker.error_expr(node)
     }
     let from = checker.ty(value)
-    let from = checker.resolved(from)
+    let from = resolved(checker, from)
     let is_integer = is_integer(checker, from)
     let to_number = target == ConvertTy.Number(ConvertTy.Char.number())
     let is_taken = match target, checker.kind(from) {

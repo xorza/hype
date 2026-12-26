@@ -9,8 +9,9 @@ use check.comptime_value.{
 }
 use check.construct.{array_value, tuple_value, unit_variant}
 use check.effects.{InForce, InForceBy, enter_effect, reference_to_effect, with_}
+use check.expect.{Expect, FieldName, Names, StatedArgs, WrittenArgs}
 use check.fallible.{catch_, else_, fail_, operand_hint, try_}
-use check.fit.{given, held_to, settled_given}
+use check.fit.{given, held_to}
 use check.flow.Flow
 use check.impl_constant.constant_ty
 use check.iteration.{for_, range_value}
@@ -20,6 +21,7 @@ use check.operator.{binary, unary}
 use check.pending.{settle_body, settled}
 use check.place.{field, index, library_variable}
 use check.reflection.{comptime_for, holds_items, reflected_value}
+use check.resolved.resolved
 use check.statement.{
     ArmValues, block, condition_alone, condition_of, if_else, jump, loop_body, match_, return_,
     unsafe_block,
@@ -28,20 +30,16 @@ use check.unread.warn_unread_results
 use check.wait.{await_, held_to_await}
 use check.walk.Walk
 use collections.bit_set.BitSet
-use collections.id.Run
 use collections.list_pool.IdList
 use core.alloc.Heap
-use core.cmp.Eq
-use core.fmt.Show
 use core.map.Map
-use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic, unreachable}
 use core.set.Set
 use core.string.String
 use core.vec.Vec
 use drive.check
-use hir.{Binding, BindingId, Borrow, Captured, Expr, ExprId, Hir, Role}
+use hir.{Binding, BindingId, Borrow, Expr, ExprId, Hir, Role}
 use mir.{Mir, keep_mir}
 use mir.dataflow.{Dataflow, MovedUse, Unclosed}
 use mir.elaborate.Elaborator
@@ -56,9 +54,8 @@ use program.error.SemaError
 use program.error.comptime_error.ComptimeError
 use program.error.lang_error.LangError
 use program.error.pattern_error.PatternError
-use program.error.place_error.{CaptureWhy, PlaceError, Through}
+use program.error.place_error.PlaceError
 use program.error.resolve_error.{Expected, ResolveError}
-use program.impl_block.Owner
 use program.instance.Instance
 use program.lazy.Lazy
 use program.local.Local
@@ -68,9 +65,7 @@ use program.reported.Reported
 use program.signature.Signature
 use program.tests.empty_program
 use program.trait_ref.BoundedAssoc
-use program.ty.{
-    Arg, ArgsId, AssocTy, DynTy, FnTy, InferVar, TupleField, TyId, TyKind, TysId, VarKind,
-}
+use program.ty.{ArgsId, InferVar, TyId, TyKind, VarKind}
 use program.types.NO_ARGS
 use program.used_effect.{Passing, effects_of_impl, written_count}
 use resolve.{Named, Resolver}
@@ -83,14 +78,11 @@ use resolve.stated_types.stated_elsewhere
 use resolve.type_names.{is_wrong_type_name, member_with_args, name_with_args}
 use resolve.types.reference
 use source.source_file.file_of
-use source.span.Location
 use syntax.function.Function
-use syntax.node.{Linkage, Mutability, NodeId, NodeList, Safety}
+use syntax.node.{Linkage, Mutability, NodeId, Safety}
 use syntax.number_type.{IntType, U8}
 use syntax.token.{TokenId, TokenKind}
-use types.closure.given_params_through
 use types.layouts.{is_passed_to_c, is_returned_by_c}
-use types.normalize.normalize_in
 use types.ownership.is_copy
 use types.reflects.reflects
 use types.solve.own_assoc_bounds
@@ -123,166 +115,6 @@ pub struct Checker {
     pub text_ref: TyId,
     pub error: TyId,
 }
-
-/// Whether anything reads the names that an `is` binds.
-@derive(Copy, Eq)
-pub enum Names {
-    /// What stands after it in an `&&`, or what its condition guards.
-    Read,
-    Unread,
-}
-
-/// What the place an expression is written in takes.
-@derive(Copy, Eq)
-pub enum Expect {
-    /// Anything: the expression states its own type.
-    Anything,
-    Ty(ty: TyId),
-    /// The function's result, of its type: a place written there is moved out of with no
-    /// `.move()`.
-    Returned(ty: TyId),
-    /// The type of a value a `Box` is made of, `ty`, where the place states a `Box` of a `fn`:
-    /// a closure written there is taken as that `fn` is, and is a value of its own type.
-    Boxed(ty: TyId, fn_ty: FnTy),
-    /// No value: the place drops what it is given, so a value there would be lost.
-    Discard,
-}
-
-impl Expect {
-    /// The type the place states, where it states one.
-    pub fn ty(self: Self) -> Option[TyId] {
-        match self {
-            .Ty(ty) | .Returned(ty) | .Boxed(ty:, ..) => Some(ty),
-            .Anything | .Discard => None,
-        }
-    }
-}
-
-/// How a place an expression names is reached.
-@derive(Copy, Eq)
-pub enum Reach {
-    /// A binding, or a part of one: the body's own to give away.
-    Owned,
-    /// Through a reference or a pointer: what is not copied stays where it is.
-    Borrowed(value: Through),
-    /// A value of an array or a slice, or a part of one: what is not copied stays where it
-    /// is, as the array is given away whole.
-    Indexed,
-    /// A binding the closure being checked captures, or a part of one, which the closure
-    /// does not own, as `why` says.
-    Captured(binding: BindingId, value: CaptureWhy),
-    /// A binding of an arm, or a part of one, in the arm's guard.
-    Guarded(value: BindingId),
-}
-
-/// What a value with fields is of, whose fields are set or matched by name.
-@derive(Copy)
-pub enum FieldsOf {
-    Struct(def: DefId, args: ArgsId),
-    Variant(ty: TyId, variant: usize),
-    /// A tuple, its type.
-    Tuple(ty: TyId),
-}
-
-/// A field's name, and where it is written, or what gives it.
-@derive(Copy)
-pub struct FieldName {
-    pub symbol: Symbol,
-    pub at: Location,
-    /// Whether the name itself is written there, and no expression that gives it.
-    pub is_written: bool,
-}
-
-/// How a place is changed.
-@derive(Copy, Eq)
-pub enum Change {
-    Assign,
-    /// Lent as `&mut`, written or as a method's `self`: a value in no place is lent too.
-    Borrow,
-    /// Lent to the run of an `async` closure in it, for which no other reaches it: what a program
-    /// sees of it is as it was, so it needs no `mut`.
-    Run,
-}
-
-/// What a value is used for that not every type allows.
-@derive(Copy, Eq)
-pub enum Use {
-    /// Given to another with no `.move()`, out of the place reached so: it is copied.
-    Given(value: Reach),
-    /// Bound by a pattern as a part of the place reached so: it is copied.
-    Bound(value: Reach),
-    /// Ended by `.drop()`, as no must-close value is.
-    Dropped,
-    /// An error that `catch _` drops: as `Dropped`.
-    ErrorDropped,
-    /// Held by a closure, which no must-close value is.
-    Captured,
-}
-
-/// The generic arguments in `[]` after a name, `node` the name with them.
-@derive(Copy)
-pub struct WrittenArgs { pub args: NodeList, pub node: NodeId }
-
-/// The generic arguments an expression states of what it names.
-@derive(Copy)
-pub enum StatedArgs {
-    Unstated,
-    /// Those in `[]` after it: the first ones.
-    First(value: WrittenArgs),
-    /// Those of `Self` or of a name for a type, which has every argument.
-    Own(value: ArgsId),
-}
-
-impl StatedArgs {
-    pub fn own(args: Option[ArgsId]) -> Self {
-        match args {
-            Some(args) => StatedArgs.Own(args),
-            None => StatedArgs.Unstated,
-        }
-    }
-
-    /// Those in `[]`, where any are.
-    pub fn first(self: Self) -> Option[WrittenArgs] {
-        match self {
-            .First(args) => Some(args),
-            .Unstated | .Own(..) => None,
-        }
-    }
-}
-
-/// The name of a function after a dot, where it is called, and the generic arguments written after it:
-/// `pair[u8]` of `x.pair[u8](1)`.
-@derive(Copy)
-pub struct MethodName { pub at: TokenId, pub written: Option[WrittenArgs] }
-
-/// Whether generic arguments of something named are left to infer.
-@derive(Copy, Eq)
-pub enum Inference { NothingLeft, SomeLeft }
-
-impl Inference {
-    /// Whether any of two runs of arguments is left to infer.
-    pub fn or(self: Self, other: Self) -> Self {
-        match self, other {
-            .NothingLeft, .NothingLeft => Inference.NothingLeft,
-            _, _ => Inference.SomeLeft,
-        }
-    }
-}
-
-/// What stands before the dot of a call, where a type or a trait does.
-@derive(Copy)
-pub enum BeforeDot {
-    Ty(owner: Owner),
-    /// A type parameter, or a trait's `Self`, which takes its functions from its bounds.
-    Param(ty: TyId),
-    Trait(def: DefId),
-    /// An effect, whose operations are called on what is in force for it.
-    Effect(def: DefId),
-}
-
-/// How long the lists of a statement were when it began.
-@derive(Copy, Show)
-pub struct Marks { pub literals: usize, pub negations: usize }
 
 impl Checker {
     pub fn new(program: &mut Program, module: ModuleId) -> Self {
@@ -782,193 +614,9 @@ impl Checker {
         list
     }
 
-    /// The type `ty` stands for now, what it refers to and the fields of a tuple with it.
-    pub fn resolved(self: &mut Self, ty: TyId) -> TyId {
-        let ty = self.body.infer.resolve(&self.names.program.types, ty)
-        let facts = self.names.program.types.facts(ty)
-        if !(facts.holds_infer || facts.holds_assoc || facts.holds_error) {
-            return ty
-        }
-        match self.kind(ty) {
-            .Ref(mutability:, pointee:) => {
-                let inner = self.resolved(pointee)
-                if inner == pointee { ty } else { reference(&mut self.names, mutability, inner) }
-            },
-            .Ptr(mutability:, pointee:) => {
-                // One to an error is the error, as a reference's is.
-                let inner = self.resolved(pointee)
-                if inner == pointee {
-                    ty
-                } else if inner == self.error {
-                    inner
-                } else {
-                    self.names.intern(TyKind.Ptr(mutability:, pointee: inner))
-                }
-            },
-            .Tuple(fields) => {
-                let mark = self.walk.tuple_fields.len()
-                mut is_changed = false
-                for nth in 0..self.names.program.types.tuples.get(fields).len() {
-                    let field = self.names.program.types.tuples.get(fields)[nth]
-                    let inner = self.resolved(field.ty)
-                    if inner != field.ty {
-                        is_changed = true
-                    }
-                    self.walk.tuple_fields.push(TupleField(name: field.name, ty: inner))
-                }
-                let ty = if is_changed {
-                    let count = self.walk.tuple_fields.len()
-                    let fields = &mut self.walk.tuple_fields[mark..count]
-                    self.names.program.tuple(fields)
-                } else {
-                    ty
-                }
-                self.walk.tuple_fields.truncate(mark)
-                ty
-            },
-            .Adt(def:, args:) => match self.resolved_args(args) {
-                Ok(resolved) => if resolved == args {
-                    ty
-                } else {
-                    self.names.intern(TyKind.Adt(def:, args: resolved))
-                },
-                // A type with an argument that is an error is the error.
-                Err(_) => self.error,
-            },
-            .Dyn(dyn_ty) => match self.resolved_args(dyn_ty.args) {
-                Ok(resolved) => if resolved == dyn_ty.args {
-                    ty
-                } else {
-                    let DynTy(def:, stated:, threads:, ..) = dyn_ty
-                    let dyn_ty = DynTy(def:, args: resolved, stated:, threads:)
-                    self.names.intern(TyKind.Dyn(dyn_ty))
-                },
-                Err(_) => self.error,
-            },
-            .Fn(FnTy(head:, params:, ret:, given:, given_params:)) => {
-                let resolved = self.resolved_list(params)
-                let given = settled_given(self, ret, given)
-                let ret = self.resolved(ret)
-                let declared = params
-                let params = resolved catch _ { return self.error }
-                if ret == self.error {
-                    return self.error
-                }
-                let program = &mut *self.names.program
-                let given_params = given_params_through(program, declared, given_params, params)
-                self.names.intern(TyKind.Fn(FnTy(head:, params:, ret:, given:, given_params:)))
-            },
-            .ArrayTy(elem:, len:) => {
-                let resolved = self.resolved(elem)
-                let values = &self.names.program.types.values
-                match self.body.infer.resolve_value(values, len) {
-                    Ok(resolved_len) => if resolved == self.error {
-                        self.error
-                    } else if resolved == elem && resolved_len == len {
-                        ty
-                    } else {
-                        self.names.intern(TyKind.ArrayTy(elem: resolved, len: resolved_len))
-                    },
-                    Err(_) => self.error,
-                }
-            },
-            .Slice(elem) => match self.resolved(elem) {
-                resolved => if resolved == elem {
-                    ty
-                } else if resolved == self.error {
-                    self.error
-                } else {
-                    self.names.intern(TyKind.Slice(resolved))
-                },
-            },
-            .ExternFn(params:, ret:) => {
-                let resolved = self.resolved_list(params)
-                let resolved_ret = self.resolved(ret)
-                match resolved {
-                    Ok(_) if resolved_ret == self.error => self.error,
-                    Ok(resolved) => if resolved == params && resolved_ret == ret {
-                        ty
-                    } else {
-                        self.names.intern(TyKind.ExternFn(params: resolved, ret: resolved_ret))
-                    },
-                    Err(_) => self.error,
-                }
-            },
-            // What its arguments are known as may name the impl that states it.
-            .Assoc(AssocTy(item:, args:)) => match self.resolved_args(args) {
-                Ok(resolved) => {
-                    let env = self.names.scope.env
-                    let assoc = AssocTy(item:, args: resolved)
-                    let normal = normalize_in(self.names.program, assoc, &env)
-                    // What an impl states may hold another.
-                    if normal == ty { ty } else { self.resolved(normal) }
-                },
-                Err(_) => self.error,
-            },
-            .Bool |
-            .Char |
-            .Int(..) |
-            .Float(..) |
-            .Unit |
-            .NeverTy |
-            .StrTy |
-            .Param(..) |
-            // The arguments of a closure are the parameters of what it is written in.
-            .Closure(..) |
-            .Infer(..) |
-            .Error => ty,
-        }
-    }
-
-    /// The types of a list, each resolved: an error where one is.
-    fn resolved_list(self: &mut Self, tys: TysId) -> Result[TysId, Reported] {
-        mut resolved = Vec.new(self.heap)
-        for nth in 0..self.names.program.types.lists.get(tys).len() {
-            let ty = self.names.program.types.lists.get(tys)[nth]
-            resolved.push(self.resolved(ty))
-        }
-        if resolved.contains(&self.error) {
-            fail self.names.assert_reported()
-        }
-        self.names.program.types.lists.intern(resolved.as_slice())
-    }
-
-    /// Generic arguments as far as they are known now, each resolved: an error where one is.
-    pub fn resolved_args(self: &mut Self, args: ArgsId) -> Result[ArgsId, Reported] {
-        let mark = self.walk.arg_stack.len()
-        mut result = Ok(())
-        for nth in 0..self.names.program.types.args.get(args).len() {
-            let arg = match self.names.program.types.args.get(args)[nth] {
-                .Ty(ty) => {
-                    let ty = self.resolved(ty)
-                    if ty == self.error {
-                        result = Err(self.names.assert_reported())
-                    }
-                    Arg.Ty(ty)
-                },
-                .Value(value) => {
-                    match self.body.infer.resolve_value(&self.names.program.types.values, value) {
-                        Ok(value) => Arg.Value(value),
-                        Err(reported) => {
-                            result = Err(reported)
-                            Arg.Value(value)
-                        },
-                    }
-                },
-            }
-            self.walk.arg_stack.push(arg)
-        }
-        let resolved = match result {
-            Ok(()) => Ok(self.names.program.types.args.intern(&self.walk.arg_stack[mark..])),
-            Err(reported) => Err(reported),
-        }
-        self.walk.arg_stack.truncate(mark)
-        resolved
-    }
-
     /// The type of an expression, as far as it is known now.
     pub fn ty(self: &mut Self, expr: ExprId) -> TyId {
-        self.resolved(self.body.tys[expr])
+        resolved(self, self.body.tys[expr])
     }
 
     pub fn kind(self: &Self, ty: TyId) -> TyKind {
