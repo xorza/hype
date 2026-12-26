@@ -4,9 +4,9 @@ use asked.{
     ActionContext, ActionData, OfActions, OfDocument, OfPlace, OfRange, OfReferences, OfRename,
     PickedAction, TextDocument, params,
 }
+use checked.{Checked, Reach}
 use core.alloc.Heap
 use core.cmp.Eq
-use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
@@ -21,18 +21,15 @@ use ide.names.{definitions, type_definitions, uses_in_file}
 use ide.parameters.parameters
 use ide.references.references
 use ide.rename.renamable
-use offers.signature_help
-use picked.{AskedActions, offered}
+use offers.{AskedActions, offered, signature_help}
 use position.{Encoding, Position, Range, offset, range, span_of}
 use protocol.{Failure, action_kind}
 use said.{FilePlace, MarkupContent, answer, answer_null, markdown}
 use sema.program.Program
 use serial.encode.Encode
 use serial.json.value.Json
-use source.source_file.FileId
 use source.span.Location
 use told.text_of
-use workspaces.name_of
 
 /// A request about a document, which waits where the document's program is not read yet.
 export struct Question {
@@ -78,24 +75,6 @@ pub enum PlaceQuestion {
     Completion,
     /// Of another name, which is tried in a program of its own.
     Rename(name: String),
-}
-
-/// How much is known before a question is answered.
-@derive(Copy, Eq)
-pub enum Reach {
-    /// The bodies of the question's file are checked.
-    File,
-    /// All is.
-    Program,
-}
-
-/// The file a question is about, whose bodies are checked.
-@derive(Copy)
-pub struct Checked {
-    pub program: &Program,
-    pub file: FileId,
-    /// The folder of the workspace.
-    pub folder: &Str,
 }
 
 impl QuestionKind {
@@ -294,7 +273,7 @@ fn file_places(
     mut all: Vec[FilePlace] = Vec.new(program.heap)
     for place in places {
         let source = &program.sources.files()[place.file]
-        let uri = name_of(program.heap, documents, source) else { continue }
+        let uri = documents.name_of(source) else { continue }
         all.push(FilePlace(uri: uri.move(), range: range(source, place.span, encoding)))
     }
     all

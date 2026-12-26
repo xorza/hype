@@ -1,0 +1,24 @@
+//! What is known of a file before a question about it is answered.
+
+use core.cmp.Eq
+use core.marker.Copy
+use sema.program.Program
+use source.source_file.FileId
+
+/// How much is known before a question is answered.
+@derive(Copy, Eq)
+pub enum Reach {
+    /// The bodies of the question's file are checked.
+    File,
+    /// All is.
+    Program,
+}
+
+/// The file a question is about, whose bodies are checked.
+@derive(Copy)
+pub struct Checked {
+    pub program: &Program,
+    pub file: FileId,
+    /// The folder of the workspace.
+    pub folder: &Str,
+}

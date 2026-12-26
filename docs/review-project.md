@@ -515,8 +515,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| front-17 | The files of `lsp`, moved | The files of `lsp`, moves alone | - |
-| front-18 | Two kinds of question | Two kinds of question | front-17 |
+| front-18 | Two kinds of question | Two kinds of question | - |
 | front-19 | `server.hype` by its parts | The server by its parts | front-18 |
 | front-20 | Conversations with the server | Conversations hold the parts | front-19 |
 | front-24 | One machinery for the actions | One machinery for the actions | - |

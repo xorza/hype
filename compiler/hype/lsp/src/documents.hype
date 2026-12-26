@@ -1,9 +1,11 @@
 use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.Iterator
 use core.map.{Iter, Map}
+use core.path.is_absolute
 use core.string.String
 use document.{Document, Home, Place}
+use source.source_file.SourceFile
+use uri
 
 /// The open files, by the names the editor has for them.
 pub struct Documents { heap: Heap, files: Map[String, Document] }
@@ -83,4 +85,19 @@ impl Documents {
         }
         texts
     }
+
+    /// The editor's name for a file of a program. `None` of one that lies in no folder, as those of `core`
+    /// where there is no cache to write them to.
+    pub fn name_of(self: &Self, file: &SourceFile) -> Option[String] {
+        let uri = uri_of(self.heap, file)?
+        match self.standing_for(uri.as_str()) {
+            Some((name:, ..)) => Some(String.from(self.heap, name)),
+            None => Some(uri.move()),
+        }
+    }
+}
+
+/// The URI of a file of a program, by its real path. `None` of one that lies in no folder.
+pub fn uri_of(heap: Heap, file: &SourceFile) -> Option[String] {
+    is_absolute(file.name()).then(|| uri.of_path(heap, file.name()))
 }

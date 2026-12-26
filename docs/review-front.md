@@ -539,14 +539,6 @@ None is open: each answer is among the decisions of section 2.
 
 A shared case is one that both compilers read. The bootstrap writes its expected file, and a change of a rule or of a text goes into both compilers in the batch that has the case.
 
-#### front-17. The files of `lsp`, moved
-Files: `compiler/hype/lsp/src/question.hype`, `workspaces.hype`, `picked.hype`, `offers.hype`, `position.hype`, `documents.hype`, `checked.hype` (new), `document.hype`, `told.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/lsp/src/workspaces.hype:365`, `:15`, `question.hype:24`, `:319`, `picked.hype:16`: four modules import each other in two rings. Target: `Documents.name_of`; `Checked` and `Reach` in `checked.hype`; `span_of` in `position.hype`; `AskedActions`, `write_actions` and `open_action` in `offers.hype`. No change in behaviour.
-      Test: the tests that exist; no import of `workspaces` in `question` and none of `question` in `workspaces`.
-- [ ] `compiler/hype/lsp/src/document.hype:13`, `question.hype:191`, `server.hype:1008`: a version is kept as text and `"2"` is compared with a number. Target: `Option[i32]`, read in `version_of`; `FileChange`; `text_of` and `kept` are private to `told`.
-      Test: a version of `2147483647` comes back; one of `1.5` or `"1"` is none.
-
 #### front-18. Two kinds of question
 Files: `compiler/hype/lsp/src/question.hype`, `picked.hype`, `server.hype`
 Needs: front-17      Waits for the owner: nothing
@@ -661,3 +653,4 @@ Needs: sema-bodies-15, sema-bodies-17, c-19      Waits for the owner: nothing
   about may be a file that no editor shows, or none. `BuildError.NoFile` has its path. `Diagnostic.error` makes one with no note, which each of them needs.
 - **front-21**: each link to a module or to a folder of them is refused, and not only one that leads out of the package or to another module: one to a
   file beside `src` has two paths as well, and the rule is said in fewer words. The decision is in `docs/DESIGN.md`.
+- **front-17**: `text_of` stays shared, as three modules ask an `Option[String]` for its text; a version is an `i32` and a changed file a `FileChange` since the messages are read by `hype.serial`.

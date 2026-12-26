@@ -5,6 +5,7 @@ use asked.{
     Cancelled, Changed, FILE_CHANGED, FileChange, FilesChanged, Head, OfDocument, OfSearch, Opened,
     OpenedText, Started, params,
 }
+use checked.{Checked, Reach}
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
@@ -28,7 +29,7 @@ use offers.completion_list
 use picked.Picked
 use position.{Encoding, Range, offset, range}
 use protocol.{Failure, REQUEST_FAILED, fold_kind, symbol_kind}
-use question.{AskedQuestion, Checked, Question, QuestionKind, Reach}
+use question.{AskedQuestion, Question, QuestionKind}
 use said.{Edit, answer, answer_null, ask, edit, fail_request, refuse}
 use search.Search
 use sema.drive.check_cursor

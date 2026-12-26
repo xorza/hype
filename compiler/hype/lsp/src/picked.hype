@@ -1,90 +1,18 @@
 //! What a person picks from a menu, and what it writes once it is picked.
 
-use asked.{ActionData, TextDocument}
-use core.alloc.Heap
-use core.cmp.Eq
+use checked.Checked
 use core.iter.Iterator
 use core.panic.panic
 use core.string.String
-use core.vec.Vec
 use documents.Documents
 use error_list.Style
-use ide.actions.{Action, actions}
+use ide.actions.actions
 use ide.rename.rename
 use ide.trial.Tried
-use offers.{WorkspaceEdit, workspace_edit}
-use position.{Range, offset, span_of}
-use protocol.action_kind
-use question.{Checked, Question}
+use offers.{code_action, workspace_edit}
+use position.{offset, span_of}
+use question.Question
 use said
-use serial.encode.Encode
-use serial.name.{JsonNames, JsonOmit, Spelling}
-
-/// A `CodeAction`: with `data` as it is offered, and with its `edit` once it is picked.
-@derive(Encode)
-@JsonNames(spelling: Spelling.Camel)
-pub struct CodeAction {
-    title: &Str,
-    kind: &Str,
-    @JsonOmit is_preferred: Option[bool],
-    @JsonOmit edit: Option[WorkspaceEdit],
-    @JsonOmit data: Option[ActionData],
-}
-
-/// What the actions were asked for with.
-pub struct AskedActions {
-    /// The document's name.
-    pub name: &Str,
-    pub version: Option[i32],
-    pub range: Range,
-    /// The kinds that are asked for. `None` for all.
-    pub only: Option[&Vec[String]],
-}
-
-impl AskedActions {
-    /// Whether a kind, or one that it is of, is asked for: `refactor` is what `refactor.extract` is of.
-    fn has(self: &Self, kind: &Str) -> bool {
-        let only = self.only else { return true }
-        only.iter().any(|one| {
-            let rest = kind.strip_prefix(one.as_str()) else { return false }
-            rest.is_empty() || rest.starts_with('.') || one.is_empty()
-        })
-    }
-}
-
-/// Those of `actions` that are asked for, as an editor offers them.
-pub fn offered(
-    heap: Heap,
-    actions: &[Action],
-    asked: &AskedActions,
-) -> Vec[CodeAction] from actions {
-    mut offered: Vec[CodeAction] = Vec.new(heap)
-    for action in actions {
-        if asked.has(action_kind(action.kind)) {
-            let text_document = TextDocument(
-                uri: String.from(heap, asked.name),
-                version: asked.version,
-            )
-            let data = ActionData(text_document: text_document.move(), range: asked.range)
-            offered.push(code_action(action, None, Some(data.move())))
-        }
-    }
-    offered
-}
-
-fn code_action(
-    action: &Action,
-    edit: Option[WorkspaceEdit],
-    data: Option[ActionData],
-) -> CodeAction {
-    CodeAction(
-        title: action.title.as_str(),
-        kind: action_kind(action.kind),
-        is_preferred: action.is_preferred.then(|| true),
-        edit: edit.move(),
-        data: data.move(),
-    )
-}
 
 /// The changes that a person picked, and the message that is said once they are tried.
 pub struct Picked { pub tried: Tried, pub answer: String }

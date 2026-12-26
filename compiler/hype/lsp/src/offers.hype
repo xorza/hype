@@ -1,7 +1,7 @@
 //! What is told of a text that is being written.
 
+use asked.{ActionData, TextDocument}
 use core.alloc.Heap
-use core.cmp.Eq
 use core.iter.Iterator
 use core.ordered_map.OrderedMap
 use core.panic.panic
@@ -9,18 +9,18 @@ use core.string.String
 use core.vec.Vec
 use documents.Documents
 use error_list.Style
+use ide.actions.Action
 use ide.change.Change
 use ide.completion.{Completion, Form, Item}
 use ide.parameters.Parameters
-use position.{Encoding, range, units}
-use protocol.item_kind
+use position.{Encoding, Range, range, units}
+use protocol.{action_kind, item_kind}
 use said.{Edit, MarkupContent, edit, markdown}
 use sema.program.Program
 use serial.encode.Encode
 use serial.name.{JsonNames, JsonOmit, Spelling}
 use source.source_file.{FileId, SourceFile}
 use source.span.Span
-use workspaces.name_of
 
 @derive(Encode)
 @JsonNames(spelling: Spelling.Camel)
@@ -137,9 +137,7 @@ pub fn workspace_edit(
     for change in changes {
         let source = &program.sources.files()[change.file]
         if last != Some(change.file) {
-            let uri = name_of(heap, documents, source) else {
-                panic("only a file of a folder is changed")
-            }
+            let uri = documents.name_of(source) else { panic("only a file of a folder is changed") }
             let version = match documents.get(uri.as_str()) {
                 Some(document) => document.version,
                 None => None,
@@ -201,5 +199,71 @@ pub fn signature_help(heap: Heap, parameters: &Parameters) -> SignatureHelp {
             ),
         ],
         active_parameter: parameters.active,
+    )
+}
+
+/// A `CodeAction`: with `data` as it is offered, and with its `edit` once it is picked.
+@derive(Encode)
+@JsonNames(spelling: Spelling.Camel)
+pub struct CodeAction {
+    title: &Str,
+    kind: &Str,
+    @JsonOmit is_preferred: Option[bool],
+    @JsonOmit edit: Option[WorkspaceEdit],
+    @JsonOmit data: Option[ActionData],
+}
+
+/// What the actions were asked for with.
+pub struct AskedActions {
+    /// The document's name.
+    pub name: &Str,
+    pub version: Option[i32],
+    pub range: Range,
+    /// The kinds that are asked for. `None` for all.
+    pub only: Option[&Vec[String]],
+}
+
+impl AskedActions {
+    /// Whether a kind, or one that it is of, is asked for: `refactor` is what `refactor.extract` is of.
+    fn has(self: &Self, kind: &Str) -> bool {
+        let only = self.only else { return true }
+        only.iter().any(|one| {
+            let rest = kind.strip_prefix(one.as_str()) else { return false }
+            rest.is_empty() || rest.starts_with('.') || one.is_empty()
+        })
+    }
+}
+
+/// Those of `actions` that are asked for, as an editor offers them.
+pub fn offered(
+    heap: Heap,
+    actions: &[Action],
+    asked: &AskedActions,
+) -> Vec[CodeAction] from actions {
+    mut offered: Vec[CodeAction] = Vec.new(heap)
+    for action in actions {
+        if asked.has(action_kind(action.kind)) {
+            let text_document = TextDocument(
+                uri: String.from(heap, asked.name),
+                version: asked.version,
+            )
+            let data = ActionData(text_document: text_document.move(), range: asked.range)
+            offered.push(code_action(action, None, Some(data.move())))
+        }
+    }
+    offered
+}
+
+pub fn code_action(
+    action: &Action,
+    edit: Option[WorkspaceEdit],
+    data: Option[ActionData],
+) -> CodeAction {
+    CodeAction(
+        title: action.title.as_str(),
+        kind: action_kind(action.kind),
+        is_preferred: action.is_preferred.then(|| true),
+        edit: edit.move(),
+        data: data.move(),
     )
 }

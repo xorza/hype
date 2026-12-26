@@ -1,7 +1,6 @@
 //! A question of what the open workspaces declare, which is of no document.
 
 use core.alloc.Heap
-use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
 use documents.Documents
@@ -13,7 +12,6 @@ use sema.program.Program
 use serial.encode.Encode
 use serial.json.value.Json
 use serial.name.{JsonNames, Spelling}
-use workspaces.name_of
 
 /// One that waits where a program is not read yet. No change ends it, as it has no place in a text.
 pub struct Search { pub id: Json, pub asked: String }
@@ -34,7 +32,7 @@ impl Search {
         let found = found(heap, programs, self.asked.as_str())
         mut all: Vec[SymbolInformation] = Vec.new(heap)
         for one in &found {
-            let uri = name_of(heap, documents, one.source) else { continue }
+            let uri = documents.name_of(one.source) else { continue }
             all.push(
                 SymbolInformation(
                     name: one.name.as_str(),

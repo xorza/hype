@@ -1,6 +1,4 @@
 use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
 use core.map.Map
 use core.set.Set
 use core.string.String
@@ -95,7 +93,7 @@ pub fn text_of(text: &Option[String]) -> Option[&Str] {
     Some(text.as_ref()?.as_str())
 }
 
-pub fn kept(heap: Heap, text: Option[&Str]) -> Option[String] {
+fn kept(heap: Heap, text: Option[&Str]) -> Option[String] {
     Some(String.from(heap, text?))
 }
 

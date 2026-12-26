@@ -1,5 +1,6 @@
 //! The programs behind the open files, and the errors told of them.
 
+use checked.{Checked, Reach}
 use collections.table.Table
 use core.alloc.Heap
 use core.cmp.Eq
@@ -7,14 +8,12 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
 use core.panic.panic
-use core.path.is_absolute
 use core.set.Set
 use core.string.String
 use core.vec.Vec
 use document.Document
-use documents.Documents
+use documents.{Documents, uri_of}
 use error_list.{ErrorList, Related, Style}
-use question.{Checked, Reach}
 use sema.drive.{check_file, check_more}
 use sema.drive.read.read_program
 use sema.program.Program
@@ -24,7 +23,6 @@ use source.report.Report
 use source.source_file.{FileId, SourceFile}
 use source.span.Span
 use told.Told
-use uri
 
 /// Those that have an open file, a workspace of packages or a package that stands alone.
 pub struct Workspaces { heap: Heap, all: Vec[Workspace] }
@@ -300,7 +298,7 @@ fn tell(heap: Heap, folder: &Str, program: &Program, stage: Stage, listener: &mu
         while next < diagnostics.len() && file_of(&diagnostics[next]) == file {
             next += 1
         }
-        let name = name_of(heap, documents, &files[file]) else { continue }
+        let name = documents.name_of(&files[file]) else { continue }
         let document = documents.get(name.as_str())
         let is_told = match document {
             Some(document) => document.is_in(folder),
@@ -338,7 +336,7 @@ fn add_checked(
     for note in &diagnostic.notes {
         let at = note.location else { continue }
         let source = &files[at.file]
-        let uri = name_of(heap, documents, source) else { continue }
+        let uri = documents.name_of(source) else { continue }
         let message = note.message.as_str()
         notes.push(Related(uri: uri.move(), source:, at: at.span, message:))
     }
@@ -366,7 +364,7 @@ fn tell_unread(heap: Heap, folder: &Str, report: &Report, listener: &mut Listene
     let files = report.files()
     mut still: Set[String] = Set.new(heap)
     for file in files.ids() {
-        let name = name_of(heap, documents, &files[file]) else { continue }
+        let name = documents.name_of(&files[file]) else { continue }
         let document = documents.get(name.as_str())
         mut errors = ErrorList.new(heap, listener.style)
         mut has_place = false
@@ -392,21 +390,6 @@ fn tell_unread(heap: Heap, folder: &Str, report: &Report, listener: &mut Listene
     }
     tell_others(heap, folder, &mut still, listener)
     listener.told.take_back_others(folder, &still, listener.out)
-}
-
-/// The URI of a file of a program, by its real path. `None` of one that lies in no folder.
-fn uri_of(heap: Heap, file: &SourceFile) -> Option[String] {
-    is_absolute(file.name()).then(|| uri.of_path(heap, file.name()))
-}
-
-/// The editor's name for a file of a program. `None` of one that lies in no folder, as those of `core`
-/// where there is no cache to write them to.
-pub fn name_of(heap: Heap, documents: &Documents, file: &SourceFile) -> Option[String] {
-    let uri = uri_of(heap, file)?
-    match documents.standing_for(uri.as_str()) {
-        Some((name:, ..)) => Some(String.from(heap, name)),
-        None => Some(uri.move()),
-    }
 }
 
 /// The file whose URI is `named`. By its path it would not be found on Windows, which has two separators.
