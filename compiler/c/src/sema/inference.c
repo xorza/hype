@@ -444,7 +444,8 @@ struct Obligation {
         Type found;
         Expr *value;
     } input;
-    enum { TYPE_EQUALITY, VALUE_USE } kind;
+    // A type that a bound states is told of by the bound where it is another.
+    enum { TYPE_EQUALITY, STATED_TYPE, VALUE_USE } kind;
     LateUse use;
     Obligation *next;
 };
@@ -465,6 +466,44 @@ void delay_use(Checker *c, LateUse use, Expr *value, Type want) {
 }
 void delay_type(Checker *c, const Node *n, Type want, Type found) {
     remember(c, (Obligation){.kind = TYPE_EQUALITY, .node = n, .input.found = found, .want = want});
+}
+
+// Infers from what the bound `b` of a parameter of `g`, `need` with its arguments put in, states at
+// `nth`.
+static void infer_from(Checker *c, const Node *n, Generics g, const Bound *b, const Bound *need,
+                       size_t nth, bool is_whole) {
+    const Parameter *item = b->stated.params[nth];
+    const Bound *s = next_giving(b->trait->generics.params[0]->bounds, item);
+    for (; s; s = next_giving(s->next, item)) {
+        const Type found = associated_of(c->arena, need, s, item);
+        infer(g, b->stated.args[nth].type, found);
+        const Type stated = substitute(c->arena, g, b->stated.args[nth].type);
+        if (stated.kind == UNKNOWN || found.kind == UNKNOWN) {
+            continue;
+        }
+        (void)equate(c->arena, stated, found);
+        if (is_whole && unresolved_projection(found)) {
+            remember(c, (Obligation){
+                            .kind = STATED_TYPE, .node = n, .input.found = found, .want = stated});
+        }
+    }
+}
+void infer_stated(Checker *c, const Node *n, Generics g, bool is_whole) {
+    for (size_t i = 0; i < g.count; ++i) {
+        for (const Bound *b = g.params[i]->bounds; b; b = b->next) {
+            if (!b->stated.count || g.args[i].type.kind == UNKNOWN) {
+                continue;
+            }
+            Bound need = *b;
+            need.args = substitute_arguments(c->arena, g, b->args);
+            if (!inferred(need.args)) {
+                continue;
+            }
+            for (size_t j = 0; j < b->stated.count; ++j) {
+                infer_from(c, n, g, b, &need, j, is_whole);
+            }
+        }
+    }
 }
 
 static void apply_use(Checker *c, const Obligation *pending, Type want) {
@@ -526,11 +565,15 @@ static void settle_equalities(Checker *c, Function *f) {
     body.function = f;
     for (Obligation **at = &f->obligations; *at;) {
         const Obligation *p = *at;
-        if (p->kind == TYPE_EQUALITY) {
+        if (p->kind != VALUE_USE) {
             const Type want = resolve_type(c->arena, p->want);
             const Type actual = resolve_type(c->arena, p->input.found);
             if (!unresolved_projection(want) && !unresolved_projection(actual)) {
-                require_type(&body, p->node, want, actual);
+                if (p->kind == TYPE_EQUALITY) {
+                    require_type(&body, p->node, want, actual);
+                } else {
+                    (void)equate(c->arena, want, actual);
+                }
                 *at = p->next;
                 continue;
             }
@@ -571,7 +614,7 @@ static void obligations(Checker *c, Function *f) {
             if (!actual.variable) {
                 require_type(&body, p->node, want, actual);
             }
-        } else {
+        } else if (p->kind == VALUE_USE) {
             apply_use(&body, p, want);
         }
     }

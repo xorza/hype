@@ -71,6 +71,7 @@ use program.reported.Reported
 use program.signature.Signature
 use program.solve.{normalize_in, own_assoc_bounds}
 use program.specialize.reflects
+use program.stated.{asked_of, stated_other}
 use program.subst.fill
 use program.tests.empty_program
 use program.trait_ref.BoundedAssoc
@@ -352,6 +353,7 @@ impl Checker {
             Some(.Done(Ok(ty))) => *ty,
             _ => return,
         }
+        let env = program.impl_bounds[block]
         for nth in 0..program.bounded_assocs.len() {
             let BoundedAssoc(trait_def:, item:) = program.bounded_assocs[nth]
             if trait_def != header.def || program.defs[item].name != name {
@@ -359,7 +361,12 @@ impl Checker {
             }
             for bound in own_assoc_bounds(program, item) {
                 let bound = program.predicates[bound]
-                let same = Same.of_assoc(program, header, ty, bound.trait_ref)
+                let asked = asked_of(program, bound, header.args, ty)
+                // What is no such type is reported.
+                if stated_other(program, asked, &env) is Some(_) {
+                    continue
+                }
+                let same = Same.of_assoc(program, header, ty, bound)
                 let bound_at = program.location(trait_def, bound.node)
                 if same.error(program.def_location(def), Some(bound_at)) is Some(error) {
                     program.errors.push(error)

@@ -18,8 +18,8 @@ use check.reflection.{
     field_by_name, get, holds_fields, payload_field, reflected_len, variant_of_name,
 }
 use check.traits.{
-    has_bound_method, may_have_method, no_method, oblige, trait_call, trait_candidates,
-    trait_method, trait_method_of_type,
+    has_bound_method, infer_stated, may_have_method, no_method, oblige, trait_call,
+    trait_candidates, trait_method, trait_method_of_type,
 }
 use check.walk.Called
 use collections.id.Run
@@ -1163,6 +1163,7 @@ pub(parent) fn call_function(
         }
         let arg = checker.argument(arg, expect)
         checker.walk.stack.push(arg)
+        infer_stated(checker, def, instance, node).drop()
     }
     checker.walk.called = around
     if signature is Ok(signature) && signature.effects != NO_EFFECTS {

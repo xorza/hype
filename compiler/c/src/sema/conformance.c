@@ -3,6 +3,7 @@
 #include "inference.h"
 #include "instance.h"
 #include "regions.h"
+#include "stated_types.h"
 #include "traits.h"
 #include <assert.h>
 #include <string.h>
@@ -256,9 +257,8 @@ static void check_destructor(Checker *c, const Implementation *impl, Type type) 
     }
     for (size_t i = 0; i < own.count; ++i) {
         for (const Bound *bound = own.params[i]->bounds; bound; bound = bound->next) {
-            Bound need = *bound;
-            need.args = substitute_arguments(c->arena, own, bound->args);
-            if (select_impl(c->arena, &need).kind == MISSING) {
+            const Bound need = asked_by(c->arena, bound, own);
+            if (select_bound(c->arena, &need).kind == MISSING) {
                 const char *text = combine(c->arena, every, "which does not state that `",
                                            bound->args.args[0].type.name);
                 text = combine(c->arena, text, "` implements `", bound_name(c->arena, bound));
@@ -366,8 +366,7 @@ static void check_header(Checker *c, const Implementation *impl) {
         if (s->inherited) {
             continue;
         }
-        Bound need = *s;
-        need.args = substitute_arguments(c->arena, header->args, s->args);
+        const Bound need = asked_by(c->arena, s, header->args);
         (void)check_requirement(c, at, &need);
     }
 }
@@ -377,7 +376,9 @@ static bool same_bounds(Arena *arena, Generics args, const Parameter *left,
     const Bound *r = right->bounds;
     while (l && r) {
         if (l->trait != r->trait ||
-            !same_arguments(substitute_arguments(arena, args, l->args), r->args)) {
+            !same_arguments(substitute_arguments(arena, args, l->args), r->args) ||
+            !same_stated(l->stated, r->stated) ||
+            !same_arguments(substitute_arguments(arena, args, l->stated), r->stated)) {
             return false;
         }
         l = l->next;

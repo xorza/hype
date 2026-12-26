@@ -899,6 +899,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     const bool arity_matches = argument_count(c, n, written - start, mode);
     if (receiver) {
         infer(g, f->params[0].type, receiver->type);
+        infer_stated(c, n, g, false);
     }
     if (id->kind == N_FIELD && !f->trait && record_if_any(f->owner) && record_if_any(site.owner) &&
         named_record(site.owner)->item &&
@@ -984,6 +985,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
                 }
             } else {
                 infer(g, pattern, (*tail)->type);
+                infer_stated(c, n, g, false);
                 if ((*tail)->type.variable && inferred(g)) {
                     (void)equate(c->arena, substitute(c->arena, g, pattern), (*tail)->type);
                 }
@@ -1021,6 +1023,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     }
     if ((inferred(g) || (valid_arguments && !c->invalid_hint)) &&
         infer_missing(c, inference_site, g)) {
+        infer_stated(c, n, g, true);
         if (open_argument(g)) {
             g = substitute_arguments(c->arena, (Generics){0}, g);
         }
@@ -1547,6 +1550,7 @@ static Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         const Type expected = substitute(c->arena, g, field->type);
         *tail = check_as(c, item, expected, expected.kind == UNKNOWN ? INVALID_HINT : GIVEN);
         infer(g, field->type, (*tail)->type);
+        infer_stated(c, n, g, false);
         (*tail)->label = field;
         tail = &(*tail)->next;
     }
@@ -1561,6 +1565,7 @@ static Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
         }
     }
     if (g.count && (inferred(g) || (!c->invalid_hint && infer_missing(c, n, g)))) {
+        infer_stated(c, n, g, true);
         value->type = record_instance(c->arena, record->item->value.record, g);
         // One that is not known yet is asked of once it is, in `settle_expr`.
         const Type known = resolve_type(c->arena, value->type);

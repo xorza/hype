@@ -8,7 +8,7 @@ use core.map.Map
 use core.marker.Copy
 use core.panic.{panic, unreachable}
 use core.vec.Vec
-use program.Program
+use program.{NO_ITEMS, Program}
 use program.adt.adt_fields
 use program.audience.{Audience, audience_of, with_args, with_def}
 use program.condition.condition_of
@@ -24,20 +24,22 @@ use program.lazy.Lazy
 use program.member_key.{ImplItemKey, MemberKey}
 use program.named_values.{UnsureFn, assoc_with_values, is_unsure, location_named, place_named}
 use program.ownership.{find_destroys, has_destructor, is_copy, is_must_close, is_unsized}
-use program.package.PackageId
 use program.progress.{Progress, Read}
 use program.regions.region_count
 use program.reported.Reported
-use program.signature.{FnTypes, Signature}
+use program.signature.FnTypes
 use program.solve.{
     SUPERTRAITS_MAX, Step, Unmet, assoc_bounds, impls_of, is_self, is_written_alike, normalize,
-    overlaps, overlaps_builtin, own_assoc_bounds, param_index, self_arg, solve, supertraits_past,
-    thread_goal, with_supertraits,
+    overlaps, overlaps_builtin, own_assoc_bounds, param_index, self_arg, solve, solve_asked,
+    supertraits_past, thread_goal, with_self, with_supertraits,
 }
 use program.specialize.specialized
-use program.subst.{subst, subst_args, subst_args_in, subst_in}
-use program.trait_ref.{Bound, BoundedAssoc, BoundsOf, TraitRef, UnreadBound}
-use program.ty.{Arg, ArgsId, AssocTy, Closing, DynTy, Marks, Sizing, ThreadTrait, TyId, TyKind}
+use program.stated.{asked_by, asked_of, stated_in}
+use program.subst.{subst, subst_in}
+use program.trait_ref.{
+    Asked, Bound, BoundedAssoc, BoundsOf, NO_STATED, Stated, TraitRef, UnreadBound,
+}
+use program.ty.{Arg, ArgsId, AssocTy, Closing, Marks, Sizing, ThreadTrait, TyId, TyKind}
 use program.used_effect.{is_effect, is_shared_effect}
 use program.vtable.{dyn_traits, has_dyn}
 use resolve.{Behind, Named, Resolver, Wanted, own_args, param_arg, traits, types}
@@ -45,7 +47,7 @@ use resolve.borrowed_from.{Returned, reports_several}
 use resolve.effect_uses.{effect_bounds, effect_default, read_uses}
 use resolve.scope.Scope
 use resolve.signatures.signature
-use resolve.stated_types.stated_elsewhere
+use resolve.stated_types.{StatedTypes, StatedWritten, stated_elsewhere, stated_types}
 use resolve.types.{held_to, self_ty, ty, ty_behind, value_arg}
 use source.span.Location
 use syntax.node.{NodeId, NodeList}
@@ -61,8 +63,21 @@ pub(parent) fn trait_ref(
     audience: Audience,
     wanted: Wanted,
 ) -> Result[TraitRef, Reported] {
+    trait_ref_with(resolver, node, self_ty, audience, wanted, Stating.Refused)
+}
+
+/// [`trait_ref`], where the trait may be written with associated types that it states as `stating` says:
+/// they are left to who allows them.
+fn trait_ref_with(
+    resolver: &mut Resolver,
+    node: NodeId,
+    self_ty: TyId,
+    audience: Audience,
+    wanted: Wanted,
+    stating: Stating,
+) -> Result[TraitRef, Reported] {
     mut args = Vec.from(resolver.program.heap, [Arg.Ty(self_ty)])
-    let def = trait_written(resolver, node, audience, wanted, Stating.Refused, &mut args)?
+    let def = trait_written(resolver, node, audience, wanted, stating, &mut args)?
     for arg in &args[1..] {
         header_arg(resolver, *arg, node)?
     }
@@ -361,7 +376,8 @@ fn assume_copied(resolver: &mut Resolver, of: BoundsOf) {
     let node = resolver.program.asts[resolver.scope.file].root()
     for ty in copied.move() {
         let args = resolver.program.types.args.intern(&[Arg.Ty(ty)])
-        bounds.push(Bound(trait_ref: resolver.program.trait_ref(copy, args), node:))
+        let trait_ref = resolver.program.trait_ref(copy, args)
+        bounds.push(Bound(trait_ref:, stated: NO_STATED, node:))
     }
     let run = resolver.program.keep_bounds(bounds.as_slice())
     resolver.program.assumed_bounds.insert(of, run).drop()
@@ -383,7 +399,7 @@ fn block_bounds(resolver: &mut Resolver, block: ImplId, bounds: &mut Vec[Bound])
                 match resolver.param_arg(nth) {
                     Ok(.Ty(ty)) => {
                         let trait_ref = with_self(resolver.program, header, ty)
-                        bounds.push(Bound(trait_ref:, node:))
+                        bounds.push(Bound(trait_ref:, stated: NO_STATED, node:))
                     },
                     _ => { },
                 }
@@ -397,14 +413,6 @@ fn block_bounds(resolver: &mut Resolver, block: ImplId, bounds: &mut Vec[Bound])
             param_bounds(resolver, generics, 0, Audience.Module, bounds)
         },
     }
-}
-
-/// `of` asked of `ty`: its other arguments are its own.
-fn with_self(program: &mut Program, of: TraitRef, ty: TyId) -> TraitRef {
-    mut args = Vec.from_slice(program.heap, program.types.args.get(of.args))
-    args[0] = Arg.Ty(ty)
-    let args = program.types.args.intern(args.as_slice())
-    program.trait_ref(of.def, args)
 }
 
 /// `Self` of the trait whose scope, or whose item's, is entered.
@@ -435,9 +443,8 @@ fn read_bounds(resolver: &mut Resolver, def: DefId, bounds: &mut Vec[Bound]) {
         .Trait(owner) => {
             if own_args(resolver.program, owner) is Some(args) {
                 let owner_node = resolver.program.defs[owner].node
-                bounds.push(
-                    Bound(trait_ref: resolver.program.trait_ref(owner, args), node: owner_node),
-                )
+                let trait_ref = resolver.program.trait_ref(owner, args)
+                bounds.push(Bound(trait_ref:, stated: NO_STATED, node: owner_node))
             } else {
                 let ty = trait_self(resolver)
                 resolver.program.unread_bounds.push(UnreadBound(of: BoundsOf.Def(def), ty:))
@@ -527,11 +534,36 @@ fn bounds_of(
     mut traits = Vec.new(resolver.program.heap)
     bound_list(resolver, node, &mut traits)
     for written in traits.move() {
-        match trait_ref(resolver, written, ty, audience, Wanted.Trait) {
-            Ok(trait_ref) => bounds.push(Bound(trait_ref:, node: written)),
+        match asked(resolver, written, ty, audience, of) {
+            Ok(Asked(trait_ref:, stated:)) => {
+                bounds.push(Bound(trait_ref:, stated:, node: written))
+            },
             Err(_) => resolver.program.unread_bounds.push(UnreadBound(of:, ty:)),
         }
     }
+}
+
+/// What the bound at `node`, which `of` states of the type `ty`, asks of it.
+fn asked(
+    resolver: &mut Resolver,
+    node: NodeId,
+    ty: TyId,
+    audience: Audience,
+    of: BoundsOf,
+) -> Result[Asked, Reported] {
+    let trait_ref = trait_ref_with(resolver, node, ty, audience, Wanted.Trait, Stating.Allowed)?
+    let StatedTypes(items:, tys:, at:) = stated_types(resolver, trait_ref.def, node, audience)?
+    if items == NO_ITEMS {
+        return Asked(trait_ref:, stated: NO_STATED)
+    }
+    for ty in &tys {
+        header_arg(resolver, Arg.Ty(*ty), node)?
+    }
+    let tys = resolver.program.types.lists.intern(tys.as_slice())
+    let asked = Asked(trait_ref:, stated: Stated(items:, tys:))
+    resolver.program.has_stated = true
+    resolver.program.stated_written.push(StatedWritten(of:, asked:, at: at.move()))
+    asked
 }
 
 /// Reports each trait that its own bounds lead back to, and each with more than [`SUPERTRAITS_MAX`]
@@ -817,10 +849,9 @@ pub fn trait_impls(resolver: &mut Resolver) {
         impl_items(resolver, block, header)
         for nth in resolver.program.bounds[header.def] {
             let bound = resolver.program.predicates[nth]
-            let args = subst_args(resolver.program, bound.trait_ref.args, header.args)
-            let goal = resolver.program.trait_ref(bound.trait_ref.def, args)
+            let asked = asked_by(resolver.program, bound, header.args, None)
             let at = resolver.program.header_location(block)
-            resolver.hold(goal, at, resolver.program.location(header.def, bound.node))
+            resolver.hold(asked, at, resolver.program.location(header.def, bound.node))
         }
         unsized_impl(resolver, block, header)
         dyn_impl(resolver, block, header)
@@ -935,9 +966,10 @@ fn destroys_every(resolver: &mut Resolver, block: ImplId, def: DefId, args: Args
     let to = resolver.program.types.args.intern(to.as_slice())
     let env = resolver.program.bounds[def]
     for nth in resolver.program.impl_bounds[block] {
-        let Bound(trait_ref:, node:) = resolver.program.predicates[nth]
-        let args = subst_args(resolver.program, trait_ref.args, to)
-        if solve(resolver.program, TraitRef(def: trait_ref.def, args:), env) is Err(_) {
+        let bound = resolver.program.predicates[nth]
+        let Bound(trait_ref:, node:, ..) = bound
+        let asked = asked_by(resolver.program, bound, to, None)
+        if solve_asked(resolver.program, asked, env) is Err(_) {
             let at = resolver.at(node)
             resolver
                 .error(SemaError.Trait(TraitError.DestroyAsksMore(def:, trait_ref:, at:)))
@@ -1165,8 +1197,9 @@ fn is_fn_of_trait(
     if own_bounds.len() == expected_bounds.len() {
         for nth in 0..own_bounds.len() {
             let expected = expected_bounds[nth]
-            let args = subst_args_in(resolver.program, expected.args, args, Some(&env))
-            if own_bounds[nth] != TraitRef(def: expected.def, args:) {
+            let Bound(trait_ref:, stated:, ..) = own_bounds[nth]
+            let expected = asked_by(resolver.program, expected, args, Some(&env))
+            if Asked(trait_ref:, stated:) != expected {
                 is_same = false
             }
         }
@@ -1206,13 +1239,12 @@ fn trait_of(resolver: &Resolver, item: DefId) -> DefId {
 }
 
 /// The bounds a function states itself, after the `inherited` it has first.
-fn bounds_past(resolver: &Resolver, def: DefId, inherited: usize) -> Vec[TraitRef] {
+fn bounds_past(resolver: &Resolver, def: DefId, inherited: usize) -> Vec[Bound] {
     let run = resolver.program.bounds[def]
-    mut found = Vec.new(resolver.program.heap)
-    for bound in &resolver.program.predicates[run.start() + inherited..run.end()] {
-        found.push(bound.trait_ref)
-    }
-    found
+    Vec.from_slice(
+        resolver.program.heap,
+        &resolver.program.predicates[run.start() + inherited..run.end()],
+    )
 }
 
 /// What a trait's markers say of its `Self`.
@@ -1356,11 +1388,8 @@ pub(parent) fn hold_assoc(
     }
     for nth in own_assoc_bounds(resolver.program, item) {
         let bound = resolver.program.predicates[nth]
-        let args = subst_args(resolver.program, bound.trait_ref.args, of.args)
-        let asked = resolver.program.trait_ref(bound.trait_ref.def, args)
-        // The first argument is the associated type, which is `ty` here.
-        let goal = with_self(resolver.program, asked, ty)
-        resolver.hold(goal, at, resolver.program.location(of.def, bound.node))
+        let asked = asked_of(resolver.program, bound, of.args, ty)
+        resolver.hold(asked, at, resolver.program.location(of.def, bound.node))
     }
 }
 
@@ -1516,7 +1545,8 @@ pub(parent) fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node
     }
     let (assoc:, ..) = found else { return no_assoc_ty(resolver, base, name) }
     resolver.note_def(name, assoc.item)
-    normalize(resolver.program, assoc)
+    let env = resolver.scope.env
+    stated_in(resolver.program, assoc, &env) else normalize(resolver.program, assoc)
 }
 
 /// What the item being read bounds `ty`, a parameter or an associated type, by.

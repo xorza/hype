@@ -8,7 +8,7 @@ use check.fallible.{converted_by_from, fallible, is_err_returned, wrapped, wrapp
 use check.infer.InferTable
 use check.pattern.not_bound
 use check.place.{boxed, changeable, reach, taken_in_guard}
-use check.traits.{crosses, is_bounded_by, stated_other}
+use check.traits.{crosses, hides_other, is_bounded_by, settle_stated}
 use collections.all_below.all_below
 use core.cmp.Eq
 use core.iter.Iterator
@@ -26,7 +26,7 @@ use program.lang.LangItem
 use program.ownership.{is_copy, is_must_close, is_unsized}
 use program.solve.solve
 use program.ty.{
-    ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, VarKind,
+    ArgsId, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, VarKind,
 }
 use program.types.Types
 use program.used_effect.is_effect
@@ -223,6 +223,7 @@ pub(parent) fn is_open_assoc(checker: &Checker, ty: TyId) -> bool {
 /// differs is reported where it was taken as the other.
 pub(parent) fn settle_put_off(checker: &mut Checker) {
     loop {
+        settle_stated(checker)
         let put_off = replace(&mut checker.body.put_off, Vec.new(checker.heap))
         for PutOff(found:, expected:, at:) in &put_off {
             let found = checker.resolved(*found)
@@ -436,7 +437,7 @@ fn is_unsized_to(checker: &mut Checker, found: TyId, expected: TyId, at: NodeId)
             false,
         _, .Dyn(dyn_ty) => {
             crosses(checker, pointee, dyn_ty.threads, at)
-            stated_other(checker, pointee, dyn_ty, at).drop()
+            hides_other(checker, pointee, dyn_ty).drop()
             checker.body.hidings.push(Hiding(ty: pointee, dyn_ty:, node: at))
             true
         },

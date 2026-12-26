@@ -1,11 +1,15 @@
 #include "stated_types.h"
+#include "inference.h"
+#include "instance.h"
+#include "regions.h"
 #include <assert.h>
 #include <string.h>
 
 void stated_elsewhere(Checker *c, const Node *n) {
-    check_error(c, n,
-                "only an associated type of a `dyn`'s trait is stated, as in `dyn Iterator[Item = "
-                "i32]`");
+    check_error(
+        c, n,
+        "an associated type is stated of the trait of a bound or of a `dyn` alone, as in `I: "
+        "Iterator[Item = i32]`");
 }
 
 typedef struct {
@@ -69,6 +73,14 @@ static const Node *declaration(const Trait *trait, Text name) {
         }
     }
     return NULL;
+}
+static bool declares(const Trait *trait, const Node *node) {
+    for (const Node *n = child(trait->item->node, R_ITEMS); n; n = n->next) {
+        if (n == node) {
+            return true;
+        }
+    }
+    return false;
 }
 static const char *trait_path(Checker *c, const Trait *trait) {
     return qualified_name(c->arena, c->checked, trait->item->module, trait->item->name);
@@ -203,26 +215,109 @@ bool read_stated(Checker *c, const Node *n, Bound *bound) {
     if (!valid) {
         return false;
     }
-    const size_t own = bound->args.count;
-    bound->args = with_room(c->arena, bound->args, count);
+    bound->stated = with_room(c->arena, (Generics){0}, count);
     Parameter *params = NEW(c->arena, Parameter, count);
     for (size_t i = 0; i < count; ++i) {
         params[i] = (Parameter){.name = copy_text(c->arena, spelling(c->syntax, all[i].at)),
                                 .node = all[i].declared.node,
                                 .index = SIZE_MAX};
-        bound->args.params[own + i] = &params[i];
-        bound->args.args[own + i] = (Argument){.type = all[i].type};
+        bound->stated.params[i] = &params[i];
+        bound->stated.args[i] = (Argument){.type = all[i].type};
     }
     return true;
 }
 
-static bool declares(const Trait *trait, const Node *node) {
-    for (const Node *n = child(trait->item->node, R_ITEMS); n; n = n->next) {
-        if (n == node) {
+static const Argument *argument_of(Generics stated, const Node *node) {
+    for (size_t i = 0; i < stated.count; ++i) {
+        if (stated.params[i]->node == node) {
+            return &stated.args[i];
+        }
+    }
+    return NULL;
+}
+Bound asked_by(Arena *arena, const Bound *bound, Generics args) {
+    Bound asked = *bound;
+    asked.next = NULL;
+    asked.args = substitute_arguments(arena, args, bound->args);
+    if (bound->stated.count) {
+        asked.stated = substitute_arguments(arena, args, bound->stated);
+    }
+    return asked;
+}
+Bound behind_object(Arena *arena, const Bound *bound) {
+    Bound object = *bound;
+    object.args = with_room(arena, bound->args, bound->stated.count);
+    for (size_t i = 0; i < bound->stated.count; ++i) {
+        object.args.params[bound->args.count + i] = bound->stated.params[i];
+        object.args.args[bound->args.count + i] = bound->stated.args[i];
+    }
+    object.stated = (Generics){0};
+    return object;
+}
+// Whether `goal` asks the trait of `bound`, or one that it builds on, with the same arguments.
+static bool covers(Arena *arena, const Bound *bound, const Bound *goal) {
+    if (bound->trait == goal->trait && same_arguments(bound->args, goal->args)) {
+        return true;
+    }
+    for (const Bound *s = bound->trait->supers; s; s = s->next) {
+        if (s->trait == goal->trait &&
+            same_arguments(substitute_arguments(arena, bound->args, s->args), goal->args)) {
             return true;
         }
     }
     return false;
+}
+Type stated_in(Arena *arena, const Bound *bounds, const Bound *goal, const Node *node) {
+    for (const Bound *b = bounds; b; b = b->next) {
+        const Argument *stated = argument_of(b->stated, node);
+        if (stated && covers(arena, b, goal)) {
+            return stated->type;
+        }
+    }
+    return (Type){.name = "?"};
+}
+const Bound *next_giving(const Bound *from, const Parameter *item) {
+    while (from && !declares(from->trait, item->node)) {
+        from = from->next;
+    }
+    return from;
+}
+Type associated_of(Arena *arena, const Bound *need, const Bound *giving, const Parameter *item) {
+    const Type own =
+        project_type(giving->trait->generics.params[0]->bounds, item->name, item->node);
+    const Generics args = substitute_arguments(arena, need->args, giving->args);
+    return resolve_type(arena, substitute(arena, args, own));
+}
+StatedOther stated_other(Arena *arena, const Bound *need) {
+    for (size_t i = 0; i < need->stated.count; ++i) {
+        const Parameter *item = need->stated.params[i];
+        const Bound *s = next_giving(need->trait->generics.params[0]->bounds, item);
+        for (; s; s = next_giving(s->next, item)) {
+            const Type found = associated_of(arena, need, s, item);
+            const Type stated = resolve_type(arena, need->stated.args[i].type);
+            if (stated.kind != UNKNOWN && found.kind != UNKNOWN && !unresolved_projection(found) &&
+                !equate(arena, stated, found)) {
+                return (StatedOther){.name = item->name,
+                                     .owner = need->args.args[0].type,
+                                     .stated = resolve_type(arena, stated),
+                                     .found = resolve_type(arena, found)};
+            }
+        }
+    }
+    return (StatedOther){0};
+}
+const char *stated_other_text(Arena *arena, const StatedOther *other) {
+    const Parameter *found = parameter_if_any(other->found);
+    if (other->found.kind == TYPE_PARAM && found->projection &&
+        !strcmp(projection_name(found), other->name)) {
+        const char *of = combine(arena, "nothing says what `", other->name, "` of `");
+        const char *stated = combine(arena, "` is, and `", other->stated.name, "` is stated");
+        return combine(arena, of, other->owner.name, stated);
+    }
+    const char *start =
+        combine(arena, combine(arena, "`", other->name, "` of `"), other->owner.name, "` is `");
+    const char *stated = combine(arena, "`, and `", other->stated.name, "` is stated");
+    return combine(arena, start, other->found.name, stated);
 }
 void inherit_stated(Arena *arena, Bound *bound, const Bound *object) {
     const Generics from = object->args;
@@ -265,6 +360,19 @@ bool same_stated(Generics a, Generics b) {
     }
     return true;
 }
+// What a bound of the trait of `object`, or of one that it builds on, states for `node`.
+static Type stated_by_trait(Type object, const Node *node) {
+    for (const Bound *b = object_bound(object); b; b = b->next) {
+        for (const Bound *s = b->trait->supers; s; s = s->next) {
+            const Argument *stated = s->inherited ? NULL : argument_of(s->stated, node);
+            if (stated) {
+                Arena *arena = b->trait->item->module->syntax->arena;
+                return substitute(arena, own_arguments(b), stated->type);
+            }
+        }
+    }
+    return (Type){.name = "?"};
+}
 Type stated_type(Type object, const Node *node) {
     const Generics args = object_bound(object)->args;
     for (size_t i = args.count; i && is_stated(args.params[i - 1]); --i) {
@@ -272,13 +380,16 @@ Type stated_type(Type object, const Node *node) {
             return args.args[i - 1].type;
         }
     }
-    return (Type){.name = "?"};
+    return stated_by_trait(object, node);
 }
 
 typedef struct StatedUse StatedUse;
 struct StatedUse {
     const Node *at;
     Module *module;
+    // What a bound of `of` states, or an object where that is none.
+    const Parameter *of;
+    Bound bound;
     Type object;
     StatedUse *next;
 };
@@ -295,12 +406,75 @@ static void hold(Checker *c, const Node *n, Type object) {
                 for (size_t i = 1; i < of.args.count; ++i) {
                     of.args.args[i] = b->args.args[i];
                 }
+                if (stated_by_trait(object, node).kind != UNKNOWN) {
+                    const char *start =
+                        combine(c->arena, "`", trait_path(c, object_bound(object)->trait),
+                                "` states its associated type `");
+                    diagnose(c->syntax,
+                             (Problem){.span = token_of(arg, R_NAME)->span,
+                                       .text = combine(c->arena, start, copy_text(c->arena, name),
+                                                       "` itself")});
+                    continue;
+                }
                 const Type type = stated_type(object, node);
                 (void)hold_association(c, &of, type, node, arg);
                 refuse_must_close(c, type, arg);
             }
         }
     }
+}
+static void hold_bound(Checker *c, const Node *n, const Bound *bound, const Parameter *of) {
+    for (const Node *arg = child(n, R_ARGS); arg; arg = arg->next) {
+        if (arg->kind != N_STATED_TYPE) {
+            continue;
+        }
+        const Text name = spelling(c->syntax, token_of(arg, R_NAME));
+        for (const Bound *s = bound->trait->generics.params[0]->bounds; s; s = s->next) {
+            const Node *node = declaration(s->trait, name);
+            const Argument *own = node ? argument_of(bound->stated, node) : NULL;
+            if (!own) {
+                continue;
+            }
+            if (region_count(own->type)) {
+                diagnose(c->syntax,
+                         (Problem){.span = token_of(arg, R_NAME)->span,
+                                   .text = combine(
+                                       c->arena, "`", own->type.name,
+                                       "` holds a reference or a `dyn`, and nothing tells which "
+                                       "value's a bound would state: a type parameter stands for "
+                                       "it, as in `[T, I: Iterator[Item = T]]`")});
+            }
+            const Bound goal = asked_by(c->arena, s, bound->args);
+            (void)hold_association(c, &goal, own->type, node, arg);
+            refuse_must_close(c, own->type, arg);
+            // The first that is stated is what the bounds have it be.
+            const Type found = stated_in(c->arena, of->bounds, &goal, node);
+            if (found.kind != UNKNOWN && !same_type(found, own->type)) {
+                const StatedOther other = {.name = copy_text(c->arena, name),
+                                           .owner = bound->args.args[0].type,
+                                           .stated = own->type,
+                                           .found = found};
+                diagnose(c->syntax, (Problem){.span = token_of(arg, R_NAME)->span,
+                                              .text = stated_other_text(c->arena, &other)});
+            }
+        }
+    }
+}
+void hold_stated_bound(Checker *c, const Bound *bound, const Parameter *of) {
+    if (!bound->stated.count) {
+        return;
+    }
+    if (c->checked->headers_ready) {
+        hold_bound(c, bound->at, bound, of);
+        return;
+    }
+    StatedUse *use = NEW(c->arena, StatedUse, 1);
+    *use = (StatedUse){.at = bound->at,
+                       .module = c->module,
+                       .bound = *bound,
+                       .of = of,
+                       .next = c->checked->stated_uses};
+    c->checked->stated_uses = use;
 }
 void hold_stated(Checker *c, const Node *n, Type object) {
     const Generics args = object_bound(object)->args;
@@ -322,7 +496,11 @@ void check_stated_uses(Checker *c) {
     for (const StatedUse *p = c->checked->stated_uses; p; p = p->next) {
         use.module = p->module;
         use.syntax = p->module->syntax;
-        hold(&use, p->at, p->object);
+        if (p->of) {
+            hold_bound(&use, p->at, &p->bound, p->of);
+        } else {
+            hold(&use, p->at, p->object);
+        }
     }
     c->checked->stated_uses = NULL;
 }

@@ -13,7 +13,7 @@ use program.{NO_ARGS, Program}
 use program.adt.variants
 use program.audience.{Audience, audience, audience_of, both, sees}
 use program.builtin.Builtin
-use program.condition.{ConditionId, condition_of, condition_of_impl}
+use program.condition.{ConditionId, condition_of}
 use program.cursor.{OfferedLocal, Sense, Slot}
 use program.def.{Def, DefId, DefKind, Parent}
 use program.deprecated.note_use
@@ -34,9 +34,9 @@ use program.package.Symbol
 use program.progress.Read
 use program.record.{Meaning, TokenKey}
 use program.reported.Reported
-use program.solve.solve
+use program.solve.solve_asked
 use program.subst.{subst, subst_args, subst_value}
-use program.trait_ref.TraitRef
+use program.trait_ref.Asked
 use program.ty.{Arg, ArgsId, Closing, Marks, ParamTy, Sizing, TupleField, TyId, TyKind}
 use program.used_effect.is_effect
 use program.variant.Variant
@@ -293,8 +293,8 @@ impl Resolver {
 
     /// That `goal`, asked at `at` by the bound at `bound_at`, holds in the scope: what is unmet is
     /// told, but where a bound that could not be read may be why.
-    pub fn hold(self: &mut Self, goal: TraitRef, at: Location, bound_at: Location) {
-        if solve(self.program, goal, self.scope.env) is Err(unmet) {
+    pub fn hold(self: &mut Self, asked: Asked, at: Location, bound_at: Location) {
+        if solve_asked(self.program, asked, self.scope.env) is Err(unmet) {
             traits.unmet(self, unmet.move(), at, Some(bound_at)).drop()
         }
     }

@@ -44,8 +44,8 @@ static void add_supertraits(Arena *arena, ObjectType *object) {
     object->bound.next = NULL;
     Bound *tail = &object->bound;
     for (const Bound *s = object->bound.trait->supers; s; s = s->next) {
-        Bound sup = {.trait = s->trait,
-                     .args = substitute_arguments(arena, object->bound.args, s->args)};
+        const Bound asked = asked_by(arena, s, object->bound.args);
+        Bound sup = behind_object(arena, &asked);
         inherit_stated(arena, &sup, &object->bound);
         if (!object_supertrait(object->type, &sup)) {
             tail->next = NEW(arena, Bound, 1);
@@ -124,6 +124,11 @@ static bool gives_self(const Trait *trait) {
              b = b->next) {
             for (size_t j = i ? 0 : 1; !b->inherited && j < b->args.count; ++j) {
                 if (mentions_parameter(b->args.args[j].type, self)) {
+                    return true;
+                }
+            }
+            for (size_t j = 0; !b->inherited && j < b->stated.count; ++j) {
+                if (mentions_parameter(b->stated.args[j].type, self)) {
                     return true;
                 }
             }
@@ -216,7 +221,7 @@ Type dynamic_type(Checker *c, const Node *n, TypeKind outer) {
         no_reference(c, n, trait);
         return unknown;
     }
-    const Type type = object_type(c->arena, bound);
+    const Type type = object_type(c->arena, behind_object(c->arena, &bound));
     if (is_effect(trait)) {
         if (outer != SHARED_REF) {
             check_error(
@@ -243,47 +248,26 @@ static Bound concrete(Arena *arena, const Bound *bound, Type owner) {
     }
     return goal;
 }
-// An associated type that an object states and what is behind it has as another.
-typedef struct {
-    const char *name;
-    Type stated, found;
-} StatedOther;
-// The first of `object` where `owner` is behind it. What is not known yet of either becomes what
-// the other says.
-static StatedOther stated_other(Arena *arena, Type object, Type owner) {
-    for (const Bound *b = object_bound(object); b; b = b->next) {
-        const Bound goal = concrete(arena, b, owner);
-        const Item *item = b->trait->item;
-        for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
-            if (n->kind != N_ASSOC_TYPE) {
-                continue;
-            }
-            const Type stated = resolve_type(arena, stated_type(object, n));
-            if (stated.kind == UNKNOWN) {
-                continue;
-            }
-            const char *name =
-                copy_text(arena, spelling(item->module->syntax, token_of(n, R_NAME)));
-            const Type own = project_type(b->trait->generics.params[0]->bounds, name, n);
-            const Type found = resolve_type(arena, substitute(arena, goal.args, own));
-            if (!unresolved_projection(found) && !equate(arena, stated, found)) {
-                return (StatedOther){.name = name, .stated = stated, .found = found};
-            }
-        }
-    }
-    return (StatedOther){0};
+// What `object` asks of `owner`, which is behind it.
+static Bound asked_behind(Arena *arena, Type object, Type owner) {
+    const Bound *bound = object_bound(object);
+    Bound need = concrete(arena, bound, owner);
+    const size_t own = need.args.count;
+    need.stated = (Generics){.params = bound->args.params + own,
+                             .args = bound->args.args + own,
+                             .count = bound->args.count - own};
+    return need;
 }
 bool check_erasure(Checker *c, const Node *n, Type target, Type owner) {
-    const Bound goal = concrete(c->arena, bound_if_any(target), owner);
+    const Bound need = asked_behind(c->arena, target, owner);
+    Bound goal = need;
+    goal.stated = (Generics){0};
     if (!check_requirement(c, n, &goal)) {
         return false;
     }
-    const StatedOther other = stated_other(c->arena, target, owner);
+    const StatedOther other = stated_other(c->arena, &need);
     if (other.name) {
-        const char *start =
-            combine(c->arena, combine(c->arena, "`", other.name, "` of `"), owner.name, "` is `");
-        const char *stated = combine(c->arena, "`, and `", other.stated.name, "` is stated");
-        check_error(c, n, combine(c->arena, start, other.found.name, stated));
+        check_error(c, n, stated_other_text(c->arena, &other));
         return false;
     }
     return check_threads(c, n, owner, target.threads);
@@ -292,7 +276,8 @@ Expr *erase_reference(Checker *c, const Node *n, Type want, Expr *value) {
     Type object = *element_of(want);
     assert(!is_effect(object_bound(object)->trait));
     if (want.variable) {
-        (void)stated_other(c->arena, object, *element_of(value->type));
+        const Bound need = asked_behind(c->arena, object, *element_of(value->type));
+        (void)stated_other(c->arena, &need);
         want = resolve_type(c->arena, want);
         object = *element_of(want);
     }
@@ -523,7 +508,8 @@ Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
             object_bound(given)->trait != object_bound(target)->trait &&
             has_supertrait(given, object_bound(target)->trait)) {
             if (target.variable) {
-                (void)stated_other(c->arena, target, given);
+                const Bound need = asked_behind(c->arena, target, given);
+                (void)stated_other(c->arena, &need);
                 want = resolve_type(c->arena, want);
                 target = box ? boxed_type(want) : *element_of(want);
             }

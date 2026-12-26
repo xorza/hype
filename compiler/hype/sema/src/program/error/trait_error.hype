@@ -9,6 +9,7 @@ use program.lang.LangItem
 use program.names.{def_path, step_note, trait_name, ty_name, ty_phrase}
 use program.package.Symbol
 use program.solve.{SOLVE_DEPTH_MAX, SUPERTRAITS_MAX, UnmetWhy, self_arg}
+use program.stated.StatedPair
 use program.trait_ref.TraitRef
 use program.ty.TyId
 use program.types.{DEPTH_MAX, NODES_MAX}
@@ -101,7 +102,12 @@ pub enum TraitError {
     StatedTwice(item: DefId, at: Location, before: Location),
     /// A value of `ty`, whose associated type `item` is `found`, where `stated` is asked for.
     StatedOther(ty: TyId, item: DefId, found: TyId, stated: TyId, at: Location),
-    /// An associated type stated, at `at`, where no `dyn` is written.
+    /// The type `ty`, which holds a reference, stated by a bound at `at` for an associated type.
+    StatedReference(ty: TyId, at: Location),
+    /// The associated type `item`, stated at `at` of a `dyn` of the trait `trait_def`, whose own bounds
+    /// state it.
+    StatedByTrait(trait_def: DefId, item: DefId, at: Location),
+    /// An associated type stated, at `at`, where neither a bound nor a `dyn` is written.
     StatedElsewhere(at: Location),
     /// A trait a type does not have, `goal`, at `at`: what a bound written at `bound_at` asks
     /// for, where one does, through the steps at `unmet_chains[chain_start..chain_end]`, the
@@ -442,16 +448,27 @@ impl TraitError {
                 (message: message.move(), location: at)
             },
             .StatedOther(ty:, item:, found:, stated:, at:) => (
-                message: String.from(
-                    program.heap,
-                    "`${program.name(item)}` of ${ty_phrase(program, ty)} is ${ty_phrase(program, found)}, and ${ty_phrase(program, stated)} is stated",
-                ),
+                message: stated_other(program, ty, item, found, stated),
                 location: at,
             ),
             .StatedElsewhere(at) => (
                 message: String.from(
                     program.heap,
-                    "only an associated type of a `dyn`'s trait is stated, as in `dyn Iterator[Item = i32]`",
+                    "an associated type is stated of the trait of a bound or of a `dyn` alone, as in `I: Iterator[Item = i32]`",
+                ),
+                location: at,
+            ),
+            .StatedReference(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${ty_phrase(program, ty)} holds a reference or a `dyn`, and nothing tells which value's a bound would state: a type parameter stands for it, as in `[T, I: Iterator[Item = T]]`",
+                ),
+                location: at,
+            ),
+            .StatedByTrait(trait_def:, item:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "`${def_path(program, trait_def)}` states its associated type `${program.name(item)}` itself",
                 ),
                 location: at,
             ),
@@ -489,6 +506,13 @@ impl TraitError {
                     .MustClose => String.from(
                         program.heap,
                         "${ty} does not implement ${of}: a parameter of the impl is given a must-close type, and is not marked `@must_close`",
+                    ),
+                    .States(StatedPair(item:, found:, stated:)) => stated_other(
+                        program,
+                        self_ty,
+                        item,
+                        found,
+                        stated,
                     ),
                     .Absent => {
                         let is_thread = program.lang.item_of(goal.def)
@@ -738,4 +762,20 @@ pub enum DynWhy {
 /// What a message calls the trait or the effect `def`.
 fn trait_word(program: &Program, def: DefId) -> &Str from static {
     if is_effect(program, def) { "effect" } else { "trait" }
+}
+
+/// That the associated type `item` of `ty` is `found` where `stated` is asked for: for a parameter whose
+/// bounds state none, itself.
+fn stated_other(program: &Program, ty: TyId, item: DefId, found: TyId, stated: TyId) -> String {
+    let (of:, stated:) = (of: ty_phrase(program, ty), stated: ty_phrase(program, stated))
+    if program.types[found] is .Assoc(assoc) && assoc.item == item {
+        return String.from(
+            program.heap,
+            "nothing says what `${program.name(item)}` of ${of} is, and ${stated} is stated",
+        )
+    }
+    String.from(
+        program.heap,
+        "`${program.name(item)}` of ${of} is ${ty_phrase(program, found)}, and ${stated} is stated",
+    )
 }

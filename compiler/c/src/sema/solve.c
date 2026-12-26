@@ -82,6 +82,23 @@ static Selection prerequisite(Arena *arena, const Bound *goal, size_t depth) {
     return result;
 }
 
+// [`prerequisite`], and that the type has each associated type that the bound states as that.
+static Selection required_of(Arena *arena, const Bound *need, size_t depth) {
+    const Selection result = prerequisite(arena, need, depth);
+    if (result.kind == MISSING || !need->stated.count) {
+        return result;
+    }
+    const StatedOther found = stated_other(arena, need);
+    if (!found.name) {
+        return result;
+    }
+    StatedOther *other = NEW(arena, StatedOther, 1);
+    *other = found;
+    Bound *cause = NEW(arena, Bound, 1);
+    *cause = *need;
+    return (Selection){.reason = STATES_OTHER, .cause = cause, .other = other};
+}
+
 static Selection explain(Arena *arena, Selection result, Note note) {
     enum { TRACE_LIMIT = 8 };
     const size_t held = result.steps < TRACE_LIMIT ? result.steps : TRACE_LIMIT - 1;
@@ -111,9 +128,8 @@ static Selection requirements(Arena *arena, const Implementation *impl, Generics
     bool provisional = false;
     for (size_t i = 0; i < args.count; ++i) {
         for (const Bound *b = args.params[i]->bounds; b; b = b->next) {
-            Bound needed = *b;
-            needed.args = substitute_arguments(arena, args, b->args);
-            Selection selected = prerequisite(arena, &needed, depth);
+            const Bound needed = asked_by(arena, b, args);
+            Selection selected = required_of(arena, &needed, depth);
             provisional = provisional || selected.provisional;
             if (selected.kind == MISSING) {
                 if (impl->header.at) {
@@ -336,9 +352,8 @@ static Selection search(Arena *arena, const Bound *goal, size_t depth) {
                 if (b->inherited) {
                     continue;
                 }
-                Bound needed = *b;
-                needed.args = substitute_arguments(arena, goal->args, b->args);
-                const Selection selected = prerequisite(arena, &needed, depth);
+                const Bound needed = asked_by(arena, b, goal->args);
+                const Selection selected = required_of(arena, &needed, depth);
                 if (selected.kind == MISSING) {
                     return selected;
                 }
@@ -457,6 +472,9 @@ static Selection solve(Arena *arena, const Bound *goal, size_t depth) {
 Selection select_impl(Arena *arena, const Bound *goal) {
     return solve(arena, goal, 0);
 }
+Selection select_bound(Arena *arena, const Bound *need) {
+    return need->stated.count ? required_of(arena, need, 0) : select_impl(arena, need);
+}
 
 bool record_copy(Type type) {
     if (is_closure(type)) {
@@ -497,7 +515,7 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
     if (!inferred(bound->args)) {
         return false;
     }
-    const Selection result = select_impl(c->arena, bound);
+    const Selection result = select_bound(c->arena, bound);
     if (result.kind != MISSING) {
         return true;
     }
@@ -515,7 +533,9 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
                                    : span_of(n),
                        .after_inference = true,
                        .text = combine(c->arena, prefix, bound_name(c->arena, failed), "`")};
-    if (result.exclusive) {
+    if (result.reason == STATES_OTHER) {
+        problem.text = stated_other_text(c->arena, result.other);
+    } else if (result.exclusive) {
         const char *start = combine(c->arena, "a closure that uses `", result.exclusive->item->name,
                                     "` does not implement `");
         problem.text = combine(c->arena, start, bound_name(c->arena, failed),
@@ -575,8 +595,7 @@ static bool satisfies_bounds(Checker *c, const Node *n, Generics args) {
             if (b->inherited) {
                 continue;
             }
-            Bound needed = *b;
-            needed.args = substitute_arguments(c->arena, args, b->args);
+            const Bound needed = asked_by(c->arena, b, args);
             if (!check_requirement(c, n, &needed)) {
                 valid = false;
             }

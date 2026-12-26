@@ -6,6 +6,9 @@ enum { SOLVE_DEPTH_MAX = 128 };
 struct Bound {
     Trait *trait;
     Generics args;
+    // The associated types that a bound states, each with the parameter whose node declares it.
+    // What an object states stands behind the arguments of its trait.
+    Generics stated;
     const Node *at;
     Module *module;
     bool inherited, circular;
@@ -51,21 +54,27 @@ struct Trait {
     bool builds_on_too_many, cut;
     Solution **solutions;
 };
+// An associated type that a bound or an object states of `owner`, which has it as another.
+typedef struct {
+    const char *name;
+    Type owner, stated, found;
+} StatedOther;
 typedef struct {
     const Implementation *impl;
     const Bound *cause;
+    const StatedOther *other;
     const Trait *exclusive;
     bool provisional;
     const Note *trace;
     size_t steps;
-    enum { NO_PROOF, OPEN_FIELDS, TOO_DEEP, GOAL_TOO_LARGE, CLOSE_ARGUMENT } reason;
+    enum { NO_PROOF, OPEN_FIELDS, TOO_DEEP, GOAL_TOO_LARGE, CLOSE_ARGUMENT, STATES_OTHER } reason;
     Generics args;
     enum { MISSING, BUILT_IN, ASSUMED, IMPLEMENTED } kind;
 } Selection;
 Trait *declare_trait(Arena *arena, const Item *item, Lang kind);
 void define_trait(Checker *c, Item *item);
 // One behind a `dyn` may be written with associated types that it states.
-typedef enum { TRAIT_ONLY, EFFECT_ONLY, TRAIT_OR_EFFECT, BEHIND_DYN } TraitUse;
+typedef enum { TRAIT_ONLY, EFFECT_ONLY, TRAIT_OR_EFFECT, OF_PARAMETER, BEHIND_DYN } TraitUse;
 Bound read_bound(Checker *c, Type self, const Node *n, TraitUse use);
 void read_bounds(Checker *c, Generics args, size_t first);
 void supertraits(Checker *c, Trait *trait);
@@ -107,6 +116,8 @@ Type project_type(const Bound *goal, const char *name, const Node *node);
 bool builtin_trait(const Bound *goal);
 ImplMatch matching_impl(Arena *arena, const Bound *goal);
 Selection select_impl(Arena *arena, const Bound *goal);
+// [`select_impl`], with what `need` states of the trait's associated types held as well.
+Selection select_bound(Arena *arena, const Bound *need);
 const Selection *known_solution(const Bound *goal);
 const Bound *projection_goal(const Parameter *p);
 const Association *projection_binding(const Parameter *p, const Implementation *impl);

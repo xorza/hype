@@ -1,9 +1,10 @@
 use core.cmp.Eq
 use core.hash.Hash
 use core.marker.Copy
+use program.{NO_ITEMS, NO_TYS}
 use program.def.DefId
 use program.impl_block.ImplId
-use program.ty.{ArgsId, TyId}
+use program.ty.{ArgsId, ItemsId, TyId, TysId}
 use syntax.node.NodeId
 
 /// A trait with an argument for each of its parameters, `Self` the first: what a bound asks of
@@ -16,9 +17,21 @@ export struct TraitRef { export def: DefId, pub args: ArgsId }
 @derive(Copy, Eq)
 pub struct Bound {
     pub trait_ref: TraitRef,
+    pub stated: Stated,
     /// Where it is written, in the tree of the file of what states it.
     pub node: NodeId,
 }
+
+/// The associated types that a bound states, `[Item = i32]` of `I: Iterator[Item = i32]`: of its trait or
+/// of one that it builds on, in the order they are declared, with the type stated for each.
+@derive(Copy, Eq)
+pub struct Stated { pub items: ItemsId, pub tys: TysId }
+
+pub comptime NO_STATED: Stated = Stated(items: NO_ITEMS, tys: NO_TYS)
+
+/// What a bound asks once arguments are put in: a trait, and what it states of its associated types.
+@derive(Copy, Eq)
+pub struct Asked { pub trait_ref: TraitRef, pub stated: Stated }
 
 /// An associated type that its trait, `trait_def`, bounds.
 @derive(Copy, Eq)

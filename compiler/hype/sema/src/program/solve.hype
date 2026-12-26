@@ -24,12 +24,13 @@ use program.package.Symbol
 use program.progress.Read
 use program.reported.Reported
 use program.shape.{held_fields, is_derived}
+use program.stated.{StatedPair, asked_by, stated_in, stated_other}
 use program.subst.{is_concrete, subst, subst_args, subst_in}
-use program.trait_ref.TraitRef
+use program.trait_ref.{Asked, TraitRef}
 use program.ty.{Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, Sizing, ThreadTrait, TyId, TyKind}
 use program.types.DEPTH_MAX
 use program.used_effect.is_shared_effect
-use program.vtable.{dyn_refusal, dyn_slot, dyn_traits, stated_ty}
+use program.vtable.{dyn_assoc_ty, dyn_refusal, dyn_slot, dyn_traits}
 use syntax.number_type.IntType
 use value.{Value, ValueId}
 
@@ -93,6 +94,8 @@ pub enum UnmetWhy {
     /// The impl's header is the type, but a parameter of the impl is given a must-close type and is
     /// not marked to take one.
     MustClose,
+    /// The type has the trait, and one of its associated types is another than the bound states.
+    States(other: StatedPair),
 }
 
 /// What a search answers: a trait, and the bounds that hold where it is asked for.
@@ -166,6 +169,14 @@ pub fn self_arg(program: &Program, trait_ref: TraitRef) -> TyId {
     }
 }
 
+/// `of` asked of `ty`: its other arguments are its own.
+pub fn with_self(program: &mut Program, of: TraitRef, ty: TyId) -> TraitRef {
+    mut args = Vec.from_slice(program.heap, program.types.args.get(of.args))
+    args[0] = Arg.Ty(ty)
+    let args = program.types.args.intern(args.as_slice())
+    program.trait_ref(of.def, args)
+}
+
 /// What gives the trait `goal` its type, where the bounds `env` of `predicates` hold:
 /// one impl at most fits, as no two overlap. `goal` holds nothing being inferred.
 pub fn solve(program: &mut Program, goal: TraitRef, env: Run) -> Result[Source, Unmet] {
@@ -208,6 +219,34 @@ fn holds(
     Ok(())
 }
 
+/// That what a bound asks, which another of the search has, holds: its trait, and what it states of the
+/// trait's associated types.
+fn holds_asked(
+    program: &mut Program,
+    asked: Asked,
+    depth: usize,
+    search: &mut Search,
+) -> Result[(), Unmet] {
+    holds(program, asked.trait_ref, depth, search)?
+    match stated_other(program, asked, &search.env) {
+        Some(other) => fail search.unmet(program.heap, asked.trait_ref, UnmetWhy.States(other)),
+        None => Ok(()),
+    }
+}
+
+/// [`solve`], with what `asked` states of the trait's associated types held as well.
+pub fn solve_asked(program: &mut Program, asked: Asked, env: Run) -> Result[Source, Unmet] {
+    let source = solve(program, asked.trait_ref, env)?
+    match stated_other(program, asked, &env) {
+        Some(other) => fail Unmet(
+            goal: asked.trait_ref,
+            chain: Vec.new(program.heap),
+            why: UnmetWhy.States(other),
+        ),
+        None => source,
+    }
+}
+
 fn solve_at(
     program: &mut Program,
     goal: TraitRef,
@@ -238,9 +277,8 @@ fn solve_at(
     if has_builtin(program, goal) {
         // What the library's trait bounds its `Self` by holds of a number too.
         for nth in program.bounds[goal.def] {
-            let bound = program.predicates[nth].trait_ref
-            let sub = TraitRef(def: bound.def, args: subst_args(program, bound.args, goal.args))
-            holds(program, sub, depth + 1, search)?
+            let asked = asked_by(program, program.predicates[nth], goal.args, None)
+            holds_asked(program, asked, depth + 1, search)?
         }
         return Source.Builtin
     }
@@ -319,9 +357,8 @@ fn solve_impl(
         }
     }
     for nth in bounds {
-        let bound = program.predicates[nth].trait_ref
-        let sub = TraitRef(def: bound.def, args: subst_args(program, bound.args, args))
-        holds(program, sub, depth + 1, search)?
+        let asked = asked_by(program, program.predicates[nth], args, None)
+        holds_asked(program, asked, depth + 1, search)?
     }
     search.chain.pop().drop()
     Ok(Source.Impl(block:, args:))
@@ -1208,9 +1245,10 @@ pub fn iterator_bound(program: &mut Program, ty: TyId, bounds: &[TraitRef]) -> O
 }
 
 /// What [`normalize`] gives where the bounds `env` hold as well. A parameter's is what its bound
-/// leaves it, itself, as every impl gives its own. With no bound by the trait it is what the impl for
-/// every type states, and a type `env` makes an iterator is its own `IntoIter`, as one with an impl
-/// is. Of a type that has not the trait it is the error: what asks for the trait is told of that.
+/// states, or itself where it states none, as every impl gives its own. With no bound by the trait it
+/// is what the impl for every type states, and a type `env` makes an iterator is its own `IntoIter`,
+/// as one with an impl is. Of a type that has not the trait it is the error: what asks for the trait
+/// is told of that.
 pub fn normalize_in(program: &mut Program, assoc: AssocTy, env: &Run) -> TyId {
     let ty = normalize(program, assoc)
     let (item:, args:) = match program.types[ty] {
@@ -1229,6 +1267,7 @@ pub fn normalize_in(program: &mut Program, assoc: AssocTy, env: &Run) -> TyId {
             None => ty,
         },
         Ok(.Builtin) if program.lang.get(LangItem.IntoIterator) == Some(goal.def) => self_ty,
+        Ok(.Bound) => stated_in(program, AssocTy(item:, args:), env) else ty,
         Err(_) if !program.types.args_facts(args).holds_infer => {
             program.types.intern(TyKind.Error)
         },
@@ -1307,7 +1346,7 @@ pub fn normalize(program: &mut Program, assoc: AssocTy) -> TyId {
         return self_arg(program, goal)
     }
     if program.types[self_arg(program, goal)] is .Dyn(dyn_ty) &&
-            stated_ty(program, dyn_ty, assoc.item) is Some(ty) {
+            dyn_assoc_ty(program, dyn_ty, assoc) is Some(ty) {
         return ty
     }
     // What a parameter's is, its bounds or its argument say.

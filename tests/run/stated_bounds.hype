@@ -1,0 +1,136 @@
+//- package
+name = "corpus.stated_bounds"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A bound states the associated types of its trait: what is of them is that type in the body, and a
+// type parameter stated for one is known from what the type gives.
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
+use std.out.Out
+
+struct Counted { next: i32, end: i32 }
+impl Iterator for Counted {
+    type Item = i32
+
+    fn next(self: &mut Self) -> Option[i32] {
+        if self.next == self.end {
+            return None
+        }
+        self.next += 1
+        Some(self.next)
+    }
+}
+fn of() -> Counted {
+    Counted(next: 0, end: 3)
+}
+
+fn total[@unsized I: Iterator[Item = i32]](it: &mut I) -> i32 {
+    mut sum = 0_i32
+    loop {
+        sum += it.next() else return sum
+    }
+}
+fn first[T, I: Iterator[Item = T]](it: &mut I) -> Option[T] {
+    it.next()
+}
+fn summed[T, I: Iterator[Item = T]](it: &mut I, of: &fn(T) -> i32) -> i32 {
+    mut sum = 0_i32
+    loop {
+        sum += of(it.next() else return sum)
+    }
+}
+fn collected[T: Copy, I: Iterator[Item = T]](heap: Heap, mut it: I) -> Vec[T] {
+    mut all = Vec.new(heap)
+    loop {
+        all.push(it.next() else break)
+    }
+    all
+}
+
+// A trait that builds on what states one has it so, as its `dyn` does with nothing stated there.
+trait Numbers: Iterator[Item = i32] {
+    fn doubled(self: &mut Self) -> i32 {
+        (self.next() else 0) * 2
+    }
+}
+impl[I: Iterator[Item = i32]] Numbers for I { }
+trait Deeper: Numbers { }
+impl[I: Numbers] Deeper for I { }
+
+fn all[N: Numbers](it: &mut N) -> i32 {
+    total(it)
+}
+fn all_dyn(it: &mut dyn Numbers) -> i32 {
+    total(it)
+}
+fn deep[D: Deeper](it: &mut D) -> i32 {
+    (it.next() else 0) + it.doubled()
+}
+fn deep_dyn(it: &mut dyn Deeper) -> i32 {
+    (it.next() else 0) + it.doubled()
+}
+fn upcast(it: &mut dyn Deeper) -> i32 {
+    let numbers: &mut dyn Numbers = it
+    let it: &mut dyn Iterator[Item = i32] = numbers
+    it.next() else 0
+}
+// The bound that states it stands beside one by the trait alone, in either order.
+fn beside[I: Iterator + Numbers](it: &mut I) -> i32 {
+    it.next() else 0
+}
+fn before[I: Numbers + Iterator](it: &mut I) -> i32 {
+    it.next() else 0
+}
+
+trait Source {
+    type It: Iterator[Item = i32]
+
+    fn it(self: &Self) -> Self.It
+    fn total(self: &Self) -> i32 {
+        mut it = self.it()
+        total(&mut it)
+    }
+}
+struct Threes { count: i32 }
+impl Source for Threes {
+    type It = Counted
+
+    fn it(self: &Self) -> Counted {
+        Counted(next: 0, end: self.count)
+    }
+}
+fn from_source[S: Source](of: &S) -> i32 {
+    mut it = of.it()
+    of.total() + (it.next() else 0)
+}
+
+struct Kept[I: Iterator[Item = i32]] { it: I, last: I.Item }
+impl[I: Iterator[Item = i32]] Kept[I] {
+    fn step(self: &mut Self) -> i32 {
+        let last = self.last
+        self.last = self.it.next() else 0
+        last
+    }
+}
+struct Mapped[T, I: Iterator[Item = T]] { it: I, of: &fn(T) -> i32, last: Option[T] }
+struct Late[T, I: Iterator[Item = T]] { it: Option[I], last: Option[T] }
+
+fn main(heap: Heap)
+        uses Out {
+    let bytes = [7_u8, 8]
+    Out.print("${total(&mut of())} ${all(&mut of())} ${all_dyn(&mut of())}")
+    Out.print("${first(&mut of()) else 0} ${*(first(&mut bytes.iter()) else &0)}")
+    Out.print("${summed(&mut of(), |n| n.pow(2))} ${collected(heap, of())[2]}")
+    Out.print("${deep(&mut of())} ${deep_dyn(&mut of())} ${upcast(&mut of())}")
+    Out.print("${beside(&mut of())} ${before(&mut of())} ${from_source(&Threes(count: 4))}")
+    mut kept = Kept(it: of(), last: 9)
+    Out.print("${kept.step()} ${kept.step()} ${kept.step()}")
+    let mapped = Mapped(it: of(), of: |n| n.pow(2), last: None)
+    mut late = Late(it: None, last: None)
+    late.it = Some(of())
+    late.last = Some(5)
+    Out.print("${(mapped.of)(4)} ${late.last else 0}")
+}

@@ -4,9 +4,10 @@ use core.vec.Vec
 use program.def.Parent
 use program.error.SemaError
 use program.error.trait_error.TraitError
-use program.trait_ref.BoundsOf
-use program.ty.DynTy
-use program.vtable.{dyn_refusal, dyn_traits, stated_ty}
+use program.stated.stated_of
+use program.trait_ref.{Asked, BoundsOf, NO_STATED}
+use program.ty.{AssocTy, DynTy, TyKind}
+use program.vtable.{dyn_refusal, dyn_trait_ref, dyn_traits, stated_ty}
 use resolve.Resolver
 use resolve.scope.Scope
 use resolve.traits.{dropped_assoc, hold_assoc}
@@ -55,11 +56,24 @@ fn hold_stated(resolver: &mut Resolver, dyn_ty: DynTy, places: &[Location]) {
     if places.is_empty() {
         return
     }
+    let ty = resolver.intern(TyKind.Dyn(dyn_ty))
+    let trait_ref = dyn_trait_ref(resolver.program, ty, dyn_ty)
     for held in dyn_traits(resolver.program, dyn_ty) {
         for nth in 0..places.len() {
             let item = resolver.program.types.items.get(dyn_ty.stated)[nth]
             if resolver.program.defs[item].parent == Parent.Trait(held.def) &&
                     stated_ty(resolver.program, dyn_ty, item) is Some(ty) {
+                let of = Vec.from(resolver.program.heap, [Asked(trait_ref:, stated: NO_STATED)])
+                let assoc = AssocTy(item:, args: held.args)
+                if stated_of(resolver.program, of.move(), assoc) is Some(_) {
+                    let error = TraitError.StatedByTrait(
+                        trait_def: dyn_ty.def,
+                        item:,
+                        at: places[nth],
+                    )
+                    resolver.error(SemaError.Trait(error)).drop()
+                    continue
+                }
                 dropped_assoc(resolver, ty, places[nth])
                 hold_assoc(resolver, item, held, ty, places[nth])
             }

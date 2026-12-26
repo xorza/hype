@@ -10,8 +10,9 @@ use core.range.Range
 use core.vec.Vec
 use program.Program
 use program.member_key.ImplItemKey
-use program.regions.{declared_regions, region_count, stated_regions}
+use program.regions.{declared_regions, dyn_arg_regions, region_count, stated_regions}
 use program.solve.{match_impl, param_index}
+use program.stated.TraitItem
 use program.ty.{Arg, AssocTy, TyId}
 
 /// A generic argument with the regions of the type it is, each an `R` to who asks.
@@ -91,7 +92,7 @@ fn regions_at[R: Copy](
     if count == 0 {
         return
     }
-    if through_dyn(assocty, program, env) is Some(regions) {
+    if through_dyn(assocty, program, ty, env) is Some(regions) {
         assert(regions.len() == count)
         for nth in 0..count {
             found.push(OfRegion(position: first + nth, region: Some(regions[nth])))
@@ -139,13 +140,14 @@ fn of_each[R: Copy](positions: Range[usize], regions: &[R], found: &mut Vec[OfRe
     }
 }
 
-/// The regions of what a `dyn` states for this type: `None` where the type it is of is no `dyn`, or states
-/// none.
+/// The regions of `ty`, which a `dyn` states for this type, or its trait, or one that it builds on:
+/// `None` where the type it is of is no `dyn`, or neither is so.
 fn through_dyn[R: Copy](
     assocty: AssocTy,
     program: &Program,
+    ty: TyId,
     env: &[ArgRegions[R]],
-) -> Option[&[R]] from env {
+) -> Option[Vec[R]] {
     let param = param_index(program, program.types.args.get(assocty.args)[0])?
     let dyn_ty = match env[param].arg {
         .Ty(ty) => match program.types[ty] {
@@ -154,8 +156,22 @@ fn through_dyn[R: Copy](
         },
         .Value(_) => return None,
     }
-    let regions = stated_regions(program, dyn_ty, assocty.item)?
-    Some(&env[param].regions[regions.start()..regions.end()])
+    let own = env[param].regions.as_slice()
+    if stated_regions(program, dyn_ty, assocty.item) is Some(regions) {
+        return Some(Vec.from_slice(program.heap, &own[regions.start()..regions.end()]))
+    }
+    let key = TraitItem(trait_def: dyn_ty.def, item: assocty.item)
+    let declared = (*program.stated_by_traits.get(&key)?)?
+    mut regions = Vec.new(program.heap)
+    declared_regions(program, declared, ty, |region, _| match region {
+        // The trait's first is its `Self`, which a trait with a `dyn` states for nothing.
+        .Param(param) => {
+            let of = dyn_arg_regions(program, dyn_ty, param - 1)
+            regions.push_all(&own[of.start()..of.end()])
+        },
+        _ => panic("a stated type writes no reference and no associated type"),
+    })
+    Some(regions.move())
 }
 
 /// What the impl gives this type, the impl's arguments with their regions, and the regions
