@@ -2,10 +2,11 @@
 @when(test) module
 
 use color.{Cicp, Color}
+use compress.deflate.Format
+use compress.effort.Effort
 use core.alloc.Heap
 use core.panic.{assert, panic}
 use core.vec.Vec
-use deflate.format.{Effort, Format}
 use image.{Channels, Image, Samples}
 use png.chunk.{Chunk, ChunkKind}
 use png.{read, write}

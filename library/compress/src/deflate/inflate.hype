@@ -1,14 +1,14 @@
 //! What Deflate packed, by [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951): read piece by piece, and written behind what came before.
 
-use codes.{
-    COUNT_AT, DISTANCES, DISTANCES_ROOM, DISTANCE_BITS, END, LENS, LENS_ROOM, LEN_BITS, LITERAL,
-    LONGER, SPECIAL, SYMBOLS, SYMBOLS_ROOM, SYMBOL_BITS, fill, pair,
-}
 use core.alloc.Heap
 use core.box.Box
 use core.cmp.min
 use core.marker.Copy
 use core.simd.Simd
+use deflate.codes.{
+    COUNT_AT, DISTANCES, DISTANCES_ROOM, DISTANCE_BITS, END, LENS, LENS_ROOM, LEN_BITS, LITERAL,
+    LONGER, SPECIAL, SYMBOLS, SYMBOLS_ROOM, SYMBOL_BITS, fill, pair,
+}
 
 pub struct Inflate { bits: Bits, phase: Phase, is_last: bool, tables: Box[Tables] }
 

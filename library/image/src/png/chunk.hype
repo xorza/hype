@@ -1,8 +1,8 @@
+use compress.crc32.Crc32
 use core.cmp.Eq
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
-use deflate.crc32.Crc32
 use image_error.ImageError
 
 /// A part of a file, by [5.3](https://www.w3.org/TR/png-3/#5Chunk-layout).

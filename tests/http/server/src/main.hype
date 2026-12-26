@@ -7,11 +7,12 @@
 use args.about.About
 use args.arg.Arg
 use args.args.Args
+use compress.deflate.Format
+use compress.effort.Effort
 use core.alloc.Heap
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
-use deflate.format.{Effort, Format}
 use http.error.HttpError
 use http.headers.Headers
 use http.length.Length

@@ -5,9 +5,10 @@ use adler32.Adler32
 use core.alloc.Heap
 use core.panic.{assert, panic}
 use core.vec.Vec
-use format.{Effort, Format}
-use samples.{grain_of, log_of, noise_of}
-use test_data.{GRAIN, GRAIN_SUM, LOG, LOG_SUM}
+use deflate.Format
+use deflate.samples.{grain_of, log_of, noise_of}
+use deflate.test_data.{GRAIN, GRAIN_SUM, LOG, LOG_SUM}
+use effort.Effort
 
 comptime EFFORTS: Array[Effort, 3] = [Effort.Fast, Effort.Default, Effort.Best]
 

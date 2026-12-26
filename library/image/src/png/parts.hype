@@ -1,9 +1,9 @@
 use color.{Cicp, Color}
+use compress.deflate.Format
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.vec.Vec
-use deflate.format.Format
 use image_error.{ImageError, Unsupported}
 use png.chunk.{Chunk, ChunkKind, number}
 use png.header.{Header, Kind}

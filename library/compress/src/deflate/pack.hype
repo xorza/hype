@@ -1,14 +1,15 @@
 use adler32.Adler32
-use bit_writer.BitWriter
-use block.Block
-use code_lengths.CodeLengths
 use core.alloc.Heap
 use core.cmp.{max, min}
 use core.marker.Copy
 use core.vec.Vec
 use crc32.Crc32
-use format.{Effort, Format}
-use matches.{Matches, Prices, Search}
+use deflate.Format
+use deflate.bit_writer.BitWriter
+use deflate.block.Block
+use deflate.code_lengths.CodeLengths
+use deflate.matches.{Matches, Prices, Search}
+use effort.Effort
 
 /// How many literals and copies a block has at the most: more have one code for what differs, and fewer more codes than they are worth. As zlib has it.
 comptime STEPS_MAX = 16_384_usize

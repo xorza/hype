@@ -1,0 +1,11 @@
+use core.marker.Copy
+
+/// How long to look for what was there before.
+@derive(Copy)
+export enum Effort {
+    /// For what is packed as it is sent.
+    Fast,
+    Default,
+    /// Several times as long, for a few in a hundred bytes less.
+    Best,
+}

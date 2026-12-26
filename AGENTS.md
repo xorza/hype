@@ -15,7 +15,7 @@ A compiler is one executable with its own backend and no LLVM. It holds the text
   [build and checks](compiler/c/AGENTS.md). Keep it and the compiler in Hype in agreement: change both
   together when the bootstrap language or its diagnostics change, and cover the change in the shared tests.
 - **`library/`** — the standard library: `core`, which the compilers hold the text of, and `std`, `crypto`, `tls`, `http`, `platform`, `window`, `gpu`
-  `linear`, `args`, `serial`, `deflate` and `image`,
+  `linear`, `args`, `serial`, `compress` and `image`,
   ordinary packages a program names among its dependencies, with an [`AGENTS.md`](library/AGENTS.md).
 - **`tests/`** — the cases every compiler of the language is held to, with an
   [`AGENTS.md`](tests/AGENTS.md), and the [harness](tests/harness/AGENTS.md) that runs them, a cargo package.

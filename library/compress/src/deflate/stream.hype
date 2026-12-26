@@ -5,8 +5,8 @@ use core.alloc.Heap
 use core.cmp.min
 use core.marker.Copy
 use crc32.Crc32
-use format.Format
-use inflate.{Inflate, Run, Stop}
+use deflate.Format
+use deflate.inflate.{Inflate, Run, Stop}
 use unpack_error.UnpackError
 
 pub struct Stream {

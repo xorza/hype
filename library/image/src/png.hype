@@ -1,9 +1,9 @@
 //! PNG, by its [third edition](https://www.w3.org/TR/png-3/).
 
+use compress.deflate.{Format, Unpacker}
+use compress.effort.Effort
 use core.alloc.Heap
 use core.vec.Vec
-use deflate.format.{Effort, Format}
-use deflate.unpacker.Unpacker
 use image.{Image, Samples}
 use image_error.ImageError
 use png.canvas.{Canvas, Sample}

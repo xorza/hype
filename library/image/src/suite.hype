@@ -2,12 +2,12 @@
 @when(test) module
 
 use color.Color
+use compress.adler32.Adler32
 use core.alloc.Heap
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use deflate.adler32.Adler32
 use image.{Image, Samples}
 use image_error.ImageError
 use read_limits.ReadLimits

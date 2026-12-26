@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Writes `src/test_data.hype`: what Python's `zlib` packed and what is put together here, and whether that `zlib` takes it.
+"""Writes `src/deflate/test_data.hype`: what Python's `zlib` packed and what is put together here, and whether that `zlib` takes it.
 
-    library/deflate/test_data.py > library/deflate/src/test_data.hype
+    library/compress/test_data/deflate.py > library/compress/src/deflate/test_data.hype
 """
 
 import base64

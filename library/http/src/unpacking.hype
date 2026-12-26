@@ -1,10 +1,9 @@
 //! What a body was before the server packed it.
 
+use compress.deflate.{Format, Unpacker}
 use core.alloc.Heap
 use core.cmp.min
 use core.vec.Vec
-use deflate.format.Format
-use deflate.unpacker.Unpacker
 use error.{HttpError, Malformed}
 use message.PIECE_MAX
 use std.channel.Channel

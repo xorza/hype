@@ -1,9 +1,17 @@
-# `hype.deflate`
+# `hype.compress`
 
-Bytes packed and unpacked by Deflate, as zlib, gzip and PNG have it, from [RFC 1950](https://www.rfc-editor.org/rfc/rfc1950), [1951](https://www.rfc-editor.org/rfc/rfc1951) and
-[1952](https://www.rfc-editor.org/rfc/rfc1952), in safe code.
+Bytes packed and unpacked, in safe code. Each algorithm is a module, `deflate.hype`, and its parts lie in the folder beside it. `Effort`, `Step`, `UnpackError` and the checksums are of them all.
 
-`format.hype` is what a program calls. `inflate.hype` reads what Deflate packed, by the tables of `codes.hype`, and `stream.hype` what stands around it. `unpack.hype` and `unpacker.hype` are the two that call it: with room for
+- **One package, and a module for each algorithm**, as Python has them in [`compression`](https://docs.python.org/3.14/library/compression.html) and .NET in [`System.IO.Compression`](https://learn.microsoft.com/dotnet/api/system.io.compression), so who looks for one finds all there are, and what they share stands
+  once. Refused: a package for each. Cost: a program that names the package has all of it checked.
+- **It is named `compress`**, as Go's [folder of them](https://pkg.go.dev/compress) is. Refused: `compression`, longer in each line that names a module.
+- **No format that stands for every algorithm**, by which a program that reads a PNG would have the code of all of them, as a `Format` is told apart where it runs.
+
+## Deflate
+
+As zlib, gzip and PNG have it, from [RFC 1950](https://www.rfc-editor.org/rfc/rfc1950), [1951](https://www.rfc-editor.org/rfc/rfc1951) and [1952](https://www.rfc-editor.org/rfc/rfc1952).
+
+`deflate.hype` is what a program calls. `inflate.hype` reads what Deflate packed, by the tables of `codes.hype`, and `stream.hype` what stands around it. `unpack.hype` and `Unpacker` are the two that call it: with room for
 all, and with room that slides. `pack.hype` goes over the bytes, `matches.hype` finds what was there before, and `block.hype` writes what comes of it, by the lengths of `code_lengths.hype`.
 
 - **Written from the RFCs, and how is taken from others**: tables that give two literals at once from [fdeflate](https://github.com/image-rs/fdeflate/blob/main/src/huffman.rs), 64 bits read at a time and whole steps copied from
@@ -23,4 +31,4 @@ all, and with room that slides. `pack.hype` goes over the bytes, `matches.hype` 
 - **All bytes belong to it**: after the end of a zlib stream another byte is an error of `unpack`, and what follows a gzip file is another one, as RFC 1952 has it, of which the text goes on. `Unpacker` stops at each end and says so.
 - **Where it is malformed is told by how many bytes were read by then**.
 - **What is packed is held to what `Unpacker` reads**, which is itself held to zlib, and its size to zlib's levels 1, 6 and 9: within one in a hundred. By hand, Python's `zlib` read back 828 of them, of four files cut at 23 places, by each format and effort.
-- **`test_data.py` makes what the tests read**, by Python's `zlib` and by hand where no program packs so, and holds that `zlib` to say which of its own broken streams are right.
+- **`test_data/deflate.py` makes what the tests read**, by Python's `zlib` and by hand where no program packs so, and holds that `zlib` to say which of its own broken streams are right.

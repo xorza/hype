@@ -1,9 +1,9 @@
 use core.alloc.Heap
 use core.cmp.{Eq, max, min}
 use core.vec.Vec
-use format.Format
-use inflate.Stop
-use stream.Stream
+use deflate.Format
+use deflate.inflate.Stop
+use deflate.stream.Stream
 use unpack_error.UnpackError
 
 /// The most bytes that one packed byte gives: a copy of 258 takes two bits.

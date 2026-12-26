@@ -8,12 +8,11 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use crc32.Crc32
-use format.Format
+use deflate.{Format, Unpacker}
+use deflate.test_data.{Packed, RAW, WHOLE}
 use std.{base64, hex}
 use std.base64.Alphabet
-use test_data.{Packed, RAW, WHOLE}
 use unpack_error.UnpackError
-use unpacker.Unpacker
 
 fn bytes_of(heap: Heap, packed: &Packed) -> Vec[u8] {
     mut text = String.new(heap)

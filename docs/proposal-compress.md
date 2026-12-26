@@ -107,11 +107,10 @@ export fn extract(heap: Heap, bytes: &[u8], folder: &Str, limits: ExtractLimits)
 
 ## The plan
 
-1. **`hype.deflate` is moved**: `library/compress`, `format.hype` as `deflate.hype` with its parts in a folder beside it, and `Effort`, `Step`, `UnpackError`, `Crc32` and `Adler32` each in a file of the package. A commit of its own, with no change in what it does.
-2. **zstd unpacks**: held to `libzstd`'s own sample files and to what Python's `compression.zstd` packs at each level from sizes of 0 to 2 MiB, each file cut and changed at every place, and measured. The two cases of `UnpackError` come with it.
-3. **`hype.http` asks for zstd** beside gzip, with the window that RFC 9659 allows. `Packing.Gzip` becomes `Packing.Any`, as a program that wants less traffic does not care by which. Cost: up to 8 MiB for an answer that is open, where gzip takes 300 KiB.
-4. **zstd packs**, read back by our own reader and by Python's; sizes held to levels 1, 3 and 9.
-5. **xz unpacks**: held to the sample files of XZ Utils, the bad ones among them, and to what Python's `lzma` packs at each preset, cut and changed as those of zstd, and measured.
-6. **Tar**, read and written: files of GNU tar, `bsdtar` and Python; the file of CVE-2025-62518; every head changed at every byte.
-7. **Zip**, read and written: files of Python's `zipfile` and Info-ZIP's; the bomb; the cases that PyPI refuses; more than 65,535 files, and sizes past 4 GiB by a head alone.
-8. **`extract`**, with two private operations of `Fs`, for a link and for a file's time. Tests: a tar in each of the four ways, a window past the limit, each way out that Python's CVEs of 2025 took, and names that differ only by case on a disk that sees no difference.
+1. **zstd unpacks**: held to `libzstd`'s own sample files and to what Python's `compression.zstd` packs at each level from sizes of 0 to 2 MiB, each file cut and changed at every place, and measured. The two cases of `UnpackError` come with it.
+2. **`hype.http` asks for zstd** beside gzip, with the window that RFC 9659 allows. `Packing.Gzip` becomes `Packing.Any`, as a program that wants less traffic does not care by which. Cost: up to 8 MiB for an answer that is open, where gzip takes 300 KiB.
+3. **zstd packs**, read back by our own reader and by Python's; sizes held to levels 1, 3 and 9.
+4. **xz unpacks**: held to the sample files of XZ Utils, the bad ones among them, and to what Python's `lzma` packs at each preset, cut and changed as those of zstd, and measured.
+5. **Tar**, read and written: files of GNU tar, `bsdtar` and Python; the file of CVE-2025-62518; every head changed at every byte.
+6. **Zip**, read and written: files of Python's `zipfile` and Info-ZIP's; the bomb; the cases that PyPI refuses; more than 65,535 files, and sizes past 4 GiB by a head alone.
+7. **`extract`**, with two private operations of `Fs`, for a link and for a file's time. Tests: a tar in each of the four ways, a window past the limit, each way out that Python's CVEs of 2025 took, and names that differ only by case on a disk that sees no difference.
