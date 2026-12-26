@@ -1,4 +1,68 @@
+//- package
+name = "corpus.reassigned_local"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use core.panic.assert
+
+fn next(n: &u64) -> u64 {
+    *n + 1
+}
+fn turned(xs: &Array[u64, 3]) -> Array[u64, 3] {
+    [xs[2], xs[0], xs[1]]
+}
+
+// A value read through a loan of the place it is written to is read before the write, which ends
+// the loan.
+fn read_through_a_loan() {
+    mut x = 5_u64
+    let r = &x
+    x = *r
+    assert(x == 5)
+    let r = &x
+    x = *r + 1
+    assert(x == 6)
+    let r = &x
+    x = next(r)
+    assert(x == 7)
+    let r = &x
+    x += *r
+    assert(x == 14)
+    x = next(&x)
+    assert(x == 15)
+    let r = &x
+    let read = || *r * 2
+    x = read()
+    assert(x == 30)
+}
+
+fn read_parts() {
+    mut a = [1_u64, 2, 3]
+    let r = &a
+    a[0] = r[1]
+    assert(a == [2, 2, 3])
+    let r = &a
+    a[1] += r[2]
+    assert(a == [2, 5, 3])
+    // The result is written where what is read lies.
+    a = turned(&a)
+    assert(a == [3, 2, 5])
+    mut pair = (low: 1_u8, high: 1_u8)
+    let r = &pair
+    pair.high = r.low + 1
+    let r = &pair
+    pair = *r
+    assert(pair.low == 1)
+    assert(pair.high == 2)
+    mut kept = Some(3_i32)
+    let r = &kept
+    kept = *r
+    assert(kept == Some(3))
+}
+
 fn main() -> u8 {
+    read_through_a_loan()
+    read_parts()
     mut n = 4_u8
     let old = n.move()
     n = old + 1

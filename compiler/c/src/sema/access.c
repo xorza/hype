@@ -56,6 +56,14 @@ static const char *extract(const Loans *loans, const Node *node) {
     const char *data = loans->syntax->file.text.data;
     return copy_text(loans->arena, (Text){data + span.start, span.end - span.start});
 }
+// What is lent as the source writes it, where that is one line: the place shown under the error
+// has the rest.
+static const char *lent_name(const Loans *loans, const Instruction *loan) {
+    const Local *local = loans->locals[loan->args[0].slot].local;
+    const Expr *of = loan->at->first;
+    const char *name = of->kind == BOUND && local->name ? local->name : extract(loans, of->node);
+    return strchr(name, '\n') ? "this value" : combine(loans->arena, "`", name, "`");
+}
 static void message(const Loans *loans, const Instruction *loan, const Node *at, Access how) {
     static const char *const reason[] = {[READ] = "reads it",
                                          [LEND] = "lends it",
@@ -77,12 +85,8 @@ static void message(const Loans *loans, const Instruction *loan, const Node *at,
         }
     }
     Arena *arena = loans->arena;
-    const char *name =
-        loan->at->first->kind == BOUND && loans->locals[loan->args[0].slot].local->name
-            ? loans->locals[loan->args[0].slot].local->name
-            : extract(loans, loan->at->first->node);
-    const char *lent = loan->at->type.kind == MUT_REF ? "` is lent as `&mut`" : "` is lent";
-    const char *start = combine(arena, "`", name, lent);
+    const char *lent = loan->at->type.kind == MUT_REF ? " is lent as `&mut`" : " is lent";
+    const char *start = combine(arena, lent_name(loans, loan), lent, "");
     diagnose(
         loans->syntax,
         (Problem){.span = how == DESTROY_VALUE ? at->last->span : span_of(at),
@@ -95,15 +99,16 @@ static void ended(const Loans *loans, const Instruction *loan, Escape escape, co
     const Local *local = loans->locals[loan->args[0].slot].local;
     const bool result = escape == OUTLIVES_RESULT;
     const Expr *of = loan->at->first;
-    const char *name = local->name && of->kind == BOUND ? local->name : extract(loans, of->node);
+    const char *name = !result && loan->at->kind == OWN ? "this value" : lent_name(loans, loan);
     const char *text =
-        escape == OUTLIVES_CONSTANT ? combine(loans->arena, "`", name,
-                                              "` ends, and a reference to it is given for a type "
-                                              "that an `impl` gives as one to constant data")
-        : !result && loan->at->kind == OWN ? "this value ends while a reference to it is still used"
+        escape == OUTLIVES_CONSTANT
+            ? combine(loans->arena, name,
+                      " ends, and a reference to it is given for a type that an `impl` gives as "
+                      "one to constant data",
+                      "")
         : result
-            ? combine(loans->arena, "the result refers to `", name, "`, which ends with the call")
-            : combine(loans->arena, "`", name, "` ends while a reference to it is still used");
+            ? combine(loans->arena, "the result refers to ", name, ", which ends with the call")
+            : combine(loans->arena, name, " ends while a reference to it is still used", "");
     const Expr *base = of;
     while (base->kind == PROJECT || base->kind == INDEX || base->kind == SLICE) {
         base = base->first;

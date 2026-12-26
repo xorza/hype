@@ -104,8 +104,10 @@ Decisions of the checker, the lowering, the borrow checker and the interpreter. 
   Refused: a flag where two places are compared, which leaves its callers to know the side to err to.
 - **An assignment writes its place once, when each scope in its value has ended**: what one statement or call writes goes straight
   there, and any other value is made in a local first, as rustc's
-  [`stmt_expr`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_mir_build/src/builder/expr/stmt.rs) makes each. Refused:
-  a local for each, a copy more in every `x = f(y)`.
+  [`stmt_expr`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_mir_build/src/builder/expr/stmt.rs) makes each. So is one
+  that reads through a loan made in the body, `x = *r` and `x = f(&x)`: the loan may be of the place, and is done with before the write.
+  Refused: a local for each, a copy more in every `x = f(y)`; a point between the reads and the write of one statement, which a call has
+  none of, as it writes its result while it still reads.
 - **An array of equal values is one value, `Repeat`**, as rustc's
   [`Rvalue::Repeat`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_middle/mir/enum.Rvalue.html), which a backend writes once
   and copies after itself, twice as much each time. Refused: a loop in the `Mir`, a step of the interpreter for each byte.

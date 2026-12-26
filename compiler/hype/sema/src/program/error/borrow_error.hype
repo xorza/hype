@@ -376,11 +376,16 @@ pub enum FromWhy {
     StaticBeside,
 }
 
+/// What is lent as the source writes it, where that is one line: the place shown under the error
+/// has the rest.
 fn lent_place(program: &Program, lent: Lent) -> String {
-    match lent.place {
-        Some(place) => String.from(program.heap, "`${text_at(program, place)}`"),
-        None => String.from(program.heap, "this value"),
+    if lent.place is Some(place) {
+        let text = text_at(program, place)
+        if !text.contains('\n') {
+            return String.from(program.heap, "`${text}`")
+        }
     }
+    String.from(program.heap, "this value")
 }
 
 fn lent_as(lent: Lent) -> &Str {

@@ -317,3 +317,21 @@ fn incomplete(a: &mut Slot[&i64]) {
     run_with(|n| a.x = n)
     missing()
 }
+
+// A value of several lines is not quoted whole.
+fn long_values() {
+    let sums = &[
+        make().first,
+        make().len,
+    ]
+    show(&sums[0])
+    let w = &mut [
+        make().first,
+    ]
+    show(&w[0])
+}
+fn long_result() -> &[i64] {
+    &[
+        make().first,
+    ]
+}

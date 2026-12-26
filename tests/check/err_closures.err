@@ -26,7 +26,7 @@ src/main.hype:50:16: note: lent here
 src/main.hype:57:14: error: the closure changes `total`, and is taken as `&fn`, which changes nothing: `&mut fn` does
     each(|p| total += p.hp)
              ^^^^^
-src/main.hype:59:18: error: the closure captures `name` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+src/main.hype:59:18: error: the closure captures `name` by reference, and nothing is moved out of one: `move` captures it by value
     run(|| store(name.move()))
                  ^^^^
 src/main.hype:61:29: error: the closure moves `other` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
@@ -59,7 +59,7 @@ src/main.hype:71:12: error: nothing here states what the closure takes, so its p
 src/main.hype:77:27: error: the closure changes `total`, and is taken as `&fn`, which changes nothing: `&mut fn` does
     each(|p| for_each(|q| total += q.hp))
                           ^^^^^
-src/main.hype:79:30: error: the closure captures `name` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+src/main.hype:79:30: error: the closure captures `name` by reference, and nothing is moved out of one: `move` captures it by value
     run(|| run(move || store(name.move())))
                              ^^^^
 src/main.hype:81:37: error: the closure moves `other` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
@@ -126,7 +126,7 @@ src/main.hype:156:5: note: it ends here
 src/main.hype:170:14: error: expected `&fn(&i32)`, found one that reads the same, of another `fn`: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
     take_any(g)
              ^
-src/main.hype:186:30: error: the closure captures `player` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+src/main.hype:186:30: error: the closure captures `player` by reference, and nothing is moved out of one: `move` captures it by value
     run(|| run(move || look(&player)))
                              ^^^^^^
 src/main.hype:192:23: error: `Lease` is must-close, and a closure that takes it may never be called: it is lent to the closure, or given as an argument of its call
@@ -222,12 +222,12 @@ src/main.hype:257:5: error: expected `bool`, found a closure
 src/main.hype:262:5: error: expected `&fn(i32) -> i32`, found a closure
     f
     ^
-src/main.hype:267:16: error: the closure captures `f` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+src/main.hype:267:16: error: the closure captures `f` by reference, and nothing is moved out of one: `move` captures it by value
     let g = || f
                ^
-src/main.hype:269:27: error: the closure captures `two` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+src/main.hype:269:27: error: the closure captures `two` by reference, and nothing is moved out of one: `move` captures it by value
         if false { return two.value }
                           ^^^^^^^^^
-src/main.hype:270:9: error: the closure captures `two` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+src/main.hype:270:9: error: the closure captures `two` by reference, and nothing is moved out of one: `move` captures it by value
         two.value
         ^^^^^^^^^

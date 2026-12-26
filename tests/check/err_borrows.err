@@ -247,3 +247,21 @@ src/main.hype:311:16: note: lent here
 src/main.hype:318:5: error: `missing` is not declared
     missing()
     ^^^^^^^
+src/main.hype:323:16: error: this value ends while a reference to it is still used
+    let sums = &[
+               ^^
+src/main.hype:323:5: note: a value in no place ends with its statement
+    let sums = &[
+    ^^^^^^^^^^^^^
+src/main.hype:328:13: error: this value ends while a reference to it is still used
+    let w = &mut [
+            ^^^^^^
+src/main.hype:328:5: note: a value in no place ends with its statement
+    let w = &mut [
+    ^^^^^^^^^^^^^^
+src/main.hype:334:5: error: the result refers to this value, which ends with the call
+    &[
+    ^^
+src/main.hype:334:5: note: a value in no place ends with its statement
+    &[
+    ^^

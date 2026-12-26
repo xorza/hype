@@ -29,6 +29,7 @@ use program.layouts.position_ty
 use program.names.{run_place, ty_phrase}
 use program.ownership.{has_destructor, is_copy, is_unsized, needs_drop}
 use program.package.Symbol
+use program.regions.region_count
 use program.solve.{operator_of, solve}
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, DynTy, NO_THREADS, TyId, TyKind}
@@ -1179,11 +1180,12 @@ impl Lowerer {
                 let place = self.place(heap, place)
                 if needs_drop(self.program, ty) {
                     // As Rust: the new value is made, what the place holds ends, and the
-                    // new value is written. One read where it is, from another local, is
-                    // read as it is written: nothing in between runs to tell.
+                    // new value is written. One read where it is, from another local and through
+                    // no loan, is read as it is written: nothing in between runs to tell.
                     let is_apart = self.is_read(value) &&
                         self.is_inert(value) &&
-                        self.is_of_other(value, place.local)
+                        self.is_of_other(value, place.local) &&
+                        !self.is_behind_loan(value)
                     let made = (!is_apart).then(|| self.operand_in_temp(heap, value))
                     if made is Some(_) {
                         self.check_again(place, node)
@@ -1191,14 +1193,17 @@ impl Lowerer {
                     self.drop_place(place, node)
                     let value = made else self.operand(heap, value)
                     self.push(place, Rvalue.Use(value), node)
-                } else if place.projection == WHOLE && self.is_written_once(value) {
+                } else if place.projection == WHOLE &&
+                        self.is_written_once(value) &&
+                        !self.reads_loan(value) {
                     self.lower(heap, value, Dest.Init(place))
                 } else {
                     // A part is written by one statement, the assignment's: what is wrong
                     // with writing it is reported there. So is a value written in more than one,
-                    // or before what it is made in ends: it is made in a local of its own first.
+                    // or before what it is made in ends, or one that reads through a loan, which
+                    // may be of the place: it is made in a local of its own first.
                     let is_inert = self.is_inert(value)
-                    let value = self.operand(heap, value)
+                    let value = self.operand_apart(heap, value)
                     if !is_inert {
                         self.check_again(place, node)
                     }
@@ -1219,7 +1224,7 @@ impl Lowerer {
                     lhs = self.read(before, ty)
                 }
                 let is_inert = self.is_inert(value)
-                let rhs = self.operand(heap, value)
+                let rhs = self.operand_apart(heap, value)
                 if !is_inert {
                     self.check_again(place, node)
                 }
@@ -2619,6 +2624,16 @@ impl Lowerer {
         }
     }
 
+    /// The value of an expression as an operand that reads through no loan, so the place that is
+    /// written may be the one lent.
+    fn operand_apart(self: &mut Self, heap: Heap, expr: ExprId) -> Operand {
+        if self.is_read(expr) && self.is_behind_loan(expr) {
+            self.operand_in_temp(heap, expr)
+        } else {
+            self.operand(heap, expr)
+        }
+    }
+
     fn operand_in_temp(self: &mut Self, heap: Heap, expr: ExprId) -> Operand {
         let ty = self.ty(expr)
         let value = self.temp(ty, self.hir.nodes[expr])
@@ -2666,6 +2681,45 @@ impl Lowerer {
             Some(read) => read != local,
             None => false,
         }
+    }
+
+    /// Whether the statement or the call that writes the expression's value reads through a loan
+    /// made in this body, which may be of the place the value is written to.
+    fn reads_loan(self: &Self, expr: ExprId) -> bool {
+        match self.hir.exprs[expr] {
+            .Field(..) | .Index(..) | .Deref(..) | .Move(..) => self.is_behind_loan(expr),
+            // What a call is given a reference to, it reads until it has given its result.
+            .Call(args:, ..) => self.hir.lists.get(args).iter().any(|arg| self.lends(*arg)),
+            .CallFn(callee:, args:) => self.lends(callee) ||
+                self.hir.lists.get(args).iter().any(|arg| self.lends(*arg)),
+            .Unary(operand: value, ..) |
+            .Convert(value:, ..) |
+            .Len(value) |
+            .Own(value) |
+            .Unsize(value) |
+            .Unmark(value) |
+            .Implementation(value) |
+            .Pointer(value) => self.is_behind_loan(value),
+            .Binary(lhs:, rhs:, ..) => self.is_behind_loan(lhs) || self.is_behind_loan(rhs),
+            .MulAdd(floats) => floats.iter().any(|float| self.is_behind_loan(*float)),
+            // What it refers to is not read, only the reference that leads there.
+            .Ref(place:, ..) => {
+                mut place = place
+                loop {
+                    place = match self.hir.exprs[place] {
+                        .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => base,
+                        .Deref(reference) => return self.is_behind_loan(reference),
+                        _ => return false,
+                    }
+                }
+            },
+            _ => false,
+        }
+    }
+
+    /// Whether an argument is read through a loan or may hold one.
+    fn lends(self: &Self, arg: ExprId) -> bool {
+        region_count(self.program, self.ty(arg)) > 0 || self.is_behind_loan(arg)
     }
 
     /// Whether a place is behind a reference made in this body, and so behind a loan that lasts

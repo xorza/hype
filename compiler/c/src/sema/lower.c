@@ -268,6 +268,60 @@ static bool behind_loan(const Builder *b, const Expr *e) {
     }
     return indirect;
 }
+// Whether an argument is read through a loan or may hold one.
+static bool lends(const Builder *b, const Expr *arg) {
+    return holds_reference(arg->type) || behind_loan(b, arg);
+}
+// Whether what writes the value reads through a loan made in this body, which may be of the place
+// the value is written to.
+static bool reads_loan(const Builder *b, const Expr *e) {
+    switch (e->kind) {
+    case CALL:
+    case CALL_FN:
+        for (const Expr *arg = e->first; arg; arg = arg->next) {
+            if (lends(b, arg)) {
+                return true;
+            }
+        }
+        return false;
+    case BORROW: {
+        // What it refers to is not read, only the reference that leads there.
+        const Expr *place = e->first;
+        while (place->kind == PROJECT || place->kind == INDEX || place->kind == SLICE) {
+            place = place->first;
+        }
+        return place->kind == DEREF && behind_loan(b, place->first);
+    }
+    case PROJECT:
+    case INDEX:
+    case DEREF:
+    case TAKE:
+        return behind_loan(b, e);
+    case UNARY:
+    case BINARY:
+    case BUILTIN:
+    case SEQUENCE_LENGTH:
+    case OWN:
+    case ERASE:
+    case UNSIZE:
+    case UNMARK:
+    case IMPLEMENTATION:
+    case TO_POINTER:
+        for (const Expr *part = e->first; part; part = part->next) {
+            if (behind_loan(b, part)) {
+                return true;
+            }
+        }
+        return false;
+    default:
+        return false;
+    }
+}
+// An operand that reads through no loan, so the place that is written may be the one lent.
+static Operand operand_apart(Builder *b, const Expr *e) {
+    const bool reads = e->kind == TAKE || (is_place(e) && e->kind != SLICE);
+    return reads && behind_loan(b, e) ? in_temp(b, e) : operand(b, e);
+}
 static Operand capture(Builder *b, const Expr *e, Evaluation *plan) {
     if (e == plan->until) {
         plan->until = NULL;
@@ -420,18 +474,19 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
                 rhs->kind == PROJECT || rhs->kind == DEREF || rhs->kind == BORROW ||
                 rhs->kind == UNARY || rhs->kind == BUILTIN ||
                 (rhs->kind == BINARY && rhs->value.op != V_AND && rhs->value.op != V_OR);
-            if (!field && !needs_drop(lhs->type) && single && rhs->type.kind != UNIT) {
+            if (!field && !needs_drop(lhs->type) && single && rhs->type.kind != UNIT &&
+                !reads_loan(b, rhs)) {
                 into(b, rhs, dest);
                 return;
             }
             const Binding *source = place_binding(rhs);
             const bool drop = needs_drop(lhs->type);
-            const bool aside = drop && (!source || source->slot == dest);
+            const bool aside = drop && (!source || source->slot == dest || behind_loan(b, rhs));
             const bool first = aside || !inert(rhs);
             const Operand old = {.slot = dest, .field = field, .type = lhs->type};
             Operand value;
             if (first) {
-                value = aside ? in_temp(b, rhs) : operand(b, rhs);
+                value = aside ? in_temp(b, rhs) : operand_apart(b, rhs);
                 recheck(b, target, expr);
                 if (drop) {
                     destroy(b, old, expr);
@@ -440,7 +495,7 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
                 if (drop) {
                     destroy(b, old, expr);
                 }
-                value = operand(b, rhs);
+                value = operand_apart(b, rhs);
             }
             emit(b, (Instruction){.kind = COPY,
                                   .args = (Operand[1]){value},
@@ -460,7 +515,7 @@ static void binary(Builder *b, const Expr *expr, size_t dest) {
         Evaluation plan = evaluation(lhs);
         a = capture(b, lhs, &plan);
     }
-    const Operand other = operand(b, rhs);
+    const Operand other = expr->value.op >= V_ASSIGN ? operand_apart(b, rhs) : operand(b, rhs);
     if (field && !inert(rhs)) {
         recheck(b, (Operand){.slot = dest, .field = field}, expr);
     }
