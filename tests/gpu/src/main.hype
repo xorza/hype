@@ -1,5 +1,5 @@
 // Has the GPU compute, copy and draw, reads back what came of it, and panics where that is not what it has to be. What only some GPUs
-// have is left out on the others, or with `--whole` is a panic there too.
+// have is left out on the others, or with `--whole` is a panic there too. `--no-rays` is for a driver that has them and crashes.
 use checks.Bench
 use core.alloc.Heap
 use core.iter.Iterator
@@ -18,13 +18,16 @@ fn main(heap: Heap) -> Result[(), GpuError]
         uses Env, Gpu, Out, Threads {
     let args = Env.args() catch _ { panic("no arguments") }
     let is_whole = args.iter().any(|it| *it == "--whole")
+    let has_rays = !args.iter().any(|it| *it == "--no-rays")
     let device = Gpu.open(heap)?
     defer device.close()
     let bench = Bench(heap:, device: &device, is_whole:)
     numbers.run(&bench)?
     pixels.run(&bench)?
     draws.run(&bench)?
-    rays.run(&bench)?
+    if has_rays {
+        rays.run(&bench)?
+    }
     Gpu.wait(&device)?
     Out.print("the GPU gives back what it has to")
 }
