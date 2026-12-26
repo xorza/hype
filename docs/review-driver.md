@@ -621,12 +621,6 @@ Files: `collections/interner.hype`, and the callers in `compiler/hype`
 Needs: driver-19      Waits for the owner: nothing
 - [ ] `collections/interner.hype:107,182,199,204`: `get` is a search in one interner and a read in another, and a read is `[id]`, `get(id)` or `text(id)`. Target: `find(value)` and `[id]` in all three. `Interner.get`, `SliceInterner.get`, `StrInterner.text` go, 86 calls of `symbols.text(` among them. A change of names alone, by itself, right after the merge of what else touches `sema`.
 
-#### driver-21. A digest is a value
-Files: `collections/sha256.hype`, `manifest/content_hash.hype`, `driver/cache.hype`, `compiler/hype/link/src/{identity,macho}.hype`, `compiler/hype/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `collections/sha256.hype:33`: 32 bytes of a known size are appended to a list on a heap, and each caller makes one. Target: `digest(message) -> Array[u8, DIGEST_LEN]`. `ContentHash.of_bytes`, `ContentList.holds` lose their `heap`. The reason for a second SHA-256 goes to `compiler/hype/AGENTS.md`.
-      Test: the published examples as today, and messages of 55, 56, 63, 64, 119 and 120 bytes, where the last block splits, against `library/crypto`'s values. The identity in an executable stays: the comparison of bytes in CI.
-
 #### driver-22. The search runs nothing twice
 Files: `driver/case_search.hype`, `compiler/hype/driver/AGENTS.md`
 Needs: nothing      Waits for the owner: nothing

@@ -36,18 +36,18 @@ impl ContentList {
         mut text = String.new(heap)
         mut listed: Vec[Listed] = Vec.new(heap)
         for file in &order {
-            let hash = ContentHash.of_bytes(heap, file.bytes.as_slice())
+            let hash = ContentHash.of_bytes(file.bytes.as_slice())
             // No path holds the end of a line, so no two sets of files have one list.
             text.append("${hash.digits(heap)}${GAP}${file.path}\n")
             listed.push(Listed(path: String.from(heap, file.path.as_str()), hash:))
         }
-        let hash = ContentHash.of_bytes(heap, text.as_str().as_bytes())
+        let hash = ContentHash.of_bytes(text.as_str().as_bytes())
         ContentList(text: text.move(), hash:, files: listed.move())
     }
 
     /// The list whose text is `bytes`, or `None` where that is not the one whose hash is `stated`.
     export fn read(heap: Heap, bytes: Vec[u8], stated: ContentHash) -> Option[Self] {
-        if ContentHash.of_bytes(heap, bytes.as_slice()) != stated {
+        if ContentHash.of_bytes(bytes.as_slice()) != stated {
             return None
         }
         let text = String.from_bytes(bytes.move())?
@@ -66,8 +66,8 @@ impl ContentList {
     }
 
     /// Whether it has a file at `path` that holds `bytes`.
-    export fn holds(self: &Self, heap: Heap, path: &Str, bytes: &[u8]) -> bool {
-        self.at(path) is Some(file) && file.hash == ContentHash.of_bytes(heap, bytes)
+    export fn holds(self: &Self, path: &Str, bytes: &[u8]) -> bool {
+        self.at(path) is Some(file) && file.hash == ContentHash.of_bytes(bytes)
     }
 
     /// The path of each file, in order.
@@ -130,6 +130,6 @@ test "a list tells what a file is to hold" fn(heap: Heap) {
     ]
     for one in &asked {
         assert(list.has(one.path) == one.is_there)
-        assert(list.holds(heap, one.path, one.text.as_bytes()) == one.is_held)
+        assert(list.holds(one.path, one.text.as_bytes()) == one.is_held)
     }
 }

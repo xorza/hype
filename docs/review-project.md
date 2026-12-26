@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 105 batches with 313 items in nine areas. No question for the owner is open.
+There are 104 batches with 312 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -11,7 +11,7 @@ There are 105 batches with 313 items in nine areas. No question for the owner is
 | `c` | the bootstrap, `compiler/c` | 7 | 18 |
 | `backend` | `ir`, `codegen` and `link` | 25 | 75 |
 | `front` | text, syntax, formatter, errors and the editor | 10 | 29 |
-| `driver` | the driver, manifests, collections and targets | 7 | 16 |
+| `driver` | the driver, manifests, collections and targets | 6 | 15 |
 | `core-std` | `library/core` and `library/std` | 7 | 36 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 4 | 18 |
 | `harness` | tests, CI, editors and documents | 14 | 44 |
@@ -515,7 +515,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| driver-21 | A digest is a value | A digest is a value; backend-34 needs it | - |
 | driver-19 | The interners' table keeps the hash | The interners' table, before `sema-tables` writes into the file | - |
 | sema-tables-10 | The modules stand in an order | The order of the modules is written and checked | - |
 | sema-tables-11 | Three folders for `program/` | Three folders, moves alone | sema-tables-10 |
@@ -588,7 +587,7 @@ Each has its number before and after, measured on the final shape.
 | sema-tables-19 | Impls by the head of their type | Impls are found by the head of their type | sema-tables-18 |
 | backend-24 | Write all functions in one pass | One pass where there are 19 rounds and joins on one thread | backend-8 |
 | backend-32 | Write each file once, at its size | A file is written once | backend-18, backend-22 |
-| backend-34 | Sign the pages of a Mach-O file on all threads | The signature on all threads | backend-7, driver-21 |
+| backend-34 | Sign the pages of a Mach-O file on all threads | The signature on all threads | backend-7 |
 | backend-33 | Build what the tests of all packages share once | A fifth of that build is work done again for each package | backend-14 |
 | backend-29 | Take the checks off a difference that a test before allows | A check that a test before it makes needless | - |
 | backend-30 | Shorter code for numbers on x86-64 | Shorter code on x86-64 | - |

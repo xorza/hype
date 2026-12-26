@@ -572,7 +572,7 @@ fn sign(heap: Heap, file: &mut File, text_segment_size: usize) {
     mut start = 0_usize
     while start < covered {
         let end = min(covered, start + SIGNATURE_PAGE)
-        digest(heap, &file.bytes[start..end], &mut hashes)
+        hashes.push_all(&digest(&file.bytes[start..end]))
         start = end
     }
     file.put_bytes(hashes.as_slice())

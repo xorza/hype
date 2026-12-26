@@ -43,6 +43,9 @@ Decisions:
   grammars' parsers are: `source`'s `width/table.py` writes the cells of each character, for the bootstrap too, and the upper
   and lower case of `core`, from the files of the Unicode Character Database it is handed. It runs by hand, when the table moves
   to a new Unicode version. Refused: the files read as the compiler is built, a download each build would wait on.
+- **It has a SHA-256 of its own**, `collections.sha256`, beside the one of `hype.crypto`, so it depends on no library but `core` and
+  `std`. Refused: `hype.crypto`, a hundred times the code in each step of the bootstrap, and a package that the bootstrap
+  does not build. Cost: two implementations, each held to the published examples.
 - **`build` over a workspace checks each program apart**, so an executable's bytes do not depend on the packages beside it.
   Refused: one program for all, where a type's number does. Cost: a package they share is checked once for each.
 - **A module's path does not repeat its package's name**: `link.macho` is `src/macho.hype` of `link`. What would have the

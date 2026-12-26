@@ -217,9 +217,7 @@ impl Cache {
 
     fn tag_name(self: &Self, repository: &Repository, tag: At, hash: ContentHash) -> String {
         let asked = String.from(self.heap, "${*repository}\n${tag} ${hash}")
-        mut bytes = Vec.new(self.heap)
-        digest(self.heap, asked.as_str().as_bytes(), &mut bytes)
-        String.from(self.heap, Digits(bytes: bytes.as_slice()))
+        String.from(self.heap, Digits(bytes: &digest(asked.as_str().as_bytes())))
     }
 }
 
