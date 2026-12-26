@@ -362,13 +362,6 @@ by the bootstrap after each batch: a count over the repository found nothing tha
 
 Each case below is one package. "Refused" cases end in `tests/check/*.err`, with the place given; "accepted" ones in `tests/run/*.out`, with the status.
 
-#### soundness-16. A zero before a width is written
-Files: `library/core/src/fmt.hype`, `check/format.hype`, `format.c`, `docs/DESIGN.md`, `tests/check/err_fmt.hype`, `tests/run/show.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `check/format.hype:43`, `format.c:43`, `core/fmt.hype:104`: `${7:05}` gives `[    7]`. Target: `enum Fill { Spaces, Zeros }` beside the width in the pieces of a number, `Zeros` where the width is written with one `0` before it. The sign is written first, then the zeros, then the digits; an infinity and a NaN are filled with spaces. `Format.read` and `read_format` refuse a width of `0`, one with two zeros before it, and a zero for a text, a `char`, a `bool` or a value with `Show`, in the words for a wrong format.
-      Test, in `tests/run/show.hype`: `7` by `05` is `00007`, `-7` is `-0007`, `-3.14159` by `08.2` is `-0003.14`, `255` by `04x` is `00ff`, `1234` by `02` is `1234`, the least `i64` by `030` has 30 characters, an infinity by `06` is `   inf`. In `err_fmt.hype`: `${n:0}`, `${n:005}`, `${text:05}`. `.0`, `.02` and `10` stay right.
-- [ ] `docs/DESIGN.md:889`: Target: the sentence of batch 16. Test: none, a document.
-
 #### soundness-18. A `dyn` states its associated types
 Files: `compiler/hype/syntax/src/{node,parser/expression}.hype`, `compiler/hype/fmt/src/formatter/expression.hype`, `program/ty.hype`, `program/stated_type.hype` (new), `program/{solve,subst,vtable,regions,names,cpp_names}.hype`, `program/error/trait_error.hype`, `resolve/{types,dyn_types,type_names}.hype`, `check/fit.hype`, `borrowck/same_regions.hype`, `compiler/c/src/syntax/`, `compiler/c/src/sema/{dynamic,traits,associated,same_regions}.c`, `editors/`, `docs/DESIGN.md`, `tests/syntax/`, `tests/fmt/`, `tests/check/err_dyn.hype`, `tests/run/dyn_args.hype`
 Needs: nothing      Waits for the owner: nothing

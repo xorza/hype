@@ -163,13 +163,14 @@ impl CheckError {
             .FormatForm(at) => (
                 message: String.from(
                     program.heap,
-                    "a format is a width, `5`, the digits after a float's point, `.2`, both, `8.2`, or base 16, `x`, with a width before it or none; a number of it is at most 65535",
+                    "a format is a width, `5`, or `05` for zeros before a number, the digits after a float's point, `.2`, both, `8.2`, or base 16, `x`, with a width before it or none; a number of it is at most 65535",
                 ),
                 location: at,
             ),
             .FormatOf(part:, ty:, at:) => {
                 let what = match part {
                     .Width => "a width is for a number, a `bool`, a `char` and a text",
+                    .Zeros => "zeros before a width are for a number",
                     .Precision => "digits after the point are for a float",
                     .Hex => "`x` is for an integer",
                 }
@@ -700,7 +701,7 @@ pub enum AwaitWhy {
 
 /// A part of a substitution's format.
 @derive(Copy, Eq)
-pub enum FormatPart { Width, Precision, Hex }
+pub enum FormatPart { Width, Zeros, Precision, Hex }
 
 /// A function of a number type or of `char` that converts a number, as `DESIGN.md`'s Numbers section
 /// names them.

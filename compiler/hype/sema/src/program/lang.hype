@@ -88,6 +88,7 @@ export enum LangItem {
     Show,
     Writer,
     FmtTy,
+    Fill,
     Piece,
     ShowPiece,
     PanicAt,
@@ -106,7 +107,7 @@ export enum LangItem {
 }
 
 /// Each item, in the order declared.
-pub comptime LANG_ITEMS: Array[LangItem, 82] = [
+pub comptime LANG_ITEMS: Array[LangItem, 83] = [
     LangItem.OptionTy,
     LangItem.ResultTy,
     LangItem.Copy,
@@ -174,6 +175,7 @@ pub comptime LANG_ITEMS: Array[LangItem, 82] = [
     LangItem.Show,
     LangItem.Writer,
     LangItem.FmtTy,
+    LangItem.Fill,
     LangItem.Piece,
     LangItem.ShowPiece,
     LangItem.PanicAt,
@@ -239,6 +241,10 @@ impl PieceKind {
         })
     }
 }
+
+/// A variant of `Fill`: what brings a number to its width. In the order `Fill` declares them.
+@derive(Copy, Eq, VariantIndex)
+pub enum FillKind { Spaces, Zeros }
 
 /// The library item each [`LangItem`] is, where a package declares it.
 pub struct LangItems { defs: Vec[Option[DefId]] }

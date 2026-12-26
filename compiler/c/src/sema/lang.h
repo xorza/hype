@@ -66,6 +66,7 @@ typedef enum {
     LI_SHOW,
     LI_WRITER,
     LI_FMT,
+    LI_FILL,
     LI_PIECE,
     LI_SHOW_PIECE,
     LI_PANIC_AT,

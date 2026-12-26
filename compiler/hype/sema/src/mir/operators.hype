@@ -17,7 +17,7 @@ use program.bench.bench_ty
 use program.def.DefId
 use program.entry.StartError
 use program.instance.{Instance, InstanceId}
-use program.lang.{LangItem, PieceKind}
+use program.lang.{FillKind, LangItem, PieceKind}
 use program.lang_operator.LangOperator
 use program.layouts.position
 use program.solve.builtin_operator
@@ -170,8 +170,19 @@ impl Operators {
         }
         let width = Value.Int(ty: IntType.Usize, bits: 0)
         let width = Operand.Const(self.program.types.values.intern(width))
-        let fields = self.mir.operands.intern(&[value, width])
         let piece = self.mir.push_local(ty)
+        let fields = match kind.number(&self.program.lang_shapes) {
+            Some(_) => {
+                let def = shown_by(self.program, LangItem.Fill)
+                let ty = self.program.types.intern(TyKind.Adt(def:, args: NO_ARGS))
+                let fill = self.mir.push_local(ty)
+                let variant = FillKind.Spaces.variant_index()
+                let made = Rvalue.Variant(ty:, variant:, fields: self.mir.operands.intern(&[]))
+                statements.push(Statement.Assign(place: fill, value: made))
+                self.mir.operands.intern(&[value, width, Operand.Copy(fill)])
+            },
+            None => self.mir.operands.intern(&[value, width]),
+        }
         let made = Rvalue.Variant(ty:, variant: kind.variant_index(), fields:)
         statements.push(Statement.Assign(place: piece, value: made))
         let lent = self.program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: ty))

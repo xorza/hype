@@ -120,12 +120,14 @@ fmt.Show.show[i64]
     _1: &i64
     _2: &mut Writer
     _3: Piece
-    _4: &Piece
+    _4: Fill
+    _5: &Piece
 bb0:
     goto bb2
 bb1:
     return
 bb2:
-    _3 = Piece.Signed(value: *_1, width: 0_usize)
-    _4 = &_3
-    _0 = call fmt.show_piece(_4, move _2) -> bb1
+    _4 = Fill.Spaces
+    _3 = Piece.Signed(value: *_1, width: 0_usize, fill: _4)
+    _5 = &_3
+    _0 = call fmt.show_piece(_5, move _2) -> bb1

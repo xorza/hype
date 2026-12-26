@@ -103,6 +103,21 @@ fn inside(heap: Heap)
     say(heap, "${Some(boxed.move())}")
 }
 
+// A zero before the width has zeros stand between the sign and the digits, and none before what is no number.
+fn zeros(heap: Heap)
+        uses Out {
+    let n = 7_i32
+    let pi = 3.14159_f64
+    say(heap, "[${n:05}] [${-n:05}] [${1234_u16:02}] [${255_u8:04x}] [${-1_i8:05x}] [${0_i32:03}]")
+    say(heap, "[${-9_223_372_036_854_775_808_i64:030}]")
+    say(
+        heap,
+        "[${-pi:08.2}] [${pi:08.2}] [${pi:010}] [${-1.5_f32:08}] [${1e22_f64:08}] [${pi:05.0}]",
+    )
+    say(heap, "[${1.0_f64 / 0.0:06}] [${-1.0_f64 / 0.0:06}] [${0.0_f64 / 0.0:06.2}]")
+    say(heap, "[${pi:.0}] [${pi:.02}] [${n:10}]")
+}
+
 struct Player { name: String, at: Vec2, hp: i32 }
 
 fn main(heap: Heap)
@@ -133,4 +148,5 @@ fn main(heap: Heap)
     inside(heap)
     sizes(heap)
     floats(heap)
+    zeros(heap)
 }

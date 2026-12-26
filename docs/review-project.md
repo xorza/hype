@@ -2,11 +2,11 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 146 batches with 441 items in ten areas. No question for the owner is open.
+There are 145 batches with 439 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
-| `soundness` | rules of the language that are broken, in both compilers | 3 | 13 |
+| `soundness` | rules of the language that are broken, in both compilers | 2 | 11 |
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 21 | 52 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 13 | 31 |
 | `c` | the bootstrap, `compiler/c` | 8 | 23 |
@@ -513,7 +513,6 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| soundness-16 | A zero before a width is written | `${n:05}` gives spaces where every reader expects zeros | - |
 | soundness-18 | A `dyn` states its associated types | `dyn Iterator[Item = i32]`, which is an error until then | - |
 | soundness-19 | A bound states an associated type | `I: Iterator[Item = i32]`, which no generic function can ask for today | soundness-18 |
 | sema-bodies-10 | One NaN for every host | One source gives one program on every host | - |

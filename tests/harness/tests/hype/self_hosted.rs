@@ -1562,7 +1562,7 @@ fn a_command_in_a_workspace_does_what_the_bootstrap_does() {
 }
 
 /// A long function takes memory by its length, not by its square: 4,000 formatted writes are checked
-/// in 84 MB, of which the library takes 44, and 4,000 more take 40 more. Only Linux holds a process to such a limit.
+/// in 92 MB, of which the library takes 44, and 4,000 more take 48 more. Only Linux holds a process to such a limit.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn the_check_of_a_long_function_takes_memory_by_its_length() {
@@ -1570,7 +1570,7 @@ fn the_check_of_a_long_function_takes_memory_by_its_length() {
         return;
     }
     library_beside("self/long");
-    for (write_count, limit_mb) in [(4000, 84), (8000, 124)] {
+    for (write_count, limit_mb) in [(4000, 92), (8000, 140)] {
         let mut text = String::from("use core.fmt.Writer\n\nfn write(out: &mut Writer) {\n");
         for nth in 0..write_count {
             writeln!(

@@ -395,6 +395,16 @@ impl LangShapes {
         self.variant(name, &fields)
     }
 
+    /// The same of a number, which zeros may stand before.
+    fn number_piece(self: &mut Self, name: &Str, value: LangTy) {
+        let fields = [
+            self.field("value", value),
+            self.field("width", LangTy.Int(IntType.Usize)),
+            self.field("fill", LangTy.Item(LangItem.Fill)),
+        ]
+        self.variant(name, &fields)
+    }
+
     fn declare(self: &mut Self) {
         let by_ref = self.reference(Mutability.Shared, LangTy.SelfTy)
         let by_mut = self.reference(Mutability.Mutable, LangTy.SelfTy)
@@ -592,18 +602,23 @@ impl LangShapes {
         let pieces = self.reference(Mutability.Shared, LangTy.Slice(piece))
         let fields = [self.field("pieces", pieces)]
         self.structure(LangItem.FmtTy, "fmt", "Fmt", &[], &fields)
+        // In the order of `FillKind`.
+        self.begin(LangItem.Fill, DefKind.Enum, "fill", "Fill")
+        self.variant("Spaces", &[])
+        self.variant("Zeros", &[])
         // In the order of `PieceKind`.
         self.begin(LangItem.Piece, DefKind.Enum, "piece", "Piece")
         self.piece("Text", text)
-        self.piece("Signed", bits_64(Signedness.Signed))
-        self.piece("Unsigned", bits_64(Signedness.Unsigned))
-        self.piece("Hex", bits_64(Signedness.Unsigned))
-        self.piece("F16", LangTy.Float(FloatType.F32))
-        self.piece("F32", LangTy.Float(FloatType.F32))
-        self.piece("F64", LangTy.Float(FloatType.F64))
+        self.number_piece("Signed", bits_64(Signedness.Signed))
+        self.number_piece("Unsigned", bits_64(Signedness.Unsigned))
+        self.number_piece("Hex", bits_64(Signedness.Unsigned))
+        self.number_piece("F16", LangTy.Float(FloatType.F32))
+        self.number_piece("F32", LangTy.Float(FloatType.F32))
+        self.number_piece("F64", LangTy.Float(FloatType.F64))
         let fields = [
             self.field("value", LangTy.Float(FloatType.F64)),
             self.field("width", LangTy.Int(IntType.Usize)),
+            self.field("fill", LangTy.Item(LangItem.Fill)),
             self.field("precision", LangTy.Int(IntType.Usize)),
         ]
         self.variant("Fixed", &fields)
@@ -918,7 +933,7 @@ test "a shape is told from its parts" fn(heap: Heap) {
         (
             item: LangItem.Piece,
             shape:
-                "`Piece` has the variants `Text`, with `value: &Str` and `width: usize`, `Signed`, with `value: i64` and `width: usize`, `Unsigned`, with `value: u64` and `width: usize`, `Hex`, with `value: u64` and `width: usize`, `F16`, with `value: f32` and `width: usize`, `F32`, with `value: f32` and `width: usize`, `F64`, with `value: f64` and `width: usize`, `Fixed`, with `value: f64`, `width: usize` and `precision: usize`, `Bool`, with `value: bool` and `width: usize`, `Char`, with `value: char` and `width: usize`, and `Value`, with `value: &dyn Show`",
+                "`Piece` has the variants `Text`, with `value: &Str` and `width: usize`, `Signed`, with `value: i64`, `width: usize` and `fill: Fill`, `Unsigned`, with `value: u64`, `width: usize` and `fill: Fill`, `Hex`, with `value: u64`, `width: usize` and `fill: Fill`, `F16`, with `value: f32`, `width: usize` and `fill: Fill`, `F32`, with `value: f32`, `width: usize` and `fill: Fill`, `F64`, with `value: f64`, `width: usize` and `fill: Fill`, `Fixed`, with `value: f64`, `width: usize`, `fill: Fill` and `precision: usize`, `Bool`, with `value: bool` and `width: usize`, `Char`, with `value: char` and `width: usize`, and `Value`, with `value: &dyn Show`",
         ),
         (
             item: LangItem.Iterator,

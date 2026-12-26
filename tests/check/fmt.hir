@@ -23,6 +23,7 @@ main.<Vec2 as Show>.show(self: &Vec2, out: &mut Writer) -> ()
                   Deref: Vec2
                     Binding self: &Vec2
                 width: Literal 0: usize
+                fill: Variant Spaces: Fill
               Variant Text: Piece
                 value: Literal ", ": &Str
                 width: Literal 0: usize
@@ -32,6 +33,7 @@ main.<Vec2 as Show>.show(self: &Vec2, out: &mut Writer) -> ()
                     Deref: Vec2
                       Binding self: &Vec2
                 width: Literal 5: usize
+                fill: Variant Spaces: Fill
                 precision: Literal 1: usize
               Variant Text: Piece
                 value: Literal ")": &Str
@@ -58,6 +60,7 @@ main.values(at: &Vec2, name: &&Str, id: &mut i8) -> ()
                     Deref: i8
                       Binding id: &mut i8
                 width: Literal 0: usize
+                fill: Variant Spaces: Fill
               Variant Text: Piece
                 value: Literal "\n": &Str
                 width: Literal 0: usize

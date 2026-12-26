@@ -7,7 +7,7 @@ use cmp.max
 use elementary.{
     exp32, exp64, inverse32, inverse64, log32, log64, pow32, remainder64, trig32, trig64,
 }
-use fmt.Writer
+use fmt.{Fill, Writer}
 use marker.Copy
 use panic.assert
 
@@ -38,7 +38,7 @@ pub fn of_f16(value: f32) -> Parts {
 
 /// Writes an `f16`, given as the `f32` that has its number, as `Show` does.
 export fn show_f16(value: f32, out: &mut Writer) {
-    show_shortest(of_f16(value), 0, out)
+    show_shortest(of_f16(value), 0, Fill.Spaces, out)
 }
 
 pub fn of_f32(value: f32) -> Parts {
@@ -362,13 +362,13 @@ fn estimate(mantissa: u64, exponent: i64) -> i64 {
 
 /// Writes the fewest digits that read back as `of`, at the right of `width`: with a point, or
 /// with an exponent where it is below `1e-5` or from `1e16` on.
-pub fn show_shortest(of: Parts, width: usize, out: &mut Writer) {
+pub fn show_shortest(of: Parts, width: usize, fill: Fill, out: &mut Writer) {
     if !of.is_number() {
         of.show_name(width, out)
         return
     }
     if of.mantissa == 0 {
-        of.show_sign(width, 3, out)
+        of.show_sign(width, 3, fill, out)
         out.put("0.0")
         return
     }
@@ -388,7 +388,7 @@ pub fn show_shortest(of: Parts, width: usize, out: &mut Writer) {
         if magnitude >= 100 {
             len += 1
         }
-        of.show_sign(width, len, out)
+        of.show_sign(width, len, fill, out)
         put_ascii(&digits.bytes[..1], out)
         if digits.len > 1 {
             out.put(".")
@@ -397,19 +397,19 @@ pub fn show_shortest(of: Parts, width: usize, out: &mut Writer) {
         out.write("e${exponent}")
     } else if point <= 0 {
         let zeros = usize.from(-point)
-        of.show_sign(width, 2 + zeros + digits.len, out)
+        of.show_sign(width, 2 + zeros + digits.len, fill, out)
         out.put("0.")
         put_zeros(zeros, out)
         put_ascii(&digits.bytes[..digits.len], out)
     } else {
         let whole = usize.from(point)
         if whole < digits.len {
-            of.show_sign(width, digits.len + 1, out)
+            of.show_sign(width, digits.len + 1, fill, out)
             put_ascii(&digits.bytes[..whole], out)
             out.put(".")
             put_ascii(&digits.bytes[whole..digits.len], out)
         } else {
-            of.show_sign(width, whole + 2, out)
+            of.show_sign(width, whole + 2, fill, out)
             put_ascii(&digits.bytes[..digits.len], out)
             put_zeros(whole - digits.len, out)
             out.put(".0")
@@ -419,7 +419,7 @@ pub fn show_shortest(of: Parts, width: usize, out: &mut Writer) {
 
 /// Writes `of` with `precision` digits after its point, at the right of `width`: the nearest
 /// such number to exactly what it is, and of two as near the one whose last digit is even.
-pub fn show_fixed(of: Parts, precision: usize, width: usize, out: &mut Writer) {
+pub fn show_fixed(of: Parts, precision: usize, width: usize, fill: Fill, out: &mut Writer) {
     if !of.is_number() {
         of.show_name(width, out)
         return
@@ -444,7 +444,7 @@ pub fn show_fixed(of: Parts, precision: usize, width: usize, out: &mut Writer) {
     let highest = groups[group_count - 1]
     let highest_len = count_digits(highest)
     let point_len = if precision > 0 { precision + 1 } else { 0 }
-    of.show_sign(width, highest_len + (group_count - 1) * 9 + point_len, out)
+    of.show_sign(width, highest_len + (group_count - 1) * 9 + point_len, fill, out)
     put_group(highest, highest_len, out)
     mut at = group_count - 1
     while at > 0 {
@@ -539,7 +539,7 @@ impl Parts {
         }
     }
 
-    /// Writes `inf`, `-inf` or `NaN`, whose sign says nothing.
+    /// Writes `inf`, `-inf` or `NaN`, whose sign says nothing. No zeros stand before a name.
     fn show_name(self: &Self, width: usize, out: &mut Writer) {
         match self.kind {
             .NotANumber => {
@@ -547,18 +547,16 @@ impl Parts {
                 out.put("NaN")
             },
             .Infinite | .Number => {
-                self.show_sign(width, 3, out)
+                self.show_sign(width, 3, Fill.Spaces, out)
                 out.put("inf")
             },
         }
     }
 
     /// Writes what stands before a number's `len` characters.
-    fn show_sign(self: &Self, width: usize, len: usize, out: &mut Writer) {
-        out.pad(width, if self.is_negative { len + 1 } else { len })
-        if self.is_negative {
-            out.put("-")
-        }
+    fn show_sign(self: &Self, width: usize, len: usize, fill: Fill, out: &mut Writer) {
+        let len = if self.is_negative { len + 1 } else { len }
+        out.begin_number(self.is_negative, width, len, fill)
     }
 }
 
