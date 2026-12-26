@@ -4,6 +4,7 @@
 
 use clock.Duration
 use core.alloc.Heap
+use core.number.Parse
 use core.panic.assert
 use core.string.String
 use date.Date
@@ -23,6 +24,6 @@ test "each time has a date, and each date a text" fn(heap: Heap, s: i64, ns: u32
     for s in &[s, s % 100_000_000_000] {
         let time = Time.from_unix(*s, ns % 1_000_000_000)
         assert(time.date().time() == time)
-        assert(Date.parse(String.from(heap, "${time}").as_str()) == Some(time.date()))
+        assert(Date.parse(String.from(heap, "${time}").as_str()) == Ok(time.date()))
     }
 }

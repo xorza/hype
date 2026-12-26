@@ -79,7 +79,7 @@ pub fn at_home(
     job: &mut async fn(&TcpListener) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Send,
 )
         uses Random, Tasks {
-    let weather = Weather(delay_max: Duration(ns: 1_000_000), cuts_max: 0, losses_max: 0)
+    let weather = Weather(delay_max: Duration.from_ms(1), cuts_max: 0, losses_max: 0)
     let world = World.new(heap, weather)
     for name in &["a", "b"] {
         world.name(*name, &[AT.ip])

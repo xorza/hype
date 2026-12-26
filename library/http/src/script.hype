@@ -27,8 +27,6 @@ pub enum Step {
     Wait,
 }
 
-pub comptime SECOND: Duration = Duration(ns: 1_000_000_000)
-
 /// Takes the steps of one connection, and gives how many there are.
 pub async fn follow(heap: Heap, tcp: &TcpStream, steps: &[Step]) -> usize
         uses Net, Tasks {
@@ -50,7 +48,7 @@ pub async fn follow(heap: Heap, tcp: &TcpStream, steps: &[Step]) -> usize
             },
             .Finish => tcp.finish().drop(),
             .Close => break,
-            .Pause(count_s) => Tasks.sleep(Duration(ns: count_s * SECOND.ns)).await().drop(),
+            .Pause(count_s) => Tasks.sleep(Duration.from_s(count_s)).await().drop(),
             .Wait => {
                 let left = heard(heap, tcp, 1000).await()
                 if !left.as_str().is_empty() {

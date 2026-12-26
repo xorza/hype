@@ -21,7 +21,7 @@ use transport.{Over, Transport}
 use way.Way
 
 /// How long nobody is accepted where the system has no more room, as some of those there are will end.
-comptime FULL_WAIT: Duration = Duration(ns: 10_000_000)
+comptime FULL_WAIT: Duration = Duration.from_ms(10)
 
 /// Answers whoever connects to `listener`, and speaks by `over`: `handler` is run with each request, many at once.
 ///

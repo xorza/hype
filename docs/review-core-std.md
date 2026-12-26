@@ -463,21 +463,6 @@ What other parts of the plan take from here:
 | `Variable.value` | `Option[&Str]` | driver-2 | `driver` |
 | `Child.write`, exports for the test runner, `read_file` in `std.fs` | not given | | |
 
-#### core-std-14. Names, texts and small impls of `std`
-Files: `std/{clock,date,process,random}.hype`, `std/date/weekday.hype`, `std/random/handed.hype` (new), `std/net/address.hype`, `library/http/src/{date,method}.hype`, tests with a `Duration`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `std/clock.hype:62`: a `Duration` is a count of nanoseconds at 103 places. Target: `from_s`, `from_ms`, `from_us`, which may be `comptime`; the helpers and constants made again go.
-      Test: `from_s(5).ns == 5_000_000_000`; `from_s(9_223_372_037)` panics, in `tests/run/panic_duration.hype`; `from_us(-3).ns == -3_000`.
-- [ ] `std/net/address.hype:35`, `std/date.hype:129`: three shapes of `parse`. Target: `Parse` for `Ip`, `Address`, `Date` and `Method` in one commit; the error of `Method` is `Malformed`.
-      Test: `Ip.parse("1.2.3")` is an error whose text is `not an address`; "the first line of a request has a method, a target and a version" by `parse`; a function over `T: Parse` reads each of the four.
-- [ ] `library/http/src/date.hype:37`: the day of the week is wrong before 1970. Target: `Date.weekday` by `floored`, and `http` matches on it.
-      Test: second -1 is a Wednesday, 0 a Thursday, `http` writes `Wed, 31 Dec 1969 23:59:59 GMT`.
-- [ ] `std/random/made.hype:323`, `std/tasks/world.hype:223`, `std/net/world_net.hype:211`, `std/random.hype:112`, `library/http/src/client_test.hype:402`, `compiler/hype/driver/src/case_search.hype:304`: one fake written six times. Target: `HandedRandom`.
-      Test: of `[3, 4]` it gives 3, 4, 0, 0; the test that counts the numbers `below` asks for counts them itself.
-- [ ] `Ip`, `Address`, `Duration` and `Instant` have no `Hash`, `StopError` and `Instant` no `Show`, `ArgsError` no `Eq`. Target: the derives. No derived `Hash` for a name of `tls`, whose `Eq` ignores case.
-      Test: a `Map[Address, u32]` finds a key made anew.
-- [ ] `std/process.hype:50`: `INPUT_MAX` does not say bytes. Target: `INPUT_BYTES_MAX`. `show_f16`, `parse_f16_bits` and `CaseNumbers` get a line in `library/AGENTS.md` that says why they are exported.
-
 #### core-std-16. What the language gives: `Hash`, `Ord`, and two intrinsics
 Files: `core/{hash,cmp,intrinsics,map,panic}.hype`, `compiler/hype/sema/src/program/intrinsic.hype`, `compiler/c/src/sema/intrinsic.c` and the solvers of both, `docs/DESIGN.md`, the files with an `Ord` by hand
 Needs: nothing      Waits for the owner: nothing
@@ -605,6 +590,7 @@ Needs: core-std-23      Waits for the owner: nothing
 - **core-std-5.** `find_program` asks `Fs.is_program`, which takes the error of a program of the store, `ERROR_CANT_ACCESS_FILE`, for a yes, instead of its attributes: those also call a link to nothing a program. The folders of `PATH` are
   parted by `folders_of(heap, list, part)`, a list and no closure, as a folder in quotes has a text of its own. The input of 65,536 bytes beside 65 pipes of 1 MiB was tried by hand and is no test, as it takes from every
   other program of the same person.
+- **core-std-14.** `StopError` has no `Show`, as it is must-close and `Show` takes none. A port has no zeros before it either, as a byte of an address, so each address has one text.
 - **core-std-13.** `StopError` stays closed, as a `_` outside would drop the child that a case gives back. `whole_file.make_scratch` stays on folders, as it serves `WriteProgram` too and the cache needs a folder, so
   `WriteNew` has no user in the compiler yet. `Signals.wait`, the operation of the effect, keeps `Stopped`, and `StopRequest.wait` gives `WaitError`. The enum of `tests/run/tasks.hype` stays, as it has a case of its own.
 - **core-std-26.** `Given` has its file and its panic from here on, as `Monitor.wait` puts a must-close value where only it can; `Threads` takes it up in its own batch. A `wait` tells a stop by the place being

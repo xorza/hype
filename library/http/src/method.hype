@@ -1,9 +1,15 @@
 //! What a request asks for.
 
+use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
 use core.marker.Copy
+use core.number.Parse
 use core.panic.{assert, unreachable}
+use core.string.String
+use error.Malformed
+use std.date.Date
+use std.net.address.{Address, Ip}
 use syntax.is_token
 
 /// What a request asks of what its `Url` names, by [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#section-9). `CONNECT` is none
@@ -38,24 +44,18 @@ comptime NAMED: Array[(name: &Str, method: Method), 8] = [
 ]
 
 impl Method {
-    /// The method of a name, whose capitals count: `None` where a method has no such one, it has more than 24 bytes, or it is
-    /// `CONNECT`.
-    export fn parse(name: &Str) -> Option[Method] {
-        Method.of_bytes(name.as_bytes())
-    }
-
-    pub fn of_bytes(name: &[u8]) -> Option[Method] {
+    pub fn of_bytes(name: &[u8]) -> Result[Method, Malformed] {
         for named in &NAMED {
             if named.name.as_bytes() == name {
-                return Some(named.method)
+                return Ok(named.method)
             }
         }
         mut bytes: Array[u8, 24] = Array.filled(0)
         if !is_token(name) || name.len() > bytes.len() || name == "CONNECT".as_bytes() {
-            return None
+            fail Malformed.UnknownMethod
         }
         bytes.as_mut_slice()[..name.len()].copy_from(name)
-        Some(Method.Other(OtherMethod(bytes:, length: u8.wrapping_from(name.len()))))
+        Ok(Method.Other(OtherMethod(bytes:, length: u8.wrapping_from(name.len()))))
     }
 
     export fn as_str(self: &Self) -> &Str {
@@ -81,6 +81,16 @@ impl Method {
     }
 }
 
+/// The method of a name, whose capitals count: an error where a method has no such one, it has more than 24 bytes, or it is
+/// `CONNECT`.
+impl Parse for Method {
+    type Error = Malformed
+
+    fn parse(name: &Str) -> Result[Method, Malformed] {
+        Method.of_bytes(name.as_bytes())
+    }
+}
+
 impl Show for Method {
     fn show(self: &Self, out: &mut Writer) {
         out.put(self.as_str())
@@ -89,17 +99,41 @@ impl Show for Method {
 
 test "a method is what its name says" {
     for named in &NAMED {
-        assert(Method.parse(named.name) == Some(named.method))
+        assert(Method.parse(named.name) == Ok(named.method))
         assert(named.method.as_str() == named.name)
     }
     for name in &["PROPFIND", "get", "VERSION-CONTROL", "ABCDEFGHIJKLMNOPQRSTUVWX"] {
-        let method = Method.parse(*name) else { unreachable() }
+        let method = Method.parse(*name) catch _ { unreachable() }
         assert(method is .Other(_))
         assert(method.as_str() == *name)
     }
     for name in &["", "CONNECT", "A B", "GET ", "ABCDEFGHIJKLMNOPQRSTUVWXY"] {
-        assert(Method.parse(*name) is None)
+        assert(Method.parse(*name) == Err(Malformed.UnknownMethod))
     }
     assert(Method.Put.is_idempotent())
     assert(!Method.Post.is_idempotent())
+}
+
+@when(test)
+fn shown[T: Parse + Show](heap: Heap, text: &Str) -> Option[String] {
+    match T.parse(text) {
+        Ok(value) => Some(String.from(heap, "${value}")),
+        Err(_) => None,
+    }
+}
+
+test "each of what a program reads of a text is read by one trait" fn(heap: Heap) {
+    assert(shown[Method](heap, "PUT") == Some(String.from(heap, "PUT")))
+    assert(shown[Ip](heap, "::1") == Some(String.from(heap, "::1")))
+    assert(shown[Address](heap, "[::1]:2") == Some(String.from(heap, "[::1]:2")))
+    let date = "2026-12-24T18:30:00Z"
+    assert(shown[Date](heap, date) == Some(String.from(heap, date)))
+    for none in &[
+        shown[Method](heap, ""),
+        shown[Ip](heap, ""),
+        shown[Address](heap, ""),
+        shown[Date](heap, ""),
+    ] {
+        assert(none is None)
+    }
 }

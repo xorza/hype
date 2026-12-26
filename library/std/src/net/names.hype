@@ -1,6 +1,7 @@
 //! Which addresses a name is of.
 
 use core.alloc.Heap
+use core.number.Parse
 use core.panic.assert
 use core.target
 use core.target.Os
@@ -15,7 +16,7 @@ comptime NAME_MAX = 253_usize
 
 /// The addresses of a name, of which there is one at least.
 pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], NetError] {
-    if Ip.parse(name) is Some(ip) {
+    if Ip.parse(name) is Ok(ip) {
         return Ok(Vec.from(heap, [ip]))
     }
     if !is_name(name) {

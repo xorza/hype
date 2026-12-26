@@ -42,14 +42,14 @@ export struct Variable { export name: &Str, export value: Option[&Str] }
 export enum Streams {
     /// This program's three streams.
     Shared,
-    /// An input of these bytes, and two outputs that `Child.read` gives. More than `INPUT_MAX` bytes are an
+    /// An input of these bytes, and two outputs that `Child.read` gives. More than `INPUT_BYTES_MAX` bytes are an
     /// error.
     Read(input: &[u8]),
 }
 
 /// How many bytes a child is given as its input at the most: what a pipe holds on each system, so all of them are
 /// there before the child starts, and nobody waits for it to read them.
-export comptime INPUT_MAX = 0x10000_usize
+export comptime INPUT_BYTES_MAX = 0x10000_usize
 
 /// How a child ended. No system has a third way.
 @derive(Copy, Eq)
@@ -229,7 +229,7 @@ impl Processes for SystemProcesses {
                     return Ok(ChildFiles(process: started.process, end: started.end))
                 },
                 .Read(input) => {
-                    if input.len() > INPUT_MAX {
+                    if input.len() > INPUT_BYTES_MAX {
                         fail IoError.InvalidArgument
                     }
                     system.input_of(input)?

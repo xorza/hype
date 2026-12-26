@@ -17,7 +17,7 @@ use std.net.net_error.NetError
 use std.out.Out
 use std.tasks.Tasks
 
-comptime SHORT: Duration = Duration(ns: 5_000_000)
+comptime SHORT: Duration = Duration.from_ms(5)
 
 fn tell[T: Show](line: T)
         uses Out {
@@ -146,7 +146,7 @@ async fn in_pieces(heap: Heap, listener: &TcpListener) -> Result[(), NetError]
     mut is_full = false
     while !is_full {
         let piece = Tasks.timeout(
-            Duration(ns: 50_000_000),
+            Duration.from_ms(50),
             async || near.write_some(bytes.as_slice()).await(),
         ).await()
         match piece {
@@ -446,8 +446,8 @@ async fn kept_alive(listener: &TcpListener) -> Result[(), NetError]
     let (near:, far:) = pair(listener).await()?
     defer near.close()
     defer far.close()
-    let second = Duration(ns: 1_000_000_000)
-    let long = Duration(ns: 32_767_000_000_000)
+    let second = Duration.from_s(1)
+    let long = Duration.from_s(32_767)
     near.keep_alive(Some(KeepAlive(idle: second, interval: second, count: 1)))?
     near.keep_alive(Some(KeepAlive(idle: long, interval: long, count: 127)))?
     far.keep_alive(None)?

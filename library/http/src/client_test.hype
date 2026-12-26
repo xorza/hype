@@ -16,13 +16,14 @@ use headers.Headers
 use length.Length
 use limits.{ClientLimits, MessageLimits}
 use method.Method
-use script.{SECOND, Step, follow, mixed}
+use script.{Step, follow, mixed}
 use status.Status
 use std.clock.{Clock, Duration}
 use std.net.{Net, TcpStream}
 use std.net.address.{Address, Ip}
 use std.net.net_error.NetError
 use std.random.Random
+use std.random.handed.HandedRandom
 use std.tasks.Tasks
 use std.tasks.world.{Weather, World}
 use tls.client.config.ClientConfig
@@ -417,15 +418,6 @@ test "a connection of which more could come is not used again" fn(heap: Heap)
     })
 }
 
-/// Chance that always says the first, by which tasks run in the order they became ready.
-struct Zeros { }
-
-impl Random for Zeros {
-    fn bits(self: &Self) -> u64 {
-        0
-    }
-}
-
 test "a connection that the server ended is not asked" fn(heap: Heap)
         uses Tasks {
     let post = "POST / HTTP/1.1\r\nhost: a\r\ncontent-length: 1\r\n\r\nx"
@@ -437,10 +429,10 @@ test "a connection that the server ended is not asked" fn(heap: Heap)
         Step.Say(TWO),
         Step.Wait,
     ]
-    with Random = Zeros() {
+    with Random = HandedRandom.new(&[]) {
         met(heap, ClientLimits(), &steps, async |client| {
             assert(text_at(heap, client, "http://a/").await().as_str() == "one")
-            Tasks.sleep(SECOND).await().drop()
+            Tasks.sleep(Duration.from_s(1)).await().drop()
             // It could not be asked a second time.
             assert(text_to(heap, client, Method.Post, "http://a/", "x").await().as_str() == "two")
         })
@@ -466,7 +458,7 @@ test "a connection that was quiet for too long is not used again" fn(heap: Heap)
     ] {
         met(heap, ClientLimits(), *steps, async |client| {
             assert(text_at(heap, client, "http://a/").await().as_str() == "one")
-            Tasks.sleep(Duration(ns: *wait_s * 1_000_000_000)).await().drop()
+            Tasks.sleep(Duration.from_s(*wait_s)).await().drop()
             assert(text_at(heap, client, "http://a/2").await().as_str() == "two")
         })
     }
@@ -772,7 +764,7 @@ test "an answer comes while the body is still written" fn(heap: Heap)
         // The server takes its time, which is no failure while the request goes on.
         assert(exchange.answer().await() is Ok(_))
         for (written:, read:) in &[(written: "a", read: "A"), (written: "b", read: "B")] {
-            Tasks.sleep(Duration(ns: 70 * SECOND.ns)).await().drop()
+            Tasks.sleep(Duration.from_s(70)).await().drop()
             let both = Tasks.join(
                 async || exchange.write(written.as_bytes()).await(),
                 async || exchange.body.read(room.as_mut_slice()).await(),
@@ -791,7 +783,7 @@ test "an answer comes while the body is still written" fn(heap: Heap)
 async fn write_slowly(exchange: &Exchange)
         uses Clock, Net, Random, Tasks {
     assert(exchange.write("a".as_bytes()).await() == Ok(()))
-    Tasks.sleep(Duration(ns: 70 * SECOND.ns)).await().drop()
+    Tasks.sleep(Duration.from_s(70)).await().drop()
     assert(exchange.write("b".as_bytes()).await() == Ok(()))
     assert(exchange.finish().await() == Ok(()))
 }
@@ -831,8 +823,8 @@ test "an answer that is still to come is waited for anew behind the request" fn(
                 let start = Clock.now()
                 assert(slowly_asked(heap, client, "http://a/", *is_beside).await().as_str() == end)
                 let waited = Clock.now() - start
-                assert(waited >= Duration(ns: end_s * SECOND.ns))
-                assert(waited < Duration(ns: (end_s + 1) * SECOND.ns))
+                assert(waited >= Duration.from_s(end_s))
+                assert(waited < Duration.from_s(end_s + 1))
             })
         }
     }
@@ -907,9 +899,9 @@ test "a server that says nothing is waited for as long as was said" fn(heap: Hea
             let start = Clock.now()
             assert(text_at(heap, client, "http://a/").await().as_str() == "the time is up")
             let waited = Clock.now() - start
-            assert(waited > Duration(ns: *wait_s * SECOND.ns))
+            assert(waited > Duration.from_s(*wait_s))
             // Up to 100 ms for each thing that is on its way.
-            assert(waited < Duration(ns: (*wait_s + 1) * SECOND.ns))
+            assert(waited < Duration.from_s(*wait_s + 1))
         })
     }
 }
@@ -921,7 +913,7 @@ test "a server that is not reached is given up, and so is its place" fn(heap: He
     met(heap, ClientLimits(connection_count_max: 1), &steps, async |client| {
         let start = Clock.now()
         assert(text_at(heap, client, "http://192.0.2.9/").await().as_str() == "the time is up")
-        assert(Clock.now() - start == Duration(ns: 30 * SECOND.ns))
+        assert(Clock.now() - start == Duration.from_s(30))
         assert(text_at(heap, client, "http://a/").await().as_str() == "one")
     })
 }
@@ -963,7 +955,7 @@ test "a request that is stopped takes no connection from another" fn(heap: Heap)
                             if !*is_last {
                                 let raced = Tasks.race(
                                     async || {
-                                        Tasks.sleep(SECOND).await().drop()
+                                        Tasks.sleep(Duration.from_s(1)).await().drop()
                                         text_at(heap, &client, "http://a/").await()
                                     },
                                     async || (),
@@ -996,7 +988,7 @@ test "a request waits for its turn where each connection is used" fn(heap: Heap)
     ]
     met(heap, ClientLimits(connection_count_max: 1), &steps, async |client| {
         let both = Tasks.join(async || text_at(heap, client, "http://a/").await(), async || {
-            Tasks.sleep(Duration(ns: 1000)).await().drop()
+            Tasks.sleep(Duration.from_us(1)).await().drop()
             text_at(heap, client, "http://b/").await()
         }).await()
         assert(both.left.as_str() == "one")

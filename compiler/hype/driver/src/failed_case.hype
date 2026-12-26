@@ -55,7 +55,7 @@ impl CaseTest {
     fn smaller(self: Self, heap: Heap, alone: Alone, left: &mut Duration) -> TestEnd
             uses Clock, Processes, Threads {
         let Alone(nth:, outcome:, took:) = alone.move()
-        let longest = Duration(ns: max(took.ns * LONGER_MAX, TRY_MIN_S * 1_000_000_000))
+        let longest = max(Duration(ns: took.ns * LONGER_MAX), Duration.from_s(TRY_MIN_S))
         let start = Clock.now()
         mut tries = Tries(
             test: self,
@@ -177,7 +177,7 @@ impl Tries {
                     is_cut.store(true)
                     None
                 } else {
-                    let asked = now + Duration(ns: ASKED_MS * 1_000_000)
+                    let asked = now + Duration.from_ms(ASKED_MS)
                     Some(min(asked, min(until, own_end)))
                 }
             }
@@ -395,7 +395,7 @@ test "what is after a try that fails is ended, and what is before it is waited f
     let children = ScriptedChildren.new(heap, Statuses())
     let numbers = |number: u64| Numbers(of_values: Vec.from(heap, [number]), of_test: Vec.new(heap))
     let start = Clock.now()
-    let second = Duration(ns: 1_000_000_000)
+    let second = Duration.from_s(1)
     mut tries = Tries(
         test: CaseTest(
             place: TestPlace(executable: "x", folder: "."),

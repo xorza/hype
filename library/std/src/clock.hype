@@ -2,6 +2,7 @@
 
 use core.cmp.{Eq, Ord, Ordering}
 use core.fmt.{Show, Writer}
+use core.hash.Hash
 use core.marker.Copy
 use core.ops.{Add, Sub}
 use platform.system
@@ -30,7 +31,7 @@ impl Clock for SystemClock {
 }
 
 /// A moment of one run of a program: nanoseconds from a start the system chose.
-@derive(Eq)
+@derive(Eq, Hash, Show)
 export struct Instant { export ns: i64 }
 
 impl Copy for Instant { }
@@ -58,10 +59,25 @@ impl Add[Duration] for Instant {
 }
 
 /// A length of time in nanoseconds, below zero where it runs back: 292 years either way.
-@derive(Eq)
+@derive(Eq, Hash)
 export struct Duration { export ns: i64 }
 
 impl Copy for Duration { }
+
+/// Each is a panic where the time is past the longest there is.
+impl Duration {
+    export fn from_s(count: i64) -> Duration {
+        Duration(ns: count * 1_000_000_000)
+    }
+
+    export fn from_ms(count: i64) -> Duration {
+        Duration(ns: count * 1_000_000)
+    }
+
+    export fn from_us(count: i64) -> Duration {
+        Duration(ns: count * 1_000)
+    }
+}
 
 impl Add[Duration] for Duration {
     type Output = Duration

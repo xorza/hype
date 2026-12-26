@@ -66,13 +66,7 @@ async fn serve(
     len: usize,
 ) -> Result[(), TlsError]
         uses Clock, Net, Out, Random, Tasks {
-    let stream = TlsStream.accept(
-        heap,
-        tcp.move(),
-        config,
-        protocols,
-        Duration(ns: 10_000_000_000),
-    ).await()?
+    let stream = TlsStream.accept(heap, tcp.move(), config, protocols, Duration.from_s(10)).await()?
     defer stream.close()
     let protocol = stream.protocol(heap) else { String.from(heap, "-") }
     let is_known = !stream.peer_certificates(heap).is_empty()

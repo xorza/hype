@@ -11,6 +11,7 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use random.{Random, SeededRandom}
+use random.handed.HandedRandom
 
 /// A type whose values can be made by chance. By `@derive(Made)` a struct's is made of each field's, in the
 /// order they are declared, and an enum's of any variant, each as likely.
@@ -320,16 +321,6 @@ impl[T: Made, comptime N: usize] Made for Array[T, N] {
     }
 }
 
-/// Gives zeros for good.
-@when(test)
-struct Zeros { }
-
-impl Random for Zeros {
-    fn bits(self: &Self) -> u64 {
-        0
-    }
-}
-
 @when(test)
 @derive(Made, Show)
 struct Order { id: u32, tags: Vec[String], is_paid: bool }
@@ -352,7 +343,7 @@ fn made_of[T: Made + Show](heap: Heap, seed: u64, count: usize) -> String {
 
 @when(test)
 fn simplest[T: Made + Show](heap: Heap) -> String {
-    with Random = Zeros() { String.from(heap, "${T.made(heap)}") }
+    with Random = HandedRandom.new(&[]) { String.from(heap, "${T.made(heap)}") }
 }
 
 test "zeros make the simplest value" fn(heap: Heap) {

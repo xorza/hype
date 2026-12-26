@@ -14,7 +14,7 @@ use core.vec.Vec
 use fs.{FileInfo, FileKind, OpenMode}
 use intrinsics.{atomic_compare_swap, atomic_load, fault_entry, start_data}
 use platform.{linux, linux_child, macos, macos_child, windows, windows_child, windows_folder}
-use process.{ChildFiles, Command, Ended, INPUT_MAX, Pipe, Ready, Started}
+use process.{ChildFiles, Command, Ended, INPUT_BYTES_MAX, Pipe, Ready, Started}
 use time.Time
 
 /// The most bytes of a path, with a zero that ends it.
@@ -807,7 +807,7 @@ pub unsafe fn start_child(
     }
 }
 
-/// A file a child is given as an input that has `bytes`, `INPUT_MAX` at most, and then its end.
+/// A file a child is given as an input that has `bytes`, `INPUT_BYTES_MAX` at most, and then its end.
 pub unsafe fn input_of(bytes: &[u8]) -> Result[i32, IoError] {
     unsafe {
         if bytes.is_empty() {
@@ -953,7 +953,7 @@ test "a file is ready where it holds something or is at its end" {
 }
 
 test "an input holds as many bytes as one is given at the most" fn(heap: Heap) {
-    for len in &[1_usize, 8, INPUT_MAX - 1, INPUT_MAX] {
+    for len in &[1_usize, 8, INPUT_BYTES_MAX - 1, INPUT_BYTES_MAX] {
         let bytes = (0..*len).map(|at| u8.wrapping_from(at * 7)).collect(heap)
         // It waits for nobody to read it.
         let input = unsafe { input_of(bytes.as_slice()) } catch why { panic("${why}") }

@@ -6,7 +6,6 @@ use core.panic.assert
 use core.string.String
 use std.time.Time
 
-comptime DAYS: Array[&Str, 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 comptime MONTHS: Array[&Str, 12] = [
     "Jan",
     "Feb",
@@ -22,8 +21,6 @@ comptime MONTHS: Array[&Str, 12] = [
     "Dec",
 ]
 
-comptime S_PER_DAY = 86_400_i64
-
 /// A number in two digits.
 struct Two { n: u8 }
 
@@ -36,9 +33,16 @@ impl Show for Two {
 /// A moment as `date` has it, by [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110#section-5.6.7): `Sun, 06 Nov 1994 08:49:37 GMT`.
 pub fn date_of(heap: Heap, time: Time) -> String {
     let date = time.date()
-    // The first day of 1970 was a Thursday. No clock says a year of other than four digits.
-    let days = (time.unix_s() - time.unix_s() % S_PER_DAY) / S_PER_DAY
-    let day = DAYS[usize.wrapping_from((days % 7 + 11) % 7)]
+    let day = match date.weekday() {
+        .Monday => "Mon",
+        .Tuesday => "Tue",
+        .Wednesday => "Wed",
+        .Thursday => "Thu",
+        .Friday => "Fri",
+        .Saturday => "Sat",
+        .Sunday => "Sun",
+    }
+    // No clock says a year of other than four digits.
     let month = MONTHS[usize.from(date.month()) - 1]
     String.from(
         heap,
@@ -49,6 +53,7 @@ pub fn date_of(heap: Heap, time: Time) -> String {
 test "a moment is written as a header has it" fn(heap: Heap) {
     for (unix_s:, text:) in &[
         (unix_s: 0_i64, text: "Thu, 01 Jan 1970 00:00:00 GMT"),
+        (unix_s: -1, text: "Wed, 31 Dec 1969 23:59:59 GMT"),
         (unix_s: 784_111_777, text: "Sun, 06 Nov 1994 08:49:37 GMT"),
         (unix_s: 951_868_799, text: "Tue, 29 Feb 2000 23:59:59 GMT"),
         (unix_s: 4_102_444_799, text: "Thu, 31 Dec 2099 23:59:59 GMT"),

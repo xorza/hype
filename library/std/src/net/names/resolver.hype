@@ -268,9 +268,7 @@ impl Exchange for Scripted {
             .Error(error) => fail error,
             .Silence => {
                 with Tasks = SystemTasks() {
-                    Tasks.sleep(Duration(ns: 1_000_000_000_000)).await() catch _ {
-                        fail NetError.Stopped
-                    }
+                    Tasks.sleep(Duration.from_s(1000)).await() catch _ { fail NetError.Stopped }
                 }
                 panic("nobody waits so long")
             },
@@ -303,7 +301,7 @@ fn looked_up(
         servers: Vec.new(heap),
         search: Vec.new(heap),
         dots: asking.dots,
-        wait: Duration(ns: 5_000_000_000),
+        wait: Duration.from_s(5),
         attempts: 2,
     )
     for nth in 1..=asking.count {

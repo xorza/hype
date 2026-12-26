@@ -77,7 +77,7 @@ async fn main(heap: Heap) -> u8
     }
     let count = u32.parse(args[5]) catch _ { panic("no count") }
     let at_once = usize.parse(args[6]) catch _ { panic("not how many at once") }
-    let method = Method.parse(args[7]) else { panic("no method") }
+    let method = Method.parse(args[7]) catch _ { panic("no method") }
     let url = Url.parse(heap, args[8]) catch why { panic("${why}") }
     let turn = Mutex.new(())
     let asked = Asked(method:, url: &url, length:, input: input.as_str(), turn: &turn)

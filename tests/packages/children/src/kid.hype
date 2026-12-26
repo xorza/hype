@@ -51,7 +51,7 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
                 Out.write_error(HUNDRED.as_bytes())?
             }
         },
-        "wait" => pass(Duration(ns: 5_000_000_000)),
+        "wait" => pass(Duration.from_s(5)),
         "folder" => Out.print(Fs.real_path(heap, ".")?.as_str()),
         "files" => {
             mut room = [0_u8, 0, 0, 0]
@@ -99,7 +99,7 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
         "chatter" => {
             // Until nobody reads it.
             let start = Clock.now()
-            while Clock.now() - start < Duration(ns: 5_000_000_000) {
+            while Clock.now() - start < Duration.from_s(5) {
                 Out.write(HUNDRED.as_bytes())?
             }
         },

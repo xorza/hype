@@ -18,7 +18,7 @@ use time.Time
 export struct Bench { heap: Heap }
 
 /// How long a turn goes on before a run counts, and then how long it runs.
-comptime TURN = Duration(ns: 100_000_000)
+comptime TURN = Duration.from_ms(100)
 /// How long a run is to take: long beside a reading of the clock, and short beside a turn.
 comptime RUN_NS = 1_000_000_u64
 /// How many calls a run has at the most.

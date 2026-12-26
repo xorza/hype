@@ -190,8 +190,14 @@ and the GPU, and [`window`](window/AGENTS.md) and [`gpu`](gpu/AGENTS.md) are wha
 - **A `Date` is in UTC, and its text is RFC 3339's with a `Z`**, one text for each date, written and read. Refused: `Time` alone, by which each program
   computes the calendar; time zones, whose table changes some times a year and is another on Windows; a text with an offset, `+02:00`, of
   which the date would not be the one written.
+- **What a text states whole is read by the trait `Parse`**, as a number is: an `Ip`, an `Address`, a `Date` and a `Method` of `http`, each with an error of
+  its own that has a text, as Rust's [`FromStr` for `IpAddr`](https://doc.rust-lang.org/std/net/enum.IpAddr.html). A number in an address has no zeros before it, a
+  port neither, which some read as the mark of base 8. Refused: an `Option`, a second shape for one thing. A `Url` takes a heap, and the names of `tls` borrow
+  their text, which the trait cannot give.
+- **A `Duration` is written `Duration.from_s(5)`, `from_ms` or `from_us`**, beside `Duration(ns:)`. Refused: `Duration.s(5)`, which reads as a field; more units, which
+  a number times 60 has.
 - **Random numbers are one effect, `Random`, with one operation, 64 bits**, and `below`, `fraction`, `pick`, `shuffle` and `fill` are written over it once. A
-  program starts with the system's, which nobody can guess, and a test or a game puts a `SeededRandom` in the place. Refused: an effect for secrets and a
+  program starts with the system's, which nobody can guess, and a test or a game puts a `SeededRandom` in the place, or a `HandedRandom`, which gives the words it was handed and then zeros. Refused: an effect for secrets and a
   generator passed by hand, as [Go](https://go.dev/blog/randv2) and [Rust](https://docs.rs/rand/latest/rand/) part them, two ways to ask for a number;
   a buffer of the system's numbers, global state. Cost: a caller can hand a library that makes a key numbers that can be guessed, and each of the
   system's is a call to it.
@@ -206,7 +212,8 @@ and the GPU, and [`window`](window/AGENTS.md) and [`gpu`](gpu/AGENTS.md) are wha
 - **The numbers of a test follow from its name, and a case has two rows of them**, one for its values and one for what it asks `Random` for itself, so
   one more of either moves none of the other. Its values are made of 4,096 by chance and then zeros, so one that holds its own type ends, and
   of more than 65,536 is a panic. The test's own go on by chance. Refused: zeros there too, by which a test that shuffles a long list would
-  shuffle a part of it, and not say so.
+  shuffle a part of it, and not say so. `CaseNumbers`
+  is exported for the compiler, which makes the same ones to look for a smaller case.
 - **What runs the cases is three `@lang` functions of `std.random`**, which the compiler's own start of a test calls, so a test that takes nothing by
   chance has none of it. What an executable of tests is asked for by its arguments is theirs to read.
 - **A made number has first a count of bits and then those, and is an end of its type one time in ten**, so 3 comes as often as what is past 2^62.
@@ -294,7 +301,8 @@ and the GPU, and [`window`](window/AGENTS.md) and [`gpu`](gpu/AGENTS.md) are wha
   input](../docs/research/2026-12-25-f16.md#is-it-rounded-once), all 65,536 of each held by a test. Refused: the `f32`'s, wrong for 29 of them; code of its own,
   faster, until a program needs it.
 - **An `f16` has a module of its own, and `core` names the type nowhere else but in an `impl` for it**, as [the bootstrap](../compiler/c/AGENTS.md)
-  knows no such type. `Piece.F16` holds an `f32`, which has the number exactly, and `parse` hands the bits over by a pointer.
+  knows no such type. `Piece.F16` holds an `f32`, which has the number exactly, and `parse` hands the bits over by a pointer. `show_f16` and `parse_f16_bits` are exported for the
+  compiler, which the bootstrap builds, so it prints and reads one with no `f16`.
 - **Those of an `f64` have a first step in two floats, right to 2^-72 of the result, and one second step for all**, in numbers of 320 bits, which
   says on which side of the middle between two floats the result is, [Ziv's](https://dl.acm.org/doi/10.1145/114697.116813) way. The bound the first is trusted to is
   2^-68, 16 times what [was measured](../docs/research/2026-12-24-hidden-tags-and-library.md#functions-of-floats) at the most. `asin`, `acos`, `atan` and `atan2` are one function of a point. Refused:

@@ -231,7 +231,7 @@ impl Answer {
 /// How much is read of a body that nobody asked for, and for how long, so that its connection is kept: more costs as much as
 /// another connection.
 comptime LEFT_MAX = 4096_usize
-comptime LEFT_TIME: Duration = Duration(ns: 100_000_000)
+comptime LEFT_TIME: Duration = Duration.from_ms(100)
 
 /// How often a request is sent again, as it did not come to the server or was refused unseen.
 comptime AGAIN_COUNT_MAX = 3_usize

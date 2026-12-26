@@ -7,6 +7,7 @@ use core.cmp.Eq
 use core.fmt.{Show, Writer}
 use core.iter.Iterator
 use core.marker.Copy
+use core.number.Parse
 use core.panic.{assert, panic}
 use core.string.String
 use std.net.address.Ip
@@ -27,7 +28,7 @@ impl ServerName {
         if DnsName.parse(text) is Some(name) {
             return Some(ServerName.DnsName(name))
         }
-        Some(ServerName.IpAddress(Ip.parse(text)?))
+        Some(ServerName.IpAddress(Ip.parse(text) catch _ { return None }))
     }
 }
 

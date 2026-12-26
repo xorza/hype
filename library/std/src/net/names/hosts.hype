@@ -2,7 +2,8 @@
 
 use core.alloc.Heap
 use core.iter.Iterator
-use core.panic.assert
+use core.number.Parse
+use core.panic.{assert, panic}
 use core.vec.Vec
 use net.address.Ip
 use net.names
@@ -17,7 +18,7 @@ pub(parent) fn find(text: &Str, name: &Str, into: &mut Vec[Ip]) {
         }
         mut words = told.split_whitespace()
         let first = words.next() else { continue }
-        let ip = Ip.parse(first) else { continue }
+        let ip = Ip.parse(first) catch _ { continue }
         for word in words.move() {
             if plain.eq_ignoring_ascii_case(word.strip_suffix(".") else { word }) {
                 names.keep(ip, into)
@@ -28,11 +29,12 @@ pub(parent) fn find(text: &Str, name: &Str, into: &mut Vec[Ip]) {
 }
 
 test "a name is found in the lines that have it" fn(heap: Heap) {
+    let three = Ip.parse("::3") catch _ { panic("an address") }
     let text =
         "# 10.0.0.1 one\n10.0.0.2\tone  two # three\n\nno address one\n::3 TWO. two\n10.0.0.4 twofold"
     let cases = [
         (name: "one", ips: [Some(Ip.V4([10, 0, 0, 2])), None]),
-        (name: "two.", ips: [Some(Ip.V4([10, 0, 0, 2])), Ip.parse("::3")]),
+        (name: "two.", ips: [Some(Ip.V4([10, 0, 0, 2])), Some(three)]),
         (name: "three", ips: [None, None]),
         (name: "address", ips: [None, None]),
     ]

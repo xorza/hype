@@ -165,9 +165,7 @@ impl Fields {
         if !is_token(method.as_str().as_bytes()) {
             fail HttpError.Malformed(Malformed.BadFirstLine)
         }
-        let method = Method.of_bytes(method.as_str().as_bytes()) else {
-            fail HttpError.Malformed(Malformed.UnknownMethod)
-        }
+        let method = Method.of_bytes(method.as_str().as_bytes())?
         let scheme = scheme.move() else { fail HttpError.Malformed(Malformed.BadFirstLine) }
         if Scheme.of(scheme.as_str()) is None {
             fail HttpError.Malformed(Malformed.BadFirstLine)

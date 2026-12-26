@@ -247,7 +247,7 @@ test "who waits for room is told of none because the other end writes no more" a
     assert(far.finish() is Ok(_))
     mut bytes: Array[u8, 4096] = Array.filled(1)
     assert(unsafe { read(near, &mut bytes).await() } == Ok(0))
-    let long = Duration(ns: 50_000_000)
+    let long = Duration.from_ms(50)
     // Until nothing more goes, also once the other end has taken what it has room for.
     loop {
         let written = Tasks.timeout(long, async || unsafe {

@@ -35,11 +35,7 @@ impl From[TimedOut] for Error {
     }
 }
 
-comptime LONG: Duration = Duration(ns: 100_000_000_000)
-
-fn ms(count: i64) -> Duration {
-    Duration(ns: count * 1_000_000)
-}
+comptime LONG: Duration = Duration.from_s(100)
 
 struct Log { lines: Mutex[Vec[String]], heap: Heap }
 
@@ -92,13 +88,13 @@ fn busy(time: Duration)
 
 async fn late_value() -> Result[u32, Error]
         uses Clock {
-    busy(ms(5))
+    busy(Duration.from_ms(5))
     Ok(7)
 }
 
 async fn late_error() -> Result[u32, Error]
         uses Clock, Tasks {
-    busy(ms(5))
+    busy(Duration.from_ms(5))
     // The timer is looked after as the task waits.
     Tasks.sleep(LONG).await().drop()
     fail Error.Own
@@ -127,7 +123,7 @@ async fn sum(heap: Heap, numbers: &[u64]) -> u64
     if numbers.len() <= 4 {
         mut sum = 0_u64
         for number in numbers {
-            Tasks.sleep(ms(0)).await().drop()
+            Tasks.sleep(Duration.from_ms(0)).await().drop()
             sum += *number
         }
         return sum
@@ -159,14 +155,14 @@ async fn held(heap: Heap) -> Result[u64, Error]
 async fn in_arena(arena: &Arena, first: &u64) -> Result[u64, Error]
         uses Tasks {
     let second = Box.new(arena, *first + 1)
-    Tasks.sleep(ms(1)).await()?
+    Tasks.sleep(Duration.from_ms(1)).await()?
     Ok(*first + *second)
 }
 
 async fn fill(buffer: &mut [u8])
         uses Tasks {
     for at in 0..buffer.len() {
-        Tasks.sleep(ms(1)).await().drop()
+        Tasks.sleep(Duration.from_ms(1)).await().drop()
         buffer[at] = u8.from(at) + 1
     }
 }
@@ -176,20 +172,20 @@ async fn main(heap: Heap) -> Result[(), Error]
     let log = Log(lines: Mutex.new(Vec.new(heap)), heap:)
 
     let joined = Tasks.join(
-        async || after(ms(100), &log, "slow").await(),
-        async || after(ms(1), &log, "quick").await() is Ok(_),
+        async || after(Duration.from_ms(100), &log, "slow").await(),
+        async || after(Duration.from_ms(1), &log, "quick").await() is Ok(_),
     ).await()
     log.tell("join: ${joined.left} ${joined.right}")
 
     let failed = Tasks.join(
         async || early_error().await(),
-        async || after(ms(5), &log, "still ran").await(),
+        async || after(Duration.from_ms(5), &log, "still ran").await(),
     ).await()
     log.tell("join: ${failed.left} ${failed.right}")
 
     let raced = Tasks.race(
         async || waits_twice(&log).await(),
-        async || after(ms(1), &log, "first").await(),
+        async || after(Duration.from_ms(1), &log, "first").await(),
     ).await()
     log.tell("race: ${raced.left} ${raced.right}")
 
@@ -198,12 +194,12 @@ async fn main(heap: Heap) -> Result[(), Error]
     log.tell("race: ${even.left} ${even.right}")
 
     let results = [
-        Tasks.timeout(ms(1), async || late_value().await()).await(),
-        Tasks.timeout(ms(1), async || late_error().await()).await(),
-        Tasks.timeout(ms(1), async || long().await()).await(),
+        Tasks.timeout(Duration.from_ms(1), async || late_value().await()).await(),
+        Tasks.timeout(Duration.from_ms(1), async || late_error().await()).await(),
+        Tasks.timeout(Duration.from_ms(1), async || long().await()).await(),
         Tasks.timeout(LONG, async || early_error().await()).await(),
-        Tasks.timeout(ms(-1), async || long().await()).await(),
-        Tasks.timeout(ms(1), async || inner(&log).await()).await(),
+        Tasks.timeout(Duration.from_ms(-1), async || long().await()).await(),
+        Tasks.timeout(Duration.from_ms(1), async || inner(&log).await()).await(),
     ]
     for result in &results {
         log.add("${result}")
@@ -212,7 +208,7 @@ async fn main(heap: Heap) -> Result[(), Error]
 
     let stopped = Tasks.race(
         async || inner(&log).await(),
-        async || after(ms(1), &log, "first").await(),
+        async || after(Duration.from_ms(1), &log, "first").await(),
     ).await()
     log.tell("race: ${stopped.left} ${stopped.right}")
 
@@ -220,7 +216,7 @@ async fn main(heap: Heap) -> Result[(), Error]
     let blocked = Tasks.race(
         async || {
             let value = Tasks.blocking(|| {
-                busy(ms(5))
+                busy(Duration.from_ms(5))
                 41_u32
             }).await()
             value + 1
@@ -240,9 +236,9 @@ async fn main(heap: Heap) -> Result[(), Error]
         async || Env.var("HYPE_NOT_SET") is Ok(None),
     ).await()
     log.tell("env: ${read.left} ${read.right}")
-    log.tell("sleep: ${Tasks.sleep(ms(-5)).await() is Ok(_)}")
+    log.tell("sleep: ${Tasks.sleep(Duration.from_ms(-5)).await() is Ok(_)}")
 
     // Its error ends the program.
-    Tasks.timeout(ms(1), async || long().await()).await()?.drop()
+    Tasks.timeout(Duration.from_ms(1), async || long().await()).await()?.drop()
     Ok(())
 }

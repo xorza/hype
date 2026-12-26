@@ -92,7 +92,7 @@ impl RequestLine {
             fail Malformed.BadFirstLine
         }
         let version = Version.parse(&rest[second + 1..])?
-        let method = Method.of_bytes(&line[..first]) else { fail Malformed.UnknownMethod }
+        let method = Method.of_bytes(&line[..first])?
         let target = &rest[..second]
         if !is_target(target) {
             fail Malformed.BadTarget

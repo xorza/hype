@@ -14,6 +14,7 @@ use net.net_error.NetError
 use net.network.Answer
 use net.socket.{Accepted, Bound, Received}
 use random.{Random, SeededRandom}
+use random.handed.HandedRandom
 use tasks.{Tasks, task}
 use tasks.source.{Side, Source}
 use tasks.task.{Task, spend, this_task}
@@ -224,15 +225,6 @@ impl Net for WorldNet {
     }
 }
 
-@when(test)
-struct Zeros { }
-
-impl Random for Zeros {
-    fn bits(self: &Self) -> u64 {
-        0
-    }
-}
-
 /// Reads until the other end writes no more.
 @when(test)
 async fn read_all(heap: Heap, stream: &TcpStream) -> Result[Vec[u8], NetError]
@@ -377,7 +369,7 @@ test "a connection by name that is stopped says so" fn(heap: Heap)
         let both = world.run(
             async || Tasks.race(
                 async || connected_to(heap).await(),
-                async || Tasks.sleep(Duration(ns: 5_000_000)).await().drop(),
+                async || Tasks.sleep(Duration.from_ms(5)).await().drop(),
             ).await(),
         )
         assert(both.left == Err(NetError.Stopped))
@@ -477,7 +469,7 @@ test "a connection is cut now and then, where the weather is so" fn(heap: Heap)
 test "what is sent takes ten microseconds at the least" fn(heap: Heap)
         uses Tasks {
     let world = World.new(heap, Weather.USUAL)
-    with Random = Zeros() {
+    with Random = HandedRandom.new(&[]) {
         assert(asked(heap, &world, &[1]) is Ok(_))
     }
     // The connection, what is asked and what is answered.
@@ -493,7 +485,7 @@ test "an address that is silent never answers, and the others do" fn(heap: Heap)
         world.run(async || {
             let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
             defer listener.close()
-            let time = Duration(ns: 1_000_000_000)
+            let time = Duration.from_s(1)
             let at = Address(ip: silent, port: 80)
             let late = Tasks.timeout(time, async || Net.connect_to(at).await()).await()
             assert(error_of(late.move(), |stream| stream.close()) == NetError.TimedOut)
@@ -509,7 +501,7 @@ test "an address that is silent never answers, and the others do" fn(heap: Heap)
 test "what is written at once waits for no room and no other task" fn(heap: Heap)
         uses Tasks {
     let world = World.new(heap, Weather.USUAL)
-    with Random = Zeros() {
+    with Random = HandedRandom.new(&[]) {
         with Net = world.net() {
             world.run(async || {
                 let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
@@ -599,7 +591,7 @@ async fn pair(listener: &TcpListener) -> (near: TcpStream, far: TcpStream) from 
 }
 
 @when(test)
-comptime LONG: Duration = Duration(ns: 1_000_000_000)
+comptime LONG: Duration = Duration.from_s(1)
 
 test "a connection holds 64 KiB that nobody reads" fn(heap: Heap)
         uses Random, Tasks {

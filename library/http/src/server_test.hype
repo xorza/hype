@@ -15,7 +15,7 @@ use length.Length
 use limits.{MessageLimits, ServerLimits}
 use method.Method
 use request.Request
-use script.{SECOND, Step, follow, heard, mixed}
+use script.{Step, follow, heard, mixed}
 use server.serve
 use status.Status
 use std.channel.Channel
@@ -37,7 +37,7 @@ fn met(
 )
         uses Random, Tasks {
     // All that goes over one connection does in the second that the world starts at.
-    let weather = Weather(delay_max: Duration(ns: 1_000_000), cuts_max: 0, losses_max: 0)
+    let weather = Weather(delay_max: Duration.from_ms(1), cuts_max: 0, losses_max: 0)
     let world = World.new(heap, weather)
     with Net = world.net() {
         with Clock = world.clock() {
@@ -628,12 +628,12 @@ test "a server that is to stop answers those there are, and takes no more" fn(he
                                 async || stopped.receive().await().drop(),
                                 async |request| {
                                     is_asked.close()
-                                    Tasks.sleep(Duration(ns: *count_s * SECOND.ns)).await().drop()
+                                    Tasks.sleep(Duration.from_s(*count_s)).await().drop()
                                     by_path(heap, request.move()).await()
                                 },
                             ).await()
                             assert(result == Ok(()))
-                            Clock.now().ns / SECOND.ns
+                            Clock.now().ns / Duration.from_s(1).ns
                         },
                         async || {
                             let quiet = connected().await()
@@ -642,7 +642,7 @@ test "a server that is to stop answers those there are, and takes no more" fn(he
                             is_asked.receive().await().drop()
                             stopped.close()
                             assert(follow(heap, &quiet, &[Step.Wait]).await() == 1)
-                            assert(Clock.now().ns < SECOND.ns)
+                            assert(Clock.now().ns < Duration.from_s(1).ns)
                             if *is_answered {
                                 follow(
                                     heap,
@@ -691,7 +691,7 @@ test "no more connections are open at once than was said" fn(heap: Heap)
                         async |request| {
                             let now = count.add(1) + 1
                             most.lock(|most| *most = max(*most, now))
-                            Tasks.sleep(SECOND).await().drop()
+                            Tasks.sleep(Duration.from_s(1)).await().drop()
                             count.sub(1).drop()
                             by_path(heap, request.move()).await()
                         },

@@ -275,7 +275,7 @@ test "a wait whose time is up is told from one that is stopped" fn(heap: Heap)
     in_a_world(heap, async || {
         let count = Monitor.new(0_u32)
         let channel: Channel[u32] = Channel.new(heap, 0)
-        let time = Duration(ns: 1_000_000_000)
+        let time = Duration.from_s(1)
         assert(
             Tasks.timeout(time, async || count.wait(take_one).await()).await() ==
                 Err(WaitError.TimedOut),

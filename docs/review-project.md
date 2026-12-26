@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 133 batches with 397 items in nine areas. No question for the owner is open.
+There are 132 batches with 391 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -12,7 +12,7 @@ There are 133 batches with 397 items in nine areas. No question for the owner is
 | `backend` | `ir`, `codegen` and `link` | 27 | 79 |
 | `front` | text, syntax, formatter, errors and the editor | 10 | 29 |
 | `driver` | the driver, manifests, collections and targets | 14 | 28 |
-| `core-std` | `library/core` and `library/std` | 11 | 50 |
+| `core-std` | `library/core` and `library/std` | 10 | 44 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
 | `harness` | tests, CI, editors and documents | 24 | 78 |
 
@@ -512,7 +512,6 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| core-std-14 | Names, texts and small impls of `std` | Names of `std` | - |
 | core-std-16 | What the language gives: `Hash`, `Ord`, and two intrinsics | What the language derives | - |
 | core-std-17 | The containers of `core` have one interface | What the containers offer; later batches use it | - |
 | core-std-19 | `tasks` no longer rests on `net` | `Tasks.serve` becomes `Net.serve`, a public name | - |

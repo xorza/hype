@@ -11,11 +11,11 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
 use core.string.String
-use core.sync.Atomic
 use core.vec.Vec
-use std.process.INPUT_MAX
+use std.process.INPUT_BYTES_MAX
 use std.random.{Random, SeededRandom}
 use std.random.case_numbers.{BY_CHANCE, CaseNumbers}
+use std.random.handed.HandedRandom
 use std.random.made.Made
 
 /// What a case is made of: the numbers that its values are, and those that the test asks for itself. Zeros come
@@ -24,7 +24,7 @@ use std.random.made.Made
 pub struct Numbers { pub of_values: Vec[u64], pub of_test: Vec[u64] }
 
 /// How many of the test's own are handed over at the most: what the input of a process has room for.
-comptime OF_TEST_MAX = INPUT_MAX / 8 - 1 - BY_CHANCE
+comptime OF_TEST_MAX = INPUT_BYTES_MAX / 8 - 1 - BY_CHANCE
 
 impl Numbers {
     /// Those of the case at the position `case` of a test whose numbers begin at `seed`, as the library has them.
@@ -298,23 +298,6 @@ fn remove_run(numbers: &mut Vec[u64], start: usize, len: usize) {
     numbers.truncate(numbers.len() - len)
 }
 
-/// Numbers handed over, and then zeros, as the library gives them to a case.
-@when(test)
-struct Handed { words: &[u64], asked: Atomic[usize] }
-
-impl Handed {
-    fn new(words: &[u64]) -> Handed {
-        Handed(words:, asked: Atomic.new(0))
-    }
-}
-
-impl Random for Handed {
-    fn bits(self: &Self) -> u64 {
-        let nth = self.asked.add(1)
-        if nth < self.words.len() { self.words[nth] } else { 0 }
-    }
-}
-
 /// The least of the first case of a seed that breaks the rule, and how many tries it took.
 @when(test)
 fn least(
@@ -345,7 +328,7 @@ fn least(
 /// The value that the numbers of a case make.
 @when(test)
 fn value[T: Made](heap: Heap, numbers: &Numbers) -> T {
-    with Random = Handed.new(numbers.of_values.as_slice()) { T.made(heap) }
+    with Random = HandedRandom.new(numbers.of_values.as_slice()) { T.made(heap) }
 }
 
 /// What the search ends at for each of a few seeds, by whose numbers a value breaks the rule.
@@ -474,7 +457,7 @@ test "a sum with no 0 written as a divisor divides by none" fn(heap: Heap) {
 
 test "a number at a place picked in the list is below 1000" fn(heap: Heap) {
     let place = |list: &Vec[u16], numbers: &Numbers| {
-        with Random = Handed.new(numbers.of_test.as_slice()) { Random.below(list.len()) }
+        with Random = HandedRandom.new(numbers.of_test.as_slice()) { Random.below(list.len()) }
     }
     let breaks = |numbers: &Numbers| {
         let list: Vec[u16] = value(heap, numbers)
@@ -520,5 +503,5 @@ test "an input holds the numbers as words" fn(heap: Heap) {
     ]
     assert(numbers.input(heap).as_slice() == &expected)
     // The most there are fill what a process is given.
-    assert(Numbers.of_case(heap, 1, 0).input(heap).len() == INPUT_MAX)
+    assert(Numbers.of_case(heap, 1, 0).input(heap).len() == INPUT_BYTES_MAX)
 }

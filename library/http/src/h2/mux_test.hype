@@ -20,7 +20,6 @@ use length.Length
 use limits.{ClientLimits, ServerLimits}
 use method.Method
 use request.Request
-use script.SECOND
 use server.serve
 use server_test.mirror
 use status.Status
@@ -62,7 +61,7 @@ impl End {
             config,
             name,
             &["h2"],
-            SECOND,
+            Duration.from_s(1),
         ).await() catch why { panic("${why}") }
         End.new(heap, tls.move(), false)
     }
@@ -74,9 +73,13 @@ impl End {
     ) -> End from (listener, config)
             uses Clock, Net, Random, Tasks {
         let tcp = listener.accept().await() catch why { panic("${why}") }
-        let tls = TlsStream.accept(heap, tcp.move(), config, &["h2"], SECOND).await() catch why {
-            panic("${why}")
-        }
+        let tls = TlsStream.accept(
+            heap,
+            tcp.move(),
+            config,
+            &["h2"],
+            Duration.from_s(1),
+        ).await() catch why { panic("${why}") }
         End.new(heap, tls.move(), true)
     }
 
@@ -358,7 +361,7 @@ test "long bodies go both ways at once, whoever else is stopped" fn(heap: Heap)
             ).await(),
             async || {
                 for nth in 1..20_i64 {
-                    let time = Duration(ns: nth * 200_000)
+                    let time = Duration.from_us(nth * 200)
                     let cut = Tasks.timeout(
                         time,
                         async || send_and_read(heap, client, length).await(),
@@ -395,8 +398,8 @@ test "a server ends a connection of which it waits too long for a request" fn(he
                     end.hear("GOAWAY 0 0 0\n").await()
                     let waited = Clock.now() - since
                     assert(end.next().await() is None)
-                    assert(waited > Duration(ns: (*time_s - 1) * SECOND.ns))
-                    assert(waited < Duration(ns: (*time_s + 1) * SECOND.ns))
+                    assert(waited > Duration.from_s(*time_s - 1))
+                    assert(waited < Duration.from_s(*time_s + 1))
                 },
             ).await()
         })
@@ -421,7 +424,7 @@ test "a server that is to stop answers the requests it has, and takes no more" f
                 async || stop.receive().await().drop(),
                 async |request| {
                     let _ = count.add(1)
-                    Tasks.sleep(SECOND).await().drop()
+                    Tasks.sleep(Duration.from_s(1)).await().drop()
                     request.answer(Status.NO_CONTENT, &[]).await().drop()
                 },
             ).await(),
@@ -431,7 +434,7 @@ test "a server that is to stop answers the requests it has, and takes no more" f
                 end.say(CLIENT).await()
                 end.hear(SERVER).await()
                 end.say(ASK.replace(heap, "ID", "1").as_str()).await()
-                Tasks.sleep(Duration(ns: SECOND.ns / 2)).await().drop()
+                Tasks.sleep(Duration.from_ms(500)).await().drop()
                 stop.close()
                 end.hear("GOAWAY 0 1 0\n").await()
                 end.say(ASK.replace(heap, "ID", "3").as_str()).await()
@@ -564,7 +567,7 @@ test "a client asks no server that has said it goes away" fn(heap: Heap)
             // What is no request to ask twice comes through.
             for _ in 0..2_u8 {
                 assert(got(heap, client, Method.Post).await().as_str() == "hello")
-                Tasks.sleep(SECOND).await().drop()
+                Tasks.sleep(Duration.from_s(1)).await().drop()
             }
         },
     )
@@ -601,8 +604,8 @@ test "a server that says nothing is waited for as long as was said" fn(heap: Hea
                 ).await() catch why {
                     assert(why == HttpError.Net(NetError.TimedOut))
                     let waited = Clock.now() - since
-                    assert(waited > Duration(ns: 60 * SECOND.ns))
-                    assert(waited < Duration(ns: 61 * SECOND.ns))
+                    assert(waited > Duration.from_s(60))
+                    assert(waited < Duration.from_s(61))
                     return
                 }
                 answer.close()
@@ -644,7 +647,7 @@ test "a body whose write was stopped is over, and not taken for a whole one" fn(
             ).await() catch why { panic("${why}") }
             defer exchange.close()
             let written = Tasks.timeout(
-                SECOND,
+                Duration.from_s(1),
                 async || exchange.write("abcd".as_bytes()).await(),
             ).await()
             assert(written is Err(_))
@@ -676,7 +679,7 @@ test "room in a connection goes to who waits for that server, whoever waits for 
                 end.say("SETTINGS 0 3=2").await()
                 end.wait_for_requests(2).await()
                 // By then the one for `b` waits for a place, and behind it the one for `a` for room.
-                Tasks.sleep(Duration(ns: 3 * SECOND.ns)).await().drop()
+                Tasks.sleep(Duration.from_s(3)).await().drop()
                 end.say(ANSWER.replace(heap, "ID", "1").as_str()).await()
                 end.wait_for_requests(1).await()
                 end.say(ANSWER.replace(heap, "ID", "5").as_str()).await()
@@ -710,7 +713,7 @@ test "room in a connection goes to who waits for that server, whoever waits for 
                         Some(asked[nth - 1])
                     },
                     async |one| {
-                        let time = Duration(ns: one.after_s * SECOND.ns)
+                        let time = Duration.from_s(one.after_s)
                         let got = got_after(heap, &client, one.address, time).await()
                         assert(got.as_str() == "hello")
                     },
@@ -780,8 +783,8 @@ test "an answer that is still to come is waited for anew behind the request" fn(
                             *end,
                     )
                     let waited = Clock.now() - since
-                    assert(waited > Duration(ns: *end_s * SECOND.ns))
-                    assert(waited < Duration(ns: (*end_s + 1) * SECOND.ns))
+                    assert(waited > Duration.from_s(*end_s))
+                    assert(waited < Duration.from_s(*end_s + 1))
                 },
             )
         }

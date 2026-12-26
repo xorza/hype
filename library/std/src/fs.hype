@@ -455,7 +455,7 @@ test "what is taken away is never outside of the tree" fn(heap: Heap) -> Result[
     Fs.make_folder("build/fs-swap/outside")?
     write_text("build/fs-swap/outside/kept", "")?
     let real = Fs.real_path(heap, "build/fs-swap/outside")?
-    let end = Clock.now() + Duration(ns: 500_000_000)
+    let end = Clock.now() + Duration.from_ms(500)
     while Clock.now() < end {
         Fs.make_folders("build/fs-swap/tree/a")?
         write_text("build/fs-swap/tree/a/kept", "")?

@@ -141,7 +141,7 @@ impl Connector {
 
 /// How long an address is waited for before the next is tried beside it, by
 /// [RFC 8305](https://www.rfc-editor.org/rfc/rfc8305#section-5).
-comptime NEXT_AFTER: Duration = Duration(ns: 250_000_000)
+comptime NEXT_AFTER: Duration = Duration.from_ms(250)
 
 /// The addresses, of the two kinds in turn, so one that does not work here is not tried again and again.
 fn in_turns(heap: Heap, ips: &[Ip]) -> Vec[Ip] {

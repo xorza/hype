@@ -79,7 +79,7 @@ async fn ask(
         config,
         server_name,
         protocols,
-        Duration(ns: 10_000_000_000),
+        Duration.from_s(10),
     ).await()?
     defer stream.close()
     let protocol = stream.protocol(heap) else { String.from(heap, "-") }

@@ -17,7 +17,7 @@ use platform.windows.{
     OPEN_EXISTING, SHARE_ALL, WidePath, error, handle, last_error, variable_order,
 }
 use platform.windows_command.WideText
-use process.{ChildFiles, Command, Ended, INPUT_MAX, Pipe, Ready, Started, whole_ms}
+use process.{ChildFiles, Command, Ended, INPUT_BYTES_MAX, Pipe, Ready, Started, whole_ms}
 
 comptime EXTENDED_STARTUPINFO_PRESENT = 0x80000_u32
 comptime CREATE_UNICODE_ENVIRONMENT = 0x400_u32
@@ -31,7 +31,7 @@ comptime PIPE_ACCESS = 0x40080001_u32
 /// Bytes, and of this machine's programs alone.
 comptime PIPE_REJECT_REMOTE_CLIENTS = 8_u32
 comptime PIPE_SIZE = 0x10000_u32
-comptime INPUT_SIZE = u32.from(INPUT_MAX)
+comptime INPUT_SIZE = u32.from(INPUT_BYTES_MAX)
 /// How many names are tried: one is taken only where another program guesses it.
 comptime NAMES_MAX = 100_i64
 

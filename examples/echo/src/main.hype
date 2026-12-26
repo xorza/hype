@@ -21,9 +21,9 @@ use std.tasks.Tasks
 comptime CONNECTIONS_MAX = 20_000_usize
 
 // One that says nothing for so long is closed, and so is one that does not read what it is sent.
-comptime QUIET_MAX: Duration = Duration(ns: 60_000_000_000)
+comptime QUIET_MAX: Duration = Duration.from_s(60)
 
-comptime FULL_WAIT: Duration = Duration(ns: 10_000_000)
+comptime FULL_WAIT: Duration = Duration.from_ms(10)
 
 // Why the server did not start: `main` prints it on the standard error, and the status is 1.
 enum StartError { NotAPort, Listen(address: Address, error: NetError) }

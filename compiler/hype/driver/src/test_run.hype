@@ -102,7 +102,7 @@ pub fn run(
     // One after another, in the order of the report, so each has every processor.
     mut failures = failures.into_value()
     failures.as_mut_slice().sort_by(|a, b| a.at.cmp(&b.at))
-    mut left = Duration(ns: SMALLER_S * 1_000_000_000)
+    mut left = Duration.from_s(SMALLER_S)
     for (at:, first:) in failures.move() {
         let end = tests[at].case_test(options).find(heap, first.move(), &mut left)
         print_all(heap, report.ended(at, end.move()).as_str())?
@@ -127,7 +127,7 @@ impl Listed {
             uses Clock, Out, Processes {
         let case = self.case_test(options)
         mut tell_late = || report.lock(|report| tell(report.slow(at, SLOW_S).as_str()))
-        let slow = Clock.now() + Duration(ns: SLOW_S * 1_000_000_000)
+        let slow = Clock.now() + Duration.from_s(SLOW_S)
         let late = Late(at: slow, tell: &mut tell_late)
         // One that asks for no number is given none.
         if self.test.runs is .Alike {

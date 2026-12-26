@@ -37,7 +37,7 @@ comptime NOW = At(unix_s: 1_750_000_000)
 comptime HOUR_S = 3600_i64
 
 /// For a handshake.
-comptime TIME: Duration = Duration(ns: 10_000_000_000)
+comptime TIME: Duration = Duration.from_s(10)
 
 /// What one end saw of a connection.
 struct Seen {
@@ -524,7 +524,7 @@ test "a read that fails waits for no room, and whoever has the turn to write say
                                     let read = tls.read(&mut word).await()
                                     has_failed.store(true)
                                     assert(read == Err(TlsError.Tls(Error.DecryptError)))
-                                    assert(Clock.now() - since < Duration(ns: 2_000_000_000))
+                                    assert(Clock.now() - since < Duration.from_s(2))
                                 },
                             ).await()
                                 .drop()
@@ -541,7 +541,7 @@ test "a read that fails waits for no room, and whoever has the turn to write say
                                 TIME,
                             ).await() catch why { panic("${why}") }
                             defer tls.close()
-                            Tasks.sleep(Duration(ns: 1_000_000_000)).await().drop()
+                            Tasks.sleep(Duration.from_s(1)).await().drop()
                             // A record that no key opens.
                             mut record: Array[u8, 25] = Array.filled(0)
                             record[0] = 23

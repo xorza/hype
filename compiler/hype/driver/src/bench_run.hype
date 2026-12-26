@@ -133,7 +133,7 @@ fn turns(
     mut now: Vec[Turn] = Vec.new(heap)
     mut before: Vec[Turn] = Vec.new(heap)
     // Told once of all the turns.
-    let at = Clock.now() + Duration(ns: SLOW_S * 1_000_000_000)
+    let at = Clock.now() + Duration.from_s(SLOW_S)
     let is_told = Atomic.new(false)
     let count = if older is None { TURNS } else { 2 * TURNS }
     for nth in 0..count {

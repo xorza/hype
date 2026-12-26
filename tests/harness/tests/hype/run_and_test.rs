@@ -57,11 +57,11 @@ use std.clock.Duration
 use std.tasks.{Stopped, Tasks}
 
 test "waits" async fn() -> Result[(), Stopped] uses Tasks {
-    Tasks.sleep(Duration(ns: 1000)).await()
+    Tasks.sleep(Duration.from_us(1)).await()
 }
 
 test "waits and fails" async fn() -> Result[(), u8] uses Tasks {
-    Tasks.sleep(Duration(ns: 1000)).await().drop()
+    Tasks.sleep(Duration.from_us(1)).await().drop()
     fail 9
 }
 "#;

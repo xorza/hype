@@ -188,7 +188,7 @@ test "a server is asked over UDP, and over TCP where its answer is cut" async fn
             let exchange = SystemExchange.new(heap)
             // On a machine that is busy an answer may take long, but not so long.
             let given = Tasks.timeout(
-                Duration(ns: 5_000_000_000),
+                Duration.from_s(5),
                 async || exchange.ask(server, &question, &mut ips).await(),
             ).await()
             assert(given == Ok(Reply.Given))

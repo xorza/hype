@@ -4,6 +4,7 @@
 
 use core.iter.Iterator
 use core.marker.Copy
+use core.number.Parse
 use core.panic.{assert, panic}
 use std.net.address.Ip
 use webpki.error.Error
@@ -109,12 +110,12 @@ struct Case {
 fn bytes_of(text: &Str) -> (bytes: Array[u8, 16], len: usize) {
     mut bytes = Array[u8, 16].filled(0)
     match Ip.parse(text) {
-        Some(.V4(v4)) => {
+        Ok(.V4(v4)) => {
             bytes.as_mut_slice()[..4].copy_from(&v4)
             (bytes:, len: 4)
         },
-        Some(.V6(v6)) => (bytes: v6, len: 16),
-        None => panic("`${text}` is no address"),
+        Ok(.V6(v6)) => (bytes: v6, len: 16),
+        Err(_) => panic("`${text}` is no address"),
     }
 }
 
