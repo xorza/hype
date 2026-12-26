@@ -13,3 +13,33 @@ src/main.hype:15:5: error: an `unsafe fn` is called in an `unsafe` block
 src/main.hype:16:5: error: `sys` is not declared
     sys.exit(2)
     ^^^
+src/main.hype:19:66: error: `at` was moved, and holds no value here
+fn moved_and_read(at: *i32) -> i32 { unsafe { at.move().read() + at.read() } }
+                                                                 ^^
+src/main.hype:19:47: note: moved here
+fn moved_and_read(at: *i32) -> i32 { unsafe { at.move().read() + at.read() } }
+                                              ^^
+src/main.hype:23:9: error: `at` was moved, and holds no value here
+        at.write(2)
+        ^^^^^^^^^^^
+src/main.hype:22:9: note: moved here
+        at.move().write(1)
+        ^^
+src/main.hype:26:68: error: `at` was moved, and holds no value here
+fn moved_and_written_with(at: *mut i32) { unsafe { at.move().write(at.read()) } }
+                                                                   ^^
+src/main.hype:26:52: note: moved here
+fn moved_and_written_with(at: *mut i32) { unsafe { at.move().write(at.read()) } }
+                                                   ^^
+src/main.hype:28:42: error: `at` was moved, and holds no value here
+    unsafe { at.move().size_of_value() + at.align_of_value() }
+                                         ^^
+src/main.hype:28:14: note: moved here
+    unsafe { at.move().size_of_value() + at.align_of_value() }
+             ^^
+src/main.hype:33:9: error: `at` was moved, and holds no value here
+        at.drop_in_place()
+        ^^
+src/main.hype:32:9: note: moved here
+        at.move().drop_in_place()
+        ^^

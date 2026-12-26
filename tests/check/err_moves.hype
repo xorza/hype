@@ -205,3 +205,15 @@ fn unused_move(pack: Pack) {
     pack.move()
     0_u8.drop()
 }
+
+// So is what the compiler lowers to no call.
+fn counted(text: &Str) -> usize {
+    let count = text.move().len()
+    count + text.len()
+}
+fn pointed(items: &[i32]) -> usize {
+    let at = items.move().as_ptr()
+    items.len()
+}
+fn as_bytes(text: &Str) -> usize { text.move().as_bytes().len() + text.len() }
+fn kept(text: &Str) -> usize { text.len() + text.len() }

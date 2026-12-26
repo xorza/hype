@@ -69,7 +69,8 @@ pub(parent) fn used_effects(
                 Passing.Nothing
             },
             .FnTy, .Plain => {
-                let why = EffectFormWhy.FnTy
+                let name = resolver.symbol(resolver.last_token(effect_def))
+                let why = EffectFormWhy.FnTy(name)
                 result = Err(resolver.error(SemaError.Effect(EffectError.EffectForm(why:, at:))))
                 Passing.Table
             },

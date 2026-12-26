@@ -140,7 +140,7 @@ static void use_operand(Scan *scan, Operand arg) {
 static void write_place(Scan *scan, const Instruction *i) {
     Flow *flow = scan->flow;
     Path *local = &flow->locals[i->dest];
-    if (i->field && i->at && i->at->kind == BINARY) {
+    if (i->field && i->at && (i->at->kind == BINARY || i->field->kind == DEREF_PATH)) {
         Path *parent = find_path(local, i->field->parent).path;
         observe(scan, effect(scan, parent), (Read){.use = i->at});
     }

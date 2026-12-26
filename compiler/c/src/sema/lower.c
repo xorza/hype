@@ -233,7 +233,10 @@ bool inert(const Expr *e) {
     return e->kind == LITERAL || e->kind == PARAM_VALUE || e->kind == BINDING || e->kind == GLOBAL;
 }
 typedef struct {
+    // The last that is not inert: what is read before it is copied.
     const Expr *until;
+    // One that is given away where nothing of what is emitted for the call would tell of it.
+    const Expr *aside;
     bool reserved;
 } Evaluation;
 static Evaluation evaluation(const Expr *first) {
@@ -340,20 +343,45 @@ static Operand capture(Builder *b, const Expr *e, Evaluation *plan) {
     if (e == plan->until) {
         plan->until = NULL;
     }
-    if ((e->kind == TAKE || is_place(e) || (e->kind == GLOBAL && copyable(e->type))) &&
-        (plan->until || (plan->reserved && behind_loan(b, e)))) {
+    if (e == plan->aside ||
+        ((e->kind == TAKE || is_place(e) || (e->kind == GLOBAL && copyable(e->type))) &&
+         (plan->until || (plan->reserved && behind_loan(b, e))))) {
         return in_temp(b, e);
     }
     return operand(b, e);
 }
 
+// Whether the first argument is evaluated to a local of its own, as what the call is lowered to
+// does not tell what becomes of it.
+static bool holds_first(Intrinsic op, const Expr *arg) {
+    switch (op) {
+    // The type alone may answer, and a value with nothing to destroy ends as it is.
+    case VALUE_SIZE:
+    case VALUE_ALIGN:
+    case PTR_DROP:
+        return true;
+    // A place behind it is read or written, which gives nothing away.
+    case PTR_READ:
+    case PTR_WRITE:
+        return arg->kind == TAKE;
+    case SEQ_LEN:
+    case SLICE_PTR:
+    case SLICE_MUT_PTR:
+    case STR_BYTES:
+    case STR_FROM_BYTES:
+        return arg->kind == TAKE || arg->kind == LITERAL;
+    default:
+        return false;
+    }
+}
 Operand *call_arguments(Builder *b, const Expr *arg, size_t arity, Intrinsic op) {
     Evaluation plan = evaluation(arg);
-    const bool reads_place = op == SEQ_LEN || op == SLICE_PTR || op == SLICE_MUT_PTR ||
-                             op == STR_BYTES || op == STR_FROM_BYTES;
+    if (arity && holds_first(op, arg)) {
+        plan.aside = arg;
+    }
     Operand *args = NEW(b->arena, Operand, arity);
     for (size_t i = 0; i < arity; i++, arg = arg->next) {
-        args[i] = reads_place && arg->kind == LITERAL ? in_temp(b, arg) : capture(b, arg, &plan);
+        args[i] = capture(b, arg, &plan);
     }
     return args;
 }

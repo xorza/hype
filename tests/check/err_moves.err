@@ -280,3 +280,21 @@ src/main.hype:199:5: note: moved here
 src/main.hype:205:5: error: this value is not used: `.drop()` discards it
     pack.move()
     ^^^^
+src/main.hype:212:13: error: `text` was moved, and holds no value here
+    count + text.len()
+            ^^^^
+src/main.hype:211:17: note: moved here
+    let count = text.move().len()
+                ^^^^
+src/main.hype:216:5: error: `items` was moved, and holds no value here
+    items.len()
+    ^^^^^
+src/main.hype:215:14: note: moved here
+    let at = items.move().as_ptr()
+             ^^^^^
+src/main.hype:218:67: error: `text` was moved, and holds no value here
+fn as_bytes(text: &Str) -> usize { text.move().as_bytes().len() + text.len() }
+                                                                  ^^^^
+src/main.hype:218:36: note: moved here
+fn as_bytes(text: &Str) -> usize { text.move().as_bytes().len() + text.len() }
+                                   ^^^^

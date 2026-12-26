@@ -243,6 +243,8 @@ pub struct Lowerer {
     /// an arm whose guard is being lowered, in the scrutinee.
     elsewhere: Vec[(binding: BindingId, place: Place)],
     captured: Vec[Captured],
+    /// Each place a binding was given, one of a `defer` at each exit it is lowered at.
+    given: Vec[Given],
     implementations: Vec[Implementation],
     uncopied: Vec[LocalId],
     branches: Branches,
@@ -424,6 +426,7 @@ impl Lowerer {
             param_count: 0,
             elsewhere: Vec.new(heap),
             captured: Vec.new(heap),
+            given: Vec.new(heap),
             implementations: Vec.new(heap),
             uncopied: Vec.new(heap),
             branches:,
@@ -433,13 +436,13 @@ impl Lowerer {
             .Function(ret) => {
                 lowerer.locals.push(Local(ty: ret, name: None, known: None)).drop()
                 let known = lowerer.span(hir.nodes[hir.root])
+                lowerer.param_count = hir.param_count
                 mut others = hir.bindings.ids()
                 for _ in 0..hir.param_count {
                     let id = others.next() else { break }
                     let binding = id
                     lowerer.declare(binding, known).drop()
                 }
-                lowerer.param_count = hir.param_count
                 hir.root
             },
             .Closure(nth) => lowerer.closure_params(&hir.closures[nth]),
@@ -470,11 +473,12 @@ impl Lowerer {
         let name = LocalName.Name(captures_symbol)
         let env = self.locals.push(Local(ty: env_ty, name: Some(name), known: None))
         let known = self.span(self.hir.nodes[closure.root])
+        self.param_count = closure.params.end() - closure.params.start() + 1
         for binding in closure.params {
             self.declare(BindingId.new(binding), known).drop()
         }
-        self.param_count = closure.params.end() - closure.params.start() + 1
-        let captures = &self.hir.captures[closure.captures.start()..closure.captures.end()]
+        let hir = self.hir
+        let captures = &hir.captures[closure.captures.start()..closure.captures.end()]
         for field in 0..captures.len() {
             let capture = &captures[field]
             self.projection.clear()
@@ -487,7 +491,7 @@ impl Lowerer {
             }
             let projection = self.projections.intern(self.projection.as_slice())
             let place = Place(local: env, projection:)
-            self.elsewhere.push((binding: capture.binding, place:))
+            self.hold_elsewhere(capture.binding, place)
             if self.is_named(capture.binding) {
                 let name = self.hir.bindings[capture.binding].name
                 self.captured.push(Captured(name:, place:))
@@ -560,7 +564,30 @@ impl Lowerer {
             self.binding_locals.resize(nth + 1, None)
         }
         self.binding_locals[nth] = Some(local)
+        self.note_given(binding, Place.whole(local))
         local
+    }
+
+    /// Has `binding` be at `place`, which is in no local of its own.
+    fn hold_elsewhere(self: &mut Self, binding: BindingId, place: Place) {
+        self.elsewhere.push((binding:, place:))
+        self.note_given(binding, place)
+    }
+
+    /// Notes that `binding` is at `place`, where the body has it of its caller or for an effect: a
+    /// parameter, what a closure captured, and what a `with` passes.
+    fn note_given(self: &mut Self, binding: BindingId, place: Place) {
+        let Binding(name:, role:, ..) = self.hir.bindings[binding]
+        let given = match role {
+            .Effect(effect_def) => GivenAs.Effect(effect_def),
+            .Named | .Pattern => if place.local.index() <= self.param_count {
+                GivenAs.Value(name)
+            } else {
+                return
+            },
+            .Implementation(..) => return,
+        }
+        self.given.push(Given(place:, given:))
     }
 
     /// A local of its own for a value in between, which lives to the end of the scope the
@@ -998,7 +1025,12 @@ impl Lowerer {
                     return
                 }
                 let mark = self.operand_stack.len()
-                self.push_operands(heap, args.len(), |nth| args[nth])
+                if intrinsic is Some(intrinsic) &&
+                        intrinsic.holds_first(args.len() > 0 && hir.exprs[args[0]] is .Move(..)) {
+                    self.push_values(heap, args.len(), 1, |nth| args[nth])
+                } else {
+                    self.push_operands(heap, args.len(), |nth| args[nth])
+                }
                 let ends = match intrinsic {
                     Some(.OutOfMemory) => Some(PanicKind.OutOfMemory),
                     Some(.Unreachable) => Some(PanicKind.Unreachable),
@@ -2209,7 +2241,7 @@ impl Lowerer {
                 let lent = self.flag_local(lent)
                 self.part(lent, Projection.Deref)
             }
-            self.elsewhere.push((binding:, place:))
+            self.hold_elsewhere(binding, place)
         }
         self.pat_bindings.clear()
         let untested = self.lower_cases(pats, subjects, Binds.Lent, asked, false)
@@ -3124,7 +3156,6 @@ impl Lowerer {
 
     /// The body, without the blocks nothing reaches.
     fn finish(mut self: Self, heap: Heap) -> Lowered {
-        let given = self.given(heap)
         mut is_reached = Vec.filled(heap, self.blocks.len(), false)
         mut found = Vec.from(heap, [ENTRY])
         loop {
@@ -3226,41 +3257,11 @@ impl Lowerer {
         Lowered(
             mir: mir.move(),
             reads: reads.move(),
-            given: given.move(),
+            given: self.given.move(),
             implementations: self.implementations.move(),
             uncopied: self.uncopied.move(),
             has_unchosen: self.has_unchosen,
         )
-    }
-
-    /// What the body has of its caller, and for each effect: its parameters, what a closure
-    /// captured, and what a `with` passes.
-    fn given(self: &Self, heap: Heap) -> Vec[Given] {
-        mut found: Vec[Given] = Vec.new(heap)
-        for nth in 0..self.binding_locals.len() {
-            if self.binding_locals[nth] is Some(local) {
-                let binding = BindingId.new(self.first_binding + nth)
-                self.push_given(binding, Place.whole(local), &mut found)
-            }
-        }
-        for (binding:, place:) in &self.elsewhere {
-            self.push_given(*binding, *place, &mut found)
-        }
-        found
-    }
-
-    fn push_given(self: &Self, binding: BindingId, place: Place, found: &mut Vec[Given]) {
-        let Binding(name:, role:, ..) = self.hir.bindings[binding]
-        let given = match role {
-            .Effect(effect_def) => GivenAs.Effect(effect_def),
-            .Named | .Pattern => if place.local.index() <= self.param_count {
-                GivenAs.Value(name)
-            } else {
-                return
-            },
-            .Implementation(..) => return,
-        }
-        found.push(Given(place:, given:))
     }
 }
 

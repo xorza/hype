@@ -68,6 +68,7 @@ fn method(q: &mut Quiet) -> i64 { q.read() }
 
 // How each is passed.
 fn plain_of_fn(f: &fn() uses Out) {}
+fn other_of_fn(f: &fn() uses Fs) {}
 
 unsafe extern fn getenv() uses Out
 

@@ -19,5 +19,30 @@ fn main() {
     exit(1)
     sys.exit(2)
 }
+// Where a pointer goes is told of what is lowered to no call too, and of one whose type alone answers.
+fn moved_and_read(at: *i32) -> i32 { unsafe { at.move().read() + at.read() } }
+fn moved_and_written(at: *mut i32) {
+    unsafe {
+        at.move().write(1)
+        at.write(2)
+    }
+}
+fn moved_and_written_with(at: *mut i32) { unsafe { at.move().write(at.read()) } }
+fn moved_and_measured(at: *mut i32) -> usize {
+    unsafe { at.move().size_of_value() + at.align_of_value() }
+}
+fn moved_and_ended(at: *mut i32) {
+    unsafe {
+        at.move().drop_in_place()
+        at.drop_in_place()
+    }
+}
+fn read_and_ended(at: *mut i32) -> i32 {
+    unsafe {
+        at.drop_in_place()
+        at.write(2)
+        at.read()
+    }
+}
 //- sys
 pub unsafe extern fn exit(status: i32)

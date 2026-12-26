@@ -597,19 +597,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `tests/check/never.hype:46`: the case has a `Never` in some of the forms that take a value and not in all. Target: one function `everywhere(n: Never)` with it as a field of a struct, a variant and a tuple, a value of an array with and without a stated type, an argument, an operand, an `else`, a `catch` and a closure's result.
       Test: the `.hir` of that function.
 
-#### sema-bodies-2. The lowering panics on right programs
-Files: `mir/lower.hype`, `compiler/c/src/sema/lower.c`, `tests/mir/`, `tests/run/`, `tests/check/`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `mir/lower.hype:837`: `is_read` has no `.Slice`, so `text[..2] is "0x"` is taken apart, and `MovePaths.new` panics on the `Deinit` of a range. Target: `.Slice(..)` joins the first arm of `is_read`, and `deinit` (`:2603`) asserts that its place has steps `Field` and `VariantField` alone. C has it right (`arms.c:28-37`).
-      Test: `tests/run/match_texts.hype`: `fn is_hex(text: &Str) -> bool { text[..2] is "0x" }` gives `true` for `"0x1f"` and `false` for `"1f00"`; `match text[0..2] { "ab" => 1, _ => 0 }` gives 1 for `"abc"`. `tests/mir/text_patterns.hype`: the function `is_hex`, with no `Deinit`.
-- [ ] `mir/lower.hype:935`: a `()` that is a literal, a block without a tail, an assignment, a `.drop()`, a loop or an `if` without `else` is written nowhere, and a call's `()` is. Where the two meet, ending it panics in `mover` (`mir/dataflow.hype:345`). Target: each of those arms ends by `write_unit(dest, node)`, which pushes the unit constant where `dest` is a place other than `RESULT`. C stops at none of these, and writes the same statement, as both are held to one `.mir`: in `into`, the arms `LITERAL` (`compiler/c/src/sema/lower.c:805`), `BLOCK`, `BINARY`, `DROP`, `IF` and the loops, where `dest` is neither `SIZE_MAX` nor 0.
-      Test: `tests/run/`: `fn f() { }`, `fn g(c: bool) { let u = if c { f() } else { }  u.drop() }`, called with `true` and with `false`, and `match (if c { f() } else { }) { _ => { } }`; status 0. `tests/mir/branches.hype`: `g`, with one write of `u` on each way. A golden that changes is one where a `()` goes to a local.
-- [ ] `mir/lower.hype:1285-1289`: the `else` of an `.If` does not end its temporaries on its own way, so `i32.checked_from(n).drop()` has a `StorageDead` with no `StorageLive`. Target: `self.exit(mark, node)` after `self.lower(heap, otherwise, dest)`, as after `then`. C forgets the temporary with no `StorageDead` at all: `branch` (`lower.c:348-354`) calls `unwind(b, mark)` after the `else` too.
-      Test: that statement in `tests/mir/branches.hype`: the `StorageDead` of the temporary stands in the `else` block and not after the join.
-- [ ] `mir/lower.hype:799-804`: `data` pushes a `Lend`, and `push` gives it the reads still waiting for the call. So `take(x, ORIGIN)` with `x` moved underlines the whole call. Target: `data` writes its statement and its node without `settle_reads`; after sema-bodies-15 this is `BodyBuilder.push_ahead`.
-      Test: `tests/check/err_moves.hype`: `take(x, ORIGIN)` after `x.move()`, with `ORIGIN` a `Copy` struct constant; the error's place is `x`, as for `take(x, 1)`.
-
 #### sema-bodies-3. A `for` over a range nobody typed yet panics
 Files: `check/iteration.hype`, `compiler/c/src/sema/iteration.c`, `tests/check/err_later_types.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -716,7 +703,7 @@ Needs: sema-bodies-13      Waits for the owner: nothing
 
 #### sema-bodies-15. `mir/lower.hype` is split around `BodyBuilder`
 Files: `mir/lower.hype`, `mir/lowered.hype`, `mir/body_builder.hype`, `mir/lower/*.hype` (new), `mir/dataflow.hype`, `borrowck.hype`, `borrowck/effects.hype`, `check.hype`
-Needs: sema-bodies-2, soundness-3, soundness-4, soundness-7, soundness-12, which change the same file      Waits for the owner: nothing
+Needs: soundness-12, which change the same file      Waits for the owner: nothing
 
 No change in behaviour: every file of `tests/mir/` and the bytes of the built compiler are as before. Each item is a
 commit that builds.
@@ -764,7 +751,7 @@ No change in behaviour.
 
 #### sema-bodies-18. The borrow check is split into files
 Files: `borrowck.hype`, `borrowck/constraints.hype`, `signature.hype`, `loans.hype`, `blame.hype` (new)
-Needs: sema-bodies-16, soundness-2, soundness-4, soundness-5, soundness-9, soundness-10, which change the same file      Waits for the owner: nothing
+Needs: sema-bodies-16, soundness-2, soundness-9, soundness-10, which change the same file      Waits for the owner: nothing
 
 - [ ] `borrowck.hype:258-1901`: one file holds what is gathered, what a signature is held to, the loans and the words of the errors. Target: the files of section 2.4, as free functions over `&Borrowck` or `&mut Borrowck`, beside `borrowck/contract.hype`, which soundness-9 made and which keeps what a signature states; `constrain` has a function for each statement and end that is over ten lines. No change in behaviour.
       Test: `err_borrows`, `err_references`, `err_moves` and each `err_effect*` of `tests/check`, unchanged.
