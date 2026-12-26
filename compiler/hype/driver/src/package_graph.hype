@@ -5,12 +5,13 @@ use core.alloc.Heap
 use core.iter.Iterator
 use core.map.Map
 use core.mem.replace
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.path.join
 use core.string.String
 use core.vec.Vec
 use folder.Folder
 use kept.Kept
+use listed_fs.ListedFs
 use load_error.{LoadError, broken}
 use manifest.choice.{Choice, Fetched, Unchosen}
 use manifest.choice.conflict.Conflict
@@ -151,50 +152,49 @@ impl PackageGraph {
     /// The node of the member named `hype.core` of a workspace that lists what is asked for.
     fn member_core(self: &mut Self) -> Result[Option[usize], LoadError]
             uses Fs {
-        let heap = self.heap
-        mut paths: Vec[String] = Vec.new(heap)
-        for root in &self.roots {
-            let workspace = &self.workspaces[(self.nodes[*root].workspace else { continue })]
-            // What is wrong with it is reported by the check.
-            let stated = workspace.stated() else { continue }
-            for member in stated.members() {
-                let above = workspace.folder.shown.as_str()
-                paths.push(join(heap, above, member.path.as_str()))
+        mut passed: Vec[usize] = Vec.new(self.heap)
+        for root in 0..self.roots.len() {
+            let place = self.nodes[self.roots[root]].workspace else { continue }
+            if passed.contains(&place) {
+                continue
             }
-        }
-        for path in paths.move() {
-            if self.is_core(path.as_str())? {
-                return Ok(Some(self.reach_path(path.move())))
+            passed.push(place)
+            mut nth = 0_usize
+            while self.member(place, nth) is Some(path) {
+                if self.is_core(path.as_str(), place)? {
+                    return Ok(Some(self.reach_path(path.move())))
+                }
+                nth += 1
             }
         }
         Ok(None)
     }
 
-    /// Whether the package in the folder `package` is the one every other sees, by its name. One with
+    /// The path of the `nth` member of a workspace. One whose file has an error has none, which the check reports.
+    fn member(self: &Self, workspace: usize, nth: usize) -> Option[String] {
+        let workspace = &self.workspaces[workspace]
+        let member = workspace.stated()?.members().get(nth)?
+        Some(join(self.heap, workspace.folder.shown.as_str(), member.path.as_str()))
+    }
+
+    /// Whether the member of a workspace in the folder `package` is the package every other sees, by its name. One with
     /// no manifest, or with one that is wrong, is not: who asks for it is told.
-    fn is_core(self: &mut Self, package: &Str) -> Result[bool, LoadError]
+    fn is_core(self: &mut Self, package: &Str, workspace: usize) -> Result[bool, LoadError]
             uses Fs {
-        let path = package_files.manifest(self.heap, package)
-        if !exists(self.heap, path.as_str())? {
+        let heap = self.heap
+        if Folder.at(heap, package, self.reader) is Ok(folder) &&
+                self.places.get(&folder.real) is Some(node) {
+            return Ok(self.nodes[*node].declares_core())
+        }
+        let path = package_files.manifest(heap, package)
+        if !exists(heap, path.as_str())? {
             return Ok(false)
         }
-        let source = read(self.heap, path.move(), self.reader)?
-        let ast = Ast.parse_manifest(self.heap, source.text())
-        mut errors: Vec[ManifestError] = Vec.new(self.heap)
-        let standing = Standing.Member(None)
-        Ok(
-            match Manifest.read(
-                self.heap,
-                &ast,
-                source.text(),
-                standing,
-                &mut self.symbols,
-                &mut errors,
-            ) {
-                Some(manifest) => manifest.name().text.as_str() == CORE_PACKAGE,
-                None => false,
-            },
-        )
+        let source = read(heap, path.move(), self.reader)?
+        Ok(match self.manifest(&source, Some(workspace)) {
+            Ok(manifest) => manifest.name().text.as_str() == CORE_PACKAGE,
+            Err(_) => false,
+        })
     }
 
     /// What the text of a dependency's name is.
@@ -774,6 +774,10 @@ impl PackageNode {
         }
     }
 
+    fn declares_core(self: &Self) -> bool {
+        self.manifest() is Some(manifest) && manifest.name().text.as_str() == CORE_PACKAGE
+    }
+
     /// The text of the manifest of a package in a folder, which has no error.
     pub fn text(self: &Self) -> &Str {
         match &self.file {
@@ -821,5 +825,42 @@ fn settled[T](
         Ok(given) => Ok(given.move()),
         Err(.Conflict(conflict)) => held(heap, root, Err(conflict.move())),
         Err(.Unread(error)) => fail error.move(),
+    }
+}
+
+test "a manifest is read once, also to find the member that is `core`" fn(heap: Heap)
+        uses Clock, Env, Out, Processes {
+    let built: Vec[String] = Vec.from(
+        heap,
+        [String.from(heap, "w/a"), String.from(heap, "w/b"), String.from(heap, "w/c")],
+    )
+    // Of the members, the first are built. `core` is read again, as a package.
+    for (last:, built_count:, core: core_folder, opened_count:) in &[
+        (last: "name = \"mona.d\"", built_count: 3_usize, core: None, opened_count: 4_usize),
+        (last: "name = \"mona.d\"", built_count: 1, core: None, opened_count: 4),
+        (last: "name = \"hype.core\"", built_count: 3, core: Some("w/d"), opened_count: 5),
+        // One with an error is none.
+        (last: "name = \"hype.core\"\nx = 1", built_count: 3, core: None, opened_count: 4),
+    ] {
+        let files = ListedFs.new(
+            heap,
+            &[
+                (path: "w/workspace.hype", text: "members = [\"a\", \"b\", \"c\", \"d\"]\n"),
+                (path: "w/a/package.hype", text: "name = \"mona.a\"\n"),
+                (path: "w/b/package.hype", text: "name = \"mona.b\"\n"),
+                (path: "w/c/package.hype", text: "name = \"mona.c\"\n"),
+                (path: "w/d/package.hype", text: *last),
+            ],
+        )
+        with Fs = &files {
+            match PackageGraph.resolve(heap, &built[..*built_count], Reader.Command) {
+                Ok(graph) => {
+                    let core = graph.core.map(|node| graph.nodes[node].folder.shown.as_str())
+                    assert(core == *core_folder)
+                },
+                Err(_) => panic("each is read"),
+            }
+        }
+        assert(files.opened_count(MANIFEST_FILE) == *opened_count)
     }
 }

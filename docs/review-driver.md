@@ -601,15 +601,9 @@ End-to-end tests of `hype` live in `tests/harness/tests/hype/` and run by `cargo
 
 The order is that of `Needs`. driver-25 and driver-26 stand where they belong, before what waits for them.
 
-#### driver-17. The member that is `core` is found in one pass
-Files: `driver/package_graph.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `driver/package_graph.hype:141-187`: for each root all members of its workspace are read, so N members cost N² reads, 0.6 s of a check at 400. Target: go over the distinct workspaces of the roots. The name comes from a node that has been read, and from the file otherwise.
-      Test: a counting `Fs`: `resolve` over the 8 members of a workspace with no `core` opens a `package.hype` 8 times, 72 today. Which member is `core` stays: the case with `hype.core` listed last.
-
 #### driver-18. A command has one list of its packages
 Files: `driver/{asked,package_graph,destination,main,format_run,editor,session,package_loader}.hype`
-Needs: driver-17      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `driver/asked.hype:21-112`, `driver/package_graph.hype:486-514`, `driver/destination.hype:56-88`: the members of a workspace are found twice, "is it a member of this one" is decided twice, and their files are read three times, once more for each program built. Target: `PackageGraph.asked`, `.programs`, `.program`, `.executable_name`. `Session.load` takes the graph. `build` and `run` make one for the command and one for each program. The folder of a test is `node.folder.at`, and `.` where that is empty.
       What stays: a program is checked alone, and a manifest that is not read is told when its package's turn comes.
       Test: `a_workspace_runs_its_program_and_the_tests_of_its_members` as it is, from the root, from `..` and by a path with a link in it; `StrayMember` for a member with a workspace of its own, by `check` and by `build`, with one text; two members with one `executable`, `SameExecutable`, also where the second has a manifest with errors, which is passed over.
