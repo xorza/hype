@@ -1101,6 +1101,7 @@ impl Parser {
                 params = self.comma_list(TokenKind.RParen, |parser| parser.param())
             }
             ret = self.ty_after(TokenKind.Arrow)
+            self.refuse_unit(ret)
             used_effects = self.used_effects(UsesOf.Function)
         }
         if !self.at(TokenKind.LBrace) {

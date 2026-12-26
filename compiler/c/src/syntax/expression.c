@@ -77,15 +77,21 @@ static bool is_block(const Node *n) {
 static bool last_comma(const Parser *p) {
     return p->at - p->s->tokens >= 2 && p->at[-1].kind == T_RP && p->at[-2].kind == T_COMMA;
 }
+// Tells of parentheses around the whole of `n`, which ends where what it stands in goes on. A block
+// before the block of a head is easier to read in them.
+static void refuse_parens(Parser *p, const Node *n) {
+    if (n->kind != N_PAREN || last_comma(p)) {
+        return;
+    }
+    const Node *inner = required(n, R_INNER);
+    if (inner->kind != N_ELSE && inner->kind != N_CATCH && inner->kind != N_PAREN &&
+        !is_block(inner)) {
+        problem(p, n->first, ERR_NEEDLESS_PARENS);
+    }
+}
 static Node *part(Parser *p, Power min) {
     Node *n = binary(p, min);
-    if (n->kind == N_PAREN && !last_comma(p)) {
-        const Node *inner = required(n, R_INNER);
-        if (inner->kind != N_ELSE && inner->kind != N_CATCH && inner->kind != N_PAREN &&
-            !is_block(inner)) {
-            problem(p, n->first, ERR_NEEDLESS_PARENS);
-        }
-    }
+    refuse_parens(p, n);
     return n;
 }
 static Node *pattern(Parser *p) {
@@ -254,6 +260,13 @@ static Node *index_arg(Parser *p) {
     Node *value = expression(p);
     if (!open_end(p)) {
         return value;
+    }
+    // It ends what stands before it as a range with an end does.
+    if (p->block_end == p->at) {
+        problem(p, p->at, ERR_AFTER_BLOCK);
+    }
+    if (value->kind == N_ELSE) {
+        problem(p, required(value, R_OTHERWISE)->first, ERR_LONG_FALLBACK);
     }
     bump(p);
     return MAKE(p, start, RANGE, CHILD_OF(START, value), CHILD_OF(END, NULL),
@@ -652,19 +665,36 @@ static Node *closure_param(Parser *p) {
     }
     Node *binding = postfix(p);
     --p->depth;
+    refuse_parens(p, binding);
     Node *type = eat(p, T_COLON) ? binary(p, BIT_XOR) : NULL;
+    if (type) {
+        refuse_parens(p, type);
+    }
     return MAKE(p, start, CLOSURE_PARAM, CHILD_OF(PATTERN, binding), CHILD_OF(TY, type));
 }
 static Node *fn_type_param(Parser *p) {
     return peek(p) == T_IDENT && nth(p, 1) == T_COLON ? param(p) : ty(p);
+}
+// A `+`, a `uses` or a `from` after the result is the function type's own, so one of a `dyn` or of
+// another function type stands in parentheses.
+static Node *fn_type_result(Parser *p) {
+    if (!eat(p, T_ARROW)) {
+        return NULL;
+    }
+    Node *ret = binary(p, PREFIX);
+    refuse_unit(p, ret);
+    const Node *inner = ret->kind == N_PAREN ? required(ret, R_INNER) : ret;
+    if (inner->kind != N_DYN && inner->kind != N_FN_TYPE) {
+        refuse_parens(p, ret);
+    }
+    return ret;
 }
 static Node *function_expression(Parser *p) {
     const Token *start = p->at;
     const Tag asyncness = eat(p, T_ASYNC) ? V_ASYNC : V_PLAIN;
     if (eat(p, T_FN)) {
         Node *params = expect(p, T_LP) ? commas(p, T_RP, fn_type_param) : NULL;
-        Node *ret = eat(p, T_ARROW) ? binary(p, PREFIX) : NULL;
-        refuse_unit(p, ret);
+        Node *ret = fn_type_result(p);
         Node *from = borrowed(p, ret);
         Node *effects = uses(p, FN_TYPE);
         Node *traits = marks(p);
@@ -754,8 +784,7 @@ static Node *primary(Parser *p) {
             return leaf(p, start, N_ERROR);
         }
         Node *params = expect(p, T_LP) ? commas(p, T_RP, ty) : NULL;
-        Node *ret = eat(p, T_ARROW) ? binary(p, PREFIX) : NULL;
-        refuse_unit(p, ret);
+        Node *ret = fn_type_result(p);
         return MAKE(p, start, EXTERN_FN_TYPE, LIST_OF(PARAMS, params), CHILD_OF(RET, ret));
     }
     case T_FN:

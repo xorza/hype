@@ -250,7 +250,7 @@ pub fn declaration(heap: Heap, ast: &Ast, text: &Str, node: NodeId, out: &mut St
         } else {
             let own = indent_of(line)
             out.append("\n")
-            out.append(&line[if own < depth { own } else { depth }..])
+            out.append(&line[(if own < depth { own } else { depth })..])
         }
         is_first = false
     }

@@ -512,8 +512,6 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-tables-9 | One reader of markers | What a marker written twice means | - |
-| front-11 | One spelling: parentheses and `-> ()` in both parsers | Two spellings of one thing are taken | - |
 | front-10 | One model for all errors | Errors of the backend get a place, and tests hold the form | - |
 | front-13 | The formatter's lines and comments | The one style must not change after the release | - |
 | front-21 | One file, one module | Whether a module may be a link | front-10 |

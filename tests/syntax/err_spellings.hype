@@ -6,6 +6,15 @@ use world.{
 
 fn nothing() -> () { }
 fn calls(f: fn() -> (), g: (i32)) { }
+fn results(f: &fn() -> (i32), g: &extern fn() -> (i32), h: &async fn(i32) -> ()) { }
+// A `+`, a `uses` or a `from` after the result is the outer function's own.
+fn results_that_go_on(
+    f: &fn() -> (dyn A + Send),
+    g: &fn() -> (fn() -> u8) uses Fs,
+    h: &fn(a: &u8) -> (fn() -> &u8) from a,
+) { }
+test "gives nothing" fn() -> () { }
+bench "gives nothing" fn() -> () { }
 
 fn numbers() {
     let a = -2.5.floor()
@@ -23,6 +32,8 @@ fn operators() {
     let i = 0..1..2
     let j = x else a || b
     let k = x else 0..5
+    let m = xs[x else 1..] + xs[x else 1..4] + xs[(x else 1)..] + xs[x else 1]
+    let n = xs[if x { 1 } else { 2 }..] + xs[x catch _ { 0 }..] + xs[(if x { 1 } else { 2 })..]
     let l = (x else a) || b || (x else (a || b)) || x else y else z
 }
 
@@ -58,6 +69,9 @@ fn parens() {
     if (match a { _ => true }) { }
     if (a else b) { }
     if (a) && (b) { }
+    let i = |(x)| x
+    let j = |x: (i32), y: &(dyn A + Send)| x
+    let k = |x: i32| (x)
 }
 
 fn loops() {
