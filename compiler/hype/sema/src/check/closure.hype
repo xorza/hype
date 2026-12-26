@@ -1006,11 +1006,11 @@ pub(parent) fn capture(checker: &mut Checker, binding: BindingId, node: NodeId) 
 }
 
 /// What a closure of the body `body` returns, which its `fn` says is `ret`. Where nothing states
-/// that yet and the body has a `return`, a `?` or a `fail`, what takes the result of the call the
+/// all of that yet and the body has a `return`, a `?` or a `fail`, what takes the result of the call the
 /// closure is an argument of does, as the type of `let x: Option[i32] = made(|| find()? + 1)`.
 fn stated_result(checker: &mut Checker, ret: TyId, body: NodeId) -> TyId {
     let ret = checker.resolved(ret)
-    if !(checker.kind(ret) is .Infer(..)) {
+    if !checker.names.program.types.facts(ret).holds_infer {
         return ret
     }
     let Called(ty:, expected:) = checker.walk.called else { return ret }
