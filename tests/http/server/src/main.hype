@@ -82,7 +82,6 @@ async fn answer(heap: Heap, request: Request) -> Result[(), HttpError]
         uses Clock, Net, Random, Tasks {
     mut request = request.move()
     match request.path() {
-        "/hello" => request.answer(Status.OK, "hello\n".as_bytes()).await(),
         "/redirect" => {
             request.answer_headers.add("location", "/hello") catch _ { panic("it is one") }
             request.answer(Status.FOUND, "".as_bytes()).await()
@@ -92,12 +91,15 @@ async fn answer(heap: Heap, request: Request) -> Result[(), HttpError]
             let text = String.from(heap, "${request.peer().port} ${certificates.len()}\n")
             request.answer(Status.OK, text.as_str().as_bytes()).await()
         },
-        "/back" => {
+        "/hello" | "/back" => {
+            let is_hello = request.path() == "/hello"
+            // To its end in both: a server may answer before that, and then nobody hears of what is wrong there.
             let body = request.body.read_all(heap, BODY_MAX).await() catch error {
                 request.close()
                 fail error
             }
-            request.answer(Status.OK, body.as_slice()).await()
+            let text = if is_hello { "hello\n".as_bytes() } else { body.as_slice() }
+            request.answer(Status.OK, text).await()
         },
         "/echo" => echo(heap, request.move()).await(),
         _ => request.answer(Status.NOT_FOUND, "".as_bytes()).await(),
