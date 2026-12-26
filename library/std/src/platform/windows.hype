@@ -21,12 +21,13 @@ use intrinsics.{
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.console_text.{CTRL_Z, give_units, read_console_text}
 use platform.{kernel32, system, windows_folder, windows_start}
-use platform.system.{FAULT_STACK, Tried, Wanted}
+use platform.system.{FAULT_STACK, REAL_PATH_TRIES_MAX, Tried, Wanted}
 use platform.utf16.{Units, Utf8Writer}
 use platform.windows_command.is_batch
 use platform.windows_path.{
     Marked, is_given_as_it_is, is_marked, is_separator, mark_of, start_of_names, without_mark,
 }
+use random.{Random, SeededRandom}
 use terminal.Size
 use time.Time
 
@@ -34,16 +35,20 @@ pub(parent) comptime GENERIC_READ = 0x80000000_u32
 pub(parent) comptime GENERIC_WRITE = 0x40000000_u32
 /// All a write asks but to write anywhere, so each goes to the file's end.
 comptime APPEND = 0x120114_u32
+/// The right to change what a file holds, and no more.
+comptime FILE_WRITE_DATA = 2_u32
 /// Others may read the file, write it and remove it while it is open, as on every other system.
-pub(parent) comptime SHARE_ALL = 7_u32
-pub(parent) comptime OPEN_EXISTING = 3_u32
+pub comptime SHARE_ALL = 7_u32
+pub comptime OPEN_EXISTING = 3_u32
 comptime OPEN_ALWAYS = 4_u32
 comptime CREATE_NEW = 1_u32
 pub(parent) comptime FILE_ATTRIBUTE_NORMAL = 0x80_u32
 pub(parent) comptime FILE_ATTRIBUTE_READONLY = 1_u32
+comptime FILE_ATTRIBUTE_HIDDEN = 2_u32
+comptime FILE_ATTRIBUTE_SYSTEM = 4_u32
 pub(parent) comptime FILE_ATTRIBUTE_DIRECTORY = 0x10_u32
 /// What a folder is opened with.
-pub(parent) comptime FILE_FLAG_BACKUP_SEMANTICS = 0x2000000_u32
+pub comptime FILE_FLAG_BACKUP_SEMANTICS = 0x2000000_u32
 pub(parent) comptime FILE_FLAG_OPEN_REPARSE_POINT = 0x200000_u32
 comptime MOVEFILE_REPLACE_EXISTING = 1_u32
 /// Of `FILE_INFO_BY_HANDLE_CLASS`.
@@ -165,10 +170,10 @@ impl Wide {
 pub(parent) comptime PATH_MAX = 4400_usize
 
 /// A path as UTF-16, with a zero after it.
-pub(parent) struct WidePath { units: Array[u16, PATH_MAX], len: usize }
+pub struct WidePath { units: Array[u16, PATH_MAX], len: usize }
 
 /// As the system takes it, whatever its length. `path` has less bytes than a buffer.
-pub(parent) fn new_wide_path(path: &Str) -> Result[WidePath, IoError] {
+pub fn new_wide_path(path: &Str) -> Result[WidePath, IoError] {
     mut wide = WidePath.as_written(path)
     wide.lengthen()?
     Ok(wide.move())
@@ -256,7 +261,7 @@ impl WidePath {
         &self.units[..self.len]
     }
 
-    pub(parent) fn start(self: &mut Self) -> *mut u16 {
+    pub fn start(self: &mut Self) -> *mut u16 {
         self.units.as_mut_slice().as_mut_ptr()
     }
 
@@ -269,7 +274,7 @@ impl WidePath {
 
     /// Why the system did not do what it was asked of the path. Two of its errors are of more cases
     /// than one, which the other systems tell apart.
-    pub(parent) fn error(self: &mut Self, code: u32, wanted: Wanted) -> IoError {
+    pub fn error(self: &mut Self, code: u32, wanted: Wanted) -> IoError {
         if code == ERROR_ACCESS_DENIED && wanted == Wanted.File && self.is_a_folder() {
             return IoError.IsAFolder
         }
@@ -326,6 +331,62 @@ impl WidePath {
 }
 
 pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+    unsafe { open_by(path, mode, FILE_ATTRIBUTE_NORMAL) }
+}
+
+/// Makes a file and opens it to write, hidden where the file at `like` is.
+pub(parent) unsafe fn open_like(path: &Str, like: &Str) -> Result[i32, IoError] {
+    mut like = new_wide_path(like)?
+    unsafe {
+        let old = kernel32.CreateFileW(
+            like.start(),
+            FILE_WRITE_DATA,
+            SHARE_ALL,
+            0,
+            OPEN_EXISTING,
+            0,
+            0,
+        )
+        if old != -1 {
+            kernel32.CloseHandle(old).drop()
+        } else if last_error() == ERROR_ACCESS_DENIED {
+            // Any other error is of who has it open, as of a program that runs, which is no obstacle.
+            fail IoError.NoPermission
+        }
+        let attributes = like.attributes()
+        let kept = if attributes == INVALID_ATTRIBUTES {
+            0
+        } else {
+            attributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM)
+        }
+        open_by(path, OpenMode.WriteNew, if kept == 0 { FILE_ATTRIBUTE_NORMAL } else { kept })
+    }
+}
+
+pub(parent) unsafe fn flush(file: i32) -> Result[(), IoError] {
+    unsafe {
+        if kernel32.FlushFileBuffers(handle(file)) == 0 { fail error(last_error()) } else { Ok(()) }
+    }
+}
+
+/// The folder for what is made for a while, which the system finds by variables of its own.
+pub(parent) unsafe fn temp_folder(give: &mut fn(&[u8])) -> Result[(), IoError] {
+    // The most that it gives, with its zero.
+    mut units: Array[u16, 261] = Array.filled(0)
+    let into = units.as_mut_slice().as_mut_ptr()
+    let len = unsafe { kernel32.GetTempPathW(261, into) }
+    if len == 0 {
+        fail error(unsafe { last_error() })
+    }
+    if len > 260 {
+        fail IoError.InvalidPath
+    }
+    give_bytes(&units.as_slice()[..usize.from(len)], give)
+    Ok(())
+}
+
+/// `attributes` are of a file that is made.
+unsafe fn open_by(path: &Str, mode: OpenMode, attributes: u32) -> Result[i32, IoError] {
     let access = match mode {
         .Read => GENERIC_READ,
         .Append => APPEND,
@@ -347,7 +408,7 @@ pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
             SHARE_ALL,
             0,
             disposition,
-            FILE_ATTRIBUTE_NORMAL | flags,
+            attributes | flags,
             0,
         )
         let code = last_error()
@@ -423,7 +484,7 @@ pub(parent) unsafe fn may_run(path: &Str) -> Result[bool, IoError] {
 }
 
 /// The time a `FILETIME` is: a number of 100 nanoseconds from the start of 1601.
-fn time_of(filetime: u64) -> Time {
+pub(parent) fn time_of(filetime: u64) -> Time {
     let s = i64.from(filetime / 10_000_000) - 11_644_473_600
     Time.from_unix(s, u32.from(filetime % 10_000_000 * 100))
 }
@@ -489,7 +550,7 @@ unsafe fn close_find(find: isize) {
 comptime GIVEN_MAX = 3 * SIZE
 
 /// Gives units as UTF-8.
-pub(parent) fn give_bytes(units: &[u16], give: &mut fn(&[u8])) {
+pub fn give_bytes(units: &[u16], give: &mut fn(&[u8])) {
     mut bytes: Array[u8, GIVEN_MAX] = Array.filled(0)
     let start = bytes.as_mut_slice().as_mut_ptr()
     assert(units.len() <= bytes.len() / 3)
@@ -506,6 +567,26 @@ pub(parent) fn give_bytes(units: &[u16], give: &mut fn(&[u8])) {
 pub(parent) unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
     mut path = new_wide_path(path)?
     let made = unsafe { kernel32.CreateDirectoryW(path.start(), 0) }
+    if made == 0 { fail path.error(unsafe { last_error() }, Wanted.Folder) } else { Ok(()) }
+}
+
+/// The rights to a folder that is its owner's, the system's and an administrator's alone, and to all that is made in it, as
+/// `D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OW)` writes them, which
+/// [Python](https://github.com/python/cpython/blob/v3.14.0/Modules/posixmodule.c) gives such a folder. A
+/// `SECURITY_DESCRIPTOR` whose parts follow it, and a list of three entries: how each counts and its length, `FILE_ALL_ACCESS`, and
+/// whom it is of.
+comptime OWN_RIGHTS = [
+    0x9004_0001_u32, 0, 0, 0, 20, 0x0048_0002, 3, 0x0014_0300, 0x001f_01ff, 0x0101, 0x0500_0000, 18,
+    0x0018_0300, 0x001f_01ff, 0x0201, 0x0500_0000, 32, 544, 0x0014_0300, 0x001f_01ff, 0x0101,
+    0x0300_0000, 4,
+]
+
+pub(parent) unsafe fn make_own_folder(path: &Str) -> Result[(), IoError] {
+    mut path = new_wide_path(path)?
+    // A `SECURITY_ATTRIBUTES`: its size, the rights, and that no child has the handle.
+    let security = [24_u64, u64.from(OWN_RIGHTS.as_slice().as_ptr().address()), 0]
+    let at = security.as_slice().as_ptr().address()
+    let made = unsafe { kernel32.CreateDirectoryW(path.start(), at) }
     if made == 0 { fail path.error(unsafe { last_error() }, Wanted.Folder) } else { Ok(()) }
 }
 
@@ -584,22 +665,31 @@ unsafe fn move_over(from: &mut WidePath, to: &mut WidePath, flags: u32) -> Resul
 }
 
 pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
-    unsafe {
-        let file = open_to_ask(path)?
-        defer close(file)
-        mut units: Array[u16, SIZE] = Array.filled(0)
-        let start = units.as_mut_slice().as_mut_ptr()
-        let len = kernel32.GetFinalPathNameByHandleW(handle(file), start, u32.from(SIZE), 0)
-        if len == 0 {
-            fail error(last_error())
+    for _ in 0..REAL_PATH_TRIES_MAX {
+        unsafe {
+            let file = open_to_ask(path)?
+            defer close(file)
+            mut units: Array[u16, SIZE] = Array.filled(0)
+            let start = units.as_mut_slice().as_mut_ptr()
+            let len = kernel32.GetFinalPathNameByHandleW(handle(file), start, u32.from(SIZE), 0)
+            if len == 0 {
+                match error(last_error()) {
+                    // One that lost its name meanwhile has none, or one in a folder of the disk's own.
+                    .NotFound => continue,
+                    why => fail why,
+                }
+            }
+            // What does not fit is not given, and how long it is, is.
+            if usize.from(len) >= SIZE {
+                fail IoError.InvalidPath
+            }
+            if windows_folder.is_at(handle(file), start) {
+                give_bytes(without_mark(&mut units[..usize.from(len)]), give)
+                return Ok(())
+            }
         }
-        // What does not fit is not given, and how long it is, is.
-        if usize.from(len) >= SIZE {
-            fail IoError.InvalidPath
-        }
-        give_bytes(without_mark(&mut units[..usize.from(len)]), give)
-        Ok(())
     }
+    fail IoError.NotFound
 }
 
 pub(parent) unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
@@ -1003,11 +1093,22 @@ test "a hidden file is written over and stays hidden" fn(heap: Heap) -> Result[(
     write_text(path, "ab")?
     assert(Fs.info(path)?.size == 2)
     assert(has_mark(path, FILE_ATTRIBUTE_HIDDEN))
+    with Random = SeededRandom.new(1) {
+        let replaced: Result[(), IoError] = Fs.replace(heap, path, |file| {
+            file.write("a".as_bytes())
+        })
+        replaced?
+        assert(Fs.info(path)?.size == 1)
+        assert(has_mark(path, FILE_ATTRIBUTE_HIDDEN))
+        // One that is only to be read stays.
+        give_mark(path, FILE_ATTRIBUTE_READONLY)
+        let replaced: Result[(), IoError] = Fs.replace(heap, path, |_| Ok(()))
+        assert(replaced == Err(IoError.NoPermission))
+        assert(Fs.info(path)?.size == 1)
+        assert(Fs.list(heap, "build/fs-hidden")?.len() == 1)
+    }
     Fs.remove_all(heap, "build/fs-hidden")
 }
-
-@when(test)
-comptime FILE_ATTRIBUTE_HIDDEN = 2_u32
 
 test "a device is no file" fn()
         uses Fs {

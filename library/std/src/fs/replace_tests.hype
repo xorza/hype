@@ -1,0 +1,224 @@
+//! Files that are replaced, on the disk.
+
+@when(test) module
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.convert.From
+use core.io_error.IoError
+use core.panic.assert
+use core.path.join
+use core.string.String
+use core.sync.Atomic
+use core.target
+use core.target.Os
+use fs.{File, FileKind, Fs, OpenMode, make_empty, read_whole, write_text}
+use platform.system
+use random.{Random, SeededRandom}
+use random.handed.HandedRandom
+use threads.Threads
+
+fn put(heap: Heap, path: &Str, text: &Str) -> Result[(), IoError]
+        uses Fs, Random {
+    Fs.replace(heap, path, |file| file.write(text.as_bytes()))
+}
+
+/// What a closure of a program's own fails with.
+@derive(Eq)
+enum Unwritten { Tired, Io(why: IoError) }
+
+impl From[IoError] for Unwritten {
+    fn from(why: IoError) -> Unwritten {
+        Unwritten.Io(why)
+    }
+}
+
+test "a file is replaced whole or not at all" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    with Random = SeededRandom.new(1) {
+        let folder = "build/fs-replace"
+        make_empty(heap, folder)?
+        let at = "build/fs-replace/a"
+        put(heap, at, "old")?
+        assert(read_whole(heap, at)?.as_str() == "old")
+        let open = File.open(at, OpenMode.Read)?
+        defer open.close()
+        put(heap, at, "new")?
+        assert(read_whole(heap, at)?.as_str() == "new")
+        assert(open.read_text(heap)?.as_str() == "old")
+
+        let tired: Result[(), Unwritten] = Fs.replace(heap, at, |file| {
+            file.write("half".as_bytes())?
+            fail Unwritten.Tired
+        })
+        assert(tired == Err(Unwritten.Tired))
+        let none: Result[(), Unwritten] = Fs.replace(
+            heap,
+            "build/fs-replace/none/a",
+            |_| fail Unwritten.Tired,
+        )
+        assert(none == Err(Unwritten.Io(IoError.NotFound)))
+        assert(read_whole(heap, at)?.as_str() == "new")
+
+        Fs.make_folder("build/fs-replace/b")?
+        assert(put(heap, "build/fs-replace/b", "new") == Err(IoError.AlreadyExists))
+        // Nothing is left beside what was there.
+        let names = Fs.list(heap, folder)?
+        assert(names.len() == 2)
+        assert(names[0].as_str() == "a")
+        assert(names[1].as_str() == "b")
+        Fs.remove_all(heap, folder)
+    }
+}
+
+test "a name that another file has is passed over" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    let folder = "build/fs-replace-names"
+    make_empty(heap, folder)?
+    write_text("build/fs-replace-names/.new-aaaaaaaaaaaaaaaa", "kept")?
+    with Random = HandedRandom.new(&[0, 0, 0x20, 0]) {
+        let replaced: Result[(), IoError] = Fs.replace(heap, "build/fs-replace-names/a", |file| {
+            let names = Fs.list(heap, folder)?
+            assert(names.len() == 2)
+            assert(names[1].as_str() == ".new-abaaaaaaaaaaaaaa")
+            file.write("new".as_bytes())
+        })
+        replaced?
+    }
+    assert(read_whole(heap, "build/fs-replace-names/a")?.as_str() == "new")
+    let kept = read_whole(heap, "build/fs-replace-names/.new-aaaaaaaaaaaaaaaa")?
+    assert(kept.as_str() == "kept")
+    Fs.remove_all(heap, folder)
+}
+
+// On Windows a link is one to a folder here, as one to a file takes a right that few have.
+@when(target.os != Os.Windows)
+test "a link stays one, and what it leads to is replaced" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    with Random = SeededRandom.new(1) {
+        make_empty(heap, "build/fs-replace-link/inner")?
+        let real = Fs.real_path(heap, "build/fs-replace-link/inner")?
+        let target = join(heap, real.as_str(), "a")
+        let link = "build/fs-replace-link/link"
+        unsafe { system.make_link(target.as_str(), link) }?
+        // As yet it leads to nothing.
+        assert(put(heap, link, "new") == Err(IoError.NotFound))
+        write_text(target.as_str(), "old")?
+        put(heap, link, "new")?
+        assert(read_whole(heap, target.as_str())?.as_str() == "new")
+        assert(Fs.real_path(heap, link)? == target)
+        assert(Fs.list(heap, "build/fs-replace-link")?.len() == 2)
+        assert(Fs.list(heap, real.as_str())?.len() == 1)
+        // What is no file stays.
+        assert(put(heap, "/dev/null", "new") == Err(IoError.AlreadyExists))
+        assert(Fs.info("/dev/null")?.kind == FileKind.Other)
+        Fs.remove_all(heap, "build/fs-replace-link")
+    }
+}
+
+test "below a link to a folder a file is replaced" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    with Random = SeededRandom.new(1) {
+        make_empty(heap, "build/fs-replace-below/inner")?
+        let real = Fs.real_path(heap, "build/fs-replace-below/inner")?
+        unsafe { system.make_link(real.as_str(), "build/fs-replace-below/link") }?
+        for text in &["one", "two"] {
+            put(heap, "build/fs-replace-below/link/a", *text)?
+            assert(read_whole(heap, "build/fs-replace-below/inner/a")?.as_str() == *text)
+        }
+        Fs.remove_all(heap, "build/fs-replace-below")
+    }
+}
+
+@when(target.os != Os.Windows)
+test "a file keeps its mode, whatever the mask" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    with Random = SeededRandom.new(1) {
+        make_empty(heap, "build/fs-replace-mode")?
+        let at = "build/fs-replace-mode/a"
+        // One that is new has what the mask leaves.
+        for (mask:, mode:) in &[(mask: 0o022_usize, mode: 0o644_u16), (mask: 0o077, mode: 0o600)] {
+            unsafe { system.set_mask(*mask) }
+            put(heap, at, "")?
+            assert(unsafe { system.permissions_of(at) }? == *mode)
+            Fs.remove(at)?
+        }
+        write_text(at, "")?
+        for mode in &[0o755_u16, 0o600, 0o666, 0o200] {
+            unsafe { system.set_mode_of(at, usize.from(*mode)) }
+            put(heap, at, "new")?
+            assert(unsafe { system.permissions_of(at) }? == *mode)
+        }
+        // One that may only be read stays as it is, though its folder may be written.
+        unsafe { system.set_mode_of(at, 0o444) }
+        assert(put(heap, at, "newer") == Err(IoError.NoPermission))
+        assert(read_whole(heap, at)?.as_str() == "new")
+        assert(Fs.list(heap, "build/fs-replace-mode")?.len() == 1)
+        Fs.remove_all(heap, "build/fs-replace-mode")
+    }
+}
+
+// The system tells of a file that lost its name meanwhile by another path, where nothing is.
+test "the real path of a file that is replaced meanwhile is its own" fn(
+    heap: Heap,
+) -> Result[(), IoError]
+        uses Fs, Threads {
+    with Random = SeededRandom.new(1) {
+        make_empty(heap, "build/fs-replace-real")?
+        let at = "build/fs-replace-real/a"
+        write_text(at, "")?
+        let real = Fs.real_path(heap, at)?
+        let wrong = Atomic.new(0_usize)
+        let failed = Atomic.new(0_usize)
+        Threads.run(4, |nth| {
+            for _ in 0..300_u32 {
+                if nth < 2 {
+                    if put(heap, at, "") is Err(_) {
+                        failed.add(1).drop()
+                    }
+                } else if Fs.real_path(heap, at) != Ok(String.from(heap, &real)) {
+                    wrong.add(1).drop()
+                }
+            }
+        })
+        assert(wrong.load() == 0)
+        assert(failed.load() == 0)
+        // Nothing is beside it that took its place.
+        assert(Fs.list(heap, "build/fs-replace-real")?.len() == 1)
+        Fs.remove_all(heap, "build/fs-replace-real")
+    }
+}
+
+test "a folder that many replace files in has each whole and nothing else" fn(
+    heap: Heap,
+) -> Result[(), IoError]
+        uses Fs, Threads {
+    with Random = SeededRandom.new(1) {
+        let folder = "build/fs-replace-many"
+        make_empty(heap, folder)?
+        let next = Atomic.new(0_usize)
+        let failed = Atomic.new(0_usize)
+        Threads.run(8, |_| {
+            loop {
+                let nth = next.add(1)
+                if nth >= 400 {
+                    break
+                }
+                // Each file is replaced by two of them.
+                let name = String.from(heap, "${nth / 2}")
+                let path = join(heap, folder, name.as_str())
+                if put(heap, path.as_str(), name.as_str()) is Err(_) {
+                    failed.add(1).drop()
+                }
+            }
+        })
+        assert(failed.load() == 0)
+        let names = Fs.list(heap, folder)?
+        assert(names.len() == 200)
+        for name in &names {
+            let path = join(heap, folder, name.as_str())
+            assert(read_whole(heap, path.as_str())? == *name)
+        }
+        Fs.remove_all(heap, folder)
+    }
+}

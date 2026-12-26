@@ -10,13 +10,13 @@ use core.panic.{assert, panic}
 use core.ptr.from_address
 use core.target
 use core.target.Os
-use fs.{FileInfo, FileKind, Fs, OpenMode, make_empty}
+use fs.{FileInfo, FileKind, Fs, OpenMode, Seen, make_empty}
 use intrinsics.{
     atomic_compare_swap, atomic_load, atomic_store, atomic_swap, clone, signal_return, syscall,
 }
 use platform.buffer.{SIZE, new_buffer}
 use platform.posix
-use platform.system.{FAULT_STACK, Itself, Tried, Wanted}
+use platform.system.{FAULT_STACK, Itself, REAL_PATH_TRIES_MAX, Tried, Wanted}
 use terminal.Size
 use time.Time
 
@@ -30,6 +30,8 @@ comptime RENAMEAT2 = number(276, 316)
 comptime RENAME_NOREPLACE = 1_usize
 comptime OPENAT = number(56, 257)
 comptime FACCESSAT = number(48, 269)
+comptime FCHMOD = number(52, 91)
+comptime FSYNC = number(82, 74)
 comptime CLOSE = number(57, 3)
 comptime GETDENTS64 = number(61, 217)
 pub(parent) comptime LSEEK = number(62, 8)
@@ -66,7 +68,10 @@ pub fn number(aarch64: usize, x86_64: usize) -> usize {
 comptime AT_FDCWD = -100_i32
 comptime AT_REMOVEDIR = 0x200_usize
 comptime AT_SYMLINK_NOFOLLOW = 0x100_usize
+/// Of no path, for the open file itself.
+comptime AT_EMPTY_PATH = 0x1000_usize
 comptime X_OK = 1_usize
+comptime W_OK = 2_usize
 comptime O_WRONLY = 0x1_usize
 comptime O_RDWR = 0x2_usize
 comptime O_CREAT = 0x40_usize
@@ -85,6 +90,8 @@ comptime O_PATH = 0x200000_usize
 comptime MODE = 0o666_usize
 /// The same, who may run it too, or go into a folder.
 comptime MODE_RUN = 0o777_usize
+/// Of a folder that its owner alone goes into.
+comptime MODE_OWN = 0o700_usize
 comptime CLOCK_REALTIME = 0_usize
 comptime CLOCK_MONOTONIC = 1_usize
 /// What a `struct stat` has too, the kind, the size and the times among it.
@@ -173,6 +180,50 @@ pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
     }
 }
 
+/// Makes a file and opens it to write, with whom the file at `like` may be read, written and run by.
+pub(parent) unsafe fn open_like(path: &Str, like: &Str) -> Result[i32, IoError] {
+    unsafe {
+        if !posix.is_allowed(at_path(FACCESSAT, like, W_OK, 0, 0))? {
+            fail IoError.NoPermission
+        }
+        let mode = usize.from(permissions_of(like)?)
+        let file = open_by(path, O_WRONLY | O_CREAT | O_EXCL, mode)?
+        // The user's mask took some away.
+        let given = result(syscall(FCHMOD, usize.from(file), mode, 0, 0, 0, 0))
+        if given is Err(why) {
+            close(file)
+            fail why
+        }
+        Ok(file)
+    }
+}
+
+/// Who may read, write and run what is at a path, or what a link there leads to.
+pub(parent) unsafe fn permissions_of(path: &Str) -> Result[u16, IoError] {
+    mut buffer = new_buffer()
+    let start = buffer.as_mut_slice().as_mut_ptr()
+    unsafe {
+        at_path(STATX, path, 0, STATX_BASIC_STATS, start.address())?.drop()
+        let mode: u16 = start.add(28).cast().read()
+        Ok(mode & posix.PERMISSIONS)
+    }
+}
+
+pub(parent) unsafe fn flush(file: i32) -> Result[(), IoError] {
+    let file = usize.from(file)
+    posix.whole(|| result(unsafe { syscall(FSYNC, file, 0, 0, 0, 0, 0) }))?.drop()
+}
+
+@when(test)
+pub(parent) unsafe fn set_mode_of(path: &Str, mode: usize) {
+    unsafe { at_path(number(53, 268), path, mode, 0, 0) }.drop()
+}
+
+@when(test)
+pub(parent) unsafe fn set_mask(mask: usize) {
+    unsafe { syscall(number(166, 95), mask, 0, 0, 0, 0, 0) }.drop()
+}
+
 /// Opens a file, and no folder, which the system opens too.
 fn open_to_read(path: &Str) -> Result[i32, IoError] {
     let file = open_by(path, 0, MODE)?
@@ -223,16 +274,16 @@ pub(parent) unsafe fn info(path: &Str) -> Result[FileInfo, IoError] {
     mut buffer = new_buffer()
     let start = buffer.as_mut_slice().as_mut_ptr()
     unsafe { at_path(STATX, path, 0, STATX_BASIC_STATS, start.address())? }.drop()
+    Ok(unsafe { info_of(start) })
+}
+
+/// What a `struct statx` says.
+unsafe fn info_of(statx: *mut u8) -> FileInfo {
     unsafe {
-        Ok(
-            FileInfo(
-                kind: posix.kind_of(start.add(28).cast().read()),
-                size: start.add(40).cast().read(),
-                modified: Time.from_unix(
-                    start.add(112).cast().read(),
-                    start.add(120).cast().read(),
-                ),
-            ),
+        FileInfo(
+            kind: posix.kind_of(statx.add(28).cast().read()),
+            size: statx.add(40).cast().read(),
+            modified: Time.from_unix(statx.add(112).cast().read(), statx.add(120).cast().read()),
         )
     }
 }
@@ -354,6 +405,10 @@ pub(parent) unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
     unsafe { at_path(MKDIRAT, path, MODE_RUN, 0, 0)? }.drop()
 }
 
+pub(parent) unsafe fn make_own_folder(path: &Str) -> Result[(), IoError] {
+    unsafe { at_path(MKDIRAT, path, MODE_OWN, 0, 0)? }.drop()
+}
+
 pub(parent) unsafe fn remove(path: &Str) -> Result[(), IoError] {
     unsafe { at_path(UNLINKAT, path, 0, 0, 0)? }.drop()
 }
@@ -386,16 +441,41 @@ pub(parent) unsafe fn itself(path: &Str) -> Result[Itself, IoError] {
     itself_below(AT_FDCWD, path.as_bytes())
 }
 
+pub(parent) unsafe fn look(path: &Str) -> Result[Seen, IoError] {
+    what_is(AT_FDCWD, path.as_bytes(), AT_SYMLINK_NOFOLLOW)
+}
+
+pub(parent) unsafe fn look_into(
+    folder: usize,
+    give: &mut fn(&[u8], Seen) -> Result[(), IoError],
+) -> Result[(), IoError] {
+    let folder = i32.from(folder)
+    read_entries(folder, |name, _| {
+        if name == ".".as_bytes() || name == "..".as_bytes() {
+            return Ok(())
+        }
+        match what_is(folder, name, AT_SYMLINK_NOFOLLOW) {
+            Ok(seen) => give(name, seen),
+            Err(.NotFound) => Ok(()),
+            Err(why) => fail why,
+        }
+    })
+}
+
 /// What a path that starts at an open folder leads to, but no link at its end.
 fn itself_below(folder: i32, path: &[u8]) -> Result[Itself, IoError] {
+    Ok(what_is(folder, path, AT_SYMLINK_NOFOLLOW)?.itself())
+}
+
+fn what_is(folder: i32, path: &[u8], flags: usize) -> Result[Seen, IoError] {
     mut buffer = new_buffer()
     let start = buffer.as_mut_slice().as_mut_ptr()
     let into = start.address()
-    unsafe { below(folder, STATX, path, AT_SYMLINK_NOFOLLOW, STATX_BASIC_STATS, into)?.drop() }
+    unsafe { below(folder, STATX, path, flags, STATX_BASIC_STATS, into)?.drop() }
     unsafe {
         Ok(
-            Itself(
-                is_folder: posix.kind_of(start.add(28).cast().read()) == FileKind.Folder,
+            Seen(
+                info: info_of(start),
                 // The two halves of a disk's number.
                 disk: start.add(136).cast().read(),
                 file: start.add(32).cast().read(),
@@ -404,35 +484,42 @@ fn itself_below(folder: i32, path: &[u8]) -> Result[Itself, IoError] {
     }
 }
 
-/// The kernel says where an open file is by a link in `/proc`.
+/// The kernel says where an open file is by a link in `/proc`: of one that lost its name meanwhile, by that name and ` (deleted)`.
 pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
-    unsafe {
-        let file = open_by(path, O_PATH, 0)?
-        defer close(file)
-        // The digits of its number, from the last.
-        mut link = posix.zero_ended("/proc/self/fd/0000000000".as_bytes())
-        mut left = file
-        mut digits = 1_usize
-        while left >= 10 {
-            left /= 10
-            digits += 1
+    for _ in 0..REAL_PATH_TRIES_MAX {
+        unsafe {
+            let file = open_by(path, O_PATH, 0)?
+            defer close(file)
+            // The digits of its number, from the last.
+            mut link = posix.zero_ended("/proc/self/fd/0000000000".as_bytes())
+            mut left = file
+            mut digits = 1_usize
+            while left >= 10 {
+                left /= 10
+                digits += 1
+            }
+            left = file
+            for nth in (0..digits).rev() {
+                link.as_mut_slice()[14 + nth] = u8.from(0x30 + left % 10)
+                left /= 10
+            }
+            let link = Str.from_bytes_unchecked(&link.as_slice()[..14 + digits])
+            mut buffer = new_buffer()
+            let start = buffer.as_mut_slice().as_mut_ptr().address()
+            let len = at_path(READLINKAT, link, start, SIZE, 0)?
+            // What does not fit is cut off with no word.
+            if len == SIZE {
+                fail IoError.InvalidPath
+            }
+            let real = &buffer.as_slice()[..len]
+            let opened = what_is(file, &[], AT_EMPTY_PATH)?
+            if what_is(AT_FDCWD, real, AT_SYMLINK_NOFOLLOW) is Ok(there) && there == opened {
+                give(real)
+                return Ok(())
+            }
         }
-        left = file
-        for nth in (0..digits).rev() {
-            link.as_mut_slice()[14 + nth] = u8.from(0x30 + left % 10)
-            left /= 10
-        }
-        let link = Str.from_bytes_unchecked(&link.as_slice()[..14 + digits])
-        mut buffer = new_buffer()
-        let start = buffer.as_mut_slice().as_mut_ptr().address()
-        let len = at_path(READLINKAT, link, start, SIZE, 0)?
-        // What does not fit is cut off with no word.
-        if len == SIZE {
-            fail IoError.InvalidPath
-        }
-        give(&buffer.as_slice()[..len])
-        Ok(())
     }
+    fail IoError.NotFound
 }
 
 pub(parent) unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {

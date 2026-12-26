@@ -1,0 +1,244 @@
+//! `ReadDirectoryChangesW` of Windows, which watches a folder and all below it. The completion port tells that there is something, and
+//! what comes until it is asked again is kept in as much memory of the kernel's.
+
+@when(target.os == Os.Windows) module
+
+use core.convert.From
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.ptr.from_address
+use core.{slice, target}
+use core.target.Os
+use platform.{kernel32, system}
+use platform.windows.{
+    FILE_FLAG_BACKUP_SEMANTICS, OPEN_EXISTING, SHARE_ALL, error, give_bytes, last_error,
+    new_wide_path,
+}
+use tasks.Stopped
+use tasks.operation.Operation
+use tasks.scheduler.Scheduler
+use tasks.source.Source
+use watch.{Below, WatchError, Where}
+
+unsafe extern "kernel32.dll" fn ReadDirectoryChangesW(
+    folder: isize,
+    into: *mut u32,
+    size: u32,
+    is_below_too: i32,
+    what: u32,
+    count: usize,
+    overlapped: *mut u64,
+    routine: usize,
+) -> i32
+
+comptime FILE_LIST_DIRECTORY = 1_u32
+comptime FILE_FLAG_OVERLAPPED = 0x4000_0000_u32
+
+/// The names of files and of folders, their sizes, and the times of the last write.
+comptime WANTED = 0x1b_u32
+
+comptime FILE_ACTION_ADDED = 1_u32
+comptime FILE_ACTION_RENAMED_NEW_NAME = 5_u32
+
+comptime ERROR_INVALID_FUNCTION = 1_u32
+comptime ERROR_NOT_SUPPORTED = 50_u32
+/// More came than there was room for, and all of it is lost.
+comptime ERROR_NOTIFY_ENUM_DIR = 1022_u32
+
+/// The most that is given of a folder on another machine.
+comptime SIZE = 65536_usize
+/// `Watched`, in a page of its own, and what comes.
+comptime PAGES_SIZE: usize = 4096 + SIZE
+
+@layout(c)
+struct Watched {
+    /// First, as what ends all is given it.
+    operation: Operation,
+    /// Whether it is told of the folders in it too.
+    is_below_too: bool,
+    /// Whether the last call was refused, as of a folder that is gone.
+    is_over: bool,
+}
+
+unsafe fn at(number: usize) -> *mut Watched {
+    unsafe { from_address(number) } else { panic("a watch has a number") }
+}
+
+pub(parent) unsafe fn start(root: &Str, below: Below) -> Result[usize, WatchError] {
+    mut path = new_wide_path(root)?
+    unsafe {
+        let flags = FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED
+        let folder = kernel32.CreateFileW(
+            path.start(),
+            FILE_LIST_DIRECTORY,
+            SHARE_ALL,
+            0,
+            OPEN_EXISTING,
+            flags,
+            0,
+        )
+        if folder == -1 {
+            fail WatchError.from(error(last_error()))
+        }
+        let source = (*Scheduler.of_program()).open_file(usize.wrapping_from(folder)) catch code {
+            kernel32.CloseHandle(folder).drop()
+            fail WatchError.from(error(u32.wrapping_from(code)))
+        }
+        let pages = system.map(PAGES_SIZE, 4096) else {
+            panic("no memory is left to watch a folder")
+        }
+        let watched: *mut Watched = pages.cast()
+        let is_below_too = below == Below.Watched
+        watched.write(
+            Watched(operation: Operation.new_lasting(source), is_below_too:, is_over: false),
+        )
+        let code = ask(watched)
+        if code != 0 {
+            end(watched.address())
+            fail if code == ERROR_INVALID_FUNCTION || code == ERROR_NOT_SUPPORTED {
+                WatchError.NotTold
+            } else {
+                WatchError.from(error(code))
+            }
+        }
+        Ok(watched.address())
+    }
+}
+
+/// Asks for what comes next, and gives the system's error, or 0.
+unsafe fn ask(watched: *mut Watched) -> u32 {
+    unsafe {
+        let operation: *mut Operation = &mut (*watched).operation
+        Operation.restart(operation, false)
+        let is_asked = ReadDirectoryChangesW(
+            isize.wrapping_from((*(*watched).operation.source).number),
+            events(watched),
+            u32.from(SIZE),
+            if (*watched).is_below_too { 1 } else { 0 },
+            WANTED,
+            0,
+            operation.cast(),
+            0,
+        )
+        if is_asked != 0 {
+            return 0
+        }
+        let code = last_error()
+        (*watched).is_over = true
+        Operation.restart(operation, true)
+        code
+    }
+}
+
+unsafe fn events(watched: *mut Watched) -> *mut u32 {
+    unsafe { watched.cast[u8]().add(4096).cast() }
+}
+
+pub(parent) async unsafe fn wait(number: usize) -> Result[(), Stopped] {
+    unsafe { Operation.attend(&mut (*at(number)).operation).await() }
+}
+
+pub(parent) unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
+    unsafe {
+        let watched = at(number)
+        let operation: *mut Operation = &mut (*watched).operation
+        mut len = 0_u32
+        let folder = isize.wrapping_from((*(*watched).operation.source).number)
+        let is_told = kernel32.GetOverlappedResult(folder, operation.cast(), &mut len, 0)
+        let code = if is_told != 0 { 0 } else { last_error() }
+        if (*watched).is_over || code != 0 && code != ERROR_NOTIFY_ENUM_DIR {
+            (*watched).is_over = true
+            return give("", Where.Gone)
+        }
+        if len > 0 {
+            tell_all(events(watched), give)
+        } else {
+            give("", Where.AllBelow)
+        }
+        // Where that is refused the next call says so.
+        ask(watched).drop()
+    }
+}
+
+/// Each a `FILE_NOTIFY_INFORMATION`: how far the next is, or 0, what came, the bytes of the path below the root, and the path.
+unsafe fn tell_all(events: *mut u32, give: &mut fn(&Str, Where)) {
+    mut event = events
+    loop {
+        let (next:, what:, units:) = unsafe {
+            let len = usize.from(event.add(2).read()) / 2
+            let units: &mut [u16] = slice.from_parts_mut(event.add(3).cast(), len)
+            (next: event.read(), what: event.add(1).read(), units:)
+        }
+        tell(units, what, give)
+        if next == 0 {
+            return
+        }
+        event = unsafe { event.add(usize.from(next) / 4) }
+    }
+}
+
+/// The longest path that is told as text.
+comptime UNITS_MAX = 4096_usize
+
+fn tell(units: &mut [u16], what: u32, give: &mut fn(&Str, Where)) {
+    if units.len() > UNITS_MAX {
+        return give("", Where.AllBelow)
+    }
+    for unit in units.iter_mut() {
+        if *unit == 0x5c {
+            *unit = 0x2f
+        }
+    }
+    let is_new = what == FILE_ACTION_ADDED || what == FILE_ACTION_RENAMED_NEW_NAME
+    give_bytes(units, |bytes| {
+        // One that is no text is an error of the list.
+        let path = Str.from_bytes(bytes) else { return give("", Where.AllBelow) }
+        match start_of_short_name(path) {
+            Some(at) => {
+                let len = if at > 0 { at - 1 } else { 0 }
+                give(&path[..len], Where.AllBelow)
+            },
+            None => give(path, if is_new { Where.AllBelow } else { Where.Itself }),
+        }
+    })
+}
+
+/// Where the first name starts that may stand for a longer one, as `PROGRA~1` does. The system gives either of a file that has both.
+fn start_of_short_name(path: &Str) -> Option[usize] {
+    mut start = 0_usize
+    for name in path.split('/') {
+        let bytes = name.as_bytes()
+        if name.find('~') is Some(at) && bytes.len() <= SHORT_MAX {
+            if at + 1 < bytes.len() && 0x30 <= bytes[at + 1] && bytes[at + 1] <= 0x39 {
+                return Some(start)
+            }
+        }
+        start += bytes.len() + 1
+    }
+    None
+}
+
+/// Eight, a dot and three.
+comptime SHORT_MAX = 12_usize
+
+pub(parent) unsafe fn end(number: usize) {
+    unsafe { Operation.leave(&mut (*at(number)).operation, end_pages) }
+}
+
+/// The system writes there no more.
+extern fn end_pages(operation: *mut Operation) {
+    unsafe {
+        let source = (*operation).source
+        kernel32.CloseHandle(isize.wrapping_from((*source).number)).drop()
+        (*Scheduler.of_program()).close(source)
+        system.unmap(operation.cast(), PAGES_SIZE)
+    }
+}
+
+test "a name that may be a short one is found" fn() {
+    assert(start_of_short_name("PROGRA~1") == Some(0))
+    assert(start_of_short_name("ab/LONGNA~2.TXT/c") == Some(3))
+    assert(start_of_short_name("ab/a.txt~") is None)
+    assert(start_of_short_name("ab/longer-name~1.txt") is None)
+    assert(start_of_short_name("~a/b") is None)
+}

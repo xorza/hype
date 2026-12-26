@@ -57,7 +57,7 @@ pub enum LoadError {
     OlderIsNew(executable: String),
     /// No folder in `PATH` has a `git`.
     NoGit,
-    /// The variable that says where the cache lies is not set.
+    /// The variable that says where the cache lies is not set to a path from the root.
     NoCache(variable: String),
     /// A variable that is not UTF-8.
     Variable(name: String),
@@ -192,7 +192,7 @@ impl LoadError {
                 heap,
                 String.from(
                     heap,
-                    "neither `HYPE_CACHE` nor `${Untrusted.of(&variable)}` is set, so there is no place for what is fetched",
+                    "`HYPE_CACHE` is not set and `${Untrusted.of(&variable)}` holds no path from the root, so there is no place for what is fetched",
                 ),
             ),
             .Variable(name) => Report.nowhere(
@@ -317,7 +317,7 @@ test "each error prints as a line, and below it what it leaves out" fn(heap: Hea
             (
                 error: LoadError.NoCache(text("HOME")),
                 shown:
-                    "error: neither `HYPE_CACHE` nor `HOME` is set, so there is no place for what is fetched\n",
+                    "error: `HYPE_CACHE` is not set and `HOME` holds no path from the root, so there is no place for what is fetched\n",
             ),
             (error: LoadError.Variable(text("V")), shown: "error: the variable `V` is not UTF-8\n"),
             // A path in it moves no cursor and ends no line.

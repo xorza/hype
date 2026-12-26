@@ -1,7 +1,7 @@
 # SQLite, file watching, temporary files, a program's folders and archives
 
-2026-12-26. For the proposals on [SQLite](../proposal-sqlite.md), [watching files](../proposal-watch.md), [temporary files](../proposal-temporary-files.md),
-[a program's folders](../proposal-folders.md), [archives](../proposal-archives.md) and [files of a package](../proposal-package-files.md).
+2026-12-26. For the proposals on [SQLite](../proposal-sqlite.md), [watching files](../../library/AGENTS.md#watching-files), [temporary files](../../library/AGENTS.md#temporary-folders-and-files-that-are-replaced-whole),
+[a program's folders](../../library/AGENTS.md#the-folders-of-a-program), [compression and archives](../proposal-compress.md) and [files of a package](../proposal-package-files.md).
 
 ## What was tried
 
@@ -77,6 +77,10 @@ On x86-64 Linux, on a high-end laptop processor with an SSD.
 - **[zstd](https://www.rfc-editor.org/rfc/rfc8878)**: a reader is advised to take a window of 8 MiB, and [over HTTP](https://www.rfc-editor.org/rfc/rfc9659) no sender may ask for more. Zip has it as [method 93](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT).
 - **Written in a language's own code**: Zig's library [unpacks and does not pack](https://github.com/ziglang/zig/blob/master/lib/std/compress/zstd.zig). Go [has accepted](https://github.com/golang/go/issues/62513) a package with no `unsafe` and no assembly. Rust's
   [`ruzstd`](https://docs.rs/crate/ruzstd/latest) is 1.4 to 3.5 times slower than `libzstd` by its own account.
+- **[xz](https://tukaani.org/xz/xz-file-format.txt)** states a window of 4 KiB to 4 GiB. A reader should know the checksums "none" and CRC-32, and may know CRC-64 and SHA-256; of one that it does not know it should warn. The presets 5 and 6 take 8 MiB and 9 takes 64, by the manual of XZ Utils. `zstd` unpacks by up to 128 MiB
+  unless told otherwise, by its manual.
+- **What is offered**: [Zig](https://ziglang.org/download/) `.tar.xz` for Linux and macOS, [Node](https://nodejs.org/dist/latest-v24.x/) `.tar.gz` and `.tar.xz`.
+- **What a language's own library has**: Go [bzip2, flate, gzip, lzw and zlib](https://pkg.go.dev/compress); Python [zlib, gzip, bz2, lzma and zstd](https://docs.python.org/3.14/library/compression.html); .NET Deflate, gzip, Brotli and, since 11, [zstd](https://learn.microsoft.com/dotnet/core/whats-new/dotnet-11/libraries).
 
 ## Files of a package
 

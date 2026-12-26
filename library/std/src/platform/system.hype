@@ -11,7 +11,7 @@ use core.panic.{assert, panic}
 use core.{slice, target}
 use core.target.Os
 use core.vec.Vec
-use fs.{FileInfo, FileKind, OpenMode}
+use fs.{FileInfo, FileKind, OpenMode, Seen}
 use intrinsics.{atomic_compare_swap, atomic_load, fault_entry, start_data}
 use platform.{linux, linux_child, macos, macos_child, windows, windows_child, windows_folder}
 use process.{ChildFiles, Command, Ended, INPUT_BYTES_MAX, Pipe, Ready, Started}
@@ -269,6 +269,41 @@ pub unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
     }
 }
 
+/// Makes a file and opens it to write, with whom the file at `like` may be read, written and run by. Where this program may not write
+/// that one, it is `NoPermission`.
+pub unsafe fn open_like(path: &Str, like: &Str) -> Result[i32, IoError] {
+    check_path(path)?
+    check_path(like)?
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.open_like(path, like),
+            .Macos => macos.open_like(path, like),
+            .Windows => windows.open_like(path, like),
+        }
+    }
+}
+
+/// Returns once what a file was given is on the disk before whatever is written after.
+pub unsafe fn flush(file: i32) -> Result[(), IoError] {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.flush(file),
+            .Macos => macos.flush(file),
+            .Windows => windows.flush(file),
+        }
+    }
+}
+
+/// The folder that the system has for what a program makes for a while, where no variable of the program's names one.
+pub unsafe fn temp_folder(give: &mut fn(&[u8])) -> Result[(), IoError] {
+    comptime match target.os {
+        .Linux => give("/tmp".as_bytes()),
+        .Macos => unsafe { macos.temp_folder(give) },
+        .Windows => return unsafe { windows.temp_folder(give) },
+    }
+    Ok(())
+}
+
 /// Each system reads a path up to a zero, and is given one shorter than a buffer.
 fn check_path(path: &Str) -> Result[(), IoError] {
     if path.len() >= PATH_MAX || path.contains('\0') {
@@ -333,6 +368,18 @@ pub unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
             .Linux => linux.make_folder(path),
             .Macos => macos.make_folder(path),
             .Windows => windows.make_folder(path),
+        }
+    }
+}
+
+/// Makes a folder that no other user may look into.
+pub unsafe fn make_own_folder(path: &Str) -> Result[(), IoError] {
+    check_path(path)?
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.make_own_folder(path),
+            .Macos => macos.make_own_folder(path),
+            .Windows => windows.make_own_folder(path),
         }
     }
 }
@@ -403,11 +450,41 @@ pub unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {
 }
 
 pub unsafe fn itself(path: &Str) -> Result[Itself, IoError] {
+    check_path(path)?
     unsafe {
         comptime match target.os {
             .Linux => linux.itself(path),
             .Macos => macos.itself(path),
             .Windows => windows_folder.itself(path),
+        }
+    }
+}
+
+/// Gives each name in a folder that is no link, and what `look` gives of it, but `.` and `..`.
+pub unsafe fn look_into(
+    path: &Str,
+    give: &mut fn(&[u8], Seen) -> Result[(), IoError],
+) -> Result[(), IoError] {
+    unsafe {
+        let folder = open_top(path)?
+        defer close_folder(folder)
+        comptime match target.os {
+            .Linux => linux.look_into(folder.place, give),
+            .Macos => macos.look_into(folder.place, give),
+            .Windows => windows_folder.look_into(folder.place, give),
+        }
+    }
+}
+
+/// What is at a path itself, a link and not what it leads to. Where the disk has the last name by letters of another case it is
+/// `NotFound`, so of a file that is renamed so the old name is gone.
+pub unsafe fn look(path: &Str) -> Result[Seen, IoError] {
+    check_path(path)?
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.look(path),
+            .Macos => macos.look(path),
+            .Windows => windows_folder.look(path),
         }
     }
 }
@@ -542,6 +619,44 @@ pub unsafe fn make_link(to: &Str, path: &Str) -> Result[(), IoError] {
 }
 
 /// Gives the path from the root of what is at `path`, with no link in it.
+/// The mode of what is at a path.
+@when(test && target.os != Os.Windows)
+pub unsafe fn permissions_of(path: &Str) -> Result[u16, IoError] {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.permissions_of(path),
+            .Macos => macos.permissions_of(path),
+            .Windows => Ok(0),
+        }
+    }
+}
+
+@when(test && target.os != Os.Windows)
+pub unsafe fn set_mode_of(path: &Str, mode: usize) {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.set_mode_of(path, mode),
+            .Macos => macos.set_mode_of(path, mode),
+            .Windows => { },
+        }
+    }
+}
+
+/// Has what the program makes from here on lack the bits of `mask`.
+@when(test && target.os != Os.Windows)
+pub unsafe fn set_mask(mask: usize) {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.set_mask(mask),
+            .Macos => macos.set_mask(mask),
+            .Windows => { },
+        }
+    }
+}
+
+/// How often a file is opened whose path the system gives is not its own once that is read, as another program has replaced or moved it meanwhile.
+pub(parent) comptime REAL_PATH_TRIES_MAX = 100_u32
+
 pub unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     check_path(path)?
     unsafe {

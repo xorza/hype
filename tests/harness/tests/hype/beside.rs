@@ -198,12 +198,13 @@ pub(crate) fn leave_out_members(root: &Path) {
         "examples/cube",
         "examples/server",
         "examples/pick",
+        "examples/rerun",
     ];
     let of_both = |line: &&str| !apart.iter().any(|folder| line.contains(folder));
     let kept: Vec<&str> = text.lines().filter(of_both).collect();
     // Each package and its entry among the dependencies, two members of `tests/crypto`, three of `tests/tls`, two of `tests/http`, one
-    // of `tests/platform`, one of `tests/window`, one of `tests/terminal`, one of `tests/gpu` and four
+    // of `tests/platform`, one of `tests/window`, one of `tests/terminal`, one of `tests/gpu` and five
     // of `examples`.
-    assert_eq!(text.lines().count() - kept.len(), 29);
+    assert_eq!(text.lines().count() - kept.len(), 30);
     fs::write(path, kept.join("\n")).unwrap();
 }

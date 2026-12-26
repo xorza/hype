@@ -134,7 +134,7 @@ fn the_deepest_tree_is_checked() {
 }
 
 /// A long function takes memory by its length, not by its square: 4,000 formatted writes are checked
-/// in 100 MB, of which the library takes 52, and 4,000 more take 48 more. Only Linux holds a process to such a limit.
+/// in 120 MB, of which the library takes 73 and 13 are left for it to grow, and 4,000 more take 44 more. Only Linux holds a process to such a limit.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn the_check_of_a_long_function_takes_memory_by_its_length() {
@@ -142,7 +142,7 @@ fn the_check_of_a_long_function_takes_memory_by_its_length() {
         return;
     }
     library_beside("self/long");
-    for (write_count, limit_mb) in [(4000, 100), (8000, 148)] {
+    for (write_count, limit_mb) in [(4000, 120), (8000, 164)] {
         let mut text = String::from("use core.fmt.Writer\n\nfn write(out: &mut Writer) {\n");
         for nth in 0..write_count {
             writeln!(
@@ -204,13 +204,14 @@ fn a_function_is_longer_than_a_conditional_branch_reaches() {
     assert_eq!(ended(&mut program.native(), &program.above), printed(""));
 }
 
-/// A body that awaits 2,000 calls is built in 120 MB, with 150 bytes a call for a debugger, and goes on after each where it left off: every
+/// A body that awaits 2,000 calls is built in 140 MB, of which the library takes 80 and 14 are left for it to grow, with 150 bytes a call for a
+/// debugger, and goes on after each where it left off: every
 /// third gives its value at once, so a place is come to from the call before it too. On one processor,
 /// as each more has a thread and memory of its own. Only Linux holds a process to that.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn the_build_of_a_long_async_body_takes_memory_by_its_length() {
-    const LIMIT_MB: usize = 120;
+    const LIMIT_MB: usize = 140;
 
     if !HOST.ends_with("-linux") {
         return;

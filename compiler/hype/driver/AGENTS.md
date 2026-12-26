@@ -8,7 +8,7 @@ of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it say
   it, when its turn to be loaded comes.
 - **A cache of content, by its hash**: `repositories/<hash>/`, with the `.hype` files alone. A package that is there needs no
   network, no `git` and no question of where it came from, and nothing of a stranger's but text is written. It lies where
-  the system keeps what may be lost, or in `HYPE_CACHE`. Refused: a folder a repository and version, as Go's. Cost: nothing
+  the system keeps what may be lost, by `std.folder`, or in `HYPE_CACHE`. Refused: a folder a repository and version, as Go's. Cost: nothing
   is taken away; the folder may be deleted at any time.
 - **A kept package is held to its hash as it is read, and one that was changed is an error that names the file**, and says
   which folder to delete: the list that the hash is of lies beside the files, as the
@@ -18,8 +18,8 @@ of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it say
   editor and neither a file taken away nor one cut short.
 - **A source, a manifest and an executable are written beside their place and moved there**, so whoever opens one has what was
   there or all of the new one, and a full disk loses nothing. A source that another program wrote since it was read stays.
-  Refused: written over in place, as `rustfmt` does, where a write that fails leaves a file cut. Cost: the new file has the mode of a
-  new one.
+  Refused: written over in place, as `rustfmt` does, where a write that fails leaves a file cut. What a person writes goes by
+  `Fs.replace`, which keeps its mode and flushes it; an executable can be made again and is not flushed.
 - **What is kept is written beside its place and moved there**, so two runs at once do no harm. Refused: a lock, which the
   library has none of, and which a run that was killed leaves.
 - **What the system refuses is an error at once**, as a wait hides what is wrong. Refused: to ask again for a while, as

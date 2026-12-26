@@ -54,6 +54,22 @@ impl Fs for Disk {
         self.closed.add(file).drop()
     }
 
+    fn flush(self: &Self, file: i32) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn open_for(self: &Self, path: &Str, old: &Str) -> Result[i32, IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn make_own_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn temp_folder(self: &Self, heap: Heap) -> Result[String, IoError] {
+        fail IoError.NotFound
+    }
+
     fn info(self: &Self, path: &Str) -> Result[FileInfo, IoError] {
         let size = u64.from(self.number)
         Ok(FileInfo(kind: FileKind.File, size:, modified: Time.from_unix(0, 0)))

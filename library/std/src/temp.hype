@@ -1,0 +1,62 @@
+//! A place for files that are needed for a while.
+
+use core.alloc.Heap
+use core.io_error.IoError
+use core.panic.assert
+use core.{path, target}
+use core.string.String
+use core.target.Os
+use env.Env
+use fs.Fs
+use new_name.make_anew
+use random.Random
+
+/// A folder of the program's own, with a name that nobody can guess and that no other user may look into. A file that is needed for a while
+/// is one in it.
+///
+/// `close` alone takes it away: after a panic or a kill it stays until the system clears it. The system also may after some days, whoever
+/// uses it, so it is no place for what a program that runs for weeks keeps.
+@must_close
+export struct TempFolder { heap: Heap, path: String, fs: &dyn Fs }
+
+impl TempFolder {
+    /// One where the system has such: in the folder that `TMPDIR` names or in `/tmp`, on macOS and Windows in the user's own.
+    export fn new(heap: Heap) -> Result[TempFolder, IoError] from Fs
+            uses Env, Fs, Random {
+        comptime if target.os != Os.Windows {
+            match Env.var("TMPDIR") {
+                Ok(Some(folder)) if path.is_absolute(folder) => {
+                    return TempFolder.new_in(heap, folder)
+                },
+                Ok(_) => { },
+                Err(_) => fail IoError.NotUtf8,
+            }
+        }
+        TempFolder.new_in(heap, Fs.temp_folder(heap)?.as_str())
+    }
+
+    /// One in a folder that is there, as on a disk with more room. What is moved out of it is the user's alone on Windows still, where a file
+    /// keeps the rights it was made with.
+    export fn new_in(heap: Heap, folder: &Str) -> Result[TempFolder, IoError] from Fs
+            uses Fs, Random {
+        let (path:, made: _) = make_anew(heap, folder, "tmp-", |path| Fs.make_own_folder(path))?
+        Ok(TempFolder(heap:, path: path.move(), fs: Fs))
+    }
+
+    export fn path(self: &Self) -> &Str {
+        self.path.as_str()
+    }
+
+    /// Leaves it there, to be looked at, and gives its path.
+    export fn keep(self: Self) -> String {
+        let TempFolder(path:, ..) = self
+        path.move()
+    }
+
+    /// Takes it away with all it holds. What the system does not let go stays there, with no word of it.
+    export fn close(self: Self)
+            uses Fs {
+        let TempFolder(heap:, path:, fs:) = self
+        fs.remove_all(heap, path.as_str()).drop()
+    }
+}

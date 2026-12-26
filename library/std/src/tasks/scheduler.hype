@@ -206,6 +206,12 @@ impl Scheduler {
         }
     }
 
+    /// As `open`, of a file that is no socket.
+    @when(target.os != Os.Macos)
+    pub unsafe fn open_file(self: &Self, number: usize) -> Result[*mut Source, i32] {
+        unsafe { self.open(number, Family.V4) }
+    }
+
     /// The record of an open socket, which the poller tells of from here on. It gives the system's error.
     pub unsafe fn open(self: &Self, number: usize, family: Family) -> Result[*mut Source, i32] {
         unsafe {

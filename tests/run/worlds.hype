@@ -9,6 +9,7 @@ use core.io_error.IoError
 use core.panic.{assert, panic}
 use core.vec.Vec
 use std.channel.Channel
+use std.clock.Clock
 use std.env.Env
 use std.net.Net
 use std.net.address.Address
@@ -18,9 +19,10 @@ use std.random.Random
 use std.signals.Signals
 use std.tasks.Tasks
 use std.tasks.world.{Weather, World}
+use std.watch.{Watch, WatchOptions, Watches}
 
 fn kid(heap: Heap, name: &Str)
-        uses Net, Random, Signals, Tasks {
+        uses Clock, Net, Random, Signals, Tasks, Watches {
     let world = World.new(heap, Weather.USUAL)
     match name {
         "nobody sends" => {
@@ -58,6 +60,15 @@ fn kid(heap: Heap, name: &Str)
             world.run(async || stop.wait().await().drop())
             stop.close()
         },
+        "the system's files" => {
+            world.run(async || {
+                mut watch = Watch.start(heap, ".", WatchOptions()).await() catch why {
+                    panic("no watch: ${why}")
+                }
+                watch.next(heap).await().drop()
+                watch.close()
+            })
+        },
         other => panic("no child does `${other}`"),
     }
 }
@@ -85,7 +96,7 @@ fn ended(heap: Heap, this: &Str, name: &Str) -> Result[(), IoError]
 }
 
 fn main(heap: Heap) -> Result[(), IoError]
-        uses Env, Net, Out, Processes, Random, Signals, Tasks {
+        uses Clock, Env, Net, Out, Processes, Random, Signals, Tasks, Watches {
     let args = Env.args() catch _ { panic("an argument is not UTF-8") }
     if args.len() > 1 {
         kid(heap, args[1])
@@ -97,6 +108,7 @@ fn main(heap: Heap) -> Result[(), IoError]
         "the system's network",
         "the network of another world",
         "the system's signals",
+        "the system's files",
     ] {
         ended(heap, args[0], *name)?
     }

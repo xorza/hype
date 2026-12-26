@@ -4,12 +4,13 @@
 
 use core.io_error.IoError
 use core.panic.assert
+use core.path.name
 use core.ptr.from_address
 use core.target
 use core.target.Os
-use fs.{FileInfo, FileKind, OpenMode}
+use fs.{FileInfo, FileKind, OpenMode, Seen}
 use intrinsics.thread_entry
-use platform.buffer.new_buffer
+use platform.buffer.{SIZE, new_buffer}
 use platform.{c, posix, system}
 use platform.system.{FAULT_STACK, Itself, Tried, Wanted}
 use terminal.Size
@@ -37,7 +38,10 @@ comptime O_CLOEXEC = 0x1000000_i32
 comptime MODE = 0o666_i32
 /// The same, who may run it too.
 comptime MODE_RUN = 0o777_i32
+/// Of a folder that its owner alone goes into.
+comptime MODE_OWN = 0o700_u16
 comptime X_OK = 1_i32
+comptime W_OK = 2_i32
 comptime CLOCK_REALTIME = 0_i32
 comptime CLOCK_UPTIME_RAW = 8_i32
 comptime DISPATCH_TIME_FOREVER = 0xffff_ffff_ffff_ffff_u64
@@ -66,6 +70,10 @@ pub comptime STOPS = [1_i32, 2, 15]
 /// Of a `stack_t`: there is none.
 comptime SS_DISABLE = 4_usize
 comptime F_GETFD = 1_i32
+/// Has all that is written before be on the disk before what is written after.
+comptime F_BARRIERFSYNC = 85_i32
+/// Of `confstr`: the folder that is this user's alone for what a program makes for a while.
+comptime CS_DARWIN_USER_TEMP_DIR = 65537_i32
 
 /// A thread's stack, as large as the first thread's is by default.
 comptime STACK = 0x800000_usize
@@ -100,6 +108,64 @@ pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
         .WriteProgram => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE_RUN),
         .WriteNew => open_by(path, O_WRONLY | O_CREAT | O_EXCL, MODE),
     }
+}
+
+/// Makes a file and opens it to write, with whom the file at `like` may be read, written and run by.
+pub(parent) unsafe fn open_like(path: &Str, like: &Str) -> Result[i32, IoError] {
+    let ended = posix.zero_ended(like.as_bytes())
+    unsafe {
+        if !posix.is_allowed(done(c.access(ended.as_slice().as_ptr(), W_OK)))? {
+            fail IoError.NoPermission
+        }
+        let mode = permissions_of(like)?
+        let file = open_by(path, O_WRONLY | O_CREAT | O_EXCL, i32.from(mode))?
+        // The user's mask took some away.
+        if done(c.fchmod(file, mode)) is Err(why) {
+            close(file)
+            fail why
+        }
+        Ok(file)
+    }
+}
+
+/// Who may read, write and run what is at a path, or what a link there leads to.
+pub(parent) unsafe fn permissions_of(path: &Str) -> Result[u16, IoError] {
+    let path = posix.zero_ended(path.as_bytes())
+    mut buffer = new_buffer()
+    let start = buffer.as_mut_slice().as_mut_ptr()
+    unsafe {
+        done(c.stat(path.as_slice().as_ptr(), start))?
+        let mode: u16 = start.add(4).cast().read()
+        Ok(mode & posix.PERMISSIONS)
+    }
+}
+
+/// That it is on the disk before what follows is enough, and `fsync` says less than that here. A disk of a network has no such
+/// order to keep.
+pub(parent) unsafe fn flush(file: i32) -> Result[(), IoError] {
+    if posix.whole(|| result(unsafe { isize.from(c.fcntl(file, F_BARRIERFSYNC)) })) is Ok(_) {
+        return Ok(())
+    }
+    posix.whole(|| result(unsafe { isize.from(c.fsync(file)) }))?.drop()
+}
+
+/// The folder for what is made for a while, of this user alone.
+pub(parent) unsafe fn temp_folder(give: &mut fn(&[u8])) {
+    mut buffer = new_buffer()
+    let into = buffer.as_mut_slice().as_mut_ptr()
+    let len = unsafe { c.confstr(CS_DARWIN_USER_TEMP_DIR, into, SIZE) }
+    give(if len == 0 || len > SIZE { "/tmp".as_bytes() } else { posix.text_in(&buffer, 0) })
+}
+
+@when(test)
+pub(parent) unsafe fn set_mode_of(path: &Str, mode: usize) {
+    let path = posix.zero_ended(path.as_bytes())
+    unsafe { c.chmod(path.as_slice().as_ptr(), u16.from(mode)) }.drop()
+}
+
+@when(test)
+pub(parent) unsafe fn set_mask(mask: usize) {
+    unsafe { c.umask(u16.from(mask)) }.drop()
 }
 
 /// Opens a file, and no folder, which the system opens too.
@@ -290,6 +356,11 @@ pub(parent) unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
     unsafe { done(c.mkdir(path.as_slice().as_ptr(), u16.from(MODE_RUN))) }
 }
 
+pub(parent) unsafe fn make_own_folder(path: &Str) -> Result[(), IoError] {
+    let path = posix.zero_ended(path.as_bytes())
+    unsafe { done(c.mkdir(path.as_slice().as_ptr(), MODE_OWN)) }
+}
+
 pub(parent) unsafe fn remove(path: &Str) -> Result[(), IoError] {
     let ended = posix.zero_ended(path.as_bytes())
     let removed = unsafe { done(c.unlink(ended.as_slice().as_ptr())) }
@@ -329,21 +400,72 @@ pub(parent) unsafe fn itself(path: &Str) -> Result[Itself, IoError] {
     itself_below(AT_FDCWD, path.as_bytes())
 }
 
+pub(parent) unsafe fn look(path: &Str) -> Result[Seen, IoError] {
+    let seen = look_below(AT_FDCWD, path.as_bytes())?
+    if name(path) is Some(name) && unsafe { !is_named(path, name) } {
+        fail IoError.NotFound
+    }
+    Ok(seen)
+}
+
+/// Whether the disk has what is at a path by this name, to the case of each letter.
+unsafe fn is_named(path: &Str, name: &Str) -> bool {
+    let path = posix.zero_ended(path.as_bytes())
+    // A `struct attrlist`, whose first word is a count of 5 and whose second asks for the name.
+    let wanted = [5_u32, ATTR_CMN_NAME, 0, 0, 0, 0]
+    mut buffer = new_buffer()
+    let into = buffer.as_mut_slice().as_mut_ptr()
+    unsafe {
+        let is_told = c.getattrlist(
+            path.as_slice().as_ptr(),
+            wanted.as_slice().as_ptr(),
+            into,
+            SIZE,
+            FSOPT_NOFOLLOW,
+        )
+        // How long all of it is, then from here to the name, and the name's length with the zero after it.
+        let words: *mut u32 = into.cast()
+        let at = usize.from(words.add(1).read()) + 4
+        // A disk that tells no names is asked no more.
+        is_told != 0 || posix.text_in(&buffer, at) == name.as_bytes()
+    }
+}
+
+comptime ATTR_CMN_NAME = 1_u32
+comptime FSOPT_NOFOLLOW = 1_u64
+
+pub(parent) unsafe fn look_into(
+    folder: usize,
+    give: &mut fn(&[u8], Seen) -> Result[(), IoError],
+) -> Result[(), IoError] {
+    unsafe {
+        let file = c.dirfd(folder)
+        read_entries(folder, |name, _| {
+            if name == ".".as_bytes() || name == "..".as_bytes() {
+                return Ok(())
+            }
+            match look_below(file, name) {
+                Ok(seen) => give(name, seen),
+                Err(.NotFound) => Ok(()),
+                Err(why) => fail why,
+            }
+        })
+    }
+}
+
 /// What a path that starts at an open folder leads to, but no link at its end.
 fn itself_below(folder: i32, path: &[u8]) -> Result[Itself, IoError] {
+    Ok(look_below(folder, path)?.itself())
+}
+
+fn look_below(folder: i32, path: &[u8]) -> Result[Seen, IoError] {
     let path = posix.zero_ended(path)
     mut buffer = new_buffer()
     let start = buffer.as_mut_slice().as_mut_ptr()
     unsafe {
         done(c.fstatat(folder, path.as_slice().as_ptr(), start, AT_SYMLINK_NOFOLLOW))?
         let disk: u32 = start.cast().read()
-        Ok(
-            Itself(
-                is_folder: info_of(start).kind == FileKind.Folder,
-                disk: u64.from(disk),
-                file: start.add(8).cast().read(),
-            ),
-        )
+        Ok(Seen(info: info_of(start), disk: u64.from(disk), file: start.add(8).cast().read()))
     }
 }
 

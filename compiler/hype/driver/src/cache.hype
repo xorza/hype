@@ -6,7 +6,6 @@
 use collections.sha256.digest
 use core.alloc.Heap
 use core.panic.assert
-use core.{path, target}
 use core.path.{join, parent}
 use core.string.String
 use core.vec.Vec
@@ -20,6 +19,7 @@ use manifest.repository.Repository
 use package_files.{exists, of_path, read_bytes, read_text}
 use std.clock.Clock
 use std.env.Env
+use std.folder.Folder
 use std.fs.{Fs, OpenMode}
 use std.hex
 use whole_file
@@ -246,33 +246,17 @@ comptime NO: &Str = "no"
 /// Where the cache lies: where this system keeps what programs may lose.
 fn root(heap: Heap) -> Result[String, LoadError]
         uses Env {
-    if variable(heap, "HYPE_CACHE")? is Some(folder) {
-        return Ok(String.from(heap, folder))
+    match Env.var(CACHE_VARIABLE) {
+        Ok(None | Some("")) => { },
+        Ok(Some(folder)) => return Ok(String.from(heap, folder)),
+        Err(_) => fail LoadError.Variable(String.from(heap, CACHE_VARIABLE)),
     }
-    let (name:, inner:) = match target.os {
-        .Windows => (name: "LOCALAPPDATA", inner: "hype"),
-        .Macos => (name: "HOME", inner: "Library/Caches/hype"),
-        .Linux => {
-            // One that is not named from the root is to be passed over, as the
-            // [specification](https://specifications.freedesktop.org/basedir-spec/latest/) says.
-            if variable(heap, "XDG_CACHE_HOME")? is Some(folder) {
-                if path.is_absolute(folder) {
-                    return Ok(join(heap, folder, "hype"))
-                }
-            }
-            (name: "HOME", inner: ".cache/hype")
-        },
+    match Folder.Cache.of(heap, "hype") {
+        Ok(folder) => Ok(folder.move()),
+        Err(.NotSet(variable)) => fail LoadError.NoCache(String.from(heap, variable)),
+        Err(.NotUtf8(variable)) => fail LoadError.Variable(String.from(heap, variable)),
     }
-    let above = variable(heap, name)? else { fail LoadError.NoCache(String.from(heap, name)) }
-    Ok(join(heap, above, inner))
 }
 
-/// The value of a variable that is set to something.
-fn variable(heap: Heap, name: &Str) -> Result[Option[&Str], LoadError] from static
-        uses Env {
-    match Env.var(name) {
-        Ok(Some("")) => Ok(None),
-        Ok(value) => Ok(value),
-        Err(_) => fail LoadError.Variable(String.from(heap, name)),
-    }
-}
+/// Names the folder of the cache, where a person wants another.
+comptime CACHE_VARIABLE = "HYPE_CACHE"

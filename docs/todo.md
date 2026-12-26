@@ -38,3 +38,6 @@
 - `Simd.le_each` without inversions
 
 pub (parent)
+
+how do deal of function from a library got a new effect dependency
+do functions inherit effects from callers

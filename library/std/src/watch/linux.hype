@@ -1,0 +1,251 @@
+//! The `inotify` of Linux, which watches one folder and none below it, by a file that the poller waits for.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.{Alloc, Heap}
+use core.convert.From
+use core.map.Map
+use core.mem.{align_of, size_of}
+use core.panic.panic
+use core.path.join
+use core.ptr.from_address
+use core.{slice, target}
+use core.string.String
+use core.target.Os
+use intrinsics.syscall
+use platform.linux.number
+use platform.posix
+use tasks.Stopped
+use tasks.scheduler.Scheduler
+use tasks.source.{Side, Source}
+use watch.{WatchError, Where}
+
+comptime INOTIFY_INIT1 = number(26, 294)
+comptime INOTIFY_ADD_WATCH = number(27, 254)
+comptime INOTIFY_RM_WATCH = number(28, 255)
+comptime STATFS = number(43, 137)
+comptime CLOSE = number(57, 3)
+comptime READ = number(63, 0)
+
+/// `IN_NONBLOCK | IN_CLOEXEC`.
+comptime FLAGS = 0x80800_usize
+
+comptime IN_MODIFY = 2_u32
+/// As by `touch`, which gives it another time.
+comptime IN_ATTRIB = 4_u32
+comptime IN_MOVED_FROM = 0x40_u32
+comptime IN_MOVED_TO = 0x80_u32
+comptime IN_CREATE = 0x100_u32
+comptime IN_DELETE = 0x200_u32
+comptime IN_DELETE_SELF = 0x400_u32
+comptime IN_MOVE_SELF = 0x800_u32
+comptime IN_UNMOUNT = 0x2000_u32
+comptime IN_Q_OVERFLOW = 0x4000_u32
+/// The watch is over, as its folder is gone or was forgotten.
+comptime IN_IGNORED = 0x8000_u32
+comptime IN_ONLYDIR = 0x100_0000_u32
+comptime IN_DONT_FOLLOW = 0x200_0000_u32
+/// Nothing is told of a file that is open and gone.
+comptime IN_EXCL_UNLINK = 0x400_0000_u32
+
+comptime WANTED: u32 = IN_MODIFY |
+    IN_ATTRIB |
+    IN_MOVED_FROM |
+    IN_MOVED_TO |
+    IN_CREATE |
+    IN_DELETE |
+    IN_DELETE_SELF |
+    IN_MOVE_SELF |
+    IN_ONLYDIR |
+    IN_DONT_FOLLOW |
+    IN_EXCL_UNLINK
+
+comptime EINTR = -4_isize
+comptime EAGAIN = -11_isize
+// A program has no more files, or a person no more such.
+comptime EMFILE = -24_isize
+comptime ENOSPC = -28_isize
+
+/// File systems of which another machine changes what is there, or the kernel, and `inotify` tells nothing of it: NFS, SMB in three
+/// versions, 9P, Ceph, AFS, Coda, Lustre, GFS2, OCFS2, VirtualBox's folders, `/proc` and `/sys`.
+comptime SILENT = [
+    0x6969_u32, 0x517b, 0xff53_4d42, 0xfe53_4d42, 0x0102_1997, 0x00c3_6400, 0x5346_414f,
+    0x7375_7245, 0x0bd0_0bd0, 0x0116_1970, 0x7461_636f, 0x786f_4256, 0x9fa0, 0x6265_6572,
+]
+
+/// The words of one read. An event has 4 and a name of 64 at most.
+comptime WORDS = 4096_usize
+
+struct Watched {
+    heap: Heap,
+    root: String,
+    source: *mut Source,
+    /// The folder of each number that the kernel names a watch by.
+    folders: Map[i32, String],
+    /// What was read and not taken yet: `len` bytes of it.
+    words: Array[u32, WORDS],
+    len: usize,
+}
+
+unsafe fn at(number: usize) -> *mut Watched {
+    unsafe { from_address(number) } else { panic("a watch has a number") }
+}
+
+pub(parent) unsafe fn start(heap: Heap, root: &Str) -> Result[usize, WatchError] {
+    unsafe {
+        let file = syscall(INOTIFY_INIT1, FLAGS, 0, 0, 0, 0, 0)
+        if file < 0 {
+            fail error(file)
+        }
+        let file = usize.from(file)
+        let source = (*Scheduler.of_program()).open_file(file) catch code {
+            syscall(CLOSE, file, 0, 0, 0, 0, 0).drop()
+            fail error(-isize.from(code))
+        }
+        let place: *mut Watched = heap.alloc(size_of[Watched](), align_of[Watched]()).cast()
+        place.write(
+            Watched(
+                heap:,
+                root: String.from(heap, root),
+                source:,
+                folders: Map.new(heap),
+                words: Array.filled(0),
+                len: 0,
+            ),
+        )
+        Ok(place.address())
+    }
+}
+
+fn error(code: isize) -> WatchError {
+    if code == EMFILE || code == ENOSPC {
+        return WatchError.TooMany
+    }
+    WatchError.from(posix.error(i32.from(-code)))
+}
+
+pub(parent) unsafe fn add(number: usize, folder: &Str) -> Result[usize, WatchError] {
+    unsafe {
+        let watched = &mut *at(number)
+        let path = join(watched.heap, watched.root.as_str(), folder)
+        let path = posix.zero_ended(path.as_str().as_bytes())
+        let path = path.as_slice().as_ptr().address()
+        // A `struct statfs`, 120 bytes, the kind of the file system first.
+        mut words: Array[u64, 16] = Array.filled(0)
+        let into: *mut u64 = words.as_mut_slice().as_mut_ptr()
+        let told = syscall(STATFS, path, into.address(), 0, 0, 0, 0)
+        if told < 0 {
+            fail error(told)
+        }
+        if SILENT.as_slice().contains(&u32.wrapping_from(words[0])) {
+            fail WatchError.NotTold
+        }
+        let file = (*watched.source).number
+        let place = syscall(INOTIFY_ADD_WATCH, file, path, usize.from(WANTED), 0, 0, 0)
+        if place < 0 {
+            fail error(place)
+        }
+        // One that was moved here has the number that it had.
+        watched.folders.insert(i32.from(place), String.from(watched.heap, folder)).drop()
+        Ok(usize.from(place))
+    }
+}
+
+pub(parent) unsafe fn forget(number: usize, folder: &Str, place: usize) {
+    unsafe {
+        let watched = &mut *at(number)
+        let id = i32.from(place)
+        if watched.folders.get(&id) is Some(known) && known.as_str() == folder {
+            watched.folders.remove(&id).drop()
+            // There is none where the folder is gone.
+            syscall(INOTIFY_RM_WATCH, (*watched.source).number, place, 0, 0, 0, 0).drop()
+        }
+    }
+}
+
+pub(parent) async unsafe fn wait(number: usize) -> Result[(), Stopped] {
+    unsafe {
+        let watched = at(number)
+        while (*watched).len == 0 {
+            let into = (*watched).words.as_mut_slice().as_mut_ptr().address()
+            let source = (*watched).source
+            let len = syscall(READ, (*source).number, into, WORDS * 4, 0, 0, 0)
+            if len == EAGAIN {
+                Source.ready(source, Side.Read).await()?
+            } else if len >= 0 {
+                (*watched).len = usize.from(len)
+            } else if len != EINTR {
+                panic("the system does not tell of files: error ${-len}")
+            }
+        }
+        Ok(())
+    }
+}
+
+pub(parent) unsafe fn take(number: usize, give: &mut fn(&Str, Where)) {
+    let watched = unsafe { &mut *at(number) }
+    mut nth = 0_usize
+    while nth * 4 < watched.len {
+        // An `inotify_event`: the number of the watch, what came, one that pairs a rename's two, the bytes of the name with zeros after
+        // it, and the name.
+        let id = i32.wrapping_from(watched.words[nth])
+        let what = watched.words[nth + 1]
+        let words = usize.from(watched.words[nth + 3]) / 4
+        let bytes = watched.words.as_slice()[nth + 4..nth + 4 + words].as_ptr().cast()
+        let name = posix.until_zero(unsafe { slice.from_parts(bytes, words * 4) })
+        nth += 4 + words
+        if what & IN_Q_OVERFLOW != 0 {
+            give("", Where.AllBelow)
+            continue
+        }
+        tell(watched.heap, &watched.folders, id, what, name, give)
+        if what & IN_IGNORED != 0 {
+            watched.folders.remove(&id).drop()
+        }
+    }
+    watched.len = 0
+}
+
+/// Gives where to look for one event, of a folder that is still watched.
+fn tell(
+    heap: Heap,
+    folders: &Map[i32, String],
+    id: i32,
+    what: u32,
+    name: &[u8],
+    give: &mut fn(&Str, Where),
+) {
+    let folder = folders.get(&id) else { return }
+    if what & IN_UNMOUNT != 0 {
+        return give(folder.as_str(), if folder.is_empty() { Where.Gone } else { Where.AllBelow })
+    }
+    // Of the folder itself, which the one above it tells of too, where there is one.
+    if name.is_empty() {
+        if folder.is_empty() {
+            let is_gone = what & (IN_DELETE_SELF | IN_MOVE_SELF) != 0
+            give("", if is_gone { Where.Gone } else { Where.Itself })
+        }
+        return
+    }
+    // One that is no text is an error of the list.
+    let name = Str.from_bytes(name) else { return give(folder.as_str(), Where.AllBelow) }
+    mut path = String.from(heap, folder)
+    if !path.is_empty() {
+        path.append("/")
+    }
+    path.append(name)
+    let is_new = what & (IN_CREATE | IN_MOVED_TO) != 0
+    give(path.as_str(), if is_new { Where.AllBelow } else { Where.Itself })
+}
+
+pub(parent) unsafe fn end(number: usize) {
+    unsafe {
+        let watched = at(number)
+        let source = (*watched).source
+        syscall(CLOSE, (*source).number, 0, 0, 0, 0, 0).drop()
+        (*Scheduler.of_program()).close(source)
+        let heap = (*watched).heap
+        watched.drop_in_place()
+        heap.free(watched.cast(), size_of[Watched](), align_of[Watched]())
+    }
+}

@@ -1,0 +1,148 @@
+//! Folders that are there for a while.
+
+@when(test) module
+
+use core.alloc.Heap
+use core.io_error.IoError
+use core.panic.assert
+use core.path.{is_absolute, is_inside, join, name}
+use core.string.String
+use core.target
+use core.target.Os
+use env.{ArgsError, Env, VarError}
+use fs.{Fs, make_empty, write_text}
+use platform.system
+use random.{Random, SeededRandom}
+use random.handed.HandedRandom
+use temp.TempFolder
+
+/// `TMPDIR`: not set, or to a constant of a test, or to what is not UTF-8.
+enum Set { Nothing, To(folder: &Str), NoText }
+
+impl Env for Set {
+    fn args(self: &Self) -> Result[&[&Str], ArgsError] {
+        let none: &[&Str] = &[]
+        Ok(none)
+    }
+
+    fn var(self: &Self, name: &Str) -> Result[Option[&Str], VarError] from static {
+        assert(name == "TMPDIR")
+        match *self {
+            .Nothing => Ok(None),
+            .To(folder) => {
+                let folder: *Str = folder
+                Ok(Some(unsafe { &*folder }))
+            },
+            .NoText => fail VarError(),
+        }
+    }
+}
+
+/// Puts a file below it, and a link to a folder that is not in it.
+fn fill(heap: Heap, folder: &Str) -> Result[(), IoError]
+        uses Fs {
+    let inner = join(heap, folder, "a/b")
+    Fs.make_folders(inner.as_str())?
+    write_text(join(heap, inner.as_str(), "c").as_str(), "1")?
+    Fs.make_folder("build/temp/outside")?
+    write_text("build/temp/outside/kept", "")?
+    let outside = Fs.real_path(heap, "build/temp/outside")?
+    unsafe { system.make_link(outside.as_str(), join(heap, folder, "link").as_str()) }?
+}
+
+test "a folder is there until it is closed, with all in it" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    make_empty(heap, "build/temp")?
+    with Random = SeededRandom.new(7) {
+        let work = TempFolder.new_in(heap, "build/temp")?
+        assert(work.path() == SEVENTH)
+        let filled = fill(heap, work.path())
+        work.close()
+        filled?
+        assert(Fs.info(SEVENTH) == Err(IoError.NotFound))
+        assert(Fs.info("build/temp/outside/kept") is Ok(_))
+
+        let left = TempFolder.new_in(heap, "build/temp")?.keep()
+        assert(Fs.info(left.as_str()) is Ok(_))
+        assert(left.as_str() != SEVENTH)
+    }
+    Fs.remove_all(heap, "build/temp")
+}
+
+/// The first of the seed 7.
+comptime SEVENTH = "build/temp/tmp-xodetmr4b7shgoym"
+
+test "a name that is taken is not taken for its own" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    make_empty(heap, "build/temp-taken/tmp-aaaaaaaaaaaaaaaa")?
+    with Random = HandedRandom.new(&[0, 0, 0x20, 0]) {
+        let work = TempFolder.new_in(heap, "build/temp-taken")?
+        assert(work.path() == "build/temp-taken/tmp-abaaaaaaaaaaaaaa")
+        work.close()
+    }
+    with Random = HandedRandom.new(&[]) {
+        match TempFolder.new_in(heap, "build/temp-taken") {
+            Ok(work) => work.close(),
+            Err(why) => assert(why == IoError.AlreadyExists),
+        }
+        match TempFolder.new_in(heap, "build/temp-none") {
+            Ok(work) => work.close(),
+            Err(why) => assert(why == IoError.NotFound),
+        }
+    }
+    assert(Fs.info("build/temp-taken/tmp-aaaaaaaaaaaaaaaa") is Ok(_))
+    Fs.remove_all(heap, "build/temp-taken")
+}
+
+/// The folder in which one is made where `TMPDIR` is as `set`.
+fn place(heap: Heap, set: Set) -> Result[String, IoError]
+        uses Fs, Random {
+    with Env = set.move() {
+        let work = TempFolder.new(heap)?
+        defer work.close()
+        assert(is_absolute(work.path()))
+        let name = name(work.path()) else ""
+        assert(name.len() == 20)
+        assert(name.starts_with("tmp-"))
+        Ok(String.from(heap, &work.path()[..work.path().len() - name.len()]))
+    }
+}
+
+test "it is made where the system has such" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    with Random = SeededRandom.new(1) {
+        let own = place(heap, Set.Nothing)?
+        comptime match target.os {
+            .Linux => assert(own.as_str() == "/tmp/"),
+            // The user's own, below `/var/folders`.
+            .Macos => assert(
+                own.as_str().starts_with("/var/folders/") && own.as_str().ends_with("/T/"),
+            ),
+            .Windows => assert(own.as_str().ends_with("\\")),
+        }
+        assert(place(heap, Set.To(""))? == own)
+        assert(place(heap, Set.To("build"))? == own)
+        comptime if target.os == Os.Windows {
+            // It has variables of its own, which the system reads.
+            assert(place(heap, Set.To("C:\\"))? == own)
+            assert(place(heap, Set.NoText)? == own)
+        } else {
+            assert(place(heap, Set.To("/tmp/."))?.as_str() == "/tmp/./")
+            assert(place(heap, Set.To("/none/a")) == Err(IoError.NotFound))
+            assert(place(heap, Set.NoText) == Err(IoError.NotUtf8))
+        }
+    }
+}
+
+@when(target.os != Os.Windows)
+test "nobody else may look into it" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    with Random = SeededRandom.new(1) {
+        Fs.make_folders("build")?
+        unsafe { system.set_mask(0) }
+        let work = TempFolder.new_in(heap, "build")?
+        let mode = unsafe { system.permissions_of(work.path()) }
+        work.close()
+        assert(mode? == 0o700)
+    }
+}

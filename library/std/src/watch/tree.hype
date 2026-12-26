@@ -1,0 +1,400 @@
+//! What a watch has told of a folder and all below it, which is held to what the disk has where something may have changed.
+
+use core.alloc.Heap
+use core.cmp.Ord
+use core.io_error.IoError
+use core.marker.Copy
+use core.ordered_map.OrderedMap
+use core.path.join
+use core.string.String
+use core.vec.Vec
+use fs.Seen
+use watch.{ChangeKind, WatchError, Watches, Where}
+
+/// Past as many places to look at, all is looked at.
+comptime PLACES_MAX = 4096_usize
+
+/// Paths are below the root with a `/` between the names, and the root's is empty. In the order of their bytes those below `a` stand
+/// together, from `a/` on.
+pub struct Tree {
+    heap: Heap,
+    root: String,
+    /// The name of the one file that is watched there.
+    only: Option[String],
+    /// The names of folders that are not looked into.
+    skip: Vec[String],
+    known: OrderedMap[String, Known],
+    places: OrderedMap[String, Where],
+    /// What may be another than it was last told, and what was told, or `None` where nothing was there.
+    told: OrderedMap[String, Option[Seen]],
+    paths_max: usize,
+    /// Whether the root is there no more, or nothing is told of it.
+    pub is_gone: bool,
+}
+
+/// What was at a path as it was looked at last.
+@derive(Copy)
+struct Known {
+    seen: Seen,
+    /// What the system names the watch of a folder by.
+    place: Option[usize],
+}
+
+struct Found { path: String, known: Known }
+
+impl Tree {
+    pub fn new(
+        heap: Heap,
+        root: &Str,
+        only: Option[&Str],
+        skip: &[&Str],
+        paths_max: usize,
+    ) -> Tree {
+        mut names = Vec.new(heap)
+        for name in skip {
+            names.push(String.from(heap, *name))
+        }
+        Tree(
+            heap:,
+            root: String.from(heap, root),
+            only: only.map(|name| String.from(heap, name)),
+            skip: names.move(),
+            known: OrderedMap.new(heap),
+            places: OrderedMap.new(heap),
+            told: OrderedMap.new(heap),
+            paths_max:,
+            is_gone: false,
+        )
+    }
+
+    /// Whether there is somewhere to look.
+    pub fn is_asked(self: &Self) -> bool {
+        !self.places.is_empty() || !self.told.is_empty() || self.is_gone
+    }
+
+    /// Notes that something may have changed, and gives whether that is somewhere the program is told of.
+    pub fn ask(self: &mut Self, path: &Str, place: Where) -> bool {
+        if place == Where.Gone {
+            self.lose()
+            return true
+        }
+        if self.is_gone || !self.is_of_interest(path) {
+            return false
+        }
+        if self.places.get_mut(path) is Some(known) {
+            if place == Where.AllBelow {
+                *known = place
+            }
+            return true
+        }
+        if self.places.len() == PLACES_MAX {
+            self.places.clear()
+            self.places.insert(String.new(self.heap), Where.AllBelow).drop()
+            return true
+        }
+        self.places.insert(String.from(self.heap, path), place).drop()
+        true
+    }
+
+    fn is_of_interest(self: &Self, path: &Str) -> bool {
+        if self.only.as_ref() is Some(only) {
+            return path.is_empty() || path == only.as_str()
+        }
+        mut names = path
+        loop {
+            let (before: name, after: rest) = names.split_once('/') else { return true }
+            if self.is_skipped(name) {
+                return false
+            }
+            names = rest
+        }
+    }
+
+    fn is_skipped(self: &Self, name: &Str) -> bool {
+        for skipped in &self.skip {
+            if skipped.as_str() == name {
+                return true
+            }
+        }
+        false
+    }
+
+    /// Looks where it was asked to, and notes what is another. After an error it is to look there again.
+    pub fn compare(self: &mut Self, watches: &dyn Watches, number: usize) -> Result[(), WatchError]
+            uses Watches {
+        if self.is_gone {
+            return Ok(())
+        }
+        let root = match watches.look(self.root.as_str()) {
+            Ok(root) => root,
+            Err(.NotFound) => {
+                self.lose()
+                return Ok(())
+            },
+            Err(why) => fail WatchError.Io(why),
+        }
+        if self.known.get("") is Some(before) && before.seen.itself() != root.itself() {
+            self.lose()
+            return Ok(())
+        }
+        while self.places.pop_first() is Some((key: path, value: place)) {
+            let found = self.find(watches, number, path.as_str(), place) catch why {
+                self.places.insert(path.move(), place).drop()
+                fail why
+            }
+            let found = found.move() else { continue }
+            let gone = self.known_without(path.as_str(), &found)
+            let count = self.known.len() - gone.known_count + found.len()
+            if count > self.paths_max {
+                self.places.insert(path.move(), place).drop()
+                fail WatchError.TooMany
+            }
+            self.settle(watches, number, &gone.paths, found.move())
+        }
+        Ok(())
+    }
+
+    /// The root is gone, and all in it.
+    fn lose(self: &mut Self) {
+        self.is_gone = true
+        self.places.clear()
+        while self.known.pop_first() is Some((key: path, value: known)) {
+            self.note(path.as_str(), Some(known.seen))
+        }
+    }
+
+    /// What the disk has at `path` and below it, in the order of the paths, or `None` where that is what is known. A folder that is known is
+    /// listed only where all below it is asked for, as each change in it is told by itself.
+    fn find(
+        self: &mut Self,
+        watches: &dyn Watches,
+        number: usize,
+        path: &Str,
+        place: Where,
+    ) -> Result[Option[Vec[Found]], WatchError]
+            uses Watches {
+        mut found: Vec[Found] = Vec.new(self.heap)
+        // What is in no folder that is known is found as that is.
+        if !path.is_empty() && !self.is_listed(above(path)) {
+            return Ok(None)
+        }
+        let seen = match watches.look(self.real(path).as_str()) {
+            Ok(seen) => seen,
+            Err(.NotFound) => return Ok(Some(found.move())),
+            Err(why) => fail WatchError.Io(why),
+        }
+        if place == Where.Itself && self.known.get(path) is Some(known) {
+            if known.seen == seen || seen.is_folder() && known.seen.itself() == seen.itself() {
+                return Ok(None)
+            }
+        }
+        found.push(Found(path: String.from(self.heap, path), known: Known(seen:, place: None)))
+        mut nth = 0_usize
+        while nth < found.len() {
+            self.list_into(watches, number, nth, &mut found)?
+            nth += 1
+        }
+        for found in found.as_mut_slice().iter_mut() {
+            let known = self.known.get(found.path.as_str()) else { continue }
+            // The folder on Windows tells what was so before a file was opened that is written still.
+            if known.seen != found.known.seen && !found.known.seen.is_folder() {
+                if watches.look(self.real(found.path.as_str()).as_str()) is Ok(seen) {
+                    found.known.seen = seen
+                }
+            }
+        }
+        self.forget_places_below(path)
+        found.as_mut_slice().sort_by(|a, b| a.path.cmp(&b.path))
+        Ok(Some(found.move()))
+    }
+
+    /// Watches the folder that is the one at `nth`, and adds what is in it.
+    fn list_into(
+        self: &Self,
+        watches: &dyn Watches,
+        number: usize,
+        nth: usize,
+        found: &mut Vec[Found],
+    ) -> Result[(), WatchError]
+            uses Watches {
+        let path = String.from(self.heap, found[nth].path.as_str())
+        let path = path.as_str()
+        if !found[nth].known.seen.is_folder() || self.is_skipped(name_of(path)) {
+            return Ok(())
+        }
+        // First, so that nothing which is made in it meanwhile is missed.
+        found[nth].known.place = match watches.add(number, path) {
+            Ok(place) => Some(place),
+            // It is gone since it was looked at, of which the folder above it tells.
+            Err(.NotFound | .Io(.NotAFolder)) if !path.is_empty() => return Ok(()),
+            Err(why) => fail why,
+        }
+        if self.only.as_ref() is Some(only) {
+            match watches.look(self.real(only.as_str()).as_str()) {
+                Ok(seen) => {
+                    let path = String.from(self.heap, only.as_str())
+                    found.push(Found(path: path.move(), known: Known(seen:, place: None)))
+                },
+                Err(.NotFound) => { },
+                Err(why) => fail WatchError.Io(why),
+            }
+            return Ok(())
+        }
+        let start = self.start_below(path)
+        mut is_full = false
+        let listed = watches.list(self.real(path).as_str(), |name, seen| {
+            if found.len() == self.paths_max {
+                is_full = true
+                return
+            }
+            mut below = String.from(self.heap, start.as_str())
+            below.append(name)
+            found.push(Found(path: below.move(), known: Known(seen:, place: None)))
+        })
+        match listed {
+            _ if is_full => fail WatchError.TooMany,
+            Err(.NotFound | .NotAFolder) if !path.is_empty() => Ok(()),
+            Err(why) => fail WatchError.Io(why),
+            Ok(_) => Ok(()),
+        }
+    }
+
+    /// The known paths at `path` and below it, and which of them were not found.
+    fn known_without(self: &Self, path: &Str, found: &Vec[Found]) -> Gone {
+        mut gone = Gone(known_count: 0, paths: Vec.new(self.heap))
+        let below = self.start_below(path)
+        let own = if self.known.contains(path) && !path.is_empty() { Some(path) } else { None }
+        if own is Some(own) {
+            gone.count(self.heap, own, found)
+        }
+        for (key: known, ..) in self.known.iter_from(below.as_str()) {
+            if !known.as_str().starts_with(below.as_str()) {
+                break
+            }
+            gone.count(self.heap, known.as_str(), found)
+        }
+        gone.move()
+    }
+
+    /// What each path below `path` starts with.
+    fn start_below(self: &Self, path: &Str) -> String {
+        mut start = String.from(self.heap, path)
+        if !path.is_empty() {
+            start.append("/")
+        }
+        start.move()
+    }
+
+    /// Has what was found be what is known.
+    fn settle(
+        self: &mut Self,
+        watches: &dyn Watches,
+        number: usize,
+        gone: &Vec[String],
+        found: Vec[Found],
+    )
+            uses Watches {
+        for path in gone {
+            let known = self.known.remove(path.as_str()) else { continue }
+            if known.place is Some(place) {
+                watches.forget(number, path.as_str(), place)
+            }
+            self.note(path.as_str(), Some(known.seen))
+        }
+        for Found(path:, known:) in found.move() {
+            let own = String.from(self.heap, path.as_str())
+            let before = self.known.insert(own.move(), known)
+            if before is Some(before) &&
+                    before.place is Some(place) &&
+                    known.place != before.place {
+                watches.forget(number, path.as_str(), place)
+            }
+            self.note(path.as_str(), before.map(|before| before.seen))
+        }
+    }
+
+    /// Notes that a path may be another than it was told, which was `before`. What was noted first is what was told.
+    fn note(self: &mut Self, path: &Str, before: Option[Seen]) {
+        let is_same = match self.known.get(path) {
+            Some(now) => before == Some(now.seen),
+            None => before is None,
+        }
+        if !is_same && !path.is_empty() && !self.told.contains(path) {
+            self.told.insert(String.from(self.heap, path), before).drop()
+        }
+    }
+
+    /// Gives each path that is another than it was told, in order, and what became of it. From then on it is told.
+    pub fn take_changes(self: &mut Self, give: &mut fn(&Str, ChangeKind)) {
+        while self.told.pop_first() is Some((key: path, value: before)) {
+            let now = self.known.get(path.as_str()).map(|known| known.seen)
+            let kind = match (before:, now:) {
+                (before: None, now: Some(_)) => ChangeKind.Created,
+                (before: Some(_), now: None) => ChangeKind.Removed,
+                (before: Some(before), now: Some(now)) if !is_told_as(&before, &now) =>
+                    ChangeKind.Changed,
+                _ => continue,
+            }
+            give(path.as_str(), kind)
+        }
+    }
+
+    /// Whether the folder at a path is known with what is in it.
+    fn is_listed(self: &Self, path: &Str) -> bool {
+        self.known.get(path) is Some(known) && known.place is Some(_)
+    }
+
+    /// Takes out what is looked at with the folder at `path`.
+    fn forget_places_below(self: &mut Self, path: &Str) {
+        let below = self.start_below(path)
+        loop {
+            mut next: Option[String] = None
+            for (key: asked, ..) in self.places.iter_from(below.as_str()) {
+                if asked.as_str().starts_with(below.as_str()) {
+                    next = Some(String.from(self.heap, asked))
+                }
+                break
+            }
+            let next = next.move() else { return }
+            self.places.remove(next.as_str()).drop()
+        }
+    }
+
+    /// Where on the disk a path is.
+    fn real(self: &Self, path: &Str) -> String {
+        if path.is_empty() {
+            return String.from(self.heap, self.root.as_str())
+        }
+        join(self.heap, self.root.as_str(), path)
+    }
+}
+
+/// Which of the known paths are there no more, and of how many.
+struct Gone { known_count: usize, paths: Vec[String] }
+
+impl Gone {
+    fn count(self: &mut Self, heap: Heap, path: &Str, found: &Vec[Found]) {
+        self.known_count += 1
+        let nth = found.as_slice().count_before(|found| found.path.as_str() < path)
+        if nth == found.len() || found[nth].path.as_str() != path {
+            self.paths.push(String.from(heap, path))
+        }
+    }
+}
+
+/// Whether the program would be told of nothing: what is in a folder is told by itself, whichever folder it is.
+fn is_told_as(before: &Seen, now: &Seen) -> bool {
+    before == now || before.is_folder() && now.is_folder()
+}
+
+fn name_of(path: &Str) -> &Str {
+    match path.rfind('/') {
+        Some(at) => &path[at + 1..],
+        None => path,
+    }
+}
+
+fn above(path: &Str) -> &Str {
+    let len = path.rfind('/') else 0
+    &path[..len]
+}

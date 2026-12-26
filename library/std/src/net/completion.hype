@@ -135,7 +135,7 @@ comptime LOOK_AFTER_NS = 1_000_000_i64
 async unsafe fn misses_end(at: *mut Operation) -> bool {
     unsafe {
         let socket = (*(*at).source).number
-        let scheduler = &*(*(*at).task).scheduler
+        let scheduler = &*(*(*at).source).scheduler
         mut look_ns = LOOK_AFTER_NS
         while !windows.has_ended(socket) {
             let now = scheduler.now_ns()

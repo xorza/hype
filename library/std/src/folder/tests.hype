@@ -1,0 +1,172 @@
+//! Where each system has a program's folders, by an environment of the test's own.
+
+@when(test) module
+
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use core.target
+use core.target.Os
+use env.{ArgsError, Env, VarError}
+use folder.{Folder, FolderError}
+
+/// One that is set, to `None` where its value is not UTF-8.
+@derive(Copy)
+struct Variable { name: &Str, value: Option[&Str] }
+
+fn holds(name: &Str, value: &Str) -> Variable from (name, value) {
+    Variable(name:, value: Some(value))
+}
+
+fn no_text(name: &Str) -> Variable {
+    Variable(name:, value: None)
+}
+
+struct Variables { set: &[Variable] }
+
+impl Env for Variables {
+    fn args(self: &Self) -> Result[&[&Str], ArgsError] {
+        let none: &[&Str] = &[]
+        Ok(none)
+    }
+
+    fn var(self: &Self, name: &Str) -> Result[Option[&Str], VarError] from static {
+        for one in self.set {
+            if one.name == name {
+                let value: *Str = one.value else { fail VarError() }
+                // Each is a constant of a test.
+                return Ok(Some(unsafe { &*value }))
+            }
+        }
+        Ok(None)
+    }
+}
+
+comptime ALL = [Folder.Config, Folder.Data, Folder.State, Folder.Cache]
+
+/// Each folder of `hype` where the variables are as `set`.
+fn assert_places(heap: Heap, set: &[Variable], places: &Array[&Str, 4]) {
+    with Env = Variables(set:) {
+        for nth in 0..4_usize {
+            assert(ALL[nth].of(heap, "hype") == Ok(String.from(heap, places[nth])))
+        }
+    }
+}
+
+fn assert_errors(heap: Heap, set: &[Variable], error: &Array[FolderError, 4]) {
+    with Env = Variables(set:) {
+        for nth in 0..4_usize {
+            assert(ALL[nth].of(heap, "hype") == Err(error[nth]))
+        }
+    }
+}
+
+@when(target.os == Os.Linux)
+test "Linux has a variable for each, and folders of the home folder" fn(heap: Heap) {
+    let home = holds("HOME", "/home/a")
+    let own = [
+        "/home/a/.config/hype",
+        "/home/a/.local/share/hype",
+        "/home/a/.local/state/hype",
+        "/home/a/.cache/hype",
+    ]
+    assert_places(heap, &[home], &own)
+    // One that is empty and one that is from no root are as if they were not set.
+    let passed_over = [
+        holds("XDG_CONFIG_HOME", ""),
+        holds("XDG_DATA_HOME", "data"),
+        holds("XDG_STATE_HOME", "./state"),
+        holds("XDG_CACHE_HOME", "~/cache"),
+        home,
+    ]
+    assert_places(heap, &passed_over, &own)
+    let set = [
+        holds("XDG_CONFIG_HOME", "/c"),
+        holds("XDG_DATA_HOME", "/d/"),
+        holds("XDG_STATE_HOME", "/s/t"),
+        holds("XDG_CACHE_HOME", "/"),
+    ]
+    assert_places(heap, &set, &["/c/hype", "/d/hype", "/s/t/hype", "/hype"])
+
+    let not_set = Array.filled(FolderError.NotSet("HOME"))
+    assert_errors(heap, &[], &not_set)
+    assert_errors(heap, &[holds("HOME", "")], &not_set)
+    assert_errors(heap, &[holds("HOME", "home/a")], &not_set)
+    assert_errors(heap, &[no_text("HOME")], &Array.filled(FolderError.NotUtf8("HOME")))
+    let wrong = [
+        no_text("XDG_CONFIG_HOME"),
+        no_text("XDG_DATA_HOME"),
+        no_text("XDG_STATE_HOME"),
+        no_text("XDG_CACHE_HOME"),
+        home,
+    ]
+    let errors = [
+        FolderError.NotUtf8("XDG_CONFIG_HOME"),
+        FolderError.NotUtf8("XDG_DATA_HOME"),
+        FolderError.NotUtf8("XDG_STATE_HOME"),
+        FolderError.NotUtf8("XDG_CACHE_HOME"),
+    ]
+    assert_errors(heap, &wrong, &errors)
+}
+
+@when(target.os == Os.Macos)
+test "macOS has them in the library of the home folder" fn(heap: Heap) {
+    let own = [
+        "/Users/a/Library/Application Support/hype/config",
+        "/Users/a/Library/Application Support/hype/data",
+        "/Users/a/Library/Application Support/hype/state",
+        "/Users/a/Library/Caches/hype",
+    ]
+    let home = holds("HOME", "/Users/a")
+    assert_places(heap, &[home], &own)
+    // The variables of Linux count for nothing.
+    assert_places(
+        heap,
+        &[holds("XDG_CONFIG_HOME", "/c"), holds("XDG_CACHE_HOME", "/d"), home],
+        &own,
+    )
+
+    let not_set = Array.filled(FolderError.NotSet("HOME"))
+    assert_errors(heap, &[], &not_set)
+    assert_errors(heap, &[holds("HOME", "")], &not_set)
+    assert_errors(heap, &[holds("HOME", "Users/a")], &not_set)
+    assert_errors(heap, &[no_text("HOME")], &Array.filled(FolderError.NotUtf8("HOME")))
+}
+
+@when(target.os == Os.Windows)
+test "Windows has two folders of the user's" fn(heap: Heap) {
+    let set = [holds("APPDATA", "C:\\Roaming"), holds("LOCALAPPDATA", "C:\\Local")]
+    let own = [
+        "C:\\Roaming/hype/config",
+        "C:\\Local/hype/data",
+        "C:\\Local/hype/state",
+        "C:\\Local/hype/cache",
+    ]
+    assert_places(heap, &set, &own)
+
+    let not_set = [
+        FolderError.NotSet("APPDATA"),
+        FolderError.NotSet("LOCALAPPDATA"),
+        FolderError.NotSet("LOCALAPPDATA"),
+        FolderError.NotSet("LOCALAPPDATA"),
+    ]
+    assert_errors(heap, &[holds("HOME", "C:\\a")], &not_set)
+    assert_errors(heap, &[holds("APPDATA", ""), holds("LOCALAPPDATA", "")], &not_set)
+    // Neither is on a drive that it names.
+    assert_errors(heap, &[holds("APPDATA", "\\a"), holds("LOCALAPPDATA", "C:a")], &not_set)
+    let not_utf8 = [
+        FolderError.NotUtf8("APPDATA"),
+        FolderError.NotUtf8("LOCALAPPDATA"),
+        FolderError.NotUtf8("LOCALAPPDATA"),
+        FolderError.NotUtf8("LOCALAPPDATA"),
+    ]
+    assert_errors(heap, &[no_text("APPDATA"), no_text("LOCALAPPDATA")], &not_utf8)
+}
+
+test "what is wrong names the variable" fn(heap: Heap) {
+    let shown = String.from(heap, FolderError.NotSet("HOME"))
+    assert(shown.as_str() == "the variable `HOME` holds no path from the root")
+    let shown = String.from(heap, FolderError.NotUtf8("HOME"))
+    assert(shown.as_str() == "the variable `HOME` is not UTF-8")
+}
