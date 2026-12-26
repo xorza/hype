@@ -1,0 +1,239 @@
+//! Lists of moves, run on the names of what the registers and the memory hold.
+
+@when(test) module
+
+use any_reg.AnyReg
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+use ir.inst.{Class, ValueId}
+use moves.{From, Moves, Scratch, To}
+use plan.Action
+use reg.{FpReg, Reg}
+
+fn r(number: u8) -> AnyReg {
+    AnyReg.general(Reg(number:))
+}
+
+fn f(number: u8) -> AnyReg {
+    AnyReg.float(FpReg(number:))
+}
+
+fn v(nth: usize) -> ValueId {
+    ValueId.new(nth)
+}
+
+/// Where a move of a test goes.
+@derive(Copy)
+enum Goal { To(to: To), Passed(offset: u64, bytes: u64) }
+
+impl Goal {
+    fn add(self: Self, moves: &mut Moves, from: From, class: Class) {
+        match self {
+            .To(to) => moves.push(to, from, class),
+            .Passed(offset:, bytes:) => moves.pass(offset, bytes, from, class),
+        }
+    }
+}
+
+/// What the registers, the memory of a value and the stack hold, each a number of its own as the
+/// moves begin.
+struct World { regs: Vec[usize], memory: Vec[usize], passed: Vec[usize] }
+
+comptime MADE: usize = 1000
+
+impl World {
+    fn new(heap: Heap) -> Self {
+        mut world = World(
+            regs: Vec.filled(heap, 64, 0_usize),
+            memory: Vec.filled(heap, 8, 0_usize),
+            passed: Vec.filled(heap, 4, 0_usize),
+        )
+        for nth in 0..64_usize {
+            world.regs[nth] = 100 + nth
+        }
+        for nth in 0..8_usize {
+            world.memory[nth] = 200 + nth
+        }
+        world
+    }
+
+    fn holds(self: &Self, from: From) -> usize {
+        match from {
+            .Reg(reg) => self.regs[reg.index()],
+            .Memory(value) => self.memory[value.index()],
+            .Nowhere(value) => MADE + value.index(),
+        }
+    }
+
+    fn step(self: &mut Self, action: Action) {
+        match action {
+            .Move(to:, from:, ..) => {
+                let value = self.regs[from.index()]
+                self.regs[to.index()] = value
+            },
+            .Load(to:, value:) => self.regs[to.index()] = self.memory[value.index()],
+            .CopyWords(to:, from:) => {
+                self.regs[r(11).index()] = 0
+                let there = self.memory[from.index()]
+                self.memory[to.index()] = there
+            },
+            .Store(value:, from:) => self.memory[value.index()] = self.regs[from.index()],
+            .Remake(to:, value:) => self.regs[to.index()] = MADE + value.index(),
+            .Pass(offset:, from:, ..) => {
+                self.passed[usize.from(offset / 8)] = self.regs[from.index()]
+            },
+            .Inst(..) => assert(false),
+        }
+    }
+}
+
+/// Holds that the steps of moves of values of a class leave each where its move goes, and how many they are.
+fn runs_of(heap: Heap, class: Class, moves: &[(to: Goal, from: From)], count: usize) {
+    mut list = Moves.new(heap)
+    for (to:, from:) in moves {
+        to.add(&mut list, *from, class)
+    }
+    mut actions = Vec.new(heap)
+    list.write(Scratch(general: r(11), float: f(15)), &mut actions)
+    let before = World.new(heap)
+    mut after = World.new(heap)
+    for action in &actions {
+        after.step(*action)
+    }
+    for (to:, from:) in moves {
+        let there = match *to {
+            .To(.Reg(reg)) => after.regs[reg.index()],
+            .To(.Memory(value)) => after.memory[value.index()],
+            .Passed(offset:, ..) => after.passed[usize.from(offset / 8)],
+        }
+        assert(there == before.holds(*from))
+    }
+    assert(actions.len() == count)
+}
+
+fn runs(heap: Heap, moves: &[(to: Goal, from: From)], count: usize) {
+    runs_of(heap, Class.Word, moves, count)
+}
+
+fn reg(number: u8) -> Goal {
+    Goal.To(To.Reg(r(number)))
+}
+
+fn float(number: u8) -> Goal {
+    Goal.To(To.Reg(f(number)))
+}
+
+fn of(number: u8) -> From {
+    From.Reg(r(number))
+}
+
+fn memory(nth: usize) -> Goal {
+    Goal.To(To.Memory(v(nth)))
+}
+
+fn in_memory(nth: usize) -> From {
+    From.Memory(v(nth))
+}
+
+test "moves that run at once each read what was there" fn(heap: Heap) {
+    // One to its own place is none.
+    runs(heap, &[(to: reg(1), from: of(1)), (to: memory(2), from: in_memory(2))], 0)
+    // A row goes from its end, whichever way it is given.
+    runs(heap, &[(to: reg(2), from: of(1)), (to: reg(3), from: of(2))], 2)
+    runs(heap, &[(to: reg(3), from: of(2)), (to: reg(2), from: of(1))], 2)
+    // Two rings, one of two and one of three, and a row that leaves the second: a step more for each
+    // ring.
+    let rings = [
+        (to: reg(1), from: of(2)),
+        (to: reg(2), from: of(1)),
+        (to: reg(3), from: of(4)),
+        (to: reg(4), from: of(5)),
+        (to: reg(5), from: of(3)),
+        (to: reg(6), from: of(3)),
+    ]
+    runs(heap, &rings, 8)
+    // Of floats, and through both kinds.
+    let floats = [(to: float(1), from: From.Reg(f(2))), (to: float(2), from: From.Reg(f(1)))]
+    runs(heap, &floats, 3)
+    // A ring of memory: two loads and two stores, and one of each for the place that is kept.
+    runs(heap, &[(to: memory(1), from: in_memory(2)), (to: memory(2), from: in_memory(1))], 4)
+    // Through memory and a register.
+    runs(heap, &[(to: memory(1), from: of(1)), (to: reg(1), from: in_memory(1))], 3)
+    // What is made goes last, to a place that another reads, and through a register to memory and
+    // the stack. What is passed goes first.
+    let mixed = [
+        (to: reg(1), from: From.Nowhere(v(7))),
+        (to: reg(2), from: of(1)),
+        (to: Goal.Passed(offset: 8, bytes: 8), from: of(2)),
+        (to: Goal.Passed(offset: 16, bytes: 8), from: From.Nowhere(v(6))),
+        (to: Goal.Passed(offset: 0, bytes: 8), from: in_memory(3)),
+        (to: memory(3), from: From.Nowhere(v(5))),
+    ]
+    runs(heap, &mixed, 9)
+}
+
+test "a vector goes through no general register" fn(heap: Heap) {
+    let ring = [(to: float(1), from: From.Reg(f(2))), (to: float(2), from: From.Reg(f(1)))]
+    let of_memory = [
+        (to: memory(1), from: in_memory(2)),
+        (to: memory(2), from: in_memory(1)),
+        (to: memory(4), from: in_memory(3)),
+    ]
+    let made = [
+        (to: Goal.Passed(offset: 16, bytes: 16), from: in_memory(3)),
+        (to: memory(3), from: From.Nowhere(v(5))),
+    ]
+    let steps = |moves: &[(to: Goal, from: From)]| {
+        mut list = Moves.new(heap)
+        for (to:, from:) in moves {
+            to.add(&mut list, *from, Class.V256)
+        }
+        mut actions = Vec.new(heap)
+        list.write(Scratch(general: r(11), float: f(15)), &mut actions)
+        actions
+    }
+    runs_of(heap, Class.V256, &ring, 3)
+    // While the register of floats keeps the place of a ring, memory goes to memory a word at a time.
+    runs_of(heap, Class.V256, &of_memory, 5)
+    runs_of(heap, Class.V256, &made, 4)
+    for moves in &[ring.as_slice(), of_memory.as_slice(), made.as_slice()] {
+        for action in &steps(*moves) {
+            let reg = match *action {
+                .Move(to:, ..) | .Load(to:, ..) | .Remake(to:, ..) => to,
+                .Store(from:, ..) | .Pass(from:, ..) => from,
+                .CopyWords(..) | .Inst(..) => continue,
+            }
+            assert(reg.is_float())
+        }
+    }
+}
+
+test "what is passed on the stack goes first, in one pass" fn(heap: Heap) {
+    mut list = Moves.new(heap)
+    list.push(To.Reg(r(1)), of(2), Class.Word)
+    list.pass(0, 8, of(1), Class.Word)
+    list.pass(8, 8, of(2), Class.Word)
+    list.push(To.Reg(r(2)), of(1), Class.Word)
+    list.pass(16, 8, of(3), Class.Word)
+    let scratch = Scratch(general: r(11), float: f(15))
+    mut actions = Vec.new(heap)
+    list.write(scratch, &mut actions)
+    let expected = [
+        Action.Pass(offset: 0, bytes: 8, from: r(1)),
+        Action.Pass(offset: 8, bytes: 8, from: r(2)),
+        Action.Pass(offset: 16, bytes: 8, from: r(3)),
+        Action.Move(to: r(11), from: r(1), class: Class.Word),
+        Action.Move(to: r(1), from: r(2), class: Class.Word),
+        Action.Move(to: r(2), from: r(11), class: Class.Word),
+    ]
+    assert(actions.as_slice() == expected.as_slice())
+    // As the words of a large struct: a look at each of the others would take minutes.
+    actions.clear()
+    for nth in 0..100_000_u64 {
+        list.pass(nth * 8, 8, of(1), Class.Word)
+    }
+    list.write(scratch, &mut actions)
+    assert(actions.len() == 100_000)
+}
