@@ -1,0 +1,74 @@
+# A command line, vectors, images, and what a window lacks
+
+2026-12-26. For the proposals on [arguments](../proposal-args.md), [linear algebra](../proposal-linear.md), [images](../proposal-images.md) and [the rest of
+`hype.window`](../proposal-window-rest.md).
+
+## What reflection reads today
+
+Tried with the compiler of `589c45b3`, by programs of a page each.
+
+- **A trait's default parses a command line into a struct**, with flags, optional, repeated and required values, an enum's names and a fallback kept in a marker, and nothing
+  added to the language. An enum of commands works where each variant holds one such struct.
+- **A field of another name than a field's or a variant's is an error**, so one struct cannot hold the slots of all the variants of an enum.
+- **A `&Str` cannot be a value that is read**: "what a result holds of a type parameter comes from the values given of that type alone". A `String` can.
+- `f.has` and `f.attr` read markers. A doc comment and a field's default are not seen.
+
+## What a matrix costs
+
+A high-end laptop processor with x86-64 Linux, by `hype bench`, each ±6 to 25%.
+
+| | |
+|---|---|
+| 4×4 by 4×4 of `f32`, plain fields | 16 to 19 ns |
+| the same, plain fields put into `Simd` for the product | 30 to 33 ns |
+| the same, an array of 16 loaded by columns | 25 to 27 ns |
+| the same, columns held as `Simd[f32, 4]` | 5.4 to 5.9 ns |
+| the same with `mul_add` | 4.9 ns |
+| 1,000 plain `Vec4` by a plain matrix | 3.1 µs |
+| 1,000 plain `Vec4` by a matrix held as `Simd` | 1.8 µs |
+| 1,000 plain `Vec3` by a matrix held as `Simd`, with `mul_add` | 1.2 µs |
+| 1,000 `Simd[f32, 4]` by a matrix held as `Simd` | 1.4 to 1.5 µs |
+
+So a matrix is worth holding as `Simd`, and a vector is not.
+
+## Command lines
+
+- [clig.dev](https://clig.dev/): help by `-h` and `--help` whatever else is given; errors to the standard error; a guess at what was meant, but never run; options in any order, before and after
+  a command; no abbreviations of commands; no secret in an option.
+- [clap](https://docs.rs/clap/latest/clap/_derive/) takes a doc comment for the help and the field's type for how often an option may stand. [Its FAQ](https://docs.rs/clap/latest/clap/_faq/)
+  advises the derive over the builder and says of the whole that "learning everything can seem overwhelming".
+- [Swift's ArgumentParser](https://github.com/apple/swift-argument-parser) takes the help as an argument, `help:`, and the default from the property itself.
+
+## Linear algebra
+
+- [glam](https://github.com/bitshifter/glam-rs/blob/main/ARCHITECTURE.md) has no generics, as the storage would be a second parameter, and so some forty types of vectors. Its fields are public, as
+  "the memory layout is part of the API". It moved its projections, one for each handedness and graphics API, out of `Mat4` into a [module of their own](https://github.com/bitshifter/glam-rs/blob/main/CHANGELOG.md).
+
+## Deflate, PNG and JPEG
+
+- [libdeflate](https://github.com/ebiggers/libdeflate/blob/master/lib/deflate_decompress.c) says why it is faster than zlib, "typically over 3 times": whole words read and copied, 64 bits kept, two symbols by one
+  look into the table, and only whole buffers.
+- [fdeflate](https://github.com/image-rs/fdeflate) says that it rivals `zlib-ng` and `zlib-rs` with no `unsafe`, and may stop and go on. [Its `read`](https://github.com/image-rs/fdeflate/blob/main/src/decompress.rs) writes to the
+  caller's buffer, whose last 32 KiB are the history.
+- [PNG's third edition](https://www.w3.org/TR/png-3/) is a W3C Recommendation of 2025-06-24, with animation and HDR. "Encountering an unknown ancillary chunk is never an error."
+- Chromium [took libpng out](https://chromium.googlesource.com/chromium/src/+/32b26f051b8dc7c2ff94f0e207b718761eece3e6) of what Skia is built with there, for the Rust crate `png`, which has a
+  [limit of 64 MiB](https://github.com/image-rs/image-png/blob/master/src/decoder/mod.rs) unless told.
+- A JPEG's pixels are not fixed by its standard. `zune-jpeg` says that to equal libjpeg-turbo "will never be an aim". [libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/doc/libjpeg.txt) computes in
+  integers by default, `JDCT_ISLOW`, and spreads the colors by a [triangle filter](https://github.com/libjpeg-turbo/libjpeg-turbo/blob/main/src/jdsample.c), so its pixels can be had exactly.
+- [PngSuite](http://www.schaik.com/pngsuite/PngSuite.LICENSE) may be copied "for any purpose and without fee".
+- A browser turns a picture as its metadata says, by [default](https://www.w3.org/TR/css-images-3/#the-image-orientation).
+
+## The desktop
+
+- **Files that are dropped**: Wayland by `wl_data_device`, which is bound already, and `text/uri-list`. Windows by
+  [`RegisterDragDrop`](https://learn.microsoft.com/en-us/windows/win32/api/ole2/nf-ole2-registerdragdrop), which needs `OleInitialize`.
+- **Dialogs**: Linux by the portal's [`FileChooser`](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html) over D-Bus, with the window named by
+  [`xdg-foreign`](https://flatpak.github.io/xdg-desktop-portal/docs/window-identifiers.html). Its filters are "purely there to aid the user". [SDL](https://github.com/libsdl-org/SDL/blob/main/include/SDL3/SDL_dialog.h) answers later by a call on
+  every system.
+- **Gamepads**: the kernel [states where each button is](https://github.com/torvalds/linux/blob/master/Documentation/input/gamepad.rst), and "legacy drivers often don't comply". systemd
+  [lets the person at the machine](https://github.com/systemd/systemd/blob/main/rules.d/70-uaccess.rules.in) open them. [SDL's list](https://github.com/mdqinc/SDL_GameControllerDB) for the others has 758 entries of Linux and 874 of Windows.
+  On Windows [XInput 1.4](https://learn.microsoft.com/en-us/windows/win32/xinput/xinput-versions) is there and knows Xbox's kind, four at most. GameInput knows more, and a game
+  ["must incorporate"](https://learn.microsoft.com/en-us/gaming/gdk/docs/features/common/input/overviews/input-nuget) an installer or a DLL of it.
+- **Menus**: only macOS has a bar that is the system's. [winit](https://github.com/rust-windowing/winit/blob/master/FEATURES.md) leaves menus to others, and [muda](https://docs.rs/muda) goes by GTK on Linux.
+- **GameInput 4.1.327**, by its [package](https://www.nuget.org/packages/Microsoft.GameInput), looked into on 2026-12-26: its header and its loader are under the MIT license, and `GameInputRedist.dll`, 1.3 MB for x86-64, under terms of Microsoft's own. The loader takes the
+  newest of `GameInput.dll` and `GameInputRedist.dll` of the system, that of its installer, and one beside the program. Version 4.0 brought the last, and Switch Pro's gamepad, and 4.1 `IGameInputAutomation`, which makes a gamepad for a test.
