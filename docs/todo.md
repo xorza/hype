@@ -3,9 +3,7 @@
 ## Language
 
 - destructor actions
-- `let if x is mut a`
 - `#[track_caller]`
-- `@include_bytes`, `@include_text`
 
 ## Packages
 

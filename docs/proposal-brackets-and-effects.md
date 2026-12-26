@@ -34,6 +34,9 @@ let first = items[0]
 | `x.size[u64]()`, `Conv[i32].of(x, 4)` | `x.size<u64>()`, `Conv<i32>.of(x, 4)` |
 | `(table.each[1])(4)` | `table.each[1](4)` |
 | `file.close()`, of `std` | `file.close{Fs}()` |
+| `rotated[1](a)` | `rotated<1>(a)` |
+| `p.field("hp")`, `x.get(f)` | `p.field<"hp">()`, `x.get<f>()` |
+| `f.has(Range)`, `f.attr(Range)` | `f.has<Range>()`, `f.attr<Range>()` |
 
 ## Decisions
 
@@ -49,6 +52,10 @@ let first = items[0]
 - **The look ahead ends at the first token that no list of types holds**, and one that began inside another is not made again, so the parse stays linear in the file.
 - **A comparison or a shift among type arguments takes parentheses**, `Array<u8, (N >> 1)>`, so a `>` always closes the list. `>>`, `>=` and `>>=` are split where a list ends in them, as in `Vec<Vec<u8>>`.
 - **`x[i]` is always a place**, so what a field's array holds is called as `table.each[1](4)`. `(button.on_click)()` keeps its parentheses, as a method may have the name.
+- **What is known as the program is compiled stands in `< >`, and what is not in `( )`**, for each function, those of reflection too: `p.field<"hp">()`, `x.get<f>()`, `f.attr<Range>()`. So a call shows which of its arguments are which, and no function has a rule of its own. It is the user's choice. `field`,
+  `get`, `has` and `attr` stay the compiler's, as no signature says what type they give. Refused: `p.field("hp")` as now, where a rule that nothing shows refuses a variable; `fn field(comptime name: &Str)`, as [Zig](https://ziglang.org/documentation/0.17.1/#Compile-Time-Parameters) has it, a second way beside `<comptime N: usize>`, which a call
+  does not show; a function that runs as the program is compiled alone, `comptime fn`, which spreads to its callers and is none for `field`, whose `p` is there only as the program runs. So `comptime` before a parameter in `( )` and before `fn` stay errors, and the first says that the parameter goes in `< >`. Cost: `()` with nothing in them.
+- **A value parameter of a function may be a text**, `fn embed_text<comptime PATH: &Str>()`, beside the integers of now. Two texts are one argument where their bytes are. Refused, until something needs it: a text as the parameter of a type.
 - **Empty ones say nothing and are errors**, `Vec<>` and `load{}(url)`, as `A[]` is now.
 
 ### Effects
@@ -92,11 +99,13 @@ before the other proposals are built, whose examples are in the old form.
 2. **The code is rewritten**, alone in its commit. Brackets after a type's name, after `fn` and its name, after `impl`, and before a call's `(` hold types; after a field's or a variable's name they are a place. The compiler tells what a script gets wrong. Sources inside texts, as the tests of the editor's
    tools have, are gone through by hand.
 3. **`[ ]` holds no types.** The checker's code that tells the two apart goes, dumps, diagnostics and debug info write `Vec<u8>`, and an old `Vec[u8]` is an error that shows the new form.
-4. **Effects in braces in signatures, `fn` types and impls**, taken beside `uses`; then the rewrite, alone in its commit; then `uses` goes. The rule by which a comma goes on a `fn` type's effects goes with it.
-5. **Effects at the call.** A call has a list of effects in the tree, and the check of what a function may call holds the list to the callee. The error names what is missing, and the editor offers to write it, as it offers to add an effect to a signature. The calls are written by that offer.
+4. **Compile-time arguments in `< >`.** A text as a value parameter of a function; then `field`, `get`, `has` and `attr` by it, their calls rewritten in the same commit. Tests: a text, a `comptime` binding of one, the name of a field in a `comptime for`, one text in two places, a variable in `< >`, and the errors for
+   `p.field("hp")`, `fn f(comptime n: i32)` and `comptime fn`.
+5. **Effects in braces in signatures, `fn` types and impls**, taken beside `uses`; then the rewrite, alone in its commit; then `uses` goes. The rule by which a comma goes on a `fn` type's effects goes with it.
+6. **Effects at the call.** A call has a list of effects in the tree, and the check of what a function may call holds the list to the callee. The error names what is missing, and the editor offers to write it, as it offers to add an effect to a signature. The calls are written by that offer.
    Tests, each with a package that gains an effect: a function, a method, a trait's method of a `T` and of a `dyn`, one that the trait gives, a closure in a field, a function by its bare name, a second effect, one beside `Net.connect`, a call under a `with`, one within the package,
    and one named and not used.
-6. **`local`**, taken beside `pub(parent)`; then the rewrite, alone in its commit; then the old form goes, with an error that shows the new one. Tests: a field named `local`, a field that is `local`, one that is both, and each kind of item.
-7. **The documents.** The rules above go to `DESIGN.md`, whose examples and those of the open proposals and each `AGENTS.md` are rewritten, and this file is deleted.
+7. **`local`**, taken beside `pub(parent)`; then the rewrite, alone in its commit; then the old form goes, with an error that shows the new one. Tests: a field named `local`, a field that is `local`, one that is both, and each kind of item.
+8. **The documents.** The rules above go to `DESIGN.md`, whose examples and those of the open proposals and each `AGENTS.md` are rewritten, and this file is deleted.
 
-The time to parse the workspace is measured before batch 1 and after 3 and 5. A parse that is slower is looked into before the next batch.
+The time to parse the workspace is measured before batch 1 and after 3 and 6. A parse that is slower is looked into before the next batch.
