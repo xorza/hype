@@ -37,6 +37,8 @@ pub enum Reflected {
     Bool(value: bool),
     /// `v.index`: a value, a `usize`.
     Index(value: usize),
+    /// A value that is asked of a type parameter, where a declaration is read: an instance alone has it.
+    OfParam,
 }
 
 impl FieldsIn {

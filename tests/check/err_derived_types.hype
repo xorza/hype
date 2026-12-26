@@ -120,3 +120,10 @@ struct ByName[T] { comptime for f in T.fields { a: f.name } }
 struct ByVariant[T] { comptime for v in T.variants { a: v.name, comptime for f in v.fields { b: f.name } } }
 
 fn main() { }
+
+// What is asked of the parameter where the struct is declared: a name that no type has, and a value.
+struct OfNoMember[T] { comptime for f in T.f { f.name: &f.type } }
+
+struct OfName[T] { comptime for f in T.name { f.name: &f.type } }
+
+struct OfAnswer[T] { comptime for f in T.is_number { f.name: &f.type } }

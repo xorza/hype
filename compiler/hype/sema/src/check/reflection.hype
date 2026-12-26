@@ -36,6 +36,9 @@ pub(parent) fn reflected_value(
         .Text(text) => constant(checker, Value.Text(text), checker.text_ref, node),
         .Bool(holds) => constant(checker, Value.Bool(holds), checker.bool_ty, node),
         .Index(index) => counted(checker, index, node),
+        .OfParam => {
+            panic("a body that asks what a type parameter is, is read in an instance of it")
+        },
         .Ty(..) | .Fields(..) | .Field(..) | .Variants(..) | .Variant(..) => {
             checker.expected(Expected.Value, node)
             checker.error_expr(node)

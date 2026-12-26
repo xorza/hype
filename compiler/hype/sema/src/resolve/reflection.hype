@@ -150,6 +150,10 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Refl
                 "is_number" => Some(Reflected.Bool(kind is .Int(..) | .Float(..))),
                 _ => None,
             }
+            let found = match found {
+                Some(.Text(..) | .Bool(..)) if kind is .Param(..) => Some(Reflected.OfParam),
+                _ => found,
+            }
             (what: Reflecting.Ty, found:)
         },
         .Field(of:, nth:) => {
@@ -175,7 +179,7 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Refl
             (what: Reflecting.Variant, found:)
         },
         .Fields(..) | .Variants(..) => (what: Reflecting.List, found: None),
-        .Text(..) | .Bool(..) | .Index(..) => (what: Reflecting.Value, found: None),
+        .Text(..) | .Bool(..) | .Index(..) | .OfParam => (what: Reflecting.Value, found: None),
     }
     match found {
         Some(found) => {

@@ -147,6 +147,11 @@ const Bound *bounds_of(Checker *c, Type type) {
                 continue;
             }
             for (const Bound *b = c->generics.params[i]->bounds; b; b = b->next) {
+                // The type of an effect's implementation, which no value of the program's is of by
+                // its bound.
+                if (is_effect(b->trait)) {
+                    continue;
+                }
                 Bound bound = *b;
                 bound.args = substitute_arguments(c->arena, c->generics, b->args);
                 append_bound(c->arena, &held, bound);
