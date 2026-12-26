@@ -1,0 +1,134 @@
+//! The folders that each system has for what a program keeps.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use core.panic.assert
+use core.{path, target}
+use core.string.String
+use core.target.Os
+use env.Env
+
+/// What a program keeps, by who made it and who would miss it.
+@derive(Copy, Eq)
+export enum Folder {
+    /// What a person sets, and would copy to another machine.
+    Config,
+    /// What the program made and cannot make again.
+    Data,
+    /// What it remembers between runs and may lose: a history, where a window was, a log.
+    State,
+    /// What it can make again.
+    Cache,
+}
+
+/// The variable of the environment that `variable` names says no place.
+@derive(Copy, Eq)
+export enum FolderError {
+    /// It is not set, or to no path from the root.
+    NotSet(variable: &Str),
+    NotUtf8(variable: &Str),
+}
+
+impl Show for FolderError {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            .NotSet(variable) => out.write(
+                "the variable `${variable}` holds no path from the root",
+            ),
+            .NotUtf8(variable) => out.write("the variable `${variable}` is not UTF-8"),
+        }
+    }
+}
+
+/// Where a system has a kind of folder, below a variable that has to be set.
+struct Place { variable: &Str, inner: &Str }
+
+impl Folder {
+    /// The path of this user's folder for what `program` keeps, which no other program is given. `program` is one name, the same on
+    /// every system. Nothing is made there: `Fs.make_folders` stands before the first write.
+    export fn of(self: Self, heap: Heap, program: &Str) -> Result[String, FolderError] from static
+            uses Env {
+        // What parts names on one system does so on all, or a name that is one here is two elsewhere.
+        assert(path.name(program) == Some(program))
+        assert(!program.contains('/'))
+        assert(!program.contains('\\'))
+        comptime match target.os {
+            .Linux => {
+                if variable(self.xdg())? is Some(above) {
+                    return Ok(path.join(heap, above, program))
+                }
+                below(heap, Place(variable: "HOME", inner: self.xdg_default()), program)
+            },
+            .Macos => {
+                let inner = match self {
+                    .Cache => "Library/Caches",
+                    _ => "Library/Application Support",
+                }
+                let own = below(heap, Place(variable: "HOME", inner:), program)?
+                Ok(match self {
+                    .Cache => own.move(),
+                    _ => path.join(heap, own.as_str(), self.name()),
+                })
+            },
+            .Windows => {
+                let variable = match self {
+                    .Config => "APPDATA",
+                    _ => "LOCALAPPDATA",
+                }
+                let own = below(heap, Place(variable:, inner: ""), program)?
+                Ok(path.join(heap, own.as_str(), self.name()))
+            },
+        }
+    }
+
+    /// Of the [specification](https://specifications.freedesktop.org/basedir-spec/latest/).
+    @when(target.os == Os.Linux)
+    fn xdg(self: Self) -> &Str from static {
+        match self {
+            .Config => "XDG_CONFIG_HOME",
+            .Data => "XDG_DATA_HOME",
+            .State => "XDG_STATE_HOME",
+            .Cache => "XDG_CACHE_HOME",
+        }
+    }
+
+    @when(target.os == Os.Linux)
+    fn xdg_default(self: Self) -> &Str from static {
+        match self {
+            .Config => ".config",
+            .Data => ".local/share",
+            .State => ".local/state",
+            .Cache => ".cache",
+        }
+    }
+
+    /// Of the folder it has below the program's, where the system has one place for several.
+    @when(target.os != Os.Linux)
+    fn name(self: Self) -> &Str from static {
+        match self {
+            .Config => "config",
+            .Data => "data",
+            .State => "state",
+            .Cache => "cache",
+        }
+    }
+}
+
+fn below(heap: Heap, place: Place, program: &Str) -> Result[String, FolderError] from place
+        uses Env {
+    let above = variable(place.variable)? else { fail FolderError.NotSet(place.variable) }
+    let folder = path.join(heap, above, place.inner)
+    Ok(path.join(heap, folder.as_str(), program))
+}
+
+/// The value of a variable that is set to a path from the root.
+fn variable(name: &Str) -> Result[Option[&Str], FolderError]
+        uses Env {
+    let value = Env.var(name) catch _ { fail FolderError.NotUtf8(name) }
+    Ok(match value {
+        Some(value) if path.is_absolute(value) => Some(value),
+        _ => None,
+    })
+}

@@ -8,7 +8,7 @@ of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it say
   it, when its turn to be loaded comes.
 - **A cache of content, by its hash**: `repositories/<hash>/`, with the `.hype` files alone. A package that is there needs no
   network, no `git` and no question of where it came from, and nothing of a stranger's but text is written. It lies where
-  the system keeps what may be lost, or in `HYPE_CACHE`. Refused: a folder a repository and version, as Go's. Cost: nothing
+  the system keeps what may be lost, by `std.folder`, or in `HYPE_CACHE`. Refused: a folder a repository and version, as Go's. Cost: nothing
   is taken away; the folder may be deleted at any time.
 - **A kept package is held to its hash as it is read, and one that was changed is an error that names the file**, and says
   which folder to delete: the list that the hash is of lies beside the files, as the

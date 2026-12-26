@@ -813,3 +813,19 @@ line for people, which `LineLog`, `FileLog` and `KeptLog` write.
 - **A UUID is read with its hyphens, in either case, and in no other form.** Refused: braces and `urn:uuid:`, as [Go's package](https://pkg.go.dev/github.com/google/uuid) reads.
 - **`hype.tls` keeps its base 64**, translated and held to its source, which reads keys and looks nothing up by them.
 - **Left out until a program needs one**: base 32 and 58, a text written or read as it comes, vector code.
+
+## The folders of a program
+
+`folder.hype` says where a program's settings, data, state and cache lie. The facts are [here](../docs/research/2026-12-26-sqlite-watch-folders-archives.md#a-programs-folders).
+
+- **An enum with one function**, as the four are a closed set and are asked one way. Refused: a struct with all four paths, which fails for a variable that the program does not need.
+- **macOS has Apple's places**, as Go's [`UserConfigDir`](https://pkg.go.dev/os#UserConfigDir) and Rust's [`directories`](https://docs.rs/directories/latest/directories/struct.ProjectDirs.html) have, so an app with windows is where a person and a backup look
+  for it, and the cache is in none of the backups. The user's choice. Refused: Linux' places there too, as uv and `etcetera` have them; a word by which each program picks. Cost: who works in a terminal finds settings further away than in `~/.config`.
+- **The XDG variables count on Linux alone.** Refused: to take them on a Mac where they are set, as [`platformdirs`](https://platformdirs.readthedocs.io/en/latest/api.html) does, by which a program finds its settings or does not by how it was started: one that
+  is opened from the Dock has none of a shell's variables.
+- **Where a system has one place for several, each has a folder of its own below the program's**, or a file of the settings and one of the data could have one name. On Windows `Config` alone may follow the person to another machine.
+- **A path that is not absolute counts as not set**, of `HOME` too, as [the specification](https://specifications.freedesktop.org/basedir-spec/latest/) has it, and so does an empty one. Go gives an error for the first.
+- **A missing `HOME` is an error that names it.** Refused: the system's list of users, which needs a C library on Linux; the folder the program runs in, a guess.
+- **Nothing is made**, so a program that only looks for settings leaves no empty folder behind.
+- **`program` is one name of a folder**, and one with a `/` or a `\` in it is a panic on every system. Refused: an organization and a qualifier beside it, as `directories` asks for, which two of three systems do not use.
+- **Left out until a program needs one**: the folder for sockets, `$XDG_RUNTIME_DIR`, which macOS and Windows have none of; those of the whole machine; pictures, downloads and the like.

@@ -1,0 +1,15 @@
+//- package
+name = "corpus.panic_folder_name"
+unsafe = true
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// What a program keeps lies in a folder of one name, where no system reads two.
+use core.alloc.Heap
+use std.env.Env
+use std.folder.Folder
+
+fn main(heap: Heap)
+        uses Env {
+    Folder.Data.of(heap, "a\\b").drop()
+}

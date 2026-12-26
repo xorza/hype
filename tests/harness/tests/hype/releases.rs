@@ -897,8 +897,8 @@ fn a_folder_or_a_pin_takes_the_place_of_a_release() {
         "HOME"
     };
     let told = format!(
-        "error: neither `HYPE_CACHE` nor `{variable}` is set, so there is no place for what is \
-         fetched\n"
+        "error: `HYPE_CACHE` is not set and `{variable}` holds no path from the root, so there is no \
+         place for what is fetched\n"
     );
     assert_eq!(ended(&mut nowhere, &remotes.root), gave(1, "", &told));
     #[cfg(unix)]
