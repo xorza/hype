@@ -133,14 +133,7 @@ impl Client {
     ) -> Result[Exchange, HttpError]
             uses Clock, Net, Random, Tasks {
         let host = String.from(self.heap, &url.origin)
-        let head = RequestHead(
-            method:,
-            scheme: url.origin.scheme,
-            target: url.target(),
-            host: host.as_str(),
-            headers:,
-            length:,
-        )
+        let head = RequestHead.new(method, url, host.as_str(), headers, length)
         let held = self.pool.connection(&url.origin, Choice.Any).await()?
         let stream = Body.new(Source.Held(held.move()))
         let asked = stream.way().ask(&head, "".as_bytes()).await()
@@ -167,14 +160,8 @@ impl Client {
     ) -> Result[Answer, HttpError]
             uses Clock, Net, Random, Tasks {
         let host = String.from(self.heap, &url.origin)
-        let head = RequestHead(
-            method:,
-            scheme: url.origin.scheme,
-            target: url.target(),
-            host: host.as_str(),
-            headers:,
-            length: Length.Known(u64.from(body.len())),
-        )
+        let length = Length.Known(u64.from(body.len()))
+        let head = RequestHead.new(method, url, host.as_str(), headers, length)
         mut choice = Choice.Any
         mut again_count = 0_usize
         loop {

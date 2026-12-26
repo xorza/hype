@@ -2,7 +2,7 @@
 
 use core.alloc.Heap
 use core.marker.{Copy, Send, Sync}
-use error.{HttpError, Malformed, Part}
+use error.HttpError
 use h1.connection.Connection
 use h2.mux.Mux
 use h2.session.{HELD_COUNT_MAX, Role}
@@ -12,7 +12,7 @@ use limits.ServerLimits
 use request.Request
 use status.Status
 use std.clock.{Clock, Duration}
-use std.net.{Net, TcpListener, TcpStream}
+use std.net.{Net, TcpListener}
 use std.net.net_error.NetError
 use std.random.Random
 use std.tasks.Tasks
@@ -189,15 +189,16 @@ async fn next(
     }
 }
 
-/// What a client is told whose request is none. One that is gone is told nothing.
+/// What a client of HTTP/1.1 is told whose request is none. One that is gone is told nothing.
 fn status_of(error: HttpError) -> Option[Status] {
+    if error.refusal() is Some(status) {
+        return Some(status)
+    }
     let status = match error {
-        .Malformed(.UnknownMethod | .UnknownCoding) => Status.NOT_IMPLEMENTED,
+        .Malformed(.UnknownCoding) => Status.NOT_IMPLEMENTED,
         .Malformed(.UnknownVersion) => Status.VERSION_NOT_SUPPORTED,
-        .Malformed(.UnknownExpectation) => Status.EXPECTATION_FAILED,
         .Malformed(_) => Status.BAD_REQUEST,
         .TooLong(.FirstLine) => Status.URI_TOO_LONG,
-        .TooLong(_) => Status.HEADERS_TOO_LARGE,
         .Net(.TimedOut) => Status.REQUEST_TIMEOUT,
         _ => return None,
     }

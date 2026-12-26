@@ -4,7 +4,8 @@ use core.cmp.Eq
 use core.convert.From
 use core.fmt.{Show, Writer}
 use core.marker.Copy
-use core.panic.unreachable
+use core.panic.{assert, unreachable}
+use status.Status
 use std.channel.ChannelError
 use std.net.net_error.NetError
 use std.tasks.TimedOut
@@ -94,6 +95,16 @@ impl HttpError {
     /// Whether the connection was gone, as one is that the other end closed while nobody used it.
     pub fn is_gone(self: Self) -> bool {
         self is .CutOff | .Net(.Reset)
+    }
+
+    /// What the client is told in whichever version whose request is a message, and none that is taken.
+    pub fn refusal(self: Self) -> Option[Status] {
+        match self {
+            .TooLong(.Headers) => Some(Status.HEADERS_TOO_LARGE),
+            .Malformed(.UnknownMethod) => Some(Status.NOT_IMPLEMENTED),
+            .Malformed(.UnknownExpectation) => Some(Status.EXPECTATION_FAILED),
+            _ => None,
+        }
     }
 
     /// Whether the wait ended and not the message, so it may be read on.
@@ -187,5 +198,20 @@ impl Show for Malformed {
             .BadPacking => "its body is not packed as it says",
             .BadFrame => "its frames are not in order",
         })
+    }
+}
+
+test "a request that is refused has one status in both versions" {
+    for (error:, status:) in &[
+        (error: HttpError.TooLong(Part.Headers), status: Some(Status.HEADERS_TOO_LARGE)),
+        (error: HttpError.Malformed(Malformed.UnknownMethod), status: Some(Status.NOT_IMPLEMENTED)),
+        (
+            error: HttpError.Malformed(Malformed.UnknownExpectation),
+            status: Some(Status.EXPECTATION_FAILED),
+        ),
+        (error: HttpError.Malformed(Malformed.BadChunk), status: None),
+        (error: HttpError.CutOff, status: None),
+    ] {
+        assert(error.refusal() == *status)
     }
 }

@@ -420,16 +420,6 @@ None is open: each answer is among the decisions of section 2.
 
 Batches 1 and 2 come first, in any order; 3 and 4 need the helper of the tests that 2 brings, and stand in no order to each other. No batch needs a change of a compiler.
 
-#### net-libs-16. The state of a connection is one value
-Files: `library/http/src/h1/connection.hype`, `h1/writer.hype`, `h2/session.hype`, `h2/stream.hype`, `h2/mux.hype`, `error.hype`, `server.hype`, `client.hype`, `message.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `library/http/src/h2/session.hype:295`: a place that is reserved is a `Stream` with the number 0 and a made-up method, which seven places have to know. Target: `Place`, `Opening` and `Start.NotYet(interim_count)`.
-      Test: "a client asks by one stream after another", with a `GOAWAY` between the reserving and the asking: `ask` gives `Refused`.
-- [ ] `library/http/src/h2/session.hype:1143` and `server.hype:185`: which failure has which status is said twice. Target: `HttpError.refusal`, with the rows for 431, 501 and 417; `server.hype` keeps those that only HTTP/1.1 has.
-      Test: a table beside it: `TooLong(Headers)` 431, `UnknownMethod` 501, `UnknownExpectation` 417, `BadChunk` none.
-- [ ] `library/http/src/h2/mux.hype:40` and `h1/connection.hype:37`: `Mux.part` leaves with the turn to read, and in HTTP/1.1 `ask`, `trailers` and `is_quiet` write the taking and giving back out again. Target: `part` puts `input` back; the three go through one helper as `read_by` is.
-- [ ] `library/http/src/client.hype:124` and `:158`: the same `RequestHead` is built twice. Target: `RequestHead.new(method, url, host, headers, length)`.
-
 #### net-libs-17. Tests of HTTP and of TLS 1.2 on what is there
 Files: `library/http/src/{client_test,server_test,script}.hype`, `library/tls/src/stream_test.hype`, `conn.hype`
 Needs: nothing      Waits for the owner: nothing

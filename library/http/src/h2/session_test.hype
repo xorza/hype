@@ -404,6 +404,44 @@ test "a client asks by one stream after another" fn(heap: Heap) {
     client.hears("HEADERS 1 :status=200\nDATA 1 a\nDATA+end 1", "")
 }
 
+test "a place that nothing was asked by is no stream" fn(heap: Heap) {
+    let headers = Headers.new(heap)
+    let head = RequestHead(
+        method: Method.Post,
+        scheme: Scheme.Https,
+        target: "/a",
+        host: "b",
+        headers: &headers,
+        length: Length.Known(4),
+    )
+    // Who has it gives it up, or the connection fails: the first reason stays, and the server is told nothing.
+    for (is_broken:, error:) in &[
+        (is_broken: false, error: HttpError.Net(NetError.Stopped)),
+        (is_broken: true, error: HttpError.CutOff),
+    ] {
+        mut client = Talk.new(heap, Role.Client)
+        client.say("SETTINGS 0").drop()
+        assert(client.session.reserve() == Some(0))
+        if *is_broken {
+            client.session.break_off(*error)
+        } else {
+            client.session.give_up_on(0, *error)
+        }
+        client.session.give_up_on(0, HttpError.BodyLength)
+        assert(client.session.ask(0, &head) == Err(*error))
+        client.session.close(0)
+        client.says("")
+        assert(client.session.reserve() == if *is_broken { None } else { Some(0) })
+    }
+    // It is asked by with the window that a stream has by then.
+    mut client = Talk.new(heap, Role.Client)
+    client.say("SETTINGS 0").drop()
+    assert(client.session.reserve() == Some(0))
+    client.hears("SETTINGS 0 4=3", "SETTINGS+ack 0\n")
+    assert(client.session.ask(0, &head) == Ok(()))
+    assert(client.session.put(0, "abcd".as_bytes()) == Ok(3))
+}
+
 test "a server that goes away has not looked at the requests behind the last it names" fn(
     heap: Heap,
 ) {

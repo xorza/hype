@@ -9,7 +9,6 @@ use core.vec.Vec
 use error.{HttpError, Malformed}
 use h2.frame.WINDOW_MAX
 use headers.Headers
-use length.Length
 use message.Asked
 use method.Method
 
@@ -17,7 +16,6 @@ use method.Method
 pub comptime WINDOW = 1_048_576_i64
 
 pub struct Stream {
-    /// 0 before a client has asked.
     pub id: u32,
     /// Of the request.
     pub method: Method,
@@ -34,15 +32,14 @@ pub struct Stream {
     /// What this end may still send, which is below 0 where the other end took some back.
     pub outbound: i64,
     pub rest: Rest,
-    /// How many answers came that say that the answer is still to come.
-    pub interim_count: usize,
     /// Why nothing more goes either way.
     pub failure: Option[HttpError],
 }
 
 /// What stands before the body that comes.
 pub enum Start {
-    NotYet,
+    /// Of a client. So many answers came that say that the answer is still to come.
+    NotYet(interim_count: usize),
     /// Of a server, a request that no handler has.
     Asked(asked: Asked),
     /// Of a client.
@@ -100,7 +97,6 @@ impl Inbound {
 }
 
 impl Stream {
-    /// One of a client, that it asks by next, or of a server, that `asked` came by.
     pub fn new(heap: Heap, id: u32, method: Method, start: Start, outbound: i64) -> Stream {
         Stream(
             id:,
@@ -114,9 +110,15 @@ impl Stream {
             inbound: Inbound.new(),
             outbound:,
             rest: Rest.All,
-            interim_count: 0,
             failure: None,
         )
+    }
+
+    /// Nothing more goes either way, for this reason, unless there was another before.
+    pub fn end_by(self: &mut Self, error: HttpError) {
+        if self.failure is None {
+            self.failure = Some(error)
+        }
     }
 
     /// Whether both messages are whole, by which it counts for neither end any more.

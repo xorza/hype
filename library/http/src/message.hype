@@ -1,6 +1,5 @@
 //! What a request and its answer are made of, in whichever version.
 
-use core.alloc.Heap
 use core.iter.Iterator
 use core.string.String
 use error.Malformed
@@ -10,7 +9,7 @@ use method.Method
 use status.Status
 use std.time.Time
 use syntax.decimal
-use url.{Machine, Scheme}
+use url.{Machine, Scheme, Url}
 
 /// What a request starts with.
 pub struct RequestHead {
@@ -24,6 +23,24 @@ pub struct RequestHead {
 }
 
 impl RequestHead {
+    /// One for `url`, whose machine is `host` as text.
+    pub fn new(
+        method: Method,
+        url: &Url,
+        host: &Str,
+        headers: &Headers,
+        length: Length,
+    ) -> RequestHead from (url, host, headers) {
+        RequestHead(
+            method:,
+            scheme: url.origin.scheme,
+            target: url.target(),
+            host:,
+            headers:,
+            length:,
+        )
+    }
+
     /// Whether the length is told. A request that has no body most often says nothing of one.
     pub fn says_length(self: &Self) -> bool {
         self.length != Length.Known(0) || self.method is .Post | .Put | .Patch

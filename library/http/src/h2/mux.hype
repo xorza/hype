@@ -230,19 +230,27 @@ impl Mux {
         let parted: Result[(), HttpError] = Tasks.timeout(limits.unread_time, async || {
             self.flush().await()?
             mut input = self.reading.receive().await()?
-            self.transport.finish().await()?
-            mut left = limits.unread_bytes_max
-            while left > 0 {
-                input.clear()
-                let count = self.transport.read(input.unfilled()).await()?
-                if count == 0 {
-                    break
-                }
-                left -= min(left, count)
-            }
-            Ok(())
+            let result = self.pass_over(&mut input, limits.unread_bytes_max).await()
+            self.reading.try_send(input.move()).drop()
+            result
         }).await()
         parted.drop()
+    }
+
+    /// Says that no more is written, and reads what comes until the other end says so too, or for so many bytes.
+    async fn pass_over(self: &Self, input: &mut Input, bytes_max: usize) -> Result[(), HttpError]
+            uses Clock, Net, Random, Tasks {
+        self.transport.finish().await()?
+        mut left = bytes_max
+        while left > 0 {
+            input.clear()
+            let count = self.transport.read(input.unfilled()).await()?
+            if count == 0 {
+                break
+            }
+            left -= min(left, count)
+        }
+        Ok(())
     }
 
     /// Fills `into` from its start with the next of the body, and gives how many bytes that is: 0 at its end.

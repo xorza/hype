@@ -515,7 +515,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| net-libs-16 | The state of a connection is one value | Five atomics become one value | - |
 | net-libs-17 | Tests of HTTP and of TLS 1.2 on what is there | The helpers of the tests, on the final names | - |
 | front-14 | The formatter's check of itself | The formatter's check compares trees | - |
 | front-17 | The files of `lsp`, moved | The files of `lsp`, moves alone | - |
@@ -558,7 +557,7 @@ Each has its number before and after, measured on the final shape.
 | core-std-22 | The scheduler with less in common | A wake without a second thread | - |
 | core-std-23 | Texts, maps and integers | Texts are compared by words, three times faster | - |
 | core-std-24 | Files and streams are read into their list | A file is read into its list, not copied twice | - |
-| net-libs-20 | Speed | Ciphers, headers and buffers | net-libs-16 |
+| net-libs-20 | Speed | Ciphers, headers and buffers | - |
 | driver-22 | The search runs nothing twice | A tenth to a third of the tries are repeated | - |
 
 ### Wave 6. Cleanup, and tests that stand alone
@@ -592,7 +591,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23, driver-26 |
 | front-25 | Cleanup | What nothing uses in the editor | front-14, front-24 |
 | backend-37 | Remove imports that nothing reads | What nothing uses in the backend | backend-6 to backend-8 |
-| net-libs-22 | What nothing uses | What nothing uses in the libraries | net-libs-16 |
+| net-libs-22 | What nothing uses | What nothing uses in the libraries | - |
 | sema-tables-28 | Imports that nothing reads | The last unread imports, and then the warning that keeps them away | backend-37, front-25, driver-24, net-libs-22 |
 
 ## 5. Decisions of the owner

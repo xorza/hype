@@ -90,9 +90,7 @@ impl Connection {
             standing.is_read = false
             standing.written = Written.Going
         })
-        mut reader = self.reading.receive().await()?
-        reader.await_answer(head.method)
-        self.reading.try_send(reader.move()).drop()
+        self.in_turn(async |reader| reader.await_answer(head.method)).await()?
         self.write_by(async |writer| writer.ask(&self.transport, head, first).await()).await()
     }
 
@@ -260,21 +258,29 @@ impl Connection {
         ).await()
     }
 
-    /// What `job` gives, which has the turn to read.
+    /// What `job` gives, which has the reader for so long.
+    async fn in_turn[T](self: &Self, job: &mut async fn(&mut Reader) -> T) -> Result[T, HttpError] {
+        mut reader = self.reading.receive().await()?
+        let result = job(&mut reader).await()
+        self.reading.try_send(reader.move()).drop()
+        Ok(result.move())
+    }
+
+    /// What `job` gives, which has the turn to read what comes.
     async fn read_by[T](
         self: &Self,
         job: &mut async fn(&mut Reader) -> Result[T, HttpError],
     ) -> Result[T, HttpError]
             uses Clock, Net, Random, Tasks {
-        mut reader = self.reading.receive().await()?
-        let result = job(&mut reader).await()
-        self.standing.lock(|standing| {
-            standing.is_read = reader.is_at_end()
-            standing.is_last = standing.is_last || reader.is_last
-        })
-        self.heard_at_ns.store(Clock.now().ns)
-        self.reading.try_send(reader.move()).drop()
-        result
+        self.in_turn(async |reader| {
+            let result = job(reader).await()
+            self.standing.lock(|standing| {
+                standing.is_read = reader.is_at_end()
+                standing.is_last = standing.is_last || reader.is_last
+            })
+            self.heard_at_ns.store(Clock.now().ns)
+            result
+        }).await()?
     }
 
     /// What `job` gives, which has the turn to write. Where it fails the message is not gone on with.
@@ -302,13 +308,12 @@ impl Connection {
 
     /// The trailers of the body, which was read to its end.
     pub async fn trailers(self: &Self, heap: Heap) -> Result[Headers, HttpError] {
-        let reader = self.reading.receive().await()?
-        if !reader.is_body_read() {
-            panic("trailers stand behind the body, which is not read to its end")
-        }
-        let trailers = reader.trailers.copied(heap)
-        self.reading.try_send(reader.move()).drop()
-        trailers
+        self.in_turn(async |reader| {
+            if !reader.is_body_read() {
+                panic("trailers stand behind the body, which is not read to its end")
+            }
+            reader.trailers.copied(heap)
+        }).await()
     }
 
     /// Writes more of the body.
@@ -341,12 +346,13 @@ impl Connection {
     /// Whether the other end is there and has sent nothing unasked, as far as was heard of it by now.
     pub async fn is_quiet(self: &Self) -> Result[bool, HttpError]
             uses Clock, Net, Random, Tasks {
-        mut reader = self.reading.receive().await()?
-        let heard = Tasks.timeout(
-            Duration(ns: 0),
-            async || reader.hear(&self.transport).await(),
-        ).await()
-        self.reading.try_send(reader.move()).drop()
+        let now = Duration(ns: 0)
+        let heard = self.in_turn(
+            async |reader| Tasks.timeout(
+                now,
+                async || reader.hear(&self.transport).await(),
+            ).await(),
+        ).await()?
         match heard {
             Err(.Net(.TimedOut)) => true,
             // Of the other end that says nothing.

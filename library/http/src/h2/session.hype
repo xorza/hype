@@ -10,7 +10,7 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use date.date_of
-use error.{HttpError, Malformed, Part}
+use error.{HttpError, Malformed}
 use h2.fields.Fields
 use h2.frame.{
     ACK, Code, END_HEADERS, END_STREAM, FrameHeader, HEADER_LENGTH, Kind, PADDED, PAYLOAD_MAX,
@@ -56,8 +56,7 @@ pub struct Session {
     limits: MessageLimits,
     encoder: Encoder,
     decoder: Decoder,
-    /// Each at the place that whoever has it knows it by.
-    streams: Vec[Option[Stream]],
+    places: Vec[Place],
     /// The places of a server's requests that no handler has.
     fresh: Vec[usize],
     /// The greatest number of a stream that was opened.
@@ -74,9 +73,7 @@ pub struct Session {
     is_left: bool,
     /// How many bytes of them answer what came.
     answers: usize,
-    /// Whether the client's first words are still to come, and the settings of the other end.
-    awaits_preface: bool,
-    awaits_settings: bool,
+    opening: Opening,
     inbound: Inbound,
     outbound: i64,
     /// What the other end lets a new stream send, and how many it takes at once.
@@ -88,6 +85,24 @@ pub struct Session {
     is_ending: bool,
     /// Why nothing comes or goes any more.
     end: Option[HttpError],
+}
+
+/// What a request is known by to whoever has it.
+enum Place {
+    Free,
+    /// Of a client, for a request that has not gone out. `failure` is why it may not any more.
+    Reserved(failure: Option[HttpError]),
+    Taken(stream: Stream),
+}
+
+/// What is to come first.
+@derive(Copy, Eq)
+enum Opening {
+    /// The client's first words.
+    Preface,
+    /// The settings of the other end.
+    Settings,
+    Done,
 }
 
 /// The headers that go on in the next frame.
@@ -130,7 +145,7 @@ impl Session {
             limits:,
             encoder: Encoder.new(heap),
             decoder: Decoder.new(heap),
-            streams: Vec.new(heap),
+            places: Vec.new(heap),
             fresh: Vec.new(heap),
             last_id: 0,
             resets: Vec.new(heap),
@@ -140,8 +155,10 @@ impl Session {
             out: Vec.new(heap),
             is_left: true,
             answers: 0,
-            awaits_preface: role == Role.Server,
-            awaits_settings: true,
+            opening: match role {
+                .Client => Opening.Settings,
+                .Server => Opening.Preface,
+            },
             inbound: Inbound.new(),
             outbound: WINDOW_AT_FIRST,
             stream_outbound: WINDOW_AT_FIRST,
@@ -180,7 +197,7 @@ impl Session {
     /// Takes the frames that `bytes` start with, and gives how many bytes those are. The start of one is left.
     pub fn hear(self: &mut Self, bytes: &[u8]) -> usize {
         mut done = 0_usize
-        if self.awaits_preface && self.end is None {
+        if self.opening == Opening.Preface && self.end is None {
             let preface = PREFACE.as_bytes()
             let count = min(bytes.len(), preface.len())
             if bytes[..count] != preface[..count] {
@@ -190,7 +207,7 @@ impl Session {
             if count < preface.len() {
                 return 0
             }
-            self.awaits_preface = false
+            self.opening = Opening.Settings
             done = count
         }
         while self.end is None && bytes.len() - done >= HEADER_LENGTH {
@@ -218,10 +235,8 @@ impl Session {
             return
         }
         self.end = Some(error)
-        for stream in &mut self.streams {
-            if stream is Some(stream) {
-                end_by(stream, error)
-            }
+        for place in &mut self.places {
+            place.end_by(error)
         }
     }
 
@@ -279,8 +294,8 @@ impl Session {
     /// How many streams there are.
     fn count(self: &Self) -> usize {
         mut count = 0_usize
-        for stream in &self.streams {
-            if stream is Some(_) {
+        for place in &self.places {
+            if !(place is .Free) {
                 count += 1
             }
         }
@@ -290,8 +305,8 @@ impl Session {
     /// How many of them count for the other end too, and those that were reset, whose handlers go on for nothing.
     fn count_going(self: &Self) -> usize {
         mut count = 0_usize
-        for stream in &self.streams {
-            if stream is Some(stream) && !stream.is_over() {
+        for place in &self.places {
+            if place is .Taken(stream) && !stream.is_over() {
                 count += 1
             }
         }
@@ -314,39 +329,38 @@ impl Session {
         if !self.is_open() || self.count() >= count_max {
             return None
         }
-        let stream = Stream.new(self.heap, 0, Method.Get, Start.NotYet, self.stream_outbound)
-        Some(self.place(stream.move()))
+        Some(self.place(Place.Reserved(None)))
     }
 
-    fn place(self: &mut Self, stream: Stream) -> usize {
-        for nth in 0..self.streams.len() {
-            if self.streams[nth] is None {
-                self.streams[nth] = Some(stream.move())
+    fn place(self: &mut Self, place: Place) -> usize {
+        for nth in 0..self.places.len() {
+            if self.places[nth] is .Free {
+                self.places[nth] = place.move()
                 return nth
             }
         }
-        self.streams.push(Some(stream.move()))
-        self.streams.len() - 1
+        self.places.push(place.move())
+        self.places.len() - 1
     }
 
-    /// The one at a place that somebody has.
+    /// The stream at a place that somebody has, once it was asked by.
     fn at(self: &Self, nth: usize) -> &Stream {
-        match &self.streams[nth] {
-            .Some(stream) => stream,
-            .None => panic("a place that somebody has"),
+        match &self.places[nth] {
+            .Taken(stream) => stream,
+            .Free | .Reserved(_) => panic("a place that has a stream"),
         }
     }
 
     fn at_mut(self: &mut Self, nth: usize) -> &mut Stream {
-        match &mut self.streams[nth] {
-            .Some(stream) => stream,
-            .None => panic("a place that somebody has"),
+        match &mut self.places[nth] {
+            .Taken(stream) => stream,
+            .Free | .Reserved(_) => panic("a place that has a stream"),
         }
     }
 
     fn find(self: &Self, id: u32) -> Option[usize] {
-        for nth in 0..self.streams.len() {
-            if (&self.streams[nth]) is .Some(stream) && stream.id == id {
+        for nth in 0..self.places.len() {
+            if (&self.places[nth]) is .Taken(stream) && stream.id == id {
                 return Some(nth)
             }
         }
@@ -359,11 +373,11 @@ impl Session {
     }
 
     fn take(self: &mut Self, header: FrameHeader, payload: &[u8]) -> Result[(), Code] {
-        if self.awaits_settings {
+        if self.opening == Opening.Settings {
             if header.kind != Kind.Settings || header.has(ACK) {
                 fail Code.ProtocolError
             }
-            self.awaits_settings = false
+            self.opening = Opening.Done
         }
         if self.block is Some(block) {
             if header.kind != Kind.Continuation || header.stream != block.stream {
@@ -422,7 +436,7 @@ impl Session {
             Some(Code.StreamClosed)
         } else if !stream.inbound.take(payload.len()) {
             Some(Code.FlowControlError)
-        } else if stream.start is .NotYet {
+        } else if stream.start is .NotYet(_) {
             Some(Code.ProtocolError)
         } else {
             let grown = stream.inbound.give_back(payload.len() - data.len())
@@ -532,7 +546,7 @@ impl Session {
         let asked = match fields.move().request(!block.is_over) {
             Ok(asked) => asked.move(),
             Err(error) => {
-                if status_of(error) is Some(status) {
+                if error.refusal() is Some(status) {
                     self.put_status(id, status)
                     return if block.is_over {
                         self.count_wasted()
@@ -555,7 +569,7 @@ impl Session {
         if stream.await_body(length, block.is_over) is .Err(_) {
             return self.refuse(id, Code.ProtocolError)
         }
-        let nth = self.place(stream.move())
+        let nth = self.place(Place.Taken(stream.move()))
         self.fresh.push(nth)
         self.empty_count = 0
         Ok(())
@@ -569,7 +583,7 @@ impl Session {
         if stream.failure is Some(_) {
             return Ok(())
         }
-        if !(stream.start is .NotYet) {
+        if !(stream.start is .NotYet(_)) {
             return self.take_trailers(nth, block, fields.move())
         }
         let error = match read_answer(stream, block, fields.move()) {
@@ -651,7 +665,7 @@ impl Session {
         let nth = self.find(id) else { return Ok(()) }
         let is_refused = number_of(payload) == Code.RefusedStream.number()
         let is_first = self.at(nth).failure is None
-        end_by(self.at_mut(nth), if is_refused { HttpError.NotLookedAt } else { HttpError.CutOff })
+        self.at_mut(nth).end_by(if is_refused { HttpError.NotLookedAt } else { HttpError.CutOff })
         if self.role == Role.Client || !is_first {
             return Ok(())
         }
@@ -695,8 +709,8 @@ impl Session {
                 }
                 let more = value - self.stream_outbound
                 self.stream_outbound = value
-                for stream in &mut self.streams {
-                    if stream is Some(stream) && !stream.widen(more) {
+                for place in &mut self.places {
+                    if place is .Taken(stream) && !stream.widen(more) {
                         fail Code.FlowControlError
                     }
                 }
@@ -727,9 +741,10 @@ impl Session {
         if self.role == Role.Client {
             self.is_ending = true
             let last_id = number_of(&payload[..4]) & 0x7fff_ffff
-            for stream in &mut self.streams {
-                if stream is Some(stream) && (stream.id > last_id || stream.id == 0) {
-                    end_by(stream, HttpError.NotLookedAt)
+            for place in &mut self.places {
+                let is_looked_at = place is .Taken(stream) && stream.id <= last_id
+                if !is_looked_at {
+                    place.end_by(HttpError.NotLookedAt)
                 }
             }
         }
@@ -780,7 +795,7 @@ impl Session {
     /// Ends a stream that somebody has, as the other end does not keep to the protocol.
     fn reset_by(self: &mut Self, nth: usize, code: Code, error: HttpError) -> Result[(), Code] {
         let id = self.at(nth).id
-        end_by(self.at_mut(nth), error)
+        self.at_mut(nth).end_by(error)
         self.refuse(id, code)
     }
 
@@ -882,10 +897,12 @@ impl Session {
         self.answered(self.out.len() - before)
     }
 
-    /// Asks by the stream at `nth`, which has not.
+    /// Asks by the place at `nth`, which was reserved.
     pub fn ask(self: &mut Self, nth: usize, head: &RequestHead) -> Result[(), HttpError] {
-        if self.at(nth).failure is Some(error) {
-            fail error
+        match &self.places[nth] {
+            .Reserved(None) => { },
+            .Reserved(Some(error)) => fail *error,
+            .Free | .Taken(_) => panic("a place is asked by once"),
         }
         let id = if self.last_id == 0 { 1 } else { self.last_id + 2 }
         self.last_id = id
@@ -907,10 +924,9 @@ impl Session {
         let last = &last[..if head.says_length() && !length.is_empty() { 1 } else { 0 }]
         let is_over = head.length == Length.Known(0)
         self.put_headers(id, &first, head.headers, last, is_over)
-        let stream = self.at_mut(nth)
-        stream.id = id
-        stream.method = head.method
+        mut stream = Stream.new(self.heap, id, head.method, Start.NotYet(0), self.stream_outbound)
         stream.rest = rest_of(head.length, false, is_over)
+        self.places[nth] = Place.Taken(stream.move())
         Ok(())
     }
 
@@ -919,7 +935,7 @@ impl Session {
         let stream = self.at(nth)
         Progress(
             is_writing: !(stream.rest is .Nothing) && stream.failure is None,
-            interim_count: stream.interim_count,
+            interim_count: if (&stream.start) is .NotYet(count) { *count } else { 0 },
         )
     }
 
@@ -928,8 +944,8 @@ impl Session {
         let stream = self.at_mut(nth)
         match replace(&mut stream.start, Start.Taken(false)) {
             .Answered(head) => Some(Ok(head.move())),
-            .NotYet => {
-                stream.start = Start.NotYet
+            .NotYet(count) => {
+                stream.start = Start.NotYet(count)
                 Some(Err(stream.failure?))
             },
             _ => panic("an answer is read once"),
@@ -1096,19 +1112,17 @@ impl Session {
 
     /// Ends this end's message where it is not whole, as a write of it failed or was stopped: nobody knows how much of that is to go out.
     pub fn give_up_on(self: &mut Self, nth: usize, error: HttpError) {
-        let stream = self.at_mut(nth)
-        if stream.rest is .Nothing || stream.failure is Some(_) {
-            return
-        }
-        end_by(stream, error)
-        let id = stream.id
-        if id != 0 {
-            self.put_reset(id, match self.role {
+        if (&self.places[nth]) is .Taken(stream) {
+            if stream.rest is .Nothing || stream.failure is Some(_) {
+                return
+            }
+            self.put_reset(stream.id, match self.role {
                 .Client => Code.Cancel,
                 .Server => Code.InternalError,
             })
             self.is_left = true
         }
+        self.places[nth].end_by(error)
     }
 
     /// The next of a body, as `Stream.take` gives it. The other end may send as much again.
@@ -1136,22 +1150,20 @@ impl Session {
         stream.trailers.copied(self.heap)
     }
 
-    /// Ends what somebody had of a stream. The other end is told where one of the messages is not whole.
+    /// Ends what somebody had of a place. The other end is told where one of the messages of its stream is not whole.
     pub fn close(self: &mut Self, nth: usize) {
-        let stream = self.at(nth)
-        let id = stream.id
-        let is_said = stream.rest is .Nothing
-        let is_over = stream.is_over()
-        if id != 0 && stream.failure is None && !is_over {
-            self.put_reset(id, match self.role {
-                .Client => Code.Cancel,
-                // The answer is whole, and nobody reads the rest of the request.
-                .Server => if is_said { Code.NoError } else { Code.InternalError },
-            })
-            self.is_left = true
-        }
-        if is_over && self.wasted > 0 {
-            self.wasted -= 1
+        if (&self.places[nth]) is .Taken(stream) {
+            if stream.is_over() {
+                self.wasted -= min(self.wasted, 1)
+            } else if stream.failure is None {
+                let is_said = stream.rest is .Nothing
+                self.put_reset(stream.id, match self.role {
+                    .Client => Code.Cancel,
+                    // The answer is whole, and nobody reads the rest of the request.
+                    .Server => if is_said { Code.NoError } else { Code.InternalError },
+                })
+                self.is_left = true
+            }
         }
         self.free(nth)
     }
@@ -1164,15 +1176,21 @@ impl Session {
 
     /// Empties a place. What nobody read of its stream goes back to the window of the connection.
     fn free(self: &mut Self, nth: usize) {
-        self.give_back_unread(self.at(nth).unread())
-        self.streams[nth] = None
+        if (&self.places[nth]) is .Taken(stream) {
+            self.give_back_unread(stream.unread())
+        }
+        self.places[nth] = Place.Free
     }
 }
 
-/// Nothing more goes either way, for this reason, unless there was another before.
-fn end_by(stream: &mut Stream, error: HttpError) {
-    if stream.failure is None {
-        stream.failure = Some(error)
+impl Place {
+    /// As `Stream.end_by`, also where nothing was asked yet.
+    fn end_by(self: &mut Self, error: HttpError) {
+        match self {
+            .Free => { },
+            .Reserved(failure) => if *failure is None { *failure = Some(error) },
+            .Taken(stream) => stream.end_by(error),
+        }
     }
 }
 
@@ -1190,26 +1208,17 @@ fn rest_of(length: Length, is_silent: bool, is_over: bool) -> Rest {
 /// Reads headers that come before a body, of which one stream of a client waits.
 fn read_answer(stream: &mut Stream, block: Block, fields: Fields) -> Result[(), HttpError] {
     let head = fields.move().answer()? else {
-        stream.interim_count += 1
-        if block.is_over || stream.interim_count > INTERIM_COUNT_MAX {
+        let count = if (&stream.start) is .NotYet(count) { *count + 1 } else { 1 }
+        if block.is_over || count > INTERIM_COUNT_MAX {
             fail HttpError.Malformed(Malformed.BadInterim)
         }
+        stream.start = Start.NotYet(count)
         return Ok(())
     }
     let has_none = stream.method == Method.Head || head.status.is_bare()
     stream.await_body(if has_none { Some(0) } else { head.length }, block.is_over)?
     stream.start = Start.Answered(head.move())
     Ok(())
-}
-
-/// What a client is told whose request no handler sees. `None` is a request that is no message, whose stream ends.
-fn status_of(error: HttpError) -> Option[Status] {
-    match error {
-        .TooLong(_) => Some(Status.HEADERS_TOO_LARGE),
-        .Malformed(.UnknownMethod) => Some(Status.NOT_IMPLEMENTED),
-        .Malformed(.UnknownExpectation) => Some(Status.EXPECTATION_FAILED),
-        _ => None,
-    }
 }
 
 /// The payload of a frame without what fills it up.
