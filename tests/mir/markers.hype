@@ -1,0 +1,37 @@
+// A marker is named beside the function it is of, and by its module where it is of a type or a field.
+struct Arg { help: i32 }
+
+@Arg(help: 1)
+struct Own { @Arg(help: 2) a: i32 }
+
+struct Pair[T] { a: T }
+
+@Arg(help: 3)
+fn free() { }
+
+impl Own {
+    @Arg(help: 4)
+    fn of() { }
+}
+
+trait Says {
+    @Arg(help: 5)
+    fn says(self: &Self)
+
+    fn asks(self: &Self)
+}
+
+impl Says for Own {
+    @Arg(help: 6)
+    fn asks(self: &Self) { }
+
+    @Arg(help: 7)
+    fn says(self: &Self) { }
+}
+
+trait Hears { @Arg(help: 8) fn hears(self: &Self) }
+
+impl[T] Pair[T] {
+    @Arg(help: 9)
+    fn go(self: &Self) { }
+}

@@ -1,0 +1,68 @@
+main.free
+    _0: ()
+bb0:
+    return
+main.Own.of
+    _0: ()
+bb0:
+    return
+main.<Own as Says>.asks
+    _0: ()
+    _1: &Own self
+bb0:
+    return
+main.<Own as Says>.says
+    _0: ()
+    _1: &Own self
+bb0:
+    return
+main.Pair.go
+    _0: ()
+    _1: &Pair[T] self
+bb0:
+    return
+main.Arg
+    _0: Arg
+bb0:
+    _0 = Arg(help: 1_i32)
+    return
+main.Arg
+    _0: Arg
+bb0:
+    _0 = Arg(help: 2_i32)
+    return
+main.Says.Arg
+    _0: Arg
+bb0:
+    _0 = Arg(help: 5_i32)
+    return
+main.Hears.Arg
+    _0: Arg
+bb0:
+    _0 = Arg(help: 8_i32)
+    return
+main.<Own as Says>.Arg
+    _0: Arg
+bb0:
+    _0 = Arg(help: 6_i32)
+    return
+main.<Own as Says>.Arg
+    _0: Arg
+bb0:
+    _0 = Arg(help: 7_i32)
+    return
+main.Arg
+    _0: Arg
+bb0:
+    _0 = Arg(help: 3_i32)
+    return
+main.Own.Arg
+    _0: Arg
+bb0:
+    _0 = Arg(help: 4_i32)
+    return
+main.Pair.Arg
+    _0: Arg
+bb0:
+    _0 = Arg(help: 9_i32)
+    return
