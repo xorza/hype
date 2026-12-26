@@ -1,0 +1,232 @@
+//! What a device has to have, and has switched on.
+
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.size_of
+use core.panic.assert
+use platform.vulkan.{
+    InstanceCommands, VkPhysicalDevice, VkPhysicalDeviceAccelerationStructureFeaturesKHR,
+    VkPhysicalDeviceFeatures, VkPhysicalDeviceFeatures2, VkPhysicalDeviceMeshShaderFeaturesEXT,
+    VkPhysicalDeviceRayQueryFeaturesKHR, VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR,
+    VkPhysicalDeviceVulkan11Features, VkPhysicalDeviceVulkan12Features,
+    VkPhysicalDeviceVulkan13Features, VkPhysicalDeviceVulkan14Features,
+}
+use pointer.link_mut
+
+/// A flag for each thing that a device may have. They are linked to each other in the place where they are.
+pub struct Features {
+    all: VkPhysicalDeviceFeatures2,
+    of_1_1: VkPhysicalDeviceVulkan11Features,
+    of_1_2: VkPhysicalDeviceVulkan12Features,
+    of_1_3: VkPhysicalDeviceVulkan13Features,
+    of_1_4: VkPhysicalDeviceVulkan14Features,
+    of_presenting: VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR,
+    of_meshes: VkPhysicalDeviceMeshShaderFeaturesEXT,
+    of_scenes: VkPhysicalDeviceAccelerationStructureFeaturesKHR,
+    of_rays: VkPhysicalDeviceRayQueryFeaturesKHR,
+}
+
+/// What a device may have besides, each by an extension of its own, without which its flags are no part of what is asked or said.
+@derive(Copy)
+pub struct Extras {
+    pub has_present_fences: bool = false,
+    pub has_meshes: bool = false,
+    pub has_rays: bool = false,
+}
+
+impl Features {
+    pub fn none() -> Features {
+        Features(
+            all: VkPhysicalDeviceFeatures2(),
+            of_1_1: VkPhysicalDeviceVulkan11Features(),
+            of_1_2: VkPhysicalDeviceVulkan12Features(),
+            of_1_3: VkPhysicalDeviceVulkan13Features(),
+            of_1_4: VkPhysicalDeviceVulkan14Features(),
+            of_presenting: VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR(),
+            of_meshes: VkPhysicalDeviceMeshShaderFeaturesEXT(),
+            of_scenes: VkPhysicalDeviceAccelerationStructureFeaturesKHR(),
+            of_rays: VkPhysicalDeviceRayQueryFeaturesKHR(),
+        )
+    }
+
+    /// Those that this library or a shader for it uses. Each device of Vulkan 1.4 has most of them, and each for a computer has all.
+    pub fn needed() -> Features {
+        Features(
+            all: VkPhysicalDeviceFeatures2(
+                features: VkPhysicalDeviceFeatures(
+                    fullDrawIndexUint32: 1,
+                    multiDrawIndirect: 1,
+                    drawIndirectFirstInstance: 1,
+                    samplerAnisotropy: 1,
+                    textureCompressionBC: 1,
+                    fragmentStoresAndAtomics: 1,
+                    shaderStorageImageExtendedFormats: 1,
+                    shaderSampledImageArrayDynamicIndexing: 1,
+                    shaderStorageImageArrayDynamicIndexing: 1,
+                    shaderInt64: 1,
+                    shaderInt16: 1,
+                ),
+            ),
+            of_1_1: VkPhysicalDeviceVulkan11Features(
+                storageBuffer16BitAccess: 1,
+                shaderDrawParameters: 1,
+            ),
+            of_1_2: VkPhysicalDeviceVulkan12Features(
+                drawIndirectCount: 1,
+                storageBuffer8BitAccess: 1,
+                shaderInt8: 1,
+                descriptorIndexing: 1,
+                shaderSampledImageArrayNonUniformIndexing: 1,
+                descriptorBindingSampledImageUpdateAfterBind: 1,
+                descriptorBindingStorageImageUpdateAfterBind: 1,
+                descriptorBindingUpdateUnusedWhilePending: 1,
+                descriptorBindingPartiallyBound: 1,
+                runtimeDescriptorArray: 1,
+                scalarBlockLayout: 1,
+                timelineSemaphore: 1,
+                bufferDeviceAddress: 1,
+            ),
+            of_1_3: VkPhysicalDeviceVulkan13Features(
+                synchronization2: 1,
+                dynamicRendering: 1,
+                maintenance4: 1,
+            ),
+            of_1_4: VkPhysicalDeviceVulkan14Features(maintenance5: 1),
+            of_presenting: VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR(
+                swapchainMaintenance1: 1,
+            ),
+            of_meshes: VkPhysicalDeviceMeshShaderFeaturesEXT(taskShader: 1, meshShader: 1),
+            of_scenes: VkPhysicalDeviceAccelerationStructureFeaturesKHR(accelerationStructure: 1),
+            of_rays: VkPhysicalDeviceRayQueryFeaturesKHR(rayQuery: 1),
+        )
+    }
+
+    /// Has each name the next, and gives the first. They stay where they are for as long as that is used.
+    pub fn linked(self: &mut Self, extras: Extras) -> &mut VkPhysicalDeviceFeatures2 {
+        mut next = None
+        if extras.has_present_fences {
+            next = link_mut(&mut self.of_presenting)
+        }
+        if extras.has_meshes {
+            self.of_meshes.pNext = next
+            next = link_mut(&mut self.of_meshes)
+        }
+        if extras.has_rays {
+            self.of_scenes.pNext = next
+            self.of_rays.pNext = link_mut(&mut self.of_scenes)
+            next = link_mut(&mut self.of_rays)
+        }
+        self.of_1_4.pNext = next
+        self.of_1_3.pNext = link_mut(&mut self.of_1_4)
+        self.of_1_2.pNext = link_mut(&mut self.of_1_3)
+        self.of_1_1.pNext = link_mut(&mut self.of_1_2)
+        self.all.pNext = link_mut(&mut self.of_1_1)
+        &mut self.all
+    }
+
+    /// Whether `physical` has all that is needed of it.
+    pub unsafe fn are_there(commands: &InstanceCommands, physical: VkPhysicalDevice) -> bool {
+        mut had = Features.none()
+        unsafe { (commands.vkGetPhysicalDeviceFeatures2)(physical, had.linked(Extras())) }
+        Features.needed().is_within(&had)
+    }
+
+    /// Those of `named`, the extensions that `physical` has, of which it has all that is needed.
+    pub unsafe fn extras(
+        commands: &InstanceCommands,
+        physical: VkPhysicalDevice,
+        named: Extras,
+    ) -> Extras {
+        mut had = Features.none()
+        unsafe { (commands.vkGetPhysicalDeviceFeatures2)(physical, had.linked(named)) }
+        let needed = Features.needed()
+        Extras(
+            has_present_fences: needed.of_presenting.is_within(&had.of_presenting),
+            has_meshes: needed.of_meshes.is_within(&had.of_meshes),
+            has_rays: needed.of_scenes.is_within(&had.of_scenes) &&
+                needed.of_rays.is_within(&had.of_rays),
+        )
+    }
+
+    /// Whether `had` has each flag that is set here, but for those of `Extras`.
+    fn is_within(self: &Self, had: &Features) -> bool {
+        self.all.is_within(&had.all) &&
+            self.of_1_1.is_within(&had.of_1_1) &&
+            self.of_1_2.is_within(&had.of_1_2) &&
+            self.of_1_3.is_within(&had.of_1_3) &&
+            self.of_1_4.is_within(&had.of_1_4)
+    }
+}
+
+/// Flags that say what is needed, or what is there. It is field by field, as what is between the fields holds anything.
+trait Flags {
+    /// Whether `had` has each flag that is set here.
+    fn is_within(self: &Self, had: &Self) -> bool {
+        comptime for f in Self.fields {
+            if !self.get(f).is_within(&had.get(f)) {
+                return false
+            }
+        }
+        true
+    }
+}
+
+impl Flags for VkPhysicalDeviceFeatures { }
+impl Flags for VkPhysicalDeviceFeatures2 { }
+impl Flags for VkPhysicalDeviceVulkan11Features { }
+impl Flags for VkPhysicalDeviceVulkan12Features { }
+impl Flags for VkPhysicalDeviceVulkan13Features { }
+impl Flags for VkPhysicalDeviceVulkan14Features { }
+impl Flags for VkPhysicalDeviceSwapchainMaintenance1FeaturesKHR { }
+impl Flags for VkPhysicalDeviceMeshShaderFeaturesEXT { }
+impl Flags for VkPhysicalDeviceAccelerationStructureFeaturesKHR { }
+impl Flags for VkPhysicalDeviceRayQueryFeaturesKHR { }
+
+impl Flags for u32 {
+    fn is_within(self: &Self, had: &Self) -> bool {
+        *self == 0 || *had != 0
+    }
+}
+
+/// What a struct is, which is no flag.
+impl Flags for i32 {
+    fn is_within(self: &Self, _had: &Self) -> bool {
+        true
+    }
+}
+
+/// What comes next.
+impl Flags for Option[*mut u8] {
+    fn is_within(self: &Self, _had: &Self) -> bool {
+        true
+    }
+}
+
+test "a device has what is needed where no needed flag is missing" {
+    mut had = Features.needed()
+    // More than is needed changes nothing.
+    had.all.features.geometryShader = 1
+    had.of_1_4.maintenance6 = 1
+    assert(Features.needed().is_within(&had))
+    had.of_1_2.bufferDeviceAddress = 0
+    assert(!Features.needed().is_within(&had))
+    had = Features.needed()
+    had.all.features.shaderInt16 = 0
+    assert(!Features.needed().is_within(&had))
+    had = Features.needed()
+    had.of_1_4.maintenance5 = 0
+    assert(!Features.needed().is_within(&had))
+}
+
+test "what a struct has after its last flag says nothing" {
+    mut needed = VkPhysicalDeviceVulkan14Features()
+    // 21 flags after 16 bytes, in a struct of a multiple of 8.
+    assert(size_of[VkPhysicalDeviceVulkan14Features]() == 104)
+    let at: *mut VkPhysicalDeviceVulkan14Features = &mut needed
+    let words: *mut u32 = at.cast()
+    unsafe { words.add(25).write(1) }
+    let had = VkPhysicalDeviceVulkan14Features()
+    assert(needed.is_within(&had))
+    unsafe { words.add(24).write(1) }
+    assert(!needed.is_within(&had))
+}

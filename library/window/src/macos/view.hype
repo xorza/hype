@@ -1,0 +1,650 @@
+//! What AppKit calls: an `NSView` that is all of a window but its title bar, the window's delegate too, and the program's
+//! delegate.
+
+@when(target.os == Os.Macos) module
+
+use core.panic.panic
+use core.target
+use core.target.Os
+use event.Event
+use macos.cursors.cursor_of
+use macos.frame.Frame
+use macos.keyboard.KeyMessage
+use macos.session_state.State
+use macos.text_input.TypedKey
+use platform.macos.app_kit
+use platform.macos.app_kit.{EventMethods, NOWHERE, NSNotFound}
+use platform.macos.core_graphics.{CGPoint, CGRect}
+use platform.macos.metal.NSRange
+use platform.macos.objective_c.{Id, NewClass, Selector, class, owner_of}
+use pointer.{Button, Place, Scroll}
+use window.WindowId
+
+/// Their names in the program, which other libraries may have classes in too.
+pub comptime VIEW = "HypeWindowView\0"
+pub comptime DELEGATE = "HypeWindowDelegate\0"
+
+/// Makes both classes, unless an earlier session left them there.
+pub unsafe fn make_classes() {
+    unsafe {
+        if NewClass.new(VIEW, class("NSView\0")) is Some(view) {
+            add_looks(&view)
+            add_pointer(&view)
+            add_keys(&view)
+            add_text(&view)
+            add_window(&view)
+            view.finish()
+        }
+        if NewClass.new(DELEGATE, class("NSObject\0")) is Some(delegate) {
+            delegate.add("applicationShouldTerminate:\0", "Q@:@\0", should_end)
+            delegate.add("applicationDidChangeScreenParameters:\0", "v@:@\0", screens_changed)
+            delegate.finish()
+        }
+    }
+}
+
+unsafe fn add_looks(view: &NewClass) {
+    unsafe {
+        view.add("makeBackingLayer\0", "@@:\0", make_layer)
+        view.add("wantsUpdateLayer\0", "B@:\0", yes)
+        view.add("isFlipped\0", "B@:\0", yes)
+        view.add("isOpaque\0", "B@:\0", yes)
+        view.add("acceptsFirstResponder\0", "B@:\0", yes)
+        view.add("acceptsFirstMouse:\0", "B@:@\0", yes_to)
+        view.add("updateLayer\0", "v@:\0", update_layer)
+        view.add("resetCursorRects\0", "v@:\0", reset_cursor)
+        view.add("tick:\0", "v@:@\0", tick)
+    }
+}
+
+unsafe fn add_pointer(view: &NewClass) {
+    unsafe {
+        for name in &[
+            "mouseMoved:\0",
+            "mouseEntered:\0",
+            "mouseDragged:\0",
+            "rightMouseDragged:\0",
+            "otherMouseDragged:\0",
+        ] {
+            view.add(*name, "v@:@\0", pointer_moved)
+        }
+        view.add("mouseExited:\0", "v@:@\0", pointer_left)
+        for name in &["mouseDown:\0", "rightMouseDown:\0", "otherMouseDown:\0"] {
+            view.add(*name, "v@:@\0", button_down)
+        }
+        for name in &["mouseUp:\0", "rightMouseUp:\0", "otherMouseUp:\0"] {
+            view.add(*name, "v@:@\0", button_up)
+        }
+        view.add("scrollWheel:\0", "v@:@\0", scrolled)
+    }
+}
+
+unsafe fn add_keys(view: &NewClass) {
+    unsafe {
+        view.add("performKeyEquivalent:\0", "B@:@\0", shortcut)
+        view.add("keyDown:\0", "v@:@\0", key_down)
+        view.add("keyUp:\0", "v@:@\0", key_up)
+        view.add("flagsChanged:\0", "v@:@\0", flags_changed)
+        view.add("doCommandBySelector:\0", "v@::\0", do_command)
+        view.add("inputContext\0", "@@:\0", input_context)
+    }
+}
+
+/// The methods of `NSTextInputClient`.
+unsafe fn add_text(view: &NewClass) {
+    unsafe {
+        view.conform("NSTextInputClient\0")
+        view.add("insertText:replacementRange:\0", "v@:@{_NSRange=QQ}\0", insert_text)
+        view.add(
+            "setMarkedText:selectedRange:replacementRange:\0",
+            "v@:@{_NSRange=QQ}{_NSRange=QQ}\0",
+            set_marked_text,
+        )
+        view.add("unmarkText\0", "v@:\0", unmark_text)
+        view.add("selectedRange\0", "{_NSRange=QQ}@:\0", selected_range)
+        view.add("markedRange\0", "{_NSRange=QQ}@:\0", marked_range)
+        view.add("hasMarkedText\0", "B@:\0", has_marked_text)
+        view.add(
+            "attributedSubstringForProposedRange:actualRange:\0",
+            "@@:{_NSRange=QQ}^{_NSRange=QQ}\0",
+            text_of_range,
+        )
+        view.add("validAttributesForMarkedText\0", "@@:\0", valid_attributes)
+        view.add(
+            "firstRectForCharacterRange:actualRange:\0",
+            "{CGRect={CGPoint=dd}{CGSize=dd}}@:{_NSRange=QQ}^{_NSRange=QQ}\0",
+            rect_of_range,
+        )
+        view.add("characterIndexForPoint:\0", "Q@:{CGPoint=dd}\0", index_of_point)
+    }
+}
+
+/// The methods of `NSWindowDelegate`.
+unsafe fn add_window(view: &NewClass) {
+    unsafe {
+        view.add("windowShouldClose:\0", "B@:@\0", should_close)
+        for name in &["windowDidResize:\0", "windowDidChangeBackingProperties:\0"] {
+            view.add(*name, "v@:@\0", size_changed)
+        }
+        view.add("windowDidBecomeKey:\0", "v@:@\0", keys_came)
+        view.add("windowDidResignKey:\0", "v@:@\0", keys_went)
+        view.add("windowDidMiniaturize:\0", "v@:@\0", minimized)
+        view.add("windowDidDeminiaturize:\0", "v@:@\0", restored)
+        view.add("windowWillEnterFullScreen:\0", "v@:@\0", will_fill)
+        view.add("windowDidEnterFullScreen:\0", "v@:@\0", did_fill)
+        view.add("windowDidFailToEnterFullScreen:\0", "v@:@\0", did_not_fill)
+        view.add("windowWillExitFullScreen:\0", "v@:@\0", will_shrink)
+        view.add("windowDidExitFullScreen:\0", "v@:@\0", did_not_fill)
+        view.add("windowDidFailToExitFullScreen:\0", "v@:@\0", did_fill)
+    }
+}
+
+/// The session that an object here is of, while there is one.
+unsafe fn state_of(object: Id) -> Option[*mut State] {
+    let owner = unsafe { owner_of(object) }?
+    Some(owner.cast())
+}
+
+/// The window of `view`, if it is open.
+unsafe fn frame_of(state: *mut State, view: Id) -> Option[&mut Frame] {
+    unsafe {
+        let at = (*state).position(view)?
+        Some(&mut (*state).windows[at])
+    }
+}
+
+unsafe fn id_of(state: *mut State, view: Id) -> Option[WindowId] {
+    let frame = unsafe { frame_of(state, view) }?
+    Some(frame.news.id)
+}
+
+extern fn yes(_view: Id, _name: Selector) -> bool {
+    true
+}
+
+extern fn yes_to(_view: Id, _name: Selector, _event: Id) -> bool {
+    true
+}
+
+extern fn make_layer(view: Id, _name: Selector) -> Id {
+    unsafe {
+        let state = state_of(view) else { panic("a view of no session is shown") }
+        let object = &(*state).methods.object
+        let layer = object.of(class("CAMetalLayer\0"))
+        let set = (*state).methods.layer.setNeedsDisplayOnBoundsChange_
+        (set.call)(layer, set.name, true)
+        (object.autorelease.call)(layer, object.autorelease.name)
+    }
+}
+
+/// AppKit wants what is drawn now, before it shows the window as it is by then.
+extern fn update_layer(view: Id, _name: Selector) {
+    unsafe {
+        let state = state_of(view) else { return }
+        State.measure(state, view)
+        if frame_of(state, view) is Some(frame) && frame.news.pace.is_demanded() {
+            State.tell(state)
+        }
+    }
+}
+
+extern fn reset_cursor(view: Id, _name: Selector) {
+    unsafe {
+        let state = state_of(view) else { return }
+        let frame = frame_of(state, view) else { return }
+        let methods = &(*state).methods
+        let cursor = cursor_of(&methods.cursor, frame.cursor, (*state).hidden)
+        let bounds = methods.view.bounds
+        let add = methods.view.addCursorRect_cursor_
+        (add.call)(view, add.name, (bounds.call)(view, bounds.name), cursor)
+    }
+}
+
+/// The screen takes the next picture.
+extern fn tick(view: Id, _name: Selector, _link: Id) {
+    unsafe {
+        let state = state_of(view) else { return }
+        let frame = frame_of(state, view) else { return }
+        // Nobody has drawn since the last time.
+        if !frame.news.pace.is_waiting() {
+            frame.is_linked = false
+            let link = frame.link
+            State.set_link(state, link, false)
+            return
+        }
+        frame.news.pace.show()
+    }
+}
+
+unsafe fn place_of(state: *mut State, view: Id, event: Id) -> Place {
+    unsafe {
+        let asked = (*state).methods.event.locationInWindow
+        State.place_of(state, view, (asked.call)(event, asked.name))
+    }
+}
+
+extern fn pointer_moved(view: Id, _name: Selector, event: Id) {
+    unsafe {
+        let state = state_of(view) else { return }
+        let id = id_of(state, view) else { return }
+        let place = place_of(state, view, event)
+        (*state).mouse.move_to(id, place, &mut (*state).events).drop()
+    }
+}
+
+extern fn pointer_left(view: Id, _name: Selector, _event: Id) {
+    unsafe {
+        let state = state_of(view) else { return }
+        let id = id_of(state, view) else { return }
+        // The window hears of moves outside of it too, while a button is down.
+        if !(*state).mouse.has_buttons() {
+            (*state).mouse.leave(id, &mut (*state).events)
+        }
+    }
+}
+
+extern fn button_down(view: Id, _name: Selector, event: Id) {
+    unsafe { press(view, event, true) }
+}
+
+extern fn button_up(view: Id, _name: Selector, event: Id) {
+    unsafe { press(view, event, false) }
+}
+
+unsafe fn press(view: Id, event: Id, is_down: bool) {
+    unsafe {
+        let state = state_of(view) else { return }
+        let id = id_of(state, view) else { return }
+        let methods = &(*state).methods
+        let button = button_of(&methods.event, event)
+        let place = place_of(state, view, event)
+        let CGRect(size:, ..) = (methods.view.bounds.call)(view, methods.view.bounds.name)
+        let is_inside = place.x >= 0.0 &&
+            place.y >= 0.0 &&
+            place.x < size.width &&
+            place.y < size.height
+        let pointer = &mut (*state).mouse
+        let events = &mut (*state).events
+        pointer.move_to(id, place, events).drop()
+        pointer.press(id, button, is_down, events)
+        if !is_inside && !pointer.has_buttons() {
+            pointer.leave(id, events)
+        }
+    }
+}
+
+unsafe fn button_of(asked: &EventMethods, event: Id) -> Button {
+    let kind = unsafe { (asked.type.call)(event, asked.type.name) }
+    if kind == app_kit.NSEventTypeLeftMouseDown || kind == app_kit.NSEventTypeLeftMouseUp {
+        return Button.Left
+    }
+    if kind == app_kit.NSEventTypeRightMouseDown || kind == app_kit.NSEventTypeRightMouseUp {
+        return Button.Right
+    }
+    match unsafe { (asked.buttonNumber.call)(event, asked.buttonNumber.name) } {
+        2 => Button.Middle,
+        3 => Button.Back,
+        4 => Button.Forward,
+        number => Button.Other(u32.wrapping_from(number)),
+    }
+}
+
+extern fn scrolled(view: Id, _name: Selector, event: Id) {
+    unsafe {
+        let state = state_of(view) else { return }
+        let id = id_of(state, view) else { return }
+        let asked = &(*state).methods.event
+        // The system says how far what is shown goes, and not the person.
+        let x = 0.0 - (asked.scrollingDeltaX.call)(event, asked.scrollingDeltaX.name)
+        let y = 0.0 - (asked.scrollingDeltaY.call)(event, asked.scrollingDeltaY.name)
+        if x == 0.0 && y == 0.0 {
+            return
+        }
+        let precise = asked.hasPreciseScrollingDeltas
+        let by = if (precise.call)(event, precise.name) {
+            Scroll.Points(x:, y:)
+        } else {
+            Scroll.Notches(x:, y:)
+        }
+        (*state).events.push_back(Event.Scrolled(window: id, by:))
+    }
+}
+
+unsafe fn message_of(state: *mut State, event: Id) -> KeyMessage {
+    unsafe {
+        let asked = &(*state).methods.event
+        KeyMessage(
+            number: u32.from((asked.keyCode.call)(event, asked.keyCode.name)),
+            flags: (asked.modifierFlags.call)(event, asked.modifierFlags.name),
+        )
+    }
+}
+
+/// AppKit asks this first of a key with Command or Control, and has a use of its own for some that nobody took, as Control and Tab, of which `keyDown:`
+/// is not told. So what is not the menu's is the program's here.
+extern fn shortcut(view: Id, name: Selector, event: Id) -> bool {
+    unsafe {
+        let state = state_of(view) else { return false }
+        let kind = (*state).methods.event.type
+        if (kind.call)(event, kind.name) != app_kit.NSEventTypeKeyDown {
+            return false
+        }
+        let ask = (*state).methods.application
+        let menu = (ask.mainMenu.call)((*state).application, ask.mainMenu.name)
+        if !(ask.performKeyEquivalent_.call)(menu, ask.performKeyEquivalent_.name, event) {
+            key_down(view, name, event)
+        }
+        true
+    }
+}
+
+extern fn key_down(view: Id, _name: Selector, event: Id) {
+    unsafe {
+        let state = state_of(view) else { return }
+        let frame = frame_of(state, view) else { return }
+        let id = frame.news.id
+        let input = if frame.text_area is Some(_) { frame.input } else { Id() }
+        let asked = (*state).methods.event.isARepeat
+        let KeyMessage(number:, flags:, ..) = message_of(state, event)
+        let is_repeat = (asked.call)(event, asked.name)
+        let message = KeyMessage(number:, flags:, is_repeat:)
+        let events = &mut (*state).events
+        // A shortcut is no method of input's.
+        if input.number == 0 || flags & app_kit.NSEventModifierFlagCommand != 0 {
+            (*state).keyboard.press(message, id, events)
+            if (*state).keyboard.type_key(message) is Some(text) {
+                events.push_back(Event.Text(window: id, text: text.move()))
+            }
+            return
+        }
+        let was_shown = (*state).composition.is_shown()
+        (*state).composition.begin_key()
+        let handle = (*state).methods.view.handleEvent_
+        let is_handled = (handle.call)(input, handle.name, event)
+        let TypedKey(is_taken:, is_after:, events: typed) = (*state).composition.end_key(
+            is_handled,
+            was_shown,
+        )
+        mut typed = typed.move()
+        let events = &mut (*state).events
+        if !is_taken && !is_after {
+            (*state).keyboard.press(message, id, events)
+        }
+        while typed.pop_front() is Some(event) {
+            events.push_back(event.move())
+        }
+        if !is_taken && is_after {
+            (*state).keyboard.press(message, id, events)
+        }
+    }
+}
+
+extern fn key_up(view: Id, _name: Selector, event: Id) {
+    unsafe {
+        let state = state_of(view) else { return }
+        let id = id_of(state, view) else { return }
+        (*state).keyboard.release(message_of(state, event), id, &mut (*state).events)
+    }
+}
+
+extern fn flags_changed(view: Id, _name: Selector, event: Id) {
+    unsafe {
+        let state = state_of(view) else { return }
+        let id = id_of(state, view) else { return }
+        (*state).keyboard.change(message_of(state, event), id, &mut (*state).events)
+    }
+}
+
+/// What a key does that types nothing, which is the program's to know. The system beeps where nobody takes it.
+extern fn do_command(view: Id, _name: Selector, _command: Selector) {
+    unsafe {
+        if state_of(view) is Some(state) {
+            (*state).composition.command()
+        }
+    }
+}
+
+extern fn input_context(view: Id, _name: Selector) -> Id {
+    unsafe {
+        let state = state_of(view) else { return Id() }
+        let frame = frame_of(state, view) else { return Id() }
+        if frame.text_area is Some(_) { frame.input } else { Id() }
+    }
+}
+
+/// Calls `act` with the text of `given`, an `NSString` or an `NSAttributedString`.
+unsafe fn with_text(state: *mut State, given: Id, act: &mut fn(&Str)) {
+    unsafe {
+        let ask = &(*state).methods.foundation
+        let is_dressed = (ask.isKindOfClass_.call)(
+            given,
+            ask.isKindOfClass_.name,
+            class("NSAttributedString\0"),
+        )
+        let string = if is_dressed { (ask.string.call)(given, ask.string.name) } else { given }
+        act((*state).methods.object.text(string))
+    }
+}
+
+extern fn insert_text(view: Id, _name: Selector, given: Id, range: NSRange) {
+    unsafe {
+        let state = state_of(view) else { return }
+        let frame = frame_of(state, view) else { return }
+        with_text(state, given, |text| {
+            let area = frame.text_area.as_ref()
+            let events = unsafe { &mut (*state).events }
+            unsafe { &mut (*state).composition }.insert(text, range, area, frame.news.id, events)
+        })
+    }
+}
+
+extern fn set_marked_text(view: Id, _name: Selector, given: Id, selected: NSRange, range: NSRange) {
+    unsafe {
+        let state = state_of(view) else { return }
+        let frame = frame_of(state, view) else { return }
+        let id = frame.news.id
+        with_text(state, given, |text| {
+            let area = frame.text_area.as_ref()
+            let events = unsafe { &mut (*state).events }
+            unsafe { &mut (*state).composition }.compose(text, selected, range, area, id, events)
+        })
+    }
+}
+
+extern fn unmark_text(view: Id, _name: Selector) {
+    unsafe {
+        let state = state_of(view) else { return }
+        let id = id_of(state, view) else { return }
+        (*state).composition.end(id, &mut (*state).events)
+    }
+}
+
+extern fn selected_range(view: Id, _name: Selector) -> NSRange {
+    unsafe {
+        let state = state_of(view) else { return NOWHERE }
+        let frame = frame_of(state, view) else { return NOWHERE }
+        (*state).composition.selected(frame.text_area.as_ref())
+    }
+}
+
+extern fn marked_range(view: Id, _name: Selector) -> NSRange {
+    unsafe {
+        let state = state_of(view) else { return NOWHERE }
+        let frame = frame_of(state, view) else { return NOWHERE }
+        (*state).composition.marked(frame.text_area.as_ref())
+    }
+}
+
+extern fn has_marked_text(view: Id, _name: Selector) -> bool {
+    unsafe {
+        let state = state_of(view) else { return false }
+        (*state).composition.is_shown()
+    }
+}
+
+extern fn text_of_range(view: Id, _name: Selector, range: NSRange, _actual: *mut NSRange) -> Id {
+    unsafe {
+        let state = state_of(view) else { return Id() }
+        let frame = frame_of(state, view) else { return Id() }
+        let area = frame.text_area.as_ref() else { return Id() }
+        let text = area.part(range) else { return Id() }
+        let methods = &(*state).methods
+        let string = methods.object.string(text)
+        let made = (methods.object.alloc.call)(
+            class("NSAttributedString\0"),
+            methods.object.alloc.name,
+        )
+        let init = methods.foundation.initWithString_
+        let dressed = (init.call)(made, init.name, string)
+        (methods.object.autorelease.call)(string, methods.object.autorelease.name).drop()
+        (methods.object.autorelease.call)(dressed, methods.object.autorelease.name)
+    }
+}
+
+/// None: how it looks is the program's.
+extern fn valid_attributes(view: Id, _name: Selector) -> Id {
+    unsafe {
+        let state = state_of(view) else { return Id() }
+        let array = (*state).methods.foundation.array
+        (array.call)(class("NSArray\0"), array.name)
+    }
+}
+
+/// Where the caret is on the screen, beside which the system shows what it offers.
+extern fn rect_of_range(
+    view: Id,
+    _name: Selector,
+    _range: NSRange,
+    _actual: *mut NSRange,
+) -> CGRect {
+    unsafe {
+        let state = state_of(view) else { return CGRect() }
+        let frame = frame_of(state, view) else { return CGRect() }
+        let area = frame.text_area.as_ref() else { return CGRect() }
+        let methods = &(*state).methods
+        let to_window = methods.view.convertRect_toView_
+        let in_window = (to_window.call)(view, to_window.name, area.place, Id())
+        let to_screen = methods.window.convertRectToScreen_
+        (to_screen.call)(frame.window, to_screen.name, in_window)
+    }
+}
+
+/// The program is not asked where each letter of it is.
+extern fn index_of_point(_view: Id, _name: Selector, _point: CGPoint) -> usize {
+    NSNotFound
+}
+
+extern fn should_close(view: Id, _name: Selector, _window: Id) -> bool {
+    unsafe {
+        if state_of(view) is Some(state) && frame_of(state, view) is Some(frame) {
+            frame.news.is_close_asked = true
+        }
+    }
+    false
+}
+
+extern fn size_changed(view: Id, _name: Selector, _note: Id) {
+    unsafe {
+        if state_of(view) is Some(state) {
+            State.measure(state, view)
+        }
+    }
+}
+
+extern fn keys_came(view: Id, _name: Selector, _note: Id) {
+    unsafe {
+        let state = state_of(view) else { return }
+        let id = id_of(state, view) else { return }
+        (*state).events.push_back(Event.Focused(window: id, is_focused: true))
+    }
+}
+
+extern fn keys_went(view: Id, _name: Selector, _note: Id) {
+    unsafe {
+        let state = state_of(view) else { return }
+        let id = id_of(state, view) else { return }
+        (*state).composition.end(id, &mut (*state).events)
+        (*state).keyboard.leave()
+        (*state).events.push_back(Event.Focused(window: id, is_focused: false))
+    }
+}
+
+extern fn minimized(view: Id, _name: Selector, _note: Id) {
+    unsafe {
+        if state_of(view) is Some(state) && frame_of(state, view) is Some(frame) {
+            frame.news.is_minimized = true
+        }
+    }
+}
+
+extern fn restored(view: Id, _name: Selector, _note: Id) {
+    unsafe {
+        if state_of(view) is Some(state) && frame_of(state, view) is Some(frame) {
+            frame.news.resize(frame.news.pixels)
+        }
+    }
+}
+
+/// The person may have asked for it, by the button of the window.
+extern fn will_fill(view: Id, _name: Selector, _note: Id) {
+    unsafe { begin_move(view, true) }
+}
+
+extern fn will_shrink(view: Id, _name: Selector, _note: Id) {
+    unsafe { begin_move(view, false) }
+}
+
+unsafe fn begin_move(view: Id, is_fullscreen: bool) {
+    unsafe {
+        if state_of(view) is Some(state) && frame_of(state, view) is Some(frame) {
+            frame.wish.is_moving = true
+            frame.wish.is_fullscreen = is_fullscreen
+        }
+    }
+}
+
+extern fn did_fill(view: Id, _name: Selector, _note: Id) {
+    unsafe { end_move(view, true) }
+}
+
+extern fn did_not_fill(view: Id, _name: Selector, _note: Id) {
+    unsafe { end_move(view, false) }
+}
+
+unsafe fn end_move(view: Id, is_fullscreen: bool) {
+    unsafe {
+        let state = state_of(view) else { return }
+        let frame = frame_of(state, view) else { return }
+        let id = frame.news.id
+        frame.wish.is_moving = false
+        // One that the system refused is not asked for again.
+        if frame.state.is_fullscreen == is_fullscreen {
+            frame.wish.is_fullscreen = is_fullscreen
+        }
+        frame.state.is_fullscreen = is_fullscreen
+        frame.news.resize(frame.news.pixels)
+        State.measure(state, view)
+        State.grant(state, id)
+    }
+}
+
+/// The person ends the program, by its menu or in the Dock, or the system does as they leave: it is told as the close of each window, which
+/// is up to the program.
+extern fn should_end(delegate: Id, _name: Selector, _application: Id) -> usize {
+    unsafe {
+        if state_of(delegate) is Some(state) {
+            for at in 0..(*state).windows.len() {
+                (*state).windows[at].news.is_close_asked = true
+            }
+        }
+    }
+    app_kit.NSTerminateCancel
+}
+
+extern fn screens_changed(delegate: Id, _name: Selector, _note: Id) {
+    unsafe {
+        if state_of(delegate) is Some(state) {
+            (*state).events.push_back(Event.MonitorsChanged)
+        }
+    }
+}

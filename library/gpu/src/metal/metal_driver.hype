@@ -1,0 +1,977 @@
+//! Metal 4, on macOS.
+
+@when(target.os == Os.Macos) module
+
+use commands.Targets
+use core.alloc.{Alloc, Heap}
+use core.box.Box
+use core.marker.{Send, Sync}
+use core.mem.{align_of, size_of}
+use core.panic.{assert, unreachable}
+use core.sync.{Atomic, Mutex}
+use core.target
+use core.target.Os
+use core.vec.Vec
+use data.GpuData
+use device.Device
+use draw_pass.{Draw, IndexSize, IndexedDraw}
+use driver.{
+    BlockHandles, CommandsHandle, Draws, Driver, ImageHandle, ImageNeeds, Indices, ListPlaces,
+    MemoryHandle, MeshShape, PassPart, PipelineHandle, Presenter, RayHandle, RayNeeds, RayPlaces,
+    RayShape, RecorderHandles, SamplerHandle, TexturePart, ViewHandle,
+}
+use gpu_error.GpuError
+use gpu_feature.GpuFeature
+use memory.{BufferPlace, Kind}
+use metal.commit_watch.CommitWatch
+use metal.{indirect_draws, metal_commands, metal_memory, metal_pipeline, metal_rays, metal_texture}
+use metal.metal_builds.BuildQueue
+use metal.metal_commands.{Step, commands_at}
+use metal.metal_handles.{number_of_object, object}
+use metal.metal_numbers.size_of_sides
+use metal.metal_pipeline.{MetalPipeline, pipeline_at}
+use metal.metal_presenter.MetalPresenter
+use metal.metal_texture.texture_of
+use pipeline.{DrawPipelineOptions, Formats}
+use platform.macos.metal
+use platform.macos.metal.{
+    CommitHandler, MTLCreateSystemDefaultDevice, MTLOrigin, MTLScissorRect, MTLSize, MTLViewport,
+    MetalMethods,
+}
+use platform.macos.objective_c.{
+    Id, class, objc_autoreleasePoolPop, objc_autoreleasePoolPush, objc_release,
+}
+use platform.surface.{Pixels, Surface}
+use ray_scene.RayInstance
+use recorder.{GIVEN_ALIGN, Recording}
+use sampler.SamplerOptions
+use shader.Shader
+use swapchain.ColorRange
+use table.{SAMPLERS_MAX, TEXTURES_MAX}
+use texture.{Texture, TextureOptions}
+
+/// Where a shader is given what: its root, the table, and which draw of a list it is of.
+pub comptime ROOT_AT = 0_usize
+pub comptime TEXTURES_AT = 1_usize
+pub comptime SAMPLERS_AT = 2_usize
+pub comptime NUMBERS_AT = 3_usize
+
+/// How long it waits before it looks whether commands failed, after which nothing may be told.
+comptime LOOK_MS = 500_u64
+
+/// How many bytes the table has for each.
+comptime ID_SIZE = 8_usize
+
+/// What a device is asked by.
+pub struct MetalDriver {
+    pub heap: Heap,
+    pub methods: MetalMethods,
+    pub device: Id,
+    queue: Id,
+    pub compiler: Id,
+    /// Counts what was submitted: it stands at `n` once the `n`th is done.
+    event: Id,
+    /// It is there until `close_all`.
+    watch: *CommitWatch,
+    handler: CommitHandler,
+    submitted: Atomic[u64],
+    /// What the GPU has at hand.
+    pub residency: Mutex[Id],
+    pub table: Table,
+    has_rays: bool,
+    /// What builds for them.
+    builder: BuildQueue,
+    /// As many numbers as a list has draws, each its place.
+    pub numbers: SharedBuffer,
+    /// What writes the draws of a list.
+    pub list_state: Id,
+    /// What `submit` gives in one call.
+    all: Mutex[Vec[Id]],
+}
+
+/// By which shaders find textures and samplers.
+pub struct Table { pub textures: SharedBuffer, pub samplers: SharedBuffer }
+
+/// One that the program writes while the GPU reads other parts.
+pub struct SharedBuffer { buffer: Id, pub address: u64, mapped: Option[*mut u8] = None }
+
+impl SharedBuffer {
+    fn none() -> SharedBuffer {
+        SharedBuffer(buffer: Id(), address: 0)
+    }
+}
+
+// What is behind the pointers is written by one thread at a time, as the driver's trait asks.
+unsafe impl Send for MetalDriver { }
+unsafe impl Sync for MetalDriver { }
+
+/// Calls `run`, and lets go of what methods gave meanwhile without being asked to make it.
+pub fn in_pool[T](run: fn() -> T) -> T {
+    let pool = unsafe { objc_autoreleasePoolPush() }
+    let result = run()
+    unsafe { objc_autoreleasePoolPop(pool) }
+    result.move()
+}
+
+/// Opens the GPU, if it has Metal 4.
+pub unsafe fn open(heap: Heap) -> Result[MetalDriver, GpuError] {
+    let methods = MetalMethods.load()
+    let device = unsafe { MTLCreateSystemDefaultDevice() }
+    if device.number == 0 {
+        fail GpuError.NoDevice
+    }
+    in_pool(|| unsafe {
+        let asked = &methods.device
+        if !(asked.supportsFamily_.call)(
+            device,
+            asked.supportsFamily_.name,
+            metal.MTLGPUFamilyMetal4,
+        ) {
+            objc_release(device)
+            fail GpuError.NoDevice
+        }
+        let watch = CommitWatch.new(heap, methods.queue)
+        let set_info = methods.object.of(class("MTLResidencySetDescriptor\0"))
+        let compiler_info = methods.object.of(class("MTL4CompilerDescriptor\0"))
+        let new_set = asked.newResidencySetWithDescriptor_error_
+        let new_compiler = asked.newCompilerWithDescriptor_error_
+        mut ignored = Id()
+        mut driver = MetalDriver(
+            heap:,
+            methods:,
+            device:,
+            queue: (asked.newMTL4CommandQueue.call)(device, asked.newMTL4CommandQueue.name),
+            compiler: (new_compiler.call)(device, new_compiler.name, compiler_info, &mut ignored),
+            event: (asked.newSharedEvent.call)(device, asked.newSharedEvent.name),
+            watch:,
+            handler: watch.handler(),
+            submitted: Atomic.new(0),
+            residency: Mutex.new((new_set.call)(device, new_set.name, set_info, &mut ignored)),
+            table: Table(textures: SharedBuffer.none(), samplers: SharedBuffer.none()),
+            builder: BuildQueue.new(&methods, device),
+            has_rays: (asked.supportsRaytracing.call)(device, asked.supportsRaytracing.name),
+            numbers: SharedBuffer.none(),
+            list_state: Id(),
+            all: Mutex.new(Vec.new(heap)),
+        )
+        objc_release(set_info)
+        objc_release(compiler_info)
+        if driver.fill() is Err(error) {
+            driver.close_all()
+            fail error
+        }
+        Ok(driver.move())
+    })
+}
+
+impl MetalDriver {
+    unsafe fn fill(self: &mut Self) -> Result[(), GpuError] {
+        let set = self.residency.lock(|set| *set)
+        let is_whole = self.queue.number != 0 &&
+            self.compiler.number != 0 &&
+            self.event.number != 0 &&
+            self.builder.is_whole() &&
+            set.number != 0
+        if !is_whole {
+            fail GpuError.OutOfMemory
+        }
+        unsafe {
+            self.show_to_queue(set)
+            self.builder.show(&self.methods, set)
+            self.table.textures = self.shared(usize.from(TEXTURES_MAX) * ID_SIZE)?
+            self.table.samplers = self.shared(usize.from(SAMPLERS_MAX) * ID_SIZE)?
+            self.numbers = self.shared(DRAW_NUMBERS * 4)?
+            let numbers = self.numbers.mapped else { unreachable() }
+            let numbers: *mut u32 = numbers.cast()
+            for number in 0..DRAW_NUMBERS {
+                numbers.add(number).write(u32.from(number))
+            }
+            self.list_state = indirect_draws.new_state(self)
+        }
+    }
+
+    unsafe fn shared(self: &Self, size: usize) -> Result[SharedBuffer, GpuError] {
+        let asked = &self.methods.resource
+        unsafe {
+            let buffer = metal_memory.new_buffer(self, size, 0)?
+            SharedBuffer(
+                buffer:,
+                address: (asked.gpuAddress.call)(buffer, asked.gpuAddress.name),
+                mapped: Some((asked.contents.call)(buffer, asked.contents.name)),
+            )
+        }
+    }
+
+    unsafe fn close_all(self: &Self) {
+        unsafe {
+            for buffer in &[
+                self.table.textures.buffer,
+                self.table.samplers.buffer,
+                self.numbers.buffer,
+                self.list_state,
+                self.event,
+                self.compiler,
+                self.queue,
+            ] {
+                objc_release(*buffer)
+            }
+            self.builder.end()
+            self.residency.lock(|set| unsafe { objc_release(*set) })
+            (*self.watch).end()
+            objc_release(self.device)
+        }
+    }
+
+    /// Where shaders are told to find the table. What else they are given is said for each. None is 0.
+    pub unsafe fn new_arguments(self: &Self) -> Id {
+        let (device:, set:) = (device: &self.methods.device, set: &self.methods.descriptor)
+        unsafe {
+            let info = self.methods.object.of(class("MTL4ArgumentTableDescriptor\0"))
+            (set.setMaxBufferBindCount_.call)(info, set.setMaxBufferBindCount_.name, NUMBERS_AT + 1)
+            let new = device.newArgumentTableWithDescriptor_error_
+            let arguments = in_pool(|| {
+                mut ignored = Id()
+                (new.call)(self.device, new.name, info, &mut ignored)
+            })
+            objc_release(info)
+            if arguments.number != 0 {
+                let set_address = self.methods.commands.setAddress_atIndex_
+                for (at:, address:) in &[
+                    (at: TEXTURES_AT, address: self.table.textures.address),
+                    (at: SAMPLERS_AT, address: self.table.samplers.address),
+                    // Its first number is 0, that of a draw which is of no list.
+                    (at: NUMBERS_AT, address: self.numbers.address),
+                ] {
+                    (set_address.call)(arguments, set_address.name, *address, *at)
+                }
+            }
+            arguments
+        }
+    }
+
+    /// Writes by what shaders find `of`, a texture or a sampler, at `place` of `buffer`.
+    unsafe fn show(self: &Self, buffer: &SharedBuffer, place: u32, of: Id) {
+        let asked = self.methods.resource.gpuResourceID
+        let mapped = buffer.mapped else { unreachable() }
+        unsafe {
+            let places: *mut u64 = mapped.cast()
+            places.add(usize.from(place)).write((asked.call)(of, asked.name).number)
+        }
+    }
+
+    fn has_failed(self: &Self) -> bool {
+        unsafe { (*self.watch).has_failed() }
+    }
+
+    fn signaled(self: &Self) -> u64 {
+        let asked = self.methods.queue.signaledValue
+        unsafe { (asked.call)(self.event, asked.name) }
+    }
+
+    /// Has all of `commands` run after all before them.
+    pub unsafe fn commit(self: &Self, commands: &[CommandsHandle]) {
+        self.all.lock(|all| unsafe {
+            for handle in commands {
+                let own = commands_at(*handle)
+                for step in &own.order {
+                    match *step {
+                        .Commands(buffer) => all.push(buffer),
+                        .Builds(start:, end:) => {
+                            self.commit_all(all)
+                            self.builder.run(
+                                &self.methods,
+                                self.queue,
+                                &own.builds.as_slice()[start..end],
+                                &*self.watch,
+                                &self.handler,
+                            )
+                        },
+                    }
+                }
+            }
+            self.commit_all(all)
+        })
+    }
+
+    /// Has `all` run, and empties it.
+    unsafe fn commit_all(self: &Self, all: &mut Vec[Id]) {
+        if all.is_empty() {
+            return
+        }
+        let queue = &self.methods.queue
+        unsafe {
+            let options = self.methods.object.of(class("MTL4CommitOptions\0"))
+            let add = queue.addFeedbackHandler_
+            (add.call)(options, add.name, &self.handler)
+            (*self.watch).expect()
+            let commit = queue.commit_count_options_
+            (commit.call)(self.queue, commit.name, all.as_slice().as_ptr(), all.len(), options)
+            objc_release(options)
+        }
+        all.clear()
+    }
+
+    /// Has all of `commands` run once the system is done with `drawable`, and that be shown after them, or none where it is 0.
+    pub unsafe fn submit_drawable(
+        self: &Self,
+        commands: &[CommandsHandle],
+        number: u64,
+        drawable: Id,
+    ) -> Result[(), GpuError] {
+        let queue = &self.methods.queue
+        unsafe {
+            if drawable.number == 0 {
+                return self.submit(commands, number)
+            }
+            (queue.waitForDrawable_.call)(self.queue, queue.waitForDrawable_.name, drawable)
+            self.commit(commands)
+            (queue.signalDrawable_.call)(self.queue, queue.signalDrawable_.name, drawable)
+            let present = self.methods.layer.present
+            (present.call)(drawable, present.name)
+            self.signal(number)
+        }
+        Ok(())
+    }
+
+    /// The GPU has what is in `set` at hand from now on.
+    pub unsafe fn show_to_queue(self: &Self, set: Id) {
+        let add = self.methods.queue.addResidencySet_
+        unsafe { (add.call)(self.queue, add.name, set) }
+    }
+
+    pub unsafe fn hide_from_queue(self: &Self, set: Id) {
+        let remove = self.methods.queue.removeResidencySet_
+        unsafe { (remove.call)(self.queue, remove.name, set) }
+    }
+
+    /// Has the event stand at `number` once all that was committed is done.
+    pub unsafe fn signal(self: &Self, number: u64) {
+        let signal = self.methods.queue.signalEvent_value_
+        unsafe { (signal.call)(self.queue, signal.name, self.event, number) }
+        self.submitted.store(number)
+    }
+}
+
+/// As many as a list has draws at most.
+comptime DRAW_NUMBERS = 65_536_usize
+
+impl Driver for MetalDriver {
+    unsafe fn close(self: &Self) {
+        unsafe {
+            self.close_all()
+            let own: *MetalDriver = self
+            let own = own.cast_mut()
+            own.read().drop()
+            self.heap.free(own.cast(), size_of[MetalDriver](), align_of[MetalDriver]())
+        }
+    }
+
+    fn has(self: &Self, feature: GpuFeature) -> bool {
+        match feature {
+            // Each GPU with Metal 4 has them.
+            .MeshShaders => true,
+            .RayQueries => self.has_rays,
+        }
+    }
+
+    fn done(self: &Self) -> Result[u64, GpuError] {
+        if self.has_failed() {
+            fail GpuError.Lost
+        }
+        Ok(self.signaled())
+    }
+
+    fn wait(self: &Self, submitted: u64) -> Result[(), GpuError] {
+        let wait = self.methods.queue.waitUntilSignaledValue_timeoutMS_
+        while !unsafe { (wait.call)(self.event, wait.name, submitted, LOOK_MS) } {
+            if self.has_failed() {
+                break
+            }
+        }
+        self.done()?.drop()
+        Ok(())
+    }
+
+    fn wait_idle(self: &Self) -> Result[(), GpuError] {
+        self.wait(self.submitted.load())
+    }
+
+    unsafe fn submit(
+        self: &Self,
+        commands: &[CommandsHandle],
+        number: u64,
+    ) -> Result[(), GpuError] {
+        in_pool(|| unsafe {
+            self.commit(commands)
+            self.signal(number)
+        })
+        Ok(())
+    }
+
+    unsafe fn new_block(self: &Self, kind: Kind, size: u64) -> Result[BlockHandles, GpuError] {
+        in_pool(|| unsafe { metal_memory.new_block(self, kind, size) })
+    }
+
+    unsafe fn end_block(self: &Self, block: &BlockHandles) {
+        unsafe { metal_memory.end_block(self, block) }
+    }
+
+    unsafe fn new_image(self: &Self, options: &TextureOptions) -> Result[ImageHandle, GpuError] {
+        in_pool(|| unsafe { metal_texture.new_image(self, options) })
+    }
+
+    unsafe fn image_needs(self: &Self, image: ImageHandle) -> ImageNeeds {
+        unsafe { metal_texture.image_needs(self, image) }
+    }
+
+    unsafe fn place_image(
+        self: &Self,
+        image: ImageHandle,
+        memory: MemoryHandle,
+        offset: u64,
+    ) -> Result[(), GpuError] {
+        unsafe { metal_texture.place_image(self, image, memory, offset) }
+    }
+
+    unsafe fn end_image(self: &Self, image: ImageHandle) {
+        unsafe { metal_texture.end_image(self, image) }
+    }
+
+    unsafe fn new_view(self: &Self, texture: &Texture) -> Result[ViewHandle, GpuError] {
+        Ok(unsafe { metal_texture.new_view(texture) })
+    }
+
+    unsafe fn new_flat_view(
+        self: &Self,
+        texture: &Texture,
+        level: u32,
+        layer: u32,
+    ) -> Result[ViewHandle, GpuError] {
+        unsafe { metal_texture.new_flat_view(self, texture, level, layer) }
+    }
+
+    unsafe fn end_view(self: &Self, view: ViewHandle) {
+        unsafe { objc_release(object(view.number)) }
+    }
+
+    unsafe fn show_view(self: &Self, place: u32, view: ViewHandle, _is_written: bool) {
+        unsafe { self.show(&self.table.textures, place, object(view.number)) }
+    }
+
+    unsafe fn new_sampler(
+        self: &Self,
+        options: &SamplerOptions,
+    ) -> Result[SamplerHandle, GpuError] {
+        in_pool(|| unsafe { metal_texture.new_sampler(self, options) })
+    }
+
+    unsafe fn end_sampler(self: &Self, sampler: SamplerHandle) {
+        unsafe { objc_release(object(sampler.number)) }
+    }
+
+    unsafe fn show_sampler(self: &Self, place: u32, sampler: SamplerHandle) {
+        unsafe { self.show(&self.table.samplers, place, object(sampler.number)) }
+    }
+
+    unsafe fn ray_needs(self: &Self, shape: &RayShape) -> RayNeeds {
+        unsafe { metal_rays.needs(self, shape) }
+    }
+
+    unsafe fn new_rays(
+        self: &Self,
+        _shape: &RayShape,
+        size: u64,
+        block: &BlockHandles,
+        offset: u64,
+    ) -> Result[RayHandle, GpuError] {
+        unsafe { metal_rays.new(self, size, block, offset) }
+    }
+
+    unsafe fn end_rays(self: &Self, rays: RayHandle) {
+        unsafe { metal_rays.end(rays) }
+    }
+
+    fn ray_scene_size(self: &Self, count: usize) -> usize {
+        metal_rays.scene_size(count)
+    }
+
+    fn write_ray_scene(self: &Self, instances: &[RayInstance], to: &mut [u8]) {
+        metal_rays.write_scene(instances, to)
+    }
+
+    unsafe fn new_draw_pipeline(
+        self: &Self,
+        options: &DrawPipelineOptions,
+        formats: &Formats,
+    ) -> Result[PipelineHandle, GpuError] {
+        in_pool(|| unsafe { metal_pipeline.new_draw_pipeline(self, options, formats) })
+    }
+
+    unsafe fn new_compute_pipeline(
+        self: &Self,
+        shader: Shader,
+    ) -> Result[PipelineHandle, GpuError] {
+        in_pool(|| unsafe { metal_pipeline.new_compute_pipeline(self, shader) })
+    }
+
+    unsafe fn end_pipeline(self: &Self, pipeline: PipelineHandle) {
+        unsafe { metal_pipeline.end_pipeline(self, pipeline) }
+    }
+
+    fn new_recorder(self: &Self) -> Result[RecorderHandles, GpuError] {
+        metal_commands.new_recorder(self)
+    }
+
+    unsafe fn reset_recorder(self: &Self, recorder: &RecorderHandles) -> bool {
+        if recorder.pool == 0 {
+            return false
+        }
+        unsafe { commands_at(recorder.whole).reset(self) }
+        true
+    }
+
+    unsafe fn end_recorder(self: &Self, recorder: &RecorderHandles) {
+        unsafe { metal_commands.end_recorder(self, recorder.pool) }
+    }
+
+    unsafe fn begin(self: &Self, _commands: CommandsHandle) -> Result[(), GpuError] { }
+
+    unsafe fn begin_part(
+        self: &Self,
+        commands: CommandsHandle,
+        _formats: &Formats,
+        part: PassPart,
+    ) -> Result[(), GpuError] {
+        unsafe { commands_at(commands).begin_part(self, part) }
+    }
+
+    unsafe fn finish(self: &Self, commands: CommandsHandle) -> Result[(), GpuError] {
+        unsafe { commands_at(commands).finish(self) }
+    }
+
+    unsafe fn wait_for_all_before(self: &Self, commands: CommandsHandle) {
+        unsafe { commands_at(commands) }.wait_for_all_before()
+    }
+
+    /// The program sees what the GPU wrote once it is done.
+    unsafe fn show_to_program(self: &Self, _commands: CommandsHandle) { }
+
+    /// Metal has no layouts.
+    unsafe fn prepare_image(self: &Self, _commands: CommandsHandle, _texture: &Texture) { }
+
+    unsafe fn begin_pass(
+        self: &Self,
+        commands: CommandsHandle,
+        targets: &Targets,
+        _size: Pixels,
+        draws: Draws,
+    ) {
+        unsafe { commands_at(commands).begin_pass(self, targets, draws == Draws.InParts) }
+    }
+
+    unsafe fn end_pass(self: &Self, commands: CommandsHandle, _draws: Draws) {
+        unsafe { commands_at(commands).end_pass(self) }
+    }
+
+    unsafe fn run_part(self: &Self, commands: CommandsHandle, part: CommandsHandle) {
+        unsafe { commands_at(commands).run_part(commands_at(part)) }
+    }
+
+    unsafe fn set_area(self: &Self, commands: CommandsHandle, size: Pixels) {
+        let set = self.methods.pass.setViewport_
+        if unsafe { commands_at(commands) }.pass() is Some(pass) {
+            let area = MTLViewport(
+                originX: 0.0,
+                originY: 0.0,
+                width: f64.from(size.width),
+                height: f64.from(size.height),
+                znear: 0.0,
+                zfar: 1.0,
+            )
+            unsafe { (set.call)(pass, set.name, area) }
+        }
+    }
+
+    unsafe fn set_clip(self: &Self, commands: CommandsHandle, left: u32, top: u32, size: Pixels) {
+        let set = self.methods.pass.setScissorRect_
+        if unsafe { commands_at(commands) }.pass() is Some(pass) {
+            let clip = MTLScissorRect(
+                x: usize.from(left),
+                y: usize.from(top),
+                width: usize.from(size.width),
+                height: usize.from(size.height),
+            )
+            unsafe { (set.call)(pass, set.name, clip) }
+        }
+    }
+
+    unsafe fn set_draw_pipeline(self: &Self, commands: CommandsHandle, pipeline: PipelineHandle) {
+        let set = &self.methods.pass
+        unsafe {
+            let commands = commands_at(commands)
+            commands.pipeline = *pipeline_at(pipeline)
+            let pass = commands.pass() else { return }
+            let pipeline = &commands.pipeline
+            (set.setRenderPipelineState_.call)(
+                pass,
+                set.setRenderPipelineState_.name,
+                pipeline.state,
+            )
+            (set.setCullMode_.call)(pass, set.setCullMode_.name, pipeline.cull)
+            if pipeline.depth.number != 0 {
+                (set.setDepthStencilState_.call)(
+                    pass,
+                    set.setDepthStencilState_.name,
+                    pipeline.depth,
+                )
+            }
+        }
+    }
+
+    unsafe fn set_compute_pipeline(
+        self: &Self,
+        commands: CommandsHandle,
+        pipeline: PipelineHandle,
+    ) {
+        let set = self.methods.commands.setComputePipelineState_
+        unsafe {
+            let commands = commands_at(commands)
+            commands.pipeline = *pipeline_at(pipeline)
+            if commands.compute(self) is Some(encoder) {
+                (set.call)(encoder, set.name, commands.pipeline.state)
+            }
+        }
+    }
+
+    unsafe fn set_root(
+        self: &Self,
+        commands: CommandsHandle,
+        root: &[u8],
+        device: &Device,
+        recording: &mut Recording,
+    ) {
+        // Where there is no memory, the recording knows.
+        let place = recording.write(
+            device,
+            root.len(),
+            GIVEN_ALIGN,
+            |bytes| bytes.copy_from(root),
+        ) else { return }
+        unsafe {
+            let commands = commands_at(commands)
+            commands.root = place.address
+            commands.set_address(self, ROOT_AT, place.address)
+        }
+    }
+
+    unsafe fn draw(self: &Self, commands: CommandsHandle, draw: Draw) {
+        let Draw(vertices:, instances:) = draw
+        if vertices == 0 || instances == 0 {
+            return
+        }
+        let call = self.methods.pass.drawPrimitives_vertexStart_vertexCount_instanceCount_
+        unsafe {
+            let commands = commands_at(commands)
+            if commands.pass() is Some(pass) {
+                (call.call)(
+                    pass,
+                    call.name,
+                    commands.pipeline.kind,
+                    0,
+                    usize.from(vertices),
+                    usize.from(instances),
+                )
+            }
+        }
+    }
+
+    unsafe fn draw_indexed(
+        self: &Self,
+        commands: CommandsHandle,
+        indices: Indices,
+        draw: IndexedDraw,
+    ) {
+        let IndexedDraw(indices: count, first:, instances:) = draw
+        if count == 0 || instances == 0 {
+            return
+        }
+        let (kind:, size:) = match indices.size {
+            .Two => (kind: metal.MTLIndexTypeUInt16, size: 2_u64),
+            .Four => (kind: metal.MTLIndexTypeUInt32, size: 4),
+        }
+        let call =
+            self.methods.pass.drawIndexedPrimitives_indexCount_indexType_indexBuffer_indexBufferLength_instanceCount_
+        unsafe {
+            let commands = commands_at(commands)
+            if commands.pass() is Some(pass) {
+                (call.call)(
+                    pass,
+                    call.name,
+                    commands.pipeline.kind,
+                    usize.from(count),
+                    kind,
+                    indices.place.address + u64.from(first) * size,
+                    usize.from(u64.from(count) * size),
+                    usize.from(instances),
+                )
+            }
+        }
+    }
+
+    unsafe fn draw_list(
+        self: &Self,
+        commands: CommandsHandle,
+        list: ListPlaces,
+        device: &Device,
+        recording: &mut Recording,
+    ) {
+        unsafe { self.draw_any_list(commands, None, list, device, recording) }
+    }
+
+    unsafe fn draw_indexed_list(
+        self: &Self,
+        commands: CommandsHandle,
+        indices: Indices,
+        list: ListPlaces,
+        device: &Device,
+        recording: &mut Recording,
+    ) {
+        unsafe { self.draw_any_list(commands, Some(indices), list, device, recording) }
+    }
+
+    unsafe fn draw_meshes(self: &Self, commands: CommandsHandle, groups: Array[u32, 3]) {
+        if groups[0] == 0 || groups[1] == 0 || groups[2] == 0 {
+            return
+        }
+        let call =
+            self.methods.pass.drawMeshThreadgroups_threadsPerObjectThreadgroup_threadsPerMeshThreadgroup_
+        unsafe {
+            let commands = commands_at(commands)
+            if commands.pass() is Some(pass) {
+                let MetalPipeline(group:, task_group:, ..) = commands.pipeline
+                (call.call)(pass, call.name, size_of_sides(groups), task_group, group)
+            }
+        }
+    }
+
+    unsafe fn draw_meshes_from(self: &Self, commands: CommandsHandle, groups: BufferPlace) {
+        let call =
+            self.methods.pass.drawMeshThreadgroupsWithIndirectBuffer_threadsPerObjectThreadgroup_threadsPerMeshThreadgroup_
+        unsafe {
+            let commands = commands_at(commands)
+            if commands.pass() is Some(pass) {
+                let MetalPipeline(group:, task_group:, ..) = commands.pipeline
+                (call.call)(pass, call.name, groups.address, task_group, group)
+            }
+        }
+    }
+
+    unsafe fn dispatch(self: &Self, commands: CommandsHandle, groups: Array[u32, 3]) {
+        if groups[0] == 0 || groups[1] == 0 || groups[2] == 0 {
+            return
+        }
+        let call = self.methods.commands.dispatchThreadgroups_threadsPerThreadgroup_
+        let groups = size_of_sides(groups)
+        unsafe {
+            let commands = commands_at(commands)
+            if commands.compute(self) is Some(encoder) {
+                (call.call)(encoder, call.name, groups, commands.pipeline.group)
+            }
+        }
+    }
+
+    unsafe fn dispatch_from(self: &Self, commands: CommandsHandle, groups: BufferPlace) {
+        let call =
+            self.methods.commands.dispatchThreadgroupsWithIndirectBuffer_threadsPerThreadgroup_
+        unsafe {
+            let commands = commands_at(commands)
+            if commands.compute(self) is Some(encoder) {
+                (call.call)(encoder, call.name, groups.address, commands.pipeline.group)
+            }
+        }
+    }
+
+    unsafe fn build_ray_mesh(
+        self: &Self,
+        commands: CommandsHandle,
+        mesh: RayHandle,
+        shape: &MeshShape,
+        places: &RayPlaces,
+        scratch: BufferPlace,
+    ) {
+        unsafe { metal_rays.build_mesh(self, commands, mesh, shape, places, scratch) }
+    }
+
+    unsafe fn build_ray_scene(
+        self: &Self,
+        commands: CommandsHandle,
+        scene: RayHandle,
+        from: BufferPlace,
+        count: u32,
+        scratch: BufferPlace,
+    ) {
+        unsafe { metal_rays.build_scene(self, commands, scene, from, count, scratch) }
+    }
+
+    unsafe fn copy_buffer(
+        self: &Self,
+        commands: CommandsHandle,
+        from: BufferPlace,
+        to: BufferPlace,
+        len: u64,
+    ) {
+        let call =
+            self.methods.commands.copyFromBuffer_sourceOffset_toBuffer_destinationOffset_size_
+        unsafe {
+            if commands_at(commands).compute(self) is Some(encoder) {
+                (call.call)(
+                    encoder,
+                    call.name,
+                    object(from.buffer.number),
+                    usize.from(from.offset),
+                    object(to.buffer.number),
+                    usize.from(to.offset),
+                    usize.from(len),
+                )
+            }
+        }
+    }
+
+    unsafe fn write_texture(
+        self: &Self,
+        commands: CommandsHandle,
+        from: BufferPlace,
+        texture: &Texture,
+        part: TexturePart,
+    ) {
+        let CopiedPart(origin:, size:, slice:, row:, whole:) = CopiedPart.of(texture, part)
+        let call =
+            self.methods.commands.copyFromBuffer_sourceOffset_sourceBytesPerRow_sourceBytesPerImage_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin_
+        unsafe {
+            if commands_at(commands).compute(self) is Some(encoder) {
+                (call.call)(
+                    encoder,
+                    call.name,
+                    object(from.buffer.number),
+                    usize.from(from.offset),
+                    row,
+                    whole,
+                    size,
+                    texture_of(texture),
+                    slice,
+                    usize.from(part.level),
+                    origin,
+                )
+            }
+        }
+    }
+
+    unsafe fn read_texture(
+        self: &Self,
+        commands: CommandsHandle,
+        texture: &Texture,
+        part: TexturePart,
+        to: BufferPlace,
+    ) {
+        let CopiedPart(origin:, size:, slice:, row:, whole:) = CopiedPart.of(texture, part)
+        let call =
+            self.methods.commands.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toBuffer_destinationOffset_destinationBytesPerRow_destinationBytesPerImage_
+        unsafe {
+            if commands_at(commands).compute(self) is Some(encoder) {
+                (call.call)(
+                    encoder,
+                    call.name,
+                    texture_of(texture),
+                    slice,
+                    usize.from(part.level),
+                    origin,
+                    size,
+                    object(to.buffer.number),
+                    usize.from(to.offset),
+                    row,
+                    whole,
+                )
+            }
+        }
+    }
+
+    unsafe fn fill_levels(self: &Self, commands: CommandsHandle, texture: &Texture) {
+        if texture.levels() == 1 {
+            return
+        }
+        let call = self.methods.commands.generateMipmapsForTexture_
+        unsafe {
+            let commands = commands_at(commands)
+            commands.wait_for_all_before()
+            if commands.compute(self) is Some(encoder) {
+                (call.call)(encoder, call.name, texture_of(texture))
+            }
+        }
+    }
+
+    unsafe fn new_presenter(
+        self: &Self,
+        device: &Device,
+        window: Surface,
+        range: ColorRange,
+    ) -> Result[Box[dyn Presenter], GpuError] from device {
+        let presenter: Box[dyn Presenter] = Box.new(self.heap, unsafe {
+            MetalPresenter.open(device, self, window.move(), range)?
+        })
+        presenter.move()
+    }
+}
+
+/// A part of a texture as Metal copies it.
+struct CopiedPart {
+    origin: MTLOrigin,
+    size: MTLSize,
+    slice: usize,
+    /// How many bytes a row has in the buffer, and all of them.
+    row: usize,
+    whole: usize,
+}
+
+impl CopiedPart {
+    fn of(texture: &Texture, part: TexturePart) -> CopiedPart {
+        let TexturePart(layer:, left:, top:, size:, ..) = part
+        let is_volume = texture.is_volume()
+        let block = texture.format.block()
+        let columns = usize.from((size.width + block.side - 1) / block.side)
+        let rows = usize.from((size.height + block.side - 1) / block.side)
+        let row = columns * usize.from(block.bytes)
+        CopiedPart(
+            origin: MTLOrigin(x: usize.from(left), y: usize.from(top), z: if is_volume {
+                usize.from(layer)
+            } else {
+                0
+            }),
+            size: MTLSize(width: usize.from(size.width), height: usize.from(size.height), depth: 1),
+            slice: if is_volume { 0 } else { usize.from(layer) },
+            row:,
+            whole: row * rows,
+        )
+    }
+}
+
+impl MetalDriver {
+    unsafe fn draw_any_list(
+        self: &Self,
+        commands: CommandsHandle,
+        indices: Option[Indices],
+        list: ListPlaces,
+        device: &Device,
+        recording: &mut Recording,
+    ) {
+        unsafe {
+            let commands = commands_at(commands)
+            let drawn = indirect_draws.draw_list(commands, self, indices, list, |root| {
+                let address = recording.give(device, &[root]).number
+                if address == 0 { None } else { Some(address) }
+            })
+            if drawn is Err(error) {
+                commands.fail_by(error)
+            }
+        }
+    }
+}

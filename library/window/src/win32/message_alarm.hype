@@ -1,0 +1,64 @@
+//! What another thread raises, by a message to a window that nobody sees. The loop that Windows runs while the person moves
+//! or resizes a window waits for messages alone.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.panic.panic
+use core.ptr.from_address
+use core.sync.Mutex
+use core.target
+use core.target.Os
+use placed.{end_placed, place}
+use platform.windows.user32.PostMessageW
+
+/// The first that is for a program's own use.
+pub comptime WM_ALARM = 0x8000_u32
+
+struct MessageAlarm {
+    heap: Heap,
+    /// The window and whether the message is on its way to it, so there is one at most. None once the window is gone, whose
+    /// number may be another's by then.
+    window: Mutex[Option[(handle: isize, is_raised: bool)]],
+}
+
+/// Its address, by which the others are called.
+pub fn open(heap: Heap, window: isize) -> isize {
+    let window = Mutex.new(Some((handle: window, is_raised: false)))
+    isize.from(place(heap, MessageAlarm(heap:, window: window.move())).address())
+}
+
+fn at(alarm: isize) -> *mut MessageAlarm {
+    from_address(usize.from(alarm)) else { panic("an alarm that was never opened") }
+}
+
+pub fn raise(alarm: isize) {
+    unsafe {
+        (*at(alarm)).window.lock(|window| {
+            if window is Some(window) && !window.is_raised {
+                window.is_raised = PostMessageW(window.handle, WM_ALARM, 0, 0) != 0
+            }
+        })
+    }
+}
+
+/// The message came.
+pub fn take(alarm: isize) {
+    unsafe {
+        (*at(alarm)).window.lock(|window| {
+            if window is Some(window) {
+                window.is_raised = false
+            }
+        })
+    }
+}
+
+/// Its window is about to end, and it does nothing from now on.
+pub fn mute(alarm: isize) {
+    unsafe { (*at(alarm)).window.lock(|window| *window = None) }
+}
+
+pub fn close(alarm: isize) {
+    let alarm = at(alarm)
+    unsafe { end_placed((*alarm).heap, alarm) }
+}

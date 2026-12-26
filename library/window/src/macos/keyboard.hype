@@ -1,0 +1,220 @@
+//! The keyboard, as the windows are told of it.
+
+@when(target.os == Os.Macos) module
+
+use core.alloc.Heap
+use core.deque.Deque
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use core.target
+use core.target.Os
+use event.Event
+use keyboard.{Key, KeyCode, KeyPress, KeyState, Modifiers, NamedKey}
+use macos.keys.{CAPS_LOCK, GRAVE, SECTION, code_of, named_of}
+use macos.layout.{Layout, Level}
+use platform.macos.app_kit
+use platform.macos.carbon.{KBGetLayoutType, LMGetKbdType, kKeyboardISO}
+use window.WindowId
+
+/// The key with a globe on it, or `fn`.
+comptime GLOBE = 0x3f_u32
+/// As many as a Mac has numbers of keys.
+comptime KEYS_MAX = 128_u32
+
+/// What an `NSEvent` says of a key.
+@derive(Copy)
+pub struct KeyMessage { pub number: u32, pub flags: usize, pub is_repeat: bool = false }
+
+pub struct Keyboard {
+    heap: Heap,
+    /// The keys whose going down was told, a bit for each.
+    down: Array[u64, 2],
+    /// What was held before what the system says next.
+    flags: usize,
+    /// The accent that was typed and that no character has yet, as the system keeps it.
+    dead: u32,
+}
+
+impl Keyboard {
+    pub fn new(heap: Heap) -> Keyboard {
+        Keyboard(heap:, down: Array.filled(0), flags: 0, dead: 0)
+    }
+
+    /// The keys go to no window any more.
+    pub fn leave(self: &mut Self) {
+        self.down = Array.filled(0)
+        self.flags = 0
+        self.dead = 0
+    }
+
+    /// Tells that the key went down or repeats.
+    pub unsafe fn press(
+        self: &mut Self,
+        message: KeyMessage,
+        window: WindowId,
+        events: &mut Deque[Event],
+    ) {
+        let state = if message.is_repeat { KeyState.Repeated } else { KeyState.Pressed }
+        self.set_down(message.number, true)
+        unsafe { self.tell(message, state, window, events) }
+    }
+
+    /// Tells that it went up, if it was told that it went down.
+    pub unsafe fn release(
+        self: &mut Self,
+        message: KeyMessage,
+        window: WindowId,
+        events: &mut Deque[Event],
+    ) {
+        if self.is_down(message.number) {
+            self.set_down(message.number, false)
+            unsafe { self.tell(message, KeyState.Released, window, events) }
+        }
+    }
+
+    /// Tells of a key that changes what others do, of which the system says only what is held now.
+    pub unsafe fn change(
+        self: &mut Self,
+        message: KeyMessage,
+        window: WindowId,
+        events: &mut Deque[Event],
+    ) {
+        let number = message.number
+        // It counts itself as it goes up, and not as it goes down.
+        let before = KeyMessage(number:, flags: self.flags)
+        self.flags = message.flags
+        unsafe {
+            // It says when the lock goes on or off, and not how long the key is held.
+            if number == CAPS_LOCK {
+                self.press(before, window, events)
+                self.release(before, window, events)
+                return
+            }
+            let is_held = is_held(number, message.flags) else { return }
+            if is_held && !self.is_down(number) {
+                self.press(before, window, events)
+            } else if !is_held {
+                self.release(before, window, events)
+            }
+        }
+    }
+
+    /// What the key types by the layout alone, with the accent before it.
+    pub unsafe fn type_key(self: &mut Self, message: KeyMessage) -> Option[String] {
+        let modifiers = modifiers_of(message.flags)
+        // A shortcut types nothing.
+        if modifiers.control || modifiers.logo {
+            return None
+        }
+        let layout = unsafe { Layout.current() }
+        let level = level_of(message.flags)
+        if message.is_repeat && layout.key(message.number, &level) == Key.Dead {
+            return None
+        }
+        mut text = String.new(self.heap)
+        layout.type_to(&mut text, message.number, &level, &mut self.dead)
+        if text.is_empty() { None } else { Some(text.move()) }
+    }
+
+    unsafe fn tell(
+        self: &Self,
+        message: KeyMessage,
+        state: KeyState,
+        window: WindowId,
+        events: &mut Deque[Event],
+    ) {
+        let KeyMessage(number:, flags:, ..) = message
+        let layout = unsafe { Layout.current() }
+        let press = KeyPress(
+            state:,
+            key: layout.key(number, &level_of(flags)),
+            shortcut: layout.shortcut(number),
+            code: code_of(place_of(number, unsafe { KBGetLayoutType(i16.from(LMGetKbdType())) })),
+            modifiers: modifiers_of(flags),
+        )
+        events.push_back(Event.Key(window:, press:))
+    }
+
+    fn is_down(self: &Self, number: u32) -> bool {
+        number < KEYS_MAX && self.down[usize.from(number / 64)] >> u64.from(number % 64) & 1 != 0
+    }
+
+    fn set_down(self: &mut Self, number: u32, is_down: bool) {
+        if number >= KEYS_MAX {
+            return
+        }
+        let word = &mut self.down[usize.from(number / 64)]
+        let bit = 1_u64 << u64.from(number % 64)
+        *word = if is_down { *word | bit } else { *word & !bit }
+    }
+}
+
+/// The number that a keyboard for the US has for the place. One for Europe has a key more, and its number at the place of another.
+fn place_of(number: u32, kind: u32) -> u32 {
+    if kind != kKeyboardISO {
+        number
+    } else if number == SECTION {
+        GRAVE
+    } else if number == GRAVE {
+        SECTION
+    } else {
+        number
+    }
+}
+
+fn level_of(flags: usize) -> Level {
+    Level(
+        shift: flags & app_kit.NSEventModifierFlagShift != 0,
+        option: flags & app_kit.NSEventModifierFlagOption != 0,
+        caps_lock: flags & app_kit.NSEventModifierFlagCapsLock != 0,
+    )
+}
+
+fn modifiers_of(flags: usize) -> Modifiers {
+    Modifiers(
+        shift: flags & app_kit.NSEventModifierFlagShift != 0,
+        control: flags & app_kit.NSEventModifierFlagControl != 0,
+        alt: flags & app_kit.NSEventModifierFlagOption != 0,
+        logo: flags & app_kit.NSEventModifierFlagCommand != 0,
+    )
+}
+
+/// Whether the key is held, or None where it is none that changes what others do. The lower bits of `flags` tell left from
+/// right, by the names `NX_DEVICELCTLKEYMASK` and on, and a program that presses keys may leave them out.
+fn is_held(number: u32, flags: usize) -> Option[bool] {
+    let (own:, both:, any:) = match code_of(number) {
+        .ShiftLeft => (own: 0x2_usize, both: 0x6_usize, any: app_kit.NSEventModifierFlagShift),
+        .ShiftRight => (own: 0x4, both: 0x6, any: app_kit.NSEventModifierFlagShift),
+        .ControlLeft => (own: 0x1, both: 0x2001, any: app_kit.NSEventModifierFlagControl),
+        .ControlRight => (own: 0x2000, both: 0x2001, any: app_kit.NSEventModifierFlagControl),
+        .AltLeft => (own: 0x20, both: 0x60, any: app_kit.NSEventModifierFlagOption),
+        .AltRight => (own: 0x40, both: 0x60, any: app_kit.NSEventModifierFlagOption),
+        .LogoLeft => (own: 0x8, both: 0x18, any: app_kit.NSEventModifierFlagCommand),
+        .LogoRight => (own: 0x10, both: 0x18, any: app_kit.NSEventModifierFlagCommand),
+        _ if number == GLOBE => (own: 0, both: 0, any: app_kit.NSEventModifierFlagFunction),
+        _ => return None,
+    }
+    Some(if flags & both != 0 { flags & own != 0 } else { flags & any != 0 })
+}
+
+test "a key that changes others is held by its own bit, or by that of both" {
+    let shift = app_kit.NSEventModifierFlagShift
+    assert(is_held(0x38, shift | 0x2) == Some(true))
+    assert(is_held(0x3c, shift | 0x2) == Some(false))
+    assert(is_held(0x3c, shift | 0x6) == Some(true))
+    // Of a program that says no more.
+    assert(is_held(0x3c, shift) == Some(true))
+    assert(is_held(0x3c, 0) == Some(false))
+    assert(is_held(0x3e, app_kit.NSEventModifierFlagControl | 0x2000) == Some(true))
+    assert(is_held(0x3b, app_kit.NSEventModifierFlagControl | 0x2000) == Some(false))
+    assert(is_held(GLOBE, app_kit.NSEventModifierFlagFunction) == Some(true))
+    assert(is_held(0x00, shift) is None)
+}
+
+test "a keyboard for Europe has two keys the other way round" {
+    assert(place_of(SECTION, kKeyboardISO) == GRAVE)
+    assert(place_of(GRAVE, kKeyboardISO) == SECTION)
+    assert(place_of(0x00, kKeyboardISO) == 0x00)
+    assert(place_of(GRAVE, 0x414e_5349) == GRAVE)
+}

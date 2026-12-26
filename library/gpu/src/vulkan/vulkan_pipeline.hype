@@ -1,0 +1,217 @@
+//! How the driver is told what a pipeline does.
+
+use gpu_error.{GpuError, check}
+use pipeline.{COLORS_MAX, Compare, Depth, DrawPipelineOptions, Formats, Topology}
+use platform.vulkan
+use platform.vulkan.{
+    VkPipeline, VkPipelineShaderStageCreateInfo, VkShaderModuleCreateInfo, VkStencilOpState,
+}
+use pointer.{at, flag, link}
+use shader.Shader
+use vulkan.numbers.{comparison, count_of, number_of}
+use vulkan.vulkan_driver.VulkanDriver
+
+pub unsafe fn new_draw_pipeline(
+    device: &VulkanDriver,
+    options: &DrawPipelineOptions,
+    all_formats: &Formats,
+) -> Result[VkPipeline, GpuError] {
+    // The one that has a task runs it first. The others leave its place, the last, unused.
+    let (shader:, kind:, topology:, task:) = match options.geometry {
+        .Vertices(shader:, topology:) => (
+            shader:,
+            kind: vulkan.VK_SHADER_STAGE_VERTEX_BIT,
+            topology:,
+            task: None,
+        ),
+        // The driver reads no topology of it.
+        .Meshes(shader:, task:) => (
+            shader:,
+            kind: vulkan.VK_SHADER_STAGE_MESH_BIT_EXT,
+            topology: Topology.Triangles,
+            task:,
+        ),
+    }
+    let geometry_code = code_of(shader)
+    let fragment_code = code_of(options.fragment)
+    let task_code = code_of(task else shader)
+    let stages = [
+        stage(kind, &geometry_code),
+        stage(vulkan.VK_SHADER_STAGE_FRAGMENT_BIT, &fragment_code),
+        stage(vulkan.VK_SHADER_STAGE_TASK_BIT_EXT, &task_code),
+    ]
+    let stage_count = if task is Some(_) { 3_u32 } else { 2 }
+    let (formats: color_formats, count:) = numbers_of(all_formats)
+    let rendering = vulkan.VkPipelineRenderingCreateInfo(
+        viewMask: 0,
+        colorAttachmentCount: count,
+        pColorAttachmentFormats: Some(color_formats.as_slice().as_ptr()),
+        depthAttachmentFormat: depth_number(all_formats),
+        stencilAttachmentFormat: vulkan.VK_FORMAT_UNDEFINED,
+    )
+    // Shaders read their vertices from buffers.
+    let vertex_input = vulkan.VkPipelineVertexInputStateCreateInfo()
+    let assembly = vulkan.VkPipelineInputAssemblyStateCreateInfo(
+        topology: match topology {
+            .Points => vulkan.VK_PRIMITIVE_TOPOLOGY_POINT_LIST,
+            .Lines => vulkan.VK_PRIMITIVE_TOPOLOGY_LINE_LIST,
+            .Triangles => vulkan.VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST,
+        },
+        primitiveRestartEnable: 0,
+    )
+    let viewport = vulkan.VkPipelineViewportStateCreateInfo(viewportCount: 1, scissorCount: 1)
+    let raster = vulkan.VkPipelineRasterizationStateCreateInfo(
+        depthClampEnable: 0,
+        rasterizerDiscardEnable: 0,
+        polygonMode: vulkan.VK_POLYGON_MODE_FILL,
+        cullMode: match options.cull {
+            None => vulkan.VK_CULL_MODE_NONE,
+            Some(.Front) => vulkan.VK_CULL_MODE_FRONT_BIT,
+            Some(.Back) => vulkan.VK_CULL_MODE_BACK_BIT,
+        },
+        frontFace: vulkan.VK_FRONT_FACE_COUNTER_CLOCKWISE,
+        depthBiasEnable: 0,
+        depthBiasConstantFactor: 0.0,
+        depthBiasClamp: 0.0,
+        depthBiasSlopeFactor: 0.0,
+        lineWidth: 1.0,
+    )
+    let samples = vulkan.VkPipelineMultisampleStateCreateInfo(
+        rasterizationSamples: count_of(options.samples),
+        sampleShadingEnable: 0,
+        minSampleShading: 0.0,
+        alphaToCoverageEnable: 0,
+        alphaToOneEnable: 0,
+    )
+    let (is_needed:, under:) = match options.blend {
+        .Replace => (is_needed: false, under: vulkan.VK_BLEND_FACTOR_ZERO),
+        .Over => (is_needed: true, under: vulkan.VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA),
+        .Add => (is_needed: true, under: vulkan.VK_BLEND_FACTOR_ONE),
+    }
+    let blend: Array[vulkan.VkPipelineColorBlendAttachmentState, COLORS_MAX] = Array.filled(
+        vulkan.VkPipelineColorBlendAttachmentState(
+            blendEnable: flag(is_needed),
+            srcColorBlendFactor: vulkan.VK_BLEND_FACTOR_ONE,
+            dstColorBlendFactor: under,
+            colorBlendOp: vulkan.VK_BLEND_OP_ADD,
+            srcAlphaBlendFactor: vulkan.VK_BLEND_FACTOR_ONE,
+            dstAlphaBlendFactor: under,
+            alphaBlendOp: vulkan.VK_BLEND_OP_ADD,
+            colorWriteMask: vulkan.VK_COLOR_COMPONENT_R_BIT |
+                vulkan.VK_COLOR_COMPONENT_G_BIT |
+                vulkan.VK_COLOR_COMPONENT_B_BIT |
+                vulkan.VK_COLOR_COMPONENT_A_BIT,
+        ),
+    )
+    let blending = vulkan.VkPipelineColorBlendStateCreateInfo(
+        logicOpEnable: 0,
+        logicOp: 0,
+        attachmentCount: count,
+        pAttachments: Some(blend.as_slice().as_ptr()),
+        blendConstants: [0.0, 0.0, 0.0, 0.0],
+    )
+    let depth = options.depth else Depth(compare: Compare.Always, is_written: false)
+    let depths = vulkan.VkPipelineDepthStencilStateCreateInfo(
+        depthTestEnable: flag(options.depth is Some(_)),
+        depthWriteEnable: flag(depth.is_written),
+        depthCompareOp: comparison(depth.compare),
+        depthBoundsTestEnable: 0,
+        stencilTestEnable: 0,
+        front: NO_STENCIL,
+        back: NO_STENCIL,
+        minDepthBounds: 0.0,
+        maxDepthBounds: 1.0,
+    )
+    let set_later = [vulkan.VK_DYNAMIC_STATE_VIEWPORT, vulkan.VK_DYNAMIC_STATE_SCISSOR]
+    let dynamic = vulkan.VkPipelineDynamicStateCreateInfo(
+        dynamicStateCount: u32.from(set_later.len()),
+        pDynamicStates: Some(set_later.as_slice().as_ptr()),
+    )
+    let info = vulkan.VkGraphicsPipelineCreateInfo(
+        pNext: link(&rendering),
+        stageCount: stage_count,
+        pStages: Some(stages.as_slice().as_ptr()),
+        pVertexInputState: at(&vertex_input),
+        pInputAssemblyState: at(&assembly),
+        pViewportState: at(&viewport),
+        pRasterizationState: at(&raster),
+        pMultisampleState: at(&samples),
+        pDepthStencilState: at(&depths),
+        pColorBlendState: at(&blending),
+        pDynamicState: at(&dynamic),
+        layout: device.layout,
+        subpass: 0,
+        basePipelineIndex: -1,
+    )
+    mut handle = VkPipeline()
+    check(unsafe {
+        (device.commands.vkCreateGraphicsPipelines)(
+            device.handle,
+            vulkan.VkPipelineCache(),
+            1,
+            &info,
+            None,
+            &mut handle,
+        )
+    })?
+    handle
+}
+
+pub unsafe fn new_compute_pipeline(
+    device: &VulkanDriver,
+    shader: Shader,
+) -> Result[VkPipeline, GpuError] {
+    let code = code_of(shader)
+    let info = vulkan.VkComputePipelineCreateInfo(
+        stage: stage(vulkan.VK_SHADER_STAGE_COMPUTE_BIT, &code),
+        layout: device.layout,
+        basePipelineIndex: -1,
+    )
+    mut handle = VkPipeline()
+    check(unsafe {
+        (device.commands.vkCreateComputePipelines)(
+            device.handle,
+            vulkan.VkPipelineCache(),
+            1,
+            &info,
+            None,
+            &mut handle,
+        )
+    })?
+    handle
+}
+
+/// Those of the colors for the driver, and how many they are.
+pub fn numbers_of(of: &Formats) -> (formats: Array[i32, COLORS_MAX], count: u32) {
+    mut formats: Array[i32, COLORS_MAX] = Array.filled(vulkan.VK_FORMAT_UNDEFINED)
+    for at in 0..of.count {
+        formats[at] = number_of(of.formats[at])
+    }
+    (formats:, count: u32.from(of.count))
+}
+
+pub fn depth_number(of: &Formats) -> i32 {
+    match of.depth {
+        Some(format) => number_of(format),
+        None => vulkan.VK_FORMAT_UNDEFINED,
+    }
+}
+
+comptime NO_STENCIL = VkStencilOpState(
+    failOp: 0,
+    passOp: 0,
+    depthFailOp: 0,
+    compareOp: 0,
+    compareMask: 0,
+    writeMask: 0,
+    reference: 0,
+)
+
+fn code_of(shader: Shader) -> VkShaderModuleCreateInfo {
+    VkShaderModuleCreateInfo(codeSize: shader.spirv().len() * 4, pCode: shader.spirv().as_ptr())
+}
+
+/// Vulkan 1.4 takes the code where a module of it was asked for before.
+fn stage(stage: u32, code: &VkShaderModuleCreateInfo) -> VkPipelineShaderStageCreateInfo {
+    VkPipelineShaderStageCreateInfo(pNext: link(code), stage:, pName: "main\0".as_bytes().as_ptr())
+}

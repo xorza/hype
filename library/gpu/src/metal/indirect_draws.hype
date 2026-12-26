@@ -1,0 +1,394 @@
+//! Lists of draws that the GPU reads. Metal has no draw of as many as a number in a buffer says, so before the pass a compute shader
+//! writes each draw to a buffer of commands, which the pass then runs.
+
+@when(target.os == Os.Macos) module
+
+use core.alloc.Heap
+use core.cmp.max
+use core.iter.Iterator
+use core.marker.Copy
+use core.{mem, target}
+use core.panic.assert
+use core.target.Os
+use core.vec.Vec
+use data.{GpuData, Layout}
+use draw_pass.IndexSize
+use driver.{Indices, ListPlaces}
+use gpu_error.GpuError
+use metal.metal_commands.MetalCommands
+use metal.metal_driver.{MetalDriver, NUMBERS_AT, ROOT_AT, SAMPLERS_AT, TEXTURES_AT, in_pool}
+use metal.metal_memory
+use metal.metal_pipeline.compute_state
+use platform.macos.metal
+use platform.macos.metal.MTLSize
+use platform.macos.objective_c.{Id, class, objc_release, objc_retain}
+
+/// How many draws at once a group of the shader writes.
+comptime GROUP = MTLSize(width: 64, height: 1, depth: 1)
+/// How many draws a list has room for at least, so that short ones of several lengths share it.
+comptime ROOM_MIN = 256_u32
+/// A longer list gives its memory back once it was drawn, some 700 bytes a draw.
+comptime KEPT_MAX = 4096_u32
+
+comptime TEXT: &Str = "
+    #include <metal_stdlib>
+    using namespace metal;
+
+    struct Draw { uint vertices, instances, first_vertex, first_instance; };
+    struct IndexedDraw { uint indices, instances, first_index; int vertex_offset; uint first_instance; };
+
+    struct List {
+        command_buffer commands;
+        const device Draw* draws;
+        const device uint* count;
+        const device uint* root;
+        const device uint* textures;
+        const device uint* samplers;
+        const device uint* numbers;
+        const device uint* indices;
+        uint count_max;
+        uint kind;
+        // How many bytes an index has, or 0 where there are none.
+        uint index_size;
+        uint unused;
+        // The first draw and how many there are, for the pass.
+        packed_uint2 range;
+    };
+
+    [[kernel]] void main0(device List& list [[buffer(0)]], uint nth [[thread_position_in_grid]]) {
+        uint count = min(*list.count, list.count_max);
+        if (nth == 0) {
+            list.range = uint2(0, count);
+        }
+        if (nth >= count) {
+            return;
+        }
+        render_command command(list.commands, nth);
+        command.set_vertex_buffer(list.root, 0);
+        command.set_vertex_buffer(list.textures, 1);
+        command.set_vertex_buffer(list.samplers, 2);
+        command.set_vertex_buffer(list.numbers + nth, 3);
+        command.set_fragment_buffer(list.root, 0);
+        command.set_fragment_buffer(list.textures, 1);
+        command.set_fragment_buffer(list.samplers, 2);
+        primitive_type kind = primitive_type(list.kind);
+        if (list.index_size == 0) {
+            Draw draw = list.draws[nth];
+            command.draw_primitives(kind, draw.first_vertex, draw.vertices, draw.instances, draw.first_instance);
+            return;
+        }
+        IndexedDraw draw = reinterpret_cast<const device IndexedDraw*>(list.draws)[nth];
+        if (list.index_size == 2) {
+            const device ushort* indices = reinterpret_cast<const device ushort*>(list.indices) + draw.first_index;
+            command.draw_indexed_primitives(
+                kind, draw.indices, indices, draw.instances, draw.vertex_offset, draw.first_instance);
+        } else {
+            const device uint* indices = list.indices + draw.first_index;
+            command.draw_indexed_primitives(
+                kind, draw.indices, indices, draw.instances, draw.vertex_offset, draw.first_instance);
+        }
+    }
+"
+
+/// What the shader is given for a list.
+@derive(Copy, GpuData)
+pub struct ListRoot {
+    commands: u64,
+    draws: u64,
+    count: u64,
+    root: u64,
+    textures: u64,
+    samplers: u64,
+    numbers: u64,
+    indices: u64,
+    count_max: u32,
+    kind: u32,
+    index_size: u32,
+    unused: u32 = 0,
+    /// Which the shader writes.
+    range: Array[u32, 2] = [0, 0],
+}
+
+/// Memory for a list, by the draws there is room for.
+@derive(Copy)
+struct Room { commands: Id, count: u32, is_used: bool }
+
+/// What one thread records for the lists of a pass, in a buffer of commands of its own, as those of the pass are being recorded
+/// meanwhile.
+pub struct IndirectDraws {
+    rooms: Vec[Room],
+    /// None until the first list.
+    allocator: Id,
+    arguments: Id,
+    /// Buffers of commands, one for each pass with lists.
+    buffers: Vec[Id],
+    used: usize,
+    /// Of the pass that is being recorded, if it has a list.
+    open: Option[Open],
+    /// That of a part of a pass, which the commands of the pass take.
+    finished: Option[Id],
+}
+
+@derive(Copy)
+struct Open { buffer: Id, encoder: Id }
+
+pub unsafe fn new_state(driver: &MetalDriver) -> Id {
+    unsafe { compute_state(driver, "a list of draws", TEXT, GROUP) }
+}
+
+impl IndirectDraws {
+    pub fn new(heap: Heap) -> IndirectDraws {
+        IndirectDraws(
+            rooms: Vec.new(heap),
+            allocator: Id(),
+            arguments: Id(),
+            buffers: Vec.new(heap),
+            used: 0,
+            open: None,
+            finished: None,
+        )
+    }
+
+    pub unsafe fn end(self: &mut Self, driver: &MetalDriver) {
+        unsafe {
+            for room in &self.rooms {
+                metal_memory.end_allocation(driver, room.commands)
+            }
+            for buffer in &self.buffers {
+                objc_release(*buffer)
+            }
+            objc_release(self.arguments)
+            objc_release(self.allocator)
+        }
+    }
+
+    /// Forgets the lists, which are drawn.
+    pub unsafe fn reset(self: &mut Self, driver: &MetalDriver) {
+        if self.allocator.number == 0 && self.rooms.is_empty() {
+            return
+        }
+        unsafe {
+            mut at = 0_usize
+            while at < self.rooms.len() {
+                if self.rooms[at].count > KEPT_MAX {
+                    metal_memory.end_allocation(driver, self.rooms.remove(at).commands)
+                } else {
+                    self.rooms[at].is_used = false
+                    at += 1
+                }
+            }
+            let reset = driver.methods.commands.reset
+            if self.allocator.number != 0 {
+                (reset.call)(self.allocator, reset.name)
+            }
+        }
+        self.used = 0
+        self.finished = None
+    }
+
+    /// Room for `count` draws, and the number by which the shader finds it.
+    unsafe fn room(self: &mut Self, driver: &MetalDriver, count: u32) -> Result[Id, GpuError] {
+        let found = self.rooms.iter().position(|room| !room.is_used && room.count >= count)
+        if found is Some(at) {
+            self.rooms[at].is_used = true
+            return Ok(self.rooms[at].commands)
+        }
+        let count = 1_u32 << (32 - (max(count, ROOM_MIN) - 1).leading_zeros())
+        let commands = unsafe { new_commands(driver, count)? }
+        self.rooms.push(Room(commands:, count:, is_used: true))
+        Ok(commands)
+    }
+
+    /// The encoder of what goes before the pass.
+    unsafe fn encoder(self: &mut Self, driver: &MetalDriver) -> Result[Id, GpuError] {
+        if self.open is Some(open) {
+            return Ok(open.encoder)
+        }
+        let methods = &driver.methods
+        let (device:, commands:) = (device: &methods.device, commands: &methods.commands)
+        unsafe {
+            if self.allocator.number == 0 {
+                let new = device.newCommandAllocator
+                self.allocator = (new.call)(driver.device, new.name)
+                self.arguments = driver.new_arguments()
+                if self.allocator.number == 0 || self.arguments.number == 0 {
+                    fail GpuError.OutOfMemory
+                }
+            }
+            if self.used == self.buffers.len() {
+                let new = device.newCommandBuffer
+                let buffer = (new.call)(driver.device, new.name)
+                if buffer.number == 0 {
+                    fail GpuError.OutOfMemory
+                }
+                self.buffers.push(buffer)
+            }
+            let buffer = self.buffers[self.used]
+            self.used += 1
+            let begin = commands.beginCommandBufferWithAllocator_
+            (begin.call)(buffer, begin.name, self.allocator)
+            let encoder = in_pool(|| {
+                let new = commands.computeCommandEncoder
+                objc_retain((new.call)(buffer, new.name))
+            })
+            // The draws and their count may be what a shader wrote just before.
+            let wait = commands.barrierAfterQueueStages_beforeStages_visibilityOptions_
+            (wait.call)(
+                encoder,
+                wait.name,
+                metal.MTLStageAll,
+                metal.MTLStageDispatch,
+                metal.MTL4VisibilityOptionDevice,
+            )
+            (commands.setArgumentTable_.call)(
+                encoder,
+                commands.setArgumentTable_.name,
+                self.arguments,
+            )
+            (commands.setComputePipelineState_.call)(
+                encoder,
+                commands.setComputePipelineState_.name,
+                driver.list_state,
+            )
+            self.open = Some(Open(buffer:, encoder:))
+            Ok(encoder)
+        }
+    }
+
+    /// Ends what goes before the pass, and gives it, if there is any.
+    pub unsafe fn finish(self: &mut Self, driver: &MetalDriver) -> Option[Id] {
+        unsafe { self.close(driver) }
+        self.take_finished()
+    }
+
+    pub fn take_finished(self: &mut Self) -> Option[Id] {
+        mem.replace(&mut self.finished, None)
+    }
+
+    pub unsafe fn close(self: &mut Self, driver: &MetalDriver) {
+        let Open(buffer:, encoder:) = mem.replace(&mut self.open, None) else { return }
+        let commands = &driver.methods.commands
+        unsafe {
+            let show = commands.barrierAfterStages_beforeQueueStages_visibilityOptions_
+            (show.call)(
+                encoder,
+                show.name,
+                metal.MTLStageDispatch,
+                metal.MTLStageAll,
+                metal.MTL4VisibilityOptionDevice,
+            )
+            (commands.endEncoding.call)(encoder, commands.endEncoding.name)
+            objc_release(encoder)
+            (commands.endCommandBuffer.call)(buffer, commands.endCommandBuffer.name)
+        }
+        self.finished = Some(buffer)
+    }
+}
+
+/// Draws `list` in the pass, by the pipeline and the root that were set. `memory` is for what the shader reads and writes, at an
+/// address that the GPU knows.
+pub unsafe fn draw_list(
+    commands: &mut MetalCommands,
+    driver: &MetalDriver,
+    indices: Option[Indices],
+    list: ListPlaces,
+    write: fn(ListRoot) -> Option[u64],
+) -> Result[(), GpuError] {
+    let ListPlaces(draws:, count:, count_max:) = list
+    let pass = commands.pass() else { return Ok(()) }
+    if count_max == 0 {
+        return Ok(())
+    }
+    let methods = &driver.methods
+    unsafe {
+        let room = commands.indirect.room(driver, count_max)?
+        let encoder = commands.indirect.encoder(driver)?
+        let id = methods.resource.gpuResourceID
+        let (indices: indices_at, size: index_size) = match indices {
+            Some(Indices(place:, size: .Two)) => (indices: place.address, size: 2_u32),
+            Some(Indices(place:, size: .Four)) => (indices: place.address, size: 4),
+            None => (indices: 0, size: 0),
+        }
+        let root = ListRoot(
+            commands: (id.call)(room, id.name).number,
+            draws: draws.address,
+            count: count.address,
+            root: commands.root,
+            textures: driver.table.textures.address,
+            samplers: driver.table.samplers.address,
+            numbers: driver.numbers.address,
+            indices: indices_at,
+            count_max:,
+            kind: u32.from(commands.pipeline.kind),
+            index_size:,
+        )
+        // Where there is no memory, the recording knows.
+        let address = write(root) else { return Ok(()) }
+        let (encoding:, drawing:) = (encoding: &methods.commands, drawing: &methods.pass)
+        (encoding.setAddress_atIndex_.call)(
+            commands.indirect.arguments,
+            encoding.setAddress_atIndex_.name,
+            address,
+            ROOT_AT,
+        )
+        let run = encoding.dispatchThreads_threadsPerThreadgroup_
+        let threads = MTLSize(width: usize.from(count_max), height: 1, depth: 1)
+        (run.call)(encoder, run.name, threads, GROUP)
+        let execute = drawing.executeCommandsInBuffer_indirectBuffer_
+        (execute.call)(pass, execute.name, room, address + RANGE_AT)
+    }
+    Ok(())
+}
+
+/// Where `ListRoot.range` is.
+comptime RANGE_AT = 80_u64
+
+test "the range of a list is the last of what the shader is given" {
+    assert(ListRoot.layout().size == usize.from(RANGE_AT) + 8)
+}
+
+unsafe fn new_commands(driver: &MetalDriver, count: u32) -> Result[Id, GpuError] {
+    let set = &driver.methods.descriptor
+    unsafe {
+        let info = driver.methods.object.of(class("MTLIndirectCommandBufferDescriptor\0"))
+        (set.setCommandTypes_.call)(
+            info,
+            set.setCommandTypes_.name,
+            metal.MTLIndirectCommandTypeDraw | metal.MTLIndirectCommandTypeDrawIndexed,
+        )
+        // All but what tells one draw from another is as the pass has it.
+        for method in &[
+            set.setInheritPipelineState_,
+            set.setInheritDepthStencilState_,
+            set.setInheritDepthBias_,
+            set.setInheritDepthClipMode_,
+            set.setInheritCullMode_,
+            set.setInheritFrontFacingWinding_,
+            set.setInheritTriangleFillMode_,
+        ] {
+            (method.call)(info, method.name, true)
+        }
+        (set.setInheritBuffers_.call)(info, set.setInheritBuffers_.name, false)
+        (set.setMaxVertexBufferBindCount_.call)(
+            info,
+            set.setMaxVertexBufferBindCount_.name,
+            NUMBERS_AT + 1,
+        )
+        (set.setMaxFragmentBufferBindCount_.call)(
+            info,
+            set.setMaxFragmentBufferBindCount_.name,
+            NUMBERS_AT + 1,
+        )
+        let new =
+            driver.methods.device.newIndirectCommandBufferWithDescriptor_maxCommandCount_options_
+        let commands = (new.call)(
+            driver.device,
+            new.name,
+            info,
+            usize.from(count),
+            metal.MTLResourceStorageModePrivate | metal.MTLResourceHazardTrackingModeUntracked,
+        )
+        objc_release(info)
+        metal_memory.keep(driver, commands)
+    }
+}

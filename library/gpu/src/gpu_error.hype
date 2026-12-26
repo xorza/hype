@@ -14,8 +14,6 @@ export enum GpuError {
     NoVulkan,
     /// Its Vulkan has not every command of the version that it says it has.
     NoCommand,
-    /// This library uses no GPU on this system yet.
-    NotSupported,
     /// No device of the machine has what every program needs.
     NoDevice,
     /// The device, or the system, cannot show pictures on this surface.
@@ -34,7 +32,7 @@ export enum GpuError {
 @derive(Copy)
 @non_exhaustive
 export enum Lack {
-    /// `VK_KHR_swapchain_maintenance1`, or what it stands on.
+    /// `VK_KHR_swapchain`, or what it stands on.
     Swapchain,
     /// A way from this device to the kind of surface.
     Surface,
@@ -49,7 +47,8 @@ impl GpuError {
         match error {
             .NoVulkan => GpuError.NoVulkan,
             .NoCommand(_) => GpuError.NoCommand,
-            .NotSupported => GpuError.NotSupported,
+            // It is given on macOS alone, whose driver is of Metal.
+            .NotSupported => GpuError.NoVulkan,
         }
     }
 
@@ -79,9 +78,8 @@ impl Show for GpuError {
         match self {
             .NoVulkan => out.write("the system has no Vulkan"),
             .NoCommand => out.write("the system's Vulkan lacks commands of its own version"),
-            .NotSupported => out.write("no GPU is used on this system yet"),
             .NoDevice => out.write(
-                "no device of this machine has Vulkan 1.4 with all that is needed of it",
+                "no GPU of this machine has all that is needed of Vulkan 1.4, or on a Mac Metal 4",
             ),
             .CannotPresent(lacks) => out.write(
                 "the device cannot present to this surface: ${lacks}",
@@ -97,7 +95,7 @@ impl Show for GpuError {
 impl Show for Lack {
     fn show(self: &Self, out: &mut Writer) {
         out.write(match self {
-            .Swapchain => "there is no `VK_KHR_swapchain_maintenance1`",
+            .Swapchain => "there is no `VK_KHR_swapchain`",
             .Surface => "it takes no surface of this kind",
             .Format => "it has no format of 8 bits encoded as sRGB",
             .Opaque => "what is behind it would be seen",

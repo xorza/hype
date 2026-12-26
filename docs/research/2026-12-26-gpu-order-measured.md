@@ -31,3 +31,23 @@ The time to record a pass of draws that are each given 36 bytes, the least of 15
 | 100,000 | 14.4 ms | 10.5 ms | 9.5 ms | 6.7 ms | 7.6 ms |
 
 A draw takes 140 to 250 ns of one thread, and parts are worth it from some thousands of draws on.
+
+## A second queue
+
+What a queue for compute beside the one that draws gives, by a dispatch of 4,096 groups of 64 that does nothing but multiply and add, and a pass that blends rectangles
+over 2,048 × 2,048 pixels of 16-bit floats. Each time is the least of 10 or 12, in ms. The first number is when both are done, and in brackets when the pass
+is, which is submitted second.
+
+| GPU | Dispatch | Pass | in turn | overlapping | two queues |
+|---|---|---|---|---|---|
+| Integrated, Mesa on Linux, with one queue | 39 | 22 | 61 | 61 | – |
+| | 118 | 22 | 139 | 140 | – |
+| Integrated, AMD's driver on Windows, with queues for compute | 11 | 8.1 | 18 | 17 | 18 (18) |
+| | 30 | 8.1 | 37 | 36 | 38 (38) |
+| | 11 | 22 | 33 | 33 | 33 (33) |
+| Apple's before the M3, Metal 4 | 19 | 2.0 | 20 | – | 20 (20) |
+| | 56 | 1.9 | 57 | – | 58 (23) |
+| | 19 | 5.1 | 23 | – | 23 (23) |
+
+- A second queue has nothing done sooner on any of them. The pass still waits for the dispatch, wholly on AMD's and for some 20 ms on Apple's.
+- No discrete GPU was measured. The pass of the last three rows is one of Objective-C, with fewer instructions than that of the others.

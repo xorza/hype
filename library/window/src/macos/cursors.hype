@@ -1,0 +1,90 @@
+//! What the system has for each look of the pointer.
+
+@when(target.os == Os.Macos) module
+
+use core.marker.Copy
+use core.target
+use core.target.Os
+use cursor.Cursor
+use platform.macos.app_kit
+use platform.macos.app_kit.{AppKitMethods, CursorMethods}
+use platform.macos.core_graphics.{CGPoint, CGSize}
+use platform.macos.objective_c.{Id, Method, Selector, class, objc_release}
+
+/// One with nothing to see, which the caller releases.
+pub unsafe fn new_hidden(methods: &AppKitMethods) -> Id {
+    let make = &methods.cursor
+    let alloc = methods.object.alloc
+    unsafe {
+        let image = (make.initWithSize_.call)(
+            (alloc.call)(class("NSImage\0"), alloc.name),
+            make.initWithSize_.name,
+            CGSize(width: 1.0, height: 1.0),
+        )
+        let cursor = (make.initWithImage_hotSpot_.call)(
+            (alloc.call)(class("NSCursor\0"), alloc.name),
+            make.initWithImage_hotSpot_.name,
+            image,
+            CGPoint(),
+        )
+        objc_release(image)
+        cursor
+    }
+}
+
+/// Who gives a look: a method of the class, or one by which a frame is resized at these edges.
+@derive(Copy)
+enum Look {
+    Own(method: Method[extern fn(Id, Selector) -> Id]),
+    Edge(edges: usize, directions: usize),
+}
+
+/// The system's own that says the same, or the nearest to it, as it has fewer than CSS.
+pub unsafe fn cursor_of(methods: &CursorMethods, cursor: Cursor, hidden: Id) -> Id {
+    let top = app_kit.NSCursorFrameResizePositionTop
+    let left = app_kit.NSCursorFrameResizePositionLeft
+    let bottom = app_kit.NSCursorFrameResizePositionBottom
+    let right = app_kit.NSCursorFrameResizePositionRight
+    let out = app_kit.NSCursorFrameResizeDirectionsOutward
+    let both = app_kit.NSCursorFrameResizeDirectionsAll
+    let look = match cursor {
+        .Hidden => return hidden,
+        .Default | .Wait | .Progress | .Help => Look.Own(methods.arrowCursor),
+        .ContextMenu => Look.Own(methods.contextualMenuCursor),
+        .Pointer => Look.Own(methods.pointingHandCursor),
+        .Crosshair | .Cell => Look.Own(methods.crosshairCursor),
+        .Text => Look.Own(methods.IBeamCursor),
+        .VerticalText => Look.Own(methods.IBeamCursorForVerticalLayout),
+        .Alias => Look.Own(methods.dragLinkCursor),
+        .Copy => Look.Own(methods.dragCopyCursor),
+        .NoDrop | .NotAllowed => Look.Own(methods.operationNotAllowedCursor),
+        .Grab | .Move | .AllScroll => Look.Own(methods.openHandCursor),
+        .Grabbing => Look.Own(methods.closedHandCursor),
+        .ColResize => Look.Own(methods.columnResizeCursor),
+        .RowResize => Look.Own(methods.rowResizeCursor),
+        .ZoomIn => Look.Own(methods.zoomInCursor),
+        .ZoomOut => Look.Own(methods.zoomOutCursor),
+        .EResize => Look.Edge(edges: right, directions: out),
+        .WResize => Look.Edge(edges: left, directions: out),
+        .NResize => Look.Edge(edges: top, directions: out),
+        .SResize => Look.Edge(edges: bottom, directions: out),
+        .NeResize => Look.Edge(edges: top | right, directions: out),
+        .NwResize => Look.Edge(edges: top | left, directions: out),
+        .SeResize => Look.Edge(edges: bottom | right, directions: out),
+        .SwResize => Look.Edge(edges: bottom | left, directions: out),
+        .EwResize => Look.Edge(edges: right, directions: both),
+        .NsResize => Look.Edge(edges: top, directions: both),
+        .NeswResize => Look.Edge(edges: top | right, directions: both),
+        .NwseResize => Look.Edge(edges: top | left, directions: both),
+    }
+    let of = class("NSCursor\0")
+    unsafe {
+        match look {
+            .Own(method) => (method.call)(of, method.name),
+            .Edge(edges:, directions:) => {
+                let make = methods.frameResizeCursorFromPosition_inDirections_
+                (make.call)(of, make.name, edges, directions)
+            },
+        }
+    }
+}

@@ -1,15 +1,25 @@
 # `hype.window`
 
 Windows and what a person does to them. `Desktop.run` calls the program with a `Session`, and `Session.run` tells it of each `Event`.
-[`examples/triangle`](../../examples/triangle/src/main.hype) is a whole program. Wayland is there; on macOS and Windows `Desktop.run`
-gives `NotSupported`, until each has its part of the [proposal](../../docs/proposal-windows-and-gpu.md).
+[`examples/triangle`](../../examples/triangle/src/main.hype) is a whole program. The desktops are Wayland, Windows 11 and macOS 26.
 
-`windows.hype` is what each system does for a session, a trait, and `system.hype` alone tells the systems apart. `linux/desktop.hype`
+`windows.hype` is what each system does for a session, a trait, and `system.hype` alone tells the systems apart. What they have in common
+stands beside the two: `pace.hype`, when a window is drawn, `news.hype`, what its program is still to be told of it, `mouse.hype`, what the
+pointer is over, `main_keys.hype`, the numbers of the first keys, and `utf16.hype`, places in a text that a system counts in units of 16 bits. `linux/desktop.hype`
 has the connection and the loop, `linux/toplevel.hype` one window by its objects, and `linux/shape.hype`, which asks the system for
 nothing, how large it is and when it is drawn. `linux/seat.hype` has what a person has at hand, a file for each device, and
 `linux/layout.hype` what the keys of their layout give, by libxkbcommon. `linux/title_bar.hype` is the title bar where the program
 has to draw it, and `linux/bar_look.hype` its picture and what is where on it.
 
+`win32/win32_windows.hype` has the window function and the loop, and `win32/frame.hype` one window. A file stands beside them for each thing that a
+person has at hand, and `win32/clock.hype` says when the screen takes the next picture.
+
+`macos/mac_windows.hype` has the loop, `macos/view.hype` the methods that AppKit calls, and `macos/session_state.hype` what both work on. `macos/frame.hype` is one
+window, and a file stands beside them for each thing that a person has at hand.
+
+- **Wayland, Windows 11 and macOS 26, and nothing older.** Refused: X11 and Windows 10.
+- **The library runs the loop and calls the program**, so a window is drawn while it is resized. Refused: the program asks for events, by which it stands still on
+  Windows and macOS until the button is up; the windows on a thread of the library's, which macOS has only as the first one, where `main` runs.
 - **Two calls, `Desktop.run` for what is there and `Session.run` for the loop**: windows and what is drawn to them are opened between the
   two and closed after the loop, by `defer`. Refused: one that has the loop too and keeps what the program opened in a value it hands from
   event to event, by which a `@must_close` value has no block to be closed in.
@@ -58,3 +68,63 @@ has to draw it, and `linux/bar_look.hype` its picture and what is where on it.
 - **The bar has no title in it, and it is dark.** Letters take a rasterizer and the person's fonts, and which of dark and light the person has
   is told by D-Bus alone; [`sctk-adwaita`](https://github.com/PolyMeilex/sctk-adwaita), whose measures these are close to, brings libraries for
   both. The title is where the desktop lists its windows.
+
+## Windows
+
+- **The program is told from within Windows' own loops too.** While the person moves or resizes a window, or has its menu open, Windows waits for
+  them and calls only the window function. What is told there goes to the program at once, so a window is drawn as it is resized. What the
+  program itself does calls that function as well, and is told once the program is done with the event it has. Refused: a thread for the windows,
+  which AppKit does not take; a timer that draws, by which a new size is drawn late.
+- **No reference to the session is held over a call to Windows that may call the window function.** The session is behind a pointer for that.
+- **The pace is a timer set to the compositor's next picture**, by
+  [`DwmGetCompositionTimingInfo`](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmgetcompositiontiminginfo) and a
+  timer of high resolution, which the loop waits for together with messages. Refused: `DwmFlush`, which keeps the thread from the messages; the
+  swapchain's own wait, by which a window that draws nothing has no pace. Cost: it is the pace of the primary monitor, whichever a window is on.
+- **A window is cloaked until its first picture**, so it is never seen empty, as on Wayland. It has the keys by then, and not the pointer.
+- **What another thread raises is a message to a window that nobody sees**, as the loop that resizes a window takes nothing but messages.
+- **AltGr is no Alt and no Control.** Windows says that both are held. The Control that comes with it is told apart by the time of its message, as
+  [GLFW](https://github.com/glfw/glfw/blob/master/src/win32_window.c) does.
+- **What the keys of a layout give is read once, when it is taken**, at each of its levels, as to ask Windows for a character after a dead key
+  loses the accent. What is typed comes from `WM_CHAR`, by which Windows puts the characters together itself.
+- **Text is composed by `imm32`**, which each method of input answers to. Refused for now: the Text Services Framework, some thirty interfaces of
+  COM, whose gain is that a method of input reads the text around the caret. So `TextArea.around` says nothing here, and there is no
+  `DeleteAround`.
+- **The clipboard is tried again for half a second** where another program has it open, by a timer. A line ends there by `\r\n` and in the program by
+  `\n`.
+- **`tests/window/desktop.py` does as a person does**, by `SendInput`, on a real desktop, as Windows tells nobody else what is on the screen. Two
+  things can't be done from outside and are tests of the package: another scale, and where the caret of a method of input is.
+
+## macOS
+
+- **The loop is this library's, by [`nextEventMatchingMask:`](https://developer.apple.com/documentation/appkit/nsapplication/nextevent(matching:until:inmode:dequeue:))
+  and `sendEvent:`**, as [SDL](https://github.com/libsdl-org/SDL/blob/main/src/video/cocoa/SDL_cocoaevents.m) has it, so `Session.run` comes back and may run again.
+  Refused: `[NSApp run]`, which ends once for a program, and ends the program with it where the person chooses Quit.
+- **The program is told from within AppKit's own loops too**, of an edge that is held as of a menu that is open, by an observer of the run loop that is called before
+  the thread waits, in the common modes. A program that ends its loop there has the person let go of the edge or the menu, as those loops wait on
+  otherwise.
+- **No reference to the session is held over a call that may have AppKit call the view**, as on Windows. The session is behind a pointer for that.
+- **A new size is drawn as AppKit asks for it, by `updateLayer`, and its picture is presented [with the
+  transaction](https://developer.apple.com/documentation/quartzcore/cametallayer/presentswithtransaction) that resizes the window**, so the two are seen together. Any other
+  picture is presented by itself, as the transaction costs a wait for the GPU.
+- **The pace is a [`CADisplayLink` of the view](https://developer.apple.com/documentation/appkit/nsview/displaylink(target:selector:))**, which follows the window from
+  screen to screen, and is paused while nobody waits to draw. On a screen that is off it never ticks, and nothing is drawn. Refused: `CVDisplayLink`, which
+  Apple gave up and which calls from a thread of its own.
+- **A window is ordered to the front with its first picture**, so it is never seen empty, and the first one brings the program before the others.
+- **Fullscreen is the system's own, on a space of its own**, which takes it a moment. What the program asks of the window meanwhile is done once it is there. A window
+  that is fullscreen already stays on its monitor.
+- **Quit, in the menu and in the Dock, and the end of the person's session are the close of each window**, which is up to the program. So a person who logs out is told by the
+  system that the program goes on, until it ends.
+- **The program has the least menu that a Mac's program has**: Hide, Hide Others, Show All and Quit, whose keys the program is not told of.
+- **Each other key is the program's, by `performKeyEquivalent:`**, which AppKit asks first. macOS 26 keeps Control and Tab to itself where only `keyDown:` is there, and 27
+  does not. Refused: a list of the keys to save so, as [Qt](https://code.qt.io/cgit/qt/qtbase.git/tree/src/plugins/platforms/cocoa/qnsview_keys.mm) has it.
+- **Keys go to a method of input only while there is a text area**, and a password goes to none. Elsewhere the library turns them into characters by
+  [`UCKeyTranslate`](https://developer.apple.com/documentation/coreservices/1390584-uckeytranslate), so a held key repeats, and offers no accents, in a game. A key that
+  a method of input took is not told.
+- **Option chooses characters, and types them**, and is told as Alt all the same.
+- **An `NSTextInputClient` is asked for the text around the caret**, so there is `DeleteAround` here, by which the accents of a held key take the place of its letter.
+- **Reading the clipboard may have the system ask the person**, where another program wrote it. The program stands still until they answer, and is told None where they refuse.
+- **A cursor that a Mac lacks is the arrow.** Refused: those that AppKit has and does not declare, as
+  [winit](https://github.com/rust-windowing/winit) takes them.
+- **There is no touch**, as no Mac has a screen that is touched.
+- **`tests/window/mac_desktop.py` gives the program its events from inside**, by a library that is loaded into it, as macOS lets nobody post them from outside without the
+  person's leave. It reads the window as the system shows it, or, on a screen that is off, the picture that was presented.

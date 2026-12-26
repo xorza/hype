@@ -1,0 +1,79 @@
+//! Where the meshes are that rays are sent against.
+
+use core.marker.Copy
+use core.ops.Destroy
+use core.panic.panic
+use data.Address
+use device.{Device, Garbage}
+use driver.{RayHandle, RayShape}
+use gpu_error.GpuError
+use memory.Place
+use ray_mesh.RayMesh
+
+/// What a shader sends rays through: meshes, each in its place, as `Commands.build_ray_scene` last put them. Only a device with
+/// `GpuFeature.RayQueries` has it.
+export struct RayScene {
+    device: &Device,
+    pub handle: RayHandle,
+    place: Place,
+    pub options: RaySceneOptions,
+}
+
+@derive(Copy)
+export struct RaySceneOptions {
+    /// What a message names it by.
+    export label: &Str,
+    /// How many meshes it ever has at most, one at least.
+    export instances_max: u32,
+}
+
+/// A mesh in a scene, which may have it several times.
+@derive(Copy)
+export struct RayInstance {
+    /// It was built before the scene is, and has to be there for as long as the scene is used.
+    export mesh: &RayMesh,
+    /// Three rows, by which a place in the mesh is one in the scene: each row times x, y, z and 1 is one number of it.
+    export transform: Array[Array[f32, 4], 3] = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+    ],
+    /// What a shader that hits it is told, `RAY_ID_MAX` at most.
+    export id: u32 = 0,
+    /// A ray meets it only if its own mask has a bit that this one has too.
+    export mask: u8 = 0xff,
+}
+
+/// As much as a number of 24 bits holds, which Vulkan has for it.
+export comptime RAY_ID_MAX = 16_777_215_u32
+/// How many meshes a scene has at most, on each device that has ray queries.
+export comptime RAY_INSTANCES_MAX = 16_777_215_u32
+
+impl RayScene {
+    export fn new(
+        device: &Device,
+        options: RaySceneOptions,
+    ) -> Result[RayScene, GpuError] from (device, options) {
+        let RaySceneOptions(label:, instances_max:) = options
+        if instances_max == 0 {
+            panic("the scene `${label}` holds nothing")
+        }
+        if instances_max > RAY_INSTANCES_MAX {
+            panic("the scene `${label}` has more than ${RAY_INSTANCES_MAX} meshes")
+        }
+        let (handle:, place:) = device.take_rays(&RayShape.Scene(instances_max))?
+        Ok(RayScene(device:, handle:, place:, options:))
+    }
+
+    /// For the shaders of what is submitted while this is there. GLSL has it as a `uint64_t`, of which it makes an
+    /// `accelerationStructureEXT`, and Metal as an `instance_acceleration_structure`.
+    export fn address(self: &Self) -> Address[RayScene] {
+        Address(number: self.handle.address)
+    }
+}
+
+impl Destroy for RayScene {
+    fn destroy(self: &mut Self) {
+        self.device.retire(Garbage.Rays(handle: self.handle, place: self.place))
+    }
+}

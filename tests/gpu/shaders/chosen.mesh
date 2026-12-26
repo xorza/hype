@@ -1,0 +1,41 @@
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_mesh_shader : require
+#extension GL_EXT_scalar_block_layout : require
+
+struct Rect {
+    // Its lower left corner and its upper right one.
+    vec4 place;
+    vec4 color;
+    float depth;
+};
+
+layout(buffer_reference, scalar) readonly buffer Rects { Rect at[]; };
+
+layout(push_constant, scalar) uniform Root {
+    Rects rects;
+} root;
+
+// Which rectangles the task chose.
+struct Chosen { uint nth[4]; };
+taskPayloadSharedEXT Chosen chosen;
+
+layout(local_size_x = 4) in;
+layout(triangles, max_vertices = 4, max_primitives = 2) out;
+
+layout(location = 0) out flat vec4 color[];
+
+// Each thread gives the corner of its number: lower left, lower right, upper left and upper right.
+void main() {
+    SetMeshOutputsEXT(4, 2);
+    uint corner = gl_LocalInvocationIndex;
+    Rect rect = root.rects.at[chosen.nth[gl_WorkGroupID.x]];
+    gl_MeshVerticesEXT[corner].gl_Position = vec4(
+        (corner & 1) == 0 ? rect.place.x : rect.place.z,
+        (corner & 2) == 0 ? rect.place.y : rect.place.w,
+        rect.depth, 1);
+    color[corner] = rect.color;
+    if (corner < 2) {
+        gl_PrimitiveTriangleIndicesEXT[corner] = corner == 0 ? uvec3(0, 1, 2) : uvec3(2, 1, 3);
+    }
+}

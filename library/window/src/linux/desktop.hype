@@ -67,7 +67,9 @@ pub fn connect(heap: Heap) -> Result[Box[dyn Windows], DesktopError] {
             wayland.wl_display_disconnect(display)
             fail DesktopError.Refused(code)
         }
-        let windows = LinuxWindows(state: State.new(heap, display, Alarm(number: alarm_file)))
+        let windows = LinuxWindows(
+            state: State.new(heap, display, Alarm(number: isize.from(alarm_file))),
+        )
         // The first gives the globals, and the second what these say of themselves.
         roundtrip(windows.state)?
         roundtrip(windows.state)?
@@ -108,7 +110,7 @@ unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result[(), De
         let timeout_ms = if is_done(&*state) { 0 } else { (*state).left_ms() }
         let is_full = wayland.wl_display_flush(display) < 0 && system.errno() == system.EAGAIN
         let of_display = if is_full { system.POLLIN | system.POLLOUT } else { system.POLLIN }
-        let alarm_file = (*state).waker.alarm().number
+        let alarm_file = i32.from((*state).waker.alarm().number)
         let files = &mut (*state).files
         files.clear()
         files.push(system.pollfd(fd: wayland.wl_display_get_fd(display), events: of_display))

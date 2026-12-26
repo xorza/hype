@@ -1,0 +1,44 @@
+//! What the keys of the person's layout give, of Text Input Sources and Unicode Utilities.
+
+@when(target.os == Os.Macos) module
+
+use core.target
+use core.target.Os
+use macos.objective_c.Id
+
+/// The layout by which the keys type, also while a method of input has them, or 0. The caller releases it.
+export unsafe extern "/System/Library/Frameworks/Carbon.framework/Carbon" fn TISCopyCurrentKeyboardLayoutInputSource() -> Id
+/// The last one with Latin letters that the person had.
+export unsafe extern "/System/Library/Frameworks/Carbon.framework/Carbon" fn TISCopyCurrentASCIICapableKeyboardLayoutInputSource() -> Id
+/// It is there as long as `source`.
+export unsafe extern "/System/Library/Frameworks/Carbon.framework/Carbon" fn TISGetInputSourceProperty(
+    source: Id,
+    key: Id,
+) -> Id
+export unsafe extern "/System/Library/Frameworks/Carbon.framework/Carbon" fn TISCreateInputSourceList(
+    properties: Id,
+    has_all: bool,
+) -> Id
+export unsafe extern "/System/Library/Frameworks/Carbon.framework/Carbon" let kTISPropertyUnicodeKeyLayoutData: Id
+export unsafe extern "/System/Library/Frameworks/Carbon.framework/Carbon" let kTISPropertyInputSourceID: Id
+export unsafe extern "/System/Library/Frameworks/Carbon.framework/Carbon" fn LMGetKbdType() -> u8
+/// How the keys stand on a keyboard of this type.
+export unsafe extern "/System/Library/Frameworks/Carbon.framework/Carbon" fn KBGetLayoutType(
+    kind: i16,
+) -> u32
+export unsafe extern "/System/Library/Frameworks/Carbon.framework/Carbon" fn UCKeyTranslate(
+    layout: *u8,
+    key: u16,
+    action: u16,
+    modifiers: u32,
+    keyboard: u32,
+    options: u32,
+    dead: *mut u32,
+    typed_max: usize,
+    typed_len: *mut usize,
+    typed: *mut u16,
+) -> i32
+
+export comptime kUCKeyActionDown = 0_u16
+/// `ISO `, whose key beside the left Shift other keyboards do not have.
+export comptime kKeyboardISO = 0x4953_4f20_u32

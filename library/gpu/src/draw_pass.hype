@@ -1,25 +1,30 @@
 //! What a pass draws, recorded one draw after another.
 
 use buffer.Buffer
+use commands.{DispatchArguments, GROUPS_MAX}
+use core.cmp.Eq
 use core.marker.Copy
 use core.panic.panic
 use data.{Address, GpuData, Layout}
 use device.Device
+use driver.{CommandsHandle, Driver, Indices, ListPlaces}
 use pipeline.{DrawPipeline, Formats}
 use platform.surface.Pixels
-use platform.vulkan
-use platform.vulkan.{DeviceCommands, VkCommandBuffer}
-use recorder.{Recording, set_root}
+use recorder.Recording
 
 /// A pass that is being recorded, in which one draw follows another: where they cover each other, the later one is on top.
 export struct DrawPass {
     device: &Device,
     recording: &mut Recording,
-    buffer: VkCommandBuffer,
+    commands: CommandsHandle,
     formats: Formats,
     size: Pixels,
-    has_pipeline: bool,
+    pipeline: Option[Kind],
 }
+
+/// What the pipeline that was set draws.
+@derive(Copy, Eq)
+enum Kind { Vertices, Meshes }
 
 /// What a draw takes of its vertices, of which each shader knows its own by its number.
 @derive(Copy)
@@ -57,6 +62,9 @@ export struct IndexedDrawArguments {
 /// How many draws a list has at most, on each device of Vulkan 1.4.
 export comptime DRAWS_MAX = 65_535_u32
 
+/// How many groups `draw_meshes` starts at most, on each device that has mesh shaders.
+export comptime MESH_GROUPS_MAX = 4_194_304_u32
+
 /// The draws of a buffer, as many as a number says that the GPU reads too.
 @derive(Copy)
 export struct DrawList[T: GpuData] {
@@ -68,43 +76,38 @@ export struct DrawList[T: GpuData] {
     export count_max: u32,
 }
 
+/// How many bytes an index of a vertex has.
+@derive(Copy)
+export enum IndexSize { Two, Four }
+
 /// What an index of a vertex may be.
 export trait Index: GpuData {
-    fn index_type() -> i32
+    fn index_size() -> IndexSize
 }
 
 impl Index for u16 {
-    fn index_type() -> i32 {
-        vulkan.VK_INDEX_TYPE_UINT16
+    fn index_size() -> IndexSize {
+        IndexSize.Two
     }
 }
 
 impl Index for u32 {
-    fn index_type() -> i32 {
-        vulkan.VK_INDEX_TYPE_UINT32
+    fn index_size() -> IndexSize {
+        IndexSize.Four
     }
 }
 
 impl DrawPass {
-    /// One that draws to all of what is `size` large, by `buffer`.
+    /// One that draws to all of what is `size` large, by `commands`.
     pub fn new(
         device: &Device,
         recording: &mut Recording,
-        buffer: VkCommandBuffer,
+        commands: CommandsHandle,
         formats: Formats,
         size: Pixels,
     ) -> DrawPass from (device, recording) {
-        // From the bottom up, so that y goes up on every GPU as it does on Metal's.
-        let viewport = vulkan.VkViewport(
-            x: 0.0,
-            y: f32.from(size.height),
-            width: f32.from(size.width),
-            height: -f32.from(size.height),
-            minDepth: 0.0,
-            maxDepth: 1.0,
-        )
-        unsafe { (device.commands.vkCmdSetViewport)(buffer, 0, 1, &viewport) }
-        let pass = DrawPass(device:, recording:, buffer:, formats:, size:, has_pipeline: false)
+        unsafe { device.driver.set_area(commands, size) }
+        let pass = DrawPass(device:, recording:, commands:, formats:, size:, pipeline: None)
         pass.set_clip(0, 0, size)
         pass.move()
     }
@@ -120,14 +123,8 @@ impl DrawPass {
                 "the pipeline `${pipeline.label}` draws to pictures of other formats than the pass has",
             )
         }
-        self.has_pipeline = true
-        unsafe {
-            (self.commands().vkCmdBindPipeline)(
-                self.buffer,
-                vulkan.VK_PIPELINE_BIND_POINT_GRAPHICS,
-                pipeline.handle,
-            )
-        }
+        self.pipeline = Some(if pipeline.is_of_meshes { Kind.Meshes } else { Kind.Vertices })
+        unsafe { self.driver().set_draw_pipeline(self.commands, pipeline.handle) }
     }
 
     /// Has what comes next change those pixels alone that are within `size` from the one at `left` and `top`, counted from the upper
@@ -139,11 +136,7 @@ impl DrawPass {
                 size.height > self.size.height - top {
             panic("what a pass is clipped to is not within its pictures")
         }
-        let area = vulkan.VkRect2D(
-            offset: vulkan.VkOffset2D(x: i32.from(left), y: i32.from(top)),
-            extent: vulkan.VkExtent2D(width: size.width, height: size.height),
-        )
-        unsafe { (self.commands().vkCmdSetScissor)(self.buffer, 0, 1, &area) }
+        unsafe { self.driver().set_clip(self.commands, left, top, size) }
     }
 
     /// As `Commands.give`.
@@ -153,8 +146,8 @@ impl DrawPass {
 
     /// Draws by the last pipeline that was set, whose shaders read `root` as their push constants.
     export fn draw[R: GpuData](self: &mut Self, root: &R, draw: Draw) {
-        self.prepare(root)
-        unsafe { (self.commands().vkCmdDraw)(self.buffer, draw.vertices, draw.instances, 0, 0) }
+        self.prepare(root, Kind.Vertices)
+        unsafe { self.driver().draw(self.commands, draw) }
     }
 
     /// As `draw`, where the numbers of the vertices are those in `indices`.
@@ -165,34 +158,16 @@ impl DrawPass {
         draw: IndexedDraw,
     ) {
         indices.check(usize.from(draw.first), usize.from(draw.indices))
-        self.prepare(root)
-        self.set_indices(indices)
-        unsafe {
-            (self.commands().vkCmdDrawIndexed)(
-                self.buffer,
-                draw.indices,
-                draw.instances,
-                draw.first,
-                0,
-                0,
-            )
-        }
+        self.prepare(root, Kind.Vertices)
+        unsafe { self.driver().draw_indexed(self.commands, indices_of(indices), draw) }
     }
 
     /// As `draw` for each of `list`, whose shaders know which it is by `gl_DrawID`.
     export fn draw_list[R: GpuData](self: &mut Self, root: &R, list: &DrawList[DrawArguments]) {
         list.check()
-        self.prepare(root)
+        self.prepare(root, Kind.Vertices)
         unsafe {
-            (self.commands().vkCmdDrawIndirectCount)(
-                self.buffer,
-                list.draws.place.buffer,
-                list.draws.offset(0),
-                list.count.place.buffer,
-                list.count.offset(list.count_at),
-                list.count_max,
-                u32.from(DrawArguments.layout().size),
-            )
+            self.device.driver.draw_list(self.commands, list.places(), self.device, self.recording)
         }
     }
 
@@ -204,42 +179,64 @@ impl DrawPass {
         list: &DrawList[IndexedDrawArguments],
     ) {
         list.check()
-        self.prepare(root)
-        self.set_indices(indices)
+        self.prepare(root, Kind.Vertices)
         unsafe {
-            (self.commands().vkCmdDrawIndexedIndirectCount)(
-                self.buffer,
-                list.draws.place.buffer,
-                list.draws.offset(0),
-                list.count.place.buffer,
-                list.count.offset(list.count_at),
-                list.count_max,
-                u32.from(IndexedDrawArguments.layout().size),
+            self.device.driver.draw_indexed_list(
+                self.commands,
+                indices_of(indices),
+                list.places(),
+                self.device,
+                self.recording,
             )
         }
     }
 
-    fn commands(self: &Self) -> &DeviceCommands {
-        &self.device.commands
-    }
-
-    fn prepare[R: GpuData](self: &Self, root: &R) {
-        if !self.has_pipeline {
-            panic("a draw needs a pipeline, which `set_pipeline` sets")
+    /// Draws by the last pipeline that was set, which is of `Geometry.Meshes`: `groups` along x, y and z of its task shader, or of its mesh
+    /// shader where it has no other. They read `root` as their push constants. What an earlier group gives is under what a later one does.
+    export fn draw_meshes[R: GpuData](self: &mut Self, root: &R, groups: Array[u32, 3]) {
+        mut all = 1_u64
+        for count in &groups {
+            if *count > GROUPS_MAX {
+                panic("a draw has ${GROUPS_MAX} groups along one side at most, not ${count}")
+            }
+            all *= u64.from(*count)
         }
-        set_root(self.device, self.buffer, root)
+        if all > u64.from(MESH_GROUPS_MAX) {
+            panic("a draw has ${MESH_GROUPS_MAX} groups at most, not ${all}")
+        }
+        self.prepare(root, Kind.Meshes)
+        unsafe { self.driver().draw_meshes(self.commands, groups) }
     }
 
-    fn set_indices[I: Index](self: &Self, indices: &Buffer[I]) {
-        unsafe {
-            (self.commands().vkCmdBindIndexBuffer)(
-                self.buffer,
-                indices.place.buffer,
-                indices.offset(0),
-                I.index_type(),
+    /// As `draw_meshes`, of as many groups as the GPU reads at `index` of `groups`.
+    export fn draw_meshes_from[R: GpuData](
+        self: &mut Self,
+        root: &R,
+        groups: &Buffer[DispatchArguments],
+        index: usize,
+    ) {
+        groups.check(index, 1)
+        self.prepare(root, Kind.Meshes)
+        unsafe { self.driver().draw_meshes_from(self.commands, groups.place_of(index)) }
+    }
+
+    fn driver(self: &Self) -> &dyn Driver {
+        self.device.driver
+    }
+
+    fn prepare[R: GpuData](self: &mut Self, root: &R, kind: Kind) {
+        let set = self.pipeline else { panic("a draw needs a pipeline, which `set_pipeline` sets") }
+        if set != kind {
+            panic(
+                "a pipeline of meshes is for `draw_meshes`, and one of vertices for the other draws",
             )
         }
+        self.recording.set_root(self.device, self.commands, root)
     }
+}
+
+fn indices_of[I: Index](indices: &Buffer[I]) -> Indices {
+    Indices(place: indices.place, size: I.index_size())
 }
 
 impl[T: GpuData] DrawList[T] {
@@ -249,5 +246,13 @@ impl[T: GpuData] DrawList[T] {
         }
         self.draws.check(0, usize.from(self.count_max))
         self.count.check(self.count_at, 1)
+    }
+
+    fn places(self: &Self) -> ListPlaces {
+        ListPlaces(
+            draws: self.draws.place,
+            count: self.count.place_of(self.count_at),
+            count_max: self.count_max,
+        )
     }
 }

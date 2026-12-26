@@ -1,5 +1,5 @@
 // A window with a triangle that turns, drawn by the GPU as large as the window is. From this folder, on Linux with a
-// Wayland desktop and Vulkan 1.4:
+// Wayland desktop or on Windows, with Vulkan 1.4, or on a Mac with Metal 4:
 //
 //     hype run
 //
@@ -15,7 +15,7 @@ use gpu.device.Device
 use gpu.draw_pass.Draw
 use gpu.gpu.Gpu
 use gpu.gpu_error.GpuError
-use gpu.pipeline.{DrawPipeline, DrawPipelineOptions}
+use gpu.pipeline.{DrawPipeline, DrawPipelineOptions, Geometry, Topology}
 use gpu.shader.Shader
 use gpu.swapchain.{ColorRange, Swapchain}
 use platform.surface.Pixels
@@ -70,8 +70,11 @@ fn turn(session: &mut Session, device: &Device) -> Result[(), Problem]
     let colors = [swapchain.format()]
     let options = DrawPipelineOptions(
         label: "triangle",
-        vertex: unsafe { Shader.spirv(&shaders.TRIANGLE_VERT) },
-        fragment: unsafe { Shader.spirv(&shaders.TRIANGLE_FRAG) },
+        geometry: Geometry.Vertices(
+            shader: unsafe { Shader.new(&shaders.TRIANGLE_VERT) },
+            topology: Topology.Triangles,
+        ),
+        fragment: unsafe { Shader.new(&shaders.TRIANGLE_FRAG) },
         colors: &colors,
     )
     let pipeline = DrawPipeline.new(device, options)?

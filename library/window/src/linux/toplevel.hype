@@ -15,10 +15,11 @@ use event.Event
 use linux.bar_look.{Abilities, BAR_HEIGHT, BarButton}
 use linux.globals.Globals
 use linux.listener.Listener
-use linux.shape.{Extent, Pace, Shape}
+use linux.shape.{Extent, Shape}
 use linux.shared_surface.{SharedDisplay, SharedSurface}
 use linux.text_input.KeptArea
 use linux.title_bar.{BAR_WIDTH_MIN, BarKit, Press, TitleBar, Zone}
+use pace.Pace
 use platform.linux.wayland_protocol
 use platform.linux.wayland_protocol.{
     Object, WlBuffer, WlCallback, WlOutput, WlSurface, WpFractionalScaleV1, WpViewport,

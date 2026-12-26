@@ -1,0 +1,174 @@
+//! What the keys of a person's layout give.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.target
+use core.target.Os
+use core.vec.Vec
+use keyboard.Key
+use platform.windows.user32
+use platform.windows.user32.{GetKeyboardLayoutList, MapVirtualKeyExW, ToUnicodeEx}
+use utf16.character
+use win32.keys.named_of
+
+comptime KEY_COUNT = 256_usize
+/// With and without Shift, AltGr and Caps Lock, by the bits of a level in this order.
+comptime LEVEL_COUNT = 8_usize
+comptime VK_SHIFT = 0x10_usize
+comptime VK_CONTROL = 0x11_usize
+comptime VK_MENU = 0x12_usize
+comptime VK_CAPITAL = 0x14_usize
+comptime VK_SPACE = 0x20_u32
+/// Has `ToUnicodeEx` leave the start of a character as it is that the person typed.
+comptime KEEPS_STATE = 4_u32
+/// More than any key types.
+comptime TYPED_LEN = 16_usize
+/// How many other layouts of a person are asked for a Latin letter.
+comptime LAYOUTS_MAX = 16_usize
+
+/// All that a layout gives, asked for once: after the start of a character Windows says what a key makes of it, and nowhere
+/// what the key gives by itself.
+pub struct Layout {
+    /// Windows' handle of it, or 0 before there is one.
+    handle: isize,
+    /// A key of each number, one level after the other.
+    keys: Vec[Key],
+    shortcuts: Vec[Key],
+}
+
+/// What is held that a key's character hangs on.
+pub struct Level { pub shift: bool, pub alt_graph: bool, pub caps_lock: bool }
+
+impl Layout {
+    pub fn new(heap: Heap) -> Layout {
+        Layout(
+            handle: 0,
+            keys: Vec.filled(heap, KEY_COUNT * LEVEL_COUNT, Key.Unknown),
+            shortcuts: Vec.filled(heap, KEY_COUNT, Key.Unknown),
+        )
+    }
+
+    pub fn handle(self: &Self) -> isize {
+        self.handle
+    }
+
+    /// Takes the layout of `handle`, where it is another.
+    pub unsafe fn set(self: &mut Self, handle: isize) {
+        if self.handle == handle {
+            return
+        }
+        self.handle = handle
+        unsafe {
+            forget_start(handle)
+            for level in 0..LEVEL_COUNT {
+                for key in 0..KEY_COUNT {
+                    self.keys[level * KEY_COUNT + key] = key_of(handle, u32.from(key), level)
+                }
+            }
+            mut others: Array[isize, LAYOUTS_MAX] = Array.filled(0)
+            let count = usize.from(
+                GetKeyboardLayoutList(i32.from(LAYOUTS_MAX), others.as_mut_slice().as_mut_ptr()),
+            )
+            for key in 0..KEY_COUNT {
+                let shortcut = self.shortcut_of(u32.from(key), &others.as_slice()[..count])
+                self.shortcuts[key] = shortcut
+            }
+        }
+    }
+
+    /// What the first of the person's layouts gives that has a Latin letter there, and this one where none has.
+    unsafe fn shortcut_of(self: &Self, key: u32, others: &[isize]) -> Key {
+        let own = self.keys[usize.from(key)]
+        if own.is_latin() {
+            return own
+        }
+        unsafe {
+            let scan = MapVirtualKeyExW(key, user32.MAPVK_VK_TO_VSC_EX, self.handle)
+            if scan == 0 {
+                return own
+            }
+            for other in others {
+                let of_other = MapVirtualKeyExW(scan, user32.MAPVK_VSC_TO_VK_EX, *other)
+                let found = key_of(*other, of_other, 0)
+                if of_other != 0 && found.is_latin() {
+                    return found
+                }
+            }
+        }
+        own
+    }
+
+    pub fn key(self: &Self, number: u32, level: &Level) -> Key {
+        let shift = if level.shift { 1_usize } else { 0 }
+        let alt_graph = if level.alt_graph { 2_usize } else { 0 }
+        let caps_lock = if level.caps_lock { 4_usize } else { 0 }
+        let level = shift | alt_graph | caps_lock
+        self.keys[level * KEY_COUNT + usize.from(number)]
+    }
+
+    /// What a shortcut knows the key by.
+    pub fn shortcut(self: &Self, number: u32) -> Key {
+        self.shortcuts[usize.from(number)]
+    }
+}
+
+unsafe fn key_of(layout: isize, key: u32, level: usize) -> Key {
+    if named_of(key) is Some(named) {
+        return Key.Named(named)
+    }
+    mut held: Array[u8, KEY_COUNT] = Array.filled(0)
+    if level & 1 != 0 {
+        held[VK_SHIFT] = 0x80
+    }
+    if level & 2 != 0 {
+        held[VK_CONTROL] = 0x80
+        held[VK_MENU] = 0x80
+    }
+    if level & 4 != 0 {
+        held[VK_CAPITAL] = 1
+    }
+    mut typed: Array[u16, TYPED_LEN] = Array.filled(0)
+    let count = unsafe {
+        let scan = MapVirtualKeyExW(key, user32.MAPVK_VK_TO_VSC_EX, layout)
+        ToUnicodeEx(
+            key,
+            scan,
+            held.as_slice().as_ptr(),
+            typed.as_mut_slice().as_mut_ptr(),
+            i32.from(TYPED_LEN),
+            KEEPS_STATE,
+            layout,
+        )
+    }
+    if count < 0 {
+        return Key.Dead
+    }
+    if count == 0 {
+        return Key.Unknown
+    }
+    match character(typed[0], typed[1]) {
+        Some(value) if !value.is_control() => Key.Char(value),
+        _ => Key.Unknown,
+    }
+}
+
+/// Gives up the start of a character that was typed.
+pub unsafe fn forget_start(layout: isize) {
+    let held: Array[u8, KEY_COUNT] = Array.filled(0)
+    mut typed: Array[u16, TYPED_LEN] = Array.filled(0)
+    // The second types a space, where the first typed an accent.
+    for _ in 0..2_u32 {
+        unsafe {
+            ToUnicodeEx(
+                VK_SPACE,
+                0x39,
+                held.as_slice().as_ptr(),
+                typed.as_mut_slice().as_mut_ptr(),
+                i32.from(TYPED_LEN),
+                0,
+                layout,
+            )
+        }.drop()
+    }
+}

@@ -173,7 +173,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-26.04, ubuntu-26.04-arm]
+        include:
+          - { os: ubuntu-26.04, but: "" }
+          # What Mesa 26.2.4 builds a scene of rays by crashes on ARM, with no shader of ours.
+          - { os: ubuntu-26.04-arm, but: "--no-rays" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -202,10 +205,66 @@ jobs:
         env:
           VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
           VK_VALIDATION_VALIDATE_SYNC: 1
+          BUT: ${{ matrix.but }}
         run: |
           "$RUNNER_TEMP/hype" build tests/gpu --output "$RUNNER_TEMP/gpu"
-          "$RUNNER_TEMP/gpu" 2>&1 | tee "$RUNNER_TEMP/gpu.log"
+          "$RUNNER_TEMP/gpu" --whole ${BUT:+"$BUT"} 2>&1 | tee "$RUNNER_TEMP/gpu.log"
+          if [ "$BUT" = --no-rays ]; then sed -i "/^rays: /d" tests/gpu/expected.txt; fi
           diff "$RUNNER_TEMP/gpu.log" tests/gpu/expected.txt
+      - name: where it crashed
+        if: failure()
+        env:
+          DEBUGINFOD_URLS: https://debuginfod.ubuntu.com
+          BUT: ${{ matrix.but }}
+        run: |
+          sudo apt-get install --yes gdb
+          gdb -batch -ex "set debuginfod enabled on" -ex run -ex "thread apply all backtrace 30" -ex "info registers" -ex "x/12i \$pc-24" --args "$RUNNER_TEMP/gpu" --whole ${BUT:+"$BUT"}
+
+  desktop:
+    name: desktop (windows-2025)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: KhronosGroup/Vulkan-Headers
+          ref: v1.4.370
+          path: build/vulkan-headers
+      - name: the compiler
+        run: |
+          (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
+          compiler/c/build/native/Debug/bootstrap-c.exe build compiler/hype/driver --output "$RUNNER_TEMP/first.exe"
+          "$RUNNER_TEMP/first.exe" build compiler/hype/driver --output "$RUNNER_TEMP/hype.exe"
+      - run: python tests/platform/layouts.py "$RUNNER_TEMP/hype.exe" "$RUNNER_TEMP/platform" --include build/vulkan-headers/include
+      # Without the triangle, as no machine here has a GPU or a driver.
+      - name: a window
+        run: |
+          "$RUNNER_TEMP/hype.exe" build tests/window/events --output "$RUNNER_TEMP/events.exe"
+          python tests/window/desktop.py "$RUNNER_TEMP/events.exe"
+
+  # The GPU of these machines is a pretended one without Metal 4, so nothing is drawn here.
+  desktop-macos:
+    name: desktop (macos-26)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: tests/platform/methods.py "$RUNNER_TEMP/platform"
+      - name: the compiler
+        run: |
+          (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
+          compiler/c/build/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
+          "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
+      - name: a window
+        run: |
+          "$RUNNER_TEMP/hype" build tests/window/events --output "$RUNNER_TEMP/events"
+          tests/window/mac_desktop.py "$RUNNER_TEMP/window" "$RUNNER_TEMP/events"
 
   workflows:
     name: workflow checks

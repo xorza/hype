@@ -7,20 +7,48 @@ comptime SPIRV_MAGIC = 0x0723_0203_u32
 /// The words before the first instruction.
 comptime HEADER_LEN = 5_usize
 
-/// A program of the GPU, whose function `main` starts it.
+/// One program in the form that each driver takes, as `library/gpu/compile_shaders.py` writes them.
 @derive(Copy)
-export struct Shader { pub words: &[u32] }
+export struct ShaderForms {
+    /// For Vulkan, whose function `main` starts it.
+    export spirv: &[u32],
+    /// The text for Metal, in version 3.2 of its language, whose function `main0` starts it, as Metal has none called `main`. It is given the root at buffer 0, the
+    /// textures at 1, the samplers at 2, and at 3 the number that is `gl_DrawID` in GLSL. A program that has none runs on no Mac.
+    export metal: &Str = "",
+    /// How many threads a group of a compute, a mesh or a task shader has along x, y and z, which Metal's compiler does not tell.
+    export group: Array[u32, 3] = [1, 1, 1],
+}
+
+/// A program of the GPU.
+@derive(Copy)
+export struct Shader { forms: &ShaderForms }
 
 impl Shader {
-    /// One in SPIR-V, as a compiler of shaders writes it. The driver checks none of it: the caller answers for that it is
-    /// valid, that its `main` is of the stage it is used for, and that it takes no more than its draw or dispatch gives it.
-    export unsafe fn spirv(words: &[u32]) -> Shader {
+    /// The driver checks none of it: the caller answers for that each form is valid, that they do the same, that it is of the
+    /// stage it is used for, and that it takes no more than its draw or dispatch gives it.
+    export unsafe fn new(forms: &ShaderForms) -> Shader {
+        Shader(forms:)
+    }
+
+    pub fn spirv(self: Self) -> &[u32] {
+        let words = self.forms.spirv
         if words.len() <= HEADER_LEN {
             panic("the shader is no SPIR-V")
         }
         if words[0] != SPIRV_MAGIC {
             panic("the shader is no SPIR-V")
         }
-        Shader(words:)
+        words
+    }
+
+    pub fn metal(self: Self) -> &Str {
+        if self.forms.metal.is_empty() {
+            panic("the shader has no form for Metal")
+        }
+        self.forms.metal
+    }
+
+    pub fn group(self: Self) -> Array[u32, 3] {
+        self.forms.group
     }
 }

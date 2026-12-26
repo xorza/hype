@@ -1,0 +1,101 @@
+//! The screens of a Mac.
+
+@when(target.os == Os.Macos) module
+
+use core.alloc.Heap
+use core.string.String
+use core.target
+use core.target.Os
+use core.vec.Vec
+use monitor.{Monitor, MonitorId}
+use platform.macos.app_kit.AppKitMethods
+use platform.macos.core_graphics.{
+    CGDisplayCopyDisplayMode, CGDisplayModeGetRefreshRate, CGDisplayModeRelease, CGRect,
+}
+use platform.macos.objective_c.{Id, class, objc_release}
+use platform.surface.Pixels
+
+/// The number of `screen`, an `NSScreen`.
+pub unsafe fn id_of(methods: &AppKitMethods, screen: Id) -> MonitorId {
+    let asked = &methods.foundation
+    unsafe {
+        let key = methods.object.string("NSScreenNumber")
+        let of_it = (asked.deviceDescription.call)(screen, asked.deviceDescription.name)
+        let number = (asked.objectForKey_.call)(of_it, asked.objectForKey_.name, key)
+        objc_release(key)
+        MonitorId(number: (asked.unsignedIntValue.call)(number, asked.unsignedIntValue.name))
+    }
+}
+
+pub unsafe fn frame_of(methods: &AppKitMethods, screen: Id) -> CGRect {
+    let asked = methods.window.frame
+    unsafe { (asked.call)(screen, asked.name) }
+}
+
+/// The screens, of which the first has the menu and the place that all others count from.
+pub unsafe fn screens(methods: &AppKitMethods) -> (list: Id, count: usize) {
+    let asked = &methods.foundation
+    unsafe {
+        let list = (asked.screens.call)(class("NSScreen\0"), asked.screens.name)
+        (list:, count: (asked.count.call)(list, asked.count.name))
+    }
+}
+
+/// The one of this number, or None where it is gone.
+pub unsafe fn screen_of(methods: &AppKitMethods, id: MonitorId) -> Option[Id] {
+    unsafe {
+        let (list:, count:) = screens(methods)
+        for at in 0..count {
+            let screen = methods.object.item(list, at)
+            if id_of(methods, screen) == id {
+                return Some(screen)
+            }
+        }
+    }
+    None
+}
+
+pub unsafe fn list(heap: Heap, methods: &AppKitMethods) -> Vec[Monitor] {
+    let asked = &methods.foundation
+    mut monitors = Vec.new(heap)
+    unsafe {
+        let (list:, count:) = screens(methods)
+        for at in 0..count {
+            let screen = methods.object.item(list, at)
+            let id = id_of(methods, screen)
+            let name = (asked.localizedName.call)(screen, asked.localizedName.name)
+            let scale = methods.window.backingScaleFactor
+            let scale = (scale.call)(screen, scale.name)
+            let size = frame_of(methods, screen).size
+            monitors.push(
+                Monitor(
+                    id:,
+                    name: String.new(heap),
+                    description: String.from(heap, methods.object.text(name)),
+                    size: Pixels(
+                        width: u32.from((size.width * scale).round()),
+                        height: u32.from((size.height * scale).round()),
+                    ),
+                    refresh_hz: refresh_of(methods, screen, id),
+                ),
+            )
+        }
+    }
+    monitors.move()
+}
+
+unsafe fn refresh_of(methods: &AppKitMethods, screen: Id, id: MonitorId) -> f64 {
+    unsafe {
+        let mode = CGDisplayCopyDisplayMode(id.number)
+        if mode.number != 0 {
+            let refresh_hz = CGDisplayModeGetRefreshRate(mode)
+            CGDisplayModeRelease(mode)
+            if refresh_hz > 0.0 {
+                return refresh_hz
+            }
+        }
+        // One of a Mac's own may say nothing of it there.
+        let asked = methods.foundation.maximumFramesPerSecond
+        f64.from((asked.call)(screen, asked.name))
+    }
+}

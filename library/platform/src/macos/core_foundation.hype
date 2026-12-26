@@ -1,0 +1,91 @@
+//! What is used of Core Foundation: who is called when a thread's loop waits, and by another thread.
+
+@when(target.os == Os.Macos) module
+
+use core.marker.Copy
+use core.target
+use core.target.Os
+use macos.objective_c.Id
+
+/// What `CFRunLoopObserverCreate` copies.
+@layout(c)
+export struct CFRunLoopObserverContext {
+    export version: isize = 0,
+    /// Given to the function that is called.
+    export info: *mut u8,
+    export retain: usize = 0,
+    export release: usize = 0,
+    export copyDescription: usize = 0,
+}
+
+/// What `CFRunLoopSourceCreate` copies.
+@layout(c)
+export struct CFRunLoopSourceContext {
+    export version: isize = 0,
+    /// Given to the function that is called.
+    export info: *mut u8,
+    export retain: usize = 0,
+    export release: usize = 0,
+    export copyDescription: usize = 0,
+    export equal: usize = 0,
+    export hash: usize = 0,
+    export schedule: usize = 0,
+    export cancel: usize = 0,
+    export perform: extern fn(*mut u8),
+}
+
+export unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFRunLoopGetMain() -> Id
+export unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFRunLoopWakeUp(
+    run_loop: Id,
+)
+export unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFRunLoopObserverCreate(
+    allocator: Id,
+    activities: usize,
+    repeats: bool,
+    order: isize,
+    callout: extern fn(Id, usize, *mut u8),
+    context: *CFRunLoopObserverContext,
+) -> Id
+export unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFRunLoopAddObserver(
+    run_loop: Id,
+    observer: Id,
+    mode: Id,
+)
+export unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFRunLoopObserverInvalidate(
+    observer: Id,
+)
+export unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFRunLoopSourceCreate(
+    allocator: Id,
+    order: isize,
+    context: *CFRunLoopSourceContext,
+) -> Id
+export unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFRunLoopAddSource(
+    run_loop: Id,
+    source: Id,
+    mode: Id,
+)
+export unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFRunLoopSourceInvalidate(
+    source: Id,
+)
+/// Any thread may call it. Several calls before the function runs are one.
+export unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFRunLoopSourceSignal(
+    source: Id,
+)
+export unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" let kCFRunLoopCommonModes: Id
+export unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFRelease(
+    object: Id,
+)
+export unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFDataGetBytePtr(
+    data: Id,
+) -> *u8
+export unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFArrayGetCount(
+    array: Id,
+) -> isize
+export unsafe extern "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation" fn CFArrayGetValueAtIndex(
+    array: Id,
+    index: isize,
+) -> Id
+
+export comptime kCFRunLoopBeforeWaiting = 32_usize
+/// Counts since the machine started, in parts of a second that it says elsewhere.
+export unsafe extern "/usr/lib/libSystem.B.dylib" fn mach_absolute_time() -> u64

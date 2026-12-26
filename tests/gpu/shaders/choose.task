@@ -1,0 +1,34 @@
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_mesh_shader : require
+#extension GL_EXT_scalar_block_layout : require
+
+struct Rect {
+    // Its lower left corner and its upper right one.
+    vec4 place;
+    vec4 color;
+    float depth;
+};
+
+layout(buffer_reference, scalar) readonly buffer Rects { Rect at[]; };
+
+layout(push_constant, scalar) uniform Root {
+    Rects rects;
+} root;
+
+// Which rectangles the task chose.
+struct Chosen { uint nth[4]; };
+taskPayloadSharedEXT Chosen chosen;
+
+layout(local_size_x = 1) in;
+
+// Each group has four rectangles, and has those drawn that are seen at all.
+void main() {
+    uint count = 0;
+    for (uint nth = gl_WorkGroupID.x * 4; nth < gl_WorkGroupID.x * 4 + 4; nth++) {
+        if (root.rects.at[nth].color.a > 0) {
+            chosen.nth[count++] = nth;
+        }
+    }
+    EmitMeshTasksEXT(count, 1, 1);
+}

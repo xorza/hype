@@ -1,35 +1,15 @@
 //! The one table by which shaders name textures and samplers, each by its number there.
 
 use core.alloc.Heap
-use core.marker.Copy
 use core.vec.Vec
-use gpu_error.{GpuError, check}
-use memory.Driver
-use platform.vulkan
-use platform.vulkan.{
-    VkDescriptorImageInfo, VkDescriptorPool, VkDescriptorPoolSize, VkDescriptorSet,
-    VkDescriptorSetLayout, VkDescriptorSetLayoutBinding, VkImageView, VkSampler,
-    VkWriteDescriptorSet,
-}
-use pointer.{at, link}
+use driver.{Driver, SamplerHandle, ViewHandle}
+use gpu_error.GpuError
 use sampler.SamplerOptions
 
 /// How many textures there are at once at most. A device of Vulkan 1.4 takes four times as many of both kinds.
 export comptime TEXTURES_MAX = 65_536_u32
 /// More than there are ways to fill `SamplerOptions`: 2 filters, 3 wraps, 2 for the sides and 8 to compare or not.
-comptime SAMPLERS_MAX = 128_u32
-
-comptime READ_BINDING = 0_u32
-comptime WRITTEN_BINDING = 1_u32
-comptime SAMPLER_BINDING = 2_u32
-
-/// What the driver has of it, the same from the start to the end.
-@derive(Copy)
-pub struct Table {
-    pub layout: VkDescriptorSetLayout,
-    pool: VkDescriptorPool,
-    pub set: VkDescriptorSet,
-}
+pub comptime SAMPLERS_MAX = 128_u32
 
 /// Which places of it are taken.
 pub struct Places {
@@ -39,145 +19,24 @@ pub struct Places {
     samplers: Vec[Sampler],
 }
 
-struct Sampler { options: SamplerOptions, handle: VkSampler }
-
-/// What `binding` holds, and how many.
-@derive(Copy)
-struct Kind { binding: u32, holds: i32, count: u32 }
-
-comptime KINDS: Array[Kind, 3] = [
-    Kind(
-        binding: READ_BINDING,
-        holds: vulkan.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
-        count: TEXTURES_MAX,
-    ),
-    Kind(
-        binding: WRITTEN_BINDING,
-        holds: vulkan.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
-        count: TEXTURES_MAX,
-    ),
-    Kind(binding: SAMPLER_BINDING, holds: vulkan.VK_DESCRIPTOR_TYPE_SAMPLER, count: SAMPLERS_MAX),
-]
-
-impl Table {
-    pub unsafe fn new(driver: Driver) -> Result[Table, GpuError] {
-        mut table = Table(
-            layout: VkDescriptorSetLayout(),
-            pool: VkDescriptorPool(),
-            set: VkDescriptorSet(),
-        )
-        match unsafe { table.fill(driver) } {
-            Ok(_) => table,
-            Err(error) => {
-                unsafe { table.end(driver) }
-                fail error
-            },
-        }
-    }
-
-    unsafe fn fill(self: &mut Self, driver: Driver) -> Result[(), GpuError] {
-        let Driver(commands:, device:) = driver
-        // It is written while the GPU reads other places of it, and most places hold nothing.
-        let flags = vulkan.VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
-            vulkan.VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT |
-            vulkan.VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT
-        let binding_flags = [flags, flags, flags]
-        mut bindings: Array[VkDescriptorSetLayoutBinding, 3] = Array.filled(
-            VkDescriptorSetLayoutBinding(
-                binding: 0,
-                descriptorType: 0,
-                stageFlags: vulkan.VK_SHADER_STAGE_ALL,
-            ),
-        )
-        mut sizes: Array[VkDescriptorPoolSize, 3] = Array.filled(
-            VkDescriptorPoolSize(type: 0, descriptorCount: 0),
-        )
-        for place in 0..KINDS.len() {
-            let kind = &KINDS[place]
-            bindings[place].binding = kind.binding
-            bindings[place].descriptorType = kind.holds
-            bindings[place].descriptorCount = kind.count
-            sizes[place] = VkDescriptorPoolSize(type: kind.holds, descriptorCount: kind.count)
-        }
-        let of_flags = vulkan.VkDescriptorSetLayoutBindingFlagsCreateInfo(
-            bindingCount: u32.from(binding_flags.len()),
-            pBindingFlags: Some(binding_flags.as_slice().as_ptr()),
-        )
-        let layout_info = vulkan.VkDescriptorSetLayoutCreateInfo(
-            pNext: link(&of_flags),
-            flags: vulkan.VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT,
-            bindingCount: u32.from(bindings.len()),
-            pBindings: Some(bindings.as_slice().as_ptr()),
-        )
-        let pool_info = vulkan.VkDescriptorPoolCreateInfo(
-            flags: vulkan.VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT,
-            maxSets: 1,
-            poolSizeCount: u32.from(sizes.len()),
-            pPoolSizes: Some(sizes.as_slice().as_ptr()),
-        )
-        unsafe {
-            check(
-                (commands.vkCreateDescriptorSetLayout)(
-                    device,
-                    &layout_info,
-                    None,
-                    &mut self.layout,
-                ),
-            )?
-            check((commands.vkCreateDescriptorPool)(device, &pool_info, None, &mut self.pool))?
-            let info = vulkan.VkDescriptorSetAllocateInfo(
-                descriptorPool: self.pool,
-                descriptorSetCount: 1,
-                pSetLayouts: &self.layout,
-            )
-            check((commands.vkAllocateDescriptorSets)(device, &info, &mut self.set))
-        }
-    }
-
-    pub unsafe fn end(self: &Self, driver: Driver) {
-        let Driver(commands:, device:) = driver
-        unsafe {
-            (commands.vkDestroyDescriptorPool)(device, self.pool, None)
-            (commands.vkDestroyDescriptorSetLayout)(device, self.layout, None)
-        }
-    }
-
-    unsafe fn write(
-        self: &Self,
-        driver: Driver,
-        binding: u32,
-        place: u32,
-        what: VkDescriptorImageInfo,
-    ) {
-        let write = VkWriteDescriptorSet(
-            dstSet: self.set,
-            dstBinding: binding,
-            dstArrayElement: place,
-            descriptorCount: 1,
-            descriptorType: KINDS[usize.from(binding)].holds,
-            pImageInfo: at(&what),
-        )
-        unsafe { (driver.commands.vkUpdateDescriptorSets)(driver.device, 1, at(&write), 0, None) }
-    }
-}
+struct Sampler { options: SamplerOptions, handle: SamplerHandle }
 
 impl Places {
     pub fn new(heap: Heap) -> Places {
         Places(next: 0, free: Vec.new(heap), samplers: Vec.new(heap))
     }
 
-    pub unsafe fn end(self: &Self, driver: Driver) {
+    pub unsafe fn end(self: &Self, driver: &dyn Driver) {
         for sampler in &self.samplers {
-            unsafe { (driver.commands.vkDestroySampler)(driver.device, sampler.handle, None) }
+            unsafe { driver.end_sampler(sampler.handle) }
         }
     }
 
     /// Has `view` in the table, for shaders that write it too where `is_written`. None where the table is full.
     pub unsafe fn add(
         self: &mut Self,
-        driver: Driver,
-        table: &Table,
-        view: VkImageView,
+        driver: &dyn Driver,
+        view: ViewHandle,
         is_written: bool,
     ) -> Option[u32] {
         let place = match self.free.pop() {
@@ -190,17 +49,7 @@ impl Places {
                 self.next - 1
             },
         }
-        let what = VkDescriptorImageInfo(
-            sampler: VkSampler(),
-            imageView: view,
-            imageLayout: vulkan.VK_IMAGE_LAYOUT_GENERAL,
-        )
-        unsafe {
-            table.write(driver, READ_BINDING, place, what)
-            if is_written {
-                table.write(driver, WRITTEN_BINDING, place, what)
-            }
-        }
+        unsafe { driver.show_view(place, view, is_written) }
         Some(place)
     }
 
@@ -211,8 +60,7 @@ impl Places {
 
     pub unsafe fn sampler(
         self: &mut Self,
-        driver: Driver,
-        table: &Table,
+        driver: &dyn Driver,
         options: &SamplerOptions,
     ) -> Result[u32, GpuError] {
         for place in 0..self.samplers.len() {
@@ -220,19 +68,10 @@ impl Places {
                 return Ok(u32.from(place))
             }
         }
-        let info = options.to_vulkan()
-        mut handle = VkSampler()
-        let what = unsafe {
-            check((driver.commands.vkCreateSampler)(driver.device, &info, None, &mut handle))?
-            VkDescriptorImageInfo(
-                sampler: handle,
-                imageView: VkImageView(),
-                imageLayout: vulkan.VK_IMAGE_LAYOUT_UNDEFINED,
-            )
-        }
+        let handle = unsafe { driver.new_sampler(options)? }
         let place = u32.from(self.samplers.len())
         self.samplers.push(Sampler(options: *options, handle:))
-        unsafe { table.write(driver, SAMPLER_BINDING, place, what) }
+        unsafe { driver.show_sampler(place, handle) }
         place
     }
 }

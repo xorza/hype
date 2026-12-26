@@ -1,0 +1,113 @@
+//! Buffers and the memory of textures, and which of it the GPU has at hand.
+
+@when(target.os == Os.Macos) module
+
+use core.target
+use core.target.Os
+use driver.{BlockHandles, BufferHandle, MemoryHandle}
+use gpu_error.GpuError
+use memory.{Kind, Memory}
+use metal.metal_driver.MetalDriver
+use metal.metal_handles.{number_of_object, object}
+use platform.macos.metal
+use platform.macos.objective_c.{Id, class, objc_release}
+
+pub unsafe fn new_block(
+    driver: &MetalDriver,
+    kind: Kind,
+    size: u64,
+) -> Result[BlockHandles, GpuError] {
+    unsafe {
+        match kind {
+            .Buffers(memory) => {
+                let options = match memory {
+                    .Gpu => metal.MTLResourceStorageModePrivate,
+                    .Upload => metal.MTLResourceCPUCacheModeWriteCombined,
+                    .Readback => 0,
+                }
+                let buffer = new_buffer(driver, usize.from(size), options)?
+                let resource = &driver.methods.resource
+                BlockHandles(
+                    memory: MemoryHandle(),
+                    buffer: BufferHandle(number: number_of_object(buffer)),
+                    address: (resource.gpuAddress.call)(buffer, resource.gpuAddress.name),
+                    mapped: if memory == Memory.Gpu {
+                        None
+                    } else {
+                        Some((resource.contents.call)(buffer, resource.contents.name))
+                    },
+                )
+            },
+            .Images(_) => {
+                let heap = new_heap(driver, usize.from(size))?
+                BlockHandles(memory: MemoryHandle(number: number_of_object(heap)))
+            },
+        }
+    }
+}
+
+pub unsafe fn end_block(driver: &MetalDriver, block: &BlockHandles) {
+    let number = if block.memory.number != 0 { block.memory.number } else { block.buffer.number }
+    unsafe { end_allocation(driver, object(number)) }
+}
+
+/// A buffer of its own, which the GPU has at hand until `end_allocation`.
+pub unsafe fn new_buffer(
+    driver: &MetalDriver,
+    size: usize,
+    options: usize,
+) -> Result[Id, GpuError] {
+    let new = driver.methods.device.newBufferWithLength_options_
+    let buffer = unsafe {
+        (new.call)(
+            driver.device,
+            new.name,
+            size,
+            options | metal.MTLResourceHazardTrackingModeUntracked,
+        )
+    }
+    unsafe { keep(driver, buffer) }
+}
+
+unsafe fn new_heap(driver: &MetalDriver, size: usize) -> Result[Id, GpuError] {
+    let set = &driver.methods.descriptor
+    unsafe {
+        let options = driver.methods.object.of(class("MTLHeapDescriptor\0"))
+        (set.setSize_.call)(options, set.setSize_.name, size)
+        // Where in it a texture is, `Pools` says.
+        (set.setType_.call)(options, set.setType_.name, metal.MTLHeapTypePlacement)
+        (set.setStorageMode_.call)(options, set.setStorageMode_.name, metal.MTLStorageModePrivate)
+        (set.setHazardTrackingMode_.call)(
+            options,
+            set.setHazardTrackingMode_.name,
+            metal.MTLHazardTrackingModeUntracked,
+        )
+        let new = driver.methods.device.newHeapWithDescriptor_
+        let heap = (new.call)(driver.device, new.name, options)
+        objc_release(options)
+        keep(driver, heap)
+    }
+}
+
+/// Has the GPU have `allocation` at hand in all that is submitted from now on.
+pub unsafe fn keep(driver: &MetalDriver, allocation: Id) -> Result[Id, GpuError] {
+    if allocation.number == 0 {
+        fail GpuError.OutOfMemory
+    }
+    let queue = &driver.methods.queue
+    driver.residency.lock(|set| unsafe {
+        (queue.addAllocation_.call)(*set, queue.addAllocation_.name, allocation)
+        (queue.commit.call)(*set, queue.commit.name)
+    })
+    allocation
+}
+
+/// Gives it back, once nothing uses it.
+pub unsafe fn end_allocation(driver: &MetalDriver, allocation: Id) {
+    let queue = &driver.methods.queue
+    driver.residency.lock(|set| unsafe {
+        (queue.removeAllocation_.call)(*set, queue.removeAllocation_.name, allocation)
+        (queue.commit.call)(*set, queue.commit.name)
+    })
+    unsafe { objc_release(allocation) }
+}

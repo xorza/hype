@@ -1,0 +1,61 @@
+//! What the system says of the wheel, and what it has for each look of the pointer.
+
+@when(target.os == Os.Windows) module
+
+use core.panic.assert
+use core.target
+use core.target.Os
+use cursor.Cursor
+use platform.windows.user32.{LoadCursorW, SetCursor}
+use pointer.Scroll
+
+/// What a wheel says for a notch.
+comptime NOTCH = 120.0_f64
+
+/// What a wheel that says `delta` scrolls. Away from the person is up, which Windows says by a number above 0.
+pub fn scroll_of(delta: i16, is_sideways: bool) -> Scroll {
+    let notches = f64.from(delta) / NOTCH
+    if is_sideways {
+        Scroll.Notches(x: notches, y: 0.0)
+    } else {
+        Scroll.Notches(x: 0.0, y: 0.0 - notches)
+    }
+}
+
+pub fn show(cursor: Cursor) {
+    unsafe {
+        let shape = match number_of(cursor) {
+            Some(number) => LoadCursorW(0, number),
+            None => 0,
+        }
+        SetCursor(shape).drop()
+    }
+}
+
+/// The number of the system's own cursor that says the same, or the nearest to it, as Windows has fewer than CSS. None for the one that
+/// is not seen.
+fn number_of(cursor: Cursor) -> Option[usize] {
+    let number = match cursor {
+        .Hidden => return None,
+        .Default | .ContextMenu | .Copy | .Alias => 32512_usize,
+        .Text | .VerticalText => 32513,
+        .Wait => 32514,
+        .Crosshair | .Cell | .ZoomIn | .ZoomOut => 32515,
+        .NwResize | .SeResize | .NwseResize => 32642,
+        .NeResize | .SwResize | .NeswResize => 32643,
+        .EResize | .WResize | .EwResize | .ColResize => 32644,
+        .NResize | .SResize | .NsResize | .RowResize => 32645,
+        .Move | .AllScroll => 32646,
+        .NoDrop | .NotAllowed => 32648,
+        .Pointer | .Grab | .Grabbing => 32649,
+        .Progress => 32650,
+        .Help => 32651,
+    }
+    Some(number)
+}
+
+test "a wheel says parts of a notch, down and to the right above 0" {
+    assert(scroll_of(120, false) == Scroll.Notches(x: 0.0, y: -1.0))
+    assert(scroll_of(-60, false) == Scroll.Notches(x: 0.0, y: 0.5))
+    assert(scroll_of(180, true) == Scroll.Notches(x: 1.5, y: 0.0))
+}

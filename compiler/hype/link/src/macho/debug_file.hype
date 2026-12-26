@@ -41,10 +41,11 @@ impl Layout {
         segments: &[Loaded],
         debug: &[dwarf.DebugSection],
         end: usize,
+        macos: Option[u16],
     ) -> Commands {
         mut commands = Commands.new(heap)
         commands.uuid()
-        commands.build_version()
+        commands.build_version(macos)
         commands.numbers(
             LC_SYMTAB,
             &[self.symbols.offset, object.functions.len(), self.names.offset, self.names.size],
@@ -109,6 +110,7 @@ pub(parent) fn write(
     end: usize,
     data: &DataLayout,
     addrs: Addresses,
+    macos: Option[u16],
 ) -> Result[DebugFile, LinkError]
         uses Threads {
     let debug = dwarf.sections(heap, object, Arch.Aarch64, data, addrs)?
@@ -129,7 +131,7 @@ pub(parent) fn write(
 
     let none = Part(offset: 0, size: 0)
     let commands_len = Layout(symbols: none, names: none, debug: none)
-        .commands(heap, object, segments, debug.as_slice(), end)
+        .commands(heap, object, segments, debug.as_slice(), end, macos)
         .file
         .len()
     let symbols = Part(
@@ -143,7 +145,7 @@ pub(parent) fn write(
         fail LinkError.TooLarge
     }
     let layout = Layout(symbols:, names: names_part, debug: debug_part)
-    let commands = layout.commands(heap, object, segments, debug.as_slice(), end)
+    let commands = layout.commands(heap, object, segments, debug.as_slice(), end, macos)
 
     mut file = File.new(heap)
     put_header(&mut file, MH_DSYM, 0, &commands)

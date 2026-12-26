@@ -1,0 +1,42 @@
+//! What a handle of the driver is: an object of Metal, or a value of this driver's own.
+
+@when(target.os == Os.Macos) module
+
+use core.alloc.{Alloc, Heap}
+use core.box.Box
+use core.mem.{align_of, size_of}
+use core.panic.unreachable
+use core.ptr.from_address
+use core.target
+use core.target.Os
+use platform.macos.objective_c.Id
+
+/// The object that a handle has the number of.
+pub fn object(number: u64) -> Id {
+    Id(number: usize.from(number))
+}
+
+pub fn number_of_object(object: Id) -> u64 {
+    u64.from(object.number)
+}
+
+/// Has `value` in memory of its own until `end`, and gives the number for its handle.
+pub fn new[T](heap: Heap, value: T) -> u64 {
+    let own: *T = Box.new(heap, value.move()).leak()
+    u64.from(own.address())
+}
+
+/// The value that `new` gave this number for.
+pub unsafe fn value_at[T](number: u64) -> &mut T {
+    let own: *mut T = from_address(usize.from(number)) else { unreachable() }
+    unsafe { &mut *own }
+}
+
+/// Ends the value and gives its memory back.
+pub unsafe fn end[T](heap: Heap, number: u64) {
+    unsafe {
+        let own: *mut T = value_at(number)
+        own.read().drop()
+        heap.free(own.cast(), size_of[T](), align_of[T]())
+    }
+}

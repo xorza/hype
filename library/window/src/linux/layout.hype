@@ -9,7 +9,7 @@ use core.string.String
 use core.target.Os
 use core.vec.Vec
 use keyboard.{Key, KeyPress, KeyState, Modifiers}
-use linux.keys.{code_of, is_latin, key_of}
+use linux.keys.{code_of, key_of}
 use platform.linux.{system, xkbcommon}
 
 /// By how much a key's number in X's keymaps is above the system's own.
@@ -154,12 +154,12 @@ impl Layout {
         unsafe {
             let own = xkbcommon.xkb_state_key_get_layout(self.state, at)
             let of_own = self.plain(at, own)
-            if is_latin(of_own) {
+            if of_own.is_latin() {
                 return of_own
             }
             for layout in 0..xkbcommon.xkb_keymap_num_layouts_for_key(self.keymap, at) {
                 let other = self.plain(at, layout)
-                if is_latin(other) {
+                if other.is_latin() {
                     return other
                 }
             }

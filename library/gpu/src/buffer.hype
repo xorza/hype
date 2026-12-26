@@ -92,9 +92,9 @@ impl[T: GpuData] Buffer[T] {
         }
     }
 
-    /// How far the value at `index` is in the driver's buffer.
-    pub fn offset(self: &Self, index: usize) -> u64 {
-        self.place.offset + u64.from(index * T.layout().size)
+    /// Where the value at `index` is.
+    pub fn place_of(self: &Self, index: usize) -> BufferPlace {
+        self.place.further(u64.from(index * T.layout().size))
     }
 
     unsafe fn bytes(self: &Self, start: usize, len: usize) -> &mut [u8] {

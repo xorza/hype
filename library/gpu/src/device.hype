@@ -1,71 +1,33 @@
 //! A device of the machine, and what all that is made of it shares.
 
 use core.alloc.Heap
-use core.iter.Iterator
-use core.marker.{Copy, Send, Sync}
-use core.{mem, target}
-use core.panic.{assert, unreachable}
-use core.string.String
+use core.marker.{Send, Sync}
+use core.mem
+use core.panic.{assert, panic}
 use core.sync.Mutex
-use core.target.Os
 use core.vec.Vec
-use features.Features
+use driver.{CommandsHandle, Driver, ImageHandle, PipelineHandle, RayHandle, RayShape, ViewHandle}
 use gpu.Gpu
-use gpu_error.{GpuError, check}
-use memory.{BufferPlace, Driver, Memory, Place, Pools}
-use platform.vulkan
-use platform.vulkan.{
-    DeviceCommands, GlobalCommands, InstanceCommands, SurfaceCommands, SwapchainCommands,
-    VkApplicationInfo, VkCommandBuffer, VkCommandBufferSubmitInfo, VkCommandPool, VkDevice,
-    VkDeviceCreateInfo, VkDeviceQueueCreateInfo, VkExtensionProperties, VkImage,
-    VkImageSubresourceRange, VkImageView, VkInstance, VkInstanceCreateInfo, VkPhysicalDevice,
-    VkPhysicalDeviceMemoryProperties, VkPhysicalDeviceProperties2, VkPipeline, VkPipelineLayout,
-    VkPipelineLayoutCreateInfo, VkPushConstantRange, VkQueue, VkQueueFamilyProperties, VkSemaphore,
-    VkSemaphoreCreateInfo, VkSemaphoreSubmitInfo, VkSemaphoreTypeCreateInfo, VkSemaphoreWaitInfo,
-    VkSubmitInfo2, WaylandCommands,
-}
-use platform.vulkan_loader.{LoadError, Loader, device_commands}
-use pointer.{at, link}
+use gpu_error.GpuError
+use gpu_feature.GpuFeature
+use memory.{BufferPlace, Memory, Place, Pools}
 use recorder.Recorder
 use sampler.SamplerOptions
-use table.{Places, Table}
-use texture.TextureParts
+use system
+use table.Places
+use texture.{Texture, TextureParts}
 use tickets.Tickets
 
 /// How many bytes a draw is given at most, as many as each device of Vulkan 1.4 takes.
 export comptime ROOT_SIZE_MAX = 256_usize
 
-comptime VERSION_1_4 = 0x0040_4000_u32
-/// What a swapchain takes of the instance and of the device, each name with the zero that C ends it by.
-comptime SURFACE_EXTENSIONS: Array[&Str, 3] = [
-    "VK_KHR_surface\0",
-    "VK_KHR_get_surface_capabilities2\0",
-    "VK_KHR_surface_maintenance1\0",
-]
-/// With it a surface tells of more than sRGB, and a range that is not the standard one is not there without it.
-comptime COLORS_EXTENSION = "VK_EXT_swapchain_colorspace\0"
-comptime WAYLAND_EXTENSION = "VK_KHR_wayland_surface\0"
-comptime SWAPCHAIN_EXTENSIONS: Array[&Str, 2] = [
-    "VK_KHR_swapchain\0",
-    "VK_KHR_swapchain_maintenance1\0",
-]
-
 /// A GPU that is open until `close`. Several threads may use one.
 @must_close
 export struct Device {
     pub heap: Heap,
-    pub instance: VkInstance,
-    pub instance_commands: InstanceCommands,
-    pub physical: VkPhysicalDevice,
-    pub handle: VkDevice,
-    pub commands: DeviceCommands,
-    pub family: u32,
-    /// What presents, where both the system and the device have it.
-    pub presenting: Option[Presenting],
-    pub layout: VkPipelineLayout,
-    /// Counts what was submitted: it stands at `n` once the `n`th is done.
-    timeline: VkSemaphore,
-    pub table: Table,
+    /// It has memory of its own, which it gives back as it is closed: a `Box` would hold all that refers to a `Device` to one
+    /// lifetime.
+    pub driver: &dyn Driver + Send + Sync,
     // Where one is taken while another is held, it is in this order.
     queue: Mutex[Queue],
     prelude: Mutex[Option[Prelude]],
@@ -80,15 +42,7 @@ export struct Device {
 /// was made, so none of them ends before it was run.
 struct Prelude { recorder: Recorder, ticket: u64 }
 
-@derive(Copy)
-pub struct Presenting {
-    pub surface: SurfaceCommands,
-    pub wayland: Option[WaylandCommands],
-    pub swapchain: SwapchainCommands,
-}
-
 struct Queue {
-    handle: VkQueue,
     submitted: u64,
     /// Why it takes no more: what it refused was to run before all that comes after.
     failure: Option[GpuError],
@@ -96,10 +50,11 @@ struct Queue {
 
 /// What waits until the GPU is done with it.
 pub enum Garbage {
-    Pipeline(handle: VkPipeline),
+    Pipeline(handle: PipelineHandle),
     Recorder(recorder: Recorder),
     Buffer(place: Place),
-    View(handle: VkImageView),
+    View(handle: ViewHandle),
+    Rays(handle: RayHandle, place: Place),
     Texture(parts: TextureParts),
 }
 
@@ -110,29 +65,30 @@ impl Device {
         Gpu.close(self.move())
     }
 
-    /// Opens the fastest device of the machine that has Vulkan 1.4 and draws.
-    pub unsafe fn open(heap: Heap) -> Result[Device, GpuError] {
-        unsafe {
-            let loader = Loader.open() catch error { fail GpuError.of_load(error) }
-            let global: GlobalCommands = load(loader.commands(heap, VkInstance()))?
-            let (instance:, can_present:) = open_instance(heap, &global)?
-            let commands: InstanceCommands = load(loader.commands(heap, instance))?
-            match open_on(heap, &loader, instance, commands, can_present) {
-                Ok(device) => device.move(),
-                Err(error) => {
-                    (commands.vkDestroyInstance)(instance, None)
-                    fail error
-                },
-            }
-        }
+    /// Whether it can do what not every device can. A program that asks for it elsewhere panics.
+    export fn has(self: &Self, feature: GpuFeature) -> bool {
+        self.driver.has(feature)
+    }
+
+    pub fn open(heap: Heap) -> Result[Device, GpuError] {
+        Device(
+            heap:,
+            driver: system.open(heap)?,
+            queue: Mutex.new(Queue(submitted: 0, failure: None)),
+            prelude: Mutex.new(None),
+            tickets: Mutex.new(Tickets.new(heap)),
+            recorders: Mutex.new(Vec.new(heap)),
+            places: Mutex.new(Places.new(heap)),
+            memory: Mutex.new(Pools.new(heap)),
+        )
     }
 
     /// Ends it, once the GPU is done with all it was asked.
-    pub unsafe fn end(self: Self) {
+    pub fn end(self: Self) {
+        // A device that was lost is done with everything.
+        self.driver.wait_idle().drop()
+        let prelude = self.prelude.lock(|prelude| mem.replace(prelude, None))
         unsafe {
-            // A device that was lost is done with everything.
-            (self.commands.vkDeviceWaitIdle)(self.handle).drop()
-            let prelude = self.prelude.lock(|prelude| mem.replace(prelude, None))
             if prelude.move() is Some(Prelude(recorder:, ticket:)) {
                 self.give_up(ticket)
                 self.put_back(recorder.move())
@@ -146,14 +102,9 @@ impl Device {
             while self.recorders.lock(|recorders| recorders.pop()) is Some(recorder) {
                 self.end_recorder(recorder.move())
             }
-            let driver = self.driver()
-            self.places.lock(|places| places.end(driver))
-            self.table.end(driver)
-            self.memory.lock(|memory| memory.end(driver))
-            (self.commands.vkDestroySemaphore)(self.handle, self.timeline, None)
-            (self.commands.vkDestroyPipelineLayout)(self.handle, self.layout, None)
-            (self.commands.vkDestroyDevice)(self.handle, None)
-            (self.instance_commands.vkDestroyInstance)(self.instance, None)
+            self.places.lock(|places| places.end(self.driver))
+            self.memory.lock(|memory| memory.end(self.driver))
+            self.driver.close()
         }
         let Device(..) = self
     }
@@ -165,7 +116,7 @@ impl Device {
 
     /// Ends what the GPU is done with.
     fn collect(self: &Self) -> Result[(), GpuError] {
-        let now = self.done()?
+        let now = self.driver.done()?
         self.tickets.lock(|tickets| {
             tickets.advance(now)
             while tickets.take_free() is Some(garbage) {
@@ -177,16 +128,20 @@ impl Device {
     unsafe fn free(self: &Self, garbage: Garbage) {
         unsafe {
             match garbage.move() {
-                .Pipeline(handle) => (self.commands.vkDestroyPipeline)(self.handle, handle, None),
+                .Pipeline(handle) => self.driver.end_pipeline(handle),
                 .Recorder(recorder) => self.put_back(recorder.move()),
                 .Buffer(place) => self.free_memory(place),
-                .View(handle) => (self.commands.vkDestroyImageView)(self.handle, handle, None),
+                .View(handle) => self.driver.end_view(handle),
+                .Rays(handle:, place:) => {
+                    self.driver.end_rays(handle)
+                    self.free_memory(place)
+                },
                 .Texture(parts) => {
                     if parts.index is Some(index) {
                         self.places.lock(|places| places.give_back(index))
                     }
-                    (self.commands.vkDestroyImageView)(self.handle, parts.view, None)
-                    (self.commands.vkDestroyImage)(self.handle, parts.image, None)
+                    self.driver.end_view(parts.view)
+                    self.driver.end_image(parts.image)
                     if parts.place is Some(place) {
                         self.free_memory(place)
                     }
@@ -195,29 +150,38 @@ impl Device {
         }
     }
 
-    pub fn driver(self: &Self) -> Driver {
-        Driver(commands: &self.commands, device: self.handle)
-    }
-
     /// Memory for a buffer of `size` bytes.
     pub fn take_buffer(self: &Self, size: u64, memory: Memory) -> Result[BufferPlace, GpuError] {
-        self.with_memory(&|pools: &mut Pools, driver: Driver| unsafe {
+        self.with_memory(&|pools: &mut Pools, driver: &dyn Driver| unsafe {
             pools.take_buffer(driver, size, memory)
         })
     }
 
-    pub fn place_image(self: &Self, image: VkImage) -> Result[Place, GpuError] {
-        self.with_memory(&|pools: &mut Pools, driver: Driver| unsafe {
+    pub fn place_image(self: &Self, image: ImageHandle) -> Result[Place, GpuError] {
+        self.with_memory(&|pools: &mut Pools, driver: &dyn Driver| unsafe {
             pools.take_image(driver, image)
+        })
+    }
+
+    /// What rays are sent against, or through, of `shape` at most.
+    pub fn take_rays(
+        self: &Self,
+        shape: &RayShape,
+    ) -> Result[(handle: RayHandle, place: Place), GpuError] {
+        if !self.has(GpuFeature.RayQueries) {
+            panic("the device has no ${GpuFeature.RayQueries}")
+        }
+        self.with_memory(&|pools: &mut Pools, driver: &dyn Driver| unsafe {
+            pools.take_rays(driver, shape)
         })
     }
 
     /// Calls `take`, and once more where there is no memory, as what was let go of may leave some.
     fn with_memory[T](
         self: &Self,
-        take: &fn(&mut Pools, Driver) -> Result[T, GpuError],
+        take: &fn(&mut Pools, &dyn Driver) -> Result[T, GpuError],
     ) -> Result[T, GpuError] {
-        let driver = self.driver()
+        let driver = self.driver
         let first = self.memory.lock(|pools| take(pools, driver))
         if first is Err(.OutOfMemory) {
             self.collect()?
@@ -227,69 +191,29 @@ impl Device {
     }
 
     unsafe fn free_memory(self: &Self, place: Place) {
-        let driver = self.driver()
+        let driver = self.driver
         self.memory.lock(|pools| unsafe { pools.give_back(driver, place) })
     }
 
     /// Has `view` in the table of textures. None where that is full.
-    pub unsafe fn add_to_table(self: &Self, view: VkImageView, is_written: bool) -> Option[u32] {
-        let driver = self.driver()
-        self.places.lock(|places| unsafe { places.add(driver, &self.table, view, is_written) })
+    pub unsafe fn add_to_table(self: &Self, view: ViewHandle, is_written: bool) -> Option[u32] {
+        let driver = self.driver
+        self.places.lock(|places| unsafe { places.add(driver, view, is_written) })
     }
 
     pub fn sampler(self: &Self, options: &SamplerOptions) -> Result[u32, GpuError] {
-        let driver = self.driver()
-        self.places.lock(|places| unsafe { places.sampler(driver, &self.table, options) })
+        let driver = self.driver
+        self.places.lock(|places| unsafe { places.sampler(driver, options) })
     }
 
-    /// Has the shaders of what is recorded into `buffer` find the table.
-    pub unsafe fn set_table(self: &Self, buffer: VkCommandBuffer) {
-        for use_of in &[
-            vulkan.VK_PIPELINE_BIND_POINT_GRAPHICS,
-            vulkan.VK_PIPELINE_BIND_POINT_COMPUTE,
-        ] {
-            unsafe {
-                (self.commands.vkCmdBindDescriptorSets)(
-                    buffer,
-                    *use_of,
-                    self.layout,
-                    0,
-                    1,
-                    &self.table.set,
-                    0,
-                    None,
-                )
-            }
-        }
-    }
-
-    /// Has a new image in the layout that all have, before anything that is submitted from now on.
-    pub unsafe fn prepare_image(
-        self: &Self,
-        image: VkImage,
-        whole: VkImageSubresourceRange,
-    ) -> Result[(), GpuError] {
-        let barrier = vulkan.VkImageMemoryBarrier2(
-            srcStageMask: vulkan.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-            dstStageMask: vulkan.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-            dstAccessMask: vulkan.VK_ACCESS_2_MEMORY_READ_BIT | vulkan.VK_ACCESS_2_MEMORY_WRITE_BIT,
-            oldLayout: vulkan.VK_IMAGE_LAYOUT_UNDEFINED,
-            newLayout: vulkan.VK_IMAGE_LAYOUT_GENERAL,
-            srcQueueFamilyIndex: self.family,
-            dstQueueFamilyIndex: self.family,
-            image:,
-            subresourceRange: whole,
-        )
-        let info = vulkan.VkDependencyInfo(
-            imageMemoryBarrierCount: 1,
-            pImageMemoryBarriers: at(&barrier),
-        )
+    /// Has the new image of `texture` be ready for use before anything that is submitted from now on.
+    pub unsafe fn prepare_image(self: &Self, texture: &Texture) -> Result[(), GpuError] {
         self.prelude.lock(|prelude| {
             if prelude is None {
                 *prelude = Some(self.new_prelude()?)
             }
             if prelude is Some(prelude) {
-                unsafe { (self.commands.vkCmdPipelineBarrier2)(prelude.recorder.buffer, &info) }
+                unsafe { self.driver.prepare_image(prelude.recorder.handles.whole, texture) }
             }
             Ok(())
         })
@@ -297,115 +221,60 @@ impl Device {
 
     fn new_prelude(self: &Self) -> Result[Prelude, GpuError] {
         let recorder = self.take_recorder()?
-        let info = vulkan.VkCommandBufferBeginInfo(
-            flags: vulkan.VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
-        )
-        let code = unsafe { (self.commands.vkBeginCommandBuffer)(recorder.buffer, &info) }
-        if code < 0 {
+        if unsafe { self.driver.begin(recorder.handles.whole) } is Err(error) {
             unsafe { self.put_back(recorder.move()) }
-            fail GpuError.of(code)
+            fail error
         }
         Prelude(recorder: recorder.move(), ticket: self.begin())
     }
 
-    /// How many submissions are done.
-    pub fn done(self: &Self) -> Result[u64, GpuError] {
-        mut now = 0_u64
-        check(unsafe {
-            (self.commands.vkGetSemaphoreCounterValue)(self.handle, self.timeline, &mut now)
-        })?
-        now
-    }
-
-    /// Waits until the submission that `submit` gave this number of is done.
-    pub fn wait(self: &Self, submitted: u64) -> Result[(), GpuError] {
-        let info = VkSemaphoreWaitInfo(
-            semaphoreCount: 1,
-            pSemaphores: &self.timeline,
-            pValues: &submitted,
-        )
-        check(unsafe { (self.commands.vkWaitSemaphores)(self.handle, &info, FOREVER_NS) })
-    }
-
     pub fn wait_idle(self: &Self) -> Result[(), GpuError] {
         // Nobody may submit meanwhile.
-        let code = self.queue.lock(|_queue| unsafe {
-            (self.commands.vkDeviceWaitIdle)(self.handle)
-        })
-        check(code)
+        self.queue.lock(|_queue| self.driver.wait_idle())
     }
 
-    /// Has the GPU run `buffers` after all that was submitted before, and gives the number that this has. It starts once `after`
-    /// is signaled, and signals `then`. `ticket` is of the commands among them.
-    pub unsafe fn submit(
+    /// Has `run` submit `commands`, with what has to run before them, and gives the number that this has. `ticket` is of the
+    /// commands among them.
+    pub fn submit(
         self: &Self,
-        buffers: &[VkCommandBuffer],
+        commands: &[CommandsHandle],
         ticket: Option[u64],
-        after: Option[VkSemaphore],
-        then: Option[VkSemaphore],
+        run: &fn(&[CommandsHandle], u64) -> Result[(), GpuError],
     ) -> Result[u64, GpuError] {
-        assert(buffers.len() < SUBMITTED_MAX)
+        assert(commands.len() < SUBMITTED_MAX)
         // What waits to be done is bounded, and what is done is used again.
         let before = self.queue.lock(|queue| queue.submitted)
         if before >= SUBMISSIONS_AHEAD {
-            self.wait(before + 1 - SUBMISSIONS_AHEAD)?
+            self.driver.wait(before + 1 - SUBMISSIONS_AHEAD)?
         }
         self.collect()?
-        let waits = match after {
-            Some(semaphore) => [at_all_commands(semaphore, 0)],
-            None => [at_all_commands(VkSemaphore(), 0)],
-        }
         self.queue.lock(|queue| {
             if queue.failure is Some(error) {
                 fail error
             }
-            mut infos: Array[VkCommandBufferSubmitInfo, SUBMITTED_MAX] = Array.filled(
-                VkCommandBufferSubmitInfo(commandBuffer: VkCommandBuffer(), deviceMask: 0),
-            )
+            mut all: Array[CommandsHandle, SUBMITTED_MAX] = Array.filled(CommandsHandle())
             mut count = 0_usize
             // What was made until now is ready before what may use it.
             let prelude = self.prelude.lock(|prelude| mem.replace(prelude, None))
             if &prelude is Some(prelude) {
-                infos[0].commandBuffer = prelude.recorder.buffer
+                all[0] = prelude.recorder.handles.whole
                 count = 1
             }
-            for buffer in buffers {
-                infos[count].commandBuffer = *buffer
+            for handle in commands {
+                all[count] = *handle
                 count += 1
             }
             let number = queue.submitted + 1
-            let signals = match then {
-                Some(semaphore) => [
-                    at_all_commands(self.timeline, number),
-                    at_all_commands(semaphore, 0),
-                ],
-                None => [at_all_commands(self.timeline, number), at_all_commands(VkSemaphore(), 0)],
+            let ended = match &prelude {
+                Some(prelude) => unsafe { self.driver.finish(prelude.recorder.handles.whole) },
+                None => Ok(()),
             }
-            let info = VkSubmitInfo2(
-                waitSemaphoreInfoCount: if after is Some(_) { 1 } else { 0 },
-                pWaitSemaphoreInfos: Some(waits.as_slice().as_ptr()),
-                commandBufferInfoCount: u32.from(count),
-                pCommandBufferInfos: Some(infos.as_slice().as_ptr()),
-                signalSemaphoreInfoCount: if then is Some(_) { 2 } else { 1 },
-                pSignalSemaphoreInfos: Some(signals.as_slice().as_ptr()),
-            )
-            let code = unsafe {
-                let ended = match &prelude {
-                    Some(prelude) => (self.commands.vkEndCommandBuffer)(prelude.recorder.buffer),
-                    None => vulkan.VK_SUCCESS,
-                }
-                if ended < 0 {
-                    ended
-                } else {
-                    (self.commands.vkQueueSubmit2)(queue.handle, 1, at(&info), vulkan.VkFence())
-                }
-            }
-            if code < 0 {
+            let result = if ended is Err(_) { ended } else { run(&all[..count], number) }
+            if result is Err(error) {
                 if prelude.move() is Some(Prelude(recorder:, ticket:)) {
                     self.give_up(ticket)
                     unsafe { self.put_back(recorder.move()) }
                 }
-                let error = GpuError.of(code)
                 queue.failure = Some(error)
                 fail error
             }
@@ -423,9 +292,9 @@ impl Device {
         })
     }
 
-    /// Calls `use_it` with the queue, which nobody else uses meanwhile.
-    pub fn on_queue(self: &Self, use_it: fn(VkQueue) -> i32) -> i32 {
-        self.queue.lock(move |queue| use_it(queue.handle))
+    /// Calls `use_it` while nobody submits.
+    pub fn on_queue(self: &Self, use_it: fn() -> i32) -> i32 {
+        self.queue.lock(move |_queue| use_it())
     }
 
     /// The ticket of commands that are recorded from now on, by which nothing that they may name ends before they are done.
@@ -442,7 +311,7 @@ impl Device {
         let kept = self.recorders.lock(|recorders| recorders.pop())
         match kept.move() {
             Some(recorder) => recorder.move(),
-            None => self.new_recorder()?,
+            None => Recorder.new(self, self.driver.new_recorder()?),
         }
     }
 
@@ -450,8 +319,7 @@ impl Device {
     pub unsafe fn put_back(self: &Self, recorder: Recorder) {
         mut recorder = recorder.move()
         unsafe {
-            let code = (self.commands.vkResetCommandPool)(self.handle, recorder.pool, 0)
-            if code != vulkan.VK_SUCCESS {
+            if !self.driver.reset_recorder(&recorder.handles) {
                 self.end_recorder(recorder.move())
                 return
             }
@@ -468,368 +336,18 @@ impl Device {
             while recorder.take_room(true) is Some(room) {
                 self.free_memory(room.place)
             }
-            (self.commands.vkDestroyCommandPool)(self.handle, recorder.pool, None)
+            self.driver.end_recorder(&recorder.handles)
         }
-    }
-
-    fn new_recorder(self: &Self) -> Result[Recorder, GpuError] {
-        let pool = self.new_pool()?
-        mut whole = [VkCommandBuffer()]
-        mut part = [VkCommandBuffer()]
-        let first = self.fill_buffers(
-            pool,
-            vulkan.VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-            whole.as_mut_slice(),
-        )
-        let both = if first is Err(_) {
-            first.move()
-        } else {
-            self.fill_buffers(pool, vulkan.VK_COMMAND_BUFFER_LEVEL_SECONDARY, part.as_mut_slice())
-        }
-        if both is Err(error) {
-            unsafe { (self.commands.vkDestroyCommandPool)(self.handle, pool, None) }
-            fail error
-        }
-        Recorder.new(self, pool, whole[0], part[0])
-    }
-
-    pub fn new_pool(self: &Self) -> Result[VkCommandPool, GpuError] {
-        let info = vulkan.VkCommandPoolCreateInfo(queueFamilyIndex: self.family)
-        mut pool = VkCommandPool()
-        check(unsafe { (self.commands.vkCreateCommandPool)(self.handle, &info, None, &mut pool) })?
-        pool
-    }
-
-    pub fn fill_buffers(
-        self: &Self,
-        pool: VkCommandPool,
-        level: i32,
-        buffers: &mut [VkCommandBuffer],
-    ) -> Result[(), GpuError] {
-        let info = vulkan.VkCommandBufferAllocateInfo(
-            commandPool: pool,
-            level:,
-            commandBufferCount: u32.from(buffers.len()),
-        )
-        check(unsafe {
-            (self.commands.vkAllocateCommandBuffers)(self.handle, &info, buffers.as_mut_ptr())
-        })
-    }
-
-    pub fn new_semaphore(self: &Self) -> Result[VkSemaphore, GpuError] {
-        let info = VkSemaphoreCreateInfo()
-        mut semaphore = VkSemaphore()
-        check(unsafe {
-            (self.commands.vkCreateSemaphore)(self.handle, &info, None, &mut semaphore)
-        })?
-        semaphore
     }
 }
 
 /// How many submissions the program is ahead of the GPU at most.
 comptime SUBMISSIONS_AHEAD = 64_u64
 
-/// For a wait that ends with what it waits for, or with the device.
-pub comptime FOREVER_NS = 0xffff_ffff_ffff_ffff_u64
-comptime TIMELINE_MAX = 0xffff_ffff_ffff_ffff_u64
-
-/// The prelude, the commands of a frame, and those of the swapchain before and after them.
+/// The prelude, the commands of a frame, and those that a swapchain has before and after them.
 comptime SUBMITTED_MAX = 4_usize
 
-fn at_all_commands(semaphore: VkSemaphore, value: u64) -> VkSemaphoreSubmitInfo {
-    VkSemaphoreSubmitInfo(
-        semaphore:,
-        value:,
-        stageMask: vulkan.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-        deviceIndex: 0,
-    )
-}
-
-fn load[T: Copy](loaded: Result[T, LoadError]) -> Result[T, GpuError] {
-    match loaded {
-        Ok(table) => table,
-        Err(error) => fail GpuError.of_load(error),
-    }
-}
-
-/// An instance, with what windows take of it where the system has all of that.
-unsafe fn open_instance(
-    heap: Heap,
-    global: &GlobalCommands,
-) -> Result[(instance: VkInstance, can_present: bool), GpuError] {
-    unsafe {
-        let found = listed(heap, VkExtensionProperties(), |count, to| {
-            (global.vkEnumerateInstanceExtensionProperties)(None, count, to)
-        })?
-        mut names: Vec[*u8] = Vec.new(heap)
-        comptime if target.os == Os.Linux {
-            names.push(WAYLAND_EXTENSION.as_bytes().as_ptr())
-        }
-        for name in &SURFACE_EXTENSIONS {
-            names.push(name.as_bytes().as_ptr())
-        }
-        if has(found.as_slice(), COLORS_EXTENSION) {
-            names.push(COLORS_EXTENSION.as_bytes().as_ptr())
-        }
-        let can_present = SURFACE_EXTENSIONS.iter().all(|it| has(found.as_slice(), *it)) &&
-            (target.os != Os.Linux || has(found.as_slice(), WAYLAND_EXTENSION))
-        let application = VkApplicationInfo(
-            applicationVersion: 0,
-            engineVersion: 0,
-            apiVersion: VERSION_1_4,
-        )
-        let info = VkInstanceCreateInfo(
-            pApplicationInfo: at(&application),
-            enabledExtensionCount: if can_present { u32.from(names.len()) } else { 0 },
-            ppEnabledExtensionNames: Some(names.as_slice().as_ptr()),
-        )
-        mut instance = VkInstance()
-        check((global.vkCreateInstance)(&info, None, &mut instance))?
-        (instance:, can_present:)
-    }
-}
-
-/// All that a function of Vulkan lists, which is asked for their number first. Where there are more by the second call, it is
-/// asked again.
-pub fn listed[T: Copy](
-    heap: Heap,
-    empty: T,
-    list: &fn(*mut u32, Option[*mut T]) -> i32,
-) -> Result[Vec[T], GpuError] {
-    loop {
-        mut count = 0_u32
-        check(list(&mut count, None))?
-        mut found = Vec.filled(heap, usize.from(count), empty)
-        let code = list(&mut count, Some(found.as_mut_slice().as_mut_ptr()))
-        check(code)?
-        if code != vulkan.VK_INCOMPLETE {
-            found.truncate(usize.from(count))
-            return Ok(found.move())
-        }
-    }
-}
-
-/// Whether `name`, which ends with a zero, is among them.
-fn has(found: &[VkExtensionProperties], name: &Str) -> bool {
-    let name = name.as_bytes()
-    found.iter().any(|it| it.extensionName.as_slice()[..name.len()] == *name)
-}
-
-/// The device of `instance` that is used, and all that is made of it at first.
-unsafe fn open_on(
-    heap: Heap,
-    loader: &Loader,
-    instance: VkInstance,
-    commands: InstanceCommands,
-    can_present: bool,
-) -> Result[Device, GpuError] {
-    unsafe {
-        let all = listed(heap, VkPhysicalDevice(), |count, to| {
-            (commands.vkEnumeratePhysicalDevices)(instance, count, to)
-        })?
-        mut best: Option[(physical: VkPhysicalDevice, family: u32, rank: u32)] = None
-        for physical in all.iter() {
-            mut properties = VkPhysicalDeviceProperties2()
-            (commands.vkGetPhysicalDeviceProperties2)(*physical, &mut properties)
-            if properties.properties.apiVersion < VERSION_1_4 {
-                continue
-            }
-            if !Features.are_there(&commands, *physical) {
-                continue
-            }
-            let family = drawing_family(heap, &commands, *physical) else { continue }
-            let rank = rank_of(properties.properties.deviceType)
-            if best is None || best is Some(other) && other.rank < rank {
-                best = Some((physical: *physical, family:, rank:))
-            }
-        }
-        let (physical:, family:, ..) = best else { fail GpuError.NoDevice }
-        let extensions = listed(heap, VkExtensionProperties(), |count, to| {
-            (commands.vkEnumerateDeviceExtensionProperties)(physical, None, count, to)
-        })?
-        let can_present = can_present &&
-            SWAPCHAIN_EXTENSIONS.iter().all(|it| has(extensions.as_slice(), *it))
-        let handle = open_handle(&commands, physical, family, can_present)?
-        let device_table: DeviceCommands = load(device_commands(heap, &commands, handle))?
-        match Shared.new(heap, loader, instance, &commands, &device_table, handle, can_present) {
-            Ok(shared) => {
-                mut queue = VkQueue()
-                (device_table.vkGetDeviceQueue)(handle, family, 0, &mut queue)
-                mut types = VkPhysicalDeviceMemoryProperties()
-                (commands.vkGetPhysicalDeviceMemoryProperties)(physical, &mut types)
-                Device(
-                    heap:,
-                    instance:,
-                    instance_commands: commands,
-                    physical:,
-                    handle:,
-                    commands: device_table,
-                    family:,
-                    presenting: shared.presenting,
-                    layout: shared.layout,
-                    timeline: shared.timeline,
-                    table: shared.table,
-                    queue: Mutex.new(Queue(handle: queue, submitted: 0, failure: None)),
-                    prelude: Mutex.new(None),
-                    tickets: Mutex.new(Tickets.new(heap)),
-                    recorders: Mutex.new(Vec.new(heap)),
-                    places: Mutex.new(Places.new(heap)),
-                    memory: Mutex.new(Pools.new(heap, types)),
-                )
-            },
-            Err(error) => {
-                (device_table.vkDestroyDevice)(handle, None)
-                fail error
-            },
-        }
-    }
-}
-
-/// The higher, the faster.
-fn rank_of(device_type: i32) -> u32 {
-    if device_type == vulkan.VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU {
-        3
-    } else if device_type == vulkan.VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU {
-        2
-    } else if device_type == vulkan.VK_PHYSICAL_DEVICE_TYPE_CPU {
-        0
-    } else {
-        1
-    }
-}
-
-/// The first family of queues that draws and computes, which copies too.
-unsafe fn drawing_family(
-    heap: Heap,
-    commands: &InstanceCommands,
-    physical: VkPhysicalDevice,
-) -> Option[u32] {
-    mut count = 0_u32
-    unsafe {
-        (commands.vkGetPhysicalDeviceQueueFamilyProperties)(physical, &mut count, None)
-        mut families = Vec.filled(heap, usize.from(count), VkQueueFamilyProperties())
-        (commands.vkGetPhysicalDeviceQueueFamilyProperties)(
-            physical,
-            &mut count,
-            Some(families.as_mut_slice().as_mut_ptr()),
-        )
-        let needed = vulkan.VK_QUEUE_GRAPHICS_BIT | vulkan.VK_QUEUE_COMPUTE_BIT
-        let at = families.iter().position(|it| it.queueFlags & needed == needed)?
-        Some(u32.from(at))
-    }
-}
-
-/// The device with one queue.
-unsafe fn open_handle(
-    commands: &InstanceCommands,
-    physical: VkPhysicalDevice,
-    family: u32,
-    can_present: bool,
-) -> Result[VkDevice, GpuError] {
-    let priority = 1.0_f32
-    let queue = VkDeviceQueueCreateInfo(
-        queueFamilyIndex: family,
-        queueCount: 1,
-        pQueuePriorities: at(&priority),
-    )
-    mut features = Features.needed()
-    let names = [
-        SWAPCHAIN_EXTENSIONS[0].as_bytes().as_ptr(),
-        SWAPCHAIN_EXTENSIONS[1].as_bytes().as_ptr(),
-    ]
-    let info = VkDeviceCreateInfo(
-        pNext: link(features.linked(can_present)),
-        queueCreateInfoCount: 1,
-        pQueueCreateInfos: at(&queue),
-        enabledExtensionCount: if can_present { u32.from(names.len()) } else { 0 },
-        ppEnabledExtensionNames: Some(names.as_slice().as_ptr()),
-    )
-    mut handle = VkDevice()
-    check(unsafe { (commands.vkCreateDevice)(physical, &info, None, &mut handle) })?
-    handle
-}
-
-/// What a device is given as it is opened, for all that uses it.
-@derive(Copy)
-struct Shared {
-    table: Table,
-    layout: VkPipelineLayout,
-    timeline: VkSemaphore,
-    presenting: Option[Presenting],
-}
-
-impl Shared {
-    unsafe fn new(
-        heap: Heap,
-        loader: &Loader,
-        instance: VkInstance,
-        instance_commands: &InstanceCommands,
-        commands: &DeviceCommands,
-        device: VkDevice,
-        can_present: bool,
-    ) -> Result[Shared, GpuError] {
-        unsafe {
-            let presenting = if can_present {
-                Some(
-                    Presenting(
-                        surface: load(loader.commands(heap, instance))?,
-                        wayland: if target.os == Os.Linux {
-                            Some(load(loader.commands(heap, instance))?)
-                        } else {
-                            None
-                        },
-                        swapchain: load(device_commands(heap, instance_commands, device))?,
-                    ),
-                )
-            } else {
-                None
-            }
-            let table = Table.new(Driver(commands:, device:))?
-            mut shared = Shared(
-                table:,
-                layout: VkPipelineLayout(),
-                timeline: VkSemaphore(),
-                presenting:,
-            )
-            match shared.fill(commands, device) {
-                Ok(_) => shared,
-                Err(error) => {
-                    // The timeline is the last there is, so it is not there.
-                    (commands.vkDestroyPipelineLayout)(device, shared.layout, None)
-                    table.end(Driver(commands:, device:))
-                    fail error
-                },
-            }
-        }
-    }
-
-    unsafe fn fill(
-        self: &mut Self,
-        commands: &DeviceCommands,
-        device: VkDevice,
-    ) -> Result[(), GpuError] {
-        let root = VkPushConstantRange(
-            stageFlags: vulkan.VK_SHADER_STAGE_ALL,
-            offset: 0,
-            size: u32.from(ROOT_SIZE_MAX),
-        )
-        let layout_info = VkPipelineLayoutCreateInfo(
-            setLayoutCount: 1,
-            pSetLayouts: at(&self.table.layout),
-            pushConstantRangeCount: 1,
-            pPushConstantRanges: at(&root),
-        )
-        let kind = VkSemaphoreTypeCreateInfo(
-            semaphoreType: vulkan.VK_SEMAPHORE_TYPE_TIMELINE,
-            initialValue: 0,
-        )
-        let timeline_info = VkSemaphoreCreateInfo(pNext: link(&kind))
-        unsafe {
-            check((commands.vkCreatePipelineLayout)(device, &layout_info, None, &mut self.layout))?
-            check((commands.vkCreateSemaphore)(device, &timeline_info, None, &mut self.timeline))
-        }
-    }
-}
+comptime TIMELINE_MAX = 0xffff_ffff_ffff_ffff_u64
 
 @when(test)
 fn of_threads[@must_close T: Send + Sync]() -> bool {

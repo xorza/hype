@@ -1,0 +1,42 @@
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_scalar_block_layout : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+
+layout(local_size_x = 1) in;
+
+struct Ray { vec3 from; vec3 along; float farthest; uint mask; };
+struct Met { uint id; uint triangle; uint is_front; uvec3 place; };
+
+layout(buffer_reference, scalar) readonly buffer Rays { Ray at[]; };
+layout(buffer_reference, scalar) writeonly buffer Mets { Met at[]; };
+
+layout(push_constant, scalar) uniform Root {
+    uint64_t scene;
+    Rays rays;
+    Mets mets;
+} root;
+
+// What each ray meets first, by numbers in 256ths. Where it is asked, it takes the second triangle of each two.
+void main() {
+    uint at = gl_GlobalInvocationID.x;
+    Ray ray = root.rays.at[at];
+    rayQueryEXT query;
+    rayQueryInitializeEXT(query, accelerationStructureEXT(root.scene), gl_RayFlagsNoneEXT, ray.mask, ray.from, 0.0,
+        ray.along, ray.farthest);
+    while (rayQueryProceedEXT(query)) {
+        if (rayQueryGetIntersectionPrimitiveIndexEXT(query, false) % 2 == 1) {
+            rayQueryConfirmIntersectionEXT(query);
+        }
+    }
+    Met met = Met(0xffffffff, 0, 0, uvec3(0));
+    if (rayQueryGetIntersectionTypeEXT(query, true) != gl_RayQueryCommittedIntersectionNoneEXT) {
+        met.id = rayQueryGetIntersectionInstanceCustomIndexEXT(query, true);
+        met.triangle = rayQueryGetIntersectionPrimitiveIndexEXT(query, true);
+        met.is_front = rayQueryGetIntersectionFrontFaceEXT(query, true) ? 1 : 0;
+        vec3 place = vec3(rayQueryGetIntersectionTEXT(query, true), rayQueryGetIntersectionBarycentricsEXT(query, true));
+        met.place = uvec3(round(place * 256.0));
+    }
+    root.mets.at[at] = met;
+}

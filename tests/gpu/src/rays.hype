@@ -1,0 +1,209 @@
+//! What rays meet: which mesh, which triangle of it, from which side and where.
+
+use checks.{Bench, same}
+use core.iter.Iterator
+use core.marker.Copy
+use core.vec.Vec
+use gpu.buffer.Buffer
+use gpu.commands.Commands
+use gpu.compute_pipeline.ComputePipeline
+use gpu.data.{Address, GpuData}
+use gpu.gpu.Gpu
+use gpu.gpu_error.GpuError
+use gpu.gpu_feature.GpuFeature
+use gpu.memory.Memory
+use gpu.ray_mesh.{RayHits, RayMesh, RayMeshOptions, RayTriangles}
+use gpu.ray_scene.{RAY_ID_MAX, RayInstance, RayScene, RaySceneOptions}
+use gpu.shader.Shader
+use shaders
+use std.out.Out
+
+/// As the shader has it.
+@derive(Copy, GpuData)
+struct Ray { from: Array[f32, 3], along: Array[f32, 3], farthest: f32 = 100.0, mask: u32 = 0xff }
+
+@derive(Copy, GpuData)
+struct Root { scene: Address[RayScene], rays: Address[Ray], mets: Address[u32] }
+
+/// A vertex has more than its place.
+@derive(Copy, GpuData)
+struct Vertex { place: Array[f32, 3], color: u32 }
+
+comptime NOTHING = [0xffff_ffff_u32, 0, 0, 0, 0, 0]
+/// Two triangles from 0 to 1, seen from where z is more.
+comptime SQUARE = RayTriangles(triangles: 2, vertices: 4, first_index: 3, first_vertex: 1)
+
+pub fn run(bench: &Bench) -> Result[(), GpuError]
+        uses Gpu, Out {
+    if !bench.may(GpuFeature.RayQueries) {
+        return Ok(())
+    }
+    let trace = ComputePipeline.new(bench.device, unsafe { Shader.new(&shaders.TRACE_COMP) })?
+    meets_the_nearest(bench, &trace)?
+    meets_what_is_built_last(bench, &trace)?
+    Out.print("rays: ok")
+}
+
+fn down(x: f32, y: f32) -> Ray {
+    Ray(from: [x, y, 2.0], along: [0.0, 0.0, -1.0])
+}
+
+fn moved(mesh: &RayMesh, x: f32, y: f32, z: f32) -> RayInstance {
+    RayInstance(mesh:, transform: [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, y], [0.0, 0.0, 1.0, z]])
+}
+
+/// The corners of the square after one that belongs to nothing, all of them at `z`.
+fn corners(z: f32) -> Array[Vertex, 5] {
+    [
+        Vertex(place: [50.0, 50.0, 50.0], color: 1),
+        Vertex(place: [0.0, 0.0, z], color: 2),
+        Vertex(place: [1.0, 0.0, z], color: 3),
+        Vertex(place: [0.0, 1.0, z], color: 4),
+        Vertex(place: [1.0, 1.0, z], color: 5),
+    ]
+}
+
+fn mesh(bench: &Bench, hits: RayHits) -> Result[RayMesh, GpuError] {
+    // It may hold more than it is built of.
+    RayMesh.new(
+        bench.device,
+        RayMeshOptions(label: "square", vertices_max: 100, triangles_max: 50, hits:),
+    )
+}
+
+fn scene(bench: &Bench) -> Result[RayScene, GpuError] {
+    RayScene.new(bench.device, RaySceneOptions(label: "scene", instances_max: 8))
+}
+
+/// Has `rays` go through `scene`, and gives what each met.
+fn trace(
+    commands: &mut Commands,
+    pipeline: &ComputePipeline,
+    scene: &RayScene,
+    rays: &[Ray],
+    mets: Address[u32],
+) {
+    let count = u32.from(rays.len())
+    let rays = commands.give(rays)
+    commands.dispatch(pipeline, &Root(scene: scene.address(), rays:, mets:), [count, 1, 1])
+}
+
+fn meets_the_nearest(bench: &Bench, pipeline: &ComputePipeline) -> Result[(), GpuError]
+        uses Gpu {
+    let vertices: Buffer[Vertex] = bench.buffer(5, Memory.Gpu)?
+    let short: Buffer[u16] = bench.buffer(9, Memory.Gpu)?
+    let long: Buffer[u32] = bench.buffer(9, Memory.Gpu)?
+    let square = mesh(bench, RayHits.Taken)?
+    let asked = mesh(bench, RayHits.Asked)?
+    let scene = scene(bench)?
+    let rays = [
+        // u is how far it is to the second corner, and v to the third: x and y in the first triangle, 1 - y and x + y - 1 in the second.
+        down(0.5, 0.25),
+        down(0.75, 0.75),
+        // From behind.
+        Ray(from: [0.5, 0.25, -2.0], along: [0.0, 0.0, 1.0]),
+        // Past all, and too short.
+        down(30.0, 3.0),
+        Ray(from: [0.5, 0.25, 2.0], along: [0.0, 0.0, -1.0], farthest: 1.5),
+        // Of the one that is twice as large, one nearer, and met by the second bit alone.
+        down(3.0, 0.5),
+        Ray(from: [3.0, 0.5, 2.0], along: [0.0, 0.0, -1.0], mask: 1),
+        Ray(from: [3.0, 0.5, 2.0], along: [0.0, 0.0, -1.0], mask: 2),
+        // A mirror changes no side.
+        down(-2.5, 0.25),
+        // The shader says no to the first triangle.
+        down(6.5, 0.25),
+        down(6.75, 0.75),
+        // Two behind each other.
+        down(8.5, 0.25),
+    ]
+    let mets: Buffer[u32] = bench.buffer(rays.len() * 6, Memory.Gpu)?
+    bench.run(|commands| {
+        commands.overlap(|commands| {
+            commands.write_buffer(&vertices, 0, &corners(0.0))
+            commands.write_buffer(&short, 0, &[9, 9, 9, 0, 1, 2, 2, 1, 3])
+            commands.write_buffer(&long, 0, &[9, 9, 9, 0, 1, 2, 2, 1, 3])
+        })
+        commands.overlap(|commands| {
+            commands.build_ray_mesh(&square, &vertices, &short, SQUARE)
+            commands.build_ray_mesh(&asked, &vertices, &long, SQUARE)
+        })
+        mut own = moved(&square, 0.0, 0.0, 0.0)
+        own.id = 7
+        own.mask = 1
+        let large = RayInstance(
+            mesh: &square,
+            transform: [[2.0, 0.0, 0.0, 2.0], [0.0, 2.0, 0.0, 0.0], [0.0, 0.0, 1.0, 1.0]],
+            id: RAY_ID_MAX,
+            mask: 2,
+        )
+        let mirrored = RayInstance(
+            mesh: &square,
+            transform: [[-1.0, 0.0, 0.0, -2.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]],
+            id: 3,
+        )
+        mut holes = moved(&asked, 6.0, 0.0, 0.0)
+        holes.id = 4
+        mut far = moved(&square, 8.0, 0.0, -1.0)
+        far.id = 5
+        mut near = moved(&square, 8.0, 0.0, 0.5)
+        near.id = 6
+        commands.build_ray_scene(&scene, &[own, large, mirrored, holes, far, near])
+        trace(commands, pipeline, &scene, &rays, mets.address())
+    })?
+    let large = [RAY_ID_MAX, 0, 1, 256, 128, 64]
+    let want = [
+        [7, 0, 1, 512, 128, 64],
+        [7, 1, 1, 512, 64, 128],
+        [7, 0, 0, 512, 128, 64],
+        NOTHING,
+        NOTHING,
+        large,
+        NOTHING,
+        large,
+        [3, 0, 1, 512, 128, 64],
+        NOTHING,
+        [4, 1, 1, 512, 64, 128],
+        [6, 0, 1, 384, 128, 64],
+    ]
+    mut row: Vec[u32] = Vec.new(bench.heap)
+    for met in &want {
+        for number in met {
+            row.push(*number)
+        }
+    }
+    // Six numbers a ray.
+    same("rays", bench.values(&mets, rays.len() * 6, 0)?.as_slice(), row.as_slice())
+}
+
+/// Builds and traces in turn, more often than a queue of Metal's older kind has room for.
+fn meets_what_is_built_last(bench: &Bench, pipeline: &ComputePipeline) -> Result[(), GpuError]
+        uses Gpu {
+    comptime ROUNDS = 100_usize
+    let indices: Buffer[u16] = bench.buffer(9, Memory.Gpu)?
+    let vertices: Buffer[Vertex] = bench.buffer(5, Memory.Gpu)?
+    let square = mesh(bench, RayHits.Taken)?
+    let scene = scene(bench)?
+    let mets: Buffer[u32] = bench.buffer((ROUNDS + 1) * 6, Memory.Gpu)?
+    let ray = [down(0.5, 0.25)]
+    mut want: Vec[u32] = Vec.new(bench.heap)
+    bench.run(|commands| {
+        commands.write_buffer(&indices, 0, &[9, 9, 9, 0, 1, 2, 2, 1, 3])
+        for nth in 0..ROUNDS {
+            // A 256th nearer each time, of two at first.
+            commands.write_buffer(&vertices, 0, &corners(f32.from(u16.from(nth)) / 256.0))
+            commands.build_ray_mesh(&square, &vertices, &indices, SQUARE)
+            commands.build_ray_scene(&scene, &[RayInstance(mesh: &square)])
+            trace(commands, pipeline, &scene, &ray, mets.address().at(nth * 6))
+            for number in &[0, 0, 1, 512 - u32.from(nth), 128, 64] {
+                want.push(*number)
+            }
+        }
+        commands.build_ray_scene(&scene, &[])
+        trace(commands, pipeline, &scene, &ray, mets.address().at(ROUNDS * 6))
+        for number in &NOTHING {
+            want.push(*number)
+        }
+    })?
+    same("rays in turn", bench.values(&mets, want.len(), 0)?.as_slice(), want.as_slice())
+}

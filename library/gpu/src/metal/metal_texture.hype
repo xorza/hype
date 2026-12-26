@@ -1,0 +1,197 @@
+//! Textures, the views by which passes draw to them, and samplers.
+
+@when(target.os == Os.Macos) module
+
+use core.marker.Copy
+use core.target
+use core.target.Os
+use driver.{ImageHandle, ImageNeeds, MemoryHandle, SamplerHandle, ViewHandle}
+use gpu_error.GpuError
+use metal.metal_driver.MetalDriver
+use metal.metal_handles
+use metal.metal_handles.{number_of_object, object, value_at}
+use metal.metal_numbers.{comparison, count_of, number_of}
+use picture.Samples
+use platform.macos.metal
+use platform.macos.metal.NSRange
+use platform.macos.objective_c.{Id, class, objc_release, objc_retain}
+use sampler.SamplerOptions
+use texture.{Shape, Texture, TextureOptions}
+
+/// A texture, which Metal makes where its memory is and not before.
+@derive(Copy)
+struct Image { options: Id, texture: Id }
+
+pub unsafe fn new_image(
+    driver: &MetalDriver,
+    options: &TextureOptions,
+) -> Result[ImageHandle, GpuError] {
+    let set = &driver.methods.descriptor
+    let (kind:, depth:) = match options.shape {
+        .Flat if options.samples != Samples.One => (
+            kind: metal.MTLTextureType2DMultisample,
+            depth: 1_u32,
+        ),
+        .Flat => (kind: metal.MTLTextureType2D, depth: 1),
+        .Layers(_) => (kind: metal.MTLTextureType2DArray, depth: 1),
+        .Cube => (kind: metal.MTLTextureTypeCube, depth: 1),
+        .Volume(depth) => (kind: metal.MTLTextureType3D, depth:),
+    }
+    // Of a cube Metal counts the cubes.
+    let layers = if options.shape == Shape.Cube { 1 } else { options.shape.layers() }
+    mut usage = metal.MTLTextureUsageShaderRead
+    if options.is_drawn_to {
+        usage |= metal.MTLTextureUsageRenderTarget
+    }
+    if options.is_written {
+        usage |= metal.MTLTextureUsageShaderWrite
+    }
+    unsafe {
+        let info = driver.methods.object.of(class("MTLTextureDescriptor\0"))
+        (set.setTextureType_.call)(info, set.setTextureType_.name, kind)
+        (set.setPixelFormat_.call)(info, set.setPixelFormat_.name, number_of(options.format))
+        (set.setWidth_.call)(info, set.setWidth_.name, usize.from(options.size.width))
+        (set.setHeight_.call)(info, set.setHeight_.name, usize.from(options.size.height))
+        (set.setDepth_.call)(info, set.setDepth_.name, usize.from(depth))
+        (set.setMipmapLevelCount_.call)(
+            info,
+            set.setMipmapLevelCount_.name,
+            usize.from(options.levels),
+        )
+        (set.setSampleCount_.call)(info, set.setSampleCount_.name, count_of(options.samples))
+        (set.setArrayLength_.call)(info, set.setArrayLength_.name, usize.from(layers))
+        (set.setStorageMode_.call)(info, set.setStorageMode_.name, metal.MTLStorageModePrivate)
+        (set.setHazardTrackingMode_.call)(
+            info,
+            set.setHazardTrackingMode_.name,
+            metal.MTLHazardTrackingModeUntracked,
+        )
+        (set.setUsage_.call)(info, set.setUsage_.name, usage)
+        ImageHandle(number: metal_handles.new(driver.heap, Image(options: info, texture: Id())))
+    }
+}
+
+pub unsafe fn image_needs(driver: &MetalDriver, image: ImageHandle) -> ImageNeeds {
+    let asked = driver.methods.device.heapTextureSizeAndAlignWithDescriptor_
+    let needs = unsafe { (asked.call)(driver.device, asked.name, image_at(image).options) }
+    // There is one kind of memory.
+    ImageNeeds(size: u64.from(needs.size), align: u64.from(needs.align), memory_type: 0)
+}
+
+pub unsafe fn place_image(
+    driver: &MetalDriver,
+    image: ImageHandle,
+    memory: MemoryHandle,
+    offset: u64,
+) -> Result[(), GpuError] {
+    let new = driver.methods.resource.newTextureWithDescriptor_offset_
+    unsafe {
+        let image = image_at(image)
+        let heap = object(memory.number)
+        image.texture = (new.call)(heap, new.name, image.options, usize.from(offset))
+        if image.texture.number == 0 {
+            fail GpuError.OutOfMemory
+        }
+    }
+}
+
+pub unsafe fn end_image(driver: &MetalDriver, image: ImageHandle) {
+    if image.number == 0 {
+        return
+    }
+    unsafe {
+        let Image(options:, texture:) = *image_at(image)
+        objc_release(texture)
+        objc_release(options)
+        metal_handles.end[Image](driver.heap, image.number)
+    }
+}
+
+pub fn texture_of(texture: &Texture) -> Id {
+    unsafe { image_at(texture.parts.image).texture }
+}
+
+unsafe fn image_at(image: ImageHandle) -> &mut Image {
+    unsafe { value_at(image.number) }
+}
+
+/// Shaders find all of a texture by what it is itself.
+pub unsafe fn new_view(texture: &Texture) -> ViewHandle {
+    let view = unsafe { objc_retain(texture_of(texture)) }
+    ViewHandle(number: number_of_object(view))
+}
+
+pub unsafe fn new_flat_view(
+    driver: &MetalDriver,
+    texture: &Texture,
+    level: u32,
+    layer: u32,
+) -> Result[ViewHandle, GpuError] {
+    // As each of several samples is.
+    if texture.shape == Shape.Flat && texture.levels() == 1 {
+        return Ok(unsafe { new_view(texture) })
+    }
+    let new = driver.methods.resource.newTextureViewWithPixelFormat_textureType_levels_slices_
+    let view = unsafe {
+        (new.call)(
+            texture_of(texture),
+            new.name,
+            number_of(texture.format),
+            metal.MTLTextureType2D,
+            NSRange(location: usize.from(level), length: 1),
+            NSRange(location: usize.from(layer), length: 1),
+        )
+    }
+    if view.number == 0 {
+        fail GpuError.OutOfMemory
+    }
+    Ok(ViewHandle(number: number_of_object(view)))
+}
+
+pub unsafe fn new_sampler(
+    driver: &MetalDriver,
+    options: &SamplerOptions,
+) -> Result[SamplerHandle, GpuError] {
+    let set = &driver.methods.descriptor
+    let (filter:, between_levels:) = match options.filter {
+        .Nearest => (
+            filter: metal.MTLSamplerMinMagFilterNearest,
+            between_levels: metal.MTLSamplerMipFilterNearest,
+        ),
+        .Linear => (
+            filter: metal.MTLSamplerMinMagFilterLinear,
+            between_levels: metal.MTLSamplerMipFilterLinear,
+        ),
+    }
+    let wrap = match options.wrap {
+        .Clamp => metal.MTLSamplerAddressModeClampToEdge,
+        .Repeat => metal.MTLSamplerAddressModeRepeat,
+        .Mirror => metal.MTLSamplerAddressModeMirrorRepeat,
+    }
+    unsafe {
+        let info = driver.methods.object.of(class("MTLSamplerDescriptor\0"))
+        (set.setMinFilter_.call)(info, set.setMinFilter_.name, filter)
+        (set.setMagFilter_.call)(info, set.setMagFilter_.name, filter)
+        (set.setMipFilter_.call)(info, set.setMipFilter_.name, between_levels)
+        (set.setSAddressMode_.call)(info, set.setSAddressMode_.name, wrap)
+        (set.setTAddressMode_.call)(info, set.setTAddressMode_.name, wrap)
+        (set.setRAddressMode_.call)(info, set.setRAddressMode_.name, wrap)
+        (set.setMaxAnisotropy_.call)(
+            info,
+            set.setMaxAnisotropy_.name,
+            // The most it takes, and as many as with Vulkan.
+            if options.is_anisotropic { 16 } else { 1 },
+        )
+        if options.compare is Some(compare) {
+            (set.setCompareFunction_.call)(info, set.setCompareFunction_.name, comparison(compare))
+        }
+        (set.setSupportArgumentBuffers_.call)(info, set.setSupportArgumentBuffers_.name, true)
+        let new = driver.methods.device.newSamplerStateWithDescriptor_
+        let sampler = (new.call)(driver.device, new.name, info)
+        objc_release(info)
+        if sampler.number == 0 {
+            fail GpuError.OutOfMemory
+        }
+        SamplerHandle(number: number_of_object(sampler))
+    }
+}

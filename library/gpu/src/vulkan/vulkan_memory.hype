@@ -1,0 +1,157 @@
+//! Where the driver has memory for the GPU, and what of it is the best for each use.
+
+use core.iter.Iterator
+use core.panic.{assert, unreachable}
+use core.ptr
+use driver.{BlockHandles, BufferHandle, MemoryHandle}
+use gpu_error.{GpuError, check}
+use memory.{Kind, Memory}
+use platform.vulkan
+use platform.vulkan.{
+    VkBuffer, VkDeviceMemory, VkMemoryRequirements, VkPhysicalDeviceMemoryProperties,
+}
+use pointer.link
+use vulkan.vulkan_driver.VulkanDriver
+
+/// What a buffer may be used for. All of it, as a program names no use, and no GPU is the faster for it.
+comptime BUFFER_USES = vulkan.VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT |
+    vulkan.VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+    vulkan.VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
+    vulkan.VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT |
+    vulkan.VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+    vulkan.VK_BUFFER_USAGE_TRANSFER_DST_BIT
+
+/// What a device with rays has besides.
+comptime RAY_USES = vulkan.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR |
+    vulkan.VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR
+
+pub unsafe fn new_block(
+    of: &VulkanDriver,
+    kind: Kind,
+    size: u64,
+) -> Result[BlockHandles, GpuError] {
+    mut block = BlockHandles()
+    match unsafe { fill(of, &mut block, kind, size) } {
+        Ok(_) => block,
+        Err(error) => {
+            unsafe { end_block(of, &block) }
+            fail error
+        },
+    }
+}
+
+pub unsafe fn end_block(of: &VulkanDriver, block: &BlockHandles) {
+    unsafe {
+        // Of a thing that is none this does nothing.
+        (of.commands.vkDestroyBuffer)(of.handle, VkBuffer(handle: block.buffer.number), None)
+        (of.commands.vkFreeMemory)(of.handle, VkDeviceMemory(handle: block.memory.number), None)
+    }
+}
+
+unsafe fn fill(
+    of: &VulkanDriver,
+    block: &mut BlockHandles,
+    kind: Kind,
+    size: u64,
+) -> Result[(), GpuError] {
+    let commands = &of.commands
+    let device = of.handle
+    unsafe {
+        let memory = match kind {
+            .Images(memory_type) => {
+                let memory = allocate(of, size, memory_type, 0)?
+                block.memory = MemoryHandle(number: memory.handle)
+                return Ok(())
+            },
+            .Buffers(memory) => memory,
+        }
+        mut buffer = VkBuffer()
+        let info = vulkan.VkBufferCreateInfo(
+            size:,
+            usage: if of.rays is Some(_) { BUFFER_USES | RAY_USES } else { BUFFER_USES },
+            sharingMode: vulkan.VK_SHARING_MODE_EXCLUSIVE,
+        )
+        check((commands.vkCreateBuffer)(device, &info, None, &mut buffer))?
+        block.buffer = BufferHandle(number: buffer.handle)
+        mut needs = VkMemoryRequirements()
+        (commands.vkGetBufferMemoryRequirements)(device, buffer, &mut needs)
+        let memory_type = type_of(&of.types, needs.memoryTypeBits, wishes_of(memory))
+        let flags = vulkan.VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT
+        let bound = allocate(of, needs.size, memory_type, flags)?
+        block.memory = MemoryHandle(number: bound.handle)
+        check((commands.vkBindBufferMemory)(device, buffer, bound, 0))?
+        let of = vulkan.VkBufferDeviceAddressInfo(buffer:)
+        block.address = (commands.vkGetBufferDeviceAddress)(device, &of)
+        if memory != Memory.Gpu {
+            mut mapped: *mut u8 = ptr.dangling()
+            check((commands.vkMapMemory)(device, bound, 0, vulkan.VK_WHOLE_SIZE, 0, &mut mapped))?
+            block.mapped = Some(mapped)
+        }
+    }
+}
+
+unsafe fn allocate(
+    of: &VulkanDriver,
+    size: u64,
+    memory_type: u32,
+    flags: u32,
+) -> Result[VkDeviceMemory, GpuError] {
+    let of_flags = vulkan.VkMemoryAllocateFlagsInfo(flags:, deviceMask: 0)
+    let info = vulkan.VkMemoryAllocateInfo(
+        pNext: link(&of_flags),
+        allocationSize: size,
+        memoryTypeIndex: memory_type,
+    )
+    mut memory = VkDeviceMemory()
+    check(unsafe { (of.commands.vkAllocateMemory)(of.handle, &info, None, &mut memory) })?
+    memory
+}
+
+/// What the memory should have, the best first. Each device has a type with the last of each.
+fn wishes_of(memory: Memory) -> &[u32] {
+    comptime SEEN = vulkan.VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+        vulkan.VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
+    comptime GPU: Array[u32, 2] = [vulkan.VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0]
+    comptime UPLOAD: Array[u32, 1] = [SEEN]
+    comptime READBACK: Array[u32, 2] = [SEEN | vulkan.VK_MEMORY_PROPERTY_HOST_CACHED_BIT, SEEN]
+    match memory {
+        .Gpu => &GPU,
+        .Upload => &UPLOAD,
+        .Readback => &READBACK,
+    }
+}
+
+/// The first type of those in `allowed` that has all of the first wish, or of the next. A driver lists the faster ones first.
+pub fn type_of(types: &VkPhysicalDeviceMemoryProperties, allowed: u32, wishes: &[u32]) -> u32 {
+    for wish in wishes {
+        for at in 0..types.memoryTypeCount {
+            let has = types.memoryTypes[usize.from(at)].propertyFlags
+            if allowed >> at & 1 == 1 && has & *wish == *wish {
+                return at
+            }
+        }
+    }
+    // Vulkan has each device have them.
+    unreachable()
+}
+
+test "memory is of the first type that has what is wished, or else of one that has less" {
+    comptime LOCAL = vulkan.VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
+    comptime SEEN = vulkan.VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+        vulkan.VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
+    comptime CACHED = vulkan.VK_MEMORY_PROPERTY_HOST_CACHED_BIT
+    mut types = VkPhysicalDeviceMemoryProperties(memoryTypeCount: 4)
+    // As a GPU with memory of its own lists them.
+    for (at:, item:) in [0_u32, LOCAL, SEEN, SEEN | CACHED].iter().enumerate() {
+        types.memoryTypes[at].propertyFlags = *item
+    }
+    assert(type_of(&types, 0b1111, wishes_of(Memory.Gpu)) == 1)
+    assert(type_of(&types, 0b1111, wishes_of(Memory.Upload)) == 2)
+    assert(type_of(&types, 0b1111, wishes_of(Memory.Readback)) == 3)
+    // Not each may be used for each thing.
+    assert(type_of(&types, 0b1101, wishes_of(Memory.Gpu)) == 0)
+    assert(type_of(&types, 0b0111, wishes_of(Memory.Readback)) == 2)
+    // What is past the count is none.
+    types.memoryTypeCount = 3
+    assert(type_of(&types, 0b1111, wishes_of(Memory.Readback)) == 2)
+}

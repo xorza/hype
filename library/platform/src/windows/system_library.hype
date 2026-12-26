@@ -1,0 +1,20 @@
+//! A library that is opened as the program runs.
+
+@when(target.os == Os.Windows) module
+
+use core.target
+use core.target.Os
+
+unsafe extern "kernel32.dll" fn GetProcAddress(library: isize, name: *u8) -> Option[*u8]
+unsafe extern "kernel32.dll" fn LoadLibraryExA(name: *u8, reserved: isize, flags: u32) -> isize
+
+/// The folder of the system alone, so none that lies beside the program is taken in its place.
+comptime LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x800_u32
+
+/// The address of `name` in the library `file`, each of which ends with a zero and is ASCII. The library stays open.
+pub unsafe fn find(file: &Str, name: &Str) -> Option[*u8] {
+    unsafe {
+        let library = LoadLibraryExA(file.as_bytes().as_ptr(), 0, LOAD_LIBRARY_SEARCH_SYSTEM32)
+        if library == 0 { None } else { GetProcAddress(library, name.as_bytes().as_ptr()) }
+    }
+}

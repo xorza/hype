@@ -21,7 +21,6 @@ Pictures come by `wl_shm`, as Mesa's software driver gives them, or as a dma-buf
 
 import array
 import fcntl
-import math
 import mmap
 import os
 import select
@@ -31,6 +30,8 @@ import subprocess
 import sys
 import tempfile
 import time
+
+import picture
 
 # What the program is offered, each in the version that is spoken here.
 GLOBALS = {
@@ -64,12 +65,6 @@ READ_START, READ_END = 1, 5
 
 # How long a step may take. Software drawing on a busy machine is slow.
 STEP_S = 20.0
-
-# What `examples/triangle` draws, in linear light.
-CLEAR = 0.02
-SIDE = 0.9
-# Of the clear color, whose encoding is exact, a driver may round either way.
-CLEAR_SLACK = 1
 
 # Keys by their numbers in `linux/input-event-codes.h`, which X's keymaps have 8 higher.
 E, A, QUOTE, SHIFT, C, F4 = 18, 30, 40, 42, 46, 62
@@ -118,10 +113,6 @@ TEXT_KINDS = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"]
 BAR, EDGE = 36, 10
 BAR_COLOR, BAR_BUTTON, BAR_HOVERED, BAR_SIGN = "2e2e32", "434347", "58585c", "ffffff"
 BAR_INACTIVE = "242428"
-
-
-def encoded(linear):
-    return round(255 * (1.055 * linear ** (1 / 2.4) - 0.055 if linear > 0.0031308 else 12.92 * linear))
 
 
 class Failure(Exception):
@@ -687,38 +678,9 @@ class Compositor:
         return f"{red:02x}{green:02x}{blue:02x}"
 
     def check_picture(self):
-        picture = self.buffers[self.surfaces[self.surface].buffer]
-        rows = picture.rows()
-        width, height = picture.width, picture.height
-        clear = encoded(CLEAR)
-        for x, y in ((0, 0), (width - 1, 0), (0, height - 1), (width - 1, height - 1)):
-            pixel = rows[y][x * 4 : x * 4 + 3]
-            expect(
-                all(abs(channel - clear) <= CLEAR_SLACK for channel in pixel),
-                f"the corner {x}, {y} is {tuple(pixel)}, not {clear}",
-            )
-        covered = 0
-        # The sums of where red, green and blue are the most of a pixel.
-        sums = {channel: [0, 0, 0] for channel in range(3)}
-        for y, row in enumerate(rows):
-            for x in range(width):
-                pixel = row[x * 4 : x * 4 + 3]
-                if max(pixel) > clear + CLEAR_SLACK:
-                    covered += 1
-                    of = sums[2 - pixel.index(max(pixel))]
-                    of[0] += x
-                    of[1] += y
-                    of[2] += 1
-        # Three corners on a circle.
-        radius = SIDE * min(width, height) / 2
-        area = 3 * math.sqrt(3) / 4 * radius * radius
-        # Each edge may be off by half a pixel, all along it.
-        slack = 3 * math.sqrt(3) * radius / 2
-        expect(abs(covered - area) <= slack, f"the triangle covers {covered} pixels, not {area:.0f}")
-        red, green, blue = ((of[0] / of[2], of[1] / of[2]) for of in sums.values())
-        # Red, green, blue go around to the left, where y goes down: a picture upside down has them to the right.
-        turn = (green[0] - red[0]) * (blue[1] - red[1]) - (green[1] - red[1]) * (blue[0] - red[0])
-        expect(turn < 0, "the triangle is mirrored")
+        shown = self.buffers[self.surfaces[self.surface].buffer]
+        wrong = picture.wrong_with(shown.rows(), shown.width, shown.height)
+        expect(wrong is None, wrong)
 
 
 def render_node():

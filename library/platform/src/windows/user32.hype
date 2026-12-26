@@ -1,0 +1,401 @@
+//! What is used of `user32.dll`, by the names of its header. A window, a monitor and what else has a handle is an `isize`, a
+//! pointer that is always null a `usize`, and a `BOOL` an `i32`.
+
+@when(target.os == Os.Windows) module
+
+use core.cmp.Eq
+use core.marker.Copy
+use core.target
+use core.target.Os
+
+export comptime CF_UNICODETEXT: u32 = 13
+export comptime CW_USEDEFAULT: i32 = -0x8000_0000
+export comptime DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME: u32 = 1
+export comptime DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME: u32 = 2
+export comptime DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: isize = -4
+export comptime GWLP_USERDATA: i32 = -21
+export comptime GWL_STYLE: i32 = -16
+export comptime HTCAPTION: usize = 2
+export comptime HTCLIENT: u32 = 1
+export comptime MAPVK_VK_TO_VSC_EX: u32 = 4
+export comptime MAPVK_VSC_TO_VK_EX: u32 = 3
+export comptime MONITOR_DEFAULTTONEAREST: u32 = 2
+export comptime MWMO_INPUTAVAILABLE: u32 = 4
+export comptime PM_NOREMOVE: u32 = 0
+export comptime PM_REMOVE: u32 = 1
+export comptime POINTER_FLAG_CANCELED: u32 = 0x8000
+export comptime PT_TOUCH: u32 = 2
+export comptime QDC_ONLY_ACTIVE_PATHS: u32 = 2
+export comptime QS_ALLINPUT: u32 = 0x1cff
+export comptime SC_KEYMENU: usize = 0xf100
+export comptime SIZE_MAXIMIZED: usize = 2
+export comptime SIZE_MINIMIZED: usize = 1
+export comptime SWP_FRAMECHANGED: u32 = 0x20
+export comptime SWP_NOACTIVATE: u32 = 0x10
+export comptime SWP_NOMOVE: u32 = 2
+export comptime SWP_NOSIZE: u32 = 1
+export comptime SWP_NOZORDER: u32 = 4
+export comptime SW_HIDE: i32 = 0
+export comptime SW_MINIMIZE: i32 = 6
+export comptime SW_SHOWMAXIMIZED: u32 = 3
+export comptime SW_SHOWNORMAL: u32 = 1
+export comptime TME_LEAVE: u32 = 2
+export comptime WAIT_FAILED: u32 = 0xffff_ffff
+export comptime WM_CANCELMODE: u32 = 0x1f
+export comptime WM_CAPTURECHANGED: u32 = 0x215
+export comptime WM_CHAR: u32 = 0x102
+export comptime WM_CLOSE: u32 = 0x10
+export comptime WM_DISPLAYCHANGE: u32 = 0x7e
+export comptime WM_DPICHANGED: u32 = 0x2e0
+export comptime WM_ERASEBKGND: u32 = 0x14
+export comptime WM_GETMINMAXINFO: u32 = 0x24
+export comptime WM_IME_COMPOSITION: u32 = 0x10f
+export comptime WM_IME_ENDCOMPOSITION: u32 = 0x10e
+export comptime WM_IME_SETCONTEXT: u32 = 0x281
+export comptime WM_IME_STARTCOMPOSITION: u32 = 0x10d
+export comptime WM_INPUTLANGCHANGE: u32 = 0x51
+export comptime WM_KEYDOWN: u32 = 0x100
+export comptime WM_KEYUP: u32 = 0x101
+export comptime WM_KILLFOCUS: u32 = 8
+export comptime WM_LBUTTONDOWN: u32 = 0x201
+export comptime WM_LBUTTONUP: u32 = 0x202
+export comptime WM_MBUTTONDOWN: u32 = 0x207
+export comptime WM_MBUTTONUP: u32 = 0x208
+export comptime WM_MOUSEHWHEEL: u32 = 0x20e
+export comptime WM_MOUSELEAVE: u32 = 0x2a3
+export comptime WM_MOUSEMOVE: u32 = 0x200
+export comptime WM_MOUSEWHEEL: u32 = 0x20a
+export comptime WM_NCLBUTTONDOWN: u32 = 0xa1
+export comptime WM_PAINT: u32 = 0xf
+export comptime WM_POINTERCAPTURECHANGED: u32 = 0x24c
+export comptime WM_POINTERDOWN: u32 = 0x246
+export comptime WM_POINTERUP: u32 = 0x247
+export comptime WM_POINTERUPDATE: u32 = 0x245
+export comptime WM_RBUTTONDOWN: u32 = 0x204
+export comptime WM_RBUTTONUP: u32 = 0x205
+export comptime WM_SETCURSOR: u32 = 0x20
+export comptime WM_SETFOCUS: u32 = 7
+export comptime WM_SETTINGCHANGE: u32 = 0x1a
+export comptime WM_SIZE: u32 = 5
+export comptime WM_SYSCHAR: u32 = 0x106
+export comptime WM_SYSCOMMAND: u32 = 0x112
+export comptime WM_SYSKEYDOWN: u32 = 0x104
+export comptime WM_SYSKEYUP: u32 = 0x105
+export comptime WM_TIMER: u32 = 0x113
+export comptime WM_XBUTTONDOWN: u32 = 0x20b
+export comptime WM_XBUTTONUP: u32 = 0x20c
+export comptime WS_OVERLAPPEDWINDOW: u32 = 0xcf_0000
+export comptime WS_POPUP: u32 = 0x8000_0000
+
+@layout(c)
+@derive(Copy, Eq)
+export struct POINT { export x: i32 = 0, export y: i32 = 0 }
+
+@layout(c)
+@derive(Copy, Eq)
+export struct RECT {
+    export left: i32 = 0,
+    export top: i32 = 0,
+    export right: i32 = 0,
+    export bottom: i32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct MSG {
+    export hwnd: isize = 0,
+    export message: u32 = 0,
+    export wParam: usize = 0,
+    export lParam: isize = 0,
+    export time: u32 = 0,
+    export pt: POINT = POINT(),
+    export unused: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct WNDCLASSEXW {
+    export cbSize: u32 = 80,
+    export style: u32 = 0,
+    export lpfnWndProc: extern fn(isize, u32, usize, isize) -> isize,
+    export cbClsExtra: i32 = 0,
+    export cbWndExtra: i32 = 0,
+    export hInstance: isize,
+    export hIcon: isize = 0,
+    export hCursor: isize = 0,
+    export hbrBackground: isize = 0,
+    export lpszMenuName: usize = 0,
+    export lpszClassName: *u16,
+    export hIconSm: isize = 0,
+}
+
+/// Its first field, which is what `CreateWindowExW` was given for the window. The others are not used.
+@layout(c)
+@layout(c)
+@derive(Copy)
+export struct MINMAXINFO {
+    export ptReserved: POINT,
+    export ptMaxSize: POINT,
+    export ptMaxPosition: POINT,
+    export ptMinTrackSize: POINT,
+    export ptMaxTrackSize: POINT,
+}
+
+@layout(c)
+@derive(Copy)
+export struct WINDOWPLACEMENT {
+    export length: u32 = 44,
+    export flags: u32 = 0,
+    export showCmd: u32 = 0,
+    export ptMinPosition: POINT = POINT(),
+    export ptMaxPosition: POINT = POINT(),
+    export rcNormalPosition: RECT = RECT(),
+}
+
+@layout(c)
+@derive(Copy)
+export struct MONITORINFOEXW {
+    export cbSize: u32 = 104,
+    export rcMonitor: RECT = RECT(),
+    export rcWork: RECT = RECT(),
+    export dwFlags: u32 = 0,
+    export szDevice: Array[u16, 32] = Array.filled(0),
+}
+
+@layout(c)
+@derive(Copy)
+export struct TRACKMOUSEEVENT {
+    export cbSize: u32 = 24,
+    export dwFlags: u32,
+    export hwndTrack: isize,
+    export dwHoverTime: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct POINTER_INFO {
+    export pointerType: u32 = 0,
+    export pointerId: u32 = 0,
+    export frameId: u32 = 0,
+    export pointerFlags: u32 = 0,
+    export sourceDevice: isize = 0,
+    export hwndTarget: isize = 0,
+    export ptPixelLocation: POINT = POINT(),
+    export ptHimetricLocation: POINT = POINT(),
+    export ptPixelLocationRaw: POINT = POINT(),
+    export ptHimetricLocationRaw: POINT = POINT(),
+    export dwTime: u32 = 0,
+    export historyCount: u32 = 0,
+    export InputData: i32 = 0,
+    export dwKeyStates: u32 = 0,
+    export PerformanceCount: u64 = 0,
+    export ButtonChangeType: i32 = 0,
+}
+
+/// Which source of a picture an adapter gives to which of its outputs, in one struct where C has three.
+@layout(c)
+@derive(Copy)
+export struct DISPLAYCONFIG_PATH_INFO {
+    export source_adapterId: Array[u32, 2] = [0, 0],
+    export source_id: u32 = 0,
+    export source_modeInfoIdx: u32 = 0,
+    export source_statusFlags: u32 = 0,
+    export target_adapterId: Array[u32, 2] = [0, 0],
+    export target_id: u32 = 0,
+    export target_modeInfoIdx: u32 = 0,
+    export target_outputTechnology: u32 = 0,
+    export target_rotation: u32 = 0,
+    export target_scaling: u32 = 0,
+    export target_refreshRate_Numerator: u32 = 0,
+    export target_refreshRate_Denominator: u32 = 0,
+    export target_scanLineOrdering: u32 = 0,
+    export target_targetAvailable: i32 = 0,
+    export target_statusFlags: u32 = 0,
+    export flags: u32 = 0,
+}
+
+/// It is asked for beside the paths, and nothing of it is used.
+@layout(c)
+@derive(Copy)
+export struct DISPLAYCONFIG_MODE_INFO { export unused: Array[u64, 8] = Array.filled(0) }
+
+@layout(c)
+@derive(Copy)
+export struct DISPLAYCONFIG_DEVICE_INFO_HEADER {
+    export type: u32,
+    export size: u32,
+    export adapterId: Array[u32, 2],
+    export id: u32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct DISPLAYCONFIG_SOURCE_DEVICE_NAME {
+    export header: DISPLAYCONFIG_DEVICE_INFO_HEADER,
+    export viewGdiDeviceName: Array[u16, 32] = Array.filled(0),
+}
+
+@layout(c)
+@derive(Copy)
+export struct DISPLAYCONFIG_TARGET_DEVICE_NAME {
+    export header: DISPLAYCONFIG_DEVICE_INFO_HEADER,
+    export flags: u32 = 0,
+    export outputTechnology: u32 = 0,
+    export edidManufactureId: u16 = 0,
+    export edidProductCodeId: u16 = 0,
+    export connectorInstance: u32 = 0,
+    export monitorFriendlyDeviceName: Array[u16, 64] = Array.filled(0),
+    export monitorDevicePath: Array[u16, 128] = Array.filled(0),
+}
+
+export unsafe extern "user32.dll" fn AdjustWindowRectExForDpi(
+    rect: *mut RECT,
+    style: u32,
+    has_menu: i32,
+    style_more: u32,
+    dpi: u32,
+) -> i32
+export unsafe extern "user32.dll" fn ClientToScreen(window: isize, point: *mut POINT) -> i32
+export unsafe extern "user32.dll" fn CloseClipboard() -> i32
+export unsafe extern "user32.dll" fn CreateWindowExW(
+    style_more: u32,
+    class: *u16,
+    title: *u16,
+    style: u32,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    parent: isize,
+    menu: isize,
+    program: isize,
+    given: Option[*mut u8],
+) -> isize
+export unsafe extern "user32.dll" fn DefWindowProcW(
+    window: isize,
+    message: u32,
+    wparam: usize,
+    lparam: isize,
+) -> isize
+export unsafe extern "user32.dll" fn DestroyWindow(window: isize) -> i32
+export unsafe extern "user32.dll" fn DispatchMessageW(message: *MSG) -> isize
+export unsafe extern "user32.dll" fn DisplayConfigGetDeviceInfo(
+    asked: *mut DISPLAYCONFIG_DEVICE_INFO_HEADER,
+) -> i32
+export unsafe extern "user32.dll" fn EmptyClipboard() -> i32
+export unsafe extern "user32.dll" fn EnumDisplayMonitors(
+    context: isize,
+    clip: usize,
+    each: extern fn(isize, isize, *RECT, *mut u8) -> i32,
+    given: *mut u8,
+) -> i32
+export unsafe extern "user32.dll" fn GetClientRect(window: isize, rect: *mut RECT) -> i32
+export unsafe extern "user32.dll" fn GetClipboardData(format: u32) -> isize
+export unsafe extern "user32.dll" fn GetDisplayConfigBufferSizes(
+    flags: u32,
+    paths: *mut u32,
+    modes: *mut u32,
+) -> i32
+export unsafe extern "user32.dll" fn GetDpiForWindow(window: isize) -> u32
+export unsafe extern "user32.dll" fn GetKeyboardLayout(thread: u32) -> isize
+export unsafe extern "user32.dll" fn GetKeyboardLayoutList(count: i32, layouts: *mut isize) -> i32
+export unsafe extern "user32.dll" fn GetKeyState(key: i32) -> i16
+export unsafe extern "user32.dll" fn GetMessageTime() -> u32
+export unsafe extern "user32.dll" fn GetMonitorInfoW(
+    monitor: isize,
+    info: *mut MONITORINFOEXW,
+) -> i32
+export unsafe extern "user32.dll" fn GetPointerInfo(pointer: u32, info: *mut POINTER_INFO) -> i32
+export unsafe extern "user32.dll" fn GetPointerType(pointer: u32, kind: *mut u32) -> i32
+export unsafe extern "user32.dll" fn GetWindowLongPtrW(window: isize, index: i32) -> isize
+export unsafe extern "user32.dll" fn GetWindowPlacement(
+    window: isize,
+    placement: *mut WINDOWPLACEMENT,
+) -> i32
+export unsafe extern "user32.dll" fn GetWindowRect(window: isize, rect: *mut RECT) -> i32
+export unsafe extern "user32.dll" fn InvalidateRect(window: isize, rect: usize, erases: i32) -> i32
+export unsafe extern "user32.dll" fn KillTimer(window: isize, timer: usize) -> i32
+export unsafe extern "user32.dll" fn LoadCursorW(program: isize, name: usize) -> isize
+export unsafe extern "user32.dll" fn MapVirtualKeyExW(code: u32, kind: u32, layout: isize) -> u32
+export unsafe extern "user32.dll" fn MonitorFromWindow(window: isize, otherwise: u32) -> isize
+export unsafe extern "user32.dll" fn MsgWaitForMultipleObjectsEx(
+    count: u32,
+    handles: *isize,
+    ms: u32,
+    woken_by: u32,
+    flags: u32,
+) -> u32
+export unsafe extern "user32.dll" fn OpenClipboard(window: isize) -> i32
+export unsafe extern "user32.dll" fn PeekMessageW(
+    message: *mut MSG,
+    window: isize,
+    first: u32,
+    last: u32,
+    flags: u32,
+) -> i32
+export unsafe extern "user32.dll" fn PostMessageW(
+    window: isize,
+    message: u32,
+    wparam: usize,
+    lparam: isize,
+) -> i32
+export unsafe extern "user32.dll" fn QueryDisplayConfig(
+    flags: u32,
+    path_count: *mut u32,
+    paths: *mut DISPLAYCONFIG_PATH_INFO,
+    mode_count: *mut u32,
+    modes: *mut DISPLAYCONFIG_MODE_INFO,
+    topology: usize,
+) -> i32
+export unsafe extern "user32.dll" fn RegisterClassExW(class: *WNDCLASSEXW) -> u16
+export unsafe extern "user32.dll" fn ReleaseCapture() -> i32
+export unsafe extern "user32.dll" fn ScreenToClient(window: isize, point: *mut POINT) -> i32
+export unsafe extern "user32.dll" fn SendMessageW(
+    window: isize,
+    message: u32,
+    wparam: usize,
+    lparam: isize,
+) -> isize
+export unsafe extern "user32.dll" fn SetCapture(window: isize) -> isize
+export unsafe extern "user32.dll" fn SetClipboardData(format: u32, memory: isize) -> isize
+export unsafe extern "user32.dll" fn SetCursor(cursor: isize) -> isize
+export unsafe extern "user32.dll" fn SetCursorPos(x: i32, y: i32) -> i32
+export unsafe extern "user32.dll" fn SetProcessDpiAwarenessContext(context: isize) -> i32
+export unsafe extern "user32.dll" fn SetTimer(
+    window: isize,
+    timer: usize,
+    ms: u32,
+    function: usize,
+) -> usize
+export unsafe extern "user32.dll" fn SetWindowLongPtrW(
+    window: isize,
+    index: i32,
+    value: isize,
+) -> isize
+export unsafe extern "user32.dll" fn SetWindowPlacement(
+    window: isize,
+    placement: *WINDOWPLACEMENT,
+) -> i32
+export unsafe extern "user32.dll" fn SetWindowPos(
+    window: isize,
+    after: isize,
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    flags: u32,
+) -> i32
+export unsafe extern "user32.dll" fn SetWindowTextW(window: isize, title: *u16) -> i32
+export unsafe extern "user32.dll" fn ShowWindow(window: isize, how: i32) -> i32
+export unsafe extern "user32.dll" fn ToUnicodeEx(
+    key: u32,
+    scan: u32,
+    state: *u8,
+    to: *mut u16,
+    to_len: i32,
+    flags: u32,
+    layout: isize,
+) -> i32
+export unsafe extern "user32.dll" fn TrackMouseEvent(asked: *mut TRACKMOUSEEVENT) -> i32
+export unsafe extern "user32.dll" fn TranslateMessage(message: *MSG) -> i32
+export unsafe extern "user32.dll" fn ValidateRect(window: isize, rect: usize) -> i32

@@ -1,0 +1,110 @@
+//! What the program is still to be told of a window.
+
+use core.panic.assert
+use event.Event
+use pace.Pace
+use platform.surface.Pixels
+use window.WindowId
+
+/// How a window is, and what its program knows of that.
+pub struct News {
+    pub id: WindowId,
+    pub pixels: Pixels,
+    pub scale: f64,
+    pub pace: Pace,
+    /// The size and the scale the program knows of.
+    pub told: (pixels: Pixels, scale: f64),
+    pub is_close_asked: bool,
+    /// Nobody sees it, and it has no size.
+    pub is_minimized: bool,
+}
+
+impl News {
+    pub fn new(id: WindowId, scale: f64) -> News {
+        let none = Pixels(width: 0, height: 0)
+        News(
+            id:,
+            pixels: none,
+            scale:,
+            pace: Pace.new(),
+            told: (pixels: none, scale:),
+            is_close_asked: false,
+            is_minimized: false,
+        )
+    }
+
+    /// The program that opens the window reads these by itself, and draws it.
+    pub fn open(self: &mut Self, pixels: Pixels, scale: f64) {
+        self.pixels = pixels
+        self.scale = scale
+        self.told = (pixels:, scale:)
+        self.pace.demand()
+    }
+
+    /// Another size was given to it, or the same one another time.
+    pub fn resize(self: &mut Self, pixels: Pixels) {
+        self.is_minimized = false
+        self.pixels = pixels
+        self.pace.demand()
+    }
+
+    /// What the program is to be told next.
+    pub fn next_event(self: &mut Self) -> Option[Event] {
+        if self.is_close_asked {
+            self.is_close_asked = false
+            return Some(Event.CloseAsked(self.id))
+        }
+        let now = (pixels: self.pixels, scale: self.scale)
+        if self.is_resized() {
+            self.told = now
+            return Some(Event.Resized(window: self.id, size: now.pixels, scale: now.scale))
+        }
+        if !self.can_draw() {
+            return None
+        }
+        self.pace.draw()
+        Some(Event.Redraw(self.id))
+    }
+
+    pub fn has_event(self: &Self) -> bool {
+        self.is_close_asked || self.is_resized() || self.can_draw()
+    }
+
+    pub fn wants_draw(self: &Self) -> bool {
+        !self.is_minimized && self.pace.is_wanted()
+    }
+
+    fn can_draw(self: &Self) -> bool {
+        !self.is_minimized && self.pace.is_now()
+    }
+
+    fn is_resized(self: &Self) -> bool {
+        self.pixels != self.told.pixels || self.scale != self.told.scale
+    }
+}
+
+test "a size is told before the picture of it, and once" {
+    let small = Pixels(width: 2, height: 3)
+    let large = Pixels(width: 4, height: 3)
+    let id = WindowId(number: 7)
+    mut news = News.new(id, 1.0)
+    news.open(small, 2.0)
+    // What it was opened with is not told, and the close comes before all else.
+    news.is_close_asked = true
+    assert(news.next_event() == Some(Event.CloseAsked(id)))
+    assert(news.next_event() == Some(Event.Redraw(id)))
+    assert(!news.has_event())
+    news.resize(large)
+    assert(news.next_event() == Some(Event.Resized(window: id, size: large, scale: 2.0)))
+    assert(news.next_event() == Some(Event.Redraw(id)))
+    news.scale = 1.0
+    assert(news.next_event() == Some(Event.Resized(window: id, size: large, scale: 1.0)))
+    assert(news.next_event() is None)
+    // One that nobody sees draws once it is seen.
+    news.is_minimized = true
+    news.pace.demand()
+    assert(!news.has_event())
+    assert(!news.wants_draw())
+    news.resize(large)
+    assert(news.next_event() == Some(Event.Redraw(id)))
+}

@@ -1,0 +1,107 @@
+//! When the screen takes the next picture.
+
+@when(target.os == Os.Windows) module
+
+use core.panic.assert
+use core.target
+use core.target.Os
+use platform.windows.dwmapi.{DWM_TIMING_INFO, DwmGetCompositionTimingInfo}
+use platform.windows.kernel32
+use platform.windows.kernel32.{
+    CloseHandle, CreateWaitableTimerExW, GetLastError, QueryPerformanceCounter,
+    QueryPerformanceFrequency, SetWaitableTimer, WaitForSingleObject,
+}
+
+/// A timer of the system that ends as the compositor takes the next picture.
+pub struct Clock { pub timer: isize, ticks_hz: i64, is_set: bool }
+
+/// What a timer counts in, 100 ns.
+comptime UNITS_HZ = 10_000_000_i64
+/// Where the compositor says nothing.
+comptime PERIODS_HZ = 60_i64
+/// Longer than any screen shows a picture for.
+comptime WAIT_MS_MAX = 100_u32
+
+impl Clock {
+    /// Or why the system gives none.
+    pub fn new() -> Result[Clock, i32] {
+        mut ticks_hz = 0_i64
+        unsafe {
+            let timer = CreateWaitableTimerExW(
+                0,
+                0,
+                kernel32.CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                kernel32.TIMER_ALL_ACCESS,
+            )
+            if timer == 0 {
+                fail i32.wrapping_from(GetLastError())
+            }
+            QueryPerformanceFrequency(&mut ticks_hz).drop()
+            Clock(timer:, ticks_hz:, is_set: false)
+        }
+    }
+
+    pub fn end(self: &Self) {
+        unsafe { CloseHandle(self.timer) }.drop()
+    }
+
+    /// Has the timer end at the next picture, unless it is to end already.
+    pub fn set(self: &mut Self) {
+        if self.is_set {
+            return
+        }
+        mut info = DWM_TIMING_INFO()
+        mut now = 0_i64
+        unsafe {
+            QueryPerformanceCounter(&mut now).drop()
+            let is_told = DwmGetCompositionTimingInfo(0, &mut info) == 0
+            let period = if is_told { whole(info.qpcRefreshPeriod) } else { 0 }
+            let left = if period > 0 {
+                left_of(now, whole(info.qpcVBlank), period)
+            } else {
+                self.ticks_hz / PERIODS_HZ
+            }
+            // Below 0 it is from now on, and up, so it is not over before the picture is taken.
+            let due = -(left * UNITS_HZ / self.ticks_hz + 1)
+            self.is_set = SetWaitableTimer(self.timer, &due, 0, 0, 0, 0) != 0
+        }
+    }
+
+    /// The timer ended, which whoever waited for it says.
+    pub fn clear(self: &mut Self) {
+        self.is_set = false
+    }
+
+    /// Waits for the timer, where it is set.
+    pub fn wait(self: &mut Self) {
+        if self.is_set {
+            unsafe { WaitForSingleObject(self.timer, WAIT_MS_MAX) }.drop()
+            self.is_set = false
+        }
+    }
+}
+
+fn whole(halves: Array[u32, 2]) -> i64 {
+    i64.wrapping_from(u64.from(halves[1]) << 32 | u64.from(halves[0]))
+}
+
+/// From `now` to the next of the times that are a whole number of periods from `at`, which may be past or to come.
+fn left_of(now: i64, at: i64, period: i64) -> i64 {
+    let past = (now - at) % period
+    if past < 0 { -past } else { period - past }
+}
+
+test "the next picture is a whole number of periods from the last" {
+    assert(left_of(1_003, 1_000, 10) == 7)
+    assert(left_of(1_043, 1_000, 10) == 7)
+    // It was taken just now, so the next one is a period away.
+    assert(left_of(1_010, 1_000, 10) == 10)
+    // The compositor tells of one that is to come.
+    assert(left_of(996, 1_000, 10) == 4)
+    assert(left_of(983, 1_000, 10) == 7)
+    assert(left_of(990, 1_000, 10) == 10)
+}
+
+test "a number of 8 bytes is its halves, the lower one first" {
+    assert(whole([7, 2]) == 0x2_0000_0007)
+}

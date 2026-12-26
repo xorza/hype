@@ -1,0 +1,52 @@
+//! One window: what the system said of it, and what its program was told.
+
+@when(target.os == Os.Macos) module
+
+use core.target
+use core.target.Os
+use cursor.Cursor
+use macos.shared_window.SharedWindow
+use macos.text_input.KeptArea
+use monitor.MonitorId
+use news.News
+use platform.macos.objective_c.Id
+use window.WindowState
+
+pub struct Frame {
+    pub news: News,
+    /// An `NSWindow`, and what is all of it but the title bar.
+    pub window: Id,
+    pub view: Id,
+    /// The `CAMetalLayer` that the view has.
+    pub layer: Id,
+    /// A `CADisplayLink`, which says when the screen that the window is on takes the next picture, unless it is paused.
+    pub link: Id,
+    pub is_linked: bool,
+    /// An `NSTextInputContext`, by which a method of input writes in the window while there is a `text_area`.
+    pub input: Id,
+    pub shared: *mut SharedWindow,
+    /// What the pointer looks like over it.
+    pub cursor: Cursor,
+    /// Where the person types in it.
+    pub text_area: Option[KeptArea],
+    pub state: WindowState,
+    pub wish: Wish,
+}
+
+/// What the program asked of a window that takes its time, as the system moves it to a space of its own and back.
+pub struct Wish {
+    pub is_fullscreen: bool = false,
+    /// Where it is to be so, or None where the window is.
+    pub on: Option[MonitorId] = None,
+    /// It is on its way, and asked for nothing until it is there.
+    pub is_moving: bool = false,
+    /// Once it is not fullscreen.
+    pub is_maximized: Option[bool] = None,
+    pub is_minimized: bool = false,
+}
+
+impl Frame {
+    pub fn is_closed(self: &Self) -> bool {
+        unsafe { (*self.shared).is_closed }
+    }
+}

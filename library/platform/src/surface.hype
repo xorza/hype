@@ -28,6 +28,10 @@ export struct SurfaceCalls {
 export enum SystemSurface {
     /// A `wl_display` and a `wl_surface` of libwayland.
     Wayland(display: *mut u8, surface: *mut u8),
+    /// The `HINSTANCE` and the `HWND` of a window.
+    Win32(program: isize, window: isize),
+    /// The address of a `CAMetalLayer`.
+    Metal(layer: usize),
 }
 
 impl Surface {

@@ -7,3 +7,17 @@
   program that uses `std`, three quarters are the bodies of `std`, which are checked anew each time, whether the program reaches them or not.
 - **The job `crypto` of CI fails when a server it fetches from is down.** `tests/crypto/vectors.py` downloads Wycheproof's vectors anew in each run, and an answer of
   503 to each of its tries fails the job, as it did on 2026-12-26 with nothing wrong in the code.
+- **On Windows a window that is resized shows its last picture in the new size for a moment**, unstretched. Read off the screen of a remote session with AMD's
+  driver, the right picture was there 30 to 95 ms after the size, at 32 pictures a second. A screen of the machine's own was not looked at.
+- **Text on Windows was never typed by a method of input.** `hype.window` composes it by `imm32`, and the machine it was tried on has no such method.
+- **On a Mac nobody has looked at the pace of a window, or at what is seen as it is resized.** The Mac it was tried on had its screen locked, and those of CI have no
+  Metal 4, so nothing is drawn there. On a lit screen the test's own loop stands in for the system's as an edge is held.
+
+## Decide
+
+- **Does CI run Mesa's software driver on Windows?** `tests/window/desktop.py` and `tests/gpu` ran on one machine with Windows and an AMD GPU. CI runs the first without
+  the triangle, and the second not at all. The machines of CI for Windows have no GPU, and no `vulkan-1.dll` either.
+  - Mesa's `lavapipe` from [`mesa-dist-win`](https://github.com/pal1000/mesa-dist-win/releases), builds by one person and not by Mesa, with Khronos' loader from
+    [LunarG](https://vulkan.lunarg.com/doc/sdk/latest/windows/runtime_installer.html), each held to a hash. It takes some 70 MB a run and trust in who builds it, and covers all: the GPU's results,
+    the triangle and the events. **My pick**, as the machine it runs on is thrown away after.
+  - `events` alone, as now. It covers the window and none of Vulkan's half of Windows, of which a change is tried by hand.

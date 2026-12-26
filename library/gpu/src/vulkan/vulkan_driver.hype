@@ -1,0 +1,765 @@
+//! Vulkan 1.4, on Linux and on Windows.
+
+use commands.{DispatchArguments, Targets}
+use core.alloc.{Alloc, Heap}
+use core.box.Box
+use core.marker.Copy
+use core.mem.{align_of, size_of}
+use core.panic.{assert, unreachable}
+use data.GpuData
+use device.Device
+use draw_pass.{Draw, DrawArguments, IndexedDraw, IndexedDrawArguments}
+use driver.{
+    BlockHandles, CommandsHandle, Draws, Driver, ImageHandle, ImageNeeds, Indices, ListPlaces,
+    MemoryHandle, MeshShape, PassPart, PipelineHandle, Presenter, RayHandle, RayNeeds, RayPlaces,
+    RayShape, RecorderHandles, SamplerHandle, TexturePart, ViewHandle,
+}
+use gpu_error.{GpuError, check}
+use gpu_feature.GpuFeature
+use memory.{BufferPlace, Kind}
+use pipeline.{DrawPipelineOptions, Formats}
+use platform.surface.{Pixels, Surface}
+use platform.vulkan
+use platform.vulkan.{
+    DeviceCommands, InstanceCommands, MeshCommands, RayCommands, VkBuffer, VkCommandBuffer,
+    VkCommandBufferSubmitInfo, VkCommandPool, VkDescriptorImageInfo, VkDevice, VkDeviceMemory,
+    VkImage, VkImageView, VkInstance, VkMemoryRequirements, VkPhysicalDevice,
+    VkPhysicalDeviceMemoryProperties, VkPipeline, VkPipelineLayout, VkQueue, VkSampler, VkSemaphore,
+    VkSemaphoreCreateInfo, VkSemaphoreSubmitInfo, VkSemaphoreWaitInfo, VkSubmitInfo2,
+}
+use pointer.at
+use ray_scene.RayInstance
+use recorder.Recording
+use sampler.SamplerOptions
+use shader.Shader
+use swapchain.ColorRange
+use texture.{Texture, TextureOptions}
+use vulkan.descriptor_table.{
+    DescriptorTable, READ_BINDING, SAMPLER_BINDING, WRITTEN_BINDING, sampler_info,
+}
+use vulkan.numbers.{aspect_of, number_of}
+use vulkan.opening.{Calls, Presenting}
+use vulkan.{recording, vulkan_image, vulkan_memory, vulkan_pipeline, vulkan_rays}
+use vulkan.vulkan_image.image_of
+use vulkan.vulkan_swapchain.VulkanSwapchain
+
+/// For a wait that ends with what it waits for, or with the device.
+pub comptime FOREVER_NS = 0xffff_ffff_ffff_ffff_u64
+
+/// The prelude, the commands of a frame, and those of the swapchain before and after them.
+comptime SUBMITTED_MAX = 4_usize
+
+/// What a device is asked by. It holds nothing that changes, so a copy of it asks the same device.
+@derive(Copy)
+pub struct VulkanDriver {
+    pub heap: Heap,
+    pub instance: VkInstance,
+    pub instance_commands: InstanceCommands,
+    pub physical: VkPhysicalDevice,
+    pub handle: VkDevice,
+    pub commands: DeviceCommands,
+    pub family: u32,
+    pub queue: VkQueue,
+    pub types: VkPhysicalDeviceMemoryProperties,
+    /// What presents, where both the system and the device have it.
+    pub presenting: Option[Presenting],
+    pub meshes: Option[MeshCommands],
+    pub rays: Option[RayCommands],
+    pub layout: VkPipelineLayout,
+    /// Counts what was submitted: it stands at `n` once the `n`th is done.
+    pub timeline: VkSemaphore,
+    pub table: DescriptorTable,
+}
+
+impl Driver for VulkanDriver {
+    unsafe fn close(self: &Self) {
+        let commands = &self.commands
+        unsafe {
+            self.table.end(self.calls())
+            (commands.vkDestroySemaphore)(self.handle, self.timeline, None)
+            (commands.vkDestroyPipelineLayout)(self.handle, self.layout, None)
+            (commands.vkDestroyDevice)(self.handle, None)
+            (self.instance_commands.vkDestroyInstance)(self.instance, None)
+            let own: *VulkanDriver = self
+            self.heap.free(own.cast_mut().cast(), size_of[VulkanDriver](), align_of[VulkanDriver]())
+        }
+    }
+
+    fn has(self: &Self, feature: GpuFeature) -> bool {
+        match feature {
+            .MeshShaders => self.meshes is Some(_),
+            .RayQueries => self.rays is Some(_),
+        }
+    }
+
+    fn done(self: &Self) -> Result[u64, GpuError] {
+        mut now = 0_u64
+        check(unsafe {
+            (self.commands.vkGetSemaphoreCounterValue)(self.handle, self.timeline, &mut now)
+        })?
+        now
+    }
+
+    fn wait(self: &Self, submitted: u64) -> Result[(), GpuError] {
+        let info = VkSemaphoreWaitInfo(
+            semaphoreCount: 1,
+            pSemaphores: &self.timeline,
+            pValues: &submitted,
+        )
+        check(unsafe { (self.commands.vkWaitSemaphores)(self.handle, &info, FOREVER_NS) })
+    }
+
+    fn wait_idle(self: &Self) -> Result[(), GpuError] {
+        check(unsafe { (self.commands.vkDeviceWaitIdle)(self.handle) })
+    }
+
+    unsafe fn submit(
+        self: &Self,
+        commands: &[CommandsHandle],
+        number: u64,
+    ) -> Result[(), GpuError] {
+        unsafe { self.submit_between(commands, number, None, None) }
+    }
+
+    unsafe fn new_block(self: &Self, kind: Kind, size: u64) -> Result[BlockHandles, GpuError] {
+        unsafe { vulkan_memory.new_block(self, kind, size) }
+    }
+
+    unsafe fn end_block(self: &Self, block: &BlockHandles) {
+        unsafe { vulkan_memory.end_block(self, block) }
+    }
+
+    unsafe fn new_image(self: &Self, options: &TextureOptions) -> Result[ImageHandle, GpuError] {
+        ImageHandle(number: unsafe { vulkan_image.new_image(self, options)? }.handle)
+    }
+
+    unsafe fn image_needs(self: &Self, image: ImageHandle) -> ImageNeeds {
+        mut needs = VkMemoryRequirements()
+        unsafe {
+            (self.commands.vkGetImageMemoryRequirements)(
+                self.handle,
+                VkImage(handle: image.number),
+                &mut needs,
+            )
+        }
+        let local = vulkan.VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
+        ImageNeeds(
+            size: needs.size,
+            align: needs.alignment,
+            memory_type: vulkan_memory.type_of(&self.types, needs.memoryTypeBits, &[local, 0]),
+        )
+    }
+
+    unsafe fn place_image(
+        self: &Self,
+        image: ImageHandle,
+        memory: MemoryHandle,
+        offset: u64,
+    ) -> Result[(), GpuError] {
+        check(unsafe {
+            (self.commands.vkBindImageMemory)(
+                self.handle,
+                VkImage(handle: image.number),
+                VkDeviceMemory(handle: memory.number),
+                offset,
+            )
+        })
+    }
+
+    unsafe fn end_image(self: &Self, image: ImageHandle) {
+        unsafe { (self.commands.vkDestroyImage)(self.handle, VkImage(handle: image.number), None) }
+    }
+
+    unsafe fn new_view(self: &Self, texture: &Texture) -> Result[ViewHandle, GpuError] {
+        ViewHandle(number: unsafe { vulkan_image.new_whole_view(self, texture)? }.handle)
+    }
+
+    unsafe fn new_flat_view(
+        self: &Self,
+        texture: &Texture,
+        level: u32,
+        layer: u32,
+    ) -> Result[ViewHandle, GpuError] {
+        let range = vulkan.VkImageSubresourceRange(
+            aspectMask: aspect_of(texture.format),
+            baseMipLevel: level,
+            levelCount: 1,
+            baseArrayLayer: layer,
+            layerCount: 1,
+        )
+        let view = unsafe {
+            vulkan_image.new_view(
+                self,
+                image_of(texture),
+                number_of(texture.format),
+                vulkan.VK_IMAGE_VIEW_TYPE_2D,
+                range,
+            )?
+        }
+        ViewHandle(number: view.handle)
+    }
+
+    unsafe fn end_view(self: &Self, view: ViewHandle) {
+        unsafe {
+            (self.commands.vkDestroyImageView)(self.handle, VkImageView(handle: view.number), None)
+        }
+    }
+
+    unsafe fn show_view(self: &Self, place: u32, view: ViewHandle, is_written: bool) {
+        let what = VkDescriptorImageInfo(
+            sampler: VkSampler(),
+            imageView: VkImageView(handle: view.number),
+            imageLayout: vulkan.VK_IMAGE_LAYOUT_GENERAL,
+        )
+        unsafe {
+            self.table.write(self.calls(), READ_BINDING, place, what)
+            if is_written {
+                self.table.write(self.calls(), WRITTEN_BINDING, place, what)
+            }
+        }
+    }
+
+    unsafe fn new_sampler(
+        self: &Self,
+        options: &SamplerOptions,
+    ) -> Result[SamplerHandle, GpuError] {
+        let info = sampler_info(options)
+        mut sampler = VkSampler()
+        check(unsafe { (self.commands.vkCreateSampler)(self.handle, &info, None, &mut sampler) })?
+        SamplerHandle(number: sampler.handle)
+    }
+
+    unsafe fn end_sampler(self: &Self, sampler: SamplerHandle) {
+        unsafe {
+            (self.commands.vkDestroySampler)(self.handle, VkSampler(handle: sampler.number), None)
+        }
+    }
+
+    unsafe fn show_sampler(self: &Self, place: u32, sampler: SamplerHandle) {
+        let what = VkDescriptorImageInfo(
+            sampler: VkSampler(handle: sampler.number),
+            imageView: VkImageView(),
+            imageLayout: vulkan.VK_IMAGE_LAYOUT_UNDEFINED,
+        )
+        unsafe { self.table.write(self.calls(), SAMPLER_BINDING, place, what) }
+    }
+
+    unsafe fn ray_needs(self: &Self, shape: &RayShape) -> RayNeeds {
+        unsafe { vulkan_rays.needs(self, shape) }
+    }
+
+    unsafe fn new_rays(
+        self: &Self,
+        shape: &RayShape,
+        size: u64,
+        block: &BlockHandles,
+        offset: u64,
+    ) -> Result[RayHandle, GpuError] {
+        unsafe { vulkan_rays.new(self, shape, size, block, offset) }
+    }
+
+    unsafe fn end_rays(self: &Self, rays: RayHandle) {
+        unsafe { vulkan_rays.end(self, rays) }
+    }
+
+    fn ray_scene_size(self: &Self, count: usize) -> usize {
+        vulkan_rays.scene_size(count)
+    }
+
+    fn write_ray_scene(self: &Self, instances: &[RayInstance], to: &mut [u8]) {
+        vulkan_rays.write_scene(instances, to)
+    }
+
+    unsafe fn new_draw_pipeline(
+        self: &Self,
+        options: &DrawPipelineOptions,
+        formats: &Formats,
+    ) -> Result[PipelineHandle, GpuError] {
+        PipelineHandle(
+            number: unsafe { vulkan_pipeline.new_draw_pipeline(self, options, formats)? }.handle,
+        )
+    }
+
+    unsafe fn new_compute_pipeline(
+        self: &Self,
+        shader: Shader,
+    ) -> Result[PipelineHandle, GpuError] {
+        PipelineHandle(
+            number: unsafe { vulkan_pipeline.new_compute_pipeline(self, shader)? }.handle,
+        )
+    }
+
+    unsafe fn end_pipeline(self: &Self, pipeline: PipelineHandle) {
+        unsafe {
+            (self.commands.vkDestroyPipeline)(
+                self.handle,
+                VkPipeline(handle: pipeline.number),
+                None,
+            )
+        }
+    }
+
+    fn new_recorder(self: &Self) -> Result[RecorderHandles, GpuError] {
+        let pool = self.new_pool()?
+        mut whole = [VkCommandBuffer()]
+        mut part = [VkCommandBuffer()]
+        let first = self.fill_buffers(
+            pool,
+            vulkan.VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+            whole.as_mut_slice(),
+        )
+        let both = if first is Err(_) {
+            first.move()
+        } else {
+            self.fill_buffers(pool, vulkan.VK_COMMAND_BUFFER_LEVEL_SECONDARY, part.as_mut_slice())
+        }
+        if both is Err(error) {
+            unsafe { (self.commands.vkDestroyCommandPool)(self.handle, pool, None) }
+            fail error
+        }
+        RecorderHandles(
+            pool: pool.handle,
+            whole: CommandsHandle(number: whole[0].handle),
+            part: CommandsHandle(number: part[0].handle),
+        )
+    }
+
+    unsafe fn reset_recorder(self: &Self, recorder: &RecorderHandles) -> bool {
+        let pool = VkCommandPool(handle: recorder.pool)
+        let code = unsafe { (self.commands.vkResetCommandPool)(self.handle, pool, 0) }
+        code == vulkan.VK_SUCCESS
+    }
+
+    unsafe fn end_recorder(self: &Self, recorder: &RecorderHandles) {
+        let pool = VkCommandPool(handle: recorder.pool)
+        unsafe { (self.commands.vkDestroyCommandPool)(self.handle, pool, None) }
+    }
+
+    unsafe fn begin(self: &Self, commands: CommandsHandle) -> Result[(), GpuError] {
+        unsafe { recording.begin(self, buffer_of(commands)) }
+    }
+
+    unsafe fn begin_part(
+        self: &Self,
+        commands: CommandsHandle,
+        formats: &Formats,
+        _part: PassPart,
+    ) -> Result[(), GpuError] {
+        unsafe { recording.begin_part(self, buffer_of(commands), formats) }
+    }
+
+    unsafe fn finish(self: &Self, commands: CommandsHandle) -> Result[(), GpuError] {
+        check(unsafe { (self.commands.vkEndCommandBuffer)(buffer_of(commands)) })
+    }
+
+    unsafe fn wait_for_all_before(self: &Self, commands: CommandsHandle) {
+        unsafe { recording.wait_for_all_before(self, buffer_of(commands)) }
+    }
+
+    unsafe fn show_to_program(self: &Self, commands: CommandsHandle) {
+        unsafe {
+            recording.wait_until_done(
+                self,
+                buffer_of(commands),
+                vulkan.VK_PIPELINE_STAGE_2_HOST_BIT,
+                vulkan.VK_ACCESS_2_HOST_READ_BIT,
+            )
+        }
+    }
+
+    unsafe fn prepare_image(self: &Self, commands: CommandsHandle, texture: &Texture) {
+        unsafe { vulkan_image.prepare_image(self, buffer_of(commands), texture) }
+    }
+
+    unsafe fn begin_pass(
+        self: &Self,
+        commands: CommandsHandle,
+        targets: &Targets,
+        size: Pixels,
+        draws: Draws,
+    ) {
+        unsafe { recording.begin_pass(self, buffer_of(commands), targets, size, draws) }
+    }
+
+    unsafe fn end_pass(self: &Self, commands: CommandsHandle, draws: Draws) {
+        let buffer = buffer_of(commands)
+        unsafe {
+            (self.commands.vkCmdEndRendering)(buffer)
+            if draws == Draws.InParts {
+                // What the others recorded leaves nothing set for these.
+                recording.set_table(self, buffer)
+            }
+        }
+    }
+
+    unsafe fn run_part(self: &Self, commands: CommandsHandle, part: CommandsHandle) {
+        let part = buffer_of(part)
+        unsafe { (self.commands.vkCmdExecuteCommands)(buffer_of(commands), 1, &part) }
+    }
+
+    unsafe fn set_area(self: &Self, commands: CommandsHandle, size: Pixels) {
+        // From the bottom up, so that y goes up on every GPU as it does on Metal's.
+        let viewport = vulkan.VkViewport(
+            x: 0.0,
+            y: f32.from(size.height),
+            width: f32.from(size.width),
+            height: -f32.from(size.height),
+            minDepth: 0.0,
+            maxDepth: 1.0,
+        )
+        unsafe { (self.commands.vkCmdSetViewport)(buffer_of(commands), 0, 1, &viewport) }
+    }
+
+    unsafe fn set_clip(self: &Self, commands: CommandsHandle, left: u32, top: u32, size: Pixels) {
+        let area = vulkan.VkRect2D(
+            offset: vulkan.VkOffset2D(x: i32.from(left), y: i32.from(top)),
+            extent: vulkan.VkExtent2D(width: size.width, height: size.height),
+        )
+        unsafe { (self.commands.vkCmdSetScissor)(buffer_of(commands), 0, 1, &area) }
+    }
+
+    unsafe fn set_draw_pipeline(self: &Self, commands: CommandsHandle, pipeline: PipelineHandle) {
+        unsafe {
+            (self.commands.vkCmdBindPipeline)(
+                buffer_of(commands),
+                vulkan.VK_PIPELINE_BIND_POINT_GRAPHICS,
+                VkPipeline(handle: pipeline.number),
+            )
+        }
+    }
+
+    unsafe fn set_compute_pipeline(
+        self: &Self,
+        commands: CommandsHandle,
+        pipeline: PipelineHandle,
+    ) {
+        unsafe {
+            (self.commands.vkCmdBindPipeline)(
+                buffer_of(commands),
+                vulkan.VK_PIPELINE_BIND_POINT_COMPUTE,
+                VkPipeline(handle: pipeline.number),
+            )
+        }
+    }
+
+    unsafe fn set_root(
+        self: &Self,
+        commands: CommandsHandle,
+        root: &[u8],
+        _device: &Device,
+        _recording: &mut Recording,
+    ) {
+        if root.is_empty() {
+            return
+        }
+        unsafe {
+            (self.commands.vkCmdPushConstants)(
+                buffer_of(commands),
+                self.layout,
+                vulkan.VK_SHADER_STAGE_ALL,
+                0,
+                u32.from(root.len()),
+                root.as_ptr(),
+            )
+        }
+    }
+
+    unsafe fn draw(self: &Self, commands: CommandsHandle, draw: Draw) {
+        unsafe {
+            (self.commands.vkCmdDraw)(buffer_of(commands), draw.vertices, draw.instances, 0, 0)
+        }
+    }
+
+    unsafe fn draw_indexed(
+        self: &Self,
+        commands: CommandsHandle,
+        indices: Indices,
+        draw: IndexedDraw,
+    ) {
+        unsafe {
+            self.set_indices(commands, indices)
+            (self.commands.vkCmdDrawIndexed)(
+                buffer_of(commands),
+                draw.indices,
+                draw.instances,
+                draw.first,
+                0,
+                0,
+            )
+        }
+    }
+
+    unsafe fn draw_list(
+        self: &Self,
+        commands: CommandsHandle,
+        list: ListPlaces,
+        _device: &Device,
+        _recording: &mut Recording,
+    ) {
+        unsafe {
+            (self.commands.vkCmdDrawIndirectCount)(
+                buffer_of(commands),
+                VkBuffer(handle: list.draws.buffer.number),
+                list.draws.offset,
+                VkBuffer(handle: list.count.buffer.number),
+                list.count.offset,
+                list.count_max,
+                u32.from(DrawArguments.layout().size),
+            )
+        }
+    }
+
+    unsafe fn draw_indexed_list(
+        self: &Self,
+        commands: CommandsHandle,
+        indices: Indices,
+        list: ListPlaces,
+        _device: &Device,
+        _recording: &mut Recording,
+    ) {
+        unsafe {
+            self.set_indices(commands, indices)
+            (self.commands.vkCmdDrawIndexedIndirectCount)(
+                buffer_of(commands),
+                VkBuffer(handle: list.draws.buffer.number),
+                list.draws.offset,
+                VkBuffer(handle: list.count.buffer.number),
+                list.count.offset,
+                list.count_max,
+                u32.from(IndexedDrawArguments.layout().size),
+            )
+        }
+    }
+
+    unsafe fn draw_meshes(self: &Self, commands: CommandsHandle, groups: Array[u32, 3]) {
+        let own = self.meshes else { unreachable() }
+        unsafe { (own.vkCmdDrawMeshTasksEXT)(buffer_of(commands), groups[0], groups[1], groups[2]) }
+    }
+
+    unsafe fn draw_meshes_from(self: &Self, commands: CommandsHandle, groups: BufferPlace) {
+        let own = self.meshes else { unreachable() }
+        unsafe {
+            (own.vkCmdDrawMeshTasksIndirectEXT)(
+                buffer_of(commands),
+                VkBuffer(handle: groups.buffer.number),
+                groups.offset,
+                1,
+                u32.from(size_of[DispatchArguments]()),
+            )
+        }
+    }
+
+    unsafe fn dispatch(self: &Self, commands: CommandsHandle, groups: Array[u32, 3]) {
+        unsafe {
+            (self.commands.vkCmdDispatch)(buffer_of(commands), groups[0], groups[1], groups[2])
+        }
+    }
+
+    unsafe fn dispatch_from(self: &Self, commands: CommandsHandle, groups: BufferPlace) {
+        unsafe {
+            (self.commands.vkCmdDispatchIndirect)(
+                buffer_of(commands),
+                VkBuffer(handle: groups.buffer.number),
+                groups.offset,
+            )
+        }
+    }
+
+    unsafe fn build_ray_mesh(
+        self: &Self,
+        commands: CommandsHandle,
+        mesh: RayHandle,
+        shape: &MeshShape,
+        places: &RayPlaces,
+        scratch: BufferPlace,
+    ) {
+        unsafe { vulkan_rays.build_mesh(self, commands, mesh, shape, places, scratch) }
+    }
+
+    unsafe fn build_ray_scene(
+        self: &Self,
+        commands: CommandsHandle,
+        scene: RayHandle,
+        from: BufferPlace,
+        count: u32,
+        scratch: BufferPlace,
+    ) {
+        unsafe { vulkan_rays.build_scene(self, commands, scene, from, count, scratch) }
+    }
+
+    unsafe fn copy_buffer(
+        self: &Self,
+        commands: CommandsHandle,
+        from: BufferPlace,
+        to: BufferPlace,
+        len: u64,
+    ) {
+        let copy = vulkan.VkBufferCopy(srcOffset: from.offset, dstOffset: to.offset, size: len)
+        unsafe {
+            (self.commands.vkCmdCopyBuffer)(
+                buffer_of(commands),
+                VkBuffer(handle: from.buffer.number),
+                VkBuffer(handle: to.buffer.number),
+                1,
+                &copy,
+            )
+        }
+    }
+
+    unsafe fn write_texture(
+        self: &Self,
+        commands: CommandsHandle,
+        from: BufferPlace,
+        texture: &Texture,
+        part: TexturePart,
+    ) {
+        let copy = recording.copy_of(texture, part, from)
+        unsafe {
+            (self.commands.vkCmdCopyBufferToImage)(
+                buffer_of(commands),
+                VkBuffer(handle: from.buffer.number),
+                image_of(texture),
+                vulkan.VK_IMAGE_LAYOUT_GENERAL,
+                1,
+                &copy,
+            )
+        }
+    }
+
+    unsafe fn read_texture(
+        self: &Self,
+        commands: CommandsHandle,
+        texture: &Texture,
+        part: TexturePart,
+        to: BufferPlace,
+    ) {
+        let copy = recording.copy_of(texture, part, to)
+        unsafe {
+            (self.commands.vkCmdCopyImageToBuffer)(
+                buffer_of(commands),
+                image_of(texture),
+                vulkan.VK_IMAGE_LAYOUT_GENERAL,
+                VkBuffer(handle: to.buffer.number),
+                1,
+                &copy,
+            )
+        }
+    }
+
+    unsafe fn fill_levels(self: &Self, commands: CommandsHandle, texture: &Texture) {
+        unsafe { recording.fill_levels(self, buffer_of(commands), texture) }
+    }
+
+    unsafe fn new_presenter(
+        self: &Self,
+        device: &Device,
+        window: Surface,
+        range: ColorRange,
+    ) -> Result[Box[dyn Presenter], GpuError] from device {
+        let swapchain = VulkanSwapchain.open(device, *self, window.move(), range)?
+        let presenter: Box[dyn Presenter] = Box.new(self.heap, swapchain.move())
+        Ok(presenter.move())
+    }
+}
+
+impl VulkanDriver {
+    pub fn calls(self: &Self) -> Calls {
+        Calls(commands: &self.commands, device: self.handle)
+    }
+
+    pub fn new_pool(self: &Self) -> Result[VkCommandPool, GpuError] {
+        let info = vulkan.VkCommandPoolCreateInfo(queueFamilyIndex: self.family)
+        mut pool = VkCommandPool()
+        check(unsafe { (self.commands.vkCreateCommandPool)(self.handle, &info, None, &mut pool) })?
+        pool
+    }
+
+    pub fn fill_buffers(
+        self: &Self,
+        pool: VkCommandPool,
+        level: i32,
+        buffers: &mut [VkCommandBuffer],
+    ) -> Result[(), GpuError] {
+        let info = vulkan.VkCommandBufferAllocateInfo(
+            commandPool: pool,
+            level:,
+            commandBufferCount: u32.from(buffers.len()),
+        )
+        check(unsafe {
+            (self.commands.vkAllocateCommandBuffers)(self.handle, &info, buffers.as_mut_ptr())
+        })
+    }
+
+    pub fn new_semaphore(self: &Self) -> Result[VkSemaphore, GpuError] {
+        let info = VkSemaphoreCreateInfo()
+        mut semaphore = VkSemaphore()
+        check(unsafe {
+            (self.commands.vkCreateSemaphore)(self.handle, &info, None, &mut semaphore)
+        })?
+        semaphore
+    }
+
+    /// As `submit`, once `after` is signaled, and signals `then`.
+    pub unsafe fn submit_between(
+        self: &Self,
+        commands: &[CommandsHandle],
+        number: u64,
+        after: Option[VkSemaphore],
+        then: Option[VkSemaphore],
+    ) -> Result[(), GpuError] {
+        assert(commands.len() <= SUBMITTED_MAX)
+        let waits = match after {
+            Some(semaphore) => [at_all_commands(semaphore, 0)],
+            None => [at_all_commands(VkSemaphore(), 0)],
+        }
+        mut infos: Array[VkCommandBufferSubmitInfo, SUBMITTED_MAX] = Array.filled(
+            VkCommandBufferSubmitInfo(commandBuffer: VkCommandBuffer(), deviceMask: 0),
+        )
+        for at in 0..commands.len() {
+            infos[at].commandBuffer = buffer_of(commands[at])
+        }
+        let signals = match then {
+            Some(semaphore) => [
+                at_all_commands(self.timeline, number),
+                at_all_commands(semaphore, 0),
+            ],
+            None => [at_all_commands(self.timeline, number), at_all_commands(VkSemaphore(), 0)],
+        }
+        let info = VkSubmitInfo2(
+            waitSemaphoreInfoCount: if after is Some(_) { 1 } else { 0 },
+            pWaitSemaphoreInfos: Some(waits.as_slice().as_ptr()),
+            commandBufferInfoCount: u32.from(commands.len()),
+            pCommandBufferInfos: Some(infos.as_slice().as_ptr()),
+            signalSemaphoreInfoCount: if then is Some(_) { 2 } else { 1 },
+            pSignalSemaphoreInfos: Some(signals.as_slice().as_ptr()),
+        )
+        check(unsafe { (self.commands.vkQueueSubmit2)(self.queue, 1, at(&info), vulkan.VkFence()) })
+    }
+
+    unsafe fn set_indices(self: &Self, commands: CommandsHandle, indices: Indices) {
+        unsafe {
+            (self.commands.vkCmdBindIndexBuffer)(
+                buffer_of(commands),
+                VkBuffer(handle: indices.place.buffer.number),
+                indices.place.offset,
+                match indices.size {
+                    .Two => vulkan.VK_INDEX_TYPE_UINT16,
+                    .Four => vulkan.VK_INDEX_TYPE_UINT32,
+                },
+            )
+        }
+    }
+}
+
+fn buffer_of(commands: CommandsHandle) -> VkCommandBuffer {
+    VkCommandBuffer(handle: commands.number)
+}
+
+fn at_all_commands(semaphore: VkSemaphore, value: u64) -> VkSemaphoreSubmitInfo {
+    VkSemaphoreSubmitInfo(
+        semaphore:,
+        value:,
+        stageMask: vulkan.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+        deviceIndex: 0,
+    )
+}

@@ -1,0 +1,8 @@
+//! What is used of `shell32.dll`, by the names of its header.
+
+@when(target.os == Os.Windows) module
+
+use core.target
+use core.target.Os
+
+export unsafe extern "shell32.dll" fn SetCurrentProcessExplicitAppUserModelID(id: *u16) -> i32

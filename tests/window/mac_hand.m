@@ -1,0 +1,261 @@
+// Is loaded into a program that opens a window, and gives AppKit from within what a person would do, as `mac_desktop.py` says it by
+// a line for each: from without it takes a permission that a person gives, and a screen that is on and not locked. What the
+// person's Mac has for a keyboard, a layout, a pointer and a pace of its screen is put in the place of its own, so it is the same on each.
+#import <AppKit/AppKit.h>
+#import <Carbon/Carbon.h>
+#import <IOSurface/IOSurface.h>
+#import <Metal/Metal.h>
+#import <QuartzCore/QuartzCore.h>
+#include <dlfcn.h>
+#include <objc/runtime.h>
+
+static NSString *layout = @"com.apple.keylayout.US";
+static NSUInteger held;
+static NSCursor *shown;
+// Where the program last put the pointer, from the upper left corner of the first screen.
+static CGPoint warped;
+
+@interface NSView (Hype)
+- (void)tick:(id)link;
+@end
+
+static TISInputSourceRef layout_of(NSString *name) {
+    NSDictionary *with = @{(__bridge id)kTISPropertyInputSourceID: name};
+    CFArrayRef found = TISCreateInputSourceList((__bridge CFDictionaryRef)with, true);
+    if (!found || CFArrayGetCount(found) == 0) {
+        printf("= no layout %s\n", name.UTF8String);
+        exit(1);
+    }
+    TISInputSourceRef source = (TISInputSourceRef)CFRetain(CFArrayGetValueAtIndex(found, 0));
+    CFRelease(found);
+    return source;
+}
+
+static TISInputSourceRef current_layout(void) { return layout_of(layout); }
+static TISInputSourceRef latin_layout(void) { return layout_of(@"com.apple.keylayout.US"); }
+static UInt8 keyboard(void) { return 40; }
+static PhysicalKeyboardLayoutType kind(SInt16 type) { return kKeyboardANSI; }
+static CGError warp(CGPoint to) { warped = to; return kCGErrorSuccess; }
+
+#define INSTEAD(new, old) \
+    __attribute__((used, section("__DATA,__interpose"))) static const void *of_##old[] = {(void *)new, (void *)old};
+INSTEAD(current_layout, TISCopyCurrentKeyboardLayoutInputSource)
+INSTEAD(latin_layout, TISCopyCurrentASCIICapableKeyboardLayoutInputSource)
+INSTEAD(keyboard, LMGetKbdType)
+INSTEAD(kind, KBGetLayoutType)
+INSTEAD(warp, CGWarpMouseCursorPosition)
+
+static NSWindow *window(void) {
+    for (NSWindow *each in NSApp.windows)
+        if ((each.isVisible || each.isMiniaturized) && [each.contentView respondsToSelector:@selector(tick:)]) return each;
+    return nil;
+}
+
+static void press(NSWindow *of, unsigned code, int is_down, int is_repeat) {
+    static const struct { unsigned code; NSUInteger flags; } holds[] = {
+        {0x38, NSEventModifierFlagShift | 2}, {0x3c, NSEventModifierFlagShift | 4}, {0x3b, NSEventModifierFlagControl | 1},
+        {0x3e, NSEventModifierFlagControl | 0x2000}, {0x3a, NSEventModifierFlagOption | 0x20},
+        {0x3d, NSEventModifierFlagOption | 0x40}, {0x37, NSEventModifierFlagCommand | 8},
+        {0x36, NSEventModifierFlagCommand | 0x10}, {0x39, NSEventModifierFlagCapsLock}};
+    NSEventType type = is_down ? NSEventTypeKeyDown : NSEventTypeKeyUp;
+    static BOOL is_held[sizeof holds / sizeof *holds];
+    held = 0;
+    for (size_t at = 0; at < sizeof holds / sizeof *holds; at++) {
+        if (holds[at].code == code) {
+            is_held[at] = is_down;
+            type = NSEventTypeFlagsChanged;
+        }
+        // Of two that are alike each has a bit, and both have one.
+        if (is_held[at]) held |= holds[at].flags;
+    }
+    CGEventRef raw = CGEventCreateKeyboardEvent(NULL, code, is_down);
+    CGEventSetFlags(raw, held);
+    NSEvent *own = [NSEvent eventWithCGEvent:raw];
+    CFRelease(raw);
+    BOOL types = type != NSEventTypeFlagsChanged;
+    NSEvent *event = [NSEvent keyEventWithType:type location:NSZeroPoint modifierFlags:held timestamp:NSProcessInfo.processInfo.systemUptime
+        windowNumber:of.windowNumber context:nil characters:types ? own.characters : @"" 
+        charactersIgnoringModifiers:types ? own.charactersIgnoringModifiers : @"" isARepeat:is_repeat keyCode:code];
+    [NSApp postEvent:event atStart:NO];
+}
+
+// Where the window has the point that is `x` and `y` from the upper left corner of what the program draws.
+static NSPoint at(NSWindow *of, double x, double y) { return [of.contentView convertPoint:NSMakePoint(x, y) toView:nil]; }
+
+static void point(NSWindow *of, int type, double x, double y, int button) {
+    NSPoint place = at(of, x, y);
+    double now = NSProcessInfo.processInfo.systemUptime;
+    if (type == NSEventTypeMouseEntered || type == NSEventTypeMouseExited) {
+        NSEvent *event = [NSEvent enterExitEventWithType:type location:place modifierFlags:0 timestamp:now windowNumber:of.windowNumber
+            context:nil eventNumber:0 trackingNumber:0 userData:NULL];
+        type == NSEventTypeMouseEntered ? [of.contentView mouseEntered:event] : [of.contentView mouseExited:event];
+        return;
+    }
+    NSEvent *event = [NSEvent mouseEventWithType:type location:place modifierFlags:0 timestamp:now windowNumber:of.windowNumber context:nil
+        eventNumber:0 clickCount:1 pressure:1];
+    if (button > 1) {
+        CGEventRef raw = CGEventCreateCopy(event.CGEvent);
+        CGEventSetIntegerValueField(raw, kCGMouseEventButtonNumber, button);
+        event = [NSEvent eventWithCGEvent:raw];
+        CFRelease(raw);
+        type == NSEventTypeOtherMouseDown ? [of.contentView otherMouseDown:event] : [of.contentView otherMouseUp:event];
+        return;
+    }
+    // The title bar and the edges take theirs by the window, and of moves only the view is told that the pointer is in.
+    if (type == NSEventTypeMouseMoved) [of.contentView mouseMoved:event];
+    else [NSApp postEvent:event atStart:NO];
+}
+
+static void scroll(NSWindow *of, int is_fine, int down, int right) {
+    CGEventRef raw = CGEventCreateScrollWheelEvent(NULL, is_fine ? kCGScrollEventUnitPixel : kCGScrollEventUnitLine, 2, -down, -right);
+    [of.contentView scrollWheel:[NSEvent eventWithCGEvent:raw]];
+    CFRelease(raw);
+}
+
+// The memory of the picture that the window's layer gave last.
+static IOSurfaceRef given;
+static id (*next_picture)(id, SEL);
+
+static id keep_picture(id layer, SEL name) {
+    // Else its memory is as the GPU packs it.
+    ((CAMetalLayer *)layer).framebufferOnly = NO;
+    id<CAMetalDrawable> next = next_picture(layer, name);
+    if (given) CFRelease(given);
+    given = next ? (IOSurfaceRef)CFRetain(next.texture.iosurface) : NULL;
+    return next;
+}
+
+// Writes the picture itself, as nothing is seen of a window on a screen that is off.
+static void presented(const char *path) {
+    if (!given) {
+        printf("= no picture\n");
+        return;
+    }
+    // The GPU is done with it by then, and the next one waits for this thread.
+    usleep(100000);
+    IOSurfaceLock(given, kIOSurfaceLockReadOnly, NULL);
+    size_t width = IOSurfaceGetWidth(given), height = IOSurfaceGetHeight(given);
+    FILE *file = fopen(path, "wb");
+    for (size_t y = 0; y < height; y++)
+        fwrite((char *)IOSurfaceGetBaseAddress(given) + y * IOSurfaceGetBytesPerRow(given), 4, width, file);
+    fclose(file);
+    IOSurfaceUnlock(given, kIOSurfaceLockReadOnly, NULL);
+    printf("= picture %zu %zu\n", width, height);
+}
+
+// Writes what the system shows of the window without its title bar, 4 bytes a pixel of sRGB, of which blue is the first.
+static void picture(NSWindow *of, const char *path) {
+    CGImageRef (*take)(CGRect, uint32_t, uint32_t, uint32_t) = dlsym(RTLD_DEFAULT, "CGWindowListCreateImage");
+    // This window alone, as it is without its shadow, by pixels.
+    CGImageRef image = take ? take(CGRectNull, 1 << 3, (uint32_t)of.windowNumber, 1 | 1 << 3) : NULL;
+    if (!image) {
+        printf("= no picture\n");
+        return;
+    }
+    NSSize size = [of.contentView convertSizeToBacking:of.contentView.bounds.size];
+    size_t width = size.width, height = size.height, whole = CGImageGetHeight(image);
+    unsigned char *rows = calloc(height, width * 4);
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef into = CGBitmapContextCreate(rows, width, height, 8, width * 4, space, kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+    CGContextSetInterpolationQuality(into, kCGInterpolationNone);
+    // The bar is what the image has more.
+    CGContextDrawImage(into, CGRectMake(0, 0, CGImageGetWidth(image), whole), image);
+    FILE *file = fopen(path, "wb");
+    fwrite(rows, 4 * width, height, file);
+    fclose(file);
+    CGContextRelease(into);
+    CGColorSpaceRelease(space);
+    CGImageRelease(image);
+    free(rows);
+    printf("= picture %zu %zu\n", width, height);
+}
+
+static NSRange range(int location, int length) { return NSMakeRange(location < 0 ? NSNotFound : location, length); }
+
+static BOOL is_edge;
+static void (*send_event)(id, SEL, NSEvent *);
+
+// Stands in for AppKit, which holds an edge in a loop of its own as this does, but on a lit screen takes only a real pointer for that.
+static void hold_edge(NSWindow *self, SEL name, NSEvent *event) {
+    if (!is_edge || event.type != NSEventTypeLeftMouseDown) {
+        send_event(self, name, event);
+        return;
+    }
+    is_edge = NO;
+    NSEventMask mask = NSEventMaskLeftMouseDragged | NSEventMaskLeftMouseUp;
+    while ((event = [NSApp nextEventMatchingMask:mask untilDate:NSDate.distantFuture inMode:NSEventTrackingRunLoopMode dequeue:YES]).type
+        != NSEventTypeLeftMouseUp) {
+        NSPoint corner = [self.contentView convertPoint:event.locationInWindow fromView:nil];
+        [self setContentSize:NSMakeSize(corner.x, corner.y)];
+    }
+}
+
+static void obey(NSString *line) {
+    NSArray<NSString *> *word = [line componentsSeparatedByString:@" "];
+    NSString *does = word[0];
+    double (^n)(NSUInteger) = ^(NSUInteger nth) { return nth < word.count ? word[nth].doubleValue : 0; };
+    NSWindow *of = window();
+    NSView<NSTextInputClient> *view = of.contentView;
+    if ([does isEqual:@"layout"]) layout = word[1];
+    else if ([does isEqual:@"key"]) press(of, n(1), n(2), n(3));
+    else if ([does isEqual:@"point"]) point(of, n(1), n(2), n(3), n(4));
+    else if ([does isEqual:@"edge"]) is_edge = YES;
+    else if ([does isEqual:@"scroll"]) scroll(of, n(1), n(2), n(3));
+    else if ([does isEqual:@"focus"]) n(1) ? [of becomeKeyWindow] : [of resignKeyWindow];
+    else if ([does isEqual:@"resize"]) [of setContentSize:NSMakeSize(n(1), n(2))];
+    else if ([does isEqual:@"close"]) [of performClose:nil];
+    else if ([does isEqual:@"quit"]) [NSApp terminate:nil];
+    else if ([does isEqual:@"screens"])
+        [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidChangeScreenParametersNotification object:NSApp];
+    else if ([does isEqual:@"insert"]) [view insertText:word[1] replacementRange:range(n(2), n(3))];
+    else if ([does isEqual:@"mark"])
+        [view setMarkedText:word[1] selectedRange:range(n(2), n(3)) replacementRange:range(-1, 0)];
+    else if ([does isEqual:@"unmark"]) [view unmarkText];
+    else if ([does isEqual:@"text"]) {
+        NSRange selected = view.selectedRange, marked = view.markedRange;
+        NSAttributedString *text = [view attributedSubstringForProposedRange:selected actualRange:NULL];
+        NSRect rect = [of convertRectFromScreen:[view firstRectForCharacterRange:selected actualRange:NULL]];
+        rect = [view convertRect:rect fromView:nil];
+        printf("= text %s %s '%s' %g %g %g %g %d\n", NSStringFromRange(selected).UTF8String,
+            marked.location == NSNotFound ? "none" : NSStringFromRange(marked).UTF8String, text.string.UTF8String ?: "", rect.origin.x,
+            rect.origin.y, rect.size.width, rect.size.height, view.inputContext != nil);
+    } else if ([does isEqual:@"cursor"]) {
+        shown = nil;
+        [view resetCursorRects];
+        printf("= cursor %s %g\n", shown == NSCursor.IBeamCursor ? "text" : shown == NSCursor.arrowCursor ? "arrow" : "another",
+            shown.image.size.width);
+    } else if ([does isEqual:@"warped"]) {
+        NSPoint place = NSMakePoint(warped.x, NSScreen.screens[0].frame.size.height - warped.y);
+        place = [view convertPoint:[of convertPointFromScreen:place] fromView:nil];
+        printf("= warped %g %g\n", place.x, place.y);
+    } else if ([does isEqual:@"state"])
+        printf("= state %g %g %d %d %d '%s'\n", of.contentView.bounds.size.width, of.contentView.bounds.size.height, of.isZoomed,
+            of.isMiniaturized, (of.styleMask & NSWindowStyleMaskFullScreen) != 0, of.title.UTF8String);
+    else if ([does isEqual:@"picture"]) getenv("HAND_TICKS") ? presented(word[1].UTF8String) : picture(of, word[1].UTF8String);
+    else printf("= what is '%s'?\n", line.UTF8String);
+    printf("= done\n");
+    fflush(stdout);
+}
+
+static void keep_cursor(id self, SEL name, NSRect rect, NSCursor *cursor) { shown = cursor; }
+
+__attribute__((constructor)) static void start(void) {
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    method_setImplementation(class_getInstanceMethod(NSView.class, @selector(addCursorRect:cursor:)), (IMP)keep_cursor);
+    Method next = class_getInstanceMethod(CAMetalLayer.class, @selector(nextDrawable));
+    next_picture = (id (*)(id, SEL))method_setImplementation(next, (IMP)keep_picture);
+    Method take = class_getInstanceMethod(NSWindow.class, @selector(sendEvent:));
+    send_event = (void (*)(id, SEL, NSEvent *))method_setImplementation(take, (IMP)hold_edge);
+    // A screen that is off takes no picture and says so to nobody.
+    if (getenv("HAND_TICKS"))
+        [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 repeats:YES block:^(NSTimer *timer) { [window().contentView tick:nil]; }];
+    [NSThread detachNewThreadWithBlock:^{
+        char line[4096];
+        while (fgets(line, sizeof line, stdin)) {
+            line[strcspn(line, "\n")] = 0;
+            NSString *text = @(line);
+            CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{ obey(text); });
+            CFRunLoopWakeUp(CFRunLoopGetMain());
+        }
+    }];
+}

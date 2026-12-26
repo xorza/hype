@@ -1,0 +1,795 @@
+//! The pictures of a window, by `VK_KHR_swapchain`.
+
+use commands.Commands
+use core.cmp.{max, min}
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.replace
+use core.panic.{assert, panic}
+use core.vec.Vec
+use device.Device
+use driver.{CommandsHandle, Driver, Presenter, ViewHandle}
+use format.Format
+use gpu_error.{GpuError, Lack, check}
+use picture.{Picture, Samples}
+use platform.surface.{Pixels, Surface}
+use platform.vulkan
+use platform.vulkan.{
+    VkCommandBuffer, VkCommandPool, VkFence, VkImageView, VkSemaphore, VkSurfaceKHR, VkSwapchainKHR,
+}
+use pointer.{at, link}
+use swapchain.{ColorRange, EXTENDED_FORMAT, NO_PICTURE}
+use texture.{Texture, TextureOptions}
+use vulkan.numbers.number_of
+use vulkan.opening.{Presenting, listed}
+use vulkan.vulkan_driver.{FOREVER_NS, VulkanDriver}
+use vulkan.vulkan_image.new_view
+
+/// How many frames the program is ahead of the GPU at most: one is recorded while the one before is drawn.
+comptime FRAMES_AHEAD = 2_usize
+/// How many chains of an earlier size may wait to be ended.
+comptime RETIRED_MAX = 4_usize
+/// How often in a row a system may say that a chain made just now is out of date.
+comptime ATTEMPTS_MAX = 4_u32
+/// All that a picture of a window has.
+comptime WHOLE = vulkan.VkImageSubresourceRange(
+    aspectMask: vulkan.VK_IMAGE_ASPECT_COLOR_BIT,
+    baseMipLevel: 0,
+    levelCount: 1,
+    baseArrayLayer: 0,
+    layerCount: 1,
+)
+pub struct VulkanSwapchain {
+    device: &Device,
+    /// The same one, as Vulkan has it.
+    of: VulkanDriver,
+    presenting: Presenting,
+    /// Held until all that presents to it has ended.
+    window: Surface,
+    surface: VkSurfaceKHR,
+    format: Format,
+    present_mode: i32,
+    alpha: u32,
+    chain: Option[Chain],
+    retired: Vec[Chain],
+    slots: Array[Slot, FRAMES_AHEAD],
+    /// How many frames were begun, which numbers the one that is being drawn.
+    frames: u64,
+    /// The system is done with what the frames before this number presented.
+    frames_released: u64,
+    /// What takes the place of `chain` while the window has no size.
+    unseen: Option[Texture],
+    /// What a frame was given and that was not presented yet.
+    acquired: Option[Acquired],
+    /// The system asked for another chain.
+    is_stale: bool,
+}
+
+@derive(Copy)
+enum Acquired {
+    /// The picture of `chain` at this place.
+    Shown(place: usize),
+    /// That of `unseen`.
+    Unseen,
+}
+
+/// What a frame uses, until the GPU is done with it.
+@derive(Copy)
+struct Slot {
+    available: VkSemaphore,
+    done_at: u64,
+    /// Once the GPU is done with it, the system is with what the frames before this number presented.
+    releases: u64,
+}
+
+/// The pictures of one size.
+struct Chain {
+    handle: VkSwapchainKHR,
+    pool: VkCommandPool,
+    size: Pixels,
+    images: Vec[Image],
+    /// The number of the last submission that used one of its pictures.
+    done_at: u64,
+    /// The number after the last frame that presented one, or 0.
+    presented: u64,
+}
+
+struct Image {
+    picture: Picture,
+    /// Makes it one to be drawn to, whatever it holds.
+    before: CommandsHandle,
+    /// Makes it one to be shown.
+    after: CommandsHandle,
+    drawn: VkSemaphore,
+    /// Signaled once the system takes no more of `drawn`, where the device has such fences and `is_presented`.
+    released: VkFence,
+    is_presented: bool,
+    /// The number after the last frame that presented it, or 0.
+    presented: u64,
+}
+
+impl Presenter for VulkanSwapchain {
+    fn format(self: &Self) -> Format {
+        self.format
+    }
+
+    fn next(self: &mut Self, size: Pixels) -> Result[(), GpuError] {
+        let is_same = self.chain.as_ref() is Some(chain) && chain.size == size && !self.is_stale
+        if is_same && self.acquired is Some(_) {
+            return Ok(())
+        }
+        if self.acquired is Some(_) {
+            self.give_back()?
+        }
+        self.device.driver.wait(self.slot().done_at)?
+        self.frames_released = max(self.frames_released, self.slot().releases)
+        self.end_retired(RETIRED_MAX)?
+        mut has_chain = is_same || self.replace_chain(size)?
+        for _ in 0..ATTEMPTS_MAX {
+            if !has_chain {
+                return self.take_unseen(size)
+            }
+            if self.acquire()? {
+                return Ok(())
+            }
+            self.end_retired(RETIRED_MAX)?
+            has_chain = self.replace_chain(size)?
+        }
+        fail GpuError.Refused(vulkan.VK_ERROR_OUT_OF_DATE_KHR)
+    }
+
+    fn picture(self: &Self) -> Option[&Picture] {
+        match self.acquired? {
+            .Shown(place) => Some(&self.current().images[place].picture),
+            .Unseen => Some(self.unseen().picture(0, 0)),
+        }
+    }
+
+    fn present(self: &mut Self, commands: Commands) -> Result[(), GpuError] {
+        let acquired = self.acquired else { panic("${NO_PICTURE}") }
+        let device = self.device
+        let of = self.of
+        let available = self.slot().available
+        if commands.frame() is Some(frame) && frame != self.frames {
+            panic("the commands draw to another frame than the one they are presented with")
+        }
+        let place = match acquired {
+            .Shown(place) => place,
+            .Unseen => {
+                let number = commands.submit_by(
+                    |commands, ticket| device.submit(
+                        &[commands],
+                        Some(ticket),
+                        |commands, number| unsafe { of.submit(commands, number) },
+                    ),
+                )?
+                self.acquired = None
+                self.end_frame(number)
+                return Ok(())
+            },
+        }
+        let table = self.presenting.swapchain
+        let handle = self.current().handle
+        let image = &self.current().images[place]
+        let before = image.before
+        let after = image.after
+        let drawn = image.drawn
+        let released = image.released
+        let number = commands.submit_by(
+            |commands, ticket| device.submit(
+                &[before, commands, after],
+                Some(ticket),
+                |commands, number| unsafe {
+                    of.submit_between(commands, number, Some(available), Some(drawn))
+                },
+            ),
+        )?
+        self.acquired = None
+        let of_fence = vulkan.VkSwapchainPresentFenceInfoKHR(swapchainCount: 1, pFences: &released)
+        let index = u32.from(place)
+        let info = vulkan.VkPresentInfoKHR(
+            pNext: if self.presenting.has_fences { link(&of_fence) } else { None },
+            waitSemaphoreCount: 1,
+            pWaitSemaphores: at(&drawn),
+            swapchainCount: 1,
+            pSwapchains: &handle,
+            pImageIndices: &index,
+        )
+        let code = device.on_queue(|| unsafe { (table.vkQueuePresentKHR)(of.queue, &info) })
+        self.end_frame(number)
+        self.is_stale = self.is_stale || code != vulkan.VK_SUCCESS
+        // With these it takes nothing, and signals no fence. With any other it does, though it may show nothing.
+        let is_refused = code == vulkan.VK_ERROR_OUT_OF_HOST_MEMORY ||
+            code == vulkan.VK_ERROR_OUT_OF_DEVICE_MEMORY ||
+            code == vulkan.VK_ERROR_DEVICE_LOST
+        if !is_refused {
+            let presented = self.frames
+            let chain = self.current_mut()
+            chain.presented = presented
+            chain.images[place].is_presented = true
+            chain.images[place].presented = presented
+        }
+        self.window.presented()
+        if code == vulkan.VK_ERROR_OUT_OF_DATE_KHR {
+            return Ok(())
+        }
+        check(code)
+    }
+
+    fn end(self: &mut Self) {
+        let device = self.device
+        let of = self.of
+        // After a loss nothing is left to be waited for, and all is ended the same.
+        if self.acquired is Some(_) {
+            self.give_back().drop()
+        }
+        device.wait_idle().drop()
+        if replace(&mut self.chain, None) is Some(chain) {
+            self.retired.push(chain.move())
+        }
+        unsafe {
+            while self.retired.pop() is Some(chain) {
+                self.is_released(&chain, true).drop()
+                self.end_chain(chain.move())
+            }
+            for slot in &self.slots {
+                (of.commands.vkDestroySemaphore)(of.handle, slot.available, None)
+            }
+            (self.presenting.surface.vkDestroySurfaceKHR)(of.instance, self.surface, None)
+        }
+    }
+}
+
+impl VulkanSwapchain {
+    pub fn open(
+        device: &Device,
+        of: VulkanDriver,
+        window: Surface,
+        range: ColorRange,
+    ) -> Result[VulkanSwapchain, GpuError] {
+        let presenting = of.presenting else { fail GpuError.CannotPresent(Lack.Swapchain) }
+        unsafe {
+            let surface = new_surface(&of, &presenting, &window)?
+            match of_surface(&of, &presenting, surface, range) {
+                Ok(found) => VulkanSwapchain(
+                    device:,
+                    of:,
+                    presenting:,
+                    window: window.move(),
+                    surface:,
+                    format: found.format,
+                    present_mode: found.present_mode,
+                    alpha: found.alpha,
+                    chain: None,
+                    retired: Vec.new(device.heap),
+                    unseen: None,
+                    slots: found.slots,
+                    frames: 0,
+                    frames_released: 0,
+                    acquired: None,
+                    is_stale: false,
+                ),
+                Err(error) => {
+                    (presenting.surface.vkDestroySurfaceKHR)(of.instance, surface, None)
+                    fail error
+                },
+            }
+        }
+    }
+
+    fn current(self: &Self) -> &Chain {
+        self.chain.as_ref() else { panic("${NO_PICTURE}") }
+    }
+
+    fn current_mut(self: &mut Self) -> &mut Chain {
+        self.chain.as_mut() else { panic("${NO_PICTURE}") }
+    }
+
+    fn unseen(self: &Self) -> &Texture {
+        self.unseen.as_ref() else { panic("${NO_PICTURE}") }
+    }
+
+    fn slot(self: &Self) -> &Slot {
+        &self.slots[usize.from(self.frames % u64.from(FRAMES_AHEAD))]
+    }
+
+    fn slot_mut(self: &mut Self) -> &mut Slot {
+        &mut self.slots[usize.from(self.frames % u64.from(FRAMES_AHEAD))]
+    }
+
+    /// Whether the chain gave a picture. One that is out of date gives none.
+    fn acquire(self: &mut Self) -> Result[bool, GpuError] {
+        let available = self.slot().available
+        let device = self.of
+        let table = self.presenting.swapchain
+        let number = self.frames
+        let has_fences = self.presenting.has_fences
+        let handle = self.current().handle
+        mut index = 0_u32
+        unsafe {
+            let code = (table.vkAcquireNextImageKHR)(
+                device.handle,
+                handle,
+                FOREVER_NS,
+                available,
+                VkFence(),
+                &mut index,
+            )
+            if code == vulkan.VK_ERROR_OUT_OF_DATE_KHR {
+                return Ok(false)
+            }
+            check(code)?
+            // The picture is there, and the next chain fits better.
+            self.is_stale = code == vulkan.VK_SUBOPTIMAL_KHR
+            let place = usize.from(index)
+            self.acquired = Some(Acquired.Shown(place))
+            let image = &mut self.current_mut().images[place]
+            image.picture.frame = Some(number)
+            // The system gave it again, so it was done with it by the time that `available` is signaled, and with all before.
+            let releases = image.presented
+            if image.is_presented && has_fences {
+                let commands = &device.commands
+                check((commands.vkWaitForFences)(device.handle, 1, &image.released, 1, FOREVER_NS))?
+                check((commands.vkResetFences)(device.handle, 1, &image.released))?
+            }
+            image.is_presented = false
+            self.slot_mut().releases = releases
+        }
+        true
+    }
+
+    /// Has the frame draw to a picture that no window has. So a program needs no word for a window that is minimized after it was
+    /// told to draw.
+    fn take_unseen(self: &mut Self, size: Pixels) -> Result[(), GpuError] {
+        let size = Pixels(width: max(size.width, 1), height: max(size.height, 1))
+        let is_there = self.unseen.as_ref() is Some(texture) && texture.size() == size
+        if !is_there {
+            let options = TextureOptions(
+                label: "a picture of a minimized window",
+                format: self.format,
+                size:,
+                is_drawn_to: true,
+            )
+            self.unseen = Some(Texture.new(self.device, options)?)
+        }
+        let number = self.frames
+        if self.unseen.as_mut() is Some(texture) {
+            texture.set_frame(number)
+        }
+        self.acquired = Some(Acquired.Unseen)
+        Ok(())
+    }
+
+    /// Lets go of a picture that nobody presents: the GPU waits for it, so that what tells of it is free again.
+    fn give_back(self: &mut Self) -> Result[(), GpuError] {
+        if self.acquired is Some(.Unseen) {
+            self.acquired = None
+            return Ok(())
+        }
+        let available = self.slot().available
+        let of = self.of
+        let number = self.device.submit(&[], None, |commands, number| unsafe {
+            of.submit_between(commands, number, Some(available), None)
+        })?
+        self.acquired = None
+        self.end_frame(number)
+    }
+
+    fn end_frame(self: &mut Self, number: u64) {
+        self.slot_mut().done_at = number
+        if self.chain.as_mut() is Some(chain) {
+            chain.done_at = number
+        }
+        self.frames += 1
+    }
+
+    /// Puts a chain of `size` in the place of the one that is there, which ends once nothing uses it. Whether there is one to be drawn to now:
+    /// a window that is minimized may have none, and the earlier one stays, as only its successor retires it for the system.
+    fn replace_chain(self: &mut Self, size: Pixels) -> Result[bool, GpuError] {
+        self.is_stale = true
+        mut can = vulkan.VkSurfaceCapabilitiesKHR()
+        check(unsafe {
+            (self.presenting.surface.vkGetPhysicalDeviceSurfaceCapabilitiesKHR)(
+                self.of.physical,
+                self.surface,
+                &mut can,
+            )
+        })?
+        let extent = vulkan.VkExtent2D(
+            width: max(min(size.width, can.maxImageExtent.width), can.minImageExtent.width),
+            height: max(min(size.height, can.maxImageExtent.height), can.minImageExtent.height),
+        )
+        if extent.width == 0 || extent.height == 0 {
+            return Ok(false)
+        }
+        mut old = VkSwapchainKHR()
+        if replace(&mut self.chain, None) is Some(chain) {
+            old = chain.handle
+            self.retired.push(chain.move())
+        }
+        self.chain = Some(unsafe { self.new_chain(size, &can, extent, old) }?)
+        self.unseen = None
+        self.is_stale = false
+        true
+    }
+
+    unsafe fn new_chain(
+        self: &Self,
+        size: Pixels,
+        can: &vulkan.VkSurfaceCapabilitiesKHR,
+        extent: vulkan.VkExtent2D,
+        old: VkSwapchainKHR,
+    ) -> Result[Chain, GpuError] {
+        let device = &self.of
+        unsafe {
+            // One is shown, one waits to be, and one is drawn to. A 0 is no limit.
+            let count_max = if can.maxImageCount == 0 { 0xffff_ffff } else { can.maxImageCount }
+            let info = vulkan.VkSwapchainCreateInfoKHR(
+                surface: self.surface,
+                minImageCount: min(max(can.minImageCount, 3), count_max),
+                imageFormat: number_of(self.format),
+                imageColorSpace: if self.format == EXTENDED_FORMAT {
+                    color_space(ColorRange.Extended)
+                } else {
+                    color_space(ColorRange.Standard)
+                },
+                imageExtent: extent,
+                imageArrayLayers: 1,
+                imageUsage: vulkan.VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+                imageSharingMode: vulkan.VK_SHARING_MODE_EXCLUSIVE,
+                preTransform: can.currentTransform,
+                compositeAlpha: self.alpha,
+                presentMode: self.present_mode,
+                clipped: 1,
+                oldSwapchain: old,
+            )
+            mut handle = VkSwapchainKHR()
+            check(
+                (self.presenting.swapchain.vkCreateSwapchainKHR)(
+                    device.handle,
+                    &info,
+                    None,
+                    &mut handle,
+                ),
+            )?
+            mut chain = Chain(
+                handle:,
+                pool: VkCommandPool(),
+                size:,
+                images: Vec.new(device.heap),
+                done_at: 0,
+                presented: 0,
+            )
+            match self.fill(&mut chain, extent) {
+                Ok(_) => chain.move(),
+                Err(error) => {
+                    self.end_chain(chain.move())
+                    fail error
+                },
+            }
+        }
+    }
+
+    unsafe fn fill(
+        self: &Self,
+        chain: &mut Chain,
+        extent: vulkan.VkExtent2D,
+    ) -> Result[(), GpuError] {
+        let device = &self.of
+        let commands = &device.commands
+        unsafe {
+            chain.pool = device.new_pool()?
+            let images = listed(device.heap, vulkan.VkImage(), |count, to| {
+                (self.presenting.swapchain.vkGetSwapchainImagesKHR)(
+                    device.handle,
+                    chain.handle,
+                    count,
+                    to,
+                )
+            })?
+            mut buffers = Vec.filled(device.heap, images.len() * 2, VkCommandBuffer())
+            device.fill_buffers(
+                chain.pool,
+                vulkan.VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+                buffers.as_mut_slice(),
+            )?
+            chain.images.reserve(images.len())
+            for (at:, item: handle) in images.iter().enumerate() {
+                let image = Image(
+                    picture: Picture(
+                        samples: Samples.One,
+                        view: ViewHandle(),
+                        format: self.format,
+                        size: Pixels(width: extent.width, height: extent.height),
+                        frame: None,
+                    ),
+                    before: CommandsHandle(number: buffers[at * 2].handle),
+                    after: CommandsHandle(number: buffers[at * 2 + 1].handle),
+                    drawn: VkSemaphore(),
+                    released: VkFence(),
+                    is_presented: false,
+                    presented: 0,
+                )
+                // In the chain before anything fails, so it ends with that.
+                chain.images.push(image.move())
+                let image = &mut chain.images[at]
+                let view = new_view(
+                    device,
+                    *handle,
+                    number_of(self.format),
+                    vulkan.VK_IMAGE_VIEW_TYPE_2D,
+                    WHOLE,
+                )?
+                image.picture.view = ViewHandle(number: view.handle)
+                image.drawn = device.new_semaphore()?
+                if self.presenting.has_fences {
+                    let fence_info = vulkan.VkFenceCreateInfo()
+                    check(
+                        (commands.vkCreateFence)(
+                            device.handle,
+                            &fence_info,
+                            None,
+                            &mut image.released,
+                        ),
+                    )?
+                }
+                record_change(
+                    device,
+                    buffers[at * 2],
+                    *handle,
+                    vulkan.VK_IMAGE_LAYOUT_UNDEFINED,
+                    vulkan.VK_IMAGE_LAYOUT_GENERAL,
+                )?
+                record_change(
+                    device,
+                    buffers[at * 2 + 1],
+                    *handle,
+                    vulkan.VK_IMAGE_LAYOUT_GENERAL,
+                    vulkan.VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+                )?
+            }
+        }
+    }
+
+    /// Ends each earlier chain that nothing uses any more, and waits for the oldest while there are `count_max` or more.
+    fn end_retired(self: &mut Self, count_max: usize) -> Result[(), GpuError] {
+        while !self.retired.is_empty() {
+            let must_wait = self.retired.len() >= count_max
+            let chain = self.retired.remove(0)
+            match self.is_released(&chain, must_wait) {
+                Ok(true) => { },
+                Ok(false) => {
+                    self.retired.insert(0, chain.move())
+                    return Ok(())
+                },
+                Err(error) => {
+                    self.retired.insert(0, chain.move())
+                    fail error
+                },
+            }
+            unsafe { self.end_chain(chain.move()) }
+        }
+    }
+
+    /// Of one whose pictures are neither drawn to nor shown.
+    unsafe fn end_chain(self: &Self, chain: Chain) {
+        let device = &self.of
+        let commands = &device.commands
+        unsafe {
+            for image in chain.images.iter() {
+                (commands.vkDestroyImageView)(
+                    device.handle,
+                    VkImageView(handle: image.picture.view.number),
+                    None,
+                )
+                (commands.vkDestroySemaphore)(device.handle, image.drawn, None)
+                (commands.vkDestroyFence)(device.handle, image.released, None)
+            }
+            (commands.vkDestroyCommandPool)(device.handle, chain.pool, None)
+            (self.presenting.swapchain.vkDestroySwapchainKHR)(device.handle, chain.handle, None)
+        }
+    }
+
+    /// Whether the GPU and the system are done with each picture of `chain`.
+    fn is_released(self: &mut Self, chain: &Chain, must_wait: bool) -> Result[bool, GpuError] {
+        let device = self.device
+        let of = &self.of
+        if must_wait {
+            device.driver.wait(chain.done_at)?
+        } else if device.driver.done()? < chain.done_at {
+            return Ok(false)
+        }
+        if !self.presenting.has_fences {
+            if self.frames_released < chain.presented {
+                if !must_wait {
+                    return Ok(false)
+                }
+                // Nothing is promised to say it of a picture that is not given again, and no driver is known to need more.
+                device.wait_idle()?
+                self.frames_released = self.frames
+            }
+            return Ok(true)
+        }
+        for image in chain.images.iter() {
+            if !image.is_presented {
+                continue
+            }
+            let code = unsafe {
+                if must_wait {
+                    (of.commands.vkWaitForFences)(of.handle, 1, &image.released, 1, FOREVER_NS)
+                } else {
+                    (of.commands.vkGetFenceStatus)(of.handle, image.released)
+                }
+            }
+            check(code)?
+            if code == vulkan.VK_NOT_READY {
+                return Ok(false)
+            }
+        }
+        true
+    }
+}
+
+unsafe fn new_surface(
+    device: &VulkanDriver,
+    presenting: &Presenting,
+    window: &Surface,
+) -> Result[VkSurfaceKHR, GpuError] {
+    mut surface = VkSurfaceKHR()
+    let code = match (commands: presenting.window, of: window.system()) {
+        (commands: .Wayland(table), of: .Wayland(display:, surface: of_window)) => {
+            let info = vulkan.VkWaylandSurfaceCreateInfoKHR(display:, surface: of_window)
+            unsafe { (table.vkCreateWaylandSurfaceKHR)(device.instance, &info, None, &mut surface) }
+        },
+        (commands: .Win32(table), of: .Win32(program:, window: of_window)) => {
+            let info = vulkan.VkWin32SurfaceCreateInfoKHR(hinstance: program, hwnd: of_window)
+            unsafe { (table.vkCreateWin32SurfaceKHR)(device.instance, &info, None, &mut surface) }
+        },
+        _ => fail GpuError.CannotPresent(Lack.Surface),
+    }
+    check(code)?
+    surface
+}
+
+/// How pictures are presented to a surface.
+struct OfSurface { format: Format, present_mode: i32, alpha: u32, slots: Array[Slot, FRAMES_AHEAD] }
+
+unsafe fn of_surface(
+    device: &VulkanDriver,
+    presenting: &Presenting,
+    surface: VkSurfaceKHR,
+    range: ColorRange,
+) -> Result[OfSurface, GpuError] {
+    let table = &presenting.surface
+    unsafe {
+        mut is_supported = 0_u32
+        check(
+            (table.vkGetPhysicalDeviceSurfaceSupportKHR)(
+                device.physical,
+                device.family,
+                surface,
+                &mut is_supported,
+            ),
+        )?
+        if is_supported == 0 {
+            fail GpuError.CannotPresent(Lack.Surface)
+        }
+        let formats = listed(device.heap, vulkan.VkSurfaceFormatKHR(), |count, to| {
+            (table.vkGetPhysicalDeviceSurfaceFormatsKHR)(device.physical, surface, count, to)
+        })?
+        let modes = listed(device.heap, 0_i32, |count, to| {
+            (table.vkGetPhysicalDeviceSurfacePresentModesKHR)(device.physical, surface, count, to)
+        })?
+        mut can = vulkan.VkSurfaceCapabilitiesKHR()
+        check(
+            (table.vkGetPhysicalDeviceSurfaceCapabilitiesKHR)(device.physical, surface, &mut can),
+        )?
+        let format = format_of(formats.as_slice(), range) else {
+            fail GpuError.CannotPresent(Lack.Format)
+        }
+        // The second may wait for the screen, and is there on each device.
+        let present_mode = if modes.contains(&vulkan.VK_PRESENT_MODE_MAILBOX_KHR) {
+            vulkan.VK_PRESENT_MODE_MAILBOX_KHR
+        } else {
+            vulkan.VK_PRESENT_MODE_FIFO_KHR
+        }
+        let opaque = vulkan.VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
+        if can.supportedCompositeAlpha & opaque == 0 {
+            fail GpuError.CannotPresent(Lack.Opaque)
+        }
+        let first = device.new_semaphore()?
+        let second = match device.new_semaphore() {
+            Ok(semaphore) => semaphore,
+            Err(error) => {
+                (device.commands.vkDestroySemaphore)(device.handle, first, None)
+                fail error
+            },
+        }
+        OfSurface(
+            format:,
+            present_mode:,
+            alpha: opaque,
+            slots: [
+                Slot(available: first, done_at: 0, releases: 0),
+                Slot(available: second, done_at: 0, releases: 0),
+            ],
+        )
+    }
+}
+
+/// The first that a surface has of those that `range` can be shown in.
+fn format_of(formats: &[vulkan.VkSurfaceFormatKHR], range: ColorRange) -> Option[Format] {
+    let has = |format: Format, range: ColorRange| formats
+        .iter()
+        .any(|it| it.format == number_of(format) && it.colorSpace == color_space(range))
+    if range == ColorRange.Extended && has(EXTENDED_FORMAT, range) {
+        return Some(EXTENDED_FORMAT)
+    }
+    for format in &[Format.Bgra8Srgb, Format.Rgba8Srgb] {
+        if has(*format, ColorRange.Standard) {
+            return Some(*format)
+        }
+    }
+    None
+}
+
+fn color_space(range: ColorRange) -> i32 {
+    match range {
+        .Standard => vulkan.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR,
+        .Extended => vulkan.VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT,
+    }
+}
+
+test "a surface is asked for the range, and shows the standard one where it has no other" {
+    let srgb = vulkan.VK_COLOR_SPACE_SRGB_NONLINEAR_KHR
+    let linear = vulkan.VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT
+    let of = |format: Format, colorSpace: i32| vulkan.VkSurfaceFormatKHR(
+        format: number_of(format),
+        colorSpace:,
+    )
+    let rgba = of(Format.Rgba8Srgb, srgb)
+    let bgra = of(Format.Bgra8Srgb, srgb)
+    let extended = of(Format.Rgba16Float, linear)
+    let all = [rgba, extended, bgra]
+    assert(format_of(&all, ColorRange.Standard) == Some(Format.Bgra8Srgb))
+    assert(format_of(&all, ColorRange.Extended) == Some(Format.Rgba16Float))
+    assert(format_of(&[rgba], ColorRange.Extended) == Some(Format.Rgba8Srgb))
+    // The numbers alone, or their meaning alone, are not enough.
+    let halves = [of(Format.Rgba16Float, srgb), of(Format.Bgra8Srgb, linear)]
+    assert(format_of(&halves, ColorRange.Extended) is None)
+    assert(format_of(&halves, ColorRange.Standard) is None)
+}
+
+/// Records what changes `image` from one layout to another, after all that comes before and before all that comes after. It is run
+/// for each frame of the picture.
+unsafe fn record_change(
+    device: &VulkanDriver,
+    buffer: VkCommandBuffer,
+    image: vulkan.VkImage,
+    from_layout: i32,
+    to_layout: i32,
+) -> Result[(), GpuError] {
+    let commands = &device.commands
+    let all = vulkan.VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT
+    let barrier = vulkan.VkImageMemoryBarrier2(
+        srcStageMask: all,
+        srcAccessMask: vulkan.VK_ACCESS_2_MEMORY_WRITE_BIT,
+        dstStageMask: all,
+        dstAccessMask: vulkan.VK_ACCESS_2_MEMORY_READ_BIT | vulkan.VK_ACCESS_2_MEMORY_WRITE_BIT,
+        oldLayout: from_layout,
+        newLayout: to_layout,
+        srcQueueFamilyIndex: device.family,
+        dstQueueFamilyIndex: device.family,
+        image:,
+        subresourceRange: WHOLE,
+    )
+    let info = vulkan.VkDependencyInfo(
+        imageMemoryBarrierCount: 1,
+        pImageMemoryBarriers: at(&barrier),
+    )
+    unsafe {
+        check((commands.vkBeginCommandBuffer)(buffer, &vulkan.VkCommandBufferBeginInfo()))?
+        (commands.vkCmdPipelineBarrier2)(buffer, &info)
+        check((commands.vkEndCommandBuffer)(buffer))
+    }
+}

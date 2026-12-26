@@ -4,7 +4,8 @@
 //! The file is the headers, then a section for each part of the program, on a page of its own in
 //! memory: `.text`, the code; `.rdata`, the read-only data, the imports, the records of how
 //! functions are [unwound](unwind) and the one that names the PDB; `.data`, the writable data; `.pdata`, an
-//! entry a function, which a debugger walks the stack by; and `.reloc`, where each address of the
+//! entry a function, which a debugger walks the stack by; `.rsrc`, what the program tells the system
+//! of itself, where it has windows; and `.reloc`, where each address of the
 //! data is. All else that a debugger reads is in the [PDB](pdb) beside it.
 //!
 //! The code names every address by its distance, so the loader places the image anywhere and
@@ -17,18 +18,21 @@
 //! [x64 exception handling](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64).
 
 use core.alloc.Heap
+use core.iter.Iterator
 use core.marker.Copy
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use error.LinkError
-use file.{File, next_multiple, put_u32_at}
+use file.{File, next_multiple, put_u32_at, u32_at}
+use frame.Caller
 use identity.{DebugFile, ID_LEN, identify}
 use linked.Linked
 use object.{ALIGN_MAX, Addresses, FunctionId, ImportId, Object, SLOT_LEN}
 use pdb
 use pdb.AGE
 use pe.unwind.Unwind
+use row.Row
 use std.threads.Threads
 
 /// Where the file's first byte is in memory if the loader leaves the image there, as
@@ -91,6 +95,8 @@ comptime HEAP_COMMIT: usize = 0x1000
 /// Which of the directories the optional header lists each table is.
 comptime IMPORT_DIRECTORY: usize = 1
 
+comptime RESOURCE_DIRECTORY: usize = 2
+
 comptime EXCEPTION_DIRECTORY: usize = 3
 
 comptime RELOCATION_DIRECTORY: usize = 5
@@ -132,6 +138,22 @@ comptime DEBUG_ENTRY_LEN: usize = 28
 comptime IMAGE_DEBUG_TYPE_CODEVIEW: usize = 2
 
 comptime PDB_MARK: &Str = "RSDS"
+
+/// `RT_MANIFEST`, the kind of a resource that holds what the system reads of an executable, and the name that it has there.
+comptime MANIFEST_KIND: usize = 24
+
+comptime MANIFEST_NAME: usize = 1
+
+/// A table of a resource's directory with one entry, and the bit of one that leads to another table.
+comptime RESOURCE_TABLE_LEN: usize = 16 + 8
+
+comptime LEADS_TO_TABLE: usize = 1 << 31
+
+/// Has Windows open [no console](https://learn.microsoft.com/en-us/windows/console/console-allocation-policy) for the program where it is started
+/// from none, as by a click, while one in a terminal writes there as any does. Refused: `IMAGE_SUBSYSTEM_WINDOWS_GUI`, by which a program writes
+/// nothing in a terminal, not even why it ended. Windows 11 knows it from 24H2 on, and an earlier one opens the console.
+comptime WINDOWED_MANIFEST: &Str =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><assembly xmlns=\"urn:schemas-microsoft-com:asm.v1\" manifestVersion=\"1.0\"><application><windowsSettings><consoleAllocationPolicy xmlns=\"http://schemas.microsoft.com/SMI/2024/WindowsSettings\">detached</consoleAllocationPolicy></windowsSettings></application></assembly>"
 
 /// What the name of the PDB is without.
 comptime EXE: &Str = ".exe"
@@ -274,9 +296,33 @@ fn pdb_record(heap: Heap, addr: usize, pdb_name: &Str) -> File {
     record
 }
 
+/// The directory of resources at `addr` with `manifest` alone in it: a table for its kind, its name and its language, each with
+/// one entry, then where its bytes are, and those.
+fn resources(heap: Heap, addr: usize, manifest: &Str) -> File {
+    mut file = File.new(heap)
+    // The language is none.
+    for (at:, item: key) in [MANIFEST_KIND, MANIFEST_NAME, 0].iter().enumerate() {
+        // No flags, no time and no version, then how many entries have a text and how many a number.
+        file.put_u32(0)
+        file.put_u32(0)
+        file.put_u32(0)
+        file.put_u16(0)
+        file.put_u16(1)
+        file.put_u32(*key)
+        let next = RESOURCE_TABLE_LEN * (at + 1)
+        file.put_u32(if at < 2 { next | LEADS_TO_TABLE } else { next })
+    }
+    file.put_u32(addr + file.len() + 16)
+    file.put_u32(manifest.len())
+    file.put_u32(0)
+    file.put_u32(0)
+    file.put_bytes(manifest.as_bytes())
+    file
+}
+
 /// Every address here is a distance from the image's first byte, as the format states them. `name` is that
 /// of the executable's file.
-pub fn link(heap: Heap, object: &Object, name: &Str) -> Result[Linked, LinkError]
+pub fn link(heap: Heap, object: &Object, name: &Str, is_windowed: bool) -> Result[Linked, LinkError]
         uses Threads {
     let pdb_name = String.from(heap, "${name.strip_suffix(EXE) else name}.pdb")
     mut data = object.lay_out_data(heap)
@@ -306,8 +352,8 @@ pub fn link(heap: Heap, object: &Object, name: &Str) -> Result[Linked, LinkError
     }
     // An address is in a block of its own at the most.
     rest += 12 * data.address_places.len()
-    // Five sections' ends, and the tables' fixed part, are less than a page each.
-    if imports_addr + rest + 6 * SECTION_ALIGN > IMAGE_SIZE_MAX {
+    // Six sections' ends, the resources, and the tables' fixed part are less than a page each.
+    if imports_addr + rest + 8 * SECTION_ALIGN > IMAGE_SIZE_MAX {
         fail LinkError.TooLarge
     }
     let imports = Imports.new(heap, object, imports_addr)
@@ -347,7 +393,14 @@ pub fn link(heap: Heap, object: &Object, name: &Str) -> Result[Linked, LinkError
     }
     let exceptions = Directory(addr: pdata_addr, size: pdata.len())
     let relocations = relocation_table(heap, addresses_addr, data.address_places.as_slice())
-    let relocations_addr = next_multiple(pdata_addr + pdata.len(), SECTION_ALIGN)
+    let resources_addr = next_multiple(pdata_addr + pdata.len(), SECTION_ALIGN)
+    let resources = if is_windowed {
+        resources(heap, resources_addr, WINDOWED_MANIFEST)
+    } else {
+        File.new(heap)
+    }
+    let resources_size = resources.len()
+    let relocations_addr = next_multiple(resources_addr + resources_size, SECTION_ALIGN)
     let relocations_size = relocations.len()
 
     mut sections = Vec.new(heap)
@@ -370,6 +423,12 @@ pub fn link(heap: Heap, object: &Object, name: &Str) -> Result[Linked, LinkError
             flags: INITIALIZED_DATA | READ,
             addr: pdata_addr,
             bytes: pdata.bytes.move(),
+        ),
+        (
+            name: ".rsrc",
+            flags: INITIALIZED_DATA | READ,
+            addr: resources_addr,
+            bytes: resources.bytes.move(),
         ),
         (
             name: ".reloc",
@@ -397,6 +456,9 @@ pub fn link(heap: Heap, object: &Object, name: &Str) -> Result[Linked, LinkError
     directories[IMPORT_ADDRESS_DIRECTORY] = imports.slots
     directories[EXCEPTION_DIRECTORY] = exceptions
     directories[DEBUG_DIRECTORY] = Directory(addr: record_addr, size: DEBUG_ENTRY_LEN)
+    if resources_size > 0 {
+        directories[RESOURCE_DIRECTORY] = Directory(addr: resources_addr, size: resources_size)
+    }
     if relocations_size > 0 {
         directories[RELOCATION_DIRECTORY] = Directory(
             addr: relocations_addr,
@@ -499,4 +561,37 @@ pub fn link(heap: Heap, object: &Object, name: &Str) -> Result[Linked, LinkError
     identify(heap, file.bytes.as_mut_slice(), record_at + PDB_MARK.len(), &mut debug)
     let DebugFile(bytes:, ..) = debug.move()
     Ok(Linked(executable: file.bytes.move(), debug: bytes.move(), debug_path: pdb_name.move()))
+}
+
+test "a program with windows holds what the system reads of it, and another has no resources" fn(
+    heap: Heap,
+)
+        uses Threads {
+    let file = resources(heap, 0x5000, "<a/>")
+    let bytes = file.bytes.as_slice()
+    // Three tables of 24 bytes, whose entries are the kind, the name and no language, each with where the next is.
+    for (at:, key:, next:) in &[
+        (at: 0_usize, key: 24, next: 0x8000_0018_u32),
+        (at: 24, key: 1, next: 0x8000_0030),
+        (at: 48, key: 0, next: 0x48),
+    ] {
+        assert(bytes[*at + 14] == 1)
+        assert(u32_at(bytes, *at + 16) == *key)
+        assert(u32_at(bytes, *at + 20) == *next)
+    }
+    // Its bytes are at 72 + 16 from the start of what is at 0x5000.
+    assert(u32_at(bytes, 72) == 0x5058)
+    assert(u32_at(bytes, 76) == 4)
+    assert(&bytes[88..] == "<a/>".as_bytes())
+
+    mut object = Object.new(heap)
+    object.add_row(Row(offset: 0, place: None, scope: None, is_prologue_end: false))
+    object.add_function("start", &[0x55, 0x48, 0x89, 0xe5], Caller.OfRecord).drop()
+    for is_windowed in &[false, true] {
+        let linked = link(heap, &object, "a.exe", *is_windowed) catch _ { panic("it is linked") }
+        let file = linked.executable.as_slice()
+        // The third directory, behind the headers of 64 and 24 bytes and 112 of the optional one.
+        let addr = u32_at(file, 64 + 24 + 112 + 8 * RESOURCE_DIRECTORY)
+        assert((addr != 0) == *is_windowed)
+    }
 }

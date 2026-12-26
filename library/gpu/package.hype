@@ -3,4 +3,6 @@ name = "hype.gpu"
 version = "0.1.0"
 // Calls the systems' libraries.
 unsafe = true
+// The first with Metal 4.
+macos = 26
 dependencies = (std: workspace, platform: workspace)

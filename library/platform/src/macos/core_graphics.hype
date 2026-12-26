@@ -1,0 +1,52 @@
+//! Places and sizes as the frameworks of macOS have them, screens and colors.
+
+@when(target.os == Os.Macos) module
+
+use core.marker.Copy
+use core.target
+use core.target.Os
+use macos.objective_c.Id
+
+@layout(c)
+@derive(Copy)
+export struct CGPoint { export x: f64 = 0.0, export y: f64 = 0.0 }
+
+@layout(c)
+@derive(Copy)
+export struct CGSize { export width: f64 = 0.0, export height: f64 = 0.0 }
+
+@layout(c)
+@derive(Copy)
+export struct CGRect { export origin: CGPoint = CGPoint(), export size: CGSize = CGSize() }
+
+/// It gives an object that the caller releases, as each function here with `Create` or `Copy` in its name.
+export unsafe extern "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics" fn CGColorSpaceCreateWithName(
+    name: Id,
+) -> Id
+export unsafe extern "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics" fn CGColorSpaceRelease(
+    space: Id,
+)
+export unsafe extern "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics" let kCGColorSpaceSRGB: Id
+export unsafe extern "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics" let kCGColorSpaceExtendedLinearSRGB: Id
+
+/// The picture that the display shows, or 0.
+export unsafe extern "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics" fn CGDisplayCopyDisplayMode(
+    display: u32,
+) -> Id
+/// It is 0 where the display has no rate of its own.
+export unsafe extern "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics" fn CGDisplayModeGetRefreshRate(
+    mode: Id,
+) -> f64
+export unsafe extern "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics" fn CGDisplayModeRelease(
+    mode: Id,
+)
+/// Moves the pointer, by points from the upper left corner of the first screen, and tells nobody of it.
+export unsafe extern "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics" fn CGWarpMouseCursorPosition(
+    to: CGPoint,
+) -> i32
+/// Whether the pointer goes on with the mouse at once after it was moved.
+export unsafe extern "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics" fn CGAssociateMouseAndMouseCursorPosition(
+    is_joined: i32,
+) -> i32
+/// It is 0 where the program was not started where windows can be shown.
+export unsafe extern "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics" fn CGSessionCopyCurrentDictionary() -> Id

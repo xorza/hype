@@ -1,0 +1,65 @@
+//! Places in a text as systems count them that keep it in units of 16 bits.
+
+use core.panic.assert
+
+/// The one that `first` is, or both are.
+pub fn character(first: u16, second: u16) -> Option[char] {
+    let first = u32.from(first)
+    let second = u32.from(second)
+    let is_pair = first & 0xfc00 == 0xd800 && second & 0xfc00 == 0xdc00
+    char.checked_from(
+        if is_pair { 0x10000 + ((first & 0x3ff) << 10 | second & 0x3ff) } else { first },
+    )
+}
+
+/// How many bytes of `text` are before its unit `at`, or all of them where it has fewer units. One in the middle of a character
+/// is the start of it.
+pub fn bytes_before(text: &Str, at: usize) -> usize {
+    let bytes = text.as_bytes()
+    mut units = 0_usize
+    for place in 0..bytes.len() {
+        units += units_of(bytes[place])
+        if units > at {
+            return place
+        }
+    }
+    bytes.len()
+}
+
+/// How many units the first `len` bytes of `text` are.
+pub fn units_before(text: &Str, len: usize) -> usize {
+    mut units = 0_usize
+    for byte in &text.as_bytes()[..len] {
+        units += units_of(*byte)
+    }
+    units
+}
+
+/// How many units the character has that begins with `byte`, or 0 where none does.
+fn units_of(byte: u8) -> usize {
+    if byte & 0xc0 == 0x80 { 0 } else if byte < 0xf0 { 1 } else { 2 }
+}
+
+test "a place in units is one in bytes" {
+    // `a`, `é`, an emoji and `b`: 1, 2, 4 and 1 bytes, 1, 1, 2 and 1 units.
+    let text = "aé😀b"
+    for (units:, bytes:) in &[
+        (units: 0_usize, bytes: 0_usize),
+        (units: 1, bytes: 1),
+        (units: 2, bytes: 3),
+        (units: 4, bytes: 7),
+        (units: 5, bytes: 8),
+    ] {
+        assert(bytes_before(text, *units) == *bytes)
+        assert(units_before(text, *bytes) == *units)
+    }
+    assert(bytes_before(text, 3) == 3)
+    assert(bytes_before(text, 9) == 8)
+}
+
+test "a character is one unit or two" {
+    assert(character(0x61, 0) == Some('a'))
+    assert(character(0xd83d, 0xde00) == Some('😀'))
+    // Half of one.
+    assert(character(0xd83d, 0x61) is None)
+}

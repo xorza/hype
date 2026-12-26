@@ -1,0 +1,514 @@
+//! What one thread records: the encoders of Metal, one after another, and what the next one has to wait for.
+
+@when(target.os == Os.Macos) module
+
+use commands.Targets
+use core.iter.Iterator
+use core.marker.Copy
+use core.{mem, target}
+use core.panic.{assert, unreachable}
+use core.target.Os
+use core.vec.Vec
+use driver.{CommandsHandle, PassPart, RecorderHandles}
+use gpu_error.GpuError
+use metal.indirect_draws.IndirectDraws
+use metal.metal_builds.Build
+use metal.metal_driver.{MetalDriver, NUMBERS_AT, in_pool}
+use metal.metal_handles
+use metal.metal_handles.object
+use metal.metal_pipeline.MetalPipeline
+use picture.Picture
+use pipeline.COLORS_MAX
+use platform.macos.metal
+use platform.macos.metal.MTLClearColor
+use platform.macos.objective_c.{Id, class, objc_release, objc_retain}
+
+/// What an encoder of dispatches and copies has for stages.
+comptime COMPUTE_STAGES = metal.MTLStageDispatch | metal.MTLStageBlit
+
+pub struct MetalCommands {
+    /// The memory of what is recorded, for one buffer of commands at a time.
+    allocator: Id,
+    /// Where shaders find what they are given, as each draw and dispatch is recorded.
+    pub arguments: Id,
+    /// Buffers of commands, of which the first `used` have something recorded.
+    buffers: Vec[Id],
+    used: usize,
+    /// What is submitted, in the order it runs.
+    pub order: Vec[Step],
+    /// The last of `order`, while it still takes commands.
+    open: Option[Id],
+    /// What `order` has parts of.
+    pub builds: Vec[Build],
+    encoder: Encoder,
+    /// Whether what comes next has to wait for all before it.
+    is_waiting: bool,
+    /// Whether the encoder waits for all that was recorded before it began.
+    has_waited: bool,
+    targets: PassTargets,
+    /// Where in `order` that is to go which the pass needs done before.
+    pass_at: usize,
+    has_parts: bool,
+    /// The one that was set.
+    pub pipeline: MetalPipeline,
+    /// Where the bytes are that the shaders of what comes next are given.
+    pub root: u64,
+    pub indirect: IndirectDraws,
+    pub error: Option[GpuError],
+}
+
+@derive(Copy)
+enum Encoder { Closed, Compute(encoder: Id), Pass(encoder: Id) }
+
+/// What runs once all before it is done.
+@derive(Copy)
+pub enum Step {
+    /// A buffer of commands of Metal 4.
+    Commands(buffer: Id),
+    /// Those of `builds` from `start` on to `end`, without it.
+    Builds(start: usize, end: usize),
+}
+
+/// The descriptor of a pass, used for one after another, and what it has for each picture.
+struct PassTargets { descriptor: Id, colors: Array[Id, COLORS_MAX], depth: Id }
+
+pub fn new_recorder(driver: &MetalDriver) -> Result[RecorderHandles, GpuError] {
+    let methods = &driver.methods
+    let (device:, set:) = (device: &methods.device, set: &methods.descriptor)
+    unsafe {
+        let allocator = (device.newCommandAllocator.call)(
+            driver.device,
+            device.newCommandAllocator.name,
+        )
+        let arguments = driver.new_arguments()
+        if allocator.number == 0 || arguments.number == 0 {
+            objc_release(allocator)
+            objc_release(arguments)
+            fail GpuError.OutOfMemory
+        }
+        let descriptor = methods.object.of(class("MTL4RenderPassDescriptor\0"))
+        mut targets = PassTargets(descriptor:, colors: Array.filled(Id()), depth: Id())
+        in_pool(|| {
+            let colors = (set.colorAttachments.call)(descriptor, set.colorAttachments.name)
+            for nth in 0..COLORS_MAX {
+                targets.colors[nth] = objc_retain(methods.object.item(colors, nth))
+            }
+            targets.depth = objc_retain(
+                (set.depthAttachment.call)(descriptor, set.depthAttachment.name),
+            )
+        })
+        for target in &targets.colors {
+            (set.setTexture_.call)(*target, set.setTexture_.name, Id())
+        }
+        let number = metal_handles.new(
+            driver.heap,
+            MetalCommands(
+                allocator:,
+                arguments:,
+                buffers: Vec.new(driver.heap),
+                used: 0,
+                order: Vec.new(driver.heap),
+                open: None,
+                builds: Vec.new(driver.heap),
+                encoder: Encoder.Closed,
+                is_waiting: false,
+                has_waited: false,
+                targets: targets.move(),
+                pass_at: 0,
+                has_parts: false,
+                pipeline: MetalPipeline(state: Id()),
+                root: 0,
+                indirect: IndirectDraws.new(driver.heap),
+                error: None,
+            ),
+        )
+        // One thread records either all of its commands or a part of a pass.
+        let handle = CommandsHandle(number:)
+        Ok(RecorderHandles(pool: number, whole: handle, part: handle))
+    }
+}
+
+pub unsafe fn commands_at(commands: CommandsHandle) -> &mut MetalCommands {
+    unsafe { metal_handles.value_at(commands.number) }
+}
+
+pub unsafe fn end_recorder(driver: &MetalDriver, number: u64) {
+    if number == 0 {
+        return
+    }
+    unsafe {
+        let own: &mut MetalCommands = metal_handles.value_at(number)
+        own.indirect.end(driver)
+        for buffer in &own.buffers {
+            objc_release(*buffer)
+        }
+        for target in &own.targets.colors {
+            objc_release(*target)
+        }
+        own.forget_builds()
+        objc_release(own.targets.depth)
+        objc_release(own.targets.descriptor)
+        objc_release(own.arguments)
+        objc_release(own.allocator)
+        metal_handles.end[MetalCommands](driver.heap, number)
+    }
+}
+
+impl MetalCommands {
+    /// Forgets all that was recorded, which no longer runs.
+    pub unsafe fn reset(self: &mut Self, driver: &MetalDriver) {
+        let commands = &driver.methods.commands
+        unsafe {
+            // Of commands that were let go of before they were finished.
+            self.finish(driver).drop()
+            self.indirect.reset(driver)
+            (commands.reset.call)(self.allocator, commands.reset.name)
+        }
+        self.order.clear()
+        self.forget_builds()
+        self.used = 0
+        self.is_waiting = false
+        self.has_parts = false
+    }
+
+    /// Has all that comes next wait until all before is done.
+    pub fn wait_for_all_before(self: &mut Self) {
+        self.is_waiting = true
+    }
+
+    /// The encoder for dispatches and copies, which waits as it has to.
+    pub unsafe fn compute(self: &mut Self, driver: &MetalDriver) -> Option[Id] {
+        let commands = &driver.methods.commands
+        unsafe {
+            let encoder = match self.encoder {
+                .Compute(encoder) => encoder,
+                .Pass(_) => unreachable(),
+                .Closed => {
+                    let buffer = self.buffer(driver)?
+                    let encoder = in_pool(|| {
+                        let new = commands.computeCommandEncoder
+                        objc_retain((new.call)(buffer, new.name))
+                    })
+                    let set = commands.setArgumentTable_
+                    (set.call)(encoder, set.name, self.arguments)
+                    self.encoder = Encoder.Compute(encoder)
+                    self.has_waited = false
+                    if self.is_waiting {
+                        self.wait_for_earlier(driver, encoder)
+                        self.is_waiting = false
+                    }
+                    encoder
+                },
+            }
+            if self.is_waiting {
+                self.wait_for_earlier(driver, encoder)
+                let wait = commands.barrierAfterEncoderStages_beforeEncoderStages_visibilityOptions_
+                (wait.call)(
+                    encoder,
+                    wait.name,
+                    COMPUTE_STAGES,
+                    COMPUTE_STAGES,
+                    metal.MTL4VisibilityOptionDevice,
+                )
+                self.is_waiting = false
+            }
+            Some(encoder)
+        }
+    }
+
+    /// Has `build` run in its turn, on a queue that is not the one of all else.
+    pub unsafe fn build(self: &mut Self, driver: &MetalDriver, build: Build) {
+        unsafe { self.close(driver) }
+        mut build = build
+        build.is_waiting = self.is_waiting
+        self.is_waiting = false
+        self.builds.push(build)
+        let end = self.builds.len()
+        let last = match self.order.last() {
+            Some(.Builds(start:, ..)) => Some(*start),
+            _ => None,
+        }
+        // One after another they are one turn of that queue.
+        let start = match last {
+            Some(start) => {
+                self.order.pop().drop()
+                start
+            },
+            None => end - 1,
+        }
+        self.order.push(Step.Builds(start:, end:))
+    }
+
+    fn forget_builds(self: &mut Self) {
+        while self.builds.pop() is Some(build) {
+            unsafe { objc_release(build.descriptor) }
+        }
+    }
+
+    /// The encoder of the pass, whose commands are being recorded. None where there was no memory for one.
+    pub fn pass(self: &Self) -> Option[Id] {
+        match self.encoder {
+            .Pass(encoder) => Some(encoder),
+            _ => None,
+        }
+    }
+
+    /// Says what the next pass draws to, and has it wait for what is before it.
+    pub unsafe fn begin_pass(
+        self: &mut Self,
+        driver: &MetalDriver,
+        targets: &Targets,
+        has_parts: bool,
+    ) {
+        unsafe {
+            // What makes its lists of draws goes before it, which is known only later.
+            self.close(driver)
+            self.pass_at = self.order.len()
+            self.set_targets(driver, targets)
+            self.has_parts = has_parts
+            if !has_parts {
+                self.start_pass(driver, self.targets.descriptor, 0)
+            }
+        }
+    }
+
+    /// Begins a part of the pass that `whole` began.
+    pub unsafe fn begin_part(self: &mut Self, driver: &MetalDriver, part: PassPart) {
+        mut options = 0_usize
+        if part.nth > 0 {
+            options |= metal.MTL4RenderEncoderOptionResuming
+        }
+        if part.nth + 1 < part.count {
+            options |= metal.MTL4RenderEncoderOptionSuspending
+        }
+        unsafe {
+            // Several threads read it, and nobody writes to it until all of them are done.
+            let whole: &MetalCommands = metal_handles.value_at(part.whole.number)
+            // The first one waits, and the others go on in the same pass.
+            self.is_waiting = whole.is_waiting && part.nth == 0
+            self.start_pass(driver, whole.targets.descriptor, options)
+        }
+    }
+
+    unsafe fn start_pass(self: &mut Self, driver: &MetalDriver, descriptor: Id, options: usize) {
+        let (commands:, pass:) = (commands: &driver.methods.commands, pass: &driver.methods.pass)
+        unsafe {
+            let buffer = self.buffer(driver) else { return }
+            let encoder = in_pool(|| {
+                let new = commands.renderCommandEncoderWithDescriptor_options_
+                objc_retain((new.call)(buffer, new.name, descriptor, options))
+            })
+            if encoder.number == 0 {
+                self.fail_by(GpuError.OutOfMemory)
+                return
+            }
+            self.encoder = Encoder.Pass(encoder)
+            self.has_waited = false
+            if self.is_waiting {
+                self.wait_for_earlier(driver, encoder)
+                self.is_waiting = false
+            }
+            (pass.setArgumentTable_atStages_.call)(
+                encoder,
+                pass.setArgumentTable_atStages_.name,
+                self.arguments,
+                metal.MTLRenderStageVertex |
+                    metal.MTLRenderStageFragment |
+                    metal.MTLRenderStageObject |
+                    metal.MTLRenderStageMesh,
+            )
+            (pass.setFrontFacingWinding_.call)(
+                encoder,
+                pass.setFrontFacingWinding_.name,
+                metal.MTLWindingCounterClockwise,
+            )
+        }
+    }
+
+    pub unsafe fn end_pass(self: &mut Self, driver: &MetalDriver) {
+        unsafe {
+            if self.has_parts {
+                // One of no parts still clears its pictures.
+                if self.order.len() == self.pass_at {
+                    self.start_pass(driver, self.targets.descriptor, 0)
+                }
+                self.has_parts = false
+                self.is_waiting = false
+            }
+            self.end_encoder(driver)
+            if self.indirect.finish(driver) is Some(before) {
+                self.order.insert(self.pass_at, Step.Commands(before))
+            }
+            self.forget_targets(driver)
+        }
+    }
+
+    /// Has the commands of `part` run after those of the parts before it.
+    pub unsafe fn run_part(self: &mut Self, part: &mut MetalCommands) {
+        if part.indirect.take_finished() is Some(before) {
+            self.order.insert(self.pass_at, Step.Commands(before))
+            self.pass_at += 1
+        }
+        for step in &part.order {
+            self.order.push(*step)
+        }
+    }
+
+    /// Ends the recording.
+    pub unsafe fn finish(self: &mut Self, driver: &MetalDriver) -> Result[(), GpuError] {
+        unsafe {
+            self.close(driver)
+            self.indirect.close(driver)
+        }
+        if mem.replace(&mut self.error, None) is Some(error) {
+            fail error
+        }
+    }
+
+    pub fn fail_by(self: &mut Self, error: GpuError) {
+        if self.error is None {
+            self.error = Some(error)
+        }
+    }
+
+    /// Says where shaders find what `index` is of.
+    pub unsafe fn set_address(self: &Self, driver: &MetalDriver, index: usize, address: u64) {
+        let set = driver.methods.commands.setAddress_atIndex_
+        unsafe { (set.call)(self.arguments, set.name, address, index) }
+    }
+
+    /// The buffer of commands that is being recorded, or a new one.
+    unsafe fn buffer(self: &mut Self, driver: &MetalDriver) -> Option[Id] {
+        if self.open is Some(buffer) {
+            return Some(buffer)
+        }
+        if self.used == self.buffers.len() {
+            let new = driver.methods.device.newCommandBuffer
+            let buffer = unsafe { (new.call)(driver.device, new.name) }
+            if buffer.number == 0 {
+                self.fail_by(GpuError.OutOfMemory)
+                return None
+            }
+            self.buffers.push(buffer)
+        }
+        let buffer = self.buffers[self.used]
+        self.used += 1
+        let begin = driver.methods.commands.beginCommandBufferWithAllocator_
+        unsafe { (begin.call)(buffer, begin.name, self.allocator) }
+        self.order.push(Step.Commands(buffer))
+        self.open = Some(buffer)
+        Some(buffer)
+    }
+
+    unsafe fn close(self: &mut Self, driver: &MetalDriver) {
+        unsafe {
+            self.end_encoder(driver)
+            if self.open is Some(buffer) {
+                let end = driver.methods.commands.endCommandBuffer
+                (end.call)(buffer, end.name)
+                self.open = None
+            }
+        }
+    }
+
+    unsafe fn end_encoder(self: &mut Self, driver: &MetalDriver) {
+        let encoder = match self.encoder {
+            .Closed => return,
+            .Compute(encoder) => encoder,
+            .Pass(encoder) => encoder,
+        }
+        let end = driver.methods.commands.endEncoding
+        unsafe {
+            (end.call)(encoder, end.name)
+            objc_release(encoder)
+        }
+        self.encoder = Encoder.Closed
+    }
+
+    /// Has `encoder` wait for all encoders before it, in what was submitted before too.
+    unsafe fn wait_for_earlier(self: &mut Self, driver: &MetalDriver, encoder: Id) {
+        if self.has_waited {
+            return
+        }
+        let wait = driver.methods.commands.barrierAfterQueueStages_beforeStages_visibilityOptions_
+        unsafe {
+            (wait.call)(
+                encoder,
+                wait.name,
+                metal.MTLStageAll,
+                metal.MTLStageAll,
+                metal.MTL4VisibilityOptionDevice,
+            )
+        }
+        self.has_waited = true
+    }
+
+    unsafe fn set_targets(self: &Self, driver: &MetalDriver, targets: &Targets) {
+        let set = &driver.methods.descriptor
+        for (at:, item: color) in targets.colors.iter().enumerate() {
+            let target = self.targets.colors[at]
+            unsafe {
+                (set.setTexture_.call)(target, set.setTexture_.name, view_of(color.picture))
+                let load = match color.load {
+                    .Clear(color) => {
+                        let cleared = MTLClearColor(
+                            red: f64.from(color[0]),
+                            green: f64.from(color[1]),
+                            blue: f64.from(color[2]),
+                            alpha: f64.from(color[3]),
+                        )
+                        (set.setClearColor_.call)(target, set.setClearColor_.name, cleared)
+                        metal.MTLLoadActionClear
+                    },
+                    .Keep => metal.MTLLoadActionLoad,
+                    .Ignore => metal.MTLLoadActionDontCare,
+                }
+                (set.setLoadAction_.call)(target, set.setLoadAction_.name, load)
+                let (means:, store:) = match color.means {
+                    Some(means) => (
+                        means: view_of(means),
+                        store: metal.MTLStoreActionStoreAndMultisampleResolve,
+                    ),
+                    None => (means: Id(), store: metal.MTLStoreActionStore),
+                }
+                (set.setResolveTexture_.call)(target, set.setResolveTexture_.name, means)
+                (set.setStoreAction_.call)(target, set.setStoreAction_.name, store)
+            }
+        }
+        if targets.depth is Some(depth) {
+            let target = self.targets.depth
+            unsafe {
+                (set.setTexture_.call)(target, set.setTexture_.name, view_of(depth.picture))
+                let load = match depth.clear {
+                    Some(clear) => {
+                        (set.setClearDepth_.call)(target, set.setClearDepth_.name, f64.from(clear))
+                        metal.MTLLoadActionClear
+                    },
+                    None => metal.MTLLoadActionLoad,
+                }
+                (set.setLoadAction_.call)(target, set.setLoadAction_.name, load)
+                (set.setStoreAction_.call)(
+                    target,
+                    set.setStoreAction_.name,
+                    metal.MTLStoreActionStore,
+                )
+            }
+        }
+    }
+
+    /// Lets go of the pictures, which the descriptor would hold until the next pass.
+    unsafe fn forget_targets(self: &Self, driver: &MetalDriver) {
+        let set = &driver.methods.descriptor
+        unsafe {
+            for target in &self.targets.colors {
+                (set.setTexture_.call)(*target, set.setTexture_.name, Id())
+                (set.setResolveTexture_.call)(*target, set.setResolveTexture_.name, Id())
+            }
+            (set.setTexture_.call)(self.targets.depth, set.setTexture_.name, Id())
+        }
+    }
+}
+
+fn view_of(picture: &Picture) -> Id {
+    object(picture.view.number)
+}

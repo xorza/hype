@@ -11,3 +11,4 @@ linear algebra
 deflate
 png jpg
 clap
+hype.window: dropping files, dialogs, menus, gamepads, accessibility

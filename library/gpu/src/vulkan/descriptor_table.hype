@@ -1,0 +1,186 @@
+//! The descriptor set by which shaders find every texture and sampler.
+
+use core.marker.Copy
+use gpu_error.{GpuError, check}
+use pipeline.Compare
+use platform.vulkan
+use platform.vulkan.{
+    VkDescriptorImageInfo, VkDescriptorPool, VkDescriptorPoolSize, VkDescriptorSet,
+    VkDescriptorSetLayout, VkDescriptorSetLayoutBinding, VkSamplerCreateInfo, VkWriteDescriptorSet,
+}
+use pointer.{at, flag, link}
+use sampler.SamplerOptions
+use table.{SAMPLERS_MAX, TEXTURES_MAX}
+use vulkan.numbers.comparison
+use vulkan.opening.Calls
+
+pub comptime READ_BINDING = 0_u32
+pub comptime WRITTEN_BINDING = 1_u32
+pub comptime SAMPLER_BINDING = 2_u32
+
+/// It is the same from the start to the end.
+@derive(Copy)
+pub struct DescriptorTable {
+    pub layout: VkDescriptorSetLayout,
+    pool: VkDescriptorPool,
+    pub set: VkDescriptorSet,
+}
+
+/// What `binding` holds, and how many.
+@derive(Copy)
+struct Kind { binding: u32, holds: i32, count: u32 }
+
+comptime KINDS: Array[Kind, 3] = [
+    Kind(
+        binding: READ_BINDING,
+        holds: vulkan.VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,
+        count: TEXTURES_MAX,
+    ),
+    Kind(
+        binding: WRITTEN_BINDING,
+        holds: vulkan.VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+        count: TEXTURES_MAX,
+    ),
+    Kind(binding: SAMPLER_BINDING, holds: vulkan.VK_DESCRIPTOR_TYPE_SAMPLER, count: SAMPLERS_MAX),
+]
+
+impl DescriptorTable {
+    pub unsafe fn new(calls: Calls) -> Result[DescriptorTable, GpuError] {
+        mut table = DescriptorTable(
+            layout: VkDescriptorSetLayout(),
+            pool: VkDescriptorPool(),
+            set: VkDescriptorSet(),
+        )
+        match unsafe { table.fill(calls) } {
+            Ok(_) => table,
+            Err(error) => {
+                unsafe { table.end(calls) }
+                fail error
+            },
+        }
+    }
+
+    unsafe fn fill(self: &mut Self, calls: Calls) -> Result[(), GpuError] {
+        let Calls(commands:, device:) = calls
+        // It is written while the GPU reads other places of it, and most places hold nothing.
+        let flags = vulkan.VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
+            vulkan.VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT |
+            vulkan.VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT
+        let binding_flags = [flags, flags, flags]
+        mut bindings: Array[VkDescriptorSetLayoutBinding, 3] = Array.filled(
+            VkDescriptorSetLayoutBinding(
+                binding: 0,
+                descriptorType: 0,
+                stageFlags: vulkan.VK_SHADER_STAGE_ALL,
+            ),
+        )
+        mut sizes: Array[VkDescriptorPoolSize, 3] = Array.filled(
+            VkDescriptorPoolSize(type: 0, descriptorCount: 0),
+        )
+        for place in 0..KINDS.len() {
+            let kind = &KINDS[place]
+            bindings[place].binding = kind.binding
+            bindings[place].descriptorType = kind.holds
+            bindings[place].descriptorCount = kind.count
+            sizes[place] = VkDescriptorPoolSize(type: kind.holds, descriptorCount: kind.count)
+        }
+        let of_flags = vulkan.VkDescriptorSetLayoutBindingFlagsCreateInfo(
+            bindingCount: u32.from(binding_flags.len()),
+            pBindingFlags: Some(binding_flags.as_slice().as_ptr()),
+        )
+        let layout_info = vulkan.VkDescriptorSetLayoutCreateInfo(
+            pNext: link(&of_flags),
+            flags: vulkan.VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT,
+            bindingCount: u32.from(bindings.len()),
+            pBindings: Some(bindings.as_slice().as_ptr()),
+        )
+        let pool_info = vulkan.VkDescriptorPoolCreateInfo(
+            flags: vulkan.VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT,
+            maxSets: 1,
+            poolSizeCount: u32.from(sizes.len()),
+            pPoolSizes: Some(sizes.as_slice().as_ptr()),
+        )
+        unsafe {
+            check(
+                (commands.vkCreateDescriptorSetLayout)(
+                    device,
+                    &layout_info,
+                    None,
+                    &mut self.layout,
+                ),
+            )?
+            check((commands.vkCreateDescriptorPool)(device, &pool_info, None, &mut self.pool))?
+            let info = vulkan.VkDescriptorSetAllocateInfo(
+                descriptorPool: self.pool,
+                descriptorSetCount: 1,
+                pSetLayouts: &self.layout,
+            )
+            check((commands.vkAllocateDescriptorSets)(device, &info, &mut self.set))
+        }
+    }
+
+    pub unsafe fn end(self: &Self, calls: Calls) {
+        let Calls(commands:, device:) = calls
+        unsafe {
+            (commands.vkDestroyDescriptorPool)(device, self.pool, None)
+            (commands.vkDestroyDescriptorSetLayout)(device, self.layout, None)
+        }
+    }
+
+    /// Has `place` of `binding` hold `what`, which no shader reads there yet.
+    pub unsafe fn write(
+        self: &Self,
+        calls: Calls,
+        binding: u32,
+        place: u32,
+        what: VkDescriptorImageInfo,
+    ) {
+        let write = VkWriteDescriptorSet(
+            dstSet: self.set,
+            dstBinding: binding,
+            dstArrayElement: place,
+            descriptorCount: 1,
+            descriptorType: KINDS[usize.from(binding)].holds,
+            pImageInfo: at(&what),
+        )
+        unsafe { (calls.commands.vkUpdateDescriptorSets)(calls.device, 1, at(&write), 0, None) }
+    }
+}
+
+pub fn sampler_info(options: &SamplerOptions) -> VkSamplerCreateInfo {
+    let (filter:, between_levels:) = match options.filter {
+        .Nearest => (
+            filter: vulkan.VK_FILTER_NEAREST,
+            between_levels: vulkan.VK_SAMPLER_MIPMAP_MODE_NEAREST,
+        ),
+        .Linear => (
+            filter: vulkan.VK_FILTER_LINEAR,
+            between_levels: vulkan.VK_SAMPLER_MIPMAP_MODE_LINEAR,
+        ),
+    }
+    let wrap = match options.wrap {
+        .Clamp => vulkan.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+        .Repeat => vulkan.VK_SAMPLER_ADDRESS_MODE_REPEAT,
+        .Mirror => vulkan.VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT,
+    }
+    let compare = options.compare else Compare.Always
+    VkSamplerCreateInfo(
+        magFilter: filter,
+        minFilter: filter,
+        mipmapMode: between_levels,
+        addressModeU: wrap,
+        addressModeV: wrap,
+        addressModeW: wrap,
+        mipLodBias: 0.0,
+        anisotropyEnable: flag(options.is_anisotropic),
+        // As many as each device of Vulkan 1.4 takes.
+        maxAnisotropy: if options.is_anisotropic { 16.0 } else { 1.0 },
+        compareEnable: flag(options.compare is Some(_)),
+        compareOp: comparison(compare),
+        minLod: 0.0,
+        // More than there are levels.
+        maxLod: 1000.0,
+        borderColor: vulkan.VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK,
+        unnormalizedCoordinates: 0,
+    )
+}

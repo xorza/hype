@@ -1,0 +1,28 @@
+//! What is used of Core Animation: the layer that a window shows its pictures by.
+
+@when(target.os == Os.Macos) module
+
+use core.marker.Copy
+use core.target
+use core.target.Os
+use macos.core_graphics.CGSize
+use macos.objective_c.{Id, Method, MethodTable, Selector}
+
+/// What a `CAMetalLayer` is asked, and each picture of it, a `CAMetalDrawable`.
+@derive(Copy)
+export struct LayerMethods {
+    export setDevice_: Method[extern fn(Id, Selector, Id)],
+    export setPixelFormat_: Method[extern fn(Id, Selector, usize)],
+    export setDrawableSize_: Method[extern fn(Id, Selector, CGSize)],
+    export setColorspace_: Method[extern fn(Id, Selector, Id)],
+    export setWantsExtendedDynamicRangeContent_: Method[extern fn(Id, Selector, bool)],
+    export setPresentsWithTransaction_: Method[extern fn(Id, Selector, bool)],
+    export setNeedsDisplayOnBoundsChange_: Method[extern fn(Id, Selector, bool)],
+    export setContentsScale_: Method[extern fn(Id, Selector, f64)],
+    export residencySet: Method[extern fn(Id, Selector) -> Id],
+    export nextDrawable: Method[extern fn(Id, Selector) -> Id],
+    export texture: Method[extern fn(Id, Selector) -> Id],
+    export present: Method[extern fn(Id, Selector)],
+}
+
+impl MethodTable for LayerMethods { }

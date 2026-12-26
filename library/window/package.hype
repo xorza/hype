@@ -3,4 +3,7 @@ name = "hype.window"
 version = "0.1.0"
 // Calls the systems' libraries.
 unsafe = true
+windowed = true
+// The one macOS that this library is written for and tried on.
+macos = 26
 dependencies = (std: workspace, platform: workspace)

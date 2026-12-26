@@ -3,14 +3,13 @@
 use core.cmp.Eq
 use core.fmt.Show
 use core.marker.Copy
+use driver.ViewHandle
 use format.Format
 use platform.surface.Pixels
-use platform.vulkan
-use platform.vulkan.VkImageView
 
 /// A picture in the memory of the GPU: one that a window shows, or a level of a texture.
 export struct Picture {
-    pub view: VkImageView,
+    pub view: ViewHandle,
     pub format: Format,
     pub size: Pixels,
     pub samples: Samples,
@@ -21,15 +20,6 @@ export struct Picture {
 /// How many places of a pixel are drawn to, each with a color of its own. With four the edge of a triangle is smooth.
 @derive(Copy, Eq, Show)
 export enum Samples { One, Four }
-
-impl Samples {
-    pub fn to_vulkan(self: Self) -> u32 {
-        match self {
-            .One => vulkan.VK_SAMPLE_COUNT_1_BIT,
-            .Four => vulkan.VK_SAMPLE_COUNT_4_BIT,
-        }
-    }
-}
 
 impl Picture {
     export fn size(self: &Self) -> Pixels {

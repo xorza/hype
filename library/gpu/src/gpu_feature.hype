@@ -1,0 +1,24 @@
+//! What only some devices have.
+
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+
+/// What `Device.has` tells of. All else that this library does, each device does that it opens.
+@derive(Copy, Eq)
+@non_exhaustive
+export enum GpuFeature {
+    /// A pipeline of `Geometry.Meshes`.
+    MeshShaders,
+    /// A `RayMesh`, a `RayScene`, and shaders that send rays through one, which take them on trust to be there.
+    RayQueries,
+}
+
+impl Show for GpuFeature {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write(match self {
+            .MeshShaders => "mesh shaders",
+            .RayQueries => "ray queries",
+        })
+    }
+}

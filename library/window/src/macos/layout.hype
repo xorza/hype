@@ -1,0 +1,155 @@
+//! What the keys of the person's layout give.
+
+@when(target.os == Os.Macos) module
+
+use core.alloc.Heap
+use core.ops.Destroy
+use core.panic.assert
+use core.string.String
+use core.target
+use core.target.Os
+use keyboard.Key
+use macos.keys.named_of
+use platform.macos.carbon
+use platform.macos.carbon.{
+    LMGetKbdType, TISCopyCurrentASCIICapableKeyboardLayoutInputSource,
+    TISCopyCurrentKeyboardLayoutInputSource, TISGetInputSourceProperty, UCKeyTranslate,
+    kTISPropertyUnicodeKeyLayoutData,
+}
+use platform.macos.core_foundation.{CFDataGetBytePtr, CFRelease}
+use platform.macos.objective_c.Id
+use utf16.character
+
+/// More than any key types.
+comptime TYPED_LEN = 16_usize
+/// What is held, as `UCKeyTranslate` has it.
+comptime COMMAND = 1_u32
+comptime SHIFT = 2_u32
+comptime CAPS_LOCK = 4_u32
+comptime OPTION = 8_u32
+
+/// What is held that a key's character hangs on.
+pub struct Level { pub shift: bool, pub option: bool, pub caps_lock: bool }
+
+impl Level {
+    fn bits(self: &Self) -> u32 {
+        (if self.shift { SHIFT } else { 0 }) |
+            (if self.option { OPTION } else { 0 }) |
+            if self.caps_lock { CAPS_LOCK } else { 0 }
+    }
+}
+
+/// One of the system's, for as long as it is held.
+pub struct Layout {
+    source: Id,
+    /// A `UCKeyboardLayout`, or None where the system has none for it.
+    data: Option[*u8],
+}
+
+/// What a key gives.
+struct Typed { units: Array[u16, 16], len: usize, dead: u32 }
+
+impl Layout {
+    /// The one by which the keys type now. It is asked for at each key, as to hold it says nothing of a change.
+    pub unsafe fn current() -> Layout {
+        unsafe { Layout.of(TISCopyCurrentKeyboardLayoutInputSource()) }
+    }
+
+    /// The last with Latin letters that the person had.
+    unsafe fn latin() -> Layout {
+        unsafe { Layout.of(TISCopyCurrentASCIICapableKeyboardLayoutInputSource()) }
+    }
+
+    /// Takes `source`, which the caller had to release.
+    unsafe fn of(source: Id) -> Layout {
+        unsafe {
+            if source.number == 0 {
+                return Layout(source:, data: None)
+            }
+            let data = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
+            Layout(source:, data: if data.number == 0 {
+                None
+            } else {
+                Some(CFDataGetBytePtr(data))
+            })
+        }
+    }
+
+    pub fn key(self: &Self, number: u32, level: &Level) -> Key {
+        if named_of(number) is Some(named) {
+            return Key.Named(named)
+        }
+        self.key_with(number, level.bits())
+    }
+
+    /// What a shortcut knows the key by: a layout has Latin letters for Command, where it has others besides.
+    pub fn shortcut(self: &Self, number: u32) -> Key {
+        if named_of(number) is Some(named) {
+            return Key.Named(named)
+        }
+        let own = self.key_with(number, COMMAND)
+        if own.is_latin() {
+            return own
+        }
+        let other = unsafe { Layout.latin() }
+        let found = other.key_with(number, COMMAND)
+        if found.is_latin() { found } else { own }
+    }
+
+    /// Adds to `text` what the key types after the accent that `dead` has, and leaves there the one that it begins.
+    pub fn type_to(self: &Self, text: &mut String, number: u32, level: &Level, dead: &mut u32) {
+        let Typed(units:, len:, dead: next) = self.translate(number, level.bits(), *dead)
+        *dead = next
+        mut at = 0_usize
+        while at < len {
+            let first = units[at]
+            let second = if at + 1 < len { units[at + 1] } else { 0 }
+            at += if first & 0xfc00 == 0xd800 { 2 } else { 1 }
+            if character(first, second) is Some(value) && !value.is_control() {
+                text.append(value)
+            }
+        }
+    }
+
+    fn key_with(self: &Self, number: u32, held: u32) -> Key {
+        let Typed(units:, len:, dead:) = self.translate(number, held, 0)
+        if len == 0 {
+            return if dead == 0 { Key.Unknown } else { Key.Dead }
+        }
+        match character(units[0], units[1]) {
+            Some(value) if !value.is_control() => Key.Char(value),
+            _ => Key.Unknown,
+        }
+    }
+
+    fn translate(self: &Self, number: u32, held: u32, dead: u32) -> Typed {
+        mut typed = Typed(units: Array.filled(0), len: 0, dead:)
+        let data = self.data else { return typed }
+        let code = unsafe {
+            UCKeyTranslate(
+                data,
+                u16.from(number),
+                carbon.kUCKeyActionDown,
+                held,
+                u32.from(LMGetKbdType()),
+                0,
+                &mut typed.dead,
+                TYPED_LEN,
+                &mut typed.len,
+                typed.units.as_mut_slice().as_mut_ptr(),
+            )
+        }
+        if code != 0 {
+            typed.len = 0
+        }
+        typed
+    }
+}
+
+impl Destroy for Layout {
+    fn destroy(self: &mut Self) {
+        if self.source.number != 0 {
+            unsafe { CFRelease(self.source) }
+        }
+    }
+}

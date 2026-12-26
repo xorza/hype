@@ -45,11 +45,11 @@ struct SystemGpu { }
 @default
 impl Gpu for SystemGpu {
     fn open(self: &Self, heap: Heap) -> Result[Device, GpuError] {
-        unsafe { Device.open(heap) }
+        Device.open(heap)
     }
 
     fn close(self: &Self, device: Device) {
-        unsafe { device.end() }
+        device.end()
     }
 
     fn submit(self: &Self, commands: Commands) -> Result[(), GpuError] {

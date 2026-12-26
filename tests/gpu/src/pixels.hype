@@ -49,7 +49,7 @@ comptime WHITE: Array[u16, 4] = [0x3c00, 0x3c00, 0x3c00, 0x3c00]
 
 pub fn run(bench: &Bench) -> Result[(), GpuError]
         uses Gpu, Out {
-    let look = ComputePipeline.new(bench.device, unsafe { Shader.spirv(&shaders.LOOK_COMP) })?
+    let look = ComputePipeline.new(bench.device, unsafe { Shader.new(&shaders.LOOK_COMP) })?
     copies(bench)?
     reads_flat(bench, &look)?
     reads_shapes(bench, &look)?
@@ -377,7 +377,7 @@ fn compares_depths(bench: &Bench, look: &ComputePipeline) -> Result[(), GpuError
 
 fn paints(bench: &Bench) -> Result[(), GpuError]
         uses Gpu {
-    let paint = ComputePipeline.new(bench.device, unsafe { Shader.spirv(&shaders.PAINT_COMP) })?
+    let paint = ComputePipeline.new(bench.device, unsafe { Shader.new(&shaders.PAINT_COMP) })?
     let options = TextureOptions(
         label: "painted",
         format: Format.Rgba8,

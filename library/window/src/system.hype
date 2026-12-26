@@ -3,29 +3,30 @@
 use core.alloc.Heap
 use core.box.Box
 use core.ops.Destroy
-use core.panic.unreachable
 use core.target
 use desktop_error.DesktopError
 use linux.{alarm, desktop}
+use macos.{loop_alarm, mac_windows}
+use win32.{message_alarm, win32_windows}
 use windows.Windows
 
 pub fn connect(heap: Heap) -> Result[Box[dyn Windows], DesktopError] {
     comptime match target.os {
         .Linux => desktop.connect(heap),
-        .Macos => fail DesktopError.NotSupported,
-        .Windows => fail DesktopError.NotSupported,
+        .Macos => mac_windows.connect(heap),
+        .Windows => win32_windows.connect(heap),
     }
 }
 
-/// What another thread raises to end a wait of the loop, by the number the system has for it.
-pub struct Alarm { pub number: i32 }
+/// What another thread raises to end a wait of the loop, by the number that the system's part has for it.
+pub struct Alarm { pub number: isize }
 
 impl Alarm {
     pub fn raise(self: &Self) {
         comptime match target.os {
-            .Linux => alarm.raise(self.number),
-            .Macos => unreachable(),
-            .Windows => unreachable(),
+            .Linux => alarm.raise(i32.from(self.number)),
+            .Macos => loop_alarm.raise(self.number),
+            .Windows => message_alarm.raise(self.number),
         }
     }
 }
@@ -33,9 +34,9 @@ impl Alarm {
 impl Destroy for Alarm {
     fn destroy(self: &mut Self) {
         comptime match target.os {
-            .Linux => alarm.close(self.number),
-            .Macos => unreachable(),
-            .Windows => unreachable(),
+            .Linux => alarm.close(i32.from(self.number)),
+            .Macos => loop_alarm.close(self.number),
+            .Windows => message_alarm.close(self.number),
         }
     }
 }

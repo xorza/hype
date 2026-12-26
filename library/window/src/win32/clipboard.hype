@@ -1,0 +1,154 @@
+//! The clipboard, which one program has open at a time: where another has it, it is tried again a little later.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.mem.replace
+use core.panic.assert
+use core.{slice, target}
+use core.string.String
+use core.target.Os
+use event.Event
+use platform.windows.{kernel32, user32}
+use platform.windows.kernel32.{GlobalAlloc, GlobalFree, GlobalLock, GlobalSize, GlobalUnlock}
+use platform.windows.user32.{
+    CloseClipboard, EmptyClipboard, GetClipboardData, KillTimer, OpenClipboard, SetClipboardData,
+    SetTimer,
+}
+use platform.windows.utf16.{narrow, wide}
+
+/// The timer of the window that nobody sees by which it is tried again.
+pub comptime TIMER = 1_usize
+comptime AGAIN_MS = 10_u32
+/// Half a second, after which whoever has it open is taken to keep it.
+comptime TRIES_MAX = 50_u32
+
+pub struct Clipboard {
+    heap: Heap,
+    /// What is to be given to the others, and whether the program asked for what there is.
+    given: Option[String],
+    is_asked: bool,
+    tries: u32,
+}
+
+impl Clipboard {
+    pub fn new(heap: Heap) -> Clipboard {
+        Clipboard(heap:, given: None, is_asked: false, tries: 0)
+    }
+
+    pub unsafe fn set(self: &mut Self, window: isize, text: &Str) -> Option[Event] {
+        self.given = Some(String.from(self.heap, text))
+        self.tries = 0
+        unsafe { self.go_on(window) }
+    }
+
+    pub unsafe fn ask(self: &mut Self, window: isize) -> Option[Event] {
+        self.is_asked = true
+        self.tries = 0
+        unsafe { self.go_on(window) }
+    }
+
+    /// Does what is asked of it, or has the timer of `window` try it again. It gives what the program is to be told, as Windows may
+    /// call a window's function while it asks another program for the text.
+    pub unsafe fn go_on(self: &mut Self, window: isize) -> Option[Event] {
+        unsafe {
+            if self.given is None && !self.is_asked {
+                KillTimer(window, TIMER).drop()
+                return None
+            }
+            let is_open = OpenClipboard(window) != 0
+            self.tries += 1
+            if !is_open && self.tries < TRIES_MAX {
+                SetTimer(window, TIMER, AGAIN_MS, 0).drop()
+                return None
+            }
+            KillTimer(window, TIMER).drop()
+            if replace(&mut self.given, None) is Some(text) && is_open {
+                give(self.heap, text.as_str())
+            }
+            mut told: Option[Event] = None
+            if self.is_asked {
+                self.is_asked = false
+                let text = if is_open { read(self.heap) } else { None }
+                told = Some(Event.ClipboardRead(text.move()))
+            }
+            if is_open {
+                CloseClipboard().drop()
+            }
+            told.move()
+        }
+    }
+}
+
+/// Of a clipboard that is open.
+unsafe fn give(heap: Heap, text: &Str) {
+    let units = wide(heap, with_returns(heap, text).as_str())
+    unsafe {
+        let memory = GlobalAlloc(kernel32.GMEM_MOVEABLE, units.len() * 2)
+        let to = GlobalLock(memory) else { return }
+        for (at:, item:) in units.iter().enumerate() {
+            to.add(at).write(*item)
+        }
+        GlobalUnlock(memory).drop()
+        EmptyClipboard().drop()
+        // It is the system's once it took it.
+        if SetClipboardData(user32.CF_UNICODETEXT, memory) == 0 {
+            GlobalFree(memory).drop()
+        }
+    }
+}
+
+unsafe fn read(heap: Heap) -> Option[String] {
+    unsafe {
+        let memory = GetClipboardData(user32.CF_UNICODETEXT)
+        if memory == 0 {
+            return None
+        }
+        let from = GlobalLock(memory)?
+        let text = narrow(heap, slice.from_parts(from, GlobalSize(memory) / 2))
+        GlobalUnlock(memory).drop()
+        Some(without_returns(heap, text.as_str()))
+    }
+}
+
+/// Windows' programs end a line in the clipboard by two characters, and those of this library by one, as everywhere.
+fn with_returns(heap: Heap, text: &Str) -> String {
+    mut given = String.new(heap)
+    mut before = ' '
+    for it in text.chars() {
+        if it == '\n' && before != '\r' {
+            given.append('\r')
+        }
+        given.append(it)
+        before = it
+    }
+    given.move()
+}
+
+fn without_returns(heap: Heap, text: &Str) -> String {
+    mut read = String.new(heap)
+    mut is_held = false
+    for it in text.chars() {
+        if is_held && it != '\n' {
+            read.append('\r')
+        }
+        is_held = it == '\r'
+        if !is_held {
+            read.append(it)
+        }
+    }
+    if is_held {
+        read.append('\r')
+    }
+    read.move()
+}
+
+test "a line ends as the system has it in the clipboard, and by one character for the program" fn(
+    heap: Heap,
+) {
+    assert(with_returns(heap, "a\nb\r\nc\n\n").as_str() == "a\r\nb\r\nc\r\n\r\n")
+    assert(without_returns(heap, "a\r\nb\nc\r\n\r\n").as_str() == "a\nb\nc\n\n")
+    // One alone is no end of a line.
+    assert(without_returns(heap, "a\rb\r\r\n\r").as_str() == "a\rb\r\n\r")
+}
