@@ -601,23 +601,6 @@ End-to-end tests of `hype` live in `tests/harness/tests/hype/` and run by `cargo
 
 The order is that of `Needs`. driver-25 and driver-26 stand where they belong, before what waits for them.
 
-#### driver-9. A failure that was found is told
-Files: `driver/{failed_case,case_search,test_process,test_run,test_report,bench_run}.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `driver/failed_case.hype:49,51`: where a run of the halving does not start, the error replaces the failure that was found, and the test is told as "not run". Target: `find -> TestEnd`, `FailedCase.NotFound(cause)`, the outcome `first` and the line "which case it is was not found: ${cause}".
-      Test: a fixture whose third start fails with `NotFound`: `Ran(first, NotFound(NotFound))`. End to end: a test with cases that removes its own executable and then fails is "failed", with its panic.
-- [ ] `driver/failed_case.hype:76-91`: why a search stopped goes by an out-parameter, and `None` there means "time is up" by agreement. Target: `Stop` in `Tried.Stopped` and as the error of `CaseSearch.run`.
-- [ ] `driver/test_process.hype:28`: `run` gives an `Option` that three callers of four panic on. Target: `run_to_end` and `run_while` over one private loop. `Overdue`, `bench_run.run_to_end` and three panics go. `CaseTest.of_seed` is the one place that writes `<seed> <first> <end>`; `Listed.run` calls it.
-- [ ] `driver/case_search.hype:178-181`: the branch `end < step` cannot be reached, as `end >= len >= step`. Target: delete it. The pinned ends stay.
-- [ ] Nothing holds a killed try, the width, the order after the search or an error of `find`. Target: one `@when(test)` `ScriptedChildren` in `test_process.hype`, a list of ends by argument and position, for `failed_case`, `test_run` and `bench_run`.
-      Test: of three tries where the second fails, the third is killed and the first is waited for; a test with effects has one child at once, `--jobs 3` three, none given 16; two failures are printed in the order of the tests whichever ends first.
-
-#### driver-10. A try has an end of its own
-Files: `driver/{failed_case,test_report}.hype`, `compiler/hype/driver/AGENTS.md`
-Needs: driver-9      Waits for the owner: nothing
-- [ ] `driver/failed_case.hype:114-125`: a try is stopped only when the 10 seconds of the whole run are over, so one that loops takes them all, from the failures after it too. Target: `find` measures the run of the case alone. A try ends after ten times that, 1 s at least, is killed and counts as passed, and `is_cut` says so: "a try that ran far longer was stopped, so a smaller one may fail too".
-      Test: a script where a first number below 10 never ends and one of 10 or more fails, with a clock that steps 100 ms a question: `Found(end: Least, is_cut: true)` and the first number 10. Today `TimeUp`. With no try cut the line is absent.
-
 #### driver-11. Rules with one implementation, in small
 Files: `driver/{package_files,kept,add_run,package_graph}.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -718,7 +701,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### driver-22. The search runs nothing twice
 Files: `driver/case_search.hype`, `compiler/hype/driver/AGENTS.md`
-Needs: driver-9      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `driver/case_search.hype:213-225`: with `low` still 0 each step tries 0 and the same low bits again, and each round tries what the round before did: 11 to 31 % of all tries, each a process. Target: the first words only in the first step of `descend`; `first_of` leaves out what `passed` holds.
       Test: over the five rules of the file no numbers are tried twice; the ends stay the pinned ones.
 - [ ] `driver/case_search.hype:336`: a step that succeeds counts 0 tries at a width of 1, so the pinned counts and "36 to 364" in the document are too low. The true counts today are 48 to 401. Target: `first + 1`. Pin the counts after the item above, and write their range in the document.
@@ -726,7 +709,7 @@ Needs: driver-9      Waits for the owner: nothing
 
 #### driver-23. Both ends of the protocol of a test meet
 Files: `driver/test_process.hype`, its tests
-Needs: driver-9      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `driver/case_search.hype:40`, `driver/failed_case.hype:113,165`, `driver/bench_report.hype:18,32` against `library/std/src/random/cases.hype:80,161` and `std.bench`: the words, their order and their layout are written on both sides, and nothing in Hype joins them. Target: a test of the driver builds a package with `Session` and `executable.write`, and runs it by `run_to_end` and `run_while`.
       Test: `Numbers([1], [])` and `Numbers([], [])` of `input` make the lists `[0]` and `[]`; `of_seed(7, 3, 4)` prints the values that `Numbers.of_case(7, 3)` makes; `Turn.of_text` reads what a bench wrote. Today `run_and_test.rs:249-261` holds a part of it from the harness, and stays.
 
@@ -750,3 +733,6 @@ Needs: driver-1 to driver-23, driver-25, driver-26: it is the last of this area 
 - **driver-6.** A test has a `TestLabel`, its name and what is printed of it, made once, and an older build has one for each bench too.
   `PackageTests` has no name of a package, as nothing else reads one.
 - **driver-7.** The panic counts what a case asks for its values and what it asks for itself each by itself, as they are two lists.
+- **driver-9.** The scripted children ask a `Script`, a trait, what a command does, as an implementation of an effect holds no closure, and no list by position. The width is held by the
+  `CaseTest` that a test and its options give, and the kill by a try that never ends of itself, which may not have begun where no two threads run at once.
+- **driver-10.** The tries of a search are a value, `Tries`, that has the least so far and whether one was cut, in the place of two out-parameters.

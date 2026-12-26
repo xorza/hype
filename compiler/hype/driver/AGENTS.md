@@ -83,6 +83,11 @@ line a test. What a test is, is [`DESIGN.md`](../../../docs/DESIGN.md#attributes
 - **Tries run once all the tests have**, one test after another in the order they are declared, 16 at once at most and no more than `--jobs`. Of those the first in order that
   fails counts, not the first to end, so the end is the same on every machine. A test that uses an effect beside `Random` has one
   at a time, as two would share a file or a port. Cost: what follows a failure in the list is printed after its search.
+- **A failure is told with what it wrote also where no more is found of it**: the system may start none of the runs that look for the case, and says why
+  under it. Refused: the error in its place, by which a test that failed is told as one that did not run.
+- **A try ends after ten times what the case alone takes, a second at least, and is then taken to pass.** The least numbers end no loop that waits for
+  another one, so one such try would take the time of all. The failure says that one was stopped. Refused: the limit of all alone, by which nothing is made
+  smaller after it. Cost: a smaller one that fails after a longer time is not found.
 - **The tries of a run take 10 seconds at most, all the failures together, and one that is cut off says so.** Refused: 10 s for each, five minutes where one
   broken function fails 30 tests; a number of tries, by which a slow test takes far longer.
 - **A test with no `@cases` is printed as it was found**, though its `Random` repeats. So is a case that asks `Random` for more than 4,095 numbers

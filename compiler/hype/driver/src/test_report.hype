@@ -1,8 +1,9 @@
 //! What a run of tests prints: a line a test, in the order they are declared, and under one that
 //! fails what it wrote.
 
-use case_search.SMALLER_S
+use case_search.{SMALLER_S, Stop}
 use core.alloc.Heap
+use core.cmp.Eq
 use core.io_error.IoError
 use core.iter.Iterator
 use core.marker.Copy
@@ -22,23 +23,24 @@ pub enum TestEnd {
 }
 
 /// What was found of a test that fails in one of its cases.
-@derive(Copy)
+@derive(Copy, Eq)
 pub enum FailedCase {
-    /// The one at the position `nth` of `count`, and how its search ended.
-    Found(nth: u64, count: u64, end: CaseEnd),
+    /// The one at the position `nth` of `count`, and how its search ended. `is_cut` says that a try ran far longer
+    /// than the case, was killed and is taken to pass.
+    Found(nth: u64, count: u64, end: CaseEnd, is_cut: bool),
     /// None fails when it runs again.
     Unsteady,
+    /// The system did not start a run that would tell which it is.
+    NotFound(cause: IoError),
 }
 
 /// How a search for the least that fails as a case does ended.
-@derive(Copy)
+@derive(Copy, Eq)
 pub enum CaseEnd {
     /// Nothing less that was tried does.
     Least,
-    /// The time for it was up before.
-    TimeUp,
-    /// The system started no more.
-    NotRun(cause: IoError),
+    /// It was stopped before.
+    Stopped(why: Stop),
     /// The case does not fail so when its numbers are handed over: it asks for more than there is room for, or
     /// does not fail each time.
     NotRepeated,
@@ -140,11 +142,16 @@ impl TestReport {
 /// What is said of a failure that may be made of less than what is shown.
 fn case_note(case: Option[FailedCase], text: &mut String) {
     match case {
-        None | Some(.Found(end: .Least, ..)) => { },
-        Some(.Found(end: .TimeUp, ..)) => {
+        None | Some(.Found(end: .Least, is_cut: false, ..)) => { },
+        Some(.Found(end: .Least, is_cut: true, ..)) => {
+            text.append(
+                "    a try that ran far longer was stopped, so a smaller one may fail too\n",
+            )
+        },
+        Some(.Found(end: .Stopped(.TimeUp), ..)) => {
             text.append("    the time to make it smaller is up, ${SMALLER_S} s for all that fail\n")
         },
-        Some(.Found(end: .NotRun(cause), ..)) => {
+        Some(.Found(end: .Stopped(.NotRun(cause)), ..)) => {
             text.append("    no more was run to make it smaller: ${cause}\n")
         },
         Some(.Found(end: .NotRepeated, ..)) => {
@@ -152,6 +159,7 @@ fn case_note(case: Option[FailedCase], text: &mut String) {
                 "    not made smaller, as it does not fail so by the numbers it began with alone\n",
             )
         },
+        Some(.NotFound(cause)) => { text.append("    which case it is was not found: ${cause}\n") },
         Some(.Unsteady) => text.append("    it does not fail each time\n"),
     }
 }
@@ -225,8 +233,8 @@ test "a summary counts the tests" fn(heap: Heap) {
 }
 
 test "a failure says which case it is and how far it was made smaller" fn(heap: Heap) {
-    let found = |end: CaseEnd| Some(FailedCase.Found(nth: 3, count: 100, end:))
-    let cases: Array[(seed: Option[u64], case: Option[FailedCase], told: &Str), 7] = [
+    let found = |end: CaseEnd| Some(FailedCase.Found(nth: 3, count: 100, end:, is_cut: false))
+    let cases: Array[(seed: Option[u64], case: Option[FailedCase], told: &Str), 9] = [
         (seed: None, case: None, told: "test a ... failed\n    err\n"),
         (seed: Some(7_u64), case: None, told: "test a ... failed with --seed 7\n    err\n"),
         (
@@ -236,13 +244,13 @@ test "a failure says which case it is and how far it was made smaller" fn(heap: 
         ),
         (
             seed: Some(7),
-            case: found(CaseEnd.TimeUp),
+            case: found(CaseEnd.Stopped(Stop.TimeUp)),
             told:
                 "test a ... failed at case 4 of 100 with --seed 7\n    err\n    the time to make it smaller is up, 10 s for all that fail\n",
         ),
         (
             seed: None,
-            case: found(CaseEnd.NotRun(IoError.NoSpace)),
+            case: found(CaseEnd.Stopped(Stop.NotRun(IoError.NoSpace))),
             told:
                 "test a ... failed at case 4 of 100\n    err\n    no more was run to make it smaller: no space left\n",
         ),
@@ -256,6 +264,18 @@ test "a failure says which case it is and how far it was made smaller" fn(heap: 
             seed: None,
             case: Some(FailedCase.Unsteady),
             told: "test a ... failed\n    err\n    it does not fail each time\n",
+        ),
+        (
+            seed: None,
+            case: Some(FailedCase.NotFound(IoError.NotFound)),
+            told:
+                "test a ... failed\n    err\n    which case it is was not found: no such file or folder\n",
+        ),
+        (
+            seed: None,
+            case: Some(FailedCase.Found(nth: 3, count: 100, end: CaseEnd.Least, is_cut: true)),
+            told:
+                "test a ... failed at case 4 of 100\n    err\n    a try that ran far longer was stopped, so a smaller one may fail too\n",
         ),
     ]
     for case in &cases {

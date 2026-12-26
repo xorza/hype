@@ -6,6 +6,7 @@ use core.alloc.Heap
 use core.box.Box
 use core.cmp.Eq
 use core.fmt.Show
+use core.io_error.IoError
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.assert
@@ -74,6 +75,15 @@ impl Numbers {
 @derive(Copy, Eq)
 enum Part { Values, Test }
 
+/// Why a search ends before it is done.
+@derive(Copy, Eq)
+pub enum Stop {
+    /// The time for it is up.
+    TimeUp,
+    /// The system started no more.
+    NotRun(cause: IoError),
+}
+
 /// What came of cases that were tried.
 @derive(Copy)
 pub enum Tried {
@@ -82,20 +92,11 @@ pub enum Tried {
     /// None does.
     Passes,
     /// They were not all run, and no more are.
-    Stopped,
+    Stopped(why: Stop),
 }
 
 /// How long the failures of a run are made smaller, all of them together.
 pub comptime SMALLER_S = 10_i64
-
-/// How a search ended.
-@derive(Copy, Eq, Show)
-pub enum SearchEnd {
-    /// Nothing less that it tries fails.
-    Least,
-    /// It was stopped before.
-    Stopped,
-}
 
 /// A search. It goes from one that fails to a lesser one, fewer numbers or lower ones, so it ends.
 pub struct CaseSearch {
@@ -109,28 +110,26 @@ pub struct CaseSearch {
     try_all: &mut fn(&[Numbers]) -> Tried,
 }
 
-/// No more are tried.
-struct Stopped { }
-
 /// The longest runs that are left out one place after another. A longer one moves by its length.
 comptime SHORT_MAX = 8_usize
 
 impl CaseSearch {
-    /// Goes on from `first`, which fails, and leaves the least that does there.
+    /// Goes on from `first`, which fails, and leaves the least that does there, also where it is stopped. With no
+    /// error nothing less that it tries fails.
     pub fn run(
         heap: Heap,
         first: &mut Numbers,
         width: usize,
         try_all: &mut fn(&[Numbers]) -> Tried,
-    ) -> SearchEnd {
+    ) -> Result[(), Stop] {
         assert(width > 0)
         mut search = CaseSearch(heap:, least: first.copy(heap), width:, try_all:)
-        let is_stopped = search.rounds() is Err(_)
+        let end = search.rounds()
         *first = search.least.move()
-        if is_stopped { SearchEnd.Stopped } else { SearchEnd.Least }
+        end
     }
 
-    fn rounds(self: &mut Self) -> Result[(), Stopped] {
+    fn rounds(self: &mut Self) -> Result[(), Stop] {
         // Most were never asked for.
         self.cut(Part.Values)?
         self.cut(Part.Test)?
@@ -147,7 +146,7 @@ impl CaseSearch {
     }
 
     /// Leaves out the last numbers, as many as it can.
-    fn cut(self: &mut Self, part: Part) -> Result[(), Stopped] {
+    fn cut(self: &mut Self, part: Part) -> Result[(), Stop] {
         let count = u64.from(self.least.count(part))
         self.descend(count, |least, len| least.of(part).truncate(usize.from(len)))?
         self.trim(part)
@@ -164,7 +163,7 @@ impl CaseSearch {
 
     /// Leaves out runs of the numbers, the longest first, and from the end: one is a value of a list, or a part
     /// of one.
-    fn leave_out(self: &mut Self, part: Part) -> Result[(), Stopped] {
+    fn leave_out(self: &mut Self, part: Part) -> Result[(), Stop] {
         mut len = self.least.count(part)
         while len > 0 {
             let step = if len > SHORT_MAX { len } else { 1 }
@@ -178,10 +177,6 @@ impl CaseSearch {
                     remove_run(numbers.of(part), end - len, len)
                     tried.push(numbers.move())
                     ends.push(end)
-                    if end < step {
-                        end = 0
-                        break
-                    }
                     end -= step
                 }
                 if self.first_of(tried.move())? is Some(nth) {
@@ -195,7 +190,7 @@ impl CaseSearch {
     }
 
     /// Lowers each number.
-    fn lower(self: &mut Self, part: Part) -> Result[(), Stopped] {
+    fn lower(self: &mut Self, part: Part) -> Result[(), Stop] {
         mut at = 0_usize
         while at < self.least.count(part) {
             let word = self.least.of(part)[at]
@@ -208,7 +203,7 @@ impl CaseSearch {
 
     /// Finds a number below `from` to `put` in its place: 0, then its low bits alone, and then halfway from
     /// what is known to pass, again and again.
-    fn descend(self: &mut Self, from: u64, put: &mut fn(&mut Numbers, u64)) -> Result[(), Stopped] {
+    fn descend(self: &mut Self, from: u64, put: &mut fn(&mut Numbers, u64)) -> Result[(), Stop] {
         mut from = from
         // Every one below it was tried, or is taken to pass as one above it does.
         mut low = 0_u64
@@ -252,7 +247,7 @@ impl CaseSearch {
         self: &mut Self,
         words: &[u64],
         put: &mut fn(&mut Numbers, u64),
-    ) -> Result[Option[usize], Stopped] {
+    ) -> Result[Option[usize], Stop] {
         mut start = 0_usize
         while start < words.len() {
             mut tried = Vec.new(self.heap)
@@ -271,7 +266,7 @@ impl CaseSearch {
     }
 
     /// The position of the first that fails, which is then the least.
-    fn first_of(self: &mut Self, tried: Vec[Numbers]) -> Result[Option[usize], Stopped] {
+    fn first_of(self: &mut Self, tried: Vec[Numbers]) -> Result[Option[usize], Stop] {
         mut tried = tried.move()
         match (self.try_all)(tried.as_slice()) {
             .Fails(nth) => {
@@ -279,7 +274,7 @@ impl CaseSearch {
                 Ok(Some(nth))
             },
             .Passes => Ok(None),
-            .Stopped => fail Stopped(),
+            .Stopped(why) => fail why,
         }
     }
 }
@@ -339,7 +334,7 @@ fn least(
                 tries += first else tried.len()
                 if first is Some(nth) { Tried.Fails(nth) } else { Tried.Passes }
             })
-            assert(end == SearchEnd.Least)
+            assert(end is Ok(_))
             assert(breaks(&numbers))
             return (numbers: numbers.move(), tries:)
         }
@@ -506,10 +501,10 @@ test "a search that is stopped ends with the least so far" fn(heap: Heap) {
         match calls {
             1 => Tried.Passes,
             2 => Tried.Fails(0),
-            _ => Tried.Stopped,
+            _ => Tried.Stopped(Stop.NotRun(IoError.NoSpace)),
         }
     })
-    assert(end == SearchEnd.Stopped)
+    assert(end is Err(.NotRun(.NoSpace)))
     assert(calls == 3)
     assert(numbers == Numbers(of_values: Vec.from(heap, [9_u64]), of_test: Vec.new(heap)))
 }

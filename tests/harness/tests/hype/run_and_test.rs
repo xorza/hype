@@ -208,6 +208,39 @@ test main: a throw is the same in each run ... failed
     ran("a throw", &[], expected);
 }
 
+/// A test whose executable is gone when it is looked for which of its cases failed is told with what it wrote.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_failure_is_told_where_its_case_is_not_found() {
+    const LEAVES: &str = r#"//- package
+name = "mona.leaves"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use core.panic.panic
+use std.env.Env
+use std.fs.Fs
+
+@cases(2)
+test "leaves" fn(a: u8) uses Env, Fs {
+    let args = Env.args() catch _ { panic("no arguments") }
+    Fs.rename(args[0], "gone") catch _ { panic("not moved") }
+    panic("with no executable")
+}
+"#;
+    let folder = Program::of_case("leaves", "leaves", LEAVES).folder();
+    library_beside("leaves");
+    let expected = "\
+test main: leaves ... failed
+    src/main.hype:9:5: panic: with no executable
+    which case it is was not found: no such file or folder
+
+1 of 1 test failed
+";
+    assert_eq!(hype(&folder, &["test"]), gave(1, expected, ""));
+    assert!(folder.join("gone").exists());
+}
+
 /// The executable runs the cases it is asked for, and prints the values of one that runs alone.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]

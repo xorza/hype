@@ -3,12 +3,16 @@
 use child.end
 use core.alloc.Heap
 use core.io_error.IoError
-use core.marker.Copy
+use core.iter.Iterator
+use core.marker.{Copy, Sync}
+use core.mem.replace
+use core.panic.assert
 use core.string.String
+use core.sync.Mutex
 use core.vec.Vec
 use outcome.{Outcome, Tail}
-use std.clock.Instant
-use std.process.{Child, ChildRead, Command, Ended, Processes, Streams}
+use std.clock.{Clock, Instant}
+use std.process.{Child, ChildFiles, ChildRead, Command, Ended, Processes, Streams}
 
 /// Where the tests of a package run.
 @derive(Copy)
@@ -22,52 +26,283 @@ pub struct TestPlace {
 /// How long a test runs before it is named, as Cargo names one.
 pub comptime SLOW_S = 60_i64
 
-/// What becomes of a run that goes on past the time it was given.
-@derive(Copy)
-pub enum Overdue { Kill, WaitUntil(until: Option[Instant]) }
+/// What is told once of a run that takes long.
+pub struct Late { pub at: Instant, pub tell: &mut fn() }
 
-/// Runs a test to its end, which `args` name and `input` is given to, and asks `overdue` each time that `until` is
-/// past. `None` where that has it killed.
-pub fn run(
+/// Runs what `args` name to its end, which nothing cuts short.
+pub fn run_to_end(
+    heap: Heap,
+    place: TestPlace,
+    args: &[&Str],
+    late: Option[Late],
+) -> Result[Outcome, IoError]
+        uses Processes {
+    mut late = late.move()
+    mut run = Run.start(heap, place, args, &[])?
+    loop {
+        let until = match &late {
+            Some(late) => Some(late.at),
+            None => None,
+        }
+        match run.move().read(until)? {
+            .Ended(outcome) => return Ok(outcome.move()),
+            .Late(same) => {
+                run = same.move()
+                if replace(&mut late, None) is Some(late) {
+                    (late.tell)()
+                }
+            },
+        }
+    }
+}
+
+/// Runs what `args` name, with `input` to read, for as long as it is `wanted`: that gives the moment to ask again, and
+/// `None` to have it killed, or not started, and then there is no outcome.
+pub fn run_while(
     heap: Heap,
     place: TestPlace,
     args: &[&Str],
     input: &[u8],
-    until: Option[Instant],
-    overdue: &mut fn() -> Overdue,
+    wanted: &mut fn() -> Option[Instant],
 ) -> Result[Option[Outcome], IoError]
         uses Processes {
-    let command = Command(
-        program: place.executable,
-        args:,
-        folder: Some(place.folder),
-        streams: Streams.Read(input),
-    )
-    mut child = Child.start(&command)?
-    mut output = Tail.new(heap)
-    mut error = Tail.new(heap)
-    mut room = Vec.filled(heap, 0x2000, 0_u8)
-    mut until = until
+    mut until = wanted() else { return Ok(None) }
+    mut run = Run.start(heap, place, args, input)?
     loop {
-        match child.read(room.as_mut_slice(), until) {
-            Ok(.Output(count)) => output.push(&room[..count]),
-            Ok(.Error(count)) => error.push(&room[..count]),
-            Ok(.Late) => {
-                match overdue() {
-                    .Kill => {
-                        end(child.move())
-                        return Ok(None)
-                    },
-                    .WaitUntil(next) => until = next,
-                }
-            },
-            Ok(.Ended) => break,
-            Err(cause) => {
-                end(child.move())
-                fail cause
+        match run.move().read(Some(until))? {
+            .Ended(outcome) => return Ok(Some(outcome.move())),
+            .Late(same) => match wanted() {
+                Some(next) => {
+                    run = same.move()
+                    until = next
+                },
+                None => {
+                    let Run(child:, ..) = same.move()
+                    end(child.move())
+                    return Ok(None)
+                },
             },
         }
     }
-    let ended = child.wait()?
-    Ok(Some(Outcome(ended:, output: output.move(), error: error.move())))
+}
+
+/// A test that runs, with what it wrote so far.
+struct Run { child: Child, output: Tail, error: Tail, room: Vec[u8] }
+
+/// What came of a run by a moment.
+enum Read { Ended(outcome: Outcome), Late(run: Run) }
+
+impl Run {
+    fn start(
+        heap: Heap,
+        place: TestPlace,
+        args: &[&Str],
+        input: &[u8],
+    ) -> Result[Run, IoError] from Processes
+            uses Processes {
+        let command = Command(
+            program: place.executable,
+            args:,
+            folder: Some(place.folder),
+            streams: Streams.Read(input),
+        )
+        Ok(
+            Run(
+                child: Child.start(&command)?,
+                output: Tail.new(heap),
+                error: Tail.new(heap),
+                room: Vec.filled(heap, 0x2000, 0_u8),
+            ),
+        )
+    }
+
+    /// Reads what it writes until it ends, or `until` is past. One that is lost is ended.
+    fn read(self: Self, until: Option[Instant]) -> Result[Read, IoError]
+            uses Processes {
+        mut run = self.move()
+        loop {
+            match run.child.read(run.room.as_mut_slice(), until) {
+                Ok(.Output(count)) => run.output.push(&run.room[..count]),
+                Ok(.Error(count)) => run.error.push(&run.room[..count]),
+                Ok(.Late) => return Ok(Read.Late(run.move())),
+                Ok(.Ended) => break,
+                Err(cause) => {
+                    let Run(child:, ..) = run.move()
+                    end(child.move())
+                    fail cause
+                },
+            }
+        }
+        let Run(child:, output:, error:, ..) = run.move()
+        Ok(Read.Ended(Outcome(ended: child.wait()?, output: output.move(), error: error.move())))
+    }
+}
+
+/// What a child of a script does.
+@when(test)
+@derive(Copy)
+pub struct ChildScript {
+    /// `None` of one that goes on until it is killed.
+    pub ended: Option[Ended],
+    pub output: &Str = "",
+    /// How many children have ended before it does. It gives up on them after a while, as nobody promises that two
+    /// run at once.
+    pub after: usize = 0,
+}
+
+/// A child of a script that was started.
+@when(test)
+pub struct ScriptedChild {
+    ended: Option[Ended],
+    /// What it has not written yet.
+    output: String,
+    after: usize,
+    is_late: bool,
+    pub is_killed: bool,
+    pub is_waited: bool,
+}
+
+/// What says of a command what its child does.
+@when(test)
+pub trait Script: Sync {
+    fn child(self: &Self, command: &Command) -> Result[ChildScript, IoError] from static
+}
+
+/// Children that do what a script says of their command. A read that has a time to end by is late once before a child
+/// ends, whatever the time is.
+@when(test)
+pub struct ScriptedChildren[S: Script] {
+    heap: Heap,
+    pub script: S,
+    /// In the order they were started.
+    pub children: Mutex[Vec[ScriptedChild]],
+}
+
+/// How often one asks for those that it waits for.
+@when(test)
+comptime ASKED_MAX = 100_000_u32
+
+@when(test)
+impl[S: Script] ScriptedChildren[S] {
+    pub fn new(heap: Heap, script: S) -> ScriptedChildren[S] {
+        ScriptedChildren(heap:, script: script.move(), children: Mutex.new(Vec.new(heap)))
+    }
+}
+
+impl[S: Script] Processes for &ScriptedChildren[S] {
+    fn start(self: &Self, command: &Command) -> Result[ChildFiles, IoError] {
+        let ChildScript(ended:, output:, after:) = self.script.child(command)?
+        let child = ScriptedChild(
+            ended:,
+            output: String.from(self.heap, output),
+            after:,
+            is_late: false,
+            is_killed: false,
+            is_waited: false,
+        )
+        let nth = self.children.lock(move |children| {
+            children.push(child.move())
+            children.len() - 1
+        })
+        let process = i64.wrapping_from(nth)
+        Ok(ChildFiles(process:, end: -1, output: -1, error: -1, rest: None))
+    }
+
+    fn read(
+        self: &Self,
+        files: &mut ChildFiles,
+        into: &mut [u8],
+        until: Option[Instant],
+    ) -> Result[ChildRead, IoError] {
+        for _ in 0..ASKED_MAX {
+            let read = self.children.lock(|children| {
+                let waited = children.iter().filter(|child| child.is_waited).count()
+                let child = &mut children[usize.from(files.process)]
+                if until is Some(_) && !replace(&mut child.is_late, true) {
+                    return Some(ChildRead.Late)
+                }
+                if !child.output.is_empty() {
+                    let len = child.output.len()
+                    into[..len].copy_from(child.output.as_str().as_bytes())
+                    child.output.clear()
+                    return Some(ChildRead.Output(len))
+                }
+                if child.ended is None {
+                    assert(until is Some(_))
+                    return Some(ChildRead.Late)
+                }
+                (waited >= child.after).then(|| ChildRead.Ended)
+            })
+            if read is Some(read) {
+                return Ok(read)
+            }
+        }
+        Ok(ChildRead.Ended)
+    }
+
+    fn wait(self: &Self, files: ChildFiles) -> Result[Ended, IoError] {
+        self.children.lock(|children| {
+            let child = &mut children[usize.from(files.process)]
+            assert(!child.is_waited)
+            child.is_waited = true
+            assert(child.is_killed || child.ended is Some(_))
+            Ok(child.ended else { Ended.Killed(9) })
+        })
+    }
+
+    fn kill(self: &Self, files: &ChildFiles) -> Result[(), IoError] {
+        self.children.lock(|children| children[usize.from(files.process)].is_killed = true)
+        Ok(())
+    }
+}
+
+/// `ends` writes and ends, and any other goes on.
+@when(test)
+struct EndsOrNot { }
+
+impl Script for EndsOrNot {
+    fn child(self: &Self, command: &Command) -> Result[ChildScript, IoError] from static {
+        let does_end = command.args[0] == "ends"
+        let ended = if does_end { Some(Ended.Exited(3)) } else { None }
+        Ok(ChildScript(ended:, output: "out"))
+    }
+}
+
+test "a run is ended when it is no longer wanted, and one that is late is told once" fn(heap: Heap)
+        uses Clock {
+    let children = ScriptedChildren.new(heap, EndsOrNot())
+    let place = TestPlace(executable: "x", folder: ".")
+    let now = Clock.now()
+    let is_whole = |outcome: &Outcome| {
+        outcome.ended == Ended.Exited(3) && outcome.output.text(heap).as_str() == "out"
+    }
+    with Processes = &children {
+        // One that is not wanted is not started.
+        assert(run_while(heap, place, &["never"], &[], || None) is Ok(None))
+        assert(children.children.lock(|children| children.is_empty()))
+        let ran = run_while(heap, place, &["ends"], &[], || Some(now))
+        assert(&ran is Ok(Some(outcome)) && is_whole(outcome))
+        // Asked before it starts, and each time it is late.
+        mut asked = 0_u32
+        let ran = run_while(heap, place, &["never"], &[], || {
+            asked += 1
+            if asked < 4 { Some(now) } else { None }
+        })
+        assert(ran is Ok(None))
+        assert(asked == 4)
+        mut told = 0_u32
+        mut tell = || told += 1
+        let ran = run_to_end(heap, place, &["ends"], Some(Late(at: now, tell: &mut tell)))
+        assert(&ran is Ok(outcome) && is_whole(outcome))
+        assert(told == 1)
+        let ran = run_to_end(heap, place, &["ends"], None)
+        assert(&ran is Ok(outcome) && is_whole(outcome))
+    }
+    children.children.lock(|children| {
+        assert(children.len() == 4)
+        for nth in 0..children.len() {
+            assert(children[nth].is_waited)
+            assert(children[nth].is_killed == (nth == 1))
+        }
+    })
 }
