@@ -8,7 +8,7 @@ use core.{mem, target}
 use core.target.Os
 use cursor.Cursor
 use event.Event
-use linux.clipboard.Clipboard
+use linux.data_device.DataDevice
 use linux.globals.Globals
 use linux.keyboard.Keyboard
 use linux.listener.Listener
@@ -36,7 +36,7 @@ pub struct Seat {
     mouse: Option[Mouse],
     touch: Option[Touch],
     text_input: Option[TextInput],
-    pub clipboard: Option[Clipboard],
+    pub data: Option[DataDevice],
     /// Of the last thing that the person did, by which the compositor knows what the program asks for it.
     serial: u32,
 }
@@ -53,7 +53,7 @@ impl Seat {
             mouse: None,
             touch: None,
             text_input: None,
-            clipboard: None,
+            data: None,
             serial: 0,
         )
     }
@@ -67,8 +67,8 @@ impl Seat {
             if mem.replace(&mut seat.text_input, None) is Some(input) {
                 input.move().end(events)
             }
-            if mem.replace(&mut seat.clipboard, None) is Some(clipboard) {
-                clipboard.move().end()
+            if mem.replace(&mut seat.data, None) is Some(data) {
+                data.move().end()
             }
             seat.object.release()
         }
@@ -125,9 +125,9 @@ impl Seat {
                         input.take(event, windows, events)
                     }
                 },
-                .WlDataDevice(..) => self.tell_clipboard(event),
-                .WlDataOffer(..) => self.tell_clipboard(event),
-                .WlDataSource(..) => self.tell_clipboard(event),
+                .WlDataDevice(..) => self.tell_data(event),
+                .WlDataOffer(..) => self.tell_data(event),
+                .WlDataSource(..) => self.tell_data(event),
                 .WlTouch(event:, ..) => {
                     if *event is .Down(serial:, ..) {
                         self.serial = serial
@@ -141,9 +141,9 @@ impl Seat {
         }
     }
 
-    unsafe fn tell_clipboard(self: &mut Self, event: &wayland_protocol.Event) {
-        if &mut self.clipboard is Some(clipboard) {
-            unsafe { clipboard.take(event) }
+    unsafe fn tell_data(self: &mut Self, event: &wayland_protocol.Event) {
+        if &mut self.data is Some(data) {
+            unsafe { data.take(event) }
         }
     }
 
@@ -182,9 +182,9 @@ impl Seat {
                 self.listener.listen(object)
                 self.text_input = Some(TextInput.new(self.heap, object))
             }
-            if self.clipboard is None && globals.data_devices is Some(manager) {
+            if self.data is None && globals.data_devices is Some(manager) {
                 let device = manager.get_data_device(self.object)
-                self.clipboard = Some(Clipboard.new(self.heap, self.listener, manager, device))
+                self.data = Some(DataDevice.new(self.heap, self.listener, manager, device))
             }
         }
     }
@@ -218,8 +218,8 @@ impl Seat {
     }
 
     pub unsafe fn set_clipboard(self: &mut Self, text: &Str) {
-        if &mut self.clipboard is Some(clipboard) {
-            unsafe { clipboard.give(text, self.serial) }
+        if &mut self.data is Some(data) {
+            unsafe { data.give(text, self.serial) }
         }
     }
 

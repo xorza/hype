@@ -1,0 +1,87 @@
+//! What a seat has of other programs, and gives to them.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.{mem, target}
+use core.target.Os
+use linux.clipboard.Clipboard
+use linux.listener.Listener
+use linux.offer.Offer
+use platform.linux.wayland.text
+use platform.linux.wayland_protocol
+use platform.linux.wayland_protocol.{Object, WlDataDevice, WlDataDeviceManager}
+
+pub struct DataDevice {
+    listener: Listener,
+    manager: WlDataDeviceManager,
+    object: WlDataDevice,
+    /// What the compositor speaks of, until it says what it is of.
+    offered: Option[Offer],
+    pub clipboard: Clipboard,
+}
+
+impl DataDevice {
+    pub unsafe fn new(
+        heap: Heap,
+        listener: Listener,
+        manager: WlDataDeviceManager,
+        object: WlDataDevice,
+    ) -> DataDevice {
+        unsafe { listener.listen(object) }
+        DataDevice(listener:, manager:, object:, offered: None, clipboard: Clipboard.new(heap))
+    }
+
+    pub unsafe fn end(self: Self) {
+        let DataDevice(object:, offered:, clipboard:, ..) = self.move()
+        unsafe {
+            if offered is Some(offer) {
+                offer.end()
+            }
+            clipboard.move().end()
+            object.release()
+        }
+    }
+
+    pub unsafe fn take(self: &mut Self, event: &wayland_protocol.Event) {
+        unsafe {
+            match event {
+                .WlDataDevice(event: .DataOffer(id), ..) => {
+                    let object = *id else { return }
+                    self.listener.listen(object)
+                    let earlier = mem.replace(&mut self.offered, Some(Offer.new(object)))
+                    if earlier is Some(offer) {
+                        offer.end()
+                    }
+                },
+                .WlDataOffer(object:, event: .Offer(mime_type)) => {
+                    if &mut self.offered is Some(offer) && offer.object.is_same(*object) {
+                        offer.add(text(*mime_type))
+                    }
+                },
+                // The one it names is what was offered last, and where it names none nothing was.
+                .WlDataDevice(event: .Selection(_), ..) => {
+                    let offered = mem.replace(&mut self.offered, None)
+                    self.clipboard.select(offered)
+                },
+                // Something is dragged over a window, of which nothing is taken.
+                .WlDataDevice(event: .Enter(..), ..) => {
+                    if mem.replace(&mut self.offered, None) is Some(offer) {
+                        offer.end()
+                    }
+                },
+                .WlDataSource(object:, event:) => self.clipboard.take(*object, event),
+                _ => { },
+            }
+        }
+    }
+
+    /// Gives `text` to the other programs. By `serial` the compositor knows that the person did something here.
+    pub unsafe fn give(self: &mut Self, text: &Str, serial: u32) {
+        unsafe {
+            let source = self.manager.create_data_source()
+            self.listener.listen(source)
+            self.clipboard.give(text, source, self.object, serial)
+        }
+    }
+}

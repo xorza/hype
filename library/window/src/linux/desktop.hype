@@ -115,8 +115,8 @@ unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result[(), De
         files.clear()
         files.push(system.pollfd(fd: wayland.wl_display_get_fd(display), events: of_display))
         files.push(system.pollfd(fd: alarm_file, events: system.POLLIN))
-        if &(*state).seat is Some(seat) && &seat.clipboard is Some(clipboard) {
-            clipboard.watch(files)
+        if &(*state).seat is Some(seat) && &seat.data is Some(data) {
+            data.clipboard.watch(files)
         }
         // A signal ends it early, and the caller waits again.
         let ready = system.poll(files.as_mut_slice().as_mut_ptr(), files.len(), timeout_ms)
@@ -136,8 +136,8 @@ unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result[(), De
         // After what was read: the key may be up.
         if &mut (*state).seat is Some(seat) {
             seat.repeat(system.monotonic_ns(), &mut (*state).events)
-            if has_pipe && &mut seat.clipboard is Some(clipboard) {
-                clipboard.go_on(&mut (*state).events)
+            if has_pipe && &mut seat.data is Some(data) {
+                data.clipboard.go_on(&mut (*state).events)
             }
         }
         if alarm.take(alarm_file) {
@@ -402,8 +402,8 @@ impl Windows for LinuxWindows {
     fn ask_clipboard(self: &mut Self) {
         unsafe {
             let state = &mut *self.state
-            if &mut state.seat is Some(seat) && &mut seat.clipboard is Some(clipboard) {
-                clipboard.ask(&mut state.events)
+            if &mut state.seat is Some(seat) && &mut seat.data is Some(data) {
+                data.clipboard.ask(&mut state.events)
             } else {
                 state.events.push_back(Event.ClipboardRead(None))
             }

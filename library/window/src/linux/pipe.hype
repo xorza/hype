@@ -1,0 +1,67 @@
+//! The pipes by which programs give text to each other, which take their time: the loop waits for none.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.ops.Destroy
+use core.string.String
+use core.target
+use core.target.Os
+use core.vec.Vec
+use platform.linux.system
+
+/// How many bytes go through a pipe in one turn of the loop, which is as many as Linux keeps in one.
+pub comptime TURN_LEN = 65_536_usize
+/// The longest text that is read, so a program that never ends its text does not take all the memory.
+comptime READ_LEN_MAX = 268_435_456_usize
+
+pub struct File { pub number: i32 }
+
+impl Destroy for File {
+    fn destroy(self: &mut Self) {
+        unsafe { system.close(self.number) }.drop()
+    }
+}
+
+/// A text that comes from another program.
+pub struct Reading { pub pipe: File, bytes: Vec[u8] }
+
+/// How a text ended.
+@derive(Copy, Eq)
+pub enum End { Whole, Broken }
+
+impl Reading {
+    pub fn new(heap: Heap, pipe: File) -> Reading {
+        Reading(pipe: pipe.move(), bytes: Vec.new(heap))
+    }
+
+    pub unsafe fn go_on(self: &mut Self) -> Option[End] {
+        let len = self.bytes.len()
+        if len >= READ_LEN_MAX {
+            return Some(End.Broken)
+        }
+        self.bytes.resize(len + TURN_LEN, 0)
+        let room = &mut self.bytes.as_mut_slice()[len..]
+        let count = unsafe { system.read(self.pipe.number, room.as_mut_ptr(), TURN_LEN) }
+        let has_failed = count < 0 && !is_later()
+        self.bytes.truncate(len + if count > 0 { usize.from(count) } else { 0 })
+        if has_failed { Some(End.Broken) } else if count == 0 { Some(End.Whole) } else { None }
+    }
+
+    /// Nothing where it has none: a compositor that lets no program read ends the text at once.
+    pub fn text(self: Self) -> Option[String] {
+        if self.bytes.is_empty() {
+            return None
+        }
+        let Reading(bytes:, ..) = self.move()
+        String.from_bytes(bytes.move())
+    }
+}
+
+/// Whether the last call failed only as the pipe is not ready.
+pub fn is_later() -> bool {
+    let code = unsafe { system.errno() }
+    code == system.EAGAIN || code == system.EINTR
+}
