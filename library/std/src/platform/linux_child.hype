@@ -5,14 +5,14 @@
 @when(target.os == Os.Linux) module
 
 use core.io_error.IoError
+use core.panic.assert
 use core.target
 use core.target.Os
-use fs.OpenMode
 use intrinsics.{clone_child, syscall}
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.linux.{
-    CLONE, SIGPIPE, SIG_DFL, SIG_IGN, STOPS, action_of, close, hold_stops, let_through, map, number,
-    on_signal, open, result, unmap,
+    CLONE, LSEEK, SIGPIPE, SIG_DFL, SIG_IGN, STOPS, action_of, close, hold_stops, let_through, map,
+    number, on_signal, poll, result, unmap,
 }
 use platform.{posix, system}
 use platform.text_list.TextList
@@ -20,14 +20,14 @@ use process.{ChildFiles, Command, Ended, Pipe, Ready, Started}
 
 comptime GETCWD = number(17, 79)
 comptime DUP3 = number(24, 292)
-comptime FCNTL = number(25, 72)
 comptime IOCTL = number(29, 16)
 comptime CHDIR = number(49, 80)
 comptime PIPE2 = number(59, 293)
-comptime PPOLL = number(73, 271)
 comptime KILL = number(129, 62)
 comptime EXECVE = number(221, 59)
 comptime WAIT4 = number(260, 61)
+comptime MEMFD_CREATE = number(279, 319)
+comptime MFD_CLOEXEC = 1_usize
 /// One number for every architecture, as each call since 2019.
 comptime CLOSE_RANGE = 436_usize
 
@@ -39,12 +39,8 @@ comptime CLONE_FLAGS = 0x5111_usize
 comptime STACK = 0x10000_usize
 
 comptime O_CLOEXEC = 0x80000_usize
-comptime O_NONBLOCK = 0x800_usize
-comptime F_SETFL = 4_usize
-comptime F_DUPFD_CLOEXEC = 1030_usize
 comptime FIONREAD = 0x541b_usize
 comptime SIGKILL = 9_usize
-comptime EINTR = 4_isize
 
 /// What the child is to do, which it reads in this program's memory. The folder's address is 0
 /// where it has none of its own.
@@ -53,7 +49,7 @@ struct Task {
     args: usize,
     vars: usize,
     folder: usize,
-    /// The files that become its streams, each past the three.
+    /// The files that become its streams, each past the three, as this program has all of those.
     streams: Option[Array[i32, 3]],
     /// The signals that wait in this program.
     held: u64,
@@ -70,8 +66,13 @@ pub(parent) unsafe fn start(
     let args = TextList.args(command)
     let vars = TextList.vars(command)
     let folder = match command.folder {
-        Some(folder) => Some(posix.zero_ended(folder)),
+        Some(folder) => Some(posix.zero_ended(folder.as_bytes())),
         None => None,
+    }
+    if &streams is Some(streams) {
+        for stream in streams {
+            assert(*stream > 2)
+        }
     }
     mut task = Task(
         program: program.as_slice().as_ptr().address(),
@@ -96,53 +97,30 @@ fn current_folder() -> Result[Buffer, IoError] {
     Ok(path.move())
 }
 
-pub(parent) unsafe fn empty_input() -> Result[i32, IoError] {
-    past_streams(unsafe { open("/dev/null", OpenMode.Read) }?)
+/// A file in memory that holds `bytes`, read from its start.
+pub(parent) unsafe fn input_of(bytes: &[u8]) -> Result[i32, IoError] {
+    unsafe {
+        // For a person with many pipes a new one has room for 8192 bytes.
+        let name = "input\0".as_bytes().as_ptr().address()
+        let file = i32.from(result(syscall(MEMFD_CREATE, name, MFD_CLOEXEC, 0, 0, 0, 0))?)
+        match system.write(file, bytes) {
+            Ok(_) => {
+                syscall(LSEEK, usize.from(file), 0, 0, 0, 0, 0).drop()
+                Ok(file)
+            },
+            Err(why) => {
+                close(file)
+                fail why
+            },
+        }
+    }
 }
 
 pub(parent) unsafe fn new_pipe() -> Result[Pipe, IoError] {
     mut ends = [0_i32, 0]
     let at: *mut Array[i32, 2] = &mut ends
     result(unsafe { syscall(PIPE2, at.address(), O_CLOEXEC, 0, 0, 0, 0) })?.drop()
-    match past_streams(ends[1]) {
-        Ok(to) => Ok(Pipe(from: ends[0], to:)),
-        Err(why) => {
-            unsafe { close(ends[0]) }
-            fail why
-        },
-    }
-}
-
-/// A pipe whose `from` is a child's input. A write to `to` that finds no room is an error.
-pub(parent) unsafe fn input_pipe() -> Result[Pipe, IoError] {
-    mut ends = [0_i32, 0]
-    let at: *mut Array[i32, 2] = &mut ends
-    result(unsafe { syscall(PIPE2, at.address(), O_CLOEXEC, 0, 0, 0, 0) })?.drop()
-    let to = ends[1]
-    let changed = unsafe { syscall(FCNTL, usize.from(to), F_SETFL, O_NONBLOCK, 0, 0, 0) }
-    if result(changed) is Err(why) {
-        unsafe { close(ends[0]) }
-        unsafe { close(to) }
-        fail why
-    }
-    match past_streams(ends[0]) {
-        Ok(from) => Ok(Pipe(from:, to:)),
-        Err(why) => {
-            unsafe { close(to) }
-            fail why
-        },
-    }
-}
-
-/// The file by a number that is no stream's, which one has where this program was started with
-/// less than three: the child would put a stream in its place.
-fn past_streams(file: i32) -> Result[i32, IoError] {
-    if file > 2 {
-        return Ok(file)
-    }
-    let given = unsafe { syscall(FCNTL, usize.from(file), F_DUPFD_CLOEXEC, 3, 0, 0, 0) }
-    unsafe { close(file) }
-    Ok(i32.from(result(given)?))
+    Ok(Pipe(from: ends[0], to: ends[1]))
 }
 
 /// Starts a child, and gives its number and the file that says that it ended.
@@ -219,30 +197,9 @@ pub(parent) unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[
 }
 
 pub(parent) unsafe fn is_ready(file: i32) -> Result[bool, IoError] {
-    mut asked = [posix.pollfd(file)]
+    mut asked = [posix.pollfd(file, posix.POLLIN)]
     unsafe { poll(asked.as_mut_slice(), Some(0)) }?
     Ok(posix.is_said(asked[0]))
-}
-
-/// Waits until one of the files has something to say, or `ns` have passed.
-unsafe fn poll(asked: &mut [u64], ns: Option[i64]) -> Result[(), IoError] {
-    let count = asked.len()
-    let asked_at = asked.as_mut_ptr()
-    // A `timespec`: the seconds, then the nanoseconds past them.
-    mut time = [0_i64, 0]
-    mut time_at = 0_usize
-    if ns is Some(ns) {
-        time = [ns / 1_000_000_000, ns % 1_000_000_000]
-        let at: *mut Array[i64, 2] = &mut time
-        time_at = at.address()
-    }
-    loop {
-        let given = unsafe { syscall(PPOLL, asked_at.address(), count, time_at, 0, 0, 0) }
-        // A signal ends it, with the time that is left written in the place of the time.
-        if given != -EINTR {
-            return result(given)?.drop()
-        }
-    }
 }
 
 pub(parent) unsafe fn unread(pipe: i32) -> Result[usize, IoError] {
@@ -256,7 +213,7 @@ pub(parent) unsafe fn wait(process: i64) -> Result[Ended, IoError] {
     mut status = [0_i32]
     let at: *mut Array[i32, 1] = &mut status
     let process = usize.wrapping_from(process)
-    result(unsafe { syscall(WAIT4, process, at.address(), 0, 0, 0, 0) })?.drop()
+    posix.whole(|| result(unsafe { syscall(WAIT4, process, at.address(), 0, 0, 0, 0) }))?.drop()
     Ok(posix.ended(status[0]))
 }
 

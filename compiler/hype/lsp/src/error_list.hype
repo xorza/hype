@@ -19,6 +19,8 @@ pub struct Style {
     pub has_related: bool,
     /// Whether it takes a text that says where the cursor goes.
     pub has_snippets: bool,
+    /// Whether it takes changes with the version of the text that each is of.
+    pub has_versions: bool,
 }
 
 /// The errors of one file as a JSON list, that is being written.

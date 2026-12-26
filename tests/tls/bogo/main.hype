@@ -747,7 +747,9 @@ fn quit_of(error: Error) -> Quit {
             .SelectedUnofferedCipherSuite => ":WRONG_CIPHER_RETURNED:",
             .TooManyWarningAlertsReceived => ":TOO_MANY_WARNING_ALERTS:",
             .TooManyKeyUpdateRequests => ":TOO_MANY_KEY_UPDATES:",
-            .ServerEchoedCompatibilitySessionId => ":SERVER_ECHOED_INVALID_SESSION_ID:",
+            .ServerEchoedCompatibilitySessionId | .WrongSessionIdEcho => {
+                ":SERVER_ECHOED_INVALID_SESSION_ID:"
+            },
             .TooManyEmptyFragments => ":TOO_MANY_EMPTY_FRAGMENTS:",
             .SelectedUnofferedKxGroup => ":WRONG_CURVE:",
             .InvalidKeyShare => ":BAD_ECPOINT:",

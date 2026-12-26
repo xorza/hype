@@ -6,12 +6,13 @@ use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use documents.Documents
+use error_list.Style
 use ide.actions.{Action, actions}
 use ide.rename.rename
 use ide.trial.Tried
 use json_writer.JsonWriter
 use offers.write_changes
-use position.{Encoding, Position, offset, write_place}
+use position.{Position, offset, write_place}
 use protocol.action_kind
 use question.{Checked, QuestionKind, span_of}
 
@@ -91,20 +92,20 @@ impl Picked {
         question: &QuestionKind,
         checked: Checked,
         documents: &Documents,
-        encoding: Encoding,
+        style: Style,
     ) -> Result[Picked, String] {
         let Checked(program:, file:, folder:) = checked
         let source = &program.files()[file]
         mut json = JsonWriter.new(program.heap)
         let tried = match question {
             .OfPlace(at:, what: .Rename(name)) => {
-                let at = offset(source, *at, encoding)
+                let at = offset(source, *at, style.encoding)
                 let tried = rename(program, folder, file, at, name.as_str())?
-                write_changes(program, tried.changes.as_slice(), documents, encoding, &mut json)
+                write_changes(program, tried.changes.as_slice(), documents, style, &mut json)
                 tried.move()
             },
             .Action(from:, to:, title:, ..) => {
-                let actions = actions(program, file, span_of(source, *from, *to, encoding))
+                let actions = actions(program, file, span_of(source, *from, *to, style.encoding))
                 let action = actions.iter().find(|one| one.title == *title) else {
                     fail String.from(
                         program.heap,
@@ -114,7 +115,7 @@ impl Picked {
                 let tried = action.tried(program)?
                 open_action(action, &mut json)
                 json.name("edit")
-                write_changes(program, tried.changes.as_slice(), documents, encoding, &mut json)
+                write_changes(program, tried.changes.as_slice(), documents, style, &mut json)
                 json.close_object()
                 tried.move()
             },

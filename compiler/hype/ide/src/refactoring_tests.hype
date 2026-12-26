@@ -2,17 +2,27 @@
 
 @when(test) module
 
-use actions_tests.{offered, written}
+use actions_tests.{errors, offered, written}
 use core.alloc.Heap
 use core.cmp.Eq
 use core.panic.{assert, panic}
 use core.string.String
+use core.vec.Vec
+use rename_tests.{MAIN, program}
+use rewrite.{Piece, Rewrite}
+use source.span.{Location, Span}
 
 comptime SHAPES: &Str = "
     use core.cmp
     use core.ops.Destroy
+    use core.vec.Vec
     comptime LIMIT: u8 = 9
     pub effect Said { pub fn say(self: &Self, n: u8) }
+    pub struct Kept { }
+    impl Said for Kept { fn say(self: &Self, n: u8) { } }
+    pub fn run(f: fn()) { f() }
+    pub fn noted(n: u8) -> u8 uses Said { Said.say(n)
+        n }
     pub fn told(n: u8) uses Said { Said.say(n) }
     pub fn limited(n: u8) -> u8 { n % LIMIT }
     pub fn capped(n: u8) -> u8 { cmp.min(n, seen(2)) }
@@ -34,6 +44,7 @@ comptime SHAPES: &Str = "
     pub struct Few[T] { pub n: T }
     pub fn few[T](n: T) -> Few[T] { Few(n: n.move()) }
     pub fn count(few: Few[u16]) -> u16 { few.n }
+    pub struct Many[T] { pub list: Vec[T] }
 
     pub fn ends() -> Ends { Ends(n: 1) }
 "
@@ -41,9 +52,14 @@ comptime SHAPES: &Str = "
 /// What a module that uses all of these begins with.
 comptime USED: &Str = "use shapes.{Ends, Held, Part, change, ends, seen}\n"
 
-/// What the refactoring `title` makes of a text, less its first line where that stays, or why it makes nothing.
+/// What the refactoring `title` makes of a text, less its first line where that stays, or why it makes nothing: what is wrong with
+/// the text, or that it is not offered.
 fn made(heap: Heap, text: &Str, title: &Str) -> String {
     let text = String.from(heap, "${USED}${text}")
+    let errors = errors(heap, text.as_str(), SHAPES)
+    if !errors.is_empty() {
+        return errors
+    }
     if !offered(heap, text.as_str(), SHAPES).as_str().contains(title) {
         return String.from(heap, "it is not offered")
     }
@@ -51,11 +67,12 @@ fn made(heap: Heap, text: &Str, title: &Str) -> String {
     String.from(heap, made.as_str().strip_prefix(USED) else made.as_str())
 }
 
-/// Those of `texts` that the refactoring `title` is offered in.
+/// Those of `texts` that the refactoring `title` is offered in, or that have an error, for which nothing is offered.
 fn wrongly_offered(heap: Heap, texts: &[&Str], title: &Str) -> String {
     mut wrong = String.new(heap)
     for text in texts {
         let text = String.from(heap, "${USED}${text}")
+        wrong.append(errors(heap, text.as_str(), SHAPES).as_str())
         if offered(heap, text.as_str(), SHAPES).as_str().contains(title) {
             wrong.append(text.as_str())
         }
@@ -129,9 +146,9 @@ test "a value is taken out into a `let`" fn(heap: Heap) {
             written: "fn f() -> u8 {\n    let value = seen(1)\n    seen(value)\n}\n",
         ),
         (
-            text: "use core.option.Option\nfn f(a: Option[u16]) -> bool { a == ‹Some(3)› }\n",
+            text: "fn f(a: Option[u16]) -> bool { a == ‹Some(3)› }\n",
             written:
-                "use core.option.Option\nfn f(a: Option[u16]) -> bool {\n    let value: Option[u16] = Some(3)\n    a == value\n}\n",
+                "fn f(a: Option[u16]) -> bool {\n    let value: Option[u16] = Some(3)\n    a == value\n}\n",
         ),
         (
             text: "use shapes.{count, few}\nfn f() -> u16 { count(‹few(3)›) }\n",
@@ -159,6 +176,9 @@ test "a value is taken out into a `let`" fn(heap: Heap) {
         // It ends by a destructor, or something in it does.
         "fn f() { ‹ends()›.drop() }\n",
         "fn f() -> u8 { seen(‹ends().n›) }\n",
+        // What it refers to does.
+        "fn g(n: &u8) -> bool { *n == 1 }\nfn f() -> bool { g(‹&seen(1)›) }\n",
+        "fn g(n: &i32) -> bool { *n == 1 }\nfn f() -> bool { g(‹&-(5_i32)›) }\n",
         // A place, of which a copy is another.
         "fn f() { mut h = Held.new()\n    ‹h.part›.n = 2 }\n",
         "fn f() -> u8 { mut h = Held.new()\n    change(&mut ‹h.part.n›) }\n",
@@ -171,10 +191,13 @@ test "a value is taken out into a `let`" fn(heap: Heap) {
         "fn f(a: u8) -> u8 { let b = ‹a + 1›\n    b }\n",
         "fn f(a: u8) -> u8 { ‹a + 1› }\n",
         "fn f(a: u8) -> u8 { seen(‹›a) }\n",
-        // Something is wrong with the body.
-        "fn f(a: u8) -> bool { seen(‹a + 1›) }\n",
     ]
     assert(wrongly_offered(heap, &others, VALUE).as_str() == "")
+    // Something is wrong with the body.
+    assert(
+        wrongly_offered(heap, &["fn f(a: u8) -> bool { seen(‹a + 1›) }\n"], VALUE).as_str() ==
+            "expected `bool`, found `u8`\n",
+    )
     for case in &cases {
         assert(made(heap, case.text, VALUE).as_str() == case.written)
     }
@@ -253,6 +276,13 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
                 "struct Eye { p: &Part, n: u8 }\nfn f(p: Part) -> u8 { let e = Eye(p: ‹&p›, n: 1)\n    e.n + p.n }\n",
             written:
                 "struct Eye { p: &Part, n: u8 }\nfn f(p: Part) -> u8 {\n    let e = Eye(p: taken_out(&p), n: 1)\n    e.n + p.n\n}\n\nfn taken_out(p: &Part) -> &Part {\n    p\n}\n",
+        ),
+        // The `defer` runs after the block, whose end ends what is bound there.
+        (
+            text:
+                "fn f(a: &mut u8, b: bool) { defer change(a).drop()\n    if b { ‹let e = ends()\n        seen(e.n).drop()› } }\n",
+            written:
+                "fn f(a: &mut u8, b: bool) {\n    defer change(a).drop()\n    if b {\n        taken_out()\n    }\n}\n\nfn taken_out() {\n    let e = ends()\n    seen(e.n).drop()\n}\n",
         ),
         // A loop with its own end.
         (
@@ -382,6 +412,8 @@ test "a part of a body is taken out as a function" fn(heap: Heap) {
         "fn f() { ‹let e = ends()›\n    seen(1).drop() }\n",
         "fn f(e: Ends, a: bool) { ‹if a { e.drop() }›\n    seen(1).drop() }\n",
         "fn f() -> u8 { seen(‹ends().n›) }\n",
+        "fn f(a: &mut u8) { defer change(a).drop()\n    ‹let e = ends()\n    seen(e.n).drop()› }\n",
+        "fn g(n: &u8) -> bool { *n == 1 }\nfn f() -> bool { g(‹&seen(1)›) }\n",
         // No type of a closure has a name.
         "fn f(a: u8) -> u8 { ‹let c = || a›\n    c() }\n",
         // A part of what it is given.
@@ -508,6 +540,21 @@ test "the value of a `let` is put where it is read" fn(heap: Heap) {
                 "fn f(a: u8) -> u8 {\n    // One.\n    // Two.\n    // Three.\n    seen(a)\n}\n",
         ),
         (
+            text:
+                "use shapes.{Kept, Said, run}\nfn f() { with Said = Kept() { let ‹show› = || Said.say(1)\n    run(|| show()) } }\n",
+            written:
+                "use shapes.{Kept, Said, run}\nfn f() {\n    with Said = Kept() { run(|| (|| Said.say(1))()) }\n}\n",
+        ),
+        // All of a parameter, and of what holds nothing that ends.
+        (
+            text: "fn f(p: Part) -> Held { let ‹part› = p.move()\n    Held(part: part.move()) }\n",
+            written: "fn f(p: Part) -> Held {\n    Held(part: p.move())\n}\n",
+        ),
+        (
+            text: "use shapes.Few\nfn f(p: Few[u16]) -> u16 { let ‹few› = p.move()\n    few.n }\n",
+            written: "use shapes.Few\nfn f(p: Few[u16]) -> u16 {\n    p.move().n\n}\n",
+        ),
+        (
             text: "fn f(a: u8) -> u8 {\n    let ‹b› = seen( // One.\n        a)\n    b\n}\n",
             written: "fn f(a: u8) -> u8 {\n    seen( // One.\n        a,\n    )\n}\n",
         ),
@@ -519,7 +566,7 @@ test "the value of a `let` is put where it is read" fn(heap: Heap) {
         // It is read by nothing, or it is no name of a `let`.
         "fn f(a: u8) { let ‹b› = a }\n",
         "fn f(‹a›: u8) -> u8 { a }\n",
-        "fn f(p: Part) -> u8 { let (n:, ..) = p\n    ‹n› }\n",
+        "fn f(p: Part) -> u8 { let Part(n:, ..) = p\n    ‹n› }\n",
         "fn f(a: u8) -> u8 { let ‹b = a›\n    b }\n",
         // It may be changed.
         "fn f(a: u8) -> u8 { mut ‹b› = a\n    b = 2\n    b }\n",
@@ -535,8 +582,16 @@ test "the value of a `let` is put where it is read" fn(heap: Heap) {
         "fn f(a: u8) -> u8 { let ‹b› = seen(a)\n    let c = || b\n    c() }\n",
         // It ends as the function does.
         "fn f() -> u8 { let ‹e› = ends()\n    seen(1) + e.n }\n",
+        "fn g(e: &Ends) -> u8 { e.n }\nfn f() -> u8 { let ‹b› = g(&ends())\n    seen(b) }\n",
+        "use shapes.Many\nfn f(m: Many[Ends]) -> u8 { let ‹n› = m.move()\n    n.list[0].n }\n",
         // A part of it is given away.
         "fn f(h: Held) -> Part { let ‹g› = h.move()\n    g.part.move() }\n",
+        // What it is read from has another value then.
+        "fn f() -> u8 { mut x = 1_u8\n    let ‹a› = x.move()\n    x = 5\n    seen(a) }\n",
+        // Another implementation is there of what it uses.
+        "use shapes.{Kept, Said, run}\nfn f() uses Said { let ‹show› = || Said.say(1)\n    with Said = Kept() { show() } }\n",
+        "use shapes.{Kept, Said, run}\nfn f() uses Said { let ‹show› = || Said.say(1)\n    with Said = Kept() { run(|| show()) } }\n",
+        "use shapes.{Kept, Said, noted}\nfn f() uses Said { let ‹n› = noted(1)\n    with Said = Kept() { seen(n).drop() } }\n",
         // A comment would be lost, or be there twice.
         "fn f(a: u8) -> u8 {\n    let ‹b› = // One.\n        a\n    b\n}\n",
         "fn f(a: u8) -> bool {\n    let ‹b› = a & // One.\n        a\n    b == b\n}\n",
@@ -696,9 +751,29 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
         // What ends the body is given away once.
         (
             text:
-                "use shapes.Held\nfn g() -> Held { let h = Held.new()\n    h.move() }\nfn f() { let h = ‹g›()\n    h.drop() }\n",
+                "fn g() -> Held { let h = Held.new()\n    h.move() }\nfn f() { let h = ‹g›()\n    h.drop() }\n",
             written:
-                "use shapes.Held\nfn g() -> Held { let h = Held.new()\n    h.move() }\nfn f() {\n    let h = {\n        let h = Held.new()\n        h.move()\n    }\n    h.drop()\n}\n",
+                "fn g() -> Held { let h = Held.new()\n    h.move() }\nfn f() {\n    let h = {\n        let h = Held.new()\n        h.move()\n    }\n    h.drop()\n}\n",
+        ),
+        // A name for `self` that neither the body nor what is around the call has.
+        (
+            text:
+                "struct Own { n: u8 }\nfn own() -> Own { Own(n: 1) }\nimpl Own { fn sum(self: Self) -> u8 { let this = Own(n: 5)\n    self.n + this.n } }\nfn f() -> u8 { own().‹sum›() }\n",
+            written:
+                "struct Own { n: u8 }\nfn own() -> Own { Own(n: 1) }\nimpl Own { fn sum(self: Self) -> u8 { let this = Own(n: 5)\n    self.n + this.n } }\nfn f() -> u8 {\n    {\n        let this_2 = own()\n        let this = Own(n: 5)\n        this_2.n + this.n\n    }\n}\n",
+        ),
+        (
+            text:
+                "struct Own { n: u8 }\nfn make() -> Own { Own(n: 1) }\nimpl Own { fn plus(self: Self, n: u8) -> u8 { self.n + n }\n    fn f(self: &Self) -> u8 { make().‹plus›(self.n) } }\n",
+            written:
+                "struct Own { n: u8 }\nfn make() -> Own { Own(n: 1) }\nimpl Own {\n    fn plus(self: Self, n: u8) -> u8 {\n        self.n + n\n    }\n    fn f(self: &Self) -> u8 {\n        {\n            let this = make()\n            let n = self.n\n            this.n + n\n        }\n    }\n}\n",
+        ),
+        // What an argument uses is what is there around the call.
+        (
+            text:
+                "use shapes.{Few, Kept, Said, few}\nfn g[T](x: T) -> Few[T] { let y = with Said = Kept() { few(x.move()) }\n    y.move() }\nfn f() uses Said { ‹g›(|| Said.say(1)).drop() }\n",
+            written:
+                "use shapes.{Few, Kept, Said, few}\nfn g[T](x: T) -> Few[T] { let y = with Said = Kept() { few(x.move()) }\n    y.move() }\nfn f()\n        uses Said {\n    ({\n        let x = || Said.say(1)\n        let y = with Said = Kept() { few(x.move()) }\n        y.move()\n    }).drop()\n}\n",
         ),
         // Comments of the body stay.
         (
@@ -725,18 +800,18 @@ test "the body of a function is put where it is called" fn(heap: Heap) {
         "fn f(a: &fn(u8) -> u8) -> u8 { ‹a›(1) }\n",
         // It leaves the function before its end.
         "fn g(n: u8) -> u8 { if n == 1 { return 2 }\n    n }\nfn f(a: u8) -> u8 { ‹g›(a) }\n",
-        "use core.option.Option\nfn g(n: Option[u8]) -> Option[u8] { let m = n?\n    Some(m) }\nfn f(a: Option[u8]) -> Option[u8] { ‹g›(a) }\n",
+        "fn g(n: Option[u8]) -> Option[u8] { let m = n?\n    Some(m) }\nfn f(a: Option[u8]) -> Option[u8] { ‹g›(a) }\n",
         // Its result is made of what it ends with.
-        "use core.option.Option\nfn g(n: u8) -> Option[u8] { n }\nfn f(a: u8) -> Option[u8] { ‹g›(a) }\n",
+        "fn g(n: u8) -> Option[u8] { n }\nfn f(a: u8) -> Option[u8] { ‹g›(a) }\n",
         // A name of it is stated by the call alone.
         "fn g[T](n: T) -> T { let m: T = n.move()\n    m }\nfn f(a: u8) -> u8 { ‹g›(a) }\n",
         // It names what is private to its module.
         "use shapes.limited\nfn f(a: u8) -> u8 { ‹limited›(a) }\n",
-        "use core.option.Option\nfn f(a: Option[u8]) -> bool { a.‹is_some›() }\n",
+        "use core.cmp\nfn f(a: u8) -> u8 { cmp.‹min›(a, 1) }\n",
         // It would be no call, which `defer` takes, or refer to what ended.
         "fn g(n: u8) { seen(n).drop() }\nfn f(a: u8) { defer ‹g›(a)\n    seen(a).drop() }\n",
         "fn g(p: &Part) -> u8 { p.n + p.n }\nfn f(a: u8) -> u8 { ‹g›(&Held.new().part) }\n",
-        "use shapes.Held\nfn g(f: fn()) { f() }\nfn f(h: Held) { ‹g›(move || h.move().drop()) }\n",
+        "fn g(f: fn()) { f() }\nfn f(h: Held) { ‹g›(move || h.move().drop()) }\n",
         // The type of the call may have a function of its own by the name.
         "use shapes.Twice\nfn g[A: Twice](n: &A) -> u8 { n.twice() }\nfn f(a: u8) -> u8 { ‹g›(&a) }\n",
         // An argument has the name of one before it.
@@ -1071,7 +1146,7 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
     assert(
         wrongly_offered(
             heap,
-            &["fn f(a: Option[u8]) { \"\${a ‹else› 1}\".len().drop() }\n"],
+            &["fn f(a: Option[u8]) { \"\${a ‹else› 1}\".drop() }\n"],
             MATCH,
         ).as_str() ==
             "",
@@ -1124,7 +1199,7 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
                 "fn f(a: u8) -> u8 { ‹if› a == 1 { 1 } else if a == 2 { 2 } else { 3 } }\n",
                 "fn f(a: bool) { ‹if› a { } }\n",
                 "fn f() -> u8 { ‹if› Some(ends()) is Some(_) { 1 } else { 2 } }\n",
-                "fn f(a: bool) -> u8 { ‹if› a { 1 } // Why.\n    else { 2 } }\n",
+                "fn f(a: bool) -> u8 { ‹if› a { 1 } else // Why.\n    { 2 } }\n",
             ],
             TURN,
         ).as_str() ==
@@ -1144,4 +1219,25 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
         ).as_str() ==
             "",
     )
+}
+
+test "a name that an action wrote stands for the one it wrote" fn(heap: Heap) {
+    let before = program(heap, "fn f(a: u8) -> u8 { a }\n", "")
+    let module = before.file_modules[MAIN] else { panic("it is a module") }
+    mut rewrite = Rewrite.new(&before, MAIN, module)
+    let name = rewrite.new_name("a", &[Location(file: MAIN, span: Span.new(0, 20))])
+    let word = |text: &Str| Piece.Text(String.from(heap, text))
+    let written = [word("let "), Piece.Declares(name), word(" = 1_u8\n"), Piece.Reads(name)]
+    rewrite.write(Span.new(20, 21), Vec.from(heap, written.move()))
+    let standing = rewrite.standing()
+    for (text:, differs_at:) in &[
+        (text: "fn f(a: u8) -> u8 { let a_2 = 1_u8\n    a_2 }\n", differs_at: None),
+        // The parameter, where the new name was to be.
+        (text: "fn f(a: u8) -> u8 { let a_2 = 1_u8\n    a }\n", differs_at: Some(39_usize)),
+        // A new name, of which each stands for the one before it.
+        (text: "fn f(a: u8) -> u8 { let a = 1_u8\n    a }\n", differs_at: None),
+    ] {
+        let after = program(heap, *text, "")
+        assert(standing.differs_at(&after) == *differs_at)
+    }
 }

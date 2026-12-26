@@ -6,12 +6,12 @@ use core.string.String
 use core.vec.Vec
 use open_number.has_open_number
 use rewrite.{Piece, Rewrite}
-use selected.{Selected, free_name}
+use selected.Selected
 use sema.code.{Code, Named, NamedRead}
 use sema.program.Program
 use sema.program.names.ty_source
 use source.source_file.FileId
-use source.span.Span
+use source.span.{Location, Span}
 use syntax.node.{Node, NodeId}
 use type_text.type_text
 
@@ -54,8 +54,9 @@ pub fn take_out_value(
     let text = program.files()[file].text()
     let at = ast.span(text, node)
     let statement = ast.span(text, statement)
-    let name = free_name(program, file, rewrite.item_around(statement), "value")
-    mut start = String.from(heap, "let ${name}")
+    let around = Location(file:, span: rewrite.item_around(statement))
+    let name = rewrite.new_name("value", &[around])
+    mut start = String.new(heap)
     let ty = String.from(heap, "${ty_source(program, named.ty)}")
     if has_open_number(program, file, node, ty.as_str().contains("[")) {
         start.append(": ")
@@ -66,13 +67,20 @@ pub fn take_out_value(
         Span.new(statement.start(), statement.start()),
         Vec.from(
             heap,
-            [Piece.Text(start.move()), Piece.Kept(file:, at:), Piece.Text(String.from(heap, "\n"))],
+            [
+                Piece.Text(String.from(heap, "let ")),
+                Piece.Declares(name),
+                Piece.Text(start.move()),
+                Piece.Kept(file:, at:),
+                Piece.Text(String.from(heap, "\n")),
+            ],
         ),
     )
-    let read = match named.read {
-        .Name => name.move(),
-        .Move => String.from(heap, "${name}.move()"),
+    let after = match named.read {
+        .Name => "",
+        .Move => ".move()",
     }
-    rewrite.put(at, read.move())
+    let read = [Piece.Reads(name), Piece.Text(String.from(heap, after))]
+    rewrite.write(at, Vec.from(heap, read.move()))
     Some(())
 }

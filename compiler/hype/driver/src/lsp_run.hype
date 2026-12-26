@@ -82,9 +82,19 @@ fn do_work(heap: Heap, server: &mut Server, core: ContentHash, work: Work, out: 
             server.housed(name.as_str(), home.move(), out)
         },
         .Read(folder:, before:, texts:, reason:) => {
-            let reader = Reader.Editor(texts: &texts, core:)
-            let given = editor.program(heap, folder.as_str(), before.move(), reader)
-            server.read(folder.as_str(), reason.move(), given.move(), out)
+            let folder = folder.as_str()
+            match reason.move(), before.move() {
+                .Trial(question:, ..), Some(program) if !editor.is_on_disk(
+                    heap,
+                    &program,
+                    &server.texts(),
+                ) => server.outdated(folder, program.move(), question.move(), out),
+                reason, before => {
+                    let reader = Reader.Editor(texts: &texts, core:)
+                    let given = editor.program(heap, folder, before.move(), reader)
+                    server.read(folder, reason.move(), given.move(), out)
+                },
+            }
         },
         .Check => server.check(|| is_waited_for(), out),
     }

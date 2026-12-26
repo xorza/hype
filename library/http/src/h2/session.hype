@@ -948,9 +948,13 @@ impl Session {
             fail error
         }
         let id = stream.id
-        let is_silent = stream.method == Method.Head
-        // Such an answer has no body, whatever its headers say.
-        let length = if head.status.is_bare() { Length.Known(0) } else { head.length }
+        // Such an answer has no body, and one whose length nobody knows is written to its end all the same.
+        let is_bare = head.status.is_bare()
+        let is_silent = stream.method == Method.Head || is_bare && head.length == Length.Unknown
+        let length = match head.length {
+            .Known(_) if is_bare => Length.Known(0),
+            length => length,
+        }
         let code = String.from(self.heap, head.status)
         let date = if head.headers.get("date") is None {
             date_of(self.heap, head.now)
@@ -958,7 +962,7 @@ impl Session {
             String.new(self.heap)
         }
         let count = match length {
-            .Known(count) if !head.status.is_bare() => String.from(self.heap, count),
+            .Known(count) if !is_bare => String.from(self.heap, count),
             _ => String.new(self.heap),
         }
         let first = [Header(name: ":status", value: code.as_str())]

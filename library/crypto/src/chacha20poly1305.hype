@@ -35,7 +35,7 @@ impl Aead for ChaCha20Poly1305 {
         text: &mut [u8],
         additional_data: &[u8],
     ) -> Array[u8, TAG_SIZE] {
-        assert(text.len() <= TEXT_MAX)
+        assert(!is_too_long(text.len()))
         (mut stream:, let mac:) = started(&self.key, nonce)
         stream.xor_key_stream(text)
         tag_of(mac.move(), text, additional_data)
@@ -48,7 +48,11 @@ impl Aead for ChaCha20Poly1305 {
         tag: &Array[u8, TAG_SIZE],
         additional_data: &[u8],
     ) -> Result[(), OpenError] {
-        assert(text.len() <= TEXT_MAX)
+        // The other side chose the length, which `seal` gives no text.
+        if is_too_long(text.len()) {
+            wipe(text)
+            fail OpenError()
+        }
         (mut stream:, let mac:) = started(&self.key, nonce)
         if constant_time_compare(tag, &tag_of(mac.move(), text, additional_data)) != 1 {
             wipe(text)
@@ -56,6 +60,11 @@ impl Aead for ChaCha20Poly1305 {
         }
         stream.xor_key_stream(text)
     }
+}
+
+/// Whether a text has more bytes than are sealed by one nonce.
+fn is_too_long(len: usize) -> bool {
+    len > TEXT_MAX
 }
 
 fn started(key: &Array[u8, KEY_SIZE], nonce: &Array[u8, NONCE_SIZE]) -> (stream: Cipher, mac: Mac) {
@@ -88,6 +97,12 @@ fn write_u64(p: &mut Mac, n: usize) {
     mut buf = Array[u8, 8].filled(0)
     le_put_u64(&mut buf, u64.from(n))
     p.write(&buf)
+}
+
+test "a text has as many bytes as its counter numbers the blocks of" {
+    // (2^32 - 1) * 64.
+    assert(!is_too_long(274_877_906_880))
+    assert(is_too_long(274_877_906_881))
 }
 
 test "a text is sealed as in RFC 8439 and opened by its own tag alone" fn(heap: Heap) {

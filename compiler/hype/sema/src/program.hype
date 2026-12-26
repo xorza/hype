@@ -705,6 +705,16 @@ impl Program {
             !self.packages[core].is_built()
     }
 
+    /// Whether a file is of a `core` that the compiler [brings](Self::is_brought).
+    export fn is_brought_file(self: &Self, file: FileId) -> bool {
+        let core = self.core else { return false }
+        let is_of_core = match self.file_modules[file] {
+            Some(module) => self.modules[module].package == core,
+            None => self.packages[core].manifest_file == file,
+        }
+        is_of_core && !self.packages[core].is_built()
+    }
+
     /// The files of `core`, each one's path in the package before its text, the manifest first.
     pub fn core_files(self: &Self) -> Vec[String] {
         let heap = self.heap

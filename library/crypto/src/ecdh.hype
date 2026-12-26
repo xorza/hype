@@ -17,6 +17,7 @@ use key_bytes.KeyBytes
 use nistec.Point
 use nistec.p256.P256Point
 use nistec.p384.P384Point
+use random_tries.{TRIES_MAX, no_random}
 use std.bench.Bench
 use std.random.Random
 use subtle.{constant_time_compare, constant_time_less_or_eq_bytes}
@@ -63,7 +64,7 @@ impl PublicKey {
 impl PrivateKey {
     export fn generate(curve: Curve) -> PrivateKey
             uses Random {
-        loop {
+        for _ in 0..TRIES_MAX {
             mut key = Array[u8, 48].filled(0)
             let key = &mut key[..scalar_len(curve)]
             Random.fill(key)
@@ -72,6 +73,7 @@ impl PrivateKey {
                 return private_key.move()
             }
         }
+        no_random()
     }
 
     /// The key of these bytes, or `None` where they are none.

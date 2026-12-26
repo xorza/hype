@@ -3,12 +3,11 @@
 use core.cmp.Eq
 use core.string.String
 use form.{Form, Side, Written}
-use rewrite.Rewrite
-use selected.free_name
+use rewrite.{Piece, Rewrite}
 use sema.code.tested.{Tested, gives_away, tested}
 use sema.program.Program
 use source.source_file.FileId
-use source.span.Span
+use source.span.{Location, Span}
 use syntax.node.{NO_NODES, Node, NodeId}
 use syntax.token.TokenId
 
@@ -109,15 +108,20 @@ fn of_fallible(
         return None
     }
     let around = rewrite.item_around(form.ast().span(form.text(), form.node))
-    let name = free_name(program, form.file, around, "value")
+    let name = rewrite.new_name("value", &[Location(file: form.file, span: around)])
     mut written = Written.new(form)
     written.text("match ")
     written.value(value, Side.Head)
     written.text(" {\n")
     let present = if error is Some(_) { "Ok" } else { "Some" }
     let end = if is_given { ".move()" } else { "" }
-    let arm = String.from(program.heap, "${present}(${name}) => ${name}${end},\n")
-    written.text(arm.as_str())
+    written.text(present)
+    written.text("(")
+    written.piece(Piece.Declares(name))
+    written.text(") => ")
+    written.piece(Piece.Reads(name))
+    written.text(end)
+    written.text(",\n")
     match error {
         Some(Error(name: Some(name))) => {
             written.text("Err(")

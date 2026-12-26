@@ -3,7 +3,7 @@
 use core.alloc.Heap
 use core.io_error.IoError
 use core.number.Parse
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.ptr.dangling
 use core.target
 use core.target.Os
@@ -12,7 +12,7 @@ use std.env.Env
 use std.fs.{File, Fs, OpenMode}
 use std.input.In
 use std.out.Out
-use std.process.{Child, Command, Processes}
+use std.process.{Child, Command, Ended, Processes, Variable}
 
 /// Does what `args[0]` says, and gives its status.
 pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
@@ -29,6 +29,17 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
         "vars" => for name in &args[1..] {
             let value = Env.var(*name) catch _ { panic("not UTF-8") }
             Out.print("${*name}: ${value else "none"}")
+        },
+        "without" => {
+            // The name of a variable is in any case on Windows.
+            let path = if target.os == Os.Windows { "pAtH" } else { "PATH" }
+            let vars = [Variable(name: path, value: None), Variable(name: "HYPE_B", value: None)]
+            mut names = ["vars", "PATH", "", "", ""]
+            for at in 1..args.len() {
+                names[at + 1] = args[at]
+            }
+            let child = Child.start(&Command(program: this, args: &names, vars: &vars))?
+            assert(child.wait()? == Ended.Exited(0))
         },
         "status" => return Ok(status_of(args[1])),
         "panic" => panic("it was asked to"),
@@ -54,6 +65,16 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
                 Err(_) => "none",
             }
             Out.print("input ${count}, file 7 ${seven}")
+        },
+        "bare" => {
+            // With no streams it reads and writes nothing, and no file it opens is one of them.
+            let file = File.open("bare", OpenMode.Write)?
+            defer file.close()
+            Out.print("out")
+            Out.write_error("error")?
+            mut room = [0_u8, 0, 0, 0]
+            assert(In.read(&mut room) == Ok(0))
+            return Ok(5)
         },
         "echo" => {
             mut room: Array[u8, 1000] = Array.filled(0)

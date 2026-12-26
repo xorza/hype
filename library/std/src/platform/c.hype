@@ -11,11 +11,13 @@ pub(parent) unsafe extern fn clock_gettime(clock: i32, into: *mut i64) -> i32
 pub(parent) unsafe extern fn clock_gettime_nsec_np(clock: i32) -> u64
 pub(parent) unsafe extern fn close(file: i32) -> i32
 pub(parent) unsafe extern fn closedir(folder: usize) -> i32
+pub(parent) unsafe extern fn dirfd(folder: usize) -> i32
 pub(parent) unsafe extern fn dispatch_release(object: usize)
 pub(parent) unsafe extern fn dispatch_semaphore_create(value: isize) -> usize
 pub(parent) unsafe extern fn dispatch_semaphore_signal(semaphore: usize) -> isize
 pub(parent) unsafe extern fn dispatch_semaphore_wait(semaphore: usize, until: u64) -> isize
 pub unsafe extern fn fcntl(file: i32, command: i32, ...) -> i32
+pub(parent) unsafe extern fn fdopendir(file: i32) -> usize
 pub(parent) unsafe extern fn getcwd(into: *mut u8, len: usize) -> usize
 pub(parent) unsafe extern fn ioctl(file: i32, request: u64, ...) -> i32
 pub unsafe extern fn kevent(
@@ -39,6 +41,7 @@ pub(parent) unsafe extern fn mmap(
 ) -> isize
 pub(parent) unsafe extern fn munmap(address: usize, size: usize) -> i32
 pub(parent) unsafe extern fn open(path: *u8, flags: i32, ...) -> i32
+pub(parent) unsafe extern fn openat(folder: i32, path: *u8, flags: i32, ...) -> i32
 pub(parent) unsafe extern fn opendir(path: *u8) -> usize
 pub(parent) unsafe extern fn os_unfair_lock_lock(lock: *mut u32)
 pub(parent) unsafe extern fn os_unfair_lock_unlock(lock: *mut u32)
@@ -85,18 +88,27 @@ pub(parent) unsafe extern fn pthread_create(
     argument: *mut u8,
 ) -> i32
 pub(parent) unsafe extern fn pthread_join(thread: u64, result: usize) -> i32
+@when(test)
+pub(parent) unsafe extern fn pthread_kill(thread: u64, signal: i32) -> i32
+@when(test)
+pub(parent) unsafe extern fn pthread_self() -> u64
 pub(parent) unsafe extern fn pthread_threadid_np(thread: usize, id: *mut u64) -> i32
 pub(parent) unsafe extern fn read(file: i32, into: *mut u8, len: usize) -> isize
 pub(parent) unsafe extern fn readdir_r(folder: usize, entry: *mut u8, found: *mut usize) -> i32
 pub(parent) unsafe extern fn realpath(path: *u8, into: *mut u8) -> usize
 pub(parent) unsafe extern fn renamex_np(from: *u8, to: *u8, flags: u32) -> i32
+pub(parent) unsafe extern fn rewinddir(folder: usize)
 pub(parent) unsafe extern fn rmdir(path: *u8) -> i32
 pub(parent) unsafe extern fn sigaction(signal: i32, new: Option[*u64], old: Option[*mut u64]) -> i32
 pub(parent) unsafe extern fn sigaltstack(new: *usize, old: usize) -> i32
 pub(parent) unsafe extern fn signal(signal: i32, action: usize) -> usize
 pub(parent) unsafe extern fn fstat(file: i32, into: *mut u8) -> i32
+pub(parent) unsafe extern fn fstatat(folder: i32, path: *u8, into: *mut u8, flags: i32) -> i32
 pub(parent) unsafe extern fn stat(path: *u8, into: *mut u8) -> i32
 pub(parent) unsafe extern fn sysconf(name: i32) -> isize
+@when(test)
+pub(parent) unsafe extern fn symlink(to: *u8, path: *u8) -> i32
 pub(parent) unsafe extern fn unlink(path: *u8) -> i32
+pub(parent) unsafe extern fn unlinkat(folder: i32, path: *u8, flags: i32) -> i32
 pub(parent) unsafe extern fn waitpid(process: i32, status: *mut i32, options: i32) -> i32
 pub(parent) unsafe extern fn write(file: i32, from: *u8, len: usize) -> isize

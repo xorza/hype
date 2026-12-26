@@ -1,0 +1,471 @@
+//! A folder of Windows that is held open, and what is taken out of it. `kernel32.dll` opens nothing from an open folder on,
+//! so what is in one is opened by its whole path and then asked where it is: a link that was put in between is
+//! told by that, and nothing is done to what it leads to.
+
+@when(target.os == Os.Windows) module
+
+use core.cmp.Eq
+use core.io_error.IoError
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.assert
+use core.{slice, target}
+use core.target.Os
+use platform.buffer.{SIZE, new_buffer}
+use platform.{kernel32, system}
+use platform.system.{Itself, Wanted}
+use platform.utf16.Units
+use platform.windows.{
+    ERROR_ACCESS_DENIED, ERROR_NO_MORE_FILES, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL,
+    FILE_ATTRIBUTE_READONLY, FILE_FLAG_BACKUP_SEMANTICS, GENERIC_WRITE, OPEN_EXISTING, PATH_MAX,
+    SHARE_ALL, WidePath, error, give_bytes, last_error, new_wide_path,
+}
+
+/// Rights to an open file.
+comptime FILE_LIST_DIRECTORY = 1_u32
+comptime FILE_READ_ATTRIBUTES = 0x80_u32
+comptime FILE_WRITE_ATTRIBUTES = 0x100_u32
+comptime DELETE = 0x10000_u32
+
+/// The link itself is opened, and not what it leads to.
+comptime FILE_FLAG_OPEN_REPARSE_POINT = 0x200000_u32
+comptime FILE_ATTRIBUTE_REPARSE_POINT = 0x400_u32
+/// Of the tag of what is not read as a file: it stands for another name, as a link and a volume in a folder do, and a file
+/// that a cloud keeps does not.
+comptime NAME_SURROGATE = 0x20000000_u32
+
+/// Of `FILE_INFO_BY_HANDLE_CLASS`.
+comptime FILE_BASIC_INFO = 0_u32
+comptime FILE_DISPOSITION_INFO = 4_u32
+comptime FILE_ATTRIBUTE_TAG_INFO = 9_u32
+comptime FILE_FULL_DIRECTORY_INFO = 14_u32
+comptime FILE_FULL_DIRECTORY_RESTART_INFO = 15_u32
+comptime FILE_DISPOSITION_INFO_EX = 21_u32
+comptime FILE_RENAME_INFO_EX = 22_u32
+
+/// The name goes at once, whoever holds the file, and one that is only to be read goes too: `DELETE`, `POSIX_SEMANTICS` and
+/// `IGNORE_READONLY_ATTRIBUTE`.
+comptime REMOVED_AT_ONCE = 0x13_u32
+/// The same of a file that another takes the place of: `REPLACE_IF_EXISTS`, `POSIX_SEMANTICS` and
+/// `IGNORE_READONLY_ATTRIBUTE`.
+comptime REPLACED_AT_ONCE = 0x43_u32
+
+comptime ERROR_INVALID_FUNCTION = 1_u32
+comptime ERROR_FILE_NOT_FOUND = 2_u32
+comptime ERROR_SHARING_VIOLATION = 32_u32
+comptime ERROR_NOT_SUPPORTED = 50_u32
+comptime ERROR_INVALID_PARAMETER = 87_u32
+
+/// How often a file is asked for that another program holds, as one that looks for viruses does for a moment, or whose
+/// folder one moves, a millisecond or more apart.
+comptime TRIES_MAX = 50_u32
+
+/// The most units of a path, with the zero at its end.
+comptime PLACE_MAX = 32768_usize
+
+/// Where an open file is, a path marked by `\\?\` with no link in it.
+struct Place { units: Array[u16, PLACE_MAX], len: usize }
+
+impl Place {
+    fn new() -> Place {
+        Place(units: Array.filled(0), len: 0)
+    }
+
+    fn as_units(self: &Self) -> &[u16] {
+        &self.units.as_slice()[..self.len]
+    }
+
+    unsafe fn find(self: &mut Self, file: isize) -> Result[(), IoError] {
+        let start = self.units.as_mut_slice().as_mut_ptr()
+        let len = unsafe { kernel32.GetFinalPathNameByHandleW(file, start, u32.from(PLACE_MAX), 0) }
+        if len == 0 {
+            fail error(unsafe { last_error() })
+        }
+        // What does not fit is not given, and how long it is, is.
+        if usize.from(len) >= PLACE_MAX {
+            fail IoError.InvalidPath
+        }
+        self.len = usize.from(len)
+        Ok(())
+    }
+
+    /// Goes on to a name of the folder it is of.
+    fn push_name(self: &mut Self, name: &[u8]) -> Result[(), IoError] {
+        // The root of a disk ends with one.
+        if self.units[self.len - 1] != 0x5c {
+            self.push(0x5c)?
+        }
+        for unit in Units.new(name) {
+            self.push(unit)?
+        }
+        // What a longer path left there.
+        self.units[self.len] = 0
+        Ok(())
+    }
+
+    fn push(self: &mut Self, unit: u16) -> Result[(), IoError] {
+        if self.len + 1 >= PLACE_MAX {
+            fail IoError.InvalidPath
+        }
+        self.units[self.len] = unit
+        self.len += 1
+        Ok(())
+    }
+}
+
+/// What a `FILE_ATTRIBUTE_TAG_INFO` tells of an open file.
+struct Kind { attributes: u32, tag: u32 }
+
+impl Kind {
+    fn is_folder(self: &Self) -> bool {
+        let is_link = self.attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 &&
+            self.tag & NAME_SURROGATE != 0
+        self.attributes & FILE_ATTRIBUTE_DIRECTORY != 0 && !is_link
+    }
+
+    /// Whether it is only to be read.
+    fn is_marked(self: &Self) -> bool {
+        self.attributes & FILE_ATTRIBUTE_READONLY != 0
+    }
+}
+
+unsafe fn kind_of(file: isize) -> Result[Kind, IoError] {
+    mut words = [0_u32, 0]
+    let into = words.as_mut_slice().as_mut_ptr().cast()
+    if unsafe { kernel32.GetFileInformationByHandleEx(file, FILE_ATTRIBUTE_TAG_INFO, into, 8) } ==
+            0 {
+        fail error(unsafe { last_error() })
+    }
+    Ok(Kind(attributes: words[0], tag: words[1]))
+}
+
+/// Opens what is at a path, and no link as what it leads to: `None` where `last_error` tells why.
+unsafe fn open_itself(path: *u16, access: u32) -> Option[isize] {
+    let flags = FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT
+    let file = unsafe { kernel32.CreateFileW(path, access, SHARE_ALL, 0, OPEN_EXISTING, flags, 0) }
+    (file != -1).then(|| file)
+}
+
+/// As `open_itself`, of a path of the program's, where an error is told as each system has it.
+unsafe fn open_at(path: &Str, access: u32, wanted: Wanted) -> Result[isize, IoError] {
+    mut path = new_wide_path(path)?
+    match unsafe { open_itself(path.start(), access) } {
+        Some(file) => Ok(file),
+        None => fail path.error(unsafe { last_error() }, wanted),
+    }
+}
+
+/// Opens what has a name in an open folder. Where the one is not in the other once it is open, another program moved the
+/// folder meanwhile, and it is asked again where that is.
+unsafe fn open_in(folder: isize, name: &[u8], access: u32) -> Result[isize, IoError] {
+    mut wanted = Place.new()
+    for _ in 0..TRIES_MAX {
+        unsafe {
+            wanted.find(folder)?
+            let folder_len = wanted.len
+            wanted.push_name(name)?
+            let path = wanted.units.as_slice().as_ptr()
+            if open_itself(path, access) is Some(file) {
+                let is_there = is_in(folder, folder_len, file, &wanted)
+                if is_there == Ok(true) {
+                    return Ok(file)
+                }
+                kernel32.CloseHandle(file).drop()
+                is_there?.drop()
+            } else {
+                let code = last_error()
+                if code != ERROR_SHARING_VIOLATION {
+                    fail error(code)
+                }
+            }
+            kernel32.Sleep(1)
+        }
+    }
+    fail error(ERROR_SHARING_VIOLATION)
+}
+
+/// Whether an open file is at `wanted`, and the folder still where it was, by the first units of it.
+unsafe fn is_in(
+    folder: isize,
+    folder_len: usize,
+    file: isize,
+    wanted: &Place,
+) -> Result[bool, IoError] {
+    unsafe {
+        mut place = Place.new()
+        place.find(file)?
+        if place.as_units() != wanted.as_units() {
+            return Ok(false)
+        }
+        place.find(folder)?
+        Ok(place.as_units() == &wanted.as_units()[..folder_len])
+    }
+}
+
+/// `file`, where it is a folder that names can be read of.
+unsafe fn checked_folder(file: isize) -> Result[usize, IoError] {
+    let why = match unsafe { kind_of(file) } {
+        Ok(kind) if kind.is_folder() => return Ok(usize.wrapping_from(file)),
+        Ok(_) => IoError.NotAFolder,
+        Err(why) => why,
+    }
+    unsafe { kernel32.CloseHandle(file) }.drop()
+    fail why
+}
+
+pub(parent) unsafe fn open_top(path: &Str) -> Result[usize, IoError] {
+    unsafe { checked_folder(open_at(path, READ_FOLDER, Wanted.Folder)?) }
+}
+
+pub(parent) unsafe fn open_below(folder: usize, name: &[u8]) -> Result[usize, IoError] {
+    unsafe { checked_folder(open_in(isize.wrapping_from(folder), name, READ_FOLDER)?) }
+}
+
+comptime READ_FOLDER: u32 = FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES
+
+pub(parent) unsafe fn read_names(
+    folder: usize,
+    is_again: bool,
+    give: &mut fn(&[u8], bool) -> Result[(), IoError],
+) -> Result[(), IoError] {
+    let folder = isize.wrapping_from(folder)
+    mut class = if is_again { FILE_FULL_DIRECTORY_RESTART_INFO } else { FILE_FULL_DIRECTORY_INFO }
+    mut buffer = new_buffer()
+    let start = buffer.as_mut_slice().as_mut_ptr()
+    loop {
+        let is_read = unsafe {
+            kernel32.GetFileInformationByHandleEx(folder, class, start, u32.from(SIZE))
+        }
+        if is_read == 0 {
+            let code = unsafe { last_error() }
+            // The second is of a disk's root with nothing in it.
+            return if code == ERROR_NO_MORE_FILES || code == ERROR_FILE_NOT_FOUND {
+                Ok(())
+            } else {
+                fail error(code)
+            }
+        }
+        class = FILE_FULL_DIRECTORY_INFO
+        // Each a `FILE_FULL_DIR_INFO`: how far the next is, or 0, the attributes from the 56th byte on, the bytes of
+        // the name, the tag of a link, and the name.
+        mut entry = start
+        loop {
+            let (next:, kind:, name:) = unsafe {
+                let words: *u32 = entry.cast()
+                let len = usize.from(words.add(15).read()) / 2
+                (
+                    next: words.read(),
+                    kind: Kind(attributes: words.add(14).read(), tag: words.add(16).read()),
+                    name: slice.from_parts(words.add(17).cast(), len),
+                )
+            }
+            mut given: Result[(), IoError] = Ok(())
+            give_bytes(name, |name| given = give(name, kind.is_folder()))
+            given?
+            if next == 0 {
+                break
+            }
+            entry = unsafe { entry.add(usize.from(next)) }
+        }
+    }
+}
+
+pub(parent) unsafe fn remove_below(
+    folder: usize,
+    name: &[u8],
+    what: Wanted,
+) -> Result[(), IoError] {
+    let folder = isize.wrapping_from(folder)
+    unsafe { remove(what, |access| unsafe { open_in(folder, name, access) }) }
+}
+
+pub(parent) unsafe fn remove_at(path: &Str, what: Wanted) -> Result[(), IoError] {
+    unsafe { remove(what, |access| unsafe { open_at(path, access, what) }) }
+}
+
+/// Takes away what `open` opens, where it is what is wanted.
+unsafe fn remove(
+    what: Wanted,
+    open: &mut fn(u32) -> Result[isize, IoError],
+) -> Result[(), IoError] {
+    unsafe {
+        let file = open(DELETE | FILE_READ_ATTRIBUTES)?
+        defer kernel32.CloseHandle(file).drop()
+        let kind = kind_of(file)?
+        match what {
+            .File if kind.is_folder() => fail IoError.IsAFolder,
+            .Folder if !kind.is_folder() => fail IoError.NotAFolder,
+            _ => { },
+        }
+        let how = REMOVED_AT_ONCE
+        mut code = set_info(file, FILE_DISPOSITION_INFO_EX, &how, 4)
+        // A disk that has no such way.
+        if is_no_way(code) {
+            code = remove_once_closed(file)
+            if code == ERROR_ACCESS_DENIED && kind.is_marked() {
+                let file = open(DELETE | FILE_WRITE_ATTRIBUTES)?
+                defer kernel32.CloseHandle(file).drop()
+                code = remove_marked(file, kind.attributes)
+            }
+        }
+        if code == 0 { Ok(()) } else { fail error(code) }
+    }
+}
+
+/// Has an open file go once nobody holds it, and gives the system's error, or 0.
+unsafe fn remove_once_closed(file: isize) -> u32 {
+    let is_removed = 1_u32
+    unsafe { set_info(file, FILE_DISPOSITION_INFO, &is_removed, 1) }
+}
+
+/// As `remove_once_closed`, of a file that is only to be read. The mark is taken off for it and put back, as the file may have
+/// other names.
+unsafe fn remove_marked(file: isize, attributes: u32) -> u32 {
+    unsafe {
+        mut code = set_attributes(file, FILE_ATTRIBUTE_NORMAL)
+        if code == 0 {
+            code = remove_once_closed(file)
+            set_attributes(file, attributes).drop()
+        }
+        code
+    }
+}
+
+@when(test)
+pub(parent) unsafe fn remove_marked_at(path: &Str) -> Result[(), IoError] {
+    unsafe {
+        let access = DELETE | FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES
+        let file = open_at(path, access, Wanted.File)?
+        defer kernel32.CloseHandle(file).drop()
+        assert(remove_once_closed(file) == ERROR_ACCESS_DENIED)
+        assert(remove_marked(file, kind_of(file)?.attributes) == 0)
+        Ok(())
+    }
+}
+
+/// Moves a file to the place of another, whoever has that open, and gives the system's error, or 0. One that is only to be read
+/// goes too.
+pub(parent) unsafe fn rename_opened(from: &mut WidePath, to: &WidePath) -> u32 {
+    unsafe {
+        let file = open_itself(from.start(), DELETE) else { return last_error() }
+        defer kernel32.CloseHandle(file).drop()
+        // A `FILE_RENAME_INFO`: how, a folder to start at, none, the bytes of the path, and the path from the 20th on.
+        mut info: Array[u64, RENAME_WORDS] = Array.filled(0)
+        let start: *mut u32 = info.as_mut_slice().as_mut_ptr().cast()
+        start.write(REPLACED_AT_ONCE)
+        let units = to.as_units()
+        let bytes = u32.from(units.len() * 2)
+        start.add(4).write(bytes)
+        slice.from_parts_mut(start.add(5).cast(), units.len()).copy_from(units)
+        set_info(file, FILE_RENAME_INFO_EX, start.cast(), bytes + 24)
+    }
+}
+
+/// The words of a `FILE_RENAME_INFO` with the longest path.
+comptime RENAME_WORDS: usize = PATH_MAX / 4 + 4
+
+/// Whether an error is of a disk or a system that lacks what it was asked by a class that ends with `Ex`.
+pub(parent) fn is_no_way(code: u32) -> bool {
+    code == ERROR_INVALID_PARAMETER || code == ERROR_NOT_SUPPORTED || code == ERROR_INVALID_FUNCTION
+}
+
+pub(parent) unsafe fn itself(path: &Str) -> Result[Itself, IoError] {
+    unsafe {
+        let file = open_at(path, FILE_READ_ATTRIBUTES, Wanted.File)?
+        defer kernel32.CloseHandle(file).drop()
+        let kind = kind_of(file)?
+        // A `BY_HANDLE_FILE_INFORMATION`.
+        mut words: Array[u32, 13] = Array.filled(0)
+        let at: *mut Array[u32, 13] = &mut words
+        if kernel32.GetFileInformationByHandle(file, at.cast()) == 0 {
+            fail error(last_error())
+        }
+        Ok(
+            Itself(
+                is_folder: kind.is_folder(),
+                disk: u64.from(words[7]),
+                file: u64.from(words[11]) << 32 | u64.from(words[12]),
+            ),
+        )
+    }
+}
+
+/// Changes the attributes of an open file, and gives the system's error, or 0.
+unsafe fn set_attributes(file: isize, attributes: u32) -> u32 {
+    // A `FILE_BASIC_INFO`, 40 bytes: four times, each left as it is by a zero, and the attributes.
+    let info = [0_u64, 0, 0, 0, u64.from(attributes)]
+    let start: *u32 = info.as_slice().as_ptr().cast()
+    unsafe { set_info(file, FILE_BASIC_INFO, start, 40) }
+}
+
+unsafe fn set_info(file: isize, class: u32, from: *u32, size: u32) -> u32 {
+    unsafe {
+        let is_set = kernel32.SetFileInformationByHandle(file, class, from.cast(), size)
+        if is_set == 0 { last_error() } else { 0 }
+    }
+}
+
+pub(parent) unsafe fn close_folder(folder: usize) {
+    unsafe { kernel32.CloseHandle(isize.wrapping_from(folder)) }.drop()
+}
+
+/// Makes a file a program of the system's store, as `IO_REPARSE_TAG_APPEXECLINK`, with nothing said of which.
+@when(test)
+pub(parent) unsafe fn make_alias(path: &Str) -> Result[(), IoError] {
+    // The tag, the length of what follows the 8th byte, and a version alone.
+    unsafe { set_link(path, &[0x8000001b_u32, 4, 3]) }
+}
+
+@when(test)
+unsafe fn set_link(path: &Str, data: &[u32]) -> Result[(), IoError] {
+    unsafe {
+        let file = open_at(path, GENERIC_WRITE, Wanted.Folder)?
+        defer kernel32.CloseHandle(file).drop()
+        mut returned = 0_u32
+        let len = 8 + (data[1] & 0xffff)
+        let from = data.as_ptr().cast()
+        let is_set = kernel32.DeviceIoControl(
+            file,
+            FSCTL_SET_REPARSE_POINT,
+            from,
+            len,
+            0,
+            0,
+            &mut returned,
+            0,
+        )
+        if is_set == 0 { fail error(last_error()) } else { Ok(()) }
+    }
+}
+
+/// A junction, which every account may make, where a link takes a right.
+@when(test)
+pub(parent) unsafe fn make_link(to: &Str, path: &Str) -> Result[(), IoError] {
+    unsafe {
+        system.make_folder(path)?
+        // A `REPARSE_DATA_BUFFER` of a mount point: the tag, the length from the 8th byte on, where the path starts and
+        // its bytes, the same of the path that is shown, none, and the two, each with a zero after it.
+        mut buffer = new_buffer()
+        let start = buffer.as_mut_slice().as_mut_ptr()
+        let units: *mut u16 = start.cast()
+        mut len = 0_usize
+        // `\??\C:\a`, with no `/`.
+        for unit in Units.new("\\??\\".as_bytes()) {
+            units.add(8 + len).write(unit)
+            len += 1
+        }
+        for unit in Units.new(to.as_bytes()) {
+            units.add(8 + len).write(if unit == 0x2f { 0x5c } else { unit })
+            len += 1
+        }
+        let bytes = u16.from(len * 2)
+        start.cast().write(0xa0000003_u32)
+        units.add(2).write(bytes + 12)
+        units.add(5).write(bytes)
+        units.add(6).write(bytes + 2)
+        set_link(path, slice.from_parts(start.cast(), SIZE / 4))
+    }
+}
+
+@when(test)
+comptime FSCTL_SET_REPARSE_POINT = 0x900a4_u32

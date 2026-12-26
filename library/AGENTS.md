@@ -137,7 +137,10 @@ and the GPU, and [`window`](window/AGENTS.md) and [`gpu`](gpu/AGENTS.md) are wha
   process's own block that Go sets, which nobody documents; the manifest's `longPathAware`, which works only where the machine's owner has set the
   registry too; the mark on every path, after which `/` and `..` mean something else. Cost: a call for each relative path, which asks no disk.
 - **What is only to be read is moved over and taken away on Windows too**, as on the other systems the rights of its folder
-  alone say so: the mark is taken off first, and put back where the system refuses for another reason.
+  alone say so: the system is told to pass over the mark, and a disk that knows no such way has it taken off first and put back.
+  Refused: to take it off on every disk, by which the file's other names lose it.
+- **A file of Windows that is written from its start is opened and then cut**, [as Rust does](https://github.com/rust-lang/rust/issues/115745),
+  since the system makes none anew that is hidden.
 - **A file may be run as a program where the system says so, `Fs.is_program`**, by which `find_program` passes over the others as a
   shell does. On Windows every file may, as none is marked.
 - **A file is made one a program is run from as it is opened**, by `OpenMode.WriteProgram`, as Windows has no such mark.
@@ -146,8 +149,24 @@ and the GPU, and [`window`](window/AGENTS.md) and [`gpu`](gpu/AGENTS.md) are wha
 - **`Fs.rename` puts a file in the place of a file, and nothing in that of a folder**, on every system. Refused:
   what each system does, as POSIX
   [replaces an empty folder](https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html) and Windows does not.
+- **It moves first and asks after a refusal, and a link is a file, whatever it leads to.** Refused: a check before the move, which
+  is old when the move comes. Cost: on Windows a link to a folder is taken away before a file comes in its place, as the
+  system does not do the two at once.
 - **A folder opened to be read is `IsAFolder`**, on every system. Refused: what each does, as Linux and macOS open it and fail the first
   read.
+- **`Fs.remove_all` is an operation, and the walk goes by open folders and follows no link**, as Rust's does since
+  [CVE-2022-21658](https://blog.rust-lang.org/2022/01/20/cve-2022-21658.html) and
+  [Go's](https://github.com/golang/go/blob/go1.25.0/src/os/removeall_at.go). Refused: a function beside `Fs`, which would name each file by a
+  path that another program may lead elsewhere; operations to open and list a folder by its number, three more for every fake; a
+  check before each step, which is old when the step comes.
+- **It holds 32 folders open at most, and reaches one that was closed again from the top.** Refused: one for each level, which ends
+  at the limit of open files, 256 by default on macOS; `..` with a check of where it leads, which Windows has no form of.
+- **A folder that is not empty once its names are gone is listed again, 16 times at most and only while something went**, as a system may pass over
+  names of a folder that changes under the reader ([Go issue 20841](https://github.com/golang/go/issues/20841)).
+- **On Windows a name in an open folder is opened by its whole path, without following a link at its end, and is then asked where it is**:
+  what is not in the folder is left alone. Refused: `NtOpenFile` from a handle on, as Rust and Go have it, which is in
+  `ntdll.dll`, where the C bootstrap links `kernel32.dll` alone. Cost: three calls more for each name, and a tree deeper
+  than 32,767 units is an error.
 - **`Fs` names an open file by a number, and `File` is a struct over it and the `Fs` that gave it.** The operations
   that take the number are private, so `File` alone calls them. Refused: an effect that gives a
   `File`, which only the library could implement, or whose exported field lets any code end a file unclosed.
@@ -465,8 +484,9 @@ and all that waits goes on by `Task.call`.
 - **Linux has a handler that ends the wait of the poller, macOS tells of the signal in its `kqueue`, and Windows calls a function.** Refused:
   `signalfd`, for which every thread has to hold the signal back, those of a C library too. On macOS a handler that does nothing keeps the
   system from ending the program. Refused there: the signal ignored, which it then is in a child too.
-- **No other call notices it**: the handlers have `SA_RESTART`, and the wait for a child, which [is not begun
-  again](https://man7.org/linux/man-pages/man7/signal.7.html), is asked again for the time left. On Linux a child is started with the signals held
+- **No other call notices it, nor a signal whose handler a loaded library has**: the handlers have `SA_RESTART`, and a call that one without it
+  cuts short is begun again, as [Go does](https://github.com/golang/go/issues/38033), with a wait for a child, which [never is by
+  itself](https://man7.org/linux/man-pages/man7/signal.7.html). On Linux a child is started with the signals held
   back until it has the system's own way, as it runs in this program's memory.
 - **After the window is closed Windows ends the program in 5 s, or as soon as the function it called returns**, so that never does, as
   [Go's](https://github.com/golang/go/blob/go1.24.0/src/runtime/os_windows.go).
@@ -591,19 +611,24 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   `Duration`, which starts again with each piece.
 - `Streams` is `Shared` or `Read(input)`: this program's three streams, or an input of the bytes given and both outputs read. Refused: each
   stream chosen by itself, and writing to a child's input as it runs, until a program needs one.
-- An input has 65,536 bytes at most, what a pipe holds on [Linux](https://man7.org/linux/man-pages/man7/pipe.7.html) and macOS, and more is an
-  `InvalidArgument`. So all of it is in the pipe before the child starts, and neither `start` nor `read` waits for the child to take it. Refused: the
-  rest written by `read`, which then has the input to keep, and by a thread; a file, as it is written to a disk.
+- An input has 65,536 bytes at most, what a pipe holds on macOS and Windows, and more is an
+  `InvalidArgument`. So all of it is there before the child starts, and neither `start` nor `read` waits for the child to take it. On Linux it is a file in
+  memory, as [a new pipe of a person with many is small](https://man7.org/linux/man-pages/man7/pipe.7.html). Refused: the
+  rest written by `read`, which then has the input to keep, and by a thread; a file on a disk.
+- **A program has its three standard streams from its start on each system**: one it was started without has nothing and keeps nothing, by
+  `/dev/null` or `NUL`. So no file it opens has a stream's number, and a service of Windows may print.
+- **A stream that another program set not to wait is waited for**, as a program that shares it with this one does so for both. Refused: the error of the system,
+  by which `Out.print` ends a program for what another did.
 - A child gets the files it is told and no other, on each system, whatever other threads open meanwhile.
 - `program` is a path from this program's folder, whatever `folder` the child gets, and is a file's as it stands:
   Windows adds no `.exe`. Refused: a bare name looked for in `PATH` by the same field, which Windows looks for in the
-  current folder first. `find_program(heap, name)` looks through `PATH` and adds the `.exe`, and passes over a folder
+  current folder first. `find_program(heap, name)` looks through `PATH`, whose folders may stand in quotes on Windows, and adds the `.exe`, and passes over a folder
   that is not named from the root, as Go's [`LookPath`](https://pkg.go.dev/os/exec#LookPath) refuses one.
 - The `folder` a child gets on Windows is made whole and never marked, which [it does not take there](https://bugs.python.org/issue36213), and
   one of more than 258 units is an `InvalidPath`. Cost: `hype test` runs no test of a package in such a folder.
-- A child has this program's environment, and `vars` adds to it or takes the place of a variable there. Refused: an
+- A child has this program's environment, and `vars` adds to it or takes the place of a variable there, or takes one away by no value. Refused: an
   environment written whole, by which who sets one variable forgets another, as Windows starts little without
-  `SystemRoot`; one taken away, until a program needs that.
+  `SystemRoot`; a list beside `vars` of those taken away, where a name could stand in both.
 - `Ended` is `Exited(status)`, a `u32`, or `Killed(signal)`, which Windows never gives: a crash there is a status. Where
   nothing ran, `start` gives an `IoError`; where the system kept no status, as for a program started with its children's
   ends ignored, `wait` and `stop` do. Refused: a status made up.

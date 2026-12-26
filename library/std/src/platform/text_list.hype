@@ -52,14 +52,18 @@ impl TextList {
     pub(parent) fn vars(command: &Command) -> TextList {
         mut bytes = 0_usize
         for one in command.vars {
-            bytes += one.name.len() + one.value.len() + 2
+            if one.value is Some(value) {
+                bytes += one.name.len() + value.len() + 2
+            }
         }
         mut kept = 0_usize
         each_kept(command, |_| kept += 1)
         mut list = TextList.new(kept + command.vars.len(), bytes)
         each_kept(command, |text| list.push_pointer(text))
         for one in command.vars {
-            list.push(&[one.name, "=", one.value])
+            if one.value is Some(value) {
+                list.push(&[one.name, "=", value])
+            }
         }
         list.end()
         list.move()

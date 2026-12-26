@@ -44,6 +44,10 @@ enum Fixed {
 @derive(Copy, Eq)
 export enum Naming { Dependency, Pin }
 
+/// What a pin puts in the place of any other package of its name.
+@derive(Copy, Eq)
+export enum Pin { Folder, Release }
+
 /// A package of a repository at one commit.
 struct Node {
     origin: Origin,
@@ -383,9 +387,13 @@ impl Choice {
         }
     }
 
-    /// Whether the root pins the package `name`.
-    export fn is_pinned(self: &Self, name: &Str) -> bool {
-        self.fixed.get(name) is Some(.Pinned(..))
+    /// What the root pins the package `name` to, where it does.
+    export fn pin(self: &Self, name: &Str) -> Option[Pin] {
+        match self.fixed.get(name)? {
+            .Folder(..) => None,
+            .Pinned(None) => Some(Pin.Folder),
+            .Pinned(Some(_)) => Some(Pin.Release),
+        }
     }
 
     /// The name of the package at `origin`, which was asked for or reached: `None` where it was

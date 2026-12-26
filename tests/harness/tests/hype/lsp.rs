@@ -151,10 +151,11 @@ pub(crate) struct Server {
 
 impl Server {
     pub(crate) fn start() -> Self {
-        Self::with_cache(&CACHE)
+        Self::with(&CACHE, "{}")
     }
 
-    fn with_cache(cache: &Path) -> Self {
+    /// One of an editor that is able to do `workspace`, an object of its capabilities.
+    fn with(cache: &Path, workspace: &str) -> Self {
         let mut child = Command::new(&*COMPILER)
             .arg("lsp")
             .env("HYPE_CACHE", cache)
@@ -177,7 +178,9 @@ impl Server {
             said,
             reader: Some(reader),
         };
-        server.send(r#"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"capabilities":{"textDocument":{"codeAction":{"codeActionLiteralSupport":{},"dataSupport":true,"resolveSupport":{"properties":["edit"]}}}}}}"#);
+        server.send(&format!(
+            r#"{{"jsonrpc":"2.0","id":0,"method":"initialize","params":{{"capabilities":{{"workspace":{workspace},"textDocument":{{"codeAction":{{"codeActionLiteralSupport":{{}},"dataSupport":true,"resolveSupport":{{"properties":["edit"]}}}}}}}}}}}}"#
+        ));
         server.next();
         server
     }
@@ -299,8 +302,8 @@ fn a_workspace_is_checked_while_its_files_are_open() {
     server.end();
 }
 
-/// This editor tells nothing of the disk, where a file is another since the program was read: a rename is of
-/// the files as they are.
+/// Another tool changed a file since the program was read, and wrote a new one: a rename is of the files as they are,
+/// whether the editor says that it tells of them or not, as it tells only of the folders it has open.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_name_is_changed_in_the_files_as_they_are() {
@@ -317,33 +320,44 @@ fn a_name_is_changed_in_the_files_as_they_are() {
             b"use lib.lib.one\nfn main() { one() }\n",
         ),
     ];
-    let root = real(&SCRATCH.folder("lsp/rename", &files));
-    let mut server = Server::start();
-    server.send(&opened(&root, "lib/src/lib.hype", "export fn one() { }\n"));
-    let library = uri(&root.join("lib/src/lib.hype"));
-    assert_eq!(server.next(), told(&library, Some(1), &[]));
-    fs::write(
-        root.join("app/src/main.hype"),
-        "// One.\n\nuse lib.lib.one\nfn main() { one() }\n",
-    )
-    .unwrap();
-    server.send(&asked("rename", &library, 0, 11));
-    let edit = |line: u32, start: u32| {
-        let end = start + 3;
-        format!(
-            r#"{{"range":{{"start":{{"line":{line},"character":{start}}},"end":{{"line":{line},"character":{end}}}}},"newText":"other"}}"#
-        )
-    };
-    let answer = server.next();
-    let app = uri(&root.join("app/src/main.hype"));
-    for (uri, edits) in [
-        (&app, format!("{},{}", edit(2, 12), edit(3, 12))),
-        (&library, edit(0, 10)),
+    for (folder, workspace) in [
+        ("lsp/rename", "{}"),
+        (
+            "lsp/rename_told",
+            r#"{"didChangeWatchedFiles":{"dynamicRegistration":true}}"#,
+        ),
     ] {
-        assert!(answer.contains(uri.as_str()), "{answer}");
-        assert!(answer.contains(&format!("[{edits}]")), "{answer}");
+        let root = real(&SCRATCH.folder(folder, &files));
+        let mut server = Server::with(&CACHE, workspace);
+        server.send(&opened(&root, "lib/src/lib.hype", "export fn one() { }\n"));
+        let library = uri(&root.join("lib/src/lib.hype"));
+        assert_eq!(server.next(), told(&library, Some(1), &[]));
+        fs::write(
+            root.join("app/src/main.hype"),
+            "// One.\n\nuse lib.lib.one\nfn main() { one() }\n",
+        )
+        .unwrap();
+        let two = root.join("app/src/two.hype");
+        fs::write(&two, "use lib.lib.one\nfn two() { one() }\n").unwrap();
+        server.send(&asked("rename", &library, 0, 11));
+        let edit = |line: u32, start: u32| {
+            let end = start + 3;
+            format!(
+                r#"{{"range":{{"start":{{"line":{line},"character":{start}}},"end":{{"line":{line},"character":{end}}}}},"newText":"other"}}"#
+            )
+        };
+        let answer = server.next();
+        let app = uri(&root.join("app/src/main.hype"));
+        for (uri, edits) in [
+            (&app, format!("{},{}", edit(2, 12), edit(3, 12))),
+            (&uri(&two), format!("{},{}", edit(0, 12), edit(1, 11))),
+            (&library, edit(0, 10)),
+        ] {
+            assert!(answer.contains(uri.as_str()), "{answer}");
+            assert!(answer.contains(&format!("[{edits}]")), "{answer}");
+        }
+        server.end();
     }
-    server.end();
 }
 
 /// A file may be open before its folder is there.
@@ -386,14 +400,14 @@ fn a_declaration_of_core_is_in_a_file_an_editor_opens() {
     let root = real(&SCRATCH.folder("lsp/core", &files));
     let main = uri(&root.join("src/main.hype"));
     let cache = SCRATCH.folder("lsp/core_cache", &[]);
-    let mut server = Server::with_cache(&cache);
+    let mut server = Server::with(&cache, "{}");
     server.send(&opened(&root, "src/main.hype", text));
     assert_eq!(server.next(), told(&main, Some(1), &[]));
     server.send(&asked("definition", &main, 1, 8));
     let answer = server.next();
     let (_, found) = answer.split_once("\"uri\":\"").unwrap();
     let (found, _) = found.split_once('"').unwrap();
-    let kept = real(&cache.join("packages"));
+    let kept = real(&cache.join("repositories"));
     let inner = found.strip_prefix(&*uri(&kept)).unwrap();
     // `/<hash>/src/cmp.hype`
     assert_eq!(inner.len(), 1 + 64 + "/src/cmp.hype".len(), "{inner}");

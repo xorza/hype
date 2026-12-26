@@ -189,6 +189,14 @@ pub fn read_text(heap: Heap, path: &Str) -> Result[String, IoError]
     file.read_text(heap)
 }
 
+/// What the file `path` holds, whether or not that is text.
+pub fn read_bytes(heap: Heap, path: &Str) -> Result[Vec[u8], IoError]
+        uses Fs {
+    let file = File.open(path, OpenMode.Read)?
+    defer file.close()
+    file.read_all(heap)
+}
+
 /// Writes `text` over the file `path`, whose text was `before` as it was read.
 pub fn replace(heap: Heap, path: &Str, before: &Str, text: &Str) -> Result[(), LoadError]
         uses Clock, Fs {

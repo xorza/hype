@@ -158,7 +158,10 @@ fn argument(code: &Code, of: &Code, nth: usize, node: NodeId, given: ExprId) -> 
     let read_at = Uses.new(of, binding)
     let is_taken_for_another = is_taken_for_another(hir, given)
     let moved = code.motion(given)
+    let effects = code.effects_of(given)
+    let is_other = |one: ExprId| of.is_given_another(effects.as_slice(), one, None)
     let is_free = !is_taken_for_another &&
+        !read_at.exprs.iter().any(|one| is_other(*one)) &&
         param.mutability == Mutability.Shared &&
         moved.is_free() &&
         (read_at.exprs.is_empty() || read_at.may_be(moved))

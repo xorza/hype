@@ -4,15 +4,14 @@ use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
-use core.string.String
 use core.vec.Vec
 use sema.program.Program
 use source.source_file.FileId
 use source.span.Span
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
-use syntax.token.{TokenId, TokenKind}
-use syntax.tokens.{Tokens, token_text}
+use syntax.token.TokenId
+use syntax.tokens.Tokens
 
 /// Whole tokens of a file, from `first` to `last`, which are a value or statements of a block.
 pub struct Selected {
@@ -153,28 +152,4 @@ fn is_in_comment(tokens: &Tokens, text: &Str, at: usize) -> bool {
     let start = if before.end() <= at && before.end() > line { before.end() } else { line }
     let is_after = before.end() <= at || before.start() >= at
     is_after && text[start..at].contains("//") && !text[at..].starts_with("\n") && at < text.len()
-}
-
-/// `name`, or with the first number from 2 on that no name in the text at `at` is.
-pub fn free_name(program: &Program, file: FileId, at: Span, name: &Str) -> String {
-    let heap = program.heap
-    let text = program.files()[file].text()
-    let tokens = program.ast(file).tokens()
-    mut free = String.from(heap, name)
-    mut number = 2_usize
-    // Each turn is for one more name of the text, which has an end.
-    loop {
-        let is_taken = tokens.ids().any(|token| {
-            let start = tokens.get(token).start
-            at.start() <= start &&
-                start < at.end() &&
-                tokens.kind_at(token.index()) == TokenKind.Ident &&
-                token_text(tokens, text, token) == free.as_str()
-        })
-        if !is_taken {
-            return free
-        }
-        free = String.from(heap, "${name}_${number}")
-        number += 1
-    }
 }

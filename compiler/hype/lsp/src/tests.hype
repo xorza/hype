@@ -557,6 +557,32 @@ test "a change on the disk is read" fn(heap: Heap) {
     )
 }
 
+/// The parts of a package, of which an editor tells nothing as it has no folder open.
+test "a file that is saved may say what is read" fn(heap: Heap) {
+    let start =
+        "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"workspace\":{\"didChangeWatchedFiles\":{\"dynamicRegistration\":true}}}}}"
+    mut server = started(heap, start)
+    let nothing = disk_of(heap, &[])
+    let text = "fn a() -> u8 { true }"
+    let alone = told_of(heap, &mut server, &nothing, "didOpen", "/w/src/a.hype", 1, text)
+    assert(alone.as_str() == "file:///w/src/a.hype 1:\n")
+    let files = [(path: "/w/package.hype", text: MANIFEST), (path: "/w/src/a.hype", text:)]
+    let disk = Disk(files: Vec.from(heap, files))
+    told_of(heap, &mut server, &nothing, "didOpen", "/w/package.hype", 1, "").drop()
+    let saved = |path: &Str| String.from(
+        heap,
+        "{\"method\":\"textDocument/didSave\",\"params\":{\"textDocument\":{\"uri\":\"file://${path}\"}}}",
+    )
+    let said = said_of(heap, &mut server, &disk, saved("/w/package.hype").as_str())
+    assert(said.as_str().contains("expected `u8`, found `bool`"))
+    // Of a file that the program has, nothing is new.
+    mut out = String.new(heap)
+    server.receive(saved("/w/src/a.hype").as_str(), &mut out).drop()
+    assert(server.work(&mut out) is None)
+    server.receive(saved("/w/package.hype").as_str(), &mut out).drop()
+    assert(server.work(&mut out) is Some(_))
+}
+
 /// The message that asks `method` of a place in a file of the disk.
 fn question(
     heap: Heap,
@@ -849,6 +875,118 @@ test "a name is changed in every file" fn(heap: Heap) {
     let after = question(heap, 7, "hover", "/w/src/a.hype", 1, 8)
     let said = said_of(heap, &mut server, &disk, after.as_str())
     assert(said.as_str().contains("pub struct S "))
+}
+
+comptime START_VERSIONS: &Str =
+    "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"workspace\":{\"workspaceEdit\":{\"documentChanges\":true}}}}}"
+
+test "a change has the version of the text that it is of" fn(heap: Heap) {
+    let disk = disk_of(
+        heap,
+        &[
+            (path: "/w/package.hype", text: MANIFEST),
+            (path: "/w/src/a.hype", text: ""),
+            (path: "/w/src/b.hype", text: "pub fn t() { }\n"),
+        ],
+    )
+    let text = "use b.t\\nfn a() { t() }"
+    let asked = question_with(heap, "rename", 1, 9, "\"newName\":\"u\"")
+    let edit = |line: usize, start: usize| String.from(
+        heap,
+        "{\"range\":{\"start\":{\"line\":${line},\"character\":${start}},\"end\":{\"line\":${line},\"character\":${start + 1}}},\"newText\":\"u\"}",
+    )
+    let (of_a:, of_b:) = (
+        of_a: String.from(heap, "[${edit(0, 6)},${edit(1, 9)}]"),
+        of_b: String.from(heap, "[${edit(0, 7)}]"),
+    )
+    let versioned = String.from(
+        heap,
+        "{\"documentChanges\":[{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":3},\"edits\":${of_a}},{\"textDocument\":{\"uri\":\"file:///w/src/b.hype\",\"version\":null},\"edits\":${of_b}}]}",
+    )
+    let plain = String.from(
+        heap,
+        "{\"changes\":{\"file:///w/src/a.hype\":${of_a},\"file:///w/src/b.hype\":${of_b}}}",
+    )
+    for (start:, changes:) in &[
+        (start: START_VERSIONS, changes: versioned.as_str()),
+        (start: START, changes: plain.as_str()),
+    ] {
+        mut server = started(heap, *start)
+        told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 3, text).drop()
+        assert(
+            said_of(heap, &mut server, &disk, asked.as_str()) ==
+                String.from(heap, "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":${*changes}}"),
+        )
+    }
+}
+
+/// As [`said_of`], where a trial finds the files of its program changed, which has them be those of the next of `disks`
+/// as long as there is one.
+fn said_outdated(heap: Heap, server: &mut Server, disks: &[Disk], message: &Str) -> String {
+    mut out = String.new(heap)
+    assert(server.receive(message, &mut out) == Next.Message)
+    mut nth = 0_usize
+    while server.work(&mut out) is Some(work) {
+        match work.move() {
+            .Read(folder:, before: Some(before), reason: .Trial(question:, ..), ..) if nth + 1 <
+                    disks.len() => {
+                nth += 1
+                server.outdated(folder.as_str(), before.move(), question.move(), &mut out)
+            },
+            work => done(heap, server, &disks[nth], work.move(), &mut out),
+        }
+    }
+    messages(heap, out.as_str())
+}
+
+test "a change is of the files as they are on the disk" fn(heap: Heap) {
+    let disk = |b: &Str, more: &Str| {
+        mut files = Vec.new(heap)
+        files.push((path: "/w/package.hype", text: MANIFEST))
+        files.push((path: "/w/src/a.hype", text: ""))
+        files.push((path: "/w/src/b.hype", text: b))
+        if more != "" {
+            files.push((path: "/w/src/c.hype", text: more))
+        }
+        Disk(files: files.move())
+    }
+    let (before:, after:) = (before: "use a.t\nfn b() { t() }\n", after: "// One.\nfn b() { }\n")
+    let asked = question_with(heap, "rename", 0, 7, "\"newName\":\"u\"")
+    let opened = |disk: &Disk| {
+        mut server = started(heap, START)
+        told_of(heap, &mut server, disk, "didOpen", "/w/src/a.hype", 1, "pub fn t() { }").drop()
+        server
+    }
+    let first = disk(before, "")
+    // Read again, the other file names it no more.
+    let disks = [disk(before, ""), disk(after, "")]
+    let said = said_outdated(heap, &mut opened(&first), &disks, asked.as_str())
+    assert(
+        said.as_str() ==
+            "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"changes\":{\"file:///w/src/a.hype\":[{\"range\":{\"start\":{\"line\":0,\"character\":7},\"end\":{\"line\":0,\"character\":8}},\"newText\":\"u\"}]}}}",
+    )
+    // One that goes on changing.
+    let disks = [
+        disk(before, ""),
+        disk(after, ""),
+        disk(before, ""),
+        disk(after, ""),
+        disk(before, ""),
+    ]
+    let refused =
+        "{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32803,\"message\":\"the files of the program changed\"}}"
+    assert(said_outdated(heap, &mut opened(&first), &disks, asked.as_str()).as_str() == refused)
+    let said = said_outdated(heap, &mut opened(&first), &disks[..4], asked.as_str())
+    assert(said.as_str().contains("\"result\":{\"changes\""))
+    // A file that is new names it too.
+    mut server = opened(&first)
+    let said = said_of(
+        heap,
+        &mut server,
+        &disk(before, "use a.t\nfn c() { t() }\n"),
+        asked.as_str(),
+    )
+    assert(said.as_str().contains("file:///w/src/c.hype"))
 }
 
 test "an action is written once it is picked" fn(heap: Heap) {

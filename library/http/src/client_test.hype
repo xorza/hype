@@ -855,6 +855,7 @@ test "a body longer than was asked for is an error" fn(heap: Heap)
     for (length_max:, is_read:) in &[
         (length_max: 3_usize, is_read: true),
         (length_max: 2, is_read: false),
+        (length_max: 0xffff_ffff_ffff_ffff, is_read: true),
     ] {
         met(heap, ClientLimits(), &[Step.Hear(ASKED), Step.Say(ONE), Step.Wait], async |client| {
             let answer = client.get(&url(heap, "http://a/")).await() catch error {

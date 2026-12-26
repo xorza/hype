@@ -78,6 +78,16 @@ pub fn handle_server_hello(
     our_key_shares: KeyShares,
     input: ClientHelloInput,
 ) -> Result[ClientState, Error] from input {
+    // "A client which receives a legacy_session_id_echo field that does not match what it sent in the ClientHello MUST abort the
+    // handshake with an "illegal_parameter" alert."
+    // <https://www.rfc-editor.org/rfc/rfc8446#section-4.1.3>
+    if server_hello.session_id != input.session_id {
+        fail misbehaved(
+            common,
+            AlertDescription.IllegalParameter,
+            PeerMisbehaved.WrongSessionIdEcho,
+        )
+    }
     if !server_hello.extensions.only_contains(&ALLOWED_PLAINTEXT_EXTS) {
         fail misbehaved(
             common,
@@ -136,7 +146,6 @@ pub fn handle_server_hello(
         fail common.send_fatal_alert(AlertDescription.IllegalParameter, error)
     }
     common.kx_group = Some(group)
-    config.sessions.set_kx_hint(server_name.as_ref(), group)
 
     let key_schedule = pre_handshake.move().into_handshake(&shared_secret)
 
@@ -508,6 +517,13 @@ impl ExpectFinished {
         if !key_schedule.verify_server_finish(&handshake_hash, finished.bytes.as_slice()) {
             fail common.send_fatal_alert(AlertDescription.DecryptError, Error.DecryptError)
         }
+
+        // Nobody between the two has said what is kept of the server from here on.
+        if common.kx_group is Some(group) {
+            config.sessions.set_kx_hint(server_name.as_ref(), group)
+        }
+        // One that speaks 1.3 is not offered a session of 1.2.
+        config.sessions.remove_tls12_session(server_name.as_ref())
 
         transcript.add(encoded)
         let hash_after_handshake = transcript.current_hash()

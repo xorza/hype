@@ -1,0 +1,209 @@
+//! A connection by its bytes, with no network.
+
+@when(test) module
+
+use client.config.ClientConfig
+use client.handy.SESSION_SIZE_MAX
+use client.hs.COOKIE_SIZE_MAX
+use conn.Connection
+use core.alloc.Heap
+use core.cmp.min
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.vec.Vec
+use enums.AlertDescription
+use error.{Error, InvalidMessage, PeerMisbehaved}
+use msgs.codec.{Codec, Reader}
+use msgs.handshake.{ClientHelloPayload, HELLO_RETRY_REQUEST_RANDOM}
+use msgs.persist.{session, session_of_tls12}
+use pki_types.server_name.ServerName
+use provider.kx.{KX_GROUPS, KxGroup}
+use std.clock.Clock
+use std.random.Random
+use test_clock.At
+use test_ends.{Cast, Joined, given, joined}
+use webpki.test_pki.some
+
+/// 15 June 2025.
+comptime NOW = At(unix_s: 1_750_000_000)
+
+/// The records of one type that `bytes` go in, `size` of them in each.
+fn records(heap: Heap, bytes: &[u8], size: usize) -> Vec[u8] {
+    mut all = Vec.new(heap)
+    mut done = 0_usize
+    while done < bytes.len() {
+        let count = min(size, bytes.len() - done)
+        all.push_all(&[22, 3, 3, u8.wrapping_from(count >> 8), u8.wrapping_from(count)])
+        all.push_all(&bytes[done..done + count])
+        done += count
+    }
+    all
+}
+
+/// A message of a handshake.
+fn message(heap: Heap, typ: u8, body: &[u8]) -> Vec[u8] {
+    let len = body.len()
+    mut all = Vec.new(heap)
+    all.push_all(
+        &[typ, u8.wrapping_from(len >> 16), u8.wrapping_from(len >> 8), u8.wrapping_from(len)],
+    )
+    all.push_all(body)
+    all
+}
+
+test "both ends agree, and each opens what the other seals" fn(heap: Heap)
+        uses Random {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    let name = some(ServerName.parse("example.com"))
+    with Clock = NOW {
+        let by_client = ClientConfig.new(heap, &trust)
+        let by_server = cast.server("example.com", 2)
+        mut client = Connection.client(heap, &by_client, name, &[])
+        mut server = Connection.server(heap, &by_server, &[])
+        let ends = joined(heap, &mut client, &mut server, &mut |_: &mut Vec[u8]| ())
+        assert(ends.client == Ok(()))
+        assert(ends.server == Ok(()))
+        assert(!client.is_handshaking())
+        assert(!server.is_handshaking())
+        assert(client.write(&[7]) == Ok(1))
+        assert(server.write(&[8]) == Ok(1))
+        joined(heap, &mut client, &mut server, &mut |_: &mut Vec[u8]| ()).drop()
+        mut room = [0_u8, 0]
+        assert(server.read(&mut room) == 1)
+        assert(room[0] == 7)
+        assert(client.read(&mut room) == 1)
+        assert(room[0] == 8)
+    }
+}
+
+test "a message whose records take more room than there is for it is refused" fn(heap: Heap)
+        uses Random {
+    let config = with Clock = NOW { Cast.new(heap).server("example.com", 2) }
+    // In records of a byte it takes six times its length; the other is too long by its own four bytes.
+    for (len:, size:) in &[(len: 0xff00_usize, size: 1_usize), (len: 0xffff, size: 0x4000)] {
+        let hello = message(heap, 1, Vec.filled(heap, *len, 0_u8).as_slice())
+        with Clock = NOW {
+            mut server = Connection.server(heap, &config, &[])
+            let taken = given(&mut server, records(heap, hello.as_slice(), *size).as_slice())
+            assert(taken == Err(Error.InvalidMessage(InvalidMessage.HandshakePayloadTooLarge)))
+            // A fatal alert, `decode_error`.
+            assert(server.sendable() == &[21, 3, 3, 0, 2, 2, 50])
+        }
+    }
+}
+
+/// What the hello of a client says, whose records are `bytes`.
+fn hello_of(heap: Heap, bytes: &[u8]) -> ClientHelloPayload {
+    mut hello = Vec.new(heap)
+    mut done = 0_usize
+    while done < bytes.len() {
+        let end = done + 5 + (usize.from(bytes[done + 3]) << 8 | usize.from(bytes[done + 4]))
+        // The change of cipher that says nothing.
+        if bytes[done] == 22 {
+            hello.push_all(&bytes[done + 5..end])
+        }
+        done = end
+    }
+    mut reader = Reader.init(heap, &hello[4..])
+    ClientHelloPayload.read(&mut reader) catch why { panic("${why}") }
+}
+
+test "a cookie of a retry is sent back beside a session, both as long as they may be" fn(heap: Heap)
+        uses Random {
+    let trust = Cast.new(heap).trust()
+    let config = ClientConfig.new(heap, &trust)
+    let name = some(ServerName.parse("example.com"))
+    let ticket = Vec.filled(heap, SESSION_SIZE_MAX, 9_u8)
+    for (len:, is_taken:) in &[
+        (len: COOKIE_SIZE_MAX, is_taken: true),
+        (len: COOKIE_SIZE_MAX + 1, is_taken: false),
+    ] {
+        // The session is of the second 1000.
+        with Clock = At(unix_s: 1000) {
+            config.sessions.insert_tls13_ticket(name, session(heap, ticket.as_slice()))
+            mut client = Connection.client(heap, &config, name, &[])
+            let first = hello_of(heap, client.sendable())
+            client.sent(client.sendable().len())
+
+            mut retry = Vec.from(heap, [3_u8, 3])
+            HELLO_RETRY_REQUEST_RANDOM.encode(&mut retry)
+            first.session_id.encode(&mut retry)
+            // TLS_AES_128_GCM_SHA256, no compression, and that the version is 1.3.
+            let long = u16.wrapping_from(*len)
+            retry.push_all(&[0x13, 1, 0])
+            (long + 12).encode(&mut retry)
+            retry.push_all(&[0, 43, 0, 2, 3, 4, 0, 44])
+            (long + 2).encode(&mut retry)
+            long.encode(&mut retry)
+            retry.push_all(Vec.filled(heap, *len, 5_u8).as_slice())
+            let retry = message(heap, 2, retry.as_slice())
+            let taken = given(&mut client, records(heap, retry.as_slice(), 0x4000).as_slice())
+            if *is_taken {
+                assert(taken == Ok(()))
+                let second = hello_of(heap, client.sendable())
+                assert(some(second.extensions.cookie.as_ref()).bytes.len() == *len)
+                let offer = some(second.extensions.preshared_key_offer.as_ref())
+                assert(offer.identities[0].identity.bytes.len() == SESSION_SIZE_MAX)
+            } else {
+                let why = PeerMisbehaved.IllegalHelloRetryRequestWithTooLongCookie
+                assert(taken == Err(Error.PeerMisbehaved(why)))
+                // `illegal_parameter`.
+                assert(client.sendable() == &[21, 3, 3, 0, 2, 2, 47])
+            }
+        }
+    }
+}
+
+/// What a client keeps of a server whose first bytes are changed so on their way, and how each end took what it was sent.
+struct Kept { group: Option[KxGroup], has_old_session: bool, ends: Joined }
+
+fn kept(heap: Heap, change: &mut fn(&mut Vec[u8])) -> Kept
+        uses Random {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    let name = some(ServerName.parse("example.com"))
+    with Clock = NOW {
+        let by_client = ClientConfig.new(heap, &trust)
+        by_client.sessions.set_tls12_session(name, session_of_tls12(heap, &[1]))
+        let by_server = cast.server("example.com", 2)
+        mut client = Connection.client(heap, &by_client, name, &[])
+        mut server = Connection.server(heap, &by_server, &[])
+        let ends = joined(heap, &mut client, &mut server, &mut |bytes: &mut Vec[u8]| {
+            // The hello of the server.
+            if bytes[0] == 22 && bytes[5] == 2 {
+                change(bytes)
+            }
+        })
+        let sessions = &by_client.sessions
+        Kept(
+            group: sessions.kx_hint(name),
+            has_old_session: sessions.tls12_session(heap, name) is Some(_),
+            ends: ends.move(),
+        )
+    }
+}
+
+test "a client keeps of a server what it has proved" fn(heap: Heap)
+        uses Random {
+    let whole = kept(heap, &mut |_: &mut Vec[u8]| ())
+    assert(whole.ends.client == Ok(()))
+    assert(whole.group == Some(KX_GROUPS[0]))
+    assert(!whole.has_old_session)
+    // What stands behind the hello is sealed.
+    let broken = kept(heap, &mut |bytes: &mut Vec[u8]| {
+        let last = bytes.len() - 1
+        bytes[last] ^= 1
+    })
+    assert(broken.ends.client == Err(Error.DecryptError))
+    assert(broken.group is None)
+    assert(broken.has_old_session)
+}
+
+test "a server that echoes another session ID is refused" fn(heap: Heap)
+        uses Random {
+    // Behind a record's five bytes, four of the message, the version, 32 at random and the length.
+    let other = kept(heap, &mut |bytes: &mut Vec[u8]| bytes[5 + 4 + 2 + 32 + 1] ^= 1)
+    assert(other.ends.client == Err(Error.PeerMisbehaved(PeerMisbehaved.WrongSessionIdEcho)))
+    assert(other.ends.server == Err(Error.AlertReceived(AlertDescription.IllegalParameter)))
+}

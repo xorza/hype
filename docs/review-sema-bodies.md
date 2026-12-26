@@ -618,15 +618,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `check/usefulness.hype:512-552`: which side is around another is read as "the one before in the list", but `expand_all` puts sides that stand beside each other in one list too. Target: `Alternative.sides: Vec[ChosenSide]`; `expand` sets `around` on the entries of its own case that have none; `unreached_sides` asks for a useful case with `around`, or for the arm where it is `None`. In C, `last_side` (`coverage.c:300`) keeps one side a case, so it accepts a side that nothing reaches: a case keeps every side with its `around`. The C half is c-11, whose own target would carry this defect over; this one stands in its place.
       Test: `tests/check/err_matches.hype`, after an arm `P(x: 1, ..)`: `P(x: 1 | 2, y: 3 | 3)` tells of `1` and of the second `3`; `P(x: 1 | 2, y: 3 | 4)` tells of `1` alone.
 
-#### sema-bodies-7. What the refactorings of an editor think of a value
-Files: `code.hype`, `compiler/hype/ide/src/refactoring_tests.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `code.hype:384-385`: a moved binding counts as the same value whenever it is evaluated. "Put the value where it is read" then moves `x.move()` past `x = 5` and changes the result with no word. Target: delete the arm; the general rule asks whether the binding is `mut`. Fix it with front-4 (area `front`), another hole of the same refactoring.
-      Test: `ide/src/refactoring_tests.hype:518`, among `others`: `fn f() -> u8 { mut x = 1_u8  let ‹a› = x.move()  x = 5  seen(a) }` is not offered. `let ‹part› = p.move()` of a parameter stays offered.
-- [ ] `code.hype:473`: `is_constant` counts `-value` as data, and `constant_data` does not: a literal `-5` is folded before. Target: delete `.Unary(op: .Neg, ..)` from the arm, and have the doc comment name `constant_data` as the rule it is a part of.
-      Test: in the same file, "take out" on `&-(5_i32)` is not offered.
-
 #### sema-bodies-8. A comptime run pays for what it moves
 Files: `machine.hype`, `machine/memory.hype`, `program.hype`, `compiler/c/src/sema/interpret.c`, `machine/tests.hype`
 Needs: nothing      Waits for the owner: nothing

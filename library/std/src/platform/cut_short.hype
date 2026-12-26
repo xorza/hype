@@ -1,0 +1,97 @@
+//! What a read and a write of Linux and macOS give where a signal cuts them short, and where another program set a
+//! file not to wait.
+
+@when(test && target.os != Os.Windows) module
+
+use core.alloc.Heap
+use core.io_error.IoError
+use core.panic.assert
+use core.target
+use core.target.Os
+use core.vec.Vec
+use intrinsics.start_thread
+use platform.{linux, macos, system}
+use process.ChildFiles
+use threads.{ThreadStart, ThreadWork}
+
+extern fn nothing(_signal: i32) { }
+
+/// Cuts a thread's call short, and then writes to the pipe that it reads.
+struct Writer { to: i32, reader: u64, bytes: &[u8] }
+
+impl ThreadWork for Writer {
+    fn work(self: &Self) {
+        unsafe {
+            pass_20_ms()
+            comptime if target.os == Os.Linux {
+                linux.cut_short(self.reader)
+            } else {
+                macos.cut_short(self.reader)
+            }
+            pass_20_ms()
+            assert(system.write(self.to, self.bytes) == Ok(()))
+        }
+    }
+}
+
+unsafe fn pass_20_ms() {
+    let none = ChildFiles(process: 0, end: -1, output: -1, error: -1, rest: None)
+    unsafe { system.wait_ready(&none, Some(20_000_000)) }.drop()
+}
+
+/// Reads what a `Writer` writes, more than a pipe holds.
+unsafe fn read_all(heap: Heap, waits: bool) -> Result[(), IoError] {
+    let bytes = Vec.filled(heap, 200_000, 7_u8)
+    unsafe {
+        let pipe = system.new_pipe()?
+        defer system.close(pipe.from)
+        defer system.close(pipe.to)
+        let reader = comptime if target.os == Os.Linux {
+            if !waits {
+                linux.never_wait(pipe.from)
+                linux.never_wait(pipe.to)
+            }
+            linux.this_thread()
+        } else {
+            if !waits {
+                macos.never_wait(pipe.from)
+                macos.never_wait(pipe.to)
+            }
+            macos.this_thread()
+        }
+        let writer = Writer(to: pipe.to, reader:, bytes: bytes.as_slice())
+        let start = ThreadStart.new(&writer)
+        let argument: *ThreadStart = &start
+        mut thread = [0_u64, 0]
+        assert(start_thread(&mut thread[0], argument.cast_mut().cast()))
+        mut room: Array[u8, 5000] = Array.filled(0)
+        mut len = system.read(pipe.from, room.as_mut_slice())?
+        // The pipe is full by then.
+        pass_20_ms()
+        while len < bytes.len() {
+            let count = system.read(pipe.from, room.as_mut_slice())?
+            assert(count > 0)
+            assert(room[count - 1] == 7)
+            len += count
+        }
+        system.wait_thread(&mut thread[0])
+        assert(len == bytes.len())
+        Ok(())
+    }
+}
+
+test "a signal cuts no read or write short, and neither does a file that waits for none" fn(
+    heap: Heap,
+) -> Result[(), IoError] {
+    let entry: extern fn(i32) = nothing
+    let at: *extern fn(i32) = &entry
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.on_cut(at.cast().read())
+        } else {
+            macos.on_cut(at.cast().read())
+        }
+        read_all(heap, true)?
+        read_all(heap, false)
+    }
+}

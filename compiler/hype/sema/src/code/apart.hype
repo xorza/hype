@@ -74,8 +74,8 @@ struct Cut {
 /// The value written at `node` as a function that gives it.
 export fn value_apart(code: &Code, node: NodeId) -> Option[Apart] {
     let Written(outer:, value:) = code.value_at(node)?
-    // What it lends would end with the function.
-    if code.lends_ended(outer) {
+    // What it lends or refers to would end with the function.
+    if !code.may_leave(value) {
         return None
     }
     mut cut = Cut.new(code, node, node)
@@ -123,7 +123,8 @@ export fn statements_apart(code: &Code, first: NodeId, last: NodeId) -> Option[A
             _ => return None,
         }
     }
-    if cut.roots.is_empty() || !is_end && cut.ends_sooner() {
+    let ends_with_block = is_end && !cut.is_after_defer()
+    if cut.roots.is_empty() || !ends_with_block && cut.ends_sooner() {
         return None
     }
     cut.apart(value)
@@ -187,6 +188,25 @@ impl Cut {
                     return true
                 }
             }
+        }
+        false
+    }
+
+    /// Whether a `defer` of the same block stands before the statements: it runs before what they bind ends.
+    fn is_after_defer(self: &Self) -> bool {
+        let hir = self.hir()
+        let first = self.roots.as_slice().first() else { return false }
+        let block = self.code.parents[*first] else { return false }
+        match hir.exprs[block] {
+            .Block(stmts:, ..) => for one in hir.lists.get(stmts) {
+                if one == first {
+                    return false
+                }
+                if hir.exprs[*one] is .Defer(_) {
+                    return true
+                }
+            },
+            _ => { },
         }
         false
     }

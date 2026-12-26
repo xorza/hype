@@ -183,7 +183,7 @@ impl TlsStream {
                 .NeedsMore(in_handshake) => in_handshake,
             }
             let room = buffer.unfilled(in_handshake) else {
-                // A message is refused before it is as long as the room for one.
+                // What was handled left room: a record has its end within it, and a message whose records take more is refused.
                 unreachable()
             }
             let count = self.tcp.read(room).await()?
@@ -308,6 +308,7 @@ async fn shake_hands(connection: &mut Connection, tcp: &TcpStream) -> Result[(),
         if !connection.is_handshaking() {
             return ()
         }
+        // As in `read_in_turn`.
         let room = connection.room() else { unreachable() }
         let count = tcp.read(room).await()?
         if count == 0 {

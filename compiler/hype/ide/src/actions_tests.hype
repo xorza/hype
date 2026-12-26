@@ -61,6 +61,18 @@ pub fn offered(heap: Heap, marked: &Str, shapes: &Str) -> String {
     titles
 }
 
+/// What is wrong with the text less its marks, a line each.
+pub fn errors(heap: Heap, marked: &Str, shapes: &Str) -> String {
+    let (text:, ..) = selected(heap, marked)
+    let program = asked(heap, text.as_str(), shapes)
+    mut errors = String.new(heap)
+    for one in program.diagnostics() {
+        errors.append(one.message.as_str())
+        errors.append("\n")
+    }
+    errors
+}
+
 /// The text once the action `title` is made at the marks, or why it is not.
 pub fn written(heap: Heap, marked: &Str, shapes: &Str, title: &Str) -> String {
     let (text:, at:) = selected(heap, marked)

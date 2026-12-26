@@ -5,7 +5,7 @@ use core.iter.Iterator
 use core.vec.Vec
 use names.{declared_at, def_of, named, names_of}
 use sema.program.Program
-use sema.program.def.{DefId, Parent}
+use sema.program.def.{DefId, DefKind, Parent}
 use sema.program.impl_block.ImplOf
 use sema.program.member_key.NodeKey
 use sema.program.record.Meaning
@@ -25,7 +25,7 @@ pub fn with_its_kin(program: &Program, meaning: Meaning) -> Vec[Meaning] {
     for def in program.defs.ids() {
         let of = program.defs[def]
         if of.name == program.defs[item].name &&
-                trait_of(program, of.parent) == trait_of(program, program.defs[item].parent) {
+                item_trait(program, def) == item_trait(program, item) {
             push_node(program, def, &mut kin)
         }
     }
@@ -44,14 +44,21 @@ fn push_node(program: &Program, def: DefId, kin: &mut Vec[Meaning]) {
 fn trait_item(program: &Program, node: NodeKey) -> Option[DefId] {
     let def = def_of(program, node)?
     let of = program.defs[def]
-    let trait_def = trait_of(program, of.parent)?
+    let trait_def = item_trait(program, def)?
     for item in program.defs.ids() {
         if program.defs[item].name == of.name &&
-                program.defs[item].parent == Parent.Trait(trait_def) {
+                program.defs[item].parent == Parent.Trait(trait_def) &&
+                item_trait(program, item) is Some(_) {
             return Some(item)
         }
     }
     None
+}
+
+/// The trait that `def` is an item of, there or in an impl. A `comptime` in the body of one has its parent, and is none.
+fn item_trait(program: &Program, def: DefId) -> Option[DefId] {
+    let of = program.defs[def]
+    if of.kind == DefKind.Comptime { None } else { trait_of(program, of.parent) }
 }
 
 /// The trait whose item is declared in `parent`.

@@ -203,10 +203,9 @@ fn start_and_complete_hybrid(
     let post_quantum = mlkem.EncapsulationKey.from_bytes(&share) else { fail invalid }
     let classical = ecdh.PrivateKey.generate(Curve.X25519)
     let agreed = agree(&classical, &peer_pub_key[mlkem.ENCAPSULATION_KEY_SIZE..])?
-    let encapsulated = post_quantum.encapsulate()
-    mut shared = encapsulated.shared_key
-    let secret = joined(&shared, &agreed)
-    wipe(&mut shared)
+    mut encapsulated = post_quantum.encapsulate()
+    let secret = joined(&encapsulated.shared_key, &agreed)
+    wipe(&mut encapsulated.shared_key)
     mut pub_key = Vec.from_slice(heap, &encapsulated.ciphertext)
     pub_key.push_all(classical.public_key().as_bytes())
     (pub_key: pub_key.move(), secret: secret.move())

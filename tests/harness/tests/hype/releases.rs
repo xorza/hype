@@ -7,8 +7,11 @@ use std::env;
 use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::fs;
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::net::TcpListener;
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::process::Command;
+use std::thread;
 
 use harness::sha256;
 
@@ -223,9 +226,9 @@ fn a_release_is_fetched_once_and_is_the_bytes_of_its_commit() {
     ]);
     let fetching = "fetching `https://example.org/a` v1.4.0\n";
     assert_eq!(remotes.hype(&["run", "app"]), gave(7, "", fetching));
-    assert_eq!(remotes.cached("packages"), [&hash[3..]]);
+    assert_eq!(remotes.cached("repositories"), [&hash[3..]]);
     assert_eq!(remotes.cached("scratch"), [""; 0]);
-    let kept = remotes.root.join("cache/packages").join(&hash[3..]);
+    let kept = remotes.root.join("cache/repositories").join(&hash[3..]);
     let text = fs::read_to_string(kept.join("src/number.hype")).unwrap();
     assert_eq!(text, files[1].1);
     assert!(!kept.join("README.md").exists());
@@ -248,6 +251,29 @@ fn a_release_is_fetched_once_and_is_the_bytes_of_its_commit() {
 }
 
 /// A build is of what its manifests state, whatever was done to the cache since.
+/// What is kept beside the files of a repository has a name that none of them has.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_folder_of_a_repository_has_any_name() {
+    let remotes = Remotes::new("folders");
+    let hash = remotes.release(
+        "a",
+        "v1.0.0",
+        &[
+            ("list/package.hype", &manifest("a", "1.0.0", "")),
+            ("list/src/number.hype", &number("7")),
+        ],
+    );
+    let a = entry("a", "v1.0.0", &hash).replace("name:", "path: \"list\", name:");
+    remotes.write(&[
+        ("app/package.hype", &app(&format!("a: {a}"), "")),
+        ("app/src/main.hype", MAIN),
+    ]);
+    let fetching = "fetching `https://example.org/a` v1.0.0\n";
+    assert_eq!(remotes.hype(&["run", "app"]), gave(7, "", fetching));
+    assert_eq!(remotes.hype(&["run", "app"]), gave(7, "", ""));
+}
+
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_kept_file_that_was_changed_is_an_error() {
@@ -269,13 +295,13 @@ fn a_kept_file_that_was_changed_is_an_error() {
     let fetching = "fetching `https://example.org/a` v1.0.0\n";
     assert_eq!(remotes.hype(&["run", "app"]), gave(7, "", fetching));
     let folder = real(&remotes.root.join("cache"));
-    let folder = format!("{}/packages/{}", folder.to_str().unwrap(), &hash[3..]);
+    let folder = format!("{}/repositories/{}", folder.to_str().unwrap(), &hash[3..]);
     let kept = Path::new(&folder);
     let inner = [
         "workspace.hype",
         "in/package.hype",
         "in/src/number.hype",
-        "list",
+        ".list",
     ];
     for path in inner {
         let error = format!(
@@ -284,9 +310,11 @@ fn a_kept_file_that_was_changed_is_an_error() {
         );
         let error = error.replace(MAIN_SEPARATOR_STR, "/");
         let text = fs::read(kept.join(path)).unwrap();
-        // With one byte more, and gone.
-        fs::write(kept.join(path), [&*text, b"\n"].concat()).unwrap();
-        assert_eq!(remotes.hype(&["run", "app"]), gave(1, "", &error));
+        // With one byte more, which may leave no text, and gone.
+        for more in [b"\n", b"\xff"] {
+            fs::write(kept.join(path), [&*text, more].concat()).unwrap();
+            assert_eq!(remotes.hype(&["run", "app"]), gave(1, "", &error));
+        }
         fs::remove_file(kept.join(path)).unwrap();
         assert_eq!(remotes.hype(&["run", "app"]), gave(1, "", &error));
         fs::write(kept.join(path), text).unwrap();
@@ -299,20 +327,226 @@ fn a_kept_file_that_was_changed_is_an_error() {
     assert_eq!(remotes.hype(&["run", "app"]), gave(7, "", fetching));
 }
 
+/// A program of the test's that `git` may run: Windows gives each file one's right.
+fn program(path: &Path, text: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+/// Answers each request that a password is wanted, and gives where it does.
+fn locked_server() -> String {
+    let server = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}/", server.local_addr().unwrap());
+    thread::spawn(move || {
+        for stream in server.incoming() {
+            let mut stream = BufReader::new(stream.unwrap());
+            let mut line = String::new();
+            while stream.read_line(&mut line).unwrap_or(0) > 2 {
+                line.clear();
+            }
+            let answer = "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"x\"\r\n\
+                          Content-Length: 0\r\nConnection: close\r\n\r\n";
+            stream.get_mut().write_all(answer.as_bytes()).unwrap();
+        }
+    });
+    address
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn git_opens_no_window_and_runs_no_hook() {
+    let remotes = Remotes::new("person");
+    let hash = remotes.release(
+        "a",
+        "v1.0.0",
+        &[("package.hype", &manifest("a", "1.0.0", ""))],
+    );
+    remotes.write(&[
+        (
+            "app/package.hype",
+            &app(&format!("a: {}", entry("a", "v1.0.0", &hash)), ""),
+        ),
+        ("app/src/main.hype", "fn main() { }\n"),
+    ]);
+    let slashes = |path: &Path| path.to_str().unwrap().replace('\\', "/");
+    let ran = remotes.root.join("ran");
+    let script = |end: &str| format!("#!/bin/sh\necho \"$0\" >> '{}'\n{end}", slashes(&ran));
+    let hooks = remotes.root.join("hooks");
+    program(&hooks.join("reference-transaction"), &script("exit 1\n"));
+    let window = remotes.root.join("window.sh");
+    program(&window, &script("echo secret\n"));
+    let config = remotes.read("gitconfig");
+    let hooked = format!("{config}[core]\n\thooksPath = {}\n", slashes(&hooks));
+    remotes.write(&[("gitconfig", &hooked)]);
+    let fetching = "fetching `https://example.org/a` v1.0.0\n";
+    assert_eq!(remotes.hype(&["check", "app"]), gave(0, "", fetching));
+
+    fs::remove_dir_all(remotes.root.join("cache")).unwrap();
+    let locked = format!(
+        "[core]\n\taskPass = {}\n[url \"{}\"]\n\tinsteadOf = https://example.org/\n",
+        slashes(&window),
+        locked_server()
+    );
+    remotes.write(&[("gitconfig", &locked)]);
+    let mut command = remotes.command(&COMPILER);
+    command
+        .args(["check", "app"])
+        .env("GIT_ALLOW_PROTOCOL", "http")
+        .env("SSH_ASKPASS", &window)
+        .env("no_proxy", "127.0.0.1");
+    let run = ended(&mut command, &remotes.root);
+    assert_eq!(run.status, Some(1), "{}", run.stderr);
+    assert!(
+        run.stderr.contains("v1.0.0 is not fetched\n    fatal: "),
+        "{}",
+        run.stderr
+    );
+    assert!(!ran.exists(), "{}", remotes.read("ran"));
+}
+
+/// `git` says by variables which repository is meant to a hook of its own, and that may run hype.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_repository_of_a_hook_is_left_alone() {
+    let remotes = Remotes::new("hook");
+    let hash = remotes.release(
+        "a",
+        "v1.0.0",
+        &[("package.hype", &manifest("a", "1.0.0", ""))],
+    );
+    remotes.commit("elsewhere", &[("a.txt", "a")]);
+    let elsewhere = remotes.root.join("remotes/elsewhere");
+    remotes.write(&[
+        (
+            "app/package.hype",
+            &app(&format!("a: {}", entry("a", "v1.0.0", &hash)), ""),
+        ),
+        ("app/src/main.hype", "fn main() { }\n"),
+    ]);
+    // `git` gives its options so too, and these are the test's address.
+    let config = remotes.read("gitconfig");
+    let base = config.split('"').nth(1).unwrap();
+    remotes.write(&[("gitconfig", "")]);
+    let options = [
+        ("GIT_CONFIG_COUNT", "1"),
+        ("GIT_CONFIG_KEY_0", &format!("url.{base}.insteadOf")),
+        ("GIT_CONFIG_VALUE_0", "https://example.org/"),
+    ];
+    let before = remotes.read("remotes/elsewhere/.git/config");
+    let known = remotes.git(&elsewhere, &["rev-parse", "--local-env-vars"]);
+    let known: Vec<&str> = known.lines().collect();
+    assert!(known.contains(&"GIT_DIR"), "{known:?}");
+    let mut hook = remotes.command(&COMPILER);
+    hook.args(["check", "app"]).envs(options);
+    let of_options = ["GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"];
+    for variable in known
+        .iter()
+        .chain(&["GIT_NAMESPACE", "GIT_QUARANTINE_PATH"])
+    {
+        if !of_options.contains(variable) {
+            hook.env(variable, elsewhere.join(".git"));
+        }
+    }
+    let fetching = "fetching `https://example.org/a` v1.0.0\n";
+    assert_eq!(ended(&mut hook, &remotes.root), gave(0, "", fetching));
+    assert_eq!(remotes.read("remotes/elsewhere/.git/config"), before);
+}
+
+/// How often `git` fetches is what it writes of itself. A server of the first protocol gives a commit by its name
+/// only where a branch or a tag is at it.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn all_there_is_is_fetched_only_after_a_refusal() {
+    let remotes = Remotes::new("refusal");
+    let config = remotes.read("gitconfig");
+    remotes.write(&[
+        ("gitconfig", &format!("{config}[protocol]\n\tversion = 0\n")),
+        ("app/src/main.hype", "fn main() { }\n"),
+    ]);
+    let commit = remotes.commit("a", &[("package.hype", &manifest("a", "1.0.0", ""))]);
+    remotes.commit("a", &[]);
+    let trace = remotes.root.join("trace");
+    for (name, status, fetches) in [("a", 0, 2), ("nowhere", 1, 1)] {
+        let entry = format!(
+            "a: (git: \"https://example.org/{name}\", name: \"mona.a\", commit: \"{}\", hash: \"{}\")",
+            commit.id, commit.hash
+        );
+        remotes.write(&[("app/package.hype", &app(&entry, "")), ("trace", "")]);
+        let mut command = remotes.command(&COMPILER);
+        command.args(["check", "app"]).env("GIT_TRACE", &trace);
+        let run = ended(&mut command, &remotes.root);
+        assert_eq!(run.status, Some(status), "{name}: {}", run.stderr);
+        let calls = remotes.read("trace");
+        let count = calls
+            .lines()
+            .filter(|it| it.contains("built-in: git fetch "))
+            .count();
+        assert_eq!(count, fetches, "{name}: {calls}");
+        fs::remove_dir_all(remotes.root.join("cache")).unwrap();
+    }
+}
+
+/// More than one command names, two with the same content.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_release_of_many_files_arrives_whole() {
+    let remotes = Remotes::new("many");
+    let texts: Vec<(String, String)> = (0..500)
+        .map(|at| {
+            let value = if at == 499 { 0 } else { at };
+            (
+                format!("src/n{at}.hype"),
+                format!("export fn number() -> u16 {{ {value} }}\n"),
+            )
+        })
+        .collect();
+    let text = manifest("a", "1.0.0", "");
+    let mut files = vec![("package.hype", &*text)];
+    files.extend(texts.iter().map(|(path, text)| (&**path, &**text)));
+    let hash = content_hash(&files);
+    for (path, text) in &files {
+        remotes.write(&[(&format!("remotes/a/{path}"), text)]);
+    }
+    let folder = remotes.root.join("remotes/a");
+    for args in [
+        &["init", "--quiet"][..],
+        &["add", "."],
+        &["commit", "--quiet", "-m", "x"],
+        &["tag", "v1.0.0"],
+    ] {
+        remotes.git(&folder, args);
+    }
+    remotes.write(&[
+        (
+            "app/package.hype",
+            &app(&format!("a: {}", entry("a", "v1.0.0", &hash)), ""),
+        ),
+        ("app/src/main.hype", "fn main() { }\n"),
+    ]);
+    let fetching = "fetching `https://example.org/a` v1.0.0\n";
+    assert_eq!(remotes.hype(&["check", "app"]), gave(0, "", fetching));
+    for (path, text) in files {
+        let kept = format!("cache/repositories/{}/{path}", &hash[3..]);
+        assert_eq!(remotes.read(&kept), text, "{path}");
+    }
+}
+
 /// `git` runs `ssh` where a person's `insteadOf` says so, for an address of `https` too.
 #[cfg(unix)]
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn ssh_asks_nobody_and_does_not_wait_for_ever() {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let remotes = Remotes::new("ssh");
-    let program = remotes.root.join("bin/ssh");
+    program(
+        &remotes.root.join("bin/ssh"),
+        "#!/bin/sh\necho \"$@\" >> \"$SSH_LOG\"\nexit 255\n",
+    );
     remotes.write(&[
-        (
-            "bin/ssh",
-            "#!/bin/sh\necho \"$@\" >> \"$SSH_LOG\"\nexit 255\n",
-        ),
         (
             "gitconfig",
             "[url \"ssh://git@localhost/\"]\n\tinsteadOf = https://example.org/\n",
@@ -329,7 +563,6 @@ fn ssh_asks_nobody_and_does_not_wait_for_ever() {
         ),
         ("app/src/main.hype", MAIN),
     ]);
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
     let path = env::var("PATH").unwrap();
     let path = format!("{}:{path}", remotes.root.join("bin").display());
     let mut command = remotes.command(&COMPILER);
@@ -408,7 +641,7 @@ fn the_highest_version_that_is_asked_for_is_taken() {
     let run = remotes.hype(&["run", "app"]);
     // 112 - 110.
     assert_eq!((run.status, &*run.stdout), (Some(2), ""), "{}", run.stderr);
-    assert_eq!(remotes.cached("packages").len(), 3);
+    assert_eq!(remotes.cached("repositories").len(), 3);
 }
 
 #[test]
@@ -483,7 +716,7 @@ fn a_release_that_cannot_be_used_says_why() {
     // What was not whole is not kept, nor is what it was made in.
     let mut kept = [&hash[3..], &bare[3..]];
     kept.sort_unstable();
-    assert_eq!(remotes.cached("packages"), kept);
+    assert_eq!(remotes.cached("repositories"), kept);
     assert_eq!(remotes.cached("scratch"), [""; 0]);
 
     // One name, two repositories.
@@ -505,16 +738,8 @@ fn a_release_that_cannot_be_used_says_why() {
         "app/package.hype",
         &app(&format!("a: {}", entry("a", "v1.0.0", &hash)), ""),
     )]);
-    // As a hook of `git` runs it, whose repository is another.
-    let elsewhere = remotes.root.join("elsewhere");
-    let mut hook = remotes.command(&COMPILER);
-    hook.args(["check", "app"]);
-    for variable in ["GIT_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"] {
-        hook.env(variable, &elsewhere);
-    }
     let fetching = "fetching `https://example.org/a` v1.0.0\n";
-    assert_eq!(ended(&mut hook, &remotes.root), gave(0, "", fetching));
-    assert!(!elsewhere.exists());
+    assert_eq!(remotes.hype(&["check", "app"]), gave(0, "", fetching));
     fs::remove_dir_all(remotes.root.join("cache")).unwrap();
     let mut without = remotes.command(&COMPILER);
     without.args(["check", "app"]).env("PATH", "");
@@ -630,6 +855,29 @@ fn a_folder_or_a_pin_takes_the_place_of_a_release() {
     }
     // A pin takes the place of a folder too.
     assert_eq!(run(&both, &pin), well(10));
+
+    // It takes the place of a member of the workspace, for the members too.
+    let value = |pins: &str| {
+        remotes.write(&[
+            (
+                "both/workspace.hype",
+                &format!("members = [\"a\", \"app\"]\ndependencies = (a: (path: \"a\"))\n{pins}"),
+            ),
+            ("both/a/package.hype", &manifest("a", "1.0.0", "")),
+            ("both/a/src/number.hype", &number("5")),
+            (
+                "both/app/package.hype",
+                "name = \"mona.app\"\ndependencies = (a: workspace)\n",
+            ),
+            ("both/app/src/main.hype", MAIN),
+        ]);
+        let run = remotes.hype_in("both", &["run", "app"]);
+        assert_eq!(run.stderr, "");
+        run.status
+    };
+    assert_eq!(value(""), Some(5));
+    assert_eq!(value(&pin), Some(10));
+    assert_eq!(value("pins = (a: (path: \"../a\"))\n"), Some(20));
 
     // A pin of a package that is itself pinned away, by its repository being gone, is not fetched.
     fs::remove_dir_all(remotes.root.join("cache")).unwrap();
@@ -919,11 +1167,28 @@ fn a_tag_that_is_moved_has_another_history() {
     };
     let after = tagged("2");
     assert_eq!(run(&after).status, Some(2));
+    // What the tag named is fetched again where it is not known.
+    let cache = remotes.root.join("cache");
+    for kind in ["commits", "histories"] {
+        fs::remove_dir_all(cache.join(kind)).unwrap();
+    }
+    let found = run(&after);
+    let fetching = "fetching `https://example.org/a` v1.0.0\n";
+    assert_eq!((found.status, &*found.stderr), (Some(2), fetching));
+    remotes.git(&folder, &["branch", "old"]);
     remotes.git(
         &folder,
         &["checkout", "--quiet", "--force", "-b", "side", &root.id],
     );
     let beside = tagged("3");
+    // It is moved, and what is stated is what it named before.
+    fs::remove_dir_all(cache.join("histories")).unwrap();
+    assert_eq!(run(&after), gave(2, "", ""));
+    fs::remove_dir_all(&cache).unwrap();
+    let found = run(&after);
+    assert_eq!(found.status, Some(1));
+    let other = "holds something else than is stated";
+    assert!(found.stderr.contains(other), "{}", found.stderr);
     let found = run(&beside);
     assert_eq!(found.status, Some(1));
     assert!(
@@ -961,7 +1226,7 @@ fn builds_at_once_fetch_a_release_side_by_side() {
     for mut run in runs {
         assert_eq!(run.wait().unwrap().code(), Some(0));
     }
-    assert_eq!(remotes.cached("packages").len(), 1);
+    assert_eq!(remotes.cached("repositories").len(), 1);
     assert_eq!(remotes.cached("scratch"), [""; 0]);
     assert_eq!(remotes.hype(&["check", "app"]), printed(""));
 }

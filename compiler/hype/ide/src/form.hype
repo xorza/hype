@@ -176,6 +176,10 @@ impl Written {
         self.pieces.push(Piece.Text(String.from(self.form.program.heap, text)))
     }
 
+    pub fn piece(self: &mut Self, piece: Piece) {
+        self.pieces.push(piece.move())
+    }
+
     /// `node` as it is written.
     pub fn kept(self: &mut Self, node: NodeId) {
         let form = self.form

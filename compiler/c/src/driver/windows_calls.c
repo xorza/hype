@@ -135,6 +135,14 @@ static void file_information(System *io, uint64_t file, Word dest) {
     write_bits(bytes + 36, 4, info.size);
     fill_bytes(io, dest, (Text){(const char *)bytes, sizeof(bytes)});
 }
+/* `FILE_TYPE_DISK`, or `FILE_TYPE_CHAR`: a stream is a device, whose read of nothing is its end. */
+static uint64_t file_type(System *io, uint64_t file) {
+    HostInfo info;
+    if (file <= 2) {
+        return 2;
+    }
+    return !file_info(io, file, &info) ? 0 : info.mode == MODE_OTHER ? 2 : 1;
+}
 static uint64_t give_path(System *io, const char *path, Word dest, Word length) {
     const uint64_t capacity = number(io, length);
     if (refused(io)) {
@@ -256,6 +264,8 @@ bool windows_call(System *io, External call, Word *result) {
     } else if (returns_integer(call, "u32")) {
         if (named(call, "GetLastError", 0)) {
             result->bits = io->last_error;
+        } else if (named(call, "GetFileType", 1)) {
+            result->bits = file_type(io, number(io, a[0]));
         } else if (named(call, "GetFileAttributesW", 1)) {
             HostInfo info;
             failure = UINT32_MAX;

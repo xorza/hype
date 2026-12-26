@@ -2,6 +2,7 @@
 //! for: a path's parts are its text's. On Windows it may start with a drive, `C:`, or a share, `//server/share`.
 
 use alloc.Alloc
+use cmp.min
 use marker.Copy
 use panic.assert
 use string.String
@@ -64,7 +65,7 @@ export fn join[A: Alloc](alloc: A, folder: &Str, path: &Str) -> String[A] {
         // `C:/a` is not what `a` is in the folder `C:`.
         let is_bare = above.volume == bytes.len() && !above.is_absolute
         if !is_bare && !is_separator(bytes[bytes.len() - 1]) {
-            joined.append("/")
+            joined.append(if has_mark(bytes) { "\\" } else { "/" })
         }
     }
     joined.append(path)
@@ -77,12 +78,16 @@ export fn is_inside(folder: &Str, path: &Str) -> bool {
     let rest = path.strip_prefix(folder) else { return false }
     let rest = rest.as_bytes()
     let bytes = folder.as_bytes()
-    let is_whole = bytes.is_empty() || is_separator(bytes[bytes.len() - 1])
-    if is_whole {
-        !rest.is_empty() && !is_separator(rest[0])
-    } else {
-        rest.len() > 1 && is_separator(rest[0])
+    // One with no name is where the program runs, which holds nothing that says where it is by itself.
+    if bytes.is_empty() {
+        return !rest.is_empty() && root(rest).len == 0
     }
+    mut names = 0_usize
+    while names < rest.len() && is_separator(rest[names]) {
+        names += 1
+    }
+    // A separator is at the end of the one or at the start of the other.
+    names < rest.len() && is_separator(bytes[bytes.len() - 1]) != (names > 0)
 }
 
 fn is_separator(byte: u8) -> bool {
@@ -111,7 +116,13 @@ fn root(path: &[u8]) -> Root {
     Root(volume:, len:, is_absolute:)
 }
 
-/// The bytes of `C:` or of `//server/share` at the start of a path, or 0.
+/// Whether a path starts with `\\?\`, after which Windows takes each byte as it is written, so a `/` parts no names.
+fn has_mark(path: &[u8]) -> bool {
+    target.os == Os.Windows && path.starts_with("\\\\?\\".as_bytes())
+}
+
+/// The bytes of `C:` or of `//server/share` at the start of a path, or 0. After a mark the first is
+/// `\\?\C:` and the second `\\?\UNC\server\share`.
 @when(target.os == Os.Windows)
 fn volume_len(path: &[u8]) -> usize {
     if path.len() < 2 {
@@ -128,7 +139,14 @@ fn volume_len(path: &[u8]) -> usize {
         return 0
     }
     let share = name_end(path, server + 1)
-    if share == server + 1 { 0 } else { share }
+    if share == server + 1 {
+        return 0
+    }
+    if has_mark(path) && &path[server + 1..share] == "UNC".as_bytes() {
+        let server = name_end(path, min(share + 1, path.len()))
+        return name_end(path, min(server + 1, path.len()))
+    }
+    share
 }
 
 /// Where the name that starts at `start` ends.
@@ -178,6 +196,10 @@ test "a path is inside of the folder it starts with" {
         (folder: "/", path: "/a", is_inside: true),
         (folder: "", path: "a", is_inside: true),
         (folder: "", path: "/a", is_inside: false),
+        (folder: "", path: "", is_inside: false),
+        (folder: "", path: "C:\\x", is_inside: !is_windows),
+        (folder: "/w", path: "/w//", is_inside: false),
+        (folder: "/w", path: "/w//a", is_inside: true),
         (folder: "C:\\ws", path: "C:\\ws\\pkg/src/main.hype", is_inside: is_windows),
         (folder: "C:\\ws", path: "C:\\ws/src/main.hype", is_inside: true),
         (folder: "C:\\", path: "C:\\ws", is_inside: is_windows),

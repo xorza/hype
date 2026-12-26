@@ -12,7 +12,7 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use enums.{AlertDescription, ContentType, ProtocolVersion}
 use error.{Error, InvalidMessage, PeerMisbehaved, alert_of_message}
-use msgs.deframer.buffers.{BufferProgress, DeframerVecBuffer}
+use msgs.deframer.buffers.{BufferProgress, DeframerVecBuffer, MAX_HANDSHAKE_SIZE}
 use msgs.deframer.handshake.HandshakeDeframer
 use msgs.deframer.next_record
 use msgs.message.{InboundPlainMessage, Message, MessageSpan}
@@ -210,6 +210,12 @@ impl[S: Handler] ConnectionCore[S] {
                 let passed_over = at - buffer_progress.processed
                 buffer_progress.add_processed(passed_over)
                 buffer_progress.add_discard(passed_over)
+                // The records of a message may take more room than it does, and what they leave is not to be had anew before its end.
+                if !self.hs_deframer.is_aligned() && buffer.len() >= MAX_HANDSHAKE_SIZE {
+                    fail self.handle_deframe_error(
+                        Error.InvalidMessage(InvalidMessage.HandshakePayloadTooLarge),
+                    )
+                }
                 return None
             }
             at = record.end
@@ -261,7 +267,9 @@ impl[S: Handler] ConnectionCore[S] {
                 buffer,
                 buffer_progress.processed,
             )
-            self.hs_deframer.coalesce(buffer)?
+            self.hs_deframer.coalesce(buffer) catch e {
+                fail self.handle_deframe_error(Error.InvalidMessage(e))
+            }
             self.common_state.aligned_handshake = self.hs_deframer.is_aligned()
 
             if self.hs_deframer.has_message_ready() {

@@ -155,6 +155,7 @@ export enum PeerMisbehaved {
     IllegalHelloRetryRequestWithEmptyCookie,
     IllegalHelloRetryRequestWithNoChanges,
     IllegalHelloRetryRequestWithOfferedGroup,
+    IllegalHelloRetryRequestWithTooLongCookie,
     IllegalHelloRetryRequestWithUnofferedCipherSuite,
     IllegalHelloRetryRequestWithUnofferedNamedGroup,
     IllegalHelloRetryRequestWithUnsupportedVersion,
@@ -205,6 +206,7 @@ export enum PeerMisbehaved {
     UnsolicitedEncryptedExtension,
     UnsolicitedServerHelloExtension,
     WrongGroupForKeyShare,
+    WrongSessionIdEcho,
 }
 
 /// The set of cases where we failed to make a connection because a peer doesn't support a TLS version/feature we require.

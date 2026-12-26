@@ -14,7 +14,7 @@ pub trait Point: Copy {
     /// prime.
     fn order() -> &[u8]
 
-    /// The point that the compressed, uncompressed or infinity value `b` encodes, by SEC 1, Version 2.0, Section 2.3.4,
+    /// The point that the uncompressed or infinity value `b` encodes, by SEC 1, Version 2.0, Section 2.3.4,
     /// or `None` where it is not on the curve.
     fn from_bytes(b: &[u8]) -> Option[Self]
 

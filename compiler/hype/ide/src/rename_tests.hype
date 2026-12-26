@@ -17,7 +17,7 @@ use target.platform.Target
 use writing_tests.unmarked
 
 /// A checked program of a package in `/w` that depends on one in `/other`.
-fn program(heap: Heap, main: &Str, shapes: &Str) -> Program {
+pub fn program(heap: Heap, main: &Str, shapes: &Str) -> Program {
     mut program = unchecked(heap, NAMED, main, shapes)
     program.check()
     program
@@ -381,13 +381,25 @@ test "an option is one name in the manifest and the code" fn(heap: Heap) {
     )
 }
 
+/// Where one of what is at `cursor` of the main file is meant, as ` file:line:column` each.
+fn places(program: &Program, cursor: usize, has_declaration: bool) -> String {
+    mut places = String.new(program.heap)
+    for place in &references(program, MAIN, cursor, has_declaration) {
+        let source = &program.files()[place.file]
+        let at = source.line_col(place.span.start())
+        let name = source.name().strip_prefix("/w/src/") else source.name()
+        places.append(" ${name}:${at.line + 1}:${at.col + 1}")
+    }
+    places
+}
+
 test "references are of every file" fn(heap: Heap) {
     let text =
         "use shapes.{Area, free}\nstruct S { }\nimpl Area for S { fn area(self: &Self) { free() } }\nfn f(s: S) { s.ar|ea() }\n"
     let shapes =
         "pub trait Area { fn area(self: &Self) }\npub fn free() { }\nfn g[T: Area](t: T) { t.area() }\n"
     let (text:, cursor:) = unmarked(heap, text)
-    let program = program(heap, text.as_str(), shapes)
+    let areas = program(heap, text.as_str(), shapes)
     for (has_declaration:, expected:) in &[
         (
             has_declaration: true,
@@ -395,13 +407,24 @@ test "references are of every file" fn(heap: Heap) {
         ),
         (has_declaration: false, expected: " main.hype:4:16 shapes.hype:3:25"),
     ] {
-        mut places = String.new(heap)
-        for place in &references(&program, MAIN, cursor, *has_declaration) {
-            let source = &program.files()[place.file]
-            let at = source.line_col(place.span.start())
-            let name = source.name().strip_prefix("/w/src/") else source.name()
-            places.append(" ${name}:${at.line + 1}:${at.col + 1}")
-        }
-        assert(places.as_str() == *expected)
+        assert(places(&areas, cursor, *has_declaration).as_str() == *expected)
+    }
+    // A constant in a method of an `impl` is no item of its trait.
+    for (text:, expected:) in &[
+        (
+            text:
+                "use shapes.One\nstruct S { }\nimpl One for S { type Item = u8\n    fn one(self: &Self) -> Self.It|em { comptime Item = 3_u8\n        Item } }\n",
+            expected: " main.hype:3:23 main.hype:4:33 shapes.hype:1:22 shapes.hype:2:33",
+        ),
+        (
+            text:
+                "use shapes.One\nstruct S { }\nimpl One for S { type Item = u8\n    fn one(self: &Self) -> Self.Item { comptime It|em = 3_u8\n        Item } }\n",
+            expected: " main.hype:4:49 main.hype:5:9",
+        ),
+    ] {
+        let (text:, cursor:) = unmarked(heap, *text)
+        let shapes = "pub trait One { type Item\n    fn one(self: &Self) -> Self.Item }\n"
+        let ones = program(heap, text.as_str(), shapes)
+        assert(places(&ones, cursor, true).as_str() == *expected)
     }
 }

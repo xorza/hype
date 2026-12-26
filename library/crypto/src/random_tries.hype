@@ -1,0 +1,41 @@
+//! How often random bytes are asked for until they are a number below the order of a curve.
+
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.sync.Atomic
+use ecdh
+use ecdsa
+use std.random.Random
+
+/// Bytes that are random are no such number with a chance of 2^-32 at most, that of P-256, so a source that gives none in so many
+/// tries is broken, and may give the same ones for ever.
+pub comptime TRIES_MAX = 4_u32
+
+pub fn no_random() -> Never {
+    panic("the source of random numbers gives none that fits")
+}
+
+/// Gives ones alone for `late` words, and then each time the same other one.
+@when(test)
+struct Late { late: usize, asked: Atomic[usize] }
+
+impl Random for Late {
+    fn bits(self: &Self) -> u64 {
+        if self.asked.add(1) < self.late { !0 } else { 0x0123_4567_89ab_cdef }
+    }
+}
+
+test "a key is of the first bytes that are one, up to the fourth" {
+    let after = |late: usize| Late(late:, asked: Atomic.new(0))
+    // The words of three tries.
+    for (by_ecdh:, by_ecdsa:, words:) in &[
+        (by_ecdh: ecdh.Curve.P256, by_ecdsa: ecdsa.Curve.P256, words: 3 * 4_usize),
+        (by_ecdh: ecdh.Curve.P384, by_ecdsa: ecdsa.Curve.P384, words: 3 * 6),
+    ] {
+        let first = with Random = after(0) { ecdh.PrivateKey.generate(*by_ecdh) }
+        let fourth = with Random = after(*words) { ecdh.PrivateKey.generate(*by_ecdh) }
+        assert(fourth.as_bytes() == first.as_bytes())
+        let fourth = with Random = after(*words) { ecdsa.PrivateKey.generate(*by_ecdsa) }
+        assert(fourth.as_bytes() == first.as_bytes())
+    }
+}

@@ -1,6 +1,7 @@
 //! Starts itself as a child in each way there is, by the name of what the child is to do. It says
 //! what it has seen, one line each.
 
+use bare.status_of_bare
 use core.alloc.Heap
 use core.io_error.IoError
 use core.panic.{assert, panic}
@@ -53,6 +54,13 @@ fn main(heap: Heap) -> Result[u8, IoError]
     assert(given.output.as_str() == "input 0, file 7 none\n")
     Out.print("no other file")
     inputs(heap, this)?
+
+    comptime if target.os == Os.Windows {
+        assert(status_of_bare(heap, this, "bare") == 5)
+        let file = File.open("bare", OpenMode.Read)?
+        defer file.close()
+        assert(file.read_all(heap)?.is_empty())
+    }
 
     let child = start(this, &["say"], None, Streams.Shared)?
     assert(child.wait()? == Ended.Exited(0))
@@ -163,26 +171,42 @@ fn variables(heap: Heap, this: &Str) -> Result[(), IoError]
     let path = Env.var("PATH") catch _ { panic("not UTF-8") }
     let path = path else { panic("each system sets it") }
     let args = ["vars", "PATH", "HYPE_A", "HYPE_B", "HYPE_C"]
-    let vars = [Variable(name: "HYPE_A", value: "a = é"), Variable(name: "HYPE_B", value: "")]
+    let vars = [
+        Variable(name: "HYPE_A", value: Some("a = é")),
+        Variable(name: "HYPE_B", value: Some("")),
+    ]
     let command = Command(program: this, args: &args, vars: &vars, streams: Streams.Read(&[]))
     let given = read(heap, Child.start(&command)?, 4096)?
     let expected = String.from(heap, "PATH: ${path}\nHYPE_A: a = é\nHYPE_B: \nHYPE_C: none\n")
     assert(given.output == expected)
     // One that is set takes the place of the one there is, whose name Windows writes `Path`.
-    let vars = [Variable(name: "PATH", value: "x"), Variable(name: "HYPE_B", value: "b")]
+    let vars = [
+        Variable(name: "PATH", value: Some("x")),
+        Variable(name: "HYPE_B", value: Some("b")),
+    ]
     let command = Command(program: this, args: &args, vars: &vars, streams: Streams.Read(&[]))
     let given = read(heap, Child.start(&command)?, 4096)?
     assert(given.output.as_str() == "PATH: x\nHYPE_A: none\nHYPE_B: b\nHYPE_C: none\n")
+    // The child it starts gets none of what it was given itself.
+    let vars = [
+        Variable(name: "HYPE_A", value: Some("a")),
+        Variable(name: "HYPE_B", value: Some("b")),
+    ]
+    let args = ["without", "HYPE_A", "HYPE_B", "HYPE_C"]
+    let command = Command(program: this, args: &args, vars: &vars, streams: Streams.Read(&[]))
+    let given = read(heap, Child.start(&command)?, 4096)?
+    assert(given.output.as_str() == "PATH: none\nHYPE_A: a\nHYPE_B: none\nHYPE_C: none\n")
     let wrong = [
-        Variable(name: "", value: "a"),
-        Variable(name: "a=b", value: "a"),
-        Variable(name: "a\0b", value: "a"),
-        Variable(name: "a", value: "a\0b"),
-        Variable(name: "PATH", value: "x"),
+        Variable(name: "", value: Some("a")),
+        Variable(name: "a=b", value: Some("a")),
+        Variable(name: "a\0b", value: Some("a")),
+        Variable(name: "a", value: Some("a\0b")),
+        Variable(name: "PATH", value: Some("x")),
+        Variable(name: "PATH", value: None),
     ]
     for nth in 0..wrong.len() {
         let one = Variable(name: wrong[nth].name, value: wrong[nth].value)
-        let vars = [Variable(name: "PATH", value: "x"), one.move()]
+        let vars = [Variable(name: "PATH", value: Some("x")), one.move()]
         let command = Command(program: this, vars: &vars, streams: Streams.Read(&[]))
         match Child.start(&command) {
             Ok(child) => {
@@ -339,7 +363,7 @@ fn not_started(this: &Str) -> Result[(), IoError]
         assert(why_not(this, &[], Some("no such folder"), *streams) == IoError.NotFound)
     }
     // `cmd.exe` would run it, whether or not it is there.
-    for program in &["a.bat", "a.CMD", "a.bat. ."] {
+    for program in &["a.bat", "a.CMD", "a.bat. .", "a.bat/.", "a.bat/x/..", "A.BAT "] {
         let why = why_not(*program, &[], None, Streams.Read(&[]))
         let is_windows = target.os == Os.Windows
         assert(why == (if is_windows { IoError.InvalidPath } else { IoError.NotFound }))

@@ -198,8 +198,9 @@ fn acts_with(program: &Program, ty: TyId, params: Params, seen: &mut Set[DefId])
             let start = program.generics[def].start()
             let args = program.types.args.get(args)
             for nth in 0..args.len() {
-                // What it holds behind a pointer ends with it.
-                let is_held = own || program.generic_params[start + nth].held.by_value
+                // What it holds behind a pointer ends with it, as the elements of a `Vec` do.
+                let is_held = program.destroys.contains(&def) ||
+                    program.generic_params[start + nth].held.by_value
                 if args[nth] is .Ty(arg) && is_held && acts_with(program, arg, params, seen) {
                     return true
                 }

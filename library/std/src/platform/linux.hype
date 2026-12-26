@@ -3,31 +3,36 @@
 
 @when(target.os == Os.Linux) module
 
+use core.alloc.Heap
 use core.io_error.IoError
 use core.iter.DoubleEndedIterator
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.ptr.from_address
 use core.target
 use core.target.Os
-use fs.{FileInfo, OpenMode}
+use fs.{FileInfo, FileKind, Fs, OpenMode, make_empty}
 use intrinsics.{
     atomic_compare_swap, atomic_load, atomic_store, atomic_swap, clone, signal_return, syscall,
 }
 use platform.buffer.{SIZE, new_buffer}
 use platform.posix
-use platform.system.{FAULT_STACK, Moved}
+use platform.system.{FAULT_STACK, Itself, Tried, Wanted}
 use time.Time
 
 comptime FCNTL = number(25, 72)
 comptime F_GETFD = 1_usize
 comptime MKDIRAT = number(34, 258)
 comptime UNLINKAT = number(35, 263)
+@when(test)
+comptime SYMLINKAT = number(36, 266)
 comptime RENAMEAT2 = number(276, 316)
 comptime RENAME_NOREPLACE = 1_usize
 comptime OPENAT = number(56, 257)
 comptime FACCESSAT = number(48, 269)
 comptime CLOSE = number(57, 3)
 comptime GETDENTS64 = number(61, 217)
+pub(parent) comptime LSEEK = number(62, 8)
+comptime PPOLL = number(73, 271)
 comptime READ = number(63, 0)
 comptime WRITE = number(64, 1)
 comptime READLINKAT = number(78, 267)
@@ -56,6 +61,7 @@ pub fn number(aarch64: usize, x86_64: usize) -> usize {
 /// The folder a path with no `/` first starts at: the program's own.
 comptime AT_FDCWD = -100_i32
 comptime AT_REMOVEDIR = 0x200_usize
+comptime AT_SYMLINK_NOFOLLOW = 0x100_usize
 comptime X_OK = 1_usize
 comptime O_WRONLY = 0x1_usize
 comptime O_RDWR = 0x2_usize
@@ -66,6 +72,8 @@ comptime O_APPEND = 0x400_usize
 comptime O_CLOEXEC = 0x80000_usize
 /// Of a folder alone.
 comptime O_DIRECTORY = number(0x4000, 0x10000)
+/// Of what is no link.
+comptime O_NOFOLLOW = number(0x8000, 0x20000)
 /// To be named alone, which takes no right to read it.
 comptime O_PATH = 0x200000_usize
 /// Whom a new file is read and written by: everyone, less what the user's mask takes away.
@@ -168,10 +176,22 @@ fn open_by(path: &Str, flags: usize, mode: usize) -> Result[i32, IoError] {
 
 /// The call `number`, given a path and what follows it.
 fn at_path(number: usize, path: &Str, a: usize, b: usize, c: usize) -> Result[usize, IoError] {
-    let folder = usize.wrapping_from(AT_FDCWD)
+    below(AT_FDCWD, number, path.as_bytes(), a, b, c)
+}
+
+/// As `at_path`, of a path that starts at an open folder.
+fn below(
+    folder: i32,
+    number: usize,
+    path: &[u8],
+    a: usize,
+    b: usize,
+    c: usize,
+) -> Result[usize, IoError] {
+    let folder = usize.wrapping_from(folder)
     let path = posix.zero_ended(path)
     let path = path.as_slice().as_ptr().address()
-    result(unsafe { syscall(number, folder, path, a, b, c, 0) })
+    posix.whole(|| result(unsafe { syscall(number, folder, path, a, b, c, 0) }))
 }
 
 pub(parent) unsafe fn info(path: &Str) -> Result[FileInfo, IoError] {
@@ -202,24 +222,107 @@ pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoErr
     unsafe {
         let folder = open_by(path, O_DIRECTORY, 0)?
         defer close(folder)
-        mut buffer = new_buffer()
-        loop {
-            let start = buffer.as_mut_slice().as_mut_ptr().address()
-            let len = result(syscall(GETDENTS64, usize.from(folder), start, SIZE, 0, 0, 0))?
-            if len == 0 {
-                break
-            }
-            // Each a `linux_dirent64`: 16 bytes of two numbers, two of its length, one of its kind, and
-            // the name.
-            mut at = 0_usize
-            while at < len {
-                give(posix.text_in(&buffer, at + 19))
-                let bytes = buffer.as_slice()
-                at += usize.from(bytes[at + 16]) + usize.from(bytes[at + 17]) * 256
-            }
-        }
-        Ok(())
+        read_entries(folder, |name, _| {
+            give(name)
+            Ok(())
+        })
     }
+}
+
+/// Gives each name in an open folder, from where it was read to, and the kind the disk tells of it, a `DT_`.
+fn read_entries(
+    folder: i32,
+    give: &mut fn(&[u8], u8) -> Result[(), IoError],
+) -> Result[(), IoError] {
+    mut buffer = new_buffer()
+    loop {
+        let start = buffer.as_mut_slice().as_mut_ptr().address()
+        let len = result(unsafe { syscall(GETDENTS64, usize.from(folder), start, SIZE, 0, 0, 0) })?
+        if len == 0 {
+            return Ok(())
+        }
+        // Each a `linux_dirent64`: 16 bytes of two numbers, two of its length, one of its kind, and
+        // the name.
+        mut at = 0_usize
+        while at < len {
+            let bytes = buffer.as_slice()
+            give(posix.text_in(&buffer, at + 19), bytes[at + 18])?
+            at += usize.from(bytes[at + 16]) + usize.from(bytes[at + 17]) * 256
+        }
+    }
+}
+
+/// Of `dirent.h`.
+comptime DT_UNKNOWN = 0_u8
+comptime DT_DIR = 4_u8
+
+/// Opens a folder below another, or below the program's own, to read its names. A link is `NotAFolder`.
+fn open_folder(folder: i32, path: &[u8]) -> Result[i32, IoError] {
+    match below(folder, OPENAT, path, O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC, 0, 0) {
+        Ok(file) => Ok(i32.from(file)),
+        // `ELOOP`.
+        Err(.Other(40)) => fail IoError.NotAFolder,
+        Err(why) => fail why,
+    }
+}
+
+pub(parent) unsafe fn open_top(path: &Str) -> Result[usize, IoError] {
+    Ok(usize.from(open_folder(AT_FDCWD, path.as_bytes())?))
+}
+
+pub(parent) unsafe fn open_below(folder: usize, name: &[u8]) -> Result[usize, IoError] {
+    Ok(usize.from(open_folder(i32.from(folder), name)?))
+}
+
+pub(parent) unsafe fn read_names(
+    folder: usize,
+    is_again: bool,
+    give: &mut fn(&[u8], bool) -> Result[(), IoError],
+) -> Result[(), IoError] {
+    let file = i32.from(folder)
+    if is_again {
+        result(unsafe { syscall(LSEEK, folder, 0, 0, 0, 0, 0) })?.drop()
+    }
+    read_entries(file, |name, kind| {
+        let is_folder = if kind == DT_UNKNOWN {
+            is_folder_below(file, name)?
+        } else {
+            kind == DT_DIR
+        }
+        give(name, is_folder)
+    })
+}
+
+/// Whether what has a name in an open folder is a folder, and no link to one.
+fn is_folder_below(folder: i32, name: &[u8]) -> Result[bool, IoError] {
+    match itself_below(folder, name) {
+        Ok(there) => Ok(there.is_folder),
+        Err(.NotFound) => Ok(false),
+        Err(why) => fail why,
+    }
+}
+
+pub(parent) unsafe fn remove_below(
+    folder: usize,
+    name: &[u8],
+    what: Wanted,
+) -> Result[(), IoError] {
+    let flags = if what == Wanted.Folder { AT_REMOVEDIR } else { 0 }
+    below(i32.from(folder), UNLINKAT, name, flags, 0, 0)?.drop()
+}
+
+@when(test)
+pub(parent) unsafe fn make_link(to: &Str, path: &Str) -> Result[(), IoError] {
+    let to = posix.zero_ended(to.as_bytes())
+    let to = to.as_slice().as_ptr().address()
+    let folder = usize.wrapping_from(AT_FDCWD)
+    let path = posix.zero_ended(path.as_bytes())
+    let path = path.as_slice().as_ptr().address()
+    result(unsafe { syscall(SYMLINKAT, to, folder, path, 0, 0, 0) })?.drop()
+}
+
+pub(parent) unsafe fn close_folder(folder: usize) {
+    unsafe { close(i32.from(folder)) }
 }
 
 pub(parent) unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
@@ -234,18 +337,45 @@ pub(parent) unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
     at_path(UNLINKAT, path, AT_REMOVEDIR, 0, 0)?.drop()
 }
 
-pub(parent) unsafe fn rename(from: &Str, to: &Str, what: Moved) -> Result[(), IoError] {
-    let to = posix.zero_ended(to)
-    let to = to.as_slice().as_ptr().address()
-    let folder = usize.wrapping_from(AT_FDCWD)
-    if what == Moved.Folder {
-        match at_path(RENAMEAT2, from, folder, to, RENAME_NOREPLACE) {
-            // `EINVAL`, of a file system that has no such move.
-            Err(.Other(22)) => { },
-            moved => return moved?.drop(),
-        }
+pub(parent) unsafe fn rename_new(from: &Str, to: &Str) -> Result[Tried, IoError] {
+    match rename(from, to, RENAME_NOREPLACE) {
+        Ok(_) => Ok(Tried.Moved),
+        Err(.AlreadyExists) => Ok(Tried.Taken),
+        // `EINVAL`.
+        Err(.Other(22)) => Ok(Tried.Unknown),
+        Err(why) => fail why,
     }
-    at_path(RENAMEAT2, from, folder, to, 0)?.drop()
+}
+
+pub(parent) unsafe fn rename_over(from: &Str, to: &Str) -> Result[(), IoError] {
+    rename(from, to, 0)
+}
+
+fn rename(from: &Str, to: &Str, flags: usize) -> Result[(), IoError] {
+    let to = posix.zero_ended(to.as_bytes())
+    let to = to.as_slice().as_ptr().address()
+    at_path(RENAMEAT2, from, usize.wrapping_from(AT_FDCWD), to, flags)?.drop()
+}
+
+pub(parent) unsafe fn itself(path: &Str) -> Result[Itself, IoError] {
+    itself_below(AT_FDCWD, path.as_bytes())
+}
+
+/// What a path that starts at an open folder leads to, but no link at its end.
+fn itself_below(folder: i32, path: &[u8]) -> Result[Itself, IoError] {
+    mut buffer = new_buffer()
+    let start = buffer.as_mut_slice().as_mut_ptr()
+    below(folder, STATX, path, AT_SYMLINK_NOFOLLOW, STATX_BASIC_STATS, start.address())?.drop()
+    unsafe {
+        Ok(
+            Itself(
+                is_folder: posix.kind_of(start.add(28).cast().read()) == FileKind.Folder,
+                // The two halves of a disk's number.
+                disk: start.add(136).cast().read(),
+                file: start.add(32).cast().read(),
+            ),
+        )
+    }
 }
 
 /// The kernel says where an open file is by a link in `/proc`.
@@ -254,7 +384,7 @@ pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), 
         let file = open_by(path, O_PATH, 0)?
         defer close(file)
         // The digits of its number, from the last.
-        mut link = posix.zero_ended("/proc/self/fd/0000000000")
+        mut link = posix.zero_ended("/proc/self/fd/0000000000".as_bytes())
         mut left = file
         mut digits = 1_usize
         while left >= 10 {
@@ -282,12 +412,46 @@ pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), 
 pub(parent) unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
     let len = into.len()
     let start = into.as_mut_ptr().address()
-    result(unsafe { syscall(READ, usize.wrapping_from(file), start, len, 0, 0, 0) })
+    let number = usize.wrapping_from(file)
+    waited(file, posix.POLLIN, || result(unsafe { syscall(READ, number, start, len, 0, 0, 0) }))
 }
 
 pub(parent) unsafe fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
     let start = bytes.as_ptr().address()
-    result(unsafe { syscall(WRITE, usize.wrapping_from(file), start, bytes.len(), 0, 0, 0) })
+    let len = bytes.len()
+    let number = usize.wrapping_from(file)
+    waited(file, posix.POLLOUT, || result(unsafe { syscall(WRITE, number, start, len, 0, 0, 0) }))
+}
+
+/// As `whole`, of a file that another program may have set not to wait: for that one this waits.
+fn waited(
+    file: i32,
+    event: u64,
+    call: &mut fn() -> Result[usize, IoError],
+) -> Result[usize, IoError] {
+    loop {
+        let given = posix.whole(call)
+        // `EAGAIN`.
+        if given != Err(IoError.Other(11)) {
+            return given
+        }
+        unsafe { poll(&mut [posix.pollfd(file, event)], None) }?
+    }
+}
+
+/// Waits until one of the files has something to say, or `ns` have passed.
+pub(parent) unsafe fn poll(asked: &mut [u64], ns: Option[i64]) -> Result[(), IoError] {
+    let count = asked.len()
+    let start = asked.as_mut_ptr().address()
+    // A `timespec`: the seconds, then the nanoseconds past them. The kernel writes the time that is left there.
+    mut time = [0_i64, 0]
+    mut time_at = 0_usize
+    if ns is Some(ns) {
+        time = [ns / 1_000_000_000, ns % 1_000_000_000]
+        let at: *mut Array[i64, 2] = &mut time
+        time_at = at.address()
+    }
+    posix.whole(|| result(unsafe { syscall(PPOLL, start, count, time_at, 0, 0, 0) }))?.drop()
 }
 
 pub(parent) unsafe fn start() {
@@ -322,6 +486,30 @@ pub unsafe fn action_of(signal: usize) -> Array[u64, 4] {
 pub unsafe fn set_action(signal: usize, action: &Array[u64, 4]) {
     let at = action.as_slice().as_ptr().address()
     unsafe { syscall(RT_SIGACTION, signal, at, 0, 8, 0, 0) }.drop()
+}
+
+@when(test)
+pub(parent) unsafe fn never_wait(file: i32) {
+    unsafe { syscall(FCNTL, usize.from(file), 4, 0x800, 0, 0, 0) }.drop()
+}
+
+/// Has `SIGUSR1` call `entry`, and the system call that it cuts short not begin again.
+@when(test)
+pub(parent) unsafe fn on_cut(entry: u64) {
+    unsafe { set_action(10, &[entry, SA_RESTORER, u64.from(signal_return()), 0]) }
+}
+
+@when(test)
+pub(parent) unsafe fn this_thread() -> u64 {
+    unsafe { thread_id() }
+}
+
+@when(test)
+pub(parent) unsafe fn cut_short(thread: u64) {
+    unsafe {
+        let process = usize.from(syscall(number(172, 39), 0, 0, 0, 0, 0, 0))
+        syscall(number(131, 234), process, usize.from(thread), 10, 0, 0, 0).drop()
+    }
 }
 
 /// Has each request to stop wait that is made of this thread, and gives which signals waited before, for `let_through`.
@@ -438,19 +626,14 @@ pub(parent) unsafe fn wait_signal(word: *mut u64) {
 
 /// How many processors the program may run on.
 pub(parent) unsafe fn processors() -> usize {
-    // A bit each, of 1024 at most, as the C library has them.
-    mut bits: Array[u64, 16] = Array.filled(0)
-    let at: *mut Array[u64, 16] = &mut bits
-    unsafe { syscall(SCHED_GETAFFINITY, 0, 128, at.address(), 0, 0, 0) }.drop()
+    // A bit each, of as many as a kernel is built for at most: with less room it gives an error.
+    mut bits: Array[u64, 128] = Array.filled(0)
+    let at: *mut Array[u64, 128] = &mut bits
+    unsafe { syscall(SCHED_GETAFFINITY, 0, 1024, at.address(), 0, 0, 0) }.drop()
     mut count = 0_usize
     for word in &bits {
-        mut left = *word
-        while left != 0 {
-            left &= left - 1
-            count += 1
-        }
+        count += usize.from(word.count_ones())
     }
-    // More processors than there are bits is an error, which leaves them zero.
     if count == 0 { 1 } else { count }
 }
 
@@ -510,4 +693,20 @@ pub(parent) unsafe fn halt() -> Never {
 /// What a call gave: a failure is the error's number below zero.
 pub(parent) fn result(given: isize) -> Result[usize, IoError] {
     if given < 0 { fail posix.error(i32.from(-given)) } else { Ok(usize.from(given)) }
+}
+
+test "a file whose name is no text is taken away with its folder" fn(
+    heap: Heap,
+) -> Result[(), IoError]
+        uses Fs {
+    make_empty(heap, "build/fs-bytes")?
+    let folder = open_folder(AT_FDCWD, "build/fs-bytes".as_bytes())?
+    let file = below(folder, OPENAT, &[0xff], O_WRONLY | O_CREAT, MODE, 0)?
+    unsafe {
+        close(i32.from(file))
+        close(folder)
+    }
+    assert(Fs.list(heap, "build/fs-bytes") == Err(IoError.NotUtf8))
+    Fs.remove_all(heap, "build/fs-bytes")?
+    assert(Fs.info("build/fs-bytes") == Err(IoError.NotFound))
 }

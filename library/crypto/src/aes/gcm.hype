@@ -196,7 +196,7 @@ impl Aead for AesGcm {
         text: &mut [u8],
         additional_data: &[u8],
     ) -> Array[u8, TAG_SIZE] {
-        assert(text.len() <= TEXT_MAX)
+        assert(!is_too_long(text.len()))
         let sum = self.authenticated(Simd.filled(0), additional_data)
         let sum = self.crypt(Way.Seal, sum, nonce, text)
         self.finished(sum, nonce, text.len(), additional_data.len())
@@ -209,7 +209,11 @@ impl Aead for AesGcm {
         tag: &Array[u8, TAG_SIZE],
         additional_data: &[u8],
     ) -> Result[(), OpenError] {
-        assert(text.len() <= TEXT_MAX)
+        // The other side chose the length, which `seal` gives no text.
+        if is_too_long(text.len()) {
+            wipe(text)
+            fail OpenError()
+        }
         let sum = self.authenticated(Simd.filled(0), additional_data)
         let sum = self.crypt(Way.Open, sum, nonce, text)
         let expected_tag = self.finished(sum, nonce, text.len(), additional_data.len())
@@ -219,6 +223,11 @@ impl Aead for AesGcm {
             fail OpenError()
         }
     }
+}
+
+/// Whether a text has more bytes than are sealed by one nonce.
+fn is_too_long(len: usize) -> bool {
+    len > TEXT_MAX
 }
 
 impl Power {
@@ -365,6 +374,12 @@ comptime VECTORS: &[(key: &Str, nonce: &Str, clear: &Str, beside: &Str, sealed: 
             "b69a7e17bb5af688883274550a4ded0d1aff49a0b18343f4b382f745c163f7f714c9206a32a1ff012427e19431951edd0a755e5f491b0eedfd7df68bbc6085dd2888607a2f998c3e881eb1694109250db28291e71f4ad344a125624fb92e16ea9815047cd1111cabfdc9cb8c3b4b0f40aa91d31774009781231400789ed545404af6c3f76d07ddc984a7bd8f52728159782832e298cc4d529be96d17be898efd83e44dc7b0e2efc645849fd2bba61fef0ae7be0dcab233cc4e2b7ba4e887de9c64b97f2a1818aa54371a8d629dae37975f7784e5e3cc77055ed6e975b1e5f55e6bbacdc9f295ce4ada2c16113cd5b323cf78b7dde39f4a87aa8c141a31174e3584ccbd380cf5ec6d1dba539928b084fa9683e9c0953acf47cc3ac384a2c38914f1da01fb2cfd78905c2b58d36b2574b9df15535d82",
     ),
 ]
+
+test "a text has as many bytes as its counter numbers the blocks of" {
+    // (2^32 - 2) * 16.
+    assert(!is_too_long(68_719_476_704))
+    assert(is_too_long(68_719_476_705))
+}
 
 test "a text is sealed as Go seals it and opened by its own tag alone" fn(heap: Heap) {
     for (key:, nonce:, clear:, beside:, sealed:) in VECTORS {

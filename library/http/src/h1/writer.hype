@@ -25,7 +25,7 @@ pub struct Writer {
     limits: MessageLimits,
     out: Vec[u8],
     rest: Rest,
-    /// Whether the body is counted and not sent, as that of an answer to a `Head`.
+    /// Whether the body is counted and not sent, as that of an answer to a `Head`, and what stands behind it neither.
     is_silent: bool,
 }
 
@@ -123,15 +123,16 @@ impl Writer {
         if head.headers.get("date") is None {
             put_header(&mut self.out, "date", date_of(self.heap, head.now).as_str())
         }
-        self.is_silent = method == Method.Head
+        // Such an answer has no body, and one whose length nobody knows is written to its end all the same.
+        let is_bare = head.status.is_bare()
+        self.is_silent = method == Method.Head || is_bare && head.length == Length.Unknown
         self.rest = match head.length {
-            // Such an answer has no body, whatever its headers say.
-            _ if head.status.is_bare() => Rest.Length(0),
-            .Known(count) => Rest.Length(count),
+            .Known(count) => Rest.Length(if is_bare { 0 } else { count }),
             // One who speaks 1.0 does not know of chunks.
-            .Unknown => if version == Version.V10 { Rest.ToEnd } else { Rest.Chunks },
+            .Unknown if version == Version.V10 && !is_bare => Rest.ToEnd,
+            .Unknown => Rest.Chunks,
         }
-        if !head.status.is_bare() && !(self.rest is .ToEnd) {
+        if !is_bare && !(self.rest is .ToEnd) {
             self.put_length(head.length)
         }
         if is_last {

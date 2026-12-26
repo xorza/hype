@@ -2,19 +2,19 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 230 batches with 744 items in ten areas. No question for the owner is open.
+There are 211 batches with 675 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `soundness` | rules of the language that are broken, in both compilers | 4 | 15 |
-| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 28 | 80 |
-| `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 20 | 45 |
+| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 27 | 79 |
+| `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 19 | 43 |
 | `c` | the bootstrap, `compiler/c` | 18 | 66 |
 | `backend` | `ir`, `codegen` and `link` | 33 | 87 |
-| `front` | text, syntax, formatter, errors and the editor | 26 | 88 |
-| `driver` | the driver, manifests, collections and targets | 26 | 55 |
-| `core-std` | `library/core` and `library/std` | 25 | 130 |
-| `net-libs` | `library/crypto`, `library/tls` and `library/http` | 22 | 79 |
+| `front` | text, syntax, formatter, errors and the editor | 24 | 79 |
+| `driver` | the driver, manifests, collections and targets | 21 | 44 |
+| `core-std` | `library/core` and `library/std` | 20 | 106 |
+| `net-libs` | `library/crypto`, `library/tls` and `library/http` | 17 | 57 |
 | `harness` | tests, CI, editors and documents | 28 | 99 |
 
 "Hype" is `compiler/hype`, "C" is `compiler/c`. A place is `path:line` in the tree at commit `b7d0f43e`. "By reading" marks what no run has shown.
@@ -499,30 +499,11 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| core-std-1 | The console read of Windows stays in its room | Two bytes are written past the caller's buffer on Windows | - |
-| core-std-2 | `Fs.remove_all` stays inside its tree | A file outside the tree is deleted | - |
-| core-std-3 | Files: the right one, on every system | A move and a replace take the wrong file | core-std-2 |
-| core-std-4 | The standard streams | A stream that does not wait, or is not there, ends a program | core-std-1 |
-| core-std-5 | Children and programs | A batch file starts with arguments that nobody checked | core-std-4 |
-| driver-1 | Nothing of a person or of another `git` is run or asked | A script or a hook of somebody else runs | - |
-| driver-2 | A child without a variable, and `git` without those of another repository | `git` writes into the repository of the caller | driver-1 |
-| driver-3 | The cache holds what it was given | The cache holds what nobody gave it | - |
-| driver-4 | A history is of commits | A moved tag leaves a wrong answer for good | driver-1, driver-3 |
-| driver-5 | A pin replaces a member too | The build takes another package than the one that is pinned | - |
-| front-4 | Refactorings and renames do what the program did | A refactoring changes what a program does, in silence | - |
-| front-5 | A rename is written over the files as they are | A rename writes over a file as it was | - |
-| sema-bodies-7 | What the refactorings of an editor think of a value | "Put the value where it is read" changes a result | - |
-| sema-tables-7 | What ends with a value of a generic struct | A refactoring is offered that ends a value at another place | - |
-| net-libs-1 | What HTTP reads never ends the process | One request ends the server | - |
-| net-libs-2 | A handshake has a bound for each of its parts | One handshake ends the server | - |
-| net-libs-13 | `crypto` ends with an error where the other end chose the input | A text or a source of random bytes ends or hangs a program | - |
-| net-libs-14 | Certificates are judged as the source judges them | A certificate is taken or refused against its source | - |
-| net-libs-3 | A client of TLS keeps what a server has proved | What nobody signed is kept for the next connection | net-libs-2 |
-| net-libs-4 | What TLS writes does not depend on what it reads | A peer that asks for new keys breaks the connection | net-libs-2 |
-| net-libs-6 | The headers of a message say nothing of its framing | One message sent on states two lengths | net-libs-1 |
-| net-libs-7 | HTTP/1.1 reads by one clock and one bound | A slow or chatty peer is not bounded, and a right upload fails | net-libs-1 |
+| net-libs-4 | What TLS writes does not depend on what it reads | A peer that asks for new keys breaks the connection | - |
+| net-libs-6 | The headers of a message say nothing of its framing | One message sent on states two lengths | - |
+| net-libs-7 | HTTP/1.1 reads by one clock and one bound | A slow or chatty peer is not bounded, and a right upload fails | - |
 | net-libs-8 | What HTTP/1.1 writes leaves this end | The end of a message stays in this end | - |
-| net-libs-9 | HTTP/2 counts and gives back in one place | A client closes the window of a connection for all its requests | net-libs-1 |
+| net-libs-9 | HTTP/2 counts and gives back in one place | A client closes the window of a connection for all its requests | - |
 | net-libs-10 | A write of HTTP/2 that fails ends its message | A request waits for ever | net-libs-9 |
 | core-std-26 | What the other packages wait for | Five batches of `http` and `tls` need its names; a lack of memory ends a server | - |
 | net-libs-5 | A read of TLS that fails does not wait for the writer | A peer that reads nothing holds a reader | core-std-26, net-libs-4 |
@@ -578,7 +559,7 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 | front-6 | The state of the server after each notice | The editor shows errors of a text that is gone | - |
 | front-8 | What `git` says | The words of `git` are given to the wrong thing | - |
 | front-12 | The order of errors, and the look ahead | An error is told late or twice, and a file of brackets is slow | front-1 |
-| front-15 | Actions that are offered and then refused, or write the wrong thing | An action is offered and then refused | front-4 |
+| front-15 | Actions that are offered and then refused, or write the wrong thing | An action is offered and then refused | - |
 | front-16 | What the editor shows | The editor leaves out the best name | front-3 |
 | driver-6 | A test has one name, wherever it is run | One test has two names, so other cases run | - |
 | driver-7 | What a try is given ends | A smaller case is given numbers without end | - |
@@ -608,15 +589,15 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 | front-13 | The formatter's lines and comments | The one style must not change after the release | front-2 |
 | front-21 | One file, one module | Whether a module may be a link | front-10 |
 | core-std-11 | Conditions on a caller are said by the types | What `std` may count on, and what its types say | core-std-6 |
-| core-std-12 | `Out` writes bytes | The signature of `Out` | core-std-4 |
+| core-std-12 | `Out` writes bytes | The signature of `Out` | - |
 | core-std-13 | Errors, open enums and what an implementation is handed | Open enums and errors of waits; no word helps later | c-11, core-std-6, core-std-12 |
 | core-std-14 | Names, texts and small impls of `std` | Names of `std` | core-std-7 |
 | core-std-16 | What the language gives: `Hash`, `Ord`, and two intrinsics | What the language derives | - |
 | core-std-17 | The containers of `core` have one interface | What the containers offer; later batches use it | - |
 | core-std-19 | `tasks` no longer rests on `net` | `Tasks.serve` becomes `Net.serve`, a public name | core-std-10 |
 | net-libs-18 | What a check of constant time allows is as small as it says | A check that allows too much; the keys below rest on it | - |
-| net-libs-19 | Keys are erased by a rule | Whether a key is erased is a promise | core-std-26, net-libs-13, net-libs-18 |
-| net-libs-15 | Two types for whom a server and a client believe | One exported type becomes two | net-libs-2, net-libs-14 |
+| net-libs-19 | Keys are erased by a rule | Whether a key is erased is a promise | core-std-26, net-libs-18 |
+| net-libs-15 | Two types for whom a server and a client believe | One exported type becomes two | - |
 | net-libs-21 | The public names, before the first release | The names of `http`, `tls` and `crypto` | net-libs-6, net-libs-12, net-libs-15 |
 | harness-9 | What the documents state wrongly of the language | The design says what is not so | - |
 | harness-11 | Rules and limits that no case shows | Rules that no case shows, before others build on them | harness-9 |
@@ -640,12 +621,12 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | harness-12 | What a manifest and a workspace mean has shared cases | Shared cases for manifests, before `manifest` is rewritten | harness-10 |
 | driver-13 | `Standing` in a file of its own | A type out of its file, no change | - |
 | driver-14 | The manifest's types say what they hold | The manifest's types hold their rules | driver-13 |
-| driver-15 | The choice is settled once | The choice is worked out once and not twice | driver-5, driver-14 |
+| driver-15 | The choice is settled once | The choice is worked out once and not twice | driver-14 |
 | driver-16 | A manifest is read, wrong or not there | A manifest is read in one way | driver-15 |
 | driver-17 | The member that is `core` is found in one pass | One pass in place of one for each member | - |
 | driver-18 | A command has one list of its packages | One list, for the loader | driver-16, driver-17 |
 | driver-25 | Files are read first and declared after | Reads first and declares after; front-23 needs it | driver-18 |
-| driver-21 | A digest is a value | A digest is a value; backend-34 needs it | driver-4 |
+| driver-21 | A digest is a value | A digest is a value; backend-34 needs it | - |
 | driver-19 | The interners' table keeps the hash | The interners' table, before `sema-tables` writes into the file | - |
 | sema-tables-10 | The modules stand in an order | The order of the modules is written and checked | - |
 | sema-tables-11 | Three folders for `program/` | Three folders, moves alone | sema-tables-10 |
@@ -682,7 +663,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | backend-26 | Say each thing about the form once | Each rule of the form once | backend-9, backend-25 |
 | backend-27 | Give a call its convention, and a register its kind | A call has its convention by its type | backend-11 |
 | backend-28 | Write the common part of the runtime once | The runtime's common half once | backend-8 |
-| core-std-18 | `fs`, `process` and `env` stand apart from `platform` | The system apart from the effects; cuts a ring of 16 files | driver-2, core-std-2 to core-std-5, core-std-12, core-std-13 |
+| core-std-18 | `fs`, `process` and `env` stand apart from `platform` | The system apart from the effects; cuts a ring of 16 files | core-std-2 to core-std-5, core-std-12, core-std-13 |
 | core-std-20 | The idle workers as a type that is tested | Who waits is one state, which a test can drive | core-std-6, core-std-11 |
 | core-std-21 | `float.hype` is three modules | Floats in three modules | core-std-8 |
 | net-libs-16 | The state of a connection is one value | Five atomics become one value | net-libs-7, net-libs-10, net-libs-12 |
@@ -748,7 +729,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | c-18 | Windows, by reading | By reading, on Windows | c-14 |
 | c-24 | Small repetition | Small repetition | c-20 |
 | core-std-25 | What no test reaches | What no test reaches, and the check against MPFR | core-std-23 |
-| harness-6 | The same inputs by a seed, and inputs that were missing | Inputs that were missing, and the same by a seed | net-libs-14, harness-5 |
+| harness-6 | The same inputs by a seed, and inputs that were missing | Inputs that were missing, and the same by a seed | harness-5 |
 | harness-7 | The times of secrets are held for what TLS signs with | Secrets that were never marked | net-libs-18 |
 | harness-19 | One `hype` by more than one way | The same bytes by more than one way | c-6, harness-14 to harness-16 |
 | harness-21 | One grammar | The grammars that nobody uses go | harness-8 |

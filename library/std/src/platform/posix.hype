@@ -3,7 +3,7 @@
 @when(target.os != Os.Windows) module
 
 use core.io_error.IoError
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.target
 use core.target.Os
 use fs.FileKind
@@ -69,15 +69,30 @@ pub(parent) fn ended(status: i32) -> Ended {
     if signal == 0 { Ended.Exited(u32.from(status >> 8 & 0xff)) } else { Ended.Killed(signal) }
 }
 
-/// What a `poll` is asked of a child's end and its two outputs.
-pub(parent) fn asked(child: &ChildFiles) -> Array[u64, 3] {
-    [pollfd(child.end), pollfd(child.output), pollfd(child.error)]
+/// What a call gives that no signal cuts short: a library may have a handler with no `SA_RESTART`.
+pub(parent) fn whole(call: &mut fn() -> Result[usize, IoError]) -> Result[usize, IoError] {
+    loop {
+        let given = call()
+        // `EINTR`.
+        if given != Err(IoError.Other(4)) {
+            return given
+        }
+    }
 }
 
-/// A `pollfd`: the file in 4 bytes, `POLLIN` in 2, and 2 for what is so. One of no file, -1, is
+/// Of a `poll`: there is something to read, and there is room to write.
+pub(parent) comptime POLLIN = 1_u64
+pub(parent) comptime POLLOUT = 4_u64
+
+/// What a `poll` is asked of a child's end and its two outputs.
+pub(parent) fn asked(child: &ChildFiles) -> Array[u64, 3] {
+    [pollfd(child.end, POLLIN), pollfd(child.output, POLLIN), pollfd(child.error, POLLIN)]
+}
+
+/// A `pollfd`: the file in 4 bytes, what is asked in 2, and 2 for what is so. One of no file, -1, is
 /// passed over.
-pub(parent) fn pollfd(file: i32) -> u64 {
-    u64.from(u32.wrapping_from(file)) | 1 << 32
+pub(parent) fn pollfd(file: i32, event: u64) -> u64 {
+    u64.from(u32.wrapping_from(file)) | event << 32
 }
 
 /// What it says of what `asked` gave.
@@ -98,7 +113,7 @@ pub(parent) fn program_path(
 ) -> Result[Buffer, IoError] {
     let program = command.program
     if command.folder is None || program.starts_with('/') {
-        return Ok(zero_ended(program))
+        return Ok(zero_ended(program.as_bytes()))
     }
     if program.is_empty() {
         fail IoError.NotFound
@@ -129,9 +144,10 @@ pub(parent) fn text_in(buffer: &Buffer, start: usize) -> &[u8] {
     &bytes[start..end]
 }
 
-/// `path`, which has less bytes than a buffer, with a zero after it.
-pub(parent) fn zero_ended(path: &Str) -> Buffer {
+/// A path or a name, which has less bytes than a buffer, with a zero after it.
+pub(parent) fn zero_ended(path: &[u8]) -> Buffer {
     mut buffer = new_buffer()
-    buffer.as_mut_slice()[..path.len()].copy_from(path.as_bytes())
+    assert(path.len() < SIZE)
+    buffer.as_mut_slice()[..path.len()].copy_from(path)
     buffer.move()
 }

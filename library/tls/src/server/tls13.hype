@@ -321,6 +321,9 @@ impl CompleteClientHelloHandling {
                     PeerMisbehaved.IncorrectBinder,
                 )
             }
+            if !self.config.may_resume(common.heap, &session) {
+                return None
+            }
             return Some(Resuming(index: u16.from(i), session: session.move()))
         }
         None

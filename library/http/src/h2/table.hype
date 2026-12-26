@@ -4,12 +4,10 @@ use core.alloc.Heap
 use core.marker.Copy
 use core.vec.Vec
 use h2.static_table.STATIC_TABLE
+use headers.COUNTED_MORE
 
 /// The most bytes that a table holds, each header counted with 32 more. It is the size that each end starts with.
 pub comptime TABLE_MAX = 4096_usize
-
-/// What a header is counted beside its bytes.
-comptime COUNTED_MORE = 32_usize
 
 comptime ENTRY_COUNT_MAX: usize = TABLE_MAX / COUNTED_MORE
 

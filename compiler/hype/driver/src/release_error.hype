@@ -1,4 +1,6 @@
+use core.alloc.Heap
 use core.fmt.{Show, Writer}
+use core.panic.assert
 use core.string.String
 use manifest.content_hash.ContentHash
 use source.hidden_char.Untrusted
@@ -14,6 +16,8 @@ pub enum ReleaseError {
     /// A file whose name some system does not hold, or takes for that of another.
     FileName(path: String),
     TooLarge,
+    /// `git` lists more than is read of it.
+    TooManyNames,
     /// It is not in the cache, and is wanted at once.
     NotKept,
 }
@@ -42,7 +46,16 @@ impl Show for ReleaseError {
                 )
             },
             .TooLarge => out.write("holds more than 64 MiB of `.hype` files"),
+            .TooManyNames => out.write("has more files or tags than `git` lists in 64 MiB"),
             .NotKept => out.write("is not fetched: `hype check` fetches it"),
         }
     }
+}
+
+test "what is too much is told by what it is of" fn(heap: Heap) {
+    let shown = |error: ReleaseError| String.from(heap, "${error}")
+    let large = shown(ReleaseError.TooLarge)
+    assert(large.as_str() == "holds more than 64 MiB of `.hype` files")
+    let names = shown(ReleaseError.TooManyNames)
+    assert(names.as_str() == "has more files or tags than `git` lists in 64 MiB")
 }

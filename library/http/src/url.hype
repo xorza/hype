@@ -99,7 +99,8 @@ impl Url {
         if parts.authority is None && parts.scheme is Some(_) {
             fail UrlError.BadHost
         }
-        let base = Parts.of(self.target())
+        // One that starts with `//` names no machine.
+        let (before: base_path, after: base_query) = split_at_first(self.target(), "?")
         let origin = match parts.authority {
             Some(authority) => parse_origin(heap, scheme, authority)?,
             None => self.origin.copied(heap),
@@ -108,13 +109,13 @@ impl Url {
         mut query = parts.query
         if parts.authority is None && !parts.path.starts_with("/") {
             if parts.path.is_empty() {
-                path.append(base.path)
+                path.append(base_path)
                 if query is None {
-                    query = base.query
+                    query = base_query
                 }
             } else {
-                let folder = base.path.rfind("/") else { panic("a path starts with a `/`") }
-                path.append(&base.path[..folder + 1])
+                let folder = base_path.rfind("/") else { panic("a path starts with a `/`") }
+                path.append(&base_path[..folder + 1])
             }
         }
         path.append(parts.path)
@@ -475,7 +476,17 @@ test "a text that two programs could read apart is no address" fn(heap: Heap) {
 
 // Those of https://www.rfc-editor.org/rfc/rfc3986#section-5.4 whose scheme is known here.
 test "a reference is followed as RFC 3986 has it" fn(heap: Heap) {
-    let base = Url.parse(heap, "http://a/b/c/d;p?q") catch error { panic("${error}") }
+    let of = |base: &Str| Url.parse(heap, base) catch error { panic("${error}") }
+    // One whose path starts with an empty folder.
+    for (base:, reference:, shown:) in &[
+        (base: "http://a//b/c?q", reference: "d", shown: "http://a//b/d"),
+        (base: "http://a//b/c?q", reference: "", shown: "http://a//b/c?q"),
+        (base: "http://a//x", reference: "y", shown: "http://a//y"),
+    ] {
+        let url = of(*base).join(heap, *reference) catch error { panic("${error}") }
+        assert(String.from(heap, &url).as_str() == *shown)
+    }
+    let base = of("http://a/b/c/d;p?q")
     let cases = [
         (reference: "http://g:81", shown: "http://g:81/"),
         (reference: "g", shown: "http://a/b/c/g"),

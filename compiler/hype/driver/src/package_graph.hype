@@ -569,7 +569,11 @@ impl PackageGraph {
     /// The name of a package in a folder, where another takes its place.
     fn pinned_name(self: &Self, taken: &Taken, node: usize) -> Option[&Str] {
         let name = self.nodes[node].manifest.as_ref()?.name().text.as_str()
-        let is_replaced = taken.choice.is_pinned(name) && taken.folders.get(name) != Some(&node)
+        let is_replaced = match taken.choice.pin(name) {
+            None => false,
+            Some(.Folder) => taken.folders.get(name) != Some(&node),
+            Some(.Release) => true,
+        }
         if is_replaced { Some(name) } else { None }
     }
 

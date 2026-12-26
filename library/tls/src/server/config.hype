@@ -77,28 +77,26 @@ impl ServerConfig {
         ticket
     }
 
-    /// The session of a ticket, where this server made it and would still let the client in.
+    /// The session of a ticket, where this server made it. Whether the client is still let in is for `may_resume` to say.
     pub fn open_session(self: &Self, heap: Heap, ticket: &[u8]) -> Option[ServerSessionValue]
             uses Clock, Random {
         mut plain = self.ticketer.decrypt(heap, ticket)?
         let session = ServerSessionValue.read_bytes(heap, plain.as_slice())
         wipe(plain.as_mut_slice())
-        let session = session.move() catch _ { return None }
+        session.move() catch _ { return None }
+    }
+
+    /// Whether the client of `session` would still be let in, which is asked once it has shown that the session is its own.
+    pub fn may_resume(self: &Self, heap: Heap, session: &ServerSessionValue) -> bool
+            uses Clock {
         // "it is RECOMMENDED that implementations place limits on the total lifetime of such keying material; these limits should take
         // into account the lifetime of the peer's certificate" - RFC8446 4.6.1
-        if self.client_auth.as_ref() is Some(client_auth) {
-            match session.client_cert_chain.as_ref() {
-                Some(chain) => {
-                    client_auth.trust.verify_client(heap, chain, Clock.time()) catch _ {
-                        return None
-                    }
-                },
-                // It is of before certificates were asked for.
-                None if client_auth.need == ClientCertificate.Required => { return None },
-                None => { },
-            }
+        let client_auth = self.client_auth.as_ref() else { return true }
+        match session.client_cert_chain.as_ref() {
+            Some(chain) => client_auth.trust.verify_client(heap, chain, Clock.time()) is Ok(_),
+            // It is of before certificates were asked for.
+            None => client_auth.need != ClientCertificate.Required,
         }
-        Some(session.move())
     }
 
     /// The certificate for a client that asks for this name and takes these signatures.

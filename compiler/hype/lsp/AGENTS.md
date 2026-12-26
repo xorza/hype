@@ -40,6 +40,13 @@ the streams, the files and the clock. The times are
   waits for its file alone.
 - **Completion, renaming and an action take a program of their own**, read before the one of the text as it is, which then takes its
   trees. Refused: the name put in the one program, whose errors would tell of it.
+- **The changes of a name and of an action are of the files as they lie on the disk**: before they are tried, each file of the
+  program that is not open is compared with its text there, and where one differs all are read again, three times at most.
+  Refused: the word of an editor that it tells of changes, as it watches only the folders it has open; the files that get a
+  change alone, as a file that another tool wrote may name the thing too.
+- **Changes have the versions of their texts** where the editor takes `documentChanges`, as the
+  [protocol](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#workspaceEdit)
+  prefers, and `null` for a file that is not open: "the content on disk is the master".
 - **All of an item is in the one answer**, its documentation too. Refused: `completionItem/resolve`, for which the server
   would keep the program of a text that is gone.
 - **Colors are of the types and modifiers of the protocol**, and all of a file at once. Refused: types of

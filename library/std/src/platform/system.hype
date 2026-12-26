@@ -14,7 +14,7 @@ use core.target.Os
 use core.vec.Vec
 use fs.{FileInfo, FileKind, OpenMode}
 use intrinsics.{fault_entry, start_data}
-use platform.{linux, linux_child, macos, macos_child, windows, windows_child}
+use platform.{linux, linux_child, macos, macos_child, windows, windows_child, windows_folder}
 use process.{ChildFiles, Command, Ended, INPUT_MAX, Pipe, Ready, Started}
 use time.Time
 
@@ -86,8 +86,7 @@ pub unsafe fn start() {
         comptime match target.os {
             .Linux => linux.start(),
             .Macos => macos.start(),
-            // No signal is sent there, and no file has a stream's number.
-            .Windows => { },
+            .Windows => windows.start(),
         }
         let entry = fault_entry()
         if entry != 0 {
@@ -281,15 +280,20 @@ pub(parent) unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
     Ok(unsafe { info(path) }?.kind == FileKind.Folder)
 }
 
+/// What the name of a program's file ends with.
+pub comptime PROGRAM_END: &Str = if target.os == Os.Windows { ".exe" } else { "" }
+/// What parts the folders of `PATH`.
+pub comptime FOLDERS_PART: u8 = if target.os == Os.Windows { 0x3b } else { 0x3a }
+
 pub unsafe fn is_program(path: &Str) -> Result[bool, IoError] {
     unsafe {
-        if is_folder(path)? {
-            return Ok(false)
-        }
         comptime match target.os {
-            .Linux => linux.may_run(path),
-            .Macos => macos.may_run(path),
-            .Windows => Ok(true),
+            .Linux => Ok(!is_folder(path)? && linux.may_run(path)?),
+            .Macos => Ok(!is_folder(path)? && macos.may_run(path)?),
+            .Windows => {
+                check_path(path)?
+                windows.may_run(path)
+            },
         }
     }
 }
@@ -328,40 +332,67 @@ pub unsafe fn remove(path: &Str) -> Result[(), IoError] {
     }
 }
 
-/// What is moved: a file may take the place of another, and a folder that of nothing, not of one that was put
-/// there a moment ago either.
+/// What is at a path itself, a link and not what it leads to. Two that are equal are one: `disk` and `file` are the numbers
+/// the system has it by.
 @derive(Copy, Eq)
-pub(parent) enum Moved { File, Folder }
+pub struct Itself { pub is_folder: bool, pub disk: u64, pub file: u64 }
+
+/// What came of a move that puts nothing in the place of anything.
+@derive(Copy, Eq)
+pub(parent) enum Tried {
+    Moved,
+    Taken,
+    /// The disk has no such move.
+    Unknown,
+}
 
 /// Moves a file or a folder. A file takes the place of another, and nothing that of a folder, or a
-/// folder that of anything: so each system does the same.
+/// folder that of anything: so each system does the same. A link is a file, whatever it leads to.
 pub unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {
     check_path(from)?
     check_path(to)?
     unsafe {
-        let what = if is_folder(from)? { Moved.Folder } else { Moved.File }
-        if is_taken(to, what)? {
-            fail IoError.AlreadyExists
+        let tried = comptime match target.os {
+            .Linux => linux.rename_new(from, to)?,
+            .Macos => macos.rename_new(from, to)?,
+            .Windows => windows.rename_new(from, to)?,
         }
-        let moved = comptime match target.os {
-            .Linux => linux.rename(from, to, what),
-            .Macos => macos.rename(from, to, what),
-            .Windows => windows.rename(from, to, what),
+        if tried == Tried.Moved {
+            return Ok(())
         }
-        // Another may have put something there since, which each system has an error of its own for.
-        if moved is Err(why) {
-            fail if is_taken(to, what) == Ok(true) { IoError.AlreadyExists } else { why }
+        let moved = itself(from)?
+        match itself(to) {
+            // One folder has two names where the case of a letter tells none apart.
+            Ok(there) => if (moved.is_folder || there.is_folder) && moved != there {
+                fail IoError.AlreadyExists
+            },
+            // It is gone since.
+            Err(.NotFound) if moved.is_folder && tried == Tried.Taken => {
+                fail IoError.AlreadyExists
+            },
+            Err(.NotFound) => { },
+            Err(why) => fail why,
         }
-        Ok(())
+        let replaced = comptime match target.os {
+            .Linux => linux.rename_over(from, to),
+            .Macos => macos.rename_over(from, to),
+            .Windows => windows.rename_over(from, to),
+        }
+        match replaced {
+            // Another put a folder there since.
+            Err(.IsAFolder) => fail IoError.AlreadyExists,
+            replaced => replaced,
+        }
     }
 }
 
-/// Whether what is at a path keeps `what` from being moved there.
-unsafe fn is_taken(path: &Str, what: Moved) -> Result[bool, IoError] {
-    match unsafe { is_folder(path) } {
-        Ok(is_folder_there) => Ok(is_folder_there || what == Moved.Folder),
-        Err(.NotFound) => Ok(false),
-        Err(why) => fail why,
+pub unsafe fn itself(path: &Str) -> Result[Itself, IoError] {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.itself(path),
+            .Macos => macos.itself(path),
+            .Windows => windows_folder.itself(path),
+        }
     }
 }
 
@@ -372,6 +403,117 @@ pub unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
             .Linux => linux.remove_folder(path),
             .Macos => macos.remove_folder(path),
             .Windows => windows.remove_folder(path),
+        }
+    }
+}
+
+/// A folder that is held open: a file's number on Linux, a `DIR` on macOS, a handle on Windows.
+@derive(Copy)
+pub struct OpenFolder { place: usize }
+
+/// What an operation wants at its path or name. A link is a file, whatever it leads to.
+@derive(Copy, Eq)
+pub enum Wanted { File, Folder }
+
+/// Opens the folder at a path, to read its names and to go on from. A link at the path's end is `NotAFolder`.
+pub unsafe fn open_top(path: &Str) -> Result[OpenFolder, IoError] {
+    check_path(path)?
+    let place = unsafe {
+        comptime match target.os {
+            .Linux => linux.open_top(path),
+            .Macos => macos.open_top(path),
+            .Windows => windows_folder.open_top(path),
+        }
+    }?
+    Ok(OpenFolder(place:))
+}
+
+/// As `open_top`, of a name that `read_names` gave of `folder`.
+pub unsafe fn open_below(folder: OpenFolder, name: &[u8]) -> Result[OpenFolder, IoError] {
+    let place = unsafe {
+        comptime match target.os {
+            .Linux => linux.open_below(folder.place, name),
+            .Macos => macos.open_below(folder.place, name),
+            .Windows => windows_folder.open_below(folder.place, name),
+        }
+    }?
+    Ok(OpenFolder(place:))
+}
+
+/// Gives the name of each thing in a folder, in no order, and whether it is a folder and no link, until `give` fails.
+/// A folder that was read is read again from its start where `is_again`. What is taken out of it meanwhile
+/// may keep another name from being given.
+pub unsafe fn read_names(
+    folder: OpenFolder,
+    is_again: bool,
+    give: &mut fn(&[u8], bool) -> Result[(), IoError],
+) -> Result[(), IoError] {
+    mut give_name = |name: &[u8], is_folder: bool| {
+        if name == ".".as_bytes() || name == "..".as_bytes() {
+            return Ok(())
+        }
+        // What another machine's disk says is its own.
+        if !is_one_name(name) {
+            fail IoError.InvalidPath
+        }
+        give(name, is_folder)
+    }
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.read_names(folder.place, is_again, &mut give_name),
+            .Macos => macos.read_names(folder.place, is_again, &mut give_name),
+            .Windows => windows_folder.read_names(folder.place, is_again, &mut give_name),
+        }
+    }
+}
+
+/// Whether a byte of a path parts two names.
+pub fn is_separator(byte: u8) -> bool {
+    byte == 0x2f || target.os == Os.Windows && byte == 0x5c
+}
+
+/// Whether no system takes a name for more than one, or for none.
+fn is_one_name(name: &[u8]) -> bool {
+    for byte in name {
+        if is_separator(*byte) || *byte == 0 {
+            return false
+        }
+    }
+    !name.is_empty()
+}
+
+/// Takes what has a name in an open folder out of it. A folder is `IsAFolder` where a file is wanted, and the
+/// other way round `NotAFolder`.
+pub unsafe fn remove_below(folder: OpenFolder, name: &[u8], what: Wanted) -> Result[(), IoError] {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.remove_below(folder.place, name, what),
+            .Macos => macos.remove_below(folder.place, name, what),
+            .Windows => windows_folder.remove_below(folder.place, name, what),
+        }
+    }
+}
+
+pub unsafe fn close_folder(folder: OpenFolder) {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.close_folder(folder.place),
+            .Macos => macos.close_folder(folder.place),
+            .Windows => windows_folder.close_folder(folder.place),
+        }
+    }
+}
+
+/// Makes a link at a path to the folder `to`, whose path is from the root.
+@when(test)
+pub unsafe fn make_link(to: &Str, path: &Str) -> Result[(), IoError] {
+    check_path(to)?
+    check_path(path)?
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.make_link(to, path),
+            .Macos => macos.make_link(to, path),
+            .Windows => windows_folder.make_link(to, path),
         }
     }
 }
@@ -388,7 +530,8 @@ pub unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError]
     }
 }
 
-/// Fills `into` from its start and gives how many bytes were read: 0 at the end.
+/// Fills `into` from its start and gives how many bytes were read: 0 at the end. It waits for a file that another program set
+/// not to wait too, and so does `write`.
 pub unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
     let len = min(into.len(), PIECE_MAX)
     let into = &mut into[..len]
@@ -622,7 +765,7 @@ pub unsafe fn start_child(
     for nth in 0..command.vars.len() {
         let one = &command.vars[nth]
         let is_no_name = one.name.is_empty() || one.name.contains('=') || one.name.contains('\0')
-        if is_no_name || one.value.contains('\0') {
+        if is_no_name || (one.value else "").contains('\0') {
             fail IoError.InvalidArgument
         }
         for before in &command.vars[..nth] {
@@ -644,24 +787,16 @@ pub unsafe fn start_child(
 pub unsafe fn input_of(bytes: &[u8]) -> Result[i32, IoError] {
     unsafe {
         if bytes.is_empty() {
-            return comptime match target.os {
-                .Linux => linux_child.empty_input(),
-                .Macos => macos_child.empty_input(),
-                .Windows => windows_child.empty_input(),
+            return comptime if target.os == Os.Windows {
+                open("NUL", OpenMode.Read)
+            } else {
+                open("/dev/null", OpenMode.Read)
             }
         }
-        let pipe = comptime match target.os {
-            .Linux => linux_child.input_pipe()?,
-            .Macos => macos_child.input_pipe()?,
-            .Windows => windows_child.input_pipe()?,
-        }
-        defer close(pipe.to)
-        match write(pipe.to, bytes) {
-            Ok(_) => Ok(pipe.from),
-            Err(why) => {
-                close(pipe.from)
-                fail why
-            },
+        comptime match target.os {
+            .Linux => linux_child.input_of(bytes),
+            .Macos => macos_child.input_of(bytes),
+            .Windows => windows_child.input_of(bytes),
         }
     }
 }
