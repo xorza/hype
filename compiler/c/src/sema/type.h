@@ -35,10 +35,10 @@ enum { TYPE_LIMIT = 65536, TYPE_DEPTH_LIMIT = 512 };
 // may be, and some for the names.
 enum { TYPE_READ_LIMIT = TYPE_DEPTH_LIMIT + 256 };
 // How many types stand in a type or in a list of arguments, and how far one is inside: each at most
-// one past what a list may have. A `Type` is held by the million, so in one word.
-typedef struct {
-    uint32_t count : 20, depth : 12;
-} Nested;
+// one past what a list may have. A `Type` is held by the million, so in one word: the count, times
+// more than any depth, and the depth.
+typedef uint32_t Nested;
+enum { NESTED_COUNT = 4096 };
 typedef struct Record Record;
 typedef struct Member Member;
 typedef struct Variant Variant;
@@ -85,21 +85,33 @@ struct Type {
     } data;
 };
 
+static inline uint32_t nested_count(Nested nested) {
+    return nested / NESTED_COUNT;
+}
+static inline uint32_t nested_depth(Nested nested) {
+    return nested % NESTED_COUNT;
+}
 static inline Nested count_nested(Nested total, Type child) {
-    const uint32_t count = total.count + child.nested.count + 1U, depth = child.nested.depth + 1U;
-    if (depth > total.depth) {
-        total.depth = (depth <= TYPE_DEPTH_LIMIT + 1U ? depth : TYPE_DEPTH_LIMIT + 2U) & 0xfffU;
+    uint32_t count = nested_count(total) + nested_count(child.nested) + 1U;
+    uint32_t depth = nested_depth(child.nested) + 1U;
+    if (count > TYPE_LIMIT) {
+        count = TYPE_LIMIT + 1U;
     }
-    total.count = (count <= TYPE_LIMIT ? count : TYPE_LIMIT + 1U) & 0xfffffU;
-    return total;
+    if (depth > TYPE_DEPTH_LIMIT + 1U) {
+        depth = TYPE_DEPTH_LIMIT + 2U;
+    }
+    if (depth < nested_depth(total)) {
+        depth = nested_depth(total);
+    }
+    return count * NESTED_COUNT + depth;
 }
 // The type itself is one more than what stands in it, and what stands in a list is no deeper for
 // it.
 static inline bool oversized(Nested inside) {
-    return inside.count >= TYPE_LIMIT || inside.depth > TYPE_DEPTH_LIMIT;
+    return nested_count(inside) >= TYPE_LIMIT || nested_depth(inside) > TYPE_DEPTH_LIMIT;
 }
 static inline bool oversized_list(Nested list) {
-    return list.count > TYPE_LIMIT || list.depth > TYPE_DEPTH_LIMIT + 1U;
+    return nested_count(list) > TYPE_LIMIT || nested_depth(list) > TYPE_DEPTH_LIMIT + 1U;
 }
 
 struct ArrayType {

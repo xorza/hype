@@ -44,7 +44,7 @@ static void sources(Buffer *out, const Function *f, size_t count) {
 Type signature_type(Arena *arena, Function *f) {
     Buffer name = {.arena = arena};
     Variable *variable = f->result.variable;
-    Nested nested = count_nested((Nested){0}, f->result);
+    Nested nested = count_nested(0, f->result);
     size_t count = 0;
     bool same = true;
     size_t meant = 0;

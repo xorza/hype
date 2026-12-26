@@ -50,7 +50,7 @@ bool same_arguments(Generics a, Generics b) {
     return true;
 }
 Nested argument_types(Generics g) {
-    Nested list = {0};
+    Nested list = 0;
     for (size_t i = 0; i < g.count; i++) {
         if (g.params[i]->node->kind != N_VALUE_PARAM) {
             list = count_nested(list, g.args[i].type);
