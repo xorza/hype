@@ -6,9 +6,11 @@ use core.alloc.Heap
 use core.cmp.{Eq, Ord, max, min}
 use core.iter.Iterator
 use core.marker.Copy
+use core.panic.assert
 use core.vec.Vec
-use ir.function.Function
-use ir.variable.{Named, Variable}
+use draft.Draft
+use ir.function.{End, Function, Origin}
+use ir.variable.{Named, Reach, Variable}
 use rows.{CodeCall, CodePlace, Rows}
 use sema.mir.LocalId
 use sema.program.Program
@@ -32,6 +34,9 @@ pub struct Scopes {
     contexts: Vec[Context],
     /// The blocks, those of each context in a row, from the first on.
     blocks: Vec[Block],
+    /// Where in the source each variable's name stands for it, by its index, or `None` for one whose name does in
+    /// all its function.
+    names: Vec[Option[Span]],
     /// A block for each variable that has one.
     found: Vec[(context: usize, span: Span)],
 }
@@ -69,18 +74,9 @@ impl Scopes {
             starts: Vec.new(heap),
             contexts: Vec.new(heap),
             blocks: Vec.new(heap),
+            names: Vec.new(heap),
             found: Vec.new(heap),
         )
-    }
-
-    /// Those of a function with no block and no call in it, for so many variables.
-    @when(test)
-    pub fn of_one(heap: Heap, variables: usize) -> Self {
-        mut scopes = Self.new(heap)
-        scopes.of_rows.push(None)
-        scopes.starts.push(0)
-        scopes.of_variables.resize(variables, Some(Shown(scope: None)))
-        scopes
     }
 
     /// Finds those of a function whose code is `size` bytes, up to `blocks_end` in its blocks. `calls` is the
@@ -94,13 +90,45 @@ impl Scopes {
         size: usize,
         blocks_end: usize,
     ) {
+        self.names.clear()
+        for variable in &function.variables {
+            self.names.push(block_of(program, *variable))
+        }
+        self.fill_named(function, rows, calls, size, blocks_end)
+    }
+
+    /// Those of a function whose variables have these names in the source.
+    @when(test)
+    pub fn of_names(
+        heap: Heap,
+        function: &Function,
+        names: &[Option[Span]],
+        rows: &Rows,
+        calls: &[Option[Id[CodeCall]]],
+        size: usize,
+        blocks_end: usize,
+    ) -> Self {
+        mut scopes = Self.new(heap)
+        scopes.names.push_all(names)
+        scopes.fill_named(function, rows, calls, size, blocks_end)
+        scopes
+    }
+
+    fn fill_named(
+        self: &mut Self,
+        function: &Function,
+        rows: &Rows,
+        calls: &[Option[Id[CodeCall]]],
+        size: usize,
+        blocks_end: usize,
+    ) {
         self.list.clear()
         self.contexts.clear()
         self.blocks.clear()
         self.found.clear()
-        for variable in &function.variables {
-            if context_of(*variable, calls) is Some(context) &&
-                    block_of(program, *variable) is Some(span) {
+        for id in function.variables.ids() {
+            if context_of(function.variables[id], calls) is Some(context) &&
+                    self.names[id.index()] is Some(span) {
                 self.found.push((context:, span:))
             }
         }
@@ -156,8 +184,9 @@ impl Scopes {
         }
 
         self.of_variables.clear()
-        for variable in &function.variables {
-            let shown = self.shown(program, *variable, calls)
+        for id in function.variables.ids() {
+            let context = context_of(function.variables[id], calls)
+            let shown = self.shown(context, self.names[id.index()])
             self.of_variables.push(shown)
         }
     }
@@ -210,15 +239,11 @@ impl Scopes {
         scope
     }
 
-    fn shown(
-        self: &Self,
-        program: &Program,
-        variable: Variable,
-        calls: &[Option[Id[CodeCall]]],
-    ) -> Option[Shown] {
-        let Context(scope:, blocks:) = self.contexts[context_of(variable, calls)?]
+    /// The scope of a variable of a context, by where its name stands for it.
+    fn shown(self: &Self, context: Option[usize], name: Option[Span]) -> Option[Shown] {
+        let Context(scope:, blocks:) = self.contexts[context?]
         mut scope = scope
-        if block_of(program, variable) is Some(span) {
+        if name is Some(span) {
             let count = self.blocks[blocks.from..blocks.to].count_before(|block| {
                 block.span.start() < span.start() ||
                     block.span.start() == span.start() && block.span.end() > span.end()
@@ -255,4 +280,100 @@ fn context_of(variable: Variable, calls: &[Option[Id[CodeCall]]]) -> Option[usiz
         Some(call) => Some(1 + calls[call.index()]?.index()),
         None => Some(0),
     }
+}
+
+test "a scope is a block with a variable or a call that stands in the place of one" fn(heap: Heap) {
+    mut draft = Draft.new(heap)
+    draft.block(&[]).drop()
+    draft.end(End.Stop)
+    mut function = draft.function.move()
+    let of_call = Some(Id.new(0))
+    // Of the function the bytes 10 to 60 of the source are a block, with 20 to 50 in it, and in that 35 to
+    // 40, which has no code. At 30 is a call, whose function has a block from 100 to 140. The call of the
+    // origin 1 has no code.
+    let variables = [
+        (call: None, name: Some(Span.new(20, 50)), scope: Some(1_usize)),
+        (call: None, name: Some(Span.new(10, 60)), scope: Some(0)),
+        (call: None, name: Some(Span.new(10, 60)), scope: Some(0)),
+        (call: None, name: Some(Span.new(35, 40)), scope: None),
+        (call: of_call, name: None, scope: Some(3)),
+        (call: of_call, name: Some(Span.new(100, 140)), scope: Some(4)),
+    ]
+    mut names: Vec[Option[Span]] = Vec.new(heap)
+    mut add = |call: Option[Id[Origin]], name: Option[Span]| {
+        function.variables
+            .push(
+                Variable(
+                    instance: Id.new(0),
+                    call:,
+                    named: Named.Captured(0),
+                    size: 8,
+                    reach: Reach.Own,
+                    home: None,
+                ),
+            )
+            .drop()
+        names.push(name)
+    }
+    for (call:, name:, ..) in &variables {
+        add(*call, *name)
+    }
+    add(Some(Id.new(1)), None)
+    add(None, None)
+
+    mut rows = Rows.new(heap)
+    let call = rows.calls.push(
+        CodeCall(instance: Id.new(0), place: CodePlace(call: None, source: 30)),
+    )
+    let inside = Some(call)
+    let places = [
+        (at: 0_usize, call: None, source: 5_usize, scope: None),
+        (at: 4, call: None, source: 12, scope: Some(0_usize)),
+        (at: 8, call: None, source: 25, scope: Some(1)),
+        (at: 12, call: inside, source: 105, scope: Some(4)),
+        (at: 16, call: inside, source: 90, scope: Some(3)),
+        // Past the end of the block that starts last before it.
+        (at: 20, call: None, source: 45, scope: Some(1)),
+        (at: 24, call: None, source: 55, scope: Some(0)),
+        (at: 28, call: None, source: 62, scope: None),
+        // After the blocks.
+        (at: 32, call: inside, source: 105, scope: Some(4)),
+    ]
+    for (at:, call:, source:, ..) in &places {
+        rows.push(*at, CodePlace(call: *call, source: *source))
+    }
+    let calls = [Some(call), None]
+    let scopes = Scopes.of_names(heap, &function, names.as_slice(), &rows, &calls, 40, 32)
+
+    let expected = [
+        (above: None, is_call: false, code: (start: 4_usize, end: 40_usize), body_end: 28_usize),
+        (above: Some(0_usize), is_call: false, code: (start: 8, end: 40), body_end: 24),
+        (above: Some(1), is_call: false, code: (start: 40, end: 0), body_end: 0),
+        (above: Some(1), is_call: true, code: (start: 12, end: 40), body_end: 20),
+        (above: Some(3), is_call: false, code: (start: 12, end: 40), body_end: 16),
+    ]
+    assert(scopes.list.len() == expected.len())
+    for nth in 0..expected.len() {
+        let (above:, is_call:, code:, body_end:) = expected[nth]
+        assert(scopes.list[nth].above == above)
+        assert(scopes.list[nth].call == is_call.then(|| call))
+        assert(scopes.code[nth].start == code.start)
+        assert(scopes.code[nth].end == code.end)
+        assert(scopes.body_ends[nth] == body_end)
+    }
+    for (at:, scope:, ..) in &places {
+        assert(scopes.at(*at) == *scope)
+        assert(scopes.at(*at + 3) == *scope)
+    }
+    for nth in 0..variables.len() {
+        let shown = match scopes.of_variables[nth] {
+            Some(Shown(scope:)) => scope,
+            None => None,
+        }
+        assert(shown == variables[nth].scope)
+    }
+    // Those of no code, and one of the function itself.
+    assert(scopes.of_variables[3] is None)
+    assert(scopes.of_variables[6] is None)
+    assert(scopes.of_variables[7] is Some(Shown(scope: None)))
 }

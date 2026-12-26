@@ -79,7 +79,8 @@ pub struct Locator {
     first_of: Vec[Option[usize]],
     before: Vec[Option[usize]],
     after: Vec[Option[usize]],
-    /// The value in each register, by its index, and a register each value is in.
+    /// The value in each register, by its index, and a register each value is in, which is no scratch one: no step
+    /// says that it loses that.
     regs: Vec[Option[ValueId]],
     reg_of: Vec[Option[AnyReg]],
     /// The registers as the one way to a block leaves them, a row a block, and whether it is written.
@@ -486,7 +487,7 @@ impl Locator {
             self.regs[held.reg.index()] = Some(held.value)
         }
         for nth in 0..REGS_MAX {
-            if self.regs[nth] is Some(value) {
+            if self.regs[nth] is Some(value) && known.registers.is_home(AnyReg.of(nth)) {
                 self.moved.push(value)
                 self.reg_of[value.index()] = Some(AnyReg.of(nth))
             }
@@ -590,33 +591,17 @@ impl Locator {
     fn act(self: &mut Self, known: Known, action: Action, start: usize, end: usize) {
         let lost = min(start + 1, end)
         match action {
-            .Inst(value) => {
-                if !(known.selected.ops[value.index()] is .Given(..)) {
-                    for reg in known.selected.needs[value.index()].lost.iter() {
-                        self.lose(known, reg, lost)
-                    }
-                }
-                if known.function.insts[value].class != Class.Nothing &&
-                        known.plan.given[value.index()] is Some(to) {
-                    self.lose(known, to, lost)
-                    self.give(known, to, Some(value), end)
+            .Inst(value) if !(known.selected.ops[value.index()] is .Given(..)) => {
+                for reg in known.selected.needs[value.index()].lost.iter() {
+                    self.lose(known, reg, lost)
                 }
             },
-            .Move(to:, from:, ..) => {
-                let value = self.regs[from.index()]
-                self.lose(known, to, lost)
-                self.give(known, to, value, end)
-            },
-            .Load(to:, value:) | .Remake(to:, value:) => {
-                self.lose(known, to, lost)
-                self.give(known, to, Some(value), end)
-            },
-            .Store(value:, ..) => self.lose_memory(known, value, lost),
-            .CopyWords(to:, ..) => {
-                self.lose(known, known.registers.scratch, lost)
-                self.lose_memory(known, to, lost)
-            },
-            .Pass(..) => { },
+            .Store(value:, ..) | .CopyWords(to: value, ..) => self.lose_memory(known, value, lost),
+            _ => { },
+        }
+        if change(known, action, self.regs.as_slice()) is Some(Change(to:, value:)) {
+            self.lose(known, to, lost)
+            self.give(known, to, value, end)
         }
     }
 
@@ -674,16 +659,9 @@ impl Locator {
             self.ways[start + nth] = self.regs[nth]
         }
         for nth in known.plan.way(id, way) {
-            match known.plan.actions[nth] {
-                .Move(to:, from:, ..) => {
-                    let value = self.ways[start + from.index()]
-                    self.ways[start + to.index()] = value
-                },
-                .Load(to:, value:) | .Remake(to:, value:) => {
-                    self.ways[start + to.index()] = Some(value)
-                },
-                .CopyWords(..) => self.ways[start + known.registers.scratch.index()] = None,
-                .Inst(..) | .Store(..) | .Pass(..) => { },
+            let regs = &self.ways[start..start + REGS_MAX]
+            if change(known, known.plan.actions[nth], regs) is Some(Change(to:, value:)) {
+                self.ways[start + to.index()] = value
             }
         }
     }
@@ -724,11 +702,11 @@ impl Locator {
         let value = self.regs[reg.index()] else { return }
         self.regs[reg.index()] = None
         if self.reg_of[value.index()] == Some(reg) {
-            let other = self.regs.as_slice().position(&Some(value))
-            self.reg_of[value.index()] = match other {
-                Some(nth) => Some(AnyReg.of(nth)),
-                None => None,
-            }
+            let regs = &self.regs
+            let other = (0..REGS_MAX).map(|nth| AnyReg.of(nth)).find(|other| {
+                regs[other.index()] == Some(value) && known.registers.is_home(*other)
+            })
+            self.reg_of[value.index()] = other
             self.touch(known, value, at)
         }
     }
@@ -736,7 +714,9 @@ impl Locator {
     /// A register that holds nothing has a value from `at` on.
     fn give(self: &mut Self, known: Known, reg: AnyReg, value: Option[ValueId], at: usize) {
         self.regs[reg.index()] = value
-        if value is Some(value) && self.reg_of[value.index()] is None {
+        if value is Some(value) &&
+                self.reg_of[value.index()] is None &&
+                known.registers.is_home(reg) {
             self.reg_of[value.index()] = Some(reg)
             self.touch(known, value, at)
         }
@@ -927,6 +907,23 @@ impl Locator {
                 )
             }
         }
+    }
+}
+
+/// What a step writes to a register: a value, or nothing that is known.
+@derive(Copy)
+struct Change { to: AnyReg, value: Option[ValueId] }
+
+/// What an action writes to a register, where each has what `regs` says.
+fn change(known: Known, action: Action, regs: &[Option[ValueId]]) -> Option[Change] {
+    match action {
+        .Inst(value) if known.function.insts[value].class != Class.Nothing => {
+            Some(Change(to: known.plan.given[value.index()]?, value: Some(value)))
+        },
+        .Move(to:, from:, ..) => Some(Change(to:, value: regs[from.index()])),
+        .Load(to:, value:) | .Remake(to:, value:) => Some(Change(to:, value: Some(value))),
+        .CopyWords(..) => Some(Change(to: known.registers.scratch, value: None)),
+        .Inst(..) | .Store(..) | .Pass(..) => None,
     }
 }
 

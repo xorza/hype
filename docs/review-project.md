@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 149 batches with 447 items in ten areas. No question for the owner is open.
+There are 147 batches with 443 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -10,7 +10,7 @@ There are 149 batches with 447 items in ten areas. No question for the owner is 
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 21 | 52 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 13 | 31 |
 | `c` | the bootstrap, `compiler/c` | 8 | 23 |
-| `backend` | `ir`, `codegen` and `link` | 29 | 83 |
+| `backend` | `ir`, `codegen` and `link` | 27 | 79 |
 | `front` | text, syntax, formatter, errors and the editor | 14 | 43 |
 | `driver` | the driver, manifests, collections and targets | 14 | 28 |
 | `core-std` | `library/core` and `library/std` | 14 | 61 |
@@ -506,8 +506,6 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| backend-15 | Show no variable in a scratch register | A debugger shows a wrong number | - |
-| backend-16 | Tell Windows' debuggers of a variable behind an address in memory | A debugger on Windows shows no value | - |
 
 ### Wave 3. What must be settled before `1.0.0`, and costs least now
 
