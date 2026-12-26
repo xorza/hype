@@ -142,8 +142,19 @@ impl Refactoring {
         }
     }
 
-    /// Writes it, or nothing where it is not to be offered.
+    /// Writes it. `None` where it is not to be offered, as one that would lose a comment.
     fn write(
+        self: Self,
+        program: &Program,
+        file: FileId,
+        selection: Span,
+        rewrite: &mut Rewrite,
+    ) -> Option[()] {
+        self.write_all(program, file, selection, rewrite)?
+        rewrite.keeps_comments().then(|| ())
+    }
+
+    fn write_all(
         self: Self,
         program: &Program,
         file: FileId,
@@ -392,8 +403,7 @@ impl Action {
                 return self.refactored(program, *refactoring, *selection, rewrite.move())
             },
         }
-        let name = program.files()[self.file].name()
-        let trial = Trial.written(program, name, message.as_str())
+        let trial = Trial.written(program, rewrite.standing(), message.as_str())
         Ok(Tried(changes: rewrite.finish()?, trial: trial.move()))
     }
 

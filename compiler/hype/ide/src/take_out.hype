@@ -4,19 +4,24 @@ use core.cmp.Eq
 use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
-use open_number.has_open_number
 use rewrite.{Piece, Rewrite}
 use selected.Selected
 use sema.code.{Code, Named, NamedRead}
+use sema.code.open_numbers.open_numbers
 use sema.program.Program
-use sema.program.names.ty_source
 use source.source_file.FileId
 use source.span.{Location, Span}
 use syntax.node.{Node, NodeId}
 use type_text.type_text
 
 /// The value that a selection is, which may be a `let` before `statement`.
-struct Value { node: NodeId, statement: NodeId, named: Named }
+struct Value {
+    node: NodeId,
+    statement: NodeId,
+    named: Named,
+    /// Whether nothing in it states its type.
+    is_open: bool,
+}
 
 /// The selected value as a `let`, where it may be one.
 fn value(program: &Program, file: FileId, selection: Span) -> Option[Value] {
@@ -36,7 +41,8 @@ fn value(program: &Program, file: FileId, selection: Span) -> Option[Value] {
             return None
         }
         if code.read_named(*node, statement, around.block) is Some(named) {
-            return Some(Value(node: *node, statement:, named:))
+            let is_open = !open_numbers(&code, *node).is_empty()
+            return Some(Value(node: *node, statement:, named:, is_open:))
         }
     }
     None
@@ -49,7 +55,7 @@ pub fn take_out_value(
     rewrite: &mut Rewrite,
 ) -> Option[()] {
     let heap = program.heap
-    let Value(node:, statement:, named:) = value(program, file, selection)?
+    let Value(node:, statement:, named:, is_open:) = value(program, file, selection)?
     let ast = program.ast(file)
     let text = program.files()[file].text()
     let at = ast.span(text, node)
@@ -57,8 +63,7 @@ pub fn take_out_value(
     let around = Location(file:, span: rewrite.item_around(statement))
     let name = rewrite.new_name("value", &[around])
     mut start = String.new(heap)
-    let ty = String.from(heap, "${ty_source(program, named.ty)}")
-    if has_open_number(program, file, node, ty.as_str().contains("[")) {
+    if is_open {
         start.append(": ")
         start.append(type_text(program, named.ty, rewrite)?.as_str())
     }

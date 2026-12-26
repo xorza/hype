@@ -5,6 +5,7 @@ use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
 use rewrite.{Piece, Rewrite}
+use selected.has_comment
 use sema.code.Code
 use sema.program.Program
 use slot.{Parents, is_open}
@@ -42,7 +43,7 @@ pub enum Side {
 
 impl Side {
     /// Whether `value` takes parentheses there.
-    fn is_apart(self: &Self, value: Node) -> bool {
+    pub fn is_apart(self: &Self, value: Node) -> bool {
         // What is above it may not go on after its `}`.
         let is_block = value is
             .If(..) |
@@ -144,23 +145,10 @@ impl Form {
             _ => return None,
         }
         let is_value = !(ast.node(one) is .Let(..) | .Defer(_) | .ComptimeLet(..))
-        (is_value && !self.loses_comment(block, &[one])).then(|| one)
-    }
-
-    /// Whether a comment stands in `node` and in none of `kept`, which are parts of it.
-    pub fn loses_comment(self: &Self, node: NodeId, kept: &[NodeId]) -> bool {
-        let ast = self.ast()
-        let tokens = ast.tokens()
-        (ast.first_token(node).index()..ast.last_token(node).index()).any(|nth| {
-            let is_kept = kept
-                .iter()
-                .any(
-                    |one| ast.first_token(*one).index() <= nth &&
-                        nth < ast.last_token(*one).index(),
-                )
-            let start = tokens.span(self.text(), TokenId.new(nth)).end()
-            !is_kept && self.text()[start..tokens.get(TokenId.new(nth + 1)).start].contains("//")
-        })
+        let text = self.text()
+        let is_commented = has_comment(ast, text, ast.first_token(block), ast.first_token(one)) ||
+            has_comment(ast, text, ast.last_token(one), ast.last_token(block))
+        (is_value && !is_commented).then(|| one)
     }
 }
 

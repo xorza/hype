@@ -669,22 +669,6 @@ Needs: front-13      Waits for the owner: nothing
 - [ ] `tests/harness/tests/hype/formatter.rs:188`: the sweep passes over each line with a comment and puts none in a new place, so the part with the most rules is tested least. Target: a test over each `.fmt` of `tests/fmt`: ` // c` and a line end after each token in turn, a package of many files for one run of `hype fmt`.
       Test: a second run changes nothing, and what stands before the comment is the same as before, blanks and commas apart. At least 1,000 texts parse.
 
-#### front-15. Actions that are offered and then refused, or write the wrong thing
-Files: `compiler/hype/ide/src/rewrite.hype`, `actions.hype`, `form.hype`, `selected.hype`, `put_value.hype`, `put_body.hype`, `take_function.hype`, `open_number.hype`, `slot.hype`, `trial.hype`, `fixes.hype`, `sema/src/code/called.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/ide/src/put_value.hype:35`, `form.hype:151`: a comment after the last token inside parentheses is lost without a word. Target: `Rewrite.lost_comment`, asked by `Refactoring.write`; `loses_comment` goes, and `has_comment` stays for `put_body`, which refuses every comment among the arguments.
-      Test: `let ‹b› = (a + 1 // Why.` / `)`, `a ‹else› (b + 1 // Why.` / `)` and `‹if› !(a && b // Why.` / `) { 1 } else { 2 }` offer nothing.
-- [ ] `compiler/hype/ide/src/take_function.hype:143`: a function taken out of a method under `@when` has no condition. Target: `House` keeps the `when` of the member.
-      Test: from a method with `@when(target.os == Os.Linux)` comes `@when(target.os == Os.Linux)` above `taken_out`.
-- [ ] `compiler/hype/ide/src/open_number.hype:27-54`: a number with no type is missed in a `match` and in a call that gives a bare `T`, so the action is offered and refused after a whole check. Target: `.Match` is open where each arm is; a call is generic where the callee's result names one of its parameters; no `_`.
-      Test: `seen(‹match a { 1 => 5, _ => 6 }›)` gives `let value: u8 = …`, `seen(‹min(1, 2)›)` too.
-- [ ] `compiler/hype/ide/src/put_body.hype:259`: a body of several numbers is put in place with no type. Target: `Called.ends`; each end that is an open number gets the type.
-      Test: `fn g(c: bool) -> u8 { if c { 1 } else { 2 } }` in `let q = ‹g›(c)` gives `if c { 1_u8 } else { 2_u8 }`.
-- [ ] `compiler/hype/ide/src/slot.hype:81`: the guard of an arm and the value of a `with` get parentheses that the language refuses. Target: both join the arm of `.If`.
-      Test: `let ‹b› = a == c` read in `Some(n) if b => n` gives `Some(n) if a == c => n`.
-- [ ] `compiler/hype/ide/src/trial.hype:42`: a quick fix is given though it brings a new error, as only its own message is asked for: `impl[U] Fold[U] for Few[U] { }` gets a function that declares `U` twice. Target: `Trial.Written` holds the errors before and refuses a new one of the item it writes in; errors that were hidden by the old one stay allowed, as `ide/AGENTS.md` decides.
-      Test: that `impl` is refused with the new error's text; the fix for a missing `use` that uncovers another error is given.
-
 #### front-16. What the editor shows
 Files: `compiler/hype/ide/src/completion.hype`, `fit.hype` (new), `symbols.hype`, `hover.hype`, `folding.hype`, `used_lines.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -761,7 +745,7 @@ Needs: driver-25, for `LoadedFile` and the loader; sema-tables-14, for `add_modu
 
 #### front-24. One machinery for the actions
 Files: `compiler/hype/ide/src/edit.hype`, `free_name.hype`, `names_in.hype` (new), `rewrite.hype`, `standing.hype`, `rename.hype`, `trial.hype`, `put_body.hype`, `take_function.hype`, `form.hype`, `stand_in.hype`, `actions.hype`, `names.hype`, `outline.hype`, `sema/src/code/tested.hype`, `sema/src/program/def.hype`, `syntax/src/ast.hype`, `docs/DESIGN.md`
-Needs: front-15, front-16      Waits for the owner: nothing
+Needs: front-16      Waits for the owner: nothing
 - [ ] `compiler/hype/ide/src/rewrite.hype:23`, `standing.hype`, `rename.hype:299-329`, `trial.hype:11`: two rings of two modules. Target: `Edit`, `Piece` and `NewName` in `edit.hype`; `new_error`, `errors_of` and `place_text` in `trial.hype`. No change in behaviour.
       Test: the tests that exist.
 - [ ] `compiler/hype/ide/src/put_body.hype:329`, `rewrite.hype:148`, `form.hype:132`, `stand_in.hype:132`, `actions.hype:65`, `take_function.hype:42`: edits are spliced in three places, `inner` is `unwrapped`, seven of eight variants repeat `message`, the item around a place is found by five loops and the nodes of a file by 15. `Form`, `Change` and `Put` each name two things. Target: `splice`, one `unwrapped`, `Work { Fix, Refactor }`, `Ast.item_at`, `Ast.items`, `Ast.ids`; the ones in `take_function` and `put_body` are `TakenForm`, `TakenChange` and `PutBody`.
@@ -817,3 +801,9 @@ Needs: front-10, sema-bodies-15, sema-bodies-17, c-19      Waits for the owner: 
 - **front-12**: the errors of the lexer are always put in order, as one of a string that nothing closes came after those
   in it too. The table of what nests is in the harness, which holds both compilers to the one row, not in `parser.hype`
   and again in `tests/syntax`; chains, `else if` among them, are left to harness-9.
+- **front-15**: `Called` holds the numbers whose type its result alone says, with that type, and not each value a body may
+  end in, as so do an argument, a `let` with a type and a value that is taken out: `sema/src/code/open_numbers.hype` finds
+  them all, by the types of the parameters, so `[1, 2]` and `1 + 2` get theirs too. A comment that would be there twice
+  refuses an action as a lost one does. A quick fix is refused for an error in what it writes, not for any in its item, as a
+  hidden one may be there; so `Trial.Written` holds the `Standing`, and no errors from before. The condition of a test's
+  function is `test` besides that of the test, and `bench` for a bench.

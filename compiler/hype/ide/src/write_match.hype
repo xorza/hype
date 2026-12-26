@@ -46,8 +46,7 @@ fn of_if(
         _ => return None,
     }
     let tested = tested(&form.code, test)?
-    let last = otherwise else then
-    if form.is_chained() || form.loses_comment(form.node, &[value, pattern, then, last]) {
+    if form.is_chained() {
         return None
     }
     mut written = Written.new(form)
@@ -104,9 +103,6 @@ fn of_fallible(
 ) -> Option[()] {
     let program = form.program
     let is_given = gives_away(&form.code, form.node)?
-    if form.loses_comment(form.node, &[value, last]) {
-        return None
-    }
     let around = rewrite.item_around(form.ast().span(form.text(), form.node))
     let name = rewrite.new_name("value", &[Location(file: form.file, span: around)])
     mut written = Written.new(form)

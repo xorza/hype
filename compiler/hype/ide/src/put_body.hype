@@ -6,9 +6,8 @@ use core.string.String
 use core.vec.Vec
 use fixes.past_modules
 use names.{Named, binding_word, def_of, named_whole, names_of}
-use open_number.{has_open_number, is_open_number}
 use references.trait_of
-use rewrite.{Edit, NewName, Piece, Rewrite}
+use rewrite.{Edit, NewName, Piece, Rewrite, splice}
 use selected.has_comment
 use sema.code.Code
 use sema.code.called.{Argument, Called, called}
@@ -17,12 +16,11 @@ use sema.program.audience.sees
 use sema.program.def.{DefId, Parent}
 use sema.program.member_key.NodeKey
 use sema.program.module.ModuleId
-use sema.program.names.ty_source
 use sema.program.record.NameUse
 use slot.{Parents, is_open}
 use source.source_file.FileId
 use source.span.{Location, Span}
-use stand_in.{Placed, StandIn, moved_at, read_at, unwrapped}
+use stand_in.{Placed, StandIn, moved_at, read_at, typed, unwrapped}
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
 use syntax.token.{TokenId, TokenKind}
@@ -219,7 +217,7 @@ impl Put {
                 file: self.file,
                 node: arg.node,
                 meant: arg.meant,
-                told: Some(arg.ty),
+                numbers: arg.numbers.as_slice(),
             )
             for read in &arg.reads {
                 if self.placed[nth] {
@@ -248,6 +246,9 @@ impl Put {
                 changes.push(Edit(at: Span.new(end, end), pieces: pieces.move()))
             }
         }
+        for number in typed(self.program, self.of, self.called.numbers.as_slice()) {
+            changes.push(number.move())
+        }
         changes.as_mut_slice().sort_by(|a, b| a.at.start().cmp(&b.at.start()))
         Some(written)
     }
@@ -268,12 +269,7 @@ impl Put {
         if is_apart {
             out.push(self.word("("))
         }
-        if written is None && is_open_number(self.program, self.of, one) {
-            let ty = ty_source(self.program, self.called.ty)
-            out.push(Piece.Text(String.from(heap, "${&text[at.start()..at.end()]}_${ty}")))
-        } else {
-            self.keep(at, changes.move(), &mut out)
-        }
+        splice(self.of, at, changes.move(), &mut out)
         if is_apart {
             out.push(self.word(")"))
         }
@@ -303,7 +299,7 @@ impl Put {
         let end = whole.start() + 1 + inner.trim_end().len()
         // One of nothing but spaces has no end after its start.
         if start < end {
-            self.keep(Span.new(start, end), changes.move(), &mut out)
+            splice(self.of, Span.new(start, end), changes.move(), &mut out)
         }
         out.push(self.word(if is_apart { "\n})" } else { "\n}" }))
         Some(out.move())
@@ -325,29 +321,16 @@ impl Put {
             let at = program.ast(self.of).tokens().span(program.files()[self.of].text(), arg.token)
             out.push(Piece.Kept(file: self.of, at:))
         }
-        let ty = String.from(heap, "${ty_source(program, arg.ty)}")
-        if arg.is_taken_for_another ||
-                has_open_number(program, self.file, arg.node, ty.as_str().contains("[")) {
+        if arg.is_taken_for_another || !arg.numbers.is_empty() {
             let ty = type_text(program, arg.ty, rewrite)?
             out.push(Piece.Text(String.from(heap, ": ${ty.as_str()}")))
         }
         out.push(self.word(" = "))
-        StandIn(program:, file: self.file, node: arg.node, meant: arg.meant, told: None).whole(out)
+        StandIn(program:, file: self.file, node: arg.node, meant: arg.meant, numbers: &[]).whole(
+            out,
+        )
         out.push(self.word("\n"))
         Some(())
-    }
-
-    /// Writes what the file of the function has at `at`, with `changes`, in their order.
-    fn keep(self: &Self, at: Span, changes: Vec[Edit], out: &mut Vec[Piece]) {
-        mut done = at.start()
-        for change in changes.move() {
-            out.push(Piece.Kept(file: self.of, at: Span.new(done, change.at.start())))
-            done = change.at.end()
-            for piece in change.pieces.move() {
-                out.push(piece.move())
-            }
-        }
-        out.push(Piece.Kept(file: self.of, at: Span.new(done, at.end())))
     }
 
     /// Has the names of the body stand for what they do where the call is, in `module`.

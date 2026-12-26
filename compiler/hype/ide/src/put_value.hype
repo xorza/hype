@@ -5,9 +5,9 @@ use core.iter.Iterator
 use core.vec.Vec
 use names.{Named, named_whole}
 use rewrite.Rewrite
-use selected.has_comment
 use sema.code.Code
 use sema.code.called.Meant
+use sema.code.open_numbers.open_numbers
 use sema.code.put.{Put, put}
 use sema.program.Program
 use slot.Parents
@@ -29,19 +29,13 @@ pub fn put_value(
         _ => return None,
     }
     let code = Code.around(program, file, at)?
-    let Put(statement:, value:, ty:, reads:, ..) = put(&code, token)?
+    let Put(statement:, value:, reads:, ..) = put(&code, token)?
     let ast = program.ast(file)
     let text = program.files()[file].text()
     let node = unwrapped(ast, value)
-    let is_commented = has_comment(ast, text, ast.first_token(node), ast.last_token(node))
-    // One before the value would be lost, and one in it would be there more than once.
-    if has_comment(ast, text, ast.first_token(statement), ast.first_token(node)) ||
-            is_commented && reads.len() > 1 {
-        return None
-    }
     let is_told = ast.node(statement) is .Let(ty: Some(_), ..)
-    let told = if is_told { Some(ty) } else { None }
-    let value = StandIn(program:, file:, node:, meant: Meant.AsWritten, told:)
+    let numbers = if is_told { open_numbers(&code, node) } else { Vec.new(program.heap) }
+    let value = StandIn(program:, file:, node:, meant: Meant.AsWritten, numbers: numbers.as_slice())
     let parents = Parents.new(program.heap, ast)
     for read in &reads {
         let Placed(edit:, ..) = value.at(file, &parents, read_at(ast, &parents, read))?

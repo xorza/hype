@@ -20,9 +20,7 @@ pub fn turn_if(
         .If(condition:, then:, otherwise: Some(otherwise)) => (condition:, then:, otherwise:),
         _ => return None,
     }
-    if !(ast.node(otherwise) is .Block(_)) ||
-            !guards_alike(&form.code, condition, false) ||
-            form.loses_comment(form.node, &[condition, then, otherwise]) {
+    if !(ast.node(otherwise) is .Block(_)) || !guards_alike(&form.code, condition, false) {
         return None
     }
     mut written = Written.new(&form)

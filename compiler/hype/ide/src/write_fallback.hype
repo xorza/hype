@@ -48,9 +48,6 @@ pub fn write_fallback(
         .Arm(patterns:, value:, ..) => (pattern: ast.list(patterns)[0], last: value),
         _ => return None,
     }
-    if form.loses_comment(form.node, &[value, last]) {
-        return None
-    }
     mut written = Written.new(&form)
     written.value(value, Side.Taken)
     if of == Fallible.OptionTy {

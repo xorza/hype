@@ -323,7 +323,11 @@ pub fn new_error(errors: &[String], after: &Program) -> Option[String] {
     while nth < errors.len() && errors[nth] == found[nth] {
         nth += 1
     }
-    Some(String.from(after.heap, "the program would be wrong: ${found[nth]}"))
+    Some(would_be_wrong(after.heap, found[nth].as_str()))
+}
+
+pub fn would_be_wrong(heap: Heap, message: &Str) -> String {
+    String.from(heap, "the program would be wrong: ${message}")
 }
 
 pub fn errors_of(program: &Program) -> Vec[String] {

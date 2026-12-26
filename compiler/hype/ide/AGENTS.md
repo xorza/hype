@@ -31,8 +31,9 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
   whose function is called, the arms that a `match` leaves out, the functions of an `impl`, the fields of a value, an effect in
   `uses`, `.await()` and `mut`. `sema` says what is missing, made of its error, so this package names none of them.
 - **An action is tried once it is picked**, as a new name is: the program is read again with it, and it is given where its error is gone
-  from the file, whose bodies alone are checked. Others may come, as an error hides what is checked after it. It takes 90 ms at
-  70,000 lines.
+  from the file, whose bodies alone are checked, and nothing is wrong with what it writes. Others may come, as an error hides what is
+  checked after it. It takes 90 ms at 70,000 lines. Refused: any new error of the item, by which the arms of a `match` could not be
+  written before all after it is right.
 - **The item that an action writes in is laid out by the formatter, and no other**, as the rest may be in another style. Each
   `use` that the written text needs comes with it. A name that stands for another thing there refuses the action.
 - **The arms are those the check finds left out**, each asked for as if those before it were written, 100 at most:
@@ -56,7 +57,7 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
 - **A value or statements are taken out into a function after the one they are in**, `taken_out`. A binding from around them is a parameter: by
   value where it is copied or given away, else lent by the `&` or the `&mut` that its uses take, and its body names it through that. What is
   bound in them and read after is the result, a named tuple where there are several. In a type's own `impl` it stands there. In an `impl` of a
-  trait it stands after that, and is refused where it names `self` or `Self`.
+  trait it stands after that, and is refused where it names `self` or `Self`. It is there under the conditions that they are.
 - **None is offered where one of them would leave the function or end sooner**: a `return`, `?`, `break` or `defer` of what is around them, and a
   value whose end does something. A destructor of `core` gives memory back alone, so its end may move. So may none in an `unsafe` block, as the
   check of the program finds.
@@ -80,7 +81,7 @@ editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contrib
 - **Of an enum with two variants the other arm names the one that is left**, and `_` stands for more: a `_` would lose a value that is must-close.
 - **An item is not moved to another module**, until it is decided where it may go. The protocol has no way to ask, so each place would be a line in
   the menu: a new file alone, as gopls has it, or the modules that the file uses too.
-- **Comments in what moves go with it**, and where one would be lost the action is refused. gopls may lose it.
+- **Comments in what moves go with it**, and where one would be lost, or be there twice, the action is refused. gopls may lose it.
 - **`hype check` writes none of these.** Refused: a `--fix`, until someone asks for it.
 - **A name is found in what the workspace declares.** Refused: its dependencies, whose names bury one's own, and which going
   to a definition reaches. An `impl` block is none, as its type is found.
