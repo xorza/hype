@@ -1011,109 +1011,21 @@ impl Lowerer {
                 self.lower_match(heap, scrutinees, hir.lists.get(arms), dest, node)
             },
             .Variant(inits:, ..) => self.lower_struct(heap, expr, hir.lists.get(inits), dest),
-            .Call(callee:, generics:, args:) => {
-                // What the compiler supplies is done where it is called, but for a call the
-                // interpreter and the backend each answer.
-                let intrinsic = match self.program.intrinsics.get(&callee) {
-                    Some(Ok(intrinsic)) => Some(*intrinsic),
-                    _ => None,
-                }
-                let args = hir.lists.get(args)
-                if intrinsic == Some(Intrinsic.Assert) {
-                    self.lower_assert(heap, args[0], expr)
-                    return
-                }
-                let mark = self.operand_stack.len()
-                if intrinsic is Some(intrinsic) &&
-                        intrinsic.holds_first(args.len() > 0 && hir.exprs[args[0]] is .Move(..)) {
-                    self.push_values(heap, args.len(), 1, |nth| args[nth])
-                } else {
-                    self.push_operands(heap, args.len(), |nth| args[nth])
-                }
-                let ends = match intrinsic {
-                    Some(.OutOfMemory) => Some(PanicKind.OutOfMemory),
-                    Some(.Unreachable) => Some(PanicKind.Unreachable),
-                    Some(.NotImplemented) => Some(PanicKind.NotImplemented),
-                    Some(.PanicEnd) => Some(PanicKind.Message),
-                    _ => None,
-                }
-                if ends is Some(kind) {
-                    self.operand_stack.truncate(mark)
-                    let next = self.block()
-                    let cond = Operand.Const(self.program.types.values.intern(Value.Bool(false)))
-                    self.end(Terminator.Assert(cond:, kind:, next:), node)
-                    self.enter(next)
-                    // Nothing goes on after a panic, so nothing reads the value it is not.
-                    self.leave(Terminator.Goto(next), node)
-                } else {
-                    if intrinsic == Some(Intrinsic.Panic) {
-                        let message = self.operand_stack[mark]
-                        self.operand_stack.truncate(mark)
-                        let dest = self.place_of(dest, expr)
-                        let next = self.block()
-                        self.panic(heap, message, expr, dest, next)
-                        self.enter(next)
-                        self.stop_after_never(expr)
-                    } else if intrinsic == Some(Intrinsic.Write) {
-                        let items = &self.operand_stack[mark..]
-                        if items.len() != 2 {
-                            panic("`write` takes a pointer and a value")
-                        }
-                        let pointer = items[0]
-                        let value = items[1]
-                        self.operand_stack.truncate(mark)
-                        let to = self.behind(pointer, node)
-                        self.push(to, Rvalue.Use(value), node)
-                    } else if intrinsic == Some(Intrinsic.Forget) {
-                        let value = self.operand_stack[mark]
-                        self.operand_stack.truncate(mark)
-                        let ty = match self.program.types.args.get(generics)[0] {
-                            .Ty(ty) => ty,
-                            _ => { panic("what is forgotten is of a type") },
-                        }
-                        self.forget(ty, value, node)
-                    } else if intrinsic == Some(Intrinsic.DropInPlace) {
-                        let pointer = self.operand_stack[mark]
-                        self.operand_stack.truncate(mark)
-                        let ended = self.behind(pointer, node)
-                        self.drop_place(ended, node)
-                    } else if intrinsic is Some(intrinsic) && !intrinsic.is_call() {
-                        let value = self.intrinsic(intrinsic, generics, mark, expr)
-                        self.operand_stack.truncate(mark)
-                        let dest = self.place_of(dest, expr)
-                        self.push(dest, value, node)
-                    } else {
-                        let dest = self.place_of(dest, expr)
-                        self.call_item(callee, generics, mark, dest, node)
-                        self.stop_after_never(expr)
-                    }
-                }
-            },
-            .CallFn(callee:, args:) => {
-                let mark = self.operand_stack.len()
-                let args = hir.lists.get(args)
-                self.push_operands(heap, args.len() + 1, |nth| match nth {
-                    0 => callee,
-                    _ => args[nth - 1],
-                })
-                let args = self.operands.intern(&self.operand_stack[mark..])
-                self.operand_stack.truncate(mark)
-                let dest = self.place_of(dest, expr)
-                let next = self.block()
-                let callee = match self.program.types[self.ty(callee)] {
-                    .Fn(fn_ty) => Callee.Fn(fn_ty),
-                    .ExternFn(params:, ret:) => Callee.Pointer(params:, ret:),
-                    .Ref(pointee:, ..) => match self.program.types[pointee] {
-                        .Fn(fn_ty) => Callee.Fn(fn_ty),
-                        _ => panic("another type is called through no `fn`"),
-                    },
-                    _ => panic("another type is called through no `fn`"),
-                }
-                let call = Terminator.Call(callee:, args:, dest:, next:)
-                self.end(call, node)
-                self.enter(next)
-                self.stop_after_never(expr)
-            },
+            .Call(callee:, generics:, args:) => self.lower_call(
+                heap,
+                expr,
+                callee,
+                generics,
+                hir.lists.get(args),
+                dest,
+            ),
+            .CallFn(callee:, args:) => self.lower_call_fn(
+                heap,
+                expr,
+                callee,
+                hir.lists.get(args),
+                dest,
+            ),
             .Function(def) => {
                 let dest = self.place_of(dest, expr)
                 self.push(dest, Rvalue.Function(def), node)
@@ -1162,34 +1074,7 @@ impl Lowerer {
             },
             // The closure is made in a local of its own, which the `fn` keeps, or is the program's
             // data where it holds nothing.
-            .Own(closure) => {
-                let is_closure = self.is_closure_written(closure)
-                let constant = if is_closure {
-                    constant_data(self.program, hir, self.env, closure)
-                } else {
-                    None
-                }
-                let place = match constant {
-                    Some(global) => {
-                        let ty = self.program.types.intern(
-                            TyKind.Ref(mutability: Mutability.Mutable, pointee: self.ty(closure)),
-                        )
-                        let reference = self.temp(ty, node)
-                        self.push(reference, Rvalue.Lend(global), node)
-                        self.part(reference, Projection.Deref)
-                    },
-                    None => {
-                        let place = self.place(heap, closure)
-                        if is_closure {
-                            self.uncopied.push(place.local)
-                        }
-                        place
-                    },
-                }
-                let dest = self.place_of(dest, expr)
-                let ty = self.ty(expr)
-                self.push(dest, Rvalue.Own(place:, ty:), node)
-            },
+            .Own(closure) => self.lower_own(heap, expr, closure, dest),
             .Len(of) => {
                 let of = self.place(heap, of)
                 self.note_read(of, node)
@@ -1231,171 +1116,33 @@ impl Lowerer {
                 let value = self.place_of(dest, expr)
                 self.lower_logic(heap, op, lhs, rhs, value, node)
             },
-            .Assign(op: None, place: target, value:) => {
-                let ty = self.ty(target)
-                let place = self.place(heap, target)
-                if needs_drop(self.program, ty) {
-                    // As Rust: the new value is made, what the place holds ends, and the
-                    // new value is written. One read where it is, from another binding and through
-                    // no loan, is read as it is written: nothing in between runs to tell.
-                    let is_apart = self.is_read(value) &&
-                        self.is_inert(value) &&
-                        self.is_of_other(value, target) &&
-                        !self.is_behind_loan(value)
-                    let made = (!is_apart).then(|| self.operand_in_temp(heap, value))
-                    if made is Some(_) {
-                        self.check_again(place, node)
-                    }
-                    self.drop_place(place, node)
-                    let value = made else self.operand(heap, value)
-                    self.push(place, Rvalue.Use(value), node)
-                } else if place.projection == WHOLE &&
-                        self.is_written_once(value) &&
-                        !self.reads_loan(value) {
-                    self.lower(heap, value, Dest.Init(place))
-                } else {
-                    // A part is written by one statement, the assignment's: what is wrong
-                    // with writing it is reported there. So is a value written in more than one,
-                    // or before what it is made in ends, or one that reads through a loan, which
-                    // may be of the place: it is made in a local of its own first.
-                    let is_inert = self.is_inert(value)
-                    let value = self.operand_apart(heap, value)
-                    if !is_inert {
-                        self.check_again(place, node)
-                    }
-                    self.push(place, Rvalue.Use(value), node)
-                }
-                self.write_unit(dest, expr)
-            },
-            .Assign(op: Some(op), place:, value:) => {
-                // What the place is is found once, and it is read before the value runs, as
-                // `place = place op value` reads.
-                let ty = self.ty(place)
-                let place_node = hir.nodes[place]
-                let place = self.place(heap, place)
-                self.note_read(place, place_node)
-                mut lhs = self.read(place, ty)
-                if !self.is_inert(value) {
-                    let before = self.temp(ty, place_node)
-                    self.push(before, Rvalue.Use(lhs), place_node)
-                    lhs = self.read(before, ty)
-                }
-                let is_inert = self.is_inert(value)
-                let outer = self.wait_reads()
-                let rhs = self.operand_apart(heap, value)
-                self.waiting = outer
-                if !is_inert {
-                    self.check_again(place, node)
-                }
-                self.push(place, Rvalue.Binary(op:, lhs:, rhs:), node)
-                self.write_unit(dest, expr)
-            },
-            .Ref(borrow:, place: of) => {
-                let is_closure = self.is_closure_written(of)
-                // One that holds nothing has nothing that a `&mut` to it changes.
-                let constant = if borrow == Borrow.Shared || is_closure {
-                    constant_data(self.program, hir, self.env, of)
-                } else {
-                    None
-                }
-                if constant is Some(global) &&
-                        (is_closure || is_copy(self.program, self.ty(of), self.env)) {
-                    let dest = self.place_of(dest, expr)
-                    self.push(dest, Rvalue.Lend(global), node)
-                    return
-                }
-                let place = self.place(heap, of)
-                if constant is Some(_) || is_closure || self.is_of_copied_name(of) {
-                    self.uncopied.push(place.local)
-                }
-                if borrow.mutability() == Mutability.Mutable {
-                    assert(!self.is_of_data(of))
-                }
-                self.note_read(place, hir.nodes[of])
-                let dest = self.place_of(dest, expr)
-                self.push(dest, Rvalue.Ref(borrow:, place:), node)
-            },
+            .Assign(op: None, place: target, value:) => self.lower_assign(
+                heap,
+                expr,
+                target,
+                value,
+                dest,
+            ),
+            .Assign(op: Some(op), place:, value:) => self.lower_compound_assign(
+                heap,
+                expr,
+                op,
+                place,
+                value,
+                dest,
+            ),
+            .Ref(borrow:, place: of) => self.lower_ref(heap, expr, borrow, of, dest),
             .Drop(value) => {
                 self.lower(heap, value, Dest.Discard)
                 self.write_unit(dest, expr)
             },
-            .Block(stmts:, tail:) => {
-                self.open_scope(node)
-                for statement in hir.lists.get(stmts) {
-                    let node = hir.nodes[*statement]
-                    // A binding lives to the block's end, and what its value is made with
-                    // to the statement's.
-                    match hir.exprs[*statement] {
-                        .Let(pat:, value:) => self.lower_let(heap, pat, value, node),
-                        .Defer(call) => self.defers.push(call),
-                        _ => {
-                            let mark = self.start_statement()
-                            self.lower(heap, *statement, Dest.Discard)
-                            self.exit(mark, node)
-                        },
-                    }
-                }
-                // What the last expression is made with ends before the block's bindings.
-                if tail is Some(tail) {
-                    let mark = self.start_statement()
-                    self.lower(heap, tail, dest)
-                    self.exit(mark, hir.nodes[tail])
-                }
-                self.close_scope(heap)
-                if tail is None {
-                    self.write_unit(dest, expr)
-                }
-            },
-            .If(cond:, then:, otherwise:) => {
-                let mark = self.live.len()
-                let join = self.block()
-                let else_block = (otherwise is Some(_)).then(|| self.block())
-                let end = self.span(hir.nodes[then]).end()
-                self.condition(heap, cond, mark, else_block else join, end)
-                // With no `else` the block gives no value.
-                self.lower(heap, then, if otherwise is Some(_) { dest } else { Dest.Discard })
-                self.exit(mark, node)
-                self.end(Terminator.Goto(join), node)
-                if else_block is Some(else_block) && otherwise is Some(otherwise) {
-                    self.enter(else_block)
-                    self.lower(heap, otherwise, dest)
-                    self.exit(mark, node)
-                    self.end(Terminator.Goto(join), node)
-                }
-                self.enter(join)
-                if otherwise is None {
-                    self.write_unit(dest, expr)
-                }
-            },
+            .Block(stmts:, tail:) => self.lower_block(heap, expr, hir.lists.get(stmts), tail, dest),
+            .If(cond:, then:, otherwise:) => self.lower_if(heap, expr, cond, then, otherwise, dest),
             .Chosen(branches:, nth:) => {
                 self.lower_chosen(heap, hir.lists.get(branches), nth, dest, node)
             },
-            .While(cond:, body:) => {
-                let head = self.block()
-                let exit = self.block()
-                self.end(Terminator.Goto(head), node)
-                self.enter(head)
-                let live = self.live.len()
-                // Outside the loop: a `break` in the condition leaves the loop around this one.
-                self.condition(heap, cond, live, exit, self.span(hir.nodes[body]).end())
-                let around = Loop(next: head, exit:, live:, scopes: self.scopes.len())
-                self.lower_loop_body(heap, body, around, node)
-                self.write_unit(dest, expr)
-            },
-            .Loop(body) => {
-                let body_block = self.block()
-                let exit = self.block()
-                self.end(Terminator.Goto(body_block), node)
-                self.enter(body_block)
-                let around = Loop(
-                    next: body_block,
-                    exit:,
-                    live: self.live.len(),
-                    scopes: self.scopes.len(),
-                )
-                self.lower_loop_body(heap, body, around, node)
-                self.write_unit(dest, expr)
-            },
+            .While(cond:, body:) => self.lower_while(heap, expr, cond, body, dest),
+            .Loop(body) => self.lower_loop(heap, expr, body, dest),
             .Break => {
                 let around = *(self.loops.last() else { panic("a `break` is inside a loop") })
                 self.leave_scopes(heap, around.scopes, around.live, node)
@@ -1416,6 +1163,384 @@ impl Lowerer {
             },
             .Error => panic("a body with an error is not lowered"),
         }
+    }
+
+    /// A call of an item, or what the compiler does in its place.
+    fn lower_call(
+        self: &mut Self,
+        heap: Heap,
+        expr: ExprId,
+        callee: DefId,
+        generics: ArgsId,
+        args: &[ExprId],
+        dest: Dest,
+    ) {
+        let hir = self.hir
+        let node = hir.nodes[expr]
+        // What the compiler supplies is done where it is called, but for a call the
+        // interpreter and the backend each answer.
+        let intrinsic = match self.program.intrinsics.get(&callee) {
+            Some(Ok(intrinsic)) => Some(*intrinsic),
+            _ => None,
+        }
+        if intrinsic == Some(Intrinsic.Assert) {
+            self.lower_assert(heap, args[0], expr)
+            return
+        }
+        let mark = self.operand_stack.len()
+        if intrinsic is Some(intrinsic) &&
+                intrinsic.holds_first(args.len() > 0 && hir.exprs[args[0]] is .Move(..)) {
+            self.push_values(heap, args.len(), 1, |nth| args[nth])
+        } else {
+            self.push_operands(heap, args.len(), |nth| args[nth])
+        }
+        let ends = match intrinsic {
+            Some(.OutOfMemory) => Some(PanicKind.OutOfMemory),
+            Some(.Unreachable) => Some(PanicKind.Unreachable),
+            Some(.NotImplemented) => Some(PanicKind.NotImplemented),
+            Some(.PanicEnd) => Some(PanicKind.Message),
+            _ => None,
+        }
+        if ends is Some(kind) {
+            self.operand_stack.truncate(mark)
+            let next = self.block()
+            let cond = Operand.Const(self.program.types.values.intern(Value.Bool(false)))
+            self.end(Terminator.Assert(cond:, kind:, next:), node)
+            self.enter(next)
+            // Nothing goes on after a panic, so nothing reads the value it is not.
+            self.leave(Terminator.Goto(next), node)
+        } else {
+            if intrinsic == Some(Intrinsic.Panic) {
+                let message = self.operand_stack[mark]
+                self.operand_stack.truncate(mark)
+                let dest = self.place_of(dest, expr)
+                let next = self.block()
+                self.panic(heap, message, expr, dest, next)
+                self.enter(next)
+                self.stop_after_never(expr)
+            } else if intrinsic == Some(Intrinsic.Write) {
+                let items = &self.operand_stack[mark..]
+                if items.len() != 2 {
+                    panic("`write` takes a pointer and a value")
+                }
+                let pointer = items[0]
+                let value = items[1]
+                self.operand_stack.truncate(mark)
+                let to = self.behind(pointer, node)
+                self.push(to, Rvalue.Use(value), node)
+            } else if intrinsic == Some(Intrinsic.Forget) {
+                let value = self.operand_stack[mark]
+                self.operand_stack.truncate(mark)
+                let ty = match self.program.types.args.get(generics)[0] {
+                    .Ty(ty) => ty,
+                    _ => { panic("what is forgotten is of a type") },
+                }
+                self.forget(ty, value, node)
+            } else if intrinsic == Some(Intrinsic.DropInPlace) {
+                let pointer = self.operand_stack[mark]
+                self.operand_stack.truncate(mark)
+                let ended = self.behind(pointer, node)
+                self.drop_place(ended, node)
+            } else if intrinsic is Some(intrinsic) && !intrinsic.is_call() {
+                let value = self.intrinsic(intrinsic, generics, mark, expr)
+                self.operand_stack.truncate(mark)
+                let dest = self.place_of(dest, expr)
+                self.push(dest, value, node)
+            } else {
+                let dest = self.place_of(dest, expr)
+                self.call_item(callee, generics, mark, dest, node)
+                self.stop_after_never(expr)
+            }
+        }
+    }
+
+    /// A call of what `callee` holds or refers to.
+    fn lower_call_fn(
+        self: &mut Self,
+        heap: Heap,
+        expr: ExprId,
+        callee: ExprId,
+        args: &[ExprId],
+        dest: Dest,
+    ) {
+        let node = self.hir.nodes[expr]
+        let mark = self.operand_stack.len()
+        self.push_operands(heap, args.len() + 1, |nth| match nth {
+            0 => callee,
+            _ => args[nth - 1],
+        })
+        let args = self.operands.intern(&self.operand_stack[mark..])
+        self.operand_stack.truncate(mark)
+        let dest = self.place_of(dest, expr)
+        let next = self.block()
+        let callee = match self.program.types[self.ty(callee)] {
+            .Fn(fn_ty) => Callee.Fn(fn_ty),
+            .ExternFn(params:, ret:) => Callee.Pointer(params:, ret:),
+            .Ref(pointee:, ..) => match self.program.types[pointee] {
+                .Fn(fn_ty) => Callee.Fn(fn_ty),
+                _ => panic("another type is called through no `fn`"),
+            },
+            _ => panic("another type is called through no `fn`"),
+        }
+        let call = Terminator.Call(callee:, args:, dest:, next:)
+        self.end(call, node)
+        self.enter(next)
+        self.stop_after_never(expr)
+    }
+
+    /// The `fn` that keeps `closure`.
+    fn lower_own(self: &mut Self, heap: Heap, expr: ExprId, closure: ExprId, dest: Dest) {
+        let hir = self.hir
+        let node = hir.nodes[expr]
+        let is_closure = self.is_closure_written(closure)
+        let constant = if is_closure {
+            constant_data(self.program, hir, self.env, closure)
+        } else {
+            None
+        }
+        let place = match constant {
+            Some(global) => {
+                let ty = self.program.types.intern(
+                    TyKind.Ref(mutability: Mutability.Mutable, pointee: self.ty(closure)),
+                )
+                let reference = self.temp(ty, node)
+                self.push(reference, Rvalue.Lend(global), node)
+                self.part(reference, Projection.Deref)
+            },
+            None => {
+                let place = self.place(heap, closure)
+                if is_closure {
+                    self.uncopied.push(place.local)
+                }
+                place
+            },
+        }
+        let dest = self.place_of(dest, expr)
+        let ty = self.ty(expr)
+        self.push(dest, Rvalue.Own(place:, ty:), node)
+    }
+
+    /// `target = value`.
+    fn lower_assign(
+        self: &mut Self,
+        heap: Heap,
+        expr: ExprId,
+        target: ExprId,
+        value: ExprId,
+        dest: Dest,
+    ) {
+        let node = self.hir.nodes[expr]
+        let ty = self.ty(target)
+        let place = self.place(heap, target)
+        if needs_drop(self.program, ty) {
+            // As Rust: the new value is made, what the place holds ends, and the
+            // new value is written. One read where it is, from another binding and through
+            // no loan, is read as it is written: nothing in between runs to tell.
+            let is_apart = self.is_read(value) &&
+                self.is_inert(value) &&
+                self.is_of_other(value, target) &&
+                !self.is_behind_loan(value)
+            let made = (!is_apart).then(|| self.operand_in_temp(heap, value))
+            if made is Some(_) {
+                self.check_again(place, node)
+            }
+            self.drop_place(place, node)
+            let value = made else self.operand(heap, value)
+            self.push(place, Rvalue.Use(value), node)
+        } else if place.projection == WHOLE &&
+                self.is_written_once(value) &&
+                !self.reads_loan(value) {
+            self.lower(heap, value, Dest.Init(place))
+        } else {
+            // A part is written by one statement, the assignment's: what is wrong
+            // with writing it is reported there. So is a value written in more than one,
+            // or before what it is made in ends, or one that reads through a loan, which
+            // may be of the place: it is made in a local of its own first.
+            let is_inert = self.is_inert(value)
+            let value = self.operand_apart(heap, value)
+            if !is_inert {
+                self.check_again(place, node)
+            }
+            self.push(place, Rvalue.Use(value), node)
+        }
+        self.write_unit(dest, expr)
+    }
+
+    /// `place op= value`.
+    fn lower_compound_assign(
+        self: &mut Self,
+        heap: Heap,
+        expr: ExprId,
+        op: BinOp,
+        place: ExprId,
+        value: ExprId,
+        dest: Dest,
+    ) {
+        let hir = self.hir
+        let node = hir.nodes[expr]
+        // What the place is is found once, and it is read before the value runs, as
+        // `place = place op value` reads.
+        let ty = self.ty(place)
+        let place_node = hir.nodes[place]
+        let place = self.place(heap, place)
+        self.note_read(place, place_node)
+        mut lhs = self.read(place, ty)
+        if !self.is_inert(value) {
+            let before = self.temp(ty, place_node)
+            self.push(before, Rvalue.Use(lhs), place_node)
+            lhs = self.read(before, ty)
+        }
+        let is_inert = self.is_inert(value)
+        let outer = self.wait_reads()
+        let rhs = self.operand_apart(heap, value)
+        self.waiting = outer
+        if !is_inert {
+            self.check_again(place, node)
+        }
+        self.push(place, Rvalue.Binary(op:, lhs:, rhs:), node)
+        self.write_unit(dest, expr)
+    }
+
+    /// A loan of the place `of`, or of the program's data that has its value.
+    fn lower_ref(
+        self: &mut Self,
+        heap: Heap,
+        expr: ExprId,
+        borrow: Borrow,
+        of: ExprId,
+        dest: Dest,
+    ) {
+        let hir = self.hir
+        let node = hir.nodes[expr]
+        let is_closure = self.is_closure_written(of)
+        // One that holds nothing has nothing that a `&mut` to it changes.
+        let constant = if borrow == Borrow.Shared || is_closure {
+            constant_data(self.program, hir, self.env, of)
+        } else {
+            None
+        }
+        if constant is Some(global) &&
+                (is_closure || is_copy(self.program, self.ty(of), self.env)) {
+            let dest = self.place_of(dest, expr)
+            self.push(dest, Rvalue.Lend(global), node)
+            return
+        }
+        let place = self.place(heap, of)
+        if constant is Some(_) || is_closure || self.is_of_copied_name(of) {
+            self.uncopied.push(place.local)
+        }
+        if borrow.mutability() == Mutability.Mutable {
+            assert(!self.is_of_data(of))
+        }
+        self.note_read(place, hir.nodes[of])
+        let dest = self.place_of(dest, expr)
+        self.push(dest, Rvalue.Ref(borrow:, place:), node)
+    }
+
+    /// The statements of a block, and the value of its last expression.
+    fn lower_block(
+        self: &mut Self,
+        heap: Heap,
+        expr: ExprId,
+        stmts: &[ExprId],
+        tail: Option[ExprId],
+        dest: Dest,
+    ) {
+        let hir = self.hir
+        let node = hir.nodes[expr]
+        self.open_scope(node)
+        for statement in stmts {
+            let node = hir.nodes[*statement]
+            // A binding lives to the block's end, and what its value is made with
+            // to the statement's.
+            match hir.exprs[*statement] {
+                .Let(pat:, value:) => self.lower_let(heap, pat, value, node),
+                .Defer(call) => self.defers.push(call),
+                _ => {
+                    let mark = self.start_statement()
+                    self.lower(heap, *statement, Dest.Discard)
+                    self.exit(mark, node)
+                },
+            }
+        }
+        // What the last expression is made with ends before the block's bindings.
+        if tail is Some(tail) {
+            let mark = self.start_statement()
+            self.lower(heap, tail, dest)
+            self.exit(mark, hir.nodes[tail])
+        }
+        self.close_scope(heap)
+        if tail is None {
+            self.write_unit(dest, expr)
+        }
+    }
+
+    /// An `if`, whose value is that of the branch that runs.
+    fn lower_if(
+        self: &mut Self,
+        heap: Heap,
+        expr: ExprId,
+        cond: ExprId,
+        then: ExprId,
+        otherwise: Option[ExprId],
+        dest: Dest,
+    ) {
+        let hir = self.hir
+        let node = hir.nodes[expr]
+        let mark = self.live.len()
+        let join = self.block()
+        let else_block = (otherwise is Some(_)).then(|| self.block())
+        let end = self.span(hir.nodes[then]).end()
+        self.condition(heap, cond, mark, else_block else join, end)
+        // With no `else` the block gives no value.
+        self.lower(heap, then, if otherwise is Some(_) { dest } else { Dest.Discard })
+        self.exit(mark, node)
+        self.end(Terminator.Goto(join), node)
+        if else_block is Some(else_block) && otherwise is Some(otherwise) {
+            self.enter(else_block)
+            self.lower(heap, otherwise, dest)
+            self.exit(mark, node)
+            self.end(Terminator.Goto(join), node)
+        }
+        self.enter(join)
+        if otherwise is None {
+            self.write_unit(dest, expr)
+        }
+    }
+
+    /// A loop that tests `cond` before each turn.
+    fn lower_while(
+        self: &mut Self,
+        heap: Heap,
+        expr: ExprId,
+        cond: ExprId,
+        body: ExprId,
+        dest: Dest,
+    ) {
+        let hir = self.hir
+        let node = hir.nodes[expr]
+        let head = self.block()
+        let exit = self.block()
+        self.end(Terminator.Goto(head), node)
+        self.enter(head)
+        let live = self.live.len()
+        // Outside the loop: a `break` in the condition leaves the loop around this one.
+        self.condition(heap, cond, live, exit, self.span(hir.nodes[body]).end())
+        let around = Loop(next: head, exit:, live:, scopes: self.scopes.len())
+        self.lower_loop_body(heap, body, around, node)
+        self.write_unit(dest, expr)
+    }
+
+    /// A loop that a `break` alone leaves.
+    fn lower_loop(self: &mut Self, heap: Heap, expr: ExprId, body: ExprId, dest: Dest) {
+        let node = self.hir.nodes[expr]
+        let body_block = self.block()
+        let exit = self.block()
+        self.end(Terminator.Goto(body_block), node)
+        self.enter(body_block)
+        let around = Loop(next: body_block, exit:, live: self.live.len(), scopes: self.scopes.len())
+        self.lower_loop_body(heap, body, around, node)
+        self.write_unit(dest, expr)
     }
 
     /// The body of a loop, in the block entered: it runs, then goes to `around.next`, and

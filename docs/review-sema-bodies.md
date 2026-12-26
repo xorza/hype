@@ -624,7 +624,7 @@ commit that builds.
       Test: a `test` in `mir/body_builder.hype`: two blocks of which nothing reaches the second give a `Mir` of one block, and the read noted before `push` has the point of that statement.
 - [ ] `mir/lower.hype:293-321`: the scopes, loops, defers and live locals are four lists with one rule. Target: `Scopes` in `mir/lower/scopes.hype`, with the functions the table of section 2.4 names.
       Test: `tests/mir/defer.mir`, `drops.mir`, `loops.mir`.
-- [ ] `mir/lower.hype:403-3156`: the rest of the methods become free functions in the files of section 2.4, and the long arms of `lower` (`:930-1341`) the functions named there. Target: the table; the longest are `mir/lower.hype` and `matches.hype`, and `lower` is one line an arm.
+- [ ] `mir/lower.hype:403-3156`: the rest of the methods become free functions in the files of section 2.4. The long arms of `lower` are methods of the names there already, and `lower_loop` beside them, but for `lower_jump`: with all of them in one frame, a chain of 511 boxes took 7 of the 8 MB of the stack. Target: the table; the longest are `mir/lower.hype` and `matches.hype`, and `lower` is one line an arm.
       Test: `tests/mir`, whole.
 
 #### sema-bodies-16. Starts, dumps and the walk over operands
