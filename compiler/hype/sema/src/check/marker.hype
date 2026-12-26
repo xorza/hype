@@ -1,6 +1,6 @@
 //! The markers of a program's own: the value each is, and what a body reads of them.
 
-use check.Checker
+use check.{Checker, Expect}
 use check.comptime_value.comptime_value
 use check.construct.struct_value
 use check.literal.constant
@@ -44,7 +44,9 @@ pub(parent) fn marker_value(checker: &mut Checker, value: NodeId) -> ExprId {
         _ => (callee: value, args: NO_NODES),
     }
     match constructor(checker, callee) {
-        Ok(.Struct(def:, written:)) => { struct_value(checker, def, written, args, value) },
+        Ok(.Struct(def:, written:)) => {
+            struct_value(checker, def, written, args, value, Expect.Anything)
+        },
         Ok(.Variant(..)) => {
             let at = checker.names.at(value)
             checker.names.error(SemaError.Marker(MarkerError.MarkerForm(at))).drop()

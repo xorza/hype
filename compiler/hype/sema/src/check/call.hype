@@ -433,7 +433,7 @@ pub(parent) fn call(
                     return call_function(checker, def, None, instance, args, node, expect)
                 }
             },
-            .Struct => return struct_value(checker, def, written, args, node),
+            .Struct => return struct_value(checker, def, written, args, node, expect),
             .Enum | .Trait | .Effect => { checker.expected(Expected.Function, callee) },
             .Comptime | .ExternLet => {
                 let place = place(checker, callee, Expect.Anything)
