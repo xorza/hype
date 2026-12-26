@@ -23,8 +23,8 @@ struct StepRoot { from: Address[u32], to: Address[u32], count: u32, rounds: u32 
 
 pub fn run(bench: &Bench) -> Result[(), GpuError]
         uses Gpu, Out, Threads {
-    let scale = ComputePipeline.new(bench.device, unsafe { Shader.spirv(&shaders.SCALE_COMP) })?
-    let step = ComputePipeline.new(bench.device, unsafe { Shader.spirv(&shaders.STEP_COMP) })?
+    let scale = ComputePipeline.new(bench.device, unsafe { Shader.new(&shaders.SCALE_COMP) })?
+    let step = ComputePipeline.new(bench.device, unsafe { Shader.new(&shaders.STEP_COMP) })?
     copies(bench)?
     computes(bench, &scale)?
     asks_the_gpu(bench, &scale)?

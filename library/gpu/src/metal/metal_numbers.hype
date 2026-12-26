@@ -1,0 +1,64 @@
+//! What Metal calls what this library has names for.
+
+@when(target.os == Os.Macos) module
+
+use core.target
+use core.target.Os
+use format.Format
+use picture.Samples
+use pipeline.Compare
+use platform.macos.metal
+use platform.macos.metal.MTLSize
+
+pub fn number_of(format: Format) -> usize {
+    match format {
+        .R8 => metal.MTLPixelFormatR8Unorm,
+        .Rg8 => metal.MTLPixelFormatRG8Unorm,
+        .Rgba8 => metal.MTLPixelFormatRGBA8Unorm,
+        .Rgba8Srgb => metal.MTLPixelFormatRGBA8Unorm_sRGB,
+        .Bgra8 => metal.MTLPixelFormatBGRA8Unorm,
+        .Bgra8Srgb => metal.MTLPixelFormatBGRA8Unorm_sRGB,
+        .Rgb10A2 => metal.MTLPixelFormatRGB10A2Unorm,
+        .R16Float => metal.MTLPixelFormatR16Float,
+        .Rg16Float => metal.MTLPixelFormatRG16Float,
+        .Rgba16Float => metal.MTLPixelFormatRGBA16Float,
+        .R32Float => metal.MTLPixelFormatR32Float,
+        .Rg32Float => metal.MTLPixelFormatRG32Float,
+        .Rgba32Float => metal.MTLPixelFormatRGBA32Float,
+        .R32Uint => metal.MTLPixelFormatR32Uint,
+        .Depth32 => metal.MTLPixelFormatDepth32Float,
+        .Bc1 => metal.MTLPixelFormatBC1_RGBA,
+        .Bc1Srgb => metal.MTLPixelFormatBC1_RGBA_sRGB,
+        .Bc3 => metal.MTLPixelFormatBC3_RGBA,
+        .Bc3Srgb => metal.MTLPixelFormatBC3_RGBA_sRGB,
+        .Bc4 => metal.MTLPixelFormatBC4_RUnorm,
+        .Bc5 => metal.MTLPixelFormatBC5_RGUnorm,
+        .Bc6h => metal.MTLPixelFormatBC6H_RGBUfloat,
+        .Bc7 => metal.MTLPixelFormatBC7_RGBAUnorm,
+        .Bc7Srgb => metal.MTLPixelFormatBC7_RGBAUnorm_sRGB,
+    }
+}
+
+pub fn comparison(compare: Compare) -> usize {
+    match compare {
+        .Less => metal.MTLCompareFunctionLess,
+        .Equal => metal.MTLCompareFunctionEqual,
+        .LessOrEqual => metal.MTLCompareFunctionLessEqual,
+        .Greater => metal.MTLCompareFunctionGreater,
+        .NotEqual => metal.MTLCompareFunctionNotEqual,
+        .GreaterOrEqual => metal.MTLCompareFunctionGreaterEqual,
+        .Always => metal.MTLCompareFunctionAlways,
+    }
+}
+
+pub fn count_of(samples: Samples) -> usize {
+    match samples {
+        .One => 1,
+        .Four => 4,
+    }
+}
+
+/// How many there are along x, y and z.
+pub fn size_of_sides(sides: Array[u32, 3]) -> MTLSize {
+    MTLSize(width: usize.from(sides[0]), height: usize.from(sides[1]), depth: usize.from(sides[2]))
+}

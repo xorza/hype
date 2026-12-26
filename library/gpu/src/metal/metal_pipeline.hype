@@ -1,0 +1,245 @@
+//! How Metal is told what a pipeline does.
+
+@when(target.os == Os.Macos) module
+
+use core.marker.Copy
+use core.panic.panic
+use core.target
+use core.target.Os
+use driver.PipelineHandle
+use gpu_error.GpuError
+use metal.metal_driver.{MetalDriver, in_pool}
+use metal.metal_handles
+use metal.metal_numbers.{comparison, count_of, number_of, size_of_sides}
+use pipeline.{Compare, Depth, DrawPipelineOptions, Formats}
+use platform.macos.metal
+use platform.macos.metal.MTLSize
+use platform.macos.objective_c.{Id, class, objc_release}
+use shader.Shader
+
+/// What Metal has a pipeline be, and what it has a pass or a dispatch be told beside it.
+@derive(Copy)
+pub struct MetalPipeline {
+    pub state: Id,
+    /// None for a pass with no depths.
+    pub depth: Id = Id(),
+    pub cull: usize = 0,
+    /// What the vertices are the corners of.
+    pub kind: usize = 0,
+    /// How many threads a group has.
+    pub group: MTLSize = MTLSize(width: 1, height: 1, depth: 1),
+}
+
+pub unsafe fn new_draw_pipeline(
+    driver: &MetalDriver,
+    options: &DrawPipelineOptions,
+    formats: &Formats,
+) -> Result[PipelineHandle, GpuError] {
+    let methods = &driver.methods
+    let set = &methods.descriptor
+    let (kind:, topology:) = match options.topology {
+        .Points => (
+            kind: metal.MTLPrimitiveTypePoint,
+            topology: metal.MTLPrimitiveTopologyClassPoint,
+        ),
+        .Lines => (kind: metal.MTLPrimitiveTypeLine, topology: metal.MTLPrimitiveTopologyClassLine),
+        .Triangles => (
+            kind: metal.MTLPrimitiveTypeTriangle,
+            topology: metal.MTLPrimitiveTopologyClassTriangle,
+        ),
+    }
+    let (is_blended:, under:) = match options.blend {
+        .Replace => (is_blended: false, under: metal.MTLBlendFactorZero),
+        .Over => (is_blended: true, under: metal.MTLBlendFactorOneMinusSourceAlpha),
+        .Add => (is_blended: true, under: metal.MTLBlendFactorOne),
+    }
+    unsafe {
+        let info = methods.object.of(class("MTL4RenderPipelineDescriptor\0"))
+        let vertex = function(driver, options.label, options.vertex)
+        let fragment = function(driver, options.label, options.fragment)
+        (set.setVertexFunctionDescriptor_.call)(info, set.setVertexFunctionDescriptor_.name, vertex)
+        (set.setFragmentFunctionDescriptor_.call)(
+            info,
+            set.setFragmentFunctionDescriptor_.name,
+            fragment,
+        )
+        objc_release(vertex)
+        objc_release(fragment)
+        (set.setRasterSampleCount_.call)(
+            info,
+            set.setRasterSampleCount_.name,
+            count_of(formats.samples),
+        )
+        (set.setInputPrimitiveTopology_.call)(info, set.setInputPrimitiveTopology_.name, topology)
+        // A list of draws is made by the GPU for whatever pipeline is set.
+        (set.setSupportIndirectCommandBuffers_.call)(
+            info,
+            set.setSupportIndirectCommandBuffers_.name,
+            metal.MTL4IndirectCommandBufferSupportStateEnabled,
+        )
+        in_pool(|| {
+            let colors = (set.colorAttachments.call)(info, set.colorAttachments.name)
+            for nth in 0..formats.count {
+                let color = methods.object.item(colors, nth)
+                let format = number_of(formats.formats[nth])
+                (set.setPixelFormat_.call)(color, set.setPixelFormat_.name, format)
+                if is_blended {
+                    let one = metal.MTLBlendFactorOne
+                    (set.setBlendingState_.call)(
+                        color,
+                        set.setBlendingState_.name,
+                        metal.MTL4BlendStateEnabled,
+                    )
+                    (set.setSourceRGBBlendFactor_.call)(
+                        color,
+                        set.setSourceRGBBlendFactor_.name,
+                        one,
+                    )
+                    (set.setSourceAlphaBlendFactor_.call)(
+                        color,
+                        set.setSourceAlphaBlendFactor_.name,
+                        one,
+                    )
+                    (set.setDestinationRGBBlendFactor_.call)(
+                        color,
+                        set.setDestinationRGBBlendFactor_.name,
+                        under,
+                    )
+                    (set.setDestinationAlphaBlendFactor_.call)(
+                        color,
+                        set.setDestinationAlphaBlendFactor_.name,
+                        under,
+                    )
+                }
+            }
+        })
+        let new = methods.compiler.newRenderPipelineStateWithDescriptor_compilerTaskOptions_error_
+        mut error = Id()
+        let state = (new.call)(driver.compiler, new.name, info, Id(), &mut error)
+        objc_release(info)
+        if state.number == 0 {
+            refuse(driver, options.label, error)
+        }
+        let pipeline = MetalPipeline(
+            state:,
+            depth: match options.depth {
+                Some(depth) => depth_state(driver, depth),
+                None => Id(),
+            },
+            cull: match options.cull {
+                None => metal.MTLCullModeNone,
+                Some(.Front) => metal.MTLCullModeFront,
+                Some(.Back) => metal.MTLCullModeBack,
+            },
+            kind:,
+        )
+        PipelineHandle(number: metal_handles.new(driver.heap, pipeline))
+    }
+}
+
+pub unsafe fn new_compute_pipeline(
+    driver: &MetalDriver,
+    shader: Shader,
+) -> Result[PipelineHandle, GpuError] {
+    let group = size_of_sides(shader.group())
+    unsafe {
+        let state = compute_state(driver, "a compute shader", shader.metal(), group)
+        PipelineHandle(number: metal_handles.new(driver.heap, MetalPipeline(state:, group:)))
+    }
+}
+
+/// Of the function `main0` of `text`, which runs in groups of `group`.
+pub unsafe fn compute_state(driver: &MetalDriver, label: &Str, text: &Str, group: MTLSize) -> Id {
+    let set = &driver.methods.descriptor
+    unsafe {
+        let info = driver.methods.object.of(class("MTL4ComputePipelineDescriptor\0"))
+        let function = function_of(driver, label, text)
+        (set.setComputeFunctionDescriptor_.call)(
+            info,
+            set.setComputeFunctionDescriptor_.name,
+            function,
+        )
+        objc_release(function)
+        (set.setRequiredThreadsPerThreadgroup_.call)(
+            info,
+            set.setRequiredThreadsPerThreadgroup_.name,
+            group,
+        )
+        let new =
+            driver.methods.compiler.newComputePipelineStateWithDescriptor_compilerTaskOptions_error_
+        mut error = Id()
+        let state = (new.call)(driver.compiler, new.name, info, Id(), &mut error)
+        objc_release(info)
+        if state.number == 0 {
+            refuse(driver, label, error)
+        }
+        state
+    }
+}
+
+pub unsafe fn end_pipeline(driver: &MetalDriver, pipeline: PipelineHandle) {
+    unsafe {
+        let MetalPipeline(state:, depth:, ..) = *pipeline_at(pipeline)
+        objc_release(state)
+        objc_release(depth)
+        metal_handles.end[MetalPipeline](driver.heap, pipeline.number)
+    }
+}
+
+pub unsafe fn pipeline_at(pipeline: PipelineHandle) -> &MetalPipeline {
+    unsafe { metal_handles.value_at(pipeline.number) }
+}
+
+unsafe fn depth_state(driver: &MetalDriver, depth: Depth) -> Id {
+    let set = &driver.methods.descriptor
+    unsafe {
+        let info = driver.methods.object.of(class("MTLDepthStencilDescriptor\0"))
+        (set.setDepthCompareFunction_.call)(
+            info,
+            set.setDepthCompareFunction_.name,
+            comparison(depth.compare),
+        )
+        (set.setDepthWriteEnabled_.call)(info, set.setDepthWriteEnabled_.name, depth.is_written)
+        let new = driver.methods.device.newDepthStencilStateWithDescriptor_
+        let state = (new.call)(driver.device, new.name, info)
+        objc_release(info)
+        state
+    }
+}
+
+unsafe fn function(driver: &MetalDriver, label: &Str, shader: Shader) -> Id {
+    unsafe { function_of(driver, label, shader.metal()) }
+}
+
+/// Says which function a pipeline runs: `main0` of `text`, which is compiled here.
+unsafe fn function_of(driver: &MetalDriver, label: &Str, text: &Str) -> Id {
+    let methods = &driver.methods
+    let set = &methods.descriptor
+    unsafe {
+        let options = methods.object.of(class("MTLCompileOptions\0"))
+        // As it is with Vulkan. By itself Metal's compiler counts on that no number is infinite or none.
+        (set.setMathMode_.call)(options, set.setMathMode_.name, metal.MTLMathModeSafe)
+        let source = methods.object.string(text)
+        let new = methods.device.newLibraryWithSource_options_error_
+        mut error = Id()
+        let library = (new.call)(driver.device, new.name, source, options, &mut error)
+        objc_release(source)
+        objc_release(options)
+        if library.number == 0 {
+            refuse(driver, label, error)
+        }
+        let function = methods.object.of(class("MTL4LibraryFunctionDescriptor\0"))
+        let name = methods.object.string("main0")
+        (set.setLibrary_.call)(function, set.setLibrary_.name, library)
+        (set.setName_.call)(function, set.setName_.name, name)
+        objc_release(name)
+        objc_release(library)
+        function
+    }
+}
+
+/// Ends the program: a shader that is not valid is a mistake in it.
+unsafe fn refuse(driver: &MetalDriver, label: &Str, error: Id) -> Never {
+    let said = if error.number == 0 { "" } else { unsafe { driver.methods.object.message(error) } }
+    panic("Metal does not take the shaders of `${label}`: ${said}")
+}

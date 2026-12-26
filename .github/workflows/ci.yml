@@ -233,6 +233,29 @@ jobs:
           "$RUNNER_TEMP/hype.exe" build tests/window/events --output "$RUNNER_TEMP/events.exe"
           python tests/window/desktop.py "$RUNNER_TEMP/events.exe"
 
+  metal:
+    name: metal (macos-26)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: tests/platform/methods.py "$RUNNER_TEMP/platform"
+      - name: the compiler
+        run: |
+          (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
+          compiler/c/build/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
+          "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
+      # What the layer finds is told to the error output, after a line that says it is there.
+      - name: what a GPU gives back
+        env:
+          MTL_DEBUG_LAYER: 1
+        run: |
+          "$RUNNER_TEMP/hype" build tests/gpu --output "$RUNNER_TEMP/gpu"
+          "$RUNNER_TEMP/gpu" | tee "$RUNNER_TEMP/gpu.log"
+          diff "$RUNNER_TEMP/gpu.log" tests/gpu/expected.txt
+
   workflows:
     name: workflow checks
     runs-on: ubuntu-26.04

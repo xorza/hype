@@ -70,8 +70,8 @@ fn turn(session: &mut Session, device: &Device) -> Result[(), Problem]
     let colors = [swapchain.format()]
     let options = DrawPipelineOptions(
         label: "triangle",
-        vertex: unsafe { Shader.spirv(&shaders.TRIANGLE_VERT) },
-        fragment: unsafe { Shader.spirv(&shaders.TRIANGLE_FRAG) },
+        vertex: unsafe { Shader.new(&shaders.TRIANGLE_VERT) },
+        fragment: unsafe { Shader.new(&shaders.TRIANGLE_FRAG) },
         colors: &colors,
     )
     let pipeline = DrawPipeline.new(device, options)?

@@ -12,6 +12,7 @@ use memory.{BufferPlace, Kind}
 use picture.Picture
 use pipeline.{DrawPipelineOptions, Formats}
 use platform.surface.{Pixels, Surface}
+use recorder.Recording
 use sampler.SamplerOptions
 use shader.Shader
 use swapchain.ColorRange
@@ -159,11 +160,12 @@ pub trait Driver {
 
     unsafe fn begin(self: &Self, commands: CommandsHandle) -> Result[(), GpuError]
 
-    /// Begins what is run inside of a pass that draws to `formats`.
+    /// Begins what is run inside of a pass that draws to `formats`. Several threads do so for one pass.
     unsafe fn begin_part(
         self: &Self,
         commands: CommandsHandle,
         formats: &Formats,
+        part: PassPart,
     ) -> Result[(), GpuError]
 
     unsafe fn finish(self: &Self, commands: CommandsHandle) -> Result[(), GpuError]
@@ -188,7 +190,7 @@ pub trait Driver {
 
     unsafe fn end_pass(self: &Self, commands: CommandsHandle, draws: Draws)
 
-    /// Runs `part` inside of the pass that `commands` are in.
+    /// Runs `part` inside of the pass that `commands` are in, after those of a lower number.
     unsafe fn run_part(self: &Self, commands: CommandsHandle, part: CommandsHandle)
 
     /// Has draws reach all of what is `size` large, with y up.
@@ -200,8 +202,15 @@ pub trait Driver {
 
     unsafe fn set_compute_pipeline(self: &Self, commands: CommandsHandle, pipeline: PipelineHandle)
 
-    /// Gives the shaders of what comes next these bytes.
-    unsafe fn set_root(self: &Self, commands: CommandsHandle, root: &[u8])
+    /// Gives the shaders of what comes next these bytes. Where the driver has no place for them, `recording` has, which is of
+    /// `commands`.
+    unsafe fn set_root(
+        self: &Self,
+        commands: CommandsHandle,
+        root: &[u8],
+        device: &Device,
+        recording: &mut Recording,
+    )
 
     unsafe fn draw(self: &Self, commands: CommandsHandle, draw: Draw)
 
@@ -212,13 +221,22 @@ pub trait Driver {
         draw: IndexedDraw,
     )
 
-    unsafe fn draw_list(self: &Self, commands: CommandsHandle, list: ListPlaces)
+    /// What the driver writes for it is in `recording`, which is of `commands`.
+    unsafe fn draw_list(
+        self: &Self,
+        commands: CommandsHandle,
+        list: ListPlaces,
+        device: &Device,
+        recording: &mut Recording,
+    )
 
     unsafe fn draw_indexed_list(
         self: &Self,
         commands: CommandsHandle,
         indices: Indices,
         list: ListPlaces,
+        device: &Device,
+        recording: &mut Recording,
     )
 
     unsafe fn dispatch(self: &Self, commands: CommandsHandle, groups: Array[u32, 3])
@@ -269,6 +287,10 @@ pub enum Draws {
     /// In parts, each with commands of its own.
     InParts,
 }
+
+/// Which part of a pass it is, of `count`, and the commands that began the pass.
+@derive(Copy)
+pub struct PassPart { pub whole: CommandsHandle, pub nth: usize, pub count: usize }
 
 /// The numbers of vertices, one after another.
 @derive(Copy)

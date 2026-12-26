@@ -110,9 +110,7 @@ The numbers are those of the first plan, by which its commits and reports name t
 - **`hype.window` over AppKit**, by `objc_msgSend`, declared once for each signature, each in a module of its own, and classes by `objc_getClass`. All
   of it is on the first thread. While a window is resized a frame is presented [within the window's own
   transaction](https://thume.ca/2019/06/19/glitchless-metal-window-resizing/).
-- **`hype.gpu` over Metal 4 is a second `Driver`**, a folder beside `library/gpu/src/vulkan/`, which `system.hype` picks.
-- **`Shader` takes Metal's own form too**, beside `Shader.spirv`. The shaders of `examples/triangle` and `tests/gpu` are GLSL, and need that form as
-  well.
+- **The pictures of a window by Metal**, a second `Presenter`, of a `CAMetalLayer`.
 - **After it the API of both packages is looked at again**, against both drivers, and may change.
 
 ### 6. What is left of `hype.gpu`
@@ -128,7 +126,7 @@ By a proposal of its own, which may start at any time.
 - **The gate** of the [harness](../tests/harness/AGENTS.md#verification) for every change, on the system it is made on. CI runs it on Linux, macOS and
   Windows.
 - **The job `graphics` of CI is of Linux alone**, with Mesa's software driver and the validation layer: windows by `tests/window/compositor.py`, and
-  the GPU by `tests/gpu`. Whether CI's machines for macOS have Metal 4, and those for Windows any Vulkan, is not known yet.
+  the GPU by `tests/gpu`. The job `metal` does the second on macOS.
 - **`tests/gpu` compares exact values**, so it asks only for what each GPU gives alike: some filter 8 bits a channel in steps of 8 bits, and halves
   are in 16-bit floats for that.
 
@@ -154,6 +152,8 @@ Taken as the batches were done. Each is in the `AGENTS.md` of its package with w
   Services Framework, some thirty interfaces of COM. It is not tried with a method of input yet, as the machine at hand has none.
 - **`windowed = true` in the manifest of `hype.window`** has Windows open no console for any program with that package, by its
   [console allocation policy](https://learn.microsoft.com/en-us/windows/console/console-allocation-policy).
+- **The shaders of a program are there in both forms**, `ShaderForms`, and Metal's is text: `library/gpu/AGENTS.md` has the reasons for this and for what else
+  the driver of Metal does its own way.
 - **`macos = 26` in the manifest of both packages** has an executable say that system and its SDK, and `macos` of all packages of a program is the latest.
 - **A minimized window gives a picture that nobody sees**, and no error.
 - **On Windows the last picture is seen in a new size for a moment**, unstretched, as the desktop and the driver do not hold the two together. Read off the

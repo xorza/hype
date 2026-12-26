@@ -109,6 +109,19 @@ impl Recording {
         Some(place)
     }
 
+    /// Gives the shaders of what comes next in `commands`, which are its own, the bytes of `root`.
+    pub fn set_root[R: GpuData](
+        self: &mut Self,
+        device: &Device,
+        commands: CommandsHandle,
+        root: &R,
+    ) {
+        comptime SIZE = root_size[R]()
+        mut bytes: Array[u8, SIZE] = Array.filled(0)
+        root.write(&mut bytes)
+        unsafe { device.driver.set_root(commands, &bytes, device, self) }
+    }
+
     /// Keeps the first error there is.
     pub fn fail_by(self: &mut Self, error: GpuError) {
         if self.error is None {
@@ -131,12 +144,4 @@ fn root_size[R: GpuData]() -> usize {
         )
     }
     size
-}
-
-/// Gives the shaders of what comes next the bytes of `root`.
-pub fn set_root[R: GpuData](device: &Device, commands: CommandsHandle, root: &R) {
-    comptime SIZE = root_size[R]()
-    mut bytes: Array[u8, SIZE] = Array.filled(0)
-    root.write(&mut bytes)
-    unsafe { device.driver.set_root(commands, &bytes) }
 }

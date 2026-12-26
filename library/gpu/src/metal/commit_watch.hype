@@ -1,0 +1,87 @@
+//! What became of the commands that were submitted, which Metal tells to a function alone.
+
+@when(target.os == Os.Macos) module
+
+use core.alloc.{Alloc, Heap}
+use core.box.Box
+use core.mem.{align_of, size_of}
+use core.sync.Atomic
+use core.target
+use core.target.Os
+use platform.macos.metal
+use platform.macos.metal.{BlockDescriptor, CommitHandler, QueueMethods}
+use platform.macos.objective_c.Id
+
+/// Metal is given the address of the handler, so all of it stays where it is until `end`.
+pub struct CommitWatch {
+    heap: Heap,
+    queue: QueueMethods,
+    descriptor: BlockDescriptor,
+    /// Submissions of which nothing was told yet.
+    pending: Atomic[usize],
+    has_failed: Atomic[bool],
+}
+
+impl CommitWatch {
+    pub fn new(heap: Heap, queue: QueueMethods) -> &CommitWatch {
+        Box.new(
+            heap,
+            CommitWatch(
+                heap:,
+                queue:,
+                descriptor: BlockDescriptor(size: size_of[CommitHandler]()),
+                pending: Atomic.new(0),
+                has_failed: Atomic.new(false),
+            ),
+        )
+            .leak()
+    }
+
+    /// What Metal is to call, for as long as this is there.
+    pub fn handler(self: &Self) -> CommitHandler {
+        let own: *CommitWatch = self
+        CommitHandler(
+            isa: unsafe { &metal._NSConcreteGlobalBlock },
+            invoke: told,
+            descriptor: &self.descriptor,
+            context: own.cast(),
+        )
+    }
+
+    /// Counts a submission whose handler is to be called.
+    pub fn expect(self: &Self) {
+        self.pending.add(1).drop()
+    }
+
+    /// Whether commands failed. What they were to write is lost, so nothing that was made of the device can be counted on.
+    pub fn has_failed(self: &Self) -> bool {
+        self.has_failed.load()
+    }
+
+    /// Waits for the last call, which comes a moment after the commands are done.
+    pub unsafe fn end(self: &Self) {
+        while self.pending.load() > 0 {
+            unsafe { usleep(WAIT_US) }.drop()
+        }
+        unsafe {
+            let own: *CommitWatch = self
+            self.heap.free(own.cast_mut().cast(), size_of[CommitWatch](), align_of[CommitWatch]())
+        }
+    }
+}
+
+comptime WAIT_US = 50_u32
+
+unsafe extern "/usr/lib/libSystem.B.dylib" fn usleep(us: u32) -> i32
+
+/// It is called by a thread of the system's.
+unsafe extern fn told(handler: *CommitHandler, feedback: Id) {
+    unsafe {
+        let watch: *CommitWatch = (*handler).context.cast()
+        let error = (*watch).queue.error
+        if (error.call)(feedback, error.name).number != 0 {
+            (*watch).has_failed.store(true)
+        }
+        (*watch).pending.sub(1).drop()
+    }
+}

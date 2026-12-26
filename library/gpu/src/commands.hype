@@ -10,12 +10,12 @@ use core.vec.Vec
 use data.{Address, GpuData, Layout}
 use device.{Device, Garbage}
 use draw_pass.DrawPass
-use driver.{CommandsHandle, Draws, Driver, TexturePart}
+use driver.{CommandsHandle, Draws, Driver, PassPart, TexturePart}
 use gpu_error.GpuError
 use picture.{Picture, Samples}
 use pipeline.Formats
 use platform.surface.Pixels
-use recorder.{Recorder, Recording, set_root}
+use recorder.{Recorder, Recording}
 use std.threads.Threads
 use texture.Texture
 
@@ -161,9 +161,11 @@ impl Commands {
                 Err(error) => self.recording.fail_by(error),
             }
         }
+        let whole = self.handle()
+        let count = parts.len()
         Threads.each(
             parts.as_mut_slice(),
-            &|part: &mut Part| part.record(device, formats, size, draw),
+            &|part: &mut Part| part.record(device, formats, size, whole, count, draw),
         )
         for part in parts.move() {
             let Recording(recorder:, error:) = part.move().recording.move()
@@ -321,7 +323,7 @@ impl Commands {
 
     fn start_dispatch[R: GpuData](self: &mut Self, pipeline: &ComputePipeline, root: &R) {
         self.start()
-        set_root(self.device, self.handle(), root)
+        self.recording.set_root(self.device, self.handle(), root)
         unsafe { self.driver().set_compute_pipeline(self.handle(), pipeline.handle) }
     }
 
@@ -456,10 +458,15 @@ impl Part {
         device: &Device,
         formats: Formats,
         size: Pixels,
+        whole: CommandsHandle,
+        count: usize,
         draw: &fn(usize, &mut DrawPass) + Sync,
     ) {
         let commands = self.recording.recorder.handles.part
-        if unsafe { device.driver.begin_part(commands, &formats) } is Err(error) {
+        if unsafe {
+            device.driver.begin_part(commands, &formats, PassPart(whole:, nth: self.nth, count:))
+        } is
+                Err(error) {
             self.recording.fail_by(error)
             return
         }

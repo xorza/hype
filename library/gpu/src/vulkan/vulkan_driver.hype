@@ -11,7 +11,7 @@ use device.Device
 use draw_pass.{Draw, DrawArguments, IndexedDraw, IndexedDrawArguments}
 use driver.{
     BlockHandles, CommandsHandle, Draws, Driver, ImageHandle, ImageNeeds, Indices, ListPlaces,
-    MemoryHandle, PipelineHandle, Presenter, RecorderHandles, SamplerHandle, TexturePart,
+    MemoryHandle, PassPart, PipelineHandle, Presenter, RecorderHandles, SamplerHandle, TexturePart,
     ViewHandle,
 }
 use gpu_error.{GpuError, check}
@@ -27,6 +27,7 @@ use platform.vulkan.{
     VkSemaphoreSubmitInfo, VkSemaphoreWaitInfo, VkSubmitInfo2,
 }
 use pointer.at
+use recorder.Recording
 use sampler.SamplerOptions
 use shader.Shader
 use swapchain.ColorRange
@@ -305,6 +306,7 @@ impl Driver for VulkanDriver {
         self: &Self,
         commands: CommandsHandle,
         formats: &Formats,
+        _part: PassPart,
     ) -> Result[(), GpuError] {
         unsafe { recording.begin_part(self, buffer_of(commands), formats) }
     }
@@ -403,7 +405,13 @@ impl Driver for VulkanDriver {
         }
     }
 
-    unsafe fn set_root(self: &Self, commands: CommandsHandle, root: &[u8]) {
+    unsafe fn set_root(
+        self: &Self,
+        commands: CommandsHandle,
+        root: &[u8],
+        _device: &Device,
+        _recording: &mut Recording,
+    ) {
         if root.is_empty() {
             return
         }
@@ -444,7 +452,13 @@ impl Driver for VulkanDriver {
         }
     }
 
-    unsafe fn draw_list(self: &Self, commands: CommandsHandle, list: ListPlaces) {
+    unsafe fn draw_list(
+        self: &Self,
+        commands: CommandsHandle,
+        list: ListPlaces,
+        _device: &Device,
+        _recording: &mut Recording,
+    ) {
         unsafe {
             (self.commands.vkCmdDrawIndirectCount)(
                 buffer_of(commands),
@@ -463,6 +477,8 @@ impl Driver for VulkanDriver {
         commands: CommandsHandle,
         indices: Indices,
         list: ListPlaces,
+        _device: &Device,
+        _recording: &mut Recording,
     ) {
         unsafe {
             self.set_indices(commands, indices)

@@ -48,7 +48,7 @@ pub fn run(bench: &Bench) -> Result[(), GpuError]
     leaves_out_sides(bench)?
     takes_means(bench)?
     draws_to_layers(bench)?
-    let paint = ComputePipeline.new(bench.device, unsafe { Shader.spirv(&shaders.PAINT_COMP) })?
+    let paint = ComputePipeline.new(bench.device, unsafe { Shader.new(&shaders.PAINT_COMP) })?
     draws_in_parts(bench, &paint)?
     Out.print("passes: ok")
 }
@@ -78,8 +78,8 @@ fn pipeline(
 ) -> Result[DrawPipeline, GpuError] from (bench, label, colors) {
     mut options = DrawPipelineOptions(
         label:,
-        vertex: unsafe { Shader.spirv(&shaders.RECT_VERT) },
-        fragment: unsafe { Shader.spirv(&shaders.RECT_FRAG) },
+        vertex: unsafe { Shader.new(&shaders.RECT_VERT) },
+        fragment: unsafe { Shader.new(&shaders.RECT_FRAG) },
         colors:,
     )
     change(&mut options)

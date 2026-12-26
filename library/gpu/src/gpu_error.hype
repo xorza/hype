@@ -14,8 +14,6 @@ export enum GpuError {
     NoVulkan,
     /// Its Vulkan has not every command of the version that it says it has.
     NoCommand,
-    /// This library uses no GPU on this system yet.
-    NotSupported,
     /// No device of the machine has what every program needs.
     NoDevice,
     /// The device, or the system, cannot show pictures on this surface.
@@ -49,7 +47,8 @@ impl GpuError {
         match error {
             .NoVulkan => GpuError.NoVulkan,
             .NoCommand(_) => GpuError.NoCommand,
-            .NotSupported => GpuError.NotSupported,
+            // It is given on macOS alone, whose driver is of Metal.
+            .NotSupported => GpuError.NoVulkan,
         }
     }
 
@@ -79,9 +78,8 @@ impl Show for GpuError {
         match self {
             .NoVulkan => out.write("the system has no Vulkan"),
             .NoCommand => out.write("the system's Vulkan lacks commands of its own version"),
-            .NotSupported => out.write("no GPU is used on this system yet"),
             .NoDevice => out.write(
-                "no device of this machine has Vulkan 1.4 with all that is needed of it",
+                "no GPU of this machine has all that is needed of Vulkan 1.4, or on a Mac Metal 4",
             ),
             .CannotPresent(lacks) => out.write(
                 "the device cannot present to this surface: ${lacks}",

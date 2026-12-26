@@ -5,7 +5,7 @@ sources are [here](../../docs/research/2026-12-26-windows-and-gpu.md). A program
 `allow_unsafe`, and that is all.
 
 `vulkan` is of Linux and Windows. `linux/` is libwayland, its protocols, and how a library is opened as the program runs, and `windows/` the same of
-Windows. On macOS `Loader.open` gives `NotSupported`, until it has its part of the [proposal](../../docs/proposal-windows-and-gpu.md).
+Windows. `macos/` is Metal and how its objects are called. A Mac has no Vulkan of its own, and `Loader.open` gives `NotSupported` there.
 
 - **One package, with a module for each library of a system**, as both others need a type that a window is presented by, and a program lists one name for
   `allow_unsafe`. Refused: a package for each system, as every package is checked on every machine anyway. Cost: a program that only computes on the GPU
@@ -28,4 +28,7 @@ Windows. On macOS `Loader.open` gives `NotSupported`, until it has its part of t
   `wl_proxy_add_dispatcher`. Refused: a struct of functions for each interface, as C has, each of which casts its own pointer.
 - **Win32 is written by hand, by the names of its headers**, a module for each library: what is used is little, and its metadata, from which
   `windows-rs` is written, is a file of its own to keep. A handle is an `isize`, a number of which the lower half counts.
+- **A method of macOS is a field of a struct**, by the name of its selector with a `_` for each `:`, and has the type of its own function, by which
+  `objc_msgSend` is to be called. So each is declared once, as Vulkan's commands are. `tests/platform/methods.py` holds them to what the system says of each.
+  Refused: a macro or a call of any types, by which a wrong one shows as it runs.
 - **`std` keeps its own declarations**, as it cannot depend on a package above it.

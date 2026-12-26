@@ -8,7 +8,7 @@ use device.Device
 use driver.{CommandsHandle, Driver, Indices, ListPlaces}
 use pipeline.{DrawPipeline, Formats}
 use platform.surface.Pixels
-use recorder.{Recording, set_root}
+use recorder.Recording
 
 /// A pass that is being recorded, in which one draw follows another: where they cover each other, the later one is on top.
 export struct DrawPass {
@@ -157,7 +157,9 @@ impl DrawPass {
     export fn draw_list[R: GpuData](self: &mut Self, root: &R, list: &DrawList[DrawArguments]) {
         list.check()
         self.prepare(root)
-        unsafe { self.driver().draw_list(self.commands, list.places()) }
+        unsafe {
+            self.device.driver.draw_list(self.commands, list.places(), self.device, self.recording)
+        }
     }
 
     /// As `draw_indexed` for each of `list`.
@@ -170,7 +172,13 @@ impl DrawPass {
         list.check()
         self.prepare(root)
         unsafe {
-            self.driver().draw_indexed_list(self.commands, indices_of(indices), list.places())
+            self.device.driver.draw_indexed_list(
+                self.commands,
+                indices_of(indices),
+                list.places(),
+                self.device,
+                self.recording,
+            )
         }
     }
 
@@ -178,11 +186,11 @@ impl DrawPass {
         self.device.driver
     }
 
-    fn prepare[R: GpuData](self: &Self, root: &R) {
+    fn prepare[R: GpuData](self: &mut Self, root: &R) {
         if !self.has_pipeline {
             panic("a draw needs a pipeline, which `set_pipeline` sets")
         }
-        set_root(self.device, self.commands, root)
+        self.recording.set_root(self.device, self.commands, root)
     }
 }
 

@@ -189,7 +189,7 @@ comptime NO_STENCIL = VkStencilOpState(
 )
 
 fn code_of(shader: Shader) -> VkShaderModuleCreateInfo {
-    VkShaderModuleCreateInfo(codeSize: shader.words.len() * 4, pCode: shader.words.as_ptr())
+    VkShaderModuleCreateInfo(codeSize: shader.spirv().len() * 4, pCode: shader.spirv().as_ptr())
 }
 
 /// Vulkan 1.4 takes the code where a module of it was asked for before.

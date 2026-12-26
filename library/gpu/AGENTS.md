@@ -1,11 +1,11 @@
 # `hype.gpu`
 
-The GPU, by the system's own driver. [`examples/triangle`](../../examples/triangle/src/main.hype) is a whole program. Vulkan 1.4 on Linux and
-Windows is there; on macOS `Gpu.open` gives `NotSupported`, until it has its part of the
+The GPU, by the system's own driver: Vulkan 1.4 on Linux and Windows, Metal 4 on macOS.
+[`examples/triangle`](../../examples/triangle/src/main.hype) is a whole program. A Mac shows no pictures in a window yet, until it has its part of the
 [proposal](../../docs/proposal-windows-and-gpu.md).
 
-`driver.hype` is what the driver of a system is asked, a trait, and `system.hype` alone picks one. `vulkan/` has the one of Linux and Windows. All else is
-the same everywhere: what a program sees, what it may not do, which memory is free, and when a thing ends.
+`driver.hype` is what the driver of a system is asked, a trait, and `system.hype` alone picks one. `vulkan/` has the one of Linux and Windows, and
+`metal/` that of macOS. All else is the same everywhere: what a program sees, what it may not do, which memory is free, and when a thing ends.
 
 - **A driver is asked by `dyn Driver`, and what it has made is a number of a type of its own**, a `ViewHandle` or a `PipelineHandle`. What goes by the
   system can't be a field's type, as a name is declared once, whatever its condition. A call goes through one more table, some nanoseconds beside the
@@ -35,18 +35,38 @@ the same everywhere: what a program sees, what it may not do, which memory is fr
 - **What fails as commands are recorded is told by their submission**, as in [WebGPU](https://www.w3.org/TR/webgpu/#errors-and-debugging) and Metal:
   memory that is full is all that can, and a `?` at each draw would say nothing more. Once the device refuses a submission it takes no other, as the later ones count on it.
 - **One large pass is recorded by several threads into secondary command buffers**, `commands.draw_pass_in_parts`, and what they draw is in the order of their numbers.
-  Refused: a pass that is suspended and goes on in other commands, all of which have to be submitted in one call with nothing between them.
+  Refused for Vulkan: a pass that is suspended and goes on in other commands, all of which have to be submitted in one call with nothing between them.
+  Metal has only that.
 - **A device has all that the library and its shaders may use, or is passed over** (`features.hype`): most of it is in each Vulkan 1.4, and the rest in each GPU
   of a computer. Refused: capabilities that a program asks one by one, by which it runs on some machines only and nobody learns which. A limit is the least that
   1.4 promises, a constant, and more is a panic on every machine.
 - **The program is 64 submissions ahead at most**, and waits in `submit` past that, so what is recorded and what waits to be freed is bounded.
 - **A wrong use is a panic that names the object, and what a program cannot know is an error.** A pipeline of another format than its pass is a
   bug, and a device that is gone is none.
-- **`Shader.spirv` is `unsafe`**, as a driver takes SPIR-V on trust: one that is not valid may do anything to the process. Refused: a
+- **A `Shader` is one program in the form of each driver**, `ShaderForms`: SPIR-V, and text in Metal's language. A program names it once and never asks which
+  system it is on, as with [wgpu](https://docs.rs/wgpu/latest/wgpu/struct.ShaderModuleDescriptorPassthrough.html). `compile_shaders.py` writes both, from the GLSL
+  and the Metal file beside it, until `hype` compiles shaders itself. Refused: one form for a system, which each program picks by `target.os`; a library that
+  Apple's `metal` made, a tool that no other system has and Xcode has to fetch. Cost: a Mac compiles the text as the pipeline is made.
+- **Its groups are stated beside Metal's text**, as Metal's compiler says no more than how many threads a group has. The script takes them from the SPIR-V.
+- **`Shader.new` is `unsafe`**, as a driver takes SPIR-V on trust: one that is not valid may do anything to the process. Refused: a
   validator of our own, as [SPIRV-Tools](https://github.com/KhronosGroup/SPIRV-Tools) has one, for shaders that `hype` is to compile itself.
 - **A `GpuData` is written field by field in GLSL's `scalar` layout**, wherever the compiler keeps the fields. One that would end in bytes of no
   field is refused as it is compiled, as C and GLSL put what follows such a struct in different places.
 - **y goes up in what a vertex shader gives**, as in Metal and WebGPU, by a viewport from the bottom up.
+
+## Metal
+
+- **Each method is a field of a struct, by the name of its selector**, and has the function of its own type (`library/platform/src/macos/metal.hype`). The
+  selectors are asked for once, as the device is opened.
+- **A pass is a buffer of commands of its own.** A list of draws needs a dispatch before the pass that it is found in, which goes in front of that buffer.
+- **A list of draws is made by a compute shader**, into an indirect command buffer that the pass runs, as Metal has no draw of as many as the GPU counted.
+  Refused: a draw for each that there may be, up to 65,535 to record. Metal's shader validation draws none of them, with a count that the GPU
+  reads: the least program in Objective-C is no different there. The validation of its API has nothing to say of it.
+- **What the GPU has at hand is one residency set of the queue**, of whole blocks, so no command names what it uses.
+- **The table is two buffers**, of textures and of samplers, at 1 and 2 of each shader. A shader reads at 1 what it needs, a `texture2d` or a `texturecube`, by
+  a cast of the pointer. The root is at 0, and at 3 the number that GLSL has as `gl_DrawID`.
+- **Shaders compute as with Vulkan**, by `MTLMathModeSafe`. By itself Metal's compiler counts on that no number is infinite.
+- **Commands that failed are told to a function**, and the device is `Lost` from then on, as what they were to write is.
 
 ## Swapchain
 

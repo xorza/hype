@@ -554,8 +554,9 @@ class MonitorInfo(ctypes.Structure):
 
 def to_edge(program):
     """The pointer to the lower right corner of the window, by which it is resized."""
-    # Within the edge that is not seen, 8 wide, where nothing of the desktop is over it.
-    user32.SetWindowPos(program.window, None, 100, 50, 0, 0, 0x5)
+    # Within the edge that is not seen, 8 wide, where nothing of the desktop is over it. It is at the top, as Windows keeps the pointer above
+    # the bar of tasks meanwhile, and a screen may have 768 rows.
+    user32.SetWindowPos(program.window, None, 100, 0, 0, 0, 0x5)
     outer = w.RECT()
     user32.GetWindowRect(program.window, ctypes.byref(outer))
     x, y = outer.right - 4, outer.bottom - 4

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Compiles the shaders of a package to SPIR-V, those of its folder `shaders`, and writes them as `src/shaders.hype`.
+"""Writes the shaders of a package, those of its folder `shaders`, as `src/shaders.hype`, a `ShaderForms` each.
 
     library/gpu/compile_shaders.py <package>
     hype fmt <package>
 
-It needs `glslc`, of https://github.com/google/shaderc. The program needs neither: what is written here is committed.
+Each is GLSL, `rect.vert`, which is compiled to SPIR-V, and the same in Metal's language beside it, `rect.vert.metal`, which is kept as
+text. It needs `glslc`, of https://github.com/google/shaderc. The program needs neither: what is written here is committed.
 """
 
 import struct
@@ -14,6 +15,10 @@ from pathlib import Path
 
 STAGES = {".vert", ".frag", ".comp"}
 
+HEADER_LEN = 5
+OP_EXECUTION_MODE = 16
+MODE_LOCAL_SIZE = 17
+
 
 def words(path):
     code = subprocess.run(
@@ -22,16 +27,41 @@ def words(path):
     return struct.unpack(f"<{len(code) // 4}I", code)
 
 
+def group(code):
+    """How large a group of a compute shader is, which the shader says itself."""
+    at = HEADER_LEN
+    while at < len(code):
+        length, instruction = code[at] >> 16, code[at] & 0xFFFF
+        if instruction == OP_EXECUTION_MODE and code[at + 2] == MODE_LOCAL_SIZE:
+            return code[at + 3 : at + 6]
+        at += length
+    return None
+
+
+def text(path):
+    """A literal of several lines."""
+    lines = path.read_text().replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$").rstrip("\n").split("\n")
+    return ['    metal: "'] + [("        " + line).rstrip() for line in lines] + ['    ",']
+
+
 def main():
     package = Path(sys.argv[1])
-    lines = ["//! The shaders in SPIR-V, written by `library/gpu/compile_shaders.py`: not to be changed by hand.", ""]
+    lines = [
+        "//! The shaders in what each system takes, written by `library/gpu/compile_shaders.py`: not to be changed by hand.",
+        "",
+        "use gpu.shader.ShaderForms",
+        "",
+    ]
     for path in sorted(it for it in (package / "shaders").iterdir() if it.suffix in STAGES):
         code = words(path)
         constant = path.name.replace(".", "_").upper()
-        lines += [f"/// `shaders/{path.name}`", f"pub comptime {constant}: Array[u32, {len(code)}] = ["]
+        lines += [f"/// `shaders/{path.name}`", f"pub comptime {constant}: ShaderForms = ShaderForms(", "    spirv: &["]
         for at in range(0, len(code), 8):
-            lines.append("    " + " ".join(f"0x{word:08x}," for word in code[at : at + 8]))
-        lines += ["]", ""]
+            lines.append("        " + " ".join(f"0x{word:08x}," for word in code[at : at + 8]))
+        lines += ["    ],"] + text(path.with_name(path.name + ".metal"))
+        if size := group(code):
+            lines.append(f"    group: [{', '.join(map(str, size))}],")
+        lines += [")", ""]
     (package / "src/shaders.hype").write_text("\n".join(lines))
 
 

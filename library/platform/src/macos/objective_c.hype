@@ -1,0 +1,132 @@
+//! How the frameworks of macOS are called: by messages to objects, each by the name of its method.
+
+@when(target.os == Os.Macos) module
+
+use core.marker.Copy
+use core.mem.size_of
+use core.panic.{assert, panic}
+use core.{slice, target}
+use core.target.Os
+
+/// An object, or a class, by its address: 0 for none. Nothing is counted by a copy of it.
+@layout(c)
+@derive(Copy)
+export struct Id { export number: usize = 0 }
+
+/// The name of a method, as the system numbers it.
+@layout(c)
+@derive(Copy)
+export struct Selector { export number: usize = 0 }
+
+/// A method, whose function is called with the object, `name` and what else it takes.
+export struct Method[F] { export name: Selector, export call: F }
+
+impl[F: Copy] Copy for Method[F] { }
+
+/// A struct of methods, the field of each named as the method with a `_` for each `:`, as `setObject_atIndex_`.
+export trait MethodTable {
+    fn load() -> Self {
+        Self(comptime for f in Self.fields { f.name: method(f.name) })
+    }
+}
+
+/// How long the name of a method is at most.
+comptime NAME_MAX = 255_usize
+/// `_` and `:`, in ASCII.
+comptime UNDERSCORE = 0x5f_u8
+comptime COLON = 0x3a_u8
+
+fn method[F](field: &Str) -> Method[F] {
+    if field.len() > NAME_MAX {
+        panic("no method has a name as long as `${field}`")
+    }
+    // The end is one of the zeros.
+    mut name: Array[u8, 256] = Array.filled(0)
+    let bytes = field.as_bytes()
+    for at in 0..bytes.len() {
+        name[at] = if bytes[at] == UNDERSCORE { COLON } else { bytes[at] }
+    }
+    unsafe {
+        let send: *u8 = &objc_msgSend
+        Method(name: sel_registerName(name.as_slice().as_ptr()), call: as_function(send))
+    }
+}
+
+/// The function at `address`, whose type the caller answers for.
+unsafe fn as_function[F](address: *u8) -> F {
+    assert(size_of[F]() == size_of[*u8]())
+    let at: **u8 = &address
+    unsafe { at.cast().read() }
+}
+
+/// The class of this name, which a zero ends. It is one of a framework that the program loads.
+export fn class(name: &Str) -> Id {
+    assert(name.ends_with("\0"))
+    let class = unsafe { objc_getClass(name.as_bytes().as_ptr()) }
+    if class.number == 0 {
+        panic("the system has no class `${name}`")
+    }
+    class
+}
+
+/// What every object is asked.
+@derive(Copy)
+export struct ObjectMethods {
+    export new: Method[extern fn(Id, Selector) -> Id],
+    export alloc: Method[extern fn(Id, Selector) -> Id],
+    export initWithBytes_length_encoding_: Method[extern fn(Id, Selector, *u8, usize, usize) -> Id],
+    export objectAtIndexedSubscript_: Method[extern fn(Id, Selector, usize) -> Id],
+    export localizedDescription: Method[extern fn(Id, Selector) -> Id],
+    export code: Method[extern fn(Id, Selector) -> isize],
+    export UTF8String: Method[extern fn(Id, Selector) -> *u8],
+}
+
+impl MethodTable for ObjectMethods { }
+
+impl ObjectMethods {
+    /// An object of `class` as its class makes one, which the caller releases.
+    export unsafe fn of(self: &Self, class: Id) -> Id {
+        unsafe { (self.new.call)(class, self.new.name) }
+    }
+
+    /// `text` as the frameworks take it, which the caller releases.
+    export unsafe fn string(self: &Self, text: &Str) -> Id {
+        unsafe {
+            let made = (self.alloc.call)(class("NSString\0"), self.alloc.name)
+            let init = self.initWithBytes_length_encoding_
+            (init.call)(made, init.name, text.as_bytes().as_ptr(), text.len(), NSUTF8StringEncoding)
+        }
+    }
+
+    /// What `error`, an `NSError`, says. It is there until the pool of this thread ends.
+    export unsafe fn message(self: &Self, error: Id) -> &Str from static {
+        unsafe {
+            let said = (self.localizedDescription.call)(error, self.localizedDescription.name)
+            let text = (self.UTF8String.call)(said, self.UTF8String.name)
+            mut len = 0_usize
+            while text.add(len).read() != 0 {
+                len += 1
+            }
+            Str.from_bytes_unchecked(slice.from_parts(text, len))
+        }
+    }
+
+    /// The one at `index` of a list.
+    export unsafe fn item(self: &Self, list: Id, index: usize) -> Id {
+        let at = self.objectAtIndexedSubscript_
+        unsafe { (at.call)(list, at.name, index) }
+    }
+}
+
+comptime NSUTF8StringEncoding = 4_usize
+
+export unsafe extern "/usr/lib/libobjc.A.dylib" fn objc_retain(object: Id) -> Id
+/// It does nothing with none.
+export unsafe extern "/usr/lib/libobjc.A.dylib" fn objc_release(object: Id)
+/// What methods give without `new` in their name is there until the pool of its thread ends.
+export unsafe extern "/usr/lib/libobjc.A.dylib" fn objc_autoreleasePoolPush() -> *mut u8
+export unsafe extern "/usr/lib/libobjc.A.dylib" fn objc_autoreleasePoolPop(pool: *mut u8)
+
+unsafe extern "/usr/lib/libobjc.A.dylib" fn sel_registerName(name: *u8) -> Selector
+unsafe extern "/usr/lib/libobjc.A.dylib" fn objc_getClass(name: *u8) -> Id
+unsafe extern "/usr/lib/libobjc.A.dylib" let objc_msgSend: u8
