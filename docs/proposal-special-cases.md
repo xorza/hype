@@ -41,8 +41,9 @@ follow each change. Items 6 and 10 to 12 are decided; each other names a pick.
     is wanted: a counted reference, say. It is the clearest breach of the rule. Refused: a trait, as Rust's
     [`Deref`](https://doc.rust-lang.org/std/ops/trait.Deref.html), whose calls no line shows. For that day: a marker on a struct that says which
     field it is reached through, by which no code runs; it has to cover raw pointers, and who may change what is behind them.
-11. **`Shared`, what may change behind a `&`, is exported**, with `unsafe` where it is written, as Rust's
-    [`UnsafeCell`](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html), so a package can write its own lock or queue. Refused: it stays in `core` until a package needs
+11. **`Shared`, what may change behind a `&`, is exported as `UnsafeCell`**, with `unsafe` where it is written, as Rust's
+    [`UnsafeCell`](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html), so a package can write its own lock or queue. Refused: the name `Shared`, which reads as a value of several
+    owners, where this has one; it stays in `core` until a package needs
     it, as `DESIGN.md` has it until this is built. Cost: a promise kept for good.
 12. **`assert` looks into the comparison written in it, and no other function does**, as `DESIGN.md` says why. Refused: a parameter that takes an
     expression apart, for any function, a small macro system for one use. Swift's
