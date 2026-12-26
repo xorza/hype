@@ -4,6 +4,7 @@
 use core.cmp.Eq
 use core.fmt.Show
 use core.marker.Copy
+use core.panic.assert
 use core.target
 
 /// A key that went down or up, or repeats as it is held.
@@ -33,6 +34,17 @@ export enum Key {
     Dead,
     /// The system knows it, and this library has no name for it.
     Unknown,
+}
+
+impl Key {
+    /// Whether the key is of a layout that shortcuts are named by.
+    pub fn is_latin(self: Self) -> bool {
+        match self {
+            .Char(value) => u32.from(value) < 0x80,
+            .Named(_) => true,
+            _ => false,
+        }
+    }
 }
 
 /// A key that types nothing.
@@ -185,4 +197,11 @@ export enum KeyCode {
     VolumeUp,
     /// The system's own number of a key that has no name here.
     Unknown(number: u32),
+}
+
+test "shortcuts are named by Latin letters and by keys that have a name" {
+    assert(Key.Char('c').is_latin())
+    assert(!Key.Char('с').is_latin())
+    assert(Key.Named(NamedKey.Left).is_latin())
+    assert(!Key.Dead.is_latin())
 }

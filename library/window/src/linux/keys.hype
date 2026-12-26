@@ -113,15 +113,6 @@ pub fn key_of(symbol: u32, character: u32) -> Key {
     }
 }
 
-/// Whether the key is of a layout that shortcuts are named by.
-pub fn is_latin(key: Key) -> bool {
-    match key {
-        .Char(value) => u32.from(value) < 0x80,
-        .Named(_) => true,
-        _ => false,
-    }
-}
-
 test "a key has the place that a keyboard for the US has there" {
     assert(code_of(1) == KeyCode.Escape)
     assert(code_of(2) == KeyCode.Digit(1))
@@ -146,11 +137,4 @@ test "a symbol is a character, a named key or the start of a character" {
     assert(key_of(0xffd5, 0) == Key.Named(NamedKey.F(24)))
     assert(key_of(0xfe51, 0) == Key.Dead)
     assert(key_of(0, 0) == Key.Unknown)
-}
-
-test "shortcuts are named by Latin letters and by keys that have a name" {
-    assert(is_latin(Key.Char('c')))
-    assert(!is_latin(Key.Char('с')))
-    assert(is_latin(Key.Named(NamedKey.Left)))
-    assert(!is_latin(Key.Dead))
 }
