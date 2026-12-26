@@ -1,5 +1,6 @@
 //- package
 name = "corpus.hidden_tags"
+unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
@@ -10,6 +11,7 @@ use core.cmp.Eq
 use core.fmt.Show
 use core.marker.Copy
 use core.mem.{replace, size_of}
+use core.ops.Destroy
 use core.string.String
 use core.sync.{Atomic, Mutex}
 use core.vec.Vec
@@ -39,6 +41,164 @@ struct Holder { number: u64, flag: bool, letter: char }
 /// More variants than a `bool` has numbers for, less one: 254 and no more.
 @derive(Copy, Eq, Show)
 struct Narrow { low: i7, high: u8 }
+
+/// The numbers of the variants after the first go on past the greatest `i7` with a sign.
+enum Many {
+    Held(a: i7),
+    V0,
+    V1,
+    V2,
+    V3,
+    V4,
+    V5,
+    V6,
+    V7,
+    V8,
+    V9,
+    V10,
+    V11,
+    V12,
+    V13,
+    V14,
+    V15,
+    V16,
+    V17,
+    V18,
+    V19,
+    V20,
+    V21,
+    V22,
+    V23,
+    V24,
+    V25,
+    V26,
+    V27,
+    V28,
+    V29,
+    V30,
+    V31,
+    V32,
+    V33,
+    V34,
+    V35,
+    V36,
+    V37,
+    V38,
+    V39,
+    V40,
+    V41,
+    V42,
+    V43,
+    V44,
+    V45,
+    V46,
+    V47,
+    V48,
+    V49,
+    V50,
+    V51,
+    V52,
+    V53,
+    V54,
+    V55,
+    V56,
+    V57,
+    V58,
+    V59,
+    V60,
+    V61,
+    V62,
+    V63,
+    V64,
+}
+
+struct Ends { of: i7, count: *mut i32 }
+
+impl Destroy for Ends {
+    fn destroy(self: &mut Self) {
+        unsafe { *self.count += 1 }
+    }
+}
+
+enum ManyEnds {
+    Held(a: Ends),
+    V0,
+    V1,
+    V2,
+    V3,
+    V4,
+    V5,
+    V6,
+    V7,
+    V8,
+    V9,
+    V10,
+    V11,
+    V12,
+    V13,
+    V14,
+    V15,
+    V16,
+    V17,
+    V18,
+    V19,
+    V20,
+    V21,
+    V22,
+    V23,
+    V24,
+    V25,
+    V26,
+    V27,
+    V28,
+    V29,
+    V30,
+    V31,
+    V32,
+    V33,
+    V34,
+    V35,
+    V36,
+    V37,
+    V38,
+    V39,
+    V40,
+    V41,
+    V42,
+    V43,
+    V44,
+    V45,
+    V46,
+    V47,
+    V48,
+    V49,
+    V50,
+    V51,
+    V52,
+    V53,
+    V54,
+    V55,
+    V56,
+    V57,
+    V58,
+    V59,
+    V60,
+    V61,
+    V62,
+    V63,
+    V64,
+}
+
+@cold
+fn is_held(many: &Many) -> bool {
+    many is .Held(..)
+}
+
+/// What the value held stays in its place, so an end of it that is one too many is counted.
+@cold
+fn emptied(many: &mut ManyEnds) {
+    *many = ManyEnds.V64
+}
 
 struct Node { value: i32, next: Option[&Node] }
 
@@ -148,6 +308,16 @@ fn main()
         let none: Option[Narrow] = None
         Out.print("${held} ${none} ${held == none} ${held is Some(_)}")
     }
+
+    for many in &[Many.V64, Many.V63, Many.V0, Many.Held(-64), Many.Held(63)] {
+        Out.print(is_held(many))
+    }
+    mut ended = 0_i32
+    mut many = ManyEnds.Held(Ends(of: 1, count: &mut ended))
+    for _ in 0..3_i32 {
+        emptied(&mut many)
+    }
+    Out.print("${ended} ${many is .V64}")
 
     Out.print("${text_or(Some("a"), "b")} ${text_or(None, "b")} [${text_or(Some(""), "b")}]")
     let list = [5_i32, 6]

@@ -29,6 +29,12 @@ Some(Narrow(low: -64, high: 255)) None false true
 Some(Narrow(low: -1, high: 255)) None false true
 Some(Narrow(low: 0, high: 255)) None false true
 Some(Narrow(low: 63, high: 255)) None false true
+false
+false
+false
+true
+true
+1 true
 a b []
 Some(6) None
 None Some(None) Some(Some(true))

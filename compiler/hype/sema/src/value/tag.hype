@@ -1,7 +1,7 @@
 use core.cmp.{Eq, min}
 use core.marker.Copy
 use core.panic.{assert, panic}
-use syntax.number_type.IntType
+use syntax.number_type.{BitWidth, IntType, Signedness}
 use value.scalar.Scalar
 use value.spare.{OF_ADDRESS, Spare, mask}
 
@@ -87,6 +87,17 @@ test "a number tells the variant it was given" {
             }
         }
     }
+    // The numbers of an `i7` go on past the greatest one with a sign.
+    let ty = IntType.Bits(signedness: Signedness.Signed, width: BitWidth.new(7) else {
+        panic("a type has 1 to 64 bits")
+    })
+    let spare = Spare.of(Scalar.Int(ty)) else { panic("an `i7` has some") }
+    let signed = HiddenTag(spare:, holder: 0, variant_count: 66)
+    assert(signed.number(64) == Some(0x7f))
+    assert(signed.number(65) == Some(0x80))
+    assert(signed.variant(0x80) == 65)
+    assert(signed.variant(0x3f) == 0)
+    assert(signed.variant(0xc0) == 0)
     let missing = HiddenTag(spare: OF_ADDRESS, holder: 0, variant_count: 2)
     assert(missing.number(0) is None)
     assert(missing.number(1) == Some(0))

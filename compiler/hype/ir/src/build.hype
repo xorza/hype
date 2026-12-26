@@ -782,7 +782,16 @@ impl Building {
         if tag.variant_count == 2 {
             return Test(cond: Cond.Ne, lhs: held, rhs: first)
         }
-        let nth = self.int(BinOp.SubWrapping, held, first)
+        mut nth = self.int(BinOp.SubWrapping, held, first)
+        // Those taken may go on past the greatest number with a sign, from where the scalar is held as
+        // one below zero.
+        if tag.spare.scalar is .Int(ty) && ty.signedness() == Signedness.Signed {
+            let ty = IntType.Bits(
+                signedness: Signedness.Unsigned,
+                width: tag_width(tag.spare.scalar),
+            )
+            nth = self.push(Op.Extend(ty:, value: nth), Class.Word)
+        }
         let others = self.word(u64.from(tag.variant_count) - 1)
         Test(cond: Cond.BelowEq, lhs: others, rhs: nth)
     }
@@ -1681,12 +1690,17 @@ fn tag_access(scalar: Scalar) -> Access {
     Access.of(scalar) else { panic("a tag has bytes") }
 }
 
+/// How many bits the bytes of a scalar have.
+fn tag_width(scalar: Scalar) -> BitWidth {
+    let width = BitWidth.new(8 * tag_access(scalar).bytes())
+    width else { panic("a scalar is of 1, 2, 4 or 8 bytes") }
+}
+
 /// A number of a scalar's bytes as a load of the scalar gives it.
 fn as_held(scalar: Scalar, number: u64) -> u64 {
     match scalar {
         .Int(ty) => {
-            let width = BitWidth.new(8 * tag_access(scalar).bytes())
-            let width = width else { panic("a scalar is of 1, 2, 4 or 8 bytes") }
+            let width = tag_width(scalar)
             int.extend(IntType.Bits(signedness: ty.signedness(), width:), number)
         },
         _ => number,
