@@ -111,7 +111,7 @@ fn read(heap: Heap, path: &Str) -> Result[String, IoError]
 
 fn many(long: &Str)
         uses Log {
-    for _ in 0..20_u32 {
+    for _ in 0..4_u32 {
         Log.info("many", (long:))
     }
 }

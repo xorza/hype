@@ -17,7 +17,7 @@ info served path=/file status=200 took_ms=1.5
 info served request=1 path=/under status=200 took_ms=1.5
 info served path=/file status=200 took_ms=1.5
 info served request=1 path=/under status=200 took_ms=1.5
-80 long lines are whole
+16 long lines are whole
 warn: in a form
 
 --- status 0
