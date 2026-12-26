@@ -270,30 +270,27 @@ def until_state(program, holds, what):
 
 def play_screen(program):
     """What the system does to a window that is seen, each of which takes it a moment."""
-    # The window may lose the keys meanwhile, and then no key is told to go up.
-    but = (*CHANGES, "Key Released")
 
-    def has(number):
-        code, of = function_key(number)
-        key(program, code, line("Pressed", *of), but=but)
-        return code
+    def presses(number):
+        # A key that comes while the system moves the window may be lost, as it goes down or up.
+        code, _ = function_key(number)
+        program.do("key", code, 1)
+        program.do("key", code, 0)
+        return program.rest()
 
     def says(what):
         until = time.monotonic() + PATIENCE_S
         while True:
-            code = has(9)
-            told = program.line(("Monitor(", "= done", *but))
-            program.act("key", code, 0, but=but)
-            program.rest()
-            if told is not None and told.endswith(what):
+            told = presses(9)
+            if any(it.endswith(what) for it in told):
                 return
-            check(time.monotonic() < until, f"told {told!r}, which does not end in {what!r}")
+            check(time.monotonic() < until, f"told {told}, none of which ends in {what!r}")
 
-    program.act("key", has(10), 0, but=but)
+    presses(10)
     until_state(program, lambda *state: state[4] == "1", "the window has no screen for itself")
     says("is_fullscreen: true)")
     # It comes back, and is minimized once it did.
-    program.act("key", has(11), 0, but=but)
+    presses(11)
     until_state(program, lambda *state: state[3:5] == ("1", "0"), "the window is not minimized")
 
 
