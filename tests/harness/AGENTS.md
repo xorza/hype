@@ -45,6 +45,8 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
   mistake in the code for another target is green here, even one that fails the build: CI's answer is the one that counts.
 - **`run` may take longer than the second a test has**, as each case checks the whole library again. Refused: a check of the
   functions that a program reaches alone, by which an error in the rest of a package is not told, in both compilers.
+- **`soundness.rs` runs what the bootstrap accepts of changed cases**, by `interpret`, which ends with 102 where a program does what no rule gives a meaning. That `hype` accepts the same is what the changed copies of
+  `gate-self` hold. A case with `unsafe`, or that reaches the system by more than `Out`, is left out: a change could make it do anything to this machine.
 - **`gate-self` holds the compiler in Hype to the bootstrap**, and what that one alone has, its formatter, its debug info and
   its tools, to the suites and to the readers of `src/`. It is a lane of its own, as it builds that compiler, twice: what it
   runs is the one that compiler built. Its tests are ignored ones, so a filter goes after its name too:

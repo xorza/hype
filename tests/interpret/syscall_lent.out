@@ -4,4 +4,4 @@ a
 0
 --- stderr
 src/main.hype:10:24: error: a value is read or written past its end, or a pointer moved past it
---- status 1
+--- status 102

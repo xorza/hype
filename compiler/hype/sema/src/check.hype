@@ -388,8 +388,7 @@ impl Checker {
     /// value that runs it asks for it before the check of every body reaches it.
     pub fn check_body(program: &mut Program, def: DefId) {
         let module = program.defs[def].module
-        mut checker = Checker.new(program, module)
-        checker.function(def)
+        Checker.new(program, module).function(def)
     }
 
     /// Checks `def`, a function or a constant of a block with parameters, where it is not checked

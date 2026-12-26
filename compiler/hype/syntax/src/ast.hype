@@ -26,6 +26,7 @@ export struct Ast {
     words: Vec[u32],
     first_tokens: Vec[TokenId],
     last_tokens: Vec[TokenId],
+    heights: Vec[u16],
     lists: ListPool[Node],
     errors: Vec[SyntaxError],
     /// The items that hold an error themselves, and not in an item inside: from the first token of each to
@@ -85,13 +86,21 @@ impl Ast {
             words: Vec.new(heap),
             first_tokens: Vec.new(heap),
             last_tokens: Vec.new(heap),
+            heights: Vec.new(heap),
             lists: ListPool.new(heap),
             errors: errors.move(),
             broken: Vec.new(heap),
         )
     }
 
-    pub fn push(self: &mut Self, node: &Node, first: TokenId, last: TokenId) -> NodeId {
+    /// Adds a node that stands `height` levels tall.
+    pub fn push(
+        self: &mut Self,
+        node: &Node,
+        height: usize,
+        first: TokenId,
+        last: TokenId,
+    ) -> NodeId {
         assert(first.index() <= last.index())
         let id = NodeId.new(self.kinds.len())
         self.kinds.push(node.kind())
@@ -99,6 +108,7 @@ impl Ast {
         self.word_starts.push(u32.from(self.words.len()))
         self.first_tokens.push(first)
         self.last_tokens.push(last)
+        self.heights.push(u16.from(height))
         id
     }
 
@@ -250,6 +260,11 @@ impl Ast {
             self.tokens.get(self.first_token(id)).start,
             self.tokens.span(text, self.last_token(id)).end(),
         )
+    }
+
+    /// How many levels the tree of `id` has, itself the first.
+    export fn height(self: &Self, id: NodeId) -> usize {
+        usize.from(self.heights[id.index()])
     }
 
     /// Appends the nodes `id` holds itself, in the order its fields are declared.

@@ -1,0 +1,41 @@
+// What is wrong with a type is told of once, where it is written, and a body that has a value of it says nothing more.
+use core.alloc.Heap
+use core.cmp.Eq
+use core.convert.From
+use core.vec.Vec
+
+struct Small { code: i32 }
+struct Big { code: i32 }
+
+impl From[Small] for Big {
+    fn from(value: Small) -> Self { Big(code: value.code) }
+}
+
+trait Fails {
+    type Error
+    fn fails(self: &Self) -> Self.Error
+}
+
+impl Fails for Vec[u8] {
+    fn fails(self: &Self) -> Small { Small(code: 1) }
+}
+
+fn tried[T: Fails](from: &T) -> Result[i32, T.Error] {
+    fail from.fails()
+}
+
+/// What `tried` fails with is asked once the type of `v` is known, by a later line.
+fn converted(heap: Heap) -> Result[i32, Big] {
+    mut v = Vec.new(heap)
+    let x = tried(&v)?
+    v.push(1_u8)
+    x
+}
+
+/// Its last field has a reference, and a field before it no name.
+@derive(Eq)
+struct Bag { n: i32, a.b: i32, tag: &Str }
+
+fn is_same(a: &Bag, b: &Bag) -> bool { a == b && a.tag == b.tag }
+
+fn main() { }

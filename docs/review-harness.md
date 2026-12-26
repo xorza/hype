@@ -152,7 +152,7 @@ Every test, check, script and decision of the tree before `9705fe97` was looked 
 | Lost | Comes back in |
 | --- | --- |
 | the examples of `docs/DESIGN.md` parse | - |
-| the deepest tree is checked, in twelve forms; what is accepted is run, and does nothing undefined | harness-15 |
+| the deepest tree is checked, in twelve forms; what is accepted is run, and does nothing undefined | - |
 | the exact bounds of nesting | harness-9 for chains, front-12 for brackets, blocks and types |
 | manifests with changes give the same tree in both compilers | harness-2 |
 | the texts of the errors of a manifest | harness-12 |
@@ -237,19 +237,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `.github/workflows/ci.yml:153-167`: a compiler that did not build makes seven steps fail behind it, and the first has another condition than the rest. Target: an `id` for the step at `:148`, and `if: ${{ !cancelled() && steps.compiler.outcome == 'success' }}` for all eight.
 - [ ] `.github/workflows/ci.yml:82`, `:87`, `:117-119`, `:143`: four steps ask apt for its lists, two of them in one job. Target: the input `apt-packages` of `setup`, and one step for `bootstrap-c`, which has no `setup`, with apt's own tries.
 - [ ] `.github/workflows/ci.yml:127-167`: what differs is lost with the machine. Target: `actions/upload-artifact`, `if: failure()`, over `wrong.txt`, `bogo.txt` and `config.json`. Test: a run with one expected answer changed has the file.
-
-#### harness-15. Deep texts, and what an accepted program does
-Files: `limits.rs` and `soundness.rs` (new), `compiler/c/src/sema/interpret.{c,h}`, `tests/interpret/undefined_*.out`, `compiler/c/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/c/src/sema/interpret.c:866-874`: undefined behaviour ends with 1, as a missing function does. Target: `UNDEFINED_STATUS`. Test: the 17 files `tests/interpret/undefined_*.out` say `--- status 102`, and the other 6 stay.
-- [ ] No test runs a program that a checker accepted by mistake. Target: `no_accepted_program_does_what_is_undefined` in `gate-test`: 48 changes, one each, of every case of `tests/check/` and `tests/mir/` with a `fn main(`, by one seed for each file. What parses, is the bootstrap's to read and is accepted goes to `bootstrap-c interpret` for 2 s. Status 102 fails, unless the text has
-      `unsafe`; late, out of steps and any other end is no failure. That `hype` accepts the same programs is what the changed copies of `gate-self` hold.
-      Test: more than 1,000 are asked of the checker and more than 50 come to an end; with the check of loans at a `return` taken out by hand it fails.
-- [ ] No test checks a tree as deep as the parser takes, so a checker that needs more stack than its thread has is found by a user. Target: `the_deepest_tree_is_checked`, for both compilers, over twelve forms: `0 + (`, `-!`, `{`, `f(`, `if a > 0 { … } else { 0 }`, `else if`, `a +`, `+ a`, `loop {`, `while`, `S(s: … ).s`, and blocks that
-      each assign `s.s = a`. `deepest` finds the last that parses.
-      Test: that depth is at least 64 and `check` gives status 0 with no error, on each system, as the stacks differ.
-- [ ] `Program.comptime_of` (`compiler/hype/sema/src/program.hype`): 128 values may wait on one another and each nest 256 deep, and 16 that each add 240 numbers, the last declared first, end `hype` by `panic: out of stack`; the bootstrap bears them. Target: a bound on how deep the values that wait nest together, the same in both.
-      Test: the deepest that passes and one more, in `tests/check/`.
 
 #### harness-17. `hype` is asked what the bootstrap is
 Files: `commands.rs`, `processes.rs`, `compiler/c/tests/driver.cmake`
@@ -346,5 +333,10 @@ Needs: nothing      Waits for the owner: nothing
 - **harness-5.** That nginx is started again was held by a program in its place that finds the port taken twice, as nginx is not on every machine. The line by which a server says its port is no part of its output.
 - **harness-16.** `examples.rs` was there already. The two tests that both files had by one name are `a_link_is_no_module` and `a_name_that_starts_with_a_dot_is_no_module`, and those of `hype` end with `_of_hype` until harness-17 has one ask both.
   Whether a path is a manifest is said by `is_manifest_path` of `src/repository.rs`, as `suites.rs` asks it of a path with no text yet.
+- **harness-15.** Changes at random end no value that is still referred to: with every check of a loan taken out by hand, 11,025 such programs did nothing undefined. So each case also has a copy for each name that is lent, with a line
+  behind its last use that gives the value away, and the cases of `tests/run/` that reach the system by `Out` alone take part; the same fault is then found three times. The cases of `tests/check/` with `unsafe` are left out, as a change
+  could call the system. `tests/interpret/syscall_lent.out` has status 102 as well, and `relocked.out` has 1: to wait for ever is defined. The trees of values that wait on one another have 512 levels together at most, each value and each
+  function counted whole and not up to the name in it, so that both compilers count alike.
+  Known and left: where constants of an `impl` with parameters state their types and nest deeper than that together, `bootstrap-c` tells of it although no instance is used, and `hype` where one is.
 - **harness-10.** `0x5_f16` is no error: `f`, `1` and `6` are digits of base 16, so it is the number 0x5f16, and stands in `tests/syntax/literals.hype` as such. The error is held by `0b1_f16`. The error of a substitution without `@lang(fmt)` was shown by the line of `err_text_patterns` alone, and is a line of `err_missing_lang` now.
 - **harness-3.** The other end is to have an error wherever `hype.tls` has one, but for one that made it itself by a cut, and OpenSSL's server, which goes on to the next client.

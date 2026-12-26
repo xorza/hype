@@ -12,7 +12,7 @@ use crate::beside::workspace;
 use crate::compared::first_difference;
 use crate::compiler::{COMPILER, hype, scratch_left_in};
 use crate::run::{End, Run, fed, gave, printed};
-use crate::texts::{Facts, Text, facts};
+use crate::texts::{Facts, Text, deepest, facts};
 use harness::{
     Fixture, Mode, Mutator, Outcome, Suite, hype_files, is_manifest_path, repository, side_by_side,
 };
@@ -254,21 +254,19 @@ fn a_tree_as_deep_as_one_gets_fits_the_stack() {
         ("", "a", ".b()"),
         ("", "a", " else a"),
     ];
-    let deepest = cases.map(|(open, middle, close)| {
-        let nested = |count: usize| Source {
-            is_manifest: false,
-            text: format!(
-                "fn f() {{ {}{middle}{} }}",
-                open.repeat(count),
-                close.repeat(count)
-            ),
+    let texts = cases.map(|(open, middle, close)| {
+        let nested = |count: usize| {
+            let (open, close) = (open.repeat(count), close.repeat(count));
+            format!("fn f() {{ {open}{middle}{close} }}")
         };
-        let facts = Source::facts(&(1..=256).map(nested).collect::<Vec<_>>());
-        let count = facts.partition_point(|facts| facts.parses);
+        let count = deepest(nested);
         assert!(count >= 60, "{open}{middle}{close}: {count}");
-        nested(count)
+        Source {
+            is_manifest: false,
+            text: nested(count),
+        }
     });
-    assert_eq!(formatted("deep", Vec::from(deepest)).len(), cases.len());
+    assert_eq!(formatted("deep", Vec::from(texts)).len(), cases.len());
 }
 
 /// The code of this repository is in the one style: all but the suites whose layout is a part

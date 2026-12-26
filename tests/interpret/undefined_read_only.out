@@ -1,4 +1,4 @@
 1
 --- stderr
 src/main.hype:10:14: error: the program's data, which never changes, is written to
---- status 1
+--- status 102

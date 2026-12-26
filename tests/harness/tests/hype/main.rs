@@ -34,6 +34,7 @@ mod releases;
 mod run;
 mod run_and_test;
 mod secrets;
+mod soundness;
 mod suites;
 mod texts;
 

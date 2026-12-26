@@ -28,8 +28,6 @@ pub struct Parser {
     /// The index of the token to read next. It stays on `Eof` once there.
     pos: usize,
     depth: usize,
-    /// How tall each node built stands, itself counted: a row a node of the tree.
-    heights: Vec[u16],
     /// The children of the lists being built, the innermost list last.
     scratch: Vec[NodeId],
     /// The furthest token with an error: a second one at the same token says nothing new.
@@ -130,7 +128,6 @@ impl Parser {
             text:,
             pos: 0,
             depth: 0,
-            heights: Vec.new(heap),
             scratch: Vec.new(heap),
             last_error: None,
             is_abandoned: false,
@@ -363,32 +360,31 @@ impl Parser {
         let first = TokenId.new(start)
         if below == DEPTH_MAX {
             self.abandon()
-            self.heights.push(1)
-            return self.ast.push(&Node.Error, first, TokenId.new(last))
+            return self.ast.push(&Node.Error, 1, first, TokenId.new(last))
         }
-        self.heights.push(u16.from(below + 1))
-        self.ast.push(&node, first, TokenId.new(last))
+        self.ast.push(&node, below + 1, first, TokenId.new(last))
     }
 
     /// How tall the tallest of the nodes `node` holds stands.
     fn height_below(self: &Self, node: &Node) -> usize {
-        mut below = 0_u16
+        mut below = 0_usize
         node.fields(|_, shown| match shown {
-            .Node(Some(child)) => below = largest(below, self.heights[child.index()]),
+            .Node(Some(child)) => below = max(below, self.ast.height(child)),
             .List(list) => {
                 for child in self.ast.list(list) {
-                    below = largest(below, self.heights[child.index()])
+                    below = max(below, self.ast.height(*child))
                 }
             },
             .Token(..) | .Node(None) | .Tag(..) => { },
         })
-        usize.from(below)
+        below
     }
 
     /// Adds the root over the items or entries built, which may stand as tall as the bound.
     fn finish_root(self: &mut Self, root: &Node) {
         let last = if self.pos > 0 { self.pos - 1 } else { 0 }
-        self.ast.push(root, TokenId.new(0), TokenId.new(last)).drop()
+        let height = self.height_below(root) + 1
+        self.ast.push(root, height, TokenId.new(0), TokenId.new(last)).drop()
     }
 
     /// Reports that the text nests past the bound, and stops reading it: what is built so far
@@ -1568,8 +1564,4 @@ impl Parser {
         self.expect(TokenKind.RBrace).drop()
         self.list_finish(mark)
     }
-}
-
-fn largest(a: u16, b: u16) -> u16 {
-    if a > b { a } else { b }
 }

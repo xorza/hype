@@ -86,7 +86,7 @@ src/main.hype:64:28: error: `Grid.LOOP` needs its own value
 src/main.hype:64:14: note: declared here
     comptime LOOP: usize = Self.LOOP + 1
              ^^^^
-src/main.hype:66:31: error: more than 128 comptime values wait on this one
+src/main.hype:66:31: error: this comptime value and those that wait on it nest deeper than 512 levels together
     comptime ENDLESS: usize = Grid[Array[T, 2], N].ENDLESS
                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:68:23: error: `Grid.ITSELF` needs its own value

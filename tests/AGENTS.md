@@ -17,7 +17,7 @@ is a case. The file beside it holds the expected result, with its extension nami
 - **`target/`** — a program whose result is its target's, a part of the `.out` for each.
 - **`build/`** — a program that is no executable, and what `build` says of it, `.out`.
 - **`interpret/`** — what the bootstrap meets in `interpret`, such as the stack limit, `.out`,
-  for `aarch64-linux`, whose system call numbers a case holds.
+  for `aarch64-linux`, whose system call numbers a case holds. Its status is 102 where the program does what has no meaning.
 - **`packages/`** — whole packages as they lie on a disk, which a test names one by one.
 
 `harness/` is no suite: it is the package in Rust that runs both compilers over all of this.

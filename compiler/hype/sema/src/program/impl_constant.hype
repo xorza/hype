@@ -53,14 +53,23 @@ pub fn constant_ty(program: &mut Program, def: DefId, at: Location) -> Result[Ty
         stated_constant(&mut Resolver.new(program, module), def)
     }
     if program.signatures[def] == Lazy.Pending {
-        if program.bodies[def] == Lazy.Running {
-            fail program.comptime_cycle(def, at)
-        }
-        Checker.check_body(program, def)
+        check_constant(program, def, at)?
     }
     match program.signatures[def] {
         .Done(signature) => Ok(signature?.ret),
         _ => panic("the check of a constant's body finds its type"),
+    }
+}
+
+/// Checks the body of `def`, named at `at`, where it is not checked yet.
+fn check_constant(program: &mut Program, def: DefId, at: Location) -> Result[(), Reported] {
+    match program.bodies[def] {
+        .Pending => program.nested(def, at, |program| {
+            Checker.check_body(program, def)
+            Ok(())
+        }),
+        .Running => fail program.comptime_cycle(def, at),
+        .Done(..) => Ok(()),
     }
 }
 
@@ -74,12 +83,9 @@ pub fn constant(
     if program.types.args_facts(args).is_too_large() {
         fail program.report(SemaError.Instance(InstanceError.ConstantTooLarge(def:, at:)))
     }
+    let ty = constant_ty(program, def, at)?
+    check_constant(program, def, at)?
     program.computed(ComptimeOf.Instance(instance), at, |program| {
-        let ty = constant_ty(program, def, at)?
-        if program.bodies[def] == Lazy.Running {
-            fail program.comptime_cycle(def, at)
-        }
-        Checker.check_body(program, def)
         instantiate(program, instance)?
         let ty = subst(program, ty, args)
         let start = program.errors.len()

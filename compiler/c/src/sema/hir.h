@@ -270,7 +270,7 @@ typedef struct {
     LangItems lang;
     Function *functions, *entry, **tail, *builtin_methods, *text_eq, *drop_in_place;
     Function *bodies, **body_tail;
-    size_t built, constant_depth, effect_count, effect_queries;
+    size_t built, constant_depth, constant_levels, effect_count, effect_queries;
     Proofs proofs;
     size_t projection_depth;
     bool endless_projection;

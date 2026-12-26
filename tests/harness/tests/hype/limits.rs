@@ -10,7 +10,7 @@ use crate::compiler::{COMPILER, checkers, hype};
 use crate::host::{HOST, TARGETS};
 use crate::program::Program;
 use crate::run::{End, Run, ended, printed, transcript};
-use crate::texts::{Text, trees};
+use crate::texts::{Text, deepest, trees};
 
 /// How many of each thing that nests stand in one another at most, in both compilers: one more, and the text is
 /// told to be too deep, with nothing said beside that. What stands around them takes the rest of the 256 levels.
@@ -82,6 +82,54 @@ fn what_nests_is_as_deep_as_the_bootstrap_has_it() {
             printed(&expected),
             "{path}"
         );
+    }
+}
+
+/// A tree as deep as the parser takes is checked whole on the stack that each system gives a program.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_deepest_tree_is_checked() {
+    /// What opens a level, what is in the innermost, and what closes a level.
+    type Nest<'text> = (&'text str, &'text str, &'text str);
+
+    let nests: [Nest<'_>; 12] = [
+        ("0 + (", "a", ")"),
+        ("-!", "a", ""),
+        ("{ ", "a", " }"),
+        ("f(", "a", ")"),
+        ("if a > 0 { ", "a", " } else { 0 }"),
+        ("if a > 0 { 1 } else ", "{ 0 }", ""),
+        ("", "a", " + a"),
+        ("", "a", ".next()"),
+        ("S(s: ", "a", ").s"),
+        // The rest are statements.
+        ("loop {\n", "", "break\n}\n"),
+        ("while a > 0 {\n", "", "}\n"),
+        ("{\ns.s = a\n", "", "}\n"),
+    ];
+    for (nth, (open, inner, close)) in nests.into_iter().enumerate() {
+        let nested = |count: usize| {
+            let (open, close) = (open.repeat(count), close.repeat(count));
+            let end = if open.ends_with('\n') { "s.s\n" } else { "" };
+            format!(
+                "trait Next {{ fn next(self: &Self) -> Self }}\n\
+                 impl Next for i64 {{ fn next(self: &Self) -> i64 {{ *self }} }}\n\
+                 struct S {{ s: i64 }}\n\
+                 fn f(a: i64) -> i64 {{ a }}\n\
+                 fn deep(a: i64) -> i64 {{\nmut s = S(s: a)\ns.s += 1\n{open}{inner}{close}{end}\n}}\n\
+                 fn main() {{ }}\n"
+            )
+        };
+        let count = deepest(nested);
+        assert!(count >= 64, "{open}{inner}{close}: {count}");
+        let program = Program::of_case("self/deepest", &format!("nest_{nth}"), &nested(count));
+        for compiler in checkers() {
+            let run = ended(
+                Command::new(compiler).args(["check", "."]),
+                &program.folder(),
+            );
+            assert_eq!(run, printed(""), "{open}{inner}{close}: {count}");
+        }
     }
 }
 

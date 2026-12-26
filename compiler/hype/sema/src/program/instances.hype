@@ -601,7 +601,10 @@ fn body(
 ) -> Result[(), Reported] {
     match program.bodies[def] {
         .Pending => {
+            let height = program.def_height(def)
+            program.comptime_levels += height
             Checker.check_body(program, def)
+            program.comptime_levels -= height
             Ok(())
         },
         .Running => {

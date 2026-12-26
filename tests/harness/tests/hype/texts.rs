@@ -149,6 +149,13 @@ pub(crate) fn strings(texts: &[Text<'_>]) -> Vec<Vec<String>> {
     })
 }
 
+/// How many levels the text that `nested` gives for a count of them has at most, so that it parses.
+pub(crate) fn deepest(nested: impl Fn(usize) -> String) -> usize {
+    let texts: Vec<String> = (1..=256).map(nested).collect();
+    let texts: Vec<Text<'_>> = texts.iter().map(|text| Text::module(text)).collect();
+    facts(&texts).partition_point(|facts| facts.parses)
+}
+
 fn left_out(texts: &[&str]) -> Vec<bool> {
     let texts: Vec<Text<'_>> = texts.iter().copied().map(Text::module).collect();
     let facts = facts(&texts).into_iter();

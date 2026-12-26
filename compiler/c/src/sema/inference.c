@@ -717,6 +717,10 @@ static void settle_expr(Checker *c, Expr *expr) {
     } else if (expr->kind == VARIANT && record_if_any(type) && expr->value.variant) {
         expr->value.variant = &record_of(type)->variants[expr->value.variant->index];
     }
+    // What is wrong is told of elsewhere, as of an `impl` that lacks an associated type.
+    if (expr->type.kind == UNKNOWN) {
+        c->function->invalid = true;
+    }
     for (Expr *item = expr->first; item; item = item->next) {
         settle_expr(c, item);
         if (item->label && record_if_any(type) && item->label->index < record_of(type)->count) {

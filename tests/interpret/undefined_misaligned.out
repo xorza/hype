@@ -1,3 +1,3 @@
 --- stderr
 src/main.hype:7:22: error: a value is read or written where its alignment is not
---- status 1
+--- status 102

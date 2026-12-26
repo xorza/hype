@@ -6,8 +6,7 @@
 // retain theirs, even when two arguments are instantiated with the same type.
 bool own_region(Type type) {
     const Record *r = record_if_any(type);
-    return r && r->item && !r->item->value.record->invalid_fields &&
-           r->item->value.record->holds_ref;
+    return r && r->item && r->item->value.record->holds_ref;
 }
 
 static Generics arguments_of(Type type) {

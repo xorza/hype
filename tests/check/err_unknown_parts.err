@@ -1,0 +1,9 @@
+src/main.hype:19:6: error: the impl lacks `Error`, which the trait declares with no default
+impl Fails for Vec[u8] {
+     ^^^^^
+src/main.hype:15:10: note: declared here
+    type Error
+         ^^^^^
+src/main.hype:37:22: error: expected a name
+struct Bag { n: i32, a.b: i32, tag: &Str }
+                     ^^^

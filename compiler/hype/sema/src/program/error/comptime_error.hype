@@ -50,6 +50,8 @@ pub enum ComptimeError {
     ComptimeCycle(def: DefId, at: Location),
     /// A comptime value, named at `at`, under more than `max` others that wait on it.
     ComptimeTooDeep(max: usize, at: Location),
+    /// A comptime value, named at `at`, whose tree has more than `max` levels with those that wait on it.
+    ComptimeNestsTooDeep(max: usize, at: Location),
     /// A function a comptime value runs, whose name is at `at`, that holds an `async` closure.
     ComptimeAsync(at: Location),
     /// A function named as an `extern fn` at `at`, in what the compiler computes.
@@ -226,6 +228,13 @@ impl ComptimeError {
                 message: String.from(
                     program.heap,
                     "more than ${max} comptime values wait on this one",
+                ),
+                location: at,
+            ),
+            .ComptimeNestsTooDeep(max:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "this comptime value and those that wait on it nest deeper than ${max} levels together",
                 ),
                 location: at,
             ),
