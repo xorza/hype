@@ -1,7 +1,7 @@
 # One job for each bracket, and effects named at the call
 
-Types are written in `< >`, effects in `{ }` after a function's name, in its signature and at a call alike, and `[ ]` is left to arrays, slices and places in them. The user chose the form `load<Config>{Net}(url)`. Nothing is
-built yet.
+Types are written in `< >`, effects in `{ }` after a function's name, in its signature and at a call alike, and `[ ]` is left to arrays, slices and places in them. The user chose the form `load<Config>{Net}(url)`.
+With it `pub(parent)` becomes `local`, as the same change goes through nearly every file. Nothing is built yet.
 
 ```
 fn load<T: Parse>{Net, Fs}(url: &Str) -> T { ... }
@@ -75,6 +75,13 @@ let first = items[0]
   implementation in force where they are written; and one fake that keeps its state over many calls. Of the 339 in the repository, 181 hold several statements or another `with`. Under one a call is marked as anywhere else, and gets the implementation in force.
   Refused: `fetch{Net = fake}(url)` in its place, which does none of the three; the same beside it, a second way to do one thing.
 
+### `local`
+
+- **`local` takes the place of `pub(parent)`**, `local fn load_row(at: usize)`: the module above sees it, and all under that one. The rule stays as it is, and the error in a module at the top of `src/`. It is the user's choice. The words for who sees an item are then
+  one each, `local`, `pub` and `export`, where `pub(parent)`, at 1,742 places, is the one with parentheses. Refused: `near`, which does not say how near; `family`, as long as `export`; `kin`, a rare word; `up`, which leaves out the modules beside; `pub` in its place, by which a whole package sees what is
+  meant for one folder, 408 `unsafe fn` among it. Cost: `local` may be read as "this module alone", which is what no word says.
+- **`local` is a word before a declaration alone**, as `type` is, and a name anywhere else: `local: LocalId` is a field of that name, and `local seed: u64` a field `seed`. The compiler has some 550 names `local`. Refused: a keyword, by which each of them is renamed.
+
 ## Plan
 
 Both compilers change together, and the bootstrap builds `hype` from its source, so each parser takes both forms while the code is rewritten and the old one goes right after. It comes before the first release, and
@@ -89,6 +96,7 @@ before the other proposals are built, whose examples are in the old form.
 5. **Effects at the call.** A call has a list of effects in the tree, and the check of what a function may call holds the list to the callee. The error names what is missing, and the editor offers to write it, as it offers to add an effect to a signature. The calls are written by that offer.
    Tests, each with a package that gains an effect: a function, a method, a trait's method of a `T` and of a `dyn`, one that the trait gives, a closure in a field, a function by its bare name, a second effect, one beside `Net.connect`, a call under a `with`, one within the package,
    and one named and not used.
-6. **The documents.** The rules above go to `DESIGN.md`, whose examples and those of the open proposals and each `AGENTS.md` are rewritten, and this file is deleted.
+6. **`local`**, taken beside `pub(parent)`; then the rewrite, alone in its commit; then the old form goes, with an error that shows the new one. Tests: a field named `local`, a field that is `local`, one that is both, and each kind of item.
+7. **The documents.** The rules above go to `DESIGN.md`, whose examples and those of the open proposals and each `AGENTS.md` are rewritten, and this file is deleted.
 
 The time to parse the workspace is measured before batch 1 and after 3 and 5. A parse that is slower is looked into before the next batch.

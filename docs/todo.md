@@ -38,4 +38,3 @@
 
 
 more image formats support
-pub (parent)
