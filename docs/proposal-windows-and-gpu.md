@@ -74,12 +74,12 @@ only computes names no window.
   the GPU in the order of the list that is submitted, whichever thread was done first, and the order by default holds from one to the next. Refused:
   one recorder that threads share, a lock at every draw.
 - **What a window shows is presented from the loop's closure**, on the first thread, as macOS ties a frame to the resize there.
-- **One queue at first.** Work of its own beside the drawing, on a queue for compute or copies, comes where there is a device that has one to test it on.
+- **One queue**, as a second one was [declined](#declined).
 
 ## What the compiler lacks
 
 - **No file can be put into a program as it is compiled**, so shaders are arrays that `library/gpu/compile_shaders.py` writes.
-- **Shaders in Hype** need a target of their own.
+- **Shaders in Hype** have [a proposal of their own](proposal-shaders-in-hype.md), whose open questions wait for the user.
 
 ## What is next
 
@@ -89,10 +89,6 @@ The numbers are those of the first plan, by which its commits and reports name t
 
 - **CI**: a job runs `tests/platform/layouts.py` and `tests/window/desktop.py` without the triangle. A driver for the GPU's half is
   [to be decided](ISSUES.md#decide).
-
-### 7. Shaders in Hype
-
-By a proposal of its own, which may start at any time.
 
 ### How it is checked
 
