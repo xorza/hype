@@ -73,12 +73,16 @@ def tap(program, code, of, typed=None, held=""):
     key(program, code, line("Released", *of, *held), is_down=False)
 
 
+def function_key(number):
+    of = f"Named(F({number}))"
+    return (0x7A, 0x78, 0x63, 0x76, 0x60, 0x61, 0x62, 0x64, 0x65, 0x6D, 0x67, 0x6F)[number - 1], (of, of, f"Function({number})")
+
+
 def press(program, number, *lines, but=()):
     """A function key, which has `events` do something, and `lines` are what it says of it."""
-    code = (0x7A, 0x78, 0x63, 0x76, 0x60, 0x61, 0x62, 0x64, 0x65, 0x6D, 0x67, 0x6F)[number - 1]
-    of = f"Named(F({number}))"
-    program.act("key", code, 1, says=[line("Pressed", of, of, f"Function({number})"), *lines], but=but)
-    program.act("key", code, 0, says=[line("Released", of, of, f"Function({number})")], but=but)
+    code, of = function_key(number)
+    program.act("key", code, 1, says=[line("Pressed", *of), *lines], but=but)
+    program.act("key", code, 0, says=[line("Released", *of)], but=but)
 
 
 A = ("Char('a')", "Char('a')", "A")
@@ -266,24 +270,30 @@ def until_state(program, holds, what):
 
 def play_screen(program):
     """What the system does to a window that is seen, each of which takes it a moment."""
+    # The window may lose the keys meanwhile, and then no key is told to go up.
+    but = (*CHANGES, "Key Released")
+
+    def has(number):
+        code, of = function_key(number)
+        key(program, code, line("Pressed", *of), but=but)
+        return code
 
     def says(what):
         until = time.monotonic() + PATIENCE_S
         while True:
-            key(program, 0x65, "Key Pressed Named(F(9)) Named(F(9)) Function(9) Modifiers(shift: false, control: false, alt: false, "
-                "logo: false)", but=CHANGES)
-            told = program.line(("Monitor(", "= done", *CHANGES))
-            program.act("key", 0x65, 0)
+            code = has(9)
+            told = program.line(("Monitor(", "= done", *but))
+            program.act("key", code, 0, but=but)
             program.rest()
             if told is not None and told.endswith(what):
                 return
             check(time.monotonic() < until, f"told {told!r}, which does not end in {what!r}")
 
-    press(program, 10, but=CHANGES)
+    program.act("key", has(10), 0, but=but)
     until_state(program, lambda *state: state[4] == "1", "the window has no screen for itself")
     says("is_fullscreen: true)")
     # It comes back, and is minimized once it did.
-    press(program, 11, but=CHANGES)
+    program.act("key", has(11), 0, but=but)
     until_state(program, lambda *state: state[3:5] == ("1", "0"), "the window is not minimized")
 
 
