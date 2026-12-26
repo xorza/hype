@@ -3,6 +3,7 @@
 use core.cmp.Eq
 use core.fmt.Show
 use core.string.String
+use core.vec.Vec
 use keyboard.KeyPress
 use platform.surface.Pixels
 use pointer.{Button, Place, Scroll, TouchPhase}
@@ -38,6 +39,13 @@ export enum Event {
     Scrolled(window: WindowId, by: Scroll),
     /// A finger, by a number it has from `TouchPhase.Down` to `Up` or `Cancelled`.
     Touched(window: WindowId, finger: i32, phase: TouchPhase, place: Place),
+    /// Files are held over a window of `WindowOptions.takes_files`, at a place where they may be dropped.
+    FilesOver(window: WindowId, place: Place),
+    /// They are over it no longer, or were dropped and cannot be had.
+    FilesLeft(window: WindowId),
+    /// They were dropped, and are to be read and left as they are. One whose path is no UTF-8, or that is on no disk, is not among
+    /// them.
+    FilesDropped(window: WindowId, place: Place, paths: Vec[String]),
     /// What `Session.ask_clipboard` asked for: None where the clipboard has no text, or it cannot be read.
     ClipboardRead(text: Option[String]),
     /// A monitor was plugged in or out, or is another than it was: `Session.monitors` has them.
@@ -63,6 +71,9 @@ impl Event {
             .Pressed(window:, ..) => Some(*window),
             .Scrolled(window:, ..) => Some(*window),
             .Touched(window:, ..) => Some(*window),
+            .FilesOver(window:, ..) => Some(*window),
+            .FilesLeft(window) => Some(*window),
+            .FilesDropped(window:, ..) => Some(*window),
             .ClipboardRead(_) => None,
             .MonitorsChanged => None,
             .Woken => None,

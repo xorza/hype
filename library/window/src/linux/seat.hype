@@ -125,9 +125,9 @@ impl Seat {
                         input.take(event, windows, events)
                     }
                 },
-                .WlDataDevice(..) => self.tell_data(event),
-                .WlDataOffer(..) => self.tell_data(event),
-                .WlDataSource(..) => self.tell_data(event),
+                .WlDataDevice(..) => self.tell_data(event, windows, events),
+                .WlDataOffer(..) => self.tell_data(event, windows, events),
+                .WlDataSource(..) => self.tell_data(event, windows, events),
                 .WlTouch(event:, ..) => {
                     if *event is .Down(serial:, ..) {
                         self.serial = serial
@@ -141,9 +141,14 @@ impl Seat {
         }
     }
 
-    unsafe fn tell_data(self: &mut Self, event: &wayland_protocol.Event) {
+    unsafe fn tell_data(
+        self: &mut Self,
+        event: &wayland_protocol.Event,
+        windows: &[Toplevel],
+        events: &mut Deque[Event],
+    ) {
         if &mut self.data is Some(data) {
-            unsafe { data.take(event) }
+            unsafe { data.take(event, windows, events) }
         }
     }
 

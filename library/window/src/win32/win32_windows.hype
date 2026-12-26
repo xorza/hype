@@ -27,6 +27,7 @@ use platform.surface.{Pixels, Surface}
 use platform.windows.imm32.ISC_SHOWUICOMPOSITIONWINDOW
 use platform.windows.{kernel32, user32}
 use platform.windows.kernel32.{GetLastError, GetModuleHandleW}
+use platform.windows.ole32.{OleInitialize, OleUninitialize}
 use platform.windows.shell32.SetCurrentProcessExplicitAppUserModelID
 use platform.windows.user32.{
     ClientToScreen, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect,
@@ -45,6 +46,7 @@ use waker.Waker
 use win32.{clipboard, cursors, message_alarm, monitors, text_input, theme}
 use win32.clipboard.Clipboard
 use win32.clock.Clock
+use win32.drop_target.DropTarget
 use win32.frame.{Before, Frame, outer_size, scale_of}
 use win32.keyboard.{KeyMessage, Keyboard, is_of_alt_graph}
 use win32.shared_window.SharedWindow
@@ -75,6 +77,8 @@ struct State {
     composition: Composition,
     clipboard: Clipboard,
     window_next: u64,
+    /// Whether files can be dropped on its windows, for which the first that takes them has Windows make ready.
+    has_ole: bool,
     /// Whom `run` tells, while it does.
     listener: Option[Listener],
     is_told: bool,
@@ -138,6 +142,7 @@ fn new_session(heap: Heap) -> Result[Win32Windows, DesktopError] {
                 clipboard: Clipboard.new(heap),
                 // So no window of an earlier session has the number of one of this.
                 window_next: u64.from(now),
+                has_ole: false,
                 listener: None,
                 is_told: false,
                 is_stopped: false,
@@ -249,6 +254,9 @@ impl State {
             set_state(own, None)
             DestroyWindow(own).drop()
             (*state).clock.end()
+            if (*state).has_ole {
+                OleUninitialize()
+            }
             end_placed((*state).heap, state)
         }
     }
@@ -752,6 +760,13 @@ impl Windows for Win32Windows {
                 let app = wide(heap, options.app)
                 SetCurrentProcessExplicitAppUserModelID(app.as_slice().as_ptr()).drop()
             }
+            if options.takes_files && !(*state).has_ole {
+                let result = OleInitialize(0)
+                if result < 0 {
+                    fail DesktopError.Refused(result)
+                }
+                (*state).has_ole = true
+            }
             let handle = new_window(heap, options.title, user32.WS_OVERLAPPEDWINDOW, Some(state))
             if handle == 0 {
                 fail refused()
@@ -767,6 +782,7 @@ impl Windows for Win32Windows {
                 least: options.size_min,
                 cursor: Cursor.Default,
                 text_area: None,
+                drops: None,
                 state: WindowState(),
                 before: None,
             )
@@ -784,6 +800,15 @@ impl Windows for Win32Windows {
             let pixels = Pixels(width: u32.from(content.right), height: u32.from(content.bottom))
             let window = (*state).window_mut(id)
             window.news.open(pixels, scale_of(window.dpi))
+            if options.takes_files {
+                match DropTarget.new(heap, handle, id, &mut (*state).events) {
+                    Ok(drops) => window.drops = Some(drops),
+                    Err(code) => {
+                        self.close(id)
+                        fail DesktopError.Refused(code)
+                    },
+                }
+            }
             id
         }
     }
@@ -796,7 +821,10 @@ impl Windows for Win32Windows {
             let at = (*state).windows.iter().position(|it| it.news.id == window) else {
                 panic("${FOREIGN}")
             }
-            let Frame(handle:, shared:, ..) = (*state).windows.remove(at)
+            let Frame(handle:, shared:, drops:, ..) = (*state).windows.remove(at)
+            if drops is Some(drops) {
+                DropTarget.end(drops)
+            }
             (*state).mouse.forget(window)
             (*state).touch.forget(window)
             set_state(handle, None)

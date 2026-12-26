@@ -1,0 +1,64 @@
+//! The files that a list of URLs names, by [RFC 2483](https://www.rfc-editor.org/rfc/rfc2483#section-5).
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.assert
+use core.string.String
+use core.target
+use core.target.Os
+use core.vec.Vec
+use std.percent
+
+/// The paths of those that are files of this machine and whose names are UTF-8.
+pub fn paths_of(heap: Heap, list: &Str) -> Vec[String] {
+    mut paths = Vec.new(heap)
+    for line in list.lines() {
+        // A line that starts with `#` is a comment, and is no URL either.
+        if path_of(heap, line) is Some(path) {
+            paths.push(path.move())
+        }
+    }
+    paths
+}
+
+/// By the [URLs of files](https://www.freedesktop.org/wiki/Specifications/file-uri-spec/), whose machine is this one where none is named.
+fn path_of(heap: Heap, url: &Str) -> Option[String] {
+    let place = url.strip_prefix("file:")?
+    let path = match place.strip_prefix("//") {
+        Some(named) => match named.strip_prefix("localhost") {
+            Some(path) => path,
+            None => named,
+        },
+        None => place,
+    }
+    if !path.starts_with('/') {
+        return None
+    }
+    let path = percent.read(heap, path) catch _ { return None }
+    // No file's name has a zero.
+    if path.as_str().contains('\0') { None } else { Some(path.move()) }
+}
+
+test "a list names the files of this machine alone" fn(heap: Heap) {
+    let cases = [
+        (list: "", paths: ""),
+        (list: "file:///a/b%20c.txt\r\n", paths: "/a/b c.txt;"),
+        (list: "file:///a\nfile:///b", paths: "/a;/b;"),
+        (list: "#file:///a\r\nfile://localhost/%C3%A9\r\nfile:/c\r\n", paths: "/é;/c;"),
+        // Another machine's, one of another kind, one of no path, and names that are no UTF-8 or no names.
+        (
+            list: "file://other/a\r\nhttps://a/b\r\nfile://\r\nfile:///%ff\r\nfile:///a%00b\r\n",
+            paths: "",
+        ),
+        (list: "file://localhosts/a\r\nfile:///%2\r\n/a\r\nfile:///d", paths: "/d;"),
+    ]
+    for (list:, paths:) in &cases {
+        mut found = String.new(heap)
+        for path in &paths_of(heap, *list) {
+            found.append("${*path};")
+        }
+        assert(found.as_str() == *paths)
+    }
+}

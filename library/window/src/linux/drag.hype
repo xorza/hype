@@ -1,0 +1,156 @@
+//! Files that a person drags from another program over a window, and drops there.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.deque.Deque
+use core.marker.Copy
+use core.{mem, target}
+use core.target.Os
+use core.vec.Vec
+use event.Event
+use linux.offer.{FILES, Offer}
+use linux.pipe.{End, Reading}
+use linux.title_bar.Zone
+use linux.toplevel.{Toplevel, zone_of}
+use linux.uri_list.paths_of
+use platform.linux.system
+use platform.linux.system.pollfd
+use platform.linux.wayland_protocol.{
+    Object, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY, WlDataOffer, WlSurface,
+}
+use pointer.Place
+use window.WindowId
+
+pub struct Drag {
+    heap: Heap,
+    over: Option[Over],
+    /// The last that was dropped, whose names are still to come.
+    dropped: Option[Dropped],
+}
+
+@derive(Copy)
+struct Over {
+    offer: Offer,
+    window: WindowId,
+    place: Place,
+    /// Whether the compositor has the files copied, by the last that it said. Nobody may finish anything else.
+    is_copied: bool,
+}
+
+struct Dropped { over: Over, reading: Reading }
+
+impl Drag {
+    pub fn new(heap: Heap) -> Drag {
+        Drag(heap:, over: None, dropped: None)
+    }
+
+    pub unsafe fn end(self: Self) {
+        unsafe {
+            if self.over is Some(over) {
+                over.offer.end()
+            }
+            if &self.dropped is Some(dropped) {
+                dropped.over.offer.end()
+            }
+        }
+    }
+
+    /// Something came over a surface. What is not taken is given back, by which the compositor shows that nothing will happen.
+    pub unsafe fn enter(
+        self: &mut Self,
+        offer: Offer,
+        serial: u32,
+        surface: Option[WlSurface],
+        place: Place,
+        windows: &[Toplevel],
+        events: &mut Deque[Event],
+    ) {
+        unsafe {
+            if offer.has_files &&
+                    zone_of(windows, surface) is Some((at:, zone: .Content)) &&
+                    windows[at].takes_files {
+                let window = windows[at].id
+                let copy = WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY
+                offer.object.accept(serial, Some(FILES.as_bytes().as_ptr()))
+                offer.object.set_actions(copy, copy)
+                self.over = Some(Over(offer:, window:, place:, is_copied: false))
+                events.push_back(Event.FilesOver(window:, place:))
+            } else {
+                offer.end()
+            }
+        }
+    }
+
+    pub fn move_to(self: &mut Self, place: Place, events: &mut Deque[Event]) {
+        if &mut self.over is Some(over) {
+            over.place = place
+            events.push_back(Event.FilesOver(window: over.window, place:))
+        }
+    }
+
+    pub fn set_action(self: &mut Self, object: WlDataOffer, action: u32) {
+        if &mut self.over is Some(over) && over.offer.object.is_same(object) {
+            over.is_copied = action == WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY
+        }
+    }
+
+    /// It comes after a drop too, of which nothing is over the window any more.
+    pub unsafe fn leave(self: &mut Self, events: &mut Deque[Event]) {
+        if mem.replace(&mut self.over, None) is Some(over) {
+            unsafe { over.offer.end() }
+            events.push_back(Event.FilesLeft(over.window))
+        }
+    }
+
+    pub unsafe fn drop_files(self: &mut Self, events: &mut Deque[Event]) {
+        let over = mem.replace(&mut self.over, None) else { return }
+        unsafe {
+            let reading = if over.is_copied { over.offer.read(self.heap, FILES) } else { None }
+            let reading = reading.move() else {
+                over.offer.end()
+                events.push_back(Event.FilesLeft(over.window))
+                return
+            }
+            // One that is still being read is given up for it.
+            let dropped = Some(Dropped(over:, reading: reading.move()))
+            if mem.replace(&mut self.dropped, dropped.move()) is Some(earlier) {
+                earlier.over.offer.end()
+                events.push_back(Event.FilesLeft(earlier.over.window))
+            }
+        }
+    }
+
+    pub fn watch(self: &Self, files: &mut Vec[pollfd]) {
+        if &self.dropped is Some(dropped) {
+            files.push(pollfd(fd: dropped.reading.pipe.number, events: system.POLLIN))
+        }
+    }
+
+    pub unsafe fn go_on(self: &mut Self, events: &mut Deque[Event]) {
+        unsafe {
+            let dropped = match &mut self.dropped {
+                Some(dropped) => dropped,
+                None => return,
+            }
+            let end = dropped.reading.go_on() else { return }
+            let Dropped(over:, reading:) = mem.replace(&mut self.dropped, None) else { return }
+            if end == End.Whole {
+                over.offer.object.finish()
+            }
+            over.offer.end()
+            let paths = match reading.move().text() {
+                Some(text) if end == End.Whole => paths_of(self.heap, text.as_str()),
+                _ => Vec.new(self.heap),
+            }
+            let Over(window:, place:, ..) = over
+            events.push_back(
+                if paths.is_empty() {
+                    Event.FilesLeft(window)
+                } else {
+                    Event.FilesDropped(window:, place:, paths: paths.move())
+                },
+            )
+        }
+    }
+}

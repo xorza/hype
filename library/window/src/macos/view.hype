@@ -3,17 +3,22 @@
 
 @when(target.os == Os.Macos) module
 
+use core.mem.replace
 use core.panic.panic
 use core.target
 use core.target.Os
 use event.Event
 use macos.cursors.cursor_of
+use macos.drag
+use macos.drag.Over
 use macos.frame.Frame
 use macos.keyboard.KeyMessage
 use macos.session_state.State
 use macos.text_input.TypedKey
 use platform.macos.app_kit
-use platform.macos.app_kit.{EventMethods, NOWHERE, NSNotFound}
+use platform.macos.app_kit.{
+    EventMethods, NOWHERE, NSDragOperationCopy, NSDragOperationNone, NSNotFound,
+}
 use platform.macos.core_graphics.{CGPoint, CGRect}
 use platform.macos.metal.NSRange
 use platform.macos.objective_c.{Id, NewClass, Selector, class, owner_of}
@@ -33,6 +38,7 @@ pub unsafe fn make_classes() {
             add_keys(&view)
             add_text(&view)
             add_window(&view)
+            add_files(&view)
             view.finish()
         }
         if NewClass.new(DELEGATE, class("NSObject\0")) is Some(delegate) {
@@ -136,6 +142,16 @@ unsafe fn add_window(view: &NewClass) {
         view.add("windowWillExitFullScreen:\0", "v@:@\0", will_shrink)
         view.add("windowDidExitFullScreen:\0", "v@:@\0", did_not_fill)
         view.add("windowDidFailToExitFullScreen:\0", "v@:@\0", did_fill)
+    }
+}
+
+/// The methods of `NSDraggingDestination`, which are called of a window that takes files.
+unsafe fn add_files(view: &NewClass) {
+    unsafe {
+        view.add("draggingEntered:\0", "Q@:@\0", files_came)
+        view.add("draggingUpdated:\0", "Q@:@\0", files_moved)
+        view.add("draggingExited:\0", "v@:@\0", files_left)
+        view.add("performDragOperation:\0", "B@:@\0", files_dropped)
     }
 }
 
@@ -582,6 +598,59 @@ extern fn restored(view: Id, _name: Selector, _note: Id) {
         if state_of(view) is Some(state) && frame_of(state, view) is Some(frame) {
             frame.news.resize(frame.news.pixels)
         }
+    }
+}
+
+/// What it gives is what the pointer shows, and whether anything will happen.
+extern fn files_came(view: Id, _name: Selector, info: Id) -> usize {
+    unsafe {
+        let state = state_of(view) else { return NSDragOperationNone }
+        let window = id_of(state, view) else { return NSDragOperationNone }
+        if !drag.has_files(&(*state).methods, info) {
+            return NSDragOperationNone
+        }
+        let place = State.place_of(state, view, drag.location(&(*state).methods, info))
+        (*state).dragged = Some(Over(window:, place:))
+        (*state).events.push_back(Event.FilesOver(window:, place:))
+        NSDragOperationCopy
+    }
+}
+
+/// It is called again and again, whether the pointer moves or not.
+extern fn files_moved(view: Id, _name: Selector, info: Id) -> usize {
+    unsafe {
+        let state = state_of(view) else { return NSDragOperationNone }
+        let Over(window:, place: before) = (*state).dragged else { return NSDragOperationNone }
+        let place = State.place_of(state, view, drag.location(&(*state).methods, info))
+        if place != before {
+            (*state).dragged = Some(Over(window:, place:))
+            (*state).events.push_back(Event.FilesOver(window:, place:))
+        }
+        NSDragOperationCopy
+    }
+}
+
+extern fn files_left(view: Id, _name: Selector, _info: Id) {
+    unsafe {
+        let state = state_of(view) else { return }
+        if replace(&mut (*state).dragged, None) is Some(over) {
+            (*state).events.push_back(Event.FilesLeft(over.window))
+        }
+    }
+}
+
+extern fn files_dropped(view: Id, _name: Selector, info: Id) -> bool {
+    unsafe {
+        let state = state_of(view) else { return false }
+        let Over(window:, ..) = replace(&mut (*state).dragged, None) else { return false }
+        let paths = drag.paths((*state).heap, &(*state).methods, info)
+        if paths.is_empty() {
+            (*state).events.push_back(Event.FilesLeft(window))
+            return false
+        }
+        let place = State.place_of(state, view, drag.location(&(*state).methods, info))
+        (*state).events.push_back(Event.FilesDropped(window:, place:, paths: paths.move()))
+        true
     }
 }
 

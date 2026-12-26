@@ -16,4 +16,6 @@ export enum Feature {
     Clipboard,
     /// `Window.set_text_area`.
     TextInput,
+    /// `WindowOptions.takes_files`.
+    DroppedFiles,
 }

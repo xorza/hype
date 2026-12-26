@@ -116,7 +116,7 @@ unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result[(), De
         files.push(system.pollfd(fd: wayland.wl_display_get_fd(display), events: of_display))
         files.push(system.pollfd(fd: alarm_file, events: system.POLLIN))
         if &(*state).seat is Some(seat) && &seat.data is Some(data) {
-            data.clipboard.watch(files)
+            data.watch(files)
         }
         // A signal ends it early, and the caller waits again.
         let ready = system.poll(files.as_mut_slice().as_mut_ptr(), files.len(), timeout_ms)
@@ -137,7 +137,7 @@ unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result[(), De
         if &mut (*state).seat is Some(seat) {
             seat.repeat(system.monotonic_ns(), &mut (*state).events)
             if has_pipe && &mut seat.data is Some(data) {
-                data.clipboard.go_on(&mut (*state).events)
+                data.go_on(&mut (*state).events)
             }
         }
         if alarm.take(alarm_file) {
@@ -384,6 +384,7 @@ impl Windows for LinuxWindows {
             .PointerWarp => globals.pointer_warp is Some(_),
             .Clipboard => globals.data_devices is Some(_),
             .TextInput => globals.text_inputs is Some(_),
+            .DroppedFiles => globals.data_devices is Some(_),
         }
     }
 

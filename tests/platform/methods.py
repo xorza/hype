@@ -31,8 +31,9 @@ HAVE = {
         "@NSArray", "@NSAttributedString", "@NSBundle", "@NSDate", "@NSDictionary", "@NSMenu", "@NSMenuItem", "@NSNumber",
         "@NSObject", "@NSPasteboard", "@NSProcessInfo", "@NSRunLoop", "@NSScreen",
     ],
+    "DragMethods": ["NSDraggingInfo", "@NSDictionary", "@NSNumber", "@NSPasteboard", "@NSURL", "@NSView"],
     # Those that the library has and AppKit calls.
-    "called": ["@NSView", "NSTextInputClient", "NSWindowDelegate", "NSApplicationDelegate"],
+    "called": ["@NSView", "NSTextInputClient", "NSWindowDelegate", "NSApplicationDelegate", "NSDraggingDestination"],
     "QueueMethods": ["MTL4CommandQueue", "MTLSharedEvent", "MTLResidencySet", "MTL4CommitFeedback", "@MTL4CommitOptions"],
     "CommandMethods": ["MTL4CommandBuffer", "MTL4CommandAllocator", "MTL4ComputeCommandEncoder", "MTL4ArgumentTable"],
     "PassMethods": ["MTL4RenderCommandEncoder"],

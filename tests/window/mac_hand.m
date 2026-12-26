@@ -170,6 +170,45 @@ static void picture(NSWindow *of, const char *path) {
     printf("= picture %zu %zu\n", width, height);
 }
 
+// What is dragged over the window, as the system tells a view of it.
+@interface HandDrag : NSObject
+@property(readonly) NSPasteboard *draggingPasteboard;
+@property NSPoint draggingLocation;
+@property NSDragOperation draggingSourceOperationMask;
+@end
+
+@implementation HandDrag
+- (instancetype)init {
+    if ((self = [super init])) _draggingPasteboard = [NSPasteboard pasteboardWithUniqueName];
+    return self;
+}
+@end
+
+static HandDrag *dragged;
+
+static void fill_board(NSArray<NSString *> *word) {
+    if (!dragged) dragged = [HandDrag new];
+    [dragged.draggingPasteboard clearContents];
+    if ([word[1] isEqual:@"text"]) {
+        [dragged.draggingPasteboard setString:@"/a" forType:NSPasteboardTypeString];
+        return;
+    }
+    NSMutableArray<NSURL *> *urls = [NSMutableArray new];
+    for (NSUInteger nth = 2; nth < word.count; nth++) [urls addObject:[NSURL fileURLWithPath:word[nth].stringByRemovingPercentEncoding isDirectory:NO]];
+    [dragged.draggingPasteboard writeObjects:urls];
+}
+
+static void drag(NSView *view, NSString *how, NSPoint place, NSUInteger allowed) {
+    dragged.draggingLocation = place;
+    dragged.draggingSourceOperationMask = allowed;
+    id<NSDraggingInfo> info = (id)dragged;
+    if (![view.registeredDraggedTypes containsObject:NSPasteboardTypeFileURL]) printf("= the view takes no files\n");
+    else if ([how isEqual:@"enter"]) printf("= drag %lu\n", (unsigned long)[view draggingEntered:info]);
+    else if ([how isEqual:@"move"]) printf("= drag %lu\n", (unsigned long)[view draggingUpdated:info]);
+    else if ([how isEqual:@"leave"]) [view draggingExited:info];
+    else printf("= drag %d\n", [view performDragOperation:info]);
+}
+
 static NSRange range(int location, int length) { return NSMakeRange(location < 0 ? NSNotFound : location, length); }
 
 static BOOL is_edge;
@@ -210,6 +249,8 @@ static void obey(NSString *line) {
     else if ([does isEqual:@"insert"]) [view insertText:word[1] replacementRange:range(n(2), n(3))];
     else if ([does isEqual:@"mark"])
         [view setMarkedText:word[1] selectedRange:range(n(2), n(3)) replacementRange:range(-1, 0)];
+    else if ([does isEqual:@"board"]) fill_board(word);
+    else if ([does isEqual:@"drag"]) drag(view, word[1], at(of, n(2), n(3)), n(4));
     else if ([does isEqual:@"unmark"]) [view unmarkText];
     else if ([does isEqual:@"text"]) {
         NSRange selected = view.selectedRange, marked = view.markedRange;

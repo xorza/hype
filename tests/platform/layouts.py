@@ -35,6 +35,7 @@ WINDOWS = """
 #include <windows.h>
 #include <dwmapi.h>
 #include <imm.h>
+#include <ole2.h>
 #define VK_USE_PLATFORM_WIN32_KHR
 #include <vulkan/vulkan.h>
 // Which includes nothing of libwayland.

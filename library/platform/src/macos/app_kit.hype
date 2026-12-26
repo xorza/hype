@@ -177,6 +177,22 @@ export struct FoundationMethods {
 
 impl MethodTable for FoundationMethods { }
 
+/// What a view is asked to hear of what is dragged over it, and what is asked of that and of its files.
+@derive(Copy)
+export struct DragMethods {
+    export registerForDraggedTypes_: Method[extern fn(Id, Selector, Id)],
+    export draggingPasteboard: Method[extern fn(Id, Selector) -> Id],
+    export draggingLocation: Method[extern fn(Id, Selector) -> CGPoint],
+    export draggingSourceOperationMask: Method[extern fn(Id, Selector) -> usize],
+    export canReadObjectForClasses_options_: Method[extern fn(Id, Selector, Id, Id) -> bool],
+    export readObjectsForClasses_options_: Method[extern fn(Id, Selector, Id, Id) -> Id],
+    export numberWithBool_: Method[extern fn(Id, Selector, bool) -> Id],
+    export dictionaryWithObject_forKey_: Method[extern fn(Id, Selector, Id, Id) -> Id],
+    export path: Method[extern fn(Id, Selector) -> Id],
+}
+
+impl MethodTable for DragMethods { }
+
 /// All of them.
 @derive(Copy)
 export struct AppKitMethods {
@@ -187,6 +203,7 @@ export struct AppKitMethods {
     export view: ViewMethods,
     export cursor: CursorMethods,
     export foundation: FoundationMethods,
+    export drag: DragMethods,
     export layer: LayerMethods,
 }
 
@@ -200,6 +217,7 @@ impl AppKitMethods {
             view: ViewMethods.load(),
             cursor: CursorMethods.load(),
             foundation: FoundationMethods.load(),
+            drag: DragMethods.load(),
             layer: LayerMethods.load(),
         )
     }
@@ -209,12 +227,16 @@ impl AppKitMethods {
 export comptime NOWHERE = NSRange(location: NSNotFound, length: 0)
 
 export unsafe extern "/System/Library/Frameworks/AppKit.framework/AppKit" let NSPasteboardTypeString: Id
+export unsafe extern "/System/Library/Frameworks/AppKit.framework/AppKit" let NSPasteboardTypeFileURL: Id
+export unsafe extern "/System/Library/Frameworks/AppKit.framework/AppKit" let NSPasteboardURLReadingFileURLsOnlyKey: Id
 export unsafe extern "/System/Library/Frameworks/Foundation.framework/Foundation" let NSDefaultRunLoopMode: Id
 export unsafe extern "/System/Library/Frameworks/Foundation.framework/Foundation" let NSRunLoopCommonModes: Id
 
 export comptime NSNotFound = 0x7fff_ffff_ffff_ffff_usize
 export comptime NSApplicationActivationPolicyRegular = 0_isize
 export comptime NSTerminateCancel = 0_usize
+export comptime NSDragOperationNone = 0_usize
+export comptime NSDragOperationCopy = 1_usize
 export comptime NSBackingStoreBuffered = 2_usize
 export comptime NSWindowStyleMaskTitled = 1_usize
 export comptime NSWindowStyleMaskClosable = 2_usize

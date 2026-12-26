@@ -7,7 +7,8 @@ Windows and what a person does to them. `Desktop.run` calls the program with a `
 stands beside the two: `pace.hype`, when a window is drawn, `news.hype`, what its program is still to be told of it, `mouse.hype`, what the
 pointer is over, `main_keys.hype`, the numbers of the first keys, and `utf16.hype`, places in a text that a system counts in units of 16 bits. `linux/desktop.hype`
 has the connection and the loop, `linux/toplevel.hype` one window by its objects, and `linux/shape.hype`, which asks the system for
-nothing, how large it is and when it is drawn. `linux/seat.hype` has what a person has at hand, a file for each device, and
+nothing, how large it is and when it is drawn. `linux/seat.hype` has what a person has at hand, a file for each device, `linux/data_device.hype` what comes from other
+programs, by the clipboard and as they drag it, and
 `linux/layout.hype` what the keys of their layout give, by libxkbcommon. `linux/title_bar.hype` is the title bar where the program
 has to draw it, and `linux/bar_look.hype` its picture and what is where on it.
 
@@ -49,6 +50,12 @@ window, and a file stands beside them for each thing that a person has at hand.
   a call that waits, by which a program that hangs stops this one, as
   [SDL's](https://github.com/libsdl-org/SDL/blob/main/src/video/wayland/SDL_waylanddatamanager.c) does for up to 5 seconds; a thread for it, as
   [`smithay-clipboard`](https://github.com/Smithay/smithay-clipboard) has, where `poll` waits for a pipe as well as for the compositor.
+- **Files are dropped on a window that says `takes_files` alone**, so elsewhere the pointer shows that nothing will happen. Their paths come with the drop.
+  Refused: at the first sight of them, as Wayland's come through a pipe and are not there yet.
+- **They are copied and never moved**: the program reads them, and whoever gave them keeps them. Where only another thing is allowed, nothing is told.
+- **A path that is no UTF-8, or of a file that is not on this machine, is left out**, as a path is a `Str` everywhere. Where none is left, `FilesLeft` is told, so each
+  `FilesOver` has an end.
+- **To drag something out of a window waits** for a program.
 - **Cursors are the system's own, by [`cursor-shape`](https://wayland.app/protocols/cursor-shape-v1)**, which every compositor in the
   [table](../../docs/research/2026-12-26-windows-and-gpu.md#wayland) has. Refused: to load the person's theme where one lacks it.
 - **`Session.has` says what a desktop lacks, and a call for it does nothing**, so a program asks only where it shows something else instead.
@@ -91,6 +98,8 @@ window, and a file stands beside them for each thing that a person has at hand.
   `DeleteAround`.
 - **The clipboard is tried again for half a second** where another program has it open, by a timer. A line ends there by `\r\n` and in the program by
   `\n`.
+- **Files are dropped by [`IDropTarget`](https://learn.microsoft.com/en-us/windows/win32/api/oleidl/nn-oleidl-idroptarget)**, an object of COM of the library's own, for which the first window that takes files has the
+  thread call `OleInitialize`. Refused: `WM_DROPFILES`, which says nothing before the drop. It is counted, as Windows may let go of it after the window is closed.
 - **`tests/window/desktop.py` does as a person does**, by `SendInput`, on a real desktop, as Windows tells nobody else what is on the screen. Two
   things can't be done from outside and are tests of the package: another scale, and where the caret of a method of input is.
 
@@ -125,6 +134,7 @@ window, and a file stands beside them for each thing that a person has at hand.
 - **Reading the clipboard may have the system ask the person**, where another program wrote it. The program stands still until they answer, and is told None where they refuse.
 - **A cursor that a Mac lacks is the arrow.** Refused: those that AppKit has and does not declare, as
   [winit](https://github.com/rust-windowing/winit) takes them.
+- **Files are dropped by the view's own [`NSDraggingDestination`](https://developer.apple.com/documentation/appkit/nsdraggingdestination)**, and AppKit tells no view of them that did not ask.
 - **There is no touch**, as no Mac has a screen that is touched.
 - **`tests/window/mac_desktop.py` gives the program its events from inside**, by a library that is loaded into it, as macOS lets nobody post them from outside without the
   person's leave. It reads the window as the system shows it, or, on a screen that is off, the picture that was presented.

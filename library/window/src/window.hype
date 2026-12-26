@@ -28,6 +28,9 @@ export struct WindowOptions {
     export size: Points = Points(width: 800.0, height: 600.0),
     /// The least the person can make of it.
     export size_min: Points = Points(width: 1.0, height: 1.0),
+    /// Whether files may be dropped on it, of which `Event.FilesOver`, `FilesLeft` and `FilesDropped` tell. Elsewhere the pointer
+    /// shows that nothing will happen.
+    export takes_files: bool = false,
 }
 
 /// How a window is shown. After a change of it comes a `Redraw`.

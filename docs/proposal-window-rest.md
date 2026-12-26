@@ -1,28 +1,8 @@
 # What `hype.window` lacks
 
-Files dropped on a window, gamepads, the menu bar of macOS, and the system's dialogs for files. Each is of its own, and the plan has them in the order they are worth taking. The facts are [here](research/2026-12-26-args-math-images-desktop.md).
+Gamepads, the menu bar of macOS, and the system's dialogs for files. Each is of its own, and the plan has them in the order they are worth taking. The facts are [here](research/2026-12-26-args-math-images-desktop.md).
 
 What [`AGENTS.md`](../library/window/AGENTS.md) decides holds for all: the program is told by an `Event`, asks by a call that does not wait, and `Session.has` says what a desktop lacks, where the call does nothing.
-
-## Files dropped
-
-```
-struct WindowOptions { ..., export takes_files: bool = false }
-enum Event { ...,
-    /// Files are held over the window, at a place where they may be dropped.
-    FilesOver(window: WindowId, place: Place),
-    /// They left it, or were dropped elsewhere.
-    FilesLeft(window: WindowId),
-    FilesDropped(window: WindowId, place: Place, paths: Vec[String]),
-}
-```
-
-- **Only a window that says so takes files**, so elsewhere the pointer shows that nothing will happen.
-- **The paths come with the drop alone.** Refused: at the first sight of them, as Wayland's come through a pipe and are not there yet.
-- **They are copied and never moved**: the program reads them, and whoever gave them keeps them.
-- **A path that is not UTF-8 is left out**, as a path is a `Str` everywhere. Where none is left, `FilesLeft` is told.
-- **By `wl_data_device`, which the clipboard has already, by `IDropTarget`, and by `NSDraggingDestination`.** Refused on Windows: `WM_DROPFILES`, which says nothing before the drop. It makes an object of COM of our own, the first, and `OleInitialize` on the first thread.
-- **Dragging out of a window waits** for a program.
 
 ## Gamepads
 
@@ -100,7 +80,6 @@ enum Event { ..., /// A choice of `macos.menu_bar`. No other system tells it.
 
 Each ends with its cases in `tests/window` on the three systems, and what is decided goes to `library/window/AGENTS.md`.
 
-1. **Files dropped.** The compositor of `tests/window` gets a source that drags, `desktop.py` one by `DoDragDrop`, and `mac_desktop.py` calls the view's methods from inside, as it does for the rest.
 2. **Gamepads.** On Linux a test makes one by `uinput`, where the machine lets it, and what turns events into `Event`s is a test of the package that needs none. On Windows one is made by GameInput's `IGameInputAutomation`, of 4.1. macOS is tried by hand with a real one.
 3. **The menu bar of macOS.** `mac_desktop.py` chooses an item from inside, and a case of `tests/check` names the module with no condition.
 4. **D-Bus and dialogs.** `linux/bus/` with its own tests by bytes, and a portal of the test's own on a bus of its own. Then Windows and macOS.

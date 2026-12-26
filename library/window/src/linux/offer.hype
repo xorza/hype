@@ -15,22 +15,28 @@ use platform.linux.wayland_protocol.WlDataOffer
 
 /// The kinds of a text, the best first. The second is X's name for the first.
 pub comptime KINDS = ["text/plain;charset=utf-8\0", "UTF8_STRING\0", "text/plain\0"]
+/// The kind of files, by their [names in a URL](https://www.rfc-editor.org/rfc/rfc2483#section-5).
+pub comptime FILES = "text/uri-list\0"
 
 @derive(Copy)
 pub struct Offer {
     pub object: WlDataOffer,
     /// The best kind of `KINDS` that it has.
     pub kind: Option[usize],
+    pub has_files: bool,
 }
 
 impl Offer {
     pub fn new(object: WlDataOffer) -> Offer {
-        Offer(object:, kind: None)
+        Offer(object:, kind: None, has_files: false)
     }
 
     /// It has a kind of this name too.
     pub fn add(self: &mut Self, name: &Str) {
         self.kind = better(self.kind, name)
+        if FILES.strip_suffix("\0") == Some(name) {
+            self.has_files = true
+        }
     }
 
     /// Asks for what it has of a kind, whose name ends with a zero.

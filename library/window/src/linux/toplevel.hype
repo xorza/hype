@@ -40,6 +40,7 @@ pub struct Toplevel {
     pub surface: WlSurface,
     /// What the pointer looks like over it.
     pub cursor: Cursor,
+    pub takes_files: bool,
     /// Where the person types in it.
     pub text_area: Option[KeptArea],
     xdg_surface: XdgSurface,
@@ -122,6 +123,7 @@ impl Toplevel {
                 shared: SharedSurface.new(display, surface),
                 surface:,
                 cursor: Cursor.Default,
+                takes_files: options.takes_files,
                 text_area: None,
                 xdg_surface:,
                 toplevel:,

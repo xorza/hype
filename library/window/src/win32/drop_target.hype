@@ -1,0 +1,249 @@
+//! Files that a person drags from another program over a window, and drops there: an object of COM, whose functions Windows calls.
+
+@when(target.os == Os.Windows) module
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.deque.Deque
+use core.mem.replace
+use core.string.String
+use core.target
+use core.target.Os
+use core.vec.Vec
+use event.Event
+use placed.{end_placed, room}
+use platform.windows.ole32
+use platform.windows.ole32.{
+    CF_HDROP, FORMATETC, GUID, IDataObject, IDropTargetVtbl, IID_IDropTarget, IID_IUnknown,
+    RegisterDragDrop, ReleaseStgMedium, RevokeDragDrop, STGMEDIUM, TYMED_HGLOBAL,
+}
+use platform.windows.shell32.{DRAG_QUERY_COUNT, DragQueryFileW}
+use platform.windows.user32.{GetDpiForWindow, POINT, ScreenToClient}
+use platform.windows.utf16.{narrow, wide}
+use pointer.Place
+use win32.frame.scale_of
+use window.WindowId
+
+/// What Windows has of it, whose first field is the one of every object of COM.
+@layout(c)
+struct Object { table: *IDropTargetVtbl, target: *mut u8 }
+
+/// Windows holds it as well, and may let go of it after the window was closed. It calls on the thread of the window alone, so the count is a plain number.
+pub struct DropTarget {
+    object: Object,
+    table: IDropTargetVtbl,
+    heap: Heap,
+    holders: u32,
+    handle: isize,
+    window: WindowId,
+    /// Whom it tells, until the window is closed.
+    events: Option[*mut Deque[Event]],
+    /// Where files are held over the window now.
+    over: Option[Place],
+}
+
+/// What is asked of something that is dragged: the names of files, in a block of memory.
+comptime FILES = FORMATETC(cfFormat: CF_HDROP, tymed: TYMED_HGLOBAL)
+
+impl DropTarget {
+    /// Has files be dropped on the window of `handle`. What Windows refuses it with is its error.
+    pub unsafe fn new(
+        heap: Heap,
+        handle: isize,
+        window: WindowId,
+        events: *mut Deque[Event],
+    ) -> Result[*mut DropTarget, i32] {
+        unsafe {
+            let table = IDropTargetVtbl(
+                QueryInterface: query,
+                AddRef: hold,
+                Release: release,
+                DragEnter: enter,
+                DragOver: move_over,
+                DragLeave: leave,
+                Drop: drop_files,
+            )
+            let target: *mut DropTarget = room(heap)
+            target.write(
+                DropTarget(
+                    object: Object(table: &(*target).table, target: target.cast()),
+                    table: table.move(),
+                    heap:,
+                    holders: 1,
+                    handle:,
+                    window:,
+                    events: Some(events),
+                    over: None,
+                ),
+            )
+            let result = RegisterDragDrop(handle, (*target).as_object())
+            if result != ole32.S_OK {
+                release((*target).as_object()).drop()
+                fail result
+            }
+            target
+        }
+    }
+
+    pub unsafe fn end(target: *mut DropTarget) {
+        unsafe {
+            (*target).events = None
+            RevokeDragDrop((*target).handle).drop()
+            release((*target).as_object()).drop()
+        }
+    }
+
+    fn as_object(self: &mut Self) -> *mut u8 {
+        let object: *mut Object = &mut self.object
+        object.cast()
+    }
+
+    fn tell(self: &Self, event: Event) {
+        if self.events is Some(events) {
+            unsafe { (*events).push_back(event.move()) }
+        }
+    }
+
+    /// The place of a pixel of the screen, `x` in the lower half.
+    unsafe fn place(self: &Self, at: u64) -> Place {
+        mut point = POINT(x: i32.wrapping_from(at), y: i32.wrapping_from(at >> 32))
+        unsafe {
+            ScreenToClient(self.handle, &mut point).drop()
+            let scale = scale_of(GetDpiForWindow(self.handle))
+            Place(x: f64.from(point.x) / scale, y: f64.from(point.y) / scale)
+        }
+    }
+}
+
+unsafe fn target_of(this: *mut u8) -> *mut DropTarget {
+    let object: *mut Object = this.cast()
+    unsafe { (*object).target.cast() }
+}
+
+extern fn query(this: *mut u8, kind: *GUID, given: *mut Option[*mut u8]) -> i32 {
+    unsafe {
+        if *kind == IID_IUnknown || *kind == IID_IDropTarget {
+            hold(this).drop()
+            *given = Some(this)
+            ole32.S_OK
+        } else {
+            *given = None
+            ole32.E_NOINTERFACE
+        }
+    }
+}
+
+extern fn hold(this: *mut u8) -> u32 {
+    unsafe {
+        let target = target_of(this)
+        (*target).holders += 1
+        (*target).holders
+    }
+}
+
+extern fn release(this: *mut u8) -> u32 {
+    unsafe {
+        let target = target_of(this)
+        (*target).holders -= 1
+        let left = (*target).holders
+        if left == 0 {
+            end_placed((*target).heap, target)
+        }
+        left
+    }
+}
+
+/// `done` is what whoever drags allows, and then what is to be done, by which the pointer shows whether anything will happen.
+extern fn enter(this: *mut u8, data: *mut IDataObject, _keys: u32, at: u64, done: *mut u32) -> i32 {
+    unsafe {
+        let target = target_of(this)
+        let has_files = ((*(*data).lpVtbl).QueryGetData)(data, &FILES) == ole32.S_OK
+        if has_files && *done & ole32.DROPEFFECT_COPY != 0 {
+            let place = (*target).place(at)
+            (*target).over = Some(place)
+            (*target).tell(Event.FilesOver(window: (*target).window, place:))
+            *done = ole32.DROPEFFECT_COPY
+        } else {
+            *done = ole32.DROPEFFECT_NONE
+        }
+    }
+    ole32.S_OK
+}
+
+/// It is called again and again, whether the pointer moves or not.
+extern fn move_over(this: *mut u8, _keys: u32, at: u64, done: *mut u32) -> i32 {
+    unsafe {
+        let target = target_of(this)
+        if (*target).over is Some(before) {
+            let place = (*target).place(at)
+            if place != before {
+                (*target).over = Some(place)
+                (*target).tell(Event.FilesOver(window: (*target).window, place:))
+            }
+            *done = ole32.DROPEFFECT_COPY
+        } else {
+            *done = ole32.DROPEFFECT_NONE
+        }
+    }
+    ole32.S_OK
+}
+
+extern fn leave(this: *mut u8) -> i32 {
+    unsafe {
+        let target = target_of(this)
+        if replace(&mut (*target).over, None) is Some(_) {
+            (*target).tell(Event.FilesLeft((*target).window))
+        }
+    }
+    ole32.S_OK
+}
+
+extern fn drop_files(
+    this: *mut u8,
+    data: *mut IDataObject,
+    _keys: u32,
+    at: u64,
+    done: *mut u32,
+) -> i32 {
+    unsafe {
+        let target = target_of(this)
+        *done = ole32.DROPEFFECT_NONE
+        if replace(&mut (*target).over, None) is None {
+            return ole32.S_OK
+        }
+        let paths = paths_of((*target).heap, data)
+        let window = (*target).window
+        if paths.is_empty() {
+            (*target).tell(Event.FilesLeft(window))
+        } else {
+            *done = ole32.DROPEFFECT_COPY
+            let place = (*target).place(at)
+            (*target).tell(Event.FilesDropped(window:, place:, paths: paths.move()))
+        }
+    }
+    ole32.S_OK
+}
+
+/// The paths of what is dragged, but those that are no UTF-16.
+unsafe fn paths_of(heap: Heap, data: *mut IDataObject) -> Vec[String] {
+    mut paths = Vec.new(heap)
+    mut medium = STGMEDIUM()
+    unsafe {
+        if ((*(*data).lpVtbl).GetData)(data, &FILES, &mut medium) != ole32.S_OK {
+            return paths.move()
+        }
+        for nth in 0..DragQueryFileW(medium.hGlobal, DRAG_QUERY_COUNT, None, 0) {
+            let len = DragQueryFileW(medium.hGlobal, nth, None, 0) + 1
+            mut units = Vec.filled(heap, usize.from(len), 0_u16)
+            let room = units.as_mut_slice().as_mut_ptr()
+            DragQueryFileW(medium.hGlobal, nth, Some(room), len).drop()
+            let path = narrow(heap, units.as_slice())
+            // Half a character became another one.
+            if wide(heap, path.as_str()).as_slice() == units.as_slice() {
+                paths.push(path.move())
+            }
+        }
+        ReleaseStgMedium(&mut medium)
+    }
+    paths
+}

@@ -6,3 +6,13 @@ use core.target
 use core.target.Os
 
 export unsafe extern "shell32.dll" fn SetCurrentProcessExplicitAppUserModelID(id: *u16) -> i32
+/// The units of a name without the zero at its end, or how many files there are where `index` is `DRAG_QUERY_COUNT`. With no room in `name`
+/// it is how many would be written.
+export unsafe extern "shell32.dll" fn DragQueryFileW(
+    drop: isize,
+    index: u32,
+    name: Option[*mut u16],
+    len: u32,
+) -> u32
+
+export comptime DRAG_QUERY_COUNT = 0xffff_ffff_u32

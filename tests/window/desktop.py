@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 
+import drag_source
 import picture
 from spoken import ALT, CONTROL, PATIENCE_S, SHIFT, Spoken, check, fail, line
 
@@ -130,7 +131,7 @@ def press(program, number, *lines):
 def play_start(program):
     # The pointer is where the person left it, which may be in the window.
     said = program.start(POINTER)
-    start = [f"{name} true" for name in ("Cursors", "PointerWarp", "Clipboard", "TextInput")]
+    start = [f"{name} true" for name in ("Cursors", "PointerWarp", "Clipboard", "TextInput", "DroppedFiles")]
     start += ["Focused true", "Redraw", "Woken"]
     # Both threads may have come before the first was told of.
     ends = (["Redraw"], ["Woken", "Redraw"], ["Redraw", "Woken", "Redraw"])
@@ -405,6 +406,33 @@ def play_clipboard(program):
             set_clipboard(had)
 
 
+def play_files(program):
+    left, top, _, _ = program.rect()
+    scale = user32.GetDpiForWindow(program.window) / 96
+    drag = drag_source.Drag(program, move, lambda is_down: send(mouse(2 if is_down else 4)), POINTER)
+
+    def over(x, y):
+        return (left + x, top + y), f"FilesOver {x / scale} {y / scale}"
+
+    # A text is nothing for it.
+    data = drag_source.words("a")
+    check(drag.run(data, [((left + 100, top + 50), None)], True) == 0, "a text was taken")
+    # They leave, and are given up over the window.
+    data = drag_source.files("C:\\a")
+    drag.run(data, [over(100, 50), over(120, 60), ((left - 30, top + 60), "FilesLeft")], False)
+    drag.run(drag_source.files("C:\\a"), [over(100, 50)], False)
+    program.expect("FilesLeft", but=POINTER)
+    # Of a name that is no text nothing is said.
+    data = drag_source.files("C:\\a b\\é.txt", "C:\\\ud800", "D:\\c")
+    check(drag.run(data, [over(100, 50), over(140, 70)], True) == 1, "the files were not copied")
+    named = r'["C:\\a b\\é.txt", "D:\\c"]'
+    program.expect(f"FilesDropped {140 / scale} {70 / scale} {named}", but=POINTER)
+    check(drag.run(drag_source.files("C:\\\ud800"), [over(100, 50)], True) == 0, "a file of no name was copied")
+    program.expect("FilesLeft", but=POINTER)
+    said = [it for it in program.rest() if not it.startswith(POINTER)]
+    check(said == [], f"told {said} after the files")
+
+
 def play_state(program):
     monitor = MonitorInfo(size=ctypes.sizeof(MonitorInfo))
     handle = user32.MonitorFromWindow(program.window, 2)
@@ -623,6 +651,7 @@ def play_events(program):
         play_pointer(program)
         play_touch(program)
         play_clipboard(program)
+        play_files(program)
         play_state(program)
         with WholeWindows():
             play_resizing(program)

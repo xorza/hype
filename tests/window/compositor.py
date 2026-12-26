@@ -202,6 +202,8 @@ class Compositor:
         # What was said of the text area since the last commit, and each commit of it.
         self.area = []
         self.areas = []
+        # What was done with something that is dragged.
+        self.dragged = []
 
     # What the wire carries.
 
@@ -469,7 +471,15 @@ class Compositor:
     def wl_data_offer(self, target, opcode, body):
         if opcode == 1:
             self.readers.append((read_text(body, 0)[0], self.fds.pop(0)))
+        elif opcode == 0:
+            (serial, length) = struct.unpack_from("=II", body)
+            self.dragged.append(("accept", serial, read_text(body, 4)[0] if length else None))
+        elif opcode == 3:
+            self.dragged.append(("finish",))
+        elif opcode == 4:
+            self.dragged.append(("set_actions", *struct.unpack("=II", body)))
         else:
+            self.dragged.append(("destroy",))
             # Its number is of the compositor, which tells nobody that it is free.
             del self.objects[target]
 
@@ -789,7 +799,7 @@ class Said:
 
 def play_little(compositor, program, said):
     """Without what a compositor may lack, a program that asks for it goes on."""
-    said.expect("Cursors false", "PointerWarp false", "Clipboard false", "TextInput false", "Redraw", "Woken", "Redraw")
+    said.expect("Cursors false", "PointerWarp false", "Clipboard false", "TextInput false", "DroppedFiles false", "Redraw", "Woken", "Redraw")
     pointer = compositor.seat["wl_pointer"]
     start_keyboard(compositor, said)
     compositor.send(pointer, 0, struct.pack("=IIii", 41, compositor.surface, 0, 0))
@@ -805,7 +815,7 @@ def play_little(compositor, program, said):
 
 
 def play_events(compositor, program, said):
-    said.expect("Cursors true", "PointerWarp true", "Clipboard true", "TextInput true", "Redraw", "Woken", "Redraw")
+    said.expect("Cursors true", "PointerWarp true", "Clipboard true", "TextInput true", "DroppedFiles true", "Redraw", "Woken", "Redraw")
     # One that asked for a size, and one for each draw.
     run_until(compositor, program, lambda: compositor.commits == 3, "two draws")
     compositor.configure((500, 400), 150)
@@ -813,6 +823,7 @@ def play_events(compositor, program, said):
     said.expect("Resized 625 500 1.25", "Redraw")
     play_keyboard(compositor, said)
     play_clipboard(compositor, program, said)
+    play_files(compositor, program, said)
     play_text_input(compositor, program, said)
     play_pointer(compositor, program, said)
     play_touch(compositor, said)
@@ -1024,6 +1035,98 @@ def play_clipboard(compositor, program, said):
     said.expect("ClipboardRead None")
 
 
+def drag_over(compositor, *kinds, target=None):
+    """Something with these kinds comes over the window, or over another surface of it."""
+    device = compositor.seat["wl_data_device"]
+    compositor.offer += 1
+    compositor.objects[compositor.offer] = "wl_data_offer"
+    compositor.dragged.clear()
+    number = struct.pack("=I", compositor.offer)
+    named = b"".join(event(compositor.offer, 0, text(kind)) for kind in kinds)
+    body = struct.pack("=IIii", 60, target or compositor.surface, 2688, 20 * 256) + number
+    compositor.send_all(event(device, 0, number) + named + event(device, 1, body))
+
+
+def play_files(compositor, program, said):
+    device = compositor.seat["wl_data_device"]
+    taken = [("accept", 60, "text/uri-list"), ("set_actions", 1, 1)]
+
+    def done(*expected):
+        run_until(compositor, program, lambda: len(compositor.dragged) >= len(expected), f"{expected} of what is dragged")
+        expect(compositor.dragged == [*expected], f"what is dragged is told {compositor.dragged}")
+
+    def over(action=1):
+        drag_over(compositor, "text/plain", "text/uri-list")
+        said.expect("FilesOver 10.5 20.0")
+        done(*taken)
+        compositor.send(compositor.offer, 2, struct.pack("=I", action))
+
+    def drop():
+        """The compositor says that it left as well, as some do."""
+        compositor.readers.clear()
+        compositor.send_all(event(device, 4) + event(device, 2))
+        run_until(compositor, program, lambda: compositor.readers, "a reader of what was dropped")
+        kind, pipe = compositor.readers.pop()
+        expect(kind == "text/uri-list", f"what was dropped is read as {kind}")
+        return pipe
+
+    # What is no file is given back at once.
+    drag_over(compositor, "text/plain")
+    done(("destroy",))
+    compositor.send(device, 2)
+    # It moves and leaves.
+    over()
+    compositor.send(device, 3, struct.pack("=Iii", 1, 11 * 256, 21 * 256))
+    said.expect("FilesOver 11.0 21.0")
+    compositor.send(device, 2)
+    said.expect("FilesLeft")
+    done(*taken, ("destroy",))
+    # It is dropped, and the names take their time, in which the program is told of all else.
+    over()
+    pipe = drop()
+    os.write(pipe, b"file:///a/b%20c\r\nfile:///%C3")
+    press(compositor, said, 3)
+    done(*taken)
+    os.write(pipe, b"%A9\r\nhttps://example.org/\r\n")
+    os.close(pipe)
+    said.expect('FilesDropped 10.5 20.0 ["/a/b c", "/é"]')
+    done(*taken, ("finish",), ("destroy",))
+    # None of them is a file of this machine.
+    over()
+    pipe = drop()
+    os.write(pipe, b"https://example.org/\r\n")
+    os.close(pipe)
+    said.expect("FilesLeft")
+    # Nobody agreed on what is to be done with them, which is an error to finish.
+    over(action=0)
+    compositor.send(device, 4)
+    said.expect("FilesLeft")
+    done(*taken, ("destroy",))
+    # Others are dropped while the first are still to come.
+    over()
+    first = drop()
+    over()
+    second = drop()
+    said.expect("FilesLeft")
+    os.write(second, b"file:///d")
+    os.close(second)
+    said.expect('FilesDropped 10.5 20.0 ["/d"]')
+    os.close(first)
+
+
+def play_no_files(compositor, program, said):
+    """A window that takes no files."""
+    while said.line() != "Woken":
+        pass
+    said.expect("Redraw")
+    drag_over(compositor, "text/uri-list")
+    run_until(compositor, program, lambda: compositor.dragged, "what becomes of the files")
+    expect(compositor.dragged == [("destroy",)], f"what is dragged is told {compositor.dragged}")
+    compositor.send(compositor.seat["wl_data_device"], 2)
+    close(compositor, program)
+    said.expect("CloseAsked")
+
+
 def play_text_input(compositor, program, said):
     target = compositor.seat["zwp_text_input_v3"]
     compositor.areas.clear()
@@ -1212,7 +1315,7 @@ def play_bar(compositor, program, said):
     """What a person does to a title bar and to the edges that a program has for itself."""
     seat, pointer = compositor.seat["wl_seat"], compositor.seat["wl_pointer"]
     has_edges = not compositor.has_whole_scales
-    for _ in range(4):
+    for _ in range(5):
         said.line()
     said.expect("Redraw", "Woken", "Redraw")
     run_until(compositor, program, lambda: compositor.commits == 3, "two draws")
@@ -1226,6 +1329,11 @@ def play_bar(compositor, program, said):
         return number
 
     bar = surface(False)
+    # Files are for what the program draws.
+    drag_over(compositor, "text/uri-list", target=bar)
+    run_until(compositor, program, lambda: compositor.dragged, "what becomes of the files")
+    expect(compositor.dragged == [("destroy",)], f"what is dragged is told {compositor.dragged}")
+    compositor.send(compositor.seat["wl_data_device"], 2)
     scale = 150 if has_edges else 240
     pixels = "625 500 1.25" if has_edges else "1000 800 2.0"
 
@@ -1402,7 +1510,7 @@ def ended(compositor, program):
     expect(left == [], f"the program left {left}")
 
 
-def run(program_path, script, lacks, is_validated):
+def run(program_path, script, lacks, is_validated, arguments=()):
     with tempfile.TemporaryDirectory() as folder, socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
         path = os.path.join(folder, "wayland")
         listener.bind(path)
@@ -1415,7 +1523,7 @@ def run(program_path, script, lacks, is_validated):
         if is_validated:
             environment["VK_INSTANCE_LAYERS"] = "VK_LAYER_KHRONOS_validation"
         said = tempfile.TemporaryFile(dir=folder)
-        program = subprocess.Popen([program_path], env=environment, stdout=said, stderr=said)
+        program = subprocess.Popen([program_path, *arguments], env=environment, stdout=said, stderr=said)
         try:
             while True:
                 connection, _ = listener.accept()
@@ -1449,6 +1557,7 @@ def main():
             pictures = run(triangle, play_triangle, lacks, is_validated)
             print(f"{name}: {pictures} pictures are as large as the window and hold the triangle")
         run(events, play_events, set(), False)
+        run(events, play_no_files, set(), False, ["--no-files"])
         run(events, play_little, PLAIN, False)
         run(events, play_bar, OWN_BAR, False)
         run(events, play_bar, OWN_WHOLE_BAR, False)

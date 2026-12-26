@@ -98,7 +98,7 @@ COMMAND_KEY = ("Named(Logo)", "Named(Logo)", "LogoLeft")
 
 def play_start(program):
     said = program.start(("PointerMoved", "PointerLeft", "Focused"))
-    start = [f"{name} true" for name in ("Cursors", "PointerWarp", "Clipboard", "TextInput")] + ["Redraw", "Woken"]
+    start = [f"{name} true" for name in ("Cursors", "PointerWarp", "Clipboard", "TextInput", "DroppedFiles")] + ["Redraw", "Woken"]
     # Both threads may have come before the first was told of.
     ends = (["Redraw"], ["Woken", "Redraw"], ["Redraw", "Woken", "Redraw"])
     check(said in [start + end for end in ends], f"told {said} as it started")
@@ -217,6 +217,32 @@ def play_clipboard(program):
         press(program, 6, r'ClipboardRead Some("a\né")')
     finally:
         subprocess.run(["pbcopy"], input=had, check=True)
+
+
+def play_files(program):
+    def quiet():
+        said = [told for told in program.rest() if told != "= done"]
+        check(said == [], f"told {said}, where nothing was done")
+
+    # What is no file, and files that are to be moved and not copied.
+    program.act("board", "text")
+    check(program.ask("drag", "enter", 10, 20, 1) == "drag 0", "a text is taken")
+    check(program.ask("drag", "drop", 10, 20, 1) == "drag 0", "a text is taken")
+    program.act("board", "files", "/a")
+    check(program.ask("drag", "enter", 10, 20, 16) == "drag 0", "files that may not be copied are taken")
+    quiet()
+    # They move and leave.
+    program.act("drag", "enter", 10.5, 20, 1, says=["= drag 1", "FilesOver 10.5 20.0"])
+    program.act("drag", "move", 10.5, 20, 1, says=["= drag 1"])
+    program.act("drag", "move", 11, 21, 1, says=["= drag 1", "FilesOver 11.0 21.0"])
+    program.act("drag", "leave", says=["FilesLeft"])
+    quiet()
+    program.act("board", "files", "/a%20b", "/%C3%A9")
+    program.act("drag", "enter", 10, 20, 17, says=["= drag 1", "FilesOver 10.0 20.0"])
+    program.act("drag", "drop", 12, 22, says=["= drag 1", 'FilesDropped 12.0 22.0 ["/a b", "/é"]'])
+    # There is nothing left to drop.
+    check(program.ask("drag", "drop", 12, 22) == "drag 0", "files are dropped twice")
+    quiet()
 
 
 def play_text(program):
@@ -370,7 +396,7 @@ def main():
     # Of a function that was given up there is no other that takes the picture of a window without the person's leave.
     subprocess.run(["clang", "-fobjc-arc", "-dynamiclib", "-Wall", "-Werror", "-Wno-deprecated-declarations", "-framework", "AppKit",
                     "-framework", "Carbon", "-framework", "IOSurface", "-framework", "Metal", "-framework", "QuartzCore", HERE / "mac_hand.m", "-o", hand], check=True)
-    parts = [play_keyboard, play_pointer, play_clipboard, play_text, play_state, *([] if has_ticks else [play_screen]), play_end]
+    parts = [play_keyboard, play_pointer, play_clipboard, play_files, play_text, play_state, *([] if has_ticks else [play_screen]), play_end]
     for played in (parts, *([[play_drag]] if has_ticks else []), [play_edge], [play_menu]):
         program = Program(hand, events, "--shown", has_ticks=has_ticks)
         try:

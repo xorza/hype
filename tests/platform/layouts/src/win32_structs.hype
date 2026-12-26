@@ -6,7 +6,7 @@ use core.alloc.Heap
 use core.target
 use core.target.Os
 use layout.print_layout
-use platform.windows.{dwmapi, imm32, user32}
+use platform.windows.{dwmapi, imm32, ole32, user32}
 use std.out.Out
 
 pub fn print_structs(heap: Heap)
@@ -14,6 +14,9 @@ pub fn print_structs(heap: Heap)
     print_layout[dwmapi.DWM_TIMING_INFO](heap)
     print_layout[imm32.CANDIDATEFORM](heap)
     print_layout[imm32.COMPOSITIONFORM](heap)
+    print_layout[ole32.GUID](heap)
+    print_layout[ole32.FORMATETC](heap)
+    print_layout[ole32.STGMEDIUM](heap)
     print_layout[user32.POINT](heap)
     print_layout[user32.RECT](heap)
     print_layout[user32.MSG](heap)

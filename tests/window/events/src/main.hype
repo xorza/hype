@@ -22,7 +22,10 @@ use window.text_area.{Around, Caret, TextArea, TextPurpose}
 use window.window.{Window, WindowOptions}
 
 @derive(Args)
-struct Asked { @Arg(help: "Say that it presented") shown: bool }
+struct Asked {
+    @Arg(help: "Say that it presented") shown: bool,
+    @Arg(help: "Take no files") no_files: bool,
+}
 
 comptime ABOUT: About = About(name: "events", version: "0.1.0", says: "Tells what a window is told")
 
@@ -30,12 +33,19 @@ fn main(heap: Heap) -> Result[u8, DesktopError]
         uses Desktop, Env, Out, Terminal, Threads {
     let asked = Asked.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
     Desktop.run(heap, |session| {
-        let window = session.open(&WindowOptions(title: "Events", app: "org.example.Events"))?
+        let window = session.open(
+            &WindowOptions(
+                title: "Events",
+                app: "org.example.Events",
+                takes_files: !asked.no_files,
+            ),
+        )?
         defer window.close(session)
         Out.print("Cursors ${session.has(Feature.Cursors)}")
         Out.print("PointerWarp ${session.has(Feature.PointerWarp)}")
         Out.print("Clipboard ${session.has(Feature.Clipboard)}")
         Out.print("TextInput ${session.has(Feature.TextInput)}")
+        Out.print("DroppedFiles ${session.has(Feature.DroppedFiles)}")
         let waker = session.waker()
         mut is_woken = false
         // Draws without a pause and says nothing of it, from one F4 to the next.
@@ -90,6 +100,11 @@ fn main(heap: Heap) -> Result[u8, DesktopError]
                 .Composing(text:, caret:, ..) => Out.print("Composing ${text} ${caret}"),
                 .DeleteAround(before:, after:, ..) => Out.print("DeleteAround ${before} ${after}"),
                 .ClipboardRead(text) => Out.print("ClipboardRead ${text}"),
+                .FilesOver(place:, ..) => Out.print("FilesOver ${place.x} ${place.y}"),
+                .FilesLeft(_) => Out.print("FilesLeft"),
+                .FilesDropped(place:, paths:, ..) => {
+                    Out.print("FilesDropped ${place.x} ${place.y} ${paths}")
+                },
                 .MonitorsChanged => Out.print("MonitorsChanged"),
                 _ => Out.print("another"),
             }

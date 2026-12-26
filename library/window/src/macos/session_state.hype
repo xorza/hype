@@ -12,6 +12,7 @@ use core.target
 use core.target.Os
 use core.vec.Vec
 use event.Event
+use macos.drag.Over
 use macos.frame.Frame
 use macos.keyboard.Keyboard
 use macos.mac_windows.MacWindows
@@ -46,6 +47,7 @@ pub struct State {
     pub events: Deque[Event],
     pub keyboard: Keyboard,
     pub mouse: Mouse,
+    pub dragged: Option[Over],
     pub composition: Composition,
     /// The pointer that is not seen, an `NSCursor`.
     pub hidden: Id,

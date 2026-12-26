@@ -15,7 +15,7 @@ use cursor.Cursor
 use desktop_error.DesktopError
 use event.Event
 use feature.Feature
-use macos.{clipboard, cursors, loop_alarm, menu, monitors, view}
+use macos.{clipboard, cursors, drag, loop_alarm, menu, monitors, view}
 use macos.frame.{Frame, Wish}
 use macos.keyboard.Keyboard
 use macos.session_state.{FOREIGN, Listener, State}
@@ -88,6 +88,7 @@ unsafe fn new_session(heap: Heap) -> MacWindows {
                 events: Deque.new(heap),
                 keyboard: Keyboard.new(heap),
                 mouse: Mouse.new(),
+                dragged: None,
                 composition: Composition.new(heap),
                 hidden: cursors.new_hidden(&methods),
                 // So no window of an earlier session has the number of one of this.
@@ -270,6 +271,9 @@ impl MacWindows {
             )
             (*state).windows.push(frame.move())
             (of.setDelegate_.call)(window, of.setDelegate_.name, view)
+            if options.takes_files {
+                drag.take_files(&methods, view)
+            }
             State.measure(state, view)
             let frame = (*state).window_mut(id)
             frame.news.open(frame.news.pixels, scale)
