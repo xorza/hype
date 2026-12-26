@@ -2,13 +2,13 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 164 batches with 493 items in ten areas. No question for the owner is open.
+There are 163 batches with 492 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `soundness` | rules of the language that are broken, in both compilers | 4 | 15 |
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 21 | 52 |
-| `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 14 | 32 |
+| `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 13 | 31 |
 | `c` | the bootstrap, `compiler/c` | 8 | 23 |
 | `backend` | `ir`, `codegen` and `link` | 29 | 83 |
 | `front` | text, syntax, formatter, errors and the editor | 21 | 72 |
@@ -506,7 +506,6 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-bodies-5 | One walk says whether two types could be one | Right programs are refused, as three arms are missing | - |
 | front-7 | What is printed cannot drive a terminal | A name of a file drives the terminal, in both compilers | - |
 | front-9 | An error of a manifest has its place in the editor | An error of a manifest has no place; driver-12 rests on it | front-7 |
 | front-6 | The state of the server after each notice | The editor shows errors of a text that is gone | - |
@@ -535,7 +534,7 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 | soundness-18 | A `dyn` states its associated types | `dyn Iterator[Item = i32]`, which is an error until then | - |
 | soundness-19 | A bound states an associated type | `I: Iterator[Item = i32]`, which no generic function can ask for today | soundness-18 |
 | sema-bodies-10 | One NaN for every host | One source gives one program on every host | - |
-| sema-bodies-11 | A returned value is held to what the `Option` holds | A rule of the language that is not written | sema-bodies-5 |
+| sema-bodies-11 | A returned value is held to what the `Option` holds | A rule of the language that is not written | - |
 | sema-tables-9 | One reader of markers | What a marker written twice means | - |
 | front-11 | One spelling: parentheses and `-> ()` in both parsers | Two spellings of one thing are taken | - |
 | front-10 | One model for all errors | Errors of the backend get a place, and tests hold the form | front-9 |

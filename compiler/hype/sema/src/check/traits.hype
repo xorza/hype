@@ -4,8 +4,7 @@
 use check.{Checker, Inference}
 use check.body_tables.{Crossing, Hiding, Obligation}
 use check.call.{forget_args, push_args, take_args}
-use check.fallible.could_be
-use check.fit.is_same
+use check.fit.{could_be, is_same}
 use collections.id.Run
 use core.cmp.Eq
 use core.iter.Iterator

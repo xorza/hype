@@ -8,13 +8,12 @@ use check.{Checker, Expect, FieldsOf, Use, pattern}
 use check.body_tables.Question
 use check.closure.is_in_own_closure
 use check.construct.{has_fields, positional_field}
-use check.fit.{allowed, ask, fits, given, is_open_assoc, known, unify}
+use check.fit.{Unify, allowed, ask, could_be, fits, given, is_open_assoc, known, unify}
 use check.overload.{lang_call, lang_method}
 use check.pattern.push_pat
 use check.place.place
 use check.reflection.variant_of_name
 use check.statement.{EVERY_LOOP, arm_of, jump_from_defer, match_of}
-use collections.all_below.all_below
 use collections.list_pool.no_ids
 use core.marker.Copy
 use core.panic.panic
@@ -23,12 +22,11 @@ use program.error.SemaError
 use program.error.check_error.{CheckError, FallibleForm}
 use program.error.lang_error.LangUse
 use program.lang.LangItem
-use program.ty.{Arg, ArgsId, DynTy, TyId, TyKind, VarKind}
+use program.ty.{Arg, TyId, TyKind}
 use resolve.adts.enum_variants
 use source.span.Location
 use syntax.node.{Mutability, NodeId}
 use syntax.token.{TokenId, TokenKind}
-use value.{Value, ValueId}
 
 /// The variant of the library's `Option` and `Result` that holds the value: `Some`, `Ok`.
 pub(parent) comptime PRESENT: usize = 0
@@ -167,79 +165,6 @@ pub(parent) fn operand_hint(checker: &mut Checker, expect: Expect) -> Expect {
         return Expect.Ty(fallible.value)
     }
     Expect.Ty(ty)
-}
-
-/// Whether a variable of the kind `var` could stand for a type of the kind `ty`.
-fn stands_for(var: VarKind, ty: TyKind) -> bool {
-    match var, ty {
-        .Any, _ => true,
-        .Int, .Int(..) => true,
-        .Float, .Float(..) => true,
-        _, .Infer(other) => other.kind == var || other.kind == VarKind.Any,
-        _, _ => false,
-    }
-}
-
-/// Whether the arguments `args` could be `others`, as [`could_be`] asks it of types.
-fn args_could_be(checker: &mut Checker, args: ArgsId, others: ArgsId) -> bool {
-    for nth in 0..checker.names.program.types.args.get(args).len() {
-        let program = &*checker.names.program
-        let is_one = match program.types.args.get(args)[nth], program.types.args.get(others)[nth] {
-            .Ty(a), .Ty(b) => could_be(checker, a, b),
-            .Value(a), .Value(b) => a == b || is_inferred(checker, a) || is_inferred(checker, b),
-            _, _ => false,
-        }
-        if !is_one {
-            return false
-        }
-    }
-    true
-}
-
-/// Whether a value of `found` could be one of `expected` once every type not known yet
-/// is: what binds no variable to answer, as [`wrapped`](Self::wrapped) asks it before
-/// [`fits`](Self::fits) binds them.
-pub(parent) fn could_be(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
-    let found = checker.resolved(found)
-    let expected = checker.resolved(expected)
-    if found == expected {
-        return true
-    }
-    match checker.kind(found), checker.kind(expected) {
-        .NeverTy | .Error, _ => true,
-        _, .Error => true,
-        .Infer(var), other => stands_for(var.kind, other),
-        other, .Infer(var) => stands_for(var.kind, other),
-        .Adt(def:, args:), .Adt(def: other, args: other_args) => {
-            def == other && args_could_be(checker, args, other_args)
-        },
-        .Dyn(DynTy(def:, args:, ..)), .Dyn(DynTy(def: other, args: other_args, ..)) => {
-            def == other && args_could_be(checker, args, other_args)
-        },
-        .Ref(mutability:, pointee:), .Ref(mutability: other, pointee: other_pointee) =>
-            mutability == other && could_be(checker, pointee, other_pointee),
-        .Slice(elem), .Slice(other) => could_be(checker, elem, other),
-        .ArrayTy(elem:, len:), .ArrayTy(elem: other, len: other_len) => {
-            (len == other_len || is_inferred(checker, len) || is_inferred(checker, other_len)) &&
-                could_be(checker, elem, other)
-        },
-        .Tuple(fields), .Tuple(other) => {
-            let len = checker.names.program.types.tuples.get(fields).len()
-            len == checker.names.program.types.tuples.get(other).len() &&
-                all_below(len, |nth| {
-                    let program = &*checker.names.program
-                    let a = program.types.tuples.get(fields)[nth]
-                    let b = program.types.tuples.get(other)[nth]
-                    a.name == b.name && could_be(checker, a.ty, b.ty)
-                })
-        },
-        _, _ => is_open_assoc(checker, found) || is_open_assoc(checker, expected),
-    }
-}
-
-/// Whether a value a type holds is not known yet.
-fn is_inferred(checker: &Checker, value: ValueId) -> bool {
-    checker.names.program.types.values[value] is .Infer(..)
 }
 
 /// A value of the variant at `variant` of `fallible`, holding `value` where the variant
@@ -501,7 +426,7 @@ fn converted(
     let value = checker.push(Expr.Binding(held), error, node)
     let value = given(checker, value, Expect.Returned(error), Borrow.Mutable)
     mut is_open = false
-    if unify(checker, error, ret_error, &mut is_open) {
+    if unify(checker, error, ret_error, Unify.Bind, &mut is_open) {
         if !is_open {
             return value
         }

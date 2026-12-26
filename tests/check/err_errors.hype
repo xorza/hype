@@ -143,3 +143,5 @@ fn wrong_error() -> Result[i32, bool] {
     defer wait(fail 1_i32)
     Result.Ok(2)
 }
+
+fn wrong_pointer(p: *i32) -> Option[*u8] { p }
