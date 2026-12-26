@@ -1,0 +1,51 @@
+//! What a body's borrows are checked by, which no phase of the check changes.
+
+use borrowck.same_regions.SameRegions
+use collections.bit_set.BitSet
+use core.marker.Copy
+use mir.{Block, Mir}
+use mir.lowered.{Lowered, Root}
+use program.Program
+use program.def.DefId
+use program.signature.Signature
+use program.ty.TyId
+use source.source_file.FileId
+use source.span.Location
+use syntax.node.NodeId
+
+/// A body to check.
+@derive(Copy)
+pub struct Body {
+    /// The function the body is of, or the one the closure is written in, as `root` says.
+    pub def: DefId,
+    pub root: Root,
+    pub signature: Signature,
+}
+
+@derive(Copy)
+pub struct CheckedBody {
+    pub program: &Program,
+    pub body: Body,
+    pub lowered: &Lowered,
+    pub mir: &Mir,
+    pub same: &SameRegions,
+    /// The blocks that end in a drop that may run a destructor.
+    pub destroying: &BitSet[Block],
+    /// The file the body is written in.
+    pub file: FileId,
+}
+
+impl CheckedBody {
+    /// The type of the closure that the body is of.
+    pub(parent) fn closure_ty(self: Self) -> TyId {
+        let ty = self.mir.locals[Mir.param(0)].ty
+        match self.program.types[ty] {
+            .Ref(pointee:, ..) => pointee,
+            _ => ty,
+        }
+    }
+
+    pub(parent) fn location(self: Self, node: NodeId) -> Location {
+        self.program.node_location(self.file, node)
+    }
+}

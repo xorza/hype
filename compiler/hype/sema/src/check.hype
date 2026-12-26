@@ -1,4 +1,5 @@
-use borrowck.{Body, Borrowck}
+use borrowck.Borrowck
+use borrowck.checked_body.Body
 use borrowck.closure_facts.ClosureFacts
 use borrowck.same_regions.{Same, SameRegions}
 use check.body_tables.BodyTables

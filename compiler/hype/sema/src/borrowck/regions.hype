@@ -1,22 +1,13 @@
-use borrowck.liveness.live_runs
-use borrowck.region_values.RegionValues
-use collections.bit_set.BitSet
-use collections.id.{Id, Run}
+use collections.id.Id
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
-use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
-use mir.{Block, LocalId, Mir, Place, Point, Projection}
+use mir.{LocalId, Mir, Point}
 use program.Program
-use program.adt.{captures, variant_field_index}
-use program.adt_region.{TypeRegion, Variance, region_count, regions_of_type}
-use program.shape.OfRegion
-use program.ty.TyId
-use syntax.node.Mutability
-use types.regions.field_regions
+use program.adt_region.region_count
 
 pub comptime RegionId = Id[Region]
 
@@ -48,30 +39,14 @@ pub struct Regions {
     /// How many outlive the body, the first of all: [`CONSTANT`], and those of the result's and
     /// the parameters' types. Each holds every point and its own end.
     universal_count: usize,
-    /// The locals', the loans' and the calls'.
-    count: usize,
     /// The regions of the places read, each one's a run: the locals' first, each at its own
     /// position.
     pub(parent) lists: Vec[RegionId],
-    /// What each region of the part being read is of.
-    found: Vec[OfRegion[usize]],
-    pub(parent) constraints: Vec[Outlives],
-    values: Option[RegionValues],
-}
-
-/// A region that lives at least as long as another, where a value of one goes to a place of
-/// the other.
-@derive(Copy, Eq)
-pub(parent) struct Outlives {
-    pub long: RegionId,
-    pub short: RegionId,
-    /// What gives the value to the place.
-    pub at: Point,
 }
 
 /// The regions of the type of a place, in their order: a run of [`Regions`]' `lists`.
 @derive(Copy, Eq)
-pub struct PlaceRegions { pub(parent) start: usize, len: usize }
+pub struct PlaceRegions { pub(parent) start: usize, pub(parent) len: usize }
 
 impl Points {
     pub(parent) fn new(heap: Heap, mir: &Mir) -> Self {
@@ -138,33 +113,14 @@ impl Regions {
         }
         local_starts.push(count)
         let universal_count = local_starts[mir.param_count + 1]
-        Regions(
-            local_starts: local_starts.move(),
-            universal_count:,
-            count:,
-            constraints: Vec.new(program.heap),
-            found: Vec.new(program.heap),
-            lists: {
-                let found = (0..count).map(|each| RegionId.new(each)).collect(program.heap)
-                found.move()
-            },
-            values: None,
-        )
-    }
-
-    pub(parent) fn count(self: &Self) -> usize {
-        self.count
+        Regions(local_starts: local_starts.move(), universal_count:, lists: {
+            let found = (0..count).map(|each| RegionId.new(each)).collect(program.heap)
+            found.move()
+        })
     }
 
     pub(parent) fn universal_count(self: &Self) -> usize {
         self.universal_count
-    }
-
-    /// A region of its own, for a loan or a generic argument of a call.
-    pub(parent) fn add(self: &mut Self) -> RegionId {
-        assert(self.values is None)
-        self.count += 1
-        RegionId.new(self.count - 1)
     }
 
     pub(parent) fn of_local(self: &Self, local: LocalId) -> PlaceRegions {
@@ -182,58 +138,14 @@ impl Regions {
         &self.lists[regions.start..regions.start + regions.len]
     }
 
-    /// The type of a part of a value of the type `ty`, whose regions are `regions`, and the
-    /// part's regions, which are among them, or the constant data's. Those that one of the part's
-    /// is of are one, `at` which the part is read or written, in a body where the bounds `env` hold.
-    pub(parent) fn part(
-        self: &mut Self,
-        program: &Program,
-        ty: TyId,
-        regions: PlaceRegions,
-        step: Projection,
-        env: &Run,
-        at: Point,
-    ) -> (ty: TyId, regions: PlaceRegions) {
-        // A value an array is made of, at its position.
-        match program.types[ty], step {
-            .ArrayTy(elem:, ..), .Field(..) => { return (ty: elem, regions:) },
-            _, _ => { },
-        }
-        let part = Projection.ty_of(program, ty, &[step], env)
-        let position = match step {
-            .Field(field) => field,
-            .VariantField(variant:, field:) => { variant_field_index(program, ty, variant, field) },
-            // A value of an array, and a slice of it, has the array's.
-            .Index(..) | .Range(..) => return (ty: part, regions:),
-            .Deref => panic("what a reference refers to is no part of it"),
-        }
-        let captured = match program.types[ty] {
-            .Closure(..) => captures(program, ty),
-            _ => ty,
-        }
-        let start = self.lists.len()
-        mut found = replace(&mut self.found, Vec.new(program.heap))
-        found.clear()
-        field_regions(program, captured, position, part, &mut found)
-        for of in &found {
-            let region = match of.region {
-                Some(nth) => self.nth(regions, nth),
-                None => CONSTANT,
-            }
-            let slot = start + of.position
-            if slot < self.lists.len() {
-                let first = self.lists[slot]
-                self.outlives(first, region, at)
-                self.outlives(region, first, at)
-            } else {
-                assert(slot == self.lists.len())
-                self.lists.push(region)
-            }
-        }
-        self.found = found.move()
-        let len = self.lists.len() - start
-        assert(len == region_count(program, part))
-        (ty: part, regions: PlaceRegions(start:, len:))
+    /// How many regions the types of the locals have, and [`CONSTANT`].
+    pub(parent) fn of_locals_count(self: &Self) -> usize {
+        *(self.local_starts.last() else { panic("it ends with the count") })
+    }
+
+    /// Whether a region is of a local's type, and not a loan's or a call's.
+    pub(parent) fn is_of_local(self: &Self, region: RegionId) -> bool {
+        region != CONSTANT && region.index() < self.of_locals_count()
     }
 
     /// The local a region of a local's type is of.
@@ -241,156 +153,6 @@ impl Regions {
         let after = self.local_starts.as_slice().count_before(|start| *start <= region.index())
         assert(after < self.local_starts.len())
         LocalId.new(after - 1)
-    }
-
-    /// The type of a place and its regions. Each reference the place is reached through goes
-    /// to `derefs`, with its region and whether it is a `&mut`, the outermost first.
-    pub(parent) fn place(
-        self: &mut Self,
-        program: &Program,
-        mir: &Mir,
-        place: Place,
-        derefs: &mut Vec[(region: RegionId, mutability: Mutability)],
-        at: Point,
-    ) -> (ty: TyId, regions: PlaceRegions) {
-        mut ty = mir.locals[place.local].ty
-        mut regions = self.of_local(place.local)
-        for step in mir.projection(place) {
-            match *step {
-                .Field(..) | .VariantField(..) | .Index(..) | .Range(..) => {
-                    let given = self.part(program, ty, regions, *step, &mir.env, at)
-                    ty = given.ty
-                    regions = given.regions
-                },
-                .Deref => match program.types[ty] {
-                    .Ref(mutability:, pointee:) => {
-                        derefs.push((region: self.nth(regions, 0), mutability:))
-                        regions = regions.inner()
-                        ty = pointee
-                    },
-                    // A pointer has no region of its own, and what is reached through it is
-                    // lent for as long as the code that does so says: no reference before
-                    // it bounds the loan, as rustc's supporting prefixes end at a raw
-                    // pointer's deref.
-                    .Ptr(pointee:, ..) => {
-                        derefs.clear()
-                        ty = pointee
-                    },
-                    _ => panic("only a reference and a pointer are read through"),
-                },
-            }
-        }
-        (ty:, regions:)
-    }
-
-    pub(parent) fn outlives(self: &mut Self, long: RegionId, short: RegionId, at: Point) {
-        if long != short && long != CONSTANT {
-            self.constraints.push(Outlives(long:, short:, at:))
-        }
-    }
-
-    /// A region of a value, `long`, goes to that of its place, `short`, as `variance` has it.
-    pub(parent) fn relate_one(
-        self: &mut Self,
-        long: RegionId,
-        short: RegionId,
-        variance: Variance,
-        at: Point,
-    ) {
-        self.outlives(long, short, at)
-        if variance == Variance.Invariant {
-            self.outlives(short, long, at)
-        }
-    }
-
-    /// A value of the type `ty`, with the regions `value`, goes to a place of the type with
-    /// the regions `place`, as a subtype under `outer`.
-    pub(parent) fn relate(
-        self: &mut Self,
-        program: &Program,
-        ty: TyId,
-        value: PlaceRegions,
-        place: PlaceRegions,
-        outer: Variance,
-        at: Point,
-    ) {
-        mut nth = 0_usize
-        regions_of_type(program, ty, outer, |TypeRegion(variance:, ..)| {
-            let long = self.nth(value, nth)
-            let short = self.nth(place, nth)
-            self.relate_one(long, short, variance, at)
-            nth += 1
-        })
-        assert(nth == value.len)
-        assert(nth == place.len)
-    }
-
-    /// The regions a value in a place of any of `to` may have come through, those of the place among
-    /// them. It comes through no other local that `is_passed` refuses.
-    pub(parent) fn sources(
-        self: &Self,
-        heap: Heap,
-        to: &[RegionId],
-        is_passed: &fn(LocalId) -> bool,
-    ) -> BitSet[Region] {
-        let local_region_count = *(self.local_starts.last() else {
-            panic("it ends with the count")
-        })
-        mut found = BitSet.new(heap, self.count)
-        mut open: Vec[RegionId] = Vec.new(heap)
-        for region in to {
-            found.insert(*region)
-            open.push(*region)
-        }
-        loop {
-            let short = open.pop() else { break }
-            for constraint in &self.constraints {
-                let long = constraint.long
-                if constraint.short != short || found.contains(long) {
-                    continue
-                }
-                // Only what a local's type has is of the local.
-                if long.index() < local_region_count && !is_passed(self.local_of(long)) {
-                    continue
-                }
-                found.insert(long)
-                open.push(long)
-            }
-        }
-        found
-    }
-
-    /// Finds what each region holds: one that outlives the body every point and its own end, a local's
-    /// the points where the local is live, and each also what every region it outlives holds.
-    pub(parent) fn solve(
-        self: &mut Self,
-        heap: Heap,
-        mir: &Mir,
-        destroying: &BitSet[Block],
-        points: &Points,
-    ) {
-        assert(self.values is None)
-        let live = live_runs(heap, mir, destroying, points, self)
-        let local_region_count = self.local_starts[mir.locals.len()]
-        let constraints = self.constraints.as_slice()
-        let values = RegionValues.solve(heap, self.count, constraints, |region, runs| {
-            if region.index() < self.universal_count {
-                let end = points.end(region).index()
-                runs.push(Run.new(0, points.count()))
-                runs.push(Run.new(end, end + 1))
-            } else if region.index() < local_region_count {
-                runs.push_all(live.of(self.local_of(region)))
-            }
-        })
-        self.values = Some(values.move())
-    }
-
-    /// What each region holds, once [`solve`](Self::solve) has found it.
-    pub(parent) fn values(self: &Self) -> &RegionValues {
-        match &self.values {
-            Some(values) => values,
-            None => { panic("the regions are solved") },
-        }
     }
 
     /// Whether the local's type has regions that hold the points where it is live: one of the

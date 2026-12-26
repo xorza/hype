@@ -6,84 +6,29 @@
 //! error. The signature's regions hold every point, and what outlives one past its end is
 //! held to what the signature states.
 
+use borrowck.checked_body.{Body, CheckedBody}
 use borrowck.closure_facts.ClosureFacts
-use borrowck.constraints.{add_params, constrain}
-use borrowck.contract.{ContractScratch, Stated}
+use borrowck.constraints.TypedPlace
 use borrowck.effects.check_effects
+use borrowck.gather.gather
 use borrowck.instance.declared
-use borrowck.loans.{Loan, LoanId, Phase, check_loans, flow, order_loans}
-use borrowck.regions.{Element, PlaceRegions, Points, RegionId, Regions}
+use borrowck.loans.check_loans
 use borrowck.same_regions.SameRegions
 use borrowck.signature.{check_same, check_signature, given_ties}
+use borrowck.solved.Solved
 use borrowck.withs.check_withs
 use collections.bit_set.BitSet
-use collections.id.Id
-use collections.table.Table
 use core.map.Map
-use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
-use mir.{Block, LocalId, Mir, Operand, Place, Point}
-use mir.entry_states.EntryStates
-use mir.lowered.{Lowered, Root}
+use mir.{Block, Operand, Place, WHOLE}
+use mir.lowered.Lowered
 use program.Program
 use program.def.DefId
 use program.error.SemaError
-use program.signature.Signature
-use program.ty.TyId
-use source.source_file.FileId
-use source.span.Location
-use syntax.node.{Mutability, NodeId}
-use types.assoc_regions.ArgRegions
 
-/// The check of one body's borrows.
-pub struct Borrowck {
-    pub program: &Program,
-    pub body: Body,
-    pub lowered: &Lowered,
-    pub mir: &Mir,
-    pub same: &SameRegions,
-    /// The blocks that end in a drop that may run a destructor.
-    pub destroying: &BitSet[Block],
-    /// The file the body is written in.
-    pub file: FileId,
-    pub points: Points,
-    pub regions: Regions,
-    /// The loans, those of one local a run, in the order of the locals.
-    pub loans: Table[Loan],
-    /// The first loan of each local, by the local's index, then how many there are.
-    pub loan_starts: Vec[usize],
-    /// Where a loan is used no more, though it was at the point before: in the order of the
-    /// points, those of one block being a run.
-    pub loan_ends: Vec[(element: Id[Element], loan: LoanId)],
-    /// The loan of each statement that makes one, by the statement's point.
-    pub loan_at: Map[usize, LoanId],
-    /// The loan in two phases of each local a `&mut` is lent to for a call.
-    pub two_phase: Map[LocalId, LoanId],
-    /// What holds where each block starts, by the block's index.
-    pub entry: Option[EntryStates[Loan, Phase]],
-    /// The references a place is reached through, for the place being read.
-    pub derefs: Vec[(region: RegionId, mutability: Mutability)],
-    /// What each generic parameter of the callee stands for, by its position, with regions of
-    /// the call's own, for the call being read.
-    pub groups: Vec[ArgRegions[RegionId]],
-    /// The region of each type parameter in scope, by its position: of what a value of it refers to,
-    /// which the body does not see. Such a value goes where a `dyn` or a `fn` hides it, and a call
-    /// takes references out of it.
-    pub params: Vec[(param: usize, region: RegionId)],
-    /// What the signature of the callee being read states.
-    pub stated: Vec[Stated],
-    pub contract: ContractScratch,
-}
-
-/// A body to check.
-@derive(Copy)
-pub struct Body {
-    /// The function the body is of, or the one the closure is written in, as `root` says.
-    pub def: DefId,
-    pub root: Root,
-    pub signature: Signature,
-}
+/// The check of one body's borrows, once its regions are solved.
+pub struct Borrowck { pub of: CheckedBody, pub solved: Solved }
 
 impl Borrowck {
     /// Checks a body, `lowered`, and adds what is wrong to `errors`. `closures` holds what the check of
@@ -100,87 +45,42 @@ impl Borrowck {
         let mir = &lowered.mir
         same.read(program, mir, declared(body, program))
         let program = &*program
-        mut check = Borrowck(
-            program:,
-            body:,
-            lowered:,
-            mir:,
-            same: &*same,
-            destroying:,
-            file: program.def_file(body.def),
-            points: Points.new(program.heap, mir),
-            regions: Regions.new(program, mir),
-            loans: Table.new(program.heap),
-            loan_starts: Vec.new(program.heap),
-            loan_ends: Vec.new(program.heap),
-            loan_at: Map.new(program.heap),
-            two_phase: Map.new(program.heap),
-            entry: None,
-            derefs: Vec.new(program.heap),
-            groups: Vec.new(program.heap),
-            params: Vec.new(program.heap),
-            stated: Vec.new(program.heap),
-            contract: ContractScratch.new(program.heap),
-        )
-        add_params(&mut check)
-        constrain(&mut check, program.heap, closures)
-        order_loans(&mut check, program.heap)
-        check.regions.solve(program.heap, mir, destroying, &check.points)
-        check_same(&check, errors)
-        mut facts = ClosureFacts.new(program.heap)
-        if check.body.root is .Closure(..) {
-            facts.ties = given_ties(&check, program.heap)
+        let heap = program.heap
+        let file = program.def_file(body.def)
+        let of = CheckedBody(program:, body:, lowered:, mir:, same: &*same, destroying:, file:)
+        let borrowck = Borrowck(of:, solved: Solved.solve(heap, of, gather(of, heap, closures)))
+        check_same(&borrowck, errors)
+        mut facts = ClosureFacts.new(heap)
+        if body.root is .Closure(..) {
+            facts.ties = given_ties(&borrowck, heap)
         }
-        check_signature(&check, program.heap, errors)
+        check_signature(&borrowck, heap, errors)
         let error_count = errors.len()
-        check_effects(&mut check, program.heap, errors)
+        check_effects(&borrowck, heap, errors)
         // An implementation that holds what another effect asks through has told it.
         if errors.len() == error_count {
-            facts.asked = check_withs(&mut check, program.heap, closures, errors)
+            facts.asked = check_withs(&borrowck, heap, closures, errors)
         }
-        flow(&mut check, program.heap)
-        check_loans(&check, program.heap, errors)
-        if errors.is_empty() && check.body.root is .Closure(..) {
-            match program.types[check.closure_ty()] {
+        check_loans(&borrowck, heap, errors)
+        if errors.is_empty() && body.root is .Closure(..) {
+            match program.types[of.closure_ty()] {
                 .Closure(closure) => closures.insert(closure.def, facts.move()).drop(),
                 _ => panic("a closure is given one of its type"),
             }
         }
     }
 
-    pub fn place(self: &mut Self, place: Place, at: Point) -> (ty: TyId, regions: PlaceRegions) {
-        self.derefs.clear()
-        self.regions.place(self.program, self.mir, place, &mut self.derefs, at)
-    }
-
-    pub fn operand(
-        self: &mut Self,
-        operand: Operand,
-        at: Point,
-    ) -> Option[(ty: TyId, regions: PlaceRegions)] {
-        match operand {
-            .Copy(place) | .Move(place) => Some(self.place(place, at)),
-            // A constant's references are to the program's constant data, which outlives
-            // every region.
-            .Const(..) => None,
+    /// The type and the regions of a place, as they were read where the body uses it.
+    pub fn place(self: &Self, place: Place) -> TypedPlace {
+        if place.projection != WHOLE {
+            return self.solved.part(place)
         }
+        let ty = self.of.mir.locals[place.local].ty
+        TypedPlace(ty:, regions: self.solved.regions.of_local(place.local))
     }
 
-    /// The type of the closure that the body is of.
-    pub fn closure_ty(self: &Self) -> TyId {
-        let ty = self.mir.locals[Mir.param(0)].ty
-        match self.program.types[ty] {
-            .Ref(pointee:, ..) => pointee,
-            _ => ty,
-        }
-    }
-
-    /// Whether what a region of the signature holds is used past the end of another.
-    pub fn reaches_end(self: &Self, long: RegionId, short: RegionId) -> bool {
-        self.regions.values().contains(long, self.points.end(short))
-    }
-
-    pub fn location(self: &Self, node: NodeId) -> Location {
-        self.program.node_location(self.file, node)
+    /// Those of what an operand reads, where it is no constant.
+    pub fn operand(self: &Self, operand: Operand) -> Option[TypedPlace] {
+        Some(self.place(operand.place()?))
     }
 }

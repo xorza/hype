@@ -2,16 +2,13 @@
 
 use borrowck.Borrowck
 use borrowck.blame.{end_location, ended_while_lent, lent_of, node_of_use}
-use borrowck.regions.{Element, RegionId}
+use borrowck.constraints.{Loan, LoanId}
 use collections.bit_set.BitSet
-use collections.id.{Id, Run}
 use collections.sparse_map.SparseMap
-use collections.table.Table
 use core.alloc.Heap
-use core.cmp.{Eq, Ord}
+use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
-use core.mem.replace
 use core.panic.{assert, panic}
 use core.vec.Vec
 use hir.Borrow
@@ -22,33 +19,13 @@ use program.error.borrow_error.{Access, BorrowError}
 use syntax.node.{Mutability, NodeId}
 use types.ownership.has_destructor
 
-pub comptime LoanId = Id[Loan]
-
-/// A place a reference is made to, which it forbids others to use as it does while it may
-/// be used.
-@derive(Copy, Eq)
-pub struct Loan {
-    /// What is lent, as it is written.
-    pub place: Place,
-    /// How many of its steps lead to what is lent: all of them, but where it is matched behind a
-    /// pointer, which is held in place of what it leads to.
-    pub(parent) steps: usize,
-    /// The local the reference is written to, or into.
-    pub(parent) holder: LocalId,
-    pub(parent) borrow: Borrow,
-    /// The statement that makes the reference.
-    pub at: Point,
-    /// Where the reference may be used.
-    pub region: RegionId,
-}
-
 /// What a point does with a place.
 @derive(Copy, Eq)
-pub(parent) struct Use { pub place: Place, pub(parent) depth: Depth, pub kind: UseKind }
+pub(parent) struct Use { pub place: Place, depth: Depth, pub kind: UseKind }
 
 /// How far into a place a use reaches.
 @derive(Copy, Eq)
-pub(parent) enum Depth {
+enum Depth {
     /// The place and what it holds, but not what its references refer to: an assignment and
     /// an end leave that where it is.
     Shallow,
@@ -76,11 +53,11 @@ pub(parent) enum UseKind {
 }
 
 /// The loans that may be in use at a point, on some way to it.
-pub(parent) comptime LoanState = SparseMap[Loan, Phase]
+comptime LoanState = SparseMap[Loan, Phase]
 
 /// What a loan in use forbids already.
 @derive(Copy, Eq)
-pub enum Phase {
+enum Phase {
     /// What it is made for, or no more than a `&` where it is made in two phases.
     Made,
     /// What a `&mut` does: the call one in two phases is made for is on some way to the point.
@@ -90,7 +67,7 @@ pub enum Phase {
 /// Where two paths from one local meet: how many steps of each come before what lies past the end of
 /// the other.
 @derive(Copy, Eq)
-pub(parent) struct Meeting { pub(parent) past_used: usize, pub(parent) past_lent: usize }
+struct Meeting { past_used: usize, past_lent: usize }
 
 impl Meeting {
     /// Two fields of one struct are apart, and two of one variant; the fields of two variants lie
@@ -124,72 +101,18 @@ fn join(a: Option[Phase], b: Option[Phase]) -> Phase {
     }
 }
 
-/// Numbers the loans by the local each lends, so that a use of one asks those alone.
-pub(parent) fn order_loans(borrowck: &mut Borrowck, heap: Heap) {
-    mut loans = replace(&mut borrowck.loans, Table.new(heap)).into_rows()
-    // Those of one local stay in the order of what makes them.
-    loans.as_mut_slice().sort_by(|a, b| {
-        match a.place.local.index().cmp(&b.place.local.index()) {
-            .Equal => borrowck.points.index(a.at).cmp(&borrowck.points.index(b.at)),
-            order => order,
-        }
-    })
-    for local in borrowck.mir.locals.ids() {
-        borrowck.loan_starts.push(
-            loans.as_slice().count_before(|loan| loan.place.local.index() < local.index()),
-        )
-    }
-    borrowck.loan_starts.push(loans.len())
-    for loan in loans.move() {
-        let id = borrowck.loans.push(loan)
-        borrowck.loan_at.insert(borrowck.points.index(loan.at), id).drop()
-        if loan.borrow == Borrow.TwoPhase {
-            borrowck.two_phase.insert(loan.holder, id).drop()
-        }
-    }
-}
-
-/// Finds where the region of each loan ends.
-fn end_loans(borrowck: &mut Borrowck, heap: Heap) {
-    mut ends = Vec.new(heap)
-    for loan in borrowck.loans.ids() {
-        for run in borrowck.regions.values().runs(borrowck.loans[loan].region) {
-            ends.push((element: Id.new(run.end()), loan:))
-        }
-    }
-    ends.as_mut_slice().sort_by(|a, b| {
-        match a.element.index().cmp(&b.element.index()) {
-            .Equal => a.loan.index().cmp(&b.loan.index()),
-            order => order,
-        }
-    })
-    borrowck.loan_ends = ends.move()
-}
-
-/// Whether a loan may be used at a point, or past the end of a region of the signature.
-fn is_used_at(borrowck: &Borrowck, loan: LoanId, element: Id[Element]) -> bool {
-    borrowck.regions.values().contains(borrowck.loans[loan].region, element)
-}
-
-/// The loans of a local, by their positions.
-fn loans_of(borrowck: &Borrowck, local: LocalId) -> Run {
-    Run.new(borrowck.loan_starts[local.index()], borrowck.loan_starts[local.index() + 1])
-}
-
-/// Finds the loans that may be in use where each block starts.
-pub(parent) fn flow(borrowck: &mut Borrowck, heap: Heap) {
-    end_loans(borrowck, heap)
-    let loan_count = borrowck.loans.len()
+/// The loans that may be in use where each block starts.
+fn flow(borrowck: &Borrowck, heap: Heap) -> EntryStates[Loan, Phase] {
+    let loan_count = borrowck.solved.loans.len()
     mut state: LoanState = SparseMap.new(heap, loan_count)
-    let entry = EntryStates.run(
+    EntryStates.run(
         heap,
-        borrowck.mir,
+        borrowck.of.mir,
         loan_count,
         &mut state,
         join,
         |block, state| pass(borrowck, block, state, |_, _, _| { }),
     )
-    borrowck.entry = Some(entry.move())
 }
 
 /// Runs a block from the loans that may be in use where it starts, in `state`: `each` sees every
@@ -200,17 +123,17 @@ fn pass(
     state: &mut LoanState,
     mut each: &mut fn(Point, Use, &LoanState),
 ) {
-    let mir = borrowck.mir
+    let mir = borrowck.of.mir
     // A loan is used no more where its region does not reach.
-    let first = borrowck.points.element(Point(block:, statement: 0))
-    state.retain(|loan| is_used_at(borrowck, loan, first))
-    mut ended = borrowck.loan_ends
+    let first = borrowck.solved.points.element(Point(block:, statement: 0))
+    state.retain(|loan| borrowck.solved.is_used_at(loan, first))
+    mut ended = borrowck.solved.loan_ends
         .as_slice()
         .count_before(|end| end.element.index() <= first.index())
     for at in mir.points_of(block) {
-        while ended < borrowck.loan_ends.len() &&
-                borrowck.loan_ends[ended].element == borrowck.points.element(at) {
-            state.remove(borrowck.loan_ends[ended].loan).drop()
+        while ended < borrowck.solved.loan_ends.len() &&
+                borrowck.solved.loan_ends[ended].element == borrowck.solved.points.element(at) {
+            state.remove(borrowck.solved.loan_ends[ended].loan).drop()
             ended += 1
         }
         if at.statement < mir.statements(block).len() {
@@ -229,9 +152,9 @@ fn pass(
                 // A receiver lent in two phases is a `&mut` from its call on.
                 for arg in args {
                     let holder = read(*arg) else { continue }
-                    let loan = borrowck.two_phase.get(&holder.place.local) else { continue }
+                    let loan = borrowck.solved.two_phase.get(&holder.place.local) else { continue }
                     assert(mir.projection(holder.place).is_empty())
-                    let lent = borrowck.loans[*loan].place
+                    let lent = borrowck.solved.loans[*loan].place
                     used(borrowck, at, deep(lent, UseKind.Activate(*loan)), state, each)
                     if state.contains(*loan) {
                         state.insert(*loan, Phase.Activated)
@@ -245,7 +168,7 @@ fn pass(
                 let place = Place.whole(Mir.param(nth))
                 used(borrowck, at, shallow(place, UseKind.End), state, each)
             },
-            .Drop(place:, ..) => if borrowck.destroying.contains(block) {
+            .Drop(place:, ..) => if borrowck.of.destroying.contains(block) {
                 let ended = Use(place:, depth: Depth.Drop, kind: UseKind.Destroy)
                 used(borrowck, at, Some(ended), state, each)
             },
@@ -277,7 +200,7 @@ fn pass_statement(
         },
         .StorageLive(..) => return,
     }
-    borrowck.mir.each_operand(value, |operand| used(borrowck, at, read(operand), state, each))
+    borrowck.of.mir.each_operand(value, |operand| used(borrowck, at, read(operand), state, each))
     match value {
         .Discriminant(place) | .Len(place) => {
             used(borrowck, at, deep(place, UseKind.Read), state, each)
@@ -303,10 +226,10 @@ fn pass_statement(
     // A place behind a pointer is lent with no loan.
     match value {
         .Ref(..) | .Own(..) => {
-            if borrowck.loan_at.get(&borrowck.points.index(at)) is Some(loan) {
+            if borrowck.solved.loan_at.get(&borrowck.solved.points.index(at)) is Some(loan) {
                 // One whose reference nothing reads ends as it is made.
                 let next = Point(block: at.block, statement: at.statement + 1)
-                if is_used_at(borrowck, *loan, borrowck.points.element(next)) {
+                if borrowck.solved.is_used_at(*loan, borrowck.solved.points.element(next)) {
                     state.insert(*loan, Phase.Made)
                 } else {
                     state.remove(*loan).drop()
@@ -319,7 +242,7 @@ fn pass_statement(
 
 /// Hands `each` a use of a place, where it is one, after the positions of the indexes the
 /// place reads.
-pub(parent) fn used(
+fn used(
     borrowck: &Borrowck,
     at: Point,
     of: Option[Use],
@@ -327,7 +250,7 @@ pub(parent) fn used(
     mut each: &mut fn(Point, Use, &LoanState),
 ) {
     let of = of else { return }
-    for local in borrowck.mir.index_locals(of.place) {
+    for local in borrowck.of.mir.index_locals(of.place) {
         let index = Use(place: Place.whole(local), depth: Depth.Deep, kind: UseKind.Read)
         each(at, index, state)
     }
@@ -337,7 +260,7 @@ pub(parent) fn used(
 /// The loans of what an assignment or an end leaves no longer reached through `place`:
 /// a reference that refers to it refers to what it held before.
 fn kill(borrowck: &Borrowck, place: Place, state: &mut LoanState) {
-    let lent = loans_of(borrowck, place.local)
+    let lent = borrowck.solved.loans_of(place.local)
     // The fewer of the two are asked: most locals are never lent.
     if lent.len() <= state.len() {
         for nth in lent.start()..lent.end() {
@@ -352,16 +275,16 @@ fn kill(borrowck: &Borrowck, place: Place, state: &mut LoanState) {
 
 /// The steps that lead to what a loan is of.
 fn lent_steps(borrowck: &Borrowck, loan: LoanId) -> &[Projection] {
-    let Loan(place:, steps:, ..) = borrowck.loans[loan]
-    &borrowck.mir.projection(place)[..steps]
+    let Loan(place:, steps:, ..) = borrowck.solved.loans[loan]
+    &borrowck.of.mir.projection(place)[..steps]
 }
 
 /// Whether writing `place` surely replaces what `loan` is of, or what that is reached through.
 /// Which value of an array a position is of is not known, so what goes through one is not.
 fn overwrites(borrowck: &Borrowck, place: Place, loan: LoanId) -> bool {
-    let written = borrowck.mir.projection(place)
+    let written = borrowck.of.mir.projection(place)
     let lent_steps = lent_steps(borrowck, loan)
-    place.local == borrowck.loans[loan].place.local &&
+    place.local == borrowck.solved.loans[loan].place.local &&
         written.len() <= lent_steps.len() &&
         written == &lent_steps[..written.len()] &&
         !written.iter().any(|step| step is .Index(..) | .Range(..))
@@ -370,10 +293,10 @@ fn overwrites(borrowck: &Borrowck, place: Place, loan: LoanId) -> bool {
 /// Where a use of `used` and what `loan` is of may be one, or one inside the other. None where
 /// they are apart.
 fn meeting_of(borrowck: &Borrowck, loan: LoanId, used: Place) -> Option[Meeting] {
-    if borrowck.loans[loan].place.local != used.local {
+    if borrowck.solved.loans[loan].place.local != used.local {
         return None
     }
-    Meeting.of(lent_steps(borrowck, loan), borrowck.mir.projection(used))
+    Meeting.of(lent_steps(borrowck, loan), borrowck.of.mir.projection(used))
 }
 
 /// Whether what `steps` lead to from `local` is behind a `&mut`, and no `&`, of a value with a
@@ -384,28 +307,28 @@ fn is_destroyed_through(
     steps: &[Projection],
     reached: usize,
 ) -> bool {
-    mut ty = borrowck.mir.locals[local].ty
+    mut ty = borrowck.of.mir.locals[local].ty
     mut is_owned = false
     mut is_through = false
     for nth in 0..steps.len() {
         if nth >= reached {
-            match borrowck.program.types[ty] {
+            match borrowck.of.program.types[ty] {
                 .Adt(def:, ..) => {
-                    is_owned = is_owned || !is_through && has_destructor(borrowck.program, def)
+                    is_owned = is_owned || !is_through && has_destructor(borrowck.of.program, def)
                 },
                 .Ref(mutability: .Shared, ..) if steps[nth] == Projection.Deref => return false,
                 _ => { },
             }
             is_through = is_through || steps[nth] == Projection.Deref
         }
-        ty = Projection.ty_of(borrowck.program, ty, &steps[nth..nth + 1], &borrowck.mir.env)
+        ty = Projection.ty_of(borrowck.of.program, ty, &steps[nth..nth + 1], &borrowck.of.mir.env)
     }
     is_owned && is_through
 }
 
 /// The first loan that may be in use and forbids a use of a place.
 fn forbidding(borrowck: &Borrowck, used: Use, state: &LoanState) -> Option[LoanId] {
-    let lent = loans_of(borrowck, used.place.local)
+    let lent = borrowck.solved.loans_of(used.place.local)
     // The fewer of the two are asked: most locals are never lent.
     if lent.len() <= state.len() {
         for nth in lent.start()..lent.end() {
@@ -436,13 +359,13 @@ fn forbids(borrowck: &Borrowck, loan: LoanId, used: Use, state: &LoanState) -> b
     if used.kind == UseKind.Activate(loan) {
         return false
     }
-    let Loan(place:, borrow:, ..) = borrowck.loans[loan]
+    let Loan(place:, borrow:, ..) = borrowck.solved.loans[loan]
     let Meeting(past_used:, past_lent:) = meeting_of(borrowck, loan, used.place) else {
         return false
     }
     // What a pointer leads to is none of what is matched.
     if borrow == Borrow.Matched &&
-            borrowck.mir.before_pointer(borrowck.program, used.place) is Some(steps) &&
+            borrowck.of.mir.before_pointer(borrowck.of.program, used.place) is Some(steps) &&
             steps >= past_lent {
         return false
     }
@@ -470,16 +393,12 @@ fn forbids(borrowck: &Borrowck, loan: LoanId, used: Use, state: &LoanState) -> b
 /// Reports each use of a place that a loan that may be in use forbids: the first loan
 /// for each use, and the end of a place once for each loan.
 pub(parent) fn check_loans(borrowck: &Borrowck, heap: Heap, errors: &mut Vec[SemaError]) {
-    mut is_end_reported: BitSet[Loan] = BitSet.new(heap, borrowck.loans.len())
+    mut is_end_reported: BitSet[Loan] = BitSet.new(heap, borrowck.solved.loans.len())
     // A receiver lent in two phases is checked where it is lent and at its call, which
     // are one place in the source: what both find is reported once.
     mut reported: Vec[(node: NodeId, loan: LoanId)] = Vec.new(heap)
-    let entry = match &borrowck.entry {
-        Some(entry) => entry,
-        None => { panic("the loans have flowed") },
-    }
-    mut state: LoanState = SparseMap.new(heap, borrowck.loans.len())
-    entry.visit(borrowck.mir.blocks.len(), &mut state, |block, state| {
+    mut state: LoanState = SparseMap.new(heap, borrowck.solved.loans.len())
+    flow(borrowck, heap).visit(borrowck.of.mir.blocks.len(), &mut state, |block, state| {
         pass(borrowck, block, state, |at, used, state| {
             let loan = forbidding(borrowck, used, state) else { return }
             if used.kind == UseKind.End {
@@ -501,7 +420,7 @@ pub(parent) fn check_loans(borrowck: &Borrowck, heap: Heap, errors: &mut Vec[Sem
                         at: if is_end {
                             end_location(borrowck, node)
                         } else {
-                            borrowck.location(node)
+                            borrowck.of.location(node)
                         },
                         access: access(used.kind),
                         lent: lent_of(borrowck, loan),

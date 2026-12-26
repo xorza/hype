@@ -1,6 +1,7 @@
 //! What each region of a body holds.
 
-use borrowck.regions.{Element, Outlives, RegionId}
+use borrowck.constraints.Outlives
+use borrowck.regions.{Element, RegionId}
 use collections.id.{Id, NO_RUN, Run}
 use core.alloc.Heap
 use core.cmp.{Eq, Ord, max}
@@ -13,7 +14,7 @@ use mir.{ENTRY, Point}
 /// it does not hold: as rustc's
 /// [`SparseIntervalMatrix`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_index/interval/struct.SparseIntervalMatrix.html)
 /// has them.
-pub(parent) struct RegionValues {
+pub struct RegionValues {
     /// Those of every region, in one buffer.
     runs: Vec[Run],
     /// Each region's, by its index. Regions that hold the same as another may share them.

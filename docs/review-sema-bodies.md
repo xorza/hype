@@ -593,15 +593,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `machine/memory.hype:578-596`, `:728-740`: `write_pointer` takes the old pointer out by `write` and puts the new one in, so the list moves twice. Target: `put(at, size, bits)` writes the bytes, and `write` and `write_pointer` each call `replace_pointers` once.
       Test: `stand_at(d, &[0, 8, 24, 32])` and the rest of that test stay as they are.
 
-#### sema-bodies-19. What is solved cannot be added to
-Files: `borrowck/constraints.hype`, `borrowck/solved.hype` (new), `borrowck/regions.hype`, `borrowck.hype`, `borrowck/effects.hype`, `withs.hype`
-Needs: sema-bodies-18      Waits for the owner: nothing
-
-- [ ] `borrowck.hype:139-187`, `borrowck/regions.hype:365-397`: `values` and `entry` are `Option`s that say which phase runs, with an assert and a panic beside them. Target: `Gatherer`, `Constraints.solve(self) -> Solved`, and `flow` returning its `EntryStates`.
-      Test: `tests/check`, unchanged; a constraint after `solve` does not compile, as the value is moved.
-- [ ] `borrowck/regions.hype:330-361`: `sources` scans every constraint for each region it reaches. It takes 41 % of the check of a body with 4,000 calls that ask it, and 0.02 % of this repository. Target: `ByShort`, built at the first ask.
-      Test: a `test` in `borrowck/solved.hype`: with `a: b`, `b: c` and `d: c` the sources of `c` are a, b, c and d; with `is_passed` refusing the local of `b` they are c and d. Measured by the check of the generated body at 2,000 and 4,000 calls: the time doubles, and does not grow 3.4 times.
-
 #### sema-bodies-20. The machine holds the program it runs
 Files: `machine.hype`, `machine/memory.hype`, `machine/kept.hype`, `machine/tests.hype`, `check/comptime_value.hype`, `program/comptime_value.hype`
 Needs: sema-bodies-9      Waits for the owner: nothing
@@ -642,6 +633,7 @@ Needs: nothing      Waits for the owner: nothing
 - **sema-bodies-15**: a statement or the end of a block takes the reads that no operand still waits with, by `wait_reads` and `resume_reads` in place of `push_ahead`, as the fix of soundness-4 has it. What only touches the lists of `Scopes` is a method of it. A name that a local would hide got another: `lower_place`, `lower_operand`, `test_pattern`, `exit_to`. The operations that one statement writes are lowered by one function, `lower_operation`.
 - **sema-bodies-16**: `Program.dump_mir`, which writes every body, went to `mir/dump.hype` too, so that `program` does not use the printer. A walk that has no arm for a new `Rvalue` is not told: `each_operand` is, which has no `_`. `BodyBuilder` has `call` and `drop_place`, by which the lowering, the starts and the bodies of `mir/operators.hype` write both.
 - **sema-bodies-18**: a field of `Borrowck` that a module under it reads is `pub`, and with it the type it has, as the module is at the top of `sema`. sema-bodies-19 puts the most of them behind types of their own.
+- **sema-bodies-19**: a place read after the regions were solved could still add constraints, where two regions of what it is a part of are one of its own, and `sources` went by them. So the gathering reads each place that is asked for later, a call's arguments and what the body is given among them, and keeps the regions of each by the place: `Solved` has no way to add one, and a place not read is a panic. The constraints by the region that is outlived are a value, `Sources`, which the check of effects and that of `with`s make where they have something to ask, in place of an `Option` filled at the first ask. The reader of statements is `borrowck/gather.hype`, apart from `Constraints`.
 
 ## Decisions
 

@@ -1,650 +1,234 @@
-//! The regions of a body that outlive others, where a value goes to a place, and its loans.
+//! What a body says of its regions: which outlive others, and the loans.
 
-use borrowck.Borrowck
-use borrowck.closure_facts.{ClosureFacts, ClosureRegion, ClosureTie}
-use borrowck.contract.{ContractScratch, Signed, SignedValue, Stated, state_contract}
-use borrowck.loans.Loan
-use borrowck.regions.{CONSTANT, PlaceRegions, RegionId}
-use borrowck.same_regions.{Erased, Same, made_by}
-use collections.id.Run
-use core.alloc.Heap
-use core.iter.{DoubleEndedIterator, Iterator}
+use borrowck.checked_body.CheckedBody
+use borrowck.regions.{CONSTANT, PlaceRegions, RegionId, Regions}
+use collections.id.Id
+use collections.table.Table
+use core.cmp.Eq
 use core.map.Map
-use core.mem.replace
+use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use hir.Borrow
-use mir.{Callee, Operand, OperandsId, Place, Point, Projection, Statement}
-use program.adt_region.{TypeRegion, Variance, given_regions, region_count, regions_of_type}
-use program.def.DefId
-use program.generic_param.ParamOrigin
-use program.instance.Instance
-use program.ty.{ArgsId, FnTy, TyId}
+use mir.{LocalId, Place, Point, Projection}
+use program.adt.{captures, variant_field_index}
+use program.adt_region.{TypeRegion, Variance, region_count, regions_of_type}
+use program.shape.OfRegion
+use program.ty.TyId
 use syntax.node.Mutability
-use types.assoc_regions.ArgRegions
-use types.regions.{asked_regions, fn_regions, params_in}
+use types.regions.field_regions
 
-/// Gives each type parameter in scope its region. A closure is part of the function it is written in.
-pub(parent) fn add_params(borrowck: &mut Borrowck) {
-    let program = borrowck.program
-    let generics = program.defs.generics[borrowck.body.def]
-    for param in 0..generics.len() {
-        // An effect's implementation is reached through the reference passed for it alone.
-        if program.defs.generic_params[generics.start() + param].origin == ParamOrigin.Written {
-            borrowck.params.push((param:, region: borrowck.regions.add()))
-        }
-    }
+pub comptime LoanId = Id[Loan]
+
+/// A place a reference is made to, which it forbids others to use as it does while it may
+/// be used.
+@derive(Copy, Eq)
+pub struct Loan {
+    /// What is lent, as it is written.
+    pub place: Place,
+    /// How many of its steps lead to what is lent: all of them, but where it is matched behind a
+    /// pointer, which is held in place of what it leads to.
+    pub steps: usize,
+    /// The local the reference is written to, or into.
+    pub holder: LocalId,
+    pub borrow: Borrow,
+    /// The statement that makes the reference.
+    pub at: Point,
+    /// Where the reference may be used.
+    pub region: RegionId,
 }
 
-/// The regions of the type parameters a value of the type `ty` holds.
-fn hidden_in(borrowck: &Borrowck, heap: Heap, ty: TyId) -> Vec[RegionId] {
-    mut regions = Vec.new(heap)
-    params_in(borrowck.program, ty, |held| for (param:, region:) in &borrowck.params {
-        if *param == held {
-            regions.push(*region)
-        }
-    })
-    regions
+/// A region that lives at least as long as another, where a value of one goes to a place of
+/// the other.
+@derive(Copy, Eq)
+pub struct Outlives {
+    pub long: RegionId,
+    pub short: RegionId,
+    /// What gives the value to the place.
+    pub at: Point,
 }
 
-/// The regions that outlive others, where a value goes to a place, and the loans.
-pub(parent) fn constrain(borrowck: &mut Borrowck, heap: Heap, closures: &Map[DefId, ClosureFacts]) {
-    let program = borrowck.program
-    let mir = borrowck.mir
-    for block in mir.blocks.ids() {
-        for statement in 0..mir.statements(block).len() {
-            let each = mir.statements(block)[statement]
-            let at = Point(block:, statement:)
-            let (place:, value:) = match each {
-                .Assign(place:, value:) => (place:, value:),
-                _ => { continue },
-            }
-            let (regions: dest, ..) = borrowck.place(place, at)
-            match value {
-                .Use(operand) => relate_use(borrowck, operand, place, dest, at),
-                // A slice of an array has the regions the array has, and a pointer moved
-                // those it had.
-                .Unsize(operand) | .Offset(pointer: operand, ..) => {
-                    if borrowck.operand(operand, at) is Some((ty:, regions: value)) {
-                        borrowck.regions.relate(program, ty, value, dest, Variance.Covariant, at)
-                    }
-                },
-                .Erase(operand:, ty: to) => {
-                    relate_erased(borrowck, heap, closures, operand, to, place, dest, at)
-                },
-                .Ref(borrow:, place: lent) => {
-                    let (ty:, regions: inner) = lend(borrowck, borrow, lent, place, dest, at)
-                    let variance = match borrow {
-                        .Shared | .Matched => Variance.Covariant,
-                        .Mutable | .TwoPhase => Variance.Invariant,
-                    }
-                    borrowck.regions.relate(program, ty, inner, dest.inner(), variance, at)
-                },
-                // A `fn` held by value keeps the closure where it was written, which it
-                // changes as a `&mut` would, and hides its captures as a `&mut fn` does.
-                .Own(place: lent, ..) => {
-                    let (ty:, regions: captured) = lend(
-                        borrowck,
-                        Borrow.Mutable,
-                        lent,
-                        place,
-                        dest,
-                        at,
-                    )
-                    let taken = asked_regions(program, mir.place_ty(program, place))
-                    hide(borrowck, heap, ty, dest, taken, at)
-                    let to = mir.place_ty(program, place)
-                    tie_given(borrowck, closures, ty, captured, to, dest, at)
-                },
-                .Aggregate(ty:, fields:) => {
-                    relate_fields(borrowck, heap, each, ty, None, fields, dest, at)
-                },
-                .Variant(ty:, variant:, fields:) => {
-                    relate_fields(borrowck, heap, each, ty, Some(variant), fields, dest, at)
-                },
-                .Repeat(ty: whole, value: operand) => {
-                    if borrowck.operand(operand, at) is Some((ty:, regions: given)) {
-                        let step = Projection.Field(0)
-                        let (regions: elem, ..) = borrowck.regions.part(
-                            program,
-                            whole,
-                            dest,
-                            step,
-                            &mir.env,
-                            at,
-                        )
-                        borrowck.regions.relate(program, ty, given, elem, Variance.Covariant, at)
-                    }
-                },
-                .Pointer(operand) => relate_pointer(borrowck, operand, place, dest, at),
-                .Binary(..) |
-                .Unary(..) |
-                .MulAdd(..) |
-                .Convert(..) |
-                .Discriminant(..) |
-                .Len(..) |
-                .Measure(..) |
-                .Lend(..) |
-                .LendConstant(..) |
-                .Function(..) |
-                .MeasureOf(..) |
-                .Distance(..) |
-                .Address(..) => { },
-                // The values of the slice have the regions they had through the pointer,
-                // which bounds no loan of its own.
-                .Parts(pointer:, ..) => {
-                    if borrowck.operand(pointer, at) is Some((ty:, regions: value)) {
-                        let (mutability:, pointee:) = match program.types[ty] {
-                            .Ptr(mutability:, pointee:) => (mutability:, pointee:),
-                            _ => { panic("a slice is made of a pointer") },
-                        }
-                        let variance = match mutability {
-                            .Shared => Variance.Covariant,
-                            .Mutable => Variance.Invariant,
-                        }
-                        borrowck.regions.relate(program, pointee, value, dest.inner(), variance, at)
-                    }
-                },
-                // A cast pointer points to a value of another type, which holds what it
-                // holds as the code that casts it says, as Rust's `as` relates nothing,
-                // and so does one a system gave. The bytes of a text and a text of bytes
-                // are lent as what they are made of is.
-                .Cast(operand) => {
-                    let to = mir.place_ty(program, place)
-                    if program.types[to] is .Ref(pointee:, ..) &&
-                            borrowck.operand(operand, at) is Some((ty: from, regions: value)) {
-                        if program.pointee(from) == pointee {
-                            // What implements an effect, for an operation that changes it.
-                            borrowck.regions.relate(
-                                program,
-                                to,
-                                value,
-                                dest,
-                                Variance.Covariant,
-                                at,
-                            )
-                        } else {
-                            let long = borrowck.regions.nth(value, 0)
-                            let short = borrowck.regions.nth(dest, 0)
-                            borrowck.regions.outlives(long, short, at)
-                        }
-                    }
-                },
-                .FromAddress(..) => { },
-            }
-        }
-        if mir.blocks[block].terminator is .Call(callee:, args:, dest:, ..) {
-            constrain_call(borrowck, heap, callee, args, dest, mir.end_of(block))
-        }
-    }
+/// The type of a place, and its regions.
+@derive(Copy)
+pub struct TypedPlace { pub ty: TyId, pub regions: PlaceRegions }
+
+/// The regions and the loans of a body and what outlives what, while they are gathered.
+pub(parent) struct Constraints {
+    pub regions: Regions,
+    /// The locals', the loans' and the calls'.
+    pub region_count: usize,
+    pub all: Vec[Outlives],
+    /// In the order of what makes them.
+    pub loans: Table[Loan],
+    /// The region of each type parameter in scope, by its position: of what a value of it refers to,
+    /// which the body does not see. Such a value goes where a `dyn` or a `fn` hides it, and a call
+    /// takes references out of it.
+    pub params: Vec[(param: usize, region: RegionId)],
+    /// Each part of a local read so far. Two regions of what a part is of may be one of the part's, so
+    /// a read holds them to each other: the first does, for every other.
+    pub parts: Map[Place, TypedPlace],
+    /// What each region of the part being read is of.
+    pub(parent) found: Vec[OfRegion[usize]],
 }
 
-/// `operand` goes to `place`, whose regions are `dest`.
-fn relate_use(
-    borrowck: &mut Borrowck,
-    operand: Operand,
-    place: Place,
-    dest: PlaceRegions,
-    at: Point,
-) {
-    let program = borrowck.program
-    let (ty:, regions: value) = borrowck.operand(operand, at) else { return }
-    let to = borrowck.mir.place_ty(program, place)
-    if asked_regions(program, ty).len() == asked_regions(program, to).len() {
-        borrowck.regions.relate(program, ty, value, dest, Variance.Covariant, at)
-    } else {
-        relate_narrowed(borrowck, ty, value, to, dest, at)
-    }
-}
-
-/// A `dyn` hides the regions of what it refers to, which live as long as the
-/// reference to it: `&'a dyn Shape` is `&'a (dyn Shape + 'a)`, as Rust
-/// reads it
-/// ([reference: lifetime elision](https://doc.rust-lang.org/reference/lifetime-elision.html#default-trait-object-lifetimes)).
-/// A `fn` has a region of its own for its closure's, which those outlive
-/// with the reference. The regions of the arguments of a `dyn`'s trait are the
-/// type's it is made of where an impl says so.
-fn relate_erased(
-    borrowck: &mut Borrowck,
-    heap: Heap,
-    closures: &Map[DefId, ClosureFacts],
-    operand: Operand,
-    to: TyId,
-    place: Place,
-    dest: PlaceRegions,
-    at: Point,
-) {
-    let program = borrowck.program
-    let (ty:, regions: value) = borrowck.operand(operand, at) else { return }
-    let taken = asked_regions(program, borrowck.mir.place_ty(program, place))
-    hide(borrowck, heap, ty, dest, taken, at)
-    let from = program.pointee(ty)
-    if borrowck.same.of_erased(Erased(from:, to:)) is Some(same) {
-        mut regions = Vec.new(heap)
-        // A reference has a region of its own before.
-        for nth in value.len() - region_count(program, from)..value.len() {
-            regions.push(borrowck.regions.nth(value, nth))
-        }
-        for nth in taken {
-            regions.push(borrowck.regions.nth(dest, nth))
-        }
-        join_same(borrowck, same, regions.as_slice(), at)
-    }
-    let is_lent = program.types[ty] is .Ref(..)
-    // Those of the `fn` or the `dyn` come after that of a reference to it: its
-    // own, then those it gives at each call.
-    let count = region_count(program, to)
-    let hiding = dest.run(dest.len() - count, count)
-    let given = dest.len() - count + 1
-    let is_closure = program.types[from] is .Closure(..)
-    if is_closure {
-        let count = region_count(program, from)
-        let captured = value.run(value.len() - count, count)
-        tie_given(borrowck, closures, from, captured, to, hiding, at)
-    }
-    for nth in 0..value.len() {
-        let long = borrowck.regions.nth(value, nth)
-        let is_apart = is_closure || is_lent && nth == 0
-        let shorts = if is_apart { given } else { dest.len() }
-        for short in 0..shorts {
-            if !taken.contains(short) {
-                let short = borrowck.regions.nth(dest, short)
-                borrowck.regions.outlives(long, short, at)
-            }
-        }
-    }
-    // What is given outlives a reference to what gives it, and not the
-    // other way.
-    if is_lent {
-        for nth in given..dest.len() {
-            let long = borrowck.regions.nth(dest, nth)
-            let reference = borrowck.regions.nth(dest, 0)
-            borrowck.regions.outlives(long, reference, at)
-        }
-    }
-}
-
-/// `statement` makes a value of the type `ty`, whose regions are `dest`, of `fields`.
-fn relate_fields(
-    borrowck: &mut Borrowck,
-    heap: Heap,
-    statement: Statement,
-    ty: TyId,
-    variant: Option[usize],
-    fields: OperandsId,
-    dest: PlaceRegions,
-    at: Point,
-) {
-    let program = borrowck.program
-    let mir = borrowck.mir
-    for nth in 0..mir.operands(fields).len() {
-        let operand = mir.operands(fields)[nth]
-        let (ty: of_field, regions: given) = borrowck.operand(operand, at) else { continue }
-        let step = match variant {
-            Some(variant) => Projection.VariantField(variant:, field: nth),
-            None => Projection.Field(nth),
-        }
-        let (regions: field, ..) = borrowck.regions.part(program, ty, dest, step, &mir.env, at)
-        borrowck.regions.relate(program, of_field, given, field, Variance.Covariant, at)
-    }
-    if made_by(program, statement) is Some(Instance(def:, args:)) {
-        // The type's own region stands before those of its arguments.
-        let own = if program.adts.regions.contains(&def) { 1_usize } else { 0 }
-        mut regions = Vec.new(heap)
-        for nth in own..dest.len() {
-            regions.push(borrowck.regions.nth(dest, nth))
-        }
-        join_same(borrowck, borrowck.same.of_call(def, args), regions.as_slice(), at)
-    }
-}
-
-/// What a pointer points to has the regions it had through the reference
-/// or the pointer it is made of, as Rust's `*const T` is covariant in `T`
-/// and `*mut T` invariant.
-fn relate_pointer(
-    borrowck: &mut Borrowck,
-    operand: Operand,
-    place: Place,
-    dest: PlaceRegions,
-    at: Point,
-) {
-    let program = borrowck.program
-    let (ty:, regions: value) = borrowck.operand(operand, at) else { return }
-    let (pointee:, value:) = match program.types[ty] {
-        .Ref(pointee:, ..) => (pointee:, value: value.inner()),
-        .Ptr(pointee:, ..) => (pointee:, value:),
-        _ => panic("a pointer is made of a reference or a pointer"),
-    }
-    let variance = match program.types[borrowck.mir.place_ty(program, place)] {
-        .Ptr(mutability: .Shared, ..) => Variance.Covariant,
-        _ => Variance.Invariant,
-    }
-    borrowck.regions.relate(program, pointee, value, dest, variance, at)
-}
-
-/// `holder = &lent`, whose regions are `dest`: a loan whose region outlives the
-/// reference's, of a place whose regions are those of what the reference refers to. Of a
-/// place behind a pointer there is none, but where it is matched the pointer is lent.
-fn lend(
-    borrowck: &mut Borrowck,
-    borrow: Borrow,
-    lent: Place,
-    holder: Place,
-    dest: PlaceRegions,
-    at: Point,
-) -> (ty: TyId, regions: PlaceRegions) {
-    let before_pointer = borrowck.mir.before_pointer(borrowck.program, lent)
-    if before_pointer is Some(_) && borrow != Borrow.Matched {
-        return borrowck.place(lent, at)
-    }
-    let steps = before_pointer else borrowck.mir.projection(lent).len()
-    let region = borrowck.regions.add()
-    assert(borrow != Borrow.TwoPhase || borrowck.mir.projection(holder).is_empty())
-    let loan = Loan(place: lent, steps:, holder: holder.local, borrow:, at:, region:)
-    borrowck.loans.push(loan).drop()
-    let reference = borrowck.regions.nth(dest, 0)
-    borrowck.regions.outlives(region, reference, at)
-    let (ty:, regions: inner) = borrowck.place(lent, at)
-    // What the place refers to outlives the loan, as a type's references outlive a
-    // reference to it.
-    for nth in 0..inner.len() {
-        let through = borrowck.regions.nth(inner, nth)
-        borrowck.regions.outlives(through, region, at)
-    }
-    // A place reached through a reference is lent no longer than that reference lives;
-    // through a `&`, which is copied, no longer than that one, whatever it is reached
-    // through.
-    for back in (0..borrowck.derefs.len()).rev() {
-        let (region: through, mutability:) = borrowck.derefs[back]
-        borrowck.regions.outlives(through, region, at)
-        if mutability == Mutability.Shared {
-            break
-        }
-    }
-    (ty:, regions: inner)
-}
-
-/// A value of the type `ty` goes where a `dyn` or a `fn` hides it, with the regions `dest`, of
-/// which those of `taken` are of what a `fn` takes and none of what it holds.
-fn hide(borrowck: &mut Borrowck, heap: Heap, ty: TyId, dest: PlaceRegions, taken: Run, at: Point) {
-    for long in hidden_in(borrowck, heap, ty) {
-        for nth in 0..dest.len() {
-            if !taken.contains(nth) {
-                let short = borrowck.regions.nth(dest, nth)
-                borrowck.regions.outlives(long, short, at)
-            }
-        }
-    }
-}
-
-/// The closure of the type `closure`, whose captures have the regions `captured`, is taken as the
-/// `fn` `to`, whose regions `dest` starts with: relates those of what it gives at each call as its
-/// body does.
-fn tie_given(
-    borrowck: &mut Borrowck,
-    closures: &Map[DefId, ClosureFacts],
-    closure: TyId,
-    captured: PlaceRegions,
-    to: TyId,
-    dest: PlaceRegions,
-    at: Point,
-) {
-    let program = borrowck.program
-    let def = match program.types[closure] {
-        .Closure(closure) => closure.def,
-        _ => { panic("it is a closure's type") },
-    }
-    let given = match program.types[to] {
-        .Fn(fn_ty) => program.types.positions.get(fn_ty.given),
-        _ => { panic("a closure is taken as a `fn`") },
-    }
-    // One whose body is wrong has none.
-    let facts = closures.get(&def) else { return }
-    for ClosureTie(long:, short:) in &facts.ties {
-        let long = region_of(borrowck, *long, captured, dest, given)
-        let short = region_of(borrowck, *short, captured, dest, given)
-        borrowck.regions.outlives(long, short, at)
-    }
-}
-
-/// The region that stands for `region` where a closure, whose captures have the regions
-/// `captured`, is taken as a `fn` with the regions `dest` that gives those at `given`.
-fn region_of(
-    borrowck: &Borrowck,
-    region: ClosureRegion,
-    captured: PlaceRegions,
-    dest: PlaceRegions,
-    given: &[usize],
-) -> RegionId {
-    match region {
-        .Captured(position) => borrowck.regions.nth(captured, position),
-        .Param(param) => {
-            let nth = borrowck.params.iter().position(|own| own.param == param) else {
-                panic("a closure has the type parameters of what it is written in")
-            }
-            borrowck.params[nth].region
-        },
-        .Given(position) => {
-            let nth = given.position(&position) else { panic("a `fn` gives what the closure does") }
-            // The `fn`'s own stands before them.
-            borrowck.regions.nth(dest, 1 + nth)
-        },
-    }
-}
-
-/// A value of the type `ty`, a `fn` that takes any reference, or what holds one, goes to a
-/// place of the type `to`, whose `fn` takes in some of their places those of a type parameter's
-/// argument alone: `dest` has a region for each, which the value has none for.
-fn relate_narrowed(
-    borrowck: &mut Borrowck,
-    ty: TyId,
-    value: PlaceRegions,
-    to: TyId,
-    dest: PlaceRegions,
-    at: Point,
-) {
-    let program = borrowck.program
-    let (start:, fn_ty:) = fn_regions(program, ty) else { panic("a `fn` takes more alone") }
-    let (fn_ty: narrow, ..) = fn_regions(program, to) else { panic("it is taken as a `fn`") }
-    let before = program.types.positions.get(fn_ty.given_params)
-    let after = program.types.positions.get(narrow.given_params)
-    let taken = asked_regions(program, to)
-    mut nth = 0_usize
-    mut pairs: Vec[(long: usize, short: usize)] = Vec.new(program.heap)
-    for short in 0..dest.len() {
-        if taken.contains(short) && !before.contains(&after[short - taken.start()]) {
-            // What a reference refers to outlives it.
-            if start > 0 {
-                let long = borrowck.regions.nth(dest, short)
-                borrowck.regions.outlives(long, borrowck.regions.nth(dest, 0), at)
-            }
-            continue
-        }
-        pairs.push((long: nth, short:))
-        nth += 1
-    }
-    assert(nth == value.len())
-    nth = 0
-    regions_of_type(program, ty, Variance.Covariant, |TypeRegion(variance:, ..)| {
-        let (long:, short:) = pairs[nth]
-        let long = borrowck.regions.nth(value, long)
-        let short = borrowck.regions.nth(dest, short)
-        borrowck.regions.relate_one(long, short, variance, at)
-        nth += 1
-    })
-}
-
-/// Holds the regions of a call to what the signature states of them.
-fn constrain_call(
-    borrowck: &mut Borrowck,
-    heap: Heap,
-    callee: Callee,
-    args: OperandsId,
-    dest: Place,
-    at: Point,
-) {
-    let program = borrowck.program
-    let (ty: ret, regions: results) = borrowck.place(dest, at)
-    mut same: Option[&Same] = None
-    borrowck.groups.clear()
-    // What is called stands before what it is given.
-    let (first:, declared:, ret: declared_ret, sources:, given:) = match callee {
-        .Item(def: callee, args: generics) => {
-            let signature = program.signature(callee)
-            if !program.types.args.get(generics).is_empty() {
-                group_args(borrowck, heap, generics)
-                same = Some(borrowck.same.of_call(callee, generics))
-            }
-            (
-                first: 0_usize,
-                declared: signature.params,
-                ret: signature.ret,
-                sources: signature.result_from,
-                given: signature.given,
-            )
-        },
-        .Fn(fn_ty) => {
-            relate_given(borrowck, fn_ty, args, results, at)
-            (
-                first: 1,
-                declared: fn_ty.params,
-                ret: fn_ty.ret,
-                sources: fn_ty.head.result_from,
-                given: fn_ty.given,
-            )
-        },
-        // Nothing C returns is held to what it is given.
-        .Pointer(..) => return,
-        .Instance(..) | .Virtual(..) => { panic("a body is checked as it is lowered") },
-    }
-    // Nothing is stated then, which is most calls.
-    if borrowck.groups.is_empty() && results.len() == 0 {
-        return
-    }
-    mut found: Vec[Option[(ty: TyId, regions: PlaceRegions)]] = Vec.new(heap)
-    // The effects that a `fn` uses are passed after what its type writes.
-    for nth in 0..program.types.lists.get(declared).len() {
-        found.push(borrowck.operand(borrowck.mir.operands(args)[first + nth], at))
-    }
-    mut stated = replace(&mut borrowck.stated, Vec.new(heap))
-    stated.clear()
-    mut scratch = replace(&mut borrowck.contract, ContractScratch.new(heap))
-    {
-        mut params: Vec[Option[SignedValue]] = Vec.new(heap)
-        for value in &found {
-            params.push(match *value {
-                Some((ty:, regions:)) => Some(signed_value(borrowck, heap, ty, regions)),
-                None => None,
-            })
-        }
-        let signed = Signed(
-            declared:,
-            ret: declared_ret,
-            sources:,
-            given:,
-            params: params.move(),
-            result: signed_value(borrowck, heap, ret, results),
-            groups: borrowck.groups.as_slice(),
-            same:,
+impl Constraints {
+    /// The regions of the locals' types, with no constraint.
+    pub(parent) fn new(of: CheckedBody) -> Self {
+        let heap = of.program.heap
+        let regions = Regions.new(of.program, of.mir)
+        Constraints(
+            region_count: regions.of_locals_count(),
+            regions: regions.move(),
+            all: Vec.new(heap),
+            loans: Table.new(heap),
+            params: Vec.new(heap),
+            parts: Map.new(heap),
+            found: Vec.new(heap),
         )
-        state_contract(program, &signed, &mut scratch, &mut stated)
     }
-    for Stated(long:, short:) in &stated {
-        borrowck.regions.outlives(*long, *short, at)
+
+    /// A region of its own, for a loan or a generic argument of a call.
+    pub(parent) fn add(self: &mut Self) -> RegionId {
+        self.region_count += 1
+        RegionId.new(self.region_count - 1)
     }
-    borrowck.contract = scratch.move()
-    borrowck.stated = stated.move()
-}
 
-fn signed_value(borrowck: &Borrowck, heap: Heap, ty: TyId, regions: PlaceRegions) -> SignedValue {
-    let hidden = hidden_in(borrowck, heap, ty)
-    SignedValue(ty:, regions: borrowck.regions.listed(regions), hidden: hidden.move())
-}
-
-/// Gives each generic argument of a call regions of the call's own.
-fn group_args(borrowck: &mut Borrowck, heap: Heap, generics: ArgsId) {
-    let program = borrowck.program
-    for arg in program.types.args.get(generics) {
-        let (count:, hidden:) = match *arg {
-            .Ty(ty) => (count: region_count(program, ty), hidden: hidden_in(borrowck, heap, ty)),
-            .Value(..) => (count: 0, hidden: Vec.new(heap)),
+    pub(parent) fn outlives(self: &mut Self, long: RegionId, short: RegionId, at: Point) {
+        if long != short && long != CONSTANT {
+            self.all.push(Outlives(long:, short:, at:))
         }
-        let regions = (0..count).map(|_| borrowck.regions.add()).collect(heap)
-        borrowck.groups.push(ArgRegions(arg: *arg, regions: regions.move(), hidden: hidden.move()))
     }
-}
 
-/// Relates each region of a `fn`'s result that is the same at each call, `results` those of
-/// the call's, to the `fn`'s, and each such one of what the call gives: the type of what is
-/// called has them after its own.
-fn relate_given(
-    borrowck: &mut Borrowck,
-    fn_ty: FnTy,
-    args: OperandsId,
-    results: PlaceRegions,
-    at: Point,
-) {
-    let program = borrowck.program
-    let (ty:, regions: called) = borrowck.operand(borrowck.mir.operands(args)[0], at) else {
-        return
+    /// A region of a value, `long`, goes to that of its place, `short`, as `variance` has it.
+    pub(parent) fn relate_one(
+        self: &mut Self,
+        long: RegionId,
+        short: RegionId,
+        variance: Variance,
+        at: Point,
+    ) {
+        self.outlives(long, short, at)
+        if variance == Variance.Invariant {
+            self.outlives(short, long, at)
+        }
     }
-    let first = match program.types[ty] {
-        .Ref(..) => 2_usize,
-        _ => 1,
+
+    /// A value of the type `ty`, with the regions `value`, goes to a place of the type with
+    /// the regions `place`, as a subtype under `outer`.
+    pub(parent) fn relate(
+        self: &mut Self,
+        of: CheckedBody,
+        ty: TyId,
+        value: PlaceRegions,
+        place: PlaceRegions,
+        outer: Variance,
+        at: Point,
+    ) {
+        mut nth = 0_usize
+        regions_of_type(of.program, ty, outer, |TypeRegion(variance:, ..)| {
+            let long = self.regions.nth(value, nth)
+            let short = self.regions.nth(place, nth)
+            self.relate_one(long, short, variance, at)
+            nth += 1
+        })
+        assert(nth == value.len())
+        assert(nth == place.len())
     }
-    let in_given = given_regions(program, fn_ty)
-    let given = program.types.positions.get(fn_ty.given)
-    mut others = in_given.iter()
-    mut nth_next = first
-    for position in given {
-        let nth = nth_next
-        nth_next += 1
-        let region = others.next() else { break }
-        let long = borrowck.regions.nth(called, nth)
-        let short = borrowck.regions.nth(results, *position)
-        borrowck.regions.relate_one(long, short, region.variance, at)
-    }
-    let given = program.types.positions.get(fn_ty.given_params)
-    if given.is_empty() {
-        return
-    }
-    let params = program.types.lists.get(fn_ty.params)
-    mut next = 0_usize
-    for nth in 0..params.len() {
-        let start = next
-        next += region_count(program, params[nth])
-        // What is called stands before what it is given.
-        let arg = borrowck.operand(borrowck.mir.operands(args)[nth + 1], at)
-        let (regions: arg, ..) = arg else { continue }
-        mut variances = Vec.new(program.heap)
-        regions_of_type(
-            program,
-            params[nth],
-            Variance.Covariant,
-            |each| variances.push(each.variance),
-        )
-        for at_given in 0..given.len() {
-            let position = given[at_given]
-            if position < start || position >= next {
-                continue
+
+    /// The type of a part of a value of the type `ty`, whose regions are `regions`, and the
+    /// part's regions, which are among them, or the constant data's. Those that one of the part's
+    /// is of are one, `at` which the part is read or written.
+    pub(parent) fn part(
+        self: &mut Self,
+        of: CheckedBody,
+        ty: TyId,
+        regions: PlaceRegions,
+        step: Projection,
+        at: Point,
+    ) -> TypedPlace {
+        let program = of.program
+        // A value an array is made of, at its position.
+        match program.types[ty], step {
+            .ArrayTy(elem:, ..), .Field(..) => { return TypedPlace(ty: elem, regions:) },
+            _, _ => { },
+        }
+        let part = Projection.ty_of(program, ty, &[step], &of.mir.env)
+        let position = match step {
+            .Field(field) => field,
+            .VariantField(variant:, field:) => { variant_field_index(program, ty, variant, field) },
+            // A value of an array, and a slice of it, has the array's.
+            .Index(..) | .Range(..) => return TypedPlace(ty: part, regions:),
+            .Deref => panic("what a reference refers to is no part of it"),
+        }
+        let captured = match program.types[ty] {
+            .Closure(..) => captures(program, ty),
+            _ => ty,
+        }
+        let start = self.regions.lists.len()
+        self.found.clear()
+        field_regions(program, captured, position, part, &mut self.found)
+        for nth in 0..self.found.len() {
+            let from = self.found[nth]
+            let region = match from.region {
+                Some(nth) => self.regions.nth(regions, nth),
+                None => CONSTANT,
             }
-            let long = borrowck.regions.nth(arg, position - start)
-            let short = borrowck.regions.nth(called, nth_next + at_given)
-            borrowck.regions.relate_one(long, short, variances[position - start], at)
+            let slot = start + from.position
+            if slot < self.regions.lists.len() {
+                let first = self.regions.lists[slot]
+                self.outlives(first, region, at)
+                self.outlives(region, first, at)
+            } else {
+                assert(slot == self.regions.lists.len())
+                self.regions.lists.push(region)
+            }
         }
+        let len = self.regions.lists.len() - start
+        assert(len == region_count(program, part))
+        TypedPlace(ty: part, regions: PlaceRegions(start:, len:))
     }
-}
 
-/// Has each of `regions` that `same` says is one with another, or with constant data, live as long
-/// as it.
-fn join_same(borrowck: &mut Borrowck, same: &Same, regions: &[RegionId], at: Point) {
-    for joined in &same.joined {
-        let region = regions[joined.region.index()]
-        let first = regions[joined.first.index()]
-        borrowck.regions.outlives(region, first, at)
-        borrowck.regions.outlives(first, region, at)
-    }
-    for region in &same.constant {
-        borrowck.regions.outlives(regions[region.index()], CONSTANT, at)
+    /// The type of a place and its regions. Each reference the place is reached through goes
+    /// to `derefs`, with its region and whether it is a `&mut`, the outermost first.
+    pub(parent) fn place(
+        self: &mut Self,
+        of: CheckedBody,
+        place: Place,
+        derefs: &mut Vec[(region: RegionId, mutability: Mutability)],
+        at: Point,
+    ) -> TypedPlace {
+        let program = of.program
+        let steps = of.mir.projection(place)
+        mut reached = TypedPlace(
+            ty: of.mir.locals[place.local].ty,
+            regions: self.regions.of_local(place.local),
+        )
+        for step in steps {
+            let TypedPlace(ty:, regions:) = reached
+            reached = match *step {
+                .Field(..) | .VariantField(..) | .Index(..) | .Range(..) => {
+                    self.part(of, ty, regions, *step, at)
+                },
+                .Deref => match program.types[ty] {
+                    .Ref(mutability:, pointee:) => {
+                        derefs.push((region: self.regions.nth(regions, 0), mutability:))
+                        TypedPlace(ty: pointee, regions: regions.inner())
+                    },
+                    // A pointer has no region of its own, and what is reached through it is
+                    // lent for as long as the code that does so says: no reference before
+                    // it bounds the loan, as rustc's supporting prefixes end at a raw
+                    // pointer's deref.
+                    .Ptr(pointee:, ..) => {
+                        derefs.clear()
+                        TypedPlace(ty: pointee, regions:)
+                    },
+                    _ => panic("only a reference and a pointer are read through"),
+                },
+            }
+        }
+        if !steps.is_empty() {
+            self.parts.insert(place, reached).drop()
+        }
+        reached
     }
 }
