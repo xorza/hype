@@ -10,7 +10,7 @@ use core.path.is_inside
 use core.string.String
 use core.vec.Vec
 use errors.{errors_of, place_text}
-use names.{colon_of_short, declared_at, def_of, is_field, named, names_of}
+use names.{colon_of_short, declared_at, def_of, is_field, named, names_of, places_of}
 use references.with_its_kin
 use renamed.{Moves, Rename, entry_count, links}
 use sema.program.Program
@@ -19,7 +19,6 @@ use sema.program.package.PackageId
 use sema.program.record.Meaning
 use source.source_file.FileId
 use source.span.Span
-use syntax.ast.Ast
 use syntax.name.is_name
 use syntax.node.Visibility
 use syntax.token.{Token, TokenId, TokenKind}
@@ -91,21 +90,13 @@ export fn rename(
     let is_field = is_field(program, of.meaning)
     let old = of.name.as_str()
     mut changes: Vec[Change] = Vec.new(heap)
-    mut starts: Vec[usize] = Vec.new(heap)
+    mut places: Vec[TokenId] = Vec.new(heap)
     for in_file in program.sources.files().ids() {
         let source = &program.sources.files()[in_file]
         let tokens = program.sources.ast(in_file).tokens()
-        starts.clear()
-        if names_of(program, in_file) is Some(names) {
-            for one in names {
-                if meant.contains(&one.meaning) {
-                    starts.push(one.start)
-                }
-            }
-        }
-        starts.as_mut_slice().sort()
-        for start in &starts {
-            let token = tokens.at(*start)
+        places_of(program, in_file, meant.as_slice(), &mut places)
+        for token in &places {
+            let token = *token
             let at = tokens.span(source.text(), token)
             // `Self` stands for a type by no name of it.
             if source.slice(at) != old {
@@ -177,7 +168,10 @@ fn reach_in(program: &Program, meant: &[Meaning], file: FileId) -> Option[Span] 
             // Of a body, or of what is before one.
             .Binding(token) => {
                 if token.file == file {
-                    return Some(item_around(program.sources.ast(file), text, token.token))
+                    let at = program.token_location(file, token.token).span
+                    let ast = program.sources.ast(file)
+                    let item = ast.item_at(text, at) else panic("a binding is in an item")
+                    return Some(ast.span(text, item))
                 }
                 continue
             },
@@ -195,20 +189,6 @@ fn reach_in(program: &Program, meant: &[Meaning], file: FileId) -> Option[Span] 
         }
     }
     None
-}
-
-fn item_around(ast: &Ast, text: &Str, token: TokenId) -> Span {
-    let items = match ast.node(ast.root()) {
-        .File(items:, ..) => items,
-        _ => panic("a module's tree is of a file"),
-    }
-    for item in ast.list(items) {
-        if ast.first_token(*item).index() <= token.index() &&
-                token.index() <= ast.last_token(*item).index() {
-            return ast.span(text, *item)
-        }
-    }
-    panic("a binding is in an item")
 }
 
 /// Whether only its module names it. What is inside an item that others name is named with it.

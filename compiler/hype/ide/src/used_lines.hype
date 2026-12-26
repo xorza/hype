@@ -1,8 +1,6 @@
 //! The line that brings in a name of another module.
 
 use core.alloc.Heap
-use core.cmp.Eq
-use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
@@ -27,10 +25,7 @@ impl UsedLines {
         text: &Str,
         end: usize,
     ) -> Option[UsedLines] from name {
-        let items = match ast.node(ast.root()) {
-            .File(items:, ..) => ast.list(items),
-            _ => return None,
-        }
+        let items = ast.items()
         mut used: Option[Span] = None
         for item in items {
             let at = ast.span(text, *item)

@@ -39,8 +39,6 @@ export struct TestedArm {
     export test: Test,
     /// Whether its value is that alone which its pattern binds.
     export gives_bound: bool,
-    /// Whether nothing is lost where its value ends a block.
-    export may_end_block: bool,
 }
 
 /// A `match` of one value with two arms.
@@ -183,7 +181,7 @@ fn tested_arm(code: &Code, arm: Arm) -> Option[TestedArm] {
         },
         _, _ => false,
     }
-    Some(TestedArm(test: test(code, pat), gives_bound:, may_end_block: code.may_leave(value)))
+    Some(TestedArm(test: test(code, pat), gives_bound:))
 }
 
 fn test(code: &Code, pat: PatId) -> Test {

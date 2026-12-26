@@ -1,8 +1,7 @@
 //! The types of the bindings that state none.
 
 use core.alloc.Heap
-use core.cmp.{Eq, Ord}
-use core.iter.Iterator
+use core.cmp.Ord
 use core.set.Set
 use core.string.String
 use core.vec.Vec
@@ -13,7 +12,6 @@ use sema.program.record.TokenKey
 use sema.program.ty.TyKind
 use source.source_file.FileId
 use source.span.Span
-use syntax.node.NodeId
 use syntax.token.{TokenId, TokenKind}
 
 /// What is shown right after a name, where the text has nothing.
@@ -86,8 +84,8 @@ fn hint(heap: Heap, at: usize, ty: String) -> Hint {
 fn typed_names(program: &Program, file: FileId) -> Set[TokenId] {
     mut typed: Set[TokenId] = Set.new(program.heap)
     let ast = program.sources.ast(file)
-    for nth in 0..ast.node_count() {
-        let pattern = match ast.node(NodeId.new(nth)) {
+    for node in ast.ids() {
+        let pattern = match ast.node(node) {
             .Param(name:, ..) => {
                 typed.insert(name).drop()
                 continue

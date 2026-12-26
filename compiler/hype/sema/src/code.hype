@@ -232,9 +232,7 @@ impl Code {
     pub fn value_at(self: &Self, node: NodeId) -> Option[Written] {
         let hir = &self.body.hir
         // The language knows a value by what is in its parentheses.
-        if self.ast().node(node) is .Paren(inner) {
-            return self.value_at(inner)
-        }
+        let node = self.ast().unwrapped(node)
         if self.moved(node) is Some(place) {
             let Written(outer:, ..) = self.written_at(place)?
             let is_move = hir.tables.exprs[outer] is .Move(_)

@@ -70,17 +70,8 @@ impl Rewrite {
     pub fn item_around(self: &Self, at: Span) -> Span {
         let ast = self.program.sources.ast(self.file)
         let text = self.program.sources.files()[self.file].text()
-        let items = match ast.node(ast.root()) {
-            .File(items:, ..) => ast.list(items),
-            _ => &[],
-        }
-        for item in items {
-            let around = ast.span(text, *item)
-            if around.start() <= at.start() && at.end() <= around.end() {
-                return around
-            }
-        }
-        panic("a body is in an item")
+        let item = ast.item_at(text, at) else panic("a body is in an item")
+        ast.span(text, item)
     }
 
     /// What each name of the file is to stand for.
@@ -178,12 +169,8 @@ impl Rewrite {
         }
         // Stable, so what is put at one place stays in the order it was.
         self.edits.as_mut_slice().sort_by(|a, b| a.at.start().cmp(&b.at.start()))
-        let items = match ast.node(ast.root()) {
-            .File(items:, ..) => ast.list(items),
-            _ => &[],
-        }
         mut next = 0_usize
-        for item in items {
+        for item in ast.items() {
             let at = ast.span(text, *item)
             mut written = String.new(heap)
             mut done = at.start()

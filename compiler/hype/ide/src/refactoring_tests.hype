@@ -4,7 +4,6 @@
 
 use actions_tests.{errors, offered, written}
 use core.alloc.Heap
-use core.cmp.Eq
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
@@ -943,6 +942,21 @@ test "an `if` and a `match` get another form" fn(heap: Heap) {
             title: IF,
             text: "fn f(a: Option[u8]) -> u8 { ‹match a { None => 0, Some(_) => 1 }› }\n",
             written: "fn f(a: Option[u8]) -> u8 {\n    if a is None { 0 } else { 1 }\n}\n",
+        ),
+        // What an arm makes ends with the arm, as what a block's last value makes does.
+        (
+            title: IF,
+            text:
+                "fn g(e: &Ends) -> u8 { e.n }\nfn f(a: Option[u8]) -> u8 { ‹match› a { Some(n) => n + g(&ends()), None => 1 } }\n",
+            written:
+                "fn g(e: &Ends) -> u8 { e.n }\nfn f(a: Option[u8]) -> u8 {\n    if a is Some(n) { n + g(&ends()) } else { 1 }\n}\n",
+        ),
+        (
+            title: CATCH,
+            text:
+                "fn g(e: &Ends) -> u8 { e.n }\nfn f(a: Result[u8, u8]) -> u8 { ‹match› a { Ok(n) => n, Err(n) => n + g(&ends()) } }\n",
+            written:
+                "fn g(e: &Ends) -> u8 { e.n }\nfn f(a: Result[u8, u8]) -> u8 {\n    a catch n { n + g(&ends()) }\n}\n",
         ),
         // An arm that does nothing goes.
         (

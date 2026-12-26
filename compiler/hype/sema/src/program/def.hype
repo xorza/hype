@@ -88,19 +88,8 @@ impl Def {
         }
         match ast.node(self.node) {
             .Comptime(..) | .If(..) => ast.first_token(self.node),
-            .Fn(name:, ..) |
-            .Test(name:, ..) |
-            .Struct(name:, ..) |
-            .Enum(name:, ..) |
-            .Trait(name:, ..) |
-            .Effect(name:, ..) |
-            .ComptimeLet(name:, ..) |
-            .ExternLet(name:, ..) |
-            .Labeled(name:, ..) |
-            .AssocType(name:, ..) => name,
-            .FieldDecl(name:, ..) => ast.first_token(name),
             .Attribute(value) | .When(value) => ast.first_token(value),
-            node => panic("${node.name()} declares no name"),
+            node => ast.declared_name(self.node) else panic("${node.name()} declares no name"),
         }
     }
 }

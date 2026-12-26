@@ -575,14 +575,11 @@ fn is_shared(program: &Program, effect_def: DefId) -> bool {
         }
         // One with no `self` is reported.
         let this = ast.list(params).first() else { continue }
-        mut ty = match ast.node(*this) {
+        let ty = match ast.node(*this) {
             .Param(ty:, ..) => ty,
             _ => panic("a tree with no error holds whole parameters"),
         }
-        while ast.node(ty) is .Paren(inner) {
-            ty = inner
-        }
-        match ast.node(ty) {
+        match ast.node(ast.unwrapped(ty)) {
             .Unary(op: .Ref, ..) => { },
             _ => return false,
         }

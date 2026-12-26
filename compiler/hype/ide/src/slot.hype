@@ -1,11 +1,9 @@
 //! Whether what is written in the place of a value is read as one.
 
 use core.alloc.Heap
-use core.cmp.{Eq, Ord}
-use core.iter.Iterator
 use core.vec.Vec
 use syntax.ast.Ast
-use syntax.node.{Node, NodeId, UnaryOp}
+use syntax.node.{Node, NodeId}
 use syntax.power.Power
 
 /// What each node of a tree is a part of.
@@ -18,11 +16,11 @@ impl Parents {
         for _ in 0..ast.node_count() {
             above.push(None)
         }
-        for nth in 0..ast.node_count() {
+        for node in ast.ids() {
             children.clear()
-            ast.children(NodeId.new(nth), &mut children)
+            ast.children(node, &mut children)
             for child in &children {
-                above[child.index()] = Some(NodeId.new(nth))
+                above[child.index()] = Some(node)
             }
         }
         Parents(above: above.move())

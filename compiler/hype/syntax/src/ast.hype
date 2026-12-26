@@ -1,6 +1,8 @@
 //! The tree of a text.
 
+use collections.id.Run
 use collections.list_pool.ListPool
+use collections.table.Ids
 use core.alloc.Heap
 use core.cmp.{Eq, Ord}
 use core.iter.Iterator
@@ -196,6 +198,65 @@ impl Ast {
     /// How many nodes there are, one after another. Those of a text with an error need not all be in the tree.
     export fn node_count(self: &Self) -> usize {
         self.kinds.len()
+    }
+
+    /// The id of every node, each after those it is made of.
+    export fn ids(self: &Self) -> Ids[Node] {
+        Ids.of(Run.new(0, self.node_count()))
+    }
+
+    /// The items of a file. None of a manifest.
+    export fn items(self: &Self) -> &[NodeId] {
+        match self.node(self.root()) {
+            .File(items:, ..) => self.list(items),
+            _ => &[],
+        }
+    }
+
+    /// The item that all of `at` is in, a part of `text`, the text this tree was parsed from.
+    export fn item_at(self: &Self, text: &Str, at: Span) -> Option[NodeId] {
+        self.around(text, self.items(), at)
+    }
+
+    /// The one of `nodes` that all of `at` is in.
+    export fn around(self: &Self, text: &Str, nodes: &[NodeId], at: Span) -> Option[NodeId] {
+        for node in nodes {
+            let whole = self.span(text, *node)
+            if whole.start() <= at.start() && at.end() <= whole.end() {
+                return Some(*node)
+            }
+        }
+        None
+    }
+
+    /// The name that `node` declares. `None` of a node that declares nothing, or has no name.
+    export fn declared_name(self: &Self, node: NodeId) -> Option[TokenId] {
+        Some(match self.node(node) {
+            .Fn(name:, ..) |
+            .Test(name:, ..) |
+            .Struct(name:, ..) |
+            .Enum(name:, ..) |
+            .Variant(name:, ..) |
+            .Trait(name:, ..) |
+            .Effect(name:, ..) |
+            .AssocType(name:, ..) |
+            .ComptimeLet(name:, ..) |
+            .ExternLet(name:, ..) |
+            .Labeled(name:, ..) |
+            .TypeParam(name:, ..) |
+            .ValueParam(name:, ..) => name,
+            .FieldDecl(name:, ..) => self.first_token(name),
+            _ => return None,
+        })
+    }
+
+    /// What is in the parentheses around `node`.
+    export fn unwrapped(self: &Self, node: NodeId) -> NodeId {
+        mut node = node
+        while self.node(node) is .Paren(inner) {
+            node = inner
+        }
+        node
     }
 
     export fn node(self: &Self, id: NodeId) -> Node {
@@ -477,5 +538,55 @@ test "a head ends at the body" fn(heap: Heap) {
             _ => panic("it is a function"),
         }
         assert(ast.is_head_broken(*text, item, body) == *is_broken)
+    }
+}
+
+test "a node that declares something says its name" fn(heap: Heap) {
+    let text = "
+        struct S[T, comptime N: u8] { a: T }
+        enum E { V(b: u8) }
+        trait I { type O }
+        effect F { fn g() }
+        extern \"C\" let v: u8
+        comptime C = (d: 1)
+        test \"t\" { let l = 1 }
+        impl I for S { }
+    "
+    let ast = Ast.parse(heap, text)
+    mut names = String.new(heap)
+    for node in ast.ids() {
+        if ast.declared_name(node) is Some(name) {
+            names.append("${ast.node(node).name()} ${token_text(ast.tokens(), text, name)}\n")
+        }
+    }
+    // Each after what is inside it, and none of an expression, a pattern or an `impl`.
+    assert(names.as_str() == "
+        TypeParam T
+        ValueParam N
+        FieldDecl a
+        Struct S
+        FieldDecl b
+        Variant V
+        Enum E
+        AssocType O
+        Trait I
+        Fn g
+        Effect F
+        ExternLet v
+        Labeled d
+        ComptimeLet C
+        Test t
+
+    ")
+    // The first item is from 0 to 36, and the second starts at 37.
+    let items = ast.items()
+    assert(items.len() == 8)
+    for (start:, end:, item:) in &[
+        (start: 0_usize, end: 36_usize, item: Some(items[0])),
+        (start: 37, end: 37, item: Some(items[1])),
+        (start: 36, end: 37, item: None),
+        (start: 30, end: 40, item: None),
+    ] {
+        assert(ast.item_at(text, Span.new(*start, *end)) == *item)
     }
 }

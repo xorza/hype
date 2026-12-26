@@ -1,15 +1,14 @@
 //! What has one name over a whole program.
 
-use core.cmp.Eq
-use core.iter.Iterator
 use core.vec.Vec
-use names.{declared_at, def_of, named, names_of}
+use names.{declared_at, def_of, named, places_of}
 use sema.program.Program
 use sema.program.def.{DefId, DefKind, Parent}
 use sema.program.member_key.NodeKey
 use sema.program.record.Meaning
 use source.source_file.FileId
 use source.span.Location
+use syntax.token.TokenId
 
 /// What must have the name that `meaning` has: a function of a trait and that of each impl of it are one, and
 /// so are the types.
@@ -94,21 +93,12 @@ export fn references(
             declared.push(place)
         }
     }
-    mut starts: Vec[usize] = Vec.new(program.heap)
+    mut tokens: Vec[TokenId] = Vec.new(program.heap)
     for in_file in program.sources.files().ids() {
-        let names = names_of(program, in_file) else { continue }
-        starts.clear()
-        for name in names {
-            if meant.contains(&name.meaning) {
-                starts.push(name.start)
-            }
-        }
-        starts.as_mut_slice().sort()
-        let tokens = program.sources.ast(in_file).tokens()
-        for start in &starts {
-            let place = program.token_location(in_file, tokens.at(*start))
-            // Both of what a short name stands for may be meant.
-            if places.last() != Some(&place) && (has_declaration || !declared.contains(&place)) {
+        places_of(program, in_file, meant.as_slice(), &mut tokens)
+        for token in &tokens {
+            let place = program.token_location(in_file, *token)
+            if has_declaration || !declared.contains(&place) {
                 places.push(place)
             }
         }

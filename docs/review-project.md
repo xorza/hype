@@ -515,7 +515,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| front-24 | One machinery for the actions | One machinery for the actions | - |
 | c-19 | Layers, a move without a change | The layers of C, a move | - |
 | c-20 | `check.c` in nine files, a move without a change | `check.c` in nine files, a move | c-19 |
 | harness-14 | CI runs every check, and each once | Each check of CI once, and what fails is kept | - |
@@ -583,7 +582,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4, c-7 to c-16 to front-12 |
 | driver-20 | An interner is read one way | A change of names over all of `sema`, when it is quiet | - |
 | driver-24 | What nothing uses | What nothing uses in the driver | driver-1 to driver-23, driver-26 |
-| front-25 | Cleanup | What nothing uses in the editor | front-24 |
+| front-25 | Cleanup | What nothing uses in the editor | - |
 | backend-37 | Remove imports that nothing reads | What nothing uses in the backend | backend-6 to backend-8 |
 | net-libs-22 | What nothing uses | What nothing uses in the libraries | - |
 | sema-tables-28 | Imports that nothing reads | The last unread imports, and then the warning that keeps them away | backend-37, front-25, driver-24, net-libs-22 |

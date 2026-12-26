@@ -1,6 +1,6 @@
 //! A call that becomes the body of its function.
 
-use core.cmp.{Eq, Ord}
+use core.cmp.Ord
 use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
@@ -20,7 +20,7 @@ use sema.program.record.NameUse
 use slot.{Parents, is_open}
 use source.source_file.FileId
 use source.span.{Location, Span}
-use stand_in.{Placed, StandIn, moved_at, read_at, typed, unwrapped}
+use stand_in.{Placed, StandIn, moved_at, read_at, typed}
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
 use syntax.token.{TokenId, TokenKind}
@@ -28,7 +28,7 @@ use syntax.tokens.token_text
 use type_text.type_text
 
 /// A call in `file`, and the function of it, whose body is `body` in the file `of`.
-struct Put {
+struct PutBody {
     program: &Program,
     file: FileId,
     call: NodeId,
@@ -79,7 +79,7 @@ pub fn put_body(
         ),
     ]
     let this = rewrite.new_name("this", &among)
-    mut put = Put(
+    mut put = PutBody(
         program:,
         file:,
         call:,
@@ -104,19 +104,19 @@ pub fn put_body(
 
 /// The call whose function's name starts at `start`.
 fn call_of(ast: &Ast, start: usize) -> Option[NodeId] {
-    for nth in 0..ast.node_count() {
-        let callee = match ast.node(NodeId.new(nth)) {
+    for node in ast.ids() {
+        let callee = match ast.node(node) {
             .Call(callee:, ..) => callee,
             _ => continue,
         }
         if ast.tokens().get(ast.last_token(callee)).start == start {
-            return Some(NodeId.new(nth))
+            return Some(node)
         }
     }
     None
 }
 
-impl Put {
+impl PutBody {
     /// Finds which arguments stand where their parameters are read. `None` where a `let` would hide what a later one names.
     fn place(self: &mut Self) -> Option[()] {
         for arg in &self.called.args {
@@ -203,7 +203,7 @@ impl Put {
         let gives = ast.node(self.program.defs[self.called.def].node) is .Fn(ret: Some(_), ..)
         let is_statement = self.parents.of(self.call) is Some(above) &&
             self.program.sources.ast(self.file).node(above) is .Block(_)
-        (gives || is_statement).then(|| unwrapped(ast, statement))
+        (gives || is_statement).then(|| ast.unwrapped(statement))
     }
 
     /// Adds what stands where the body names its parameters. The node that is written for all of `one`, where one is.

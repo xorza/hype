@@ -3,7 +3,6 @@
 use core.alloc.Heap
 use core.cmp.{Eq, Ord, Ordering}
 use core.fmt.Show
-use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 use core.set.Set
@@ -11,6 +10,7 @@ use core.string.String
 use core.vec.Vec
 use fit.{Fit, fit}
 use hover.{declaration, docs_of, docs_text}
+use one_line.in_one_line
 use sema.program.{Program, builtin}
 use sema.program.adt.variants
 use sema.program.audience.sees
@@ -348,7 +348,7 @@ impl Offers {
         let text = program.sources.files()[node.file].text()
         mut detail = String.new(program.heap)
         declaration(program.heap, program.sources.ast(node.file), text, node.node, &mut detail)
-        self.last().detail = in_one_line(program.heap, detail.as_str())
+        in_one_line(detail.as_str(), &mut self.last().detail)
     }
 
     /// Whether the module being completed names `def`.
@@ -498,16 +498,4 @@ impl Offers {
         self.last().from = Some(path.move())
         true
     }
-}
-
-/// `text` with one space for each run of them and of line ends.
-pub fn in_one_line(heap: Heap, text: &Str) -> String {
-    mut line = String.new(heap)
-    for word in text.split_whitespace() {
-        if !line.is_empty() {
-            line.append(" ")
-        }
-        line.append(word)
-    }
-    line
 }

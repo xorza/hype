@@ -1,13 +1,14 @@
 //! A part of a body that is written as a function after it.
 
 use core.alloc.Heap
-use core.cmp.{Eq, Ord}
+use core.cmp.Ord
 use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
-use edit.{NewName, Piece}
+use edit.{Edit, NewName, Piece, splice}
 use form.Side
 use names.binding_word
+use names_in.names_in
 use rewrite.Rewrite
 use selected.Selected
 use sema.code.Code
@@ -20,7 +21,7 @@ use source.source_file.FileId
 use source.span.{Location, Span}
 use syntax.ast.Ast
 use syntax.node.{Mutability, Node, NodeId, NodeList, TestKind}
-use syntax.token.{TokenId, TokenKind}
+use syntax.token.TokenId
 use syntax.tokens.{Tokens, token_text}
 use type_text.type_text
 
@@ -46,22 +47,6 @@ struct Taken {
     apart: Apart,
     house: House,
     name: NewName,
-}
-
-/// What stands at `at` in the part, where `name`, a value's there, is a reference to that in the function.
-struct Change { at: Span, name: Span, form: Form }
-
-enum Form {
-    /// `x`, where `&x` stood.
-    Name,
-    /// `*x`
-    Behind,
-    /// `(*x)`, before what binds closer.
-    Grouped,
-    /// `x: *x`, where `x:` stood.
-    Labeled,
-    /// `x:`, where `x: &x` stood, whose field is named at `label`.
-    Short(label: Span),
 }
 
 pub fn take_out_function(
@@ -122,7 +107,7 @@ impl House {
         let heap = program.heap
         let ast = program.sources.ast(file)
         let text = program.sources.files()[file].text()
-        let item = around(ast, text, items_of(ast), at)?
+        let item = ast.item_at(text, at)?
         let whole = ast.span(text, item)
         mut generics: Vec[NodeId] = Vec.new(heap)
         mut whens: Vec[NodeId] = Vec.new(heap)
@@ -153,7 +138,7 @@ impl House {
                 )
             },
             .Impl(generics: outer, implemented:, items:, ..) => {
-                let member = around(ast, text, ast.list(items), at)?
+                let member = ast.around(text, ast.list(items), at)?
                 let (own:, own_when:) = match ast.node(member) {
                     .Fn(generics: own, when: own_when, ..) => (own:, own_when:),
                     _ => return None,
@@ -178,23 +163,6 @@ impl House {
             _ => None,
         }
     }
-}
-
-fn items_of(ast: &Ast) -> &[NodeId] {
-    match ast.node(ast.root()) {
-        .File(items:, ..) => ast.list(items),
-        _ => &[],
-    }
-}
-
-fn around(ast: &Ast, text: &Str, nodes: &[NodeId], at: Span) -> Option[NodeId] {
-    for node in nodes {
-        let whole = ast.span(text, *node)
-        if whole.start() <= at.start() && at.end() <= whole.end() {
-            return Some(*node)
-        }
-    }
-    None
 }
 
 fn push_condition(ast: &Ast, when: Option[NodeId], out: &mut Vec[NodeId]) {
@@ -280,14 +248,7 @@ impl Taken {
     }
 
     fn names_in(self: &Self, at: Span, name: &Str) -> bool {
-        let tokens = self.ast().tokens()
-        tokens.ids().any(|token| {
-            let start = tokens.get(token).start
-            at.start() <= start &&
-                start < at.end() &&
-                tokens.kind_at(token.index()) == TokenKind.Ident &&
-                self.text_of(token) == name
-        })
+        names_in(self.ast().tokens(), self.text(), at, name)
     }
 
     fn input_type(self: &Self, input: &Input, rewrite: &mut Rewrite) -> Option[String] {
@@ -317,8 +278,8 @@ impl Taken {
 
     fn declared_type(self: &Self, name: TokenId) -> Option[Span] {
         let ast = self.ast()
-        for nth in 0..ast.node_count() {
-            if ast.node(NodeId.new(nth)) is .Param(name: of, ty:, ..) && of == name {
+        for node in ast.ids() {
+            if ast.node(node) is .Param(name: of, ty:, ..) && of == name {
                 return Some(ast.span(self.text(), ty))
             }
         }
@@ -600,42 +561,20 @@ impl Taken {
         let ast = self.ast()
         let text = self.text()
         let parents = Parents.new(self.program.heap, ast)
-        mut changes: Vec[Change] = Vec.new(self.program.heap)
+        mut edits: Vec[Edit] = Vec.new(self.program.heap)
         for input in &self.apart.inputs {
             let lent = match input.passing {
                 .Lent(mutability) => mutability,
                 .Value | .Given | .Read => continue,
             }
             for name in &input.names {
-                if self.changed(&parents, *name, lent) is Some(change) {
-                    changes.push(change.move())
+                if self.lent(&parents, *name, lent) is Some(edit) {
+                    edits.push(edit.move())
                 }
             }
         }
-        changes.as_mut_slice().sort_by(|a, b| a.at.start().cmp(&b.at.start()))
-        mut done = self.at.start()
-        for Change(at:, name:, form:) in &changes {
-            out.push(self.kept(Span.new(done, at.start())))
-            let (before:, after:) = match form {
-                .Name => (before: "", after: ""),
-                .Behind => (before: "*", after: ""),
-                .Grouped => (before: "(*", after: ")"),
-                .Labeled => {
-                    out.push(self.word(self.program.sources.files()[self.file].slice(*name)))
-                    (before: ": *", after: "")
-                },
-                .Short(label) => {
-                    out.push(Piece.Short(file: self.file, label: *label, name: *name))
-                    done = at.end()
-                    continue
-                },
-            }
-            out.push(self.word(before))
-            out.push(self.kept(*name))
-            out.push(self.word(after))
-            done = at.end()
-        }
-        out.push(self.kept(Span.new(done, self.at.end())))
+        edits.as_mut_slice().sort_by(|a, b| a.at.start().cmp(&b.at.start()))
+        splice(self.file, self.at, edits.move(), out)
     }
 
     /// Writes what it gives of what it binds.
@@ -662,17 +601,22 @@ impl Taken {
         }
     }
 
+    fn edit[comptime N: usize](self: &Self, at: Span, pieces: Array[Piece, N]) -> Option[Edit] {
+        Some(Edit(at:, pieces: Vec.from(self.program.heap, pieces.move())))
+    }
+
     /// How `name`, a value's, is written where it is a reference to that. `None` where it is as it was.
-    fn changed(self: &Self, parents: &Parents, name: NodeId, lent: Mutability) -> Option[Change] {
+    fn lent(self: &Self, parents: &Parents, name: NodeId, lent: Mutability) -> Option[Edit] {
         let ast = self.ast()
         let text = self.text()
         let at = ast.span(text, name)
-        let above = parents.of(name) else { return Some(Change(at:, name: at, form: Form.Behind)) }
+        let kept = || Piece.Kept(file: self.file, at:)
+        let above = parents.of(name) else { return self.edit(at, [self.word("*"), kept()]) }
         let whole = ast.span(text, above)
         match ast.node(above) {
             // One written short is the field's name too.
             .Labeled(name: label, ..) if label == ast.first_token(name) => {
-                Some(Change(at: whole, name: at, form: Form.Labeled))
+                self.edit(whole, [self.word(&text[at.start()..at.end()]), self.word(": *"), kept()])
             },
             // What is reached through a reference is written so too.
             .Field(..) => None,
@@ -683,18 +627,22 @@ impl Taken {
                     let label = ast.tokens().span(text, label)
                     let is_in = self.at.start() <= label.start()
                     if is_in && text[label.start()..label.end()] == text[at.start()..at.end()] {
-                        let at_whole = ast.span(text, around)
-                        return Some(Change(at: at_whole, name: at, form: Form.Short(label)))
+                        let short = Piece.Short(file: self.file, label:, name: at)
+                        return self.edit(ast.span(text, around), [short.move()])
                     }
                 }
-                Some(Change(at: whole, name: at, form: Form.Name))
+                self.edit(whole, [kept()])
             },
-            .Unary(op: .RefMut, ..) if is_argument(ast, parents, above) => {
-                Some(Change(at: whole, name: at, form: Form.Name))
+            .Unary(op: .RefMut, ..) if is_argument(ast, parents, above) => self.edit(
+                whole,
+                [kept()],
+            ),
+            // What binds closer than a `*`.
+            .Call(callee:, ..) if callee == name => {
+                self.edit(at, [self.word("(*"), kept(), self.word(")")])
             },
-            .Call(callee:, ..) if callee == name => Some(Change(at:, name: at, form: Form.Grouped)),
-            .Try(_) | .Await(_) => Some(Change(at:, name: at, form: Form.Grouped)),
-            _ => Some(Change(at:, name: at, form: Form.Behind)),
+            .Try(_) | .Await(_) => self.edit(at, [self.word("(*"), kept(), self.word(")")]),
+            _ => self.edit(at, [self.word("*"), kept()]),
         }
     }
 }

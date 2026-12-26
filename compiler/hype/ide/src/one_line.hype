@@ -1,0 +1,11 @@
+use core.string.String
+
+/// Appends `text` with one space for each run of them and of line ends, and none at its ends.
+pub fn in_one_line(text: &Str, out: &mut String) {
+    mut before = ""
+    for word in text.split_whitespace() {
+        out.append(before)
+        out.append(word)
+        before = " "
+    }
+}

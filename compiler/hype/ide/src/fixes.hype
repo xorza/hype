@@ -1,6 +1,6 @@
 //! How each thing that is missing is written.
 
-use core.cmp.{Eq, Ord}
+use core.cmp.Ord
 use core.iter.Iterator
 use core.panic.panic
 use core.string.String
@@ -46,8 +46,7 @@ pub fn write_arms(
     let arms = record.missing_arms.get(Location(file:, span: at)) else {
         panic("they were offered")
     }
-    for nth in 0..ast.node_count() {
-        let id = NodeId.new(nth)
+    for id in ast.ids() {
         let (scrutinees:, arms: written) = match ast.node(id) {
             .Match(scrutinees:, arms:) => (scrutinees: ast.list(scrutinees), arms:),
             _ => { continue },
@@ -77,8 +76,7 @@ pub fn value_at(
     at: Span,
 ) -> Option[(node: NodeId, fields: &[NodeId])] {
     let ast = program.sources.ast(file)
-    for nth in 0..ast.node_count() {
-        let node = NodeId.new(nth)
+    for node in ast.ids() {
         let fields = match ast.node(node) {
             .Call(args:, ..) => ast.list(args),
             .Tuple(fields) => ast.list(fields),
@@ -172,10 +170,10 @@ pub fn mut_of(program: &Program, file: FileId, name: Span) -> Option[(at: Span, 
     let token = tokens.at(name.start())
     let before = (at: Span.new(name.start(), name.start()), text: String.from(heap, "mut "))
     mut statement: Option[NodeId] = None
-    for nth in 0..ast.node_count() {
-        match ast.node(NodeId.new(nth)) {
+    for node in ast.ids() {
+        match ast.node(node) {
             .Param(name: declared, ..) if declared == token => return Some(before.move()),
-            .Let(pattern:, ..) if ast.first_token(NodeId.new(nth)).index() <= token.index() &&
+            .Let(pattern:, ..) if ast.first_token(node).index() <= token.index() &&
                     token.index() <= ast.last_token(pattern).index() => {
                 statement = Some(pattern)
             },
@@ -191,8 +189,8 @@ pub fn mut_of(program: &Program, file: FileId, name: Span) -> Option[(at: Span, 
         }
     }
     let pattern = statement else {
-        let is_pattern = (0..ast.node_count()).any(|nth| {
-            ast.node(NodeId.new(nth)) == Node.Name && ast.first_token(NodeId.new(nth)) == token
+        let is_pattern = ast.ids().any(|node| {
+            ast.node(node) == Node.Name && ast.first_token(node) == token
         })
         return if is_pattern { Some(before.move()) } else { None }
     }
@@ -273,8 +271,7 @@ pub fn impl_at(
     at: Span,
 ) -> Option[(node: NodeId, header: NodeId, items: &[NodeId])] {
     let ast = program.sources.ast(file)
-    for nth in 0..ast.node_count() {
-        let node = NodeId.new(nth)
+    for node in ast.ids() {
         if ast.node(node) is .Impl(implemented: Some(header), items:, ..) &&
                 ast.span(program.sources.files()[file].text(), header) == at {
             return Some((node:, header:, items: ast.list(items)))

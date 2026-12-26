@@ -1,6 +1,5 @@
 //! A `let` whose value goes to where it is read.
 
-use core.cmp.Eq
 use core.iter.Iterator
 use core.vec.Vec
 use names.{Named, named_whole}
@@ -13,7 +12,7 @@ use sema.program.Program
 use slot.Parents
 use source.source_file.FileId
 use source.span.Span
-use stand_in.{Placed, StandIn, read_at, unwrapped}
+use stand_in.{Placed, StandIn, read_at}
 
 /// Puts the value of the `let` whose name is selected, there or where it is read.
 pub fn put_value(
@@ -31,7 +30,7 @@ pub fn put_value(
     let Put(statement:, value:, reads:, ..) = put(&code, token)?
     let ast = program.sources.ast(file)
     let text = program.sources.files()[file].text()
-    let node = unwrapped(ast, value)
+    let node = ast.unwrapped(value)
     let is_told = ast.node(statement) is .Let(ty: Some(_), ..)
     let numbers = if is_told { open_numbers(&code, node) } else { Vec.new(program.heap) }
     let value = StandIn(program:, file:, node:, meant: Meant.AsWritten, numbers: numbers.as_slice())

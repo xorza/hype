@@ -6,7 +6,7 @@ use sema.code.tested.guards_alike
 use sema.program.Program
 use source.source_file.FileId
 use source.span.Span
-use syntax.node.{BinaryOp, Node, NodeId, UnaryOp}
+use syntax.node.NodeId
 
 pub fn turn_if(
     program: &Program,
@@ -25,7 +25,7 @@ pub fn turn_if(
     }
     mut written = Written.new(&form)
     written.text("if ")
-    negate(&form, form.inner(condition), &mut written)
+    negate(&form, ast.unwrapped(condition), &mut written)
     written.text(" ")
     written.kept(otherwise)
     written.text(" else ")

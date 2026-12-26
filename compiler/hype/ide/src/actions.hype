@@ -63,22 +63,49 @@ export comptime ACTION_KINDS: Array[ActionKind, 4] = [
 ]
 
 enum Work {
-    /// Brings in the name at the end of `path`, which nothing declares, as `message` says.
-    BringIn(path: String, message: String),
-    /// Writes arms for the `match` of what is at `at`.
-    Arms(at: Span, message: String),
-    /// Brings in `def`, a trait.
-    Trait(def: DefId, message: String),
-    /// Writes `functions` in the `impl` whose header is at `at`.
-    Functions(at: Span, functions: Vec[DefId], message: String),
-    /// Writes `fields` in the value that is at `at`.
-    Fields(at: Span, fields: Vec[MissingField], message: String),
-    /// Adds `used` to the effects of `user`.
-    Effect(used: DefId, user: DefId, message: String),
-    /// Puts `text` at `at`.
-    Put(at: Span, text: String, message: String),
+    /// What is missing, as `message` says.
+    Fix(fix: Fix, message: String),
     /// Writes the program in another form, which does the same.
     Refactor(refactoring: Refactoring, selection: Span),
+}
+
+enum Fix {
+    /// Brings in the name at the end of `path`, which nothing declares.
+    BringIn(path: String),
+    /// Writes arms for the `match` of what is at `at`.
+    Arms(at: Span),
+    /// Brings in `def`, a trait.
+    Trait(def: DefId),
+    /// Writes `functions` in the `impl` whose header is at `at`.
+    Functions(at: Span, functions: Vec[DefId]),
+    /// Writes `fields` in the value that is at `at`.
+    Fields(at: Span, fields: Vec[MissingField]),
+    /// Adds `used` to the effects of `user`.
+    Effect(used: DefId, user: DefId),
+    /// Puts `text` at `at`.
+    Put(at: Span, text: String),
+}
+
+impl Fix {
+    fn write(
+        self: &Self,
+        program: &Program,
+        file: FileId,
+        rewrite: &mut Rewrite,
+    ) -> Result[(), String] {
+        match self {
+            .BringIn(path) => rewrite.bring_in(path.as_str()),
+            .Arms(at) => write_arms(program, file, *at, rewrite)?,
+            .Trait(def) => rewrite.name(*def)?,
+            .Functions(at:, functions:) => {
+                write_functions(program, file, *at, functions.as_slice(), rewrite)?
+            },
+            .Fields(at:, fields:) => write_fields(program, file, *at, fields.as_slice(), rewrite)?,
+            .Effect(used:, user:) => write_effect(program, *used, *user, rewrite)?,
+            .Put(at:, text:) => rewrite.put(*at, String.from(program.heap, text.as_str())),
+        }
+        Ok(())
+    }
 }
 
 @derive(Copy, Eq)
@@ -214,7 +241,7 @@ impl Offers {
         if !is_written {
             return
         }
-        let (title:, work:) = match what.move() {
+        let (title:, fix:) = match what.move() {
             .Name => return self.bring_in(module, at, message.as_str()),
             .Trait(traits) => {
                 for def in traits {
@@ -223,27 +250,22 @@ impl Offers {
                     if !sees(program, module, of.module, of.visibility) {
                         continue
                     }
-                    let work = Work.Trait(def: *def, message: String.from(heap, message.as_str()))
                     let title = String.from(heap, "Add `use ${before}${program.name(*def)}`")
-                    self.fix(module, title.move(), work.move())
+                    self.fix(module, title.move(), Fix.Trait(*def), message.as_str())
                 }
                 return
             },
             .Arms(_) => (
                 title: String.from(heap, "Write the arms that are left out"),
-                work: Work.Arms(at:, message: message.move()),
+                fix: Fix.Arms(at),
             ),
             .Functions(functions) => (
                 title: String.from(heap, "Write the functions that are left out"),
-                work: Work.Functions(at:, functions: functions.move(), message: message.move()),
+                fix: Fix.Functions(at:, functions: functions.move()),
             ),
             .Fields(fields) => (
                 title: String.from(heap, "Write the fields that are left out"),
-                work: Work.Fields(
-                    at:,
-                    fields: Vec.from_slice(heap, fields),
-                    message: message.move(),
-                ),
+                fix: Fix.Fields(at:, fields: Vec.from_slice(heap, fields)),
             ),
             .Effect(used:, user:) => {
                 let of = match ast.node(uses_of(program, user)) {
@@ -253,18 +275,14 @@ impl Offers {
                 }
                 (
                     title: String.from(heap, "Add `uses ${program.name(used)}` to ${of}"),
-                    work: Work.Effect(used:, user:, message: message.move()),
+                    fix: Fix.Effect(used:, user:),
                 )
             },
             .Await => {
                 let at = Span.new(at.end(), at.end())
                 (
                     title: String.from(heap, "Write `.await()`"),
-                    work: Work.Put(
-                        at:,
-                        text: String.from(heap, ".await()"),
-                        message: message.move(),
-                    ),
+                    fix: Fix.Put(at:, text: String.from(heap, ".await()")),
                 )
             },
             .Mut(name) => {
@@ -274,11 +292,11 @@ impl Offers {
                         heap,
                         "Declare `${&text[name.start()..name.end()]}` by `mut`",
                     ),
-                    work: Work.Put(at:, text: put.move(), message: message.move()),
+                    fix: Fix.Put(at:, text: put.move()),
                 )
             },
         }
-        self.fix(module, title.move(), work.move())
+        self.fix(module, title.move(), fix.move(), message.as_str())
     }
 
     fn refactor(self: &mut Self, module: ModuleId, refactoring: Refactoring, selection: Span) {
@@ -294,7 +312,7 @@ impl Offers {
         )
     }
 
-    fn fix(self: &mut Self, module: ModuleId, title: String, work: Work) {
+    fn fix(self: &mut Self, module: ModuleId, title: String, fix: Fix, message: &Str) {
         // One place may be wrong in the same way twice.
         if self.actions.iter().any(|one| one.title == title) {
             return
@@ -306,7 +324,7 @@ impl Offers {
                 is_preferred: false,
                 file: self.file,
                 module:,
-                work: work.move(),
+                work: Work.Fix(fix: fix.move(), message: String.from(self.program.heap, message)),
             ),
         )
     }
@@ -362,8 +380,7 @@ impl Offers {
     fn bring_in_path(self: &mut Self, from: ModuleId, path: &Str, message: &Str) {
         let heap = self.program.heap
         let title = String.from(heap, "Add `use ${path}`")
-        let work = Work.BringIn(path: String.from(heap, path), message: String.from(heap, message))
-        self.fix(from, title.move(), work.move())
+        self.fix(from, title.move(), Fix.BringIn(String.from(heap, path)), message)
     }
 }
 
@@ -371,41 +388,16 @@ impl Action {
     /// The changes it is, or why it is none.
     export fn tried(self: &Self, program: &Program) -> Result[Tried, String] {
         mut rewrite = Rewrite.new(program, self.file, self.module)
-        let message = match &self.work {
-            .BringIn(path:, message:) => {
-                rewrite.bring_in(path.as_str())
-                message
-            },
-            .Arms(at:, message:) => {
-                write_arms(program, self.file, *at, &mut rewrite)?
-                message
-            },
-            .Trait(def:, message:) => {
-                rewrite.name(*def)?
-                message
-            },
-            .Functions(at:, functions:, message:) => {
-                write_functions(program, self.file, *at, functions.as_slice(), &mut rewrite)?
-                message
-            },
-            .Fields(at:, fields:, message:) => {
-                write_fields(program, self.file, *at, fields.as_slice(), &mut rewrite)?
-                message
-            },
-            .Effect(used:, user:, message:) => {
-                write_effect(program, *used, *user, &mut rewrite)?
-                message
-            },
-            .Put(at:, text:, message:) => {
-                rewrite.put(*at, String.from(program.heap, text.as_str()))
-                message
+        match &self.work {
+            .Fix(fix:, message:) => {
+                fix.write(program, self.file, &mut rewrite)?
+                let trial = Trial.written(program, rewrite.standing(), message.as_str())
+                Ok(Tried(changes: rewrite.finish()?, trial: trial.move()))
             },
             .Refactor(refactoring:, selection:) => {
-                return self.refactored(program, *refactoring, *selection, rewrite.move())
+                self.refactored(program, *refactoring, *selection, rewrite.move())
             },
         }
-        let trial = Trial.written(program, rewrite.standing(), message.as_str())
-        Ok(Tried(changes: rewrite.finish()?, trial: trial.move()))
     }
 
     fn refactored(

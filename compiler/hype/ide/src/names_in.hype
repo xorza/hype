@@ -1,0 +1,15 @@
+use core.iter.Iterator
+use source.span.Span
+use syntax.token.TokenKind
+use syntax.tokens.{Tokens, token_text}
+
+/// Whether a name at `at` of `text`, whose tokens are `tokens`, is `name`.
+pub fn names_in(tokens: &Tokens, text: &Str, at: Span, name: &Str) -> bool {
+    tokens.ids().any(|token| {
+        let start = tokens.get(token).start
+        at.start() <= start &&
+            start < at.end() &&
+            tokens.kind_at(token.index()) == TokenKind.Ident &&
+            token_text(tokens, text, token) == name
+    })
+}

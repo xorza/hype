@@ -1,6 +1,5 @@
 //! A `match` of an `Option` as an `else`, and of a `Result` as a `catch`.
 
-use core.cmp.Eq
 use form.{Form, Side, Written}
 use rewrite.Rewrite
 use sema.code.tested.{Fallible, Matched, two_arms}
@@ -55,9 +54,6 @@ pub fn write_fallback(
         written.value(last, Side.Fallback)
         written.put(Node.Else(value:, otherwise: last), rewrite)
         return Some(())
-    }
-    if !(arm.may_end_block || ast.node(last) is .Block(_)) {
-        return None
     }
     written.text(" catch ")
     if arm.test.binds {

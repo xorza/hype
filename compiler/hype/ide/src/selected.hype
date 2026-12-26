@@ -74,8 +74,7 @@ impl Selected {
     pub fn nodes(self: &Self) -> Vec[NodeId] {
         let ast = self.ast()
         mut nodes = Vec.new(self.program.heap)
-        for nth in 0..ast.node_count() {
-            let node = NodeId.new(nth)
+        for node in ast.ids() {
             if ast.first_token(node) == self.first && ast.last_token(node) == self.last {
                 nodes.push(node)
             }
@@ -86,8 +85,7 @@ impl Selected {
     /// The statements of one block that are all of it.
     pub fn statements(self: &Self) -> Option[Statements] {
         let ast = self.ast()
-        for nth in 0..ast.node_count() {
-            let block = NodeId.new(nth)
+        for block in ast.ids() {
             let statements = match ast.node(block) {
                 .Block(statements) => ast.list(statements),
                 _ => { continue },
@@ -110,8 +108,7 @@ impl Selected {
     pub fn statement(self: &Self) -> Option[Statements] {
         let ast = self.ast()
         mut found: Option[(statements: Statements, len: usize)] = None
-        for nth in 0..ast.node_count() {
-            let block = NodeId.new(nth)
+        for block in ast.ids() {
             let statements = match ast.node(block) {
                 .Block(statements) => ast.list(statements),
                 _ => { continue },

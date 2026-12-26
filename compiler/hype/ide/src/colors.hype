@@ -2,7 +2,6 @@
 
 use core.cmp.{Eq, Ord, Ordering}
 use core.fmt.Show
-use core.iter.Iterator
 use core.map.Map
 use core.marker.Copy
 use core.panic.panic
@@ -13,7 +12,7 @@ use sema.program.Program
 use sema.program.member_key.NodeKey
 use source.source_file.FileId
 use source.span.{Location, Span}
-use syntax.node.{Node, NodeId}
+use syntax.node.Node
 use syntax.token.{TokenId, TokenKind}
 
 @derive(Copy, Eq, Show)
@@ -119,8 +118,8 @@ fn kind_of(node: Node) -> NameKind {
 fn params_of(program: &Program, file: FileId) -> Set[TokenId] {
     mut params: Set[TokenId] = Set.new(program.heap)
     let ast = program.sources.ast(file)
-    for nth in 0..ast.node_count() {
-        match ast.node(NodeId.new(nth)) {
+    for node in ast.ids() {
+        match ast.node(node) {
             .Param(name:, ..) => params.insert(name).drop(),
             .ClosureParam(pattern:, ..) => if ast.node(pattern) is .Name | .MutBind(..) {
                 params.insert(ast.last_token(pattern)).drop()

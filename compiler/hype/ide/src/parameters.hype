@@ -1,12 +1,10 @@
 //! What a call that is written takes.
 
-use completion.in_one_line
-use core.cmp.Eq
-use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
 use hover.{docs_of, docs_text}
 use names.{def_of, definitions, named}
+use one_line.in_one_line
 use sema.program.Program
 use sema.program.builtin.Builtin
 use source.source_file.FileId
@@ -86,7 +84,7 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option[P
                 let name = token_text(of.tokens(), of_text, name)
                 if name == "self" && !is_named_through_type(program, file, written.name) {
                     // It stands before the dot, so the cursor is never at it.
-                    head.append(in_one_line(heap, source.slice(of.span(of_text, *param))).as_str())
+                    in_one_line(source.slice(of.span(of_text, *param)), &mut head)
                     continue
                 }
                 (name:, said: String.from(heap, source.slice(of.span(of_text, *param))))
@@ -111,19 +109,19 @@ export fn parameters(program: &Program, file: FileId, offset: usize) -> Option[P
             active = Some(all.len())
         }
         let start = head.len()
-        head.append(in_one_line(heap, said.as_str()).as_str())
+        in_one_line(said.as_str(), &mut head)
         all.push(Span.new(start, head.len()))
     }
     head.append(")")
     if ret is Some(ret) {
         head.append(" -> ")
-        head.append(in_one_line(heap, source.slice(of.span(of_text, ret))).as_str())
+        in_one_line(source.slice(of.span(of_text, ret)), &mut head)
     }
     for (word:, names:) in &[(word: " from ", names: from), (word: " uses ", names: used_effects)] {
         mut before = *word
         for name in of.list(*names) {
             head.append(before)
-            head.append(in_one_line(heap, source.slice(of.span(of_text, *name))).as_str())
+            in_one_line(source.slice(of.span(of_text, *name)), &mut head)
             before = ", "
         }
     }

@@ -1,7 +1,5 @@
 //! What the names of a checked file stand for, and where that is declared.
 
-use core.cmp.{Eq, Ord}
-use core.iter.Iterator
 use core.panic.panic
 use core.set.Set
 use core.vec.Vec
@@ -13,7 +11,7 @@ use sema.program.ty.TyId
 use source.source_file.FileId
 use source.span.{Location, Span}
 use syntax.ast.Ast
-use syntax.node.{Mutability, NodeId}
+use syntax.node.Mutability
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.Tokens
 
@@ -76,10 +74,8 @@ export fn definitions(program: &Program, file: FileId, offset: usize) -> Vec[Loc
 pub fn declared_at(program: &Program, meaning: Meaning) -> Option[Location] {
     Some(match meaning {
         .Declared(node) => {
-            program.token_location(
-                node.file,
-                declared_name(program.sources.ast(node.file), node.node),
-            )
+            let name = program.sources.ast(node.file).declared_name(node.node)
+            program.token_location(node.file, name else panic("what is meant has a name"))
         },
         .Binding(place) => program.token_location(place.file, place.token),
         .Module(module) => {
@@ -87,27 +83,6 @@ pub fn declared_at(program: &Program, meaning: Meaning) -> Option[Location] {
         },
         .Undeclared => return None,
     })
-}
-
-/// The name that a node which declares something has.
-fn declared_name(ast: &Ast, node: NodeId) -> TokenId {
-    match ast.node(node) {
-        .Fn(name:, ..) |
-        .Test(name:, ..) |
-        .Struct(name:, ..) |
-        .Enum(name:, ..) |
-        .Variant(name:, ..) |
-        .Trait(name:, ..) |
-        .Effect(name:, ..) |
-        .AssocType(name:, ..) |
-        .ComptimeLet(name:, ..) |
-        .ExternLet(name:, ..) |
-        .Labeled(name:, ..) |
-        .TypeParam(name:, ..) |
-        .ValueParam(name:, ..) => name,
-        .FieldDecl(name:, ..) => ast.first_token(name),
-        node => panic("${node.name()} declares no name"),
-    }
 }
 
 /// Where the type of each value that is meant at `offset` is declared: of a function, that of its result.
@@ -179,25 +154,37 @@ fn item_of(program: &Program, ty: TyId) -> Option[DefId] {
 /// The places in the file that mean one of what is meant at `offset`, its declaration among them, in the
 /// order they are in.
 export fn uses_in_file(program: &Program, file: FileId, offset: usize) -> Vec[Span] {
-    mut starts: Vec[usize] = Vec.new(program.heap)
     mut places: Vec[Span] = Vec.new(program.heap)
     let named = named(program, file, offset) else { return places }
-    let names = names_of(program, file) else { return places }
-    for name in names {
-        if named.meanings.iter().any(|meaning| *meaning == name.meaning) {
-            starts.push(name.start)
-        }
-    }
-    starts.as_mut_slice().sort()
-    let tokens = program.sources.ast(file).tokens()
-    for start in &starts {
-        let place = program.token_location(file, tokens.at(*start)).span
-        // Both of what a short name stands for may be meant.
-        if places.last() != Some(&place) {
-            places.push(place)
-        }
+    mut tokens: Vec[TokenId] = Vec.new(program.heap)
+    places_of(program, file, named.meanings.as_slice(), &mut tokens)
+    for token in &tokens {
+        places.push(program.token_location(file, *token).span)
     }
     places
+}
+
+/// Has `places` be the names of a file that stand for one of `meant`, in the order they are in.
+pub fn places_of(program: &Program, file: FileId, meant: &[Meaning], places: &mut Vec[TokenId]) {
+    places.clear()
+    let names = names_of(program, file) else { return }
+    let tokens = program.sources.ast(file).tokens()
+    for name in names {
+        if meant.contains(&name.meaning) {
+            places.push(tokens.at(name.start))
+        }
+    }
+    places.as_mut_slice().sort()
+    // Both of what a short name stands for may be meant.
+    mut count = 0_usize
+    for nth in 0..places.len() {
+        let place = places[nth]
+        if nth == 0 || place != places[count - 1] {
+            places[count] = place
+            count += 1
+        }
+    }
+    places.truncate(count)
 }
 
 /// The colon after a name that is short for a field and what it holds, or is taken apart to: `Point(x:)`.

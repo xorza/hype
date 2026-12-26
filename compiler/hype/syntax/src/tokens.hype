@@ -1,8 +1,9 @@
 //! The tokens of a text.
 
+use collections.id.Run
+use collections.table.Ids
 use core.alloc.Heap
 use core.cmp.Eq
-use core.iter.Iterator
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
@@ -60,8 +61,8 @@ impl Tokens {
         TokenId.new(low)
     }
 
-    export fn ids(self: &Self) -> Ids {
-        Ids(next: 0, end: self.count())
+    export fn ids(self: &Self) -> Ids[Token] {
+        Ids.of(Run.new(0, self.count()))
     }
 
     /// Appends the text the token of a `StrText`, a `LineEnd` or a `Char` node stands for to `out`.
@@ -90,21 +91,6 @@ impl Tokens {
 export fn token_text(tokens: &Tokens, text: &Str, id: TokenId) -> &Str from text {
     let span = tokens.span(text, id)
     &text[span.start()..span.end()]
-}
-
-/// The tokens of a text, one after another.
-export struct Ids { next: usize, end: usize }
-
-impl Iterator for Ids {
-    type Item = TokenId
-
-    fn next(self: &mut Self) -> Option[TokenId] {
-        if self.next == self.end {
-            return None
-        }
-        self.next += 1
-        Some(TokenId.new(self.next - 1))
-    }
 }
 
 test "a token is found by any offset in it" fn(heap: Heap) {

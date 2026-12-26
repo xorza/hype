@@ -215,10 +215,7 @@ fn other_comment(heap: Heap, before: Side, after: Side) -> Option[Span] {
 fn comments(heap: Heap, side: Side) -> Vec[Span] {
     let Side(ast:, text:) = side
     let tokens = ast.tokens()
-    let items = match ast.node(ast.root()) {
-        .File(items:, ..) => ast.list(items),
-        _ => &[],
-    }
+    let items = ast.items()
     let by_text = |a: &Span, b: &Span| { text[a.start()..a.end()].cmp(&text[b.start()..b.end()]) }
     mut item = 0_usize
     // Where the comments of the run of `use` lines here start.

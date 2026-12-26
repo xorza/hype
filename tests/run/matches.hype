@@ -67,6 +67,10 @@ fn early(n: i64, say: &fn(i64)) -> i64 {
     }
 }
 
+fn n_of(loud: &Loud) -> i64 {
+    loud.n
+}
+
 fn main()
         uses Out {
     all(|n| Out.print("end ${n}"))
@@ -88,6 +92,14 @@ fn all(say: &fn(i64))
         _, n if asked(n) => Out.print("second ${n}"),
         _, _ => Out.print("none"),
     }
+    // What the value of an arm makes ends with the arm, and not with the statement around the `match`.
+    let both = (match Some(20_i64) {
+        Some(n) => n + n_of(&Loud(n: 21, say:)),
+        None => 0,
+    }) ==
+        41 &&
+        asked(22)
+    Out.print(both)
     // What is matched is evaluated in the order written.
     mut n = 0_i64
     match add(&mut n), add(&mut n) {

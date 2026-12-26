@@ -1,6 +1,5 @@
 //! A value that is written where a name of it was read.
 
-use core.cmp.Eq
 use core.string.String
 use core.vec.Vec
 use edit.{Edit, Piece, splice}
@@ -97,11 +96,11 @@ impl StandIn {
 
     /// `*x` of what `&x` stands for is `x`, and `x.y` is of it too.
     fn met(self: &Self, ast: &Ast, parents: &Parents, name: NodeId) -> Met {
-        let whole = unwrapped(self.ast(), self.node)
+        let whole = self.ast().unwrapped(self.node)
         let met = Met(place: name, node: whole, meant: self.meant)
         let lent = match self.meant, self.ast().node(whole) {
             .Lent(_), _ => whole,
-            .AsWritten, .Unary(op: .Ref | .RefMut, operand:) => unwrapped(self.ast(), operand),
+            .AsWritten, .Unary(op: .Ref | .RefMut, operand:) => self.ast().unwrapped(operand),
             _, _ => return met,
         }
         if parents.of(name) is Some(above) {
@@ -134,14 +133,6 @@ pub fn typed(program: &Program, file: FileId, numbers: &[OpenNumber]) -> Vec[Edi
         edits.push(Edit(at:, pieces: Vec.from(heap, [Piece.Text(text.move())])))
     }
     edits
-}
-
-/// What is in the parentheses around a value.
-pub fn unwrapped(ast: &Ast, value: NodeId) -> NodeId {
-    match ast.node(value) {
-        .Paren(inner) => unwrapped(ast, inner),
-        _ => value,
-    }
 }
 
 /// Where a name is read: all of `name.move()` where that gives it away.

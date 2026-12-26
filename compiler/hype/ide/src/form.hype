@@ -1,7 +1,5 @@
 //! What the changes of a form share: where one is asked for, and how its parts are written again.
 
-use core.cmp.{Eq, Ord}
-use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
 use edit.Piece
@@ -83,8 +81,7 @@ impl Form {
     ) -> Option[Form] from program {
         let ast = program.sources.ast(file)
         let text = program.sources.files()[file].text()
-        for nth in 0..ast.node_count() {
-            let node = NodeId.new(nth)
+        for node in ast.ids() {
             if !is_one(ast.node(node)) {
                 continue
             }
@@ -127,14 +124,6 @@ impl Form {
                 _ => false,
             },
             None => false,
-        }
-    }
-
-    /// What is in the parentheses around a value.
-    pub fn inner(self: &Self, value: NodeId) -> NodeId {
-        match self.ast().node(value) {
-            .Paren(inner) => self.inner(inner),
-            _ => value,
         }
     }
 
@@ -184,7 +173,7 @@ impl Written {
 
     /// The value at `node`, in parentheses where it takes them at `side`.
     pub fn value(self: &mut Self, node: NodeId, side: Side) {
-        let node = self.form.inner(node)
+        let node = self.form.ast().unwrapped(node)
         let is_apart = side.is_apart(self.form.ast().node(node))
         if is_apart {
             self.text("(")

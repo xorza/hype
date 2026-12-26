@@ -1,7 +1,5 @@
 //! A part of a body that is written before it, by a name.
 
-use core.cmp.Eq
-use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
 use edit.Piece

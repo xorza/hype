@@ -1,6 +1,5 @@
 //! A `match` of two arms as an `if`.
 
-use core.cmp.Eq
 use form.{Form, Side, Written}
 use rewrite.Rewrite
 use selected.has_comment
@@ -35,11 +34,6 @@ pub fn write_if(
     }
     let (pattern:, then:) = parts_of(&form, tested)?
     let (pattern: _, then: otherwise) = parts_of(&form, other)?
-    let is_block = |node: NodeId| ast.node(node) is .Block(_)
-    if !(arms.first.may_end_block || is_block(if is_first { then } else { otherwise })) ||
-            !(arms.second.may_end_block || is_block(if is_first { otherwise } else { then })) {
-        return None
-    }
     mut written = Written.new(&form)
     written.text("if ")
     // A `bool` is its own test.
