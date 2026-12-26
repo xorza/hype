@@ -1,0 +1,231 @@
+//! What a person has at hand: a keyboard, a pointer and a touchscreen, each while it is plugged in.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.deque.Deque
+use core.{mem, target}
+use core.target.Os
+use cursor.Cursor
+use event.Event
+use linux.clipboard.Clipboard
+use linux.globals.Globals
+use linux.keyboard.Keyboard
+use linux.listener.Listener
+use linux.mouse.Mouse
+use linux.text_input.TextInput
+use linux.toplevel.Toplevel
+use linux.touch.Touch
+use platform.linux.wayland_protocol
+use platform.linux.wayland_protocol.{
+    WL_SEAT_CAPABILITY_KEYBOARD, WL_SEAT_CAPABILITY_POINTER, WL_SEAT_CAPABILITY_TOUCH, WlSeat,
+}
+use pointer.Place
+use window.WindowId
+
+/// Before this version events have no frames that say which belong together. It is of 2015.
+pub comptime SEAT_VERSION_MIN = 5_u32
+
+pub struct Seat {
+    heap: Heap,
+    listener: Listener,
+    object: WlSeat,
+    /// The registry's number of it.
+    pub name: u32,
+    keyboard: Option[Keyboard],
+    mouse: Option[Mouse],
+    touch: Option[Touch],
+    text_input: Option[TextInput],
+    pub clipboard: Option[Clipboard],
+    /// Of the last thing that the person did, by which the compositor knows what the program asks for it.
+    serial: u32,
+}
+
+impl Seat {
+    pub unsafe fn new(heap: Heap, listener: Listener, object: WlSeat, name: u32) -> Seat {
+        unsafe { listener.listen(object) }
+        Seat(
+            heap:,
+            listener:,
+            object:,
+            name:,
+            keyboard: None,
+            mouse: None,
+            touch: None,
+            text_input: None,
+            clipboard: None,
+            serial: 0,
+        )
+    }
+
+    pub unsafe fn end(self: Self, events: &mut Deque[Event]) {
+        mut seat = self.move()
+        unsafe {
+            seat.end_keyboard(events)
+            seat.end_mouse(events)
+            seat.end_touch(events)
+            if mem.replace(&mut seat.text_input, None) is Some(input) {
+                input.move().end(events)
+            }
+            if mem.replace(&mut seat.clipboard, None) is Some(clipboard) {
+                clipboard.move().end()
+            }
+            seat.object.release()
+        }
+    }
+
+    unsafe fn end_keyboard(self: &mut Self, events: &mut Deque[Event]) {
+        if mem.replace(&mut self.keyboard, None) is Some(keyboard) {
+            unsafe { keyboard.move().end(events) }
+        }
+    }
+
+    unsafe fn end_mouse(self: &mut Self, events: &mut Deque[Event]) {
+        if mem.replace(&mut self.mouse, None) is Some(mouse) {
+            unsafe { mouse.move().end(events) }
+        }
+    }
+
+    unsafe fn end_touch(self: &mut Self, events: &mut Deque[Event]) {
+        if mem.replace(&mut self.touch, None) is Some(touch) {
+            unsafe { touch.move().end(events) }
+        }
+    }
+
+    pub unsafe fn take(
+        self: &mut Self,
+        event: &wayland_protocol.Event,
+        globals: &Globals,
+        windows: &[Toplevel],
+        events: &mut Deque[Event],
+    ) {
+        unsafe {
+            match event {
+                .WlSeat(event: .Capabilities(capabilities), ..) => {
+                    self.equip(*capabilities, globals, events)
+                },
+                .WlKeyboard(event:, ..) => {
+                    if *event is .Key(serial:, ..) {
+                        self.serial = serial
+                    }
+                    if &mut self.keyboard is Some(keyboard) {
+                        keyboard.take(event, windows, events)
+                    }
+                },
+                .WlPointer(event:, ..) => {
+                    if *event is .Button(serial:, ..) {
+                        self.serial = serial
+                    }
+                    if &mut self.mouse is Some(mouse) {
+                        mouse.take(event, windows, events)
+                    }
+                },
+                .ZwpTextInputV3(event:, ..) => {
+                    if &mut self.text_input is Some(input) {
+                        input.take(event, windows, events)
+                    }
+                },
+                .WlDataDevice(..) => self.tell_clipboard(event),
+                .WlDataOffer(..) => self.tell_clipboard(event),
+                .WlDataSource(..) => self.tell_clipboard(event),
+                .WlTouch(event:, ..) => {
+                    if *event is .Down(serial:, ..) {
+                        self.serial = serial
+                    }
+                    if &mut self.touch is Some(touch) {
+                        touch.take(event, windows, events)
+                    }
+                },
+                _ => { },
+            }
+        }
+    }
+
+    unsafe fn tell_clipboard(self: &mut Self, event: &wayland_protocol.Event) {
+        if &mut self.clipboard is Some(clipboard) {
+            unsafe { clipboard.take(event) }
+        }
+    }
+
+    /// Takes what was plugged in and gives up what is gone. What the seat has besides is there from the first call on, as all
+    /// globals are known by then.
+    unsafe fn equip(
+        self: &mut Self,
+        capabilities: u32,
+        globals: &Globals,
+        events: &mut Deque[Event],
+    ) {
+        unsafe {
+            if capabilities & WL_SEAT_CAPABILITY_KEYBOARD == 0 {
+                self.end_keyboard(events)
+            } else if self.keyboard is None {
+                let object = self.object.get_keyboard()
+                self.listener.listen(object)
+                self.keyboard = Some(Keyboard.new(self.heap, object))
+            }
+            if capabilities & WL_SEAT_CAPABILITY_POINTER == 0 {
+                self.end_mouse(events)
+            } else if self.mouse is None {
+                let object = self.object.get_pointer()
+                self.listener.listen(object)
+                self.mouse = Some(Mouse.new(object, globals))
+            }
+            if capabilities & WL_SEAT_CAPABILITY_TOUCH == 0 {
+                self.end_touch(events)
+            } else if self.touch is None {
+                let object = self.object.get_touch()
+                self.listener.listen(object)
+                self.touch = Some(Touch.new(self.heap, object))
+            }
+            if self.text_input is None && globals.text_inputs is Some(inputs) {
+                let object = inputs.get_text_input(self.object)
+                self.listener.listen(object)
+                self.text_input = Some(TextInput.new(self.heap, object))
+            }
+            if self.clipboard is None && globals.data_devices is Some(manager) {
+                let device = manager.get_data_device(self.object)
+                self.clipboard = Some(Clipboard.new(self.heap, self.listener, manager, device))
+            }
+        }
+    }
+
+    /// Tells again of a key that is held.
+    pub fn repeat(self: &mut Self, now_ns: u64, events: &mut Deque[Event]) {
+        if &mut self.keyboard is Some(keyboard) {
+            keyboard.repeat(now_ns, events)
+        }
+    }
+
+    /// How long until `repeat` has something to tell.
+    pub fn left_ns(self: &Self, now_ns: u64) -> Option[u64] {
+        match &self.keyboard {
+            Some(keyboard) => keyboard.left_ns(now_ns),
+            None => None,
+        }
+    }
+
+    pub unsafe fn set_cursor(self: &Self, window: WindowId, cursor: Cursor) {
+        if &self.mouse is Some(mouse) {
+            unsafe { mouse.set_cursor(window, cursor) }
+        }
+    }
+
+    /// The text area of `window` is another.
+    pub unsafe fn set_text_area(self: &mut Self, window: &Toplevel, events: &mut Deque[Event]) {
+        if &mut self.text_input is Some(input) {
+            unsafe { input.set_area(window, events) }
+        }
+    }
+
+    pub unsafe fn set_clipboard(self: &mut Self, text: &Str) {
+        if &mut self.clipboard is Some(clipboard) {
+            unsafe { clipboard.give(text, self.serial) }
+        }
+    }
+
+    pub unsafe fn warp_pointer(self: &Self, globals: &Globals, window: &Toplevel, to: Place) {
+        if &self.mouse is Some(mouse) && globals.pointer_warp is Some(warps) {
+            unsafe { mouse.warp(warps, window, to) }
+        }
+    }
+}

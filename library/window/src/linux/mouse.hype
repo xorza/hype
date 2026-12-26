@@ -1,0 +1,219 @@
+//! The pointer of a seat, whether a mouse or a touchpad moves it.
+
+@when(target.os == Os.Linux) module
+
+use core.deque.Deque
+use core.marker.Copy
+use core.target
+use core.target.Os
+use cursor.Cursor
+use event.Event
+use linux.globals.Globals
+use linux.toplevel.{Toplevel, window_of}
+use platform.linux.wayland_protocol
+use platform.linux.wayland_protocol.{
+    WL_POINTER_AXIS_HORIZONTAL_SCROLL, WL_POINTER_BUTTON_STATE_PRESSED, WlPointer, WlPointerEvent,
+    WpCursorShapeDeviceV1, WpPointerWarpV1,
+}
+use pointer.{Button, Place, Scroll}
+use window.WindowId
+
+pub struct Mouse {
+    object: WlPointer,
+    shapes: Option[WpCursorShapeDeviceV1],
+    over: Option[Over],
+    /// What the wheel or the fingers did since the last `frame`.
+    scrolled: Scrolled,
+}
+
+/// The window that the pointer is over. By the serial the compositor knows that a request is of it.
+@derive(Copy)
+struct Over { window: WindowId, serial: u32 }
+
+@derive(Copy)
+struct Scrolled {
+    points: (x: f64, y: f64) = (x: 0.0, y: 0.0),
+    /// 120 for a notch.
+    parts: (x: i32, y: i32) = (x: 0, y: 0),
+}
+
+impl Mouse {
+    pub unsafe fn new(object: WlPointer, globals: &Globals) -> Mouse {
+        let shapes = match globals.cursor_shapes {
+            Some(shapes) => Some(unsafe { shapes.get_pointer(object) }),
+            None => None,
+        }
+        Mouse(object:, shapes:, over: None, scrolled: Scrolled())
+    }
+
+    pub unsafe fn end(self: Self, events: &mut Deque[Event]) {
+        if self.over is Some(over) {
+            events.push_back(Event.PointerLeft(over.window))
+        }
+        unsafe {
+            if self.shapes is Some(shapes) {
+                shapes.destroy()
+            }
+            self.object.release()
+        }
+    }
+
+    pub unsafe fn take(
+        self: &mut Self,
+        event: &WlPointerEvent,
+        windows: &[Toplevel],
+        events: &mut Deque[Event],
+    ) {
+        match *event {
+            .Enter(serial:, surface:, surface_x:, surface_y:) => {
+                if window_of(windows, surface) is Some(window) {
+                    self.over = Some(Over(window: window.id, serial:))
+                    unsafe { self.show(window.cursor) }
+                    let place = Place(x: surface_x, y: surface_y)
+                    events.push_back(Event.PointerMoved(window: window.id, place:))
+                }
+            },
+            .Leave(..) => {
+                if self.over is Some(over) {
+                    events.push_back(Event.PointerLeft(over.window))
+                }
+                self.over = None
+            },
+            .Motion(surface_x:, surface_y:, ..) => {
+                if self.over is Some(over) {
+                    let place = Place(x: surface_x, y: surface_y)
+                    events.push_back(Event.PointerMoved(window: over.window, place:))
+                }
+            },
+            .Button(button:, state:, ..) => {
+                if self.over is Some(over) {
+                    let is_down = state == WL_POINTER_BUTTON_STATE_PRESSED
+                    let button = button_of(button)
+                    events.push_back(Event.Pressed(window: over.window, button:, is_down:))
+                }
+            },
+            .Axis(axis:, value:, ..) => {
+                if axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL {
+                    self.scrolled.points.x += value
+                } else {
+                    self.scrolled.points.y += value
+                }
+            },
+            .AxisValue120(axis:, value120:) => self.turn(axis, value120),
+            // Of a compositor that does not know parts of a notch, which sends no `AxisValue120`.
+            .AxisDiscrete(axis:, discrete:) => self.turn(axis, discrete * 120),
+            .Frame => {
+                if self.over is Some(over) && self.scrolled.take() is Some(by) {
+                    events.push_back(Event.Scrolled(window: over.window, by:))
+                }
+            },
+            _ => { },
+        }
+    }
+
+    fn turn(self: &mut Self, axis: u32, parts: i32) {
+        if axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL {
+            self.scrolled.parts.x += parts
+        } else {
+            self.scrolled.parts.y += parts
+        }
+    }
+
+    /// Has the pointer look like `cursor`, where it is over `window`.
+    pub unsafe fn set_cursor(self: &Self, window: WindowId, cursor: Cursor) {
+        if self.over is Some(over) && over.window == window {
+            unsafe { self.show(cursor) }
+        }
+    }
+
+    unsafe fn show(self: &Self, cursor: Cursor) {
+        let over = self.over else { return }
+        unsafe {
+            match shape_of(cursor) {
+                Some(shape) => {
+                    if self.shapes is Some(shapes) {
+                        shapes.set_shape(over.serial, shape)
+                    }
+                },
+                None => self.object.set_cursor(over.serial, None, 0, 0),
+            }
+        }
+    }
+
+    pub unsafe fn warp(self: &Self, warps: WpPointerWarpV1, window: &Toplevel, to: Place) {
+        if self.over is Some(over) && over.window == window.id {
+            unsafe { warps.warp_pointer(window.surface, self.object, to.x, to.y, over.serial) }
+        }
+    }
+}
+
+impl Scrolled {
+    /// What there was since the last time. A wheel says points too, which are the compositor's guess.
+    fn take(self: &mut Self) -> Option[Scroll] {
+        let Scrolled(points:, parts:) = *self
+        *self = Scrolled()
+        if parts.x != 0 || parts.y != 0 {
+            Some(Scroll.Notches(x: f64.from(parts.x) / 120.0, y: f64.from(parts.y) / 120.0))
+        } else if points.x != 0.0 || points.y != 0.0 {
+            Some(Scroll.Points(x: points.x, y: points.y))
+        } else {
+            None
+        }
+    }
+}
+
+/// The button by its number in `linux/input-event-codes.h`. Mice say the two at the side by one pair of numbers or the other.
+fn button_of(number: u32) -> Button {
+    match number {
+        0x110 => Button.Left,
+        0x111 => Button.Right,
+        0x112 => Button.Middle,
+        0x113 => Button.Back,
+        0x114 => Button.Forward,
+        0x115 => Button.Forward,
+        0x116 => Button.Back,
+        _ => Button.Other(number),
+    }
+}
+
+/// The number of `wp_cursor_shape_device_v1.shape`, or None for the one that is not seen.
+fn shape_of(cursor: Cursor) -> Option[u32] {
+    let shape = match cursor {
+        .Hidden => return None,
+        .Default => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT,
+        .ContextMenu => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CONTEXT_MENU,
+        .Help => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_HELP,
+        .Pointer => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER,
+        .Progress => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_PROGRESS,
+        .Wait => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_WAIT,
+        .Cell => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CELL,
+        .Crosshair => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CROSSHAIR,
+        .Text => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_TEXT,
+        .VerticalText => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_VERTICAL_TEXT,
+        .Alias => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_ALIAS,
+        .Copy => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_COPY,
+        .Move => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_MOVE,
+        .NoDrop => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NO_DROP,
+        .NotAllowed => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NOT_ALLOWED,
+        .Grab => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRAB,
+        .Grabbing => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRABBING,
+        .EResize => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_E_RESIZE,
+        .NResize => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_N_RESIZE,
+        .NeResize => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NE_RESIZE,
+        .NwResize => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NW_RESIZE,
+        .SResize => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_S_RESIZE,
+        .SeResize => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_SE_RESIZE,
+        .SwResize => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_SW_RESIZE,
+        .WResize => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_W_RESIZE,
+        .EwResize => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE,
+        .NsResize => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NS_RESIZE,
+        .NeswResize => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE,
+        .NwseResize => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE,
+        .ColResize => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_COL_RESIZE,
+        .RowResize => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_ROW_RESIZE,
+        .AllScroll => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_ALL_SCROLL,
+        .ZoomIn => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_ZOOM_IN,
+        .ZoomOut => wayland_protocol.WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_ZOOM_OUT,
+    }
+    Some(shape)
+}

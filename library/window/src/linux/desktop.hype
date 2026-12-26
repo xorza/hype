@@ -4,27 +4,34 @@
 
 use core.alloc.Heap
 use core.box.Box
+use core.cmp.min
 use core.deque.Deque
 use core.iter.Iterator
+use core.{mem, target}
 use core.ops.Destroy
 use core.panic.{assert, panic}
 use core.string.String
-use core.target
 use core.target.Os
 use core.vec.Vec
+use cursor.Cursor
 use desktop_error.DesktopError
 use event.Event
+use feature.Feature
 use linux.alarm
 use linux.globals.Globals
 use linux.listener.Listener
+use linux.seat.{SEAT_VERSION_MIN, Seat}
 use linux.shared_surface.{SharedDisplay, SharedSurface}
+use linux.text_input.KeptArea
 use linux.toplevel.Toplevel
 use placed.{end_placed, room}
 use platform.linux.{system, wayland, wayland_protocol}
-use platform.linux.wayland.{wl_argument, wl_message}
+use platform.linux.wayland.{bind, text, wl_argument, wl_message}
 use platform.linux.wayland_protocol.{Object, WlDisplay, WlRegistry, WlRegistryEvent}
 use platform.surface.{Pixels, Surface}
+use pointer.Place
 use system.Alarm
+use text_area.TextArea
 use waker.Waker
 use window.{WindowId, WindowOptions}
 use windows.Windows
@@ -38,9 +45,13 @@ struct State {
     listener: Listener,
     registry: WlRegistry,
     globals: Globals,
+    /// The first there is: a second one is for a second person at the same screen.
+    seat: Option[Seat],
     windows: Vec[Toplevel],
     events: Deque[Event],
     waker: Waker,
+    /// What `poll` waits for, refilled at each turn.
+    files: Vec[system.pollfd],
     window_next: u64,
     is_stopped: bool,
 }
@@ -89,18 +100,23 @@ unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result[(), De
             }
         }
         // What was dispatched there may be all that there was to wait for.
-        let timeout_ms = if is_done(&*state) { 0 } else { -1_i32 }
+        let timeout_ms = if is_done(&*state) { 0 } else { (*state).left_ms() }
         let is_full = wayland.wl_display_flush(display) < 0 && system.errno() == system.EAGAIN
         let of_display = if is_full { system.POLLIN | system.POLLOUT } else { system.POLLIN }
         let alarm_file = (*state).waker.alarm().number
-        mut files = [
-            system.pollfd(fd: wayland.wl_display_get_fd(display), events: of_display),
-            system.pollfd(fd: alarm_file, events: system.POLLIN),
-        ]
+        let files = &mut (*state).files
+        files.clear()
+        files.push(system.pollfd(fd: wayland.wl_display_get_fd(display), events: of_display))
+        files.push(system.pollfd(fd: alarm_file, events: system.POLLIN))
+        if &(*state).seat is Some(seat) && &seat.clipboard is Some(clipboard) {
+            clipboard.watch(files)
+        }
         // A signal ends it early, and the caller waits again.
-        let ready = system.poll(files.as_mut_slice().as_mut_ptr(), 2, timeout_ms)
+        let ready = system.poll(files.as_mut_slice().as_mut_ptr(), files.len(), timeout_ms)
+        let has_display = ready > 0 && files[0].revents & !system.POLLOUT != 0
+        let has_pipe = ready > 0 && files.as_slice()[2..].iter().any(|it| it.revents != 0)
         // An end of the connection is read too, which tells why.
-        if ready > 0 && files[0].revents & !system.POLLOUT != 0 {
+        if has_display {
             if wayland.wl_display_read_events(display) < 0 {
                 fail lost(display)
             }
@@ -109,6 +125,13 @@ unsafe fn wait(state: *mut State, is_done: &fn(&State) -> bool) -> Result[(), De
         }
         if wayland.wl_display_dispatch_pending(display) < 0 {
             fail lost(display)
+        }
+        // After what was read: the key may be up.
+        if &mut (*state).seat is Some(seat) {
+            seat.repeat(system.monotonic_ns(), &mut (*state).events)
+            if has_pipe && &mut seat.clipboard is Some(clipboard) {
+                clipboard.go_on(&mut (*state).events)
+            }
         }
         if alarm.take(alarm_file) {
             (*state).events.push_back(Event.Woken)
@@ -148,9 +171,11 @@ impl State {
                     listener:,
                     registry:,
                     globals: Globals.new(),
+                    seat: None,
                     windows: Vec.new(heap),
                     events: Deque.new(heap),
                     waker: Waker.new(heap, raised.move()),
+                    files: Vec.new(heap),
                     // So no window of an earlier session has the number of one of this.
                     window_next: system.monotonic_ns(),
                     is_stopped: false,
@@ -162,6 +187,7 @@ impl State {
 
     unsafe fn end(state: *mut State) {
         unsafe {
+            (*state).end_seat()
             (*state).globals.end()
             (*state).registry.destroy()
             let display = (*state).shared_display
@@ -174,8 +200,29 @@ impl State {
         unsafe {
             match event {
                 .WlRegistry(object:, event: .Global(name:, interface:, version:)) => {
-                    self.globals.add(&self.listener, object, name, interface, version)
+                    let interface = text(interface)
+                    if interface == "wl_seat" {
+                        if self.seat is None && version >= SEAT_VERSION_MIN {
+                            let object = bind(object, name, version)
+                            self.seat = Some(Seat.new(self.heap, self.listener, object, name))
+                        }
+                    } else {
+                        self.globals.add(&self.listener, object, name, interface, version)
+                    }
                 },
+                .WlRegistry(event: .GlobalRemove(name), ..) => {
+                    if &self.seat is Some(seat) && seat.name == name {
+                        self.end_seat()
+                    }
+                },
+                .WlSeat(..) => self.tell_seat(&event),
+                .WlKeyboard(..) => self.tell_seat(&event),
+                .WlPointer(..) => self.tell_seat(&event),
+                .WlTouch(..) => self.tell_seat(&event),
+                .WlDataDevice(..) => self.tell_seat(&event),
+                .WlDataOffer(..) => self.tell_seat(&event),
+                .WlDataSource(..) => self.tell_seat(&event),
+                .ZwpTextInputV3(..) => self.tell_seat(&event),
                 .XdgWmBase(object:, event: .Ping(serial)) => object.pong(serial),
                 _ => match self.windows.iter_mut().find(|it| it.is_of(&event)) {
                     Some(window) => window.take(&event),
@@ -186,10 +233,38 @@ impl State {
         }
     }
 
+    unsafe fn tell_seat(self: &mut Self, event: &wayland_protocol.Event) {
+        if &mut self.seat is Some(seat) {
+            unsafe { seat.take(event, &self.globals, self.windows.as_slice(), &mut self.events) }
+        }
+    }
+
+    unsafe fn end_seat(self: &mut Self) {
+        if mem.replace(&mut self.seat, None) is Some(seat) {
+            unsafe { seat.move().end(&mut self.events) }
+        }
+    }
+
+    /// How long nothing is due by itself, as `poll` takes it: -1 for ever.
+    fn left_ms(self: &Self) -> i32 {
+        if &self.seat is Some(seat) && seat.left_ns(system.monotonic_ns()) is Some(left_ns) {
+            // Up, so it is due once the time is over.
+            return i32.from(min((left_ns + 999_999) / 1_000_000, LEFT_MS_MAX))
+        }
+        -1
+    }
+
     /// What is to be told next.
     fn next_event(self: &mut Self) -> Option[Event] {
-        if self.events.pop_front() is Some(event) {
-            return Some(event.move())
+        while self.events.pop_front() is Some(event) {
+            // Not of a window that was closed since.
+            let is_told = match event.window() {
+                Some(id) => self.windows.iter().any(|it| it.id == id),
+                None => true,
+            }
+            if is_told {
+                return Some(event.move())
+            }
         }
         for window in &mut *self.windows.as_mut_slice() {
             if window.next_event() is Some(event) {
@@ -212,6 +287,8 @@ impl State {
     }
 }
 
+/// The longest that `poll` is asked to wait where something is due.
+comptime LEFT_MS_MAX = 60_000_u64
 comptime FOREIGN = "a window is asked for with a session that did not open it"
 
 /// Who has the state, and ends it.
@@ -243,6 +320,8 @@ impl Windows for LinuxWindows {
                             Some(window) => window.end_draw(),
                             None => { },
                         }
+                        // A window with no picture may ask for the next one at once, and the compositor is heard all the same.
+                        break
                     }
                 }
                 wait(self.state, |state| state.has_event())?
@@ -256,6 +335,35 @@ impl Windows for LinuxWindows {
 
     fn waker(self: &Self) -> Waker {
         unsafe { (*self.state).waker.clone() }
+    }
+
+    fn has(self: &Self, feature: Feature) -> bool {
+        let globals = unsafe { &(*self.state).globals }
+        match feature {
+            .Cursors => globals.cursor_shapes is Some(_),
+            .PointerWarp => globals.pointer_warp is Some(_),
+            .Clipboard => globals.data_devices is Some(_),
+            .TextInput => globals.text_inputs is Some(_),
+        }
+    }
+
+    fn set_clipboard(self: &mut Self, text: &Str) {
+        unsafe {
+            if &mut (*self.state).seat is Some(seat) {
+                seat.set_clipboard(text)
+            }
+        }
+    }
+
+    fn ask_clipboard(self: &mut Self) {
+        unsafe {
+            let state = &mut *self.state
+            if &mut state.seat is Some(seat) && &mut seat.clipboard is Some(clipboard) {
+                clipboard.ask(&mut state.events)
+            } else {
+                state.events.push_back(Event.ClipboardRead(None))
+            }
+        }
     }
 
     fn open(self: &mut Self, options: &WindowOptions) -> Result[WindowId, DesktopError] {
@@ -306,6 +414,46 @@ impl Windows for LinuxWindows {
 
     fn set_title(self: &mut Self, window: WindowId, title: &Str) {
         unsafe { (*self.state).window(window).set_title(title) }
+    }
+
+    fn set_cursor(self: &mut Self, window: WindowId, cursor: Cursor) {
+        unsafe {
+            let state = &mut *self.state
+            state.window_mut(window).cursor = cursor
+            if &state.seat is Some(seat) {
+                seat.set_cursor(window, cursor)
+            }
+        }
+    }
+
+    fn warp_pointer(self: &mut Self, window: WindowId, to: Place) {
+        unsafe {
+            let state = &*self.state
+            if &state.seat is Some(seat) {
+                seat.warp_pointer(&state.globals, state.window(window), to)
+            }
+        }
+    }
+
+    fn set_text_area(self: &mut Self, window: WindowId, area: Option[&TextArea]) {
+        unsafe {
+            let state = &mut *self.state
+            let kept = match area {
+                Some(area) => Some(KeptArea.new(state.heap, area)),
+                None => None,
+            }
+            let window = state.windows.iter_mut().find(|it| it.id == window) else {
+                panic("${FOREIGN}")
+            }
+            // Many programs say it with each picture.
+            if window.text_area == kept {
+                return
+            }
+            window.text_area = kept.move()
+            if &mut state.seat is Some(seat) {
+                seat.set_text_area(window, &mut state.events)
+            }
+        }
     }
 
     fn ask_redraw(self: &mut Self, window: WindowId) {

@@ -3,9 +3,12 @@
 use core.cmp.Eq
 use core.fmt.Show
 use core.marker.Copy
+use cursor.Cursor
 use geometry.Points
 use platform.surface.{Pixels, Surface}
+use pointer.Place
 use session.Session
+use text_area.TextArea
 
 /// Which window an event is of.
 @derive(Copy, Eq, Show)
@@ -45,6 +48,23 @@ impl Window {
 
     export fn set_title(self: &Self, session: &mut Session, title: &Str) {
         session.windows.set_title(self.id, title)
+    }
+
+    /// What the pointer looks like while it is over the window, which is `Cursor.Default` at first.
+    export fn set_cursor(self: &Self, session: &mut Session, cursor: Cursor) {
+        session.windows.set_cursor(self.id, cursor)
+    }
+
+    /// Moves the pointer to a place in the window that it is over. The desktop may leave it where it is.
+    export fn warp_pointer(self: &Self, session: &mut Session, to: Place) {
+        session.windows.warp_pointer(self.id, to)
+    }
+
+    /// Where the person types in the window, or None where they do not. It turns a method of input on, which then may send
+    /// `Event.Text`, `Event.Composing` and `Event.DeleteAround`; what the keys type comes without it too. Said again
+    /// whenever the caret moves or the text changes.
+    export fn set_text_area(self: &Self, session: &mut Session, area: Option[&TextArea]) {
+        session.windows.set_text_area(self.id, area)
     }
 
     /// Has the program told to draw it, by one `Event.Redraw`, when the system next wants a picture. A program that

@@ -8,11 +8,13 @@ use core.marker.Copy
 use core.string.String
 use core.target
 use core.target.Os
+use cursor.Cursor
 use event.Event
 use linux.globals.Globals
 use linux.listener.Listener
 use linux.shape.{Extent, Pace, Shape}
 use linux.shared_surface.{SharedDisplay, SharedSurface}
+use linux.text_input.KeptArea
 use platform.linux.wayland_protocol
 use platform.linux.wayland_protocol.{
     Object, WlCallback, WlSurface, WpFractionalScaleV1, WpViewport, XDG_TOPLEVEL_STATE_ACTIVATED,
@@ -27,7 +29,11 @@ pub struct Toplevel {
     heap: Heap,
     listener: Listener,
     shared: *mut SharedSurface,
-    surface: WlSurface,
+    pub surface: WlSurface,
+    /// What the pointer looks like over it.
+    pub cursor: Cursor,
+    /// Where the person types in it.
+    pub text_area: Option[KeptArea],
     xdg_surface: XdgSurface,
     toplevel: XdgToplevel,
     decoration: Option[ZxdgToplevelDecorationV1],
@@ -92,6 +98,8 @@ impl Toplevel {
                 listener:,
                 shared: SharedSurface.new(display, surface),
                 surface:,
+                cursor: Cursor.Default,
+                text_area: None,
                 xdg_surface:,
                 toplevel:,
                 decoration:,
@@ -265,4 +273,10 @@ impl Toplevel {
             }
         }
     }
+}
+
+/// The window of a surface that an event is of: None where it was closed meanwhile.
+pub fn window_of(windows: &[Toplevel], surface: Option[WlSurface]) -> Option[&Toplevel] {
+    let surface = surface?
+    windows.iter().find(|it| it.surface.is_same(surface))
 }

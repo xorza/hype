@@ -1,0 +1,320 @@
+//! What a method of input says of a seat, by `zwp_text_input_v3`.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.cmp.{Eq, max, min}
+use core.deque.Deque
+use core.marker.Copy
+use core.{mem, target}
+use core.panic.{assert, panic}
+use core.string.String
+use core.target.Os
+use event.Event
+use linux.toplevel.{Toplevel, window_of}
+use platform.linux.wayland.text
+use platform.linux.wayland_protocol
+use platform.linux.wayland_protocol.{ZwpTextInputV3, ZwpTextInputV3Event}
+use text_area.{Around, Caret, TextArea, TextPurpose}
+use window.WindowId
+
+/// How many bytes `set_surrounding_text` takes.
+comptime AROUND_LEN_MAX = 4_000_usize
+
+pub struct TextInput {
+    heap: Heap,
+    object: ZwpTextInputV3,
+    /// The window that is typed into.
+    focus: Option[WindowId],
+    /// Whether the compositor was told of a text area of that window.
+    is_on: bool,
+    /// Whether the program shows a text that is not done.
+    is_composing: bool,
+    /// What `done` is to bring.
+    next: Next,
+}
+
+struct Next {
+    composing: Option[String] = None,
+    caret: Option[Caret] = None,
+    text: Option[String] = None,
+    before: usize = 0,
+    after: usize = 0,
+}
+
+/// A `TextArea` as the compositor is told of it, which is kept until the window is typed into.
+@derive(Eq)
+pub struct KeptArea {
+    /// The caret's.
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+    hint: u32,
+    purpose: u32,
+    around: Option[KeptAround],
+}
+
+/// A text that ends with a zero.
+@derive(Eq)
+struct KeptAround { text: String, caret: Caret }
+
+impl TextInput {
+    pub fn new(heap: Heap, object: ZwpTextInputV3) -> TextInput {
+        TextInput(heap:, object:, focus: None, is_on: false, is_composing: false, next: Next())
+    }
+
+    pub unsafe fn end(self: Self, events: &mut Deque[Event]) {
+        mut input = self.move()
+        input.leave(events)
+        unsafe { input.object.destroy() }
+    }
+
+    pub unsafe fn take(
+        self: &mut Self,
+        event: &ZwpTextInputV3Event,
+        windows: &[Toplevel],
+        events: &mut Deque[Event],
+    ) {
+        unsafe {
+            match *event {
+                .Enter(surface) => {
+                    if window_of(windows, surface) is Some(window) {
+                        self.focus = Some(window.id)
+                        self.is_on = false
+                        if &window.text_area is Some(area) {
+                            self.show(area)
+                        }
+                    }
+                },
+                .Leave(_) => self.leave(events),
+                .PreeditString(text: composing, cursor_begin:, cursor_end:) => {
+                    let composing = composing else { return }
+                    let composing = text(composing)
+                    self.next.caret = caret_in(composing, cursor_begin, cursor_end)
+                    self.next.composing = Some(String.from(self.heap, composing))
+                },
+                .CommitString(done) => {
+                    let done = done else { return }
+                    self.next.text = Some(String.from(self.heap, text(done)))
+                },
+                .DeleteSurroundingText(before_length:, after_length:) => {
+                    self.next.before = usize.from(before_length)
+                    self.next.after = usize.from(after_length)
+                },
+                .Done(_) => self.done(events),
+            }
+        }
+    }
+
+    /// Tells what the last events said, in the order that the protocol has for them.
+    fn done(self: &mut Self, events: &mut Deque[Event]) {
+        let Next(composing:, caret:, text:, before:, after:) = mem.replace(&mut self.next, Next())
+        let window = self.focus else { return }
+        // Of a text area that is gone.
+        if !self.is_on {
+            return
+        }
+        let composing = composing.move() else String.new(self.heap)
+        let text = text.move() else String.new(self.heap)
+        let is_changed = before > 0 || after > 0 || !text.is_empty()
+        if is_changed || composing.is_empty() {
+            self.end_composing(events)
+        }
+        if before > 0 || after > 0 {
+            events.push_back(Event.DeleteAround(window:, before:, after:))
+        }
+        if !text.is_empty() {
+            events.push_back(Event.Text(window:, text: text.move()))
+        }
+        if !composing.is_empty() {
+            self.is_composing = true
+            events.push_back(Event.Composing(window:, text: composing.move(), caret:))
+        }
+    }
+
+    fn leave(self: &mut Self, events: &mut Deque[Event]) {
+        self.end_composing(events)
+        self.focus = None
+        self.is_on = false
+        self.next = Next()
+    }
+
+    fn end_composing(self: &mut Self, events: &mut Deque[Event]) {
+        if self.is_composing && self.focus is Some(window) {
+            events.push_back(Event.Composing(window:, text: String.new(self.heap), caret: None))
+        }
+        self.is_composing = false
+    }
+
+    /// The window has another text area, or none.
+    pub unsafe fn set_area(self: &mut Self, window: &Toplevel, events: &mut Deque[Event]) {
+        if self.focus != Some(window.id) {
+            return
+        }
+        unsafe {
+            match &window.text_area {
+                Some(area) => self.show(area),
+                None => {
+                    self.end_composing(events)
+                    if self.is_on {
+                        self.is_on = false
+                        self.object.disable()
+                        self.object.commit()
+                    }
+                },
+            }
+        }
+    }
+
+    unsafe fn show(self: &mut Self, area: &KeptArea) {
+        unsafe {
+            if !self.is_on {
+                self.is_on = true
+                self.object.enable()
+            }
+            self.object.set_content_type(area.hint, area.purpose)
+            self.object.set_cursor_rectangle(area.x, area.y, area.width, area.height)
+            if &area.around is Some(around) {
+                let caret = around.caret
+                self.object.set_surrounding_text(
+                    around.text.as_str().as_bytes().as_ptr(),
+                    i32.from(caret.end),
+                    i32.from(caret.start),
+                )
+            }
+            self.object.commit()
+        }
+    }
+}
+
+impl KeptArea {
+    pub fn new(heap: Heap, area: &TextArea) -> KeptArea {
+        let around = match area.around {
+            Some(around) => {
+                let Around(text:, caret:) = fitting(around)
+                Some(KeptAround(text: String.from(heap, "${text}\0"), caret:))
+            },
+            None => None,
+        }
+        KeptArea(
+            x: i32.from(area.place.x.floor()),
+            y: i32.from(area.place.y.floor()),
+            width: i32.from(area.size.width.ceil()),
+            height: i32.from(area.size.height.ceil()),
+            hint: hint_of(area.purpose),
+            purpose: purpose_of(area.purpose),
+            around: around.move(),
+        )
+    }
+}
+
+/// The bits of `zwp_text_input_v3.content_hint`.
+fn hint_of(purpose: TextPurpose) -> u32 {
+    if purpose == TextPurpose.Password || purpose == TextPurpose.Pin {
+        wayland_protocol.ZWP_TEXT_INPUT_V3_CONTENT_HINT_HIDDEN_TEXT |
+            wayland_protocol.ZWP_TEXT_INPUT_V3_CONTENT_HINT_SENSITIVE_DATA
+    } else {
+        wayland_protocol.ZWP_TEXT_INPUT_V3_CONTENT_HINT_NONE
+    }
+}
+
+/// The number of `zwp_text_input_v3.content_purpose`.
+fn purpose_of(purpose: TextPurpose) -> u32 {
+    match purpose {
+        .Text => wayland_protocol.ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_NORMAL,
+        .Number => wayland_protocol.ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_NUMBER,
+        .Phone => wayland_protocol.ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_PHONE,
+        .Url => wayland_protocol.ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_URL,
+        .Email => wayland_protocol.ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_EMAIL,
+        .Password => wayland_protocol.ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_PASSWORD,
+        .Pin => wayland_protocol.ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_PIN,
+        .Terminal => wayland_protocol.ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_TERMINAL,
+    }
+}
+
+/// The caret that the compositor says, or None for one that is hidden or no place in the text.
+fn caret_in(text: &Str, start: i32, end: i32) -> Option[Caret] {
+    let start = usize.checked_from(start)?
+    let end = usize.checked_from(end)?
+    if is_boundary(text, start) && is_boundary(text, end) {
+        Some(Caret(start:, end:))
+    } else {
+        None
+    }
+}
+
+fn is_boundary(text: &Str, at: usize) -> bool {
+    at == text.len() || at < text.len() && text.as_bytes()[at] & 0xc0 != 0x80
+}
+
+/// As much of the text as the protocol has room for, with the selection in its middle where the text has as much on both
+/// sides. Of a selection that is longer than the room, the caret alone.
+fn fitting(around: Around) -> Around {
+    let Around(text:, caret:) = around
+    if !is_boundary(text, caret.start) || !is_boundary(text, caret.end) {
+        panic("a caret is no place in the text around it")
+    }
+    if text.len() <= AROUND_LEN_MAX {
+        return around
+    }
+    let is_long = max(caret.start, caret.end) - min(caret.start, caret.end) > AROUND_LEN_MAX
+    let caret = if is_long { Caret(start: caret.end, end: caret.end) } else { caret }
+    let first = min(caret.start, caret.end)
+    let selected = max(caret.start, caret.end) - first
+    let margin = (AROUND_LEN_MAX - selected) / 2
+    mut from = min(first - min(first, margin), text.len() - AROUND_LEN_MAX)
+    mut to = from + AROUND_LEN_MAX
+    while !is_boundary(text, from) {
+        from += 1
+    }
+    while !is_boundary(text, to) {
+        to -= 1
+    }
+    let part = Str.from_bytes(&text.as_bytes()[from..to]) else {
+        panic("a text was cut within a character")
+    }
+    Around(text: part, caret: Caret(start: caret.start - from, end: caret.end - from))
+}
+
+test "a caret of the compositor is a place in the text, or none" {
+    // `é` is two bytes.
+    assert(caret_in("aéb", 1, 3) == Some(Caret(start: 1, end: 3)))
+    assert(caret_in("aéb", 4, 4) == Some(Caret(start: 4, end: 4)))
+    assert(caret_in("aéb", 2, 3) == None)
+    assert(caret_in("aéb", 0, 5) == None)
+    assert(caret_in("aéb", -1, -1) == None)
+    assert(caret_in("", 0, 0) == Some(Caret(start: 0, end: 0)))
+}
+
+@when(test)
+@derive(Eq)
+struct Fitted { len: usize, start: usize, end: usize }
+
+@when(test)
+fn fitted(text: &Str, start: usize, end: usize) -> Fitted {
+    let Around(text:, caret:) = fitting(Around(text:, caret: Caret(start:, end:)))
+    Fitted(len: text.len(), start: caret.start, end: caret.end)
+}
+
+test "the text around a caret is cut to what the protocol takes" fn(heap: Heap) {
+    mut text = String.new(heap)
+    for _ in 0..4_000_usize {
+        text.append("a")
+    }
+    assert(fitted(text.as_str(), 4_000, 3) == Fitted(len: 4_000, start: 4_000, end: 3))
+    for _ in 0..3_000_usize {
+        text.append("é")
+    }
+    // 10,000 bytes. The caret has 2,000 before it, and where the text ends sooner, more.
+    let text = text.as_str()
+    assert(fitted(text, 3_000, 3_000) == Fitted(len: 4_000, start: 2_000, end: 2_000))
+    assert(fitted(text, 500, 500) == Fitted(len: 4_000, start: 500, end: 500))
+    assert(fitted(text, 10_000, 10_000) == Fitted(len: 4_000, start: 4_000, end: 4_000))
+    // 100 are selected, so 1,950 are before them.
+    assert(fitted(text, 3_100, 3_000) == Fitted(len: 4_000, start: 2_050, end: 1_950))
+    // 1,999 on each side end within a character, both of which are left out.
+    assert(fitted(text, 6_000, 6_002) == Fitted(len: 3_998, start: 1_998, end: 2_000))
+    // 5,000 are selected.
+    assert(fitted(text, 1_000, 6_000) == Fitted(len: 4_000, start: 2_000, end: 2_000))
+}

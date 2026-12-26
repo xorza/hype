@@ -79,7 +79,7 @@ jobs:
           command: cd tests/harness && cargo --locked gate-test
       # What loads a library runs by musl's loader too.
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
-        run: sudo apt-get update && sudo apt-get install --yes musl-tools
+        run: sudo apt-get update && sudo apt-get install --yes musl-tools libwayland-client0 libxkbcommon0
       - if: ${{ !cancelled() }}
         timeout-minutes: 30
         run: cargo --locked gate-self
@@ -185,7 +185,7 @@ jobs:
           ref: v1.4.370
           path: build/vulkan-headers
       # Mesa's software driver, as no machine here has a GPU.
-      - run: sudo apt-get update && sudo apt-get install --yes libwayland-dev mesa-vulkan-drivers vulkan-validationlayers
+      - run: sudo apt-get update && sudo apt-get install --yes libwayland-dev libxkbcommon0 mesa-vulkan-drivers vulkan-validationlayers
       - name: the compiler
         run: |
           (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)

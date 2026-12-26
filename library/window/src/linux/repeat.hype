@@ -1,0 +1,97 @@
+//! When a key that is held is told again. The compositor says how fast, and the program counts, as Wayland has it.
+
+@when(target.os == Os.Linux) module
+
+use core.marker.Copy
+use core.panic.assert
+use core.target
+use core.target.Os
+
+pub struct Repeat {
+    /// The time from one to the next, 0 where nothing repeats.
+    interval_ns: u64,
+    delay_ns: u64,
+    held: Option[Held],
+}
+
+/// The last key that went down, by the system's number, and when it is told next.
+@derive(Copy)
+struct Held { key: u32, next_ns: u64 }
+
+impl Repeat {
+    /// Until the compositor says otherwise: 25 a second, after 0.6 s.
+    pub fn new() -> Repeat {
+        Repeat(interval_ns: 40_000_000, delay_ns: 600_000_000, held: None)
+    }
+
+    pub fn set_pace(self: &mut Self, per_second: i32, delay_ms: i32) {
+        self.interval_ns = if per_second > 0 { 1_000_000_000 / u64.from(per_second) } else { 0 }
+        self.delay_ns = if delay_ms > 0 { u64.from(delay_ms) * 1_000_000 } else { 0 }
+    }
+
+    pub fn press(self: &mut Self, key: u32, now_ns: u64) {
+        self.held = if self.interval_ns > 0 {
+            Some(Held(key:, next_ns: now_ns + self.delay_ns))
+        } else {
+            None
+        }
+    }
+
+    pub fn release(self: &mut Self, key: u32) {
+        if self.held is Some(held) && held.key == key {
+            self.held = None
+        }
+    }
+
+    pub fn stop(self: &mut Self) {
+        self.held = None
+    }
+
+    /// How long until a key is to be told again.
+    pub fn left_ns(self: &Self, now_ns: u64) -> Option[u64] {
+        match self.held {
+            Some(held) => Some(if held.next_ns > now_ns { held.next_ns - now_ns } else { 0 }),
+            None => None,
+        }
+    }
+
+    /// The key that is to be told again by now, once however late it is: a program that was busy does not type a row of them.
+    pub fn take(self: &mut Self, now_ns: u64) -> Option[u32] {
+        if self.held is Some(held) && held.next_ns <= now_ns {
+            self.held = Some(Held(key: held.key, next_ns: now_ns + self.interval_ns))
+            return Some(held.key)
+        }
+        None
+    }
+}
+
+test "a key repeats after the delay, at its pace, until it is up" {
+    mut repeat = Repeat.new()
+    // 20 a second are 50 ms from one to the next.
+    repeat.set_pace(20, 300)
+    assert(repeat.left_ns(0) == None)
+    repeat.press(30, 1_000_000_000)
+    assert(repeat.left_ns(1_000_000_000) == Some(300_000_000))
+    assert(repeat.take(1_299_999_999) == None)
+    assert(repeat.take(1_300_000_000) == Some(30))
+    assert(repeat.left_ns(1_300_000_000) == Some(50_000_000))
+    // A second late: it is one, and the next is an interval from here.
+    assert(repeat.left_ns(2_300_000_000) == Some(0))
+    assert(repeat.take(2_300_000_000) == Some(30))
+    assert(repeat.take(2_349_999_999) == None)
+    // Another key goes up, and then this one.
+    repeat.release(31)
+    assert(repeat.take(2_350_000_000) == Some(30))
+    repeat.release(30)
+    assert(repeat.left_ns(9_000_000_000) == None)
+}
+
+test "the last key down is the one that repeats, and none does at a pace of 0" {
+    mut repeat = Repeat.new()
+    repeat.press(30, 0)
+    repeat.press(31, 0)
+    assert(repeat.take(600_000_000) == Some(31))
+    repeat.set_pace(0, 600)
+    repeat.press(30, 0)
+    assert(repeat.left_ns(0) == None)
+}

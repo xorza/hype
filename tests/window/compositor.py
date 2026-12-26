@@ -44,6 +44,8 @@ MORE = {
     "zxdg_decoration_manager_v1": 1,
     "wp_cursor_shape_manager_v1": 1,
     "wp_pointer_warp_v1": 1,
+    "wl_data_device_manager": 3,
+    "zwp_text_input_manager_v3": 1,
 }
 DMABUF = ("zwp_linux_dmabuf_v1", 4)
 XRGB8888 = 0x34325258
@@ -61,7 +63,7 @@ SIDE = 0.9
 CLEAR_SLACK = 1
 
 # Keys by their numbers in `linux/input-event-codes.h`, which X's keymaps have 8 higher.
-E, A, QUOTE, SHIFT, C, F1, F2, F3 = 18, 30, 40, 42, 46, 59, 60, 61
+E, A, QUOTE, SHIFT, C, F1, F4 = 18, 30, 40, 42, 46, 59, 62
 # The bits of X's modifiers.
 SHIFT_ON, CONTROL_ON = 1, 4
 # A layout with Latin letters, and one with Cyrillic ones.
@@ -69,7 +71,7 @@ KEYMAP = """
 xkb_keymap {
     xkb_keycodes {
         minimum = 8; maximum = 255;
-        <E> = 26; <A> = 38; <QUOTE> = 48; <SHIFT> = 50; <C> = 54; <F1> = 67; <F2> = 68; <F3> = 69;
+        <E> = 26; <A> = 38; <QUOTE> = 48; <SHIFT> = 50; <C> = 54; FUNCTION_CODES
     };
     xkb_types {
         type "ONE_LEVEL" { modifiers = none; level_name[Level1] = "Any"; };
@@ -82,12 +84,13 @@ xkb_keymap {
         key <C> { type = "TWO_LEVEL", symbols[1] = [c, C], symbols[2] = [Cyrillic_es, Cyrillic_ES] };
         key <QUOTE> { type = "ONE_LEVEL", symbols[1] = [dead_acute] };
         key <SHIFT> { type = "ONE_LEVEL", repeat = No, symbols[1] = [Shift_L] };
-        key <F1> { type = "ONE_LEVEL", repeat = No, symbols[1] = [F1] };
-        key <F2> { type = "ONE_LEVEL", repeat = No, symbols[1] = [F2] };
-        key <F3> { type = "ONE_LEVEL", repeat = No, symbols[1] = [F3] };
+        FUNCTION_KEYS
     };
 };
-"""
+""".replace("FUNCTION_CODES", " ".join(f"<F{at}> = {66 + at};" for at in range(1, 9))).replace(
+    "FUNCTION_KEYS",
+    " ".join(f'key <F{at}> {{ type = "ONE_LEVEL", repeat = No, symbols[1] = [F{at}] }};' for at in range(1, 9)),
+)
 # The characters of several keys, in the place of those that the machine has.
 COMPOSE = '<dead_acute> <e> : "é" eacute\n<dead_acute> <dead_acute> : "´" acute\n'
 NO_MODIFIERS = "Modifiers(shift: false, control: false, alt: false, logo: false)"
@@ -95,7 +98,10 @@ WITH_SHIFT = NO_MODIFIERS.replace("shift: false", "shift: true")
 WITH_CONTROL = NO_MODIFIERS.replace("control: false", "control: true")
 # What a program ends before it goes, by interface.
 ENDED = ("wl_surface", "xdg_surface", "xdg_toplevel", "xdg_wm_base", "wp_viewport", "wl_buffer", "wp_fractional_scale_v1", "wl_seat", "wl_keyboard", "wl_pointer", "wl_touch",
-         "wp_cursor_shape_device_v1")
+         "wp_cursor_shape_device_v1", "wl_data_device", "wl_data_source", "wl_data_offer", "zwp_text_input_v3")
+# What `events` gives to the clipboard, and what a program may say it is.
+GIVEN = "é" * 100_000
+TEXT_KINDS = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain"]
 
 
 def encoded(linear):
@@ -159,6 +165,15 @@ class Compositor:
         # The devices of the seat by interface, and what was asked of the pointer.
         self.seat = {}
         self.asked = []
+        # Of the clipboard: the kinds of each source, the one that is given with its serial, and each reader's kind and pipe.
+        self.sources = {}
+        self.given = None
+        self.readers = []
+        # The first number of what a compositor makes, less one: libwayland takes none out of turn.
+        self.offer = 0xFF000000 - 1
+        # What was said of the text area since the last commit, and each commit of it.
+        self.area = []
+        self.areas = []
 
     # What the wire carries.
 
@@ -353,6 +368,58 @@ class Compositor:
             surface, pointer, x, y, serial = struct.unpack("=IIiiI", body)
             expect((surface, pointer) == (self.surface, self.seat["wl_pointer"]), "a warp of another pointer")
             self.asked.append(("warp", x / 256, y / 256, serial))
+
+    def wl_data_device_manager(self, target, opcode, body):
+        (new,) = struct.unpack_from("=I", body)
+        if opcode == 0:
+            self.objects[new] = "wl_data_source"
+            self.sources[new] = []
+        else:
+            self.objects[new] = "wl_data_device"
+            self.seat["wl_data_device"] = new
+
+    def wl_data_source(self, target, opcode, body):
+        if opcode == 0:
+            self.sources[target].append(read_text(body, 0)[0])
+        else:
+            expect(self.given is None or self.given[0] != target, "what the clipboard has is destroyed")
+            self.deleted(target)
+
+    def wl_data_device(self, target, opcode, body):
+        if opcode == 1:
+            self.given = struct.unpack("=II", body)
+        else:
+            self.deleted(target)
+
+    def wl_data_offer(self, target, opcode, body):
+        if opcode == 1:
+            self.readers.append((read_text(body, 0)[0], self.fds.pop(0)))
+        else:
+            # Its number is of the compositor, which tells nobody that it is free.
+            del self.objects[target]
+
+    def zwp_text_input_manager_v3(self, target, opcode, body):
+        if opcode == 0:
+            self.deleted(target)
+        else:
+            new, _ = struct.unpack("=II", body)
+            self.objects[new] = "zwp_text_input_v3"
+            self.seat["zwp_text_input_v3"] = new
+
+    def zwp_text_input_v3(self, target, opcode, body):
+        if opcode == 0:
+            self.deleted(target)
+        elif opcode in (1, 2):
+            self.area.append(("enable", "disable")[opcode - 1])
+        elif opcode == 3:
+            words, at = read_text(body, 0)
+            self.area.append(("around", words, *struct.unpack_from("=ii", body, at)))
+        elif opcode in (5, 6):
+            self.area.append(({5: "content", 6: "caret"}[opcode], *struct.unpack(f"={len(body) // 4}i", body)))
+        else:
+            expect(opcode == 7, f"the request {opcode} of a text input")
+            self.areas.append(self.area)
+            self.area = []
 
     def wl_shm(self, _, opcode, body):
         if opcode == 0:
@@ -612,19 +679,53 @@ class Said:
         return line
 
 
+def play_little(compositor, program, said):
+    """Without what a compositor may lack, a program that asks for it goes on."""
+    said.expect("Cursors false", "PointerWarp false", "Clipboard false", "TextInput false", "Redraw", "Woken", "Redraw")
+    pointer = compositor.seat["wl_pointer"]
+    start_keyboard(compositor, said)
+    compositor.send(pointer, 0, struct.pack("=IIii", 41, compositor.surface, 0, 0))
+    said.expect("PointerMoved 0.0 0.0")
+    for number in (1, 2, 3, 5, 6, 7, 8):
+        press(compositor, said, number)
+        if number == 6:
+            said.expect("ClipboardRead None")
+    close(compositor, program)
+    said.expect("CloseAsked")
+    # The pointer is hidden by Wayland itself.
+    expect(compositor.asked == [("set_cursor", 41, 0, 0, 0)], f"the pointer is asked {compositor.asked}")
+
+
 def play_events(compositor, program, said):
-    said.expect("Cursors true", "PointerWarp true", "Redraw", "Woken", "Redraw")
+    said.expect("Cursors true", "PointerWarp true", "Clipboard true", "TextInput true", "Redraw", "Woken", "Redraw")
     # One that asked for a size, and one for each draw.
     run_until(compositor, program, lambda: compositor.commits == 3, "two draws")
     compositor.configure((500, 400), 150)
     # 500 and 400 points at 150/120 are 625 and 500 pixels.
     said.expect("Resized 625 500 1.25", "Redraw")
     play_keyboard(compositor, said)
+    play_clipboard(compositor, program, said)
+    play_text_input(compositor, program, said)
     play_pointer(compositor, program, said)
     play_touch(compositor, said)
     close(compositor, program)
     said.expect("CloseAsked")
     expect(said.rest() == "", f"it says too:\n{said.rest()}")
+
+
+def start_keyboard(compositor, said):
+    """Has the keys go to the window, by the layout that is held here."""
+    keyboard = compositor.seat["wl_keyboard"]
+    with tempfile.TemporaryFile() as file:
+        keymap = KEYMAP.encode() + b"\0"
+        file.write(keymap)
+        file.flush()
+        compositor.send(keyboard, 0, struct.pack("=II", 1, len(keymap)), [file.fileno()])
+    # Never again while nothing is held on purpose.
+    compositor.send(keyboard, 5, struct.pack("=ii", 25, 60_000))
+    # With one key held already, which is no press.
+    compositor.send(keyboard, 1, struct.pack("=IIII", 6, compositor.surface, 4, A))
+    said.expect("Focused true")
 
 
 def play_keyboard(compositor, said):
@@ -640,16 +741,7 @@ def play_keyboard(compositor, said):
     def line(state, key, shortcut, code, held=NO_MODIFIERS):
         return f"Key {state} {key} {shortcut} {code} {held}"
 
-    with tempfile.TemporaryFile() as file:
-        keymap = KEYMAP.encode() + b"\0"
-        file.write(keymap)
-        file.flush()
-        compositor.send(keyboard, 0, struct.pack("=II", 1, len(keymap)), [file.fileno()])
-    # Never again while nothing is held on purpose.
-    compositor.send(keyboard, 5, struct.pack("=ii", 25, 60_000))
-    # With one key held already, which is no press.
-    compositor.send(keyboard, 1, struct.pack("=IIII", 6, compositor.surface, 4, A))
-    said.expect("Focused true")
+    start_keyboard(compositor, said)
 
     key(A, 1, line("Pressed", "Char('a')", "Char('a')", "A"), "Text a")
     key(A, 0, line("Released", "Char('a')", "Char('a')", "A"))
@@ -692,10 +784,187 @@ def play_keyboard(compositor, said):
     compositor.send(keyboard, 1, struct.pack("=III", 9, compositor.surface, 0))
     said.expect("Focused false", "Focused true")
     key(E, 1, line("Pressed", "Char('e')", "Char('e')", "E"), "Text e")
+    # A window with no picture that asks for a draw at each is told of the keys all the same.
+    f4 = line("Pressed", "Named(F(4))", "Named(F(4))", "Function(4)")
+    key(F4, 1, f4)
+    key(F4, 1, f4, "Redraw")
+
+
+def press(compositor, said, number):
+    """Presses the function key of `number`, by which `events` does something."""
+    compositor.send(compositor.seat["wl_keyboard"], 3, struct.pack("=IIII", 70 + number, 0, F1 + number - 1, 1))
+    named = f"Named(F({number}))"
+    said.expect(f"Key Pressed {named} {named} Function({number}) {NO_MODIFIERS}")
+
+
+def drain(pipe, length=None):
+    """Reads `length` bytes, or all there are and closes it."""
+    words = b""
+    while length is None or len(words) < length:
+        expect(select.select([pipe], [], [], STEP_S)[0], "a text from the clipboard stops in its middle")
+        more = os.read(pipe, 65536 if length is None else length - len(words))
+        if not more:
+            break
+        words += more
+    if length is None:
+        os.close(pipe)
+    return words
+
+
+def play_clipboard(compositor, program, said):
+    device = compositor.seat["wl_data_device"]
+
+    def offer(*kinds, code=5):
+        """Another program gives a text of these kinds, or drags it with another `code`."""
+        compositor.offer += 1
+        compositor.objects[compositor.offer] = "wl_data_offer"
+        number = struct.pack("=I", compositor.offer)
+        named = b"".join(event(compositor.offer, 0, text(kind)) for kind in kinds)
+        # With a serial and a surface before it, and a place.
+        body = number if code == 5 else struct.pack("=IIii", 60, compositor.surface, 0, 0) + number
+        compositor.send_all(event(device, 0, number) + named + event(device, code, body))
+
+    def reader():
+        compositor.readers.clear()
+        press(compositor, said, 6)
+        run_until(compositor, program, lambda: compositor.readers, "a reader of the clipboard")
+        return compositor.readers.pop()
+
+    # Nobody gave anything.
+    press(compositor, said, 6)
+    said.expect("ClipboardRead None")
+    # No text.
+    offer("image/png")
+    press(compositor, said, 6)
+    said.expect("ClipboardRead None")
+    # What is dragged is not in the clipboard, which has nothing, and then what it had.
+    offer("text/plain", code=1)
+    compositor.send_all(event(device, 2) + event(device, 5, struct.pack("=I", 0)))
+    press(compositor, said, 6)
+    said.expect("ClipboardRead None")
+    offer("text/plain", "image/png", "text/plain;charset=utf-8")
+    offer("UTF8_STRING", code=1)
+    compositor.send(device, 2)
+    kind, pipe = reader()
+    expect(kind == "text/plain;charset=utf-8", f"the clipboard is read as {kind}")
+    # The other program takes its time, in which this one is told of all else, and stops within a character.
+    os.write(pipe, "aé".encode()[:2])
+    press(compositor, said, 3)
+    os.write(pipe, "aé".encode()[2:])
+    os.close(pipe)
+    said.expect('ClipboardRead Some("aé")')
+    # Nothing, and no UTF-8.
+    for words in (b"", b"\xff"):
+        _, pipe = reader()
+        os.write(pipe, words)
+        os.close(pipe)
+        said.expect("ClipboardRead None")
+    # The program asks again before the first is read, which is given up.
+    _, first = reader()
+    _, second = reader()
+    os.write(second, b"second")
+    os.close(second)
+    said.expect('ClipboardRead Some("second")')
+    try:
+        os.write(first, b"first")
+        raise Failure("a text that was given up is read still")
+    except BrokenPipeError:
+        os.close(first)
+
+    # The program gives a text, by the serial of the key that was pressed last.
+    press(compositor, said, 5)
+    run_until(compositor, program, lambda: compositor.given, "a text for the clipboard")
+    source, serial = compositor.given
+    expect(serial == 75, f"a text is given by the serial {serial}")
+    expect(compositor.sources[source] == TEXT_KINDS, f"a text is given as {compositor.sources[source]}")
+    press(compositor, said, 6)
+    said.expect(f'ClipboardRead Some("{GIVEN}")')
+    pipes = [os.pipe() for _ in range(2)]
+    for _, end in pipes:
+        compositor.send(source, 1, text(TEXT_KINDS[0]), [end])
+        os.close(end)
+    # Nobody reads yet, and it does not wait for them.
+    press(compositor, said, 3)
+    # One goes away with most of it unread, and the other takes all.
+    os.read(pipes[0][0], 10)
+    os.close(pipes[0][0])
+    press(compositor, said, 3)
+    words = drain(pipes[1][0])
+    expect(words.decode() == GIVEN, f"{len(words)} bytes come from the clipboard")
+    # It gives another in its place, and then another program does.
+    press(compositor, said, 5)
+    run_until(compositor, program, lambda: compositor.given[0] != source, "another text for the clipboard")
+    run_until(compositor, program, lambda: source not in compositor.objects, "the end of the first text")
+    source, _ = compositor.given
+    compositor.given = None
+    # Who reads the text it gave has it whole, whatever the clipboard has meanwhile.
+    late, end = os.pipe()
+    compositor.send(source, 1, text(TEXT_KINDS[1]), [end])
+    os.close(end)
+    compositor.send(source, 2)
+    offer("text/plain")
+    run_until(compositor, program, lambda: source not in compositor.objects, "the end of the second text")
+    kind, pipe = reader()
+    expect(kind == "text/plain", f"the clipboard is read as {kind}")
+    # One pipe goes on while the other has nothing yet.
+    words = drain(late, 100_000)
+    press(compositor, said, 3)
+    words += drain(late)
+    expect(words.decode() == GIVEN, f"{len(words)} bytes come from the clipboard")
+    os.close(pipe)
+    said.expect("ClipboardRead None")
+
+
+def play_text_input(compositor, program, said):
+    target = compositor.seat["zwp_text_input_v3"]
+    compositor.areas.clear()
+
+    def say(*events):
+        compositor.send_all(b"".join(event(target, code, body) for code, body in (*events, (5, struct.pack("=I", 1)))))
+
+    def composing(words, start, end):
+        return 2, text(words) + struct.pack("=ii", start, end)
+
+    def area(count):
+        run_until(compositor, program, lambda: len(compositor.areas) == count, "a text area")
+        return compositor.areas[-1]
+
+    surface = struct.pack("=I", compositor.surface)
+    compositor.send(target, 0, surface)
+    # Nothing is typed there, so nothing is told.
+    say(composing("a", 0, 0))
+    press(compositor, said, 7)
+    # The selection is from 2 to 4, and the caret at its end. 6 is an email address.
+    shown = [("content", 0, 6), ("caret", 10, 20, 2, 16), ("around", "a é", 4, 2)]
+    expect(area(1) == ["enable", *shown], f"the text area is {compositor.areas}")
+    # The same once more is not sent, and what follows would come after it.
+    press(compositor, said, 7)
+    say(composing("né", 1, 3))
+    said.expect("Composing né Some(Caret(start: 1, end: 3))")
+    say(composing("nén", -1, -1))
+    said.expect("Composing nén None")
+    # All at once, told in the protocol's order whatever order it comes in.
+    say(composing("b", 1, 1), (3, text("ねん")), (4, struct.pack("=II", 3, 1)))
+    said.expect("Composing  None", "DeleteAround 3 1", "Text ねん", "Composing b Some(Caret(start: 1, end: 1))")
+    # With no word of a text that is composed there is none any more.
+    say()
+    said.expect("Composing  None")
+    say()
+    # Another window is typed into, and this one again, which is still a text area.
+    say(composing("c", 0, 0))
+    compositor.send_all(event(target, 1, surface) + event(target, 0, surface))
+    said.expect("Composing c Some(Caret(start: 0, end: 0))", "Composing  None")
+    expect(area(2) == ["enable", *shown], f"the text area is {compositor.areas}")
+    say(composing("d", 0, 0))
+    said.expect("Composing d Some(Caret(start: 0, end: 0))")
+    press(compositor, said, 8)
+    said.expect("Composing  None")
+    expect(area(3) == ["disable"], f"the text area is {compositor.areas}")
+    say((3, text("late")))
 
 
 def play_pointer(compositor, program, said):
-    pointer, keyboard = compositor.seat["wl_pointer"], compositor.seat["wl_keyboard"]
+    pointer = compositor.seat["wl_pointer"]
 
     def fixed(*numbers):
         return struct.pack(f"={len(numbers)}i", *(round(number * 256) for number in numbers))
@@ -703,11 +972,8 @@ def play_pointer(compositor, program, said):
     def frame(*events):
         compositor.send_all(b"".join(event(pointer, code, body) for code, body in (*events, (5, b""))))
 
-    def press(number, count):
-        name = {F1: 1, F2: 2, F3: 3}[number]
-        compositor.send(keyboard, 3, struct.pack("=IIII", 7, 0, number, 1))
-        named = f"Named(F({name}))"
-        said.expect(f"Key Pressed {named} {named} Function({name}) {NO_MODIFIERS}")
+    def ask(number, count):
+        press(compositor, said, number)
         run_until(compositor, program, lambda: len(compositor.asked) == count, "what a key asks of the pointer")
 
     frame((0, struct.pack("=II", 41, compositor.surface) + fixed(3.5, 4)))
@@ -730,9 +996,9 @@ def play_pointer(compositor, program, said):
     frame((7, struct.pack("=II", 0, down)))
     said.expect("Scrolled Points(x: -1.0, y: 2.25)")
     # The first is of the window that the pointer came into: 1 is the default, and 9 the one for text.
-    press(F1, 2)
-    press(F2, 3)
-    press(F3, 4)
+    ask(1, 2)
+    ask(2, 3)
+    ask(3, 4)
     expect(
         compositor.asked == [("set_shape", 41, 1), ("set_shape", 41, 9), ("set_cursor", 41, 0, 0, 0), ("warp", 10.5, 20.0, 41)],
         f"the pointer is asked {compositor.asked}",
@@ -830,6 +1096,7 @@ def main():
             pictures = run(triangle, play_triangle, is_plain, is_validated)
             print(f"{name}: {pictures} pictures are as large as the window and hold the triangle")
         run(events, play_events, False, False)
+        run(events, play_little, True, False)
         print("each event is told")
     except (Failure, TimeoutError) as failure:
         sys.exit(f"failed: {failure}")

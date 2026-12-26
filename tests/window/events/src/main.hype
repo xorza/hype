@@ -1,21 +1,40 @@
-// Presents nothing, and prints each event. It draws once more as it is woken, which two threads do at once.
+// Presents nothing, prints each event, and does what a function key says. It draws once more as it is woken, which two threads
+// do at once.
 use core.alloc.Heap
+use core.string.String
 use std.out.Out
 use std.threads.Threads
+use window.cursor.Cursor
 use window.desktop.Desktop
 use window.desktop_error.DesktopError
-use window.window.WindowOptions
+use window.feature.Feature
+use window.geometry.Points
+use window.keyboard.{KeyCode, KeyPress, KeyState}
+use window.pointer.Place
+use window.session.Session
+use window.text_area.{Around, Caret, TextArea, TextPurpose}
+use window.window.{Window, WindowOptions}
 
 fn main(heap: Heap) -> Result[(), DesktopError]
         uses Desktop, Out, Threads {
     Desktop.run(heap, |session| {
         let window = session.open(&WindowOptions(title: "Events"))?
         defer window.close(session)
+        Out.print("Cursors ${session.has(Feature.Cursors)}")
+        Out.print("PointerWarp ${session.has(Feature.PointerWarp)}")
+        Out.print("Clipboard ${session.has(Feature.Clipboard)}")
+        Out.print("TextInput ${session.has(Feature.TextInput)}")
         let waker = session.waker()
         mut is_woken = false
+        // Draws without a pause and says nothing of it, from one F4 to the next.
+        mut is_busy = false
         session.run(|session, event| {
             match event {
                 .Redraw(_) => {
+                    if is_busy {
+                        window.ask_redraw(session)
+                        return Ok(())
+                    }
                     Out.print("Redraw")
                     if !is_woken {
                         is_woken = true
@@ -33,9 +52,62 @@ fn main(heap: Heap) -> Result[(), DesktopError]
                     Out.print("CloseAsked")
                     session.stop()
                 },
+                .Focused(is_focused:, ..) => Out.print("Focused ${is_focused}"),
+                .Key(press:, ..) => {
+                    let KeyPress(state:, key:, shortcut:, code:, modifiers:, ..) = *press
+                    Out.print("Key ${state} ${key} ${shortcut} ${code} ${modifiers}")
+                    if state == KeyState.Pressed && code is .Function(number) {
+                        if number == 4 {
+                            is_busy = !is_busy
+                            window.ask_redraw(session)
+                        }
+                        obey(heap, number, &window, session)
+                    }
+                },
+                .Text(text:, ..) => Out.print("Text ${text}"),
+                .PointerMoved(place:, ..) => Out.print("PointerMoved ${place.x} ${place.y}"),
+                .PointerLeft(_) => Out.print("PointerLeft"),
+                .Pressed(button:, is_down:, ..) => Out.print("Pressed ${button} ${is_down}"),
+                .Scrolled(by:, ..) => Out.print("Scrolled ${by}"),
+                .Touched(finger:, phase:, place:, ..) => {
+                    Out.print("Touched ${finger} ${phase} ${place.x} ${place.y}")
+                },
+                .Composing(text:, caret:, ..) => Out.print("Composing ${text} ${caret}"),
+                .DeleteAround(before:, after:, ..) => Out.print("DeleteAround ${before} ${after}"),
+                .ClipboardRead(text) => Out.print("ClipboardRead ${text}"),
                 _ => Out.print("another"),
             }
             Ok(())
         })
     })
 }
+
+fn obey(heap: Heap, number: u32, window: &Window, session: &mut Session) {
+    match number {
+        1 => window.set_cursor(session, Cursor.Text),
+        2 => window.set_cursor(session, Cursor.Hidden),
+        3 => window.warp_pointer(session, Place(x: 10.5, y: 20.0)),
+        5 => {
+            mut text = String.new(heap)
+            for _ in 0..GIVEN_COUNT {
+                text.append("é")
+            }
+            session.set_clipboard(text.as_str())
+        },
+        6 => session.ask_clipboard(),
+        7 => {
+            let area = TextArea(
+                place: Place(x: 10.75, y: 20.0),
+                size: Points(width: 1.25, height: 16.0),
+                purpose: TextPurpose.Email,
+                around: Some(Around(text: "a é", caret: Caret(start: 2, end: 4))),
+            )
+            window.set_text_area(session, Some(&area))
+        },
+        8 => window.set_text_area(session, None),
+        _ => { },
+    }
+}
+
+/// More than a pipe holds at once.
+comptime GIVEN_COUNT = 100_000_usize

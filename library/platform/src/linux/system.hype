@@ -12,6 +12,20 @@ export unsafe extern "libc.so.6" fn eventfd(start: u32, flags: i32) -> i32
 export unsafe extern "libc.so.6" fn read(file: i32, to: *mut u8, len: usize) -> isize
 export unsafe extern "libc.so.6" fn write(file: i32, from: *u8, len: usize) -> isize
 export unsafe extern "libc.so.6" fn close(file: i32) -> i32
+export unsafe extern "libc.so.6" fn pipe2(files: *mut i32, flags: i32) -> i32
+export unsafe extern "libc.so.6" fn fcntl(file: i32, command: i32, argument: i32) -> i32
+/// Gives `MAP_FAILED`, an address of all ones, where it fails.
+export unsafe extern "libc.so.6" fn mmap(
+    at: Option[*mut u8],
+    len: usize,
+    protection: i32,
+    flags: i32,
+    file: i32,
+    offset: i64,
+) -> *mut u8
+export unsafe extern "libc.so.6" fn munmap(at: *mut u8, len: usize) -> i32
+/// The value that ends with a zero, which stays where nobody changes the environment.
+export unsafe extern "libc.so.6" fn getenv(name: *u8) -> Option[*u8]
 unsafe extern "libc.so.6" fn clock_gettime(clock: i32, now: *mut timespec) -> i32
 unsafe extern "libc.so.6" fn __errno_location() -> *mut i32
 
@@ -29,6 +43,14 @@ export comptime EINTR = 4_i32
 export comptime EAGAIN = 11_i32
 export comptime EFD_CLOEXEC = 0o2_000_000_i32
 export comptime EFD_NONBLOCK = 0o4_000_i32
+export comptime PROT_READ = 1_i32
+export comptime PROT_WRITE = 2_i32
+export comptime MAP_SHARED = 1_i32
+export comptime MAP_PRIVATE = 2_i32
+export comptime MAP_FAILED = 0xffff_ffff_ffff_ffff_usize
+export comptime O_NONBLOCK = 0o4_000_i32
+export comptime O_CLOEXEC = 0o2_000_000_i32
+export comptime F_SETFL = 4_i32
 comptime CLOCK_MONOTONIC = 1_i32
 
 /// Why the last call of this thread failed.
@@ -37,7 +59,7 @@ export unsafe fn errno() -> i32 {
 }
 
 /// The time since the machine started.
-export unsafe fn monotonic_ns() -> u64 {
+export fn monotonic_ns() -> u64 {
     mut now = timespec(tv_sec: 0, tv_nsec: 0)
     unsafe { clock_gettime(CLOCK_MONOTONIC, &mut now) }.drop()
     u64.from(now.tv_sec) * 1_000_000_000 + u64.from(now.tv_nsec)

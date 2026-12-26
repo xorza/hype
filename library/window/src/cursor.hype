@@ -1,0 +1,48 @@
+//! What the pointer looks like.
+
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+
+/// One of the system's own, in the person's theme and size, by the names that
+/// [CSS](https://www.w3.org/TR/css-ui-4/#cursor) has for them.
+@derive(Copy, Eq, Show)
+@non_exhaustive
+export enum Cursor {
+    Default,
+    Hidden,
+    ContextMenu,
+    Help,
+    /// The hand over a link.
+    Pointer,
+    Progress,
+    Wait,
+    Cell,
+    Crosshair,
+    Text,
+    VerticalText,
+    Alias,
+    Copy,
+    Move,
+    NoDrop,
+    NotAllowed,
+    Grab,
+    Grabbing,
+    EResize,
+    NResize,
+    NeResize,
+    NwResize,
+    SResize,
+    SeResize,
+    SwResize,
+    WResize,
+    EwResize,
+    NsResize,
+    NeswResize,
+    NwseResize,
+    ColResize,
+    RowResize,
+    AllScroll,
+    ZoomIn,
+    ZoomOut,
+}

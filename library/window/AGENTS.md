@@ -6,7 +6,8 @@ gives `NotSupported`, until each has its part of the [proposal](../../docs/propo
 
 `windows.hype` is what each system does for a session, a trait, and `system.hype` alone tells the systems apart. `linux/desktop.hype`
 has the connection and the loop, `linux/toplevel.hype` one window by its objects, and `linux/shape.hype`, which asks the system for
-nothing, how large it is and when it is drawn.
+nothing, how large it is and when it is drawn. `linux/seat.hype` has what a person has at hand, a file for each device, and
+`linux/layout.hype` what the keys of their layout give, by libxkbcommon.
 
 - **Two calls, `Desktop.run` for what is there and `Session.run` for the loop**: windows and what is drawn to them are opened between the
   two and closed after the loop, by `defer`. Refused: one that has the loop too and keeps what the program opened in a value it hands from
@@ -24,3 +25,20 @@ nothing, how large it is and when it is drawn.
 - **A `Window` is the number of one**, and the session has the rest: a program holds a window while an event has the session.
 - **A `Surface` outlives the window that gave it**, by a count of who holds it. A swapchain that ends after its window would else call
   libwayland with an object that is gone. The count is no `Atomic`, as neither leaves the first thread.
+- **A key and what it types are two events**, `Key` and `Text`. A character may take several keys, or a method of input and none, so a
+  program that takes text from keys is wrong for much of the world. Refused: the text as a field of the key, as winit has it, beside an
+  event for the method of input, by which a program that knows one of the two seems to work.
+- **A key is told in three ways**: `key` by the layout, `shortcut` by the layout with nothing held, or where that has no Latin letter by
+  the person's first that has, and `code` by its place. So Ctrl+C is one key on a Cyrillic layout, and WASD is one place on a French one.
+- **What is held repeats by the program's own clock**, as Wayland has it, once at a time however late: a program that was busy does not
+  type a row of them. A dead key does not repeat, nor go into a character twice.
+- **Keys that are down as a window loses them are not told to go up**, as no system says it. A program forgets them at `Focused`.
+- **A wheel says notches and a touchpad says points**, and neither is turned into the other: how far a notch goes is the program's to say.
+- **The clipboard is asked and answers by an event.** Its text comes from another program, which may take its time or never answer. Refused:
+  a call that waits, by which a program that hangs stops this one, as
+  [SDL's](https://github.com/libsdl-org/SDL/blob/main/src/video/wayland/SDL_waylanddatamanager.c) does for up to 5 seconds; a thread for it, as
+  [`smithay-clipboard`](https://github.com/Smithay/smithay-clipboard) has, where `poll` waits for a pipe as well as for the compositor.
+- **Cursors are the system's own, by [`cursor-shape`](https://wayland.app/protocols/cursor-shape-v1)**, which every compositor in the
+  [table](../../docs/research/2026-12-26-windows-and-gpu.md#wayland) has. Refused: to load the person's theme where one lacks it.
+- **`Session.has` says what a desktop lacks, and a call for it does nothing**, so a program asks only where it shows something else instead.
+- **One seat is taken, the first**, and none before version 5 of 2015, whose events have no frames.

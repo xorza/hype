@@ -1,0 +1,77 @@
+//! The touchscreen of a seat.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.deque.Deque
+use core.iter.Iterator
+use core.marker.Copy
+use core.target
+use core.target.Os
+use core.vec.Vec
+use event.Event
+use linux.toplevel.{Toplevel, window_of}
+use platform.linux.wayland_protocol.{WlTouch, WlTouchEvent}
+use pointer.{Place, TouchPhase}
+use window.WindowId
+
+pub struct Touch { object: WlTouch, fingers: Vec[Finger] }
+
+/// One that is down, by the compositor's number, with where it last was: only `down` says the window, and `up` says neither.
+@derive(Copy)
+struct Finger { number: i32, window: WindowId, place: Place }
+
+impl Touch {
+    pub fn new(heap: Heap, object: WlTouch) -> Touch {
+        Touch(object:, fingers: Vec.new(heap))
+    }
+
+    pub unsafe fn end(self: Self, events: &mut Deque[Event]) {
+        mut touch = self.move()
+        touch.cancel(events)
+        unsafe { touch.object.release() }
+    }
+
+    pub fn take(
+        self: &mut Self,
+        event: &WlTouchEvent,
+        windows: &[Toplevel],
+        events: &mut Deque[Event],
+    ) {
+        match *event {
+            .Down(surface:, id:, x:, y:, ..) => {
+                if window_of(windows, surface) is Some(window) {
+                    let finger = Finger(number: id, window: window.id, place: Place(x:, y:))
+                    self.fingers.push(finger)
+                    events.push_back(finger.event(TouchPhase.Down))
+                }
+            },
+            .Motion(id:, x:, y:, ..) => {
+                if self.fingers.iter_mut().find(|it| it.number == id) is Some(finger) {
+                    finger.place = Place(x:, y:)
+                    events.push_back(finger.event(TouchPhase.Moved))
+                }
+            },
+            .Up(id:, ..) => {
+                if self.fingers.iter().position(|it| it.number == id) is Some(at) {
+                    events.push_back(self.fingers.remove(at).event(TouchPhase.Up))
+                }
+            },
+            .Cancel => self.cancel(events),
+            _ => { },
+        }
+    }
+
+    fn cancel(self: &mut Self, events: &mut Deque[Event]) {
+        for finger in &self.fingers {
+            events.push_back(finger.event(TouchPhase.Cancelled))
+        }
+        self.fingers.clear()
+    }
+}
+
+impl Finger {
+    fn event(self: &Self, phase: TouchPhase) -> Event {
+        Event.Touched(window: self.window, finger: self.number, phase:, place: self.place)
+    }
+}

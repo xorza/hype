@@ -1,8 +1,12 @@
 //! What each system does for a session: the one thing that tells them apart.
 
+use cursor.Cursor
 use desktop_error.DesktopError
 use event.Event
+use feature.Feature
 use platform.surface.{Pixels, Surface}
+use pointer.Place
+use text_area.TextArea
 use waker.Waker
 use window.{WindowId, WindowOptions}
 
@@ -15,6 +19,12 @@ export trait Windows {
 
     fn waker(self: &Self) -> Waker
 
+    fn has(self: &Self, feature: Feature) -> bool
+
+    fn set_clipboard(self: &mut Self, text: &Str)
+
+    fn ask_clipboard(self: &mut Self)
+
     fn open(self: &mut Self, options: &WindowOptions) -> Result[WindowId, DesktopError]
 
     fn close(self: &mut Self, window: WindowId)
@@ -24,6 +34,12 @@ export trait Windows {
     fn scale(self: &Self, window: WindowId) -> f64
 
     fn set_title(self: &mut Self, window: WindowId, title: &Str)
+
+    fn set_cursor(self: &mut Self, window: WindowId, cursor: Cursor)
+
+    fn warp_pointer(self: &mut Self, window: WindowId, to: Place)
+
+    fn set_text_area(self: &mut Self, window: WindowId, area: Option[&TextArea])
 
     fn ask_redraw(self: &mut Self, window: WindowId)
 

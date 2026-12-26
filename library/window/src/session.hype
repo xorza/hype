@@ -4,9 +4,13 @@ use core.alloc.Heap
 use core.convert.From
 use core.panic.{assert, unreachable}
 use core.vec.Vec
+use cursor.Cursor
 use desktop_error.DesktopError
 use event.Event
+use feature.Feature
 use platform.surface.{Pixels, Surface}
+use pointer.Place
+use text_area.TextArea
 use waker.Waker
 use window.{Window, WindowId, WindowOptions}
 use windows.Windows
@@ -45,6 +49,21 @@ impl Session {
         self.windows.stop()
     }
 
+    export fn has(self: &Self, feature: Feature) -> bool {
+        self.windows.has(feature)
+    }
+
+    /// Gives `text` to the other programs, where the person did something in a window of this one last.
+    export fn set_clipboard(self: &mut Self, text: &Str) {
+        self.windows.set_clipboard(text)
+    }
+
+    /// Has the program told what text the clipboard has, by an `Event.ClipboardRead`. It comes once the program that gave it
+    /// has sent it, and a second call before that gives up the first.
+    export fn ask_clipboard(self: &mut Self) {
+        self.windows.ask_clipboard()
+    }
+
     /// What wakes `run` from another thread.
     export fn waker(self: &Self) -> Waker {
         self.windows.waker()
@@ -74,6 +93,18 @@ impl Windows for Told {
         unreachable()
     }
 
+    fn has(self: &Self, _feature: Feature) -> bool {
+        unreachable()
+    }
+
+    fn set_clipboard(self: &mut Self, _text: &Str) {
+        unreachable()
+    }
+
+    fn ask_clipboard(self: &mut Self) {
+        unreachable()
+    }
+
     fn open(self: &mut Self, _options: &WindowOptions) -> Result[WindowId, DesktopError] {
         unreachable()
     }
@@ -91,6 +122,18 @@ impl Windows for Told {
     }
 
     fn set_title(self: &mut Self, _window: WindowId, _title: &Str) {
+        unreachable()
+    }
+
+    fn set_cursor(self: &mut Self, _window: WindowId, _cursor: Cursor) {
+        unreachable()
+    }
+
+    fn warp_pointer(self: &mut Self, _window: WindowId, _to: Place) {
+        unreachable()
+    }
+
+    fn set_text_area(self: &mut Self, _window: WindowId, _area: Option[&TextArea]) {
         unreachable()
     }
 

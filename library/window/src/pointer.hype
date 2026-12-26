@@ -1,0 +1,40 @@
+//! What a person does with a mouse, a touchpad or a finger, and what the pointer looks like.
+
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+
+/// A place in a window, in points to the right and down from its upper left corner.
+@derive(Copy, Eq, Show)
+export struct Place { export x: f64, export y: f64 }
+
+@derive(Copy, Eq, Show)
+@non_exhaustive
+export enum Button {
+    Left,
+    Right,
+    Middle,
+    /// What goes back in a browser.
+    Back,
+    Forward,
+    /// The system's own number of another one.
+    Other(number: u32),
+}
+
+/// How far to go on in what is shown: to the right and down where it is above 0.
+@derive(Copy, Eq, Show)
+export enum Scroll {
+    /// By the notches of a wheel, parts of one where the wheel is that fine. How much one is, is up to the program.
+    Notches(x: f64, y: f64),
+    /// By points, as fingers on a touchpad say it.
+    Points(x: f64, y: f64),
+}
+
+@derive(Copy, Eq, Show)
+export enum TouchPhase {
+    Down,
+    Moved,
+    Up,
+    /// The system took the touch for something of its own, so what it began is to be undone.
+    Cancelled,
+}
