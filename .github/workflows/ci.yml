@@ -335,6 +335,12 @@ jobs:
         run: |
           "$RUNNER_TEMP/hype" build tests/window/events --output "$RUNNER_TEMP/events"
           tests/window/mac_desktop.py "$RUNNER_TEMP/window" "$RUNNER_TEMP/events"
+      # The system writes one a moment after a program ended by a signal, which says nothing itself.
+      - name: what crashed
+        if: ${{ failure() }}
+        run: |
+          sleep 10
+          find ~/Library/Logs/DiagnosticReports -name '*.ips' -print -exec cat {} +
       - name: a terminal
         if: ${{ !cancelled() }}
         run: |

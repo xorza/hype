@@ -220,16 +220,51 @@ impl Device {
 
     /// Whether there was one after the last.
     unsafe fn take_next(self: &mut Self, input: *mut IGameInput) -> bool {
-        let last = self.last else { return unsafe { self.take_current(input) } }
-        mut next: Option[*mut IGameInputReading] = None
-        let result = unsafe {
-            ((*(*input).lpVtbl).GetNextReading)(input, last, KINDS, self.device, &mut next)
+        unsafe {
+            if self.last is Some(last) {
+                mut next: Option[*mut IGameInputReading] = None
+                let get_next = (*(*input).lpVtbl).GetNextReading
+                let result = get_next(input, last, KINDS, self.device, &mut next)
+                if result != game_input.GAMEINPUT_E_REFERENCE_READING_TOO_OLD {
+                    return self.keep(next)
+                }
+            }
+            let oldest = self.oldest_after_last(input)
+            self.keep(oldest)
         }
-        if result == game_input.GAMEINPUT_E_REFERENCE_READING_TOO_OLD {
-            // It keeps them for half a second. What came between is over.
-            return unsafe { self.take_current(input) }
+    }
+
+    /// The oldest reading that is kept and later than the last. GameInput keeps them for half a second, and says of the first one of a
+    /// gamepad from the start that it is too old to go on from.
+    unsafe fn oldest_after_last(
+        self: &Self,
+        input: *mut IGameInput,
+    ) -> Option[*mut IGameInputReading] {
+        unsafe {
+            let table = (*input).lpVtbl
+            let after = match self.last {
+                Some(last) => ((*(*last).lpVtbl).GetTimestamp)(last),
+                None => 0,
+            }
+            mut oldest: Option[*mut IGameInputReading] = None
+            mut found: Option[*mut IGameInputReading] = None
+            ((*table).GetCurrentReading)(input, KINDS, self.device, &mut found).drop()
+            for _ in 0..READINGS_MAX {
+                let reading = found else { break }
+                if ((*(*reading).lpVtbl).GetTimestamp)(reading) <= after {
+                    break
+                }
+                found = None
+                ((*table).GetPreviousReading)(input, reading, KINDS, self.device, &mut found).drop()
+                if replace(&mut oldest, Some(reading)) is Some(later) {
+                    ((*(*later).lpVtbl).Release)(later).drop()
+                }
+            }
+            if found is Some(unused) {
+                ((*(*unused).lpVtbl).Release)(unused).drop()
+            }
+            oldest
         }
-        unsafe { self.keep(next) }
     }
 
     unsafe fn take_current(self: &mut Self, input: *mut IGameInput) -> bool {

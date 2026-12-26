@@ -46,8 +46,11 @@ class Program(Spoken):
         return [told for told in super().rest() if told != "MonitorsChanged"]
 
     def do(self, *words):
-        self.process.stdin.write((" ".join(str(it) for it in words) + "\n").encode())
-        self.process.stdin.flush()
+        try:
+            self.process.stdin.write((" ".join(str(it) for it in words) + "\n").encode())
+            self.process.stdin.flush()
+        except BrokenPipeError:
+            fail(f"the program ended with {self.process.wait()} before {words}, and said {super().rest()}")
 
     def act(self, *words, says=(), but=()):
         """Has the hand do something, of which the program says `says`, before or after the hand is done."""
