@@ -2,10 +2,12 @@
 
 use check.{Checker, Expect, Marks}
 use check.body_tables.Inferred
+use check.call.forget_args
 use check.format.{fmt, is_fmt_expected}
 use check.walk.Literal
 use core.iter.Iterator
 use core.panic.panic
+use core.vec.Vec
 use hir.{Expr, ExprId}
 use program.error.SemaError
 use program.error.check_error.CheckError
@@ -168,6 +170,18 @@ pub(parent) fn settle(checker: &mut Checker, marks: Marks) {
 /// Ends the body: each generic argument it left out is stated by now, or is reported,
 /// and is held to its parameter's marks.
 pub(parent) fn settle_inferred(checker: &mut Checker) {
+    // One beside an error is not told of: what is wrong there may have stated it. All are asked before any is told of, so
+    // the order they stand in says nothing.
+    mut beside_error = Vec.new(checker.heap)
+    for nth in 0..checker.body.inferred.len() {
+        let args = checker.body.inferred[nth].args
+        if checker.resolved_args(args) is Err(_) {
+            beside_error.push(args)
+        }
+    }
+    for args in &beside_error {
+        forget_args(checker, *args)
+    }
     for nth in 0..checker.body.inferred.len() {
         let Inferred(def:, args:, node:) = checker.body.inferred[nth]
         let start = checker.names.program.generics[def].start()

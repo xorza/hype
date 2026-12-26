@@ -16,6 +16,12 @@ struct Variable {
     Variable *next;
 };
 
+// Arguments that stand together, of which a variable stands for one at least.
+struct Inferred {
+    Generics args;
+    Inferred *next;
+};
+
 Variable *argument_variable(Argument arg) {
     return arg.symbol && arg.symbol->inferred ? arg.symbol->inferred : arg.type.variable;
 }
@@ -63,6 +69,12 @@ bool infer_missing(Checker *c, const Node *n, Generics args) {
         }
         Variable *v = new_variable(c, n, p->name);
         args.args[i] = open_parameter(c->arena, p, v);
+    }
+    if (open_argument(args)) {
+        Function *owner = c->function->enclosing ? c->function->enclosing : c->function;
+        Inferred *together = NEW(c->arena, Inferred, 1);
+        *together = (Inferred){.args = args, .next = owner->inferred};
+        owner->inferred = together;
     }
     return true;
 }
@@ -195,6 +207,48 @@ static bool contains(Type type, const Variable *needle, size_t depth, const Head
         }
     }
     return false;
+}
+static bool holds_error(Type type, size_t depth);
+static bool error_among(Generics args, size_t depth) {
+    for (size_t i = 0; i < args.count; i++) {
+        const Variable *v = argument_variable(args.args[i]);
+        if ((v && v->assigned.name && v->assigned.kind == UNKNOWN) ||
+            holds_error(args.args[i].type, depth)) {
+            return true;
+        }
+    }
+    return false;
+}
+static bool holds_error(Type type, size_t depth) {
+    type = root(type);
+    if (type.kind == UNKNOWN || too_deep(depth)) {
+        return true;
+    }
+    if (type.kind == INFER_TYPE) {
+        return false;
+    }
+    if (element_if_any(type)) {
+        return holds_error(*element_of(type), depth + 1);
+    }
+    if (type.kind == FUNCTION_TYPE) {
+        const Function *f = signature_of(type);
+        for (size_t i = 0; i < f->arity; i++) {
+            if (holds_error(f->params[i].type, depth + 1)) {
+                return true;
+            }
+        }
+        return holds_error(f->result, depth + 1);
+    }
+    if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < record_of(type)->count; i++) {
+            if (holds_error(record_of(type)->members[i].type, depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    return (type.variable || record_if_any(type) || bound_if_any(type)) &&
+           error_among(variable_arguments(type), depth + 1);
 }
 static bool unify_arguments(Generics x, Generics y, size_t depth, Unification mode);
 static bool unify(Type a, Type b, size_t depth, Unification mode) {
@@ -731,6 +785,12 @@ static void abandon(Type type, size_t depth) {
         }
     }
 }
+static void abandon_arguments(Generics args) {
+    for (size_t i = 0; i < args.count; ++i) {
+        abandon(args.args[i].type, 0);
+        abandon_value(args.args[i].symbol);
+    }
+}
 void abandon_inference(Type type) {
     abandon(type, 0);
 }
@@ -777,6 +837,19 @@ void settle_body(Checker *c) {
     }
     settle_types(c, root_fn);
     settle_numbers(c, NULL);
+    // One beside an error is not told of: what is wrong there may have stated it. All are asked
+    // before any is told of, so the order they stand in says nothing.
+    Inferred *wrong = NULL;
+    for (Inferred *it = root_fn->inferred, *next = NULL; it; it = next) {
+        next = it->next;
+        if (error_among(it->args, 0)) {
+            it->next = wrong;
+            wrong = it;
+        }
+    }
+    for (const Inferred *it = wrong; it; it = it->next) {
+        abandon_arguments(it->args);
+    }
     for (Variable *v = root_fn->variables; v; v = v->next) {
         if (open_variable(v)) {
             cannot_infer(c, v->site, v->name);

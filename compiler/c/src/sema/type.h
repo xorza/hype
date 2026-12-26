@@ -46,6 +46,7 @@ typedef struct Item Item;
 typedef struct Function Function;
 typedef struct Type Type;
 typedef struct Variable Variable;
+typedef struct Inferred Inferred;
 typedef struct Parameter Parameter;
 typedef struct Bound Bound;
 typedef struct Trait Trait;

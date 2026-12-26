@@ -1,0 +1,42 @@
+src/main.hype:13:8: error: `missing` is not declared
+    if missing() is Ok(x) {
+       ^^^^^^^
+src/main.hype:16:8: error: `missing` is not declared
+    if missing() is Ok(x) {
+       ^^^^^^^
+src/main.hype:19:15: error: `missing` is not declared
+    Ok(first([missing]))
+              ^^^^^^^
+src/main.hype:23:32: error: `missing` is not declared
+    let a: Pair[u8, u8] = pair(missing)
+                               ^^^^^^^
+src/main.hype:24:32: error: `missing` is not declared
+    let b: Option[u8] = first([missing])
+                               ^^^^^^^
+src/main.hype:28:18: error: `missing` is not declared
+    let a = pair(missing)
+                 ^^^^^^^
+src/main.hype:29:20: error: `missing` is not declared
+    let b = first([missing])
+                   ^^^^^^^
+src/main.hype:30:23: error: `missing` is not declared
+    let d = Ok(first([missing]))
+                      ^^^^^^^
+src/main.hype:31:21: error: `missing` is not declared
+    let e = Pair(a: missing, e: None)
+                    ^^^^^^^
+src/main.hype:32:16: error: `missing` is not declared
+    let f = Ok(missing)
+               ^^^^^^^
+src/main.hype:37:13: error: nothing here states the argument of `E`: a call states it in `[]`
+    let a = Ok(None)
+            ^^^^^^^^
+src/main.hype:37:16: error: nothing here states the argument of `T`: a call states it in `[]`
+    let a = Ok(None)
+               ^^^^
+src/main.hype:38:13: error: nothing here states the argument of `E`: a call states it in `[]`
+    let b = pair(None)
+            ^^^^
+src/main.hype:38:18: error: nothing here states the argument of `T`: a call states it in `[]`
+    let b = pair(None)
+                 ^^^^
