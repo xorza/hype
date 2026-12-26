@@ -47,7 +47,7 @@ fn fill(heap: Heap, folder: &Str) -> Result[(), IoError]
     Fs.make_folder("build/temp/outside")?
     write_text("build/temp/outside/kept", "")?
     let outside = Fs.real_path(heap, "build/temp/outside")?
-    unsafe { system.make_link(outside.as_str(), join(heap, folder, "link").as_str()) }?
+    unsafe { system.make_folder_link(join(heap, folder, "link").as_str(), outside.as_str()) }?
 }
 
 test "a folder is there until it is closed, with all in it" fn(heap: Heap) -> Result[(), IoError]

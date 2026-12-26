@@ -58,6 +58,14 @@ impl Fs for Disk {
         fail IoError.NoPermission
     }
 
+    fn set_modified(self: &Self, file: i32, time: Time) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn make_link(self: &Self, path: &Str, to: &Str) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
     fn open_for(self: &Self, path: &Str, old: &Str) -> Result[i32, IoError] {
         fail IoError.NoPermission
     }

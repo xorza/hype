@@ -111,7 +111,7 @@ test "a file is told of whatever is in its place" async fn(heap: Heap) -> Result
         "build/watch/one/link"
     }
     comptime if target.os != Os.Windows {
-        unsafe { system.make_link("a", path) }?
+        unsafe { system.make_folder_link(path, "a") }?
     }
     mut watch = start(heap, path, &[]).await()
     defer watch.close()

@@ -24,7 +24,6 @@ comptime FCNTL = number(25, 72)
 comptime F_GETFD = 1_usize
 comptime MKDIRAT = number(34, 258)
 comptime UNLINKAT = number(35, 263)
-@when(test)
 comptime SYMLINKAT = number(36, 266)
 comptime RENAMEAT2 = number(276, 316)
 comptime RENAME_NOREPLACE = 1_usize
@@ -32,6 +31,7 @@ comptime OPENAT = number(56, 257)
 comptime FACCESSAT = number(48, 269)
 comptime FCHMOD = number(52, 91)
 comptime FSYNC = number(82, 74)
+comptime UTIMENSAT = number(88, 280)
 comptime CLOSE = number(57, 3)
 comptime GETDENTS64 = number(61, 217)
 pub(parent) comptime LSEEK = number(62, 8)
@@ -66,6 +66,9 @@ pub fn number(aarch64: usize, x86_64: usize) -> usize {
 
 /// The folder a path with no `/` first starts at: the program's own.
 comptime AT_FDCWD = -100_i32
+
+/// In place of the nanoseconds of a time that is to stay as it is.
+comptime UTIME_OMIT = 0x3fff_fffe_i64
 comptime AT_REMOVEDIR = 0x200_usize
 comptime AT_SYMLINK_NOFOLLOW = 0x100_usize
 /// Of no path, for the open file itself.
@@ -177,6 +180,7 @@ pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
         .Append => open_by(path, O_WRONLY | O_CREAT | O_APPEND, MODE),
         .WriteProgram => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE_RUN),
         .WriteNew => open_by(path, O_WRONLY | O_CREAT | O_EXCL, MODE),
+        .WriteNewProgram => open_by(path, O_WRONLY | O_CREAT | O_EXCL, MODE_RUN),
     }
 }
 
@@ -212,6 +216,13 @@ pub(parent) unsafe fn permissions_of(path: &Str) -> Result[u16, IoError] {
 pub(parent) unsafe fn flush(file: i32) -> Result[(), IoError] {
     let file = usize.from(file)
     posix.whole(|| result(unsafe { syscall(FSYNC, file, 0, 0, 0, 0, 0) }))?.drop()
+}
+
+pub(parent) unsafe fn set_modified(file: i32, time: Time) -> Result[(), IoError] {
+    // When it was last read stays.
+    let times = [0, UTIME_OMIT, time.unix_s(), i64.from(time.ns())]
+    let times: *Array[i64, 4] = &times
+    result(unsafe { syscall(UTIMENSAT, usize.from(file), 0, times.address(), 0, 0, 0) })?.drop()
 }
 
 @when(test)
@@ -387,8 +398,7 @@ pub(parent) unsafe fn remove_below(
     unsafe { below(i32.from(folder), UNLINKAT, name, flags, 0, 0)? }.drop()
 }
 
-@when(test)
-pub(parent) unsafe fn make_link(to: &Str, path: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn make_link(path: &Str, to: &Str) -> Result[(), IoError] {
     let to = posix.zero_ended(to.as_bytes())
     let to = to.as_slice().as_ptr().address()
     let folder = usize.wrapping_from(AT_FDCWD)

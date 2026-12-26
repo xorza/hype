@@ -585,7 +585,7 @@ unsafe fn set_link(path: &Str, data: &[u32]) -> Result[(), IoError] {
 
 /// A junction, which every account may make, where a link takes a right.
 @when(test)
-pub(parent) unsafe fn make_link(to: &Str, path: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn make_junction(path: &Str, to: &Str) -> Result[(), IoError] {
     unsafe {
         system.make_folder(path)?
         // A `REPARSE_DATA_BUFFER` of a mount point: the tag, the length from the 8th byte on, where the path starts and

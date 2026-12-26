@@ -320,6 +320,17 @@ pub unsafe fn flush(file: i32) -> Result[(), IoError] {
     }
 }
 
+/// Has a file say that it was last changed at `time`, or as near to it as its disk keeps.
+pub unsafe fn set_modified(file: i32, time: Time) -> Result[(), IoError] {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.set_modified(file, time),
+            .Macos => macos.set_modified(file, time),
+            .Windows => windows.set_modified(file, time),
+        }
+    }
+}
+
 /// The folder that the system has for what a program makes for a while, where no variable of the program's names one.
 pub unsafe fn temp_folder(give: &mut fn(&[u8])) -> Result[(), IoError] {
     comptime match target.os {
@@ -636,16 +647,31 @@ pub unsafe fn close_folder(folder: OpenFolder) {
     }
 }
 
-/// Makes a link at a path to the folder `to`, whose path is from the root.
-@when(test)
-pub unsafe fn make_link(to: &Str, path: &Str) -> Result[(), IoError] {
-    check_path(to)?
+/// Makes a link at a path that leads to `to`, as seen from the folder that the link is in.
+pub unsafe fn make_link(path: &Str, to: &Str) -> Result[(), IoError] {
     check_path(path)?
+    check_path(to)?
+    // A link of no text is one that some systems make.
+    if to.is_empty() {
+        fail IoError.NotFound
+    }
     unsafe {
         comptime match target.os {
-            .Linux => linux.make_link(to, path),
-            .Macos => macos.make_link(to, path),
-            .Windows => windows_folder.make_link(to, path),
+            .Linux => linux.make_link(path, to),
+            .Macos => macos.make_link(path, to),
+            .Windows => windows.make_link(path, to),
+        }
+    }
+}
+
+/// As `make_link`, to a folder whose path is from the root, as every account may on each system.
+@when(test)
+pub unsafe fn make_folder_link(path: &Str, to: &Str) -> Result[(), IoError] {
+    unsafe {
+        comptime if target.os == Os.Windows {
+            windows_folder.make_junction(path, to)
+        } else {
+            make_link(path, to)
         }
     }
 }

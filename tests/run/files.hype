@@ -13,6 +13,7 @@ use core.string.String
 use core.vec.Vec
 use std.fs.{File, FileInfo, Fs, OpenMode}
 use std.out.Out
+use std.time.Time
 
 fn read(heap: Heap, path: &Str) -> Result[String, IoError]
         uses Fs {
@@ -83,6 +84,14 @@ impl Fs for Memory {
     }
 
     fn flush(self: &Self, file: i32) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn set_modified(self: &Self, file: i32, time: Time) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn make_link(self: &Self, path: &Str, to: &Str) -> Result[(), IoError] {
         fail IoError.NoPermission
     }
 

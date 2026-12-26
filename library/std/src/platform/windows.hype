@@ -10,6 +10,7 @@ use core.io_error.IoError
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
+use core.path.{is_absolute, parent}
 use core.{slice, target}
 use core.string.String
 use core.target.Os
@@ -58,6 +59,10 @@ comptime FILE_STANDARD_INFO = 1_u32
 comptime FILE_TYPE_DISK = 1_u32
 pub(parent) comptime FILE_TYPE_PIPE = 3_u32
 comptime INVALID_ATTRIBUTES = 0xffffffff_u32
+
+/// That a link is one to a folder, and that an account with no right to make one may where the system is told to let developers.
+comptime OF_A_FOLDER = 1_u32
+comptime MAY_LACK_THE_RIGHT = 2_u32
 
 comptime MEM_COMMIT_RESERVE = 0x3000_u32
 comptime MEM_RELEASE = 0x8000_u32
@@ -362,6 +367,65 @@ pub(parent) unsafe fn flush(file: i32) -> Result[(), IoError] {
     }
 }
 
+pub(parent) unsafe fn set_modified(file: i32, time: Time) -> Result[(), IoError] {
+    // The system has no time before 1601, takes 0 for one that is to stay, and has 63 bits for it.
+    let s = time.unix_s()
+    if s < -S_FROM_1601 || s > 0x7fff_ffff_ffff_ffff / 10_000_000 - S_FROM_1601 - 1 {
+        fail IoError.InvalidArgument
+    }
+    let filetime = u64.from(s + S_FROM_1601) * 10_000_000 + u64.from(time.ns() / 100)
+    let filetime = max(filetime, 1)
+    let start: *u64 = &filetime
+    unsafe {
+        if kernel32.SetFileTime(handle(file), 0, 0, start) == 0 {
+            fail error(last_error())
+        }
+    }
+}
+
+/// A link of the system's own. It is of one kind for a file and of another for a folder, so what it leads to is looked at, and one to nothing is
+/// for a file.
+pub(parent) unsafe fn make_link(path: &Str, to: &Str) -> Result[(), IoError] {
+    // In the text of a link a `/` parts nothing.
+    mut units: Array[u16, SIZE] = Array.filled(0)
+    mut len = 0_usize
+    for unit in Units.new(to.as_bytes()) {
+        units[len] = if unit == 0x2f { 0x5c } else { unit }
+        len += 1
+    }
+    let is_folder = unsafe { leads_to_folder(path, to)? }
+    let flags = MAY_LACK_THE_RIGHT | if is_folder { OF_A_FOLDER } else { 0 }
+    mut path = new_wide_path(path)?
+    unsafe {
+        if kernel32.CreateSymbolicLinkW(path.start(), units.as_slice().as_ptr(), flags) == 0 {
+            let code = last_error()
+            // The system tells of no right where a folder is there.
+            if code == ERROR_ACCESS_DENIED && path.attributes() != INVALID_ATTRIBUTES {
+                fail IoError.AlreadyExists
+            }
+            fail path.error(code, Wanted.Folder)
+        }
+    }
+}
+
+unsafe fn leads_to_folder(path: &Str, to: &Str) -> Result[bool, IoError] {
+    let above = if is_absolute(to) { None } else { parent(path) }
+    let above = above else ""
+    let start = if above.is_empty() { 0 } else { above.len() + 1 }
+    let end = start + to.len()
+    if end >= SIZE {
+        fail IoError.InvalidPath
+    }
+    mut whole: Array[u8, SIZE] = Array.filled(0x2f)
+    (&mut whole.as_mut_slice()[..above.len()]).copy_from(above.as_bytes())
+    (&mut whole.as_mut_slice()[start..end]).copy_from(to.as_bytes())
+    let whole = Str.from_bytes(&whole.as_slice()[..end]) else { fail IoError.InvalidPath }
+    match unsafe { info(whole) } {
+        Ok(info) => Ok(info.kind == FileKind.Folder),
+        Err(_) => Ok(false),
+    }
+}
+
 /// The folder for what is made for a while, which the system finds by variables of its own.
 pub(parent) unsafe fn temp_folder(give: &mut fn(&[u8])) -> Result[(), IoError] {
     // The most that it gives, with its zero.
@@ -446,22 +510,19 @@ unsafe fn open_by(path: &Str, mode: OpenMode, attributes: u32) -> Result[i32, Io
     // One that is there is cut to nothing once it is open: made anew, it could not be a hidden one, nor of the system.
     let disposition = match mode {
         .Read => OPEN_EXISTING,
-        .WriteNew => CREATE_NEW,
+        .WriteNew | .WriteNewProgram => CREATE_NEW,
         _ => OPEN_ALWAYS,
     }
     // Through a link to nothing the system would make what that leads to.
-    let flags = if mode is .WriteNew { FILE_FLAG_OPEN_REPARSE_POINT } else { 0_u32 }
+    let is_new = mode is .WriteNew | .WriteNewProgram
+    let flags = if is_new { FILE_FLAG_OPEN_REPARSE_POINT } else { 0_u32 }
     mut path = new_wide_path(path)?
     unsafe {
         let (file:, code:) = open_at_last(path.start(), access, disposition, attributes | flags)
         if file == -1 {
             let why = path.error(code, Wanted.File)
             // Where a folder is, some volumes refuse a new file and others say that there is one.
-            fail if mode is .WriteNew && why == IoError.IsAFolder {
-                IoError.AlreadyExists
-            } else {
-                why
-            }
+            fail if is_new && why == IoError.IsAFolder { IoError.AlreadyExists } else { why }
         }
         if mode is .Write | .WriteProgram && code == ERROR_ALREADY_EXISTS {
             let len = 0_u64
@@ -525,9 +586,12 @@ pub(parent) unsafe fn may_run(path: &Str) -> Result[bool, IoError] {
     }
 }
 
+/// From the start of 1601 to that of 1970.
+comptime S_FROM_1601 = 11_644_473_600_i64
+
 /// The time a `FILETIME` is: a number of 100 nanoseconds from the start of 1601.
 pub(parent) fn time_of(filetime: u64) -> Time {
-    let s = i64.from(filetime / 10_000_000) - 11_644_473_600
+    let s = i64.from(filetime / 10_000_000) - S_FROM_1601
     Time.from_unix(s, u32.from(filetime % 10_000_000 * 100))
 }
 
@@ -1004,6 +1068,8 @@ pub fn error(code: u32) -> IoError {
         5 => IoError.NoPermission,
         // A disk that is not written to.
         19 => IoError.NoPermission,
+        // A right that the account lacks, as to make a link.
+        1314 => IoError.NoPermission,
         39 => IoError.NoSpace,
         80 => IoError.AlreadyExists,
         109 => IoError.BrokenPipe,

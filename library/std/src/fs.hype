@@ -8,9 +8,10 @@ use core.fmt.Show
 use core.io_error.IoError
 use core.marker.Copy
 use core.panic.{assert, panic}
-use core.path
+use core.{path, target}
 use core.path.parent
 use core.string.String
+use core.target.Os
 use core.vec.Vec
 use new_name.make_anew
 use platform.remove_tree.remove_tree
@@ -34,6 +35,8 @@ export enum OpenMode {
     /// As `Write`, of a file that is made here: `AlreadyExists` where there is anything, a link too, so of several
     /// that ask for one name one has it.
     WriteNew,
+    /// As `WriteNew`, and the file may be run as a program.
+    WriteNewProgram,
 }
 
 impl Copy for OpenMode { }
@@ -88,6 +91,8 @@ export effect Fs {
     /// Returns once what a file was given is on the disk before whatever is written after.
     fn flush(self: &Self, file: i32) -> Result[(), IoError]
 
+    fn set_modified(self: &Self, file: i32, time: Time) -> Result[(), IoError]
+
     /// As `open` by `WriteNew`, for a file that is to take the place of what is at `old`: with the rights of the file that is
     /// there. It is `AlreadyExists` where that is no file, `NoPermission` where the program may not write it, and `NotFound` where it
     /// is a link to nothing.
@@ -110,6 +115,11 @@ export effect Fs {
 
     /// Makes a folder in one that is there.
     export fn make_folder(self: &Self, path: &Str) -> Result[(), IoError]
+
+    /// Makes a link at `path` that leads to `to`, as seen from the folder that the link is in, whether anything is there or not. On Windows
+    /// one to a folder is another than one to a file, so a folder is to be there before it, and it is `NoPermission` where neither the
+    /// account has the right to make one nor the system is set up for developers.
+    export fn make_link(self: &Self, path: &Str, to: &Str) -> Result[(), IoError]
 
     /// Takes a file away, or a link and not what it leads to.
     export fn remove(self: &Self, path: &Str) -> Result[(), IoError]
@@ -231,6 +241,10 @@ impl Fs for SystemFs {
         unsafe { system.flush(file) }
     }
 
+    fn set_modified(self: &Self, file: i32, time: Time) -> Result[(), IoError] {
+        unsafe { system.set_modified(file, time) }
+    }
+
     fn open_for(self: &Self, path: &Str, old: &Str) -> Result[i32, IoError] {
         unsafe { system.open_for(path, old) }
     }
@@ -282,6 +296,10 @@ impl Fs for SystemFs {
 
     fn make_folder(self: &Self, path: &Str) -> Result[(), IoError] {
         unsafe { system.make_folder(path) }
+    }
+
+    fn make_link(self: &Self, path: &Str, to: &Str) -> Result[(), IoError] {
+        unsafe { system.make_link(path, to) }
     }
 
     fn remove(self: &Self, path: &Str) -> Result[(), IoError] {
@@ -374,6 +392,13 @@ impl File {
     export fn write(self: &Self, bytes: &[u8]) -> Result[(), IoError]
             uses Fs {
         self.fs.write(self.number, bytes)
+    }
+
+    /// Has it say that it was last changed at `time`, as nearly as the disk keeps it, until it is written again. It is to be open for
+    /// writing.
+    export fn set_modified(self: &Self, time: Time) -> Result[(), IoError]
+            uses Fs {
+        self.fs.set_modified(self.number, time)
     }
 
     /// Ends it. What a system says of a write only as the file closes is not told.
@@ -503,9 +528,9 @@ test "each thing is moved to where each stands" fn(heap: Heap) -> Result[(), IoE
                     .Folder => Fs.make_folder(*at)?,
                     .LinkToNothing => {
                         let none = path.join(heap, kept.as_str(), "none")
-                        unsafe { system.make_link(none.as_str(), *at) }?
+                        unsafe { system.make_folder_link(*at, none.as_str()) }?
                     },
-                    .LinkToFolder => unsafe { system.make_link(kept.as_str(), *at) }?,
+                    .LinkToFolder => unsafe { system.make_folder_link(*at, kept.as_str()) }?,
                 }
             }
             let is_taken = *there == There.Folder ||
@@ -573,7 +598,7 @@ test "what is taken away is never outside of the tree" fn(heap: Heap) -> Result[
     while Clock.now() < end {
         Fs.make_folders("build/fs-swap/tree/a")?
         write_text("build/fs-swap/tree/a/kept", "")?
-        unsafe { system.make_link(real.as_str(), "build/fs-swap/link") }?
+        unsafe { system.make_folder_link("build/fs-swap/link", real.as_str()) }?
         Threads.join(
             || {
                 for _ in 0..8_u8 {
@@ -604,7 +629,7 @@ test "a link goes, and what it leads to stays" fn(heap: Heap) -> Result[(), IoEr
     write_text("build/fs-link/outside/kept", "1")?
     let real = Fs.real_path(heap, "build/fs-link/outside")?
     for at in &["build/fs-link/tree/link", "build/fs-link/tree/a/link", "build/fs-link/alone"] {
-        unsafe { system.make_link(real.as_str(), *at) }?
+        unsafe { system.make_folder_link(*at, real.as_str()) }?
     }
     Fs.remove_all(heap, "build/fs-link/tree")?
     assert(Fs.info("build/fs-link/tree") == Err(IoError.NotFound))
@@ -628,9 +653,9 @@ test "a new file takes the place of nothing" fn(heap: Heap) -> Result[(), IoErro
     written?
     Fs.make_folder("build/fs-new/b")?
     let nothing = path.join(heap, real.as_str(), "none")
-    unsafe { system.make_link(nothing.as_str(), "build/fs-new/c") }?
+    unsafe { system.make_folder_link("build/fs-new/c", nothing.as_str()) }?
     let file = path.join(heap, real.as_str(), "a")
-    unsafe { system.make_link(file.as_str(), "build/fs-new/d") }?
+    unsafe { system.make_folder_link("build/fs-new/d", file.as_str()) }?
     for name in &["a", "b", "c", "d"] {
         match File.open(path.join(heap, folder, *name).as_str(), OpenMode.WriteNew) {
             Err(error) => assert(error == IoError.AlreadyExists),
@@ -645,6 +670,71 @@ test "a new file takes the place of nothing" fn(heap: Heap) -> Result[(), IoErro
     assert(file.read_text(heap)?.as_str() == "one")
     assert(Fs.info(nothing.as_str()) is Err(.NotFound))
     Fs.remove_all(heap, folder)
+}
+
+test "a link leads to what its text says from where it is" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    make_empty(heap, "build/fs-links")?
+    Fs.make_folder("build/fs-links/inner")?
+    write_text("build/fs-links/inner/a", "text")?
+    let made = Fs.make_link("build/fs-links/file", "inner/a")
+    // Few accounts of Windows may make one.
+    if target.os == Os.Windows && made == Err(IoError.NoPermission) {
+        return Fs.remove_all(heap, "build/fs-links")
+    }
+    made?
+    Fs.make_link("build/fs-links/folder", "inner")?
+    Fs.make_link("build/fs-links/inner/up", "../inner/a")?
+    Fs.make_link("build/fs-links/nothing", "none")?
+    for name in &["file", "inner/up", "folder/a", "folder/up"] {
+        let whole = path.join(heap, "build/fs-links", *name)
+        assert(read_whole(heap, whole.as_str())?.as_str() == "text")
+    }
+    assert(Fs.info("build/fs-links/folder")?.kind == FileKind.Folder)
+    assert(Fs.info("build/fs-links/nothing") == Err(IoError.NotFound))
+    for name in &["file", "folder", "nothing", "inner", "inner/a"] {
+        let whole = path.join(heap, "build/fs-links", *name)
+        assert(Fs.make_link(whole.as_str(), "inner/a") == Err(IoError.AlreadyExists))
+    }
+    assert(Fs.make_link("build/fs-links/none/a", "a") == Err(IoError.NotFound))
+    assert(Fs.make_link("build/fs-links/empty", "") == Err(IoError.NotFound))
+    Fs.remove("build/fs-links/file")?
+    assert(read_whole(heap, "build/fs-links/inner/a")?.as_str() == "text")
+    Fs.remove_all(heap, "build/fs-links")
+}
+
+test "a file says the time that it is given" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    make_empty(heap, "build/fs-times")?
+    let file = File.open("build/fs-times/a", OpenMode.WriteNewProgram)?
+    defer file.close()
+    assert(Fs.is_program("build/fs-times/a")?)
+    let again = File.open("build/fs-times/a", OpenMode.WriteNewProgram)
+    match again {
+        Ok(file) => {
+            file.close()
+            panic("it was there")
+        },
+        Err(why) => assert(why == IoError.AlreadyExists),
+    }
+    file.write("text".as_bytes())?
+    // Windows keeps 100 nanoseconds.
+    for time in &[
+        Time.from_unix(1_700_000_000, 123_456_700),
+        Time.from_unix(0, 0),
+        Time.from_unix(-2, 500_000_000),
+        Time.from_unix(5_000_000_000, 0),
+    ] {
+        file.set_modified(*time)?
+        assert(Fs.info("build/fs-times/a")?.modified == *time)
+    }
+    if target.os == Os.Windows {
+        let early = Time.from_unix(-11_644_473_601, 0)
+        assert(file.set_modified(early) == Err(IoError.InvalidArgument))
+    }
+    let reader = File.open("build/fs-times/a", OpenMode.Read)?
+    defer reader.close()
+    assert(reader.read_text(heap)?.as_str() == "text")
 }
 
 test "a wide and a deep tree is taken away" fn(heap: Heap) -> Result[(), IoError]

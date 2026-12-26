@@ -225,6 +225,11 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
 - **`Fs.info(path)` gives the kind, the size and the time of the last change by one question to the system**, of what a link leads to. Refused: a
   function for each, as `is_folder`, between which the file may change. What is no file has the size 0, as each system has another number
   for a folder.
+- **`Fs.make_link(path, to)` makes a link, its own path first as in every operation, and `File.set_modified(time)` sets the time by the open file**, as [Rust's](https://doc.rust-lang.org/std/fs/struct.File.html#method.set_modified) does.
+  What unpacks an archive is a package of its own, so both are there for any program. Refused: private operations, which no other package may ask; the time by a path, which another
+  program can have turned into a link by then; a function for a link to a file and another for one to a folder, as [Rust has for Windows](https://doc.rust-lang.org/std/os/windows/fs/fn.symlink_dir.html), by which a
+  program is of one system. On Windows the folder that a link leads to is to be there first, as [Go's](https://pkg.go.dev/os#Symlink) has it, and the account may lack the right, which is `NoPermission`.
+- **A mode both new and of a program, `OpenMode.WriteNewProgram`, beside `WriteNew` and `WriteProgram`.** Refused: a permission set on a file that is there, which Windows has none of.
 - **`Out.print` takes any value with `Show`, hands on 512 bytes at a time and keeps nothing after it
   returns.** Refused: a buffer kept between calls, global state to flush at every way a program ends.
 - **`Out.write` takes bytes**, as Rust's `Write` and Go's `io.Writer` do, so an archive or a picture goes to a pipe; a text is

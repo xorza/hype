@@ -23,6 +23,7 @@ pub(parent) unsafe extern fn fchmod(file: i32, mode: u16) -> i32
 pub unsafe extern fn fcntl(file: i32, command: i32, ...) -> i32
 pub(parent) unsafe extern fn fdopendir(file: i32) -> usize
 pub(parent) unsafe extern fn fsync(file: i32) -> i32
+pub(parent) unsafe extern fn futimens(file: i32, times: *i64) -> i32
 pub(parent) unsafe extern fn getcwd(into: *mut u8, len: usize) -> usize
 pub(parent) unsafe extern fn getpid() -> i32
 pub(parent) unsafe extern fn ioctl(file: i32, request: u64, ...) -> i32
@@ -119,7 +120,6 @@ pub(parent) unsafe extern fn getattrlist(
 ) -> i32
 pub(parent) unsafe extern fn stat(path: *u8, into: *mut u8) -> i32
 pub(parent) unsafe extern fn sysconf(name: i32) -> isize
-@when(test)
 pub(parent) unsafe extern fn symlink(to: *u8, path: *u8) -> i32
 @when(test)
 pub(parent) unsafe extern fn umask(mask: u16) -> u16

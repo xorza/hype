@@ -118,7 +118,7 @@ test "a link stays one, and what it leads to is replaced" fn(heap: Heap) -> Resu
         let real = Fs.real_path(heap, "build/fs-replace-link/inner")?
         let target = join(heap, real.as_str(), "a")
         let link = "build/fs-replace-link/link"
-        unsafe { system.make_link(target.as_str(), link) }?
+        unsafe { system.make_folder_link(link, target.as_str()) }?
         // As yet it leads to nothing.
         assert(put(heap, link, "new") == Err(IoError.NotFound))
         write_text(target.as_str(), "old")?
@@ -139,7 +139,7 @@ test "below a link to a folder a file is replaced" fn(heap: Heap) -> Result[(), 
     with Random = SeededRandom.new(1) {
         make_empty(heap, "build/fs-replace-below/inner")?
         let real = Fs.real_path(heap, "build/fs-replace-below/inner")?
-        unsafe { system.make_link(real.as_str(), "build/fs-replace-below/link") }?
+        unsafe { system.make_folder_link("build/fs-replace-below/link", real.as_str()) }?
         for text in &["one", "two"] {
             put(heap, "build/fs-replace-below/link/a", *text)?
             assert(read_whole(heap, "build/fs-replace-below/inner/a")?.as_str() == *text)
