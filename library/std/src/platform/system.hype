@@ -765,7 +765,7 @@ pub unsafe fn start_child(
     for nth in 0..command.vars.len() {
         let one = &command.vars[nth]
         let is_no_name = one.name.is_empty() || one.name.contains('=') || one.name.contains('\0')
-        if is_no_name || one.value.contains('\0') {
+        if is_no_name || (one.value else "").contains('\0') {
             fail IoError.InvalidArgument
         }
         for before in &command.vars[..nth] {

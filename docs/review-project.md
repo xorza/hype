@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 225 batches with 720 items in ten areas. No question for the owner is open.
+There are 223 batches with 713 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -12,7 +12,7 @@ There are 225 batches with 720 items in ten areas. No question for the owner is 
 | `c` | the bootstrap, `compiler/c` | 18 | 66 |
 | `backend` | `ir`, `codegen` and `link` | 33 | 87 |
 | `front` | text, syntax, formatter, errors and the editor | 26 | 88 |
-| `driver` | the driver, manifests, collections and targets | 26 | 55 |
+| `driver` | the driver, manifests, collections and targets | 24 | 48 |
 | `core-std` | `library/core` and `library/std` | 20 | 106 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 22 | 79 |
 | `harness` | tests, CI, editors and documents | 28 | 99 |
@@ -499,10 +499,8 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| driver-1 | Nothing of a person or of another `git` is run or asked | A script or a hook of somebody else runs | - |
-| driver-2 | A child without a variable, and `git` without those of another repository | `git` writes into the repository of the caller | driver-1 |
 | driver-3 | The cache holds what it was given | The cache holds what nobody gave it | - |
-| driver-4 | A history is of commits | A moved tag leaves a wrong answer for good | driver-1, driver-3 |
+| driver-4 | A history is of commits | A moved tag leaves a wrong answer for good | driver-3 |
 | driver-5 | A pin replaces a member too | The build takes another package than the one that is pinned | - |
 | front-4 | Refactorings and renames do what the program did | A refactoring changes what a program does, in silence | - |
 | front-5 | A rename is written over the files as they are | A rename writes over a file as it was | - |
@@ -677,7 +675,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | backend-26 | Say each thing about the form once | Each rule of the form once | backend-9, backend-25 |
 | backend-27 | Give a call its convention, and a register its kind | A call has its convention by its type | backend-11 |
 | backend-28 | Write the common part of the runtime once | The runtime's common half once | backend-8 |
-| core-std-18 | `fs`, `process` and `env` stand apart from `platform` | The system apart from the effects; cuts a ring of 16 files | driver-2, core-std-2 to core-std-5, core-std-12, core-std-13 |
+| core-std-18 | `fs`, `process` and `env` stand apart from `platform` | The system apart from the effects; cuts a ring of 16 files | core-std-2 to core-std-5, core-std-12, core-std-13 |
 | core-std-20 | The idle workers as a type that is tested | Who waits is one state, which a test can drive | core-std-6, core-std-11 |
 | core-std-21 | `float.hype` is three modules | Floats in three modules | core-std-8 |
 | net-libs-16 | The state of a connection is one value | Five atomics become one value | net-libs-7, net-libs-10, net-libs-12 |

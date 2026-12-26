@@ -12,7 +12,7 @@ use crate::texts::{Text, strings};
 const TESTS: &str = "\ntest \"";
 
 /// The texts that no test prints, each with why.
-const UNSHOWN: [(&str, &str); 5] = [
+const UNSHOWN: [(&str, &str); 4] = [
     (
         " has no size of its own, and an array's values each have one: it holds references to such \
          values",
@@ -23,12 +23,8 @@ const UNSHOWN: [(&str, &str); 5] = [
         "a file of 4 GiB takes longer to write than the suite has",
     ),
     (
-        "holds more than 64 MiB of `.hype` files",
-        "so do as many files, and `git` to keep them",
-    ),
-    (
         "the program is too large for one executable",
-        "so does a program of 2 GiB",
+        "a program of 2 GiB takes longer to write than the suite has",
     ),
     (
         "no executable is written for `",

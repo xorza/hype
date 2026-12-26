@@ -601,28 +601,6 @@ End-to-end tests of `hype` live in `tests/harness/tests/hype/` and run by `cargo
 
 The order is that of `Needs`. driver-25 and driver-26 stand where they belong, before what waits for them.
 
-#### driver-1. Nothing of a person or of another `git` is run or asked
-Files: `driver/git.hype`, `driver/release_error.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `driver/git.hype:375`: a password window opens. `GIT_TERMINAL_PROMPT=0` stops the terminal alone, and `git` then starts `GIT_ASKPASS`, `core.askPass` or `SSH_ASKPASS`. Target: `GIT_ASKPASS` with an empty value beside the other two.
-      Test: a repository behind a loopback server that answers 401, `SSH_ASKPASS` and `core.askPass` each a script that writes a file: status 1, "is not fetched", no file.
-- [ ] `driver/git.hype:34`: `core.hooksPath` of a person's configuration runs hooks in the cache's repositories, six times for one fetch. Target: `OPTIONS` gets `"-c", "core.hooksPath=/dev/null"`.
-      Test: a global `core.hooksPath` with a `reference-transaction` that ends with 1: the fetch works.
-- [ ] `driver/git.hype:242-257`: each failure of a fetch by commit is followed by a fetch of all there is, also with no server there. The second error is told. Target: go on only where `is_refused(given.error, commits)`, else the first error.
-      Test: `is_refused` by a table: both refusals with the id, one with another id, "Could not resolve host", "" . And an address that nothing answers at: a `git` in `PATH` that counts is called once with `fetch`.
-- [ ] `driver/git.hype:401`: a listing over 64 MiB is told as "more than 64 MiB of `.hype` files", though what is too much is the names. Target: `ReleaseError.TooManyFiles`, "has more files than `git` can list in 64 MiB".
-      Test: a `test` in `driver/release_error.hype` with the text of both. `each_text_of_an_error_is_shown_by_a_test` (`messages.rs:81`) then finds both, so the row of `TooLarge` in `UNSHOWN` (`messages.rs:25`) goes. `front-8` adds `NameNotText` and `GitListing` at the same place, so the two batches follow each other.
-- [ ] `driver/git.hype:262,429`: `listed` and `said` have no test. Target: free functions over bytes.
-      Test: `listed`: a name that is not UTF-8 gives `FileName`, and `NameNotText` once front-8 has it; the modes `120000` and `160000` are passed over; `a.hype` beside `A.hype` gives `FileName`; `.x/a.hype` is passed over; sizes that add up to 0x3ff_ffff are taken and to 0x400_0000 are `TooLarge`, as `:297` has it today. `said`: `"a\x1b[2J\nb"` is `"a[2J\nb"`, until front-8 shows such a character by its number. End to end: 501 files, two of them with one content, all arrive.
-
-#### driver-2. A child without a variable, and `git` without those of another repository
-Files: `library/std/src/process.hype`, `library/std/src/platform/{text_list,windows_command,system}.hype`, `library/AGENTS.md`, `tests/packages/children/src/main.hype`, `driver/git.hype`
-Needs: driver-1      Waits for the owner: nothing
-- [ ] `library/std/src/process.hype:36`: a child can be given a variable and cannot be kept from one. Target: `Variable.value: Option[&Str]`. `text_list.each_kept` leaves the name out as today, and `TextList.vars` and `WideText.push_vars` write only those with a value. The room of `windows_command.hype:63` and `text_list.hype:54` counts them alone.
-      Test: `tests/packages/children`: `HYPE_B` set in this program and `None` for the child prints `HYPE_B: none`; `Some("")` prints `HYPE_B: `; a name that stands with `None` and with `Some` is `InvalidArgument`. On Windows `path` with `None` takes `Path` away. `windows_command.hype:244` gets a row with `None` between two that are written. Both compilers build the package, so both take the new `std`.
-- [ ] `driver/git.hype:380-381`: `GIT_WORK_TREE` fails `init --bare`, `GIT_QUARANTINE_PATH` fails `init`, `GIT_NAMESPACE` hides every tag, and `GIT_COMMON_DIR` has `init` write `core.bare = true` into the caller's repository. Target: every name of `OF_A_REPOSITORY` with `None`. `GIT_OBJECT_DIRECTORY` is no longer set.
-      Test: the loop at `releases.rs:512` over the whole list, `elsewhere` a real repository: status 0, and its `config` has the same bytes after. And each name that `git rev-parse --local-env-vars` prints is in the list, or is `GIT_CONFIG_PARAMETERS` or `GIT_CONFIG_COUNT`. And `GIT_CONFIG_COUNT=1` with an `insteadOf` still counts.
-
 #### driver-3. The cache holds what it was given
 Files: `driver/cache.hype`, `driver/kept.hype`, `driver/package_files.hype`, `manifest/content_list.hype`, `compiler/hype/driver/AGENTS.md`
 Needs: nothing      Waits for the owner: nothing
@@ -633,7 +611,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### driver-4. A history is of commits
 Files: `driver/releases.hype`, `driver/cache.hype`, `driver/git.hype`
-Needs: driver-1, driver-3      Waits for the owner: nothing
+Needs: driver-3      Waits for the owner: nothing
 - [ ] `driver/releases.hype:147`, `driver/cache.hype:181`: the history is asked by the tag's name and the answer filed under the stated hash. A tag that moved gives a wrong answer that stays for ever, "neither has the other in its history". Target: `Git.files` gives the commit, by one `rev-parse` for a tag. `Releases.fetch` keeps it. `Releases.holds` asks `commit_of` twice and then by ids.
       Test, on `a_tag_that_is_moved_has_another_history`: `v1.0.0` with the value 2 above the commit asked for: 2. The tag moved to a side branch, a branch left on the old commit, the manifest as it was: with the cache 2 again; with an empty cache status 1 and "holds something else than is stated". With `commits/` deleted and the tag not moved: 2, and one more "fetching". The test's last part, the new hash stated: `NoLatest`, as today.
 
@@ -802,3 +780,8 @@ Needs: driver-1 to driver-23, driver-25, driver-26: it is the last of this area 
 - [ ] The tests of `driver/command.hype`, which are 280 of its 725 lines, to `driver/command/tests.hype`. A move alone.
 - [ ] `compiler/hype/target/src/platform.hype:101`: rows for the two pairs that are no target, `x86_64-macos` and `aarch64-windows`: `from_name` is `None`.
 
+
+## Changed
+
+- **driver-1.** `TooManyFiles` is `TooManyNames`, "has more files or tags than `git` lists in 64 MiB", as the tags of a repository are read by the same call. `is_refused` takes the heap, for the text of an id.
+- **driver-2.** `git` in a hook has a test of its own, `the_repository_of_a_hook_is_left_alone`, whose variables are read from `git rev-parse --local-env-vars`, so a new one of `git`'s is in it by itself.

@@ -171,26 +171,42 @@ fn variables(heap: Heap, this: &Str) -> Result[(), IoError]
     let path = Env.var("PATH") catch _ { panic("not UTF-8") }
     let path = path else { panic("each system sets it") }
     let args = ["vars", "PATH", "HYPE_A", "HYPE_B", "HYPE_C"]
-    let vars = [Variable(name: "HYPE_A", value: "a = é"), Variable(name: "HYPE_B", value: "")]
+    let vars = [
+        Variable(name: "HYPE_A", value: Some("a = é")),
+        Variable(name: "HYPE_B", value: Some("")),
+    ]
     let command = Command(program: this, args: &args, vars: &vars, streams: Streams.Read(&[]))
     let given = read(heap, Child.start(&command)?, 4096)?
     let expected = String.from(heap, "PATH: ${path}\nHYPE_A: a = é\nHYPE_B: \nHYPE_C: none\n")
     assert(given.output == expected)
     // One that is set takes the place of the one there is, whose name Windows writes `Path`.
-    let vars = [Variable(name: "PATH", value: "x"), Variable(name: "HYPE_B", value: "b")]
+    let vars = [
+        Variable(name: "PATH", value: Some("x")),
+        Variable(name: "HYPE_B", value: Some("b")),
+    ]
     let command = Command(program: this, args: &args, vars: &vars, streams: Streams.Read(&[]))
     let given = read(heap, Child.start(&command)?, 4096)?
     assert(given.output.as_str() == "PATH: x\nHYPE_A: none\nHYPE_B: b\nHYPE_C: none\n")
+    // The child it starts gets none of what it was given itself.
+    let vars = [
+        Variable(name: "HYPE_A", value: Some("a")),
+        Variable(name: "HYPE_B", value: Some("b")),
+    ]
+    let args = ["without", "HYPE_A", "HYPE_B", "HYPE_C"]
+    let command = Command(program: this, args: &args, vars: &vars, streams: Streams.Read(&[]))
+    let given = read(heap, Child.start(&command)?, 4096)?
+    assert(given.output.as_str() == "PATH: none\nHYPE_A: a\nHYPE_B: none\nHYPE_C: none\n")
     let wrong = [
-        Variable(name: "", value: "a"),
-        Variable(name: "a=b", value: "a"),
-        Variable(name: "a\0b", value: "a"),
-        Variable(name: "a", value: "a\0b"),
-        Variable(name: "PATH", value: "x"),
+        Variable(name: "", value: Some("a")),
+        Variable(name: "a=b", value: Some("a")),
+        Variable(name: "a\0b", value: Some("a")),
+        Variable(name: "a", value: Some("a\0b")),
+        Variable(name: "PATH", value: Some("x")),
+        Variable(name: "PATH", value: None),
     ]
     for nth in 0..wrong.len() {
         let one = Variable(name: wrong[nth].name, value: wrong[nth].value)
-        let vars = [Variable(name: "PATH", value: "x"), one.move()]
+        let vars = [Variable(name: "PATH", value: Some("x")), one.move()]
         let command = Command(program: this, vars: &vars, streams: Streams.Read(&[]))
         match Child.start(&command) {
             Ok(child) => {

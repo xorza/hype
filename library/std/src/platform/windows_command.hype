@@ -62,7 +62,9 @@ impl WideText {
         mut room = 2_usize
         each_kept(command, |text| room += unsafe { bytes_at(text) }.len() + 1)
         for one in command.vars {
-            room += one.name.len() + one.value.len() + 2
+            if one.value is Some(value) {
+                room += one.name.len() + value.len() + 2
+            }
         }
         mut vars = WideText.new(room)
         mut last: Option[usize] = None
@@ -92,10 +94,12 @@ impl WideText {
     ) -> Option[usize] {
         mut last = last
         while next_var(from, last, end, order) is Some(at) {
-            for piece in &[from[at].name, "=", from[at].value] {
-                self.push_text(piece.as_bytes())
+            if from[at].value is Some(value) {
+                for piece in &[from[at].name, "=", value] {
+                    self.push_text(piece.as_bytes())
+                }
+                self.push(0)
             }
-            self.push(0)
             last = Some(at)
         }
         last
@@ -254,10 +258,12 @@ fn by_first(a: &[u8], b: &[u8]) -> Ordering {
 
 test "the variables of a child are in the order of their names" {
     let vars = [
-        Variable(name: "e", value: ""),
-        Variable(name: "Z", value: "26"),
-        Variable(name: "C", value: "3=3"),
-        Variable(name: "a", value: "1"),
+        Variable(name: "e", value: Some("")),
+        Variable(name: "Z", value: Some("26")),
+        Variable(name: "b", value: None),
+        Variable(name: "C", value: Some("3=3")),
+        Variable(name: "f", value: None),
+        Variable(name: "a", value: Some("1")),
     ]
     mut found = WideText.new(64)
     mut last: Option[usize] = None

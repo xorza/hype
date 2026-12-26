@@ -626,9 +626,9 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   that is not named from the root, as Go's [`LookPath`](https://pkg.go.dev/os/exec#LookPath) refuses one.
 - The `folder` a child gets on Windows is made whole and never marked, which [it does not take there](https://bugs.python.org/issue36213), and
   one of more than 258 units is an `InvalidPath`. Cost: `hype test` runs no test of a package in such a folder.
-- A child has this program's environment, and `vars` adds to it or takes the place of a variable there. Refused: an
+- A child has this program's environment, and `vars` adds to it or takes the place of a variable there, or takes one away by no value. Refused: an
   environment written whole, by which who sets one variable forgets another, as Windows starts little without
-  `SystemRoot`; one taken away, until a program needs that.
+  `SystemRoot`; a list beside `vars` of those taken away, where a name could stand in both.
 - `Ended` is `Exited(status)`, a `u32`, or `Killed(signal)`, which Windows never gives: a crash there is a status. Where
   nothing ran, `start` gives an `IoError`; where the system kept no status, as for a program started with its children's
   ends ignored, `wait` and `stop` do. Refused: a status made up.

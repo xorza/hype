@@ -37,8 +37,14 @@ of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it say
   machine. Refused: `cat-file --batch`, which has to be written to, as `Child` cannot.
 - **`git` runs with a short list of what it may do**: transports `https` and `ssh`, unless the user's
   [`GIT_ALLOW_PROTOCOL`](https://git-scm.com/docs/git#Documentation/git.txt-GITALLOWPROTOCOL) says otherwise; no
-  prompt, `ssh`'s among them, no hook, no submodule, and an end to a connection that stands still. Its words are printed less what would move
-  a terminal's cursor, as a server's are among them.
+  prompt, `ssh`'s among them and a window for a password, no hook, a person's own among them, no submodule, and an end to a connection that stands still. Its words are printed less what would move
+  a terminal's cursor, as a server's are among them. Cost: a `GIT_ASKPASS` that gives a password with no window is not run; a
+  [credential helper](https://git-scm.com/docs/gitcredentials) is.
+- **`git` gets none of the variables of a repository, and those of a person**: the first are [what it lists itself](https://git-scm.com/docs/git-rev-parse#Documentation/git-rev-parse.txt---local-env-vars),
+  held by a test, with `GIT_NAMESPACE` and `GIT_QUARANTINE_PATH`; but `GIT_CONFIG_PARAMETERS` and `GIT_CONFIG_COUNT` stay, as a person's `insteadOf` comes by them too. Refused: every `GIT_*` taken away but a short
+  list, as [pre-commit](https://github.com/pre-commit/pre-commit/blob/main/pre_commit/git.py) does, which loses what a person set up.
+- **A commit that a server does not give by its name is looked for in all there is, and after no other failure**: a refusal is an error of `git` that names the
+  commit. Refused: the words of each server, which differ, and which `git` prints in the person's language.
 - **A command changes a manifest as text**, at the places its tree gives, and `fmt` lays it out, so what a person wrote
   beside an entry stays. Refused: a manifest printed anew from what it states, which has no comments. Every text of an
   `update` is made, and each release read, before a file is written, so one that cannot be used changes nothing.

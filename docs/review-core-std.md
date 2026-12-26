@@ -636,7 +636,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### core-std-18. `fs`, `process` and `env` stand apart from `platform`
 Files: `std/{fs,process,env}.hype`, `std/{fs,process,env}/system.hype` (new), `std/platform/{child,variables}.hype` (new), `std/platform/*`
-Needs: core-std-2 to core-std-5, core-std-12, core-std-13, driver-2, which writes `Variable.value`      Waits for the owner: nothing
+Needs: core-std-2 to core-std-5, core-std-12, core-std-13, which writes `Variable.value`      Waits for the owner: nothing
 - [ ] `std/fs.hype:12`, `std/process.hype:15`, `std/env.hype:11`: each is in a ring with `platform`. Target: the modules of 2.4, moved with no other change. The bootstrap in C compiles all of them.
       Test: the suites as they are.
 - [ ] `std/platform/linux_child.hype:65`, `macos_child.hype:31`: the first lines of `start` are written twice. Target: `posix.Prepared.new(command)` alone, which holds the program, the arguments, the variables and the folder.

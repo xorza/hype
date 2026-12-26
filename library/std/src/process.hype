@@ -31,10 +31,10 @@ export struct Command {
     export streams: Streams = Streams.Shared,
 }
 
-/// A variable of a child's environment. A name that is empty, holds a `=` or a zero byte, or stands
-/// twice is an error, and so is a zero byte in the value.
+/// A variable of a child's environment, or one with no value, which it has none of the name of. A name that is empty, holds a
+/// `=` or a zero byte, or stands twice is an error, and so is a zero byte in the value.
 @derive(Copy)
-export struct Variable { export name: &Str, export value: &Str }
+export struct Variable { export name: &Str, export value: Option[&Str] }
 
 /// What a child reads and prints to. It has no other open file of this program.
 @derive(Copy, Eq)

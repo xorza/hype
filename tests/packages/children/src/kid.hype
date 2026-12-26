@@ -12,7 +12,7 @@ use std.env.Env
 use std.fs.{File, Fs, OpenMode}
 use std.input.In
 use std.out.Out
-use std.process.{Child, Command, Processes}
+use std.process.{Child, Command, Ended, Processes, Variable}
 
 /// Does what `args[0]` says, and gives its status.
 pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
@@ -29,6 +29,17 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
         "vars" => for name in &args[1..] {
             let value = Env.var(*name) catch _ { panic("not UTF-8") }
             Out.print("${*name}: ${value else "none"}")
+        },
+        "without" => {
+            // The name of a variable is in any case on Windows.
+            let path = if target.os == Os.Windows { "pAtH" } else { "PATH" }
+            let vars = [Variable(name: path, value: None), Variable(name: "HYPE_B", value: None)]
+            mut names = ["vars", "PATH", "", "", ""]
+            for at in 1..args.len() {
+                names[at + 1] = args[at]
+            }
+            let child = Child.start(&Command(program: this, args: &names, vars: &vars))?
+            assert(child.wait()? == Ended.Exited(0))
         },
         "status" => return Ok(status_of(args[1])),
         "panic" => panic("it was asked to"),

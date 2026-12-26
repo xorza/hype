@@ -8,14 +8,13 @@ use core.io_error.IoError
 use core.iter.Iterator
 use core.marker.Copy
 use core.number.Parse
-use core.panic.panic
-use core.path.join
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use load_error.LoadError
 use manifest.content_list.ContentFile
 use manifest.portable_name.PortableNames
-use manifest.release.At
+use manifest.release.{At, CommitId}
 use manifest.version.Version
 use package_files.is_passed_over
 use release_error.ReleaseError
@@ -29,7 +28,7 @@ comptime BYTES_MAX: usize = 0x400_0000
 /// How many objects one command names: 41 bytes each, and Windows gives a command 32,767 in all.
 comptime OBJECTS_MAX: usize = 500
 
-/// The options every command starts with: no work after it, paths of any length on Windows, and an end to
+/// The options every command starts with: no work after it, no hook of a person's, paths of any length on Windows, and an end to
 /// a connection that gives less than a kilobyte a second for a minute.
 comptime OPTIONS: &[&Str] = &[
     "-c",
@@ -38,6 +37,8 @@ comptime OPTIONS: &[&Str] = &[
     "maintenance.auto=false",
     "-c",
     "core.longpaths=true",
+    "-c",
+    "core.hooksPath=/dev/null",
     "-c",
     "http.lowSpeedLimit=1000",
     "-c",
@@ -49,6 +50,26 @@ comptime OPTIONS: &[&Str] = &[
 /// is of `https` alone.
 comptime SSH: &Str =
     "core.sshCommand=ssh -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
+
+/// The variables by which a `git` that runs hype, as for a hook, says which repository is meant: those `git rev-parse
+/// --local-env-vars` prints and two more. The two of them that hold options stay, as a person's own come by them too.
+comptime OF_A_REPOSITORY: &[&Str] = &[
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_CONFIG",
+    "GIT_DIR",
+    "GIT_GRAFT_FILE",
+    "GIT_IMPLICIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_NAMESPACE",
+    "GIT_NO_REPLACE_OBJECTS",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_PREFIX",
+    "GIT_QUARANTINE_PATH",
+    "GIT_REPLACE_REF_BASE",
+    "GIT_SHALLOW_FILE",
+    "GIT_WORK_TREE",
+]
 
 /// What the name of a file that is kept ends with.
 comptime ENDING: &Str = ".hype"
@@ -119,7 +140,7 @@ impl Git {
             scratch,
             &["ls-tree", "-r", "-l", "-z", "--full-tree", revision[0].as_str()],
         )?
-        let listed = self.listed(listed.as_slice())?
+        let listed = listed_in(self.heap, listed.as_slice())?
         mut files: Vec[ContentFile] = Vec.new(self.heap)
         mut start = 0_usize
         while start < listed.len() {
@@ -214,7 +235,6 @@ impl Git {
         let heap = self.heap
         mut wanted: Vec[String] = Vec.new(heap)
         mut revisions: Vec[String] = Vec.new(heap)
-        mut is_by_id = false
         for at in commits {
             match *at {
                 .Tag(_) => {
@@ -222,7 +242,6 @@ impl Git {
                     revisions.push(String.from(heap, "refs/tags/${*at}^{commit}"))
                 },
                 .Commit(commit) => {
-                    is_by_id = true
                     wanted.push(String.from(heap, commit))
                     revisions.push(String.from(heap, "${commit}^{commit}"))
                 },
@@ -243,7 +262,7 @@ impl Git {
         if given.is_well() {
             return Ok(revisions.move())
         }
-        if !is_by_id {
+        if !is_refused(heap, given.error.as_str(), commits) {
             fail ReleaseError.Git(given.error.move())
         }
         // A server may give no commit by its name, and then it is looked for in all there is.
@@ -255,54 +274,6 @@ impl Git {
         args.push_all(ALL)
         self.asked(scratch, args.as_slice())?.drop()
         Ok(revisions.move())
-    }
-
-    /// The `.hype` files of what `ls-tree` prints: `100644 blob 0a1b…     12\tsrc/a.hype` and a zero
-    /// byte, for each.
-    fn listed(self: &Self, output: &[u8]) -> Result[Vec[Listed], ReleaseError] {
-        let heap = self.heap
-        mut files: Vec[Listed] = Vec.new(heap)
-        mut names = PortableNames.new(heap)
-        mut len = 0_usize
-        mut start = 0_usize
-        for end in 0..output.len() {
-            if output[end] != 0 {
-                continue
-            }
-            let line = &output[start..end]
-            start = end + 1
-            let ending = ENDING.as_bytes()
-            if line.len() < ending.len() || &line[line.len() - ending.len()..] != ending {
-                continue
-            }
-            let line = Str.from_bytes(line) else {
-                fail ReleaseError.FileName(String.from(heap, "a name that is not UTF-8"))
-            }
-            let (before: about, after: path) = line.split_once('\t') else { continue }
-            mut words = about.split_whitespace()
-            let mode = words.next() else ""
-            if !mode.starts_with("100") {
-                continue
-            }
-            if path.split('/').any(|name| is_passed_over(name)) {
-                continue
-            }
-            if !names.add(path) {
-                fail ReleaseError.FileName(String.from(heap, path))
-            }
-            words.next().drop()
-            let object = words.next() else ""
-            let size = usize.parse(words.next() else "") catch _ { BYTES_MAX }
-            // Each is less than the bound before it is added, so none overflows.
-            if size >= BYTES_MAX - len {
-                fail ReleaseError.TooLarge
-            }
-            len += size
-            files.push(
-                Listed(object: String.from(heap, object), len: size, path: String.from(heap, path)),
-            )
-        }
-        Ok(files.move())
     }
 
     /// Reads the files `listed`, whose bytes `show` prints one after another.
@@ -367,7 +338,6 @@ impl Git {
             uses Processes {
         let heap = self.heap
         let git_dir = String.from(heap, "--git-dir=${scratch}")
-        let objects = join(heap, scratch, "objects")
         mut all: Vec[&Str] = Vec.new(heap)
         all.push(git_dir.as_str())
         all.push_all(OPTIONS)
@@ -375,15 +345,18 @@ impl Git {
         mut vars: Vec[Variable] = Vec.new(heap)
         vars.push_all(
             &[
-                Variable(name: "GIT_TERMINAL_PROMPT", value: "0"),
-                Variable(name: "GCM_INTERACTIVE", value: "never"),
-                // A hook of `git` that runs hype sets this one to its own repository's.
-                Variable(name: "GIT_OBJECT_DIRECTORY", value: objects.as_str()),
-                Variable(name: "GIT_DEFAULT_HASH", value: "sha1"),
+                Variable(name: "GIT_TERMINAL_PROMPT", value: Some("0")),
+                Variable(name: "GCM_INTERACTIVE", value: Some("never")),
+                // Set and empty, it keeps `core.askPass` and `SSH_ASKPASS` from opening a window.
+                Variable(name: "GIT_ASKPASS", value: Some("")),
+                Variable(name: "GIT_DEFAULT_HASH", value: Some("sha1")),
             ],
         )
+        for name in OF_A_REPOSITORY {
+            vars.push(Variable(name: *name, value: None))
+        }
         if self.is_protocol_free {
-            vars.push(Variable(name: "GIT_ALLOW_PROTOCOL", value: "https:ssh"))
+            vars.push(Variable(name: "GIT_ALLOW_PROTOCOL", value: Some("https:ssh")))
         }
         let command = Command(
             program: self.program.as_str(),
@@ -400,7 +373,7 @@ impl Git {
                 Ok(.Output(count)) => {
                     if count > BYTES_MAX - output.len() {
                         end(child.move())
-                        return Ok(Err(ReleaseError.TooLarge))
+                        return Ok(Err(ReleaseError.TooManyNames))
                     }
                     output.push_all(&room[..count])
                 },
@@ -424,6 +397,63 @@ impl Given {
     }
 }
 
+/// The `.hype` files of what `ls-tree` prints: `100644 blob 0a1b…     12\tsrc/a.hype` and a zero
+/// byte, for each.
+fn listed_in(heap: Heap, output: &[u8]) -> Result[Vec[Listed], ReleaseError] {
+    mut files: Vec[Listed] = Vec.new(heap)
+    mut names = PortableNames.new(heap)
+    mut len = 0_usize
+    mut start = 0_usize
+    for end in 0..output.len() {
+        if output[end] != 0 {
+            continue
+        }
+        let line = &output[start..end]
+        start = end + 1
+        let ending = ENDING.as_bytes()
+        if line.len() < ending.len() || &line[line.len() - ending.len()..] != ending {
+            continue
+        }
+        let line = Str.from_bytes(line) else {
+            fail ReleaseError.FileName(String.from(heap, "a name that is not UTF-8"))
+        }
+        let (before: about, after: path) = line.split_once('\t') else { continue }
+        mut words = about.split_whitespace()
+        let mode = words.next() else ""
+        if !mode.starts_with("100") {
+            continue
+        }
+        if path.split('/').any(|name| is_passed_over(name)) {
+            continue
+        }
+        if !names.add(path) {
+            fail ReleaseError.FileName(String.from(heap, path))
+        }
+        words.next().drop()
+        let object = words.next() else ""
+        let size = usize.parse(words.next() else "") catch _ { BYTES_MAX }
+        // Each is less than the bound before it is added, so none overflows.
+        if size >= BYTES_MAX - len {
+            fail ReleaseError.TooLarge
+        }
+        len += size
+        files.push(
+            Listed(object: String.from(heap, object), len: size, path: String.from(heap, path)),
+        )
+    }
+    Ok(files.move())
+}
+
+/// Whether what `git` says is of one of the commits: each server
+/// [refuses one](https://git-scm.com/docs/git-config#Documentation/git-config.txt-uploadpackallowReachableSHA1InWant) in words of
+/// its own, which all name it.
+fn is_refused(heap: Heap, error: &Str, commits: &[At]) -> bool {
+    commits.iter().any(|at| match *at {
+        .Tag(_) => false,
+        .Commit(commit) => error.contains(String.from(heap, commit).as_str()),
+    })
+}
+
 /// What a command wrote as its errors. A server's words are among them, so what would move a terminal's
 /// cursor or color it is left out.
 fn said(heap: Heap, bytes: &[u8]) -> String {
@@ -439,4 +469,81 @@ fn said(heap: Heap, bytes: &[u8]) -> String {
 fn is_set(name: &Str) -> bool
         uses Env {
     !(Env.var(name) is Ok(None))
+}
+
+@when(test)
+struct Line { mode: &Str, len: usize, path: &Str }
+
+/// The paths of the files among those that `ls-tree` prints the lines of, or why they are not taken.
+@when(test)
+fn paths_in(heap: Heap, lines: &[Line]) -> Result[String, ReleaseError] {
+    mut text = String.new(heap)
+    let object = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
+    for line in lines {
+        text.append("${line.mode} blob ${object} ${line.len}\t${line.path}\0")
+    }
+    mut paths = String.new(heap)
+    for file in &listed_in(heap, text.as_str().as_bytes())? {
+        assert(file.object.as_str() == object)
+        paths.append("${file.path}:${file.len} ")
+    }
+    Ok(paths.move())
+}
+
+test "the files of a list are those of code whose names every system can have" fn(heap: Heap) {
+    let file = |path: &Str| Line(mode: "100644", len: 3, path:)
+    let some = [
+        file("a.hype"),
+        file("a.txt"),
+        file(".x/a.hype"),
+        file(".hype"),
+        Line(mode: "120000", len: 3, path: "link.hype"),
+        Line(mode: "160000", len: 3, path: "module.hype"),
+        Line(mode: "100755", len: 12, path: "src/b.hype"),
+    ]
+    assert(paths_in(heap, &some) is Ok(paths) && paths.as_str() == "a.hype:3 src/b.hype:12 ")
+    assert(paths_in(heap, &[]) is Ok(paths) && paths.is_empty())
+    let twice = [file("a.hype"), file("A.hype")]
+    assert(paths_in(heap, &twice) is Err(.FileName(path)) && path.as_str() == "A.hype")
+    mut bytes = Vec.from_slice(heap, "100644 blob 0a 3\t?.hype\0".as_bytes())
+    bytes[17] = 0xff
+    assert(listed_in(heap, bytes.as_slice()) is Err(.FileName(_)))
+}
+
+test "the files of a list have less than 64 MiB in all" fn(heap: Heap) {
+    let of = |last: usize| {
+        paths_in(
+            heap,
+            &[
+                Line(mode: "100644", len: 0x3ff_fff0, path: "a.hype"),
+                Line(mode: "100644", len: last, path: "b.hype"),
+            ],
+        )
+    }
+    assert(of(0xf) is Ok(_))
+    assert(of(0x10) is Err(.TooLarge))
+}
+
+test "a commit is refused by an error that names it" fn(heap: Heap) {
+    let id = "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567"
+    let commit = CommitId.new(id) else { panic("40 digits") }
+    let tag = Version.of_tag("v1.0.0") else { panic("a version") }
+    let commits = [At.Tag(tag), At.Commit(commit)]
+    for refusal in &[
+        "fatal: remote error: upload-pack: not our ref ",
+        "error: Server does not allow request for unadvertised object ",
+        "fatal: remote error: want ",
+    ] {
+        let error = String.from(heap, "${*refusal}${id}")
+        assert(is_refused(heap, error.as_str(), &commits))
+        assert(!is_refused(heap, error.as_str(), &commits[..1]))
+        let other = String.from(heap, "${*refusal}1${id.as_bytes().len()}")
+        assert(!is_refused(heap, other.as_str(), &commits))
+    }
+    assert(!is_refused(heap, "fatal: Could not resolve host: example.org", &commits))
+    assert(!is_refused(heap, "", &commits))
+}
+
+test "what git says moves no cursor" fn(heap: Heap) {
+    assert(said(heap, "a\u{1b}[2J\nb\r\u{7f}é".as_bytes()).as_str() == "a[2J\nb")
 }
