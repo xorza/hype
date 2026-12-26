@@ -1,0 +1,26 @@
+//- workspace
+members = [".", "audio"]
+dependencies = (json: (path: "json"), audio: (path: "audio"))
+//- package
+name = "corpus.workspace"
+dependencies = (json: workspace, audio: workspace, own: (path: "own"))
+//- main
+// A workspace of two packages, which use two that it does not list. What it lists as dependencies its members take by one word, from its own folder.
+use audio.level.volume
+use json.parse.depth
+use own.list.first
+
+fn main() {
+    let sum: i32 = volume() + depth() + first()
+}
+//- audio/package
+name = "corpus.audio"
+dependencies = (json: workspace)
+//- audio/level
+use json.parse.depth
+
+export fn volume() -> i32 { depth() }
+//- json/parse
+export fn depth() -> i32 { 1 }
+//- own/list
+export fn first() -> i32 { 2 }

@@ -155,7 +155,7 @@ Every test, check, script and decision of the tree before `9705fe97` was looked 
 | the deepest tree is checked, in twelve forms; what is accepted is run, and does nothing undefined | - |
 | the exact bounds of nesting | harness-9 for chains, front-12 for brackets, blocks and types |
 | manifests with changes give the same tree in both compilers | harness-2 |
-| the texts of the errors of a manifest | harness-12 |
+| the texts of the errors of a manifest | - |
 | what a header of an ELF, a Mach-O or a PE file states | backend-21 for the bounds, harness-18 for the values |
 | the encoders of the bootstrap, instruction by instruction | - |
 | `Cargo.lock` holds this one package, which `tests/harness/AGENTS.md:21` still says | harness-2 |
@@ -216,13 +216,6 @@ Needs: nothing      Waits for the owner: nothing
       Test: with the entries of `public.supp` taken away by hand, each name is in the output. Needs Valgrind.
 - [ ] `tests/tls/timing/main.hype`: `base64.decode_secret` never runs with one either. Target: `by_pem`, a key read from marked PEM. Test: as above.
 - [ ] `tests/crypto/timing.sh`: nothing shows that a mark arrives. Target: `timing leaks` branches on one marked byte; it runs first and must end with 1. Test: that run.
-
-#### harness-12. What a manifest and a workspace mean has shared cases
-Files: `compiler/c/tests/fixture.c`, `tests/harness/src/fixture.rs`, `program.rs`, `tests/check/`, `tests/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/c/tests/fixture.c`, `tests/harness/src/fixture.rs`: a case cannot have a `workspace.hype`. Target: the line `//- workspace`, in both readers. Test: `tests/check/workspace.hype` with two members and a dependency of the workspace.
-- [ ] `compiler/c/src/manifest/manifest.c:20-30,148-152,342-355`, `compiler/c/src/driver/program.c:98-425`: some 45 texts of either compiler are in no `.err`. The comparisons at `self_hosted.rs:1158,1284` show that the two agree, and not that what they say is right.
-      Test: `err_manifest_keys` (an unknown key, a key twice, a key of the workspace), `err_manifest_values` (a wrong value for each key), `err_dependency_forms`, `err_workspace` (`members` that is no array, a member outside, a ring, two executables of one name).
 
 #### harness-14. CI runs every check, and each once
 Files: `.github/workflows/ci.yml`, `compiler/c/AGENTS.md`, `AGENTS.md`
@@ -307,7 +300,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### harness-26. A line of the library is no part of a case
 Files: `tests/harness/src/corpus.rs`, `compiler/c/tests/fixture.c`, 26 expected files of `tests/`
-Needs: harness-12      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `tests/run/channels.out:23` and 25 more files hold a line and a column of a file of `core` or `std`, so an edit of the library changes cases that ask nothing of it. Target: both readers write `hype.std/src/scheduler.hype:LINE:COL` for those two packages, as rustc's
       [UI tests](https://rustc-dev-guide.rust-lang.org/tests/ui.html#normalization) do with `$SRC_DIR`; a case with a dependency of its own holds a true place.
       Test: a blank line at the head of `library/core/src/simd.hype` changes no expected file.
@@ -333,6 +326,7 @@ Needs: nothing      Waits for the owner: nothing
 - **harness-5.** That nginx is started again was held by a program in its place that finds the port taken twice, as nginx is not on every machine. The line by which a server says its port is no part of its output.
 - **harness-16.** `examples.rs` was there already. The two tests that both files had by one name are `a_link_is_no_module` and `a_name_that_starts_with_a_dot_is_no_module`, and those of `hype` end with `_of_hype` until harness-17 has one ask both.
   Whether a path is a manifest is said by `is_manifest_path` of `src/repository.rs`, as `suites.rs` asks it of a path with no text yet.
+- **harness-12.** That two executables have one name has no shared case: the suite builds each case with `--output`, which takes one program. driver-18 holds it by a test of its own.
 - **harness-15.** Changes at random end no value that is still referred to: with every check of a loan taken out by hand, 11,025 such programs did nothing undefined. So each case also has a copy for each name that is lent, with a line
   behind its last use that gives the value away, and the cases of `tests/run/` that reach the system by `Out` alone take part; the same fault is then found three times. The cases of `tests/check/` with `unsafe` are left out, as a change
   could call the system. `tests/interpret/syscall_lent.out` has status 102 as well, and `relocked.out` has 1: to wait for ever is defined. The trees of values that wait on one another have 512 levels together at most, each value and each

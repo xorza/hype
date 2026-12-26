@@ -1,0 +1,15 @@
+package.hype:2:1: error: a manifest has no key of this name
+colour = "red"
+^^^^^^
+package.hype:4:1: error: this key is set twice
+version = "1.0.1"
+^^^^^^^
+package.hype:5:1: error: a manifest has no key of this name
+members = ["a"]
+^^^^^^^
+package.hype:6:1: error: this key is set twice
+name = "corpus.other"
+^^^^
+src/main.hype:2:17: error: expected `i32`, found `bool`
+fn h() -> i32 { true }
+                ^^^^

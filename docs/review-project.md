@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 113 batches with 327 items in nine areas. No question for the owner is open.
+There are 112 batches with 325 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -14,7 +14,7 @@ There are 113 batches with 327 items in nine areas. No question for the owner is
 | `driver` | the driver, manifests, collections and targets | 14 | 28 |
 | `core-std` | `library/core` and `library/std` | 7 | 36 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 4 | 18 |
-| `harness` | tests, CI, editors and documents | 15 | 46 |
+| `harness` | tests, CI, editors and documents | 14 | 44 |
 
 "Hype" is `compiler/hype`, "C" is `compiler/c`. A place is `path:line` in the tree at commit `b7d0f43e`. "By reading" marks what no run has shown.
 
@@ -516,7 +516,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| harness-12 | What a manifest and a workspace mean has shared cases | Shared cases for manifests, before `manifest` is rewritten | - |
 | driver-13 | `Standing` in a file of its own | A type out of its file, no change | - |
 | driver-14 | The manifest's types say what they hold | The manifest's types hold their rules | driver-13 |
 | driver-15 | The choice is settled once | The choice is worked out once and not twice | driver-14 |
@@ -634,7 +633,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 | harness-22 | Pins that are one fact | One fact, one pin | - |
 | harness-24 | The documents say one thing once | The documents say one thing once | - |
 | harness-25 | What the removal left behind | Words about what is gone | - |
-| harness-26 | A line of the library is no part of a case | An edit of the library changes no case | harness-12 |
+| harness-26 | A line of the library is no part of a case | An edit of the library changes no case | - |
 | harness-28 | Programs in strings of CMake become cases | Programs in strings become cases | - |
 | harness-27 | A changed program is told of alike | The last filter goes, once all texts agree | soundness-2 to soundness-16, sema-tables-3 to sema-tables-6, sema-bodies-1 to sema-bodies-4, c-7 to c-16 to front-12 |
 | driver-20 | An interner is read one way | A change of names over all of `sema`, when it is quiet | driver-19 |

@@ -1,0 +1,8 @@
+//- workspace
+members = ["game", "library", "tool"]
+//- game/main
+fn main() { }
+//- library/list
+fn first() { }
+//- tool/main
+fn main() { }

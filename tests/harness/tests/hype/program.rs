@@ -43,6 +43,9 @@ impl Program {
             for module in &package.modules {
                 files.push((package.module_path(module), String::from(module.text)));
             }
+            if let Some(workspace) = package.workspace {
+                files.push((package.workspace_path(), String::from(workspace)));
+            }
             files.push((package.manifest_path(), package.manifest));
         }
         let files: Vec<(&str, &[u8])> = files

@@ -559,14 +559,19 @@ fn no_text_of_a_file_ends_the_server() {
         "inlayHint",
     ];
     const SEED: u64 = 0x9e37_79b9_7f4a_7c15;
+    // The packages of these are not found, so none of their modules is read.
+    const UNREAD: [&str; 3] = [
+        "err_dependencies",
+        "err_dependency_ring",
+        "err_workspace_nested",
+    ];
 
     let folders: Vec<PathBuf> = [Suite::Check, Suite::Mir, Suite::Run]
         .into_iter()
         .flat_map(|suite| cases("lsp", &suite.corpus()))
         .map(|case| real(&case.folder))
         .filter(|folder| folder.join("src/main.hype").exists())
-        // Its manifest names a folder that is not there, so none of its files is read.
-        .filter(|folder| !folder.ends_with("err_dependencies"))
+        .filter(|folder| !UNREAD.iter().any(|case| folder.ends_with(case)))
         .collect();
     assert!(!folders.is_empty());
     let picked_count = AtomicUsize::new(0);

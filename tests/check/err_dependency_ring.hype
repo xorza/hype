@@ -1,0 +1,13 @@
+//- package
+name = "corpus.err_dependency_ring"
+dependencies = (a: (path: "a"))
+//- main
+fn main() { }
+//- a/package
+name = "corpus.a"
+dependencies = (b: (path: "../b"))
+//- a/lib
+//- b/package
+name = "corpus.b"
+dependencies = (a: (path: "../a"))
+//- b/lib

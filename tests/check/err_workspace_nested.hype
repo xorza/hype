@@ -1,0 +1,7 @@
+//- workspace
+members = [".", "inner"]
+//- main
+fn main() { }
+//- inner/workspace
+members = ["."]
+//- inner/lib

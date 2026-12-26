@@ -69,7 +69,8 @@ path, `//- package` the manifest, and what stands before the first is `main`, as
 fixtures are split at
 [`//- /path`](https://github.com/rust-lang/rust-analyzer/blob/master/crates/test-fixture/src/lib.rs).
 A line `//- json/package` starts the manifest of a dependency in the folder `json`, and
-`//- json/parse` its module, which a manifest names as `(path: "json")`. The repository's `library`
+`//- json/parse` its module, which a manifest names as `(path: "json")`. `//- workspace` starts the `workspace.hype` of the folder,
+whose members are the packages of the case. The repository's `library`
 is copied beside a program's package, so one names the standard library as
 `(path: "../library/std")`. A package with no manifest is named `corpus.<case>`, a dependency
 `corpus.<folder>`, and a manifest of a program names it so too: its executable is looked for under

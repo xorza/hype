@@ -9,6 +9,8 @@
 typedef struct Part Part;
 struct Part {
     Package package;
+    // Its `workspace.hype`, where it has one.
+    Source workspace;
     Module **tail;
     Part *next;
 };
@@ -48,6 +50,10 @@ static int section(Fixture *fixture, char *path, Text text) {
         return BROKEN;
     }
     Part *part = part_for(fixture, folder);
+    if (!strcmp(path, "workspace")) {
+        part->workspace = source_make(arena, join(arena, folder, "workspace.hype"), text);
+        return 0;
+    }
     const bool manifest = !strcmp(path, "package");
     for (char *s = path; *s; ++s) {
         if (*s == '.') {
@@ -136,6 +142,11 @@ static bool materialize(const Fixture *fixture, const char *folder) {
         const Package *p = &part->package;
         const Source *manifest = &p->manifest.syntax.file;
         if (!write_file(arena, join(arena, folder, manifest->path), manifest->text, SOURCE_FILE)) {
+            return false;
+        }
+        const Source *workspace = &part->workspace;
+        if (workspace->path && !write_file(arena, join(arena, folder, workspace->path),
+                                           workspace->text, SOURCE_FILE)) {
             return false;
         }
         for (const Module *m = p->modules; m; m = m->next) {

@@ -336,20 +336,24 @@ fn a_fixture_is_split_at_its_marks() {
 
 #[test]
 fn a_fixtures_files_are_of_its_packages() {
-    let text = "use json.parse\n//- json/a.b\nx\n//- package\nunsafe = true\n//- json/c\n";
+    let text = "use json.parse\n//- json/a.b\nx\n//- package\nunsafe = true\n//- json/c\n\
+                //- workspace\nmembers = [\".\"]\n";
     let fixture = Fixture::parse("pair", text);
     let module = |path, text| FixtureModule { path, text };
     let built = FixturePackage {
         folder: "",
         manifest: String::from("unsafe = true\n"),
+        workspace: Some("members = [\".\"]\n"),
         modules: vec![module("main", "use json.parse\n")],
     };
     let json = FixturePackage {
         folder: "json",
         manifest: String::from("name = \"corpus.json\"\n"),
+        workspace: None,
         modules: vec![module("a.b", "x\n"), module("c", "")],
     };
     assert_eq!(built.manifest_path(), "package.hype");
+    assert_eq!(built.workspace_path(), "workspace.hype");
     assert_eq!(built.module_path(&built.modules[0]), "src/main.hype");
     assert_eq!(json.manifest_path(), "json/package.hype");
     assert_eq!(json.module_path(&json.modules[0]), "json/src/a/b.hype");

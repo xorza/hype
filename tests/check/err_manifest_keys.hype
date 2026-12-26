@@ -1,0 +1,12 @@
+//- package
+name = "corpus.err_manifest_keys"
+colour = "red"
+version = "1.0.0"
+version = "1.0.1"
+members = ["a"]
+name = "corpus.other"
+//- main
+// The modules are checked all the same.
+fn h() -> i32 { true }
+
+fn main() { }

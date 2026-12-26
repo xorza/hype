@@ -1,0 +1,8 @@
+//- workspace
+members = "a"
+allow_unsafe = ["hype.std", "std", "hype.std", 1]
+dependencies = [a]
+name = "corpus.workspace"
+unsafe = true
+version = "1.0.0"
+members = ["b"]

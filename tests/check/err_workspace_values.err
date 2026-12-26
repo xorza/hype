@@ -1,0 +1,27 @@
+workspace.hype:1:11: error: expected an array of folders, as `["game", "library/std"]`
+members = "a"
+          ^^^
+workspace.hype:2:29: error: a package's name is an owner and a package, as `"mona.game"`: each a lowercase letter, then lowercase letters, digits and `_`, 32 at most, and no device of Windows, as `aux`
+allow_unsafe = ["hype.std", "std", "hype.std", 1]
+                            ^^^^^
+workspace.hype:2:36: error: this package is listed twice
+allow_unsafe = ["hype.std", "std", "hype.std", 1]
+                                   ^^^^^^^^^^
+workspace.hype:2:48: error: expected a string with no substitution
+allow_unsafe = ["hype.std", "std", "hype.std", 1]
+                                               ^
+workspace.hype:3:16: error: expected a named tuple of dependencies, as `(std: (path: "../std"))`
+dependencies = [a]
+               ^^^
+workspace.hype:4:1: error: a workspace has no key of this name
+name = "corpus.workspace"
+^^^^
+workspace.hype:5:1: error: a workspace has no key of this name
+unsafe = true
+^^^^^^
+workspace.hype:6:1: error: a workspace has no key of this name
+version = "1.0.0"
+^^^^^^^
+workspace.hype:7:1: error: this key is set twice
+members = ["b"]
+^^^^^^^

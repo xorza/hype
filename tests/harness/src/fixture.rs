@@ -16,6 +16,8 @@ pub struct FixturePackage<'t> {
     pub folder: &'t str,
     /// The text of its manifest: where the case holds none, one that names the package alone.
     pub manifest: String,
+    /// The text of the `workspace.hype` in its folder.
+    pub workspace: Option<&'t str>,
     pub modules: Vec<FixtureModule<'t>>,
 }
 
@@ -29,6 +31,7 @@ pub struct FixtureModule<'t> {
 impl<'t> Fixture<'t> {
     const MARK: &'static str = "//- ";
     const MANIFEST: &'static str = "package";
+    const WORKSPACE: &'static str = "workspace";
 
     /// Splits the text of the case named `case` into its files. What stands before the first
     /// mark is `main`, left out where it is blank; a file's lines count from the one after its
@@ -80,9 +83,10 @@ impl<'t> Fixture<'t> {
         case
     }
 
-    /// Whether the file `name` is a manifest.
+    /// Whether the file `name` is a manifest, a package's or a workspace's.
     pub fn is_manifest(name: &str) -> bool {
-        name.rsplit('/').next() == Some(Self::MANIFEST)
+        let file = name.rsplit('/').next();
+        file == Some(Self::MANIFEST) || file == Some(Self::WORKSPACE)
     }
 
     /// The case with `text` as its `nth` file.
@@ -103,8 +107,8 @@ impl<'t> Fixture<'t> {
     }
 
     /// The packages the files are of: the one being built, then each dependency in the order
-    /// its folder is first named. The file `package` is a manifest, and any other the module
-    /// of that path; one named `folder/…` is of the package in that folder. A package without
+    /// its folder is first named. The file `package` is a manifest, `workspace` that of a
+    /// workspace in the folder, and any other the module of that path; one named `folder/…` is of the package in that folder. A package without
     /// a manifest is named `corpus.` and the case, or its folder.
     pub fn packages(&self) -> Vec<FixturePackage<'t>> {
         let mut packages = vec![FixturePackage::named("", self.case)];
@@ -115,10 +119,10 @@ impl<'t> Fixture<'t> {
                 packages.push(FixturePackage::named(folder, folder));
                 packages.len() - 1
             });
-            if path == Self::MANIFEST {
-                packages[at].manifest = String::from(text);
-            } else {
-                packages[at].modules.push(FixtureModule { path, text });
+            match path {
+                Self::MANIFEST => packages[at].manifest = String::from(text),
+                Self::WORKSPACE => packages[at].workspace = Some(text),
+                _ => packages[at].modules.push(FixtureModule { path, text }),
             }
         }
         packages
@@ -130,8 +134,14 @@ impl<'t> FixturePackage<'t> {
         Self {
             folder,
             manifest: format!("name = \"corpus.{name}\"\n"),
+            workspace: None,
             modules: Vec::new(),
         }
+    }
+
+    /// Where the `workspace.hype` lies, from the folder of the package being built.
+    pub fn workspace_path(&self) -> String {
+        self.path("workspace.hype")
     }
 
     /// Where the manifest lies, from the folder of the package being built.
