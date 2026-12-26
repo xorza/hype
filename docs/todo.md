@@ -30,4 +30,3 @@
 
 
 more image formats support
-add rule for compiler to have less knowledge about special functions or exceptions

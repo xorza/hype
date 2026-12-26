@@ -51,6 +51,8 @@ Run the [harness's gate](tests/harness/AGENTS.md#verification) for every change,
 
 - **A decision lives in the `AGENTS.md` of the folder it governs, or in a doc comment**, with its
   reason and source. Language decisions live in `docs/DESIGN.md`, a refused option beside its rule.
+- **A special case in a compiler is the last resort.** Before one gets to know a function or a type by its name, find the rule that every package could use, by
+  [`DESIGN.md`](docs/DESIGN.md#implementation), "The compiler treats no name in its own way". One that stays is the user's decision.
 - **The rest of `docs/` is no lasting decision**: `docs/ISSUES.md` is the issue log, `research/` the
   dated facts and measurements a decision cites, `roadmap.md` what is not built, in the order it is taken in, with what is
   decided of it, `release-roadmap.md` the same for what the first release takes, `todo.md` ideas
