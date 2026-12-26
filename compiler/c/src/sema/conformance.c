@@ -297,12 +297,11 @@ static void check_object_impl(Checker *c, const Implementation *impl) {
         for (const Node *n = child(trait->item->node, R_ITEMS); n; n = n->next) {
             if (n->kind == N_ASSOC_TYPE && has_dyn(c, trait)) {
                 const Text name = spelling(trait->item->module->syntax, token_of(n, R_NAME));
-                check_error(c, at,
-                            combine(c->arena,
-                                    combine(c->arena, "`", owner.name, "` may be a `dyn` "),
-                                    combine(c->arena, "of the trait, which states its own `",
-                                            copy_text(c->arena, name), ""),
-                                    "`: a parameter with no `@unsized` is none"));
+                const char *item = copy_text(c->arena, name);
+                const char *start = combine(c->arena, "`", owner.name, "` may be a `dyn` ");
+                const char *states = combine(c->arena, "of the trait, which states its own `", item,
+                                             "`: a parameter with no `@unsized` is none");
+                check_error(c, at, combine(c->arena, start, states, ""));
                 return;
             }
         }
