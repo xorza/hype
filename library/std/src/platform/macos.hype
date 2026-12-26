@@ -317,7 +317,7 @@ pub(parent) unsafe fn read_names(
 /// Whether what has a name in an open folder is a folder, and no link to one.
 unsafe fn is_folder_below(folder: usize, name: &[u8]) -> Result[bool, IoError] {
     match itself_below(unsafe { c.dirfd(folder) }, name) {
-        Ok(there) => Ok(there.is_folder),
+        Ok(there) => Ok(there.is_folder()),
         Err(.NotFound) => Ok(false),
         Err(why) => fail why,
     }
@@ -365,7 +365,7 @@ pub(parent) unsafe fn remove(path: &Str) -> Result[(), IoError] {
     let ended = posix.zero_ended(path.as_bytes())
     let removed = unsafe { done(c.unlink(ended.as_slice().as_ptr())) }
     // One error is of a folder too, which Linux tells apart.
-    if removed == Err(IoError.NoPermission) && unsafe { itself(path) }?.is_folder {
+    if removed == Err(IoError.NoPermission) && unsafe { itself(path) }?.is_folder() {
         fail IoError.IsAFolder
     }
     removed.move()

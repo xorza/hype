@@ -849,6 +849,7 @@ line for people, which `LineLog`, `FileLog` and `KeptLog` write.
   names of the old file keep the old text on every system.
 - **One that the program may not write is not replaced**, though its folder may be written, so a file that a person marked to be read alone stays, as with `OpenMode.Write`. Refused: to replace it, as Go's [`renameio`](https://pkg.go.dev/github.com/google/renameio/v2) does. What is no file is `AlreadyExists`, as in `rename`, or a
   link to `/dev/null` would cost the device; and a link to nothing is `NotFound`.
+- **A file that is about to go is none**, though Windows says that there is no right to it, or that it is there and leads to nothing: `last_error` asks for the reason beneath, as [LLVM](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Support/ErrorHandling.cpp) does, what is made in its place waits for the name for up to 50 ms, and where a link leads to is asked of links alone.
 - **`Fs.real_path` opens the file again where the path that the system tells does not lead to it.** Linux and Windows are asked by an open file, and one that was replaced meanwhile is said to be at `a (deleted)` or in a folder of the disk's own.
 - **Left out**: a file with no name, `O_TMPFILE`, which is of use once a file is read back from a place in it; a buffer that moves to the disk when it grows.
 

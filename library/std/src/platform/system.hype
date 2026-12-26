@@ -283,6 +283,32 @@ pub unsafe fn open_like(path: &Str, like: &Str) -> Result[i32, IoError] {
     }
 }
 
+/// Makes a file and opens it to write, for it to take the place of `old`: as `open_like` where there is one, else as a new one.
+pub unsafe fn open_for(path: &Str, old: &Str) -> Result[i32, IoError] {
+    for _ in 0..OPEN_FOR_TRIES_MAX {
+        let there = match unsafe { itself(old) } {
+            Err(.NotFound) => return unsafe { open(path, OpenMode.WriteNew) },
+            there => there?,
+        }
+        // What a link leads to is asked of links alone: of a file that is about to go Windows says for as long as that takes that it
+        // is there, and that nothing is where it leads to.
+        let kind = if there.kind == FileKind.Other {
+            unsafe { info(old) }?.kind
+        } else {
+            there.kind
+        }
+        if kind != FileKind.File {
+            fail IoError.AlreadyExists
+        }
+        match unsafe { open_like(path, old) } {
+            // `old` was taken away since.
+            Err(.NotFound) => (),
+            opened => return opened.move(),
+        }
+    }
+    fail IoError.NotFound
+}
+
 /// Returns once what a file was given is on the disk before whatever is written after.
 pub unsafe fn flush(file: i32) -> Result[(), IoError] {
     unsafe {
@@ -395,10 +421,16 @@ pub unsafe fn remove(path: &Str) -> Result[(), IoError] {
     }
 }
 
-/// What is at a path itself, a link and not what it leads to. Two that are equal are one: `disk` and `file` are the numbers
-/// the system has it by.
+/// What is at a path itself, a link and not what it leads to, which is `Other`. Two that are equal are one: `disk` and `file` are the
+/// numbers the system has it by.
 @derive(Copy, Eq)
-pub struct Itself { pub is_folder: bool, pub disk: u64, pub file: u64 }
+pub struct Itself { pub kind: FileKind, pub disk: u64, pub file: u64 }
+
+impl Itself {
+    pub fn is_folder(self: &Self) -> bool {
+        self.kind == FileKind.Folder
+    }
+}
 
 /// What came of a move that puts nothing in the place of anything.
 @derive(Copy, Eq)
@@ -426,11 +458,11 @@ pub unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {
         let moved = itself(from)?
         match itself(to) {
             // One folder has two names where the case of a letter tells none apart.
-            Ok(there) => if (moved.is_folder || there.is_folder) && moved != there {
+            Ok(there) => if (moved.is_folder() || there.is_folder()) && moved != there {
                 fail IoError.AlreadyExists
             },
             // It is gone since.
-            Err(.NotFound) if moved.is_folder && tried == Tried.Taken => {
+            Err(.NotFound) if moved.is_folder() && tried == Tried.Taken => {
                 fail IoError.AlreadyExists
             },
             Err(.NotFound) => { },
@@ -656,6 +688,9 @@ pub unsafe fn set_mask(mask: usize) {
 
 /// How often a file is opened whose path the system gives is not its own once that is read, as another program has replaced or moved it meanwhile.
 pub(parent) comptime REAL_PATH_TRIES_MAX = 100_u32
+
+/// How often it is asked what is where a file is to be put, where that is gone by the next step.
+comptime OPEN_FOR_TRIES_MAX = 100_u32
 
 pub unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     check_path(path)?

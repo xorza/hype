@@ -122,10 +122,12 @@ impl Place {
 struct Kind { attributes: u32, tag: u32 }
 
 impl Kind {
+    fn is_link(self: &Self) -> bool {
+        self.attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 && self.tag & NAME_SURROGATE != 0
+    }
+
     fn is_folder(self: &Self) -> bool {
-        let is_link = self.attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0 &&
-            self.tag & NAME_SURROGATE != 0
-        self.attributes & FILE_ATTRIBUTE_DIRECTORY != 0 && !is_link
+        self.attributes & FILE_ATTRIBUTE_DIRECTORY != 0 && !self.is_link()
     }
 
     /// Whether it is only to be read.
@@ -500,7 +502,13 @@ fn info_of(kind: &Kind, size: u64, filetime: u64) -> FileInfo {
     // Of a folder one way of asking tells some size and the other none.
     let is_folder = kind.is_folder()
     FileInfo(
-        kind: if is_folder { FileKind.Folder } else { FileKind.File },
+        kind: if is_folder {
+            FileKind.Folder
+        } else if kind.is_link() {
+            FileKind.Other
+        } else {
+            FileKind.File
+        },
         size: if is_folder { 0 } else { size },
         modified: time_of(filetime),
     )

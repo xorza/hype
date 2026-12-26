@@ -68,7 +68,7 @@ impl Seen {
     }
 
     pub fn itself(self: &Self) -> Itself {
-        Itself(is_folder: self.is_folder(), disk: self.disk, file: self.file)
+        Itself(kind: self.info.kind, disk: self.disk, file: self.file)
     }
 }
 
@@ -232,16 +232,7 @@ impl Fs for SystemFs {
     }
 
     fn open_for(self: &Self, path: &Str, old: &Str) -> Result[i32, IoError] {
-        unsafe {
-            // First whether there is anything, or a file that another makes meanwhile is taken for a link to nothing.
-            if system.itself(old) == Err(IoError.NotFound) {
-                return system.open(path, OpenMode.WriteNew)
-            }
-            if system.info(old)?.kind != FileKind.File {
-                fail IoError.AlreadyExists
-            }
-            system.open_like(path, old)
-        }
+        unsafe { system.open_for(path, old) }
     }
 
     fn make_own_folder(self: &Self, path: &Str) -> Result[(), IoError] {
@@ -490,7 +481,7 @@ fn what_is(path: &Str) -> There
     match itself, Fs.info(path) {
         Err(_), _ => There.Nothing,
         Ok(_), Err(_) => There.LinkToNothing,
-        Ok(there), _ if there.is_folder => There.Folder,
+        Ok(there), _ if there.is_folder() => There.Folder,
         Ok(_), Ok(info) if info.kind == FileKind.Folder => There.LinkToFolder,
         _, _ => There.File,
     }

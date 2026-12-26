@@ -67,6 +67,8 @@ pub(parent) comptime ERROR_ACCESS_DENIED = 5_u32
 pub(parent) comptime ERROR_NO_MORE_FILES = 18_u32
 comptime ERROR_FILE_EXISTS = 80_u32
 comptime ERROR_ALREADY_EXISTS = 183_u32
+comptime ERROR_DELETE_PENDING = 303_u32
+comptime STATUS_DELETE_PENDING = 0xc000_0056_u32
 pub(parent) comptime ERROR_BROKEN_PIPE = 109_u32
 
 /// Of a console that shows text, `ENABLE_PROCESSED_OUTPUT` and `ENABLE_VIRTUAL_TERMINAL_PROCESSING`.
@@ -385,6 +387,9 @@ pub(parent) unsafe fn temp_folder(give: &mut fn(&[u8])) -> Result[(), IoError] {
     Ok(())
 }
 
+/// How often a file is made whose name another has that is about to go, a millisecond apart.
+comptime OPEN_TRIES_MAX = 50_u32
+
 /// `attributes` are of a file that is made.
 unsafe fn open_by(path: &Str, mode: OpenMode, attributes: u32) -> Result[i32, IoError] {
     let access = match mode {
@@ -402,17 +407,32 @@ unsafe fn open_by(path: &Str, mode: OpenMode, attributes: u32) -> Result[i32, Io
     let flags = if mode is .WriteNew { FILE_FLAG_OPEN_REPARSE_POINT } else { 0_u32 }
     mut path = new_wide_path(path)?
     unsafe {
-        let file = kernel32.CreateFileW(
-            path.start(),
-            access,
-            SHARE_ALL,
-            0,
-            disposition,
-            attributes | flags,
-            0,
-        )
-        let code = last_error()
+        mut file = -1_isize
+        mut code = ERROR_DELETE_PENDING
+        for nth in 0..OPEN_TRIES_MAX {
+            if nth > 0 {
+                kernel32.Sleep(1)
+            }
+            file = kernel32.CreateFileW(
+                path.start(),
+                access,
+                SHARE_ALL,
+                0,
+                disposition,
+                attributes | flags,
+                0,
+            )
+            code = last_error()
+            // A name that is about to go is free to be taken in a moment.
+            if file != -1 || code != ERROR_DELETE_PENDING || mode is .Read {
+                break
+            }
+        }
         if file == -1 {
+            if code == ERROR_DELETE_PENDING && !(mode is .Read) {
+                // Whoever still holds the file keeps its name from all others.
+                fail if mode is .WriteNew { IoError.AlreadyExists } else { IoError.NoPermission }
+            }
             let why = path.error(code, Wanted.File)
             // Where a folder is, some volumes refuse a new file and others say that there is one.
             fail if mode is .WriteNew && why == IoError.IsAFolder {
@@ -629,11 +649,11 @@ pub(parent) unsafe fn rename_over(from: &Str, to: &Str) -> Result[(), IoError] {
             return move_over(&mut wide_from, &mut wide_to, 0)
         }
         let moved = move_over(&mut wide_from, &mut wide_to, MOVEFILE_REPLACE_EXISTING)
-        if moved != Err(IoError.NoPermission) {
+        if !(moved is Err(.NoPermission | .NotFound)) {
             return moved.move()
         }
         // One that is only to be read is no obstacle on the other systems, as it is its folder that changes, nor is one
-        // that another program has open.
+        // that another program has open, or that is about to go.
         let code = windows_folder.rename_opened(&mut wide_from, &wide_to)
         if code == 0 {
             return Ok(())
@@ -950,9 +970,18 @@ pub(parent) fn handle(file: i32) -> isize {
     unsafe { kernel32.GetStdHandle(STREAMS[usize.from(file)]) }
 }
 
+/// Why the last call was not done. Of a file that is about to go Windows says that there is no right to it, and what it says beneath
+/// tells the two apart, as [LLVM](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Support/ErrorHandling.cpp) has it.
 pub unsafe fn last_error() -> u32 {
-    unsafe { kernel32.GetLastError() }
+    let code = unsafe { kernel32.GetLastError() }
+    if code == ERROR_ACCESS_DENIED && unsafe { RtlGetLastNtStatus() } == STATUS_DELETE_PENDING {
+        ERROR_DELETE_PENDING
+    } else {
+        code
+    }
 }
+
+unsafe extern "ntdll.dll" fn RtlGetLastNtStatus() -> u32
 
 /// The error a number of `GetLastError` stands for.
 pub fn error(code: u32) -> IoError {
@@ -974,6 +1003,8 @@ pub fn error(code: u32) -> IoError {
         206 => IoError.InvalidPath,
         232 => IoError.BrokenPipe,
         267 => IoError.NotAFolder,
+        // On the other systems its name is gone at once.
+        303 => IoError.NotFound,
         // A person's part of a disk is full.
         1295 => IoError.NoSpace,
         _ => IoError.Other(i32.wrapping_from(code)),
