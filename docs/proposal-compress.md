@@ -107,12 +107,11 @@ export fn extract(heap: Heap, bytes: &[u8], folder: &Str, limits: ExtractLimits)
 
 ## The plan
 
-1. **`hype.http` asks for zstd** beside gzip, with the window that RFC 9659 allows. `Packing.Gzip` becomes `Packing.Any`, as a program that wants less traffic does not care by which. Cost: up to 8 MiB for an answer that is open, where gzip takes 300 KiB.
-2. **zstd packs**, read back by our own reader and by Python's; sizes held to levels 1, 3 and 9.
-3. **xz unpacks**: held to the sample files of XZ Utils, the bad ones among them, and to what Python's `lzma` packs at each preset, cut and changed as those of zstd, and measured.
-4. **Tar**, read and written: files of GNU tar, `bsdtar` and Python; the file of CVE-2025-62518; every head changed at every byte.
-5. **Zip**, read and written: files of Python's `zipfile` and Info-ZIP's; the bomb; the cases that PyPI refuses; more than 65,535 files, and sizes past 4 GiB by a head alone.
-6. **`extract`**, with two private operations of `Fs`, for a link and for a file's time. Tests: a tar in each of the four ways, a window past the limit, each way out that Python's CVEs of 2025 took, and names that differ only by case on a disk that sees no difference.
+1. **zstd packs**, read back by our own reader and by Python's; sizes held to levels 1, 3 and 9.
+2. **xz unpacks**: held to the sample files of XZ Utils, the bad ones among them, and to what Python's `lzma` packs at each preset, cut and changed as those of zstd, and measured.
+3. **Tar**, read and written: files of GNU tar, `bsdtar` and Python; the file of CVE-2025-62518; every head changed at every byte.
+4. **Zip**, read and written: files of Python's `zipfile` and Info-ZIP's; the bomb; the cases that PyPI refuses; more than 65,535 files, and sizes past 4 GiB by a head alone.
+5. **`extract`**, with two private operations of `Fs`, for a link and for a file's time. Tests: a tar in each of the four ways, a window past the limit, each way out that Python's CVEs of 2025 took, and names that differ only by case on a disk that sees no difference.
 
 ## Found
 

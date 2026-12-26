@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -106,7 +107,7 @@ func answer(args []string) {
 		check(err)
 	})
 	mux.HandleFunc("/packed", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("accept-encoding") != "gzip" {
+		if !strings.Contains(r.Header.Get("accept-encoding"), "gzip") {
 			w.WriteHeader(http.StatusNotAcceptable)
 			return
 		}
