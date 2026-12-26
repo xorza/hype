@@ -150,6 +150,11 @@ jobs:
           (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
           compiler/c/build/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
           "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
+      # GitHub turns some downloads away for a while. What is fetched changes only with the file that names it.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/crypto/wycheproof
+          key: wycheproof-${{ hashFiles('tests/crypto/vectors.py') }}
       - run: tests/crypto/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto" --rounds 2000
       - if: ${{ !cancelled() }}
         run: tests/tls/compare.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls" --rounds 60000

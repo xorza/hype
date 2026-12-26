@@ -5,8 +5,6 @@
   compiler of an earlier run is kept, as in CI. `a_program_in_another_form_does_what_it_did`, `no_text_of_a_file_ends_the_server`,
   `a_program_gives_what_its_case_says` and `a_changed_package_is_checked_as_the_bootstrap_checks_it` are most of its work. Of the check of a
   program that uses `std`, three quarters are the bodies of `std`, which are checked anew each time, whether the program reaches them or not.
-- **The job `crypto` of CI fails when a server it fetches from is down.** `tests/crypto/vectors.py` downloads Wycheproof's vectors anew in each run, and an answer of
-  503 to each of its tries fails the job, as it did on 2026-12-26 with nothing wrong in the code.
 - **On Windows a window that is resized shows its last picture in the new size for a moment**, unstretched. Read off the screen of a remote session with AMD's
   driver, the right picture was there 30 to 95 ms after the size, at 32 pictures a second. A screen of the machine's own was not looked at.
 - **Text on Windows was never typed by a method of input.** `hype.window` composes it by `imm32`, and the machine it was tried on has no such method.

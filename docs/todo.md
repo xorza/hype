@@ -7,8 +7,13 @@ errdefer
 package ignored files
 @includebytes includetext
  #[track_caller]
-linear algebra
-deflate
-png jpg
-clap
-hype.window: dropping files, dialogs, menus, gamepads, accessibility
+fonts and text: loading, shaping, glyphs, line breaks, Unicode's characters, words and right-to-left
+UI library, with accessibility
+audio output
+regular expressions, in linear time
+SQLite, as a binding
+file watching, temporary files, standard folders for config and cache
+zip, tar, zstd
+WebSocket
+time zones
+package and workspace hype - is it serialized or interpret?
