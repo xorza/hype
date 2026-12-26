@@ -1,0 +1,32 @@
+//- package
+name = "corpus.err_open_operands"
+//- main
+// An operand that is no whole type yet: what the other states is taken, also by a later line, and of
+// two numbers that nothing states a type for the first is told of.
+use core.cmp.{Eq, Ord}
+use core.hash.Hash
+
+struct Plain { n: i32 }
+
+fn stated() {
+    let a = None == Some(0_i32)
+    let b = Some(3_i32) < None
+    let c = Some(0) != Some(1_i32)
+    let d = None
+    let e = d == Some(1_u8)
+    let f = None
+    let g = f == None
+    let h: Option[i64] = f
+}
+
+fn refused() {
+    let a = None < Some(0)
+    let b = Some(1) == Some(2)
+    let c = [Some(3), None, Some(4)]
+    // Told of once the other says what it is.
+    let d = None == Some(Plain(n: 1))
+    let e = None == None
+    // What is lent as a `dyn` is of a type of its own, which that states nothing of.
+    let f: &dyn Hash = &(5 - 6_u8)
+    let g: &dyn Hash = &7
+}

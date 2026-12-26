@@ -275,8 +275,9 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
         return true;
     }
     if (unbound_number(a) || unbound_number(b)) {
-        const Type number = unbound_number(a) ? a : b;
-        const Type other = unbound_number(a) ? b : a;
+        // Of two, that of what is expected stays, an error is told where the first is.
+        const Type number = unbound_number(b) ? b : a;
+        const Type other = unbound_number(b) ? a : b;
         if (other.kind != number.kind &&
             (number.kind == UNBOUND_FLOAT ? other.kind != FLOAT
                                           : other.kind != SIGNED && other.kind != UNSIGNED)) {

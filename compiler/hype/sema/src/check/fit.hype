@@ -439,8 +439,8 @@ fn is_unsized_to(checker: &mut Checker, found: TyId, expected: TyId, at: NodeId)
         // The effect's name alone gives a reference to an implementation: one in force, whose
         // `with` has seen that it holds no effect.
         _, .Dyn(DynTy(def:, ..)) if is_effect(checker.names.program, def) => false,
-        // One being inferred is not known to implement the trait.
-        .Infer(..), .Dyn(..) => false,
+        // One being inferred may be the `dyn` itself, but for a number.
+        .Infer(InferVar(kind: .Any, ..)), .Dyn(..) => false,
         // One that differs in its marks alone is no other `dyn`, and what fewer marks do not
         // tell is that it lacks one. One of another trait is taken as one it builds on.
         .Dyn(from), .Dyn(to) if from.unmarked() == to.unmarked() => false,

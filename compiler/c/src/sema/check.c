@@ -2229,7 +2229,8 @@ static Expr *check_inner(Checker *c, const Node *n, Type want, Expect expect) {
         }
         if (op == V_REF || op == V_REF_MUT) {
             Type hint_type = reference(want) || pointer(want) ? *element_of(want) : unknown;
-            if (hint_type.kind == FUNCTION_TYPE) {
+            // What is lent as a `fn` or a `dyn` is of a type of its own.
+            if (hint_type.kind == FUNCTION_TYPE || hint_type.kind == DYN_TYPE) {
                 hint_type = unknown;
             }
             const Expect usage = expect == INVALID_HINT ? INVALID_HINT : PLACE;
