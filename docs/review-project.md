@@ -515,7 +515,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| net-libs-17 | Tests of HTTP and of TLS 1.2 on what is there | The helpers of the tests, on the final names | - |
 | front-14 | The formatter's check of itself | The formatter's check compares trees | - |
 | front-17 | The files of `lsp`, moved | The files of `lsp`, moves alone | - |
 | front-18 | Two kinds of question | Two kinds of question | front-17 |

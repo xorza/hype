@@ -3,24 +3,13 @@
 @when(test) module
 
 use core.alloc.Heap
-use core.marker.{Send, Sync}
-use core.panic.{assert, panic}
+use core.panic.panic
 use core.vec.Vec
-use limits.ServerLimits
-use request.Request
-use server.{Listener, serve}
-use std.channel.Channel
-use std.clock.{Clock, Duration}
-use std.net.{Net, TcpListener}
-use std.net.address.{Address, Ip}
-use std.random.Random
-use std.tasks.Tasks
-use std.tasks.world.{Weather, World}
+use std.net.address.Address
+use test_world.HOME
 use tls.authorities.Authorities
 use tls.certified_key.CertifiedKey
-use tls.server_config.ServerConfig
 use tls.trust.Trust
-use transport.Over
 
 /// Of a server or a client named `a` or `b`, from 1999 to 2049, by its own word, in DER.
 pub comptime CERTIFICATE = "
@@ -38,8 +27,8 @@ comptime KEY = "
     01010101010101
 "
 
-/// Where the names `a` and `b` lead to.
-pub comptime AT: Address = Address(ip: Ip.V4([192, 0, 2, 1]), port: 443)
+/// Where a server of https is asked for.
+pub comptime AT: Address = Address(ip: HOME, port: 443)
 
 pub fn certificate(heap: Heap) -> CertifiedKey {
     let certificate = bytes_of(heap, CERTIFICATE)
@@ -77,53 +66,4 @@ pub fn bytes_of(heap: Heap, text: &Str) -> Vec[u8] {
         }
     }
     bytes
-}
-
-/// Runs `job` with a listener that the names `a` and `b` lead to.
-pub fn at_home(
-    heap: Heap,
-    job: &mut async fn(&TcpListener) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Send,
-)
-        uses Random, Tasks {
-    let weather = Weather(delay_max: Duration.from_ms(1), cuts_max: 0, losses_max: 0)
-    let world = World.new(heap, weather)
-    for name in &["a", "b"] {
-        world.name(*name, &[AT.ip])
-    }
-    with Net = world.net() {
-        with Clock = world.clock() {
-            world.run(async || {
-                let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
-                job(&listener).await()
-                listener.close()
-            })
-        }
-    }
-}
-
-/// Runs `job` while requests are answered by `handler`.
-pub async fn served(
-    heap: Heap,
-    listener: &TcpListener,
-    config: &ServerConfig,
-    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
-    job: &mut async fn() uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Send,
-)
-        uses Clock, Net, Random, Tasks {
-    let left: Channel[()] = Channel.new(heap, 0)
-    let both = Tasks.join(
-        async || serve(
-            heap,
-            Listener.Tcp(listener),
-            Over.Tls(config),
-            ServerLimits(),
-            async || left.receive().await().drop(),
-            handler,
-        ).await(),
-        async || {
-            job().await()
-            left.close()
-        },
-    ).await()
-    assert(both.left == Ok(()))
 }

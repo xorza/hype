@@ -1,0 +1,80 @@
+//! A `World` with a server, for the tests of both ends.
+
+@when(test) module
+
+use core.alloc.Heap
+use core.marker.{Send, Sync}
+use core.panic.{assert, panic}
+use limits.ServerLimits
+use request.Request
+use server.{Listener, serve}
+use std.channel.Channel
+use std.clock.{Clock, Duration}
+use std.net.{Net, TcpListener}
+use std.net.address.{Address, Ip}
+use std.random.Random
+use std.tasks.Tasks
+use std.tasks.world.{Weather, World}
+use transport.Over
+
+/// Where the names `a` and `b` lead to.
+pub comptime HOME: Ip = Ip.V4([192, 0, 2, 1])
+
+/// An address that never answers.
+pub comptime SILENT: Ip = Ip.V4([192, 0, 2, 9])
+
+/// All that goes over one connection does in the second that the world starts at.
+pub comptime CALM: Weather = Weather(delay_max: Duration.from_ms(1), cuts_max: 0, losses_max: 0)
+
+/// Runs `job` with a listener that the names `a` and `b` lead to.
+pub fn at_home(
+    heap: Heap,
+    weather: Weather,
+    port: u16,
+    job: &mut async fn(&TcpListener) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Send,
+)
+        uses Random, Tasks {
+    let world = World.new(heap, weather)
+    for name in &["a", "b"] {
+        world.name(*name, &[HOME])
+    }
+    world.silence(SILENT)
+    with Net = world.net() {
+        with Clock = world.clock() {
+            world.run(async || {
+                let listener = Net.listen(Address.any(port)) catch why { panic("${why}") }
+                job(&listener).await()
+                listener.close()
+            })
+        }
+    }
+}
+
+/// Runs `job` while requests are answered by `handler`. The server is to stop once `job` closes what it is given, and where it does not
+/// once it has ended.
+pub async fn served(
+    heap: Heap,
+    listener: &TcpListener,
+    over: Over,
+    limits: ServerLimits,
+    handler: &async fn(Request) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
+    job: &mut async fn(&Channel[()]) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Send,
+)
+        uses Clock, Net, Random, Tasks {
+    let stop: Channel[()] = Channel.new(heap, 0)
+    let both = Tasks.join(
+        async || serve(
+            heap,
+            Listener.Tcp(listener),
+            over,
+            limits,
+            async || stop.receive().await().drop(),
+            handler,
+        ).await(),
+        async || {
+            job(&stop).await()
+            stop.close()
+        },
+    ).await()
+    assert(both.left == Ok(()))
+}

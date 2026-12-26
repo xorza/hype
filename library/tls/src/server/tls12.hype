@@ -126,9 +126,11 @@ pub fn handle_client_hello(
         )
     }
 
-    // This server speaks TLS 1.3, so a client that does too was kept from it by somebody.
     mut server_random = HelloRandom.new()
-    (&mut server_random.bytes[24..]).copy_from(&DOWNGRADE_SENTINEL)
+    if config.highest == ProtocolVersion.Tls13 {
+        // So a client that speaks it too was kept from it by somebody.
+        (&mut server_random.bytes[24..]).copy_from(&DOWNGRADE_SENTINEL)
+    }
     let randoms = ConnectionRandoms(client: client_hello.random, server: server_random)
 
     // -- If TLS1.2 session resumption is offered by a ticket, see if there is a session of it. None is known by an ID alone, as none

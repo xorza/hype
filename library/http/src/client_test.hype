@@ -9,7 +9,7 @@ use compress.effort.Effort
 use core.alloc.Heap
 use core.cmp.min
 use core.iter.Iterator
-use core.marker.{Copy, Send}
+use core.marker.Send
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
@@ -18,24 +18,20 @@ use headers.Headers
 use length.Length
 use limits.{ClientLimits, MessageLimits, Packing}
 use method.Method
-use script.{Step, follow, mixed}
+use script.{BAD_CHUNKS, PIECES, Step, follow, mixed}
 use status.Status
 use std.clock.{Clock, Duration}
 use std.hex
-use std.net.{Net, TcpStream}
-use std.net.address.{Address, Ip}
-use std.net.net_error.NetError
+use std.net.Net
 use std.random.Random
 use std.random.handed.HandedRandom
 use std.tasks.Tasks
-use std.tasks.world.{Weather, World}
+use std.tasks.world.Weather
+use test_world.at_home
 use tls.authorities.Authorities
 use tls.client_config.ClientConfig
 use tls.trust.Trust
 use url.Url
-
-/// An address that never answers.
-comptime SILENT: Ip = Ip.V4([192, 0, 2, 9])
 
 /// Runs `job` with a client whose requests come to the server, whatever their port, and gives the result once the server has
 /// done all it was told to.
@@ -48,36 +44,27 @@ fn met[R: Send](
         uses Random, Tasks {
     let trust = Trust.of(Authorities.new(heap))
     let config = ClientConfig.new(heap, &trust)
-    let world = World.new(heap, Weather.USUAL)
-    for name in &["a", "b"] {
-        world.name(*name, &[Ip.V4([192, 0, 2, 1])])
-    }
-    world.silence(SILENT)
-    with Net = world.net() {
-        with Clock = world.clock() {
-            world.run(async || {
-                let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
-                let both = Tasks.join(
-                    async || {
-                        mut done = 0_usize
-                        while done < steps.len() {
-                            let tcp = listener.accept().await() catch why { panic("${why}") }
-                            done += follow(heap, &tcp, &steps[done..]).await()
-                            tcp.close()
-                        }
-                    },
-                    async || {
-                        let client = Client.new(heap, &config, limits)
-                        let result = job(&client).await()
-                        client.close()
-                        result
-                    },
-                ).await()
-                listener.close()
-                both.right.move()
-            })
-        }
-    }
+    mut result: Option[R] = None
+    at_home(heap, Weather.USUAL, 80, async |listener| {
+        let both = Tasks.join(
+            async || {
+                mut done = 0_usize
+                while done < steps.len() {
+                    let tcp = listener.accept().await() catch why { panic("${why}") }
+                    done += follow(heap, &tcp, &steps[done..]).await()
+                    tcp.close()
+                }
+            },
+            async || {
+                let client = Client.new(heap, &config, limits)
+                let result = job(&client).await()
+                client.close()
+                result
+            },
+        ).await()
+        result = Some(both.right.move())
+    })
+    result.move() else { panic("the job has ended") }
 }
 
 fn url(heap: Heap, text: &Str) -> Url {
@@ -246,23 +233,6 @@ test "an answer that two programs could read apart is none" fn(heap: Heap)
             says: "HTTP/1.1 200 OK\r\ntransfer-encoding: gzip, chunked\r\n\r\n0\r\n\r\n",
             error: bad(Malformed.UnknownCoding),
         ),
-        (
-            says: "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\nx\r\n",
-            error: bad(Malformed.BadChunk),
-        ),
-        (
-            says: "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n1\r\nab\r\n0\r\n\r\n",
-            error: bad(Malformed.BadChunk),
-        ),
-        (
-            says: "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n1\na\r\n0\r\n\r\n",
-            error: bad(Malformed.BareLineEnd),
-        ),
-        (
-            says:
-                "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n0\r\ncontent-length: 1\r\n\r\n",
-            error: bad(Malformed.BadTrailer),
-        ),
         (says: "HTTP/1.1 101 Switching\r\nupgrade: x\r\n\r\n", error: bad(Malformed.BadInterim)),
     ]
     for (says:, error:) in &cases {
@@ -271,6 +241,13 @@ test "an answer that two programs could read apart is none" fn(heap: Heap)
             Err(refused) if refused != *error => panic("`${*says}`: ${refused}"),
             Err(_) => (),
         }
+    }
+    for (body:, why:) in &BAD_CHUNKS {
+        let says = String.from(
+            heap,
+            "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n${*body}",
+        )
+        assert(read_of(heap, Method.Get, says.as_str()) is .Err(.Malformed(is_so)) && is_so == *why)
     }
 }
 
@@ -927,53 +904,45 @@ test "a request that is stopped takes no connection from another" fn(heap: Heap)
         uses Random, Tasks {
     let trust = Trust.of(Authorities.new(heap))
     let config = ClientConfig.new(heap, &trust)
-    let world = World.new(heap, Weather.USUAL)
-    world.name("a", &[Ip.V4([192, 0, 2, 1])])
-    with Net = world.net() {
-        with Clock = world.clock() {
-            world.run(async || {
-                let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
-                defer listener.close()
-                Tasks.join(
-                    async || {
-                        let one = listener.accept().await() catch why { panic("${why}") }
-                        defer one.close()
-                        let two = listener.accept().await() catch why { panic("${why}") }
-                        defer two.close()
-                        for _ in 0..2_u8 {
-                            for step in &[Step.Hear(ASKED), Step.Say(ONE)] {
-                                follow(heap, &one, &[*step]).await().drop()
-                                follow(heap, &two, &[*step]).await().drop()
-                            }
-                        }
-                    },
-                    async || {
-                        let client = Client.new(heap, &config, ClientLimits())
-                        for is_last in &[false, true] {
-                            let both = Tasks.join(
-                                async || text_at(heap, &client, "http://a/").await(),
-                                async || text_at(heap, &client, "http://a/").await(),
-                            ).await()
-                            assert(both.left.as_str() == "one")
-                            assert(both.right.as_str() == "one")
-                            if !*is_last {
-                                let raced = Tasks.race(
-                                    async || {
-                                        Tasks.sleep(Duration.from_s(1)).await().drop()
-                                        text_at(heap, &client, "http://a/").await()
-                                    },
-                                    async || (),
-                                ).await()
-                                assert(raced.left.as_str() == "stopped")
-                            }
-                        }
-                        client.close()
-                    },
-                ).await()
-                    .drop()
-            })
-        }
-    }
+    at_home(heap, Weather.USUAL, 80, async |listener| {
+        Tasks.join(
+            async || {
+                let one = listener.accept().await() catch why { panic("${why}") }
+                defer one.close()
+                let two = listener.accept().await() catch why { panic("${why}") }
+                defer two.close()
+                for _ in 0..2_u8 {
+                    for step in &[Step.Hear(ASKED), Step.Say(ONE)] {
+                        follow(heap, &one, &[*step]).await().drop()
+                        follow(heap, &two, &[*step]).await().drop()
+                    }
+                }
+            },
+            async || {
+                let client = Client.new(heap, &config, ClientLimits())
+                for is_last in &[false, true] {
+                    let both = Tasks.join(
+                        async || text_at(heap, &client, "http://a/").await(),
+                        async || text_at(heap, &client, "http://a/").await(),
+                    ).await()
+                    assert(both.left.as_str() == "one")
+                    assert(both.right.as_str() == "one")
+                    if !*is_last {
+                        let raced = Tasks.race(
+                            async || {
+                                Tasks.sleep(Duration.from_s(1)).await().drop()
+                                text_at(heap, &client, "http://a/").await()
+                            },
+                            async || (),
+                        ).await()
+                        assert(raced.left.as_str() == "stopped")
+                    }
+                }
+                client.close()
+            },
+        ).await()
+            .drop()
+    })
 }
 
 @cases(20)
@@ -1026,26 +995,6 @@ comptime ANSWERS: Array[&Str, 4] = [
     "HTTP/1.0 200 OK\r\n\r\nto the end",
 ]
 
-/// What may stand anywhere in a message by mistake, or by malice.
-comptime STRAYS: Array[&Str, 16] = [
-    "\r",
-    "\n",
-    "\r\n",
-    "\r\n\r\n",
-    " ",
-    "\t",
-    ":",
-    ";",
-    ",",
-    "\0",
-    "0",
-    "f",
-    "é",
-    "content-length: 2\r\n",
-    "transfer-encoding: chunked\r\n",
-    "HTTP/1.1 200 OK\r\n",
-]
-
 @cases(300)
 test "however an answer comes in pieces, it is read as one thing or refused as one" fn(heap: Heap)
         uses Random, Tasks {
@@ -1054,7 +1003,7 @@ test "however an answer comes in pieces, it is read as one thing or refused as o
         let text = says.as_str().as_bytes()
         let at = Random.below(text.len() + 1)
         let left_out = Random.below(min(4, text.len() - at) + 1)
-        let stray = Random.pick(&STRAYS) else { panic("there are some") }
+        let stray = Random.pick(&PIECES) else { panic("there are some") }
         mut changed = Vec.from_slice(heap, &text[..at])
         changed.push_all(stray.as_bytes())
         changed.push_all(&text[at + left_out..])

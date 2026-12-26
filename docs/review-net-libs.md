@@ -420,14 +420,6 @@ None is open: each answer is among the decisions of section 2.
 
 Batches 1 and 2 come first, in any order; 3 and 4 need the helper of the tests that 2 brings, and stand in no order to each other. No batch needs a change of a compiler.
 
-#### net-libs-17. Tests of HTTP and of TLS 1.2 on what is there
-Files: `library/http/src/{client_test,server_test,script}.hype`, `library/tls/src/stream_test.hype`, `conn.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `library/http/src/client_test.hype:810`: the world, the listener, `serve` and the word to stop are written out four times, and the broken pieces of a body are two lists. Target: `served(heap, limits, weather, handler, client)` for all, and one list in `script.hype` for both ends.
-      Test: the tests named in batches 6, 7 and 12 stand on it.
-- [ ] `library/tls/src/stream_test.hype:50`: every test agrees on 1.3. Target: `joined` with a server that is held to 1.2.
-      Test: a whole handshake of 1.2 with a byte each way; one whose random bytes end in the mark of a downgrade is refused by a client that offered 1.3; an end without `close_notify` is `CutOff`.
-
 #### net-libs-20. Speed
 Files: `library/crypto/src/{chacha20,sha3,sha3/keccakf}.hype`, `library/http/src/{headers,body,client}.hype`, `h1/writer.hype`, `library/tls/src/msgs/deframer/buffers.hype`
 Needs: net-libs-16      Waits for the owner: nothing

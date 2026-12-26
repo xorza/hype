@@ -7,6 +7,7 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
+use error.Malformed
 use std.clock.Duration
 use std.net.{Net, TcpStream}
 use std.net.net_error.NetError
@@ -73,7 +74,7 @@ pub fn mixed(heap: Heap, picks: &[u8]) -> String {
     text
 }
 
-comptime PIECES: Array[&Str, 32] = [
+pub comptime PIECES: Array[&Str, 36] = [
     "GET / HTTP/1.1\r\nhost: a\r\n",
     "POST /echo HTTP/1.1\r\nhost: a\r\n",
     "HTTP/1.1 200 OK\r\n",
@@ -99,6 +100,10 @@ comptime PIECES: Array[&Str, 32] = [
     "host",
     "te",
     ":",
+    ";",
+    ",",
+    "0",
+    "f",
     " ",
     "\t",
     "\n",
@@ -106,6 +111,17 @@ comptime PIECES: Array[&Str, 32] = [
     "\0",
     "é",
     "18446744073709551616",
+]
+
+/// Bodies in chunks that are none, each with what is wrong with it.
+pub comptime BAD_CHUNKS: Array[(body: &Str, why: Malformed), 7] = [
+    (body: "x\r\n", why: Malformed.BadChunk),
+    (body: "g\r\n", why: Malformed.BadChunk),
+    (body: "1 \r\na\r\n", why: Malformed.BadChunk),
+    (body: "1\r\nab\r\n", why: Malformed.BadChunk),
+    (body: "1\na\r\n", why: Malformed.BareLineEnd),
+    (body: "0\r\nhost: b\r\n\r\n", why: Malformed.BadTrailer),
+    (body: "0\r\ncontent-length: 1\r\n\r\n", why: Malformed.BadTrailer),
 ]
 
 /// The next bytes, fewer only where the connection ended.

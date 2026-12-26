@@ -20,21 +20,20 @@ use length.Length
 use limits.{ClientLimits, ServerLimits}
 use method.Method
 use request.Request
-use server.{Listener, serve}
 use server_test.mirror
 use status.Status
-use std.channel.Channel
 use std.clock.{Clock, Duration}
 use std.monitor.Monitor
 use std.net.{Net, TcpListener}
 use std.net.net_error.NetError
 use std.random.Random
 use std.tasks.Tasks
+use test_world.{CALM, at_home, served}
 use tls.client_config.ClientConfig
 use tls.server_config.ServerConfig
 use tls.server_name.ServerName
 use tls.stream.TlsStream
-use tls_world.{AT, at_home, certificate, served, trust_in_it}
+use tls_world.{AT, certificate, trust_in_it}
 use transport.Over
 use url.Url
 
@@ -180,13 +179,20 @@ fn met(
 )
         uses Random, Tasks {
     let trust = trust_in_it(heap)
-    at_home(heap, async |listener| {
+    at_home(heap, CALM, 443, async |listener| {
         let config = ClientConfig.new(heap, &trust)
-        served(heap, listener, &ServerConfig.new(heap, certificate(heap)), handler, async || {
-            let client = Client.new(heap, &config, limits)
-            job(&client).await()
-            client.close()
-        }).await()
+        served(
+            heap,
+            listener,
+            Over.Tls(&ServerConfig.new(heap, certificate(heap))),
+            ServerLimits(),
+            handler,
+            async |_| {
+                let client = Client.new(heap, &config, limits)
+                job(&client).await()
+                client.close()
+            },
+        ).await()
     })
 }
 
@@ -383,13 +389,14 @@ test "a server ends a connection of which it waits too long for a request" fn(he
     let known = ClientConfig.new(heap, &trust)
     let start = "HEADERS+open 1 :method=GET"
     for (says:, time_s:) in &[(says: "", time_s: 75_i64), (says: start, time_s: 30)] {
-        at_home(heap, async |listener| {
+        at_home(heap, CALM, 443, async |listener| {
             served(
                 heap,
                 listener,
-                &ServerConfig.new(heap, certificate(heap)),
+                Over.Tls(&ServerConfig.new(heap, certificate(heap))),
+                ServerLimits(),
                 async |request| request.close(),
-                async || {
+                async |_| {
                     mut end = End.connected(heap, &known).await()
                     defer end.close()
                     end.say(CLIENT).await()
@@ -412,24 +419,20 @@ test "a server that is to stop answers the requests it has, and takes no more" f
         uses Random, Tasks {
     let trust = trust_in_it(heap)
     let known = ClientConfig.new(heap, &trust)
-    at_home(heap, async |listener| {
+    at_home(heap, CALM, 443, async |listener| {
         let config = ServerConfig.new(heap, certificate(heap))
-        let stop: Channel[()] = Channel.new(heap, 0)
         let count = Atomic.new(0_usize)
-        let both = Tasks.join(
-            async || serve(
-                heap,
-                Listener.Tcp(listener),
-                Over.Tls(&config),
-                ServerLimits(),
-                async || stop.receive().await().drop(),
-                async |request| {
-                    let _ = count.add(1)
-                    Tasks.sleep(Duration.from_s(1)).await().drop()
-                    request.answer(Status.NO_CONTENT, &[]).await().drop()
-                },
-            ).await(),
-            async || {
+        served(
+            heap,
+            listener,
+            Over.Tls(&config),
+            ServerLimits(),
+            async |request| {
+                let _ = count.add(1)
+                Tasks.sleep(Duration.from_s(1)).await().drop()
+                request.answer(Status.NO_CONTENT, &[]).await().drop()
+            },
+            async |stop| {
                 mut end = End.connected(heap, &known).await()
                 defer end.close()
                 end.say(CLIENT).await()
@@ -443,7 +446,6 @@ test "a server that is to stop answers the requests it has, and takes no more" f
                 assert(end.next().await() is None)
             },
         ).await()
-        assert(both.left == Ok(()))
         assert(count.load() == 1)
     })
 }
@@ -460,28 +462,35 @@ test "a client that wastes what a server does is left alone" fn(heap: Heap)
         // CVE-2024-27316.
         (asks: "CONTINUATION+open 1 *16384", says: "", count: 4),
     ] {
-        at_home(heap, async |listener| {
+        at_home(heap, CALM, 443, async |listener| {
             let config = ServerConfig.new(heap, certificate(heap))
-            served(heap, listener, &config, async |request| request.close(), async || {
-                mut end = End.connected(heap, &known).await()
-                defer end.close()
-                end.say(CLIENT).await()
-                end.hear(SERVER).await()
-                if asks.starts_with("CONTINUATION") {
-                    end.say("HEADERS+open 1 *16384").await()
-                }
-                for nth in 0..*count {
-                    let id = String.from(heap, 2 * nth + 1)
-                    let lines = String.from(heap, "${*asks}${*says}")
-                    end.say(lines.as_str().replace(heap, "ID", id.as_str()).as_str()).await()
-                }
-                mut last = String.new(heap)
-                while end.next().await() is Some(line) {
-                    last = line.move()
-                }
-                assert(last.as_str().starts_with("GOAWAY 0 "))
-                assert(last.as_str().ends_with(" 11\n"))
-            }).await()
+            served(
+                heap,
+                listener,
+                Over.Tls(&config),
+                ServerLimits(),
+                async |request| request.close(),
+                async |_| {
+                    mut end = End.connected(heap, &known).await()
+                    defer end.close()
+                    end.say(CLIENT).await()
+                    end.hear(SERVER).await()
+                    if asks.starts_with("CONTINUATION") {
+                        end.say("HEADERS+open 1 *16384").await()
+                    }
+                    for nth in 0..*count {
+                        let id = String.from(heap, 2 * nth + 1)
+                        let lines = String.from(heap, "${*asks}${*says}")
+                        end.say(lines.as_str().replace(heap, "ID", id.as_str()).as_str()).await()
+                    }
+                    mut last = String.new(heap)
+                    while end.next().await() is Some(line) {
+                        last = line.move()
+                    }
+                    assert(last.as_str().starts_with("GOAWAY 0 "))
+                    assert(last.as_str().ends_with(" 11\n"))
+                },
+            ).await()
         })
     }
 }
@@ -498,7 +507,7 @@ fn alone(
 )
         uses Random, Tasks {
     let trust = trust_in_it(heap)
-    at_home(heap, async |listener| {
+    at_home(heap, CALM, 443, async |listener| {
         let config = ClientConfig.new(heap, &trust)
         Tasks.join(async || other(listener).await(), async || {
             let client = Client.new(heap, &config, ClientLimits())
@@ -671,7 +680,7 @@ test "room in a connection goes to who waits for that server, whoever waits for 
 )
         uses Random, Tasks {
     let trust = trust_in_it(heap)
-    at_home(heap, async |listener| {
+    at_home(heap, CALM, 443, async |listener| {
         let config = ClientConfig.new(heap, &trust)
         Tasks.join(
             async || {

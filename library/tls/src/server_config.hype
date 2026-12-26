@@ -11,7 +11,7 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.mem.wipe
 use core.vec.Vec
-use enums.SignatureScheme
+use enums.{ProtocolVersion, SignatureScheme}
 use msgs.codec.Codec
 use msgs.persist.ServerSessionValue
 use server_name.{DnsName, ServerName}
@@ -27,6 +27,8 @@ export struct ServerConfig {
     certified: Vec[CertifiedKey],
     pub client_auth: Option[ClientAuth],
     pub ticketer: TicketRotator,
+    /// The highest version that it speaks, which a test alone holds to 1.2.
+    pub highest: ProtocolVersion,
     heap: Heap,
 }
 
@@ -50,6 +52,7 @@ impl ServerConfig {
             certified: Vec.from(heap, [certified.move()]),
             client_auth: None,
             ticketer: TicketRotator.new(),
+            highest: ProtocolVersion.Tls13,
             heap:,
         )
     }

@@ -5,6 +5,7 @@
 use client.handy.SESSION_SIZE_MAX
 use client.hs.COOKIE_SIZE_MAX
 use client_config.ClientConfig
+use common_state.HandshakeKind
 use conn.Connection
 use core.alloc.Heap
 use core.cmp.min
@@ -52,7 +53,58 @@ fn message(heap: Heap, typ: u8, body: &[u8]) -> Vec[u8] {
     all
 }
 
+/// Where `what` starts in `bytes` first.
+fn place_of(bytes: &[u8], what: &[u8]) -> Option[usize] {
+    for at in 0..bytes.len() {
+        if bytes[at..].starts_with(what) {
+            return Some(at)
+        }
+    }
+    None
+}
+
+/// The extension of the hello of a server that says that the version is 1.3.
+comptime IS_TLS13: Array[u8, 6] = [0, 43, 0, 2, 3, 4]
+
 test "both ends agree, and each opens what the other seals" fn(heap: Heap)
+        uses Random {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    let name = some(ServerName.parse("example.com"))
+    with Clock = NOW {
+        for highest in &[ProtocolVersion.Tls13, ProtocolVersion.Tls12] {
+            let by_client = ClientConfig.new(heap, &trust)
+            mut by_server = cast.server("example.com", 2)
+            by_server.highest = *highest
+            for kind in &[HandshakeKind.Full, HandshakeKind.Resumed] {
+                mut client = Connection.client(heap, &by_client, name, &[])
+                mut server = Connection.server(heap, &by_server, &[])
+                let ends = joined(heap, &mut client, &mut server, &mut |bytes: &mut Vec[u8]| {
+                    if bytes[0] == 22 && bytes[5] == 2 {
+                        let is_tls13 = place_of(bytes.as_slice(), &IS_TLS13) is Some(_)
+                        assert(is_tls13 == (*highest == ProtocolVersion.Tls13))
+                    }
+                })
+                assert(ends.client == Ok(()))
+                assert(ends.server == Ok(()))
+                assert(!client.is_handshaking())
+                assert(!server.is_handshaking())
+                assert(client.handshake_kind() == Some(*kind))
+                assert(server.handshake_kind() == Some(*kind))
+                assert(client.write(&[7]) == Ok(1))
+                assert(server.write(&[8]) == Ok(1))
+                joined(heap, &mut client, &mut server, &mut |_: &mut Vec[u8]| ()).drop()
+                mut room = [0_u8, 0]
+                assert(server.read(&mut room) == 1)
+                assert(room[0] == 7)
+                assert(client.read(&mut room) == 1)
+                assert(room[0] == 8)
+            }
+        }
+    }
+}
+
+test "a client that somebody keeps from 1.3 goes on by no older version" fn(heap: Heap)
         uses Random {
     let cast = Cast.new(heap)
     let trust = cast.trust()
@@ -62,19 +114,16 @@ test "both ends agree, and each opens what the other seals" fn(heap: Heap)
         let by_server = cast.server("example.com", 2)
         mut client = Connection.client(heap, &by_client, name, &[])
         mut server = Connection.server(heap, &by_server, &[])
-        let ends = joined(heap, &mut client, &mut server, &mut |_: &mut Vec[u8]| ())
-        assert(ends.client == Ok(()))
-        assert(ends.server == Ok(()))
-        assert(!client.is_handshaking())
-        assert(!server.is_handshaking())
-        assert(client.write(&[7]) == Ok(1))
-        assert(server.write(&[8]) == Ok(1))
-        joined(heap, &mut client, &mut server, &mut |_: &mut Vec[u8]| ()).drop()
-        mut room = [0_u8, 0]
-        assert(server.read(&mut room) == 1)
-        assert(room[0] == 7)
-        assert(client.read(&mut room) == 1)
-        assert(room[0] == 8)
+        let ends = joined(heap, &mut client, &mut server, &mut |bytes: &mut Vec[u8]| {
+            // The hello of the client, whose list of versions names one that nobody knows in the place of 1.3.
+            if bytes[0] == 22 && bytes[5] == 1 {
+                let at = place_of(bytes.as_slice(), &[0, 43, 0, 5, 4, 3, 4, 3, 3])
+                bytes[(at else { panic("it offers both") }) + 5] = 0x7a
+            }
+        })
+        let why = PeerMisbehaved.AttemptedDowngradeToTls12WhenTls13IsSupported
+        assert(ends.client == Err(Error.PeerMisbehaved(why)))
+        assert(ends.server == Err(Error.AlertReceived(AlertDescription.IllegalParameter)))
     }
 }
 

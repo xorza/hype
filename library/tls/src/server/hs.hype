@@ -124,7 +124,11 @@ impl ExpectClientHello {
         }
         let sni = self.process_client_hello(common, client_hello)?
         let is_retry = self.previous_hello is Some(_)
-        let version = choose_version(client_hello, is_retry) catch incompatible {
+        let version = choose_version(
+            client_hello,
+            self.config.highest,
+            is_retry,
+        ) catch incompatible {
             fail common.send_fatal_alert(
                 AlertDescription.ProtocolVersion,
                 Error.PeerIncompatible(incompatible),
@@ -253,10 +257,11 @@ impl ExpectClientHello {
 /// The highest version that both speak. One that was asked for another hello was so by 1.3.
 fn choose_version(
     client_hello: &ClientHelloPayload,
+    highest: ProtocolVersion,
     is_retry: bool,
 ) -> Result[ProtocolVersion, PeerIncompatible] {
     if client_hello.extensions.supported_versions is Some(versions) {
-        if versions.tls13 {
+        if versions.tls13 && highest == ProtocolVersion.Tls13 {
             return ProtocolVersion.Tls13
         }
         if !versions.tls12 || is_retry {

@@ -13,7 +13,7 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.sync.Atomic
 use core.vec.Vec
-use enums.AlertDescription
+use enums.{AlertDescription, ProtocolVersion}
 use error.{Error, PeerMisbehaved}
 use provider.kx.KxGroup
 use provider.secret.SecretBlock
@@ -414,6 +414,72 @@ test "a handshake takes no longer than it may, whoever says nothing" fn(heap: He
                 assert(asked is Err(.Net(.TimedOut)))
                 assert(Clock.now() - since == TIME)
             })
+        }
+    }
+}
+
+test "what ends with no word of the other end was cut off, in either version" fn(heap: Heap)
+        uses Random, Tasks {
+    let cast = Cast.new(heap)
+    let trust = cast.trust()
+    let name = some(ServerName.parse("example.com"))
+    with Clock = NOW {
+        let client = ClientConfig.new(heap, &trust)
+        mut server = cast.server("example.com", 2)
+        for highest in &[ProtocolVersion.Tls13, ProtocolVersion.Tls12] {
+            server.highest = *highest
+            for is_said in &[true, false] {
+                let world = World.new(heap, Weather.USUAL)
+                with Net = world.net() {
+                    world.run(async || {
+                        let listener = Net.listen(Address.any(443)) catch why { panic("${why}") }
+                        defer listener.close()
+                        Tasks.join(
+                            async || {
+                                let tcp = listener.accept().await() catch why { panic("${why}") }
+                                let accepted = TlsStream.accept(
+                                    heap,
+                                    tcp.move(),
+                                    &server,
+                                    &[],
+                                    TIME,
+                                ).await()
+                                let tls = accepted catch why { panic("${why}") }
+                                defer tls.close()
+                                assert(tls.write("so far".as_bytes()).await() == Ok(()))
+                                if *is_said {
+                                    assert(tls.finish().await() == Ok(()))
+                                }
+                            },
+                            async || {
+                                let at = Address(ip: Ip.V4([192, 0, 2, 7]), port: 443)
+                                let tcp = Net.connect_to(at).await() catch why { panic("${why}") }
+                                let connected = TlsStream.connect(
+                                    heap,
+                                    tcp.move(),
+                                    &client,
+                                    name,
+                                    &[],
+                                    TIME,
+                                ).await()
+                                let tls = connected catch why { panic("${why}") }
+                                defer tls.close()
+                                mut room: Array[u8, 6] = Array.filled(0)
+                                mut count = 0_usize
+                                while count < room.len() {
+                                    count += tls.read(
+                                        &mut room.as_mut_slice()[count..],
+                                    ).await() catch why { panic("${why}") }
+                                }
+                                assert(room.as_slice() == "so far".as_bytes())
+                                let last = tls.read(&mut room).await()
+                                assert(last == if *is_said { Ok(0) } else { Err(TlsError.CutOff) })
+                            },
+                        ).await()
+                            .drop()
+                    })
+                }
+            }
         }
     }
 }
