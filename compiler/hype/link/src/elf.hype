@@ -24,7 +24,9 @@ use error.LinkError
 use file.{File, count_of, next_multiple, put_u32_at}
 use identity.{DebugFile, ID_LEN, identify}
 use linked.Linked
-use object.{Addresses, DatumKind, FUNCTION_ALIGN, FunctionId, Object, SLOT_LEN}
+use object.Object
+use parts.{DatumKind, FUNCTION_ALIGN, FunctionId}
+use placed.{Addresses, SLOT_LEN, lay_out_data, patch_data, patched_code}
 use std.threads.Threads
 use target.platform.{Arch, Target}
 
@@ -323,7 +325,7 @@ pub fn put_sections(file: &mut File, sections: &[Section], names: &File, offset:
 /// `name` is that of the executable's file.
 pub fn link(heap: Heap, object: &Object, target: Target, name: &Str) -> Result[Linked, LinkError]
         uses Threads {
-    mut layout = object.lay_out_data(heap)
+    mut layout = lay_out_data(heap, object)
     let import_count = object.imports.len()
     let has_loader = import_count > 0
     // A kind of data with no datum has no segment and no section.
@@ -396,8 +398,8 @@ pub fn link(heap: Heap, object: &Object, target: Target, name: &Str) -> Result[L
         slots: slots.as_slice(),
         moved: Some(moved.part.addr),
     )
-    object.patch_data(&mut layout, addrs)?
-    let code = object.patched_code(heap, &layout, addrs)?
+    patch_data(object, &mut layout, addrs)?
+    let code = patched_code(heap, object, &layout, addrs)?
 
     mut section_names = File.new(heap)
     section_names.put_u8(0)

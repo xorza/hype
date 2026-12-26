@@ -17,26 +17,22 @@ use ir.function.Function
 use ir.inst.{Access, Address, Class, Op, Test, ValueId}
 use ir.simplify.{constant, may_panic}
 use link.file.put_u32_at
-use link.object.FUNCTION_ALIGN
+use link.parts.FUNCTION_ALIGN
 use link.relocation.RelocationKind
-use machine.{
-    BranchForm, BranchStep, Machine, Main, Mem, Place, Places, Start, Step, fp, given, given_fp,
-}
+use machine.{BranchForm, BranchStep, Machine, Main, Mem, Place, Places, Start, Step, fp, given, given_fp}
 use names.{Named, Names}
 use reg.{FpReg, Reg}
 use registers.{AnyReg, NO_REGS, Need, Needs, RegSet, Registers}
-use sema.value.bin_op.BinOp
 use sema.value.int
+use sema.value.bin_op.BinOp
 use sema.value.panic_kind.PanicKind
 use syntax.number_type.{IntType, Signedness}
 use system.System
 use width.Width
-use x86_64.encoding.{Size, is_imm32}
 use x86_64.{inst, vector}
+use x86_64.encoding.{Size, is_imm32}
 use x86_64.inst.{BinaryOp, Block, Cond, CountOp, Index, Inst, RoundMode, ShiftOp, UnaryOp}
-use x86_64.reg.{
-    R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM0, XMM15,
-}
+use x86_64.reg.{R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM0, XMM15}
 use x86_64.runtime.{Runtime, linux, write_main}
 use x86_64.vector.{SECOND_TEMP, TO_F16, TO_F32}
 

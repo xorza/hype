@@ -2,13 +2,14 @@
 
 use collections.id.{Run, items_of}
 use core.alloc.Heap
-use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
 use dwarf.frames.number
 use file.File
 use frame.{Caller, RegKind}
-use object.{Addresses, DataLayout, DatumKind, Object}
+use object.Object
+use parts.DatumKind
+use placed.{Addresses, Placed, datum_address, lay_out_data}
 use spans.{Piece, Span}
 use target.platform.Arch
 use variable.{Address, Base, Bytes, Place}
@@ -52,131 +53,120 @@ comptime DW_LLE_BASE_ADDRESS: u8 = 6
 /// small numbers.
 comptime BASE_COUNT_MIN: usize = 3
 
-/// What an address in the program is made of.
-@derive(Copy)
-pub(parent) struct Placed {
-    pub(parent) object: &Object,
-    pub(parent) arch: Arch,
-    pub(parent) data: &DataLayout,
-    pub(parent) addrs: Addresses,
+/// Where all of a variable of `size` bytes is.
+pub(parent) fn put(placed: Placed, pieces: &[Piece], size: usize, file: &mut File) {
+    if pieces.first() is Some(only) && only.bytes.offset == 0 && only.bytes.size == size {
+        return put_place(placed, only.place, file)
+    }
+    mut past = 0_usize
+    for Piece(bytes:, place:) in pieces {
+        // One of no place, for what is gone.
+        if past < bytes.offset {
+            file.put_u8(DW_OP_PIECE)
+            file.put_uleb(bytes.offset - past)
+        }
+        put_place(placed, *place, file)
+        file.put_u8(DW_OP_PIECE)
+        file.put_uleb(bytes.size)
+        past = bytes.offset + bytes.size
+    }
 }
 
-impl Placed {
-    /// Where all of a variable of `size` bytes is.
-    pub(parent) fn put(self: Self, pieces: &[Piece], size: usize, file: &mut File) {
-        if pieces.first() is Some(only) && only.bytes.offset == 0 && only.bytes.size == size {
-            return self.put_place(only.place, file)
-        }
-        mut past = 0_usize
-        for Piece(bytes:, place:) in pieces {
-            // One of no place, for what is gone.
-            if past < bytes.offset {
-                file.put_u8(DW_OP_PIECE)
-                file.put_uleb(bytes.offset - past)
+fn put_place(placed: Placed, place: Place, file: &mut File) {
+    match place {
+        .Reg(kind:, number: reg) => {
+            let reg = number(placed.arch, kind, reg)
+            if reg < SHORT_COUNT {
+                file.put_u8(DW_OP_REG0 + u8.wrapping_from(reg))
+            } else {
+                file.put_u8(DW_OP_REGX)
+                file.put_uleb(reg)
             }
-            self.put_place(*place, file)
-            file.put_u8(DW_OP_PIECE)
-            file.put_uleb(bytes.size)
-            past = bytes.offset + bytes.size
-        }
-    }
-
-    fn put_place(self: Self, place: Place, file: &mut File) {
-        match place {
-            .Reg(kind:, number: reg) => {
-                let reg = number(self.arch, kind, reg)
-                if reg < SHORT_COUNT {
-                    file.put_u8(DW_OP_REG0 + u8.wrapping_from(reg))
-                } else {
-                    file.put_u8(DW_OP_REGX)
-                    file.put_uleb(reg)
-                }
-            },
-            .At(address) => self.put_address(address, file),
-            .Address(address) => {
-                self.put_address(address, file)
-                file.put_u8(DW_OP_STACK_VALUE)
-            },
-            .Const(bits) => {
-                let bits = usize.from(bits)
-                if bits < SHORT_COUNT {
-                    file.put_u8(DW_OP_LIT0 + u8.wrapping_from(bits))
-                } else {
-                    file.put_u8(DW_OP_CONSTU)
-                    file.put_uleb(bits)
-                }
-                file.put_u8(DW_OP_STACK_VALUE)
-            },
-        }
-    }
-
-    fn put_address(self: Self, address: Address, file: &mut File) {
-        let Address(base:, offset:, loads:, load_count:) = address
-        match base {
-            .Reg(reg) => {
-                file.put_u8(DW_OP_BREG0 + u8.wrapping_from(number(self.arch, RegKind.General, reg)))
-                file.put_sleb(offset)
-            },
-            .Caller => {
-                file.put_u8(DW_OP_FBREG)
-                file.put_sleb(offset)
-            },
-            .Datum(id) => {
-                let at = self.object.datum_address(self.data, self.addrs, id)
-                self.put_known(at, offset, file)
-            },
-            .Function(id) => {
-                let at = self.addrs.text + self.object.functions[id].code.start()
-                self.put_known(at, offset, file)
-            },
-        }
-        for past in &loads[..usize.from(load_count)] {
-            file.put_u8(DW_OP_DEREF)
-            let past = i64.from(*past)
-            if past > 0 {
-                file.put_u8(DW_OP_PLUS_UCONST)
-                file.put_uleb(usize.wrapping_from(past))
-            } else if past < 0 {
-                file.put_u8(DW_OP_CONSTS)
-                file.put_sleb(past)
-                file.put_u8(DW_OP_PLUS)
+        },
+        .At(address) => put_address(placed, address, file),
+        .Address(address) => {
+            put_address(placed, address, file)
+            file.put_u8(DW_OP_STACK_VALUE)
+        },
+        .Const(bits) => {
+            let bits = usize.from(bits)
+            if bits < SHORT_COUNT {
+                file.put_u8(DW_OP_LIT0 + u8.wrapping_from(bits))
+            } else {
+                file.put_u8(DW_OP_CONSTU)
+                file.put_uleb(bits)
             }
-        }
+            file.put_u8(DW_OP_STACK_VALUE)
+        },
     }
+}
 
-    /// An address in the program, which a debugger moves as the program was.
-    fn put_known(self: Self, at: usize, offset: i64, file: &mut File) {
-        file.put_u8(DW_OP_ADDR)
-        file.put_u64(at.wrapping_add(usize.wrapping_from(offset)))
+fn put_address(placed: Placed, address: Address, file: &mut File) {
+    let Address(base:, offset:, loads:, load_count:) = address
+    match base {
+        .Reg(reg) => {
+            file.put_u8(DW_OP_BREG0 + u8.wrapping_from(number(placed.arch, RegKind.General, reg)))
+            file.put_sleb(offset)
+        },
+        .Caller => {
+            file.put_u8(DW_OP_FBREG)
+            file.put_sleb(offset)
+        },
+        .Datum(id) => {
+            let at = datum_address(placed.object, placed.data, placed.addrs, id)
+            put_known(placed, at, offset, file)
+        },
+        .Function(id) => {
+            let at = placed.addrs.text + placed.object.functions[id].code.start()
+            put_known(placed, at, offset, file)
+        },
     }
+    for past in &loads[..usize.from(load_count)] {
+        file.put_u8(DW_OP_DEREF)
+        let past = i64.from(*past)
+        if past > 0 {
+            file.put_u8(DW_OP_PLUS_UCONST)
+            file.put_uleb(usize.wrapping_from(past))
+        } else if past < 0 {
+            file.put_u8(DW_OP_CONSTS)
+            file.put_sleb(past)
+            file.put_u8(DW_OP_PLUS)
+        }
+    }
+}
 
-    /// The places of a variable of a function whose code is `start` bytes into the program's.
-    pub(parent) fn put_list(
-        self: Self,
-        spans: &[Span],
-        pieces: &[Piece],
-        size: usize,
-        start: usize,
-        scratch: &mut File,
-        file: &mut File,
-    ) {
-        mut past = start
-        if spans.len() >= BASE_COUNT_MIN {
-            file.put_u8(DW_LLE_BASE_ADDRESS)
-            file.put_u64(self.addrs.text + start)
-            past = 0
-        }
-        for span in spans {
-            file.put_u8(DW_LLE_OFFSET_PAIR)
-            file.put_uleb(past + span.start)
-            file.put_uleb(past + span.end)
-            scratch.bytes.clear()
-            self.put(items_of(pieces, span.pieces), size, scratch)
-            file.put_uleb(scratch.len())
-            file.put_bytes(scratch.bytes.as_slice())
-        }
-        file.put_u8(DW_LLE_END_OF_LIST)
+/// An address in the program, which a debugger moves as the program was.
+fn put_known(placed: Placed, at: usize, offset: i64, file: &mut File) {
+    file.put_u8(DW_OP_ADDR)
+    file.put_u64(at.wrapping_add(usize.wrapping_from(offset)))
+}
+
+/// The places of a variable of a function whose code is `start` bytes into the program's.
+pub(parent) fn put_list(
+    placed: Placed,
+    spans: &[Span],
+    pieces: &[Piece],
+    size: usize,
+    start: usize,
+    scratch: &mut File,
+    file: &mut File,
+) {
+    mut past = start
+    if spans.len() >= BASE_COUNT_MIN {
+        file.put_u8(DW_LLE_BASE_ADDRESS)
+        file.put_u64(placed.addrs.text + start)
+        past = 0
     }
+    for span in spans {
+        file.put_u8(DW_LLE_OFFSET_PAIR)
+        file.put_uleb(past + span.start)
+        file.put_uleb(past + span.end)
+        scratch.bytes.clear()
+        put(placed, items_of(pieces, span.pieces), size, scratch)
+        file.put_uleb(scratch.len())
+        file.put_bytes(scratch.bytes.as_slice())
+    }
+    file.put_u8(DW_LLE_END_OF_LIST)
 }
 
 test "a place is an expression" fn(heap: Heap) {
@@ -184,7 +174,7 @@ test "a place is an expression" fn(heap: Heap) {
     object.add_function("main.main", &[0, 0], Caller.OfRecord).drop()
     let function = object.add_function("main.other", &[0, 0], Caller.OfRecord)
     let datum = object.add_datum(&[1, 2, 3, 4], 4, DatumKind.ReadOnly)
-    let data = object.lay_out_data(heap)
+    let data = lay_out_data(heap, &object)
     let addrs = Addresses(
         text: 0x1000,
         read_only: 0x2000,
@@ -223,7 +213,7 @@ test "a place is an expression" fn(heap: Heap) {
     ]
     for (place:, expected:) in &cases {
         mut file = File.new(heap)
-        placed.put(&[Piece(bytes: all, place: *place)], 8, &mut file)
+        put(placed, &[Piece(bytes: all, place: *place)], 8, &mut file)
         assert(file.bytes == *expected)
     }
     // Of 32 bytes the second word, and four of the last: a piece of no place for each that is gone.
@@ -235,14 +225,14 @@ test "a place is an expression" fn(heap: Heap) {
             place: Place.Reg(kind: RegKind.General, number: 0),
         ),
     ]
-    placed.put(&pieces, 32, &mut file)
+    put(placed, &pieces, 32, &mut file)
     let expected = [0x93_u8, 8, 0x31, 0x9f, 0x93, 8, 0x93, 8, 0x50, 0x93, 4]
     assert(file.bytes.as_slice() == expected.as_slice())
 }
 
 test "a list of places is of the code from its function on once it is long" fn(heap: Heap) {
     let object = Object.new(heap)
-    let data = object.lay_out_data(heap)
+    let data = lay_out_data(heap, &object)
     let addrs = Addresses(
         text: 0x1000,
         read_only: 0,
@@ -270,7 +260,7 @@ test "a list of places is of the code from its function on once it is long" fn(h
     ] {
         mut file = File.new(heap)
         mut scratch = File.new(heap)
-        placed.put_list(&spans[..*count], &pieces, 8, 16, &mut scratch, &mut file)
+        put_list(placed, &spans[..*count], &pieces, 8, 16, &mut scratch, &mut file)
         assert(file.bytes.as_slice() == *expected)
     }
 }

@@ -1,0 +1,51 @@
+//! What the rows of an object are, and what names them.
+
+use collections.id.{Id, Run}
+use core.cmp.Eq
+use core.marker.Copy
+use frame.Caller
+
+export comptime FunctionId = Id[Function]
+export comptime DatumId = Id[Datum]
+export comptime ImportId = Id[Import]
+
+/// A run of an object's code, which a symbol of the executable names.
+@derive(Copy, Eq)
+export struct Function {
+    pub code: Run,
+    pub name: Run,
+    pub scopes: Run,
+    pub variables: Run,
+    pub caller: Caller,
+    pub saved: Run,
+    pub returns: Run,
+}
+
+/// A run of an object's data.
+@derive(Copy, Eq)
+export struct Datum { pub bytes: Run, pub align: usize, pub kind: DatumKind }
+
+/// Whether the loader maps a datum so the program can write to it.
+@derive(Copy, Eq)
+export enum DatumKind {
+    ReadOnly,
+    /// Read-only as the program runs, and holding addresses, which the loader changes where it
+    /// places the image elsewhere than it was linked for.
+    Addresses,
+    Writable,
+}
+
+/// A function of a library, which the loader finds by its name and whose address it writes to eight
+/// bytes of the executable: a [`SymbolRef::Import`] is the address of those. `library` is the name of
+/// the library's file, and `None` the system's own, `libSystem` on macOS and `kernel32.dll` on
+/// Windows. Linux has none that is.
+@derive(Copy, Eq)
+export struct Import { pub name: Run, pub library: Option[Run] }
+
+/// What a function starts at a multiple of: processors read code in blocks of 16 bytes or more, and the
+/// loops of one that starts inside a block are now quick and now slow by what stands before it.
+export comptime FUNCTION_ALIGN: usize = 16
+
+/// The largest alignment of a datum: what every format keeps as it loads a program.
+/// Linux may put an ELF one at any page of 4 KiB.
+pub comptime ALIGN_MAX: usize = 0x1000

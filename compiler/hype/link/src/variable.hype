@@ -4,7 +4,7 @@ use collections.id.{Id, Run}
 use core.cmp.Eq
 use core.marker.Copy
 use frame.RegKind
-use object.{DatumId, FunctionId}
+use parts.{DatumId, FunctionId}
 use row.Scope
 use types.Type
 

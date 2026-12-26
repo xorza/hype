@@ -8,7 +8,8 @@ use core.vec.Vec
 use error.CodegenError
 use ir.program.Functions
 use ir.verify.Verify
-use link.object.{FUNCTION_ALIGN, Object}
+use link.object.Object
+use link.parts.FUNCTION_ALIGN
 use link.relocation.{Relocation, SymbolRef}
 use machine.Machine
 use names.Item

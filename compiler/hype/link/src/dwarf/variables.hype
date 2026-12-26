@@ -6,12 +6,13 @@ use dwarf.{
     abbreviation,
 }
 use dwarf.functions.{List, Written}
-use dwarf.places.Placed
+use dwarf.places.{put, put_list}
 use file.File
-use object.Function
+use parts.Function
+use placed.Placed
 use scopes.ScopeTree
 use spans.Spans
-use variable.{Variable, VariableKind}
+use variable.Variable
 
 /// The kinds of the entry of a parameter, and of a local three more: with one place wherever its scope's
 /// code runs, with a list of them, and with none.
@@ -86,12 +87,13 @@ impl Variables {
         entries.put_uleb(types[variable.ty.index()])
         if whole is Some(pieces) {
             self.scratch.bytes.clear()
-            placed.put(pieces, size, &mut self.scratch)
+            put(placed, pieces, size, &mut self.scratch)
             entries.put_uleb(self.scratch.len())
             entries.put_bytes(self.scratch.bytes.as_slice())
         } else if !self.spans.list.is_empty() {
             written.put_link(List.Places)
-            placed.put_list(
+            put_list(
+                placed,
                 self.spans.list.as_slice(),
                 self.spans.pieces.as_slice(),
                 size,

@@ -1,13 +1,9 @@
 //! aarch64: what its instructions ask of the registers, and the instructions of each step.
 
-use aarch64.inst.{
-    BRANCH_REACH, BinaryOp, COND_REACH, Cond, DIT_BIT, FloatUnaryOp, FpWidth, HAS_DIT_BIT, IMM_END,
-    ImmOp, Inst, LogicalOp, Mask, MulAddOp, SystemReg, cmp, cmp_imm, extend, is_scaled, mov,
-    sign_of,
-}
+use aarch64.vector
+use aarch64.inst.{BRANCH_REACH, BinaryOp, COND_REACH, Cond, DIT_BIT, FloatUnaryOp, FpWidth, HAS_DIT_BIT, IMM_END, ImmOp, Inst, LogicalOp, Mask, MulAddOp, SystemReg, cmp, cmp_imm, extend, is_scaled, mov, sign_of}
 use aarch64.reg.{FP, LR, SP, X0, X16, X17, X9, ZR}
 use aarch64.runtime.{Runtime, linux, write_main}
-use aarch64.vector
 use arguments.{Convention, NoRoom, PastParams, RegisterOrder, StackSlots}
 use checks.Site
 use code.{Code, Label}
@@ -21,16 +17,14 @@ use core.vec.Vec
 use extension.Extension
 use float.{FloatOp, FloatSize}
 use frame.RECORD_SIZE
-use ir.function.Function
 use ir.inst
+use ir.function.Function
 use ir.inst.{Access, Class, EvenTiming, Op, Test, ValueId}
 use ir.simplify.{constant, may_panic}
 use link.file.put_u32_at
-use link.object.FUNCTION_ALIGN
+use link.parts.FUNCTION_ALIGN
 use link.relocation.RelocationKind
-use machine.{
-    BranchForm, BranchStep, Machine, Main, Mem, Place, Places, Start, Step, fp, given, given_fp,
-}
+use machine.{BranchForm, BranchStep, Machine, Main, Mem, Place, Places, Start, Step, fp, given, given_fp}
 use names.{Named, Names}
 use reg.{FpReg, Reg}
 use registers.{AnyReg, NO_REGS, Need, Needs, RegSet, Registers}

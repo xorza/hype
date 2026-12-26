@@ -8,7 +8,8 @@ use core.vec.Vec
 use ir.name.{Name, TABLE_ROOM, slot_offset}
 use link.file.File
 use link.frame.Caller
-use link.object.{Datum, DatumId, DatumKind, Function, FunctionId, Import, ImportId, Object}
+use link.object.Object
+use link.parts.{Datum, DatumId, DatumKind, Function, FunctionId, Import, ImportId}
 use link.relocation.{DataRelocation, DataTarget, SymbolRef}
 use link.row.{InlinedCall, Inlinee, Row, Scope, ScopeKind, Source, SourcePlace}
 use link.variable.{Base, ShownSpan, VariableKind}

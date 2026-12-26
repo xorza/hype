@@ -2,7 +2,7 @@ use core.cmp.Eq
 use core.marker.Copy
 use core.panic.assert
 use error.LinkError
-use object.{Datum, DatumId, Function, FunctionId, Import, ImportId}
+use parts.{DatumId, FunctionId, ImportId}
 
 /// A place in the code that holds an address the linker fills in.
 @derive(Copy, Eq)

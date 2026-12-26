@@ -515,8 +515,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| backend-6 | Part the object from what writes it | The object apart from its writers; cuts the largest ring of `link` | - |
-| backend-7 | Part each format's numbers from its writer | Numbers of each format in a leaf | backend-6 |
+| backend-7 | Part each format's numbers from its writer | Numbers of each format in a leaf | - |
 | backend-18 | Say that debug info is too large, and leave room for its length | Debug info that is too large is told and not cut | backend-7 |
 | backend-8 | Part the names of registers from what is made of them | The names of registers in a leaf | - |
 | backend-11 | Let the checker of a plan hold all that `Needs` says | The checker of a plan holds what it says, before allocation changes | backend-8 |

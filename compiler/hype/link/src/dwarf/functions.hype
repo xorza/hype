@@ -13,10 +13,10 @@ use dwarf.{
     DW_AT_RANGES, DW_FORM_ADDR, DW_FORM_DATA4, DW_FORM_EXPRLOC, DW_FORM_FLAG_PRESENT, DW_FORM_REF4,
     DW_FORM_SEC_OFFSET, DW_FORM_STRING, DW_FORM_UDATA, DW_TAG_SUBPROGRAM, abbreviation,
 }
-use dwarf.places.Placed
 use dwarf.variables.Variables
 use file.{File, put_u32_at, u32_at}
-use object.Function
+use parts.Function
+use placed.Placed
 use row.{Row, Scope}
 use scopes.ScopeTree
 use std.threads.Threads

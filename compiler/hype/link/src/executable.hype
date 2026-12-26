@@ -1,0 +1,96 @@
+//! An object made into the two files of its target.
+
+use core.alloc.Heap
+use core.marker.Copy
+use core.panic.{assert, panic}
+use elf
+use error.LinkError
+use frame.Caller
+use linked.Linked
+use macho
+use object.Object
+use pe
+use row.Row
+use std.threads.Threads
+use target.platform.{Arch, Target}
+
+/// The executable for `target`, which starts at the first function, and its debug file. The code
+/// is of the target's architecture, which nothing here can see.
+export fn link(heap: Heap, object: &Object, output: &Output) -> Result[Linked, LinkError]
+        uses Threads {
+    assert(object.functions.len() != 0)
+    let Output(target:, name:, is_windowed:, macos:) = *output
+    match target.os {
+        .Linux => elf.link(heap, object, target, name),
+        .Macos => {
+            if target.arch != Arch.Aarch64 {
+                fail LinkError.Unsupported(target)
+            }
+            macho.link(heap, object, name, macos)
+        },
+        .Windows => {
+            if target.arch != Arch.X86_64 {
+                fail LinkError.Unsupported(target)
+            }
+            pe.link(heap, object, name, is_windowed)
+        },
+    }
+}
+
+/// What an object is made into.
+@derive(Copy)
+export struct Output {
+    export target: Target,
+    /// That of the executable's file.
+    export name: &Str,
+    /// Whether the program opens windows, for which no console is opened where it is started from none.
+    export is_windowed: bool,
+    /// The first macOS it runs on, where that is a later one than each program asks for.
+    export macos: Option[u16],
+}
+
+test "an executable is of the format of its target" fn(heap: Heap)
+        uses Threads {
+    mut object = Object.new(heap)
+    object.add_row(Row(offset: 0, place: None, scope: None, is_prologue_end: false))
+    // What a function of a PE file starts with.
+    object.add_function("start", &[0x55, 0x48, 0x89, 0xe5], Caller.OfRecord).drop()
+    let elf = [0x7f_u8, 0x45, 0x4c, 0x46]
+    let macho = [0xcf_u8, 0xfa, 0xed, 0xfe]
+    let starts = [
+        (target: "aarch64-linux", start: Some(elf), debug: "a.exe.debug"),
+        (target: "x86_64-linux", start: Some(elf), debug: "a.exe.debug"),
+        (
+            target: "aarch64-macos",
+            start: Some(macho),
+            debug: "a.exe.dSYM/Contents/Resources/DWARF/a.exe",
+        ),
+        (target: "x86_64-macos", start: None, debug: ""),
+        (target: "x86_64-windows", start: Some([0x4d, 0x5a, 0, 0]), debug: "a.pdb"),
+        (target: "aarch64-windows", start: None, debug: ""),
+    ]
+    for (target:, start:, debug:) in &starts {
+        let target = Target.from_name(*target) else { panic("it is a target") }
+        match link(
+            heap,
+            &object,
+            &Output(target:, name: "a.exe", is_windowed: false, macos: None),
+        ) {
+            Ok(linked) => {
+                assert(linked.debug_path.as_str() == *debug)
+                assert(
+                    Some(true) ==
+                        start
+                            .as_ref()
+                            .map(
+                                |start| linked.executable.as_slice().starts_with(start.as_slice()),
+                            ),
+                )
+            },
+            Err(error) => {
+                assert(start is None)
+                assert(error == LinkError.Unsupported(target))
+            },
+        }
+    }
+}

@@ -16,7 +16,8 @@ use core.vec.Vec
 use error.LinkError
 use file.{File, next_multiple, put_u32_at, u32_at}
 use identity.{DebugFile, ID_LEN}
-use object.{FunctionId, Object}
+use object.Object
+use parts.FunctionId
 use pdb.hash.{hash, record_hash}
 use pdb.msf
 use pdb.msf.Streams

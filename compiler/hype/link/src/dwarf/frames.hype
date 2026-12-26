@@ -8,7 +8,8 @@ use core.panic.assert
 use core.vec.Vec
 use file.{File, next_multiple, put_u32_at}
 use frame.{Caller, RegKind, SavedReg}
-use object.{Function, Object}
+use object.Object
+use parts.Function
 use target.platform.Arch
 
 /// DWARF 5 left the section's version as it was.

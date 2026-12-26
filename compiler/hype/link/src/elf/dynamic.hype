@@ -12,7 +12,8 @@ use elf.{
     add_name,
 }
 use file.{File, count_of, next_multiple}
-use object.{Object, SLOT_LEN}
+use object.Object
+use placed.SLOT_LEN
 use target.platform.{Arch, LibraryName, Target}
 
 comptime RELOCATION_LEN: usize = 24

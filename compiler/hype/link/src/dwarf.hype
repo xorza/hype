@@ -9,10 +9,10 @@ use core.panic.panic
 use core.vec.Vec
 use dwarf.{frames, functions, types, variables}
 use dwarf.functions.{Named, Written}
-use dwarf.places.Placed
 use error.LinkError
 use file.File
-use object.{Addresses, DataLayout, Object}
+use object.Object
+use placed.{Addresses, DataLayout, Placed}
 use std.threads.Threads
 use target.platform.Arch
 

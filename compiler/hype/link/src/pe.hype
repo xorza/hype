@@ -28,10 +28,12 @@ use file.{File, next_multiple, put_u32_at, u32_at}
 use frame.Caller
 use identity.{DebugFile, ID_LEN, identify}
 use linked.Linked
-use object.{ALIGN_MAX, Addresses, FunctionId, ImportId, Object, SLOT_LEN}
+use object.Object
+use parts.{ALIGN_MAX, FunctionId, ImportId}
 use pdb
 use pdb.AGE
 use pe.unwind.Unwind
+use placed.{Addresses, SLOT_LEN, lay_out_data, patch_data, patched_code}
 use row.Row
 use std.threads.Threads
 
@@ -325,7 +327,7 @@ fn resources(heap: Heap, addr: usize, manifest: &Str) -> File {
 pub fn link(heap: Heap, object: &Object, name: &Str, is_windowed: bool) -> Result[Linked, LinkError]
         uses Threads {
     let pdb_name = String.from(heap, "${name.strip_suffix(EXE) else name}.pdb")
-    mut data = object.lay_out_data(heap)
+    mut data = lay_out_data(heap, object)
     let text_addr = SECTION_ALIGN
     let read_only_addr = next_multiple(text_addr + object.code_len(), SECTION_ALIGN)
     let addresses_addr = next_multiple(
@@ -371,8 +373,8 @@ pub fn link(heap: Heap, object: &Object, name: &Str, is_windowed: bool) -> Resul
         slots: imports.slot_addrs.as_slice(),
         moved: None,
     )
-    object.patch_data(&mut data, addrs)?
-    let code = object.patched_code(heap, &data, addrs)?
+    patch_data(object, &mut data, addrs)?
+    let code = patched_code(heap, object, &data, addrs)?
 
     mut read_only = File.new(heap)
     read_only.put_bytes(data.read_only.bytes.as_slice())

@@ -8,7 +8,8 @@ use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
 use frame.Caller
-use object.{Function, Object}
+use object.Object
+use parts.Function
 use row.{Row, Scope, ScopeKind, SourcePlace}
 use scopes.{ScopeRun, ScopeTree}
 use variable.{Bytes, Place, ShownSpan, Variable, VariableKind}

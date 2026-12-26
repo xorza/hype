@@ -35,7 +35,9 @@ use frame.Caller
 use identity.{DebugFile, ID_LEN, identify}
 use linked.Linked
 use macho.debug_file
-use object.{Addresses, DataLayout, FUNCTION_ALIGN, Import, Object, SLOT_LEN}
+use object.Object
+use parts.{FUNCTION_ALIGN, Import}
+use placed.{Addresses, DataLayout, SLOT_LEN, lay_out_data, patch_data, patched_code}
 use row.Row
 use std.threads.Threads
 
@@ -777,7 +779,7 @@ pub fn link(
         fail LinkError.TooLarge
     }
     let libraries = libraries.as_slice()
-    mut data = object.lay_out_data(heap)
+    mut data = lay_out_data(heap, object)
     let import_count = object.imports.len()
     let slots_size = SLOT_LEN * import_count
     let addresses_size = data.addresses.bytes.len()
@@ -865,8 +867,8 @@ pub fn link(
         slots: slot_addrs.as_slice(),
         moved: None,
     )
-    object.patch_data(&mut data, addrs)?
-    let code = object.patched_code(heap, &data, addrs)?
+    patch_data(object, &mut data, addrs)?
+    let code = patched_code(heap, object, &data, addrs)?
 
     let commands = layout.commands(heap, import_count, libraries, &data, macos)
     assert(commands.file.len() == commands_len)

@@ -8,7 +8,8 @@ use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
 use frame.Caller
-use object.{Function, Object}
+use object.Object
+use parts.Function
 use row.{InlinedCall, Inlinee, Row, Scope, ScopeKind, Source, SourcePlace}
 
 /// Those of one function, filled anew for each.

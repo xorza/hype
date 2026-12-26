@@ -8,7 +8,7 @@ use core.path
 use core.string.String
 use ir.verify.Verify
 use link.error.LinkError
-use link.object.Output
+use link.executable.{Output, link}
 use sema.program.Program
 use sema.program.instance.InstanceId
 use source.page.Page
@@ -87,8 +87,9 @@ pub fn write(
         fail BuildError.NoFile(String.from(heap, output))
     }
     let linked = match compile(heap, program, entry, verify) {
-        Ok(object) => match object.link(
+        Ok(object) => match link(
             heap,
+            &object,
             &Output(
                 target: program.target,
                 name:,

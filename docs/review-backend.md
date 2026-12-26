@@ -550,15 +550,6 @@ A case in `tests/run/` is held by both compilers, and the bootstrap writes its `
 
 ### Import cycles of `link` and `codegen`
 
-#### backend-6. Part the object from what writes it
-Files: `link/src/object.hype`, `link/src/parts.hype`, `link/src/placed.hype`, `link/src/executable.hype`, `link/src/relocation.hype`, `link/src/variable.hype`, `link/src/dwarf/places.hype`, the files of `link` and `codegen` that import the moved names, `compiler/hype/driver/src/executable.hype`
-Needs: nothing      Waits for the owner: nothing
-Moves alone, with no change in what is built.
-- [ ] `link/src/object.hype:473`: `Object.link` calls the writers of the three formats, which all read `Object`. So 25 files with 7,910 lines import each other, and `codegen`, which needs the data alone, depends on every format. Target: `link/src/executable.hype` with `link(heap, object, target, name)`.
-      `compiler/hype/driver/src/executable.hype:53` is its one caller, and the test at `link/src/object.hype:606` moves along. The largest ring left has 6 files. Test: that test, and the bytes of `hype` are the same before and after.
-- [ ] `link/src/relocation.hype:5`, `link/src/variable.hype:7`: both import `object` for the ids of its rows, and `object` imports both. Target: `Function`, `Datum`, `DatumKind`, `Import` and the three ids go to `link/src/parts.hype`.
-- [ ] `link/src/object.hype:95-160`, `:494-575`: the layout of the data and the filling in of addresses stand between the rows of the object. Target: `DataLayout`, `Data`, `Addresses`, `lay_out_data`, `patch_data` and `patched_code` go to `link/src/placed.hype`, with `Placed` of `link/src/dwarf/places.hype:57`.
-
 #### backend-7. Part each format's numbers from its writer
 Files: `link/src/dwarf.hype`, `link/src/dwarf/*`, `link/src/pdb.hype`, `link/src/pdb/*`, `link/src/pe.hype`, `link/src/elf.hype`, `link/src/elf/*`, `link/src/macho.hype`, `link/src/macho/*`
 Needs: backend-6      Waits for the owner: nothing

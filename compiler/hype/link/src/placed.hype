@@ -1,0 +1,170 @@
+//! Where the code and the data of an object are in memory, and each address written into them.
+
+use collections.id.items_of
+use core.alloc.Heap
+use core.cmp.max
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use error.LinkError
+use file.{next_multiple, put_u32_at, put_u64_at, u32_at}
+use object.Object
+use parts.{DatumId, DatumKind}
+use relocation.distance
+use target.platform.Arch
+
+/// The bytes the loader fills with the address of one import.
+pub comptime SLOT_LEN: usize = 8
+
+/// The datums of one kind, one after another, each at its alignment.
+pub struct Data {
+    pub bytes: Vec[u8],
+    /// The largest of its datums' alignments, and 1 where there is none.
+    pub align: usize,
+}
+
+/// An object's data as an executable holds it.
+pub struct DataLayout {
+    pub read_only: Data,
+    pub addresses: Data,
+    pub writable: Data,
+    /// Where each datum starts in the data of its kind, by the datum's index.
+    pub offsets: Vec[usize],
+    /// Where each address is in the data of [`DatumKind::Addresses`], in order.
+    pub address_places: Vec[usize],
+}
+
+impl DataLayout {
+    pub fn data(self: &Self, kind: DatumKind) -> &Data {
+        match kind {
+            .ReadOnly => &self.read_only,
+            .Addresses => &self.addresses,
+            .Writable => &self.writable,
+        }
+    }
+
+    fn data_mut(self: &mut Self, kind: DatumKind) -> &mut Data {
+        match kind {
+            .ReadOnly => &mut self.read_only,
+            .Addresses => &mut self.addresses,
+            .Writable => &mut self.writable,
+        }
+    }
+}
+
+/// Where the parts of an executable that its code and its data name are in memory.
+@derive(Copy)
+pub struct Addresses {
+    pub text: usize,
+    pub read_only: usize,
+    pub addresses: usize,
+    pub writable: usize,
+    /// Where the eight bytes of each import are.
+    pub slots: &[usize],
+    /// Where the table is that an executable for Linux moves its own addresses by.
+    pub moved: Option[usize],
+}
+
+impl Addresses {
+    fn data(self: Self, kind: DatumKind) -> usize {
+        match kind {
+            .ReadOnly => self.read_only,
+            .Addresses => self.addresses,
+            .Writable => self.writable,
+        }
+    }
+}
+
+/// The datums of an object gathered by kind, in the order added.
+pub fn lay_out_data(heap: Heap, object: &Object) -> DataLayout {
+    mut layout = DataLayout(
+        read_only: Data(bytes: Vec.new(heap), align: 1),
+        addresses: Data(bytes: Vec.new(heap), align: 1),
+        writable: Data(bytes: Vec.new(heap), align: 1),
+        offsets: Vec.new(heap),
+        address_places: Vec.new(heap),
+    )
+    for datum in &object.datums {
+        let data = layout.data_mut(datum.kind)
+        let start = next_multiple(data.bytes.len(), datum.align)
+        data.bytes.resize(start, 0)
+        data.bytes.push_all(items_of(object.data.as_slice(), datum.bytes))
+        data.align = max(data.align, datum.align)
+        layout.offsets.push(start)
+    }
+    for relocation in &object.data_relocations {
+        if relocation.target is .Address(..) {
+            let start = layout.offsets[relocation.datum.index()]
+            layout.address_places.push(start + relocation.offset)
+        }
+    }
+    layout.address_places.as_mut_slice().sort()
+    layout
+}
+
+/// Fills in every place of the data.
+pub fn patch_data(
+    object: &Object,
+    layout: &mut DataLayout,
+    addrs: Addresses,
+) -> Result[(), LinkError] {
+    for relocation in &object.data_relocations {
+        let kind = object.datums[relocation.datum].kind
+        let start = layout.offsets[relocation.datum.index()]
+        let at = start + relocation.offset
+        let target = match relocation.target {
+            .Distance(function) => addrs.text + object.functions[function].code.start(),
+            .DatumDistance(datum) => datum_address(object, layout, addrs, datum),
+            .Address(datum:, offset:) => {
+                let target = datum_address(object, layout, addrs, datum) + offset
+                put_u64_at(layout.data_mut(kind).bytes.as_mut_slice(), at, target)
+                continue
+            },
+        }
+        let distance = distance(addrs.data(kind) + start, target, 32)?
+        put_u32_at(layout.data_mut(kind).bytes.as_mut_slice(), at, distance)
+    }
+    Ok(())
+}
+
+/// Where a datum is in memory.
+pub fn datum_address(
+    object: &Object,
+    layout: &DataLayout,
+    addrs: Addresses,
+    datum: DatumId,
+) -> usize {
+    addrs.data(object.datums[datum].kind) + layout.offsets[datum.index()]
+}
+
+/// The code of an object with every address in it.
+pub fn patched_code(
+    heap: Heap,
+    object: &Object,
+    layout: &DataLayout,
+    addrs: Addresses,
+) -> Result[Vec[u8], LinkError] {
+    mut code = Vec.from_slice(heap, object.code.as_slice())
+    for relocation in &object.relocations {
+        let target = match relocation.target {
+            .Function(id) => addrs.text + object.functions[id].code.start(),
+            .Datum(id) => datum_address(object, layout, addrs, id),
+            .Import(id) => addrs.slots[id.index()],
+            .Moved => addrs.moved else { panic("the system moves the addresses") },
+        }
+        let at = relocation.offset
+        let instruction = u32_at(code.as_slice(), at)
+        let patched = relocation.kind.patch(instruction, addrs.text + at, target)?
+        put_u32_at(code.as_mut_slice(), at, patched)
+    }
+    Ok(code.move())
+}
+
+/// What an address in the program is made of.
+@derive(Copy)
+pub struct Placed {
+    pub object: &Object,
+    pub arch: Arch,
+    pub data: &DataLayout,
+    pub addrs: Addresses,
+}

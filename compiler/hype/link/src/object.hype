@@ -1,29 +1,17 @@
-use collections.id.{Id, Run, items_of}
+use collections.id.{Id, Run}
 use collections.table.Table
 use core.alloc.Heap
-use core.cmp.{Eq, max}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use elf
-use error.LinkError
-use file.{next_multiple, put_u32_at, put_u64_at, u32_at}
 use frame.{Caller, SavedReg}
-use linked.Linked
-use macho
-use pe
-use relocation.{DataRelocation, Relocation, distance}
+use parts.{ALIGN_MAX, Datum, DatumId, DatumKind, Function, FunctionId, Import, ImportId}
+use relocation.{DataRelocation, Relocation}
 use row.{Inlinee, Row, Scope, Source, SourcePlace}
-use std.threads.Threads
-use target.platform.{Arch, Target}
 use types.{Field, Type, TypeKind, Variant}
 use variable.{Base, ShownSpan, Variable, VariableKind}
-
-export comptime FunctionId = Id[Function]
-export comptime DatumId = Id[Datum]
-export comptime ImportId = Id[Import]
 
 /// What a backend made of a program: all its code in one buffer and all its data in another,
 /// a function or a datum a run of one, and the places the linker fills with an address.
@@ -57,109 +45,6 @@ export struct Object {
     /// The names of all of these, one after another.
     pub names: String,
 }
-
-/// A run of an object's code, which a symbol of the executable names.
-@derive(Copy, Eq)
-export struct Function {
-    pub code: Run,
-    pub name: Run,
-    pub scopes: Run,
-    pub variables: Run,
-    pub caller: Caller,
-    pub saved: Run,
-    pub returns: Run,
-}
-
-/// A run of an object's data.
-@derive(Copy, Eq)
-export struct Datum { pub bytes: Run, pub align: usize, pub kind: DatumKind }
-
-/// Whether the loader maps a datum so the program can write to it.
-@derive(Copy, Eq)
-export enum DatumKind {
-    ReadOnly,
-    /// Read-only as the program runs, and holding addresses, which the loader changes where it
-    /// places the image elsewhere than it was linked for.
-    Addresses,
-    Writable,
-}
-
-/// A function of a library, which the loader finds by its name and whose address it writes to eight
-/// bytes of the executable: a [`SymbolRef::Import`] is the address of those. `library` is the name of
-/// the library's file, and `None` the system's own, `libSystem` on macOS and `kernel32.dll` on
-/// Windows. Linux has none that is.
-@derive(Copy, Eq)
-export struct Import { pub name: Run, pub library: Option[Run] }
-
-/// The datums of one kind, one after another, each at its alignment.
-pub struct Data {
-    pub bytes: Vec[u8],
-    /// The largest of its datums' alignments, and 1 where there is none.
-    pub align: usize,
-}
-
-/// An object's data as an executable holds it.
-pub struct DataLayout {
-    pub read_only: Data,
-    pub addresses: Data,
-    pub writable: Data,
-    /// Where each datum starts in the data of its kind, by the datum's index.
-    pub offsets: Vec[usize],
-    /// Where each address is in the data of [`DatumKind::Addresses`], in order.
-    pub address_places: Vec[usize],
-}
-
-impl DataLayout {
-    pub fn data(self: &Self, kind: DatumKind) -> &Data {
-        match kind {
-            .ReadOnly => &self.read_only,
-            .Addresses => &self.addresses,
-            .Writable => &self.writable,
-        }
-    }
-
-    fn data_mut(self: &mut Self, kind: DatumKind) -> &mut Data {
-        match kind {
-            .ReadOnly => &mut self.read_only,
-            .Addresses => &mut self.addresses,
-            .Writable => &mut self.writable,
-        }
-    }
-}
-
-/// Where the parts of an executable that its code and its data name are in memory.
-@derive(Copy)
-pub struct Addresses {
-    pub text: usize,
-    pub read_only: usize,
-    pub addresses: usize,
-    pub writable: usize,
-    /// Where the eight bytes of each import are.
-    pub slots: &[usize],
-    /// Where the table is that an executable for Linux moves its own addresses by.
-    pub moved: Option[usize],
-}
-
-impl Addresses {
-    fn data(self: Self, kind: DatumKind) -> usize {
-        match kind {
-            .ReadOnly => self.read_only,
-            .Addresses => self.addresses,
-            .Writable => self.writable,
-        }
-    }
-}
-
-/// The bytes the loader fills with the address of one import.
-pub comptime SLOT_LEN: usize = 8
-
-/// What a function starts at a multiple of: processors read code in blocks of 16 bytes or more, and the
-/// loops of one that starts inside a block are now quick and now slow by what stands before it.
-export comptime FUNCTION_ALIGN: usize = 16
-
-/// The largest alignment of a datum: what every format keeps as it loads a program.
-/// Linux may put an ELF one at any page of 4 KiB.
-pub comptime ALIGN_MAX: usize = 0x1000
 
 /// Each function of an object with the rows of its own, which has any.
 pub struct FunctionRows { object: &Object, function: usize, end: usize, row: usize }
@@ -463,171 +348,10 @@ impl Object {
         let row = self.rows.as_slice().count_before(|row| row.offset < start)
         FunctionRows(object: self, function: functions.start(), end: functions.end(), row:)
     }
-
-    /// The executable for `target`, which starts at the first function, and its debug file. The code
-    /// is of the target's architecture, which nothing here can see.
-    export fn link(self: &Self, heap: Heap, output: &Output) -> Result[Linked, LinkError]
-            uses Threads {
-        assert(self.functions.len() != 0)
-        let Output(target:, name:, is_windowed:, macos:) = *output
-        match target.os {
-            .Linux => elf.link(heap, self, target, name),
-            .Macos => {
-                if target.arch != Arch.Aarch64 {
-                    fail LinkError.Unsupported(target)
-                }
-                macho.link(heap, self, name, macos)
-            },
-            .Windows => {
-                if target.arch != Arch.X86_64 {
-                    fail LinkError.Unsupported(target)
-                }
-                pe.link(heap, self, name, is_windowed)
-            },
-        }
-    }
-
-    /// The datums gathered by kind, in the order added.
-    pub fn lay_out_data(self: &Self, heap: Heap) -> DataLayout {
-        mut layout = DataLayout(
-            read_only: Data(bytes: Vec.new(heap), align: 1),
-            addresses: Data(bytes: Vec.new(heap), align: 1),
-            writable: Data(bytes: Vec.new(heap), align: 1),
-            offsets: Vec.new(heap),
-            address_places: Vec.new(heap),
-        )
-        for datum in &self.datums {
-            let data = layout.data_mut(datum.kind)
-            let start = next_multiple(data.bytes.len(), datum.align)
-            data.bytes.resize(start, 0)
-            data.bytes.push_all(items_of(self.data.as_slice(), datum.bytes))
-            data.align = max(data.align, datum.align)
-            layout.offsets.push(start)
-        }
-        for relocation in &self.data_relocations {
-            if relocation.target is .Address(..) {
-                let start = layout.offsets[relocation.datum.index()]
-                layout.address_places.push(start + relocation.offset)
-            }
-        }
-        layout.address_places.as_mut_slice().sort()
-        layout
-    }
-
-    /// Fills in every place of the data.
-    pub fn patch_data(
-        self: &Self,
-        layout: &mut DataLayout,
-        addrs: Addresses,
-    ) -> Result[(), LinkError] {
-        for relocation in &self.data_relocations {
-            let kind = self.datums[relocation.datum].kind
-            let start = layout.offsets[relocation.datum.index()]
-            let at = start + relocation.offset
-            let target = match relocation.target {
-                .Distance(function) => addrs.text + self.functions[function].code.start(),
-                .DatumDistance(datum) => self.datum_address(layout, addrs, datum),
-                .Address(datum:, offset:) => {
-                    let target = self.datum_address(layout, addrs, datum) + offset
-                    put_u64_at(layout.data_mut(kind).bytes.as_mut_slice(), at, target)
-                    continue
-                },
-            }
-            let distance = distance(addrs.data(kind) + start, target, 32)?
-            put_u32_at(layout.data_mut(kind).bytes.as_mut_slice(), at, distance)
-        }
-        Ok(())
-    }
-
-    pub fn datum_address(
-        self: &Self,
-        layout: &DataLayout,
-        addrs: Addresses,
-        datum: DatumId,
-    ) -> usize {
-        addrs.data(self.datums[datum].kind) + layout.offsets[datum.index()]
-    }
-
-    /// The code with every address in it.
-    pub fn patched_code(
-        self: &Self,
-        heap: Heap,
-        layout: &DataLayout,
-        addrs: Addresses,
-    ) -> Result[Vec[u8], LinkError] {
-        mut code = Vec.from_slice(heap, self.code.as_slice())
-        for relocation in &self.relocations {
-            let target = match relocation.target {
-                .Function(id) => addrs.text + self.functions[id].code.start(),
-                .Datum(id) => self.datum_address(layout, addrs, id),
-                .Import(id) => addrs.slots[id.index()],
-                .Moved => addrs.moved else { panic("the system moves the addresses") },
-            }
-            let at = relocation.offset
-            let instruction = u32_at(code.as_slice(), at)
-            let patched = relocation.kind.patch(instruction, addrs.text + at, target)?
-            put_u32_at(code.as_mut_slice(), at, patched)
-        }
-        Ok(code.move())
-    }
-}
-
-/// What an object is made into.
-@derive(Copy)
-export struct Output {
-    export target: Target,
-    /// That of the executable's file.
-    export name: &Str,
-    /// Whether the program opens windows, for which no console is opened where it is started from none.
-    export is_windowed: bool,
-    /// The first macOS it runs on, where that is a later one than each program asks for.
-    export macos: Option[u16],
 }
 
 fn appended[T: Copy](buffer: &mut Vec[T], bytes: &[T]) -> Run {
     let start = buffer.len()
     buffer.push_all(bytes)
     Run.new(start, buffer.len())
-}
-
-test "an executable is of the format of its target" fn(heap: Heap)
-        uses Threads {
-    mut object = Object.new(heap)
-    object.add_row(Row(offset: 0, place: None, scope: None, is_prologue_end: false))
-    // What a function of a PE file starts with.
-    object.add_function("start", &[0x55, 0x48, 0x89, 0xe5], Caller.OfRecord).drop()
-    let elf = [0x7f_u8, 0x45, 0x4c, 0x46]
-    let macho = [0xcf_u8, 0xfa, 0xed, 0xfe]
-    let starts = [
-        (target: "aarch64-linux", start: Some(elf), debug: "a.exe.debug"),
-        (target: "x86_64-linux", start: Some(elf), debug: "a.exe.debug"),
-        (
-            target: "aarch64-macos",
-            start: Some(macho),
-            debug: "a.exe.dSYM/Contents/Resources/DWARF/a.exe",
-        ),
-        (target: "x86_64-macos", start: None, debug: ""),
-        (target: "x86_64-windows", start: Some([0x4d, 0x5a, 0, 0]), debug: "a.pdb"),
-        (target: "aarch64-windows", start: None, debug: ""),
-    ]
-    for (target:, start:, debug:) in &starts {
-        let target = Target.from_name(*target) else { panic("it is a target") }
-        match object.link(heap, &Output(target:, name: "a.exe", is_windowed: false, macos: None)) {
-            Ok(linked) => {
-                assert(linked.debug_path.as_str() == *debug)
-                assert(
-                    Some(true) ==
-                        start
-                            .as_ref()
-                            .map(
-                                |start| linked.executable.as_slice().starts_with(start.as_slice()),
-                            ),
-                )
-            },
-            Err(error) => {
-                assert(start is None)
-                assert(error == LinkError.Unsupported(target))
-            },
-        }
-    }
 }
