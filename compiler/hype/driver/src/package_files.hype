@@ -230,15 +230,16 @@ test "a file that another program wrote is left as it is" fn(heap: Heap) -> Resu
     let is_written = file.write("theirs".as_bytes())
     file.close()
     is_written?
-    let told = match replace(heap, path, "ours", "new") {
+    mut told = String.new(heap)
+    match replace(heap, path, "ours", "new") {
         Ok(()) => panic("it is theirs"),
-        Err(error) => String.from(heap, "${error}"),
+        Err(error) => error.render(&mut told),
     }
     let left = read_text(heap, path)?
     Fs.remove(path)?
     assert(left.as_str() == "theirs")
     assert(
         told.as_str() ==
-            "build/written-since: error: another program wrote the file, which is left as it is",
+            "build/written-since: error: another program wrote the file, which is left as it is\n",
     )
 }

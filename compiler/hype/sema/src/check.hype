@@ -72,7 +72,7 @@ use program.signature.Signature
 use program.solve.{normalize_in, own_assoc_bounds}
 use program.specialize.reflects
 use program.subst.fill
-use program.tests.{empty_program, file}
+use program.tests.empty_program
 use program.trait_ref.BoundedAssoc
 use program.ty.{
     Arg, ArgsId, AssocTy, DynTy, FnTy, InferVar, TupleField, TyId, TyKind, TysId, VarKind,
@@ -86,6 +86,7 @@ use resolve.scope.{Local, Scope}
 use resolve.signatures.signature
 use resolve.type_names.{is_wrong_type_name, member_with_args, name_with_args}
 use resolve.types.reference
+use source.source_file.file_of
 use source.span.Location
 use syntax.function.Function
 use syntax.node.{Linkage, Mutability, NodeId, NodeList, Safety}
@@ -1508,7 +1509,7 @@ impl Checker {
 test "a type with a variable in it is an error as a body ends" fn(heap: Heap) {
     (mut program:, let package:) = empty_program(heap)
     let text = "fn main() { missing() }"
-    let module = program.add_module(package, &["main"], file(heap, "src/main.hype", text))
+    let module = program.add_module(package, &["main"], file_of(heap, "src/main.hype", text))
     program.check()
     mut checker = Checker.new(&mut program, module)
     let types = &mut checker.names.program.types

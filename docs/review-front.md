@@ -641,17 +641,9 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/hype/driver/src/git.hype:278`, `:325`: "a name that is not UTF-8" is given as the name of a file, and the compiler's own words as those of `git`. Target: `ReleaseError.NameNotText(shown)` and `ReleaseError.GitListing`, made with driver-1 of `driver`, which changes the same place.
       Test: each variant's sentence, and a tree with the name `ff` gives `NameNotText("\u{FFFD}")`.
 
-#### front-9. An error of a manifest has its place in the editor
-Files: `compiler/hype/source/src/report.hype` (new), `source_file.hype`, `driver/src/load_error.hype`, `editor.hype`, `main.hype`, `lsp/src/workspaces.hype`, `server.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/driver/src/load_error.hype:144`: `broken` renders the errors of a `workspace.hype` to a text. The editor tells that text at line 1, and a syntax error a second time at its place. Target: `Report`; `LoadError.Manifest(report)`; `editor.program` gives `Result[Program, Report]`; `tell_unread` (`workspaces.hype:340`) goes through its files, with `add_checked` for each error and `add_syntax` only for an open file that has none in the report. `SourceFile.of_name` replaces the `catch` of `workspaces.hype:345`.
-      Test: `workspace.hype` with a syntax error at 3:17 is told once at 2:16 as the protocol counts, one with an unknown field at 3:1 once at 2:0; a folder with no manifest is told at 0:0; `hype check` prints what it printed.
-- [ ] `compiler/hype/lsp/src/question.hype:334`, `workspaces.hype:365`: each file of a program is given to the editor as a path from the root. Where the cache cannot be opened, `core` lies in no folder, and its files have no such path. Target: `Documents.name_of` gives an `Option`; a location, a note or a list of errors in such a file is left out. `driver` needs it to go on without the cache.
-      Test: a program whose `core` file is named `core/src/option.hype`: the definition of `Some` is `[]`, and a note in it leaves the error it belongs to as it is.
-
 #### front-10. One model for all errors
 Files: `compiler/hype/source/src/diagnostic.hype`, `ir/src/error.hype`, `ir/package.hype`, `codegen/src/error.hype`, `driver/src/executable.hype`, `load_error.hype`, `release_error.hype`, `main.hype`, `sema/src/program/error/package_error.hype`, `syntax/src/syntax_errors.hype`; `compiler/c/src/codegen/image.c`; `tests/build/`, `tests/target/`
-Needs: front-9      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/hype/driver/src/executable.hype:96-154`: `Unbuilt` and `CodegenError` name functions, and the driver prints no place. Target: `diagnostic(&Program)` on each; the place is the name of the function; the second function of `TwoLibraries` and `OneFile` is a note at its place; `NoRuntime` and `Unsupported` are `Nowhere`. In C, `image.c:130-215` calls `render` with the function's file and the span of its name. `ir` gets a dependency on `source`.
       Test: `tests/target/extern_linux.out` starts with `src/main.hype:<line>:<col>: error: an external function names its library on Linux` with the line and a caret under `getpid`; `tests/build/frame_too_large.out` with the place of `main`. `tests/harness/tests/hype/self_hosted.rs:995` has the text too.
 - [ ] `compiler/hype/driver/src/executable.hype:27`, `:69`: `write` and `run` give a `String`. Target: `BuildError` with the path in `Output`, `RunError`, and `BuildError.render`.
@@ -820,8 +812,6 @@ Needs: front-14, front-24      Waits for the owner: nothing
       Test: the cases of `tests/fmt`.
 - [ ] `compiler/hype/source/src/span.hype`: `span` and `source_file` import each other. Target: `Location` in `location.hype`.
       Test: none; a move.
-- [ ] `compiler/hype/source/src/source_file.hype:131`, `sema/src/program/tests.hype:14`, `ide/src/tests.hype:44`, `ide/src/rename_tests.hype:54`: four helpers make a file for a test. Target: `source_file.file_of(heap, name, text)` under `@when(test)`.
-      Test: the tests that use it.
 - [ ] `compiler/hype/sema/src/program/error/resolve_error.hype:391`: `if !(!(…))`. Target: the condition itself.
       Test: the cases of `tests/check`.
 - [ ] `compiler/hype/fmt/src/formatter/derives.hype:12`, `compiler/hype/syntax/src/escape.hype:6`, `syntax/src/lexer.hype:13`, `lsp/src/offers.hype:9`, `lsp/src/workspaces.hype:18`, and in `compiler/hype/ide/src` `actions.hype:23-25`, `colors.hype:14`, `completion.hype:8`, `:17`, `:18`, `:20`, `:25`, `fixes.hype:15`, `hints.hype:12`, `:16`, `join_if.hype:9`, `names.hype:9`, `:12`, `:16`, `open_number.hype:7`, `parameters.hype:12-14`, `:18`, `put_body.hype:17`, `put_value.hype:17`, `refactoring_tests.hype:8`, `references.hype:9`, `selected.hype:13`, `slot.hype:8`, `stand_in.hype:15`, `take_function.hype:20`, `take_out.hype:10`, `:15`, `tests.hype:11`, `trial.hype:11`, `turn_if.hype:9`, `used_lines.hype:16`, `writing_tests.hype:5`: names that a `use` brings and nothing reads. Target: those names go. They are searched for once more then, as earlier batches move some of the lines.
@@ -847,3 +837,7 @@ Needs: front-10, sema-bodies-15, sema-bodies-17, c-19      Waits for the owner: 
   A character with no cell "has no width": a combining mark has none and is seen. Beside the target, each
   name in `Conflict`, `EditError` and `ReleaseError` is escaped too, and C shows a byte of a name that is no UTF-8 as
   U+FFFD.
+- **front-9**: a report that is no manifest's has the one place `Report.of_path` gives it, and `LoadError.report` waits
+  for driver-12, which gives the other errors theirs. `LoadError` prints by `render`, with its line end, and no longer
+  by `Show`. `workspaces.name_of` gives the `Option`, not a method of `Documents`, and `file_at` looks past a file in
+  no folder too. `file_of(heap, name, text)`, of front-25, came with it.

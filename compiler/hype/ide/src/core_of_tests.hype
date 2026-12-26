@@ -6,7 +6,7 @@ use core.iter.Iterator
 use core.string.String
 use sema.program.Program
 use sema.program.package.{Chooser, PackagePlace, Role}
-use tests.file
+use source.source_file.file_of
 
 /// Each file's path in the package before its text, the manifest first.
 @intrinsic
@@ -22,13 +22,15 @@ pub fn add_core(program: &mut Program) {
         chooser: Chooser.Root,
         release: None,
     )
-    let core = program.add_package(file(heap, "/core/package.hype", files[1]), place)
+    let core = program.add_package(file_of(heap, "/core/package.hype", files[1]), place)
     mut at = 2_usize
     while at < files.len() {
         let path = files[at]
         let names = path["src/".len()..path.len() - ".hype".len()].split('/').collect(heap)
         let path = String.from(heap, "/core/${path}")
-        program.add_module(core, names.as_slice(), file(heap, path.as_str(), files[at + 1])).drop()
+        program
+            .add_module(core, names.as_slice(), file_of(heap, path.as_str(), files[at + 1]))
+            .drop()
         at += 2
     }
 }

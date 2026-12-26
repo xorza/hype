@@ -10,7 +10,8 @@ use machine.{Machine, Outcome, STACK_BYTES_MAX}
 use program.Program
 use program.instance.InstanceId
 use program.instances.instance
-use program.tests.{empty_program, file, rendered}
+use program.tests.{empty_program, rendered}
+use source.source_file.file_of
 use source.span.{Location, Span}
 use value.panic_kind.PanicKind
 
@@ -27,7 +28,7 @@ export struct Checked { export program: Program, pub(parent) entry: InstanceId }
 impl Checked {
     export fn new(heap: Heap, main: &Str) -> Self {
         (mut program:, let package:) = empty_program(heap)
-        program.add_module(package, &["main"], file(heap, "src/main.hype", main)).drop()
+        program.add_module(package, &["main"], file_of(heap, "src/main.hype", main)).drop()
         program.check()
         assert(rendered(&program).as_str() == "")
         let entry = program.entry(package) else { panic("it has a `main`") }

@@ -6,7 +6,7 @@ use core.cmp.Ord
 use core.fmt.{Show, Writer}
 use core.io_error.IoError
 use core.iter.Iterator
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use edit_error.EditError
@@ -15,6 +15,7 @@ use manifest.error.ManifestError
 use manifest.release.At
 use release_error.ReleaseError
 use source.hidden_char.Untrusted
+use source.report.Report
 use source.source_file.{SourceError, SourceFile}
 use syntax.ast.Ast
 
@@ -26,8 +27,8 @@ pub enum LoadError {
     /// Packages that depend on each other: each folder depends on the next, and the last is
     /// the first again. `manifest` is the first one's.
     Cycle(manifest: String, folders: Vec[String]),
-    /// A manifest, or a workspace's file, that has errors: `report` is them, as they print.
-    Manifest(report: String),
+    /// A manifest, or a workspace's file, that has errors.
+    Manifest(report: Report),
     /// A member that a link leads to, or that lies in a workspace nearer to it.
     StrayMember(workspace: String, member: String),
     /// A workspace with no program to build.
@@ -60,10 +61,19 @@ pub enum LoadError {
     Variable(name: String),
 }
 
-/// A path or a name may hold a character that drives the terminal, or that ends the line, so each is
-/// [`Untrusted`].
-impl Show for LoadError {
-    fn show(self: &Self, out: &mut Writer) {
+impl LoadError {
+    /// Appends the error as it prints: its line, or those of a report.
+    pub fn render(self: &Self, out: &mut String) {
+        if self is .Manifest(report) {
+            return report.render(out)
+        }
+        self.write_line(&mut Writer.new(|piece| out.append(piece)))
+        out.append("\n")
+    }
+
+    /// A path or a name may hold a character that drives the terminal, or that ends the line, so each is
+    /// [`Untrusted`].
+    fn write_line(self: &Self, out: &mut Writer) {
         match self {
             .Io(path:, cause:) => out.write("${Untrusted.of(path)}: error: ${*cause}"),
             .Source(path:, ..) => {
@@ -85,7 +95,7 @@ impl Show for LoadError {
                     )
                 }
             },
-            .Manifest(report) => out.put(report.as_str().trim_end()),
+            .Manifest(_) => panic("a report is of several lines"),
             .StrayMember(workspace:, member:) => {
                 out.write(
                     "${Untrusted.of(workspace)}: error: the member `${Untrusted.of(member)}` is behind a link, or in a workspace of its own",
@@ -156,25 +166,26 @@ impl Show for LoadError {
 
 /// Everything wrong in a manifest or a workspace's file.
 pub fn broken(heap: Heap, source: SourceFile, ast: &Ast, errors: &[ManifestError]) -> LoadError {
-    mut files = Table.new(heap)
-    let file = files.push(source.move())
-    mut report = String.new(heap)
-    mut diagnostics = ast.errors().iter().map(|error| error.diagnostic(heap, file)).collect(heap)
-    for error in errors {
-        diagnostics.push(error.diagnostic(heap, file))
+    mut report = Report.new(heap)
+    let file = report.file(source.move())
+    for error in ast.errors() {
+        report.add(error.diagnostic(heap, file))
     }
-    diagnostics.as_mut_slice().sort_by(|a, b| a.place.cmp(&b.place))
-    for diagnostic in &diagnostics {
-        diagnostic.render(&files, &mut report)
+    for error in errors {
+        report.add(error.diagnostic(heap, file))
     }
     LoadError.Manifest(report.move())
 }
 
 test "a path in an error moves no cursor and ends no line" fn(heap: Heap) {
     let path = || String.from(heap, "a\x1b]0;x\x07\n")
-    let shown = |error: LoadError| String.from(heap, "${error}")
+    let shown = |error: LoadError| {
+        mut text = String.new(heap)
+        error.render(&mut text)
+        text
+    }
     let unread = shown(LoadError.Io(path: path(), cause: IoError.NotFound))
-    assert(unread.as_str() == "a\\u{001B}]0;x\\u{0007}\\u{000A}: error: no such file or folder")
+    assert(unread.as_str() == "a\\u{001B}]0;x\\u{0007}\\u{000A}: error: no such file or folder\n")
     let cycle = shown(
         LoadError.Cycle(
             manifest: String.from(heap, "package.hype"),
@@ -183,7 +194,7 @@ test "a path in an error moves no cursor and ends no line" fn(heap: Heap) {
     )
     assert(
         cycle.as_str() ==
-            "package.hype: error: the package depends on itself: . -> a\\u{001B}]0;x\\u{0007}\\u{000A} -> .",
+            "package.hype: error: the package depends on itself: . -> a\\u{001B}]0;x\\u{0007}\\u{000A} -> .\n",
     )
     // The lines a message has itself stay.
     let several = EditError.Several(
@@ -193,6 +204,6 @@ test "a path in an error moves no cursor and ends no line" fn(heap: Heap) {
     let edit = shown(LoadError.Edit(path: String.from(heap, "p"), cause: several.move()))
     assert(
         edit.as_str() ==
-            "p: error: `r` has several packages, and the command takes the folder of one:\n    a\\u{001B}]0;x\\u{0007}\\u{000A}",
+            "p: error: `r` has several packages, and the command takes the folder of one:\n    a\\u{001B}]0;x\\u{0007}\\u{000A}\n",
     )
 }

@@ -137,7 +137,9 @@ fn ended(heap: Heap, done: Result[(), LoadError]) -> u8
 /// Prints what was not read or written, and gives the status of that.
 fn not_read(heap: Heap, error: &LoadError) -> u8
         uses Out {
-    tell(String.from(heap, "${*error}\n").as_str())
+    mut told = String.new(heap)
+    error.render(&mut told)
+    tell(told.as_str())
     FAILURE
 }
 
@@ -414,10 +416,7 @@ fn syntax(heap: Heap, files: &[&Str], is_manifest: bool) -> u8
     for path in files {
         let source = match package_files.read(heap, String.from(heap, *path), Reader.Command) {
             Ok(source) => source.move(),
-            Err(error) => {
-                tell(String.from(heap, "${error}\n").as_str())
-                return FAILURE
-            },
+            Err(error) => return not_read(heap, &error),
         }
         mut out = String.new(heap)
         describe(heap, source.move(), is_manifest, &mut out)

@@ -13,8 +13,9 @@ use sema.program.{Program, RUN}
 use sema.program.module.ModuleId
 use sema.program.package.{Chooser, PackagePlace, Role}
 use sema.program.progress.check_cursor
+use source.source_file.file_of
 use source.span.Span
-use tests.{MAIN, file, unchecked}
+use tests.{MAIN, unchecked}
 
 comptime SHAPES: &Str = "
     /// A place.
@@ -56,12 +57,12 @@ fn add_lib(heap: Heap, program: &mut Program) {
         release: None,
     )
     let built = program.module(ModuleId.new(0)).package
-    let lib = program.add_package(file(heap, "lib/package.hype", "name = \"a.lib\""), place)
-    program.add_module(lib, &["api"], file(heap, "lib/api", API)).drop()
+    let lib = program.add_package(file_of(heap, "lib/package.hype", "name = \"a.lib\""), place)
+    program.add_module(lib, &["api"], file_of(heap, "lib/api", API)).drop()
     let name = program.symbols.intern("lib")
     program.add_dependency(built, name, lib)
     let low = "pub fn wide() { }\npub(parent) fn near() { }\nfn own() { }\n"
-    program.add_module(built, &["lib_of", "low"], file(heap, "low", low)).drop()
+    program.add_module(built, &["lib_of", "low"], file_of(heap, "low", low)).drop()
 }
 
 /// With no mark, what is not offered.

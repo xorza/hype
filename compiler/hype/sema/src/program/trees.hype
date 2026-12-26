@@ -6,8 +6,8 @@ use core.mem.replace
 use core.panic.{assert, panic}
 use core.string.String
 use program.Program
-use program.tests.{empty_program, file, rendered}
-use source.source_file.SourceFile
+use program.tests.{empty_program, rendered}
+use source.source_file.{SourceFile, file_of}
 use syntax.ast.{Ast, Unreadable}
 
 /// The trees of a program that is read again, for the modules whose texts are the same: a tree is made of
@@ -72,8 +72,8 @@ test "a program read again has the errors of the new texts" fn(heap: Heap) {
             // The manifest's is not among them.
             assert(program.trees.files.len() == 2)
         }
-        program.add_module(package, &["main"], file(heap, "src/main.hype", one.main)).drop()
-        program.add_module(package, &["b"], file(heap, "src/b.hype", "pub fn b() { }")).drop()
+        program.add_module(package, &["main"], file_of(heap, "src/main.hype", one.main)).drop()
+        program.add_module(package, &["b"], file_of(heap, "src/b.hype", "pub fn b() { }")).drop()
         program.check()
         assert(rendered(&program).as_str() == one.errors)
         before = Some(program.move())

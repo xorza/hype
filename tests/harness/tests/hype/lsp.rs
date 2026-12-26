@@ -116,9 +116,12 @@ pub(crate) fn uri(path: &Path) -> String {
     )
 }
 
+/// An error in one line: the line, where it starts and ends there, all from 0, and the message.
+type Wrong<'text> = (u32, u32, u32, &'text str);
+
 /// The errors of a file as the server tells them: each is its line, where it starts and ends in it, and what
 /// it says.
-fn told(uri: &str, version: Option<u32>, errors: &[(u32, u32, u32, &str)]) -> String {
+fn told(uri: &str, version: Option<u32>, errors: &[Wrong<'_>]) -> String {
     let errors: Vec<String> = errors
         .iter()
         .map(|(line, start, end, message)| {
@@ -455,6 +458,43 @@ fn a_release_that_is_not_kept_is_an_error_of_the_manifest() {
         told(&uri(&root.join("src/main.hype")), Some(1), &[])
     );
     server.end();
+}
+
+/// What is wrong in a workspace's file is told once, where it stands, whether the file is open or not.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_errors_of_a_workspace_are_at_their_places() {
+    // The syntax error is in the second case alone.
+    let field = "a workspace has no key of this name";
+    let comma = "expected `,` or `)`, found a number";
+    let cases: [(&str, &[Wrong<'_>]); 2] = [
+        ("members = [\"a\"]\n\nnope = 1\n", &[(2, 0, 4, field)]),
+        (
+            "members = [\"a\"]\n\noptions = (a: 1 2)\n",
+            &[(2, 0, 7, field), (2, 16, 17, comma)],
+        ),
+    ];
+    for (nth, (text, errors)) in cases.into_iter().enumerate() {
+        let files: [(&str, &[u8]); 3] = [
+            ("workspace.hype", text.as_bytes()),
+            ("a/package.hype", b"name = \"t.a\"\n"),
+            ("a/src/main.hype", b"fn main() { }\n"),
+        ];
+        let root = real(&SCRATCH.folder(&format!("lsp/wrong_workspace_{nth}"), &files));
+        let workspace = uri(&root.join("workspace.hype"));
+        let main = uri(&root.join("a/src/main.hype"));
+
+        let mut server = Server::start();
+        server.send(&opened(&root, "a/src/main.hype", "fn main() { }\n"));
+        assert_eq!(server.next(), told(&workspace, None, errors));
+        assert_eq!(server.next(), told(&main, Some(1), &[]));
+        server.end();
+
+        let mut server = Server::start();
+        server.send(&opened(&root, "workspace.hype", text));
+        assert_eq!(server.next(), told(&workspace, Some(1), errors));
+        server.end();
+    }
 }
 
 /// A module may have the name of a manifest, and is told of with its package.

@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 162 batches with 488 items in ten areas. No question for the owner is open.
+There are 161 batches with 485 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -11,7 +11,7 @@ There are 162 batches with 488 items in ten areas. No question for the owner is 
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 13 | 31 |
 | `c` | the bootstrap, `compiler/c` | 8 | 23 |
 | `backend` | `ir`, `codegen` and `link` | 29 | 83 |
-| `front` | text, syntax, formatter, errors and the editor | 20 | 68 |
+| `front` | text, syntax, formatter, errors and the editor | 19 | 65 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
 | `core-std` | `library/core` and `library/std` | 14 | 61 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
@@ -506,7 +506,6 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| front-9 | An error of a manifest has its place in the editor | An error of a manifest has no place; driver-12 rests on it | - |
 | front-6 | The state of the server after each notice | The editor shows errors of a text that is gone | - |
 | front-8 | What `git` says | The words of `git` are given to the wrong thing | - |
 | front-12 | The order of errors, and the look ahead | An error is told late or twice, and a file of brackets is slow | - |
@@ -518,7 +517,7 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 | driver-9 | A failure that was found is told | A failure that was found is lost | driver-8 |
 | driver-10 | A try has an end of its own | One loop takes the ten seconds of the whole search | driver-7, driver-9 |
 | driver-11 | Rules with one implementation, in small | A rule has two answers, and one ends the program | - |
-| driver-12 | What is written, and what an editor loses | A device is replaced by a file, and an editor loses every error | front-9 |
+| driver-12 | What is written, and what an editor loses | A device is replaced by a file, and an editor loses every error | - |
 | backend-15 | Show no variable in a scratch register | A debugger shows a wrong number | - |
 | backend-16 | Tell Windows' debuggers of a variable behind an address in memory | A debugger on Windows shows no value | - |
 
@@ -536,7 +535,7 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 | sema-bodies-11 | A returned value is held to what the `Option` holds | A rule of the language that is not written | - |
 | sema-tables-9 | One reader of markers | What a marker written twice means | - |
 | front-11 | One spelling: parentheses and `-> ()` in both parsers | Two spellings of one thing are taken | - |
-| front-10 | One model for all errors | Errors of the backend get a place, and tests hold the form | front-9 |
+| front-10 | One model for all errors | Errors of the backend get a place, and tests hold the form | - |
 | front-13 | The formatter's lines and comments | The one style must not change after the release | - |
 | front-21 | One file, one module | Whether a module may be a link | front-10 |
 | core-std-11 | Conditions on a caller are said by the types | What `std` may count on, and what its types say | - |

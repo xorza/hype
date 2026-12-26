@@ -12,7 +12,6 @@ use host.host
 use ide.file_kind.FileKind
 use lsp.document.Homed
 use lsp.uri
-use lsp.workspaces.Unread
 use manifest.package.MANIFEST_FILE
 use manifest.workspace.WORKSPACE_FILE
 use package_files
@@ -22,6 +21,7 @@ use reader.Reader
 use sema.program.Program
 use sema.program.module.FOLDER
 use session.Session
+use source.report.Report
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
@@ -103,7 +103,7 @@ pub fn program(
     folder: &Str,
     before: Option[Program],
     reader: Reader,
-) -> Result[Program, Unread]
+) -> Result[Program, Report]
         uses Clock, Env, Fs, Out, Processes {
     mut session = Session.for_editor(heap, host(), before.move())
     let read = match asked.packages(heap, folder, reader) {
@@ -112,17 +112,19 @@ pub fn program(
     }
     match read.move() {
         Ok(_) => Ok(session.into_program()),
+        Err(.Manifest(report)) => fail report.move(),
         Err(error) => {
             let workspace = package_files.workspace(heap, folder)
             let has_workspace = exists(heap, workspace.as_str()) catch _ { false }
-            fail Unread(
-                path: if has_workspace {
-                    workspace.move()
-                } else {
-                    package_files.manifest(heap, folder)
-                },
-                message: String.from(heap, "${error}"),
-            )
+            let path = if has_workspace {
+                workspace.move()
+            } else {
+                package_files.manifest(heap, folder)
+            }
+            mut text = String.new(heap)
+            error.render(&mut text)
+            let message = String.from(heap, text.as_str().trim_end())
+            fail Report.of_path(heap, path.move(), message.move())
         },
     }
 }

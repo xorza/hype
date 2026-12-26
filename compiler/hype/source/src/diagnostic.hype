@@ -271,7 +271,7 @@ fn cells(c: char) -> usize {
 @when(test)
 fn renders(heap: Heap, text: &Str, start: usize, end: usize, expected: &Str) {
     mut files = Table.new(heap)
-    let file = files.push(file_of(heap, text))
+    let file = files.push(file_of(heap, "a.hype", text))
     let diagnostic = Diagnostic(
         severity: Severity.Error,
         message: String.from(heap, "the number has no digit"),
@@ -418,7 +418,7 @@ test "a long line is cut around the marked part" fn(heap: Heap) {
 
 test "a note follows with a place or without" fn(heap: Heap) {
     mut files = Table.new(heap)
-    let file = files.push(file_of(heap, "ab\ncd\n"))
+    let file = files.push(file_of(heap, "a.hype", "ab\ncd\n"))
     let at = Location(file:, span: Span.new(3, 5))
     let diagnostic = Diagnostic(
         severity: Severity.Warning,
@@ -441,12 +441,8 @@ test "a note follows with a place or without" fn(heap: Heap) {
 }
 
 test "the name of a file moves no cursor" fn(heap: Heap) {
-    let name = String.from(heap, "a\x1b]0;x\x07.hype")
-    let source = SourceFile.new(heap, name.move(), String.from(heap, "ab")) catch _ {
-        panic("it is short")
-    }
     mut files = Table.new(heap)
-    let file = files.push(source.move())
+    let file = files.push(file_of(heap, "a\x1b]0;x\x07.hype", "ab"))
     let rendered = |place: Place| {
         let diagnostic = Diagnostic(
             severity: Severity.Error,

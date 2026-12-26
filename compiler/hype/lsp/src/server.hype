@@ -32,10 +32,11 @@ use question.{Checked, Question, QuestionKind, Reach, version_of}
 use search.Search
 use sema.program.{Program, RUN}
 use sema.program.progress.check_cursor
+use source.report.Report
 use source.source_file.SourceFile
 use told.{Told, text_of}
 use uri
-use workspaces.{Listener, Unread, Workspaces, file_at}
+use workspaces.{Listener, Workspaces, file_at}
 
 export struct Server {
     heap: Heap,
@@ -308,7 +309,7 @@ impl Server {
         self: &mut Self,
         folder: &Str,
         reason: Reason,
-        given: Result[Program, Unread],
+        given: Result[Program, Report],
         out: &mut String,
     ) {
         match reason.move() {
@@ -343,7 +344,7 @@ impl Server {
         folder: &Str,
         question: &Question,
         asked: &AskedText,
-        given: Result[Program, Unread],
+        given: Result[Program, Report],
         out: &mut String,
     ) {
         mut program = given.move() catch _ { return self.answer_null(question.id.as_str(), out) }

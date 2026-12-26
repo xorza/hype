@@ -14,7 +14,7 @@ use hover.hover
 use names.{definitions, type_definitions, uses_in_file}
 use sema.program.Program
 use sema.program.package.{Chooser, PackagePlace, Role}
-use source.source_file.{FileId, SourceFile}
+use source.source_file.{FileId, SourceFile, file_of}
 use source.span.{Location, Span}
 use syntax.token.TokenKind
 use target.platform.Target
@@ -35,16 +35,10 @@ pub fn unchecked(heap: Heap, main: &Str, shapes: &Str) -> Program {
         chooser: Chooser.Root,
         release: None,
     )
-    let package = program.add_package(file(heap, "package.hype", "name = \"a.b\""), place)
-    program.add_module(package, &["main"], file(heap, "main", main)).drop()
-    program.add_module(package, &["shapes"], file(heap, "shapes", shapes)).drop()
+    let package = program.add_package(file_of(heap, "package.hype", "name = \"a.b\""), place)
+    program.add_module(package, &["main"], file_of(heap, "main", main)).drop()
+    program.add_module(package, &["shapes"], file_of(heap, "shapes", shapes)).drop()
     program
-}
-
-pub fn file(heap: Heap, name: &Str, text: &Str) -> SourceFile {
-    SourceFile.new(heap, String.from(heap, name), String.from(heap, text)) catch _ {
-        panic("a short text")
-    }
 }
 
 /// The file of the module `main`: the manifest's is before it.
