@@ -24,7 +24,7 @@ pub unsafe extern fn CreateEventW(
     is_set: i32,
     name: usize,
 ) -> isize
-pub(parent) unsafe extern fn CreateFileW(
+pub unsafe extern fn CreateFileW(
     path: *u16,
     access: u32,
     share: u32,
@@ -140,7 +140,7 @@ pub(parent) unsafe extern fn GetFullPathNameW(
 ) -> u32
 pub unsafe extern fn GetLastError() -> u32
 pub unsafe extern fn GetNumberOfConsoleInputEvents(console: isize, count: *mut u32) -> i32
-pub(parent) unsafe extern fn GetOverlappedResult(
+pub unsafe extern fn GetOverlappedResult(
     file: isize,
     overlapped: *mut u64,
     count: *mut u32,

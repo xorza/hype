@@ -4,10 +4,11 @@
 
 use core.io_error.IoError
 use core.panic.assert
+use core.path.name
 use core.ptr.from_address
 use core.target
 use core.target.Os
-use fs.{FileInfo, FileKind, OpenMode}
+use fs.{FileInfo, FileKind, OpenMode, Seen}
 use intrinsics.thread_entry
 use platform.buffer.{SIZE, new_buffer}
 use platform.{c, posix, system}
@@ -399,21 +400,72 @@ pub(parent) unsafe fn itself(path: &Str) -> Result[Itself, IoError] {
     itself_below(AT_FDCWD, path.as_bytes())
 }
 
+pub(parent) unsafe fn look(path: &Str) -> Result[Seen, IoError] {
+    let seen = look_below(AT_FDCWD, path.as_bytes())?
+    if name(path) is Some(name) && unsafe { !is_named(path, name) } {
+        fail IoError.NotFound
+    }
+    Ok(seen)
+}
+
+/// Whether the disk has what is at a path by this name, to the case of each letter.
+unsafe fn is_named(path: &Str, name: &Str) -> bool {
+    let path = posix.zero_ended(path.as_bytes())
+    // A `struct attrlist`, whose first word is a count of 5 and whose second asks for the name.
+    let wanted = [5_u32, ATTR_CMN_NAME, 0, 0, 0, 0]
+    mut buffer = new_buffer()
+    let into = buffer.as_mut_slice().as_mut_ptr()
+    unsafe {
+        let is_told = c.getattrlist(
+            path.as_slice().as_ptr(),
+            wanted.as_slice().as_ptr(),
+            into,
+            SIZE,
+            FSOPT_NOFOLLOW,
+        )
+        // How long all of it is, then from here to the name, and the name's length with the zero after it.
+        let words: *mut u32 = into.cast()
+        let at = usize.from(words.add(1).read()) + 4
+        // A disk that tells no names is asked no more.
+        is_told != 0 || posix.text_in(&buffer, at) == name.as_bytes()
+    }
+}
+
+comptime ATTR_CMN_NAME = 1_u32
+comptime FSOPT_NOFOLLOW = 1_u64
+
+pub(parent) unsafe fn look_into(
+    folder: usize,
+    give: &mut fn(&[u8], Seen) -> Result[(), IoError],
+) -> Result[(), IoError] {
+    unsafe {
+        let file = c.dirfd(folder)
+        read_entries(folder, |name, _| {
+            if name == ".".as_bytes() || name == "..".as_bytes() {
+                return Ok(())
+            }
+            match look_below(file, name) {
+                Ok(seen) => give(name, seen),
+                Err(.NotFound) => Ok(()),
+                Err(why) => fail why,
+            }
+        })
+    }
+}
+
 /// What a path that starts at an open folder leads to, but no link at its end.
 fn itself_below(folder: i32, path: &[u8]) -> Result[Itself, IoError] {
+    Ok(look_below(folder, path)?.itself())
+}
+
+fn look_below(folder: i32, path: &[u8]) -> Result[Seen, IoError] {
     let path = posix.zero_ended(path)
     mut buffer = new_buffer()
     let start = buffer.as_mut_slice().as_mut_ptr()
     unsafe {
         done(c.fstatat(folder, path.as_slice().as_ptr(), start, AT_SYMLINK_NOFOLLOW))?
         let disk: u32 = start.cast().read()
-        Ok(
-            Itself(
-                is_folder: info_of(start).kind == FileKind.Folder,
-                disk: u64.from(disk),
-                file: start.add(8).cast().read(),
-            ),
-        )
+        Ok(Seen(info: info_of(start), disk: u64.from(disk), file: start.add(8).cast().read()))
     }
 }
 

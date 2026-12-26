@@ -3,12 +3,14 @@
 @when(target.os == Os.Windows) module
 
 use core.marker.Sync
+use core.panic.panic
 use core.target
 use core.target.Os
 use platform.kernel32
+use tasks.Stopped
 use tasks.run.end_turn
 use tasks.source.Source
-use tasks.task.Task
+use tasks.task.{Task, this_task}
 use tasks.timers.{Calls, NEVER, Timer}
 use tasks.worker.Worker
 
@@ -18,8 +20,11 @@ use tasks.worker.Worker
 pub struct Operation {
     overlapped: Array[u64, 4],
     pub source: *mut Source,
-    pub task: *mut Task,
+    /// The one that waits for it.
+    pub task: Option[*mut Task],
     is_done: bool,
+    /// What ends the memory that it lies in, once it is done and nobody else does.
+    left: Option[extern fn(*mut Operation)],
 }
 
 // What threads share of it is behind the lock of its source.
@@ -27,7 +32,7 @@ unsafe impl Sync for Operation { }
 
 impl Operation {
     pub fn new(source: *mut Source, task: *mut Task) -> Operation {
-        Operation(overlapped: [0, 0, 0, 0], source:, task:, is_done: false)
+        Operation(overlapped: [0, 0, 0, 0], source:, task: Some(task), is_done: false, left: None)
     }
 
     /// Waits until the system is done with it. Where the task is stopped it is asked to end it, and has
@@ -44,7 +49,7 @@ impl Operation {
     pub async unsafe fn wait_until(at: *mut Operation, until_ns: i64) -> bool {
         unsafe {
             let source = (*at).source
-            let task = (*at).task
+            let task = (*at).task else { panic("who asked waits for it") }
             let scheduler = &*(*task).scheduler
             mut timer = Timer.new(until_ns, Calls.Task(task))
             let timer: *mut Timer = &mut timer
@@ -85,10 +90,60 @@ impl Operation {
     pub unsafe fn end(at: *mut Operation, worker: *mut Worker) {
         unsafe {
             let source = (*at).source
-            Source.locked(source, || unsafe {
+            let left = Source.locked(source, || unsafe {
                 (*at).is_done = true
-                Task.call_by((*at).task, worker)
+                if (*at).task is Some(task) {
+                    Task.call_by(task, worker)
+                }
+                (*at).left
             })
+            if left is Some(end) {
+                end(at)
+            }
+        }
+    }
+
+    /// One that nobody waits for, and that is asked for again and again. It is done until `restart`.
+    pub fn new_lasting(source: *mut Source) -> Operation {
+        Operation(overlapped: [0, 0, 0, 0], source:, task: None, is_done: true, left: None)
+    }
+
+    pub unsafe fn restart(at: *mut Operation, is_done: bool) {
+        unsafe { Source.locked((*at).source, || unsafe { (*at).is_done = is_done }) }
+    }
+
+    /// Waits until a lasting one is done. A task that is stopped leaves it as it is.
+    pub async unsafe fn attend(at: *mut Operation) -> Result[(), Stopped] {
+        let task = this_task().await()
+        unsafe {
+            Task.outside(&*task).add(1).drop()
+            defer Task.outside(&*task).sub(1).drop()
+            loop {
+                let (is_done:, is_stopped:) = Source.locked((*at).source, || unsafe {
+                    let is_done = (*at).is_done
+                    let is_stopped = Task.is_stopped(task)
+                    (*at).task = if is_done || is_stopped { None } else { Some(task) }
+                    (is_done:, is_stopped:)
+                })
+                if is_done {
+                    return Ok(())
+                }
+                if is_stopped {
+                    fail Stopped()
+                }
+                end_turn().await()
+            }
+        }
+    }
+
+    /// Has a lasting one end its memory by `end`, now or once the system is done with it, which it is asked to be.
+    pub unsafe fn leave(at: *mut Operation, end: extern fn(*mut Operation)) {
+        unsafe {
+            let is_done = Source.locked((*at).source, || unsafe {
+                (*at).left = Some(end)
+                (*at).is_done
+            })
+            if is_done { end(at) } else { Operation.cancel(at) }
         }
     }
 }

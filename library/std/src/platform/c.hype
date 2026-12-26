@@ -110,6 +110,13 @@ pub(parent) unsafe extern fn sigaltstack(new: *usize, old: usize) -> i32
 pub(parent) unsafe extern fn signal(signal: i32, action: usize) -> usize
 pub(parent) unsafe extern fn fstat(file: i32, into: *mut u8) -> i32
 pub(parent) unsafe extern fn fstatat(folder: i32, path: *u8, into: *mut u8, flags: i32) -> i32
+pub(parent) unsafe extern fn getattrlist(
+    path: *u8,
+    wanted: *u32,
+    into: *mut u8,
+    size: usize,
+    options: u64,
+) -> i32
 pub(parent) unsafe extern fn stat(path: *u8, into: *mut u8) -> i32
 pub(parent) unsafe extern fn sysconf(name: i32) -> isize
 @when(test)

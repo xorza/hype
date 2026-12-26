@@ -1,0 +1,98 @@
+// Runs a command, and again each time that something changes in a folder:
+//
+//     hype run . -- src --skip build -- hype test
+//
+// What changed stands before each run, `~` for what holds something else, `+` for what came and `-` for what went. Ctrl-C ends it.
+use args.about.About
+use args.arg.{Arg, Place, Rest}
+use args.args.Args
+use args.stop.Stop
+use args.usage_error.UsageError
+use core.alloc.Heap
+use core.io_error.IoError
+use core.string.String
+use core.vec.Vec
+use std.clock.Clock
+use std.env.Env
+use std.fs.Fs
+use std.out.Out
+use std.process.{Child, Command, Ended, Processes, find_program}
+use std.signals.Signals
+use std.tasks.Tasks
+use std.terminal.Terminal
+use std.watch.{Watch, WatchError, WatchOptions, Watches}
+
+@derive(Args)
+struct Rerun {
+    @Place @Arg(help: "The file or the folder to watch") path: String,
+    @Arg(help: "Folders of this name are not looked into", short: "s") skip: Vec[String],
+    @Rest @Arg(help: "The command") command: Vec[String],
+}
+
+comptime ABOUT: About = About(
+    name: "rerun",
+    version: "0.1.0",
+    says: "Runs a command again each time that something changes",
+)
+
+async fn main(heap: Heap) -> Result[u8, WatchError]
+        uses Clock, Env, Fs, Out, Processes, Signals, Tasks, Terminal, Watches {
+    let rerun = Rerun.from_env(heap, &ABOUT) catch stop { return stop.tell(heap) }
+    if rerun.command.is_empty() {
+        let error = UsageError.Other(String.from(heap, "there is no command: it stands after `--`"))
+        return Stop.Wrong(error: error.move(), command: String.from(heap, ABOUT.name)).tell(heap)
+    }
+    let signals = Signals.listen()
+    defer signals.close()
+    let skip = texts(heap, &rerun.skip)
+    // First, so that what changes while the command runs is told after it.
+    mut watch = Watch.start(heap, rerun.path.as_str(), WatchOptions(skip: skip.as_slice())).await()?
+    defer watch.close()
+    run(heap, &rerun.command).await()
+    loop {
+        let (left: changes, right: asked) = Tasks.race(
+            async || watch.next(heap).await(),
+            async || signals.wait().await(),
+        ).await()
+        if asked is Ok(_) {
+            return 0
+        }
+        let changes = changes.move()?
+        for change in &changes {
+            let sign = match change.kind {
+                .Created => "+",
+                .Changed => "~",
+                .Removed => "-",
+            }
+            Out.print("${sign} ${change.path}")
+        }
+        run(heap, &rerun.command).await()
+    }
+}
+
+/// Runs the command to its end, whatever that is.
+async fn run(heap: Heap, command: &Vec[String])
+        uses Env, Fs, Out, Processes, Tasks {
+    let words = texts(heap, command)
+    let words = words.as_slice()
+    let program = match find_program(heap, words[0]) {
+        Ok(Some(program)) => program.move(),
+        Ok(None) => return Out.print("${words[0]}: there is no such program"),
+        Err(why) => return Out.print("${why}"),
+    }
+    let ended: Result[Ended, IoError] = Tasks.blocking(|| {
+        Child.start(&Command(program: program.as_str(), args: &words[1..]))?.wait()
+    }).await()
+    match ended {
+        Ok(ended) => Out.print("${words[0]}: ${ended}"),
+        Err(why) => Out.print("${words[0]}: ${why}"),
+    }
+}
+
+fn texts(heap: Heap, of: &Vec[String]) -> Vec[&Str] {
+    mut texts = Vec.new(heap)
+    for text in of {
+        texts.push(text.as_str())
+    }
+    texts.move()
+}

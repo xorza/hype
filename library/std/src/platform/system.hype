@@ -11,7 +11,7 @@ use core.panic.{assert, panic}
 use core.{slice, target}
 use core.target.Os
 use core.vec.Vec
-use fs.{FileInfo, FileKind, OpenMode}
+use fs.{FileInfo, FileKind, OpenMode, Seen}
 use intrinsics.{atomic_compare_swap, atomic_load, fault_entry, start_data}
 use platform.{linux, linux_child, macos, macos_child, windows, windows_child, windows_folder}
 use process.{ChildFiles, Command, Ended, INPUT_BYTES_MAX, Pipe, Ready, Started}
@@ -456,6 +456,35 @@ pub unsafe fn itself(path: &Str) -> Result[Itself, IoError] {
             .Linux => linux.itself(path),
             .Macos => macos.itself(path),
             .Windows => windows_folder.itself(path),
+        }
+    }
+}
+
+/// Gives each name in a folder that is no link, and what `look` gives of it, but `.` and `..`.
+pub unsafe fn look_into(
+    path: &Str,
+    give: &mut fn(&[u8], Seen) -> Result[(), IoError],
+) -> Result[(), IoError] {
+    unsafe {
+        let folder = open_top(path)?
+        defer close_folder(folder)
+        comptime match target.os {
+            .Linux => linux.look_into(folder.place, give),
+            .Macos => macos.look_into(folder.place, give),
+            .Windows => windows_folder.look_into(folder.place, give),
+        }
+    }
+}
+
+/// What is at a path itself, a link and not what it leads to. Where the disk has the last name by letters of another case it is
+/// `NotFound`, so of a file that is renamed so the old name is gone.
+pub unsafe fn look(path: &Str) -> Result[Seen, IoError] {
+    check_path(path)?
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.look(path),
+            .Macos => macos.look(path),
+            .Windows => windows_folder.look(path),
         }
     }
 }

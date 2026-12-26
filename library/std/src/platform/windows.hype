@@ -38,8 +38,8 @@ comptime APPEND = 0x120114_u32
 /// The right to change what a file holds, and no more.
 comptime FILE_WRITE_DATA = 2_u32
 /// Others may read the file, write it and remove it while it is open, as on every other system.
-pub(parent) comptime SHARE_ALL = 7_u32
-pub(parent) comptime OPEN_EXISTING = 3_u32
+pub comptime SHARE_ALL = 7_u32
+pub comptime OPEN_EXISTING = 3_u32
 comptime OPEN_ALWAYS = 4_u32
 comptime CREATE_NEW = 1_u32
 pub(parent) comptime FILE_ATTRIBUTE_NORMAL = 0x80_u32
@@ -48,7 +48,7 @@ comptime FILE_ATTRIBUTE_HIDDEN = 2_u32
 comptime FILE_ATTRIBUTE_SYSTEM = 4_u32
 pub(parent) comptime FILE_ATTRIBUTE_DIRECTORY = 0x10_u32
 /// What a folder is opened with.
-pub(parent) comptime FILE_FLAG_BACKUP_SEMANTICS = 0x2000000_u32
+pub comptime FILE_FLAG_BACKUP_SEMANTICS = 0x2000000_u32
 pub(parent) comptime FILE_FLAG_OPEN_REPARSE_POINT = 0x200000_u32
 comptime MOVEFILE_REPLACE_EXISTING = 1_u32
 /// Of `FILE_INFO_BY_HANDLE_CLASS`.
@@ -170,10 +170,10 @@ impl Wide {
 pub(parent) comptime PATH_MAX = 4400_usize
 
 /// A path as UTF-16, with a zero after it.
-pub(parent) struct WidePath { units: Array[u16, PATH_MAX], len: usize }
+pub struct WidePath { units: Array[u16, PATH_MAX], len: usize }
 
 /// As the system takes it, whatever its length. `path` has less bytes than a buffer.
-pub(parent) fn new_wide_path(path: &Str) -> Result[WidePath, IoError] {
+pub fn new_wide_path(path: &Str) -> Result[WidePath, IoError] {
     mut wide = WidePath.as_written(path)
     wide.lengthen()?
     Ok(wide.move())
@@ -261,7 +261,7 @@ impl WidePath {
         &self.units[..self.len]
     }
 
-    pub(parent) fn start(self: &mut Self) -> *mut u16 {
+    pub fn start(self: &mut Self) -> *mut u16 {
         self.units.as_mut_slice().as_mut_ptr()
     }
 
@@ -274,7 +274,7 @@ impl WidePath {
 
     /// Why the system did not do what it was asked of the path. Two of its errors are of more cases
     /// than one, which the other systems tell apart.
-    pub(parent) fn error(self: &mut Self, code: u32, wanted: Wanted) -> IoError {
+    pub fn error(self: &mut Self, code: u32, wanted: Wanted) -> IoError {
         if code == ERROR_ACCESS_DENIED && wanted == Wanted.File && self.is_a_folder() {
             return IoError.IsAFolder
         }
@@ -484,7 +484,7 @@ pub(parent) unsafe fn may_run(path: &Str) -> Result[bool, IoError] {
 }
 
 /// The time a `FILETIME` is: a number of 100 nanoseconds from the start of 1601.
-fn time_of(filetime: u64) -> Time {
+pub(parent) fn time_of(filetime: u64) -> Time {
     let s = i64.from(filetime / 10_000_000) - 11_644_473_600
     Time.from_unix(s, u32.from(filetime % 10_000_000 * 100))
 }
@@ -550,7 +550,7 @@ unsafe fn close_find(find: isize) {
 comptime GIVEN_MAX = 3 * SIZE
 
 /// Gives units as UTF-8.
-pub(parent) fn give_bytes(units: &[u16], give: &mut fn(&[u8])) {
+pub fn give_bytes(units: &[u16], give: &mut fn(&[u8])) {
     mut bytes: Array[u8, GIVEN_MAX] = Array.filled(0)
     let start = bytes.as_mut_slice().as_mut_ptr()
     assert(units.len() <= bytes.len() / 3)

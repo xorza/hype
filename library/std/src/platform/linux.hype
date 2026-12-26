@@ -10,7 +10,7 @@ use core.panic.{assert, panic}
 use core.ptr.from_address
 use core.target
 use core.target.Os
-use fs.{FileInfo, FileKind, Fs, OpenMode, make_empty}
+use fs.{FileInfo, FileKind, Fs, OpenMode, Seen, make_empty}
 use intrinsics.{
     atomic_compare_swap, atomic_load, atomic_store, atomic_swap, clone, signal_return, syscall,
 }
@@ -274,16 +274,16 @@ pub(parent) unsafe fn info(path: &Str) -> Result[FileInfo, IoError] {
     mut buffer = new_buffer()
     let start = buffer.as_mut_slice().as_mut_ptr()
     unsafe { at_path(STATX, path, 0, STATX_BASIC_STATS, start.address())? }.drop()
+    Ok(unsafe { info_of(start) })
+}
+
+/// What a `struct statx` says.
+unsafe fn info_of(statx: *mut u8) -> FileInfo {
     unsafe {
-        Ok(
-            FileInfo(
-                kind: posix.kind_of(start.add(28).cast().read()),
-                size: start.add(40).cast().read(),
-                modified: Time.from_unix(
-                    start.add(112).cast().read(),
-                    start.add(120).cast().read(),
-                ),
-            ),
+        FileInfo(
+            kind: posix.kind_of(statx.add(28).cast().read()),
+            size: statx.add(40).cast().read(),
+            modified: Time.from_unix(statx.add(112).cast().read(), statx.add(120).cast().read()),
         )
     }
 }
@@ -441,20 +441,41 @@ pub(parent) unsafe fn itself(path: &Str) -> Result[Itself, IoError] {
     itself_below(AT_FDCWD, path.as_bytes())
 }
 
-/// What a path that starts at an open folder leads to, but no link at its end.
-fn itself_below(folder: i32, path: &[u8]) -> Result[Itself, IoError] {
-    what_is(folder, path, AT_SYMLINK_NOFOLLOW)
+pub(parent) unsafe fn look(path: &Str) -> Result[Seen, IoError] {
+    what_is(AT_FDCWD, path.as_bytes(), AT_SYMLINK_NOFOLLOW)
 }
 
-fn what_is(folder: i32, path: &[u8], flags: usize) -> Result[Itself, IoError] {
+pub(parent) unsafe fn look_into(
+    folder: usize,
+    give: &mut fn(&[u8], Seen) -> Result[(), IoError],
+) -> Result[(), IoError] {
+    let folder = i32.from(folder)
+    read_entries(folder, |name, _| {
+        if name == ".".as_bytes() || name == "..".as_bytes() {
+            return Ok(())
+        }
+        match what_is(folder, name, AT_SYMLINK_NOFOLLOW) {
+            Ok(seen) => give(name, seen),
+            Err(.NotFound) => Ok(()),
+            Err(why) => fail why,
+        }
+    })
+}
+
+/// What a path that starts at an open folder leads to, but no link at its end.
+fn itself_below(folder: i32, path: &[u8]) -> Result[Itself, IoError] {
+    Ok(what_is(folder, path, AT_SYMLINK_NOFOLLOW)?.itself())
+}
+
+fn what_is(folder: i32, path: &[u8], flags: usize) -> Result[Seen, IoError] {
     mut buffer = new_buffer()
     let start = buffer.as_mut_slice().as_mut_ptr()
     let into = start.address()
     unsafe { below(folder, STATX, path, flags, STATX_BASIC_STATS, into)?.drop() }
     unsafe {
         Ok(
-            Itself(
-                is_folder: posix.kind_of(start.add(28).cast().read()) == FileKind.Folder,
+            Seen(
+                info: info_of(start),
                 // The two halves of a disk's number.
                 disk: start.add(136).cast().read(),
                 file: start.add(32).cast().read(),

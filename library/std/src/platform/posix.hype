@@ -19,7 +19,7 @@ comptime NAME_TOO_LONG: i32 = if target.os == Os.Linux { 36 } else { 63 }
 comptime QUOTA: i32 = if target.os == Os.Linux { 122 } else { 69 }
 
 /// The error an `errno` stands for.
-pub(parent) fn error(code: i32) -> IoError {
+pub fn error(code: i32) -> IoError {
     match code {
         _ if code == NOT_EMPTY => IoError.NotEmpty,
         _ if code == NAME_TOO_LONG => IoError.InvalidPath,
@@ -154,16 +154,20 @@ pub(parent) fn program_path(
 
 /// The bytes of a buffer from `start` on to the first zero, which is there.
 pub(parent) fn text_in(buffer: &Buffer, start: usize) -> &[u8] {
-    let bytes = buffer.as_slice()
-    mut end = start
-    while bytes[end] != 0 {
+    until_zero(&buffer.as_slice()[start..])
+}
+
+/// The bytes before the first zero, or all.
+pub fn until_zero(bytes: &[u8]) -> &[u8] {
+    mut end = 0_usize
+    while end < bytes.len() && bytes[end] != 0 {
         end += 1
     }
-    &bytes[start..end]
+    &bytes[..end]
 }
 
 /// A path or a name, which has less bytes than a buffer, with a zero after it.
-pub(parent) fn zero_ended(path: &[u8]) -> Buffer {
+pub fn zero_ended(path: &[u8]) -> Buffer {
     mut buffer = new_buffer()
     assert(path.len() < SIZE)
     buffer.as_mut_slice()[..path.len()].copy_from(path)

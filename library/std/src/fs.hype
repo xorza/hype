@@ -15,6 +15,7 @@ use core.vec.Vec
 use new_name.make_anew
 use platform.remove_tree.remove_tree
 use platform.system
+use platform.system.Itself
 use random.Random
 use reading.{all_bytes, all_text}
 use threads.Threads
@@ -55,6 +56,20 @@ export struct FileInfo {
     /// When what it holds was last changed, as exactly as the disk keeps it: to 100 nanoseconds on Windows, to 2
     /// seconds on a memory card.
     export modified: Time,
+}
+
+/// What is at a path. Two that have one `disk` and one `file`, the numbers the system has it by, are one.
+@derive(Copy, Eq)
+export struct Seen { export info: FileInfo, export disk: u64, export file: u64 }
+
+impl Seen {
+    pub fn is_folder(self: &Self) -> bool {
+        self.info.kind == FileKind.Folder
+    }
+
+    pub fn itself(self: &Self) -> Itself {
+        Itself(is_folder: self.is_folder(), disk: self.disk, file: self.file)
+    }
 }
 
 /// The files of the system. An implementation names an open file by a number of its own, which `File`
@@ -305,12 +320,17 @@ impl Fs for SystemFs {
     }
 
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError] {
-        mut real: Option[String] = None
-        unsafe { system.real_path(path, |path| real = text_of(heap, path)) }?
-        match real.move() {
-            Some(real) => Ok(real.move()),
-            None => fail IoError.NotUtf8,
-        }
+        real_path_of(heap, path)
+    }
+}
+
+/// As `Fs.real_path` of the system.
+pub fn real_path_of(heap: Heap, path: &Str) -> Result[String, IoError] {
+    mut real: Option[String] = None
+    unsafe { system.real_path(path, |path| real = text_of(heap, path)) }?
+    match real.move() {
+        Some(real) => Ok(real.move()),
+        None => fail IoError.NotUtf8,
     }
 }
 
