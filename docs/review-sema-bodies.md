@@ -630,20 +630,9 @@ Needs: sema-bodies-5      Waits for the owner: nothing
 - [ ] `check/fit.hype:309-343`: `held_to` asks `wrapped` and then tries each coercion against the whole `Option`. Target: for `Expect.Returned(result)` the place is chosen first: `could_be(found, result)` holds the value to `result`, anything else is held by `Expect.Ty(fallible.value)` and wrapped. `given` reads the same place, by the rule of `operand_hint`. The error of a value that fits neither names the whole result. C: `check_as` and `returned` take the same order.
       Test: `tests/check/errors.hype`: the three functions of the question, each with one `Some` or `Ok` around an `Unsize`, an `Unsize` and an `Unmark`. `tests/check/err_errors.err`: "expected `Option[i32]`, found `bool`" stays.
 
-#### sema-bodies-12. No type at the end of a body holds a variable
-Files: `check.hype`, `check/fit.hype`, `program/subst.hype`, `check/infer.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `check.hype:577`: the assert looks at the outermost kind, so `Array[?0]` passes. Target: `settled(checker, ty)`: where the type still holds a variable, the program has an error, which is asserted, and the type is the error; else the type. Every type written back goes through it.
-      Test: every case of `tests/check` and the repository's packages pass with it. Beside it, a `test` in `check/resolved.hype`: a free variable inside an `Array` with an error told gives the error type.
-- [ ] `check.hype:1072`, `program/subst.hype`: both walks end in `_ => ty`, which is how `extern fn` was forgotten. Target: each names every kind and has no `_`. `holds_var` (`check/fit.hype:727-775`) asks `Types.any_part` in place of its own walk.
-      Test: none new; a kind added to `TyKind` does not compile until it is placed.
-- [ ] `check/infer.hype:20`: the one part of the checker that needs no program has no test. Target: tests in the file.
-      Test: `?0 -> ?1 -> ?2 -> i32` resolves to `i32`, and each of the three is then bound to `i32`; a chain of values that ends in an error gives `Err`; a free variable resolves to itself.
-
 #### sema-bodies-13. What is put off has one file
 Files: `check/pending.hype` (new), `check/body_tables.hype`, `check.hype`, `check/fit.hype`
-Needs: sema-bodies-12      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 
 A move with no change in behaviour, right before sema-bodies-14.
 
