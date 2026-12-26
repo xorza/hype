@@ -117,7 +117,7 @@ async fn attend(
 )
         uses Clock, Net, Random, Tasks {
     mut is_first = true
-    Tasks.serve(
+    Net.serve(
         heap,
         1,
         async || {
@@ -142,7 +142,7 @@ async fn attend_all(
         uses Clock, Net, Random, Tasks {
     Tasks.join(
         async || http.run(limits).await(),
-        async || Tasks.serve(
+        async || Net.serve(
             heap,
             HELD_COUNT_MAX,
             async || {

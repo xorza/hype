@@ -476,14 +476,6 @@ Needs: core-std-2 to core-std-5      Waits for the owner: nothing
       `windows_command.hype:15` and `windows_path.hype:10` go to `platform/utf16.hype`; `FCNTL` and `CLOSE` of `linux_child.hype:23` and `net/calls/linux.hype:16` are those of `platform/linux.hype`, made `pub`.
 - [ ] `std/runtime.hype:15`: `runtime` and `threads` name each other for `ThreadStart`. Target: `ThreadStart`, `ThreadWork`, `Placed` and `PlacedWork` in `std/thread_start.hype`, which `runtime`, `threads`, `tasks.pool`, `tasks.worker`, `tasks.scheduler` and `net.names.system` name. [Z1, the ring of two files]
 
-#### core-std-19. `tasks` no longer rests on `net`
-Files: `std/tasks.hype`, `std/net.hype`, `std/net/{family (new),address,raw_address,socket,completion}.hype`, `std/net/names/system.hype`, `std/tasks/{source,place}.hype`, `library/http/src/server.hype`, `library/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `std/tasks/source.hype:25`: `Family` is `net`'s and stands in the scheduler. Target: `net/family.hype` with its numbers.
-- [ ] `std/tasks.hype:137`: `serve` ties 39 files together, and makes a copy of the handler's frame on the heap for each item where `each` makes one for each place. Target: `Net.serve`, whose closure is kept in a `Place` that takes how its job is called: `Place.new(heap, original, run)`. The decision in `library/AGENTS.md` moves with it.
-      Whether such a closure checks under the four effects is not known; if not, only the move is made.
-      Test: 100 items through 4 places ask for 4 blocks, by the count of a bench. The rest is as it was.
-
 #### core-std-20. The idle workers as a type that is tested
 Files: `std/tasks/idle.hype` (new), `std/tasks/{scheduler,worker,poller,pool,waiters,requests,source}.hype`, `std/{given (new),tasks,threads,channel,monitor}.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -557,6 +549,9 @@ Needs: core-std-23      Waits for the owner: nothing
 
 ## Changed
 
+- **core-std-19.** A closure that a place keeps may not name the four effects, as the checker says, so `Place.new` takes no closure: each place has a copy of the
+  job and one of a closure that calls it by its type, which `each` and `serve` hand to one loop, `run_each`. A place has one block more, and an item none. The third
+  family stays `Family.Unix`, as `listen_unix` has it.
 - **core-std-17.** Of the matches that `Option.map` can stand for 88 became one. What gives back a reference into the value, as `&kept.name`, stays a match, as the result of a closure holds nothing of its own arguments
   (`DESIGN.md`, "The result of a closure that is a type parameter"), and `wayland_protocol.hype` is written by its generator.
 - **core-std-16.** `Option` writes its `cmp`, as `Some` is declared first and `None` is to be the lowest, as in Rust, OCaml and Haskell; declaring it the other way round would move the layout of every `Option`.

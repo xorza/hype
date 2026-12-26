@@ -115,7 +115,7 @@ touches no network, and the `Mux` reads and writes for it.
   for the 100 that the client was told of, as it [does not for the client](https://www.rfc-editor.org/rfc/rfc9113#section-5.1.2). A handler whose client left is told by
   its next read or write. It gives nothing, so what fails in it is its own to tell. A request closed with no answer ends its stream, or its connection of 1.1.
 - **The type of a handler declares the effects a request asks**, `uses dyn Clock, dyn Net, dyn Random, dyn Tasks`, as the connection is of the `Net` that
-  `serve` was given; [`Tasks.serve`](../AGENTS.md#tasks) runs it.
+  `serve` was given; [`Net.serve`](../AGENTS.md#tasks) runs it.
 - **What a server speaks over is an argument, `Over.Tcp` or `Over.Tls(&config)`**, so nobody serves in the clear by leaving something out. Refused: a second
   function for TLS, as Go's [`ServeTLS`](https://pkg.go.dev/net/http#Server.ServeTLS); a listener of either sort, which takes a trait for the two there are.
 - **Once the closure `until` ends, `serve` takes no more, closes the quiet connections, lets each request end for 30 s and stops the rest.** So it is given a

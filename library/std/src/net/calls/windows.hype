@@ -9,10 +9,10 @@ use core.target
 use core.target.Os
 use net.calls.{Kind, ntdll, ws2_32}
 use net.failure.Failure
+use net.family.Family
 use net.net_error.NetError
 use net.raw_address.RawAddress
 use platform.system.PIECE_MAX
-use tasks.source.Family
 
 comptime SOCK_STREAM = 1_i32
 comptime SOCK_DGRAM = 2_i32
@@ -59,11 +59,11 @@ pub unsafe fn start() -> Result[(), Failure] {
     if code != 0 { fail failure(code) } else { Ok(()) }
 }
 
-pub unsafe fn new_socket(family: i32, kind: Kind) -> Result[usize, Failure] {
+pub unsafe fn new_socket(family: Family, kind: Kind) -> Result[usize, Failure] {
     unsafe {
         start()?
         let number = if kind == Kind.Stream { SOCK_STREAM } else { SOCK_DGRAM }
-        let socket = ws2_32.WSASocketW(family, number, 0, 0, 0, FLAGS)
+        let socket = ws2_32.WSASocketW(i32.from(family.number()), number, 0, 0, 0, FLAGS)
         if socket == INVALID_SOCKET {
             fail last()
         }

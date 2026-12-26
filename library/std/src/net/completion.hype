@@ -14,12 +14,13 @@ use net.address.Address
 use net.calls.{Kind, windows}
 use net.calls.windows.{AcceptRoom, RoomAsked}
 use net.failure.Failure
+use net.family.Family
 use net.net_error.NetError
-use net.raw_address.{RawAddress, family_number}
+use net.raw_address.RawAddress
 use net.socket.{Received, close, enter, no_connection, open_stream}
 use tasks.Tasks
 use tasks.operation.Operation
-use tasks.source.{Family, Side, Source}
+use tasks.source.{Side, Source}
 use tasks.task.{spend, this_task}
 
 /// The next connection, and who made it to `from`, but for one over a path.
@@ -32,7 +33,7 @@ pub(parent) async unsafe fn accept(
         defer Source.leave(source, Side.Read)
         let family = (*source).family
         loop {
-            let socket = calls.new_socket(family_number(family), Kind.Stream)?
+            let socket = calls.new_socket(family, Kind.Stream)?
             match accept_as(source, socket, from).await() {
                 Ok(_) => return open_stream(socket, family),
                 Err(why) => {
@@ -75,7 +76,7 @@ async unsafe fn accept_as(
 pub(parent) async unsafe fn connect(to: Address) -> Result[*mut Source, NetError] {
     unsafe {
         let family = to.ip.family()
-        let source = open_stream(calls.new_socket(family_number(family), Kind.Stream)?, family)?
+        let source = open_stream(calls.new_socket(family, Kind.Stream)?, family)?
         if connect_as(source, to).await() is Err(why) {
             close(source)
             fail no_connection(why)

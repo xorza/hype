@@ -187,7 +187,7 @@ pub unsafe fn start_words() -> *mut usize {
 /// Which of the words the program starts with is what, after the number of arguments.
 comptime ARGS = 1_usize
 pub comptime VARS = 2_usize
-/// How many blocks the heap was asked for, in an executable of benches alone.
+/// How many blocks the heap was asked for, in an executable of tests or benches alone.
 pub comptime ALLOCATIONS = 3_usize
 /// The `thread_id` of the thread that panics, 0 while none does.
 pub comptime PANICKING = 4_usize

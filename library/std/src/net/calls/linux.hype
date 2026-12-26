@@ -9,6 +9,7 @@ use core.target.Os
 use intrinsics.syscall
 use net.calls.{Kind, Message}
 use net.failure.Failure
+use net.family.Family
 use net.net_error.NetError
 use net.raw_address.RawAddress
 use platform.linux.number
@@ -36,7 +37,6 @@ comptime SOCK_DGRAM = 2_usize
 /// No call waits, and a program this one starts does not get the socket.
 comptime FLAGS = 0x80800_usize
 
-comptime AF_INET = 2_i32
 comptime SIOCGIFINDEX = 0x8933_usize
 /// The bytes for the name of a link and a 0.
 comptime LINK_NAME_SIZE = 16_usize
@@ -49,9 +49,9 @@ comptime MSG_NOSIGNAL = 0x4000_usize
 /// The length of a message is told whole, however much of it had room.
 comptime MSG_TRUNC = 0x20_usize
 
-pub unsafe fn new_socket(family: i32, kind: Kind) -> Result[usize, Failure] {
+pub unsafe fn new_socket(family: Family, kind: Kind) -> Result[usize, Failure] {
     let kind = if kind == Kind.Stream { SOCK_STREAM } else { SOCK_DGRAM }
-    result(unsafe { syscall(SOCKET, usize.from(family), kind | FLAGS, 0, 0, 0, 0) })
+    result(unsafe { syscall(SOCKET, usize.from(family.number()), kind | FLAGS, 0, 0, 0, 0) })
 }
 
 pub unsafe fn set_option(
@@ -162,7 +162,7 @@ pub unsafe fn link_of(name: &Str) -> Option[u32] {
     let at = asked.as_mut_slice().as_mut_ptr().address()
     unsafe {
         // Any socket will do.
-        let socket = new_socket(AF_INET, Kind.Datagram) catch _ { return None }
+        let socket = new_socket(Family.V4, Kind.Datagram) catch _ { return None }
         let given = syscall(IOCTL, socket, SIOCGIFINDEX, at, 0, 0, 0)
         close_socket(socket)
         if given < 0 { None } else { Some(u32.from(asked[2] & 0xffff_ffff)) }

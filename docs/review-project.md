@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 130 batches with 385 items in nine areas. No question for the owner is open.
+There are 129 batches with 383 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -12,7 +12,7 @@ There are 130 batches with 385 items in nine areas. No question for the owner is
 | `backend` | `ir`, `codegen` and `link` | 27 | 79 |
 | `front` | text, syntax, formatter, errors and the editor | 10 | 29 |
 | `driver` | the driver, manifests, collections and targets | 14 | 28 |
-| `core-std` | `library/core` and `library/std` | 8 | 38 |
+| `core-std` | `library/core` and `library/std` | 7 | 36 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
 | `harness` | tests, CI, editors and documents | 24 | 78 |
 
@@ -356,7 +356,6 @@ A ring is a set of files each of which reaches every other by `use`. Files that 
 | `sema` | 149 files, 60,455 lines | `program` uses `resolve`, `check`, `mir`, `machine` | the layers below (sema-tables-10, sema-tables-11) | with every edge up cut, one ring in each folder: `program` 71 files, `check` 26, `resolve` 16, `borrowck` 4 and 3, `machine` 2 |
 | `link` | 25, 7,910 | `compiler/hype/link/src/object.hype:10`, `:15`, `:16` name `elf`, `macho`, `pe` | a free `link` in `link/src/executable.hype`; one caller, `compiler/hype/driver/src/executable.hype:53` (backend-6) | six small rings |
 | `link` | the six | constants of `dwarf`, `pdb`, `elf`, `macho` in the file that uses the parts; ids in `object.hype` that `relocation.hype:5` and `variable.hype:7` need | constants to a leaf in each folder; `Function`, `Datum`, `DatumKind`, `Import` and their ids to `src/parts.hype`; `List` and `Written` of `dwarf` to a leaf (backend-6, backend-7) | none |
-| `std` | 39, 7,484 | `library/std/src/tasks.hype:14` names `net.Net`, for `serve` alone | `serve` moves to `Net` (core-std-19); `Family` to `net/family.hype`, for `net/address.hype:10` and `net/raw_address.hype:9` | `tasks` 20, `net.calls` 4, `net.names` 2 |
 | `std` | 16, 5,503 | `fs`, `process`, `env`, `clock` call `platform.system`, which gives back their types | the effect and its types stay, the default moves to `fs/system.hype`, `process/system.hype`, `env/system.hype`, as `random/system.hype` is today (core-std-18); `Duration` to `clock/duration.hype` | with what `platform`'s files take from `platform/system.hype` in leaves: `time` and `date`, which stay |
 | `std` | 3, 1,637 | `net/network.hype:23`, `net/world_net.hype:21`, `tasks/world.hype:13` | none: a move of `World` cuts nothing | kept: the world of tests |
 | `std` | 2, 448 | `library/std/src/runtime.hype:15` uses `ThreadStart` of `threads.hype` | `ThreadStart`, `ThreadWork`, `Placed` to a file of their own (core-std-18) | none |
@@ -510,7 +509,6 @@ A version before `1.0.0` promises nothing, so none of this holds back a tag. Wha
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| core-std-19 | `tasks` no longer rests on `net` | `Tasks.serve` becomes `Net.serve`, a public name | - |
 | net-libs-18 | What a check of constant time allows is as small as it says | A check that allows too much; the keys below rest on it | - |
 | net-libs-19 | Keys are erased by a rule | Whether a key is erased is a promise | net-libs-18 |
 | net-libs-15 | Two types for whom a server and a client believe | One exported type becomes two | - |

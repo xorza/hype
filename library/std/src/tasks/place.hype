@@ -8,77 +8,96 @@ use core.ops.Destroy
 use core.slice.{from_parts, from_parts_mut}
 use erased.Erased
 
-/// The room of one run after another: a closure runs one call at a time, so each place has a copy of the
-/// one all of them run.
-pub struct Place[@must_close T] { given: Given[T], run: Box[async fn() + Send], copy: Copied[T] }
+/// The place of one run after another: where the item of the next one is put, and copies of what all of them run, as a closure
+/// runs one call at a time.
+pub struct Place[@must_close T] {
+    item: *mut T,
+    run: Box[async fn() + Send],
+    job: Copied,
+    call: Copied,
+    heap: Heap,
+}
 
-/// The item of the next run, and the copy, an `&mut async fn(T)`.
-struct Given[@must_close T] { item: *mut T, job: Erased }
+/// What a run is given: the item of its place, and the job of its place to call with it.
+pub struct Handed[@must_close T] { item: *mut T, job: Erased }
 
-/// The closure that all runs are of, an `&async fn(T) + Sync`, whatever effects its type declares.
+/// A closure that all runs are of, whatever effects its type declares.
 @derive(Copy)
-pub struct Original { job: Erased }
+pub struct Original { closure: Erased }
+
+/// A copy of one. What it holds is the original's to end.
+struct Copied { closure: Erased, heap: Heap }
+
+/// What the closure of a place holds.
+struct Begun[@must_close T] { item: *mut T, job: Erased, call: Erased }
 
 // The closure is `Sync` itself.
 unsafe impl Send for Original { }
 unsafe impl Sync for Original { }
 
+// The place writes the item before its task starts, and that alone reaches the item and the copies from then on. The closures
+// are `Sync`, so to copy one is to share it.
+unsafe impl[@must_close T: Send] Send for Begun[T] { }
+
 impl Original {
-    /// Who keeps it answers for `job` being such a closure, and there as long as each `Copied` is.
-    pub unsafe fn new(job: Erased) -> Original {
-        Original(job:)
+    /// Who keeps it answers for `closure` being a `&` to one that is `Sync`, and there as long as each `Place` is.
+    pub unsafe fn new(closure: Erased) -> Original {
+        Original(closure:)
     }
 }
 
-/// A copy of a closure, for one run after another. What it holds is the original's to end.
-pub struct Copied[@must_close T] { job: Erased, heap: Heap }
+impl Copied {
+    unsafe fn new(heap: Heap, original: Original) -> Copied {
+        unsafe {
+            // Its size is asked alike by any type.
+            let at: *mut async fn() = original.closure.get()
+            let size = at.size_of_value()
+            let copy = heap.alloc(size, at.align_of_value())
+            from_parts_mut(copy, size).copy_from(from_parts(original.closure.at(), size))
+            Copied(closure: original.closure.moved(copy), heap:)
+        }
+    }
+}
 
-// The place writes the item before its task starts, and that alone reaches both from then on. The closure
-// is `Sync`, so to copy it is to share it.
-unsafe impl[@must_close T: Send] Send for Given[T] { }
-
-impl[@must_close T] Given[T] {
-    unsafe fn take(self: &Self) -> T {
+impl[@must_close T] Handed[T] {
+    /// To be called once.
+    pub unsafe fn take(self: &Self) -> T {
         unsafe { self.item.read() }
     }
 
-    unsafe fn job(self: &Self) -> &mut async fn(T) {
+    /// An `F` is an `&mut` to the job, by the type that its `Original` was made of.
+    pub unsafe fn job[F](self: &Self) -> F {
         unsafe { self.job.get() }
     }
 }
 
-impl[@must_close T] Copied[T] {
-    pub unsafe fn new(heap: Heap, original: Original) -> Copied[T] {
-        unsafe {
-            let at: *mut async fn(T) = original.job.get()
-            let size = at.size_of_value()
-            let copy = heap.alloc(size, at.align_of_value())
-            from_parts_mut(copy, size).copy_from(from_parts(original.job.at(), size))
-            Copied(job: original.job.moved(copy), heap:)
-        }
+impl[@must_close T] Begun[T] {
+    unsafe fn call(self: &Self) -> &mut async fn(Handed[T]) {
+        unsafe { self.call.get() }
     }
 
-    /// An `F` is an `&mut` to the closure, by the type that `original` had.
-    pub unsafe fn get[F](self: &mut Self) -> F {
-        unsafe { self.job.get() }
+    fn handed(self: &Self) -> Handed[T] {
+        Handed(item: self.item, job: self.job)
     }
 }
 
 impl[@must_close T: Send] Place[T] {
-    /// One for runs of `original`, an `&async fn(T)`.
-    pub unsafe fn new(heap: Heap, original: Original) -> Place[T] {
+    /// One for runs of `job`, which `call` calls, an `&async fn(Handed[T]) + Sync`: it knows the type of `job`.
+    pub unsafe fn new(heap: Heap, job: Original, call: Original) -> Place[T] {
         unsafe {
-            let copy: Copied[T] = Copied.new(heap, original)
+            let job = Copied.new(heap, job)
+            let call = Copied.new(heap, call)
             let item: *mut T = heap.alloc(size_of[T](), align_of[T]()).cast()
-            let given = Given(item:, job: copy.job)
-            let run = Given(item:, job: copy.job)
+            let begun = Begun(item:, job: job.closure, call: call.closure)
             Place(
-                given: given.move(),
+                item:,
                 run: Box.new(heap, async move || {
-                    let job = run.job()
-                    job(run.take()).await()
+                    let call = begun.call()
+                    call(begun.handed()).await()
                 }),
-                copy: copy.move(),
+                job: job.move(),
+                call: call.move(),
+                heap:,
             )
         }
     }
@@ -86,7 +105,7 @@ impl[@must_close T: Send] Place[T] {
     /// The closure that runs the job with `item`, an `&mut async fn()`.
     pub unsafe fn start(self: &mut Self, item: T) -> Erased {
         unsafe {
-            self.given.item.write(item.move())
+            self.item.write(item.move())
             let run: &mut async fn() + Send = &mut *self.run
             Erased.new(run)
         }
@@ -95,15 +114,15 @@ impl[@must_close T: Send] Place[T] {
 
 impl[@must_close T] Destroy for Place[T] {
     fn destroy(self: &mut Self) {
-        unsafe { self.copy.heap.free(self.given.item.cast(), size_of[T](), align_of[T]()) }
+        unsafe { self.heap.free(self.item.cast(), size_of[T](), align_of[T]()) }
     }
 }
 
-impl[@must_close T] Destroy for Copied[T] {
+impl Destroy for Copied {
     fn destroy(self: &mut Self) {
         unsafe {
-            let at: *mut async fn(T) = self.job.get()
-            self.heap.free(self.job.at(), at.size_of_value(), at.align_of_value())
+            let at: *mut async fn() = self.closure.get()
+            self.heap.free(self.closure.at(), at.size_of_value(), at.align_of_value())
         }
     }
 }

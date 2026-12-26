@@ -14,11 +14,11 @@ use core.vec.Vec
 use intrinsics.heap_alloc
 use net.address.{Address, Ip}
 use net.calls.{libsystem, windows, ws2_32}
+use net.family.Family
 use net.names.ADDRESSES_MAX
 use net.net_error.NetError
-use net.raw_address.{RawAddress, family_number}
+use net.raw_address.RawAddress
 use tasks.pool.{Block, Request}
-use tasks.source.Family
 use tasks.task.{Task, this_task}
 use threads.{Placed, PlacedWork}
 
@@ -159,7 +159,8 @@ unsafe impl PlacedWork for Lookup {
 
 /// The address of one of a system's answers, where it is of a kind this library has.
 unsafe fn ip_of(info: &Info) -> Option[Ip] {
-    let is_ip = info.family == family_number(Family.V4) || info.family == family_number(Family.V6)
+    let is_ip = info.family == i32.from(Family.V4.number()) ||
+        info.family == i32.from(Family.V6.number())
     if !is_ip {
         return None
     }
@@ -206,7 +207,7 @@ test "an address that is none of IPv4 or IPv6 is passed over" {
     let address: *u8 = raw.pointer()
     mut info = Info(
         flags: 0,
-        family: family_number(Family.V4),
+        family: i32.from(Family.V4.number()),
         kind: SOCK_STREAM,
         protocol: 0,
         size: raw.len,
@@ -216,7 +217,7 @@ test "an address that is none of IPv4 or IPv6 is passed over" {
         next: 0,
     )
     assert(unsafe { ip_of(&info) } == Some(v4.ip))
-    info.family = family_number(Family.Unix)
+    info.family = i32.from(Family.Unix.number())
     assert(unsafe { ip_of(&info) } is None)
 }
 

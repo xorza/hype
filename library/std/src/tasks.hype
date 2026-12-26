@@ -12,10 +12,8 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use erased.Erased
 use given.Given
-use net.Net
-use random.Random
 use tasks.group.Group
-use tasks.place.{Copied, Original, Place}
+use tasks.place.{Handed, Original, Place}
 use tasks.pool.{Call, Request}
 use tasks.run.end_turn
 use tasks.scheduler.Scheduler
@@ -153,35 +151,12 @@ impl Tasks {
         job: &async fn(T) + Sync,
     )
             uses Tasks {
-        let original = unsafe { Original.new(Erased.new(job)) }
-        mut places: Vec[Place[T]] = Vec.new(heap)
-        Tasks.repeat(heap, at_most, async |nth| {
-            let item = next().await()?
-            if nth == places.len() {
-                places.push(unsafe { Place.new(heap, original) })
-            }
-            Some(Job(closure: unsafe { places[nth].start(item.move()) }))
-        }).await()
-    }
-
-    /// As `each`, for a library that hands what it has opened to its caller, as a server does each request: `job` is the
-    /// caller's, and what it is given may ask the clock, the network, chance and the tasks that the library uses. Each run asks for
-    /// a little of `heap`.
-    export async fn serve[@must_close T: Send](
-        heap: Heap,
-        at_most: usize,
-        next: &mut async fn() -> Option[T],
-        job: &async fn(T) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
-    )
-            uses Clock, Net, Random, Tasks {
-        let original = unsafe { Original.new(Erased.new(job)) }
-        Tasks.each(heap, at_most, next, async |item| {
-            mut copy: Copied[T] = unsafe { Copied.new(heap, original) }
-            let job: &mut async fn(T) uses dyn Clock, dyn Net, dyn Random, dyn Tasks = unsafe {
-                copy.get()
-            }
-            job(item.move()).await()
-        }).await()
+        unsafe {
+            run_each(heap, at_most, next, Original.new(Erased.new(job)), async |handed| unsafe {
+                let job: &mut async fn(T) = handed.job()
+                job(handed.take()).await()
+            }).await()
+        }
     }
 
     /// What `job` gives, whose waits are stopped once `time` has passed. An error it gives after that is
@@ -228,6 +203,27 @@ async fn run_both[@must_close A: Send, @must_close B: Send](
     let to_b = unsafe { Given.new(&mut b) }
     Tasks.both(async || to_a.put(left().await()), async || to_b.put(right().await()), until).await()
     (left: result_of(a.move()), right: result_of(b.move()))
+}
+
+/// Runs `call` with each item and with `job`, of which each place has a copy of its own. `call` knows the type of `job`, and hands it
+/// the effects this one says nothing of.
+pub async unsafe fn run_each[@must_close T: Send](
+    heap: Heap,
+    at_most: usize,
+    next: &mut async fn() -> Option[T],
+    job: Original,
+    call: &async fn(Handed[T]) + Sync,
+)
+        uses Tasks {
+    let call = unsafe { Original.new(Erased.new(call)) }
+    mut places: Vec[Place[T]] = Vec.new(heap)
+    Tasks.repeat(heap, at_most, async |nth| {
+        let item = next().await()?
+        if nth == places.len() {
+            places.push(unsafe { Place.new(heap, job, call) })
+        }
+        Some(Job(closure: unsafe { places[nth].start(item.move()) }))
+    }).await()
 }
 
 /// Runs `job`, for which there is no time, with a turn's operations for itself. `deadline` stops it once its turn ends.

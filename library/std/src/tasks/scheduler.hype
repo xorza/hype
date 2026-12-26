@@ -14,6 +14,7 @@ use core.target
 use core.target.Os
 use erased.Erased
 use intrinsics.{atomic_compare_swap, atomic_load}
+use net.family.Family
 use platform.system
 use runtime
 use tasks.group.Group
@@ -22,7 +23,7 @@ use tasks.pool.Pool
 use tasks.queue.Queue
 use tasks.requests.Requests
 use tasks.scope.Scope
-use tasks.source.{Family, Source}
+use tasks.source.Source
 use tasks.task.{Task, is_at}
 use tasks.timers.{NEVER, Timer, Timers}
 use tasks.worker.Worker

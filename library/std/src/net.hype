@@ -1,13 +1,15 @@
 //! The network. What waits is `async`, with no plain twin.
 
 use channel.Channel
-use clock.Duration
+use clock.{Clock, Duration}
 use core.alloc.Heap
+use core.marker.{Send, Sync}
 use core.panic.{assert, panic}
 use core.sync.Mutex
 use core.target
 use core.target.Os
 use core.vec.Vec
+use erased.Erased
 use net.address.{Address, Ip}
 use net.calls.Kind
 use net.{completion, names, readiness, socket}
@@ -15,7 +17,9 @@ use net.keep_alive.KeepAlive
 use net.net_error.NetError
 use net.raw_address.RawAddress
 use net.socket.{Accepted, Bound, Received, source_of}
-use tasks.{SystemTasks, Tasks}
+use random.Random
+use tasks.{SystemTasks, Tasks, run_each}
+use tasks.place.Original
 
 /// The sockets of the system. An implementation names an open one by a number of its own, which
 /// `TcpListener` and `TcpStream` alone pass to it. Its operations are `&Self`, so tasks share it.
@@ -113,6 +117,24 @@ impl Net {
         let to = to.reached()
         let number = Net.connect_tcp(to).await()?
         Ok(TcpStream(number:, peer: to, net: Net))
+    }
+
+    /// As `Tasks.each`, for a library that hands what it has opened to its caller, as a server does each request: `job` is the
+    /// caller's, and what it is given may ask the clock, the network, chance and the tasks that the library uses.
+    export async fn serve[@must_close T: Send](
+        heap: Heap,
+        at_most: usize,
+        next: &mut async fn() -> Option[T],
+        job: &async fn(T) uses dyn Clock, dyn Net, dyn Random, dyn Tasks + Sync,
+    )
+            uses Clock, Net, Random, Tasks {
+        unsafe {
+            run_each(heap, at_most, next, Original.new(Erased.new(job)), async |handed| unsafe {
+                let job: &mut async fn(T) uses dyn Clock, dyn Net, dyn Random, dyn Tasks =
+                    handed.job()
+                job(handed.take()).await()
+            }).await()
+        }
     }
 }
 

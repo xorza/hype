@@ -1,5 +1,6 @@
 //! The `Net` of a `World`: its tasks wait for the sockets of a network in memory.
 
+use bench.allocation_count
 use channel.Channel
 use clock.{Clock, Duration}
 use core.alloc.Heap
@@ -649,7 +650,7 @@ async fn hand_out(
 )
         uses Clock, Net, Random, Tasks {
     mut left = 3_u32
-    Tasks.serve(
+    Net.serve(
         heap,
         2,
         async || {
@@ -711,6 +712,46 @@ test "what a library opened is its caller's to use, in a run for each" fn(heap: 
     assert(now.load() == 3)
     // 2 + 4 + 6
     assert(sum.load() == 12)
+}
+
+/// How many blocks a run of `count` items asks for, four at once, each of which adds its number to `sum`.
+@when(test)
+async fn blocks_asked(heap: Heap, count: u32, sum: &Atomic[u32]) -> u64
+        uses Clock, Net, Random, Tasks {
+    let before = allocation_count()
+    mut nth = 0_u32
+    Net.serve(
+        heap,
+        4,
+        async || {
+            nth += 1
+            (nth <= count).then(|| nth)
+        },
+        async |item| {
+            // So four are there at once.
+            Tasks.sleep(Duration.from_ms(1)).await().drop()
+            sum.add(item).drop()
+        },
+    ).await()
+    allocation_count() - before
+}
+
+test "a server asks for memory for each place and not for each item" fn(heap: Heap)
+        uses Random, Tasks {
+    let world = World.new(heap, Weather.USUAL)
+    let sum: Atomic[u32] = Atomic.new(0)
+    with Net = world.net() {
+        with Clock = world.clock() {
+            world.run(async || {
+                let four = blocks_asked(heap, 4, &sum).await()
+                assert(four > 0)
+                assert(blocks_asked(heap, 100, &sum).await() == four)
+                assert(blocks_asked(heap, 1, &sum).await() < four)
+            })
+        }
+    }
+    // 1 + 2 + 3 + 4, 1 + 2 + .. + 100 and 1
+    assert(sum.load() == 10 + 5_050 + 1)
 }
 
 @when(test)

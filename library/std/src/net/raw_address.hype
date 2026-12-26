@@ -6,18 +6,10 @@ use core.string.String
 use core.target
 use core.target.Os
 use net.address.{Address, Ip}
-use tasks.source.Family
+use net.family.{AF_INET, AF_INET6, Family}
 
 /// Its bytes, at a multiple of 8, with the room every system has for any, a `sockaddr_storage`.
 pub struct RawAddress { words: Array[u64, 16], pub len: u32 }
-
-comptime AF_UNIX = 1_u8
-comptime AF_INET = 2_u8
-comptime AF_INET6 = match target.os {
-    .Linux => 10_u8,
-    .Macos => 30,
-    .Windows => 23,
-}
 
 comptime SIZE_V4 = 16_usize
 comptime SIZE_V6 = 28_usize
@@ -25,19 +17,6 @@ comptime SIZE_V6 = 28_usize
 /// The bytes of a `sockaddr_un`: after two that tell the kind is the path, and a 0.
 comptime SIZE_UNIX: usize = if target.os == Os.Macos { 106 } else { 110 }
 comptime PATH_START = 2_usize
-
-/// The number a system has for a kind of address.
-pub(parent) fn family_number(family: Family) -> i32 {
-    i32.from(kind(family))
-}
-
-fn kind(family: Family) -> u8 {
-    match family {
-        .V4 => AF_INET,
-        .V6 => AF_INET6,
-        .Unix => AF_UNIX,
-    }
-}
 
 impl RawAddress {
     /// Room for any.
@@ -120,9 +99,9 @@ impl RawAddress {
         self.len = u32.from(size)
         if target.os == Os.Macos {
             self.put(0, u8.from(size))
-            self.put(1, kind(family))
+            self.put(1, family.number())
         } else {
-            self.put(0, kind(family))
+            self.put(0, family.number())
         }
     }
 

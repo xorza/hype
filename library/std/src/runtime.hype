@@ -20,7 +20,7 @@ struct Runtime { pools: u64 }
 @lang(runtime_alloc)
 fn runtime_alloc(state: *mut Runtime, size: usize, align: usize) -> Option[*mut u8] {
     unsafe {
-        comptime if bench {
+        comptime if bench || test {
             system.count_one(system.shared_word(system.ALLOCATIONS))
         }
         match started(state) {

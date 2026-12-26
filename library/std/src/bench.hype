@@ -106,7 +106,7 @@ impl Reading {
 }
 
 /// How many blocks this program has asked its heap for.
-fn allocation_count() -> u64 {
+pub fn allocation_count() -> u64 {
     unsafe { atomic_load(system.shared_word(system.ALLOCATIONS)) }
 }
 
