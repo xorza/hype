@@ -5,11 +5,11 @@ Windows and what a person does to them. `Desktop.run` calls the program with a `
 
 `windows.hype` is what each system does for a session, a trait, and `system.hype` alone tells the systems apart. What they have in common
 stands beside the two: `pace.hype`, when a window is drawn, `news.hype`, what its program is still to be told of it, `mouse.hype`, what the
-pointer is over, `main_keys.hype`, the numbers of the first keys, and `utf16.hype`, places in a text that a system counts in units of 16 bits. `linux/desktop.hype`
+pointer is over, `pads.hype`, what of a gamepad is news, `main_keys.hype`, the numbers of the first keys, and `utf16.hype`, places in a text that a system counts in units of 16 bits. `linux/desktop.hype`
 has the connection and the loop, `linux/toplevel.hype` one window by its objects, and `linux/shape.hype`, which asks the system for
 nothing, how large it is and when it is drawn. `linux/seat.hype` has what a person has at hand, a file for each device, `linux/data_device.hype` what comes from other
 programs, by the clipboard and as they drag it, and
-`linux/layout.hype` what the keys of their layout give, by libxkbcommon. `linux/title_bar.hype` is the title bar where the program
+`linux/layout.hype` what the keys of their layout give, by libxkbcommon. `linux/bus/` speaks D-Bus and knows nothing of windows, and `linux/portal.hype` asks the desktop by it. `linux/title_bar.hype` is the title bar where the program
 has to draw it, and `linux/bar_look.hype` its picture and what is where on it.
 
 `win32/win32_windows.hype` has the window function and the loop, and `win32/frame.hype` one window. A file stands beside them for each thing that a
@@ -68,6 +68,15 @@ window, and a file stands beside them for each thing that a person has at hand.
 - **On Linux gamepads come from the kernel, by evdev**, and `inotify` tells what is plugged in, as Wayland has nothing for them. `pad_layout.hype` goes by the kernel's rules, and by what older drivers do as SDL
   knows it: but for Sony's and Nintendo's they say North of the button of an Xbox's X, which is at the west. Refused for now: [SDL's list](https://github.com/mdqinc/SDL_GameControllerDB) of 1,600 gamepads that say their
   buttons in another order. Cost: an old or a cheap one is told of with its buttons in another order, or not at all.
+- **Files are picked in the system's own dialog, asked for by a call and answered by an event**, as the clipboard is, and an answer comes always: with no path where the person closed it or the system has no dialog. Refused: a call
+  that waits, by which the window behind the dialog is not drawn; an event that says why there is no path, as a program does the same for each.
+- **One for a window at a time, which it stands before.** A second is a panic, as a person who has the first before them cannot have asked for it.
+- **A kind of dialog has what it alone needs**, as `Save` has a name. A filter is a help and no promise, so a program looks at what it opens. `Save` gives the path as the system does, which may have put the filter's extension after the name:
+  the system asked the person about a file of that path, and not of one that a program makes of it.
+- **There is no box with a message.** Linux has none for programs, and one that the program draws is the same everywhere.
+- **Dialogs on Linux are the desktop's, by the [portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html)**, over a D-Bus of our own that has what the portal takes. Refused: libdbus, one more library to have at hand; GTK, which brings its
+  own loop. `Session.has` asks the desktop the first time and waits for it, 2 seconds at the most, as a desktop may have to start who shows them. An older portal than of version 3 cannot ask for a folder and counts as none.
+- **Nothing is told to those who read a screen aloud.** The user's choice: not now. It comes with a library for what is in a window, of which this one knows nothing.
 - **Cursors are the system's own, by [`cursor-shape`](https://wayland.app/protocols/cursor-shape-v1)**, which every compositor in the
   [table](../../docs/research/2026-12-26-windows-and-gpu.md#wayland) has. Refused: to load the person's theme where one lacks it.
 - **`Session.has` says what a desktop lacks, and a call for it does nothing**, so a program asks only where it shows something else instead.
@@ -118,6 +127,8 @@ window, and a file stands beside them for each thing that a person has at hand.
   `\n`.
 - **Files are dropped by [`IDropTarget`](https://learn.microsoft.com/en-us/windows/win32/api/oleidl/nn-oleidl-idroptarget)**, an object of COM of the library's own, for which the first window that takes files has the
   thread call `OleInitialize`. Refused: `WM_DROPFILES`, which says nothing before the drop. It is counted, as Windows may let go of it after the window is closed.
+- **Dialogs are [`IFileDialog`](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nn-shobjidl_core-ifiledialog)**, which holds the thread until the person is done, so the loop shows it once the program is done with the event it asked in, and tells the program from within
+  as it does while a window is resized. Refused: a thread for each, as SDL has, which has to be ended with its window from another one. Cost: of two windows' dialogs, the first that is closed is told once the second is too.
 - **`tests/window/desktop.py` does as a person does**, by `SendInput`, on a real desktop, as Windows tells nobody else what is on the screen. Two
   things can't be done from outside and are tests of the package: another scale, and where the caret of a method of input is.
 
@@ -159,6 +170,8 @@ window, and a file stands beside them for each thing that a person has at hand.
 - **Files are dropped by the view's own [`NSDraggingDestination`](https://developer.apple.com/documentation/appkit/nsdraggingdestination)**, and AppKit tells no view of them that did not ask.
 - **Gamepads come by [`GCController`](https://developer.apple.com/documentation/gamecontroller/gccontroller)**, which calls on the first thread. It says nothing to a program that is not at the front, so each is
   read anew as a window gets the keys.
+- **A dialog is a sheet before its window**, by [`beginSheetModalForWindow:`](https://developer.apple.com/documentation/appkit/nssavepanel/beginsheetmodal(for:completionhandler:)), so the loop goes on as ever. It has no title, so what is asked for stands in it as a message, and no place to pick a
+  filter, so it takes the files of all of them.
 - **There is no touch**, as no Mac has a screen that is touched.
 - **`tests/window/mac_desktop.py` gives the program its events from inside**, by a library that is loaded into it, as macOS lets nobody post them from outside without the
   person's leave. It reads the window as the system shows it, or, on a screen that is off, the picture that was presented.

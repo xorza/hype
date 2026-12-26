@@ -1,0 +1,364 @@
+//! The desktop's dialogs for files, by the [portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.FileChooser.html).
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.cmp.min
+use core.deque.Deque
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.string.String
+use core.target
+use core.target.Os
+use core.vec.Vec
+use event.Event
+use file_dialog.{FileDialog, FileDialogKind, FileFilter}
+use linux.bus.connection.Connection
+use linux.bus.message.{Body, Message, Method}
+use linux.bus.writer.{Writer, shown}
+use linux.uri_list.path_of
+use platform.linux.system
+use platform.linux.system.pollfd
+use platform.linux.wayland_protocol.ZxdgExportedV2
+use std.hex
+use window.WindowId
+
+pub struct Portal {
+    heap: Heap,
+    bus: Connection,
+    /// What this program is called on the bus, once the bus said it.
+    name: Option[String],
+    /// The number of the call that asks which version of the dialogs there is.
+    version_asked: u32,
+    /// Whether there are dialogs, once that is known.
+    has_files: Option[bool],
+    asked: Vec[Asked],
+}
+
+struct Asked {
+    window: WindowId,
+    /// The number of the call.
+    serial: u32,
+    /// The object that tells of the answer.
+    path: String,
+    /// By it the desktop knows the window, for as long as the dialog is there.
+    exported: Option[ZxdgExportedV2],
+}
+
+/// The first version by which a folder can be asked for, of 2020.
+comptime VERSION_MIN = 3_u32
+/// How long the desktop has to say whether it has dialogs. It may have to start who shows them.
+comptime SETTLE_MS_MAX = 2_000_u64
+
+comptime BUS = "org.freedesktop.DBus"
+comptime BUS_PATH = "/org/freedesktop/DBus"
+comptime DESKTOP = "org.freedesktop.portal.Desktop"
+comptime DESKTOP_PATH = "/org/freedesktop/portal/desktop"
+comptime CHOOSER = "org.freedesktop.portal.FileChooser"
+comptime REQUEST = "org.freedesktop.portal.Request"
+/// The bus gives the number 1 to the first call.
+comptime HELLO_SERIAL = 1_u32
+
+impl Portal {
+    /// None where the person has no bus.
+    pub fn open(heap: Heap) -> Option[Portal] {
+        mut bus = Connection.open(heap)?
+        let of_bus = |name: &Str, takes: &Str| {
+            Method(of: BUS, path: BUS_PATH, interface: BUS, name:, takes:)
+        }
+        bus.call(&of_bus("Hello", ""), &[]).drop()
+        // The second is told where the desktop's program is gone, which then answers no more.
+        for rule in &[
+            "type='signal',sender='${DESKTOP}',interface='${REQUEST}',member='Response'",
+            "type='signal',sender='${BUS}',member='NameOwnerChanged',arg0='${DESKTOP}'",
+        ] {
+            mut body = Writer.new(heap)
+            body.text(String.from(heap, *rule).as_str())
+            bus.call(&of_bus("AddMatch", "s"), body.bytes.as_slice()).drop()
+        }
+        mut body = Writer.new(heap)
+        body.text(CHOOSER)
+        body.text("version")
+        let version_asked = bus.call(
+            &Method(
+                of: DESKTOP,
+                path: DESKTOP_PATH,
+                interface: "org.freedesktop.DBus.Properties",
+                name: "Get",
+                takes: "ss",
+            ),
+            body.bytes.as_slice(),
+        )
+        Some(
+            Portal(
+                heap:,
+                bus: bus.move(),
+                name: None,
+                version_asked:,
+                has_files: None,
+                asked: Vec.new(heap),
+            ),
+        )
+    }
+
+    /// Gives back what the compositor holds for the dialogs, which the desktop closes as the bus tells it that the program is gone.
+    pub unsafe fn end(self: Self) {
+        for asked in &self.asked {
+            unsafe { asked.end() }
+        }
+    }
+
+    pub fn watch(self: &Self, files: &mut Vec[pollfd]) {
+        files.push(self.bus.watch())
+    }
+
+    /// Whether the desktop has dialogs, for which it is waited the first time.
+    pub fn has_files(self: &mut Self, events: &mut Deque[Event]) -> bool {
+        let end_ns = system.monotonic_ns() + SETTLE_MS_MAX * 1_000_000
+        while self.has_files is None {
+            let now_ns = system.monotonic_ns()
+            if now_ns >= end_ns {
+                return false
+            }
+            mut file = self.bus.watch()
+            let left_ms = i32.from((end_ns - now_ns + 999_999) / 1_000_000)
+            unsafe { system.poll(&mut file, 1, left_ms) }.drop()
+            if !self.go_on(events) {
+                self.has_files = Some(false)
+            }
+        }
+        self.has_files == Some(true)
+    }
+
+    pub fn has_asked(self: &Self, window: WindowId) -> bool {
+        self.asked.iter().any(|it| it.window == window)
+    }
+
+    /// Asks for files, once `has_files` said that it can. `handle` is what the compositor calls the window for others, or nothing.
+    pub fn ask(
+        self: &mut Self,
+        window: WindowId,
+        handle: &Str,
+        exported: Option[ZxdgExportedV2],
+        dialog: &FileDialog,
+    ) {
+        mut token: Array[u8, 16] = Array.filled(0)
+        let count = unsafe { system.getrandom(token.as_mut_slice().as_mut_ptr(), 16, 0) }
+        // The kernel gives as few as these at once.
+        assert(count == 16)
+        let token = String.from(self.heap, "hype_${hex.of(token.as_slice())}")
+        let name = match &self.name {
+            Some(name) => name.as_str(),
+            None => panic("`has_files` was not asked"),
+        }
+        let path = request_path(self.heap, name, token.as_str())
+        let body = body_of(self.heap, handle, token.as_str(), dialog)
+        let method = Method(
+            of: DESKTOP,
+            path: DESKTOP_PATH,
+            interface: CHOOSER,
+            name: if dialog.kind is .Save(_) { "SaveFile" } else { "OpenFile" },
+            takes: "ssa{sv}",
+        )
+        let serial = self.bus.call(&method, body.bytes.as_slice())
+        self.asked.push(Asked(window:, serial:, path: path.move(), exported:))
+    }
+
+    /// Takes away the dialog of a window that is closed.
+    pub unsafe fn forget(self: &mut Self, window: WindowId) {
+        let at = self.asked.iter().position(|it| it.window == window) else { return }
+        let asked = self.asked.remove(at)
+        let close = Method(
+            of: DESKTOP,
+            path: asked.path.as_str(),
+            interface: REQUEST,
+            name: "Close",
+        )
+        self.bus.call(&close, &[]).drop()
+        // At once, as the program may end now. Where the bus is gone, `go_on` hears of it.
+        self.bus.send() catch _ { }
+        unsafe { asked.end() }
+    }
+
+    /// Whether the bus is still there. Where it is not, each dialog is answered with nothing.
+    pub fn go_on(self: &mut Self, events: &mut Deque[Event]) -> bool {
+        let Portal(heap:, bus:, name:, version_asked:, has_files:, asked:) = self
+        let result = bus.go_on(|_bus, message| match message {
+            .Reply(to:, body:) if *to == HELLO_SERIAL => *name = text_of(*heap, body),
+            .Reply(to:, body:) if *to == *version_asked => {
+                *has_files = Some(name is Some(_) && version_of(body) >= VERSION_MIN)
+            },
+            .Error(to) if *to == *version_asked => *has_files = Some(false),
+            .Error(to) => finish(asked, events, |it| it.serial == *to, Vec.new(*heap)),
+            .Signal(path:, name: "Response", body:, ..) => {
+                finish(asked, events, |it| it.path.as_str() == *path, chosen(*heap, body))
+            },
+            .Signal(name: "NameOwnerChanged", body:, ..) if is_gone(body) => {
+                while !asked.is_empty() {
+                    finish(asked, events, |_| true, Vec.new(*heap))
+                }
+            },
+            _ => { },
+        })
+        if result is Ok(_) {
+            return true
+        }
+        while !asked.is_empty() {
+            finish(asked, events, |_| true, Vec.new(*heap))
+        }
+        false
+    }
+}
+
+impl Asked {
+    unsafe fn end(self: &Self) {
+        if self.exported is Some(exported) {
+            unsafe { exported.destroy() }
+        }
+    }
+}
+
+/// Tells what came of the first of which `is_it` holds, if any.
+fn finish(
+    asked: &mut Vec[Asked],
+    events: &mut Deque[Event],
+    is_it: &fn(&Asked) -> bool,
+    paths: Vec[String],
+) {
+    let at = asked.iter().position(|it| is_it(it)) else { return }
+    let asked = asked.remove(at)
+    unsafe { asked.end() }
+    events.push_back(Event.FilesChosen(window: asked.window, paths: paths.move()))
+}
+
+/// The object of an answer, by the [portal's rule](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Request.html).
+fn request_path(heap: Heap, name: &Str, token: &Str) -> String {
+    let sender = name.strip_prefix(':') else { name }
+    let sender = sender.replace(heap, '.', "_")
+    String.from(heap, "${DESKTOP_PATH}/request/${sender}/${token}")
+}
+
+fn body_of(heap: Heap, handle: &Str, token: &Str, dialog: &FileDialog) -> Writer {
+    mut body = Writer.new(heap)
+    if handle.is_empty() {
+        body.text("")
+    } else {
+        body.text(String.from(heap, "wayland:${handle}").as_str())
+    }
+    body.text(dialog.title)
+    let options = body.start(8)
+    body.entry("handle_token", "s")
+    body.text(token)
+    match dialog.kind {
+        .Open => { },
+        .OpenMany => {
+            body.entry("multiple", "b")
+            body.number(1)
+        },
+        .Save(name) => {
+            body.entry("current_name", "s")
+            body.text(name)
+        },
+        .Folder => {
+            body.entry("directory", "b")
+            body.number(1)
+        },
+    }
+    if !dialog.folder.is_empty() {
+        body.entry("current_folder", "ay")
+        let bytes = body.start(1)
+        body.bytes.push_all(dialog.folder.as_bytes())
+        body.byte(0)
+        body.end(bytes)
+    }
+    if !dialog.filters.is_empty() && !(dialog.kind is .Folder) {
+        body.entry("filters", "a(sa(us))")
+        let filters = body.start(8)
+        for filter in dialog.filters {
+            write_filter(heap, &mut body, filter)
+        }
+        body.end(filters)
+    }
+    body.end(options)
+    body.move()
+}
+
+fn write_filter(heap: Heap, body: &mut Writer, filter: &FileFilter) {
+    body.align(8)
+    body.text(filter.name)
+    let patterns = body.start(8)
+    // Each is a 0 for a pattern of names, and the pattern.
+    if filter.extensions.is_empty() {
+        body.align(8)
+        body.number(0)
+        body.text("*")
+    }
+    for extension in filter.extensions {
+        mut pattern = String.from(heap, "*.")
+        // Patterns tell letters of one case from those of the other.
+        for letter in extension.chars() {
+            let (small:, large:) = (small: letter.to_ascii_lower(), large: letter.to_ascii_upper())
+            if small == large {
+                pattern.append(letter)
+            } else {
+                pattern.append("[${small}${large}]")
+            }
+        }
+        body.align(8)
+        body.number(0)
+        body.text(pattern.as_str())
+    }
+    body.end(patterns)
+}
+
+fn text_of(heap: Heap, body: &Body) -> Option[String] {
+    mut reader = body.read("s")?
+    Some(String.from(heap, reader.text()?))
+}
+
+/// 0 where it says none.
+fn version_of(body: &Body) -> u32 {
+    mut reader = body.read("v") else { return 0 }
+    if reader.signature() != Some("u") {
+        return 0
+    }
+    reader.number() else 0
+}
+
+/// Whether a name on the bus has nobody any more: its old owner is told, and then the new one.
+fn is_gone(body: &Body) -> bool {
+    mut reader = body.read("sss") else { return false }
+    reader.skip("ss") is Some(_) && reader.text() == Some("")
+}
+
+/// The paths that an answer names, none where the person closed the dialog.
+fn chosen(heap: Heap, body: &Body) -> Vec[String] {
+    mut paths = Vec.new(heap)
+    // What came before it broke is not what the person chose.
+    if read_chosen(heap, body, &mut paths) is None {
+        paths.clear()
+    }
+    paths
+}
+
+fn read_chosen(heap: Heap, body: &Body, paths: &mut Vec[String]) -> Option[()] {
+    mut reader = body.read("ua{sv}")?
+    let is_done = reader.number()? == 0
+    let end = reader.list(8)?
+    while is_done && reader.is_before(end) {
+        reader.align(8)?
+        let name = reader.text()?
+        let types = reader.signature()?
+        if name == "uris" && types == "as" {
+            let uris_end = reader.list(4)?
+            while reader.is_before(uris_end) {
+                if path_of(heap, reader.text()?) is Some(path) {
+                    paths.push(path.move())
+                }
+            }
+        } else {
+            reader.skip(types)?
+        }
+    }
+    Some(())
+}

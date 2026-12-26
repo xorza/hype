@@ -47,6 +47,9 @@ export enum Event {
     /// They were dropped, and are to be read and left as they are. One whose path is no UTF-8, or that is on no disk, is not among
     /// them.
     FilesDropped(window: WindowId, place: Place, paths: Vec[String]),
+    /// What the person picked in the dialog of `Window.ask_files`, and nothing where they closed it. One whose path is no UTF-8 is not
+    /// among them.
+    FilesChosen(window: WindowId, paths: Vec[String]),
     /// What `Session.ask_clipboard` asked for: None where the clipboard has no text, or it cannot be read.
     ClipboardRead(text: Option[String]),
     /// A gamepad is there, by what its maker or its driver calls it, once `Session.listen_to_pads` was called. This and that it
@@ -86,6 +89,7 @@ impl Event {
             .FilesOver(window:, ..) => Some(*window),
             .FilesLeft(window) => Some(*window),
             .FilesDropped(window:, ..) => Some(*window),
+            .FilesChosen(window:, ..) => Some(*window),
             .ClipboardRead(_) => None,
             .PadPlugged(..) => None,
             .PadUnplugged(_) => None,

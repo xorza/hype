@@ -5,6 +5,7 @@
 use core.target
 use core.target.Os
 use cursor.Cursor
+use macos.file_panel.Panel
 use macos.shared_window.SharedWindow
 use macos.text_input.KeptArea
 use monitor.MonitorId
@@ -29,6 +30,8 @@ pub struct Frame {
     pub cursor: Cursor,
     /// Where the person types in it.
     pub text_area: Option[KeptArea],
+    /// The dialog for files that is before it.
+    pub panel: Option[Panel],
     pub state: WindowState,
     pub wish: Wish,
 }

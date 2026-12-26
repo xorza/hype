@@ -1,0 +1,153 @@
+//! The system's dialogs for files, each a sheet before its window.
+
+@when(target.os == Os.Macos) module
+
+use core.alloc.Heap
+use core.marker.Copy
+use core.mem.{replace, size_of}
+use core.panic.assert
+use core.target
+use core.target.Os
+use core.vec.Vec
+use event.Event
+use file_dialog.{FileDialog, FileDialogKind}
+use macos.drag.paths_of
+use macos.mac_windows.in_pool
+use macos.session_state.State
+use platform.macos.app_kit.AppKitMethods
+use platform.macos.metal.BlockDescriptor
+use platform.macos.objective_c.{Id, MethodTable, class, objc_release, objc_retain, owner_of}
+use platform.macos.save_panel.{NSModalResponseOK, PanelHandler, PanelMethods, _NSConcreteStackBlock}
+
+/// One that is shown, an `NSSavePanel` or an `NSOpenPanel`.
+@derive(Copy)
+pub struct Panel { id: Id, is_save: bool }
+
+comptime DESCRIPTOR: BlockDescriptor = BlockDescriptor(size: HANDLER_SIZE)
+comptime HANDLER_SIZE = 48_usize
+
+/// Shows one before `window`, whose `view` finds the session once the person is done with it.
+pub unsafe fn show(methods: &AppKitMethods, window: Id, view: Id, dialog: &FileDialog) -> Panel {
+    assert(size_of[PanelHandler]() == HANDLER_SIZE)
+    let ask = PanelMethods.load()
+    unsafe {
+        let panel = match dialog.kind {
+            .Save(_) => (ask.savePanel.call)(class("NSSavePanel\0"), ask.savePanel.name),
+            _ => (ask.openPanel.call)(class("NSOpenPanel\0"), ask.openPanel.name),
+        }
+        match dialog.kind {
+            .Open => { },
+            .OpenMany => {
+                let set = ask.setAllowsMultipleSelection_
+                (set.call)(panel, set.name, true)
+            },
+            .Save(name) => {
+                let name = methods.object.string(name)
+                let set = ask.setNameFieldStringValue_
+                (set.call)(panel, set.name, name)
+                objc_release(name)
+            },
+            .Folder => {
+                let files = ask.setCanChooseFiles_
+                (files.call)(panel, files.name, false)
+                let folders = ask.setCanChooseDirectories_
+                (folders.call)(panel, folders.name, true)
+                let new = ask.setCanCreateDirectories_
+                (new.call)(panel, new.name, true)
+            },
+        }
+        // A sheet has no title.
+        if !dialog.title.is_empty() {
+            let title = methods.object.string(dialog.title)
+            (ask.setMessage_.call)(panel, ask.setMessage_.name, title)
+            objc_release(title)
+        }
+        if !dialog.folder.is_empty() {
+            let folder = methods.object.string(dialog.folder)
+            let make = ask.fileURLWithPath_isDirectory_
+            let url = (make.call)(class("NSURL\0"), make.name, folder, true)
+            (ask.setDirectoryURL_.call)(panel, ask.setDirectoryURL_.name, url)
+            objc_release(folder)
+        }
+        set_types(methods, &ask, panel, dialog)
+        let handler = PanelHandler(
+            isa: &_NSConcreteStackBlock,
+            invoke: closed,
+            descriptor: &DESCRIPTOR,
+            view: objc_retain(view),
+            panel: objc_retain(panel),
+        )
+        let begin = ask.beginSheetModalForWindow_completionHandler_
+        (begin.call)(panel, begin.name, window, &handler)
+        Panel(id: panel, is_save: dialog.kind is .Save(_))
+    }
+}
+
+/// A panel shows the files of all filters, as it has no place to pick one of them.
+unsafe fn set_types(methods: &AppKitMethods, ask: &PanelMethods, panel: Id, dialog: &FileDialog) {
+    if dialog.filters.is_empty() || dialog.kind is .Folder {
+        return
+    }
+    for filter in dialog.filters {
+        if filter.extensions.is_empty() {
+            return
+        }
+    }
+    unsafe {
+        let types = methods.object.of(class("NSMutableArray\0"))
+        for filter in dialog.filters {
+            for extension in filter.extensions {
+                let extension = methods.object.string(*extension)
+                let make = ask.typeWithFilenameExtension_
+                let made = (make.call)(class("UTType\0"), make.name, extension)
+                objc_release(extension)
+                if made.number != 0 {
+                    (ask.addObject_.call)(types, ask.addObject_.name, made)
+                }
+            }
+        }
+        (ask.setAllowedContentTypes_.call)(panel, ask.setAllowedContentTypes_.name, types)
+        objc_release(types)
+    }
+}
+
+/// Takes the panel away, of a window that is closed.
+pub unsafe fn end(window: Id, panel: Panel) {
+    let ask = PanelMethods.load()
+    unsafe { (ask.endSheet_.call)(window, ask.endSheet_.name, panel.id) }
+}
+
+extern fn closed(handler: *PanelHandler, answer: isize) {
+    unsafe {
+        let (view:, panel:) = (view: (*handler).view, panel: (*handler).panel)
+        // The window may be closed by now.
+        if owner_of(view) is Some(owner) {
+            let state: *mut State = owner.cast()
+            in_pool(|| unsafe { tell(state, view, panel, answer == NSModalResponseOK) })
+        }
+        objc_release(panel)
+        objc_release(view)
+    }
+}
+
+unsafe fn tell(state: *mut State, view: Id, panel: Id, is_chosen: bool) {
+    unsafe {
+        let at = (*state).position(view) else { return }
+        let frame = &mut (*state).windows[at]
+        let window = frame.news.id
+        let is_save = replace(&mut frame.panel, None) is Some(shown) && shown.is_save
+        let heap = (*state).heap
+        let methods = &(*state).methods
+        let ask = PanelMethods.load()
+        let paths = if !is_chosen {
+            Vec.new(heap)
+        } else if is_save {
+            let list = methods.object.arrayWithObject_
+            let url = (ask.URL.call)(panel, ask.URL.name)
+            paths_of(heap, methods, (list.call)(class("NSArray\0"), list.name, url))
+        } else {
+            paths_of(heap, methods, (ask.URLs.call)(panel, ask.URLs.name))
+        }
+        (*state).events.push_back(Event.FilesChosen(window:, paths: paths.move()))
+    }
+}

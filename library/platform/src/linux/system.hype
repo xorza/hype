@@ -27,6 +27,10 @@ export unsafe extern "libc.so.6" fn mmap(
     offset: i64,
 ) -> *mut u8
 export unsafe extern "libc.so.6" fn munmap(at: *mut u8, len: usize) -> i32
+export unsafe extern "libc.so.6" fn socket(family: i32, kind: i32, protocol: i32) -> i32
+export unsafe extern "libc.so.6" fn connect(file: i32, to: *sockaddr_un, len: u32) -> i32
+export unsafe extern "libc.so.6" fn send(file: i32, from: *u8, len: usize, flags: i32) -> isize
+export unsafe extern "libc.so.6" fn getrandom(to: *mut u8, len: usize, flags: u32) -> isize
 /// The value that ends with a zero, which stays where nobody changes the environment.
 export unsafe extern "libc.so.6" fn getenv(name: *u8) -> Option[*u8]
 unsafe extern "libc.so.6" fn clock_gettime(clock: i32, now: *mut timespec) -> i32
@@ -40,8 +44,20 @@ export struct pollfd { export fd: i32, export events: u16, export revents: u16 =
 @derive(Copy)
 export struct timespec { export tv_sec: i64, export tv_nsec: i64 }
 
+/// The path ends where its len says, or at a zero.
+@layout(c)
+@derive(Copy)
+export struct sockaddr_un {
+    export sun_family: u16 = 1,
+    export sun_path: Array[u8, 108] = Array.filled(0),
+}
+
 export comptime POLLIN = 1_u16
 export comptime POLLOUT = 4_u16
+export comptime AF_UNIX = 1_i32
+export comptime SOCK_STREAM = 1_i32
+export comptime SOCK_CLOEXEC = 0o2_000_000_i32
+export comptime MSG_NOSIGNAL = 0x4000_i32
 export comptime EINTR = 4_i32
 export comptime EAGAIN = 11_i32
 export comptime EFD_CLOEXEC = 0o2_000_000_i32

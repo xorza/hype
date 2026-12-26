@@ -1,0 +1,146 @@
+//! What is used of the shell's objects, by the names of `shobjidl_core.h`: the dialogs for files. A function that is not used is a number, for its place.
+
+@when(target.os == Os.Windows) module
+
+use core.marker.Copy
+use core.target
+use core.target.Os
+use windows.ole32.GUID
+
+export comptime CLSID_FileOpenDialog = GUID(
+    Data1: 0xdc1c_5a9c,
+    Data2: 0xe88a,
+    Data3: 0x4dde,
+    Data4: [0xa5, 0xa1, 0x60, 0xf8, 0x2a, 0x20, 0xae, 0xf7],
+)
+export comptime CLSID_FileSaveDialog = GUID(
+    Data1: 0xc0b4_e2f3,
+    Data2: 0xba21,
+    Data3: 0x4773,
+    Data4: [0x8d, 0xba, 0x33, 0x5e, 0xc9, 0x46, 0xeb, 0x8b],
+)
+export comptime IID_IFileDialog = GUID(
+    Data1: 0x42f8_5136,
+    Data2: 0xdb7e,
+    Data3: 0x439c,
+    Data4: [0x85, 0xf1, 0xe4, 0x07, 0x5d, 0x13, 0x5f, 0xc8],
+)
+export comptime IID_IFileOpenDialog = GUID(
+    Data1: 0xd57c_7288,
+    Data2: 0xd4ad,
+    Data3: 0x4768,
+    Data4: [0xbe, 0x02, 0x9d, 0x96, 0x95, 0x32, 0xd9, 0x60],
+)
+export comptime IID_IShellItem = GUID(
+    Data1: 0x4382_6d1e,
+    Data2: 0xe718,
+    Data3: 0x42ee,
+    Data4: [0xbc, 0x55, 0xa1, 0xe2, 0x61, 0xc3, 0x7b, 0xfe],
+)
+
+export comptime FOS_OVERWRITEPROMPT = 0x2_u32
+export comptime FOS_NOCHANGEDIR = 0x8_u32
+export comptime FOS_PICKFOLDERS = 0x20_u32
+export comptime FOS_FORCEFILESYSTEM = 0x40_u32
+export comptime FOS_ALLOWMULTISELECT = 0x200_u32
+export comptime FOS_PATHMUSTEXIST = 0x800_u32
+export comptime FOS_FILEMUSTEXIST = 0x1000_u32
+export comptime SIGDN_FILESYSPATH = 0x8005_8000_u32
+
+/// A kind of files: what the person reads, and `*.png;*.jpg`.
+@layout(c)
+@derive(Copy)
+export struct COMDLG_FILTERSPEC { export pszName: *u16, export pszSpec: *u16 }
+
+/// One of `CLSID_FileOpenDialog` or `CLSID_FileSaveDialog`.
+@layout(c)
+export struct IFileDialog { export lpVtbl: *IFileDialogVtbl }
+
+@layout(c)
+export struct IFileDialogVtbl {
+    export QueryInterface: extern fn(*mut IFileDialog, *GUID, *mut Option[*mut u8]) -> i32,
+    export AddRef: extern fn(*mut IFileDialog) -> u32,
+    export Release: extern fn(*mut IFileDialog) -> u32,
+    /// It comes back once the person is done with it, and has the messages of all windows taken meanwhile.
+    export Show: extern fn(*mut IFileDialog, isize) -> i32,
+    export SetFileTypes: extern fn(*mut IFileDialog, u32, *COMDLG_FILTERSPEC) -> i32,
+    export SetFileTypeIndex: usize,
+    export GetFileTypeIndex: usize,
+    export Advise: usize,
+    export Unadvise: usize,
+    export SetOptions: extern fn(*mut IFileDialog, u32) -> i32,
+    export GetOptions: usize,
+    export SetDefaultFolder: usize,
+    export SetFolder: extern fn(*mut IFileDialog, *mut IShellItem) -> i32,
+    export GetFolder: usize,
+    export GetCurrentSelection: usize,
+    export SetFileName: extern fn(*mut IFileDialog, *u16) -> i32,
+    export GetFileName: usize,
+    export SetTitle: extern fn(*mut IFileDialog, *u16) -> i32,
+    export SetOkButtonLabel: usize,
+    export SetFileNameLabel: usize,
+    export GetResult: extern fn(*mut IFileDialog, *mut Option[*mut IShellItem]) -> i32,
+    export AddPlace: usize,
+    export SetDefaultExtension: extern fn(*mut IFileDialog, *u16) -> i32,
+    /// `Show` comes back with this result.
+    export Close: extern fn(*mut IFileDialog, i32) -> i32,
+    export SetClientGuid: usize,
+    export ClearClientData: usize,
+    export SetFilter: usize,
+}
+
+/// What one that opens files is besides.
+@layout(c)
+export struct IFileOpenDialog { export lpVtbl: *IFileOpenDialogVtbl }
+
+@layout(c)
+export struct IFileOpenDialogVtbl {
+    export QueryInterface: usize,
+    export AddRef: usize,
+    export Release: extern fn(*mut IFileOpenDialog) -> u32,
+    /// Those of an `IFileDialog`.
+    unused: Array[usize, 24],
+    export GetResults: extern fn(*mut IFileOpenDialog, *mut Option[*mut IShellItemArray]) -> i32,
+    export GetSelectedItems: usize,
+}
+
+@layout(c)
+export struct IShellItemArray { export lpVtbl: *IShellItemArrayVtbl }
+
+@layout(c)
+export struct IShellItemArrayVtbl {
+    export QueryInterface: usize,
+    export AddRef: usize,
+    export Release: extern fn(*mut IShellItemArray) -> u32,
+    export BindToHandler: usize,
+    export GetPropertyStore: usize,
+    export GetPropertyDescriptionList: usize,
+    export GetAttributes: usize,
+    export GetCount: extern fn(*mut IShellItemArray, *mut u32) -> i32,
+    export GetItemAt: extern fn(*mut IShellItemArray, u32, *mut Option[*mut IShellItem]) -> i32,
+    export EnumItems: usize,
+}
+
+@layout(c)
+export struct IShellItem { export lpVtbl: *IShellItemVtbl }
+
+@layout(c)
+export struct IShellItemVtbl {
+    export QueryInterface: usize,
+    export AddRef: usize,
+    export Release: extern fn(*mut IShellItem) -> u32,
+    export BindToHandler: usize,
+    export GetParent: usize,
+    /// The text ends with a zero, and goes to `CoTaskMemFree`.
+    export GetDisplayName: extern fn(*mut IShellItem, u32, *mut Option[*mut u16]) -> i32,
+    export GetAttributes: usize,
+    export Compare: usize,
+}
+
+/// What is at a path, which ends with a zero and has `\` between its names.
+export unsafe extern "shell32.dll" fn SHCreateItemFromParsingName(
+    path: *u16,
+    context: usize,
+    kind: *GUID,
+    made: *mut Option[*mut IShellItem],
+) -> i32

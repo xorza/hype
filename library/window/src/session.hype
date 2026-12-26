@@ -8,6 +8,7 @@ use cursor.Cursor
 use desktop_error.DesktopError
 use event.Event
 use feature.Feature
+use file_dialog.FileDialog
 use monitor.{Monitor, MonitorId}
 use platform.surface.{Pixels, Surface}
 use pointer.Place
@@ -178,6 +179,10 @@ impl Windows for Told {
     }
 
     fn set_text_area(self: &mut Self, _window: WindowId, _area: Option[&TextArea]) {
+        unreachable()
+    }
+
+    fn ask_files(self: &mut Self, _window: WindowId, _dialog: &FileDialog) {
         unreachable()
     }
 

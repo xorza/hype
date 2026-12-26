@@ -24,7 +24,7 @@ pub fn paths_of(heap: Heap, list: &Str) -> Vec[String] {
 }
 
 /// By the [URLs of files](https://www.freedesktop.org/wiki/Specifications/file-uri-spec/), whose machine is this one where none is named.
-fn path_of(heap: Heap, url: &Str) -> Option[String] {
+pub fn path_of(heap: Heap, url: &Str) -> Option[String] {
     let place = url.strip_prefix("file:")?
     let path = match place.strip_prefix("//") {
         Some(named) => match named.strip_prefix("localhost") {

@@ -1,4 +1,5 @@
-//! What is used of `ole32.dll`, by the names of its headers: how one program drags something to another.
+//! What is used of `ole32.dll`, by the names of its headers: how one program drags something to another, and
+//! how an object is made.
 //!
 //! An object of COM is a pointer to a struct whose first field is the table of its functions, each of which takes the object first.
 
@@ -11,6 +12,7 @@ use core.target.Os
 
 export comptime S_OK = 0_i32
 export comptime E_NOINTERFACE = i32.wrapping_from(0x8000_4002_u32)
+export comptime CLSCTX_INPROC_SERVER = 1_u32
 export comptime CF_HDROP = 15_u16
 export comptime DVASPECT_CONTENT = 1_u32
 export comptime TYMED_HGLOBAL = 1_u32
@@ -86,6 +88,15 @@ export struct IDropTargetVtbl {
 /// For the thread that calls it, whose messages are to be taken from then on.
 export unsafe extern "ole32.dll" fn OleInitialize(unused: usize) -> i32
 export unsafe extern "ole32.dll" fn OleUninitialize()
+/// Makes an object of a class, whose table is that of `kind`.
+export unsafe extern "ole32.dll" fn CoCreateInstance(
+    class: *GUID,
+    outer: usize,
+    context: u32,
+    kind: *GUID,
+    made: *mut Option[*mut u8],
+) -> i32
+export unsafe extern "ole32.dll" fn CoTaskMemFree(memory: *mut u8)
 /// `target` is an object with the table `IDropTargetVtbl`.
 export unsafe extern "ole32.dll" fn RegisterDragDrop(window: isize, target: *mut u8) -> i32
 export unsafe extern "ole32.dll" fn ReleaseStgMedium(medium: *mut STGMEDIUM)

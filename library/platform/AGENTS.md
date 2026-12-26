@@ -4,7 +4,7 @@ What the systems' libraries declare of windows and of the GPU, for `hype.window`
 sources are [here](../../docs/research/2026-12-26-windows-and-gpu.md). A program uses none of its modules: it lists `hype.platform` in its
 `allow_unsafe`, and that is all.
 
-`vulkan` is of Linux and Windows. `linux/` is libwayland, its protocols, the kernel's devices of input, and how a library is opened as the program runs, and `windows/` the same of
+`vulkan` is of Linux and Windows. `linux/` is libwayland, its protocols, the kernel's devices of input and its sockets, and how a library is opened as the program runs, and `windows/` the same of
 Windows. `macos/` is Metal, AppKit and what stands below them, and how their objects are called. A Mac has no Vulkan of its own, and `Loader.open` gives `NotSupported` there.
 
 - **One package, with a module for each library of a system**, as both others need a type that a window is presented by, and a program lists one name for

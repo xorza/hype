@@ -1,0 +1,213 @@
+//! Values of a message that another program wrote, which may be wrong in any way.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.convert.From
+use core.panic.assert
+use core.target
+use core.target.Os
+use linux.bus.writer.Writer
+
+/// None where a value is not there or is not what it is to be. It starts at a multiple of 8 of a message.
+pub struct Reader { bytes: &[u8], at: usize = 0 }
+
+/// The deepest that values are in each other, twice what the specification has for lists.
+comptime DEPTH_MAX = 64_usize
+
+impl Reader {
+    pub fn new(bytes: &[u8]) -> Reader {
+        Reader(bytes:)
+    }
+
+    pub fn align(self: &mut Self, to: usize) -> Option[()] {
+        self.at += (to - self.at % to) % to
+        if self.at <= self.bytes.len() { Some(()) } else { None }
+    }
+
+    pub fn byte(self: &mut Self) -> Option[u8] {
+        let value = *self.bytes.get(self.at)?
+        self.at += 1
+        Some(value)
+    }
+
+    pub fn number(self: &mut Self) -> Option[u32] {
+        self.align(4)?
+        mut value = 0_u32
+        for nth in 0_u32..4 {
+            value |= u32.from(self.byte()?) << (nth * 8)
+        }
+        Some(value)
+    }
+
+    /// Of a text, a path or a list of bytes.
+    fn take(self: &mut Self, len: usize) -> Option[&[u8]] from inner(self) {
+        if len > self.bytes.len() - self.at {
+            return None
+        }
+        let start = self.at
+        self.at += len
+        Some(&self.bytes[start..self.at])
+    }
+
+    pub fn text(self: &mut Self) -> Option[&Str] from inner(self) {
+        let len = usize.from(self.number()?)
+        self.ended_text(len)
+    }
+
+    pub fn signature(self: &mut Self) -> Option[&Str] from inner(self) {
+        let len = usize.from(self.byte()?)
+        self.ended_text(len)
+    }
+
+    fn ended_text(self: &mut Self, len: usize) -> Option[&Str] from inner(self) {
+        let text = Str.from_bytes(self.take(len)?)?
+        if self.byte()? == 0 { Some(text) } else { None }
+    }
+
+    /// Where a list ends that starts here, whose parts are each at a multiple of `align`.
+    pub fn list(self: &mut Self, align: usize) -> Option[usize] {
+        let len = usize.from(self.number()?)
+        self.align(align)?
+        if len <= self.bytes.len() - self.at { Some(self.at + len) } else { None }
+    }
+
+    pub fn is_before(self: &Self, end: usize) -> bool {
+        self.at < end
+    }
+
+    /// Goes past values of these types.
+    pub fn skip(self: &mut Self, types: &Str) -> Option[()] {
+        self.skip_all(types.as_bytes(), 0)
+    }
+
+    fn skip_all(self: &mut Self, types: &[u8], depth: usize) -> Option[()] {
+        mut types = types
+        while !types.is_empty() {
+            let len = len_of_first(types, 0)?
+            self.skip_one(&types[..len], depth)?
+            types = &types[len..]
+        }
+        Some(())
+    }
+
+    fn skip_one(self: &mut Self, one: &[u8], depth: usize) -> Option[()] {
+        if depth == DEPTH_MAX {
+            return None
+        }
+        match char.from(one[0]) {
+            'y' => self.take(1)?.drop(),
+            'n' | 'q' => {
+                self.align(2)?
+                self.take(2)?.drop()
+            },
+            'b' | 'i' | 'u' | 'h' => self.number()?.drop(),
+            'x' | 't' | 'd' => {
+                self.align(8)?
+                self.take(8)?.drop()
+            },
+            's' | 'o' => self.text()?.drop(),
+            'g' => self.signature()?.drop(),
+            'v' => {
+                let types = self.signature()?
+                // A variant has one value.
+                if len_of_first(types.as_bytes(), 0)? != types.len() {
+                    return None
+                }
+                self.skip_all(types.as_bytes(), depth + 1)?
+            },
+            '(' | '{' => {
+                self.align(8)?
+                self.skip_all(&one[1..one.len() - 1], depth + 1)?
+            },
+            'a' => {
+                let align = align_of(one[1])?
+                self.at = self.list(align)?
+            },
+            _ => return None,
+        }
+        Some(())
+    }
+}
+
+fn align_of(type_: u8) -> Option[usize] {
+    match char.from(type_) {
+        'y' | 'g' | 'v' => Some(1),
+        'n' | 'q' => Some(2),
+        'b' | 'i' | 'u' | 'h' | 's' | 'o' | 'a' => Some(4),
+        'x' | 't' | 'd' | '(' | '{' => Some(8),
+        _ => None,
+    }
+}
+
+/// How many letters the first type of `types` has.
+fn len_of_first(types: &[u8], depth: usize) -> Option[usize] {
+    if depth == DEPTH_MAX {
+        return None
+    }
+    let close = match char.from(*types.first()?) {
+        'a' => return Some(1 + len_of_first(&types[1..], depth + 1)?),
+        '(' => ')',
+        '{' => '}',
+        _ => return Some(1),
+    }
+    mut at = 1_usize
+    while char.from(*types.get(at)?) != close {
+        at += len_of_first(&types[at..], depth + 1)?
+    }
+    Some(at + 1)
+}
+
+test "what is written is read, and every part of it that is cut is not" fn(heap: Heap) {
+    mut writer = Writer.new(heap)
+    writer.byte(9)
+    writer.text("é")
+    let list = writer.start(8)
+    writer.entry("one", "as")
+    let texts = writer.start(4)
+    writer.text("x")
+    writer.text("")
+    writer.end(texts)
+    writer.entry("two", "(yv)")
+    writer.align(8)
+    writer.byte(1)
+    writer.signature("ay")
+    let bytes = writer.start(1)
+    writer.byte(2)
+    writer.end(bytes)
+    writer.end(list)
+    writer.number(77)
+    let whole = writer.bytes.as_slice()
+    for len in 0..whole.len() + 1 {
+        mut reader = Reader.new(&whole[..len])
+        let last = if reader.skip("ysa{sv}") is Some(_) { reader.number() } else { None }
+        assert(last == if len == whole.len() { Some(77) } else { None })
+    }
+    mut reader = Reader.new(whole)
+    assert(reader.byte() == Some(9))
+    assert(reader.text() == Some("é"))
+    let end = reader.list(8) else { return assert(false) }
+    assert(reader.align(8) is Some(_))
+    assert(reader.text() == Some("one"))
+    assert(reader.signature() == Some("as"))
+    let texts = reader.list(4) else { return assert(false) }
+    assert(reader.text() == Some("x"))
+    assert(reader.is_before(texts))
+    assert(reader.text() == Some(""))
+    assert(!reader.is_before(texts))
+    assert(reader.is_before(end))
+}
+
+test "types that are none, and those that never end, are not gone past" {
+    let zeros: Array[u8, 64] = Array.filled(0)
+    for types in &["z", "(", "(u", "a", "a{", "a{su", ")", "(a)"] {
+        assert(Reader.new(&zeros).skip(*types) is None)
+    }
+    // A variant in a variant, on and on.
+    mut deep: Array[u8, 512] = Array.filled(0)
+    for nth in 0_usize..170 {
+        deep[nth * 3] = 1
+        deep[nth * 3 + 1] = 118
+    }
+    assert(Reader.new(&deep).skip("v") is None)
+}

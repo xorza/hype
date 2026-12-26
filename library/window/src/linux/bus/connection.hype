@@ -1,0 +1,150 @@
+//! A connection with the bus of the person's session, over which nothing is waited for.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.{mem, target}
+use core.target.Os
+use core.vec.Vec
+use linux.bus.{address, message}
+use linux.bus.message.{Broken, Message, Method}
+use linux.pipe.{File, TURN_LEN, is_later}
+use platform.linux.system
+use platform.linux.system.pollfd
+
+pub struct Connection {
+    heap: Heap,
+    file: File,
+    /// What is to be sent, and how much of it was.
+    out: Vec[u8],
+    sent: usize,
+    /// What came of a message that is not whole.
+    came: Vec[u8],
+    /// Whether the bus said who this is to it, before which it is sent no message.
+    is_open: bool,
+    serial: u32,
+}
+
+/// The bus learns who this is from the system, and is told nothing that it would only compare, as
+/// [systemd](https://github.com/systemd/systemd/blob/main/src/libsystemd/sd-bus/bus-socket.c) does it. A person has another number within some sandboxes.
+comptime GREETING = "\0AUTH EXTERNAL\r\nDATA\r\nBEGIN\r\n"
+/// The longest line that a bus greets with.
+comptime LINE_MAX = 4_096_usize
+
+impl Connection {
+    /// None where the person has no bus.
+    pub fn open(heap: Heap) -> Option[Connection] {
+        mut out: Vec[u8] = Vec.new(heap)
+        out.push_all(GREETING.as_bytes())
+        Some(
+            Connection(
+                heap:,
+                file: address.connect(heap)?,
+                out: out.move(),
+                sent: 0,
+                came: Vec.new(heap),
+                is_open: false,
+                serial: 0,
+            ),
+        )
+    }
+
+    /// Has a method called, whose answer has the number that this gives.
+    pub fn call(self: &mut Self, method: &Method, body: &[u8]) -> u32 {
+        self.serial += 1
+        message.write_call(self.heap, &mut self.out, self.serial, method, body)
+        self.serial
+    }
+
+    pub fn watch(self: &Self) -> pollfd {
+        let has_more = self.sent < self.sent_max()
+        let events = if has_more { system.POLLIN | system.POLLOUT } else { system.POLLIN }
+        pollfd(fd: self.file.number, events:)
+    }
+
+    fn sent_max(self: &Self) -> usize {
+        if self.is_open { self.out.len() } else { GREETING.len() }
+    }
+
+    /// Sends what it can and tells `take` of what came.
+    pub fn go_on(self: &mut Self, take: &mut fn(&mut Connection, &Message)) -> Result[(), Broken] {
+        let len = self.came.len()
+        self.came.resize(len + TURN_LEN, 0)
+        let room = &mut self.came.as_mut_slice()[len..]
+        let count = unsafe { system.read(self.file.number, room.as_mut_ptr(), TURN_LEN) }
+        // Before what is called below, which goes by why that failed.
+        let has_ended = count == 0 || count < 0 && !is_later()
+        self.came.truncate(len + if count > 0 { usize.from(count) } else { 0 })
+        if has_ended {
+            fail Broken()
+        }
+        self.greet()?
+        if self.is_open {
+            self.read_messages(take)?
+        }
+        self.send()
+    }
+
+    /// Reads the lines up to the one that takes this in.
+    fn greet(self: &mut Self) -> Result[(), Broken] {
+        while !self.is_open {
+            let end = self.came.as_slice().position(&10) else {
+                if self.came.len() > LINE_MAX {
+                    fail Broken()
+                }
+                return Ok(())
+            }
+            let line = &self.came.as_slice()[..end + 1]
+            if line.starts_with("OK ".as_bytes()) {
+                self.is_open = true
+            } else if line != "DATA\r\n".as_bytes() {
+                fail Broken()
+            }
+            self.forget(end + 1)
+        }
+    }
+
+    fn read_messages(
+        self: &mut Self,
+        take: &mut fn(&mut Connection, &Message),
+    ) -> Result[(), Broken] {
+        // What is told of is apart, as who is told may call.
+        let came = mem.replace(&mut self.came, Vec.new(self.heap))
+        mut at = 0_usize
+        while message.len_of(&came.as_slice()[at..])? is Some(len) && len <= came.len() - at {
+            take(self, &message.read(&came.as_slice()[at..at + len])?)
+            at += len
+        }
+        self.came = came.move()
+        self.forget(at)
+    }
+
+    /// Takes away the first `count` of the bytes that came.
+    fn forget(self: &mut Self, count: usize) {
+        let len = self.came.len()
+        self.came.as_mut_slice().copy_within(count..len, 0)
+        self.came.truncate(len - count)
+    }
+
+    /// The rest goes once there is room for it.
+    pub fn send(self: &mut Self) -> Result[(), Broken] {
+        while self.sent < self.sent_max() {
+            let left = &self.out.as_slice()[self.sent..self.sent_max()]
+            let number = self.file.number
+            let count = unsafe {
+                system.send(number, left.as_ptr(), left.len(), system.MSG_NOSIGNAL)
+            }
+            if count < 0 {
+                if is_later() {
+                    return Ok(())
+                }
+                fail Broken()
+            }
+            self.sent += usize.from(count)
+        }
+        if self.is_open {
+            self.out.clear()
+            self.sent = 0
+        }
+    }
+}

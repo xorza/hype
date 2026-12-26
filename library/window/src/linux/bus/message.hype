@@ -1,0 +1,233 @@
+//! What goes over a bus, by its [specification](https://dbus.freedesktop.org/doc/dbus-specification.html#message-protocol).
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.convert.From
+use core.fmt.Show
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.target
+use core.target.Os
+use core.vec.Vec
+use linux.bus.reader.Reader
+use linux.bus.writer.{Writer, shown}
+
+/// What a method is called by.
+@derive(Copy)
+pub struct Method {
+    pub of: &Str,
+    pub path: &Str,
+    pub interface: &Str,
+    pub name: &Str,
+    /// The types of what it is given.
+    pub takes: &Str = "",
+}
+
+/// What came.
+pub enum Message {
+    Reply(to: u32, body: Body),
+    /// A call that failed.
+    Error(to: u32),
+    Signal(path: &Str, interface: &Str, name: &Str, body: Body),
+    /// Another program's call, or something of a later version.
+    Other,
+}
+
+/// Values, and their types.
+@derive(Copy)
+pub struct Body { types: &Str, bytes: &[u8] }
+
+/// The bus is gone, or it breaks what it is to keep to, after which nothing that it says can be read.
+@derive(Copy, Eq, Show)
+pub struct Broken { }
+
+comptime START_SIZE = 16_usize
+/// The longest that a message may be.
+comptime LEN_MAX = 134_217_728_usize
+
+comptime CALL = 1_u8
+comptime REPLY = 2_u8
+comptime ERROR = 3_u8
+comptime SIGNAL = 4_u8
+
+comptime PATH = 1_u8
+comptime INTERFACE = 2_u8
+comptime MEMBER = 3_u8
+comptime REPLY_SERIAL = 5_u8
+comptime DESTINATION = 6_u8
+comptime SIGNATURE = 8_u8
+
+impl Body {
+    /// None where it has other types, or more of them.
+    pub fn read(self: Self, types: &Str) -> Option[Reader] {
+        if self.types == types { Some(Reader.new(self.bytes)) } else { None }
+    }
+}
+
+/// Writes a call to `out`, by a number that is not 0. `body` was written by a `Writer` of its own.
+pub fn write_call(heap: Heap, out: &mut Vec[u8], serial: u32, method: &Method, body: &[u8]) {
+    mut writer = Writer.new(heap)
+    // Its bytes are of a little machine, it has no flags, and is of the first version.
+    writer.bytes.push_all(&[108, CALL, 0, 1])
+    writer.number(u32.from(body.len()))
+    writer.number(serial)
+    let fields = writer.start(8)
+    for (code:, type_:, value:) in &[
+        (code: PATH, type_: "o", value: method.path),
+        (code: DESTINATION, type_: "s", value: method.of),
+        (code: INTERFACE, type_: "s", value: method.interface),
+        (code: MEMBER, type_: "s", value: method.name),
+    ] {
+        writer.align(8)
+        writer.byte(*code)
+        writer.signature(*type_)
+        writer.text(*value)
+    }
+    if !method.takes.is_empty() {
+        writer.align(8)
+        writer.byte(SIGNATURE)
+        writer.signature("g")
+        writer.signature(method.takes)
+    }
+    writer.end(fields)
+    writer.align(8)
+    out.push_all(writer.bytes.as_slice())
+    out.push_all(body)
+}
+
+/// How long the message is that starts `bytes`, or None where too little of it is there to say so.
+pub fn len_of(bytes: &[u8]) -> Result[Option[usize], Broken] {
+    if bytes.len() < START_SIZE {
+        return Ok(None)
+    }
+    // Another machine's order of bytes is on no bus of this one.
+    if bytes[0] != 108 || bytes[3] != 1 {
+        fail Broken()
+    }
+    mut reader = Reader.new(&bytes[4..START_SIZE])
+    let (body:, fields:) = match reader.number(), reader.number(), reader.number() {
+        Some(body), Some(_), Some(fields) => (body: usize.from(body), fields: usize.from(fields)),
+        _, _, _ => panic("they are all there"),
+    }
+    let len = START_SIZE + (fields + 7) / 8 * 8 + body
+    if len > LEN_MAX {
+        fail Broken()
+    }
+    Ok(Some(len))
+}
+
+/// Reads a whole message.
+pub fn read(bytes: &[u8]) -> Result[Message, Broken] {
+    read_whole(bytes) else { fail Broken() }
+}
+
+fn read_whole(bytes: &[u8]) -> Option[Message] {
+    mut reader = Reader.new(bytes)
+    reader.skip("yyyy")?
+    let kind = bytes[1]
+    let body_len = usize.from(reader.number()?)
+    reader.number()?.drop()
+    mut path = ""
+    mut interface = ""
+    mut name = ""
+    mut types = ""
+    mut to = None
+    let end = reader.list(8)?
+    while reader.is_before(end) {
+        reader.align(8)?
+        let code = reader.byte()?
+        let type_ = reader.signature()?
+        if code == REPLY_SERIAL && type_ == "u" {
+            to = Some(reader.number()?)
+        } else if code == SIGNATURE && type_ == "g" {
+            types = reader.signature()?
+        } else if code == PATH && type_ == "o" {
+            path = reader.text()?
+        } else if code == INTERFACE && type_ == "s" {
+            interface = reader.text()?
+        } else if code == MEMBER && type_ == "s" {
+            name = reader.text()?
+        } else {
+            reader.skip(type_)?
+        }
+    }
+    let body = Body(types:, bytes: &bytes[bytes.len() - body_len..])
+    let message = if kind == REPLY {
+        Message.Reply(to: to?, body:)
+    } else if kind == ERROR {
+        Message.Error(to?)
+    } else if kind == SIGNAL {
+        Message.Signal(path:, interface:, name:, body:)
+    } else {
+        Message.Other
+    }
+    Some(message.move())
+}
+
+test "a call is written as the specification has it" fn(heap: Heap) {
+    mut out: Vec[u8] = Vec.new(heap)
+    let method = Method(of: "a.b", path: "/", interface: "c.d", name: "Do", takes: "u")
+    mut body = Writer.new(heap)
+    body.number(9)
+    write_call(heap, &mut out, 258, &method, body.bytes.as_slice())
+    let parts = [
+        // The length of the body, the number, and the length of the fields.
+        "l<1><0><1><4><0><0><0><2><1><0><0>G<0><0><0>",
+        "<1><1>o<0><1><0><0><0>/<0><0><0><0><0><0><0>",
+        "<6><1>s<0><3><0><0><0>a.b<0><0><0><0><0>",
+        "<2><1>s<0><3><0><0><0>c.d<0><0><0><0><0>",
+        "<3><1>s<0><2><0><0><0>Do<0><0><0><0><0><0>",
+        "<8><1>g<0><1>u<0><0>",
+        "<9><0><0><0>",
+    ]
+    let shown = shown(heap, out.as_slice())
+    mut left = shown.as_str()
+    for part in &parts {
+        left = left.strip_prefix(*part) else { panic("${left}") }
+    }
+    assert(left == "")
+    assert(len_of(out.as_slice()) is Ok(Some(len)) && len == out.len())
+    assert(len_of(&out.as_slice()[..15]) is Ok(None))
+    // It is as whole as what comes, which has other kinds.
+    assert(read(out.as_slice()) is Ok(.Other))
+    out[1] = SIGNAL
+    let signal = read(out.as_slice())
+    assert(signal is Ok(.Signal(path: "/", interface: "c.d", name: "Do", ..)))
+    if signal is Ok(.Signal(body:, ..)) {
+        assert(body.read("s") is None)
+        assert(body.read("u") is Some(reader) && reader.move().number() == Some(9))
+    }
+}
+
+test "a message that does not hold together is told" fn(heap: Heap) {
+    let start = [108_u8, REPLY, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0]
+    mut good: Vec[u8] = Vec.from_slice(heap, &start)
+    good.push_all(&[8, 0, 0, 0, REPLY_SERIAL, 1, 117, 0, 3, 0, 0, 0])
+    assert(len_of(good.as_slice()) is Ok(Some(24)))
+    assert(read(good.as_slice()) is Ok(.Reply(to: 3, ..)))
+    // What it is of, each with another byte in one place.
+    for (at:, value:) in &[
+        // One that answers to no call, a list of fields longer than it has, and a type that is none.
+        (at: 16_usize, value: 9_u8),
+        (at: 12, value: 9),
+        (at: 18, value: 122),
+    ] {
+        let kept = good[*at]
+        good[*at] = *value
+        assert(read(&good.as_slice()[..24]) is Err(_))
+        good[*at] = kept
+    }
+    for (at:, value:) in &[
+        // Another order of bytes, another version, and one that is too long.
+        (at: 0_usize, value: 66_u8),
+        (at: 3, value: 2),
+        (at: 7, value: 8),
+    ] {
+        let kept = good[*at]
+        good[*at] = *value
+        assert(len_of(good.as_slice()) is Err(_))
+        good[*at] = kept
+    }
+}

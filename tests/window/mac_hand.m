@@ -7,6 +7,7 @@
 #import <IOSurface/IOSurface.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <dlfcn.h>
 #include <objc/runtime.h>
 
@@ -233,6 +234,24 @@ static BOOL choose(NSMenu *menu, NSString *title) {
     return NO;
 }
 
+// The dialog for files that is before the window.
+static void sheet(NSWindow *of, NSString *does) {
+    NSSavePanel *panel = (NSSavePanel *)of.attachedSheet;
+    if (![panel isKindOfClass:NSSavePanel.class]) printf("= no sheet\n");
+    else if ([does isEqual:@"ok"]) [panel ok:nil];
+    else if ([does isEqual:@"cancel"]) [panel cancel:nil];
+    else {
+        printf("= sheet '%s' '%s' %s", panel.message.UTF8String, [panel isKindOfClass:NSOpenPanel.class] ? "" : panel.nameFieldStringValue.UTF8String,
+            panel.directoryURL.path.UTF8String);
+        for (UTType *type in panel.allowedContentTypes) printf(" .%s", type.preferredFilenameExtension.UTF8String);
+        if ([panel isKindOfClass:NSOpenPanel.class]) {
+            NSOpenPanel *open = (NSOpenPanel *)panel;
+            printf(" %d%d%d", open.canChooseFiles, open.canChooseDirectories, open.allowsMultipleSelection);
+        }
+        printf("\n");
+    }
+}
+
 static GCController *controller;
 
 static void play_pad(NSArray<NSString *> *word) {
@@ -289,6 +308,9 @@ static void obey(NSString *line) {
     else if ([does isEqual:@"focus"]) n(1) ? [of becomeKeyWindow] : [of resignKeyWindow];
     else if ([does isEqual:@"resize"]) [of setContentSize:NSMakeSize(n(1), n(2))];
     else if ([does isEqual:@"close"]) [of performClose:nil];
+    // As its button does, which the system turns off while a sheet is there.
+    else if ([does isEqual:@"leave"]) [of.delegate windowShouldClose:of];
+    else if ([does isEqual:@"sheet"]) sheet(of, word[1]);
     else if ([does isEqual:@"quit"]) [NSApp terminate:nil];
     else if ([does isEqual:@"screens"])
         [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidChangeScreenParametersNotification object:NSApp];

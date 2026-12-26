@@ -18,6 +18,8 @@ export enum Feature {
     TextInput,
     /// `WindowOptions.takes_files`.
     DroppedFiles,
+    /// `Window.ask_files`, which without it is always answered with no path. It is waited for a desktop of Linux to say it, which may take 2 seconds.
+    FileDialogs,
     /// `Session.listen_to_pads`.
     Gamepads,
 }

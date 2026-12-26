@@ -31,6 +31,7 @@ HAVE = {
         "@NSArray", "@NSAttributedString", "@NSBundle", "@NSDate", "@NSDictionary", "@NSNumber",
         "@NSObject", "@NSPasteboard", "@NSProcessInfo", "@NSRunLoop", "@NSScreen",
     ],
+    "PanelMethods": ["@NSOpenPanel", "@NSSavePanel", "@NSWindow", "@NSURL", "@UTType", "@NSMutableArray"],
     "MenuMethods": ["@NSMenu", "@NSMenuItem"],
     "DragMethods": ["NSDraggingInfo", "@NSDictionary", "@NSNumber", "@NSPasteboard", "@NSURL", "@NSView"],
     "PadMethods": [
@@ -57,7 +58,7 @@ HAVE = {
 # As the runtime writes a type down, https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ObjCRuntimeGuide/.
 CODES = {
     "Id": "@", "Selector": ":", "u16": "S", "i16": "s", "usize": "Q", "u64": "Q", "isize": "q", "i32": "i", "u32": "I", "bool": "B", "f64": "d", "f32": "f",
-    "*u8": "*", "*mut u8": "^", "*Id": "^", "*mut Id": "^", "*CommitHandler": "@?", "Option[*PadHandler]": "@?",
+    "*u8": "*", "*mut u8": "^", "*Id": "^", "*mut Id": "^", "*CommitHandler": "@?", "*PanelHandler": "@?", "Option[*PadHandler]": "@?",
     "*mut NSRange": "^",
 }
 # Of these each object may be of another class, which the class itself makes.
@@ -71,6 +72,7 @@ PROGRAM = """
 #import <GameController/GameController.h>
 #import <Metal/Metal.h>
 #import <QuartzCore/QuartzCore.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
 #include <stdio.h>
 
@@ -185,7 +187,7 @@ def main():
     source = folder / "methods.m"
     source.write_text(PROGRAM.replace("@ASKED@\n", "".join(lines)))
     program = folder / "methods"
-    frameworks = [part for it in ("AppKit", "Carbon", "GameController", "Metal", "QuartzCore") for part in ("-framework", it)]
+    frameworks = [part for it in ("AppKit", "Carbon", "GameController", "Metal", "QuartzCore", "UniformTypeIdentifiers") for part in ("-framework", it)]
     subprocess.run(["clang", "-fobjc-arc", "-Wno-objc-method-access", *frameworks, source, "-o", program], check=True)
     said = subprocess.run([program.resolve()], check=True, capture_output=True, text=True).stdout.splitlines()
 

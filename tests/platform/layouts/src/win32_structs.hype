@@ -6,7 +6,7 @@ use core.alloc.Heap
 use core.target
 use core.target.Os
 use layout.print_layout
-use platform.windows.{dwmapi, imm32, ole32, user32}
+use platform.windows.{dwmapi, imm32, ole32, shobjidl, user32}
 use std.out.Out
 
 pub fn print_structs(heap: Heap)
@@ -17,6 +17,11 @@ pub fn print_structs(heap: Heap)
     print_layout[ole32.GUID](heap)
     print_layout[ole32.FORMATETC](heap)
     print_layout[ole32.STGMEDIUM](heap)
+    print_layout[shobjidl.COMDLG_FILTERSPEC](heap)
+    print_layout[shobjidl.IFileDialogVtbl](heap)
+    print_layout[shobjidl.IFileOpenDialogVtbl](heap)
+    print_layout[shobjidl.IShellItemArrayVtbl](heap)
+    print_layout[shobjidl.IShellItemVtbl](heap)
     print_layout[user32.POINT](heap)
     print_layout[user32.RECT](heap)
     print_layout[user32.MSG](heap)

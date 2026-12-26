@@ -1,0 +1,57 @@
+//! What is used of AppKit's panels for files, by the names of their headers.
+
+@when(target.os == Os.Macos) module
+
+use core.marker.Copy
+use core.target
+use core.target.Os
+use macos.metal.BlockDescriptor
+use macos.objective_c.{Id, Method, MethodTable, Selector}
+
+/// What is called once the person is done with a panel, a [block](https://clang.llvm.org/docs/Block-ABI-Apple.html). As one with no
+/// flags it is copied as its bytes are, so it may end with the call that it is given to.
+@layout(c)
+export struct PanelHandler {
+    /// `_NSConcreteStackBlock`.
+    export isa: *u8,
+    export flags: i32 = 0,
+    export reserved: i32 = 0,
+    /// It is given the block and what the person did.
+    export invoke: extern fn(*PanelHandler, isize),
+    export descriptor: *BlockDescriptor,
+    /// The program's own.
+    export view: Id,
+    export panel: Id,
+}
+
+/// What an `NSSavePanel` and an `NSOpenPanel` are asked, which is one, an `NSURL` and a `UTType`.
+@derive(Copy)
+export struct PanelMethods {
+    export openPanel: Method[extern fn(Id, Selector) -> Id],
+    export savePanel: Method[extern fn(Id, Selector) -> Id],
+    export beginSheetModalForWindow_completionHandler_: Method[
+        extern fn(Id, Selector, Id, *PanelHandler),
+    ],
+    export setAllowedContentTypes_: Method[extern fn(Id, Selector, Id)],
+    export setAllowsMultipleSelection_: Method[extern fn(Id, Selector, bool)],
+    export setCanChooseDirectories_: Method[extern fn(Id, Selector, bool)],
+    export setCanChooseFiles_: Method[extern fn(Id, Selector, bool)],
+    export setCanCreateDirectories_: Method[extern fn(Id, Selector, bool)],
+    export setDirectoryURL_: Method[extern fn(Id, Selector, Id)],
+    export setMessage_: Method[extern fn(Id, Selector, Id)],
+    export setNameFieldStringValue_: Method[extern fn(Id, Selector, Id)],
+    export URL: Method[extern fn(Id, Selector) -> Id],
+    export URLs: Method[extern fn(Id, Selector) -> Id],
+    /// Of the window that the panel is before.
+    export endSheet_: Method[extern fn(Id, Selector, Id)],
+    export fileURLWithPath_isDirectory_: Method[extern fn(Id, Selector, Id, bool) -> Id],
+    export typeWithFilenameExtension_: Method[extern fn(Id, Selector, Id) -> Id],
+    /// Of an `NSMutableArray`, where `new` makes an empty one.
+    export addObject_: Method[extern fn(Id, Selector, Id)],
+}
+
+impl MethodTable for PanelMethods { }
+
+export comptime NSModalResponseOK = 1_isize
+
+export unsafe extern "/usr/lib/libSystem.B.dylib" let _NSConcreteStackBlock: u8

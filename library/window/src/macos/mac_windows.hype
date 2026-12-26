@@ -16,7 +16,8 @@ use cursor.Cursor
 use desktop_error.DesktopError
 use event.Event
 use feature.Feature
-use macos.{clipboard, cursors, drag, loop_alarm, menu, monitors, view}
+use file_dialog.{ASKED, FileDialog}
+use macos.{clipboard, cursors, drag, file_panel, loop_alarm, menu, monitors, view}
 use macos.frame.{Frame, Wish}
 use macos.keyboard.Keyboard
 use macos.pad_devices.PadDevices
@@ -274,6 +275,7 @@ impl MacWindows {
                 shared:,
                 cursor: Cursor.Default,
                 text_area: None,
+                panel: None,
                 state: WindowState(),
                 wish: Wish(),
             )
@@ -422,9 +424,8 @@ impl Windows for MacWindows {
             let at = (*state).windows.iter().position(|it| it.news.id == window) else {
                 panic("${FOREIGN}")
             }
-            let Frame(window: handle, view:, link:, input:, shared:, ..) = (*state).windows.remove(
-                at,
-            )
+            let frame = (*state).windows.remove(at)
+            let Frame(window: handle, view:, link:, input:, panel:, shared:, ..) = frame.move()
             (*state).mouse.forget(window)
             (*state).pads.forget(window)
             // The keys were its own, or go to another that says so.
@@ -436,6 +437,9 @@ impl Windows for MacWindows {
             objc_release(link)
             objc_release(input)
             (methods.window.setDelegate_.call)(handle, methods.window.setDelegate_.name, Id())
+            if panel is Some(panel) {
+                file_panel.end(handle, panel)
+            }
             (methods.window.close.call)(handle, methods.window.close.name)
             (*shared).is_closed = true
             SharedWindow.release(shared)
@@ -562,6 +566,21 @@ impl Windows for MacWindows {
                 (of.discardMarkedText.call)(input, of.discardMarkedText.name)
                 (*state).composition.end(window, &mut (*state).events)
             }
+        })
+    }
+
+    fn ask_files(self: &mut Self, window: WindowId, dialog: &FileDialog) {
+        let state = self.state
+        in_pool(|| unsafe {
+            let (handle:, view:, is_asked:) = {
+                let frame = (*state).window(window)
+                (handle: frame.window, view: frame.view, is_asked: frame.panel is Some(_))
+            }
+            if is_asked {
+                panic("${ASKED}")
+            }
+            let panel = file_panel.show(&(*state).methods, handle, view, dialog)
+            (*state).window_mut(window).panel = Some(panel)
         })
     }
 

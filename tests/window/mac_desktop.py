@@ -375,6 +375,42 @@ def play_menus(program):
     play_menu(program)
 
 
+def play_dialogs(program):
+    folder = program.folder
+    aside = ("Focused", "Key Released", "Redraw")
+
+    def dialog(number, state):
+        code, of = function_key(number)
+        program.act("key", code, 1, says=[line("Pressed", *of)], but=aside)
+        program.act("key", code, 0, but=aside)
+        until = time.monotonic() + PATIENCE_S
+        while (told := program.ask("sheet", "state")) == "no sheet":
+            check(time.monotonic() < until, "no dialog came")
+            time.sleep(0.05)
+        check(told == state, f"the dialog is {told!r}, not {state!r}")
+
+    def end(how, told):
+        program.act("sheet", how, says=[told], but=aside)
+        until = time.monotonic() + PATIENCE_S
+        while program.ask("sheet", "state") != "no sheet":
+            check(time.monotonic() < until, "the dialog stays")
+            time.sleep(0.05)
+
+    # Of filters of which one has every file, none is left.
+    dialog(1, f"sheet 'Which é?' '' {folder} 100")
+    end("cancel", "FilesChosen []")
+    dialog(2, f"sheet '' '' {folder} 101")
+    end("cancel", "FilesChosen []")
+    dialog(3, f"sheet 'Where?' 'a b.png' {folder} .png .h5")
+    end("ok", f'FilesChosen ["{folder}/a b.png"]')
+    dialog(5, f"sheet '' '' {folder} 010")
+    end("ok", f'FilesChosen ["{folder}"]')
+    # The window is closed before its dialog.
+    dialog(1, f"sheet 'Which é?' '' {folder} 100")
+    program.act("leave", says=["CloseAsked"], but=aside)
+    program.wait()
+
+
 def play_drag(program):
     """The person holds the edge as the program goes on, which draws each size, and ends it."""
     program.act("point", LEFT_DOWN, 799, 599)
@@ -435,14 +471,23 @@ def main():
     folder, events, *triangle = (pathlib.Path(it).resolve() for it in sys.argv[1:] if not it.startswith("--"))
     folder.mkdir(parents=True, exist_ok=True)
     hand = folder / "hand.dylib"
+    files = folder / "files"
+    files.mkdir(exist_ok=True)
     # Of a function that was given up there is no other that takes the picture of a window without the person's leave.
     subprocess.run(["clang", "-fobjc-arc", "-dynamiclib", "-Wall", "-Werror", "-Wno-deprecated-declarations", "-framework", "AppKit",
-                    "-framework", "Carbon", "-framework", "GameController", "-framework", "IOSurface", "-framework", "Metal", "-framework", "QuartzCore", HERE / "mac_hand.m", "-o", hand], check=True)
+                    "-framework", "Carbon", "-framework", "GameController", "-framework", "IOSurface", "-framework", "Metal", "-framework", "QuartzCore", "-framework", "UniformTypeIdentifiers", HERE / "mac_hand.m", "-o", hand], check=True)
     parts = [play_keyboard, play_pointer, play_clipboard, play_files, play_text, play_state, *([] if has_ticks else [play_screen]), play_end]
-    for played in (parts, [play_pads], *([[play_drag]] if has_ticks else []), [play_edge], [play_menu], [play_menus]):
-        program = Program(hand, events, "--shown", *(["--pads"] if played == [play_pads] else []), *(["--menus"] if played == [play_menus] else []), has_ticks=has_ticks)
+    for played in (parts, [play_pads], *([[play_drag]] if has_ticks else []), [play_edge], [play_menu], [play_menus], [play_dialogs]):
+        # What the program is started with, and what it says of it first.
+        more, says = {
+            play_pads: (["--pads"], ["Gamepads true"]),
+            play_menus: (["--menus"], []),
+            play_dialogs: (["--dialogs", files], ["FileDialogs true"]),
+        }.get(played[0], ([], []))
+        program = Program(hand, events, "--shown", *more, has_ticks=has_ticks)
+        program.folder = files
         try:
-            play_start(program, *(["Gamepads true"] if played == [play_pads] else []))
+            play_start(program, *says)
             for play in played:
                 play(program)
         finally:

@@ -31,6 +31,7 @@ typedef struct SECURITY_ATTRIBUTES SECURITY_ATTRIBUTES;
 #include <dirent.h>
 #include <linux/input.h>
 #include <sys/inotify.h>
+#include <sys/un.h>
 #include <wayland-util.h>
 """
 WINDOWS = """
@@ -39,6 +40,7 @@ WINDOWS = """
 #include <dwmapi.h>
 #include <imm.h>
 #include <ole2.h>
+#include <shobjidl.h>
 #define VK_USE_PLATFORM_WIN32_KHR
 #include <vulkan/vulkan.h>
 // Which includes nothing of libwayland.
@@ -52,7 +54,8 @@ OWN_FIELDS = {"handle", "word", "words", "unused"}
 WITHIN = {"source_": "sourceInfo.", "target_refreshRate_": "targetInfo.refreshRate.", "target_": "targetInfo.", "tv_": "time.tv_"}
 # C names these by their kind alone.
 KINDS = {"wl_argument": "union wl_argument", "wl_array": "struct wl_array", "wl_interface": "struct wl_interface", "wl_message": "struct wl_message", "input_event": "struct input_event", "input_id": "struct input_id",
-         "input_absinfo": "struct input_absinfo", "inotify_event": "struct inotify_event", "dirent": "struct dirent"}
+         "input_absinfo": "struct input_absinfo", "inotify_event": "struct inotify_event", "dirent": "struct dirent",
+         "sockaddr_un": "struct sockaddr_un"}
 
 
 def asked(line):

@@ -1,0 +1,116 @@
+//! Values as D-Bus has them, by its [specification](https://dbus.freedesktop.org/doc/dbus-specification.html#message-protocol-marshaling).
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.convert.From
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+use core.target
+use core.target.Os
+use core.vec.Vec
+
+/// Each value is written after as many zeros as bring it to a multiple of its size, so this starts at a multiple of 8 of a message.
+pub struct Writer { pub bytes: Vec[u8] }
+
+/// A list that is being written.
+@derive(Copy)
+pub struct List { len_at: usize, start: usize }
+
+impl Writer {
+    pub fn new(heap: Heap) -> Writer {
+        Writer(bytes: Vec.new(heap))
+    }
+
+    pub fn align(self: &mut Self, to: usize) {
+        while self.bytes.len() % to != 0 {
+            self.bytes.push(0)
+        }
+    }
+
+    pub fn byte(self: &mut Self, value: u8) {
+        self.bytes.push(value)
+    }
+
+    pub fn number(self: &mut Self, value: u32) {
+        self.align(4)
+        for nth in 0_u32..4 {
+            self.bytes.push(u8.wrapping_from(value >> (nth * 8)))
+        }
+    }
+
+    pub fn text(self: &mut Self, value: &Str) {
+        self.number(u32.from(value.len()))
+        self.bytes.push_all(value.as_bytes())
+        self.bytes.push(0)
+    }
+
+    /// The types of what follows.
+    pub fn signature(self: &mut Self, value: &Str) {
+        self.bytes.push(u8.from(value.len()))
+        self.bytes.push_all(value.as_bytes())
+        self.bytes.push(0)
+    }
+
+    /// Starts a list, whose parts are each at a multiple of `align`.
+    pub fn start(self: &mut Self, align: usize) -> List {
+        self.number(0)
+        let len_at = self.bytes.len() - 4
+        self.align(align)
+        List(len_at:, start: self.bytes.len())
+    }
+
+    pub fn end(self: &mut Self, list: List) {
+        let len = u32.from(self.bytes.len() - list.start)
+        for nth in 0_u32..4 {
+            self.bytes[list.len_at + usize.from(nth)] = u8.wrapping_from(len >> (nth * 8))
+        }
+    }
+
+    /// The name of an entry of an `a{sv}` and the type of its value, which follows.
+    pub fn entry(self: &mut Self, name: &Str, type_: &Str) {
+        self.align(8)
+        self.text(name)
+        self.signature(type_)
+    }
+}
+
+/// Bytes as text, and each that is no letter as its number, for a test.
+@when(test)
+pub fn shown(heap: Heap, bytes: &[u8]) -> String {
+    mut all = String.new(heap)
+    for byte in bytes {
+        if *byte >= 0x20 && *byte < 0x7f {
+            all.append(char.from(*byte))
+        } else {
+            all.append("<${*byte}>")
+        }
+    }
+    all
+}
+
+test "values stand at multiples of their sizes" fn(heap: Heap) {
+    mut writer = Writer.new(heap)
+    writer.byte(7)
+    writer.number(0x0403_0201)
+    writer.text("ab")
+    let list = writer.start(8)
+    writer.entry("k", "u")
+    writer.number(5)
+    writer.end(list)
+    // Up to a byte, and an empty list whose part would be at a multiple of 8.
+    let list = writer.start(8)
+    writer.end(list)
+    let parts = [
+        "<7><0><0><0><1><2><3><4><2><0><0><0>ab<0><0><16><0><0><0><0><0><0><0>",
+        "<1><0><0><0>k<0><1>u<0><0><0><0><5><0><0><0>",
+        "<0><0><0><0><0><0><0><0>",
+    ]
+    let shown = shown(heap, writer.bytes.as_slice())
+    mut left = shown.as_str()
+    for part in &parts {
+        left = left.strip_prefix(*part) else { return assert(false) }
+    }
+    assert(left == "")
+}

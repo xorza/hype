@@ -19,6 +19,7 @@ use cursor.Cursor
 use desktop_error.DesktopError
 use event.Event
 use feature.Feature
+use file_dialog.{ASKED, FileDialog}
 use monitor.{Monitor, MonitorId}
 use mouse.Mouse
 use news.News
@@ -48,6 +49,7 @@ use win32.{clipboard, cursors, message_alarm, monitors, pad_devices, text_input,
 use win32.clipboard.Clipboard
 use win32.clock.Clock
 use win32.drop_target.DropTarget
+use win32.file_chooser.FileChooser
 use win32.frame.{Before, Frame, outer_size, scale_of}
 use win32.keyboard.{KeyMessage, Keyboard, is_of_alt_graph}
 use win32.pad_devices.PadDevices
@@ -84,6 +86,8 @@ struct State {
     window_next: u64,
     /// Whether files can be dropped on its windows, for which the first that takes them has Windows make ready.
     has_ole: bool,
+    /// The dialogs for files that are shown or are to be.
+    choosers: Vec[FileChooser],
     /// Whom `run` tells, while it does.
     listener: Option[Listener],
     is_told: bool,
@@ -153,6 +157,7 @@ fn new_session(heap: Heap) -> Result[Win32Windows, DesktopError] {
                 // So no window of an earlier session has the number of one of this.
                 window_next: u64.from(now),
                 has_ole: false,
+                choosers: Vec.new(heap),
                 listener: None,
                 is_told: false,
                 is_stopped: false,
@@ -267,6 +272,10 @@ impl State {
             set_state(own, None)
             DestroyWindow(own).drop()
             (*state).clock.end()
+            // None of them is shown, as `run` comes back once they are gone.
+            for chooser in &(*state).choosers {
+                chooser.end()
+            }
             if (*state).has_ole {
                 OleUninitialize()
             }
@@ -299,6 +308,10 @@ impl State {
                 }
                 return 0
             }
+            if of.says(message_alarm.WM_FILES) {
+                State.show_choosers(state)
+                return 0
+            }
             if of.says(user32.WM_TIMER) && of.wparam == clipboard.TIMER {
                 State.tell_clipboard(state, (*state).clipboard.go_on((*state).own))
                 return 0
@@ -313,6 +326,28 @@ impl State {
                 }
             }
             State.by_default(state, of)
+        }
+    }
+
+    /// Shows the dialogs that are asked for, one after the other.
+    unsafe fn show_choosers(state: *mut State) {
+        unsafe {
+            while (*state).choosers.iter().position(|it| !it.is_shown) is Some(at) {
+                let chooser = &mut (*state).choosers[at]
+                chooser.is_shown = true
+                let window = chooser.window
+                let shower = chooser.shower()
+                let handle = (*state).window(window).handle
+                (*state).inside += 1
+                let paths = shower.show((*state).heap, handle)
+                (*state).inside -= 1
+                // Another may have come and gone meanwhile.
+                let at = (*state).choosers.iter().position(|it| it.window == window)
+                if at is Some(at) {
+                    (*state).choosers.remove(at).end()
+                }
+                (*state).events.push_back(Event.FilesChosen(window:, paths: paths.move()))
+            }
         }
     }
 
@@ -564,6 +599,11 @@ impl State {
                 return
             }
             if (*state).is_stopped {
+                for at in 0..(*state).choosers.len() {
+                    if (*state).choosers[at].is_shown {
+                        (*state).choosers[at].cancel()
+                    }
+                }
                 // Ends the wait too, of a hold on the edge as of a menu.
                 for at in 0..(*state).windows.len() {
                     let handle = (*state).windows[at].handle
@@ -609,10 +649,33 @@ impl State {
         }
     }
 
+    /// Has Windows make objects for this thread. What it refuses that with is its error.
+    fn start_ole(self: &mut Self) -> Result[(), i32] {
+        if !self.has_ole {
+            let result = unsafe { OleInitialize(0) }
+            if result < 0 {
+                fail result
+            }
+            self.has_ole = true
+        }
+    }
+
     /// The screen takes the next picture of each window.
     fn show(self: &mut Self) {
         for window in &mut *self.windows.as_mut_slice() {
             window.news.pace.show()
+        }
+    }
+
+    /// Takes away the dialog of a window that is closed. One that is shown is given back once it is gone.
+    unsafe fn forget_chooser(self: &mut Self, window: WindowId) {
+        let at = self.choosers.iter().position(|it| it.window == window) else { return }
+        unsafe {
+            if self.choosers[at].is_shown {
+                self.choosers[at].cancel()
+            } else {
+                self.choosers.remove(at).end()
+            }
         }
     }
 
@@ -796,12 +859,8 @@ impl Windows for Win32Windows {
                 let app = wide(heap, options.app)
                 SetCurrentProcessExplicitAppUserModelID(app.as_slice().as_ptr()).drop()
             }
-            if options.takes_files && !(*state).has_ole {
-                let result = OleInitialize(0)
-                if result < 0 {
-                    fail DesktopError.Refused(result)
-                }
-                (*state).has_ole = true
+            if options.takes_files {
+                (*state).start_ole() catch code { fail DesktopError.Refused(code) }
             }
             let handle = new_window(heap, options.title, user32.WS_OVERLAPPEDWINDOW, Some(state))
             if handle == 0 {
@@ -852,6 +911,7 @@ impl Windows for Win32Windows {
     fn close(self: &mut Self, window: WindowId) {
         let state = self.state
         unsafe {
+            (*state).forget_chooser(window)
             // Windows says by it that the keys go elsewhere, which is taken as of any window.
             ShowWindow((*state).window(window).handle, user32.SW_HIDE).drop()
             let at = (*state).windows.iter().position(|it| it.news.id == window) else {
@@ -997,6 +1057,25 @@ impl Windows for Win32Windows {
                 text_input.place(handle, kept)
             } else {
                 text_input.show(handle, kept)
+            }
+        }
+    }
+
+    fn ask_files(self: &mut Self, window: WindowId, dialog: &FileDialog) {
+        let state = self.state
+        unsafe {
+            if (*state).choosers.iter().any(|it| it.window == window) {
+                panic("${ASKED}")
+            }
+            // Refused only where the program has this thread for calls of another kind.
+            let has_ole = (*state).start_ole() is Ok(_)
+            if has_ole && FileChooser.new((*state).heap, window, dialog) is Some(chooser) {
+                (*state).choosers.push(chooser.move())
+                // Not here: it stays until the person is done, and the program is still being told of something.
+                PostMessageW((*state).own, message_alarm.WM_FILES, 0, 0).drop()
+            } else {
+                let paths = Vec.new((*state).heap)
+                (*state).events.push_back(Event.FilesChosen(window:, paths: paths.move()))
             }
         }
     }

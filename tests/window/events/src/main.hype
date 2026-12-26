@@ -16,6 +16,7 @@ use window.cursor.Cursor
 use window.desktop.Desktop
 use window.desktop_error.DesktopError
 use window.feature.Feature
+use window.file_dialog.{FileDialog, FileDialogKind, FileFilter}
 use window.geometry.Points
 use window.keyboard.{KeyCode, KeyPress, KeyState}
 use window.macos.menu_bar
@@ -31,6 +32,7 @@ struct Asked {
     @Arg(help: "Take no files") no_files: bool,
     @Arg(help: "Listen to gamepads") pads: bool,
     @Arg(help: "Show menus in the bar of a Mac") menus: bool,
+    @Arg(help: "Ask for files of this folder by the function keys") dialogs: Option[String],
 }
 
 comptime ABOUT: About = About(name: "events", version: "0.1.0", says: "Tells what a window is told")
@@ -58,6 +60,9 @@ fn main(heap: Heap) -> Result[u8, DesktopError]
         }
         if asked.menus {
             show_menus(session, false)
+        }
+        if asked.dialogs is Some(_) {
+            Out.print("FileDialogs ${session.has(Feature.FileDialogs)}")
         }
         let waker = session.waker()
         mut is_woken = false
@@ -95,6 +100,10 @@ fn main(heap: Heap) -> Result[u8, DesktopError]
                     let KeyPress(state:, key:, shortcut:, code:, modifiers:, ..) = *press
                     Out.print("Key ${state} ${key} ${shortcut} ${code} ${modifiers}")
                     if state == KeyState.Pressed && code is .Function(number) {
+                        if &asked.dialogs is Some(folder) {
+                            ask_files(number, folder.as_str(), &window, session)
+                            return Ok(())
+                        }
                         if number == 4 {
                             is_busy = !is_busy
                             window.ask_redraw(session)
@@ -118,6 +127,7 @@ fn main(heap: Heap) -> Result[u8, DesktopError]
                 .FilesDropped(place:, paths:, ..) => {
                     Out.print("FilesDropped ${place.x} ${place.y} ${paths}")
                 },
+                .FilesChosen(paths:, ..) => Out.print("FilesChosen ${paths}"),
                 .PadPlugged(pad:, name:) => Out.print("PadPlugged ${pad.number} ${name}"),
                 .PadUnplugged(pad) => Out.print("PadUnplugged ${pad.number}"),
                 .PadPressed(pad:, button:, is_down:) => {
@@ -137,6 +147,26 @@ fn main(heap: Heap) -> Result[u8, DesktopError]
         })
     })?
     0
+}
+
+/// One for each kind of dialog, of which the first and the third have all that one can.
+fn ask_files(number: u32, folder: &Str, window: &Window, session: &mut Session) {
+    let filters = [
+        FileFilter(name: "Pictures", extensions: &["png", "h5"]),
+        FileFilter(name: "All é", extensions: &[]),
+    ]
+    let dialog = match number {
+        1 => FileDialog(kind: FileDialogKind.Open, title: "Which é?", filters: &filters, folder:),
+        2 => FileDialog(kind: FileDialogKind.OpenMany, folder:),
+        3 => {
+            let kind = FileDialogKind.Save("a b.png")
+            FileDialog(kind: kind.move(), title: "Where?", filters: &filters[..1], folder:)
+        },
+        5 => FileDialog(kind: FileDialogKind.Folder, folder:, filters: &filters),
+        6 => FileDialog(kind: FileDialogKind.OpenMany),
+        _ => return,
+    }
+    window.ask_files(session, &dialog)
 }
 
 /// Menus of two depths, and one of nothing but what `is_changed` says.
