@@ -216,6 +216,16 @@ pub(crate) fn run_of(raw: Raw) -> Run {
     }
 }
 
+/// The path with the common separator. A character of a name that is shown by its number keeps its backslash.
+fn with_slashes(path: &str, separator: &str) -> String {
+    let shown = format!("{separator}u{{");
+    let names: Vec<String> = path
+        .split(&shown)
+        .map(|part| part.replace(separator, "/"))
+        .collect();
+    names.join(&shown)
+}
+
 // Source excerpts and messages can contain backslashes, including escape sequences.
 fn diagnostic_paths(text: String, separator: &str) -> String {
     if separator == "/" || !text.contains(separator) {
@@ -228,7 +238,7 @@ fn diagnostic_paths(text: String, separator: &str) -> String {
                 .iter()
                 .any(|kind| message.starts_with(kind))
         {
-            out.push_str(&location.replace(separator, "/"));
+            out.push_str(&with_slashes(location, separator));
             out.push_str(": ");
             // A location can point at another file in the message. The compiler
             // quotes filenames and prints dependency cycles as a chain of paths.
@@ -238,7 +248,7 @@ fn diagnostic_paths(text: String, separator: &str) -> String {
                         .split_once(separator)
                         .is_some_and(|(first, _)| !first.is_empty() && !first.contains('/'));
                 if quoted_path || part.contains(" -> ") {
-                    out.push_str(&part.replace(separator, "/"));
+                    out.push_str(&with_slashes(part, separator));
                 } else {
                     out.push_str(part);
                 }
@@ -262,6 +272,7 @@ fn only_paths_in_diagnostics_take_the_common_separator() {
         "src\\world.hype:1:4: error: `map` is also the module in `src\\world\\map.hype`\n",
         "package.hype: error: the package depends on itself: . -> ..\\b -> .\n",
         "C:\\a\\f: error: see `C:\\a\\some folder/files` and `src/\\u{0007}.hype`\n",
+        "a\\u{202E}b\\c.hype:1:1: error: see `d\\u{202E}\\e`\n",
     );
     assert_eq!(
         diagnostic_paths(messages.to_owned(), "\\"),
@@ -269,6 +280,7 @@ fn only_paths_in_diagnostics_take_the_common_separator() {
             "src/world.hype:1:4: error: `map` is also the module in `src/world/map.hype`\n",
             "package.hype: error: the package depends on itself: . -> ../b -> .\n",
             "C:/a/f: error: see `C:/a/some folder/files` and `src/\\u{0007}.hype`\n",
+            "a\\u{202E}b/c.hype:1:1: error: see `d\\u{202E}/e`\n",
         )
     );
 }
