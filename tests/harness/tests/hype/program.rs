@@ -8,7 +8,7 @@ use harness::{Fixture, Outcome};
 use crate::SCRATCH;
 use crate::bootstrap::{BOOTSTRAP, bootstrap};
 use crate::host::{HOST, TARGETS, executable_name};
-use crate::run::{ended, printed};
+use crate::run::{End, ended, printed};
 
 /// A package in a folder of its name. A run from the one above names an error's file
 /// `<name>/src/main.hype`, and a panic's `src/main.hype`, as from any folder.
@@ -67,7 +67,7 @@ impl Program {
         let run = ended(&mut check, &self.folder());
         assert!(!run.is_unread(), "{}", run.stderr);
         let mut outcomes = Vec::new();
-        if run.status == Some(0) {
+        if run.end == End::Status(0) {
             outcomes.push(Outcome {
                 extension: form,
                 text: run.stdout,

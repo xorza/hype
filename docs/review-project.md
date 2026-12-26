@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 196 batches with 606 items in ten areas. No question for the owner is open.
+There are 194 batches with 597 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -15,7 +15,7 @@ There are 196 batches with 606 items in ten areas. No question for the owner is 
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
 | `core-std` | `library/core` and `library/std` | 14 | 61 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
-| `harness` | tests, CI, editors and documents | 28 | 99 |
+| `harness` | tests, CI, editors and documents | 26 | 90 |
 
 "Hype" is `compiler/hype`, "C" is `compiler/c`. A place is `path:line` in the tree at commit `b7d0f43e`. "By reading" marks what no run has shown.
 
@@ -506,8 +506,6 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| harness-1 | A run has an end, and one fault hides no other | Without an end for each run the cases of this wave stop the suites | - |
-| harness-2 | Checks of the harness that nothing can fail | Checks that nothing can fail hide what the next batches do | - |
 | harness-3 | Network checks that could not fail | The same, for the network | - |
 | harness-10 | The two compilers say one thing where the harness looked away | Four filters hide where the two compilers differ | - |
 | sema-tables-1 | Every walk of a type ends | Both compilers never end on eleven lines | - |
@@ -601,8 +599,8 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | c-17 | Lanes that compare every byte | A lane that skips a case is seen, before the moves of C | - |
 | harness-4 | What CI fetches is fetched once | Fetched once, before the scripts change | - |
 | harness-5 | The scripts start and end a program in one way | The scripts report alike; needed by two batches | harness-3, harness-4 |
-| harness-16 | The two large files stand by what they ask | Two files of tests are parted, before others add to them | harness-1, harness-2, harness-10 |
-| harness-15 | Deep texts, and what an accepted program does | Programs that are accepted by mistake are found | harness-1 |
+| harness-16 | The two large files stand by what they ask | Two files of tests are parted, before others add to them | harness-10 |
+| harness-15 | Deep texts, and what an accepted program does | Programs that are accepted by mistake are found | - |
 | harness-12 | What a manifest and a workspace mean has shared cases | Shared cases for manifests, before `manifest` is rewritten | harness-10 |
 | driver-13 | `Standing` in a file of its own | A type out of its file, no change | - |
 | driver-14 | The manifest's types say what they hold | The manifest's types hold their rules | driver-13 |

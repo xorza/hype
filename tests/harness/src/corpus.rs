@@ -67,6 +67,15 @@ fn lists_effects(text: &str) -> bool {
     text.lines().any(|line| line.starts_with("allow_effects ="))
 }
 
+/// What stands last where the program of a case did not end by itself. No case is to do so: neither is written as an expectation.
+pub const ENDED_BY_A_SIGNAL: &str = "--- ended by a signal";
+pub const NOT_ENDED: &str = "--- not ended after";
+
+fn ends_by_itself(text: &str) -> bool {
+    let last = text.lines().next_back().unwrap_or_default();
+    last != ENDED_BY_A_SIGNAL && !last.starts_with(NOT_ENDED)
+}
+
 /// One thing a case gives: the text its expectation file must hold, and that file's extension.
 #[derive(Debug)]
 pub struct Outcome {
@@ -78,7 +87,7 @@ pub struct Outcome {
 pub enum Mode {
     /// Report each expectation that is not what its case gives.
     Compare,
-    /// Write what each case gives, and delete the expectations none does.
+    /// Write what each case gives, and delete the expectations none does. What did not end by itself is reported all the same.
     Bless,
 }
 
@@ -151,16 +160,17 @@ impl Corpus {
             if expected.as_deref() == Some(&text) {
                 continue;
             }
-            match mode {
-                Mode::Bless => write(&path, &text),
-                Mode::Compare => mismatches.push(match expected {
-                    Some(expected) => Mismatch::differs(path, &expected, &text),
-                    None => Mismatch {
-                        path,
-                        kind: MismatchKind::Missing,
-                    },
-                }),
+            if mode == Mode::Bless && ends_by_itself(&text) {
+                write(&path, &text);
+                continue;
             }
+            mismatches.push(match expected {
+                Some(expected) => Mismatch::differs(path, &expected, &text),
+                None => Mismatch {
+                    path,
+                    kind: MismatchKind::Missing,
+                },
+            });
         }
         for path in stale {
             match mode {

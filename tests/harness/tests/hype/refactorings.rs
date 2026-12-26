@@ -12,7 +12,7 @@ use harness::{Mutator, Suite, side_by_side};
 use crate::compiler::hype;
 use crate::host::{HOST, executable_name};
 use crate::lsp::{Server, actions, changed, opened, real, uri};
-use crate::run::{ended, transcript};
+use crate::run::{End, ended, transcript};
 use crate::self_hosted::{Case, cases};
 
 /// A place of a text as the protocol has it: a line, and a position in it in UTF-16.
@@ -166,7 +166,7 @@ fn given(above: &Path, name: &str, output: &Path) -> String {
     fs::create_dir(&place).unwrap();
     let path = output.to_str().unwrap();
     let built = hype(above, &["build", "--verify", "--output", path, name]);
-    assert_eq!((built.status, &*built.stderr), (Some(0), ""), "{name}");
+    assert_eq!((built.end, &*built.stderr), (End::Status(0), ""), "{name}");
     let said = transcript(ended(&mut Command::new(output), &place));
     let mut parts = said.split(".hype:");
     let mut given = String::from(parts.next().unwrap());

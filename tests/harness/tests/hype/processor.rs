@@ -12,7 +12,7 @@ use std::{fs, slice};
 use crate::SCRATCH;
 use crate::compiler::hype;
 use crate::host::{HOST, executable_name};
-use crate::run::{Run, gave, printed, run_of};
+use crate::run::{End, LIMIT, Run, gave, printed, run_of, try_output_of};
 
 /// An instruction that asks, by its bytes, with the bytes that give an answer in its place.
 struct Question {
@@ -64,7 +64,7 @@ fn run(path: &Path, file: &[u8]) -> Run {
     fs::write(path, file).unwrap();
     // A process another test starts holds the file open for writing until it runs its own program.
     for _ in 0..100 {
-        match Command::new(path).output() {
+        match try_output_of(&mut Command::new(path), b"", LIMIT) {
             Ok(output) => return run_of(output),
             Err(error) if error.kind() == ErrorKind::ExecutableFileBusy => {
                 sleep(Duration::from_millis(10));
@@ -140,8 +140,8 @@ fn a_program_says_what_processor_it_needs() {
     let path = folder.join(executable_name("app", *HOST));
     let output = path.to_str().unwrap();
     assert_eq!(
-        hype(&folder, &["build", ".", "--output", output]).status,
-        Some(0)
+        hype(&folder, &["build", ".", "--output", output]).end,
+        End::Status(0)
     );
     let file = fs::read(&path).unwrap();
     // The bits each answer needs, and those alone.

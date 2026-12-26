@@ -7,7 +7,7 @@ use std::process::Command;
 use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, executable_name};
 use crate::program::Program;
-use crate::run::{Run, ended, fed, gave, printed};
+use crate::run::{End, Run, ended, fed, gave, printed};
 use crate::{SCRATCH, library_beside, package_beside, workspace};
 
 /// Tests that end in each way there is, the first of them the slowest.
@@ -318,7 +318,7 @@ fn the_benches_of_a_package_are_run_and_an_older_build_is_held_to_be_one() {
         gave(1, "", "error: no bench `main: a`\n")
     );
     let turn = run(&["main: a block"]);
-    assert_eq!((turn.status, turn.stderr.as_str()), (Some(0), ""));
+    assert_eq!((turn.end, turn.stderr.as_str()), (End::Status(0), ""));
     let line = turn.stdout.strip_prefix('\0').unwrap();
     let [call_ns, allocations, calls] = line.trim_end().split(' ').collect::<Vec<_>>()[..] else {
         panic!("{line:?} has three numbers");
