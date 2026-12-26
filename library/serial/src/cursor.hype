@@ -1,0 +1,148 @@
+//! A text that is read from its start to its end.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.replace
+use read_error.{ReadError, ReadErrorKind}
+
+/// How many values lie in each other, which bounds the stack of whoever reads them.
+comptime DEPTH_MAX: usize = 128
+
+/// What may stand between values.
+@derive(Copy, Eq)
+pub enum Rules {
+    /// Space, and a comma between two values.
+    Json,
+    /// Comments too, and a comma after the last value.
+    Hype,
+}
+
+/// Where a reader is in a text, and what brackets it is in.
+pub struct Cursor {
+    pub heap: Heap,
+    pub text: &Str,
+    pub at: usize,
+    rules: Rules,
+    /// How many brackets are open.
+    pub depth: usize,
+    /// Whether nothing stands yet after the last bracket that was opened.
+    pub is_first: bool,
+}
+
+impl Cursor {
+    pub fn new(heap: Heap, text: &Str, rules: Rules) -> Cursor {
+        Cursor(heap:, text:, at: 0, rules:, depth: 0, is_first: true)
+    }
+
+    /// Nothing but space follows the value.
+    pub fn finish(self: &mut Self) -> Result[(), ReadError] {
+        self.skip_space()
+        if self.at == self.text.len() { Ok(()) } else { fail self.error(ReadErrorKind.MoreAfter) }
+    }
+
+    pub fn error(self: &Self, kind: ReadErrorKind) -> ReadError {
+        ReadError.new(self.heap, kind, self.at)
+    }
+
+    /// What stands here is by no rule of the format.
+    pub fn broken(self: &Self) -> ReadError {
+        self.error(match self.peek() {
+            Some(_) => ReadErrorKind.Malformed,
+            None => ReadErrorKind.CutShort,
+        })
+    }
+
+    pub fn peek(self: &Self) -> Option[u8] {
+        Some(*self.text.as_bytes().get(self.at)?)
+    }
+
+    /// Where what is not space is next.
+    pub fn next_at(self: &Self) -> usize {
+        mut at = self.at
+        loop {
+            let rest = &self.text.as_bytes()[at..]
+            at += rest.iter().position(|byte| !is_space(*byte)) else rest.len()
+            if self.rules == Rules.Json || !self.text[at..].starts_with("//") {
+                return at
+            }
+            let rest = &self.text.as_bytes()[at..]
+            at += rest.iter().position(|byte| *byte == 0x0a) else rest.len()
+        }
+    }
+
+    pub fn skip_space(self: &mut Self) {
+        self.at = self.next_at()
+    }
+
+    /// Goes past `byte`, where it is next.
+    pub fn eat(self: &mut Self, byte: u8) -> bool {
+        let is_there = self.peek() == Some(byte)
+        if is_there {
+            self.at += 1
+        }
+        is_there
+    }
+
+    /// Goes past `byte`, which stands between values, and the space before it.
+    pub fn pass(self: &mut Self, byte: u8) -> Result[(), ReadError] {
+        self.skip_space()
+        if self.eat(byte) { Ok(()) } else { fail self.broken() }
+    }
+
+    pub fn word(self: &mut Self, word: &Str) -> Result[(), ReadError] {
+        for byte in word.as_bytes() {
+            if !self.eat(*byte) {
+                fail self.broken()
+            }
+        }
+        Ok(())
+    }
+
+    /// Goes past `bracket`, whose values `has_next` then tells. `false` where it is not next.
+    pub fn open(self: &mut Self, bracket: u8) -> Result[bool, ReadError] {
+        self.skip_space()
+        if self.peek() != Some(bracket) {
+            return Ok(false)
+        }
+        if self.depth == DEPTH_MAX {
+            fail self.error(ReadErrorKind.TooDeep)
+        }
+        self.at += 1
+        self.depth += 1
+        self.is_first = true
+        Ok(true)
+    }
+
+    /// Whether something follows before `bracket`, which it goes past, as past the comma between two.
+    pub fn has_next(self: &mut Self, bracket: u8) -> Result[bool, ReadError] {
+        self.skip_space()
+        let is_first = replace(&mut self.is_first, false)
+        if self.close(bracket) {
+            return Ok(false)
+        }
+        if is_first {
+            return Ok(true)
+        }
+        self.pass(0x2c)?
+        self.skip_space()
+        Ok(self.rules == Rules.Json || !self.close(bracket))
+    }
+
+    fn close(self: &mut Self, bracket: u8) -> bool {
+        let is_there = self.eat(bracket)
+        if is_there {
+            self.depth -= 1
+        }
+        is_there
+    }
+}
+
+fn is_space(byte: u8) -> bool {
+    byte is 0x20 | 0x0a | 0x0d | 0x09
+}
+
+pub fn is_digit(byte: u8) -> bool {
+    byte >= 0x30 && byte <= 0x39
+}
