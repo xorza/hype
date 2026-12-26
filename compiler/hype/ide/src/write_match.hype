@@ -2,8 +2,9 @@
 
 use core.cmp.Eq
 use core.string.String
+use edit.Piece
 use form.{Form, Side, Written}
-use rewrite.{Piece, Rewrite}
+use rewrite.Rewrite
 use sema.code.tested.{Tested, gives_away, tested}
 use sema.program.Program
 use source.source_file.FileId

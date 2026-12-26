@@ -4,7 +4,8 @@ use core.cmp.Eq
 use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
-use rewrite.{Piece, Rewrite}
+use edit.Piece
+use rewrite.Rewrite
 use selected.Selected
 use sema.code.{Code, Named}
 use sema.code.open_numbers.open_numbers

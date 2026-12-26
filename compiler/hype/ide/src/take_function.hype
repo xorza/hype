@@ -5,9 +5,10 @@ use core.cmp.{Eq, Ord}
 use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
+use edit.{NewName, Piece}
 use form.Side
 use names.binding_word
-use rewrite.{NewName, Piece, Rewrite}
+use rewrite.Rewrite
 use selected.Selected
 use sema.code.Code
 use sema.code.apart.{Apart, Input, Passing, statements_apart, value_apart}

@@ -4,10 +4,11 @@ use core.cmp.{Eq, Ord}
 use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
+use edit.{Edit, NewName, Piece, splice}
 use fixes.past_modules
 use names.{Named, binding_word, def_of, named_whole, names_of}
 use references.trait_of
-use rewrite.{Edit, NewName, Piece, Rewrite, splice}
+use rewrite.Rewrite
 use selected.has_comment
 use sema.code.Code
 use sema.code.called.{Argument, Called, called}

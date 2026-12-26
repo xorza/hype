@@ -1,0 +1,40 @@
+//! What is wrong with a program, before a change of it and after.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.string.String
+use core.vec.Vec
+use sema.program.Program
+use source.source_file.FileId
+
+/// What is wrong with a program that had `errors`, where it has more.
+pub fn new_error(errors: &[String], after: &Program) -> Option[String] {
+    let found = errors_of(after)
+    if found.len() <= errors.len() {
+        return None
+    }
+    mut nth = 0_usize
+    while nth < errors.len() && errors[nth] == found[nth] {
+        nth += 1
+    }
+    Some(would_be_wrong(after.heap, found[nth].as_str()))
+}
+
+pub fn would_be_wrong(heap: Heap, message: &Str) -> String {
+    String.from(heap, "the program would be wrong: ${message}")
+}
+
+pub fn errors_of(program: &Program) -> Vec[String] {
+    let errors = program
+        .diagnostics()
+        .iter()
+        .map(|diagnostic| String.from(program.heap, diagnostic.message.as_str()))
+        .collect(program.heap)
+    errors
+}
+
+pub fn place_text(program: &Program, file: FileId, offset: usize) -> String {
+    let source = &program.sources.files()[file]
+    let at = source.line_col(offset)
+    String.from(program.heap, "${source.name()}:${at.line + 1}:${at.col + 1}")
+}

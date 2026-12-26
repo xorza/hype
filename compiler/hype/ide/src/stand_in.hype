@@ -3,7 +3,7 @@
 use core.cmp.Eq
 use core.string.String
 use core.vec.Vec
-use rewrite.{Edit, Piece, splice}
+use edit.{Edit, Piece, splice}
 use sema.code.called.Meant
 use sema.code.open_numbers.OpenNumber
 use sema.code.reads.Read

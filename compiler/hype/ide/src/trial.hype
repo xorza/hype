@@ -1,11 +1,11 @@
 //! Changes that a person picked, held to the program that has them before they are made.
 
 use change.Change
-use core.cmp.Eq
 use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
-use rename.{Rename, new_error, place_text, would_be_wrong}
+use errors.{new_error, place_text, would_be_wrong}
+use renamed.Rename
 use sema.drive.{check, check_file}
 use sema.drive.read.read_program
 use sema.program.Program

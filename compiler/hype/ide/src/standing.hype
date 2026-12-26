@@ -7,8 +7,8 @@ use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
+use edit.{Edit, NewName}
 use names.{declared_at, names_of}
-use rewrite.{Edit, NewName}
 use sema.program.Program
 use sema.program.record.NameUse
 use source.diagnostic.Severity

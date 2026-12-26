@@ -1,12 +1,12 @@
 //! What is written in a file by an action: parts of its text put in the place of others, in the one style.
 
 use change.Change
-use core.cmp.{Eq, Ord}
+use core.cmp.Ord
 use core.iter.Iterator
-use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
+use edit.{Edit, NewName, Piece}
 use fmt.format_tree
 use free_name.free_name
 use selected.comments_in
@@ -21,39 +21,6 @@ use standing.Standing
 use syntax.ast.Ast
 use text_edit.{TextEdit, difference}
 use used_lines.{UsedLines, path_before}
-
-/// What an edit writes.
-pub enum Piece {
-    Text(text: String),
-    /// What a file has at a place, whose names go on to stand for what they did.
-    Kept(file: FileId, at: Span),
-    /// `name:`, a field written short, which stands for what the names at `label` and `name` do.
-    Short(file: FileId, label: Span, name: Span),
-    /// A name that the action made up, where it is declared.
-    Declares(name: NewName),
-    /// The same, where it is read, which has to mean that.
-    Reads(name: NewName),
-}
-
-/// Which of the names that a `Rewrite` was given it is.
-@derive(Copy, Eq)
-pub struct NewName { index: usize }
-
-/// `pieces`, in their order, in the place of what is at `at`.
-pub struct Edit { pub at: Span, pub pieces: Vec[Piece] }
-
-/// Writes what `file` has at `at`, with `edits`, which are in it, in their order.
-pub fn splice(file: FileId, at: Span, edits: Vec[Edit], out: &mut Vec[Piece]) {
-    mut done = at.start()
-    for edit in edits.move() {
-        out.push(Piece.Kept(file:, at: Span.new(done, edit.at.start())))
-        done = edit.at.end()
-        for piece in edit.pieces.move() {
-            out.push(piece.move())
-        }
-    }
-    out.push(Piece.Kept(file:, at: Span.new(done, at.end())))
-}
 
 /// Changes of one file, which is a module of `program`.
 pub struct Rewrite {

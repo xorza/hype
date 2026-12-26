@@ -1,0 +1,161 @@
+//! That a program with another name has each name stand for what it did.
+
+use change.Change
+use core.alloc.Heap
+use core.cmp.{Eq, Ord, Ordering}
+use core.marker.Copy
+use core.string.String
+use core.vec.Vec
+use errors.{new_error, place_text}
+use names.{declared_at, is_field, names_of}
+use sema.program.Program
+use sema.program.record.NameUse
+use source.source_file.FileId
+
+/// What the program is with another name.
+export struct Rename {
+    /// Where each name is once the changes are made, and where what it stands for is declared.
+    pub expected: Vec[Link],
+    /// What is wrong with the program now.
+    pub errors: Vec[String],
+    pub entry_count: usize,
+}
+
+/// A name, and where what it stands for is declared.
+@derive(Copy, Eq)
+pub struct Link { file: usize, start: usize, to_file: usize, to_start: usize }
+
+/// How many packages have a `main` that a system starts.
+pub fn entry_count(program: &Program) -> usize {
+    mut count = 0_usize
+    for package in &program.sources.packages {
+        if package.entry is Some(_) {
+            count += 1
+        }
+    }
+    count
+}
+
+/// Where places of the texts are once changes are made.
+pub struct Moves { all: Vec[Move] }
+
+/// What was from `start` to `end` in a file is from `new_start` to `new_end`.
+@derive(Copy)
+struct Move {
+    file: usize,
+    start: usize,
+    end: usize,
+    new_start: usize,
+    new_end: usize,
+    /// Where the value starts in what a short name becomes, after the field's name and the value's word.
+    value_at: usize,
+}
+
+impl Moves {
+    fn none(heap: Heap) -> Moves {
+        Moves(all: Vec.new(heap))
+    }
+
+    pub fn new(heap: Heap, changes: &[Change]) -> Moves {
+        mut moves = Moves(all: Vec.new(heap))
+        for change in changes {
+            let file = change.file.index()
+            let new_start = moves.moved(file, change.at.start(), false)
+            moves.all.push(
+                Move(
+                    file:,
+                    start: change.at.start(),
+                    end: change.at.end(),
+                    new_start:,
+                    new_end: new_start + change.text.len(),
+                    value_at: match change.text.as_str().rfind(' ') {
+                        Some(space) => space + 1,
+                        None => 0,
+                    },
+                ),
+            )
+        }
+        moves
+    }
+
+    /// Where `offset` is, which a name starts at: of a value where the name is short for a field too, after the
+    /// field's.
+    fn moved(self: &Self, file: usize, offset: usize, is_value: bool) -> usize {
+        let after = self.all
+            .as_slice()
+            .count_before(|one| one.file < file || one.file == file && one.start <= offset)
+        if after == 0 || self.all[after - 1].file != file {
+            return offset
+        }
+        let last = self.all[after - 1]
+        if last.start < offset {
+            return last.new_end + (offset - last.end)
+        }
+        last.new_start + if is_value { last.value_at } else { 0 }
+    }
+}
+
+/// Every name of the program that stands for what is declared, in order.
+pub fn links(program: &Program, moves: &Moves) -> Vec[Link] {
+    mut links: Vec[Link] = Vec.new(program.heap)
+    for file in program.sources.files().ids() {
+        let names = names_of(program, file) else { continue }
+        for NameUse(start:, meaning:, ..) in names {
+            let place = declared_at(program, *meaning) else { continue }
+            links.push(
+                Link(
+                    file: file.index(),
+                    start: moves.moved(file.index(), *start, !is_field(program, *meaning)),
+                    to_file: place.file.index(),
+                    to_start: moves.moved(
+                        place.file.index(),
+                        place.span.start(),
+                        *meaning is .Binding(_),
+                    ),
+                ),
+            )
+        }
+    }
+    links.as_mut_slice().sort_by(|a, b| a.compared_to(b))
+    links
+}
+
+impl Link {
+    fn compared_to(self: &Self, other: &Self) -> Ordering {
+        if self.file != other.file {
+            self.file.cmp(&other.file)
+        } else if self.start != other.start {
+            self.start.cmp(&other.start)
+        } else if self.to_file != other.to_file {
+            self.to_file.cmp(&other.to_file)
+        } else {
+            self.to_start.cmp(&other.to_start)
+        }
+    }
+}
+
+impl Rename {
+    /// Why the changes are not to be made, where they are not: `after` is the program with them, checked to its
+    /// end.
+    pub fn refusal(self: &Self, after: &Program) -> Option[String] {
+        let heap = after.heap
+        let wrong = new_error(self.errors.as_slice(), after)
+        if wrong is Some(_) {
+            return wrong.move()
+        }
+        if entry_count(after) != self.entry_count {
+            return Some(String.from(heap, "a system starts the function `main`, by its name"))
+        }
+        let links = links(after, &Moves.none(heap))
+        mut nth = 0_usize
+        while nth < links.len() && nth < self.expected.len() && links[nth] == self.expected[nth] {
+            nth += 1
+        }
+        if nth == links.len() && nth == self.expected.len() {
+            return None
+        }
+        let link = if nth < links.len() { links[nth] } else { self.expected[nth] }
+        let at = place_text(after, FileId.new(link.file), link.start)
+        Some(String.from(heap, "a name would stand for another thing, at ${at}"))
+    }
+}

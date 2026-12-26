@@ -8,8 +8,9 @@ use core.cmp.Eq
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
+use edit.Piece
 use rename_tests.{MAIN, program}
-use rewrite.{Piece, Rewrite}
+use rewrite.Rewrite
 use source.span.{Location, Span}
 
 comptime SHAPES: &Str = "

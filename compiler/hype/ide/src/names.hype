@@ -153,6 +153,13 @@ pub fn def_of(program: &Program, node: NodeKey) -> Option[DefId] {
     None
 }
 
+pub fn is_field(program: &Program, meaning: Meaning) -> bool {
+    match meaning {
+        .Declared(node) => program.sources.ast(node.file).node(node.node) is .FieldDecl(..),
+        _ => false,
+    }
+}
+
 /// The item behind a type: through references, and of the elements of a slice or an array.
 fn item_of(program: &Program, ty: TyId) -> Option[DefId] {
     mut ty = ty

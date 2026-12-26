@@ -6,11 +6,12 @@ use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
+use errors.errors_of
 use fixes.{impl_at, mut_of, value_at, write_arms, write_effect, write_fields, write_functions}
 use join_if.join_if
 use put_body.put_body
 use put_value.put_value
-use rename.{errors_of, names_known}
+use rename.names_known
 use rewrite.Rewrite
 use sema.code.tested.Fallible
 use sema.program.Program

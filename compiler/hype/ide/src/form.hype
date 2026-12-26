@@ -4,7 +4,8 @@ use core.cmp.{Eq, Ord}
 use core.iter.Iterator
 use core.string.String
 use core.vec.Vec
-use rewrite.{Piece, Rewrite}
+use edit.Piece
+use rewrite.Rewrite
 use selected.has_comment
 use sema.code.Code
 use sema.program.Program
