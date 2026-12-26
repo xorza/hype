@@ -48,7 +48,7 @@ each struct is and where its fields are, and `layouts` print what is declared.
 `window/` holds [`hype.window`](../library/window/AGENTS.md) and [`hype.gpu`](../library/gpu/AGENTS.md) to what is seen, in the same job: **`compositor.py`** is a
 compositor with no screen that runs `examples/triangle`, resizes it as it draws, and reads each picture, and compares what `events` prints of what it is told. It speaks the protocol itself, as a real one tells nobody
 which picture was for which size. **`desktop.py`** does the same on the desktop of Windows, by what a person does there: it types, points, touches, resizes
-and minimizes, and reads the screen. It takes the keys and the pointer of whoever sits there for half a minute, and no job of CI runs it.
+and minimizes, and reads the screen. It takes the keys and the pointer of whoever sits there for half a minute. In CI it runs with no triangle, as nothing draws one there.
 
 `gpu/` holds [`hype.gpu`](../library/gpu/AGENTS.md) to what the GPU gives back, in the same job and with the validation layer: a program with no window
 that computes, copies and draws, and compares numbers and pixels. Its shaders are in `gpu/shaders`, and

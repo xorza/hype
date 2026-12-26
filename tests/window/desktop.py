@@ -2,9 +2,9 @@
 """Runs the programs beside it on the desktop of Windows, as a person would: it types, moves the pointer, resizes and closes
 their windows, and compares what `events` prints with what was done, and the triangle on the screen with its colors.
 
-    desktop.py [--validated] <triangle> <events>
+    desktop.py [--validated] [<triangle>] <events>
 
-With --validated the validation layer reads what the triangle asks of Vulkan.
+A machine with no GPU is given `events` alone. With --validated the validation layer reads what the triangle asks of Vulkan.
 """
 
 import ctypes
@@ -705,17 +705,17 @@ def main():
     if arguments[:1] == ["--validated"]:
         os.environ["VK_INSTANCE_LAYERS"] = "VK_LAYER_KHRONOS_validation"
         del arguments[0]
-    if len(arguments) != 2:
+    if len(arguments) not in (1, 2):
         sys.exit(__doc__)
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     # In pixels, as the programs are.
     user32.SetProcessDpiAwarenessContext(w.HANDLE(-4))
-    triangle, events = arguments
-    with WholeWindows():
-        run(play_triangle, triangle)
-    print("the triangle is as large as its window")
-    run(play_events, events, "shown")
+    for triangle in arguments[:-1]:
+        with WholeWindows():
+            run(play_triangle, triangle)
+        print("the triangle is as large as its window")
+    run(play_events, arguments[-1], "shown")
     print("each event is told")
 
 

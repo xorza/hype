@@ -104,7 +104,8 @@ The numbers are those of the first plan, by which its commits and reports name t
 
 ### 3. Windows
 
-- **CI**: `tests/window/desktop.py` and `tests/platform/layouts.py` run on a machine with Windows, and no job runs them.
+- **CI**: a job runs `tests/platform/layouts.py` and `tests/window/desktop.py` without the triangle. A driver for the GPU's half is
+  [to be decided](ISSUES.md#decide).
 
 ### 4. macOS
 

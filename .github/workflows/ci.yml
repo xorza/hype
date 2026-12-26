@@ -207,6 +207,32 @@ jobs:
           "$RUNNER_TEMP/gpu" 2>&1 | tee "$RUNNER_TEMP/gpu.log"
           diff "$RUNNER_TEMP/gpu.log" tests/gpu/expected.txt
 
+  desktop:
+    name: desktop (windows-2025)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: KhronosGroup/Vulkan-Headers
+          ref: v1.4.370
+          path: build/vulkan-headers
+      - name: the compiler
+        run: |
+          (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
+          compiler/c/build/native/Debug/bootstrap-c.exe build compiler/hype/driver --output "$RUNNER_TEMP/first.exe"
+          "$RUNNER_TEMP/first.exe" build compiler/hype/driver --output "$RUNNER_TEMP/hype.exe"
+      - run: python tests/platform/layouts.py "$RUNNER_TEMP/hype.exe" "$RUNNER_TEMP/platform" --include build/vulkan-headers/include
+      # Without the triangle, as no machine here has a GPU or a driver.
+      - name: a window
+        run: |
+          "$RUNNER_TEMP/hype.exe" build tests/window/events --output "$RUNNER_TEMP/events.exe"
+          python tests/window/desktop.py "$RUNNER_TEMP/events.exe"
+
   workflows:
     name: workflow checks
     runs-on: ubuntu-26.04
