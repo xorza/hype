@@ -25,13 +25,10 @@ use vulkan.vulkan_driver.VulkanDriver
 
 comptime VERSION_1_4 = 0x0040_4000_u32
 /// What a swapchain takes of the instance, each name with the zero that C ends it by.
-comptime SURFACE_EXTENSIONS: Array[&Str, 2] = [
-    "VK_KHR_surface\0",
-    comptime match target.os {
-        .Windows => "VK_KHR_win32_surface\0",
-        _ => "VK_KHR_wayland_surface\0",
-    }
-]
+comptime SURFACE_EXTENSIONS: Array[&Str, 2] = ["VK_KHR_surface\0", comptime match target.os {
+    .Windows => "VK_KHR_win32_surface\0",
+    _ => "VK_KHR_wayland_surface\0",
+}]
 /// What `FENCES_EXTENSION` takes of the instance.
 comptime SURFACE_FENCES_EXTENSIONS: Array[&Str, 2] = [
     "VK_KHR_get_surface_capabilities2\0",
