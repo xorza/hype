@@ -1,0 +1,217 @@
+//! What a program does with its windows.
+
+use core.alloc.Heap
+use core.convert.From
+use core.panic.{assert, unreachable}
+use core.vec.Vec
+use cursor.Cursor
+use desktop_error.DesktopError
+use event.Event
+use feature.Feature
+use monitor.{Monitor, MonitorId}
+use platform.surface.{Pixels, Surface}
+use pointer.Place
+use text_area.TextArea
+use waker.Waker
+use window.{Window, WindowId, WindowOptions, WindowState}
+use windows.Windows
+
+/// The desktop, while the closure that `Desktop.run` was given runs. It is on the program's first thread, as are the windows.
+export struct Session { pub windows: &mut dyn Windows }
+
+impl Session {
+    /// Opens a window, which is seen once something was presented to it.
+    export fn open(self: &mut Self, options: &WindowOptions) -> Result[Window, DesktopError] {
+        Window.new(self.windows.open(options)?)
+    }
+
+    /// Calls `step` with each event, and waits where there is none, until `stop` was called or `step` fails. The system may
+    /// be who calls: `step` draws a window while the person is still resizing it.
+    export fn run[E: From[DesktopError]](
+        self: &mut Self,
+        step: &mut fn(&mut Session, &Event) -> Result[(), E],
+    ) -> Result[(), E] {
+        mut result: Result[(), E] = Ok(())
+        self.windows.run(|windows, event| {
+            mut session = Session(windows:)
+            match step(&mut session, event) {
+                Ok(_) => { },
+                Err(error) => {
+                    result = Err(error.move())
+                    session.stop()
+                },
+            }
+        })?
+        result.move()
+    }
+
+    /// Has `run` return once the event it told of is dealt with.
+    export fn stop(self: &mut Self) {
+        self.windows.stop()
+    }
+
+    export fn has(self: &Self, feature: Feature) -> bool {
+        self.windows.has(feature)
+    }
+
+    /// The monitors there are, in no order that means something.
+    export fn monitors(self: &Self, heap: Heap) -> Vec[Monitor] {
+        self.windows.monitors(heap)
+    }
+
+    /// Gives `text` to the other programs, where the person did something in a window of this one last.
+    export fn set_clipboard(self: &mut Self, text: &Str) {
+        self.windows.set_clipboard(text)
+    }
+
+    /// Has the program told what text the clipboard has, by an `Event.ClipboardRead`. It comes once the program that gave it
+    /// has sent it, and a second call before that gives up the first.
+    export fn ask_clipboard(self: &mut Self) {
+        self.windows.ask_clipboard()
+    }
+
+    /// What wakes `run` from another thread.
+    export fn waker(self: &Self) -> Waker {
+        self.windows.waker()
+    }
+}
+
+/// Windows that have `events` to tell, and nothing else.
+@when(test)
+struct Told { events: Vec[Event], is_stopped: bool }
+
+impl Windows for Told {
+    fn run(self: &mut Self, turn: &mut fn(&mut dyn Windows, &Event)) -> Result[(), DesktopError] {
+        while !self.is_stopped {
+            if self.events.is_empty() {
+                fail DesktopError.Lost(32)
+            }
+            let event = self.events.remove(0)
+            turn(self, &event)
+        }
+    }
+
+    fn stop(self: &mut Self) {
+        self.is_stopped = true
+    }
+
+    fn waker(self: &Self) -> Waker {
+        unreachable()
+    }
+
+    fn has(self: &Self, _feature: Feature) -> bool {
+        unreachable()
+    }
+
+    fn monitors(self: &Self, _heap: Heap) -> Vec[Monitor] {
+        unreachable()
+    }
+
+    fn set_clipboard(self: &mut Self, _text: &Str) {
+        unreachable()
+    }
+
+    fn ask_clipboard(self: &mut Self) {
+        unreachable()
+    }
+
+    fn open(self: &mut Self, _options: &WindowOptions) -> Result[WindowId, DesktopError] {
+        unreachable()
+    }
+
+    fn close(self: &mut Self, _window: WindowId) {
+        unreachable()
+    }
+
+    fn size(self: &Self, _window: WindowId) -> Pixels {
+        unreachable()
+    }
+
+    fn scale(self: &Self, _window: WindowId) -> f64 {
+        unreachable()
+    }
+
+    fn set_title(self: &mut Self, _window: WindowId, _title: &Str) {
+        unreachable()
+    }
+
+    fn set_cursor(self: &mut Self, _window: WindowId, _cursor: Cursor) {
+        unreachable()
+    }
+
+    fn warp_pointer(self: &mut Self, _window: WindowId, _to: Place) {
+        unreachable()
+    }
+
+    fn state(self: &Self, _window: WindowId) -> WindowState {
+        unreachable()
+    }
+
+    fn monitor(self: &Self, _window: WindowId) -> Option[MonitorId] {
+        unreachable()
+    }
+
+    fn set_maximized(self: &mut Self, _window: WindowId, _is_maximized: bool) {
+        unreachable()
+    }
+
+    fn enter_fullscreen(self: &mut Self, _window: WindowId, _monitor: Option[MonitorId]) {
+        unreachable()
+    }
+
+    fn leave_fullscreen(self: &mut Self, _window: WindowId) {
+        unreachable()
+    }
+
+    fn minimize(self: &mut Self, _window: WindowId) {
+        unreachable()
+    }
+
+    fn set_text_area(self: &mut Self, _window: WindowId, _area: Option[&TextArea]) {
+        unreachable()
+    }
+
+    fn ask_redraw(self: &mut Self, _window: WindowId) {
+        unreachable()
+    }
+
+    fn surface(self: &mut Self, _window: WindowId) -> Surface {
+        unreachable()
+    }
+}
+
+@when(test)
+fn told(heap: Heap) -> Told {
+    let id = WindowId(number: 7)
+    let events = Vec.from(heap, [Event.Redraw(id), Event.CloseAsked(id), Event.Woken])
+    Told(events: events.move(), is_stopped: false)
+}
+
+test "a session tells each event until it is stopped" fn(heap: Heap) {
+    mut windows = told(heap)
+    mut session = Session(windows: &mut windows)
+    mut count = 0_i32
+    let result: Result[(), DesktopError] = session.run(|session, event| {
+        count += 1
+        if event is .CloseAsked(_) {
+            session.stop()
+        }
+        Ok(())
+    })
+    assert(result is Ok(_))
+    assert(count == 2)
+}
+
+test "a session ends with the error of the program, and with that of the desktop" fn(heap: Heap) {
+    mut failing = told(heap)
+    mut session = Session(windows: &mut failing)
+    let of_program = session.run(|_session, event| {
+        if event is .CloseAsked(_) { fail DesktopError.Refused(5) } else { Ok(()) }
+    })
+    assert(of_program is Err(DesktopError.Refused(5)))
+    mut lost = told(heap)
+    mut session = Session(windows: &mut lost)
+    // It is told all three, and then the desktop is gone.
+    let of_desktop: Result[(), DesktopError] = session.run(|_session, _event| Ok(()))
+    assert(of_desktop is Err(DesktopError.Lost(32)))
+}

@@ -1,0 +1,41 @@
+//! Where a person types, for the methods of input that write what a keyboard has no keys for.
+
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use geometry.Points
+use pointer.Place
+
+/// What a method of input is told of the text that has the caret.
+export struct TextArea {
+    /// The upper left corner of the caret in the window, and its size: what is offered to the person is shown beside it.
+    export place: Place,
+    export size: Points,
+    export purpose: TextPurpose = TextPurpose.Text,
+    /// Without it nothing is changed that is typed already, as a word that is corrected.
+    export around: Option[Around] = None,
+}
+
+/// The text that the caret is in, a paragraph of it at least.
+@derive(Copy)
+export struct Around { export text: &Str, export caret: Caret }
+
+/// A caret before the byte `end` of a text, which selects what is between that and the byte `start` where they differ.
+@derive(Copy, Eq, Show)
+export struct Caret { export start: usize, export end: usize }
+
+/// What is to be typed, by which a keyboard on the screen has other keys.
+@derive(Copy, Eq, Show)
+@non_exhaustive
+export enum TextPurpose {
+    Text,
+    Number,
+    Phone,
+    Url,
+    Email,
+    /// It is not learned from, nor shown.
+    Password,
+    /// A password of digits.
+    Pin,
+    Terminal,
+}

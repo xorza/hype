@@ -1,0 +1,118 @@
+//! Values in the memory of the GPU.
+
+use core.marker.Copy
+use core.ops.Destroy
+use core.panic.panic
+use core.slice
+use data.{Address, GpuData}
+use device.{Device, Garbage}
+use gpu_error.GpuError
+use memory.{BUFFER_SIZE_MAX, BufferPlace, Memory}
+
+/// As many values of `T` as it was made with, which shaders reach by their address. What it holds at first is anything. Once it is
+/// let go of its memory is used again when the GPU is done with all commands that were begun before.
+export struct Buffer[T: GpuData] {
+    device: &Device,
+    pub place: BufferPlace,
+    memory: Memory,
+    label: &Str,
+    len: usize,
+}
+
+@derive(Copy)
+export struct BufferOptions {
+    /// What a message names it by.
+    export label: &Str,
+    /// How many values it has, one at least.
+    export len: usize,
+    export memory: Memory = Memory.Gpu,
+}
+
+impl[T: GpuData] Buffer[T] {
+    export fn new(
+        device: &Device,
+        options: BufferOptions,
+    ) -> Result[Buffer[T], GpuError] from (device, options) {
+        let BufferOptions(label:, len:, memory:) = options
+        if len == 0 {
+            panic("the buffer `${label}` holds nothing")
+        }
+        let item = T.layout().size
+        if len > BUFFER_SIZE_MAX / item {
+            panic("the buffer `${label}` is larger than ${BUFFER_SIZE_MAX} bytes")
+        }
+        let place = device.take_buffer(u64.from(len * item), memory)?
+        Ok(Buffer(device:, place:, memory:, label:, len:))
+    }
+
+    export fn len(self: &Self) -> usize {
+        self.len
+    }
+
+    /// Of the first value, for the shaders of what is submitted while this is there.
+    export fn address(self: &Self) -> Address[T] {
+        Address(number: self.place.address)
+    }
+
+    /// Writes `items` from the one at `start` on, of a buffer in `Memory.Upload`. What the GPU does with it meanwhile sees some of them.
+    export fn write(self: &mut Self, start: usize, items: &[T]) {
+        if self.memory != Memory.Upload {
+            panic(
+                "the program writes to buffers in `Memory.Upload` alone, which `${self.label}` is not",
+            )
+        }
+        self.check(start, items.len())
+        let size = T.layout().size
+        let bytes = unsafe { self.bytes(start * size, items.len() * size) }
+        write_all(items, bytes)
+    }
+
+    /// Reads as many as `to` takes, from the one at `start` on, of a buffer in `Memory.Readback`. What the GPU wrote is there once
+    /// it is done, for which `Gpu.wait` waits.
+    export fn read(self: &Self, start: usize, to: &mut [T]) {
+        if self.memory != Memory.Readback {
+            panic(
+                "the program reads from buffers in `Memory.Readback` alone, which `${self.label}` is not",
+            )
+        }
+        self.check(start, to.len())
+        let size = T.layout().size
+        let bytes = unsafe { self.bytes(start * size, to.len() * size) }
+        for at in 0..to.len() {
+            to[at] = T.read(&bytes[at * size..(at + 1) * size])
+        }
+    }
+
+    /// Has a message where some of `len` values from the one at `start` on are not there.
+    pub fn check(self: &Self, start: usize, len: usize) {
+        if start > self.len || len > self.len - start {
+            panic(
+                "the buffer `${self.label}` has ${self.len} values, not ${len} from the one at ${start} on",
+            )
+        }
+    }
+
+    /// How far the value at `index` is in the driver's buffer.
+    pub fn offset(self: &Self, index: usize) -> u64 {
+        self.place.offset + u64.from(index * T.layout().size)
+    }
+
+    unsafe fn bytes(self: &Self, start: usize, len: usize) -> &mut [u8] {
+        let mapped = self.place.mapped else { panic("the buffer is not the program's to reach") }
+        unsafe { slice.from_parts_mut(mapped.add(start), len) }
+    }
+}
+
+impl[T: GpuData] Destroy for Buffer[T] {
+    fn destroy(self: &mut Self) {
+        self.device.retire(Garbage.Buffer(self.place.place))
+    }
+}
+
+/// Writes each of `items` where a shader looks for it.
+pub fn write_all[T: GpuData](items: &[T], to: &mut [u8]) {
+    let size = T.layout().size
+    for at in 0..items.len() {
+        items[at].write(&mut to[at * size..(at + 1) * size])
+    }
+}

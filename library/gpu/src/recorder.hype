@@ -1,0 +1,168 @@
+//! What one thread records with: a buffer of commands, and memory for what they are given.
+
+use buffer.write_all
+use core.cmp.max
+use core.panic.panic
+use core.slice
+use core.vec.Vec
+use data.{Address, GpuData, Layout}
+use device.{Device, ROOT_SIZE_MAX}
+use gpu_error.GpuError
+use memory.{BUFFER_SIZE_MAX, BufferPlace, Memory}
+use platform.vulkan
+use platform.vulkan.{VkCommandBuffer, VkCommandPool}
+use pointer.flag
+
+/// How much memory a recorder has at first, and keeps.
+comptime ROOM = 262_144_u64
+/// What is given starts at a multiple of this, as a copy to any texture asks.
+comptime ALIGN = 16_u64
+
+/// A thread has one for itself while it records.
+pub struct Recorder {
+    pub pool: VkCommandPool,
+    pub buffer: VkCommandBuffer,
+    /// Runs inside of a pass that another one records.
+    pub part: VkCommandBuffer,
+    /// What the program writes for the commands. The first is of `ROOM`, and the last is free from `used` on.
+    rooms: Vec[Room],
+    used: u64,
+}
+
+struct Room { place: BufferPlace, size: u64 }
+
+/// What is being recorded. What fails meanwhile is kept, and told as the commands are submitted, so that no draw has a result of
+/// its own.
+pub struct Recording { pub recorder: Recorder, pub error: Option[GpuError] }
+
+impl Recorder {
+    pub fn new(
+        device: &Device,
+        pool: VkCommandPool,
+        buffer: VkCommandBuffer,
+        part: VkCommandBuffer,
+    ) -> Recorder {
+        Recorder(pool:, buffer:, part:, rooms: Vec.new(device.heap), used: 0)
+    }
+
+    /// In the place of one that is given back.
+    pub fn none(device: &Device) -> Recorder {
+        Recorder.new(device, VkCommandPool(), VkCommandBuffer(), VkCommandBuffer())
+    }
+
+    /// The memory to be given back before its commands are recorded anew, or before it ends where `is_ending`, one after another.
+    pub fn take_room(self: &mut Self, is_ending: bool) -> Option[BufferPlace] {
+        self.used = 0
+        if self.rooms.len() <= usize.from(flag(!is_ending)) {
+            return None
+        }
+        let room = self.rooms.pop()?
+        Some(room.place)
+    }
+
+    /// Memory for `size` bytes that the program writes, there until the commands are done.
+    fn room(self: &mut Self, device: &Device, size: u64) -> Result[BufferPlace, GpuError] {
+        if self.rooms.is_empty() {
+            self.add_room(device, ROOM)?
+        }
+        mut start = (self.used + ALIGN - 1) / ALIGN * ALIGN
+        if start + size > self.rooms[self.rooms.len() - 1].size {
+            self.add_room(device, max(size, ROOM))?
+            start = 0
+        }
+        self.used = start + size
+        self.rooms[self.rooms.len() - 1].place.further(start)
+    }
+
+    fn add_room(self: &mut Self, device: &Device, size: u64) -> Result[(), GpuError] {
+        let place = device.take_buffer(size, Memory.Upload)?
+        self.rooms.push(Room(place:, size:))
+    }
+}
+
+impl Recording {
+    pub fn new(recorder: Recorder) -> Recording {
+        Recording(recorder: recorder.move(), error: None)
+    }
+
+    /// Writes `items` to memory that is there until the commands are done, and says where.
+    pub fn give[T: GpuData](self: &mut Self, device: &Device, items: &[T]) -> Address[T] {
+        let place = self.write(
+            device,
+            items.len() * T.layout().size,
+            |bytes| write_all(items, bytes),
+        )
+        Address(number: match place {
+            Some(place) => place.address,
+            None => 0,
+        })
+    }
+
+    /// As `give`, of bytes that `write` writes. None where there is no memory, or nothing to write.
+    pub fn write(
+        self: &mut Self,
+        device: &Device,
+        len: usize,
+        write: fn(&mut [u8]),
+    ) -> Option[BufferPlace] {
+        if len == 0 {
+            return None
+        }
+        if u64.from(len) > u64.from(BUFFER_SIZE_MAX) {
+            panic("commands are given ${BUFFER_SIZE_MAX} bytes at once at most")
+        }
+        let place = self.recorder.room(device, u64.from(len)) catch error {
+            self.fail_by(error)
+            return None
+        }
+        write(unsafe { slice.from_parts_mut(place.mapped?, len) })
+        Some(place)
+    }
+
+    /// Keeps the first error there is.
+    pub fn fail_by(self: &mut Self, error: GpuError) {
+        if self.error is None {
+            self.error = Some(error)
+        }
+    }
+}
+
+/// How many bytes a root has, asked as the program is compiled, which is when one that no shader could be given is refused.
+fn root_size[R: GpuData]() -> usize {
+    let size = R.layout().size
+    if size > ROOT_SIZE_MAX {
+        panic(
+            "a shader is given a root of ${ROOT_SIZE_MAX} bytes at most, and the rest by an address",
+        )
+    }
+    if size % 4 != 0 {
+        panic(
+            "a shader is given its root in words of 4 bytes, and the last one of this is not whole",
+        )
+    }
+    size
+}
+
+/// Gives the shaders of what comes next the bytes of `root`.
+pub fn set_root[R: GpuData](device: &Device, buffer: VkCommandBuffer, root: &R) {
+    comptime SIZE = root_size[R]()
+    mut bytes: Array[u8, SIZE] = Array.filled(0)
+    root.write(&mut bytes)
+    push(device, buffer, &bytes)
+}
+
+fn push(device: &Device, buffer: VkCommandBuffer, words: &[u8]) {
+    if words.is_empty() {
+        return
+    }
+    unsafe {
+        (device.commands.vkCmdPushConstants)(
+            buffer,
+            device.layout,
+            vulkan.VK_SHADER_STAGE_ALL,
+            0,
+            u32.from(words.len()),
+            words.as_ptr(),
+        )
+    }
+}

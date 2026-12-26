@@ -1,0 +1,24 @@
+//! The monitors there are.
+
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use core.string.String
+use platform.surface.Pixels
+
+/// Which monitor, as long as it is plugged in.
+@derive(Copy, Eq, Show)
+export struct MonitorId { export number: u32 }
+
+@derive(Eq, Show)
+export struct Monitor {
+    export id: MonitorId,
+    /// What the system calls it, as `DP-1`, or nothing.
+    export name: String,
+    /// What a person knows it by, the maker and the model, or nothing.
+    export description: String,
+    /// How many pixels its picture has, as wide and as high as the monitor stands.
+    export size: Pixels,
+    /// How many pictures it shows in a second, or 0 where that is not known.
+    export refresh_hz: f64,
+}

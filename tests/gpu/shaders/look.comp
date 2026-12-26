@@ -1,0 +1,50 @@
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_scalar_block_layout : require
+#extension GL_EXT_nonuniform_qualifier : require
+
+layout(local_size_x = 1) in;
+
+layout(set = 0, binding = 0) uniform texture2D flats[];
+layout(set = 0, binding = 0) uniform texture2DArray layered[];
+layout(set = 0, binding = 0) uniform textureCube cubes[];
+layout(set = 0, binding = 0) uniform texture3D volumes[];
+layout(set = 0, binding = 2) uniform sampler samplers[];
+layout(set = 0, binding = 2) uniform samplerShadow comparing[];
+
+struct Look {
+    uint texture;
+    uint reader;
+    // 0 flat, 1 in layers, 2 a cube, 3 a volume, 4 flat and compared with `at.z`.
+    uint kind;
+    float level;
+    vec3 at;
+};
+
+layout(buffer_reference, scalar) readonly buffer Looks { Look at[]; };
+layout(buffer_reference, scalar) buffer Seen { vec4 at[]; };
+
+layout(push_constant, scalar) uniform Root {
+    Looks looks;
+    Seen seen;
+} root;
+
+void main() {
+    uint nth = gl_GlobalInvocationID.x;
+    Look look = root.looks.at[nth];
+    uint t = nonuniformEXT(look.texture);
+    uint s = nonuniformEXT(look.reader);
+    vec4 seen = vec4(-1);
+    if (look.kind == 0) {
+        seen = textureLod(sampler2D(flats[t], samplers[s]), look.at.xy, look.level);
+    } else if (look.kind == 1) {
+        seen = textureLod(sampler2DArray(layered[t], samplers[s]), look.at, look.level);
+    } else if (look.kind == 2) {
+        seen = textureLod(samplerCube(cubes[t], samplers[s]), look.at, look.level);
+    } else if (look.kind == 3) {
+        seen = textureLod(sampler3D(volumes[t], samplers[s]), look.at, look.level);
+    } else {
+        seen = vec4(textureLod(sampler2DShadow(flats[t], comparing[s]), look.at, look.level));
+    }
+    root.seen.at[nth] = seen;
+}

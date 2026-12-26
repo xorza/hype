@@ -1,0 +1,349 @@
+//! The title bar of a window, and what it is resized by, where the desktop leaves both to the program, as GNOME does.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.{mem, target}
+use core.target.Os
+use cursor.Cursor
+use linux.bar_look.{Abilities, BAR_HEIGHT, BarButton, EDGE, Look, cursor_of, edge_at}
+use linux.canvas.Canvas
+use linux.globals.Globals
+use linux.listener.Listener
+use linux.shape.Extent
+use platform.linux.wayland_protocol.{
+    Object, WlBuffer, WlCompositor, WlSeat, WlShm, WlSubcompositor, WlSubsurface, WlSurface,
+    WpViewport, WpViewporter, XDG_TOPLEVEL_RESIZE_EDGE_NONE, XdgSurface, XdgToplevel,
+}
+use platform.surface.Pixels
+use pointer.{Button, Place}
+
+/// Two presses within this time are one that is double.
+comptime DOUBLE_MS_MAX = 400_u32
+/// How far apart they may be, in points.
+comptime DOUBLE_REACH = 4.0_f64
+/// The narrowest window that shows its buttons, with something to move it by.
+pub comptime BAR_WIDTH_MIN = 160_i32
+
+/// What a title bar is made with. Without `viewporter` a window has no edges to resize it by.
+@derive(Copy)
+pub struct BarKit {
+    compositor: WlCompositor,
+    subcompositor: WlSubcompositor,
+    shm: WlShm,
+    viewporter: Option[WpViewporter],
+}
+
+/// Which surface of a window.
+@derive(Copy, Eq)
+pub enum Zone { Content, Bar, Edge }
+
+pub struct TitleBar {
+    window: XdgSurface,
+    toplevel: XdgToplevel,
+    bar: Part,
+    canvas: Canvas,
+    edge: Option[EdgePart],
+    look: Look,
+    /// What the compositor was given to show last.
+    shown: Option[Shown],
+    /// Whether the compositor held on to all pictures there may be as the bar was to be shown anew.
+    is_late: bool,
+    /// The button that was pressed and is not up yet.
+    held: Option[BarButton],
+    last_press: Option[(time_ms: u32, place: Place)],
+}
+
+/// A surface beside the one of the program.
+@derive(Copy)
+struct Part { surface: WlSurface, place: WlSubsurface, viewport: Option[WpViewport] }
+
+/// What is around a window: one pixel that nobody sees, as large as it has to be.
+struct EdgePart { part: Part, viewport: WpViewport, canvas: Canvas, is_painted: bool }
+
+/// By the content's `extent`. None is the look of a bar that is hidden.
+@derive(Copy, Eq)
+struct Shown { extent: Extent, size: Pixels, look: Option[Look] }
+
+/// A button or a finger that goes down or up on a bar or an edge.
+@derive(Copy)
+pub struct Press {
+    pub seat: WlSeat,
+    pub serial: u32,
+    pub time_ms: u32,
+    pub button: Button,
+    pub is_down: bool,
+    pub zone: Zone,
+    pub place: Place,
+}
+
+impl BarKit {
+    /// None where the compositor has not what it takes.
+    pub fn of(globals: &Globals) -> Option[BarKit] {
+        Some(
+            BarKit(
+                compositor: globals.compositor(),
+                subcompositor: globals.subcompositor?,
+                shm: globals.shm?,
+                viewporter: globals.viewporter,
+            ),
+        )
+    }
+
+    unsafe fn part(self: &Self, parent: WlSurface) -> Part {
+        unsafe {
+            let surface = self.compositor.create_surface()
+            let viewport = match self.viewporter {
+                Some(viewporter) => Some(viewporter.get_viewport(surface)),
+                None => None,
+            }
+            Part(surface:, place: self.subcompositor.get_subsurface(surface, parent), viewport:)
+        }
+    }
+}
+
+impl Part {
+    unsafe fn end(self: Self) {
+        unsafe {
+            if self.viewport is Some(viewport) {
+                viewport.destroy()
+            }
+            self.place.destroy()
+            self.surface.destroy()
+        }
+    }
+
+    unsafe fn show(self: Self, picture: Option[WlBuffer]) {
+        unsafe {
+            self.surface.attach(picture, 0, 0)
+            self.surface.damage(0, 0, 0x7fff_ffff, 0x7fff_ffff)
+            self.surface.commit()
+        }
+    }
+}
+
+impl TitleBar {
+    /// One for the window whose program draws to `content`.
+    pub unsafe fn new(
+        heap: Heap,
+        kit: BarKit,
+        listener: Listener,
+        content: WlSurface,
+        window: XdgSurface,
+        toplevel: XdgToplevel,
+    ) -> TitleBar {
+        unsafe {
+            let bar = kit.part(content)
+            bar.place.set_position(0, -BAR_HEIGHT)
+            let part = kit.part(content)
+            let edge = match part.viewport {
+                Some(viewport) => {
+                    // All that is seen of a window lies above it.
+                    part.place.place_below(content)
+                    part.place.set_position(-EDGE, -BAR_HEIGHT - EDGE)
+                    let canvas = Canvas.new(heap, kit.shm, listener)
+                    Some(EdgePart(part:, viewport:, canvas: canvas.move(), is_painted: false))
+                },
+                None => {
+                    part.end()
+                    None
+                },
+            }
+            TitleBar(
+                window:,
+                toplevel:,
+                bar:,
+                edge: edge.move(),
+                canvas: Canvas.new(heap, kit.shm, listener),
+                look: Look(
+                    is_active: false,
+                    is_maximized: false,
+                    can: Abilities(maximize: true, minimize: true),
+                    hovered: None,
+                ),
+                shown: None,
+                is_late: false,
+                held: None,
+                last_press: None,
+            )
+        }
+    }
+
+    pub unsafe fn end(self: &Self) {
+        unsafe {
+            self.bar.end()
+            if &self.edge is Some(edge) {
+                edge.part.end()
+                edge.canvas.end()
+            }
+            self.canvas.end()
+        }
+    }
+
+    pub fn zone_of(self: &Self, surface: WlSurface) -> Option[Zone] {
+        if self.bar.surface.is_same(surface) {
+            Some(Zone.Bar)
+        } else if &self.edge is Some(edge) && edge.part.surface.is_same(surface) {
+            Some(Zone.Edge)
+        } else {
+            None
+        }
+    }
+
+    /// The compositor reads `buffer` no longer. Whether it is of this bar.
+    pub fn release(self: &mut Self, buffer: WlBuffer) -> bool {
+        self.canvas.release(buffer) || &mut self.edge is Some(edge) && edge.canvas.release(buffer)
+    }
+
+    pub fn set_state(self: &mut Self, is_active: bool, is_maximized: bool, can: Abilities) {
+        self.look.can = can
+        self.look.is_active = is_active
+        self.look.is_maximized = is_maximized
+    }
+
+    /// Shows the bar above a content of `extent`, or hides it with the edges, where that is not so yet. The next commit of the
+    /// content brings it. `scale` is how many pixels a point is.
+    pub unsafe fn show(self: &mut Self, extent: Extent, scale: f64, is_hidden: bool) {
+        let covered = |points: i32| u32.from((f64.from(points) * scale + 0.5).floor())
+        let size = Pixels(width: covered(extent.width), height: covered(BAR_HEIGHT))
+        let look = self.look
+        let now = Shown(extent:, size:, look: if is_hidden { None } else { Some(look) })
+        if self.shown == Some(now) {
+            return
+        }
+        self.is_late = false
+        unsafe {
+            if &mut self.edge is Some(edge) {
+                // A window that fills the monitor has no edges.
+                edge.show(extent, is_hidden || look.is_maximized)
+            }
+            if is_hidden {
+                self.bar.show(None)
+                self.window.set_window_geometry(0, 0, extent.width, extent.height)
+            } else {
+                let height = extent.height + BAR_HEIGHT
+                self.window.set_window_geometry(0, -BAR_HEIGHT, extent.width, height)
+                let picture = self.canvas.paint(size, |pixels| look.paint(pixels, size, scale))
+                if picture is None {
+                    self.is_late = true
+                    return
+                }
+                match self.bar.viewport {
+                    Some(viewport) => viewport.set_destination(extent.width, BAR_HEIGHT),
+                    None => self.bar.surface.set_buffer_scale(i32.from(scale)),
+                }
+                self.bar.show(picture)
+            }
+        }
+        self.shown = Some(now)
+    }
+
+    /// Whether there is a picture again for a bar that waits for one.
+    pub fn is_due(self: &Self) -> bool {
+        self.is_late && self.canvas.has_free()
+    }
+
+    /// Where the pointer is, or None where it is on no part of these. Whether the bar is to be painted anew.
+    pub fn hover(self: &mut Self, over: Option[(zone: Zone, place: Place)]) -> bool {
+        let hovered = match over {
+            Some((zone:, place:)) if zone == Zone.Bar => self.button_at(place),
+            _ => None,
+        }
+        let is_new = hovered != self.look.hovered
+        self.look.hovered = hovered
+        is_new
+    }
+
+    pub fn cursor(self: &Self, zone: Zone, place: Place) -> Cursor {
+        if zone == Zone.Edge { cursor_of(self.edge_at(place)) } else { Cursor.Default }
+    }
+
+    fn button_at(self: &Self, place: Place) -> Option[BarButton] {
+        self.look.button_at(place, self.shown?.extent.width)
+    }
+
+    fn edge_at(self: &Self, place: Place) -> u32 {
+        match self.shown {
+            Some(shown) => edge_at(place, shown.extent.width, shown.extent.height + BAR_HEIGHT),
+            None => XDG_TOPLEVEL_RESIZE_EDGE_NONE,
+        }
+    }
+
+    /// Takes a button or a finger that goes down or up. What the person asks of the window, by a button of the bar or by a press
+    /// that stands for one, is given back.
+    pub unsafe fn press(self: &mut Self, press: Press) -> Option[BarButton] {
+        unsafe {
+            if press.zone == Zone.Edge {
+                let edge = self.edge_at(press.place)
+                if press.is_down &&
+                        press.button == Button.Left &&
+                        edge != XDG_TOPLEVEL_RESIZE_EDGE_NONE {
+                    self.toplevel.resize(press.seat, press.serial, edge)
+                }
+                return None
+            }
+            match press.button {
+                .Left if press.is_down => self.press_bar(press),
+                .Left => {
+                    // A button does what it says once it is up on the one where it went down.
+                    let held = mem.replace(&mut self.held, None)?
+                    if self.button_at(press.place) == Some(held) { Some(held) } else { None }
+                },
+                .Right if press.is_down => {
+                    let x = i32.from(press.place.x)
+                    let y = i32.from(press.place.y) - BAR_HEIGHT
+                    self.toplevel.show_window_menu(press.seat, press.serial, x, y)
+                    None
+                },
+                _ => None,
+            }
+        }
+    }
+
+    unsafe fn press_bar(self: &mut Self, press: Press) -> Option[BarButton] {
+        self.held = self.button_at(press.place)
+        if self.held is Some(_) {
+            return None
+        }
+        let is_double = match self.last_press {
+            Some((time_ms:, place:)) => {
+                press.time_ms.wrapping_sub(time_ms) <= DOUBLE_MS_MAX &&
+                    (press.place.x - place.x).abs() <= DOUBLE_REACH &&
+                    (press.place.y - place.y).abs() <= DOUBLE_REACH
+            },
+            None => false,
+        }
+        if is_double {
+            self.last_press = None
+            return if self.look.can.maximize { Some(BarButton.Maximize) } else { None }
+        }
+        self.last_press = Some((time_ms: press.time_ms, place: press.place))
+        unsafe { self.toplevel.move_(press.seat, press.serial) }
+        None
+    }
+}
+
+impl EdgePart {
+    unsafe fn show(self: &mut Self, extent: Extent, is_hidden: bool) {
+        unsafe {
+            if is_hidden {
+                self.is_painted = false
+                self.part.show(None)
+                return
+            }
+            let height = extent.height + BAR_HEIGHT + 2 * EDGE
+            self.viewport.set_destination(extent.width + 2 * EDGE, height)
+            if self.is_painted {
+                self.part.surface.commit()
+                return
+            }
+            let size = Pixels(width: 1, height: 1)
+            if self.canvas.paint(size, |pixels| pixels[0] = 0) is Some(picture) {
+                self.is_painted = true
+                self.part.show(Some(picture))
+            }
+        }
+    }
+}

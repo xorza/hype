@@ -1,0 +1,39 @@
+//! The effect by which a program has windows.
+
+use core.alloc.Heap
+use core.box.Box
+use core.convert.From
+use desktop_error.DesktopError
+use session.Session
+use system
+use windows.Windows
+
+/// The desktop that the person works on. Its operation is `&mut Self`, so no thread and no task but the program's first uses it,
+/// as the systems ask.
+export effect Desktop {
+    /// The windows of a program that has none yet. They end with the `Box`, once each was closed.
+    fn connect(self: &mut Self, heap: Heap) -> Result[Box[dyn Windows], DesktopError]
+}
+
+impl Desktop {
+    /// Calls `program` with a session, and gives what it gives. All that is done with windows is done through the session, and
+    /// they are closed before `program` returns.
+    export fn run[R, E: From[DesktopError]](
+        heap: Heap,
+        program: &mut fn(&mut Session) -> Result[R, E],
+    ) -> Result[R, E]
+            uses Desktop {
+        mut windows = Desktop.connect(heap)?
+        mut session = Session(windows: &mut *windows)
+        program(&mut session)
+    }
+}
+
+struct SystemDesktop { }
+
+@default
+impl Desktop for SystemDesktop {
+    fn connect(self: &mut Self, heap: Heap) -> Result[Box[dyn Windows], DesktopError] {
+        system.connect(heap)
+    }
+}

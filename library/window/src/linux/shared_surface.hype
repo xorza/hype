@@ -1,0 +1,87 @@
+//! The connection to the compositor and the surfaces of windows, each of which is there until the last who holds it lets go: a
+//! window that was closed may still be presented to.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.target
+use core.target.Os
+use placed.{end_placed, place}
+use platform.linux.wayland.{wl_display_disconnect, wl_display_flush}
+use platform.linux.wayland_protocol.WlSurface
+use platform.surface.{Surface, SurfaceCalls, SystemSurface}
+
+// Neither leaves the program's first thread, so the counts are plain numbers.
+pub struct SharedDisplay { heap: Heap, display: *mut u8, holders: usize }
+
+pub struct SharedSurface {
+    display: *mut SharedDisplay,
+    surface: WlSurface,
+    holders: usize,
+    /// How many pictures it was given.
+    pub pictures: u64,
+}
+
+impl SharedDisplay {
+    /// Holds `display`, a connection that nobody else ends.
+    pub unsafe fn new(heap: Heap, display: *mut u8) -> *mut SharedDisplay {
+        place(heap, SharedDisplay(heap:, display:, holders: 1))
+    }
+
+    pub unsafe fn release(at: *mut SharedDisplay) {
+        unsafe {
+            (*at).holders -= 1
+            if (*at).holders == 0 {
+                // The last requests go out before it ends.
+                wl_display_flush((*at).display).drop()
+                wl_display_disconnect((*at).display)
+                end_placed((*at).heap, at)
+            }
+        }
+    }
+}
+
+impl SharedSurface {
+    /// Holds `surface`, which nobody else destroys.
+    pub unsafe fn new(display: *mut SharedDisplay, surface: WlSurface) -> *mut SharedSurface {
+        unsafe {
+            (*display).holders += 1
+            place((*display).heap, SharedSurface(display:, surface:, holders: 1, pictures: 0))
+        }
+    }
+
+    /// One more who holds it.
+    pub unsafe fn lent(at: *mut SharedSurface) -> Surface {
+        unsafe {
+            (*at).holders += 1
+            let display = (*(*at).display).display
+            let system = SystemSurface.Wayland(display:, surface: (*at).surface.proxy)
+            Surface.new(
+                system,
+                at.cast(),
+                SurfaceCalls(presented: count_picture, release: release_surface),
+            )
+        }
+    }
+
+    pub unsafe fn release(at: *mut SharedSurface) {
+        unsafe {
+            (*at).holders -= 1
+            if (*at).holders == 0 {
+                let display = (*at).display
+                (*at).surface.destroy()
+                end_placed((*display).heap, at)
+                SharedDisplay.release(display)
+            }
+        }
+    }
+}
+
+extern fn count_picture(owner: *mut u8) {
+    let at: *mut SharedSurface = owner.cast()
+    unsafe { (*at).pictures += 1 }
+}
+
+extern fn release_surface(owner: *mut u8) {
+    unsafe { SharedSurface.release(owner.cast()) }
+}

@@ -1,0 +1,19 @@
+//! What some desktops have and others lack.
+
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+
+/// Something that a program can do without, which `Session.has` tells of. Where it lacks, the functions of it do nothing.
+@derive(Copy, Eq, Show)
+@non_exhaustive
+export enum Feature {
+    /// `Window.set_cursor`.
+    Cursors,
+    /// `Window.warp_pointer`.
+    PointerWarp,
+    /// `Session.set_clipboard`, and `Session.ask_clipboard`, which without it always finds none.
+    Clipboard,
+    /// `Window.set_text_area`.
+    TextInput,
+}

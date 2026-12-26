@@ -1,0 +1,19 @@
+// Prints how each struct that `hype.platform` declares lies in memory, for `layouts.py`.
+use core.alloc.Heap
+use core.target
+use core.target.Os
+use layout.print_layout
+use platform.linux.wayland
+use std.out.Out
+use vulkan_structs
+
+fn main(heap: Heap)
+        uses Out {
+    vulkan_structs.print_structs(heap)
+    comptime if target.os == Os.Linux {
+        print_layout[wayland.wl_argument](heap)
+        print_layout[wayland.wl_array](heap)
+        print_layout[wayland.wl_interface](heap)
+        print_layout[wayland.wl_message](heap)
+    }
+}

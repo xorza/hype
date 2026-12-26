@@ -79,7 +79,7 @@ jobs:
           command: cd tests/harness && cargo --locked gate-test
       # What loads a library runs by musl's loader too.
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
-        run: sudo apt-get update && sudo apt-get install --yes musl-tools
+        run: sudo apt-get update && sudo apt-get install --yes musl-tools libwayland-client0 libxkbcommon0
       - if: ${{ !cancelled() }}
         timeout-minutes: 30
         run: cargo --locked gate-self
@@ -165,6 +165,47 @@ jobs:
         run: tests/crypto/timing.sh "$RUNNER_TEMP/hype" "$RUNNER_TEMP/crypto"
       - if: ${{ !cancelled() }}
         run: tests/tls/timing.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
+
+  graphics:
+    name: graphics (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, ubuntu-26.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: KhronosGroup/Vulkan-Headers
+          ref: v1.4.370
+          path: build/vulkan-headers
+      # Mesa's software driver, as no machine here has a GPU.
+      - run: sudo apt-get update && sudo apt-get install --yes libwayland-dev libxkbcommon0 mesa-vulkan-drivers vulkan-validationlayers
+      - name: the compiler
+        run: |
+          (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
+          compiler/c/build/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
+          "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
+      - run: tests/platform/layouts.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/platform" --include build/vulkan-headers/include
+      - name: a window and a triangle
+        run: |
+          "$RUNNER_TEMP/hype" build examples/triangle --output "$RUNNER_TEMP/triangle"
+          "$RUNNER_TEMP/hype" build tests/window/events --output "$RUNNER_TEMP/events"
+          XDG_RUNTIME_DIR="$RUNNER_TEMP" tests/window/compositor.py --validated "$RUNNER_TEMP/triangle" "$RUNNER_TEMP/events"
+      # The layer prints what it finds among what the program does.
+      - name: what a GPU gives back
+        env:
+          VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
+          VK_VALIDATION_VALIDATE_SYNC: 1
+        run: |
+          "$RUNNER_TEMP/hype" build tests/gpu --output "$RUNNER_TEMP/gpu"
+          "$RUNNER_TEMP/gpu" 2>&1 | tee "$RUNNER_TEMP/gpu.log"
+          diff "$RUNNER_TEMP/gpu.log" tests/gpu/expected.txt
 
   workflows:
     name: workflow checks

@@ -1,0 +1,278 @@
+//! Buffers, what shaders compute in them, and in which order.
+
+use checks.{Bench, same}
+use core.marker.Copy
+use core.vec.Vec
+use gpu.buffer.Buffer
+use gpu.commands.{Commands, DispatchArguments}
+use gpu.compute_pipeline.ComputePipeline
+use gpu.data.{Address, GpuData}
+use gpu.gpu.Gpu
+use gpu.gpu_error.GpuError
+use gpu.memory.Memory
+use gpu.shader.Shader
+use shaders
+use std.out.Out
+use std.threads.Threads
+
+@derive(Copy, GpuData)
+struct ScaleRoot { from: Address[u32], to: Address[u32], count: u32, factor: u32 }
+
+@derive(Copy, GpuData)
+struct StepRoot { from: Address[u32], to: Address[u32], count: u32, rounds: u32 }
+
+pub fn run(bench: &Bench) -> Result[(), GpuError]
+        uses Gpu, Out, Threads {
+    let scale = ComputePipeline.new(bench.device, unsafe { Shader.spirv(&shaders.SCALE_COMP) })?
+    let step = ComputePipeline.new(bench.device, unsafe { Shader.spirv(&shaders.STEP_COMP) })?
+    copies(bench)?
+    computes(bench, &scale)?
+    asks_the_gpu(bench, &scale)?
+    waits_in_turn(bench, &step)?
+    overlaps(bench, &step)?
+    records_at_once(bench, &scale)?
+    uses_memory_again(bench, &scale)?
+    Out.print("buffers: ok")
+}
+
+/// 0, `by`, 2 × `by` and so on.
+fn row(bench: &Bench, len: usize, by: u32) -> Vec[u32] {
+    mut row = Vec.new(bench.heap)
+    for at in 0..len {
+        row.push(u32.from(at) * by)
+    }
+    row.move()
+}
+
+fn copies(bench: &Bench) -> Result[(), GpuError]
+        uses Gpu {
+    let numbers: Buffer[u32] = bench.buffer(8, Memory.Gpu)?
+    bench.run(|commands| {
+        commands.write_buffer(&numbers, 0, &[1, 2, 3, 4, 5, 6, 7, 8])
+        commands.write_buffer(&numbers, 6, &[70, 80])
+        commands.copy_buffer(&numbers, 5, &numbers, 1, 2)
+        // Nothing is no copy.
+        commands.write_buffer(&numbers, 8, &[])
+        commands.copy_buffer(&numbers, 0, &numbers, 8, 0)
+    })?
+    // 6 and 70, of the places 5 and 6, are at 1 and 2.
+    same("copies", bench.values(&numbers, 8, 0)?.as_slice(), &[1, 6, 70, 4, 5, 6, 70, 80])
+    mut uploaded: Buffer[u32] = bench.buffer(4, Memory.Upload)?
+    uploaded.write(0, &[9, 9, 9, 9])
+    uploaded.write(1, &[5, 6])
+    same("an upload", bench.values(&uploaded, 4, 0)?.as_slice(), &[9, 5, 6, 9])
+}
+
+fn computes(bench: &Bench, scale: &ComputePipeline) -> Result[(), GpuError]
+        uses Gpu {
+    let to: Buffer[u32] = bench.buffer(1000, Memory.Gpu)?
+    let from = row(bench, 1000, 7)
+    bench.run(|commands| {
+        let root = ScaleRoot(
+            from: commands.give(from.as_slice()),
+            to: to.address(),
+            count: 1000,
+            factor: 3,
+        )
+        // 16 groups of 64 are 1024.
+        commands.dispatch(scale, &root, [16, 1, 1])
+    })?
+    // 7 × at × 3 + at
+    same("a dispatch", bench.values(&to, 1000, 0)?.as_slice(), row(bench, 1000, 22).as_slice())
+    // More than a room of what commands are given holds.
+    let large = 300_000_usize
+    let to: Buffer[u32] = bench.buffer(large, Memory.Gpu)?
+    let from = row(bench, large, 1)
+    bench.run(|commands| {
+        let root = ScaleRoot(
+            // From the second on.
+            from: commands.give(from.as_slice()).at(1),
+            to: to.address(),
+            count: u32.from(large - 1),
+            factor: 1,
+        )
+        commands.dispatch(scale, &root, [4688, 1, 1])
+    })?
+    mut want = row(bench, large - 1, 2)
+    for number in want.iter_mut() {
+        *number += 1
+    }
+    same("a large dispatch", bench.values(&to, large - 1, 0)?.as_slice(), want.as_slice())
+}
+
+fn asks_the_gpu(bench: &Bench, scale: &ComputePipeline) -> Result[(), GpuError]
+        uses Gpu {
+    let to: Buffer[u32] = bench.buffer(200, Memory.Gpu)?
+    let groups: Buffer[DispatchArguments] = bench.buffer(2, Memory.Gpu)?
+    let nothing = row(bench, 200, 0)
+    let from = row(bench, 200, 1)
+    bench.run(|commands| {
+        commands.write_buffer(&to, 0, nothing.as_slice())
+        commands.write_buffer(
+            &groups,
+            0,
+            &[DispatchArguments(groups: [4, 1, 1]), DispatchArguments(groups: [2, 1, 1])],
+        )
+        let root = ScaleRoot(
+            from: commands.give(from.as_slice()),
+            to: to.address(),
+            count: 200,
+            factor: 1,
+        )
+        commands.dispatch_from(scale, &root, &groups, 1)
+    })?
+    // The second one says 2 groups, so 128 numbers.
+    mut want = row(bench, 200, 2)
+    for at in 128_usize..200 {
+        want[at] = 0
+    }
+    same("a dispatch by the GPU", bench.values(&to, 200, 0)?.as_slice(), want.as_slice())
+}
+
+/// Each of 20 steps needs what the one before it wrote.
+fn waits_in_turn(bench: &Bench, step: &ComputePipeline) -> Result[(), GpuError]
+        uses Gpu {
+    let numbers: Buffer[u32] = bench.buffer(4096, Memory.Gpu)?
+    let start = row(bench, 4096, 1)
+    bench.run(|commands| {
+        commands.write_buffer(&numbers, 0, start.as_slice())
+        let root = StepRoot(from: numbers.address(), to: numbers.address(), count: 4096, rounds: 1)
+        for _ in 0_u32..20 {
+            commands.dispatch(step, &root, [64, 1, 1])
+        }
+    })?
+    mut want = row(bench, 4096, 1)
+    for number in want.iter_mut() {
+        *number = stepped(*number, 20)
+    }
+    same("dispatches in turn", bench.values(&numbers, 4096, 0)?.as_slice(), want.as_slice())
+}
+
+/// What overlaps waits for all before it, and what comes after for all of it: what is waited for takes long, and what waits is
+/// done at once, so it would see the numbers as they were.
+fn overlaps(bench: &Bench, step: &ComputePipeline) -> Result[(), GpuError]
+        uses Gpu {
+    let numbers: Buffer[u32] = bench.buffer(64, Memory.Gpu)?
+    let first: Buffer[u32] = bench.buffer(64, Memory.Gpu)?
+    let second: Buffer[u32] = bench.buffer(64, Memory.Gpu)?
+    let last: Buffer[u32] = bench.buffer(64, Memory.Gpu)?
+    let start = row(bench, 64, 1)
+    let nothing = row(bench, 64, 0)
+    let one = [1_u32, 1, 1]
+    bench.run(|commands| {
+        commands.write_buffer(&numbers, 0, start.as_slice())
+        for buffer in &[&first, &second, &last] {
+            commands.write_buffer(*buffer, 0, nothing.as_slice())
+        }
+        // They have one pipeline, as a driver may wait where that changes.
+        let steps = |from: &Buffer[u32], to: &Buffer[u32], rounds: u32| StepRoot(
+            from: from.address(),
+            to: to.address(),
+            count: 64,
+            rounds:,
+        )
+        commands.dispatch(step, &steps(&numbers, &numbers, ROUNDS), one)
+        commands.overlap(|commands| {
+            commands.dispatch(step, &steps(&numbers, &first, 0), one)
+            // One within another is all one.
+            commands.overlap(|commands| {
+                commands.dispatch(step, &steps(&numbers, &second, 1), one)
+            })
+        })
+        commands.dispatch(step, &steps(&numbers, &numbers, ROUNDS), one)
+        commands.dispatch(step, &steps(&numbers, &last, 0), one)
+    })?
+    mut wants = [row(bench, 64, 1), row(bench, 64, 1), row(bench, 64, 1)]
+    for at in 0_usize..64 {
+        let once = stepped(u32.from(at), ROUNDS)
+        wants[0][at] = once
+        wants[1][at] = stepped(once, 1)
+        wants[2][at] = stepped(once, ROUNDS)
+    }
+    same("one of two at once", bench.values(&first, 64, 0)?.as_slice(), wants[0].as_slice())
+    same("the other", bench.values(&second, 64, 0)?.as_slice(), wants[1].as_slice())
+    same("what is after both", bench.values(&last, 64, 0)?.as_slice(), wants[2].as_slice())
+}
+
+comptime ROUNDS = 200_000_u32
+
+/// What `step.comp` makes of a number.
+fn stepped(number: u32, rounds: u32) -> u32 {
+    mut number = number
+    for _ in 0..rounds {
+        number = number.wrapping_mul(3).wrapping_add(1)
+    }
+    number
+}
+
+struct Job { factor: u32, commands: Option[Commands] }
+
+/// Threads record commands of their own, and one submits them.
+fn records_at_once(bench: &Bench, scale: &ComputePipeline) -> Result[(), GpuError]
+        uses Gpu, Threads {
+    let to: Buffer[u32] = bench.buffer(8 * 64, Memory.Gpu)?
+    mut jobs = Vec.new(bench.heap)
+    for factor in 0_u32..8 {
+        jobs.push(Job(factor:, commands: Some(Commands.new(bench.device)?)))
+    }
+    let from = row(bench, 64, 1)
+    Threads.each(jobs.as_mut_slice(), &|job: &mut Job| {
+        if &mut job.commands is Some(commands) {
+            let root = ScaleRoot(
+                from: commands.give(from.as_slice()),
+                to: to.address().at(usize.from(job.factor) * 64),
+                count: 64,
+                factor: job.factor,
+            )
+            commands.dispatch(scale, &root, [1, 1, 1])
+        }
+    })
+    for job in jobs.move() {
+        if job.move().commands.move() is Some(commands) {
+            Gpu.submit(commands.move())?
+        }
+    }
+    mut want = Vec.new(bench.heap)
+    for factor in 0_u32..8 {
+        for at in 0_u32..64 {
+            want.push(at * (factor + 1))
+        }
+    }
+    same("threads", bench.values(&to, 8 * 64, 0)?.as_slice(), want.as_slice())
+}
+
+/// More rounds than may wait for the GPU, each with buffers of its own that are let go of before it runs.
+fn uses_memory_again(bench: &Bench, scale: &ComputePipeline) -> Result[(), GpuError]
+        uses Gpu {
+    let sums: Buffer[u32] = bench.buffer(200, Memory.Gpu)?
+    for round in 0_u32..200 {
+        // 4 MB each, so 800 MB in all.
+        let between: Buffer[u32] = bench.buffer(1_000_000, Memory.Gpu)?
+        mut commands = Commands.new(bench.device)?
+        let to_between = ScaleRoot(
+            from: commands.give(&[round]),
+            to: between.address().at(999_999),
+            count: 1,
+            factor: 5,
+        )
+        commands.dispatch(scale, &to_between, [1, 1, 1])
+        let to_sums = ScaleRoot(
+            from: between.address().at(999_999),
+            to: sums.address().at(usize.from(round)),
+            count: 1,
+            factor: 2,
+        )
+        commands.dispatch(scale, &to_sums, [1, 1, 1])
+        Gpu.submit(commands.move())?
+    }
+    same(
+        "memory used again",
+        bench.values(&sums, 200, 0)?.as_slice(),
+        row(bench, 200, 10).as_slice(),
+    )
+    // Commands that are never submitted leave nothing behind.
+    for _ in 0_u32..100 {
+        mut commands = Commands.new(bench.device)?
+        commands.give(&[1_u32]).drop()
+    }
+}

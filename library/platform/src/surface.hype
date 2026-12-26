@@ -1,0 +1,53 @@
+//! What a window is drawn to: what `hype.window` gives and `hype.gpu` presents to.
+
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use core.ops.Destroy
+
+/// How many pixels something has.
+@derive(Copy, Eq, Show)
+export struct Pixels { export width: u32, export height: u32 }
+
+/// The part of a window that pictures are presented to. It stays there while anyone holds it, after its window was closed
+/// too, where nothing shows what is presented.
+export struct Surface { system: SystemSurface, owner: *mut u8, calls: SurfaceCalls }
+
+/// What the one who gave a `Surface` is told, on the thread that has it.
+@derive(Copy)
+export struct SurfaceCalls {
+    /// A picture was presented.
+    export presented: extern fn(*mut u8),
+    /// Nobody presents any more. It is the last call.
+    export release: extern fn(*mut u8),
+}
+
+/// What each system has for one.
+@derive(Copy)
+@non_exhaustive
+export enum SystemSurface {
+    /// A `wl_display` and a `wl_surface` of libwayland.
+    Wayland(display: *mut u8, surface: *mut u8),
+}
+
+impl Surface {
+    /// One by which what `system` names is there until `release` was called. Each call is given `owner`.
+    export unsafe fn new(system: SystemSurface, owner: *mut u8, calls: SurfaceCalls) -> Surface {
+        Surface(system:, owner:, calls:)
+    }
+
+    /// Whoever presents says so after each picture, by which the window knows that what it asked with it was sent.
+    export fn presented(self: &Self) {
+        unsafe { (self.calls.presented)(self.owner) }
+    }
+
+    export fn system(self: &Self) -> SystemSurface {
+        self.system
+    }
+}
+
+impl Destroy for Surface {
+    fn destroy(self: &mut Self) {
+        unsafe { (self.calls.release)(self.owner) }
+    }
+}

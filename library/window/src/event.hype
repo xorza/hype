@@ -1,0 +1,71 @@
+//! What a program is told of.
+
+use core.cmp.Eq
+use core.fmt.Show
+use core.string.String
+use keyboard.KeyPress
+use platform.surface.Pixels
+use pointer.{Button, Place, Scroll, TouchPhase}
+use text_area.Caret
+use window.WindowId
+
+/// Something that happened to a window or to the program.
+@derive(Eq, Show)
+@non_exhaustive
+export enum Event {
+    /// Now is the time to draw the window and to present what was drawn: it is to be seen soon, and either
+    /// `Window.ask_redraw` was called, or the system needs the window drawn, as after a change of its size.
+    Redraw(window: WindowId),
+    /// The window has another size in pixels, or a point has another number of them. A `Redraw` follows.
+    Resized(window: WindowId, size: Pixels, scale: f64),
+    /// The person asks that the window be closed, which is up to the program.
+    CloseAsked(window: WindowId),
+    /// Keys go to the window from now on, or no longer. One that is down as it loses them is not told to go up.
+    Focused(window: WindowId, is_focused: bool),
+    Key(window: WindowId, press: KeyPress),
+    /// The person typed this, by a key, several, or a method of input that `Window.set_text_area` turned on.
+    Text(window: WindowId, text: String),
+    /// What a method of input has so far, in the place of what it had before, and empty once it is done with it: to be
+    /// shown where text is typed, and no part of the text yet. With no caret, none is shown.
+    Composing(window: WindowId, text: String, caret: Option[Caret]),
+    /// The method of input takes back this many bytes of text before the caret and after it.
+    DeleteAround(window: WindowId, before: usize, after: usize),
+    /// The pointer is at a place in the window, or came into it there.
+    PointerMoved(window: WindowId, place: Place),
+    PointerLeft(window: WindowId),
+    /// A button went down or up, where the pointer last was. Between the two the window is told of moves outside of it too.
+    Pressed(window: WindowId, button: Button, is_down: bool),
+    Scrolled(window: WindowId, by: Scroll),
+    /// A finger, by a number it has from `TouchPhase.Down` to `Up` or `Cancelled`.
+    Touched(window: WindowId, finger: i32, phase: TouchPhase, place: Place),
+    /// What `Session.ask_clipboard` asked for: None where the clipboard has no text, or it cannot be read.
+    ClipboardRead(text: Option[String]),
+    /// A monitor was plugged in or out, or is another than it was: `Session.monitors` has them.
+    MonitorsChanged,
+    /// A `Waker` of the session was called, once or more often.
+    Woken,
+}
+
+impl Event {
+    /// The window that it is of.
+    export fn window(self: &Self) -> Option[WindowId] {
+        match self {
+            .Redraw(window) => Some(*window),
+            .Resized(window:, ..) => Some(*window),
+            .CloseAsked(window) => Some(*window),
+            .Focused(window:, ..) => Some(*window),
+            .Key(window:, ..) => Some(*window),
+            .Text(window:, ..) => Some(*window),
+            .Composing(window:, ..) => Some(*window),
+            .DeleteAround(window:, ..) => Some(*window),
+            .PointerMoved(window:, ..) => Some(*window),
+            .PointerLeft(window) => Some(*window),
+            .Pressed(window:, ..) => Some(*window),
+            .Scrolled(window:, ..) => Some(*window),
+            .Touched(window:, ..) => Some(*window),
+            .ClipboardRead(_) => None,
+            .MonitorsChanged => None,
+            .Woken => None,
+        }
+    }
+}

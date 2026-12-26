@@ -1,0 +1,64 @@
+//! What each system does for a session: the one thing that tells them apart.
+
+use core.alloc.Heap
+use core.vec.Vec
+use cursor.Cursor
+use desktop_error.DesktopError
+use event.Event
+use feature.Feature
+use monitor.{Monitor, MonitorId}
+use platform.surface.{Pixels, Surface}
+use pointer.Place
+use text_area.TextArea
+use waker.Waker
+use window.{WindowId, WindowOptions, WindowState}
+
+/// The windows of a system, or of a test that puts its own in their place. One that is not there is a panic, as its number is of another session.
+export trait Windows {
+    /// Tells `turn` of each event, until `stop` was called.
+    fn run(self: &mut Self, turn: &mut fn(&mut dyn Windows, &Event)) -> Result[(), DesktopError]
+
+    fn stop(self: &mut Self)
+
+    fn waker(self: &Self) -> Waker
+
+    fn has(self: &Self, feature: Feature) -> bool
+
+    fn monitors(self: &Self, heap: Heap) -> Vec[Monitor]
+
+    fn set_clipboard(self: &mut Self, text: &Str)
+
+    fn ask_clipboard(self: &mut Self)
+
+    fn open(self: &mut Self, options: &WindowOptions) -> Result[WindowId, DesktopError]
+
+    fn close(self: &mut Self, window: WindowId)
+
+    fn size(self: &Self, window: WindowId) -> Pixels
+
+    fn scale(self: &Self, window: WindowId) -> f64
+
+    fn set_title(self: &mut Self, window: WindowId, title: &Str)
+
+    fn set_cursor(self: &mut Self, window: WindowId, cursor: Cursor)
+
+    fn warp_pointer(self: &mut Self, window: WindowId, to: Place)
+
+    fn state(self: &Self, window: WindowId) -> WindowState
+
+    fn monitor(self: &Self, window: WindowId) -> Option[MonitorId]
+
+    fn set_maximized(self: &mut Self, window: WindowId, is_maximized: bool)
+
+    fn enter_fullscreen(self: &mut Self, window: WindowId, monitor: Option[MonitorId])
+
+    fn leave_fullscreen(self: &mut Self, window: WindowId)
+
+    fn minimize(self: &mut Self, window: WindowId)
+
+    fn set_text_area(self: &mut Self, window: WindowId, area: Option[&TextArea])
+
+    fn ask_redraw(self: &mut Self, window: WindowId)
+
+    fn surface(self: &mut Self, window: WindowId) -> Surface
+}

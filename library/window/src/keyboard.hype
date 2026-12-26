@@ -1,0 +1,188 @@
+//! What a person does on a keyboard. What is typed is an `Event.Text`, whatever keys it took: a `KeyPress` is for what is
+//! done by keys.
+
+use core.cmp.Eq
+use core.fmt.Show
+use core.marker.Copy
+use core.target
+
+/// A key that went down or up, or repeats as it is held.
+@derive(Copy, Eq, Show)
+export struct KeyPress {
+    export state: KeyState,
+    /// What the key gives on the person's layout, with the shift keys that are down.
+    export key: Key,
+    /// What a shortcut knows the key by: what it gives with no other key down, and on a layout with no Latin letters what the
+    /// person's next layout with them has there, so that Ctrl+C is one key for everyone.
+    export shortcut: Key,
+    /// Which key it is, wherever its letter is on the layout: for keys that are played on, as the four at WASD.
+    export code: KeyCode,
+    export modifiers: Modifiers,
+}
+
+@derive(Copy, Eq, Show)
+export enum KeyState { Pressed, Repeated, Released }
+
+/// What a key means.
+@derive(Copy, Eq, Show)
+@non_exhaustive
+export enum Key {
+    Char(value: char),
+    Named(name: NamedKey),
+    /// The start of a character that the next keys go on with, as an accent.
+    Dead,
+    /// The system knows it, and this library has no name for it.
+    Unknown,
+}
+
+/// A key that types nothing.
+@derive(Copy, Eq, Show)
+@non_exhaustive
+export enum NamedKey {
+    Enter,
+    Tab,
+    Backspace,
+    Escape,
+    Delete,
+    Insert,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Left,
+    Up,
+    Right,
+    Down,
+    Shift,
+    Control,
+    Alt,
+    AltGraph,
+    Logo,
+    CapsLock,
+    NumLock,
+    ScrollLock,
+    PrintScreen,
+    Pause,
+    ContextMenu,
+    Compose,
+    VolumeDown,
+    VolumeMute,
+    VolumeUp,
+    /// F1 has the number 1.
+    F(number: u32),
+}
+
+/// Which keys are down that change what others do.
+@derive(Copy, Eq, Show)
+export struct Modifiers {
+    export shift: bool = false,
+    export control: bool = false,
+    export alt: bool = false,
+    /// The one with the system's sign: Command, Windows or Super.
+    export logo: bool = false,
+}
+
+impl Modifiers {
+    /// Whether the key is down that a system's shortcuts are made with: Command on macOS, and Control elsewhere.
+    export fn command(self: Self) -> bool {
+        comptime match target.os {
+            .Macos => self.logo,
+            .Linux => self.control,
+            .Windows => self.control,
+        }
+    }
+}
+
+/// The place of a key, named by what a keyboard for the US has there, as the
+/// [codes of the web](https://www.w3.org/TR/uievents-code/) are.
+@derive(Copy, Eq, Show)
+@non_exhaustive
+export enum KeyCode {
+    A,
+    B,
+    C,
+    D,
+    E,
+    F,
+    G,
+    H,
+    I,
+    J,
+    K,
+    L,
+    M,
+    N,
+    O,
+    P,
+    Q,
+    R,
+    S,
+    T,
+    U,
+    V,
+    W,
+    X,
+    Y,
+    Z,
+    Digit(digit: u32),
+    /// F1 has the number 1.
+    Function(number: u32),
+    NumpadDigit(digit: u32),
+    NumpadAdd,
+    NumpadSubtract,
+    NumpadMultiply,
+    NumpadDivide,
+    NumpadDecimal,
+    NumpadEqual,
+    NumpadEnter,
+    NumpadComma,
+    Backquote,
+    Minus,
+    Equal,
+    BracketLeft,
+    BracketRight,
+    Backslash,
+    Semicolon,
+    Quote,
+    Comma,
+    Period,
+    Slash,
+    /// Between the left Shift and Z, on keyboards that have a key there.
+    IntlBackslash,
+    IntlRo,
+    IntlYen,
+    Escape,
+    Tab,
+    CapsLock,
+    ShiftLeft,
+    ShiftRight,
+    ControlLeft,
+    ControlRight,
+    AltLeft,
+    AltRight,
+    LogoLeft,
+    LogoRight,
+    ContextMenu,
+    Space,
+    Enter,
+    Backspace,
+    Insert,
+    Delete,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Left,
+    Up,
+    Right,
+    Down,
+    NumLock,
+    ScrollLock,
+    PrintScreen,
+    Pause,
+    VolumeDown,
+    VolumeMute,
+    VolumeUp,
+    /// The system's own number of a key that has no name here.
+    Unknown(number: u32),
+}

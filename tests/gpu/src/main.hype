@@ -1,0 +1,22 @@
+// Has the GPU compute, copy and draw, reads back what came of it, and panics where that is not what it has to be.
+use checks.Bench
+use core.alloc.Heap
+use draws
+use gpu.gpu.Gpu
+use gpu.gpu_error.GpuError
+use numbers
+use pixels
+use std.out.Out
+use std.threads.Threads
+
+fn main(heap: Heap) -> Result[(), GpuError]
+        uses Gpu, Out, Threads {
+    let device = Gpu.open(heap)?
+    defer device.close()
+    let bench = Bench(heap:, device: &device)
+    numbers.run(&bench)?
+    pixels.run(&bench)?
+    draws.run(&bench)?
+    Gpu.wait(&device)?
+    Out.print("the GPU gives back what it has to")
+}

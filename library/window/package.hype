@@ -1,0 +1,6 @@
+// Windows and what is done to them, by the keyboard, the pointer and touch.
+name = "hype.window"
+version = "0.1.0"
+// Calls the systems' libraries.
+unsafe = true
+dependencies = (std: workspace, platform: workspace)

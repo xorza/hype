@@ -1,0 +1,241 @@
+//! What the numbers of keys mean: those of the system's own list, and those of the symbols of X.
+
+@when(target.os == Os.Linux) module
+
+use core.panic.assert
+use core.target
+use core.target.Os
+use keyboard.{Key, KeyCode, NamedKey}
+
+/// The place of a key by its number in `linux/input-event-codes.h`.
+pub fn code_of(number: u32) -> KeyCode {
+    match number {
+        1 => KeyCode.Escape,
+        2 => KeyCode.Digit(1),
+        3 => KeyCode.Digit(2),
+        4 => KeyCode.Digit(3),
+        5 => KeyCode.Digit(4),
+        6 => KeyCode.Digit(5),
+        7 => KeyCode.Digit(6),
+        8 => KeyCode.Digit(7),
+        9 => KeyCode.Digit(8),
+        10 => KeyCode.Digit(9),
+        11 => KeyCode.Digit(0),
+        12 => KeyCode.Minus,
+        13 => KeyCode.Equal,
+        14 => KeyCode.Backspace,
+        15 => KeyCode.Tab,
+        16 => KeyCode.Q,
+        17 => KeyCode.W,
+        18 => KeyCode.E,
+        19 => KeyCode.R,
+        20 => KeyCode.T,
+        21 => KeyCode.Y,
+        22 => KeyCode.U,
+        23 => KeyCode.I,
+        24 => KeyCode.O,
+        25 => KeyCode.P,
+        26 => KeyCode.BracketLeft,
+        27 => KeyCode.BracketRight,
+        28 => KeyCode.Enter,
+        29 => KeyCode.ControlLeft,
+        30 => KeyCode.A,
+        31 => KeyCode.S,
+        32 => KeyCode.D,
+        33 => KeyCode.F,
+        34 => KeyCode.G,
+        35 => KeyCode.H,
+        36 => KeyCode.J,
+        37 => KeyCode.K,
+        38 => KeyCode.L,
+        39 => KeyCode.Semicolon,
+        40 => KeyCode.Quote,
+        41 => KeyCode.Backquote,
+        42 => KeyCode.ShiftLeft,
+        43 => KeyCode.Backslash,
+        44 => KeyCode.Z,
+        45 => KeyCode.X,
+        46 => KeyCode.C,
+        47 => KeyCode.V,
+        48 => KeyCode.B,
+        49 => KeyCode.N,
+        50 => KeyCode.M,
+        51 => KeyCode.Comma,
+        52 => KeyCode.Period,
+        53 => KeyCode.Slash,
+        54 => KeyCode.ShiftRight,
+        55 => KeyCode.NumpadMultiply,
+        56 => KeyCode.AltLeft,
+        57 => KeyCode.Space,
+        58 => KeyCode.CapsLock,
+        59 => KeyCode.Function(1),
+        60 => KeyCode.Function(2),
+        61 => KeyCode.Function(3),
+        62 => KeyCode.Function(4),
+        63 => KeyCode.Function(5),
+        64 => KeyCode.Function(6),
+        65 => KeyCode.Function(7),
+        66 => KeyCode.Function(8),
+        67 => KeyCode.Function(9),
+        68 => KeyCode.Function(10),
+        69 => KeyCode.NumLock,
+        70 => KeyCode.ScrollLock,
+        71 => KeyCode.NumpadDigit(7),
+        72 => KeyCode.NumpadDigit(8),
+        73 => KeyCode.NumpadDigit(9),
+        74 => KeyCode.NumpadSubtract,
+        75 => KeyCode.NumpadDigit(4),
+        76 => KeyCode.NumpadDigit(5),
+        77 => KeyCode.NumpadDigit(6),
+        78 => KeyCode.NumpadAdd,
+        79 => KeyCode.NumpadDigit(1),
+        80 => KeyCode.NumpadDigit(2),
+        81 => KeyCode.NumpadDigit(3),
+        82 => KeyCode.NumpadDigit(0),
+        83 => KeyCode.NumpadDecimal,
+        86 => KeyCode.IntlBackslash,
+        87 => KeyCode.Function(11),
+        88 => KeyCode.Function(12),
+        89 => KeyCode.IntlRo,
+        96 => KeyCode.NumpadEnter,
+        97 => KeyCode.ControlRight,
+        98 => KeyCode.NumpadDivide,
+        99 => KeyCode.PrintScreen,
+        100 => KeyCode.AltRight,
+        102 => KeyCode.Home,
+        103 => KeyCode.Up,
+        104 => KeyCode.PageUp,
+        105 => KeyCode.Left,
+        106 => KeyCode.Right,
+        107 => KeyCode.End,
+        108 => KeyCode.Down,
+        109 => KeyCode.PageDown,
+        110 => KeyCode.Insert,
+        111 => KeyCode.Delete,
+        113 => KeyCode.VolumeMute,
+        114 => KeyCode.VolumeDown,
+        115 => KeyCode.VolumeUp,
+        117 => KeyCode.NumpadEqual,
+        119 => KeyCode.Pause,
+        121 => KeyCode.NumpadComma,
+        124 => KeyCode.IntlYen,
+        125 => KeyCode.LogoLeft,
+        126 => KeyCode.LogoRight,
+        127 => KeyCode.ContextMenu,
+        183 => KeyCode.Function(13),
+        184 => KeyCode.Function(14),
+        185 => KeyCode.Function(15),
+        186 => KeyCode.Function(16),
+        187 => KeyCode.Function(17),
+        188 => KeyCode.Function(18),
+        189 => KeyCode.Function(19),
+        190 => KeyCode.Function(20),
+        191 => KeyCode.Function(21),
+        192 => KeyCode.Function(22),
+        193 => KeyCode.Function(23),
+        194 => KeyCode.Function(24),
+        _ => KeyCode.Unknown(number),
+    }
+}
+
+/// What a symbol of `X11/keysymdef.h` means, which stands for the character `character` where that is not 0.
+pub fn key_of(symbol: u32, character: u32) -> Key {
+    match symbol {
+        0xfe03 => Key.Named(NamedKey.AltGraph),
+        0xfe20 => Key.Named(NamedKey.Tab),
+        0xff08 => Key.Named(NamedKey.Backspace),
+        0xff09 => Key.Named(NamedKey.Tab),
+        0xff0d => Key.Named(NamedKey.Enter),
+        0xff13 => Key.Named(NamedKey.Pause),
+        0xff14 => Key.Named(NamedKey.ScrollLock),
+        0xff15 => Key.Named(NamedKey.PrintScreen),
+        0xff1b => Key.Named(NamedKey.Escape),
+        0xff20 => Key.Named(NamedKey.Compose),
+        0xff50 => Key.Named(NamedKey.Home),
+        0xff51 => Key.Named(NamedKey.Left),
+        0xff52 => Key.Named(NamedKey.Up),
+        0xff53 => Key.Named(NamedKey.Right),
+        0xff54 => Key.Named(NamedKey.Down),
+        0xff55 => Key.Named(NamedKey.PageUp),
+        0xff56 => Key.Named(NamedKey.PageDown),
+        0xff57 => Key.Named(NamedKey.End),
+        0xff61 => Key.Named(NamedKey.PrintScreen),
+        0xff63 => Key.Named(NamedKey.Insert),
+        0xff67 => Key.Named(NamedKey.ContextMenu),
+        0xff7f => Key.Named(NamedKey.NumLock),
+        0xff8d => Key.Named(NamedKey.Enter),
+        0xff95 => Key.Named(NamedKey.Home),
+        0xff96 => Key.Named(NamedKey.Left),
+        0xff97 => Key.Named(NamedKey.Up),
+        0xff98 => Key.Named(NamedKey.Right),
+        0xff99 => Key.Named(NamedKey.Down),
+        0xff9a => Key.Named(NamedKey.PageUp),
+        0xff9b => Key.Named(NamedKey.PageDown),
+        0xff9c => Key.Named(NamedKey.End),
+        0xff9e => Key.Named(NamedKey.Insert),
+        0xff9f => Key.Named(NamedKey.Delete),
+        0xffe1 => Key.Named(NamedKey.Shift),
+        0xffe2 => Key.Named(NamedKey.Shift),
+        0xffe3 => Key.Named(NamedKey.Control),
+        0xffe4 => Key.Named(NamedKey.Control),
+        0xffe5 => Key.Named(NamedKey.CapsLock),
+        0xffe9 => Key.Named(NamedKey.Alt),
+        0xffea => Key.Named(NamedKey.Alt),
+        0xffeb => Key.Named(NamedKey.Logo),
+        0xffec => Key.Named(NamedKey.Logo),
+        0xffff => Key.Named(NamedKey.Delete),
+        0x1008ff11 => Key.Named(NamedKey.VolumeDown),
+        0x1008ff12 => Key.Named(NamedKey.VolumeMute),
+        0x1008ff13 => Key.Named(NamedKey.VolumeUp),
+        // F1 to F24.
+        _ if symbol >= 0xffbe && symbol <= 0xffd5 => Key.Named(NamedKey.F(symbol - 0xffbd)),
+        // `dead_grave` to `dead_longsolidusoverlay`.
+        _ if symbol >= 0xfe50 && symbol <= 0xfe93 => Key.Dead,
+        _ => match char.checked_from(character) {
+            Some(value) if character != 0 => Key.Char(value),
+            _ => Key.Unknown,
+        },
+    }
+}
+
+/// Whether the key is of a layout that shortcuts are named by.
+pub fn is_latin(key: Key) -> bool {
+    match key {
+        .Char(value) => u32.from(value) < 0x80,
+        .Named(_) => true,
+        _ => false,
+    }
+}
+
+test "a key has the place that a keyboard for the US has there" {
+    assert(code_of(1) == KeyCode.Escape)
+    assert(code_of(2) == KeyCode.Digit(1))
+    assert(code_of(11) == KeyCode.Digit(0))
+    assert(code_of(16) == KeyCode.Q)
+    assert(code_of(38) == KeyCode.L)
+    assert(code_of(50) == KeyCode.M)
+    assert(code_of(68) == KeyCode.Function(10))
+    assert(code_of(87) == KeyCode.Function(11))
+    assert(code_of(194) == KeyCode.Function(24))
+    assert(code_of(82) == KeyCode.NumpadDigit(0))
+    assert(code_of(240) == KeyCode.Unknown(240))
+}
+
+test "a symbol is a character, a named key or the start of a character" {
+    assert(key_of(0x61, 0x61) == Key.Char('a'))
+    // `Cyrillic_es`, whose character has another number.
+    assert(key_of(0x6d3, 0x441) == Key.Char('с'))
+    // Enter has the character 13, and is no character of a text.
+    assert(key_of(0xff0d, 13) == Key.Named(NamedKey.Enter))
+    assert(key_of(0xffbe, 0) == Key.Named(NamedKey.F(1)))
+    assert(key_of(0xffd5, 0) == Key.Named(NamedKey.F(24)))
+    assert(key_of(0xfe51, 0) == Key.Dead)
+    assert(key_of(0, 0) == Key.Unknown)
+}
+
+test "shortcuts are named by Latin letters and by keys that have a name" {
+    assert(is_latin(Key.Char('c')))
+    assert(!is_latin(Key.Char('с')))
+    assert(is_latin(Key.Named(NamedKey.Left)))
+    assert(!is_latin(Key.Dead))
+}

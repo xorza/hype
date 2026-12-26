@@ -1,0 +1,136 @@
+//! The keyboard of a seat.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.deque.Deque
+use core.target
+use core.target.Os
+use event.Event
+use keyboard.{Key, KeyPress, KeyState, Modifiers}
+use linux.keys.code_of
+use linux.layout.{Layout, Typed}
+use linux.repeat.Repeat
+use linux.toplevel.{Toplevel, window_of}
+use platform.linux.system
+use platform.linux.wayland_protocol.{
+    WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1, WL_KEYBOARD_KEY_STATE_PRESSED, WlKeyboard, WlKeyboardEvent,
+}
+use window.WindowId
+
+pub struct Keyboard {
+    heap: Heap,
+    object: WlKeyboard,
+    /// None until the compositor said it, and where it cannot be read.
+    layout: Option[Layout],
+    repeat: Repeat,
+    /// The window that keys go to.
+    focus: Option[WindowId],
+}
+
+impl Keyboard {
+    pub fn new(heap: Heap, object: WlKeyboard) -> Keyboard {
+        Keyboard(heap:, object:, layout: None, repeat: Repeat.new(), focus: None)
+    }
+
+    pub unsafe fn end(self: Self, events: &mut Deque[Event]) {
+        if self.focus is Some(window) {
+            events.push_back(Event.Focused(window:, is_focused: false))
+        }
+        unsafe { self.object.release() }
+    }
+
+    pub unsafe fn take(
+        self: &mut Self,
+        event: &WlKeyboardEvent,
+        windows: &[Toplevel],
+        events: &mut Deque[Event],
+    ) {
+        match *event {
+            .Keymap(format:, fd:, size:) => unsafe { self.read_layout(format, fd, size) },
+            .Enter(surface:, ..) => {
+                if window_of(windows, surface) is Some(window) {
+                    self.focus = Some(window.id)
+                    events.push_back(Event.Focused(window: window.id, is_focused: true))
+                }
+            },
+            .Leave(..) => {
+                if self.focus is Some(window) {
+                    events.push_back(Event.Focused(window:, is_focused: false))
+                }
+                self.focus = None
+                self.repeat.stop()
+                if &mut self.layout is Some(layout) {
+                    layout.reset()
+                }
+            },
+            .Key(key:, state:, ..) => {
+                let is_down = state == WL_KEYBOARD_KEY_STATE_PRESSED
+                if !is_down {
+                    self.repeat.release(key)
+                } else if &self.layout is Some(layout) && layout.repeats(key) {
+                    self.repeat.press(key, system.monotonic_ns())
+                }
+                self.tell(key, if is_down { KeyState.Pressed } else { KeyState.Released }, events)
+            },
+            .Modifiers(mods_depressed:, mods_latched:, mods_locked:, group:, ..) => {
+                if &mut self.layout is Some(layout) {
+                    layout.set_modifiers(mods_depressed, mods_latched, mods_locked, group)
+                }
+            },
+            .RepeatInfo(rate:, delay:) => self.repeat.set_pace(rate, delay),
+        }
+    }
+
+    /// Takes the file, whether or not it holds a layout.
+    unsafe fn read_layout(self: &mut Self, format: u32, file: i32, size: u32) {
+        self.repeat.stop()
+        self.layout = None
+        unsafe {
+            // The text ends with a zero.
+            if format == WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1 && size > 1 {
+                let size = usize.from(size)
+                let text = system.mmap(None, size, system.PROT_READ, system.MAP_PRIVATE, file, 0)
+                if text.address() != system.MAP_FAILED {
+                    self.layout = Layout.new(self.heap, text, size - 1)
+                    system.munmap(text, size).drop()
+                }
+            }
+            system.close(file).drop()
+        }
+    }
+
+    /// Tells again of a key that is held long enough.
+    pub fn repeat(self: &mut Self, now_ns: u64, events: &mut Deque[Event]) {
+        if self.repeat.take(now_ns) is Some(key) {
+            self.tell(key, KeyState.Repeated, events)
+        }
+    }
+
+    pub fn left_ns(self: &Self, now_ns: u64) -> Option[u64] {
+        self.repeat.left_ns(now_ns)
+    }
+
+    fn tell(self: &mut Self, number: u32, key_state: KeyState, events: &mut Deque[Event]) {
+        let window = self.focus else { return }
+        match &mut self.layout {
+            Some(layout) => {
+                let Typed(press:, text:) = layout.key(number, key_state)
+                events.push_back(Event.Key(window:, press:))
+                if !text.is_empty() {
+                    events.push_back(Event.Text(window:, text: text.move()))
+                }
+            },
+            None => {
+                let press = KeyPress(
+                    state: key_state,
+                    key: Key.Unknown,
+                    shortcut: Key.Unknown,
+                    code: code_of(number),
+                    modifiers: Modifiers(),
+                )
+                events.push_back(Event.Key(window:, press:))
+            },
+        }
+    }
+}

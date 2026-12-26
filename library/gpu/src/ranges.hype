@@ -1,0 +1,315 @@
+//! Ranges of a block of memory, given out and taken back, each in the same few steps however many there are.
+//!
+//! Sebastian Aaltonen's [`OffsetAllocator`](https://github.com/sebbbi/OffsetAllocator): what is free is kept in bins by its length, whose
+//! bounds grow as small numbers with a point do, eight to each doubling, and two levels of bits say which bins hold any.
+
+use core.alloc.Heap
+use core.cmp.max
+use core.marker.Copy
+use core.mem
+use core.panic.{assert, panic}
+use core.vec.Vec
+use std.random.Random
+
+comptime BINS = 240_usize
+/// How many bins there are to each doubling.
+comptime STEPS = 8_u32
+
+pub struct Ranges {
+    len: u32,
+    /// Those that are given out, those that are free, and unused places of `spare`.
+    nodes: Vec[Node],
+    spare: Vec[u32],
+    /// The first free range of each bin.
+    bins: Array[Option[u32], BINS],
+    /// Which bins hold any, eight of them to an item, and which items are not 0.
+    filled: Array[u32, 30],
+    filled_top: u32,
+    used: u32,
+}
+
+/// A range that was given out: `node` is what gives it back.
+@derive(Copy)
+pub struct Range { pub start: u32, pub node: u32 }
+
+@derive(Copy)
+struct Node {
+    start: u32,
+    len: u32,
+    is_used: bool,
+    /// The ranges on both sides of it.
+    before: Option[u32],
+    after: Option[u32],
+    /// The other free ranges of its bin.
+    bin_before: Option[u32],
+    bin_after: Option[u32],
+}
+
+impl Ranges {
+    pub fn new(heap: Heap, len: u32) -> Ranges {
+        assert(len > 0)
+        mut ranges = Ranges(
+            len:,
+            nodes: Vec.new(heap),
+            spare: Vec.new(heap),
+            bins: Array.filled(None),
+            filled: Array.filled(0),
+            filled_top: 0,
+            used: 0,
+        )
+        ranges.add_free(0, len, None, None).drop()
+        ranges.move()
+    }
+
+    /// A range of `len`, or None where no free one is known to be as long. One that is less than an eighth longer may be
+    /// passed over.
+    pub fn take(self: &mut Self, len: u32) -> Option[Range] {
+        assert(len > 0)
+        let bin = self.bin_with(bin_above(len))?
+        let place = self.bins[bin] else { panic("a bin that is marked as filled has nothing") }
+        self.leave_bin(place)
+        let node = self.nodes[usize.from(place)]
+        assert(node.len >= len)
+        if node.len > len {
+            let rest = self.add_free(node.start + len, node.len - len, Some(place), node.after)
+            if node.after is Some(after) {
+                self.nodes[usize.from(after)].before = Some(rest)
+            }
+            self.nodes[usize.from(place)].after = Some(rest)
+        }
+        self.nodes[usize.from(place)].len = len
+        self.nodes[usize.from(place)].is_used = true
+        self.used += 1
+        Some(Range(start: node.start, node: place))
+    }
+
+    /// Takes back what `take` gave.
+    pub fn give_back(self: &mut Self, range: Range) {
+        let node = self.nodes[usize.from(range.node)]
+        assert(node.is_used)
+        assert(node.start == range.start)
+        self.used -= 1
+        mut start = node.start
+        mut len = node.len
+        mut before = node.before
+        mut after = node.after
+        // What is free beside it is one with it.
+        if before is Some(place) && !self.nodes[usize.from(place)].is_used {
+            let other = self.nodes[usize.from(place)]
+            start = other.start
+            len += other.len
+            before = other.before
+            self.leave_bin(place)
+            self.spare.push(place)
+        }
+        if after is Some(place) && !self.nodes[usize.from(place)].is_used {
+            let other = self.nodes[usize.from(place)]
+            len += other.len
+            after = other.after
+            self.leave_bin(place)
+            self.spare.push(place)
+        }
+        self.nodes[usize.from(range.node)].is_used = false
+        self.spare.push(range.node)
+        let whole = self.add_free(start, len, before, after)
+        if before is Some(place) {
+            self.nodes[usize.from(place)].after = Some(whole)
+        }
+        if after is Some(place) {
+            self.nodes[usize.from(place)].before = Some(whole)
+        }
+    }
+
+    /// Whether all was given back.
+    pub fn is_unused(self: &Self) -> bool {
+        self.used == 0
+    }
+
+    /// The first bin from `least` on that holds any.
+    fn bin_with(self: &Self, least: usize) -> Option[usize] {
+        if least >= BINS {
+            return None
+        }
+        let top = least / 8
+        let here = self.filled[top] >> u32.from(least % 8)
+        if here != 0 {
+            return Some(least + usize.from(here.trailing_zeros()))
+        }
+        // Those above it, of which the shift alone may be the whole width.
+        let above = self.filled_top >> u32.from(top) >> 1
+        if above == 0 {
+            return None
+        }
+        let next = top + 1 + usize.from(above.trailing_zeros())
+        Some(next * 8 + usize.from(self.filled[next].trailing_zeros()))
+    }
+
+    /// Has a free range, and gives its place in `nodes`.
+    fn add_free(
+        self: &mut Self,
+        start: u32,
+        len: u32,
+        before: Option[u32],
+        after: Option[u32],
+    ) -> u32 {
+        let bin = bin_below(len)
+        let next = self.bins[bin]
+        let node = Node(
+            start:,
+            len:,
+            is_used: false,
+            before:,
+            after:,
+            bin_before: None,
+            bin_after: next,
+        )
+        let place = match self.spare.pop() {
+            Some(place) => {
+                self.nodes[usize.from(place)] = node
+                place
+            },
+            None => {
+                self.nodes.push(node)
+                u32.from(self.nodes.len() - 1)
+            },
+        }
+        if next is Some(next) {
+            self.nodes[usize.from(next)].bin_before = Some(place)
+        }
+        self.bins[bin] = Some(place)
+        self.filled[bin / 8] |= 1 << u32.from(bin % 8)
+        self.filled_top |= 1 << u32.from(bin / 8)
+        place
+    }
+
+    fn leave_bin(self: &mut Self, place: u32) {
+        let node = self.nodes[usize.from(place)]
+        assert(!node.is_used)
+        if node.bin_after is Some(after) {
+            self.nodes[usize.from(after)].bin_before = node.bin_before
+        }
+        if node.bin_before is Some(before) {
+            self.nodes[usize.from(before)].bin_after = node.bin_after
+            return
+        }
+        let bin = bin_below(node.len)
+        self.bins[bin] = node.bin_after
+        if node.bin_after is None {
+            self.filled[bin / 8] &= !(1 << u32.from(bin % 8))
+            if self.filled[bin / 8] == 0 {
+                self.filled_top &= !(1 << u32.from(bin / 8))
+            }
+        }
+    }
+}
+
+/// The last bin whose ranges are all as long as this at most: the one that a free range of `len` is in.
+fn bin_below(len: u32) -> usize {
+    if len < STEPS {
+        return usize.from(len)
+    }
+    // The four highest bits, of which the first is 1 and goes without saying.
+    let shift = 28 - len.leading_zeros()
+    usize.from((shift + 1) * STEPS + (len >> shift) % STEPS)
+}
+
+/// The first bin whose ranges are all as long as `len` at least.
+fn bin_above(len: u32) -> usize {
+    let bin = bin_below(len)
+    if len_least(bin) < len { bin + 1 } else { bin }
+}
+
+/// The shortest range that `bin` holds.
+fn len_least(bin: usize) -> u32 {
+    let bin = u32.from(bin)
+    if bin < STEPS {
+        return bin
+    }
+    (STEPS + bin % STEPS) << (bin / STEPS - 1)
+}
+
+test "a bin holds what is between it and the next" {
+    // Each length to 15 has its own, then two share one, then four.
+    for len in 1..16_u32 {
+        assert(bin_below(len) == usize.from(len))
+        assert(bin_above(len) == usize.from(len))
+    }
+    assert(bin_below(16) == 16)
+    assert(bin_below(17) == 16)
+    assert(bin_above(16) == 16)
+    assert(bin_above(17) == 17)
+    assert(bin_below(18) == 17)
+    assert(bin_below(31) == 23)
+    assert(bin_above(31) == 24)
+    assert(bin_below(35) == 24)
+    assert(bin_below(36) == 25)
+    // 2^32 - 1 is of the last one there may be: 29 doublings after the first 8, and 7.
+    assert(bin_below(0xffff_ffff) == 239)
+    assert(bin_above(0xffff_ffff) == 240)
+    for bin in 1..BINS {
+        assert(bin_below(len_least(bin)) == bin)
+        assert(bin_above(len_least(bin)) == bin)
+        assert(bin_below(len_least(bin) - 1) == bin - 1)
+    }
+}
+
+test "what is given back is one with what is free beside it" fn(heap: Heap) {
+    mut ranges = Ranges.new(heap, 100)
+    let start_of = |range: Option[Range]| match range {
+        Some(range) => Some(range.start),
+        None => None,
+    }
+    let a = ranges.take(10) else { panic("there is room") }
+    let b = ranges.take(20) else { panic("there is room") }
+    let c = ranges.take(30) else { panic("there is room") }
+    assert(a.start == 0)
+    assert(b.start == 10)
+    assert(c.start == 30)
+    // 40 are left.
+    assert(ranges.take(41) is None)
+    ranges.give_back(b)
+    // Of the two free ranges it is the shortest that is long enough.
+    assert(start_of(ranges.take(20)) == Some(10))
+    ranges.give_back(Range(start: 10, node: 1))
+    ranges.give_back(a)
+    // 0 to 30 are one again.
+    assert(start_of(ranges.take(30)) == Some(0))
+    assert(!ranges.is_unused())
+}
+
+test "ranges are apart and as long as they were asked, whatever is taken and given back" fn(
+    heap: Heap,
+)
+        uses Random {
+    // The bound of a bin, so a range of the whole is found: 9 times 2^9.
+    comptime LEN = 4608_u32
+    mut ranges = Ranges.new(heap, LEN)
+    mut taken: Vec[(range: Range, len: u32)] = Vec.new(heap)
+    mut owner = Vec.filled(heap, usize.from(LEN), false)
+    for _ in 0..4000_u32 {
+        if taken.is_empty() || Random.below(100_u32) < 55 {
+            let len = Random.below(120_u32) + 1
+            if ranges.take(len) is Some(range) {
+                for at in range.start..range.start + len {
+                    assert(!owner[usize.from(at)])
+                    owner[usize.from(at)] = true
+                }
+                taken.push((range:, len:))
+            }
+        } else {
+            let at = usize.from(Random.below(u32.from(taken.len())))
+            let (range:, len:) = taken.remove(at)
+            for at in range.start..range.start + len {
+                owner[usize.from(at)] = false
+            }
+            ranges.give_back(range)
+        }
+    }
+    while taken.pop() is Some((range:, ..)) {
+        ranges.give_back(range)
+    }
+    // All of it is one range again.
+    assert(ranges.is_unused())
+    let whole = ranges.take(LEN) else { panic("the block is in pieces") }
+    assert(whole.start == 0)
+}

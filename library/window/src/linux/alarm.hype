@@ -1,0 +1,45 @@
+//! What another thread raises, a file that `poll` waits for.
+
+@when(target.os == Os.Linux) module
+
+use core.panic.{assert, panic}
+use core.target
+use core.target.Os
+use platform.linux.system
+
+/// Its number, or why the system gives none.
+pub fn open() -> Result[i32, i32] {
+    let file = unsafe { system.eventfd(0, system.EFD_CLOEXEC | system.EFD_NONBLOCK) }
+    if file < 0 {
+        fail unsafe { system.errno() }
+    }
+    file
+}
+
+/// One whose count is full is raised already.
+pub fn raise(file: i32) {
+    let one = 1_u64
+    let at: *u64 = &one
+    unsafe { system.write(file, at.cast(), 8) }.drop()
+}
+
+/// Whether it was raised since the last call.
+pub fn take(file: i32) -> bool {
+    mut count = 0_u64
+    let at: *mut u64 = &mut count
+    unsafe { system.read(file, at.cast(), 8) == 8 }
+}
+
+pub fn close(file: i32) {
+    unsafe { system.close(file) }.drop()
+}
+
+test "an alarm is raised once, however often it was" {
+    let file = open() catch code { panic("no file: ${code}") }
+    assert(!take(file))
+    raise(file)
+    raise(file)
+    assert(take(file))
+    assert(!take(file))
+    close(file)
+}

@@ -1,0 +1,94 @@
+//! What is used of libxkbcommon, which says what a key gives on a person's layout, by the names of its headers.
+
+@when(target.os == Os.Linux) module
+
+use core.target
+use core.target.Os
+
+/// `buffer` is `len` bytes of a keymap in the form `format`.
+export unsafe extern "libxkbcommon.so.0" fn xkb_keymap_new_from_buffer(
+    context: *mut u8,
+    buffer: *u8,
+    len: usize,
+    format: i32,
+    flags: i32,
+) -> Option[*mut u8]
+export unsafe extern "libxkbcommon.so.0" fn xkb_context_new(flags: i32) -> Option[*mut u8]
+export unsafe extern "libxkbcommon.so.0" fn xkb_context_unref(context: *mut u8)
+export unsafe extern "libxkbcommon.so.0" fn xkb_keymap_unref(keymap: *mut u8)
+export unsafe extern "libxkbcommon.so.0" fn xkb_keymap_key_repeats(keymap: *mut u8, key: u32) -> i32
+export unsafe extern "libxkbcommon.so.0" fn xkb_keymap_num_layouts_for_key(
+    keymap: *mut u8,
+    key: u32,
+) -> u32
+/// How many symbols the key gives there, and where they are.
+export unsafe extern "libxkbcommon.so.0" fn xkb_keymap_key_get_syms_by_level(
+    keymap: *mut u8,
+    key: u32,
+    layout: u32,
+    level: u32,
+    syms: *mut Option[*u32],
+) -> i32
+export unsafe extern "libxkbcommon.so.0" fn xkb_state_new(keymap: *mut u8) -> Option[*mut u8]
+export unsafe extern "libxkbcommon.so.0" fn xkb_state_unref(state: *mut u8)
+export unsafe extern "libxkbcommon.so.0" fn xkb_state_update_mask(
+    state: *mut u8,
+    mods_depressed: u32,
+    mods_latched: u32,
+    mods_locked: u32,
+    layout_depressed: u32,
+    layout_latched: u32,
+    layout_locked: u32,
+) -> i32
+export unsafe extern "libxkbcommon.so.0" fn xkb_state_key_get_one_sym(
+    state: *mut u8,
+    key: u32,
+) -> u32
+export unsafe extern "libxkbcommon.so.0" fn xkb_state_key_get_layout(
+    state: *mut u8,
+    key: u32,
+) -> u32
+/// As `snprintf`: the length of the whole text, of which `size` bytes are written with the zero.
+export unsafe extern "libxkbcommon.so.0" fn xkb_state_key_get_utf8(
+    state: *mut u8,
+    key: u32,
+    buffer: *mut u8,
+    size: usize,
+) -> i32
+/// 1 where it is on, 0 where it is not, and -1 where the keymap has none of the name.
+export unsafe extern "libxkbcommon.so.0" fn xkb_state_mod_name_is_active(
+    state: *mut u8,
+    name: *u8,
+    kind: i32,
+) -> i32
+/// 0 for one that stands for no character.
+export unsafe extern "libxkbcommon.so.0" fn xkb_keysym_to_utf32(keysym: u32) -> u32
+
+export unsafe extern "libxkbcommon.so.0" fn xkb_compose_table_new_from_locale(
+    context: *mut u8,
+    locale: *u8,
+    flags: i32,
+) -> Option[*mut u8]
+export unsafe extern "libxkbcommon.so.0" fn xkb_compose_table_unref(table: *mut u8)
+export unsafe extern "libxkbcommon.so.0" fn xkb_compose_state_new(
+    table: *mut u8,
+    flags: i32,
+) -> Option[*mut u8]
+export unsafe extern "libxkbcommon.so.0" fn xkb_compose_state_unref(state: *mut u8)
+export unsafe extern "libxkbcommon.so.0" fn xkb_compose_state_feed(
+    state: *mut u8,
+    keysym: u32,
+) -> i32
+export unsafe extern "libxkbcommon.so.0" fn xkb_compose_state_reset(state: *mut u8)
+export unsafe extern "libxkbcommon.so.0" fn xkb_compose_state_get_status(state: *mut u8) -> i32
+export unsafe extern "libxkbcommon.so.0" fn xkb_compose_state_get_utf8(
+    state: *mut u8,
+    buffer: *mut u8,
+    size: usize,
+) -> i32
+
+export comptime XKB_KEYMAP_FORMAT_TEXT_V1 = 1_i32
+export comptime XKB_STATE_MODS_EFFECTIVE = 8_i32
+export comptime XKB_COMPOSE_NOTHING = 0_i32
+export comptime XKB_COMPOSE_COMPOSED = 2_i32
+export comptime XKB_COMPOSE_FEED_ACCEPTED = 1_i32

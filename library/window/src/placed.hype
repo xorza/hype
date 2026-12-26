@@ -1,0 +1,24 @@
+//! A value at an address of its own, for what is reached by a pointer: a value that a system's library keeps, and one
+//! that ends with the last of those who hold it.
+
+use core.alloc.{Alloc, Heap}
+use core.mem.{align_of, size_of}
+
+/// The memory of a `T`, which holds none yet.
+pub fn room[T](heap: Heap) -> *mut T {
+    heap.alloc(size_of[T](), align_of[T]()).cast()
+}
+
+pub fn place[T](heap: Heap, value: T) -> *mut T {
+    let at = room[T](heap)
+    unsafe { at.write(value.move()) }
+    at
+}
+
+/// Ends the value, and gives back the memory that `room` or `place` took of the heap.
+pub unsafe fn end_placed[T](heap: Heap, at: *mut T) {
+    unsafe {
+        at.drop_in_place()
+        heap.free(at.cast(), size_of[T](), align_of[T]())
+    }
+}

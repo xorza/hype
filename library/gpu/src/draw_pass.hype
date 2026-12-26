@@ -1,0 +1,253 @@
+//! What a pass draws, recorded one draw after another.
+
+use buffer.Buffer
+use core.marker.Copy
+use core.panic.panic
+use data.{Address, GpuData, Layout}
+use device.Device
+use pipeline.{DrawPipeline, Formats}
+use platform.surface.Pixels
+use platform.vulkan
+use platform.vulkan.{DeviceCommands, VkCommandBuffer}
+use recorder.{Recording, set_root}
+
+/// A pass that is being recorded, in which one draw follows another: where they cover each other, the later one is on top.
+export struct DrawPass {
+    device: &Device,
+    recording: &mut Recording,
+    buffer: VkCommandBuffer,
+    formats: Formats,
+    size: Pixels,
+    has_pipeline: bool,
+}
+
+/// What a draw takes of its vertices, of which each shader knows its own by its number.
+@derive(Copy)
+export struct Draw { export vertices: u32, export instances: u32 = 1 }
+
+/// What a draw takes of a buffer of indices.
+@derive(Copy)
+export struct IndexedDraw {
+    export indices: u32,
+    /// The first of them in the buffer.
+    export first: u32 = 0,
+    export instances: u32 = 1,
+}
+
+/// A `Draw` as the GPU reads it from a buffer, where a shader may have written it.
+@derive(Copy, GpuData)
+export struct DrawArguments {
+    export vertices: u32,
+    export instances: u32,
+    export first_vertex: u32,
+    export first_instance: u32,
+}
+
+/// An `IndexedDraw` as the GPU reads it from a buffer.
+@derive(Copy, GpuData)
+export struct IndexedDrawArguments {
+    export indices: u32,
+    export instances: u32,
+    export first_index: u32,
+    /// What is added to each index.
+    export vertex_offset: i32,
+    export first_instance: u32,
+}
+
+/// How many draws a list has at most, on each device of Vulkan 1.4.
+export comptime DRAWS_MAX = 65_535_u32
+
+/// The draws of a buffer, as many as a number says that the GPU reads too.
+@derive(Copy)
+export struct DrawList[T: GpuData] {
+    export draws: &Buffer[T],
+    export count: &Buffer[u32],
+    /// Which number of `count` it is.
+    export count_at: usize = 0,
+    /// The most there may be, whatever the number says.
+    export count_max: u32,
+}
+
+/// What an index of a vertex may be.
+export trait Index: GpuData {
+    fn index_type() -> i32
+}
+
+impl Index for u16 {
+    fn index_type() -> i32 {
+        vulkan.VK_INDEX_TYPE_UINT16
+    }
+}
+
+impl Index for u32 {
+    fn index_type() -> i32 {
+        vulkan.VK_INDEX_TYPE_UINT32
+    }
+}
+
+impl DrawPass {
+    /// One that draws to all of what is `size` large, by `buffer`.
+    pub fn new(
+        device: &Device,
+        recording: &mut Recording,
+        buffer: VkCommandBuffer,
+        formats: Formats,
+        size: Pixels,
+    ) -> DrawPass from (device, recording) {
+        // From the bottom up, so that y goes up on every GPU as it does on Metal's.
+        let viewport = vulkan.VkViewport(
+            x: 0.0,
+            y: f32.from(size.height),
+            width: f32.from(size.width),
+            height: -f32.from(size.height),
+            minDepth: 0.0,
+            maxDepth: 1.0,
+        )
+        unsafe { (device.commands.vkCmdSetViewport)(buffer, 0, 1, &viewport) }
+        let pass = DrawPass(device:, recording:, buffer:, formats:, size:, has_pipeline: false)
+        pass.set_clip(0, 0, size)
+        pass.move()
+    }
+
+    /// Of the pictures it draws to.
+    export fn size(self: &Self) -> Pixels {
+        self.size
+    }
+
+    export fn set_pipeline(self: &mut Self, pipeline: &DrawPipeline) {
+        if pipeline.formats != self.formats {
+            panic(
+                "the pipeline `${pipeline.label}` draws to pictures of other formats than the pass has",
+            )
+        }
+        self.has_pipeline = true
+        unsafe {
+            (self.commands().vkCmdBindPipeline)(
+                self.buffer,
+                vulkan.VK_PIPELINE_BIND_POINT_GRAPHICS,
+                pipeline.handle,
+            )
+        }
+    }
+
+    /// Has what comes next change those pixels alone that are within `size` from the one at `left` and `top`, counted from the upper
+    /// left corner.
+    export fn set_clip(self: &Self, left: u32, top: u32, size: Pixels) {
+        if left > self.size.width ||
+                top > self.size.height ||
+                size.width > self.size.width - left ||
+                size.height > self.size.height - top {
+            panic("what a pass is clipped to is not within its pictures")
+        }
+        let area = vulkan.VkRect2D(
+            offset: vulkan.VkOffset2D(x: i32.from(left), y: i32.from(top)),
+            extent: vulkan.VkExtent2D(width: size.width, height: size.height),
+        )
+        unsafe { (self.commands().vkCmdSetScissor)(self.buffer, 0, 1, &area) }
+    }
+
+    /// As `Commands.give`.
+    export fn give[T: GpuData](self: &mut Self, items: &[T]) -> Address[T] {
+        self.recording.give(self.device, items)
+    }
+
+    /// Draws by the last pipeline that was set, whose shaders read `root` as their push constants.
+    export fn draw[R: GpuData](self: &mut Self, root: &R, draw: Draw) {
+        self.prepare(root)
+        unsafe { (self.commands().vkCmdDraw)(self.buffer, draw.vertices, draw.instances, 0, 0) }
+    }
+
+    /// As `draw`, where the numbers of the vertices are those in `indices`.
+    export fn draw_indexed[R: GpuData, I: Index](
+        self: &mut Self,
+        root: &R,
+        indices: &Buffer[I],
+        draw: IndexedDraw,
+    ) {
+        indices.check(usize.from(draw.first), usize.from(draw.indices))
+        self.prepare(root)
+        self.set_indices(indices)
+        unsafe {
+            (self.commands().vkCmdDrawIndexed)(
+                self.buffer,
+                draw.indices,
+                draw.instances,
+                draw.first,
+                0,
+                0,
+            )
+        }
+    }
+
+    /// As `draw` for each of `list`, whose shaders know which it is by `gl_DrawID`.
+    export fn draw_list[R: GpuData](self: &mut Self, root: &R, list: &DrawList[DrawArguments]) {
+        list.check()
+        self.prepare(root)
+        unsafe {
+            (self.commands().vkCmdDrawIndirectCount)(
+                self.buffer,
+                list.draws.place.buffer,
+                list.draws.offset(0),
+                list.count.place.buffer,
+                list.count.offset(list.count_at),
+                list.count_max,
+                u32.from(DrawArguments.layout().size),
+            )
+        }
+    }
+
+    /// As `draw_indexed` for each of `list`.
+    export fn draw_indexed_list[R: GpuData, I: Index](
+        self: &mut Self,
+        root: &R,
+        indices: &Buffer[I],
+        list: &DrawList[IndexedDrawArguments],
+    ) {
+        list.check()
+        self.prepare(root)
+        self.set_indices(indices)
+        unsafe {
+            (self.commands().vkCmdDrawIndexedIndirectCount)(
+                self.buffer,
+                list.draws.place.buffer,
+                list.draws.offset(0),
+                list.count.place.buffer,
+                list.count.offset(list.count_at),
+                list.count_max,
+                u32.from(IndexedDrawArguments.layout().size),
+            )
+        }
+    }
+
+    fn commands(self: &Self) -> &DeviceCommands {
+        &self.device.commands
+    }
+
+    fn prepare[R: GpuData](self: &Self, root: &R) {
+        if !self.has_pipeline {
+            panic("a draw needs a pipeline, which `set_pipeline` sets")
+        }
+        set_root(self.device, self.buffer, root)
+    }
+
+    fn set_indices[I: Index](self: &Self, indices: &Buffer[I]) {
+        unsafe {
+            (self.commands().vkCmdBindIndexBuffer)(
+                self.buffer,
+                indices.place.buffer,
+                indices.offset(0),
+                I.index_type(),
+            )
+        }
+    }
+}
+
+impl[T: GpuData] DrawList[T] {
+    fn check(self: &Self) {
+        if self.count_max > DRAWS_MAX {
+            panic("a list has ${DRAWS_MAX} draws at most, not ${self.count_max}")
+        }
+        self.draws.check(0, usize.from(self.count_max))
+        self.count.check(self.count_at, 1)
+    }
+}

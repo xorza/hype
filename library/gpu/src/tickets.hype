@@ -1,0 +1,123 @@
+//! When what the program let go of is free to be used again: once the GPU is done with all that may name it.
+//!
+//! A buffer is reached by its address, so nobody knows which commands name it. What is known is which were begun before it was let
+//! go of. Each `Commands` has a ticket, and a thing that is let go of waits until no older ticket is live.
+
+use core.alloc.Heap
+use core.deque.Deque
+use core.iter.Iterator
+use core.panic.{assert, panic}
+use core.vec.Vec
+
+pub struct Tickets[T] {
+    next: u64,
+    /// In the order they were begun, and as many as there are commands being recorded and run.
+    live: Vec[Live],
+    /// In the order they were let go of, so of tickets that do not fall.
+    retired: Deque[Retired[T]],
+}
+
+struct Live {
+    ticket: u64,
+    /// The point of the device's timeline at which the GPU is done with them, once they were submitted.
+    done_at: Option[u64],
+}
+
+/// What waits for each ticket below `before`.
+struct Retired[T] { before: u64, thing: T }
+
+impl[T] Tickets[T] {
+    pub fn new(heap: Heap) -> Tickets[T] {
+        Tickets(next: 0, live: Vec.new(heap), retired: Deque.new(heap))
+    }
+
+    pub fn begin(self: &mut Self) -> u64 {
+        let ticket = self.next
+        self.next += 1
+        self.live.push(Live(ticket:, done_at: None))
+        ticket
+    }
+
+    pub fn submit(self: &mut Self, ticket: u64, done_at: u64) {
+        let live = self.live.iter_mut().find(|it| it.ticket == ticket) else {
+            panic("the ticket ${ticket} is not live")
+        }
+        assert(live.done_at is None)
+        live.done_at = Some(done_at)
+    }
+
+    /// Ends the ticket of commands that were never submitted.
+    pub fn cancel(self: &mut Self, ticket: u64) {
+        let at = self.live.iter().position(|it| it.ticket == ticket) else {
+            panic("the ticket ${ticket} is not live")
+        }
+        self.live.remove(at).drop()
+    }
+
+    pub fn retire(self: &mut Self, thing: T) {
+        self.retired.push_back(Retired(before: self.next, thing: thing.move()))
+    }
+
+    /// Ends each ticket that the GPU is done with, as its timeline is at `now`.
+    pub fn advance(self: &mut Self, now: u64) {
+        mut at = 0_usize
+        while at < self.live.len() {
+            if self.live[at].done_at is Some(done_at) && done_at <= now {
+                self.live.remove(at).drop()
+            } else {
+                at += 1
+            }
+        }
+    }
+
+    /// The oldest of what nothing names any more, given away.
+    pub fn take_free(self: &mut Self) -> Option[T] {
+        let oldest = self.retired.first() else { return None }
+        if self.live.as_slice().first() is Some(live) && live.ticket < oldest.before {
+            return None
+        }
+        match self.retired.pop_front() {
+            Some(Retired(thing:, ..)) => Some(thing.move()),
+            None => None,
+        }
+    }
+}
+
+test "a thing waits for the commands that were begun before it was let go of" fn(heap: Heap) {
+    mut tickets: Tickets[i32] = Tickets.new(heap)
+    // Nothing was begun, so nothing names it.
+    tickets.retire(1)
+    assert(tickets.take_free() == Some(1))
+    assert(tickets.take_free() == None)
+
+    let first = tickets.begin()
+    tickets.retire(2)
+    let second = tickets.begin()
+    tickets.retire(3)
+    assert(tickets.take_free() == None)
+    tickets.submit(first, 10)
+    tickets.submit(second, 11)
+    tickets.advance(9)
+    assert(tickets.take_free() == None)
+    // The first is done, and the second was begun after 2 was let go of.
+    tickets.advance(10)
+    assert(tickets.take_free() == Some(2))
+    assert(tickets.take_free() == None)
+    tickets.advance(11)
+    assert(tickets.take_free() == Some(3))
+    assert(tickets.take_free() == None)
+}
+
+test "commands that are still recorded hold back what is let go of, though later ones are done" fn(
+    heap: Heap,
+) {
+    mut tickets: Tickets[i32] = Tickets.new(heap)
+    let slow = tickets.begin()
+    let fast = tickets.begin()
+    tickets.retire(1)
+    tickets.submit(fast, 1)
+    tickets.advance(1)
+    assert(tickets.take_free() == None)
+    tickets.cancel(slow)
+    assert(tickets.take_free() == Some(1))
+}

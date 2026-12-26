@@ -1,0 +1,28 @@
+# `hype.platform`
+
+What the systems' libraries declare of windows and of the GPU, for `hype.window` and `hype.gpu`, which stand on it and do not know each other. Facts and
+sources are [here](../../docs/research/2026-12-26-windows-and-gpu.md). A program uses none of its modules: it lists `hype.platform` in its
+`allow_unsafe`, and that is all.
+
+`vulkan` is of every system. `linux/` is libwayland, its protocols, and how a library is opened as the program runs. On macOS and Windows
+`Loader.open` gives `NotSupported`, until each has its part of the [proposal](../../docs/proposal-windows-and-gpu.md).
+
+- **One package, with a module for each library of a system**, as both others need a type that a window is presented by, and a program lists one name for
+  `allow_unsafe`. Refused: a package for each system, as every package is checked on every machine anyway. Cost: a program that only computes on the GPU
+  checks Wayland too, some 20 µs a declaration.
+- **It declares what is used and no more.** All of Vulkan would add [some 40 ms](../../docs/research/2026-12-26-windows-and-gpu.md#what-large-bindings-cost-a-check)
+  to every check.
+- **`vulkan.py` and `wayland.py` write the declarations from the XML of Khronos and of Wayland**, for the names they list, and what they wrote is committed,
+  as [windows-bindgen](https://raw.githubusercontent.com/microsoft/windows-rs/master/crates/libs/bindgen/readme.md) says to do. Refused: written by hand,
+  as a wrong offset shows as a wrong picture; written as the program is built, a download each build waits on.
+- **Vulkan keeps its own names, of fields too**, so what its specification says of one is found by a search.
+- **A field has a default where Vulkan lets it be zero**, and one that has to be given is an error to leave out. `sType` is always the struct's own.
+- **A handle is a struct of its own, a flag and an enum's value are numbers**: an image is never given for its view, and what is joined by `|` needs no
+  operator for each type.
+- **`tests/platform/layouts.py` holds each struct to C's headers**, its size and where each field is, in a job of CI. Refused: the same in the gate, which
+  would need the headers on every machine.
+- **libvulkan is opened as the program runs**, so a machine without it gives an error. Declared by `extern`, the system would not start the program. libwayland
+  is declared: a program that opens windows does nothing without it, and one that does not never loads it.
+- **An event of Wayland is a variant of one enum, whichever object it is of**, as libwayland gives them all to one function by
+  `wl_proxy_add_dispatcher`. Refused: a struct of functions for each interface, as C has, each of which casts its own pointer.
+- **`std` keeps its own declarations**, as it cannot depend on a package above it.

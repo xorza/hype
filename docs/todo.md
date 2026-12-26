@@ -4,3 +4,5 @@ test runners == threads count
 reogranize tests and harness
 harness to hype
 errdefer
+package ignored files
+@includebytes includetext

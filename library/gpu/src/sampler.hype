@@ -1,0 +1,80 @@
+//! How a shader reads between the pixels of a texture, and past its edge.
+
+use core.cmp.Eq
+use core.marker.Copy
+use data.{GpuData, Layout}
+use device.Device
+use gpu_error.GpuError
+use pipeline.Compare
+use platform.vulkan
+use platform.vulkan.VkSamplerCreateInfo
+use pointer.flag
+
+@derive(Copy, Eq)
+export struct SamplerOptions {
+    export filter: Filter = Filter.Linear,
+    export wrap: Wrap = Wrap.Clamp,
+    /// Whether what is seen from the side is read at more places, so it stays sharp.
+    export is_anisotropic: bool = false,
+    /// For a texture of depths: the shader is given which part of those around the place are so of the depth it asks with.
+    export compare: Option[Compare] = None,
+}
+
+/// What a shader is given between the middles of pixels, and between two levels.
+@derive(Copy, Eq)
+export enum Filter { Nearest, Linear }
+
+/// What is there past the edge of a texture: its last pixel, the texture again, or that in a mirror.
+@derive(Copy, Eq)
+export enum Wrap { Clamp, Repeat, Mirror }
+
+/// The number by which a shader names a sampler, in the table of `Texture.index`, as `sampler samplers[]` at binding 2.
+@derive(Copy, Eq, GpuData)
+export struct SamplerIndex { export number: u32 }
+
+impl SamplerIndex {
+    /// The one that reads so. It is there for as long as the device, and one for all that ask alike.
+    export fn new(device: &Device, options: &SamplerOptions) -> Result[SamplerIndex, GpuError] {
+        SamplerIndex(number: device.sampler(options)?)
+    }
+}
+
+impl SamplerOptions {
+    pub fn to_vulkan(self: &Self) -> VkSamplerCreateInfo {
+        let (filter:, between_levels:) = match self.filter {
+            .Nearest => (
+                filter: vulkan.VK_FILTER_NEAREST,
+                between_levels: vulkan.VK_SAMPLER_MIPMAP_MODE_NEAREST,
+            ),
+            .Linear => (
+                filter: vulkan.VK_FILTER_LINEAR,
+                between_levels: vulkan.VK_SAMPLER_MIPMAP_MODE_LINEAR,
+            ),
+        }
+        let wrap = match self.wrap {
+            .Clamp => vulkan.VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
+            .Repeat => vulkan.VK_SAMPLER_ADDRESS_MODE_REPEAT,
+            .Mirror => vulkan.VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT,
+        }
+        let compare = self.compare else Compare.Always
+        VkSamplerCreateInfo(
+            magFilter: filter,
+            minFilter: filter,
+            mipmapMode: between_levels,
+            addressModeU: wrap,
+            addressModeV: wrap,
+            addressModeW: wrap,
+            mipLodBias: 0.0,
+            anisotropyEnable: flag(self.is_anisotropic),
+            // As many as each device of Vulkan 1.4 takes.
+            maxAnisotropy: if self.is_anisotropic { 16.0 } else { 1.0 },
+            compareEnable: flag(self.compare is Some(_)),
+            compareOp: compare.to_vulkan(),
+            minLod: 0.0,
+            // More than there are levels.
+            maxLod: 1000.0,
+            borderColor: vulkan.VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK,
+            unnormalizedCoordinates: 0,
+        )
+    }
+}

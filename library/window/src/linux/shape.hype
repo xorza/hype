@@ -1,0 +1,237 @@
+//! How large a window is, as the compositor and the window agree on it: it asks for a size in several events, and what
+//! they come to holds from the picture on that is presented after it was answered.
+
+@when(target.os == Os.Linux) module
+
+use core.cmp.{Eq, max}
+use core.marker.Copy
+use core.panic.assert
+use core.target
+use core.target.Os
+use geometry.Points
+use platform.surface.Pixels
+
+/// A size in Wayland's own unit, a whole number of points.
+@derive(Copy, Eq)
+pub struct Extent { pub width: i32, pub height: i32 }
+
+/// The parts of a pixel that Wayland counts a scale in.
+comptime WHOLE = 120_u32
+
+pub struct Shape {
+    extent: Extent,
+    /// What it was as it last had its own size, which it goes back to.
+    extent_own: Extent,
+    scale_120ths: u32,
+    asked: Option[Extent],
+}
+
+impl Extent {
+    /// The nearest whole numbers of points, one at least.
+    pub fn of(size: Points) -> Extent {
+        Extent(
+            width: max(i32.from(size.width.round()), 1),
+            height: max(i32.from(size.height.round()), 1),
+        )
+    }
+}
+
+impl Shape {
+    pub fn new(extent: Extent) -> Shape {
+        Shape(extent:, extent_own: extent, scale_120ths: WHOLE, asked: None)
+    }
+
+    pub fn extent(self: &Self) -> Extent {
+        self.extent
+    }
+
+    pub fn scale(self: &Self) -> f64 {
+        f64.from(self.scale_120ths) / f64.from(WHOLE)
+    }
+
+    /// Half a pixel is a whole one, as `wp_fractional_scale_v1` has it.
+    pub fn pixels(self: &Self) -> Pixels {
+        Pixels(width: self.covered(self.extent.width), height: self.covered(self.extent.height))
+    }
+
+    fn covered(self: &Self, points: i32) -> u32 {
+        let covered = (u64.from(points) * u64.from(self.scale_120ths) + 60) / u64.from(WHOLE)
+        max(u32.from(covered), 1)
+    }
+
+    /// Keeps what an `xdg_toplevel.configure` asks for, where a 0 leaves the size to the window.
+    pub fn ask(self: &mut Self, width: i32, height: i32) {
+        self.asked = Some(Extent(width:, height:))
+    }
+
+    /// Takes what was asked for, of a window that `is_own` where nobody gives it a size, as one that fills the monitor is given.
+    /// The size that was asked has a title bar of `bar_height` in it, and this one has not.
+    pub fn settle(self: &mut Self, is_own: bool, bar_height: i32) {
+        if self.asked is Some(asked) {
+            let Extent(width:, height:) = self.extent_own
+            self.extent = Extent(
+                width: if asked.width > 0 { asked.width } else { width },
+                height: if asked.height > 0 { max(asked.height - bar_height, 1) } else { height },
+            )
+        }
+        self.asked = None
+        if is_own {
+            self.extent_own = self.extent
+        }
+    }
+
+    /// Whether that is another scale than it has.
+    pub fn set_scale(self: &mut Self, scale_120ths: u32) -> bool {
+        let is_new = scale_120ths != self.scale_120ths
+        self.scale_120ths = max(scale_120ths, 1)
+        is_new
+    }
+}
+
+/// When a window is drawn: once somebody wants a picture and the compositor has shown the last one, and at once where
+/// the compositor waits for one of another size.
+pub struct Pace { is_asked: bool, is_due: bool, is_shown: bool, pictures: u64 }
+
+impl Pace {
+    pub fn new() -> Pace {
+        Pace(is_asked: false, is_due: false, is_shown: true, pictures: 0)
+    }
+
+    /// The program wants to draw.
+    pub fn ask(self: &mut Self) {
+        self.is_asked = true
+    }
+
+    /// The compositor waits for a picture.
+    pub fn demand(self: &mut Self) {
+        self.is_due = true
+    }
+
+    /// The compositor wants the next picture.
+    pub fn show(self: &mut Self) {
+        self.is_shown = true
+    }
+
+    pub fn is_now(self: &Self) -> bool {
+        self.is_due || self.is_asked && self.is_shown
+    }
+
+    /// Whether the program that was told to draw presented a picture, of which there were `pictures` by now. The compositor says
+    /// nothing of a window that never had one, so one that has none yet is told to draw whenever it asks.
+    pub fn end_draw(self: &mut Self, pictures: u64) -> bool {
+        let is_new = pictures != self.pictures
+        self.pictures = pictures
+        if pictures == 0 {
+            self.is_shown = true
+        }
+        is_new
+    }
+
+    /// The program is told to draw. What it asks for from here on is the picture after this one.
+    pub fn draw(self: &mut Self) {
+        self.is_asked = false
+        self.is_due = false
+        self.is_shown = false
+    }
+}
+
+test "a window takes the size it is asked, and its own where that is left to it" {
+    mut shape = Shape.new(Extent(width: 800, height: 600))
+    assert(shape.pixels() == Pixels(width: 800, height: 600))
+    shape.ask(0, 0)
+    shape.settle(true, 0)
+    assert(shape.extent() == Extent(width: 800, height: 600))
+    shape.ask(640, 480)
+    // It holds once all that is asked was.
+    assert(shape.extent() == Extent(width: 800, height: 600))
+    shape.settle(true, 0)
+    assert(shape.extent() == Extent(width: 640, height: 480))
+    // Of two in a row the last one counts.
+    shape.ask(1000, 1000)
+    shape.ask(1920, 1080)
+    shape.settle(false, 0)
+    assert(shape.extent() == Extent(width: 1920, height: 1080))
+    // It filled the monitor, and is what it was before.
+    shape.ask(0, 0)
+    shape.settle(true, 0)
+    assert(shape.extent() == Extent(width: 640, height: 480))
+    // One side alone.
+    shape.ask(0, 100)
+    shape.settle(true, 0)
+    assert(shape.extent() == Extent(width: 640, height: 100))
+    // With a title bar, which its own size has not in it. One that has no room for more than the bar has a point still.
+    shape = Shape.new(Extent(width: 800, height: 600))
+    shape.ask(640, 480)
+    shape.settle(false, 36)
+    assert(shape.extent() == Extent(width: 640, height: 444))
+    shape.ask(0, 0)
+    shape.settle(true, 36)
+    assert(shape.extent() == Extent(width: 800, height: 600))
+    shape.ask(10, 20)
+    shape.settle(true, 36)
+    assert(shape.extent() == Extent(width: 10, height: 1))
+}
+
+test "a window has as many pixels as its scale makes of its points" {
+    mut shape = Shape.new(Extent(width: 101, height: 33))
+    assert(shape.scale() == 1.0)
+    // 101 * 1.25 is 126.25 and 33 * 1.25 is 41.25.
+    assert(shape.set_scale(150))
+    assert(!shape.set_scale(150))
+    assert(shape.scale() == 1.25)
+    assert(shape.pixels() == Pixels(width: 126, height: 41))
+    // 101 * 1.5 is 151.5 and 33 * 1.5 is 49.5.
+    assert(shape.set_scale(180))
+    assert(shape.pixels() == Pixels(width: 152, height: 50))
+    mut small = Shape.new(Extent(width: 1, height: 1))
+    assert(small.set_scale(30))
+    assert(small.pixels() == Pixels(width: 1, height: 1))
+}
+
+test "the size of an extent is whole and one at least" {
+    assert(Extent.of(Points(width: 10.5, height: 10.4)) == Extent(width: 11, height: 10))
+    assert(Extent.of(Points(width: 0.0, height: -3.0)) == Extent(width: 1, height: 1))
+}
+
+test "a window that has no picture yet draws whenever it asks" {
+    mut pace = Pace.new()
+    pace.demand()
+    pace.draw()
+    assert(!pace.end_draw(0))
+    assert(!pace.is_now())
+    pace.ask()
+    assert(pace.is_now())
+    pace.draw()
+    assert(pace.end_draw(1))
+    pace.ask()
+    assert(!pace.is_now())
+    pace.show()
+    pace.draw()
+    // It had one, so the compositor says when it wants the next, though this time none was presented.
+    assert(!pace.end_draw(1))
+    pace.ask()
+    assert(!pace.is_now())
+}
+
+test "a picture waits for the last one, but not where the size is another" {
+    mut pace = Pace.new()
+    assert(!pace.is_now())
+    pace.ask()
+    assert(pace.is_now())
+    pace.draw()
+    assert(!pace.is_now())
+    // Asked for while the last one is not shown yet.
+    pace.ask()
+    assert(!pace.is_now())
+    pace.show()
+    assert(pace.is_now())
+    pace.draw()
+    pace.show()
+    // Nobody wants one.
+    assert(!pace.is_now())
+    pace.draw()
+    pace.demand()
+    assert(pace.is_now())
+    pace.draw()
+    assert(!pace.is_now())
+}

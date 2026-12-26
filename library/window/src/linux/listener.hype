@@ -1,0 +1,20 @@
+//! Who is told of the events of each object of a session.
+
+@when(target.os == Os.Linux) module
+
+use core.marker.Copy
+use core.target
+use core.target.Os
+use platform.linux.wayland
+use platform.linux.wayland.Dispatcher
+use platform.linux.wayland_protocol.Object
+
+@derive(Copy)
+pub struct Listener { pub dispatcher: Dispatcher, pub session: *mut u8 }
+
+impl Listener {
+    /// Has the session told of each event of `object`, which was made just now.
+    pub unsafe fn listen[T: Object](self: &Self, object: T) {
+        unsafe { wayland.listen(object, self.dispatcher, self.session) }
+    }
+}

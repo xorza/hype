@@ -1,0 +1,48 @@
+//! What another thread wakes the loop by.
+
+use core.alloc.Heap
+use core.marker.{Send, Sync}
+use core.ops.Destroy
+use core.sync.Atomic
+use placed.{end_placed, place}
+use system.Alarm
+
+/// Wakes `Session.run` from any thread: the program is told by an `Event.Woken`. What the thread has for it goes by a
+/// `Channel` or a `Mutex`. Of several calls before the event, one is told. After the session it does nothing.
+export struct Waker { shared: *mut Shared, heap: Heap }
+
+struct Shared { holders: Atomic[u64], alarm: Alarm }
+
+// The count is an `Atomic`, and an alarm is raised from any thread.
+unsafe impl Send for Waker { }
+unsafe impl Sync for Waker { }
+
+impl Waker {
+    pub fn new(heap: Heap, alarm: Alarm) -> Waker {
+        Waker(shared: place(heap, Shared(holders: Atomic.new(1), alarm: alarm.move())), heap:)
+    }
+
+    export fn wake(self: &Self) {
+        unsafe { (*self.shared).alarm.raise() }
+    }
+
+    /// Another one that does the same.
+    export fn clone(self: &Self) -> Waker {
+        unsafe { (*self.shared).holders.add(1) }.drop()
+        Waker(shared: self.shared, heap: self.heap)
+    }
+
+    pub fn alarm(self: &Self) -> &Alarm {
+        unsafe { &(*self.shared).alarm }
+    }
+}
+
+impl Destroy for Waker {
+    fn destroy(self: &mut Self) {
+        unsafe {
+            if (*self.shared).holders.sub(1) == 1 {
+                end_placed(self.heap, self.shared)
+            }
+        }
+    }
+}

@@ -1,0 +1,246 @@
+//! What the keys of a person's layout give, by libxkbcommon.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.ops.Destroy
+use core.{slice, target}
+use core.string.String
+use core.target.Os
+use core.vec.Vec
+use keyboard.{Key, KeyPress, KeyState, Modifiers}
+use linux.keys.{code_of, is_latin, key_of}
+use platform.linux.{system, xkbcommon}
+
+/// By how much a key's number in X's keymaps is above the system's own.
+comptime OFFSET = 8_u32
+/// The room for what a key types at first, which is one character nearly always.
+comptime TYPED_LEN = 32_usize
+
+/// The layout of a keyboard, with what is down and what was typed of a character that takes several keys.
+pub struct Layout {
+    heap: Heap,
+    context: *mut u8,
+    keymap: *mut u8,
+    state: *mut u8,
+    /// None where the person's locale has no such characters.
+    compose: Option[*mut u8],
+}
+
+/// What a key does, and what it types.
+pub struct Typed { pub press: KeyPress, pub text: String }
+
+impl Layout {
+    /// The one that `text` says in the form of X, or nothing where it cannot be read.
+    pub unsafe fn new(heap: Heap, text: *u8, len: usize) -> Option[Layout] {
+        unsafe {
+            let context = xkbcommon.xkb_context_new(0)?
+            let keymap = xkbcommon.xkb_keymap_new_from_buffer(
+                context,
+                text,
+                len,
+                xkbcommon.XKB_KEYMAP_FORMAT_TEXT_V1,
+                0,
+            ) else {
+                xkbcommon.xkb_context_unref(context)
+                return None
+            }
+            let state = xkbcommon.xkb_state_new(keymap) else {
+                xkbcommon.xkb_keymap_unref(keymap)
+                xkbcommon.xkb_context_unref(context)
+                return None
+            }
+            Some(Layout(heap:, context:, keymap:, state:, compose: new_compose(context)))
+        }
+    }
+
+    pub fn set_modifiers(self: &mut Self, depressed: u32, latched: u32, locked: u32, group: u32) {
+        unsafe {
+            xkbcommon.xkb_state_update_mask(self.state, depressed, latched, locked, 0, 0, group)
+        }.drop()
+    }
+
+    pub fn modifiers(self: &Self) -> Modifiers {
+        Modifiers(
+            shift: self.is_active("Shift\0"),
+            control: self.is_active("Control\0"),
+            alt: self.is_active("Mod1\0"),
+            logo: self.is_active("Mod4\0"),
+        )
+    }
+
+    fn is_active(self: &Self, name: &Str) -> bool {
+        let name = name.as_bytes().as_ptr()
+        unsafe {
+            xkbcommon.xkb_state_mod_name_is_active(
+                self.state,
+                name,
+                xkbcommon.XKB_STATE_MODS_EFFECTIVE,
+            ) ==
+                1
+        }
+    }
+
+    pub fn repeats(self: &Self, number: u32) -> bool {
+        unsafe { xkbcommon.xkb_keymap_key_repeats(self.keymap, number + OFFSET) != 0 }
+    }
+
+    /// What the key of the system's `number` does as it goes into `key_state`.
+    pub fn key(self: &mut Self, number: u32, key_state: KeyState) -> Typed {
+        unsafe {
+            let at = number + OFFSET
+            let symbol = xkbcommon.xkb_state_key_get_one_sym(self.state, at)
+            let press = KeyPress(
+                state: key_state,
+                key: key_of(symbol, xkbcommon.xkb_keysym_to_utf32(symbol)),
+                shortcut: self.shortcut(at),
+                code: code_of(number),
+                modifiers: self.modifiers(),
+            )
+            let text = match key_state {
+                .Pressed => self.composed(symbol) else self.typed(at, press.modifiers),
+                // One that is held goes on with no character of several keys.
+                .Repeated => self.typed(at, press.modifiers),
+                .Released => String.new(self.heap),
+            }
+            Typed(press:, text: text.move())
+        }
+    }
+
+    /// What the key types with those before it, which is nothing until the last of them, or None where it is no part of
+    /// such a character.
+    unsafe fn composed(self: &Self, symbol: u32) -> Option[String] {
+        let compose = self.compose?
+        unsafe {
+            // Shift and its like say nothing here, also of a character that is done.
+            if xkbcommon.xkb_compose_state_feed(compose, symbol) !=
+                    xkbcommon.XKB_COMPOSE_FEED_ACCEPTED {
+                return None
+            }
+            let status = xkbcommon.xkb_compose_state_get_status(compose)
+            if status == xkbcommon.XKB_COMPOSE_NOTHING {
+                None
+            } else if status == xkbcommon.XKB_COMPOSE_COMPOSED {
+                Some(
+                    text_of(
+                        self.heap,
+                        |to, size| xkbcommon.xkb_compose_state_get_utf8(compose, to, size),
+                    ),
+                )
+            } else {
+                Some(String.new(self.heap))
+            }
+        }
+    }
+
+    unsafe fn typed(self: &Self, at: u32, modifiers: Modifiers) -> String {
+        // A shortcut types nothing.
+        if modifiers.control || modifiers.alt || modifiers.logo {
+            return String.new(self.heap)
+        }
+        let state = self.state
+        let typed = unsafe {
+            text_of(self.heap, |to, size| xkbcommon.xkb_state_key_get_utf8(state, at, to, size))
+        }
+        // Enter, Backspace and their like are keys.
+        if typed.as_str().find_where(|it| it.is_control()) is Some(_) {
+            return String.new(self.heap)
+        }
+        typed.move()
+    }
+
+    /// What a shortcut knows the key by.
+    unsafe fn shortcut(self: &Self, at: u32) -> Key {
+        unsafe {
+            let own = xkbcommon.xkb_state_key_get_layout(self.state, at)
+            let of_own = self.plain(at, own)
+            if is_latin(of_own) {
+                return of_own
+            }
+            for layout in 0..xkbcommon.xkb_keymap_num_layouts_for_key(self.keymap, at) {
+                let other = self.plain(at, layout)
+                if is_latin(other) {
+                    return other
+                }
+            }
+            of_own
+        }
+    }
+
+    /// What the key gives on `layout` with no other one down.
+    unsafe fn plain(self: &Self, at: u32, layout: u32) -> Key {
+        unsafe {
+            mut symbols: Option[*u32] = None
+            let count = xkbcommon.xkb_keymap_key_get_syms_by_level(
+                self.keymap,
+                at,
+                layout,
+                0,
+                &mut symbols,
+            )
+            // More than one is a text, which no shortcut has.
+            if count == 1 && symbols is Some(symbols) {
+                let symbol = symbols.read()
+                key_of(symbol, xkbcommon.xkb_keysym_to_utf32(symbol))
+            } else {
+                Key.Unknown
+            }
+        }
+    }
+
+    /// Forgets the start of a character, as another window is typed into.
+    pub fn reset(self: &mut Self) {
+        if self.compose is Some(compose) {
+            unsafe { xkbcommon.xkb_compose_state_reset(compose) }
+        }
+    }
+}
+
+impl Destroy for Layout {
+    fn destroy(self: &mut Self) {
+        unsafe {
+            if self.compose is Some(compose) {
+                xkbcommon.xkb_compose_state_unref(compose)
+            }
+            xkbcommon.xkb_state_unref(self.state)
+            xkbcommon.xkb_keymap_unref(self.keymap)
+            xkbcommon.xkb_context_unref(self.context)
+        }
+    }
+}
+
+/// The characters of several keys that the person's locale has.
+unsafe fn new_compose(context: *mut u8) -> Option[*mut u8] {
+    unsafe {
+        let table = xkbcommon.xkb_compose_table_new_from_locale(context, locale(), 0)?
+        let state = xkbcommon.xkb_compose_state_new(table, 0)
+        // The state holds the table.
+        xkbcommon.xkb_compose_table_unref(table)
+        state
+    }
+}
+
+/// The one that says what characters there are, the first of these that is set to something, as C has it.
+unsafe fn locale() -> *u8 {
+    unsafe {
+        for name in &["LC_ALL\0", "LC_CTYPE\0", "LANG\0"] {
+            if system.getenv(name.as_bytes().as_ptr()) is Some(value) && value.read() != 0 {
+                return value
+            }
+        }
+    }
+    "C\0".as_bytes().as_ptr()
+}
+
+/// What `write` writes, which gives the length of all of it as `snprintf` does.
+unsafe fn text_of(heap: Heap, write: &fn(*mut u8, usize) -> i32) -> String {
+    mut room = Vec.filled(heap, TYPED_LEN, 0_u8)
+    let len = usize.from(write(room.as_mut_slice().as_mut_ptr(), room.len()))
+    // The zero at its end needs room too.
+    if len >= room.len() {
+        room.resize(len + 1, 0)
+        write(room.as_mut_slice().as_mut_ptr(), room.len()).drop()
+    }
+    room.truncate(len)
+    String.from_bytes(room.move()) else String.new(heap)
+}

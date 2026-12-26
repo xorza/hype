@@ -1,0 +1,6 @@
+// What the systems' libraries declare of windows and of the GPU: what `hype.window` and `hype.gpu` stand on.
+name = "hype.platform"
+version = "0.1.0"
+// All of it is functions of libraries, and what they are given.
+unsafe = true
+dependencies = (std: workspace)

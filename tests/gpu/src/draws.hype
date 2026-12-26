@@ -1,0 +1,474 @@
+//! What passes draw, seen by the pixels of small pictures.
+
+use checks.{Bench, same}
+use core.marker.Copy
+use core.vec.Vec
+use gpu.buffer.Buffer
+use gpu.commands.{ColorTarget, DepthTarget, Load, Region, Targets}
+use gpu.compute_pipeline.ComputePipeline
+use gpu.data.{Address, GpuData}
+use gpu.draw_pass.{Draw, DrawArguments, DrawList, DrawPass, IndexedDraw, IndexedDrawArguments}
+use gpu.format.Format
+use gpu.gpu.Gpu
+use gpu.gpu_error.GpuError
+use gpu.memory.Memory
+use gpu.picture.Samples
+use gpu.pipeline.{Blend, Compare, Depth, DrawPipeline, DrawPipelineOptions, Side, Topology}
+use gpu.shader.Shader
+use gpu.texture.{Shape, Texture, TextureOptions}
+use pixels.PaintRoot
+use platform.surface.Pixels
+use shaders
+use std.out.Out
+use std.threads.Threads
+
+/// As the shader has it.
+@derive(Copy, GpuData)
+struct Rect { place: Array[f32, 4], color: Array[f32, 4], depth: f32 }
+
+@derive(Copy, GpuData)
+struct Root { rects: Address[Rect] }
+
+comptime ALL = [-1.0_f32, -1.0, 1.0, 1.0]
+comptime BLACK = 0xff000000_u32
+comptime RED = 0xff0000ff_u32
+comptime GREEN = 0xff00ff00_u32
+comptime BLUE = 0xffff0000_u32
+
+/// Two triangles that go against the clock.
+comptime CORNERS = [0_u16, 1, 2, 2, 1, 3]
+
+pub fn run(bench: &Bench) -> Result[(), GpuError]
+        uses Gpu, Out, Threads {
+    places_and_clips(bench)?
+    draws_by_indices(bench)?
+    draws_by_lists(bench)?
+    keeps_the_nearest(bench)?
+    blends(bench)?
+    leaves_out_sides(bench)?
+    takes_means(bench)?
+    draws_to_layers(bench)?
+    let paint = ComputePipeline.new(bench.device, unsafe { Shader.spirv(&shaders.PAINT_COMP) })?
+    draws_in_parts(bench, &paint)?
+    Out.print("passes: ok")
+}
+
+fn rect(place: Array[f32, 4], color: Array[f32, 4]) -> Rect {
+    Rect(place:, color:, depth: 0.0)
+}
+
+fn red(place: Array[f32, 4]) -> Rect {
+    rect(place, [1.0, 0.0, 0.0, 1.0])
+}
+
+fn green(place: Array[f32, 4]) -> Rect {
+    rect(place, [0.0, 1.0, 0.0, 1.0])
+}
+
+fn blue(place: Array[f32, 4]) -> Rect {
+    rect(place, [0.0, 0.0, 1.0, 1.0])
+}
+
+/// What draws rectangles to a picture in the first of `colors`, but for what `change` changes.
+fn pipeline(
+    bench: &Bench,
+    label: &Str,
+    colors: &[Format],
+    change: fn(&mut DrawPipelineOptions),
+) -> Result[DrawPipeline, GpuError] from (bench, label, colors) {
+    mut options = DrawPipelineOptions(
+        label:,
+        vertex: unsafe { Shader.spirv(&shaders.RECT_VERT) },
+        fragment: unsafe { Shader.spirv(&shaders.RECT_FRAG) },
+        colors:,
+    )
+    change(&mut options)
+    DrawPipeline.new(bench.device, options)?
+}
+
+fn canvas(bench: &Bench, width: u32, height: u32) -> Result[Texture, GpuError] {
+    let options = TextureOptions(
+        label: "canvas",
+        format: Format.Rgba8,
+        size: Pixels(width:, height:),
+        is_drawn_to: true,
+    )
+    Texture.new(bench.device, options)?
+}
+
+/// Of `texture`, black before.
+fn on_black(texture: &Texture) -> ColorTarget {
+    ColorTarget(picture: texture.picture(0, 0), load: Load.Clear([0.0, 0.0, 0.0, 1.0]))
+}
+
+fn places_and_clips(bench: &Bench) -> Result[(), GpuError]
+        uses Gpu {
+    let colors = [Format.Rgba8]
+    let points = pipeline(bench, "points", &colors, |options| {
+        options.topology = Topology.Points
+    })?
+    let texture = canvas(bench, 2, 2)?
+    // The lower left corner of each is the middle of a pixel: the upper left one, as y goes up, and the lower right one.
+    let upper = [-0.5_f32, 0.5, 1.0, 1.0]
+    let lower = [0.5_f32, -0.5, 1.0, 1.0]
+    bench.run(|commands| {
+        let target = on_black(&texture)
+        commands.draw_pass(&Targets(colors: &[target]), |pass| {
+            same("the size of a pass", &[pass.size().width, pass.size().height], &[2, 2])
+            pass.set_pipeline(&points)
+            let rects = pass.give(&[red(upper), green(lower), blue(upper), blue(lower)])
+            // Two instances of one point.
+            pass.draw(&Root(rects:), Draw(vertices: 1, instances: 2))
+            pass.set_clip(1, 1, Pixels(width: 1, height: 1))
+            pass.draw(&Root(rects: rects.at(2)), Draw(vertices: 1, instances: 2))
+        })
+    })?
+    let drawn = bench.pixels(&texture, &Region(), 4, 0_u32)?
+    same("up is up, and a clip", drawn.as_slice(), &[RED, BLACK, BLACK, BLUE])
+    bench.run(|commands| {
+        let target = ColorTarget(picture: texture.picture(0, 0), load: Load.Keep)
+        commands.draw_pass(&Targets(colors: &[target]), |pass| {
+            pass.set_pipeline(&points)
+            let rects = pass.give(&[green([0.5, 0.5, 1.0, 1.0])])
+            pass.draw(&Root(rects:), Draw(vertices: 1))
+        })
+    })?
+    let drawn = bench.pixels(&texture, &Region(), 4, 0_u32)?
+    same("what is kept", drawn.as_slice(), &[RED, GREEN, BLACK, BLUE])
+}
+
+fn draws_by_indices(bench: &Bench) -> Result[(), GpuError]
+        uses Gpu {
+    let colors = [Format.Rgba8]
+    let drawing = pipeline(bench, "indexed", &colors, |_| { })?
+    let texture = canvas(bench, 4, 2)?
+    let narrow: Buffer[u16] = bench.buffer(8, Memory.Gpu)?
+    let wide: Buffer[u32] = bench.buffer(6, Memory.Gpu)?
+    bench.run(|commands| {
+        // The first two are of no triangle.
+        commands.write_buffer(&narrow, 2, &CORNERS)
+        commands.write_buffer(&wide, 0, &[0, 1, 2, 2, 1, 3])
+        let target = on_black(&texture)
+        commands.draw_pass(&Targets(colors: &[target]), |pass| {
+            pass.set_pipeline(&drawing)
+            // The upper left quarter and the lower right one, as two instances.
+            let rects = pass.give(&[red([-1.0, 0.0, 0.0, 1.0]), green([0.0, -1.0, 1.0, 0.0])])
+            pass.draw_indexed(
+                &Root(rects:),
+                &narrow,
+                IndexedDraw(indices: 6, first: 2, instances: 2),
+            )
+            pass.set_clip(3, 0, Pixels(width: 1, height: 1))
+            let rects = pass.give(&[blue(ALL)])
+            pass.draw_indexed(&Root(rects:), &wide, IndexedDraw(indices: 6))
+        })
+    })?
+    same(
+        "draws by indices",
+        bench.pixels(&texture, &Region(), 8, 0_u32)?.as_slice(),
+        &[RED, RED, BLACK, BLUE, BLACK, BLACK, GREEN, GREEN],
+    )
+}
+
+fn draws_by_lists(bench: &Bench) -> Result[(), GpuError]
+        uses Gpu {
+    let colors = [Format.Rgba8]
+    let drawing = pipeline(bench, "listed", &colors, |_| { })?
+    let points = pipeline(bench, "points", &colors, |options| {
+        options.topology = Topology.Points
+    })?
+    let texture = canvas(bench, 4, 1)?
+    let indices: Buffer[u16] = bench.buffer(6, Memory.Gpu)?
+    let draws: Buffer[IndexedDrawArguments] = bench.buffer(3, Memory.Gpu)?
+    let plain: Buffer[DrawArguments] = bench.buffer(2, Memory.Gpu)?
+    let counts: Buffer[u32] = bench.buffer(2, Memory.Gpu)?
+    let draw = IndexedDrawArguments(
+        indices: 6,
+        instances: 1,
+        first_index: 0,
+        vertex_offset: 0,
+        first_instance: 0,
+    )
+    let one_point = DrawArguments(vertices: 1, instances: 1, first_vertex: 0, first_instance: 0)
+    bench.run(|commands| {
+        commands.write_buffer(&indices, 0, &CORNERS)
+        commands.write_buffer(&draws, 0, &[draw, draw, draw])
+        commands.write_buffer(&plain, 0, &[one_point, one_point])
+        commands.write_buffer(&counts, 0, &[1, 3])
+        let target = on_black(&texture)
+        commands.draw_pass(&Targets(colors: &[target]), |pass| {
+            pass.set_pipeline(&drawing)
+            // Each draw has the rectangle of its number.
+            let rects = pass.give(
+                &[
+                    red([-1.0, -1.0, -0.5, 1.0]),
+                    green([-0.5, -1.0, 0.0, 1.0]),
+                    blue([0.0, -1.0, 0.5, 1.0]),
+                ],
+            )
+            let list = DrawList(draws: &draws, count: &counts, count_max: 3)
+            pass.draw_indexed_list(&Root(rects:), &indices, &list)
+        })
+    })?
+    let drawn = bench.pixels(&texture, &Region(), 4, 0_u32)?
+    same("as many as the first count", drawn.as_slice(), &[RED, BLACK, BLACK, BLACK])
+    bench.run(|commands| {
+        let target = on_black(&texture)
+        commands.draw_pass(&Targets(colors: &[target]), |pass| {
+            pass.set_pipeline(&points)
+            // The lower left corner of each is the middle of a pixel.
+            let rects = pass.give(
+                &[
+                    red([-0.75, 0.0, 1.0, 1.0]),
+                    green([0.25, 0.0, 1.0, 1.0]),
+                    blue([0.75, 0.0, 1.0, 1.0]),
+                ],
+            )
+            let list = DrawList(draws: &plain, count: &counts, count_at: 1, count_max: 2)
+            pass.draw_list(&Root(rects:), &list)
+        })
+    })?
+    // The second count says 3, of which 2 are the most.
+    let drawn = bench.pixels(&texture, &Region(), 4, 0_u32)?
+    same("as many as the most", drawn.as_slice(), &[RED, BLACK, GREEN, BLACK])
+}
+
+fn keeps_the_nearest(bench: &Bench) -> Result[(), GpuError]
+        uses Gpu {
+    let colors = [Format.Rgba8]
+    let depth = Depth(compare: Compare.Greater, is_written: true)
+    let drawing = pipeline(bench, "near and far", &colors, |options| {
+        options.depth = Some(depth)
+        options.topology = Topology.Points
+    })?
+    let unwritten = pipeline(bench, "near and unwritten", &colors, |options| {
+        options.depth = Some(Depth(compare: Compare.Greater, is_written: false))
+        options.topology = Topology.Points
+    })?
+    let texture = canvas(bench, 1, 1)?
+    let depths = Texture.new(
+        bench.device,
+        TextureOptions(
+            label: "how far",
+            format: Format.Depth32,
+            size: Pixels(width: 1, height: 1),
+            is_drawn_to: true,
+        ),
+    )?
+    let middle = [0.0_f32, 0.0, 1.0, 1.0]
+    for case in &[
+        // What is far is not seen after what is near.
+        (name: "written depths", first: &drawing, want: GREEN),
+        // Where the near one left none, the far one is nearer than nothing.
+        (name: "unwritten depths", first: &unwritten, want: RED),
+    ] {
+        let (name:, first:, want:) = *case
+        bench.run(|commands| {
+            let colors = [on_black(&texture)]
+            let targets = Targets(
+                colors: &colors,
+                depth: Some(DepthTarget(picture: depths.picture(0, 0), clear: Some(0.0))),
+            )
+            commands.draw_pass(&targets, |pass| {
+                mut near = green(middle)
+                near.depth = 0.75
+                mut far = red(middle)
+                far.depth = 0.25
+                let rects = pass.give(&[near, far])
+                pass.set_pipeline(first)
+                pass.draw(&Root(rects:), Draw(vertices: 1))
+                pass.set_pipeline(&drawing)
+                pass.draw(&Root(rects: rects.at(1)), Draw(vertices: 1))
+            })
+        })?
+        same(name, bench.pixels(&texture, &Region(), 1, 0_u32)?.as_slice(), &[want])
+    }
+    // What the last round left.
+    let left = bench.pixels(&depths, &Region(), 1, 0_u32)?
+    same("0.25 of the far one", left.as_slice(), &[0x3e800000])
+}
+
+fn blends(bench: &Bench) -> Result[(), GpuError]
+        uses Gpu {
+    let colors = [Format.Rgba16Float]
+    let texture = Texture.new(
+        bench.device,
+        TextureOptions(
+            label: "blended",
+            format: Format.Rgba16Float,
+            size: Pixels(width: 1, height: 1),
+            is_drawn_to: true,
+        ),
+    )?
+    for case in &[
+        // 0x3400 is 0.25, 0x3800 0.5, 0x3a00 0.75 and 0x3c00 1.
+        (name: "replaced", blend: Blend.Replace, want: [0x3400_u16, 0, 0, 0x3800]),
+        // Of 0.5 green and alpha 1, the alpha of 0.5 leaves half.
+        (name: "over", blend: Blend.Over, want: [0x3400_u16, 0x3400, 0, 0x3c00]),
+        // 0.25 and 0, 0 and 0.5, 0.5 and 1.
+        (name: "added", blend: Blend.Add, want: [0x3400_u16, 0x3800, 0, 0x3e00]),
+    ] {
+        let (name:, blend:, want:) = *case
+        let drawing = pipeline(bench, name, &colors, |options| {
+            options.blend = blend
+            options.topology = Topology.Points
+        })?
+        bench.run(|commands| {
+            let target = ColorTarget(
+                picture: texture.picture(0, 0),
+                load: Load.Clear([0.0, 0.5, 0.0, 1.0]),
+            )
+            commands.draw_pass(&Targets(colors: &[target]), |pass| {
+                pass.set_pipeline(&drawing)
+                let rects = pass.give(&[rect([0.0, 0.0, 1.0, 1.0], [0.25, 0.0, 0.0, 0.5])])
+                pass.draw(&Root(rects:), Draw(vertices: 1))
+            })
+        })?
+        same(name, bench.pixels(&texture, &Region(), 4, 0_u16)?.as_slice(), &want)
+    }
+}
+
+fn leaves_out_sides(bench: &Bench) -> Result[(), GpuError]
+        uses Gpu {
+    let colors = [Format.Rgba8]
+    let texture = canvas(bench, 1, 1)?
+    let indices: Buffer[u16] = bench.buffer(6, Memory.Gpu)?
+    bench.run(|commands| commands.write_buffer(&indices, 0, &CORNERS))?
+    for case in &[
+        (name: "no side left out", cull: None, want: RED),
+        (name: "the front left out", cull: Some(Side.Front), want: BLACK),
+        (name: "the back left out", cull: Some(Side.Back), want: RED),
+    ] {
+        let (name:, cull:, want:) = *case
+        let drawing = pipeline(bench, name, &colors, |options| { options.cull = cull })?
+        bench.run(|commands| {
+            let target = on_black(&texture)
+            commands.draw_pass(&Targets(colors: &[target]), |pass| {
+                pass.set_pipeline(&drawing)
+                let rects = pass.give(&[red(ALL)])
+                pass.draw_indexed(&Root(rects:), &indices, IndexedDraw(indices: 6))
+            })
+        })?
+        same(name, bench.pixels(&texture, &Region(), 1, 0_u32)?.as_slice(), &[want])
+    }
+}
+
+/// A rectangle covers the left half of a pixel, so two of its four samples.
+fn takes_means(bench: &Bench) -> Result[(), GpuError]
+        uses Gpu {
+    let colors = [Format.Rgba16Float]
+    let one = Pixels(width: 1, height: 1)
+    let drawing = pipeline(bench, "smooth", &colors, |options| { options.samples = Samples.Four })?
+    let sampled = Texture.new(
+        bench.device,
+        TextureOptions(
+            label: "sampled",
+            format: Format.Rgba16Float,
+            size: one,
+            samples: Samples.Four,
+            is_drawn_to: true,
+        ),
+    )?
+    let means = Texture.new(
+        bench.device,
+        TextureOptions(label: "means", format: Format.Rgba16Float, size: one, is_drawn_to: true),
+    )?
+    let indices: Buffer[u16] = bench.buffer(6, Memory.Gpu)?
+    bench.run(|commands| {
+        commands.write_buffer(&indices, 0, &CORNERS)
+        let target = ColorTarget(
+            picture: sampled.picture(0, 0),
+            load: Load.Clear([0.0, 0.0, 0.0, 1.0]),
+            means: Some(means.picture(0, 0)),
+        )
+        commands.draw_pass(&Targets(colors: &[target]), |pass| {
+            pass.set_pipeline(&drawing)
+            let rects = pass.give(&[red([-1.0, -1.0, 0.0, 1.0])])
+            pass.draw_indexed(&Root(rects:), &indices, IndexedDraw(indices: 6))
+        })
+    })?
+    same(
+        "the mean of four samples",
+        bench.pixels(&means, &Region(), 4, 0_u16)?.as_slice(),
+        &[0x3800, 0, 0, 0x3c00],
+    )
+}
+
+fn draws_to_layers(bench: &Bench) -> Result[(), GpuError]
+        uses Gpu {
+    let texture = Texture.new(
+        bench.device,
+        TextureOptions(
+            label: "sides",
+            format: Format.Rgba8,
+            size: Pixels(width: 2, height: 2),
+            shape: Shape.Cube,
+            levels: 2,
+            is_drawn_to: true,
+        ),
+    )?
+    bench.run(|commands| {
+        for layer in 0_u32..6 {
+            for level in 0_u32..2 {
+                // Red is the layer, and green the level.
+                let color = [f32.from(layer) / 255.0, f32.from(level) / 255.0, 0.0, 0.0]
+                let target = ColorTarget(
+                    picture: texture.picture(level, layer),
+                    load: Load.Clear(color),
+                )
+                commands.draw_pass(&Targets(colors: &[target]), |_| { })
+            }
+        }
+    })?
+    for layer in 0_u32..6 {
+        let first = bench.pixels(&texture, &Region(layer:), 4, 0_u32)?
+        same("a side", first.as_slice(), &[layer, layer, layer, layer])
+        let second = bench.pixels(&texture, &Region(level: 1, layer:), 1, 0_u32)?
+        same("a level of a side", second.as_slice(), &[0x100 + layer])
+    }
+}
+
+/// Each of 64 parts covers all from the pixel of its number on, so each pixel shows the last part that drew it.
+fn draws_in_parts(bench: &Bench, paint: &ComputePipeline) -> Result[(), GpuError]
+        uses Gpu, Threads {
+    let colors = [Format.Rgba8]
+    let drawing = pipeline(bench, "in parts", &colors, |_| { })?
+    let texture = canvas(bench, 64, 1)?
+    let indices: Buffer[u16] = bench.buffer(6, Memory.Gpu)?
+    let drawing = &drawing
+    let painted = Texture.new(
+        bench.device,
+        TextureOptions(
+            label: "painted after parts",
+            format: Format.Rgba8,
+            size: Pixels(width: 8, height: 8),
+            is_written: true,
+        ),
+    )?
+    let indices = &indices
+    bench.run(|commands| {
+        commands.write_buffer(indices, 0, &CORNERS)
+        let target = on_black(&texture)
+        let draw = |nth: usize, pass: &mut DrawPass| {
+            let left = f32.from(nth) / 32.0 - 1.0
+            let color = [f32.from(nth) / 255.0, 0.0, 0.0, 1.0]
+            pass.set_pipeline(drawing)
+            let rects = pass.give(&[rect([left, -1.0, 1.0, 1.0], color)])
+            pass.draw_indexed(&Root(rects:), indices, IndexedDraw(indices: 6))
+        }
+        commands.draw_pass_in_parts(&Targets(colors: &[target]), 64, &draw)
+        // What comes after finds the table still.
+        commands.dispatch(paint, &PaintRoot(texture: painted.index(), blue: 1.0), [1, 1, 1])
+    })?
+    mut want = Vec.new(bench.heap)
+    for at in 0_u32..64 {
+        want.push(BLACK + at)
+    }
+    same("parts", bench.pixels(&texture, &Region(), 64, 0_u32)?.as_slice(), want.as_slice())
+    let corner = Region(left: 7, top: 7)
+    same(
+        "what is painted after them",
+        bench.pixels(&painted, &corner, 1, 0_u32)?.as_slice(),
+        &[0xffff0707],
+    )
+}

@@ -1,0 +1,119 @@
+// A window with a triangle that turns, drawn by the GPU as large as the window is. From this folder, on Linux with a
+// Wayland desktop and Vulkan 1.4:
+//
+//     hype run
+//
+// It ends as the window is closed.
+use core.alloc.Heap
+use core.cmp.min
+use core.convert.From
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use gpu.commands.{ColorTarget, Commands, Load, Targets}
+use gpu.data.GpuData
+use gpu.device.Device
+use gpu.draw_pass.Draw
+use gpu.gpu.Gpu
+use gpu.gpu_error.GpuError
+use gpu.pipeline.{DrawPipeline, DrawPipelineOptions}
+use gpu.shader.Shader
+use gpu.swapchain.{ColorRange, Swapchain}
+use platform.surface.Pixels
+use shaders
+use std.clock.Clock
+use window.desktop.Desktop
+use window.desktop_error.DesktopError
+use window.session.Session
+use window.window.WindowOptions
+
+/// What the vertex shader is given for each draw.
+@derive(Copy, GpuData)
+struct Root { turn: Array[f32, 2], scale: Array[f32, 2] }
+
+enum Problem { Desktop(error: DesktopError), Gpu(error: GpuError) }
+
+impl From[DesktopError] for Problem {
+    fn from(error: DesktopError) -> Problem {
+        Problem.Desktop(error)
+    }
+}
+
+impl From[GpuError] for Problem {
+    fn from(error: GpuError) -> Problem {
+        Problem.Gpu(error)
+    }
+}
+
+impl Show for Problem {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .Desktop(error) => out.write("${error}"),
+            .Gpu(error) => out.write("${error}"),
+        }
+    }
+}
+
+fn main(heap: Heap) -> Result[(), Problem]
+        uses Clock, Desktop, Gpu {
+    let device = Gpu.open(heap)?
+    defer device.close()
+    Desktop.run(heap, |session| turn(session, &device))
+}
+
+/// Draws until the window is closed.
+fn turn(session: &mut Session, device: &Device) -> Result[(), Problem]
+        uses Clock, Gpu {
+    let window = session.open(&WindowOptions(title: "Triangle"))?
+    defer window.close(session)
+    mut swapchain = Swapchain.new(device, window.surface(session), ColorRange.Standard)?
+    defer swapchain.close()
+    let colors = [swapchain.format()]
+    let options = DrawPipelineOptions(
+        label: "triangle",
+        vertex: unsafe { Shader.spirv(&shaders.TRIANGLE_VERT) },
+        fragment: unsafe { Shader.spirv(&shaders.TRIANGLE_FRAG) },
+        colors: &colors,
+    )
+    let pipeline = DrawPipeline.new(device, options)?
+    let start = Clock.now()
+    session.run(|session, event| {
+        match event {
+            .Redraw(_) => {
+                let angle = f64.from((Clock.now() - start).ns) / 1.0e9
+                draw(device, &pipeline, &mut swapchain, window.size(session), angle)?
+                window.ask_redraw(session)
+            },
+            .CloseAsked(_) => session.stop(),
+            _ => { },
+        }
+        Ok(())
+    })
+}
+
+/// Draws a frame of `size`, with the triangle turned to the left by `angle`.
+fn draw(
+    device: &Device,
+    pipeline: &DrawPipeline,
+    swapchain: &mut Swapchain,
+    size: Pixels,
+    angle: f64,
+) -> Result[(), Problem]
+        uses Gpu {
+    swapchain.next(size)?
+    // As high as it is wide, whatever the window is.
+    let side = f32.from(min(size.width, size.height)) * 0.9
+    let root = Root(
+        turn: [f32.from(angle.cos()), f32.from(angle.sin())],
+        scale: [side / f32.from(size.width), side / f32.from(size.height)],
+    )
+    mut commands = Commands.new(device)?
+    let target = ColorTarget(
+        picture: swapchain.picture(),
+        load: Load.Clear([0.02, 0.02, 0.02, 1.0]),
+    )
+    commands.draw_pass(&Targets(colors: &[target]), |pass| {
+        pass.set_pipeline(pipeline)
+        pass.draw(&root, Draw(vertices: 3))
+    })
+    swapchain.present(commands.move())?
+}

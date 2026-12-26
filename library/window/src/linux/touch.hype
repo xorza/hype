@@ -1,0 +1,105 @@
+//! The touchscreen of a seat.
+
+@when(target.os == Os.Linux) module
+
+use core.alloc.Heap
+use core.deque.Deque
+use core.iter.Iterator
+use core.marker.Copy
+use core.target
+use core.target.Os
+use core.vec.Vec
+use event.Event
+use linux.title_bar.{Press, Zone}
+use linux.toplevel.{Toplevel, zone_of}
+use platform.linux.wayland_protocol.{WlSeat, WlTouch, WlTouchEvent}
+use pointer.{Button, Place, TouchPhase}
+use window.WindowId
+
+pub struct Touch { object: WlTouch, fingers: Vec[Finger] }
+
+/// One that is down, by the compositor's number, with where it last was: only `down` says the window, and `up` says neither.
+@derive(Copy)
+struct Finger { number: i32, window: WindowId, zone: Zone, place: Place }
+
+impl Touch {
+    pub fn new(heap: Heap, object: WlTouch) -> Touch {
+        Touch(object:, fingers: Vec.new(heap))
+    }
+
+    pub unsafe fn end(self: Self, events: &mut Deque[Event]) {
+        mut touch = self.move()
+        touch.cancel(events)
+        unsafe { touch.object.release() }
+    }
+
+    pub unsafe fn take(
+        self: &mut Self,
+        event: &WlTouchEvent,
+        seat: WlSeat,
+        windows: &mut [Toplevel],
+        events: &mut Deque[Event],
+    ) {
+        match *event {
+            .Down(serial:, time:, surface:, id:, x:, y:) => {
+                if zone_of(windows, surface) is Some((at:, zone:)) {
+                    let place = Place(x:, y:)
+                    let finger = Finger(number: id, window: windows[at].id, zone:, place:)
+                    self.fingers.push(finger)
+                    if zone == Zone.Content {
+                        events.push_back(finger.event(TouchPhase.Down))
+                    } else {
+                        unsafe { windows[at].press(finger.press(seat, serial, time, true)) }
+                    }
+                }
+            },
+            .Motion(id:, x:, y:, ..) => {
+                if self.fingers.iter_mut().find(|it| it.number == id) is Some(finger) {
+                    finger.place = Place(x:, y:)
+                    if finger.zone == Zone.Content {
+                        events.push_back(finger.event(TouchPhase.Moved))
+                    }
+                }
+            },
+            .Up(serial:, time:, id:) => {
+                let at = self.fingers.iter().position(|it| it.number == id) else { return }
+                let finger = self.fingers.remove(at)
+                if finger.zone == Zone.Content {
+                    events.push_back(finger.event(TouchPhase.Up))
+                } else if windows.iter_mut().find(|it| it.id == finger.window) is Some(window) {
+                    unsafe { window.press(finger.press(seat, serial, time, false)) }
+                }
+            },
+            .Cancel => self.cancel(events),
+            _ => { },
+        }
+    }
+
+    fn cancel(self: &mut Self, events: &mut Deque[Event]) {
+        for finger in &self.fingers {
+            if finger.zone == Zone.Content {
+                events.push_back(finger.event(TouchPhase.Cancelled))
+            }
+        }
+        self.fingers.clear()
+    }
+}
+
+impl Finger {
+    fn event(self: &Self, phase: TouchPhase) -> Event {
+        Event.Touched(window: self.window, finger: self.number, phase:, place: self.place)
+    }
+
+    /// What it does to a title bar, where it is as the left button is.
+    fn press(self: &Self, seat: WlSeat, serial: u32, time_ms: u32, is_down: bool) -> Press {
+        Press(
+            seat:,
+            serial:,
+            time_ms:,
+            button: Button.Left,
+            is_down:,
+            zone: self.zone,
+            place: self.place,
+        )
+    }
+}

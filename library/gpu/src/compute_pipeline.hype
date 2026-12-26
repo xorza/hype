@@ -1,0 +1,45 @@
+//! What the GPU computes.
+
+use core.ops.Destroy
+use device.{Device, Garbage}
+use gpu_error.{GpuError, check}
+use pipeline.{code_of, stage}
+use platform.vulkan
+use platform.vulkan.VkPipeline
+use shader.Shader
+
+/// A shader that is run in groups and draws nothing.
+export struct ComputePipeline { device: &Device, pub handle: VkPipeline }
+
+impl ComputePipeline {
+    /// Has the driver compile the shader, which may take long, as `DrawPipeline.new` does.
+    export fn new(
+        device: &Device,
+        shader: Shader,
+    ) -> Result[ComputePipeline, GpuError] from device {
+        let code = code_of(shader)
+        let info = vulkan.VkComputePipelineCreateInfo(
+            stage: stage(vulkan.VK_SHADER_STAGE_COMPUTE_BIT, &code),
+            layout: device.layout,
+            basePipelineIndex: -1,
+        )
+        mut handle = VkPipeline()
+        check(unsafe {
+            (device.commands.vkCreateComputePipelines)(
+                device.handle,
+                vulkan.VkPipelineCache(),
+                1,
+                &info,
+                None,
+                &mut handle,
+            )
+        })?
+        Ok(ComputePipeline(device:, handle:))
+    }
+}
+
+impl Destroy for ComputePipeline {
+    fn destroy(self: &mut Self) {
+        self.device.retire(Garbage.Pipeline(self.handle))
+    }
+}
