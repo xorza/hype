@@ -110,7 +110,7 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
         let is_shape = match resolver.program.lang_shapes.kind(item) {
             .Trait => is_lang_trait(resolver, item, def),
             .Fn => match signatures.signature(resolver, def) {
-                Ok(signature) => Ok(match item {
+                Ok(signature) => Ok(is_callable(signature) && match item {
                     .BoxGet => is_box_get(resolver, Mutability.Shared, def, signature),
                     .BoxGetMut => is_box_get(resolver, Mutability.Mutable, def, signature),
                     .ShowPiece => {
@@ -204,6 +204,12 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
     shapes
 }
 
+/// Whether the compiler may call a function where the program writes no call, so that neither `unsafe` nor `await`
+/// could stand at one.
+fn is_callable(signature: Signature) -> bool {
+    signature.safety == Safety.Safe && signature.asyncness == Asyncness.Plain
+}
+
 /// Whether the trait `def` holds what the compiler calls of `item`, each as it is called,
 /// where no signature of those is in error. A marker trait holds nothing; another may
 /// hold more, which is the library's.
@@ -239,7 +245,7 @@ fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result[
         let shapes = &program.lang_shapes
         let params = program.types.lists.get(signature.params)
         let expected = shapes.fields_at(shape.params)
-        if signature.asyncness != Asyncness.Plain ||
+        if !is_callable(signature) ||
                 params.len() != expected.len() ||
                 !program.is_lang_ty(item, signature.ret, shapes.ty(shape.ret)) {
             return false
@@ -267,7 +273,7 @@ fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result[
 }
 
 /// Whether `runtime_alloc` or `runtime_free`, `def`, of `signature`, is declared as an
-/// executable's heap calls it: of no generic parameter and safe, given a `*mut` to a
+/// executable's heap calls it: of no generic parameter, given a `*mut` to a
 /// struct of none first, and `runtime_free` the one `runtime_alloc` is given.
 fn is_runtime_typed(
     resolver: &mut Resolver,
@@ -309,15 +315,11 @@ fn is_runtime_typed(
             is_shared = !params.is_empty() && params[0] == state
         }
     }
-    resolver.program.generics[def].is_empty() &&
-        signature.safety == Safety.Safe &&
-        is_state &&
-        is_ret &&
-        is_shared
+    resolver.program.generics[def].is_empty() && is_state && is_ret && is_shared
 }
 
 /// Whether `box_get` or `box_get_mut`, `def`, of `signature`, is declared as the compiler
-/// calls it: safe, of a `Box`'s two parameters, given a reference of `mutability` to one
+/// calls it: of a `Box`'s two parameters, given a reference of `mutability` to one
 /// and giving such a one to its value.
 fn is_box_get(
     resolver: &Resolver,
@@ -346,7 +348,6 @@ fn is_box_get(
         None => false,
     }
     program.generics[def].len() == 2 &&
-        signature.safety == Safety.Safe &&
         is_of_box &&
         (match lent_as(program, signature.ret, mutability) {
             Some(ty) => is_param_arg(program, Arg.Ty(ty), 0) && is_unsized(program, ty),
@@ -373,7 +374,7 @@ fn is_param_arg(program: &Program, arg: Arg, nth: usize) -> bool {
     }
 }
 
-/// Whether `def`, of `signature`, is a safe function of one type that takes a text and
+/// Whether `def`, of `signature`, is a function of one type that takes a text and
 /// gives a value of the type or a `ParseError`.
 fn is_parse_number(resolver: &Resolver, def: DefId, signature: Signature) -> bool {
     let program = &*resolver.program
@@ -381,13 +382,12 @@ fn is_parse_number(resolver: &Resolver, def: DefId, signature: Signature) -> boo
     let known = program.lang_shapes.known()
     let params = program.types.lists.get(signature.params)
     program.generics[def].len() == 1 &&
-        signature.safety == Safety.Safe &&
         params.len() == 1 &&
         program.is_lang_ty(item, params[0], known.text) &&
         program.is_lang_ty(item, signature.ret, known.parsed)
 }
 
-/// Whether `def`, of `signature`, is a safe function of no generic parameter that takes
+/// Whether `def`, of `signature`, is a function of no generic parameter that takes
 /// `params` and gives `ret`.
 fn is_plain_fn(
     resolver: &Resolver,
@@ -401,8 +401,6 @@ fn is_plain_fn(
     let item = LangItem.ShowPiece
     let found = program.types.lists.get(signature.params)
     if !program.generics[def].is_empty() ||
-            signature.safety != Safety.Safe ||
-            signature.asyncness != Asyncness.Plain ||
             found.len() != params.len() ||
             !program.is_lang_ty(item, signature.ret, ret) {
         return false
@@ -417,11 +415,7 @@ fn is_plain_fn(
 
 fn is_runtime_run(program: &Program, signature: Signature) -> bool {
     let params = program.types.lists.get(signature.params)
-    signature.asyncness == Asyncness.Plain &&
-        signature.safety == Safety.Safe &&
-        params.len() == 1 &&
-        is_job(program, params[0]) &&
-        program.types[signature.ret] == TyKind.Unit
+    params.len() == 1 && is_job(program, params[0]) && program.types[signature.ret] == TyKind.Unit
 }
 
 /// Whether `def`, of `signature`, makes what times a bench of the heap: a struct of no parameter.
@@ -433,8 +427,6 @@ fn is_bench_of(resolver: &mut Resolver, def: DefId, signature: Signature) -> boo
     let program = &*resolver.program
     program.generics[def].is_empty() &&
         is_plain_struct(program, signature.ret) &&
-        signature.safety == Safety.Safe &&
-        signature.asyncness == Asyncness.Plain &&
         program.effects.get(signature.effects).is_empty() &&
         program.types.lists.get(signature.params) == &[heap]
 }
@@ -446,7 +438,7 @@ fn is_plain_struct(program: &Program, ty: TyId) -> bool {
     }
 }
 
-/// Whether `def`, of `signature`, is the function `item` of a test's cases: safe, and of the one type
+/// Whether `def`, of `signature`, is the function `item` of a test's cases, of the one type
 /// that `test_cases` returns, a struct of no parameter.
 fn is_of_cases(resolver: &mut Resolver, item: LangItem, def: DefId, signature: Signature) -> bool {
     let cases = if item == LangItem.TestCases {
@@ -472,23 +464,19 @@ fn is_of_cases(resolver: &mut Resolver, item: LangItem, def: DefId, signature: S
     let is_next = resolver.intern(TyKind.Bool)
     let program = &*resolver.program
     let params = program.types.lists.get(signature.params)
-    is_struct &&
-        signature.safety == Safety.Safe &&
-        signature.asyncness == Asyncness.Plain &&
-        program.effects.get(signature.effects).is_empty() &&
-        match item {
-            .TestCases => program.generics[def].is_empty() && params == &[heap, text, count],
-            .NextCase => {
-                program.generics[def].is_empty() && params == &[lent] && signature.ret == is_next
-            },
-            _ => {
-                let is_made = match program.types[signature.ret] {
-                    .Param(..) => true,
-                    _ => false,
-                }
-                has_ty_params(program, def, 1) && params == &[heap, text, lent] && is_made
-            },
-        }
+    is_struct && program.effects.get(signature.effects).is_empty() && match item {
+        .TestCases => program.generics[def].is_empty() && params == &[heap, text, count],
+        .NextCase => {
+            program.generics[def].is_empty() && params == &[lent] && signature.ret == is_next
+        },
+        _ => {
+            let is_made = match program.types[signature.ret] {
+                .Param(..) => true,
+                _ => false,
+            }
+            has_ty_params(program, def, 1) && params == &[heap, text, lent] && is_made
+        },
+    }
 }
 
 /// `*mut u8`, which the heap gives and takes.

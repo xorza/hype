@@ -362,13 +362,6 @@ by the bootstrap after each batch: a count over the repository found nothing tha
 
 Each case below is one package. "Refused" cases end in `tests/check/*.err`, with the place given; "accepted" ones in `tests/run/*.out`, with the status.
 
-#### soundness-15. What the compiler calls is plain, and what `@exact` is for
-Files: `resolve/lang.hype`, `lang_shape.c`, `docs/DESIGN.md`, `tests/check/err_lang.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `resolve/lang.hype:210`, `lang_shape.c:549`: an operator's trait may have an `unsafe fn add`, and then `a + b` runs `unsafe` code with no `unsafe` written. `is_box_get` and `is_parse_number` ask one of the two and not the other. Target: `is_callable(signature: Signature) -> bool`, safe and not `async`, is asked once for every function that a shape names, `is_runtime_typed` too; in C `trait_shape` asks for `unsafe` as the check of a function does. C leaves out each file with the word `async`, so that half is Hype's alone. Test: refused in
-      `err_lang.hype`, at the item, with the message for a wrong shape: `unsafe fn add`, and an `unsafe` function for `box_get`. An `async fn` for `box_get` goes to `err_async_lang.hype`, a case of Hype alone. Every shape of `core` is accepted as it stands.
-- [ ] `docs/DESIGN.md:614`: the example is `struct Mutex[@exact T] { word: u64, value: T }` "for a type that changes a `T` through a `&`", and line 255 calls such a change undefined for every type but `core`'s own. Read together they tell a package to write what it may not. Target: the wording of batch 15, after `State` in `library/std/src/monitor.hype:16`. `@exact` stays for every package. Test: none, a document.
-
 #### soundness-16. A zero before a width is written
 Files: `library/core/src/fmt.hype`, `check/format.hype`, `format.c`, `docs/DESIGN.md`, `tests/check/err_fmt.hype`, `tests/run/show.hype`
 Needs: nothing      Waits for the owner: nothing

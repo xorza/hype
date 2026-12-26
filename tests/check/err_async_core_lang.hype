@@ -1,0 +1,10 @@
+//- package
+name = "hype.core"
+unsafe = true
+//- main
+// What a box holds, by a function that may wait: the compiler calls it where no `await` stands.
+@lang(box)
+pub struct Box[@unsized T, A] { pointer: *mut T, alloc: A }
+
+@lang(box_get)
+async fn box_get[@unsized T, A](of: &Box[T, A]) -> &T { unsafe { &*of.pointer } }

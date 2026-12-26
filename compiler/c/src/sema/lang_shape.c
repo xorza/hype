@@ -535,8 +535,10 @@ static bool aggregate_shape(const Record *record, const LangShape *shape) {
     }
     return true;
 }
+/* Where the compiler calls a function, `unsafe` could stand at no call. */
 static bool function_shape(const Function *f, const Part *part, size_t first) {
-    if (f->arity != slots(part) || !matches(part->result, f->result, first)) {
+    if (tag_of(f->node, R_SAFETY) == V_UNSAFE || f->arity != slots(part) ||
+        !matches(part->result, f->result, first)) {
         return false;
     }
     for (size_t i = 0; i < f->arity; ++i) {
@@ -615,8 +617,7 @@ static ShapeCheck check_shape(Checked *checked, const Item *item, Lang which) {
     }
     Function *f = item->value.function;
     signature(checked, f);
-    if (f->generics.count != parameters_of(shape) || tag_of(f->node, R_SAFETY) == V_UNSAFE ||
-        !function_shape(f, shape->parts, 0)) {
+    if (f->generics.count != parameters_of(shape) || !function_shape(f, shape->parts, 0)) {
         return SHAPE_WRONG;
     }
     const Item *alloc = checked->lang.items[LI_RUNTIME_ALLOC];
