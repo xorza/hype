@@ -3,6 +3,7 @@
 @when(target.os == Os.Linux) module
 
 use core.cmp.min
+use core.panic.assert
 use core.target
 use core.target.Os
 use intrinsics.syscall
@@ -164,6 +165,7 @@ pub fn failure(code: i32) -> Failure {
         4 => return Failure.Again,
         97 => return Failure.NoFamily,
         1 | 13 => NetError.NoPermission,
+        12 | 105 => NetError.OutOfMemory,
         23 | 24 => NetError.TooManyOpen,
         32 | 103 | 104 | 107 => NetError.Reset,
         90 => NetError.TooLong,
@@ -175,4 +177,16 @@ pub fn failure(code: i32) -> Failure {
         _ => NetError.Other(code),
     }
     Failure.Error(error)
+}
+
+test "a lack of memory is told from one of files" fn() {
+    for (code:, error:) in &[
+        (code: 12, error: NetError.OutOfMemory),
+        (code: 105, error: NetError.OutOfMemory),
+        (code: 23, error: NetError.TooManyOpen),
+        (code: 24, error: NetError.TooManyOpen),
+        (code: 22, error: NetError.Other(22)),
+    ] {
+        assert(failure(*code) is .Error(told) && told == *error)
+    }
 }

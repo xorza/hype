@@ -40,7 +40,7 @@ export fn expand[H: Hash](hash: H, pseudorandom_key: &[u8], info: &[u8], out: &m
         expander.sum(&mut buf[..size])
         done += copy(&mut out[done..], &buf[..size])
     }
-    wipe(&mut buf)
+    wipe(&mut buf, 0)
 }
 
 test "HKDF gives the keys of RFC 5869, and all that a hash allows" fn(heap: Heap) {

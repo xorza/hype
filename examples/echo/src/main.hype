@@ -67,7 +67,9 @@ async fn next(listener: &TcpListener) -> Option[TcpStream]
         match listener.accept().await() {
             Ok(stream) => return Some(stream.move()),
             // Some of those there are will end.
-            Err(.TooManyOpen) => Tasks.sleep(FULL_WAIT).await() catch _ { return None },
+            Err(.TooManyOpen | .OutOfMemory) => Tasks.sleep(FULL_WAIT).await() catch _ {
+                return None
+            },
             Err(error) => {
                 Out.print("no more connections: ${error}")
                 return None

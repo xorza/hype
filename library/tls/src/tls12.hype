@@ -252,7 +252,7 @@ struct KeyBlock { bytes: Array[u8, KEY_BLOCK_LEN_MAX] }
 
 impl Destroy for KeyBlock {
     fn destroy(self: &mut Self) {
-        wipe(&mut self.bytes)
+        wipe(&mut self.bytes, 0)
     }
 }
 

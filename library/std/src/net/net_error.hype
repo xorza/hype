@@ -35,6 +35,8 @@ export enum NetError {
     NoPermission,
     /// The program, or the system, has as many files open as it may.
     TooManyOpen,
+    /// The system has no memory for it now.
+    OutOfMemory,
     /// Any other, by the system's own number.
     Other(code: i32),
 }
@@ -67,6 +69,7 @@ impl Show for NetError {
             .NoAnswer => out.write("no answer to what the name is of"),
             .NoPermission => out.write("permission denied"),
             .TooManyOpen => out.write("too many open files"),
+            .OutOfMemory => out.write("no memory for a socket"),
             .Other(code) => out.write("system error ${code}"),
         }
     }

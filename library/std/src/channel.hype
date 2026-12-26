@@ -124,6 +124,12 @@ impl[T, A: Alloc] Channel[T, A] {
         }
     }
 
+    /// The next value, if one is there now: of those in it, or of who waits to put one in. `None` where there is none, closed or
+    /// not. It waits for nothing, as `try_send`.
+    export fn try_receive(self: &Self) -> Option[T] {
+        self.state.lock(|state| unsafe { state.try_receive() })
+    }
+
     /// Has it take no more values: who waits to put one in is given `Closed`, and so is who waits to take
     /// one out.
     export fn close(self: &Self) {
@@ -194,24 +200,32 @@ impl[T, A: Alloc] State[T, A] {
 
     unsafe fn receive(self: &mut Self, at: *mut Waiter[T]) {
         unsafe {
-            if self.count > 0 {
-                (*at).value = replace(&mut self.values[self.first], None)
-                self.first = (self.first + 1) % self.values.len()
-                self.count -= 1
-                if self.senders.pop() is Some(sender) {
-                    self.put(&mut (*sender).value)
-                    Waiter.end(sender)
-                }
-                (*at).is_done = true
-            } else if self.senders.pop() is Some(sender) {
-                (*at).value = replace(&mut (*sender).value, None)
-                Waiter.end(sender)
-                (*at).is_done = true
-            } else if self.is_closed {
+            (*at).value = self.try_receive()
+            if self.is_closed || (*at).value is Some(_) {
                 (*at).is_done = true
             } else {
                 self.receivers.push(at)
             }
+        }
+    }
+
+    unsafe fn try_receive(self: &mut Self) -> Option[T] {
+        unsafe {
+            let sender = self.senders.pop()
+            if self.count == 0 {
+                let sender = sender?
+                let value = replace(&mut (*sender).value, None)
+                Waiter.end(sender)
+                return value
+            }
+            let value = replace(&mut self.values[self.first], None)
+            self.first = (self.first + 1) % self.values.len()
+            self.count -= 1
+            if sender is Some(sender) {
+                self.put(&mut (*sender).value)
+                Waiter.end(sender)
+            }
+            value
         }
     }
 

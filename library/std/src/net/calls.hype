@@ -208,15 +208,14 @@ pub(parent) unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result[usize,
     }
 }
 
-/// Writes some of the bytes, and gives how many.
-@when(target.os != Os.Windows)
+/// Writes some of the bytes, and gives how many. It waits for nothing.
 pub(parent) unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result[usize, Failure] {
     let bytes = &bytes[..min(bytes.len(), PIECE_MAX)]
     unsafe {
-        comptime if target.os == Os.Linux {
-            linux.write_to(socket, bytes)
-        } else {
-            macos.write_to(socket, bytes)
+        comptime match target.os {
+            .Linux => linux.write_to(socket, bytes),
+            .Macos => macos.write_to(socket, bytes),
+            .Windows => windows.write_to(socket, bytes),
         }
     }
 }

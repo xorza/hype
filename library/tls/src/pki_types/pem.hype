@@ -80,7 +80,7 @@ impl SliceIter {
         mut der = Vec.filled(self.heap, base64.decoded_length(self.b64_buf.len()), 0_u8)
         let der_len = if kind.is_secret() {
             let decoded = base64.decode_secret(self.b64_buf.as_slice(), der.as_mut_slice())
-            wipe(self.b64_buf.as_mut_slice())
+            wipe(self.b64_buf.as_mut_slice(), 0)
             decoded
         } else {
             base64.decode_public(self.b64_buf.as_slice(), der.as_mut_slice())

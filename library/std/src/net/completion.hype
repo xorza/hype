@@ -170,7 +170,7 @@ pub(parent) async unsafe fn write_some(
         defer Source.leave(source, Side.Write)
         let socket = (*source).number
         loop {
-            match windows.write_to(socket, bytes) {
+            match calls.write_to(socket, bytes) {
                 Err(.NotYet) => { },
                 given => return given?,
             }

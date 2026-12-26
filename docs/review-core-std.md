@@ -480,8 +480,6 @@ Needs: nothing      Waits for the owner: nothing
       Test: the tests of `World`, whose message at a stop names the count.
 - [ ] `std/tasks/worker.hype:199`: `has_poller` is read with no lock while another thread may write it. Target: `is_still_idle` gives `Idling { Called, BySignal, InPoller }` from under its lock, and `wait` matches on it.
       Test: none by itself; batch 20 drives it.
-- [ ] `std/tasks.hype:195`: `Given.put` writes over what is there, so an implementation that runs a closure twice loses a value with no word. Target: it panics with "a closure ran more often than it was asked to".
-      Test: none: the place is private to `std`, and no implementation of today reaches the panic. By reading.
 - [ ] `std/monitor.hype:118`: three tests hold tasks to an order by sleeps of 1, 2 and 3 ns on real threads: 131,010 wrong orders of 804,063. Target: each body runs in a `World` under `@cases(100)`. New rows: the middle one of three that wait is stopped; one change serves two.
       Test: the tests are it.
 - [ ] `std/tasks/poller/windows.hype:43`: a time is rounded up to 1 ms and then to the system's tick, up to 15.6 ms. By reading, on Windows. Target: `CreateWaitableTimerExW` with `CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`, tied to the port by `NtAssociateWaitCompletionPacket`, and the wait has no time of its own; the tick where
@@ -726,25 +724,6 @@ Needs: core-std-23      Waits for the owner: nothing
 - [ ] `library/AGENTS.md`, "One of these that changes is run against MPFR": the program that does it is nowhere. Target: `tests/elementary`: a harness in Hype that reads a function's name and bits, and `compare.py` over `libmpfr`, with random numbers, CORE-MATH's lists, subnormal results and the ties of `atan2`.
       Test: it finds core-std-8 on the code of before batch 8.
 
-#### core-std-26. What the other packages wait for
-Files: `core/{mem,sync}.hype`, `examples/echo/src/main.hype`, `std/{channel,monitor,leases,net}.hype`, `std/tasks/source.hype`, `std/net/{readiness,completion,world_net,net_error,pretended}.hype`, `std/net/calls/{linux,macos,windows}.hype`, `library/http/src/pool.hype`, the callers of `wipe` in `library/tls` and `library/crypto`,
-       `tests/run/{channels,net_of_a_package,tcp}.hype`, `library/AGENTS.md`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `std/channel.hype:98`: a task that may not wait can put a value into a `Channel` and take none out. Target: `Channel.try_receive` of 2.1, one line over `State.receive` for a waiter that is never put in line.
-      Test: of a channel with 3 in it `Some(3)` and then `None`; at length 0 the value of a sender that waits, which then goes on; after `close` what is left and then `None`.
-- [ ] `std/net.hype:48`: a stream has no write that does not wait. Target: `try_write` of 2.1. `Source.try_enter(source, side) -> bool` takes the turn if it is free; then one `calls.write_to`, and `Failure.NotYet` is 0. In a `World` `Answer.NotBefore` is 0.
-      Test: `tests/run/tcp.hype`: the other end reads nothing, `try_write` gives more than 0 until it gives 0, at once; what it reads then is as many bytes as were told. In a `World`: 0 while another task waits in `write`, and the clock stands still.
-- [ ] `std/net/calls/linux.hype:167`, `macos.hype:168`, `windows.hype:338`: a lack of memory for a socket is `Other`, which ends a server that waits out `TooManyOpen`. Target: a case `OutOfMemory` after `TooManyOpen`, "The system has no memory for it now.", whose text is "no memory for a socket": `12 | 105` on Linux, `12 | 55` on macOS and `8 | 14 | 1450 | 10055` on Windows. `examples/echo/src/main.hype:70` waits for both.
-      Test: a table over the numbers in each of the three files; on Linux 12 and 105 are `OutOfMemory`, 23 and 24 stay `TooManyOpen`.
-- [ ] `std/leases.hype:62`, `:80`: `find` and `take` take a closure that may change nothing, so a pool keeps marks behind locks for it, and cannot see how many use a value. Target: both of 2.1. `http/pool.hype:140`, `:186`, `:286` change with them.
-      Test: a value with two leases is asked with 2, one with none with 0; `find(|_, count| count < 2)` passes over the first and gives the second; a closure that counts its calls counts two.
-- [ ] `core/sync.hype:22`, `std/monitor.hype:32`, `:43`: what comes out of a lock or a wait may not be must-close, so a pool gives a number and finds the connection again. Target: `[@must_close R]` on the three. In `wait` the place is written by `write` through a pointer, as an assignment would end what was there; on the way out by a stop it is `None`,
-      which a `match` states. Not known to check: if the closure cannot give such a value, `wait` keeps it by `Given` of 2.1, and that file comes with this batch.
-      Test: `Monitor.wait` that gives a `Lease`, ended after; one that is stopped as it waits gives `Stopped` and takes nothing. [needed by net-libs-12]
-- [ ] `core/mem.hype:25`: `wipe` takes bytes alone, and the keys of `crypto` are lists of numbers too. Target: that of 2.1; its 22 callers hand over a `0`.
-      Test: `[u8]`, `[u64]` and `[Simd[u32, 4]]` of three values with the middle one wiped: it alone is zero.
-
-
 ## Changed
 
 - **core-std-2.** `read_names` gives every name of a folder and lets the caller fail in between, instead of one buffer at a time with a flag for more: the caller had nothing to do between two
@@ -758,3 +737,5 @@ Needs: nothing      Waits for the owner: nothing
 - **core-std-5.** `find_program` asks `Fs.is_program`, which takes the error of a program of the store, `ERROR_CANT_ACCESS_FILE`, for a yes, instead of its attributes: those also call a link to nothing a program. The folders of `PATH` are
   parted by `folders_of(heap, list, part)`, a list and no closure, as a folder in quotes has a text of its own. The input of 65,536 bytes beside 65 pipes of 1 MiB was tried by hand and is no test, as it takes from every
   other program of the same person.
+- **core-std-26.** `Given` has its file and its panic from here on, as `Monitor.wait` puts a must-close value where only it can; `Threads` takes it up in its own batch. A `wait` tells a stop by the place being
+  empty and not by a case of its own. `State.try_receive` is the half of `receive` that waits for nothing, as `try_send` is of `send`. `calls.write_to` is asked one way on the three systems.

@@ -171,7 +171,7 @@ impl ActiveKeyExchange {
                 let classical = agree(classical, &peer_pub_key[mlkem.CIPHERTEXT_SIZE..])?
                 mut shared = post_quantum.decapsulate(&ciphertext)
                 let secret = joined(&shared, &classical)
-                wipe(&mut shared)
+                wipe(&mut shared, 0)
                 secret
             },
         }
@@ -205,7 +205,7 @@ fn start_and_complete_hybrid(
     let agreed = agree(&classical, &peer_pub_key[mlkem.ENCAPSULATION_KEY_SIZE..])?
     mut encapsulated = post_quantum.encapsulate()
     let secret = joined(&encapsulated.shared_key, &agreed)
-    wipe(&mut encapsulated.shared_key)
+    wipe(&mut encapsulated.shared_key, 0)
     mut pub_key = Vec.from_slice(heap, &encapsulated.ciphertext)
     pub_key.push_all(classical.public_key().as_bytes())
     (pub_key: pub_key.move(), secret: secret.move())

@@ -11,6 +11,7 @@ use core.marker.{Copy, Send, Sync}
 use core.panic.{assert, panic}
 use core.vec.Vec
 use erased.Erased
+use given.Given
 use net.Net
 use random.Random
 use tasks.group.Group
@@ -160,7 +161,7 @@ impl Tasks {
     ) -> Result[T, E]
             uses Tasks {
         mut result: Option[Result[T, E]] = None
-        let given = Given.new(&mut result)
+        let given = unsafe { Given.new(&mut result) }
         let is_late = Tasks.stop_after(time, async || given.put(job().await())).await()
         match result_of(result.move()) {
             Ok(value) => Ok(value.move()),
@@ -173,27 +174,9 @@ impl Tasks {
     export async fn blocking[@must_close T: Send](job: &mut fn() -> T + Send) -> T
             uses Tasks {
         mut result: Option[T] = None
-        let given = Given.new(&mut result)
+        let given = unsafe { Given.new(&mut result) }
         Tasks.block(|| given.put(job())).await()
         result_of(result.move())
-    }
-}
-
-/// Where a closure that is run once puts what it gives: a closure holds no place of a must-close type, as it
-/// may never be called.
-pub struct Given[@must_close T] { at: *mut Option[T] }
-
-unsafe impl[@must_close T: Send] Send for Given[T] { }
-unsafe impl[@must_close T: Send] Sync for Given[T] { }
-
-impl[@must_close T] Given[T] {
-    /// `at` is `None`, and outlives it.
-    pub fn new(at: &mut Option[T]) -> Given[T] {
-        Given(at:)
-    }
-
-    pub fn put(self: &Self, value: T) {
-        unsafe { self.at.write(Some(value.move())) }
     }
 }
 
@@ -209,8 +192,8 @@ async fn run_both[@must_close A: Send, @must_close B: Send](
         uses Tasks {
     mut a: Option[A] = None
     mut b: Option[B] = None
-    let to_a = Given.new(&mut a)
-    let to_b = Given.new(&mut b)
+    let to_a = unsafe { Given.new(&mut a) }
+    let to_b = unsafe { Given.new(&mut b) }
     Tasks.both(async || to_a.put(left().await()), async || to_b.put(right().await()), until).await()
     (left: result_of(a.move()), right: result_of(b.move()))
 }

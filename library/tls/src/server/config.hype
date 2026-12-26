@@ -73,7 +73,7 @@ impl ServerConfig {
             uses Clock, Random {
         mut plain = session.get_encoding(heap)
         let ticket = self.ticketer.encrypt(heap, plain.as_slice())
-        wipe(plain.as_mut_slice())
+        wipe(plain.as_mut_slice(), 0)
         ticket
     }
 
@@ -82,7 +82,7 @@ impl ServerConfig {
             uses Clock, Random {
         mut plain = self.ticketer.decrypt(heap, ticket)?
         let session = ServerSessionValue.read_bytes(heap, plain.as_slice())
-        wipe(plain.as_mut_slice())
+        wipe(plain.as_mut_slice(), 0)
         session.move() catch _ { return None }
     }
 

@@ -86,6 +86,10 @@ impl Net for Pretended {
         Ok(bytes.len())
     }
 
+    fn try_write(self: &Self, _stream: usize, bytes: &[u8]) -> Result[usize, NetError] {
+        Ok(bytes.len())
+    }
+
     fn finish(self: &Self, _stream: usize) -> Result[(), NetError] {
         Ok(())
     }

@@ -13,6 +13,9 @@ full: Some("two")
 late: Err(TimedOut), Ok("one")
 waited: Ok("three") None
 closed: Some("four")
+taken: Some(1), then Some(2) Some(3) None
+of a sender at 0: Some(0), then None
+of a sender at 1: Some(0), then Some(1)
 fair
 each 5 at 1: 15, 1
 each 100 at 8: 5050, 8

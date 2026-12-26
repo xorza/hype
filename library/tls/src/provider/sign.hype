@@ -65,14 +65,14 @@ impl CertifiedKey {
             if section.kind == SectionKind.Certificate {
                 chain.push(CertificateDer(bytes: section.der.move()))
             } else {
-                wipe(section.der.as_mut_slice())
+                wipe(section.der.as_mut_slice(), 0)
             }
         }
         for section in SliceIter.new(heap, key) {
             mut section = section.move() catch error { fail KeyError.Pem(error) }
             if section.kind != SectionKind.Certificate {
                 let key = SigningKey.parse(section.kind, section.der.as_slice())
-                wipe(section.der.as_mut_slice())
+                wipe(section.der.as_mut_slice(), 0)
                 let key = key.move() else { fail KeyError.PrivateKey }
                 return CertifiedKey.new(chain.move(), key.move())
             }
@@ -291,7 +291,7 @@ fn ed25519_key(bytes: &[u8]) -> Option[SigningKey] {
     mut seed = Array[u8, ed25519.SEED_SIZE].filled(0)
     seed.as_mut_slice().copy_from(value)
     let key = ed25519.PrivateKey.from_seed(&seed)
-    wipe(&mut seed)
+    wipe(&mut seed, 0)
     Some(SigningKey.Ed25519(key.move()))
 }
 

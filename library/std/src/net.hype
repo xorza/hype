@@ -47,6 +47,10 @@ export effect Net {
     /// has written none.
     async fn write_some(self: &Self, stream: usize, bytes: &[u8]) -> Result[usize, NetError]
 
+    /// Writes the first of the bytes, as many as there is room for now, and gives how many: 0 where there is none, or another task
+    /// writes.
+    fn try_write(self: &Self, stream: usize, bytes: &[u8]) -> Result[usize, NetError]
+
     fn finish(self: &Self, stream: usize) -> Result[(), NetError]
 
     fn keep_alive(self: &Self, stream: usize, keep: Option[KeepAlive]) -> Result[(), NetError]
@@ -288,6 +292,13 @@ impl TcpStream {
         self.net.write_some(self.number, bytes).await()
     }
 
+    /// Writes the first of `bytes`, as many as the system takes now, and gives how many: 0 where it takes none, or where another
+    /// task writes. It waits for nothing, so a task that was stopped may call it.
+    export fn try_write(self: &Self, bytes: &[u8]) -> Result[usize, NetError]
+            uses Net {
+        self.net.try_write(self.number, bytes)
+    }
+
     /// Says that no more is written, which the other end reads as the end. What it writes is still read.
     /// Where the other end is gone there is none to be told, which is no error.
     export fn finish(self: &Self) -> Result[(), NetError]
@@ -351,6 +362,12 @@ impl UnixStream {
     export async fn write_some(self: &Self, bytes: &[u8]) -> Result[usize, NetError]
             uses Net {
         self.net.write_some(self.number, bytes).await()
+    }
+
+    /// As `TcpStream.try_write`.
+    export fn try_write(self: &Self, bytes: &[u8]) -> Result[usize, NetError]
+            uses Net {
+        self.net.try_write(self.number, bytes)
     }
 
     /// As `TcpStream.finish`.
@@ -496,6 +513,10 @@ impl Net for SystemNet {
                 readiness.write_some(source, bytes).await()
             }
         }
+    }
+
+    fn try_write(self: &Self, stream: usize, bytes: &[u8]) -> Result[usize, NetError] {
+        unsafe { socket.try_write(source_of(stream), bytes) }
     }
 
     async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result[Received, NetError] {

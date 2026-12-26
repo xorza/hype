@@ -4,7 +4,7 @@
 @when(target.os == Os.Windows) module
 
 use core.cmp.min
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.target
 use core.target.Os
 use net.calls.{Kind, ntdll, ws2_32}
@@ -246,7 +246,7 @@ pub unsafe fn ask_room(
 
 /// Writes at once, to a socket of [`never_wait`], as many of the first bytes as there is room for, or `NotYet`.
 pub unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result[usize, Failure] {
-    let len = i32.from(min(bytes.len(), PIECE_MAX))
+    let len = i32.from(bytes.len())
     let count = unsafe { ws2_32.send(socket, bytes.as_ptr(), len, 0) }
     if count < 0 { fail unsafe { last() } } else { Ok(usize.from(count)) }
 }
@@ -335,6 +335,7 @@ pub fn failure(code: i32) -> Failure {
         // `ERROR_OPERATION_ABORTED`, which a task that is stopped asked for.
         995 => NetError.Stopped,
         5 | 10013 => NetError.NoPermission,
+        8 | 14 | 1450 | 10055 => NetError.OutOfMemory,
         10024 => NetError.TooManyOpen,
         64 | 1236 | 10053 | 10054 | 10057 | 10058 => NetError.Reset,
         234 | 10040 => NetError.TooLong,
@@ -347,4 +348,17 @@ pub fn failure(code: i32) -> Failure {
         _ => NetError.Other(code),
     }
     Failure.Error(error)
+}
+
+test "a lack of memory is told from one of files" fn() {
+    for (code:, error:) in &[
+        (code: 8, error: NetError.OutOfMemory),
+        (code: 14, error: NetError.OutOfMemory),
+        (code: 1450, error: NetError.OutOfMemory),
+        (code: 10055, error: NetError.OutOfMemory),
+        (code: 10024, error: NetError.TooManyOpen),
+        (code: 10022, error: NetError.Other(10022)),
+    ] {
+        assert(failure(*code) is .Error(told) && told == *error)
+    }
 }

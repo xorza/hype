@@ -61,7 +61,7 @@ impl AeadKey {
 
 impl Destroy for AeadKey {
     fn destroy(self: &mut Self) {
-        wipe(&mut self.buf)
+        wipe(&mut self.buf, 0)
     }
 }
 
@@ -76,7 +76,7 @@ impl LessSafeKey {
                 mut half = Array[u8, 16].filled(0)
                 half.as_mut_slice().copy_from(key.as_slice())
                 let cipher = AesGcm.from_128(&half)
-                wipe(&mut half)
+                wipe(&mut half, 0)
                 LessSafeKey.Aes(cipher.move())
             },
             .Aes256Gcm => LessSafeKey.Aes(AesGcm.from_256(&key.buf)),

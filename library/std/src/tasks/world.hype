@@ -9,12 +9,13 @@ use core.panic.{assert, panic}
 use core.ptr.dangling
 use core.sync.{Atomic, Mutex}
 use erased.Erased
+use given.Given
 use net.address.Ip
 use net.network.Network
 use net.world_net.WorldNet
 use random.{Random, SeededRandom}
 use signals.Signals
-use tasks.{Given, Stopped, Tasks, TimedOut, result_of}
+use tasks.{Stopped, Tasks, TimedOut, result_of}
 use tasks.poller.Poller
 use tasks.scheduler.Scheduler
 use tasks.task.{BUDGET, Task}
@@ -119,7 +120,7 @@ impl World {
     export fn run[@must_close R](self: &Self, job: &mut async fn() -> R) -> R
             uses Random {
         mut result: Option[R] = None
-        let given = Given.new(&mut result)
+        let given = unsafe { Given.new(&mut result) }
         self.run_all(async || given.put(job().await()))
         result_of(result.move())
     }

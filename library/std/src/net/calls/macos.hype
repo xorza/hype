@@ -2,6 +2,7 @@
 
 @when(target.os == Os.Macos) module
 
+use core.panic.assert
 use core.target
 use core.target.Os
 use net.calls.{Kind, Message, libsystem}
@@ -165,6 +166,7 @@ pub fn failure(code: i32) -> Failure {
         4 => return Failure.Again,
         47 => return Failure.NoFamily,
         1 | 13 => NetError.NoPermission,
+        12 | 55 => NetError.OutOfMemory,
         23 | 24 => NetError.TooManyOpen,
         32 | 53 | 54 | 57 => NetError.Reset,
         40 => NetError.TooLong,
@@ -176,4 +178,16 @@ pub fn failure(code: i32) -> Failure {
         _ => NetError.Other(code),
     }
     Failure.Error(error)
+}
+
+test "a lack of memory is told from one of files" fn() {
+    for (code:, error:) in &[
+        (code: 12, error: NetError.OutOfMemory),
+        (code: 55, error: NetError.OutOfMemory),
+        (code: 23, error: NetError.TooManyOpen),
+        (code: 24, error: NetError.TooManyOpen),
+        (code: 22, error: NetError.Other(22)),
+    ] {
+        assert(failure(*code) is .Error(told) && told == *error)
+    }
 }

@@ -211,7 +211,7 @@ impl Aead for AesGcm {
     ) -> Result[(), OpenError] {
         // The other side chose the length, which `seal` gives no text.
         if is_too_long(text.len()) {
-            wipe(text)
+            wipe(text, 0)
             fail OpenError()
         }
         let sum = self.authenticated(Simd.filled(0), additional_data)
@@ -219,7 +219,7 @@ impl Aead for AesGcm {
         let expected_tag = self.finished(sum, nonce, text.len(), additional_data.len())
         // We decrypt and authenticate concurrently, so we overwrite the text in the event of a tag mismatch.
         if constant_time_compare(tag, &expected_tag) != 1 {
-            wipe(text)
+            wipe(text, 0)
             fail OpenError()
         }
     }

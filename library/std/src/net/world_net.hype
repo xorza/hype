@@ -177,6 +177,21 @@ impl Net for WorldNet {
         ).await()
     }
 
+    fn try_write(self: &Self, stream: usize, bytes: &[u8]) -> Result[usize, NetError] {
+        let source = self.world.network(|network| network.source(stream))
+        unsafe {
+            if !Source.try_enter(source, Side.Write) {
+                return Ok(0)
+            }
+            defer Source.leave(source, Side.Write)
+            let now = self.world.now_ns()
+            match self.world.network(|network| network.write(stream, bytes, now))? {
+                .Done(count) => Ok(count),
+                .NotBefore(_) => Ok(0),
+            }
+        }
+    }
+
     async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result[Received, NetError] {
         self.wait_for(
             socket,
@@ -311,6 +326,48 @@ test "what is sent takes ten microseconds at the least" fn(heap: Heap)
     }
     // The connection, what is asked and what is answered.
     assert(world.now_ns() == 30_000)
+}
+
+test "what is written at once waits for no room and no other task" fn(heap: Heap)
+        uses Tasks {
+    let world = World.new(heap, Weather.USUAL)
+    with Random = Zeros() {
+        with Net = world.net() {
+            world.run(async || {
+                let listener = Net.listen(Address.any(80)) catch why { panic("${why}") }
+                defer listener.close()
+                let to = Address(ip: Ip.V4([192, 0, 2, 7]), port: 80)
+                let near = Net.connect_to(to).await() catch why { panic("${why}") }
+                defer near.close()
+                let far = listener.accept().await() catch why { panic("${why}") }
+                defer far.close()
+                let since_ns = world.now_ns()
+                let bytes = Vec.filled(heap, 1_000_000, 7_u8)
+                mut written = 0_usize
+                loop {
+                    let count = near.try_write(&bytes.as_slice()[written..]) catch why {
+                        panic("${why}")
+                    }
+                    if count == 0 {
+                        break
+                    }
+                    written += count
+                }
+                assert(written > 0)
+                assert(written < bytes.len())
+                assert(near.try_write(&[]) == Ok(0))
+                // Whoever writes has the turn as it waits, also once there is room.
+                mut room = Vec.filled(heap, 1_000_000, 0_u8)
+                Tasks.race(async || near.write(bytes.as_slice()).await(), async || {
+                    Tasks.sleep(Duration(ns: 1)).await().drop()
+                    assert(near.try_write(&[1]) == Ok(0))
+                }).await()
+                    .drop()
+                assert(world.now_ns() - since_ns == 1)
+                assert(far.read(room.as_mut_slice()).await() is Ok(_))
+            })
+        }
+    }
 }
 
 @when(test)

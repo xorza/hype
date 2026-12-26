@@ -1,5 +1,9 @@
 //! How values lie in memory.
 
+use cmp.Eq
+use marker.Copy
+use panic.assert
+
 /// The bytes a value of `T` takes, and how far apart two of them lie in an array.
 @intrinsic
 export fn size_of[@must_close T]() -> usize
@@ -20,13 +24,14 @@ export fn hidden_address(at: *mut u8) -> *mut u8 {
     at
 }
 
-/// Makes each byte zero, also where nothing reads them after, as of a key that is not needed any more. A
-/// copy that was made of them stays, as a value leaves one where it moves from or is in a register.
-export fn wipe(bytes: &mut [u8]) {
-    for byte in &mut *bytes {
-        *byte = 0
+/// Has each value be `zero`, also where nothing reads them after, as of a key that is not needed any more. A copy that was
+/// made of them stays, as a value leaves one where it moves from or is in a register, and so do the bytes between the fields of a
+/// struct.
+export fn wipe[T: Copy](values: &mut [T], zero: T) {
+    for value in &mut *values {
+        *value = zero
     }
-    hidden_address(bytes.as_mut_ptr()).drop()
+    hidden_address(values.as_mut_ptr().cast()).drop()
 }
 
 /// Puts `value` at `at` and gives what was there.
@@ -37,4 +42,18 @@ export fn replace[@must_close T](at: &mut T, value: T) -> T {
         at.write(value.move())
         was.move()
     }
+}
+
+@when(test)
+fn wiped_is[T: Copy + Eq](values: Array[T, 3], zero: T) -> bool {
+    mut wiped = values
+    wipe(&mut wiped[1..2], zero)
+    wiped == [values[0], zero, values[2]]
+}
+
+test "what is wiped is zero, of any size, and what is beside it stays" {
+    assert(wiped_is([1_u8, 2, 3], 0))
+    assert(wiped_is([1_u64 << 40, 2 << 40, 3 << 40], 0))
+    let words = [1_u32, 2, 3, 4]
+    assert(wiped_is([words, words, words], [0, 0, 0, 0]))
 }

@@ -106,6 +106,18 @@ impl Source {
         }
     }
 
+    /// Has whoever asks be the one that reads or writes, if no task is now.
+    pub unsafe fn try_enter(source: *mut Source, side: Side) -> bool {
+        unsafe {
+            (*source).state.lock(|state| {
+                let line = state.line(side)
+                let is_free = !line.is_taken
+                line.is_taken = true
+                is_free
+            })
+        }
+    }
+
     pub unsafe fn leave(source: *mut Source, side: Side) {
         unsafe {
             (*source).state.lock(|state| unsafe {

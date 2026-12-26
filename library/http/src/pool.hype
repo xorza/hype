@@ -137,7 +137,7 @@ impl Pool {
                 has_two: Atomic.new(false),
             )
             if choice == Choice.Any &&
-                    self.kept.find(|kept| kept.begin(origin, &seen)) is Some(lease) {
+                    self.kept.find(|kept, _| kept.begin(origin, &seen)) is Some(lease) {
                 let held = Held(
                     lease: lease.move(),
                     places: &self.places,

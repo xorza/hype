@@ -2,9 +2,10 @@
 
 use clock.Duration
 use core.marker.{Send, Sync}
-use core.panic.{assert, unreachable}
+use core.panic.{assert, panic, unreachable}
 use core.sync.Mutex
 use erased.Erased
+use given.Given
 use tasks.{Stopped, Tasks}
 use tasks.run.end_turn
 use tasks.task.{begin, this_task}
@@ -29,27 +30,31 @@ impl[T] Monitor[T] {
     }
 
     /// What `job` gives, which has the value for itself. Those that wait for what it brings about go on.
-    export fn lock[R](self: &Self, job: fn(&mut T) -> R) -> R {
+    export fn lock[@must_close R](self: &Self, job: fn(&mut T) -> R) -> R {
         self.state.lock(move |state| {
             let result = job(&mut state.value)
             unsafe { state.settle() }
-            result
+            result.move()
         })
     }
 
     /// Waits until `take` gives something, and gives that. `take` has the value for itself, as in `lock`, and changes it only
     /// where it gives something. It is asked at once, and after each change by whoever made it, on that one's thread. Those
     /// that wait are asked in the order they came.
-    export async fn wait[R: Send](
+    export async fn wait[@must_close R: Send](
         self: &Self,
         take: &mut fn(&mut T) -> Option[R] + Send,
     ) -> Result[R, Stopped] {
         let task = this_task().await()
         begin(task).await()?
         mut taken: Option[R] = None
-        mut take_it = |value: &mut T| {
-            taken = take(value)
-            taken is Some(_)
+        let given = unsafe { Given.new(&mut taken) }
+        mut take_it = |value: &mut T| match take(value) {
+            Some(taken) => {
+                given.put(taken.move())
+                true
+            },
+            None => false,
         }
         let take_it: &mut fn(&mut T) -> bool + Send = &mut take_it
         unsafe {
@@ -68,8 +73,7 @@ impl[T] Monitor[T] {
                 loop {
                     end_turn().await()
                     match self.state.lock(|state| unsafe { state.waiters.poll(at) }) {
-                        .Done => break,
-                        .Stopped => fail Stopped(),
+                        .Done | .Stopped => break,
                         .NotYet => (),
                     }
                 }
@@ -77,7 +81,8 @@ impl[T] Monitor[T] {
         }
         match taken.move() {
             Some(taken) => Ok(taken.move()),
-            None => unreachable(),
+            // Only one that was stopped has taken nothing.
+            None => fail Stopped(),
         }
     }
 }
@@ -171,6 +176,52 @@ test "what a wait changes may be what another waits for" async fn()
     assert(left == Ok(()))
     assert(right == Ok(()))
     assert(count.lock(|count| *count) == 7)
+}
+
+/// What is to be closed, by which the count goes up again.
+@when(test)
+@must_close
+struct Taken { of: &Monitor[u32] }
+
+@when(test)
+impl Taken {
+    fn close(self: Self) {
+        let Taken(of:) = self.move()
+        of.lock(|count| *count += 1)
+    }
+}
+
+@when(test)
+fn taken_of(of: &Monitor[u32], count: &mut u32) -> Option[Taken] from of {
+    let _ = take_one(count)?
+    Some(Taken(of:))
+}
+
+test "what must be closed comes out of a wait and of a lock" async fn()
+        uses Tasks {
+    let count = Monitor.new(0_u32)
+    let both = Tasks.race(
+        async || count.wait(|left| taken_of(&count, left)).await(),
+        async || sleep(1).await(),
+    ).await()
+    let (left:, ..) = both.move()
+    if left.move() is Ok(taken) {
+        taken.close()
+        panic("there is none")
+    }
+    count.lock(|count| *count = 1)
+    match count.wait(|left| taken_of(&count, left)).await() {
+        Ok(taken) => {
+            assert(count.lock(|count| *count) == 0)
+            taken.close()
+        },
+        Err(_) => panic("there is one"),
+    }
+    match count.lock(|left| taken_of(&count, left)) {
+        Some(taken) => taken.close(),
+        None => panic("there is one"),
+    }
+    assert(count.lock(|count| *count) == 1)
 }
 
 test "a wait that is stopped takes nothing" async fn()

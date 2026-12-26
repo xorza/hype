@@ -393,10 +393,14 @@ and all that waits goes on by `Task.call`.
   bound, which hides that the receiver is slower; a value given back where `send` failed, more for each caller to take apart.
 - **`try_send` of a `Channel` waits for nothing**, and gives the value back where it is not taken, as [Tokio's](https://docs.rs/tokio/latest/tokio/sync/mpsc/struct.Sender.html#method.try_send).
   So a turn is a channel of one: who takes the value out has it, and puts it back also where its task was stopped, when each wait fails.
+- **`try_receive` of a `Channel` is the same for who takes, and gives an `Option` that does not tell a closed one from an empty one.** Who has to know asks
+  `receive`. Refused: a `Result` with a case for each, as [Rust's](https://doc.rust-lang.org/std/sync/mpsc/enum.TryRecvError.html), until a caller tells the two
+  apart.
 - **`Leases` keeps what must be closed behind a `&`, as the open connections of a client**: a lease is one use of a value, the last to end one of
   a value that is retired is given it to close, and `close` hands out what is left. It is `unsafe` once for all, as no list holds a must-close
   value and none can be shared but by who outlives its users. Refused: an `Arc`, a second way to own a thing, by which nobody sees who closes it; a `Vec`
-  that takes what is must-close, whose own end would lose it. Cost: an allocation for each value, and one that is looked for is found by asking each.
+  that takes what is must-close, whose own end would lose it. Cost: an allocation for each value, and one that is looked for is found by asking each. `find` tells how many leases a value has, so a pool
+  needs no mark of its own beside the count. Refused: a method of `Lease`, which tells it once the choice is made.
 - **A `Monitor` is a value that a task waits at until it is in some state, which the waiting task states as a closure**, as the connection of HTTP/2 that a hundred
   requests share. Whoever changes the value asks the closures of those that wait, so none misses a change or wakes for nothing, and what is waited for is
   taken in the same moment. It is Brinch Hansen's [`await`](https://dl.acm.org/doi/10.1145/361932.361937) of a monitor, and Tokio's
@@ -512,6 +516,10 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   goes on from there. On Windows it asks for room by the call that [libuv](https://github.com/libuv/libuv/blob/v1.x/src/win/winsock.c) and
   [mio](https://github.com/tokio-rs/mio/blob/master/src/sys/windows/afd.rs) go by, and then writes at once, since a write that waits there may have sent some where it is
   stopped. Refused: `ProcessSocketNotifications`, which starts with Windows 10's build 20348. Cost: a second call beside `write`, whose number a caller may forget.
+- **`try_write` waits for nothing, and gives 0 where there is no room or another task writes**, for a last word that is no reason to wait. The name is
+  [Tokio's](https://docs.rs/tokio/latest/tokio/net/struct.TcpStream.html#method.try_write), which gives an error there. Refused: that error, which each caller
+  would turn into 0; a `write_some` with a mode, as that is `async` and this is not.
+- **A lack of memory for a socket is `OutOfMemory`**, which a server waits out as it does `TooManyOpen`. Refused: told as that, whose cause is another.
 - **Linux waits by epoll, macOS by kqueue, each told of a socket once, by its edges**, as
   [Go](https://github.com/golang/go/blob/go1.24.0/src/runtime/netpoll.go). An operation asks the system first and waits only
   where there is nothing yet. Refused: `io_uring`, which Docker's

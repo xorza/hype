@@ -212,6 +212,24 @@ pub(parent) async unsafe fn enter(source: *mut Source, side: Side) -> Result[(),
     unsafe { Source.enter(source, side).await() }?
 }
 
+/// Writes the first of the bytes, as many as the system takes now, and gives how many: 0 where another task writes.
+pub(parent) unsafe fn try_write(source: *mut Source, bytes: &[u8]) -> Result[usize, NetError] {
+    unsafe {
+        if !Source.try_enter(source, Side.Write) {
+            return Ok(0)
+        }
+        defer Source.leave(source, Side.Write)
+        loop {
+            match calls.write_to((*source).number, bytes) {
+                Ok(count) => return Ok(count),
+                Err(.NotYet) => return Ok(0),
+                Err(.Again) => (),
+                Err(failure) => fail NetError.from(failure),
+            }
+        }
+    }
+}
+
 pub(parent) unsafe fn finish(source: *mut Source) -> Result[(), NetError] {
     match unsafe { calls.end_writes((*source).number) } {
         // Nobody is there to be told: macOS says so where the other end is closed, and each where it
