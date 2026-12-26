@@ -21,10 +21,6 @@
   `shapes.all[0].shape.n` with "a byte that was never written is read". With a named struct in the tuple's place it does not.
 - **The dumps of the two compilers name the marker of a method differently**: that of `impl Own { @Arg(help: 1) fn of() { } }` is `main.Own.Arg` in the compiler's
   `--dump mir` and `main.Arg` in the bootstrap's.
-- **On Windows in CI the program of `tests/window/desktop.py` does not end** where its window is closed before a dialog for files: `CloseAsked` is told, and 10 seconds later it still
-  runs. Seen in the first run that came so far. `FileChooser.cancel` drops what `IFileDialog::Close` answers.
-- **On a Mac in CI `tests/window/mac_desktop.py` loses a press of F2** in some runs, two of the last six that ended or failed there: the key is sent and `events` says nothing of it. The log does not say in
-  which part. The first F2 of `play_dialogs` comes right after a sheet has gone.
 
 ## Decide
 

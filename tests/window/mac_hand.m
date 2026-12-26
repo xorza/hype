@@ -53,6 +53,22 @@ static NSWindow *window(void) {
     return nil;
 }
 
+// AppKit gives keys to the window that has them. In a program that no person went to there is none, and it then drops some, or has the menu take
+// what is the window's. There they go to the program's window, or to the sheet before it, in AppKit's order.
+static void (*give_event)(id, SEL, NSEvent *);
+static void give_keys(NSApplication *self, SEL name, NSEvent *event) {
+    BOOL is_key = event.type == NSEventTypeKeyDown || event.type == NSEventTypeKeyUp || event.type == NSEventTypeFlagsChanged;
+    NSWindow *of = window();
+    if (!is_key || self.keyWindow || !of) {
+        give_event(self, name, event);
+        return;
+    }
+    of = of.attachedSheet ?: of;
+    BOOL is_shortcut = event.type == NSEventTypeKeyDown && event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl);
+    if (is_shortcut && ([of performKeyEquivalent:event] || [self.mainMenu performKeyEquivalent:event])) return;
+    [of sendEvent:event];
+}
+
 static void press(NSWindow *of, unsigned code, int is_down, int is_repeat) {
     static const struct { unsigned code; NSUInteger flags; } holds[] = {
         {0x38, NSEventModifierFlagShift | 2}, {0x3c, NSEventModifierFlagShift | 4}, {0x3b, NSEventModifierFlagControl | 1},
@@ -238,7 +254,7 @@ static BOOL choose(NSMenu *menu, NSString *title) {
 static void sheet(NSWindow *of, NSString *does) {
     NSSavePanel *panel = (NSSavePanel *)of.attachedSheet;
     if (![panel isKindOfClass:NSSavePanel.class]) printf("= no sheet\n");
-    else if ([does isEqual:@"ok"]) [panel ok:nil];
+    else if ([does isEqual:@"ok"]) [of endSheet:panel returnCode:NSModalResponseOK];
     else if ([does isEqual:@"cancel"]) [panel cancel:nil];
     else {
         printf("= sheet '%s' '%s' %s", panel.message.UTF8String, [panel isKindOfClass:NSOpenPanel.class] ? "" : panel.nameFieldStringValue.UTF8String,
@@ -364,6 +380,8 @@ __attribute__((constructor)) static void start(void) {
     next_picture = (id (*)(id, SEL))method_setImplementation(next, (IMP)keep_picture);
     Method take = class_getInstanceMethod(NSWindow.class, @selector(sendEvent:));
     send_event = (void (*)(id, SEL, NSEvent *))method_setImplementation(take, (IMP)hold_edge);
+    Method give = class_getInstanceMethod(NSApplication.class, @selector(sendEvent:));
+    give_event = (void (*)(id, SEL, NSEvent *))method_setImplementation(give, (IMP)give_keys);
     // A screen that is off takes no picture and says so to nobody.
     if (getenv("HAND_TICKS"))
         [NSTimer scheduledTimerWithTimeInterval:1.0 / 60 repeats:YES block:^(NSTimer *timer) { [window().contentView tick:nil]; }];

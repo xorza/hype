@@ -10,12 +10,15 @@ use core.target
 use core.target.Os
 use core.vec.Vec
 use file_dialog.{FileDialog, FileDialogKind}
-use platform.windows.ole32.{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree, S_OK}
+use platform.windows.ole32.{
+    CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree, IID_IOleWindow, IOleWindow, S_OK,
+}
 use platform.windows.shobjidl
 use platform.windows.shobjidl.{
     COMDLG_FILTERSPEC, IFileDialog, IFileOpenDialog, IShellItem, IShellItemArray,
     SHCreateItemFromParsingName,
 }
+use platform.windows.user32.{PostMessageW, WM_CLOSE}
 use platform.windows.utf16.{narrow, wide}
 use window.WindowId
 
@@ -26,9 +29,6 @@ pub struct FileChooser {
     is_open: bool,
     pub is_shown: bool,
 }
-
-/// What a dialog says that the person closed, `ERROR_CANCELLED`.
-comptime CANCELLED = i32.wrapping_from(0x8007_04c7_u32)
 
 impl FileChooser {
     /// One that is still to be shown, or None where Windows makes none.
@@ -54,8 +54,23 @@ impl FileChooser {
     }
 
     /// Has `show` come back, which goes on in a call that this is made within.
+    ///
+    /// The dialog's own `Close` says `S_OK` and does nothing but in a call that the dialog makes, so its window is told to close, as
+    /// [Chromium does it](https://chromium.googlesource.com/chromium/src/+/main/ui/shell_dialogs/auto_close_dialog_event_handler_win.cc).
     pub unsafe fn cancel(self: &Self) {
-        unsafe { ((*(*self.dialog).lpVtbl).Close)(self.dialog, CANCELLED) }.drop()
+        unsafe {
+            mut made: Option[*mut u8] = None
+            let kind = IID_IOleWindow
+            ((*(*self.dialog).lpVtbl).QueryInterface)(self.dialog, &kind, &mut made).drop()
+            let made = made else { return }
+            let of: *mut IOleWindow = made.cast()
+            mut window = 0_isize
+            // One that is about to be shown has none yet.
+            if ((*(*of).lpVtbl).GetWindow)(of, &mut window) == S_OK && window != 0 {
+                PostMessageW(window, WM_CLOSE, 0, 0).drop()
+            }
+            ((*(*of).lpVtbl).Release)(of).drop()
+        }
     }
 
     /// What shows it, which borrows nothing, as the list of dialogs may change while it is there.

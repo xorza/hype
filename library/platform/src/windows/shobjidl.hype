@@ -82,8 +82,7 @@ export struct IFileDialogVtbl {
     export GetResult: extern fn(*mut IFileDialog, *mut Option[*mut IShellItem]) -> i32,
     export AddPlace: usize,
     export SetDefaultExtension: extern fn(*mut IFileDialog, *u16) -> i32,
-    /// `Show` comes back with this result.
-    export Close: extern fn(*mut IFileDialog, i32) -> i32,
+    export Close: usize,
     export SetClientGuid: usize,
     export ClearClientData: usize,
     export SetFilter: usize,

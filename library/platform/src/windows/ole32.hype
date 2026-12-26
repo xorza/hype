@@ -34,6 +34,12 @@ export comptime IID_IUnknown = GUID(
     Data3: 0,
     Data4: [0xc0, 0, 0, 0, 0, 0, 0, 0x46],
 )
+export comptime IID_IOleWindow = GUID(
+    Data1: 0x114,
+    Data2: 0,
+    Data3: 0,
+    Data4: [0xc0, 0, 0, 0, 0, 0, 0, 0x46],
+)
 export comptime IID_IDropTarget = GUID(
     Data1: 0x122,
     Data2: 0,
@@ -58,6 +64,19 @@ export struct STGMEDIUM {
     export tymed: u32 = 0,
     export hGlobal: isize = 0,
     export pUnkForRelease: usize = 0,
+}
+
+/// What an object that has a window says of it.
+@layout(c)
+export struct IOleWindow { export lpVtbl: *IOleWindowVtbl }
+
+@layout(c)
+export struct IOleWindowVtbl {
+    export QueryInterface: usize,
+    export AddRef: usize,
+    export Release: extern fn(*mut IOleWindow) -> u32,
+    export GetWindow: extern fn(*mut IOleWindow, *mut isize) -> i32,
+    export ContextSensitiveHelp: usize,
 }
 
 /// What is dragged. Of its functions these two are used, by their places in the table.
