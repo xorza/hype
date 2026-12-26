@@ -163,3 +163,59 @@ fn numbers_in_other_types() {
     named((right: 2.0, z: 1))
     let untyped = (a: 1, b: 2.0)
 }
+
+// What a type not known yet is used for says so, at what has it.
+fn used_before(heap: Heap) {
+    mut v = Vec.new(heap)
+    let a = v.pop() else { return }
+    for i in a..a { }
+    v.push(1_i32)
+}
+
+fn gone_through(heap: Heap) {
+    mut v = Vec.new(heap)
+    let a = v.pop() else { return }
+    for i in a { }
+}
+
+fn read_at(heap: Heap) {
+    mut v = Vec.new(heap)
+    let a = v.pop() else { return }
+    let x = a[0]
+}
+
+fn called(heap: Heap) {
+    mut v = Vec.new(heap)
+    let a = v.pop() else { return }
+    let x = a(1)
+}
+
+fn written(heap: Heap) {
+    mut v = Vec.new(heap)
+    let a = v.pop() else { return }
+    let x = "${a}"
+}
+
+fn read_field(heap: Heap) {
+    mut v = Vec.new(heap)
+    let a = v.pop() else { return }
+    let x = (&a).f
+}
+
+fn matched_by_name(heap: Heap) {
+    mut v = Vec.new(heap)
+    let a = v.pop() else { return }
+    match a {
+        .Some(x) => { },
+        _ => { },
+    }
+}
+
+fn matched_by_type(heap: Heap) -> u8 {
+    mut v = Vec.new(heap)
+    let a = v.pop() else { return 0 }
+    match a {
+        Some(x) => x,
+        None => 1,
+    }
+}

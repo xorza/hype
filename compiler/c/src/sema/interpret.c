@@ -233,7 +233,7 @@ static Frame *enter(Machine *machine, const Frame *caller, size_t depth, const F
         frame->remaining = capacity - size;
         frame->segment = segment;
     }
-    unset_cells(frame->cells, size);
+    unset_cells(&machine->storage, frame->cells, size);
     return frame;
 }
 static Word argument_word(const Mir *mir, const Stack *stack, const Operand *arg) {
@@ -372,6 +372,7 @@ static bool primitive_call(System *io, const Stack *stack, const Instruction *ca
         if (s->fault) {
             return false;
         }
+        s->work += text.length;
         append(&out->message, text);
         break;
     }
@@ -453,7 +454,7 @@ static void pass_arguments(const Stack *stack, const Instruction *i, const Frame
                 if (s->fault) {
                     return;
                 }
-                transfer(dest, source, layout.size);
+                transfer(s, dest, source, layout.size);
             } else {
                 put_word(dest, ptr);
             }
@@ -529,11 +530,13 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
         const Function *function = frame->function;
         out->function = function;
         out->at = i;
-        if (!steps) {
+        const uint64_t cost = 1 + s->work / STEP_BYTES;
+        s->work %= STEP_BYTES;
+        if (steps < cost) {
             out->status = OUT_OF_STEPS;
             return;
         }
-        --steps;
+        steps -= cost;
         const Stack current = {s, frame};
         const Stack *stack = &current;
         const Mir *mir = function->mir;
@@ -555,7 +558,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
         const size_t width = layout.size;
         switch (i->kind) {
         case LIVE:
-            unset_cells(local_cells(stack, mir, i->dest), mir->layouts[i->dest].size);
+            unset_cells(s, local_cells(stack, mir, i->dest), mir->layouts[i->dest].size);
             break;
         case DEAD:
             end_local(s, &frame->locals, i->dest);
@@ -603,7 +606,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                 copy_value(dest, mir, stack, &i->args[0]);
                 for (size_t filled = size; filled < width;) {
                     const size_t take = filled < width - filled ? filled : width - filled;
-                    transfer(cells_at(dest, filled), dest, take);
+                    transfer(s, cells_at(dest, filled), dest, take);
                     filled += take;
                 }
             }
@@ -704,6 +707,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             if (reference(i->args[0].type) && element_of(i->args[0].type)->kind == STR_TYPE) {
                 const Text x = text_value(mir, stack, &i->args[0]);
                 const Text y = text_value(mir, stack, &i->args[1]);
+                s->work += x.length;
                 const bool same =
                     x.length == y.length && (!x.length || !memcmp(x.data, y.data, x.length));
                 if (dest.bytes) {
@@ -806,7 +810,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                 if (s->fault) {
                     return;
                 }
-                transfer(into, result, result_layout.size);
+                transfer(s, into, result, result_layout.size);
             }
             end_frame(s, frame->locals);
             frame = caller;

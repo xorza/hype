@@ -7,9 +7,10 @@
 
 enum { CACHE_BUCKETS = 127 };
 struct Solution {
+    Trait *trait;
     Generics goal;
     Selection result;
-    Solution *next;
+    Solution *next, *held_before;
 };
 static bool provided(Lang lang, Type type) {
     const bool integer = type.kind == SIGNED || type.kind == UNSIGNED;
@@ -268,8 +269,35 @@ ImplMatch matching_impl(Arena *arena, const Bound *goal) {
     return match;
 }
 
+static Selection copied_part(Arena *arena, const Bound *goal, Type part, size_t depth) {
+    if (part.kind == UNKNOWN) {
+        return (Selection){.kind = BUILT_IN};
+    }
+    const Bound needed = goal_for(arena, goal->trait, part);
+    return prerequisite(arena, &needed, depth);
+}
+// A tuple and an array are copied where all they hold is.
+static Selection copied_parts(Arena *arena, const Bound *goal, size_t depth) {
+    const Type type = goal->args.args[0].type;
+    if (type.kind == ARRAY_TYPE) {
+        return copied_part(arena, goal, *element_of(type), depth);
+    }
+    Selection result = {.kind = BUILT_IN};
+    const Record *r = record_of(type);
+    for (size_t i = 0; i < r->count && result.kind != MISSING; ++i) {
+        const Selection part = copied_part(arena, goal, r->members[i].type, depth);
+        const bool provisional = result.provisional || part.provisional;
+        result =
+            part.kind == MISSING ? part : (Selection){.kind = BUILT_IN, .provisional = provisional};
+    }
+    return result;
+}
+
 static Selection search(Arena *arena, const Bound *goal, size_t depth) {
     const Type type = goal->args.args[0].type;
+    if (goal->trait->lang == LI_COPY && (type.kind == TUPLE_TYPE || type.kind == ARRAY_TYPE)) {
+        return copied_parts(arena, goal, depth);
+    }
     if (goal->trait->lang == LI_INTO_ITERATOR) {
         const Item *item = goal->trait->checked->lang.items[LI_ITERATOR];
         if (item && item->value.trait && item->value.trait->generics.count == 1) {
@@ -348,6 +376,13 @@ const Selection *known_solution(const Bound *goal) {
     }
     return NULL;
 }
+static void forget(const Solution *e) {
+    Solution **link = &e->trait->solutions[hash_goal(e->goal)];
+    while (*link != e) {
+        link = &(*link)->next;
+    }
+    *link = e->next;
+}
 static Selection solve(Arena *arena, const Bound *goal, size_t depth) {
     if (argument_types(goal->args) > TYPE_LIMIT) {
         return (Selection){.reason = GOAL_TOO_LARGE};
@@ -373,7 +408,7 @@ static Selection solve(Arena *arena, const Bound *goal, size_t depth) {
     }
     // The pending entry breaks recursive requirements before searching their bounds.
     Solution *e = NEW(arena, Solution, 1);
-    *e = (Solution){.goal = fresh_arguments(arena, goal->args), .next = *head};
+    *e = (Solution){.trait = trait, .goal = fresh_arguments(arena, goal->args), .next = *head};
     memcpy(e->goal.args, goal->args.args, sizeof(Argument) * goal->args.count);
     *head = e;
     // A recursive Send or Sync proof holds if all its other requirements do.
@@ -381,19 +416,33 @@ static Selection solve(Arena *arena, const Bound *goal, size_t depth) {
     if (thread_trait(trait->lang)) {
         e->result = (Selection){.kind = BUILT_IN, .provisional = true};
     }
+    Proofs *proofs = &trait->checked->proofs;
+    Solution *const before = proofs->held;
+    ++proofs->open;
     e->result = search(arena, goal, depth);
-    if (!depth) {
-        e->result.provisional = false;
-    }
-    // A proof depending on an unfinished ancestor is not valid outside its search.
-    if (e->result.provisional || e->result.reason == TOO_DEEP) {
-        Solution **link = head;
-        while (*link != e) {
-            link = &(*link)->next;
+    --proofs->open;
+    const Selection result = e->result;
+    if (result.kind == MISSING) {
+        // What was found on the way may rest on it.
+        for (; proofs->held != before; proofs->held = proofs->held->held_before) {
+            forget(proofs->held);
         }
-        *link = e->next;
+        if (result.reason == TOO_DEEP || (proofs->open && result.provisional)) {
+            forget(e);
+        }
+    } else if (result.provisional) {
+        // It rests on a goal that is still open. Kept meanwhile, so that no other way to it in this
+        // search proves it again.
+        e->held_before = proofs->held;
+        proofs->held = e;
     }
-    return e->result;
+    if (!proofs->open) {
+        e->result.provisional = false;
+        for (; proofs->held; proofs->held = proofs->held->held_before) {
+            proofs->held->result.provisional = false;
+        }
+    }
+    return result;
 }
 Selection select_impl(Arena *arena, const Bound *goal) {
     return solve(arena, goal, 0);

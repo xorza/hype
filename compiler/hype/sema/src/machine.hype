@@ -52,7 +52,7 @@ pub struct Machine {
     frames: Vec[Frame],
     /// How many calls run inside one another at most.
     calls_max: usize,
-    /// How many statements and block ends are left to run.
+    /// How much work is left: a statement or the end of a block, or the bytes that take as long to write.
     fuel: u64,
     /// What the library's `panic` wrote.
     panic_text: Vec[u8],
@@ -170,8 +170,8 @@ comptime USIZE: Scalar = Scalar.Int(IntType.Usize)
 comptime FIXED_WORD: u64 = 0x243f_6a88_85a3_08d3
 
 impl Machine {
-    /// A machine that runs `fuel` steps at most, a step a statement or the end of a block,
-    /// and `calls_max` calls inside one another, the first among them. Whoever runs a program
+    /// A machine that runs `fuel` steps at most, a step a statement, the end of a block or the bytes that
+    /// take as long to write, and `calls_max` calls inside one another, the first among them. Whoever runs a program
     /// that was asked for gives all of both, and only [`Machine::STACK_BYTES_MAX`] ends it.
     pub fn new(heap: Heap, fuel: u64, calls_max: usize) -> Self {
         Machine(
@@ -260,6 +260,17 @@ impl Machine {
         panic("the program calls them")
     }
 
+    /// Pays for a statement or the end of a block, and for what was written since the one before: whether
+    /// fuel was left for it.
+    fn take_step(self: &mut Self) -> bool {
+        let cost = self.memory.take_cost()
+        if cost > self.fuel {
+            return false
+        }
+        self.fuel -= cost
+        true
+    }
+
     /// Runs until the run stops.
     fn run(self: &mut Self, program: &Program) -> Outcome {
         loop {
@@ -279,10 +290,9 @@ impl Machine {
         loop {
             let block = &mir.blocks[block_id]
             for nth in block.statements.start()..block.statements.end() {
-                if self.fuel == 0 {
+                if !self.take_step() {
                     return Some(Outcome.OutOfFuel)
                 }
-                self.fuel -= 1
                 let (place:, value:) = match mir.statements[nth] {
                     .Assign(place:, value:) => (place:, value:),
                     // No byte of it is set: it begins with its call, or after it ended. And a
@@ -306,10 +316,9 @@ impl Machine {
                     },
                 }
             }
-            if self.fuel == 0 {
+            if !self.take_step() {
                 return Some(Outcome.OutOfFuel)
             }
-            self.fuel -= 1
             match block.terminator {
                 // A drop left ends a value that runs nothing: one that runs a destructor is
                 // written out as its calls.

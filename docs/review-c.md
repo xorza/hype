@@ -382,31 +382,6 @@ Needs: nothing      Waits for the owner: nothing
 
 ### Hangs, aborts and other verdicts
 
-#### c-8. Every walk has a bound
-Files: `sema/solve.c`, `sema/effect_holds.c`, `sema/specialize.c`, `sema/type.h`, `sema/hir.h`, `sema/associated.c`, `tests/check/err_traits.hype`, `tests/check/traits.hype`, `tests/check/err_type_bounds.hype`
-Needs: nothing      Waits for the owner: nothing      Twin: sema-tables-25
-
-- [ ] `sema/solve.c:392`: a proof that rests on an unfinished one is forgotten on the way out, so its sibling proves it
-      again, 2^k times: 3.7 s for a chain of 20 structs. Target: `ProofSearch.held` keeps them until the root ends.
-      Test: a chain of 40 mutually nested structs with two fields each implements `Send`, in the default timeout.
-- [ ] `sema/solve.c:55` (`builtin_trait`), `:267`: `Copy` of a tuple or an array is answered outside of the search. The cause
-      is lost, and a growing chain of impls overflows the C stack, signal 11. Target: a case of `search`, with
-      `prerequisite` for each part.
-      Test: `f[T: Copy]` with `&(a: i32, b: Held)`: the error names `Held`. The chain
-      `impl[T: Next[(a: P[W[T]], b: i32)]] Copy for P[T]`: one error, "follows more than 128 impls".
-- [ ] `sema/effect_holds.c:82`: only the types above are remembered, so a chain of doubled fields is read 2^n times and 40
-      do not end. Target: `Record.read_by` and `Trait.read_by` with the number of the query.
-      Test: such a chain of 40 in the default timeout.
-- [ ] `sema/specialize.c:264`: only the depth of an instance has a bound, so one program makes instances until the time or
-      the memory ends (25 s and more). Target: `Work.count` and `INSTANCE_COUNT_MAX`, the 262,144 of `sema-tables`, with the text and the place of `hype`: "this call makes an instance of a generic function past the … a program
-      may have".
-      Test: `f[T]` that calls `f[A[T]]` and `f[B[T]]`, in `compiler/c/tests/programs.cmake`: that one error, status 1. No shared
-      case, as each compiler works for seconds until it is told.
-- [ ] `sema/traits.c:139`: in an instance the bounds of an associated type are not looked at, so a method they give is not
-      found, and a right program is refused. Target: `bounds_of` asks the projection's bounds with the arguments of the
-      instance, as `assoc_bounds_on` of `hype` does.
-      Test: a method of `Named`, whose module `main` does not import, called on `T.Item` in a generic body: taken.
-
 #### c-9. No function is invalid in silence, and equalities settle first
 Files: `sema/check.c`, `sema/inference.c`, `sema/closure.c`, `sema/reflection.c`, `sema/hir.h`, `driver/prepare.c`, `tests/check/assoc_types.hype`, `tests/check/err_operators.hype`, `tests/check/err_references.hype`, `tests/check/err_reflection.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -465,18 +440,6 @@ Needs: c-9      Waits for the owner: nothing
       markers alone.
 - [ ] No case has these forms. All tests above stand in `tests/run/operand_forms.hype`, which ends with one line for each
       value.
-
-#### c-11. Which values a `match` covers
-Files: `sema/coverage.c`, `tests/check/matches.hype`
-Needs: nothing      Waits for the owner: nothing      Twin: sema-bodies-6
-
-- [ ] `sema/coverage.c:205`: a derived `Eq`, `Show` or `Hash` of a `@non_exhaustive` enum outside of `core` is refused, as
-      the body counts as `core`'s. **`core-std` may mark no further enum of `std` before this lands: C would stop building
-      `std`.** Target: `Query` gets `bool growing`, false for a looped arm.
-      Test: a dependency `shapes` with `@non_exhaustive @derive(Eq, Show) enum Shape`, compared and shown in `main`:
-      taken.
-The unreached side of `1 | 2, 3 | 4` (`sema/coverage.c:300`) is one item for both compilers, in sema-bodies-6. Its case also
-stands for the missing test.
 
 #### c-13. The lexer
 Files: `syntax/lexer.c`, `tests/syntax/err_numbers.hype`, `tests/syntax/err_docs.hype`
@@ -545,7 +508,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### c-16. One text for one error
 Files: `sema/solve.c`, `sema/dispatch.c`, `sema/condition.c`, `sema/record.c`, `sema/reflection.c`, `codegen/image.c`, `driver/main.c`, `compiler/c/tests/driver.cmake`, `compiler/c/tests/programs.cmake`, `tests/check/err_type_bounds.hype`, `tests/check/err_method_names.hype`, `tests/check/err_when.hype`, `tests/check/err_layout.hype`, `tests/check/err_hints.hype`, `tests/check/err_traits.hype`, `tests/check/err_reflection.hype`
-Needs: c-8      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 
 Both compilers refuse each program here, and the errors differ. C takes the text of `hype`: it names more of the cause, or keeps
 an order that the source gives.
@@ -661,6 +624,9 @@ Needs: c-6      Waits for the owner: nothing
       before; under 2.5 s is what the profile lets one expect.
 - [ ] `sema/dynamic.c:216`: `find_table` walks all tables. Target: `Checked.tables`, with `(object, owner)` as the key.
       Its share is 0.9 %, so it goes with the item above or not at all.
+- [ ] `tests/programs.cmake`: the limit of 262,144 instances (c-8) has no test, as so many take minutes while each is looked for in a list.
+      Test: `f[T]` that calls `f[A[T]]` and `f[B[T]]`: one error, "this call makes an instance of a generic function past the 262144 a
+      program may have", status 1, in under a second. Else the limit is a number the test can lower.
 
 #### c-22. A type with nothing to put in stays as it is
 Files: `sema/type.h`, `sema/type.c`, `sema/instance.c`
@@ -714,4 +680,7 @@ Needs: c-20      Waits for the owner: nothing
 - **c-5**: the last word of what is taken is touched too, for a call's arguments as for a frame, by one function of each processor.
 - **c-7**: a circle is cut at the bounds that lead back alone, and the trait keeps its others. A `dyn` that a trait's own bound names is made before the pass, and is given its supertraits again by it. A `dyn` handed
   for one of a supertrait states none of its arguments, as in `hype`: the bootstrap took them from the first bound by the trait.
+- **c-8**: the proofs that rest on an open goal are held on `Checked`, with no `ProofSearch` passed on, as a search that begins inside another goes on with its goals; they are final once the outermost ends. What a question about
+  effects has read is marked on the trait and the record, by the number of the question. The test of the 262,144 instances is in c-21: until instances are found by hash, so many take minutes. With it came two that the mutants of the new cases found: a `with` whose
+  value is no implementation is told of once, and in both compilers a body that reads a value of a struct with an error in it is not run.
 - **c-12**: what a constant says is kept for each depth it is asked at, not once, as the limit of 16 names counts from the condition. `hype` keeps it too: 14 constants that each name the last three times took it 14 seconds.

@@ -1,0 +1,23 @@
+main.sent(value: &T) -> ()
+  Block: ()
+main.sends(link: &Link0[i32]) -> ()
+  Block: ()
+    value: Call sent[Link0[i32]]: ()
+      Binding link: &Link0[i32]
+main.run(link: &Link0[T], f: &fn(&Link0[T])) -> ()
+  Block: ()
+    value: CallFn: ()
+      Binding link: &Link0[T]
+      Binding f: &fn(&Link0[T])
+main.logs(link: &Link0[i32], Log: &impl Log) -> ()
+  Block: ()
+    value: Call run[i32]: ()
+      Binding link: &Link0[i32]
+      Unsize: &fn(&Link0[i32])
+        Ref: &main.logs.{closure#0}[impl Log]
+          Closure: main.logs.{closure#0}[impl Log]
+            main.Log: Binding Log: &impl Log
+main.logs.{closure#0}(_: &Link0[i32]) -> ()
+  captures Log
+  Call Log.say[impl Log]: ()
+    Binding Log: &impl Log

@@ -40,6 +40,8 @@ typedef struct {
     Undefined fault;
     Cells root, constants;
     size_t constant_capacity, constant_length, heap_bytes;
+    // The bytes written that no step was taken for yet.
+    uint64_t work;
     Allocation **buckets, *available, *heap_free[31], **literals;
     uint32_t identity;
     Word start;
@@ -55,8 +57,8 @@ const char *undefined_message(Undefined why);
 void reset_storage(Storage *s, const Checked *checked);
 Cells new_cells(Arena *arena, size_t count);
 Cells cells_at(Cells cells, size_t offset);
-void unset_cells(Cells dest, size_t width);
-void transfer(Cells dest, Cells from, size_t width);
+void unset_cells(Storage *s, Cells dest, size_t width);
+void transfer(Storage *s, Cells dest, Cells from, size_t width);
 void put_number(Cells dest, size_t width, uint64_t bits);
 void put_word(Cells dest, Word word);
 void put_bytes(Cells dest, Text bytes);

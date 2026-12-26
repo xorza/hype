@@ -61,11 +61,13 @@ Cells cells_at(Cells cells, size_t offset) {
     }
     return (Cells){cells.bytes + offset, cells.marks + offset};
 }
-void unset_cells(Cells dest, size_t width) {
+void unset_cells(Storage *s, Cells dest, size_t width) {
+    s->work += width;
     memset(dest.bytes, 0, width);
     memset(dest.marks, UNSET_MARK, width);
 }
-void transfer(Cells dest, Cells from, size_t width) {
+void transfer(Storage *s, Cells dest, Cells from, size_t width) {
+    s->work += width;
     assert(dest.bytes);
     assert(from.bytes);
     memmove(dest.bytes, from.bytes, width);
@@ -261,7 +263,7 @@ Word allocate_heap(Storage *s, Layout layout) {
         a->cells = new_cells(s->arena, (size_t)1 << (size_t)(list - s->heap_free));
     }
     s->heap_bytes += layout.size + HEADER_SIZE;
-    unset_cells(a->cells, layout.size);
+    unset_cells(s, a->cells, layout.size);
     return beginning(a);
 }
 void release_heap(Storage *s, Word address, Layout layout) {
@@ -340,7 +342,7 @@ void copy_memory(Storage *s, Word from, Word to, size_t size) {
     const Cells input = access_memory(s, from, layout, OBSERVE);
     const Cells output = access_memory(s, to, layout, MODIFY);
     if (input.bytes && output.bytes) {
-        transfer(output, input, size);
+        transfer(s, output, input, size);
     }
 }
 Word move_pointer(Storage *s, Word at, size_t stride, uint64_t count, Intrinsic direction) {
@@ -392,6 +394,7 @@ void reset_storage(Storage *s, const Checked *checked) {
     }
     s->identity = 0;
     s->heap_bytes = 0;
+    s->work = 0;
     memset((void *)s->literals, 0, BUCKETS * sizeof(*s->literals));
     s->constant_length = checked->constants.length;
     if (s->constant_length > UINT32_MAX) {

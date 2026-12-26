@@ -29,6 +29,8 @@ pub struct Writer {
     pub out: Function,
     /// What each leads to is as `finish` is told.
     blocks: Vec[Block],
+    /// The block begun last has no end yet.
+    is_open: bool,
     known: KnownValues,
     bounds: KnownBounds,
     pub memory: Memory,
@@ -70,6 +72,7 @@ impl Writer {
         Writer(
             out: Function.new(heap),
             blocks: Vec.new(heap),
+            is_open: false,
             known: KnownValues.new(heap),
             bounds: KnownBounds.new(heap),
             memory: Memory.new(heap),
@@ -84,6 +87,7 @@ impl Writer {
     pub fn clear(self: &mut Self, insts: usize) {
         self.out.clear()
         self.blocks.clear()
+        self.is_open = false
         self.known.clear(insts)
         self.bounds.clear()
         self.memory.clear()
@@ -107,6 +111,8 @@ impl Writer {
 
     /// Begins the next block, with a parameter for each class, and gives the first.
     pub fn start(self: &mut Self, params: &[Class]) -> usize {
+        assert(!self.is_open)
+        self.is_open = true
         let start = self.out.insts.len()
         for class in params {
             self.append(Op.Param, *class).drop()
@@ -127,6 +133,8 @@ impl Writer {
 
     /// Ends the block begun last.
     pub fn end(self: &mut Self, end: End) {
+        assert(self.is_open)
+        self.is_open = false
         let last = self.blocks.len() - 1
         let block = &mut self.blocks[last]
         block.insts = Run.new(block.insts.start(), self.out.insts.len())
@@ -138,6 +146,7 @@ impl Writer {
     /// Ends the function: `resolve` is told how each block goes on and says what that is by the
     /// blocks written. A block that only leads on to another has that one in its place.
     pub fn finish(self: &mut Self, resolve: &fn(End) -> End) {
+        assert(!self.is_open)
         let count = self.blocks.len()
         for block in &mut self.blocks {
             block.end = resolve(block.end)

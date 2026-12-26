@@ -75,3 +75,43 @@ fn closures(n: Never) {
     let ends = || panic("later")
     let ends_of = |x: i32| { return panic("later") }
 }
+
+// An array of no other value is one of `Never`, and one with another of what that is.
+fn arrays(n: Never) {
+    let views = [n, n]
+    let later = [panic("later")]
+    let mixed = [n, 1_u8]
+    let nested = [[n], [n]]
+    let first = [n][0]
+}
+
+struct Kept[T] { value: T, count: i32 }
+
+fn same[T](value: T) -> T { value }
+
+fn both[T](gives: &fn() -> T, value: T) { }
+
+fn fails() -> Result[i32, i32] { fail 1 }
+
+// It fits what is stated in every form that takes a value, and leaves open what the rest states.
+fn everywhere(n: Never) {
+    let stated: (a: i32, b: i32) = (a: n, b: 1)
+    let inside: (a: (b: u8), c: u8) = (a: (b: n), c: 2)
+    let unstated = (a: n, b: 1_u8)
+    let field: Kept[u8] = Kept(value: n, count: n)
+    let point = Point(x: n, y: 1)
+    let variant = Shape.Square(width: n, height: 1.0)
+    let optional: Option[u8] = Some(n)
+    let values: Array[u8, 2] = [n, 1]
+    let argument: u8 = same(n)
+    let operand = 1_u8 + n
+    let other = n + 1_u8
+    let chosen = if true { 1_u8 } else { n }
+    let some = optional else n
+    let caught = fails() catch _ { n }
+    let from_other = n..1_u8
+    let to_other = 1_u8..n
+    let neither = n..=n
+    both(|| n, 1_u8)
+    both(|| 1_u8, n)
+}

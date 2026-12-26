@@ -5,7 +5,10 @@ use check.body_tables.PutOff
 use check.call.{arguments_alone, declared, forget_args, item_args}
 use check.effects.{capture_name, enter_effect, hold_in_force, pass_effects, pass_pair}
 use check.fallible.could_be
-use check.fit.{allowed, fits, given, is_same, known, settled_given, taken, takes_and_returns}
+use check.fit.{
+    allowed, fits, given, is_same, known, never_where_unstated, settled_given, taken,
+    takes_and_returns,
+}
 use check.flow.Flow
 use check.pattern.bound_beside
 use check.place.{box_get, changeable}
@@ -192,11 +195,8 @@ pub(parent) fn closure(
     checker.walk.pat_names.truncate(names)
     let expect = if ret == checker.unit { Expect.Discard } else { Expect.Returned(ret) }
     mut root = checker.expr(body, expect)
-    // A `Never` fits any type, and here no other says which.
-    let given = checker.ty(root)
-    let wanted = checker.resolved(ret)
-    if given == checker.never && checker.kind(wanted) is .Infer(..) {
-        is_same(checker, given, wanted, checker.names.at(body)).drop()
+    if stated is None && checker.ty(root) == checker.never {
+        never_where_unstated(checker, ret, checker.names.at(body))
     }
     if !stmts.is_empty() {
         let ty = checker.ty(root)

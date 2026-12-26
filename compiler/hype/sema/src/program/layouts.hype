@@ -277,7 +277,11 @@ pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) -> Result[(), Repor
             _ => { },
         }
     }
-    mir.places(|place| prepare_place(program, mir, place, def, errors))
+    mut prepared: Result[(), Reported] = Ok(())
+    mir.places(|place| if prepared is Ok(_) {
+        prepared = prepare_place(program, mir, place, def, errors)
+    })
+    prepared
 }
 
 /// Finds the layout of `ty`, or reports that it has none for its size at the function `def`:
@@ -302,7 +306,13 @@ fn prepare_ty(program: &mut Program, ty: TyId, def: DefId, errors: usize) -> Res
 }
 
 /// Finds the layout of each type on the way to `place`, and of what a pointer it holds points to.
-fn prepare_place(program: &mut Program, mir: &Mir, place: Place, def: DefId, errors: usize) {
+fn prepare_place(
+    program: &mut Program,
+    mir: &Mir,
+    place: Place,
+    def: DefId,
+    errors: usize,
+) -> Result[(), Reported] {
     mut ty = mir.locals[place.local].ty
     for step in mir.projection(place) {
         // What a reference leads to may be too large, and then no part of it has a place.
@@ -310,7 +320,7 @@ fn prepare_place(program: &mut Program, mir: &Mir, place: Place, def: DefId, err
             .Index(..) | .Range(..), .Slice(elem) => elem,
             _, _ => ty,
         }
-        let _ = prepare_ty(program, sized, def, errors)
+        prepare_ty(program, sized, def, errors)?
         ty = match *step {
             .Deref => {
                 let pointee = program.pointee(ty)
@@ -333,6 +343,7 @@ fn prepare_place(program: &mut Program, mir: &Mir, place: Place, def: DefId, err
         .Ptr(pointee:, ..) => fill(program, pointee),
         _ => { },
     }
+    Ok(())
 }
 
 /// What the second word of a pointer to a value of `ty`, a type that states no size, is.

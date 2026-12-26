@@ -24,9 +24,9 @@ comptime SIZE_MAX_HINTED: usize = 120
 /// The size past which nothing more goes into a function.
 comptime CALLER_SIZE_MAX: usize = 10_000
 
-/// The most memory that a function has whose blocks go into another, so that one that calls itself
-/// goes nearly as deep as it did.
-comptime MEMORY_MAX: u64 = 1024
+/// The most memory that a function has whose blocks go into another, and that all have together that go
+/// into one that calls itself, so that it goes nearly as deep as it did.
+pub comptime MEMORY_MAX: u64 = 1024
 
 /// What is known of a function that is finished, for its callers.
 @derive(Copy)
@@ -138,15 +138,17 @@ impl Inliner {
     }
 
     /// A function with callees in the place of their calls, and a call through a table that is known
-    /// as one of its function, or `None` where it has neither.
+    /// as one of its function, or `None` where it has neither. `room` is how much memory may still go in,
+    /// where that has a bound.
     pub fn expand(
         self: &mut Self,
         heap: Heap,
         program: &Program,
         finished: &Finished,
         function: &Function,
+        room: &mut Option[u64],
     ) -> Option[Function] {
-        if !self.pick(program, finished, function) {
+        if !self.pick(program, finished, function, room) {
             return None
         }
         mut out = Function.new(heap)
@@ -210,7 +212,13 @@ impl Inliner {
     }
 
     /// Finds the calls that are replaced, and where each block goes: whether there is anything to do.
-    fn pick(self: &mut Self, program: &Program, finished: &Finished, function: &Function) -> bool {
+    fn pick(
+        self: &mut Self,
+        program: &Program,
+        finished: &Finished,
+        function: &Function,
+        room: &mut Option[u64],
+    ) -> bool {
         self.picked.clear()
         self.blocks.clear()
         mut is_changed = false
@@ -240,12 +248,19 @@ impl Inliner {
                     .UpTo(size) => facts.size <= size,
                     .Always => true,
                 }
+                let memory_max = match *room {
+                    Some(left) => left,
+                    None => MEMORY_MAX,
+                }
                 if is_small &&
                         facts.is_returning &&
                         !facts.is_timing &&
-                        facts.memory <= MEMORY_MAX &&
+                        facts.memory <= memory_max &&
                         size + facts.size <= CALLER_SIZE_MAX {
                     size += facts.size
+                    if *room is Some(left) {
+                        *room = Some(left - facts.memory)
+                    }
                     self.picked.push((call: value, callee: *place))
                     // The first of its blocks goes on from this one, and one after them all takes what it
                     // returns.

@@ -1,4 +1,5 @@
 #include "dynamic.h"
+#include "inference.h"
 #include "lower.h"
 #include <assert.h>
 
@@ -177,6 +178,10 @@ static Expr *substitution(Checker *c, const Node *p, Type type) {
     const Type original = value->type;
     if (original.kind == UNKNOWN || original.kind == UNBOUND_INT ||
         original.kind == UNBOUND_FLOAT) {
+        return NULL;
+    }
+    if (original.kind == INFER_TYPE) {
+        type_needed(c, original, n);
         return NULL;
     }
     const Token *spec = token_of(p, R_SPEC);

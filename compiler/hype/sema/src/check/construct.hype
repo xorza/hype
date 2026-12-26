@@ -4,7 +4,7 @@ use check.{Checker, Expect, FieldName, FieldsOf, StatedArgs, call}
 use check.call.{arguments_alone, declared, forget_args, item_args}
 use check.comptime_value.{Picked, named_constant, picked}
 use check.fallible.could_be
-use check.fit.is_same
+use check.fit.{is_same, never_where_unstated}
 use check.offered.among_fields
 use check.pattern.variant_named
 use check.reflection.{each_turn, holds_fields, seeing_module}
@@ -124,11 +124,24 @@ pub(parent) fn array_value(
     }
     let items_list = checker.take_list(mark)
     let at = checker.names.at(node)
+    if stated is None && items_are_never(checker, items_list) {
+        never_where_unstated(checker, elem, at)
+    }
     checker.body.held.push(MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:))
     let len = Value.Int(ty: IntType.Usize, bits: u64.from(items.len()))
     let len = checker.names.program.types.values.intern(len)
     let ty = checker.names.intern(TyKind.ArrayTy(elem:, len:))
     checker.push(Expr.ArrayOf(items_list), ty, node)
+}
+
+fn items_are_never(checker: &mut Checker, items: IdList[Expr]) -> bool {
+    for nth in 0..checker.body.lists.get(items).len() {
+        let item = checker.body.lists.get(items)[nth]
+        if checker.ty(item) != checker.never {
+            return false
+        }
+    }
+    true
 }
 
 /// A tuple value, `(w: 800, h: 600)`: its fields evaluated as written, its type their
@@ -188,6 +201,11 @@ pub(parent) fn tuple_value(
             continue
         }
         let ty = checker.ty(value)
+        let ty = match hint {
+            // A `Never` fits the type that is stated.
+            Some(stated) if ty == checker.never && !(checker.kind(stated) is .Infer(..)) => stated,
+            _ => ty,
+        }
         checker.walk.tuple_fields.push(TupleField(name: symbol, ty:))
         checker.walk.stack.push(value)
     }

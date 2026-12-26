@@ -52,10 +52,27 @@ fn stop(at: i64) -> Never { loop { } }
 
 @cold fn checked(at: i64) -> i64 { if at < 0 { stop(at) } else { at } }
 
+// Each keeps 960 bytes. One that calls itself takes in one of them, and any other takes them all.
+@inline fn kept(at: usize) -> i64 {
+    let row = [0_i64, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    mut rows = [row, row, row, row, row, row, row, row, row]
+    rows[at][at] = 7
+    rows[at / 2][at]
+}
+
+@cold fn deep(at: usize) -> i64 {
+    let sum = kept(at) + kept(at + 1) + kept(at + 2) + kept(at + 3)
+    if at < 8 { deep(at + 8) + sum } else { sum }
+}
+
+@cold fn flat(at: usize) -> i64 { kept(at) + kept(at + 1) + kept(at + 2) + kept(at + 3) }
+
 fn main() {
     small(1).drop()
     signs(1, 2).drop()
     rings(5).drop()
     total(&[1, 2, 3]).drop()
     checked(1).drop()
+    deep(1).drop()
+    flat(1).drop()
 }

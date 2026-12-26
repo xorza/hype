@@ -1,6 +1,6 @@
 #include "check.h"
-#include "mir.h"
 #include <assert.h>
+#include <stdlib.h>
 #include <string.h>
 
 // Maranget's usefulness test. Bound each query independently
@@ -13,7 +13,7 @@ typedef struct {
 typedef struct {
     const Expr *arm;
     const Shape *patterns;
-    const Expr *side;
+    const Choice *choices;
     size_t index;
     bool useful;
     size_t covered;
@@ -37,6 +37,8 @@ struct Witness {
 typedef struct {
     Checker *c;
     size_t steps, depth, covered;
+    // Whether an enum of another package may gain a variant.
+    bool growing;
 } Query;
 typedef enum { REACHED, COVERED, TOO_COMPLEX } Outcome;
 typedef struct {
@@ -202,7 +204,7 @@ static Outcome useful(Query *q, Matrix m, Witness *out) {
             break;
         }
     }
-    const bool grows = ty->kind == ENUM_TYPE && record_of(*ty)->non_exhaustive &&
+    const bool grows = q->growing && ty->kind == ENUM_TYPE && record_of(*ty)->non_exhaustive &&
                        named_record(*ty)->item->module->scope->package != q->c->function->package;
     size_t seen_count = 0;
     while (seen_count < total && seen(m, (Head){.bits = candidate(ty, seen_count)})) {
@@ -288,62 +290,66 @@ static Span arm_span(const Expr *arm) {
     return arm->kind == ARM ? list_span(required(arm->node, R_PATTERNS))
                             : span_of(arm->first->node);
 }
-static void unreachable(Checker *c, const Expr *arm, const Expr *side, const Case *covered) {
-    const bool same_arm = covered->arm == arm && covered->side;
-    diagnose(c->syntax, (Problem){.span = side ? span_of(side->node) : arm_span(arm),
-                                  .text = "no value reaches this pattern",
-                                  .note_file = &c->syntax->file,
-                                  .note_span = same_arm ? span_of(covered->side->node)
-                                                        : arm_span(covered->arm),
-                                  .note = "every value it matches is matched here"});
-}
-static const Expr *last_side(const Shape *row, size_t width) {
-    const Expr *side = NULL;
-    for (size_t i = 0; i < width; ++i) {
-        if (row[i].side) {
-            side = row[i].side;
+static const Choice *taken(const Case *of, const Expr *side) {
+    for (const Choice *choice = of->choices; choice; choice = choice->next) {
+        if (choice->side == side) {
+            return choice;
         }
-        if (row[i].fields) {
-            const Expr *pat = row[i].pattern;
-            const Expr *inner = last_side(row[i].fields, pat->kind == DEREF ? 1 : field_count(pat));
-            if (inner) {
-                side = inner;
+    }
+    return NULL;
+}
+// The side that another case of the arm takes where one takes `at`: of the same `|`, or of the
+// nearest one around it that both have.
+static const Expr *in_place_of(const Choice *at, const Case *other) {
+    for (; at; at = at->around) {
+        for (const Choice *choice = other->choices; choice; choice = choice->next) {
+            if (choice->of == at->of) {
+                return choice->side;
             }
         }
     }
-    return side;
+    abort();
+}
+static void unreachable(Checker *c, const Expr *arm, const Choice *choice, const Case *covered) {
+    const Span matched = choice && covered->arm == arm ? span_of(in_place_of(choice, covered)->node)
+                                                       : arm_span(covered->arm);
+    diagnose(c->syntax, (Problem){.span = choice ? span_of(choice->side->node) : arm_span(arm),
+                                  .text = "no value reaches this pattern",
+                                  .note_file = &c->syntax->file,
+                                  .note_span = matched,
+                                  .note = "every value it matches is matched here"});
+}
+// Tells of each side that the case `at` is the first to take and that no useful case takes, where
+// the side around it, or the arm, has one.
+static void check_sides(Checker *c, const Case *cases, size_t start, size_t end, size_t at) {
+    for (const Choice *choice = cases[at].choices; choice; choice = choice->next) {
+        bool reached = false, around = !choice->around;
+        size_t covered = 0;
+        for (size_t i = start; i < end; i++) {
+            if (taken(&cases[i], choice->side)) {
+                reached = reached || i < at || cases[i].useful;
+                covered = cases[i].covered > covered ? cases[i].covered : covered;
+            }
+            around = around || (cases[i].useful && taken(&cases[i], choice->around->side));
+        }
+        if (!reached && around) {
+            unreachable(c, cases[at].arm, choice, &cases[covered]);
+        }
+    }
 }
 static void check_reached(Checker *c, const Case *cases, size_t start, size_t end) {
-    const Expr *arm = cases[start].arm;
     size_t covered = 0;
     bool any = false;
     for (size_t i = start; i < end; ++i) {
         any |= cases[i].useful;
-        if (cases[i].covered > covered) {
-            covered = cases[i].covered;
-        }
+        covered = cases[i].covered > covered ? cases[i].covered : covered;
     }
     if (!any) {
-        unreachable(c, arm, NULL, &cases[covered]);
+        unreachable(c, cases[start].arm, NULL, &cases[covered]);
         return;
     }
     for (size_t i = start; i < end; ++i) {
-        if (cases[i].useful || !cases[i].side) {
-            continue;
-        }
-        bool needed = false;
-        covered = cases[i].covered;
-        for (size_t j = start; j < end; ++j) {
-            if (cases[j].side == cases[i].side) {
-                needed = needed || j < i || cases[j].useful;
-                if (cases[j].covered > covered) {
-                    covered = cases[j].covered;
-                }
-            }
-        }
-        if (!needed) {
-            unreachable(c, arm, cases[i].side, &cases[covered]);
-        }
+        check_sides(c, cases, start, end, i);
     }
 }
 
@@ -365,7 +371,10 @@ static void check_cases(Checker *c, Expr *expr) {
                                    : list_span(required(expr->node, R_SCRUTINEES));
     const Problem complex = {.span = span, .text = "these patterns have too many cases to check"};
     size_t count = 0;
+    // A loop's variants are those an enum gains, too.
+    bool growing = true;
     for (Expr *arm = first; arm != values; arm = many ? arm->next : values) {
+        growing = growing && !arm->value.arm.looped;
         if (!expand_patterns(c, arm, arity)) {
             diagnose(c->syntax, complex);
             return;
@@ -396,7 +405,7 @@ static void check_cases(Checker *c, Expr *expr) {
             for (size_t j = 0; j < arity; ++j) {
                 m.columns[j].pattern = cells[j] = &patterns[j];
             }
-            Query q = {.c = c};
+            Query q = {.c = c, .growing = growing};
             const Outcome answer = useful(&q, m, NULL);
             if (answer == TOO_COMPLEX) {
                 diagnose(c->syntax, complex);
@@ -406,7 +415,7 @@ static void check_cases(Checker *c, Expr *expr) {
             *row = (Case){.index = index,
                           .arm = arm,
                           .patterns = patterns,
-                          .side = last_side(patterns, arity),
+                          .choices = arm->value.arm.choices[i],
                           .covered = q.covered,
                           .useful = answer == REACHED};
             m.rows[m.height++] = (Row){row, cells};
@@ -419,7 +428,7 @@ static void check_cases(Checker *c, Expr *expr) {
     for (size_t j = 0; j < arity; ++j) {
         m.columns[j].pattern = NULL;
     }
-    Query q = {.c = c};
+    Query q = {.c = c, .growing = growing};
     Witness *out = NEW(c->arena, Witness, arity);
     const Outcome missing = useful(&q, m, out);
     if (missing == TOO_COMPLEX) {

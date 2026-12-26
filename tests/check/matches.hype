@@ -4,7 +4,11 @@ dependencies = (shapes: (path: "shapes"))
 //- shapes/package
 name = "corpus.shapes"
 //- shapes/main
+use core.cmp.Eq
+use core.fmt.Show
+
 @non_exhaustive
+@derive(Eq, Show)
 export enum Shape { Circle(r: i32), Rect(w: i32, h: i32), Empty }
 
 export struct Size { export w: i32, export h: i32 }
@@ -14,6 +18,8 @@ export fn is_round(shape: &Shape) -> bool {
     match shape { .Circle(_) => true, .Rect(..) | .Empty => false }
 }
 //- main
+use core.alloc.Heap
+use core.string.String
 use shapes.main.{Shape, Size}
 
 enum Sign { Below, Zero, Above }
@@ -87,3 +93,8 @@ fn sides(size: Size) -> i32 {
 }
 
 fn named(shape: &Shape) -> bool { shape is .Circle(3) | .Empty }
+
+// What is derived is of the enum's own package, whose loop over the variants is every one there is.
+fn shown_apart(heap: Heap, a: &Shape, b: &Shape) -> Option[String] {
+    if a == b { None } else { Some(String.from(heap, "${a} and ${b}")) }
+}

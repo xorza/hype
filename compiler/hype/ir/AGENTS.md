@@ -160,7 +160,7 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
 - **By size: 30 instructions, 120 with `@inline`, any size where it is the only call**, and none into a function past 10,000.
   At 20 the compiler is slower, and at 50 its executable is twice the size for nothing.
 - **One of a frame over 1 KiB stays a call**, as its callers would keep that memory while they call others, and one that
-  calls itself would go less deep. My own number.
+  calls itself would go less deep: into that one goes 1 KiB in all, however many calls it has. My own number.
 - **A call through a table that is known is a call of the function**, and then goes in as any other. So `xs.each(|x| …)`
   and `lock(|c| …)` end with no call, once `each` is in its caller. A table counts as a call in the graph, so the closure
   is ready.

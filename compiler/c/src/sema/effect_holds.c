@@ -16,62 +16,58 @@ static bool written(const Function *body, const Parameter *p) {
     return p->projection || p->index < f->generics.count - f->effects.direct;
 }
 
-typedef struct Reading Reading;
-struct Reading {
-    const Item *item;
-    const Reading *outer;
-};
 typedef struct {
     const Function *body;
     EffectQuery query;
     const Trait *effect;
+    // The mark it leaves on what it has read, so that no type is read twice for one question.
+    size_t number;
 } Search;
 
-static bool contains(Type type, Search search, bool argument, const Reading *seen);
+static bool contains(Type type, Search search, bool argument);
 
-static bool includes(const Reading *seen, const Item *item) {
-    for (const Reading *p = seen; p; p = p->outer) {
-        if (p->item == item) {
-            return true;
-        }
-    }
-    return false;
+static Search asked(Search search) {
+    search.number = ++search.body->module->scope->checked->effect_queries;
+    return search;
 }
 
-static bool arguments_hold(Generics args, Search search, bool argument, const Reading *seen) {
+static bool arguments_hold(Generics args, Search search, bool argument) {
     for (size_t i = 0; i < args.count; ++i) {
-        if (contains(args.args[i].type, search, argument, seen)) {
+        if (contains(args.args[i].type, search, argument)) {
             return true;
         }
     }
     return false;
 }
 
-static bool trait_asks(const Trait *trait, Search search, const Reading *seen) {
+static bool trait_asks(Trait *trait, Search search) {
     if (is_effect(trait)) {
         return trait == search.effect;
     }
-    if (includes(seen, trait->item)) {
+    if (trait->read_by == search.number) {
         return false;
     }
-    const Reading reading = {trait->item, seen};
+    trait->read_by = search.number;
     for (const Function *f = trait->methods; f; f = f->next_method) {
-        if (declares_effect(f, search.effect) || contains(f->result, search, false, &reading)) {
+        if (declares_effect(f, search.effect) || contains(f->result, search, false)) {
             return true;
         }
     }
     for (const Bound *b = trait->supers; b; b = b->next) {
-        if (arguments_hold(trait_arguments(b), search, false, &reading) ||
-            trait_asks(b->trait, search, &reading)) {
+        if (arguments_hold(trait_arguments(b), search, false) || trait_asks(b->trait, search)) {
             return true;
         }
     }
     return false;
 }
 
-static bool fields_hold(const Record *record, Search search, bool argument, const Reading *seen) {
+static bool fields_hold(Record *record, Search search, bool argument) {
+    if (record->read_by[argument] == search.number) {
+        return false;
+    }
+    record->read_by[argument] = search.number;
     for (size_t i = 0; i < record->count; ++i) {
-        if (contains(record->members[i].type, search, argument, seen)) {
+        if (contains(record->members[i].type, search, argument)) {
             return true;
         }
     }
@@ -80,7 +76,7 @@ static bool fields_hold(const Record *record, Search search, bool argument, cons
 
 // A parameter written in a field declaration belongs to the record. Only an argument
 // can bring a parameter of the caller, but an associated type can hide any value.
-static bool contains(Type type, Search search, bool argument, const Reading *seen) {
+static bool contains(Type type, Search search, bool argument) {
     while (element_if_any(type)) {
         type = *element_of(type);
     }
@@ -90,18 +86,18 @@ static bool contains(Type type, Search search, bool argument, const Reading *see
                (argument && (search.query != HAS_PARAMETER || written(search.body, p)));
     }
     if (type.kind == FUNCTION_TYPE) {
-        return search.effect ? contains(signature_of(type)->result, search, false, seen)
+        return search.effect ? contains(signature_of(type)->result, search, false)
                              : search.query != HAS_PARAMETER;
     }
     if (type.kind == DYN_TYPE) {
         const Bound *bound = object_bound(type);
         if (search.effect) {
-            return trait_asks(bound->trait, search, seen) ||
-                   arguments_hold(trait_arguments(bound), search, false, seen);
+            return trait_asks(bound->trait, search) ||
+                   arguments_hold(trait_arguments(bound), search, false);
         }
         return search.query == MAY_HOLD || (search.query == MAY_CALL && !is_effect(bound->trait));
     }
-    const Record *r = whole_record(type);
+    Record *r = whole_record(type);
     if (!r) {
         return false;
     }
@@ -109,20 +105,16 @@ static bool contains(Type type, Search search, bool argument, const Reading *see
         return true;
     }
     if (r->closure || type.kind == TUPLE_TYPE) {
-        return fields_hold(r, search, argument, seen);
+        return fields_hold(r, search, argument);
     }
-    if (arguments_hold(r->generics, search, argument, seen)) {
+    if (arguments_hold(r->generics, search, argument)) {
         return true;
     }
-    if (includes(seen, r->item)) {
-        return false;
-    }
-    const Reading reading = {r->item, seen};
-    return fields_hold(r->item->value.record, search, false, &reading);
+    return fields_hold(r->item->value.record, search, false);
 }
 
 bool holds_value(const Function *body, Type type, EffectQuery query) {
-    return contains(type, (Search){.body = body, .query = query}, true, NULL);
+    return contains(type, asked((Search){.body = body, .query = query}), true);
 }
 
 typedef struct {
@@ -206,7 +198,7 @@ static size_t walk(Holds *h, Type type, size_t first) {
     if (type.kind == DYN_TYPE) {
         const Bound *bound = object_bound(type);
         args = trait_arguments(bound);
-        if (trait_asks(bound->trait, h->search, NULL)) {
+        if (trait_asks(bound->trait, asked(h->search))) {
             add(h, first, first);
         }
         ++next;
@@ -214,8 +206,7 @@ static size_t walk(Holds *h, Type type, size_t first) {
         const Record *r = record_of(type);
         args = r->generics;
         if (own_region(type)) {
-            const Reading root = {.item = r->item};
-            if (fields_hold(r->item->value.record, h->search, false, &root)) {
+            if (fields_hold(r->item->value.record, asked(h->search), false)) {
                 add(h, first, first);
             }
             ++next;

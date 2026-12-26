@@ -122,6 +122,7 @@ bool thread_marks(Checker *c, const Node *n, ThreadMarks *out) {
     *out = (ThreadMarks)marks;
     return valid;
 }
+enum { ASSOCIATED_BOUNDS_MAX = 128 };
 static void append_bound(Arena *arena, Parameter *p, Bound value) {
     Bound **tail = &p->bounds;
     while (*tail) {
@@ -135,6 +136,39 @@ static void append_bound(Arena *arena, Parameter *p, Bound value) {
     (*tail)->next = NULL;
     if (value.trait->lang == LI_COPY) {
         p->copyable = true;
+    }
+}
+// Adds the bounds of each associated type that stands for `type` in the body of an instance: those
+// of the traits its function's parameters are bounded by, and of the traits these are bounded by in
+// turn.
+static void bounds_of_associated(Checker *c, Type type, Parameter *found) {
+    Parameter reached = {0};
+    for (size_t i = 0; i < c->generics.count; ++i) {
+        for (const Bound *b = c->generics.params[i]->bounds; b; b = b->next) {
+            if (!is_effect(b->trait)) {
+                append_bound(c->arena, &reached, *b);
+            }
+        }
+    }
+    // One in an associated type of itself, with an argument that grows, has no end.
+    const Bound *goal = reached.bounds;
+    for (size_t i = 0; goal && i < ASSOCIATED_BOUNDS_MAX; ++i, goal = goal->next) {
+        const Item *item = goal->trait->item;
+        for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
+            if (n->kind != N_ASSOC_TYPE) {
+                continue;
+            }
+            const Text name = spelling(&item->module->syntax, token_of(n, R_NAME));
+            const Type projected = project_type(goal, copy_text(c->arena, name), n);
+            for (const Bound *b = type_parameter(projected)->bounds; b; b = b->next) {
+                Bound bound = *b;
+                append_bound(c->arena, &reached, bound);
+                bound.args = substitute_arguments(c->arena, c->generics, b->args);
+                if (same_type(bound.args.args[0].type, type)) {
+                    append_bound(c->arena, found, bound);
+                }
+            }
+        }
     }
 }
 const Bound *bounds_of(Checker *c, Type type) {
@@ -158,6 +192,7 @@ const Bound *bounds_of(Checker *c, Type type) {
                 append_bound(c->arena, &held, bound);
             }
         }
+        bounds_of_associated(c, type, &held);
         found = held.bounds;
     }
     bool iter = false;

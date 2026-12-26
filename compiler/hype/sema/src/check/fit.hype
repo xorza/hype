@@ -5,6 +5,7 @@ use check.body_tables.{Asked, Hiding, PutOff, Question}
 use check.call.forget_ty
 use check.closure.{closure_as, closure_given, out_of_capture}
 use check.fallible.{converted_by_from, fallible, is_err_returned, wrapped, wrapped_in}
+use check.infer.InferTable
 use check.pattern.not_bound
 use check.place.{boxed, changeable, reach, taken_in_guard}
 use check.traits.{crosses, is_bounded_by}
@@ -26,6 +27,7 @@ use program.solve.solve
 use program.ty.{
     ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, VarKind,
 }
+use program.types.Types
 use program.used_effect.is_effect
 use program.vtable.dyn_traits
 use resolve.traits
@@ -558,6 +560,16 @@ pub(parent) fn is_same(checker: &mut Checker, found: TyId, expected: TyId, at: L
     is_same
 }
 
+/// Makes `Never` of `ty`, the type of what a value of its own makes, where every such value is a
+/// `Never`: one fits any type, and no other says which. One that a call states is left to the
+/// arguments after this.
+pub(parent) fn never_where_unstated(checker: &mut Checker, ty: TyId, at: Location) {
+    let ty = checker.resolved(ty)
+    if checker.kind(ty) is .Infer(..) {
+        is_same(checker, checker.never, ty, at).drop()
+    }
+}
+
 /// As [`is_same`], which leaves to its caller what an argument not known yet decides, and sets
 /// `is_open` then.
 pub(parent) fn unify(
@@ -725,55 +737,26 @@ fn bind_any(checker: &mut Checker, index: usize, var: TyId, ty: TyId, is_open: &
 
 /// Whether a type holds a variable that `is_sought`, anywhere in it.
 fn holds_var(checker: &mut Checker, ty: TyId, is_sought: &fn(InferVar) -> bool) -> bool {
-    if !checker.names.program.types.facts(ty).holds_infer {
+    holds_free(&mut checker.body.infer, &checker.names.program.types, ty, is_sought)
+}
+
+fn holds_free(
+    infer: &mut InferTable,
+    types: &Types,
+    ty: TyId,
+    is_sought: &fn(InferVar) -> bool,
+) -> bool {
+    if !types.facts(ty).holds_infer {
         return false
     }
-    let ty = checker.body.infer.resolve(&checker.names.program.types, ty)
-    match checker.kind(ty) {
-        .Infer(var) => is_sought(var),
-        .Ref(pointee:, ..) | .Ptr(pointee:, ..) | .ArrayTy(elem: pointee, ..) | .Slice(pointee) =>
-            holds_var(checker, pointee, is_sought),
-        .Tuple(fields) => {
-            {
-                mut is_found = false
-                for nth in 0..checker.names.program.types.tuples.get(fields).len() {
-                    if {
-                        let field = checker.names.program.types.tuples.get(fields)[nth].ty
-                        holds_var(checker, field, is_sought)
-                    } {
-                        is_found = true
-                        break
-                    }
-                }
-                is_found
-            }
-        },
-        .Adt(args:, ..) | .Dyn(DynTy(args:, ..)) | .Assoc(AssocTy(args:, ..)) => {
-            {
-                mut is_found = false
-                for nth in 0..checker.names.program.types.args.get(args).len() {
-                    if match checker.names.program.types.args.get(args)[nth] {
-                        .Ty(arg) => holds_var(checker, arg, is_sought),
-                        .Value(..) => false,
-                    } {
-                        is_found = true
-                        break
-                    }
-                }
-                is_found
-            }
-        },
-        .Fn(FnTy(params:, ret:, ..)) | .ExternFn(params:, ret:) => {
-            for nth in 0..checker.names.program.types.lists.get(params).len() {
-                let param = checker.names.program.types.lists.get(params)[nth]
-                if holds_var(checker, param, is_sought) {
-                    return true
-                }
-            }
-            holds_var(checker, ret, is_sought)
-        },
-        _ => false,
+    let ty = infer.resolve(types, ty)
+    if types[ty] is .Infer(var) {
+        return is_sought(var)
     }
+    types.any_part(ty, |part| match part {
+        .Ty(part) => holds_free(infer, types, part, is_sought),
+        .Value(..) => false,
+    })
 }
 
 /// Whether two values of generic arguments are one. A value not stated yet becomes the

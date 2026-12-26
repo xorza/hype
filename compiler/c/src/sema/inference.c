@@ -204,8 +204,9 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
         return true;
     }
     if (a.kind == INFER_TYPE || b.kind == INFER_TYPE) {
-        Variable *v = a.kind == INFER_TYPE ? a.variable : b.variable;
-        Type value = a.kind == INFER_TYPE ? b : a;
+        // Of two, what is found stands for what is expected: an error is told where the first is.
+        Variable *v = b.kind == INFER_TYPE ? b.variable : a.variable;
+        const Type value = b.kind == INFER_TYPE ? a : b;
         if (mode.action != ASSIGN_TYPES) {
             return true;
         }
@@ -355,10 +356,10 @@ void type_needed(Checker *c, Type type, const Node *at) {
 }
 
 bool known_for(Checker *c, Type type, Lang trait, const Node *at) {
-    if (type.kind != TYPE_PARAM || !type.variable) {
+    if (type.kind != INFER_TYPE && (type.kind != TYPE_PARAM || !type.variable)) {
         return true;
     }
-    if (trait != LI_NONE) {
+    if (trait != LI_NONE && type.kind == TYPE_PARAM) {
         for (const Bound *b = bounds_of(c, type); b; b = b->next) {
             if (b->trait->lang == trait) {
                 return true;

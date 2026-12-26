@@ -1,0 +1,20 @@
+//- package
+name = "corpus.never_values"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// Code that is never come to is built as any other: what a `Never` stands for there has a type.
+use core.panic.panic
+use std.out.Out
+
+fn main()
+        uses Out {
+    if false {
+        let later = [panic("later")]
+        let pair: (a: i32, b: i32) = (a: panic("later"), b: 1)
+        let mixed = [panic("later"), 1_u8]
+        for x in panic("later")..1_u8 { }
+        Out.print(pair.a + i32.from(mixed[0]))
+    }
+    Out.print("built")
+}

@@ -343,7 +343,8 @@ export struct Program {
 export struct Limits {
     /// How many instances a program has at most.
     pub instance_count_max: usize,
-    /// How many steps of the interpreter one comptime value takes at most.
+    /// How much work of the interpreter one comptime value takes at most: a statement or the end of a block
+    /// each, and the bytes that take as long to write.
     pub fuel: u64,
     /// How many turns the `comptime for` loops of one body are unrolled to at most.
     pub turn_count_max: usize,

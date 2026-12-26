@@ -29,7 +29,6 @@ struct Implementation {
     Function *methods;
     Implementation *next, *next_block;
 };
-typedef struct Solution Solution;
 typedef struct ObjectType ObjectType;
 struct Trait {
     const Item *item;
@@ -44,7 +43,9 @@ struct Trait {
     // The bound that was last followed to this trait, and the next trait that it leads to.
     const Bound *reached_by;
     Trait *next_reached;
-    size_t order;
+    // `order` is of an effect among those of the program, and `read_by` the last question of what a
+    // type holds that read the trait.
+    size_t order, read_by;
     bool exclusive;
     Solution **solutions;
 };
@@ -94,6 +95,7 @@ typedef struct {
     Generics args;
     bool explicit_impl;
 } ImplMatch;
+Type project_type(const Bound *goal, const char *name, const Node *node);
 bool builtin_trait(const Bound *goal);
 ImplMatch matching_impl(Arena *arena, const Bound *goal);
 Selection select_impl(Arena *arena, const Bound *goal);

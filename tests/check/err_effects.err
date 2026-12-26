@@ -178,3 +178,6 @@ src/main.hype:182:16: error: expected a value
 src/main.hype:183:5: error: expected a value
     Fs.read
     ^^
+src/main.hype:188:15: error: `i32` does not implement `Fs`
+    with Fs = 1_i32 { load("a.toml").drop() }
+              ^^^^^

@@ -174,3 +174,17 @@ fn narrow(n: u2, is_set: bool) -> i32 {
         1, true => 4,
     }
 }
+
+// A side of one `|` is told of whatever those of another beside it do, with what takes its values: an arm
+// before, or the side that stands in its place.
+struct Two { x: i32, y: i32 }
+fn beside(two: Two) -> i32 {
+    match two {
+        Two(x: 1, ..) => 1,
+        Two(x: 1 | 2, y: 3 | 3) => 2,
+        Two(x: 1 | 2, y: 4 | 5) => 3,
+        Two(x: 7 | 7, y: 3 | 4) => 4,
+        Two(x: (8 | 9) | (8 | 5), y: 3 | 4) => 5,
+        _ => 0,
+    }
+}

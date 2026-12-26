@@ -69,3 +69,11 @@ fn passes_structs(points: Array3) -> Point {
     let point = unsafe { moved(mirrored, points.move()) }
     unsafe { mirrored(point.move(), 1) }
 }
+
+extern fn of_u8(p: *u8) -> i32 { 1 }
+fn same[T](f: extern fn(*T) -> i32) -> extern fn(*T) -> i32 { f }
+
+// What the function takes is known once it is given.
+fn kept_of_u8() {
+    let kept = Some(same(of_u8))
+}

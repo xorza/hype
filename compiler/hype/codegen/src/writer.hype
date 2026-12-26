@@ -19,7 +19,7 @@ use ir.verify.{Stage, Verify, verify}
 use link.frame.{Caller, SavedReg}
 use link.variable.ShownSpan
 use locate.{Known, Locator, NamedSpan}
-use machine.{Machine, Main, Start, Status, Then}
+use machine.{BranchForm, Machine, Main, Start, Status, Then}
 use names.{Item, Names}
 use plan.Plan
 use registers.Registers
@@ -312,7 +312,7 @@ impl[M: Machine] Writer[M] {
     fn write(self: &mut Self, job: Job, item: Item) -> Result[(), CodegenError] {
         let program = job.program
         let system = job.system
-        self.asm.clear()
+        self.asm.clear(BranchForm.Near)
         match item {
             .Start => {
                 let is_linked = system == System.Linux && job.functions.calls_library
@@ -377,14 +377,18 @@ impl[M: Machine] Writer[M] {
                     names: &mut self.names,
                     buffers: &mut self.buffers,
                 )
-                emitter.emit()
+                for form in &[BranchForm.Near, BranchForm.Far] {
+                    emitter.asm.clear(*form)
+                    emitter.emit()
+                    if emitter.asm.finish() {
+                        return Ok(())
+                    }
+                }
+                fail CodegenError.FunctionTooLarge(instance)
             },
         }
         if !self.asm.finish() {
-            match item {
-                .Instance(value) => fail CodegenError.FunctionTooLarge(value),
-                _ => { panic("the runtime is a few instructions") },
-            }
+            panic("the runtime is a few instructions")
         }
         Ok(())
     }

@@ -38,6 +38,8 @@ pub(parent) struct Memory {
     /// The bytes of the live allocations together, and [`Memory::CALL_BYTES`] for each call
     /// that runs.
     live_bytes: u64,
+    /// The bytes written that no step was taken for yet.
+    work: u64,
     /// How many lives have begun, the next one's number.
     lives: u64,
     /// The heap's blocks, live and freed, which a block begins in again.
@@ -165,19 +167,6 @@ impl Allocation {
         to.is_set[start..end].copy_from(&from.is_set[source.start()..source.end()])
     }
 
-    /// Copies the bytes `source` to `dest`, which may overlap it, and whether each is set.
-    fn copy_within(self: &mut Self, source: Run, dest: Run) {
-        assert(source.len() == dest.len())
-        for nth in 0..source.len() {
-            // From the end they move away from, so none is written before it is read.
-            let nth = if dest.start() <= source.start() { nth } else { source.len() - 1 - nth }
-            let byte = self.bytes[source.start() + nth]
-            self.bytes[dest.start() + nth] = byte
-            let is_set = self.is_set[source.start() + nth]
-            self.is_set[dest.start() + nth] = is_set
-        }
-    }
-
     /// One of no bytes, in no life yet.
     fn new(heap: Heap) -> Self {
         Allocation(
@@ -233,6 +222,9 @@ pub(parent) comptime BYTES_MAX: u64 = 8 * 1024 * 1024
 /// deep here as its executable does.
 pub(parent) comptime CALL_BYTES: u64 = 16
 
+/// How many bytes written cost as much as a step: about as long as one takes.
+comptime STEP_BYTES: u64 = 64
+
 comptime POINTER_SIZE: u64 = POINTER.size
 
 /// The bytes the heap's blocks take together. An executable's heap may take as many
@@ -255,6 +247,7 @@ impl Memory {
             allocations: Vec.new(heap),
             live_count: 0,
             live_bytes: 0,
+            work: 0,
             lives: 0,
             heap: Vec.new(heap),
             heap_free: Vec.new(heap),
@@ -299,6 +292,13 @@ impl Memory {
         }
         self.live_bytes -= CALL_BYTES
         self.live_count = first
+    }
+
+    /// How many steps the next one costs: one, and one more for each [`STEP_BYTES`] written since the last.
+    pub(parent) fn take_cost(self: &mut Self) -> u64 {
+        let cost = 1 + self.work / STEP_BYTES
+        self.work %= STEP_BYTES
+        cost
     }
 
     /// Whether nothing is held: no data, and no call runs.
@@ -347,6 +347,7 @@ impl Memory {
             fail Full()
         }
         self.live_bytes += layout.size
+        self.work += layout.size
         let size = usize.from(layout.size)
         let id = self.begin()
         let allocation = &mut self.allocations[id.index()]
@@ -402,6 +403,7 @@ impl Memory {
             fail Full()
         }
         self.heap_bytes += layout.size + BLOCK_BYTES
+        self.work += layout.size
         let id = self.heap_free.pop() else {
             self.heap.push(Allocation.new(self.on))
             AllocationId.new(self.heap.len() - 1)
@@ -474,6 +476,7 @@ impl Memory {
         assert(allocation.index() < self.live_count)
         let life = self.begin_life()
         let allocation = &mut self.allocations[allocation.index()]
+        self.work += allocation.size()
         for is_set in &mut allocation.is_set {
             *is_set = false
         }
@@ -780,6 +783,7 @@ impl Memory {
         if size == 0 {
             return Ok(())
         }
+        self.work += size
         let end = from.offset + size
         mut carried = replace(&mut self.carried, Vec.new(self.on))
         carried.clear()
@@ -792,7 +796,10 @@ impl Memory {
             }
         }
         if from.base == to.base {
-            self.allocation_mut(to.base).copy_within(source, dest)
+            let allocation = self.allocation_mut(to.base)
+            let (start:, end:) = (start: source.start(), end: source.end())
+            allocation.bytes.as_mut_slice().copy_within(start..end, dest.start())
+            allocation.is_set.as_mut_slice().copy_within(start..end, dest.start())
         } else {
             // Out of the memory while it is written to, as the other is read beside it.
             let nothing = Allocation.new(self.on)

@@ -6,7 +6,7 @@ use core.vec.Vec
 use program.reported.Reported
 use program.ty.{InferVar, TyId, TyKind, VarKind}
 use program.types.Types
-use syntax.number_type.IntType
+use syntax.number_type.{IntType, U8}
 use value.{Value, ValueId}
 
 /// The types of one body's number literals and generic arguments that nothing has stated
@@ -98,4 +98,46 @@ impl InferTable {
         assert(slot is None)
         *slot = Some(to)
     }
+}
+
+test "each variable on the way to a type is bound to it" fn(heap: Heap) {
+    mut types = Types.new(heap)
+    mut table = InferTable.new(heap)
+    let u8_ty = types.intern(TyKind.Int(U8))
+    let vars = [
+        table.fresh(VarKind.Any, &mut types),
+        table.fresh(VarKind.Any, &mut types),
+        table.fresh(VarKind.Int, &mut types),
+    ]
+    let free = table.fresh(VarKind.Any, &mut types)
+    let var = |ty: TyId| match types[ty] {
+        .Infer(var) => var,
+        _ => panic("it is a variable"),
+    }
+    table.bind(var(vars[0]), vars[1])
+    assert(table.resolve(&types, vars[0]) == vars[1])
+    table.bind(var(vars[1]), vars[2])
+    table.bind(var(vars[2]), u8_ty)
+    assert(table.resolve(&types, vars[0]) == u8_ty)
+    assert(table.vars.as_slice() == &[Some(u8_ty), Some(u8_ty), Some(u8_ty), None])
+    assert(table.resolve(&types, free) == free)
+    assert(table.resolve(&types, u8_ty) == u8_ty)
+}
+
+test "a value is what its variables lead to, or the error at their end" fn(heap: Heap) {
+    mut values: Interner[Value] = Interner.new(heap)
+    mut table = InferTable.new(heap)
+    let three = values.intern(Value.Int(ty: IntType.Usize, bits: 3))
+    let first = table.fresh_value(IntType.Usize, &mut values)
+    let second = table.fresh_value(IntType.Usize, &mut values)
+    let third = table.fresh_value(IntType.Usize, &mut values)
+    let fourth = table.fresh_value(IntType.Usize, &mut values)
+    table.bind_value(0, Ok(second))
+    assert(table.resolve_value(&values, first) == Ok(second))
+    table.bind_value(1, Ok(three))
+    assert(table.resolve_value(&values, first) == Ok(three))
+    table.bind_value(2, Ok(fourth))
+    table.bind_value(3, Err(Reported()))
+    assert(table.resolve_value(&values, third) == Err(Reported()))
+    assert(table.resolve_value(&values, three) == Ok(three))
 }

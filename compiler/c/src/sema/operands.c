@@ -163,6 +163,6 @@ void copy_value(Cells dest, const Mir *mir, const Stack *stack, const Operand *v
         const uint64_t bits = typed_bits(stack->storage, from, value->type, layout.size);
         put_number(dest, layout.size, stored_bits(value->type, bits));
     } else {
-        transfer(dest, from, layout.size);
+        transfer(stack->storage, dest, from, layout.size);
     }
 }

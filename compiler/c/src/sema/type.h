@@ -244,6 +244,9 @@ struct Record {
     Record *instances;
     enum { UNREAD, ORDERING_LAYOUT, LAYOUT_ORDERED, READING, COMPLETE } state;
     bool unfilled;
+    // The last question of what a type holds that read its fields, as what an argument holds or
+    // not.
+    size_t read_by[2];
 };
 
 // Finds the fields of an instance, or lays out a tuple or a declaration with parameters.
@@ -251,12 +254,14 @@ void fill(Record *record);
 // The record of a type with what its fields say. An instance is filled when it is first asked for,
 // as what stands behind a pointer may have no end:
 //     struct Tree[T] { next: Option[&Tree[(a: T, b: T)]] }
-static inline const Record *whole_record(Type type) {
-    const Record *record = record_if_any(type);
-    if (record && record->unfilled) {
+static inline Record *whole_record(Type type) {
+    if (!record_if_any(type)) {
+        return NULL;
+    }
+    if (type.data.record->unfilled) {
         fill(type.data.record);
     }
-    return record;
+    return type.data.record;
 }
 static inline const Record *record_of(Type type) {
     (void)named_record(type);

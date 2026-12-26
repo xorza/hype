@@ -1514,6 +1514,42 @@ fn the_check_of_a_long_function_takes_memory_by_its_length() {
     }
 }
 
+/// A function of 1.2 MB of code for aarch64 is built, though a conditional branch across it reaches 1 MiB: a thousand
+/// lines copy a row of 128 bytes 16 times each. The test it begins with goes past them all, and each check of an index to
+/// the panics after them.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_function_is_longer_than_a_conditional_branch_reaches() {
+    let mut text = String::from(
+        "//- package\nname = \"corpus.far\"\nallow_unsafe = [\"hype.std\"]\ndependencies = (std: (path: \"../library/std\"))\n\
+         //- main\nuse core.panic.assert\n\ncomptime Rows = Array[Array[u64, 16], 16]\n\n\
+         @cold\nfn long(rows: &mut Rows, is_on: bool, at: usize) -> u64 {\n    if is_on {\n",
+    );
+    for nth in 0..1_000 {
+        writeln!(
+            text,
+            "        let r{nth} = rows[at + {}]\n        *rows = [{}]",
+            nth % 7,
+            vec![format!("r{nth}"); 16].join(", ")
+        )
+        .unwrap();
+    }
+    text.push_str(
+        "    }\n    rows[3][2]\n}\n\nfn main() {\n    \
+         let row = [5_u64, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]\n    \
+         mut other = row\n    other[2] = 9\n    \
+         mut rows = [other, row, row, row, row, row, row, row, row, row, row, row, row, row, row, row]\n    \
+         assert(long(&mut rows, false, 0) == 5)\n    assert(long(&mut rows, true, 0) == 9)\n}\n",
+    );
+    library_beside("self/far");
+    let program = Program::of_case("self/far", "far", &text);
+    for (target, _) in TARGETS {
+        let args = ["build", "--target", target, &program.name];
+        assert_eq!(transcript(hype(&program.above, &args)), "--- status 0\n");
+    }
+    assert_eq!(ended(&mut program.native(), &program.above), printed(""));
+}
+
 /// A body that awaits 2,000 calls is built in 120 MB, with 150 bytes a call for a debugger, and goes on after each where it left off: every
 /// third gives its value at once, so a place is come to from the call before it too. On one processor,
 /// as each more has a thread and memory of its own. Only Linux holds a process to that.

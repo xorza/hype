@@ -548,14 +548,6 @@ A case in `tests/run/` is held by both compilers, and the bootstrap writes its `
 
 ### Programs that are built wrong
 
-#### backend-5. Leave out a dead part with a loop that has two entries
-Files: `ir/src/rewrite.hype`, `ir/src/writer.hype`, `tests/run/dead_waits.hype`, `tests/run/dead_waits.out`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `ir/src/rewrite.hype:226`: a block that no written way leads to is still written where a later block leads to it, for the sake of functions that wait. That later block may be dead itself. A dead loop with two entries, as a function that waits in a loop has, is then written. The compiler panics with "a block that is led to is written" or, by reading, builds
-      a live block without its code. Target: `Rewriter.block` returns at its start where `id != ENTRY` and the block right above it, `self.dominators.above(id)`, was not written. `ir/src/writer.hype:109`: `Writer.start` asserts that the block before it was ended, so the second result stops the compiler and is not built.
-      Test: `tests/run/dead_waits.hype` has the head of `tests/run/async_frames.hype`, a function `is_on` that gives `false`, and two `@cold` functions. Each calls, `if is_on()`, a function that runs a closure which waits three times in a loop: one resumes it until it is over, the other once. It prints `7 7`, what each gives where `is_on` does not
-      hold. Today each of the two stops the compiler. In `ir/src/rewrite.hype` a unit test over `dominators.graph(heap, &[&[1, 2], &[], &[3, 4], &[4], &[3]])`, whose first test always holds: 2, 3 and 4 are dead, and one block is left, which ends in `Stop`.
-
 ### Import cycles of `link` and `codegen`
 
 #### backend-6. Part the object from what writes it
@@ -590,7 +582,7 @@ Moves alone.
 
 #### backend-9. Hold each step of `ir` to what a function does
 Files: `ir/src/run.hype`, `ir/src/run/tests.hype`, `ir/src/writer.hype`, `ir/src/thread.hype`, `ir/src/search.hype`, `ir/src/dominators.hype`
-Needs: backend-5      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `ir/src/writer.hype:467`: `eval` runs one block for the tests of the writer, and no test runs a function over its blocks. No step that changes ways has a unit test. Target: `ir/src/run.hype` as in section 2. The tests of the writer use `trace`, and `eval` goes.
       Test: a function that adds 1 to a slot in a loop until it is its parameter, then calls with it: for 3, `Returned([3])` with one call `[3]`; for a limit of steps too small, `OutOfSteps`; a check that fails, `Panicked(Overflow)` and no later call.
 - [ ] `ir/src/thread.hype`, `rewrite.hype`, `joins.hype`, `search.hype`, `inline.hype`: nothing holds that they keep what a function does. Target: `ir/src/run/tests.hype`. `random_form` makes 10 blocks with two parameters. A test compares a parameter or a constant with a constant from 0 to 3 by `Eq`, `Ne` or `Below`. A block may write a slot, read it, call with its number, or check. Half of the forms lead forward only, half anywhere.
@@ -666,31 +658,12 @@ Needs: nothing      Waits for the owner: nothing
       `rbp`, whose code goes through `add_framed`. LLVM reads that record as [`*(Register + BasePointerOffset) + OffsetInUDT`](https://llvm.org/doxygen/classllvm_1_1codeview_1_1DefRangeRegisterRelIndirSym.html), which is what the register form here writes. Test: the test "a variable is told of by each place of each part" gets a place `At(Address(base: .Caller, offset: -40, loads: [16, 0, 0], load_count: 1))`: the
       record has kind 0x1177, register 334, offset -24 and 16 past it. By reading for the debugger itself: that needs Windows, by `cargo gate-debug`.
 
-#### backend-17. Pass many words in time that grows with their number
-Files: `codegen/src/moves.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `codegen/src/moves.hype:95`, `:146`: each move asks all others whether they read the place it goes to, also a move to the stack, whose place nothing reads. A struct of 64,000 words passed to C by value takes 1.2 s, one of 16,000 takes 0.1 s, and one of a MiB, which the frame allows, some 5 s by that rule. Target: `Moves.passed`, written first in one pass. `list` holds what goes to registers and to the memory of a block's parameters.
-      Test: 3 moves to the stack beside a ring of two registers give the three `Pass` first, then `scratch <- a`, `a <- b`, `b <- scratch`. 100,000 moves to the stack are written within the second that a test may take: the old way needs 5 * 10^9 comparisons.
-
 #### backend-18. Say that debug info is too large, and leave room for its length
 Files: `link/src/dwarf.hype`, `link/src/dwarf/functions.hype`, `link/src/dwarf/types.hype`, `link/src/dwarf/frames.hype`, `link/src/file.hype`
 Needs: backend-7      Waits for the owner: nothing
 - [ ] `link/src/dwarf/functions.hype:133`: where the parts of `.debug_info`, `.debug_rnglists` or `.debug_loclists` pass 4 GiB together, an addition stops the compiler, and the message "the program is too large for one executable" never comes. By reading; it needs a program some 340 times the compiler. Target: `functions.put` returns `Result[(), LinkError]` and compares the three sums of the parts' lengths with 0xffff_fff0 before it joins them.
       `types.put` checks its own length at its end. Test: the sum is a function of its own, `fn joined_len(lens: &[usize]) -> Result[usize, LinkError]`: of 0xffff_ffef `Ok`, of 0xffff_0000 and 0xfff0 `TooLarge`.
 - [ ] `link/src/dwarf.hype:182`: `with_len` copies each section, some 21 MB for the compiler, to put four bytes before it. Six places add those four bytes to each offset ahead of time. Target: `File.begin_section` and `File.end_section`; `with_len`, `LEN_LEN` in the offsets and the parameter `before` go, and `link/src/dwarf/frames.hype:187` uses the same two. Test: the bytes of the debug file do not change; `end_section` after 5 bytes writes 5 low byte first.
-
-#### backend-19. Let a function for aarch64 be as long as elsewhere
-Files: `codegen/src/aarch64/assembler.hype`, `codegen/src/machine.hype`, `codegen/src/writer.hype`, `codegen/src/error.hype`, `codegen/AGENTS.md`, `compiler/hype/driver/src/executable.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `codegen/src/aarch64/assembler.hype:834`: a function in which a conditional branch does not reach is an error for aarch64 alone. The checks' panics stand after the last block, so in a function past 1 MiB the first check is out of reach. Target: `BranchForm`. In `Far`, `branch_when` leaves two words, and `write_branches` writes the negated condition over the next instruction and then a `b`. `finish` says `TooFar`, and `Writer.write` emits
-      again with the same plan and frame. The error stays for 128 MiB. Test: in `codegen/src/aarch64/assembler.hype:1368`, 2^18 - 2 instructions between a branch and its label are short, 2^18 - 1 say `TooFar`, and in `Far` the two words are `b.ne +8` and `b` over 2^18 instructions. `tests/run/` gets no case, as such a source has megabytes; a test in `tests/harness/tests/hype/self_hosted.rs` beside
-      `the_check_of_a_long_function_takes_memory_by_its_length` builds one with a generated function for each target. `codegen/AGENTS.md:78` states the new limit.
-
-#### backend-20. Bound what inlining adds to the stack of a recursive function
-Files: `ir/src/inline.hype`, `ir/AGENTS.md`, `tests/ir/inlined.hype`, `tests/ir/inlined.ir`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `ir/src/inline.hype:213`: `pick` adds up the size of what goes into a function and not its memory. A function that calls itself, with four calls of one that keeps 960 bytes, gets four slots of 960 bytes, held through each level. Target: `memory`, added up beside `size`. In a function of a ring what goes in has at most `MEMORY_MAX` together. `ir/AGENTS.md:162` says so. Test: `tests/ir/inlined.hype` gets `deep` with four calls of `kept`, 960 bytes each: its form has one
-      slot of 960 bytes and three calls, as 960 + 960 is past 1,024. The same body in a function that does not call itself has four slots.
 
 ### Structure
 

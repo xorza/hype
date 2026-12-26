@@ -330,14 +330,17 @@ Expr *with_effect(Checker *c, const Node *n, Type want, Expect expect) {
         return make_expr(c, n, LITERAL, unknown, NULL);
     }
     const Bound goal = goal_for(c->arena, effect, value->type);
-    (void)check_requirement(c, source, &goal);
+    const bool given = check_requirement(c, source, &goal);
     Binding *outer = c->bindings;
     Binding *stored = bind_name(c, name->last, value->type);
     stored->effect = effect;
     Expr *pattern = make_expr(c, source, BOUND, value->type, NULL);
     pattern->value.binding = stored;
     Expr *ref = borrow(c, source, binding(c, source, stored), SHARED_REF);
-    Binding *current = bind_name(c, name->last, ref->type);
+    // What is no implementation is told of once: the body is checked as with one that is hidden.
+    const Type in_force =
+        given ? ref->type : reference_to(c->arena, SHARED_REF, erased(c->arena, effect));
+    Binding *current = bind_name(c, name->last, in_force);
     current->effect = effect;
     Expr *start = make_expr(c, n, LET, (Type){.name = "()", .kind = UNIT}, ref);
     start->value.binding = current;

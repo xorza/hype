@@ -72,8 +72,11 @@ use program.signature.Signature
 use program.solve.{normalize_in, own_assoc_bounds}
 use program.specialize.reflects
 use program.subst.fill
+use program.tests.{empty_program, file}
 use program.trait_ref.BoundedAssoc
-use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind}
+use program.ty.{
+    Arg, ArgsId, AssocTy, DynTy, FnTy, InferVar, TupleField, TyId, TyKind, TysId, VarKind,
+}
 use program.types.NODES_MAX
 use program.used_effect.{Passing, written_count}
 use resolve.{Local, Named, Resolver}
@@ -86,6 +89,7 @@ use resolve.types.reference
 use source.span.Location
 use syntax.function.Function
 use syntax.node.{Linkage, Mutability, NodeId, NodeList, Safety}
+use syntax.number_type.{IntType, U8}
 use syntax.token.{TokenId, TokenKind}
 use value.Value
 
@@ -568,16 +572,13 @@ impl Checker {
         settle_put_off(self)
         settle_asked(self)
         assert(self.body.put_off.is_empty())
-        // Every literal and every argument has its type by now, so no type is a variable
-        // past this.
         for expr in self.body.exprs.ids() {
-            let ty = self.resolved(self.body.tys[expr])
+            let ty = self.settled(self.body.tys[expr])
             let ty = self.bounded(ty, self.body.nodes[expr])
             self.body.tys[expr] = ty
-            assert(!(self.kind(self.body.tys[expr]) is .Infer(..)))
             match self.body.exprs[expr] {
                 .Call(generics:, ..) => {
-                    match self.resolved_args(generics) {
+                    match self.settled_args(generics) {
                         Ok(resolved) => {
                             let generics = match &mut self.body.exprs[expr] {
                                 .Call(generics:, ..) => generics,
@@ -588,7 +589,7 @@ impl Checker {
                         Err(_) => self.body.tys[expr] = self.error,
                     }
                 },
-                .Constant(def:, generics:) => match self.resolved_args(generics) {
+                .Constant(def:, generics:) => match self.settled_args(generics) {
                     Ok(generics) => {
                         self.body.exprs[expr] = Expr.Constant(def:, generics:)
                         settle_constant(self, expr, def, generics)
@@ -600,11 +601,11 @@ impl Checker {
         }
         check_variadic(self)
         for binding in self.body.bindings.ids() {
-            let ty = self.resolved(self.body.bindings[binding].ty)
+            let ty = self.settled(self.body.bindings[binding].ty)
             self.body.bindings[binding].ty = ty
         }
         for pat in self.body.pats.ids() {
-            let ty = self.resolved(self.body.pat_tys[pat])
+            let ty = self.settled(self.body.pat_tys[pat])
             self.body.pat_tys[pat] = ty
         }
         settle_closures(self)
@@ -948,6 +949,27 @@ impl Checker {
         self.push(Expr.Error, self.error, node)
     }
 
+    /// The type `ty` stands for as the body ends. A variable in it is what nothing states, which is
+    /// told of, and makes the type an error: past this no type holds one.
+    fn settled(self: &mut Self, ty: TyId) -> TyId {
+        let ty = self.resolved(ty)
+        if self.names.program.types.facts(ty).holds_infer {
+            self.names.program.assert_reported()
+            return self.error
+        }
+        ty
+    }
+
+    /// As [`settled`](Self::settled), for generic arguments: an error where one is.
+    fn settled_args(self: &mut Self, args: ArgsId) -> Result[ArgsId, Reported] {
+        let args = self.resolved_args(args)?
+        if self.names.program.types.args_facts(args).holds_infer {
+            self.names.program.assert_reported()
+            fail Reported()
+        }
+        args
+    }
+
     /// The list of the expressions pushed on the stack since it was `mark` long.
     pub fn take_list(self: &mut Self, mark: usize) -> IdList[Expr] {
         let list = self.body.lists.push(&self.walk.stack[mark..])
@@ -1018,19 +1040,14 @@ impl Checker {
                 Err(_) => self.error,
             },
             .Fn(FnTy(head:, params:, ret:, given:, given_params:)) => {
-                let count = self.names.program.types.lists.get(params).len()
-                mut resolved = Vec.new(self.heap)
-                for nth in 0..count {
-                    let param = self.names.program.types.lists.get(params)[nth]
-                    resolved.push(self.resolved(param))
-                }
+                let resolved = self.resolved_list(params)
                 let given = settled_given(self, ret, given)
                 let ret = self.resolved(ret)
-                if resolved.contains(&self.error) || ret == self.error {
+                let declared = params
+                let params = resolved catch _ { return self.error }
+                if ret == self.error {
                     return self.error
                 }
-                let declared = params
-                let params = self.names.program.types.lists.intern(resolved.as_slice())
                 let program = &mut *self.names.program
                 let given_params = given_params_through(program, declared, given_params, params)
                 self.names.intern(TyKind.Fn(FnTy(head:, params:, ret:, given:, given_params:)))
@@ -1058,6 +1075,19 @@ impl Checker {
                     self.names.intern(TyKind.Slice(resolved))
                 },
             },
+            .ExternFn(params:, ret:) => {
+                let resolved = self.resolved_list(params)
+                let resolved_ret = self.resolved(ret)
+                match resolved {
+                    Ok(_) if resolved_ret == self.error => self.error,
+                    Ok(resolved) => if resolved == params && resolved_ret == ret {
+                        ty
+                    } else {
+                        self.names.intern(TyKind.ExternFn(params: resolved, ret: resolved_ret))
+                    },
+                    Err(_) => self.error,
+                }
+            },
             // What its arguments are known as may name the impl that states it.
             .Assoc(AssocTy(item:, args:)) => match self.resolved_args(args) {
                 Ok(resolved) => {
@@ -1069,8 +1099,32 @@ impl Checker {
                 },
                 Err(_) => self.error,
             },
-            _ => ty,
+            .Bool |
+            .Char |
+            .Int(..) |
+            .Float(..) |
+            .Unit |
+            .NeverTy |
+            .StrTy |
+            .Param(..) |
+            // The arguments of a closure are the parameters of what it is written in.
+            .Closure(..) |
+            .Infer(..) |
+            .Error => ty,
         }
+    }
+
+    /// The types of a list, each resolved: an error where one is.
+    fn resolved_list(self: &mut Self, tys: TysId) -> Result[TysId, Reported] {
+        mut resolved = Vec.new(self.heap)
+        for nth in 0..self.names.program.types.lists.get(tys).len() {
+            let ty = self.names.program.types.lists.get(tys)[nth]
+            resolved.push(self.resolved(ty))
+        }
+        if resolved.contains(&self.error) {
+            fail Reported()
+        }
+        self.names.program.types.lists.intern(resolved.as_slice())
     }
 
     /// Generic arguments as far as they are known now, each resolved: an error where one is.
@@ -1449,4 +1503,21 @@ impl Checker {
             Err(reported) => Some((named: Err(reported), stated: StatedArgs.Unstated)),
         }
     }
+}
+
+test "a type with a variable in it is an error as a body ends" fn(heap: Heap) {
+    (mut program:, let package:) = empty_program(heap)
+    let text = "fn main() { missing() }"
+    let module = program.add_module(package, &["main"], file(heap, "src/main.hype", text))
+    program.check()
+    mut checker = Checker.new(&mut program, module)
+    let types = &mut checker.names.program.types
+    let var = checker.body.infer.fresh(VarKind.Any, types)
+    let len = types.values.intern(Value.Int(ty: IntType.Usize, bits: 2))
+    let row = types.intern(TyKind.ArrayTy(elem: var, len:))
+    let byte = types.intern(TyKind.Int(U8))
+    let bytes = types.intern(TyKind.ArrayTy(elem: byte, len:))
+    assert(checker.settled(row) == checker.error)
+    checker.body.infer.bind(InferVar(kind: VarKind.Any, index: 0), byte)
+    assert(checker.settled(row) == bytes)
 }

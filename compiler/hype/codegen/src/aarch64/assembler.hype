@@ -28,7 +28,9 @@ use ir.simplify.{constant, may_panic}
 use link.file.put_u32_at
 use link.object.FUNCTION_ALIGN
 use link.relocation.RelocationKind
-use machine.{BranchStep, Machine, Main, Mem, Place, Places, Start, Step, fp, given, given_fp}
+use machine.{
+    BranchForm, BranchStep, Machine, Main, Mem, Place, Places, Start, Step, fp, given, given_fp,
+}
 use names.{Named, Names}
 use reg.{FpReg, Reg}
 use registers.{AnyReg, NO_REGS, Need, Needs, RegSet, Registers}
@@ -40,13 +42,15 @@ use system.System
 use width.Width
 
 /// The instructions of one function, and the branches in them that wait for their labels.
-pub struct A64Assembler { pub(parent) code: Code, branches: Vec[Branch] }
+pub struct A64Assembler { pub(parent) code: Code, branches: Vec[Branch], form: BranchForm }
 
 /// A branch written before its label's place is known.
 @derive(Copy)
 struct Branch {
     /// Where the instruction is, in bytes.
     at: usize,
+    /// It is a branch over the one after it by the negated condition, and that one is always taken.
+    is_far: bool,
     when: When,
     to: Label,
 }
@@ -130,7 +134,7 @@ fn base_need(function: &Function, value: ValueId) -> Need {
 
 impl Machine for A64Assembler {
     fn new(heap: Heap) -> Self {
-        A64Assembler(code: Code.new(heap), branches: Vec.new(heap))
+        A64Assembler(code: Code.new(heap), branches: Vec.new(heap), form: BranchForm.Near)
     }
 
     /// `x18` is a system's own on macOS and Windows, and a callee keeps the low halves of `v8` to
@@ -247,7 +251,8 @@ impl Machine for A64Assembler {
         &mut self.code
     }
 
-    fn clear(self: &mut Self) {
+    fn clear(self: &mut Self, form: BranchForm) {
+        self.form = form
         self.code.clear()
         self.branches.clear()
     }
@@ -626,6 +631,15 @@ impl When {
             .Zero(is_zero:, reg:) => When.Zero(is_zero: !is_zero, reg:),
         }
     }
+
+    /// The branch over this many instructions, itself among them.
+    fn branch(self: Self, offset: i64) -> Inst {
+        match self {
+            .Always => Inst.B(offset),
+            .If(cond) => Inst.BCond(cond:, offset:),
+            .Zero(is_zero:, reg:) => Inst.Cbz(is_zero:, rt: reg, offset:),
+        }
+    }
 }
 
 impl A64Assembler {
@@ -649,9 +663,12 @@ impl A64Assembler {
 
     pub(parent) fn branch_when(self: &mut Self, when: When, to: Label) {
         let at = self.code.here()
-        self.branches.push(Branch(at:, when:, to:))
-        // The instruction is written by `write_branches`, when every label has its place.
-        self.code.bytes.push_all(&[0, 0, 0, 0])
+        let is_far = self.form == BranchForm.Far && !(when is .Always)
+        self.branches.push(Branch(at:, is_far:, when:, to:))
+        // The instructions are written by `write_branches`, when every label has its place.
+        for _ in 0..if is_far { 2_usize } else { 1 } {
+            self.push(Inst.Udf)
+        }
     }
 
     /// `rd = rn + offset` or `rd = rn - offset`, for an offset below 2^24: one instruction
@@ -832,19 +849,21 @@ impl A64Assembler {
 
     /// Writes every branch, now that every label has its place: whether each reaches it.
     fn write_branches(self: &mut Self) -> bool {
-        for branch in &self.branches {
-            let to = self.code.place(branch.to)
-            let offset = (i64.from(to) - i64.from(branch.at)) / 4
-            let reach = if branch.when is .Always { BRANCH_REACH } else { COND_REACH }
+        for Branch(at:, is_far:, when:, to:) in &self.branches {
+            let to = self.code.place(*to)
+            let bytes = self.code.bytes.as_mut_slice()
+            let (at:, when:) = if *is_far {
+                put_u32_at(bytes, *at, when.negated().branch(2).word())
+                (at: *at + 4, when: When.Always)
+            } else {
+                (at: *at, when: *when)
+            }
+            let offset = (i64.from(to) - i64.from(at)) / 4
+            let reach = if when is .Always { BRANCH_REACH } else { COND_REACH }
             if offset < -reach || offset >= reach {
                 return false
             }
-            let inst = match branch.when {
-                .Always => Inst.B(offset),
-                .If(cond) => Inst.BCond(cond:, offset:),
-                .Zero(is_zero:, reg:) => Inst.Cbz(is_zero:, rt: reg, offset:),
-            }
-            put_u32_at(self.code.bytes.as_mut_slice(), branch.at, inst.word())
+            put_u32_at(bytes, at, when.branch(offset).word())
         }
         true
     }
@@ -1346,10 +1365,12 @@ test "an address is any distance from its base" fn(heap: Heap) {
     holds(&asm, &expected)
 }
 
-/// Whether a function of one conditional branch over `gap` instructions, ahead or back, is written.
+/// The first two words of a function of one conditional branch over `gap` instructions, or the last two where
+/// it goes back over them, or `None` where the branch does not reach.
 @when(test)
-fn conditional(heap: Heap, gap: usize, is_ahead: bool) -> bool {
+fn conditional(heap: Heap, form: BranchForm, gap: usize, is_ahead: bool) -> Option[Array[u32, 2]] {
     mut asm = A64Assembler.new(heap)
+    asm.clear(form)
     let to = asm.code.label()
     if is_ahead {
         asm.branch_if(Cond.Eq, to)
@@ -1362,14 +1383,34 @@ fn conditional(heap: Heap, gap: usize, is_ahead: bool) -> bool {
     } else {
         asm.branch_if(Cond.Eq, to)
     }
-    asm.finish()
+    let size = asm.code.here()
+    if !asm.finish() {
+        return None
+    }
+    let at = if is_ahead { 0 } else { size - 8 }
+    let word = |at: usize| {
+        mut word = 0_u32
+        for nth in 0..4_usize {
+            word |= u32.from(asm.code.bytes[at + nth]) << 8 * u32.from(nth)
+        }
+        word
+    }
+    Some([word(at), word(at + 4)])
 }
 
-test "a conditional branch reaches 1 MiB each way" fn(heap: Heap) {
+test "a conditional branch reaches 1 MiB each way, and a far one more" fn(heap: Heap) {
     // 19 bits with a sign: 2^18 - 1 instructions ahead, with the branch itself one of
     // them, and 2^18 back.
-    assert(conditional(heap, (1 << 18) - 2, true))
-    assert(!conditional(heap, (1 << 18) - 1, true))
-    assert(conditional(heap, 1 << 18, false))
-    assert(!conditional(heap, (1 << 18) + 1, false))
+    let most = 1_usize << 18
+    let near = |gap: usize, is_ahead: bool| conditional(heap, BranchForm.Near, gap, is_ahead)
+    let equal = |offset: i64| Inst.BCond(cond: Cond.Eq, offset:).word()
+    assert(near(most - 2, true) == Some([equal(i64.from(most) - 1), 0]))
+    assert(near(most - 1, true) == None)
+    assert(near(most, false) == Some([0, equal(-i64.from(most))]))
+    assert(near(most + 1, false) == None)
+    // Over the branch that is always taken, which counts from itself.
+    let far = |gap: usize, is_ahead: bool| conditional(heap, BranchForm.Far, gap, is_ahead)
+    let over = Inst.BCond(cond: Cond.Ne, offset: 2).word()
+    assert(far(most - 1, true) == Some([over, Inst.B(i64.from(most)).word()]))
+    assert(far(most + 1, false) == Some([over, Inst.B(-i64.from(most) - 2).word()]))
 }

@@ -200,6 +200,7 @@ void note_instance(const Function *f, size_t first) {
         issue->note_count += count;
     }
 }
+enum { INSTANCE_COUNT_MAX = 262144 };
 static bool too_large(Type type) {
     return type.nested >= TYPE_LIMIT;
 }
@@ -267,6 +268,9 @@ static bool instantiate(Checked *checked, Function *f) {
 typedef struct {
     Checked *checked;
     Function *first, **tail;
+    size_t count;
+    // The program has as many instances as one may, which is told.
+    bool full;
 } Work;
 
 static void schedule(Work *work, Function *f) {
@@ -309,6 +313,16 @@ static void request(Work *work, Function *caller, Function *callee, const Instru
                         "` deeper than the 128 instances a program may make inside one another");
         return;
     }
+    if (work->count == INSTANCE_COUNT_MAX) {
+        caller->invalid = true;
+        work->full = true;
+        diagnose(&caller->module->syntax,
+                 (Problem){.span = span_of(at->at->node),
+                           .text = "this call makes an instance of a generic function past the "
+                                   "262144 a program may have"});
+        return;
+    }
+    ++work->count;
     enqueue(checked, callee);
     if (!instantiate(checked, callee)) {
         caller->invalid = true;
@@ -376,7 +390,7 @@ void specialize(Checked *checked) {
         }
         schedule(&work, f);
     }
-    for (Function *f = work.first; f; f = f->mir->next_reached) {
+    for (Function *f = work.first; f && !work.full; f = f->mir->next_reached) {
         reach_body(&work, f);
     }
 }

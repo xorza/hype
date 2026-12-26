@@ -117,7 +117,7 @@ fn described(heap: Heap, program: &Program, error: CodegenError) -> String {
             let instance = instance_name(program, program.instances[instance])
             // As far as a branch of it reaches.
             let most = match program.target.arch {
-                .Aarch64 => "1 MiB",
+                .Aarch64 => "128 MiB",
                 .X86_64 => "2 GiB",
             }
             String.from(heap, "error: `${instance}` is more than ${most} of code")

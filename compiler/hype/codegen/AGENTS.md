@@ -75,8 +75,12 @@ conventions, which the [bootstrap](../../c/AGENTS.md) shares.
   gives the least integer, and an `i64` cannot tell `2^63` from its largest value afterwards.
 - **A frame over a page touches every page as it grows**, so none steps over the guard below the stack.
   Refused: Windows' `__chkstk`, a function for what the loop does.
-- **A frame under 16 MiB and a function under 1 MiB, each an error that names the function.** Refused:
-  offsets built in a register and branches through islands, for sizes no written function has.
+- **A frame under 16 MiB and a function that a branch reaches across, each an error that names the function**: 128 MiB
+  for aarch64 and 2 GiB for x86-64. Refused: offsets built in a register, for a frame no written function has.
+- **A function that a conditional branch of aarch64 does not reach across, 1 MiB, is written once more, each such branch as
+  one over a `b`**, by the same plan, so only that function pays. Refused: that form for the branches alone that need it, as
+  [LLVM](https://github.com/llvm/llvm-project/blob/main/llvm/lib/CodeGen/BranchRelaxation.cpp) finds them, a pass repeated until none
+  grows, for a function only a generator writes.
 - **Only what `main` reaches is compiled, in the order first named**, so two builds give the same bytes.
 
 ## The systems

@@ -12,7 +12,7 @@ use core.vec.Vec
 use dump.dump
 use error.Unbuilt
 use function.Function
-use inline.{Facts, Finished, Going, Inliner}
+use inline.{Facts, Finished, Going, Inliner, MEMORY_MAX}
 use inst.{Callee, Op}
 use layers.{Calls, Layers}
 use rewrite.Rewriter
@@ -112,8 +112,14 @@ impl Functions {
         )
         let instances = reached.list.move()
         for layer in 0..layers.count() {
-            let layer = layers.of(layer)
-            inline_layer(steps, instances.as_slice(), &mut finished, layer, workers.as_mut_slice())
+            inline_layer(
+                steps,
+                instances.as_slice(),
+                &layers,
+                layer,
+                &mut finished,
+                workers.as_mut_slice(),
+            )
         }
 
         // What every call was put in the place of is reached no more.
@@ -371,26 +377,30 @@ fn simplify(steps: Steps, worker: &mut Worker, instance: InstanceId, function: &
 fn inline_layer(
     steps: Steps,
     instances: &[InstanceId],
+    layers: &Layers,
+    layer: usize,
     finished: &mut Finished,
-    layer: &[usize],
     workers: &mut [Worker],
 )
         uses Threads {
     let Steps(heap:, program:, ..) = steps
     let ready = &*finished
     // The largest first, so that the threads do not end by waiting for one.
-    mut layer = Vec.from_slice(heap, layer)
+    mut layer = Vec.from_slice(heap, layers.of(layer))
     layer.as_mut_slice().sort_by(|a, b| {
         ready.functions[*b].insts.len().cmp(&ready.functions[*a].insts.len())
     })
     let made = by_all(heap, workers, layer.len(), |worker, nth| {
         mut now: Option[Function] = None
+        mut room = layers.is_ring(layer[nth]).then(|| MEMORY_MAX)
         for _ in 0..ROUNDS_MAX {
             let from = match &now {
                 Some(function) => function,
                 None => &ready.functions[layer[nth]],
             }
-            let expanded = worker.inliner.expand(heap, program, ready, from) else { break }
+            let expanded = worker.inliner.expand(heap, program, ready, from, &mut room) else {
+                break
+            }
             mut function = expanded.move()
             let instance = instances[layer[nth]]
             steps.hold("expand", instance, &function, Stage.Between)

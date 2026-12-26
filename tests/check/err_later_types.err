@@ -94,3 +94,24 @@ src/main.hype:161:23: error: a number needs a type here: a suffix, as `5_i32`, o
 src/main.hype:161:29: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let untyped = (a: 1, b: 2.0)
                             ^^^
+src/main.hype:168:14: error: nothing before this states its type: write it where the value is made
+    for i in a..a { }
+             ^^^^
+src/main.hype:175:14: error: nothing before this states its type: write it where the value is made
+    for i in a { }
+             ^
+src/main.hype:181:13: error: nothing before this states its type: write it where the value is made
+    let x = a[0]
+            ^
+src/main.hype:187:13: error: nothing before this states its type: write it where the value is made
+    let x = a(1)
+            ^
+src/main.hype:193:16: error: nothing before this states its type: write it where the value is made
+    let x = "${a}"
+               ^
+src/main.hype:199:14: error: nothing before this states its type: write it where the value is made
+    let x = (&a).f
+             ^^
+src/main.hype:206:9: error: nothing before this states its type: write it where the value is made
+        .Some(x) => { },
+        ^^^^^

@@ -1,3 +1,14 @@
+bounded.<Item as Named>.name(self: &Item) -> i32
+  Block: i32
+    value: Field n: i32
+      Deref: Item
+        Binding self: &Item
+bounded.<Box as Holds>.item(self: &Box) -> &Item
+  Block: &Item
+    value: Ref: &Item
+      Field item: Item
+        Deref: Box
+          Binding self: &Box
 main.<Down as Iterator>.next(self: &mut Down) -> Option[i32]
   Block: Option[i32]
     value: Variant None: Option[i32]
@@ -270,3 +281,14 @@ main.key_of(row: &Row) -> i32
         Call Stored.slot[Row]: Option[(key: i32, value: i64)]
           Binding row: &Row
     value: Binding key: i32
+main.shows(box: &Box) -> i32
+  Block: i32
+    value: Call show[Box]: i32
+      Binding box: &Box
+main.show[Box](value: &Box) -> i32
+  Block: i32
+    Block: ()
+      Block: ()
+    value: Call Named.name[Item]: i32
+      Call Holds.item[Box]: &Item
+        Binding value: &Box

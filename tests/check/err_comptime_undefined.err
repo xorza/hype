@@ -103,3 +103,6 @@ comptime OTHER_TABLE = fn(heap: Heap) -> i32 {
 src/main.hype:162:5: note: here
     unsafe { *taken }.area() + shape.area()
     ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:166:20: error: `Undeclared` is not declared
+struct Broken { a: Undeclared, b: u64 }
+                   ^^^^^^^^^^
