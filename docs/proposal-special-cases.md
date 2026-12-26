@@ -38,7 +38,7 @@ follow each change. Items 6 and 10 to 12 are decided; each other names a pick.
 ## Decided by the user
 
 10. **`Box` alone is reached through with nothing written**, `b.name`, and goes where one of its `dyn`, `fn` or slice is expected, until a second such type
-    is wanted: a counted reference, say. It is the clearest breach of the rule. Refused: a trait, as Rust's
+    is wanted. It is the clearest breach of the rule. Refused: a trait, as Rust's
     [`Deref`](https://doc.rust-lang.org/std/ops/trait.Deref.html), whose calls no line shows. For that day: a marker on a struct that says which
     field it is reached through, by which no code runs; it has to cover raw pointers, and who may change what is behind them.
 11. **`Shared`, what may change behind a `&`, is exported as `UnsafeCell`**, with `unsafe` where it is written, as Rust's
