@@ -1,0 +1,44 @@
+//- package
+name = "corpus.recursive_lists"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use core.vec.Vec
+
+// What a list of the struct that has the list holds is as large as the struct in it: a tuple, an
+// enum, another struct.
+struct Shape { n: i32, all: Vec[(name: &Str, shape: Shape)] }
+struct Row { all: Vec[(of: (a: u8, b: Array[Row, 2]), n: u8)], n: i64 }
+struct Maybe { n: i32, all: Vec[Option[Maybe]] }
+struct Both { all: Vec[(at: Option[Both], n: u16)], n: u64 }
+struct Beside[T] { of: Last, other: T }
+struct Last { all: Vec[Beside[u8]], n: i32 }
+
+fn main(heap: Heap) {
+    mut shape = Shape(n: 1, all: Vec.new(heap))
+    shape.all.push((name: "a", shape: Shape(n: 7, all: Vec.new(heap))))
+    shape.all.push((name: "b", shape: Shape(n: 8, all: Vec.new(heap))))
+    assert(shape.all[0].shape.n == 7)
+    assert(shape.all[1].shape.n == 8)
+    assert(shape.all[1].name == "b")
+    mut maybe = Maybe(n: 1, all: Vec.new(heap))
+    maybe.all.push(Some(Maybe(n: 5, all: Vec.new(heap))))
+    maybe.all.push(None)
+    match &maybe.all[0] {
+        Some(held) => assert(held.n == 5),
+        None => panic("it is held"),
+    }
+    mut both = Both(all: Vec.new(heap), n: 3)
+    both.all.push((at: Some(Both(all: Vec.new(heap), n: 9)), n: 4))
+    match &both.all[0].at {
+        Some(held) => assert(held.n == 9),
+        None => panic("it is held"),
+    }
+    assert(both.all[0].n == 4)
+    mut last = Last(all: Vec.new(heap), n: 1)
+    last.all.push(Beside(of: Last(all: Vec.new(heap), n: 2), other: 3))
+    assert(last.all[0].of.n == 2)
+    assert(last.all[0].other == 3)
+}
