@@ -152,15 +152,15 @@ struct Unread[T: Missing] { item: T.Item }
 src/main.hype:180:9: error: `Missing` is not declared
 impl[T: Missing] Unread[T] { }
         ^^^^^^^
-src/main.hype:210:31: error: an argument left out here is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
+src/main.hype:210:31: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
 impl[I: Iterator] Drained for Cached[I] { }
                               ^^^^^^^^^
-src/main.hype:212:19: error: an argument left out here is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
+src/main.hype:212:19: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
 impl[I: Iterator] Cached[I] { fn value(self: &Self) { } }
                   ^^^^^^^^^
-src/main.hype:218:13: error: an argument left out here is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
+src/main.hype:218:19: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
 fn holds[T: Holds[Cached[Count]]](value: &T) { }
-            ^^^^^^^^^^^^^^^^^^^^
+                  ^^^^^^^^^^^^^
 src/main.hype:229:27: error: this field makes `Endless[Left[u8]]` hold itself, by what an `impl` gives for its associated type
 struct Endless[T: Next] { a: T.A, b: T.B }
                           ^

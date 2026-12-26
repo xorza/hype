@@ -142,19 +142,15 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
                          .syntax = item->module->syntax,
                          .type_depth = c->type_depth + 1,
                          .exposure = tag_of(item->node, R_VISIBILITY),
-                         .alias = name,
+                         .kept = &name->names,
+                         .reading_header = c->reading_header,
                          .indirect = true};
         name->type = type_expression(&inner, required(item->node, R_VALUE));
-        name->state = EVALUATED;
+        // With no bound read yet, what an associated type is waits for who asks later.
+        name->state = c->reading_header && name->names.associated ? PENDING : EVALUATED;
     }
-    if (name->names_value) {
-        if (c->reading_header) {
-            value_in_header(c, span_of(at));
-            return (Type){.name = "?"};
-        }
-        if (c->alias) {
-            c->alias->names_value = true;
-        }
+    if (!taken_in_header(c, at, name->names)) {
+        return (Type){.name = "?"};
     }
     Type type = name->type;
     Type element = type;

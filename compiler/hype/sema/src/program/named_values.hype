@@ -17,6 +17,7 @@ use program.error.resolve_error.ResolveError
 use program.error.trait_error.TraitError
 use program.lazy.Lazy
 use program.named_type.hold_named
+use program.progress.Read
 use program.reported.Reported
 use program.signature.{FnTypes, Signature}
 use program.solve.is_written_alike
@@ -113,7 +114,7 @@ pub fn place_named(program: &Program, value: ValueId, within: Location) -> Optio
 /// `ty`, which is written in `within`, with each value it names in the name's place once values may
 /// be computed: the error where one cannot be, which is reported.
 pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
-    if !program.are_structs_read || !program.types.facts(ty).names_value {
+    if !program.has_read(Read.Structs) || !program.types.facts(ty).names_value {
         return ty
     }
     mut named = Vec.new(program.heap)
@@ -134,7 +135,7 @@ pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
 
 /// Puts the values that the fields of `def`, a struct or an enum, name into their types.
 pub fn settle_fields(program: &mut Program, def: DefId) {
-    if !program.are_structs_read || !program.value_fields.contains(&def) {
+    if !program.has_read(Read.Structs) || !program.value_fields.contains(&def) {
         return
     }
     let fields = adt_fields(program, def) else { panic("its fields are read") }
@@ -170,7 +171,7 @@ fn holds_error(program: &Program, types: FnTypes) -> bool {
 /// `signature`, of the function `def`, with the values its types name.
 pub fn signature_with_values(program: &mut Program, def: DefId, signature: Signature) -> Signature {
     let types = signature.types()
-    if !program.are_structs_read || !is_unsure(program, types) {
+    if !program.has_read(Read.Structs) || !is_unsure(program, types) {
         return signature
     }
     let within = def_text(program, def)

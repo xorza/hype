@@ -52,7 +52,10 @@ pub fn signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repor
             return Ok(settled)
         },
         .Done(Err(reported)) => fail reported,
-        _ => { },
+        .Running => panic("no signature is marked as being read"),
+        // One is asked for again as it is read where it names a value that calls the function: the value
+        // needs itself, which is told of it.
+        .Pending => { },
     }
     let scope = Scope.of_def(resolver.program, def)
     let signature = resolver.away(scope.move(), |resolver| {

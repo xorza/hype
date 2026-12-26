@@ -831,20 +831,6 @@ Three things hold for all of them:
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
 
-#### sema-tables-5. "Not read yet" is not "none"
-Files: `program/progress.hype`, `program.hype`, `resolve/traits.hype`, `resolve/types.hype`, `resolve/signatures.hype`, `resolve/adts.hype`, `resolve/generics.hype`, `program/solve.hype`, `program/named_values.hype`, `program/shape.hype`; `compiler/c/src/sema/check.c`, `traits.c`, `generics.c`
-Needs: and c-7 (`settle_supertraits`) for the item of C      Waits for the owner: nothing
-- [ ] `resolve/traits.hype:264`: the bounds of a trait are read in the order of the file, and `own_assoc_bounds` (`program/solve.hype:731`) tells "not read" from "none" by the length of the table. With the trait that is used written first, a false second error is told. Target: `bounds: SideTable[Def, Lazy[Run]]`, read by `Resolver.bounds_of`; `Running` is a circle, which `trait_cycles` reports; `unread_types` goes.
-      Test: `struct Keyed[I: Listed, T = I.Item] { names: I, item: T }`, `trait Listed: Iterator { }`, `trait Wide: Put[Keyed[Names]] { }`, and the same with the last two exchanged. Both give the one error at `Put[Keyed[Names]]`, that an argument left out is an associated type by its default. Shared case, `err_type_bounds`.
-- [ ] `compiler/c/src/sema/check.c:2835`: C reads the bounds of all traits, and so the default of `T`, before those of the structs, so `I` has none yet and the false error is told in both orders, alone. Target: the bounds of a struct and of a trait are read when they are asked for, with a mark while they are.
-      Test: the same case, the same error in both orders.
-- [ ] `program.hype:129`, `program.hype:303`: two `bool`s and `Progress.Unread` say together how far reading is. Target: `Progress.Reading(Read)` and `Program.has_read`; `Progress.Stopped` where `read_program` returns early, so `Done` means that everything was checked.
-      Test: in `progress.hype`, `check_more` of a program with a syntax error returns `true` at once, and its progress is `Stopped`.
-- [ ] `resolve.hype:109`, `resolve.hype:114`: `marked_args` and `exact_params` are lists of one step in every resolver. Target: `Resolver.declarations: Option[Declarations]`, made by `read_program` alone.
-      Test: the suites as they are.
-- [ ] `resolve/types.hype:764`: a default finds its circle in a list of its own, though it is a `Lazy`; `signature`, `struct_fields` and `enum_variants` fall through on `Running`. Target: all four set `Running` before they read. A default reports `DefaultCycle` on it; the others panic with the name of the definition. `struct_fields` of a shape is `Running` on purpose (`program/shape.hype:92`) and is asked through `shape` alone, which reports `ShapeCycle`. `defaults_open` goes.
-      Test: the case of `DefaultCycle` in the suite as it is.
-
 #### sema-tables-6. A depth that is passed is told
 Files: `program/solve.hype`, `resolve/traits.hype`, `check/traits.hype`, `borrowck/same_regions.hype`, `program/error/trait_error.hype`, new `tests/check/err_deep_headers.hype`, new `tests/check/supertraits.hype`, `tests/check/err_traits.hype`; `compiler/c/src/sema/inference.c`, `conformance.c`, `traits.c`
 Needs: sema-tables-5; c-7 for the last item      Waits for the owner: nothing
@@ -935,7 +921,7 @@ Needs: sema-tables-14; soundness-8, which mends two of the loops      Waits for 
 
 #### sema-tables-16. A definition has all its rows
 Files: new `program/defs.hype`, `program.hype`, `program/{specialize,shape,entry,signature}.hype`, `check/closure.hype`, `resolve/{generics,traits,type_names}.hype`
-Needs: sema-tables-5, sema-tables-15      Waits for the owner: nothing
+Needs: sema-tables-15      Waits for the owner: nothing
 - [ ] `program.hype:994`, `program.hype:909`, `program/specialize.hype:231`, `program/shape.hype:85`, `program/entry.hype:569`, `check/closure.hype:776`: `push_def` pushes six rows and its callers two more, with the same four lines, or a later pass does. Target: `Defs.declare` and `Defs.make`; the passes over generics and bounds assign. What a copy takes over (`specialized`, `trait_fns`) is in `make`.
       Test: in `defs.hype`, after one `declare` and one `make` of each `Made`, every column has as many rows as `defs`, and `generics` and `bounds` of the made ones are empty and `Done`. "Who owns what" in `compiler/hype/ARCHITECTURE.md` then names the parts of `Program`.
 - [ ] `program/specialize.hype:209`: `signature_with` spells out `Signature.of_types`. Target: call it.
@@ -1063,3 +1049,7 @@ Needs: sema-tables-11      Waits for the owner: nothing
   at the innermost that is, and "`Grid.N` is asked here of a type written with more than 65536 types". In C the walk without an end was not one loop: an instance found its fields when it was named, also what
   stands behind a pointer, so the right program `struct Tree[T] { value: T, left: Option[&Tree[L[T]]], right: Option[&Tree[R[T]]] }` did not end either. An instance finds its fields when they are first asked for,
   and what a type refers to, destroys and must close is read from its declaration, as `hype` reads it. An instance that holds a type past the limit, which `hype` met with a panic and C gave a size of 0, is an error at the call.
+- **sema-tables-5.** The bounds are read once, in one pass after the headers, and not on demand with a mark for a circle: only a header or a bound asked for one before that pass, by a default or a name for a type that
+  names an associated type, and each of those is refused in both. So what names one is told of where it stands, nothing is kept of what it was read as, and no order and no circle is left. The error stands at the type that
+  leaves the argument out, in place of the whole bound. `signature` keeps no `Running`: a function whose type names a value that calls the function is asked for again as it is read, and the value tells that it needs itself.
+  C did not read the bounds of an associated type that no `impl` states, nor hold them to who sees the trait.

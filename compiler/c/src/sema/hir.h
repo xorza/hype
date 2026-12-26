@@ -224,7 +224,8 @@ struct Constant {
     const Turn *turn;
     enum { UNCLASSIFIED, CLASSIFYING, TYPE_NAME, CONSTANT_VALUE } kind;
     enum { PENDING, EVALUATING, EVALUATED } state;
-    bool names_value, layout_ordered;
+    KeptNames names;
+    bool layout_ordered;
     Type type;
     Expr *value;
     size_t offset;

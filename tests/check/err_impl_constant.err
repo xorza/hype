@@ -123,12 +123,12 @@ impl Grid[u8, 2] { comptime ONLY = 7_usize }
 src/main.hype:89:75: error: `Player` has no `comptime` value `NONE`
 struct Right { cells: Array[u8, Grid[u8, 2].ONLY], none: Array[u8, Player.NONE] }
                                                                           ^^^^
-src/main.hype:93:33: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+src/main.hype:93:26: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
 impl Shown for Array[u8, Player.WIDE] { fn show() { } }
-                                ^^^^
-src/main.hype:95:41: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+                         ^^^^^^^^^^^
+src/main.hype:95:34: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
 struct Bounded[T: Held[Array[u8, Player.WIDE]]] { t: T }
-                                        ^^^^
+                                 ^^^^^^^^^^^
 src/main.hype:99:25: error: nothing here states the argument of `T`: a call states it in `[]`
 fn unknown() -> usize { Grid.BYTES }
                         ^^^^

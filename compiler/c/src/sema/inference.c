@@ -419,7 +419,7 @@ static bool mentions_any(Generics args, size_t first, const Parameter *p) {
     }
     return false;
 }
-bool contains_projection(Type type) {
+static bool contains_projection(Type type) {
     return mentions(type, NULL);
 }
 bool mentions_parameter(Type type, const Parameter *p) {

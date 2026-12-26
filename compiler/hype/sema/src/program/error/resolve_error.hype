@@ -594,14 +594,14 @@ impl ResolveError {
             .AssocInHeader(at) => (
                 message: String.from(
                     program.heap,
-                    "the header of an `impl` names no associated type, as the bounds that give one are read after it",
+                    "the header of an `impl` and a bound name no associated type, as they are read before what gives one",
                 ),
                 location: at,
             ),
             .DefaultInHeader(at) => (
                 message: String.from(
                     program.heap,
-                    "an argument left out here is an associated type by its default, and the header of an `impl` and a bound name none: write the argument",
+                    "this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument",
                 ),
                 location: at,
             ),

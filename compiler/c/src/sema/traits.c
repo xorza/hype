@@ -223,8 +223,8 @@ static void collect_bound(Checker *c, Parameter *p, Type type, const Node *const
         collect_bound(c, p, type, required(constraint, R_RHS));
         return;
     }
-    const Node *header = c->reading_header;
-    c->reading_header = constraint;
+    const bool header = c->reading_header;
+    c->reading_header = true;
     Bound b = read_bound(c, type, constraint, TRAIT_ONLY);
     c->reading_header = header;
     if (b.trait) {
@@ -442,6 +442,8 @@ void trait_items(Checker *c, Trait *trait) {
                     refuse_marker(c->syntax, attr);
                 }
             }
+            // Its bounds are read, also where nothing asks for them.
+            (void)project_type(g.params[0]->bounds, name_at(c, at), n);
             continue;
         }
         Function *f = new_method(c, n, item->name, g, g.args[0].type);
@@ -472,16 +474,15 @@ bool implement(Checker *c, const Node *block) {
     const Node *at = required(block, R_TY);
     c->generics = parameters(c, (Generics){0}, block);
     read_bounds(c, c->generics, 0);
-    c->reading_header = at;
+    c->reading_header = true;
     c->indirect = true;
     Type owner = type_expression(c, at);
-    c->reading_header = name;
     Bound header = {0};
     if (owner.kind != UNKNOWN) {
         header = read_bound(c, owner, name, TRAIT_OR_EFFECT);
     }
     c->indirect = false;
-    c->reading_header = NULL;
+    c->reading_header = false;
     if (!header.trait) {
         return false;
     }
@@ -546,9 +547,9 @@ void derive(Checker *c, const Item *item) {
             fields.args = g.args;
             Type owner = record_instance(c->arena, item->value.record, fields);
             c->generics = g;
-            c->reading_header = name;
+            c->reading_header = true;
             Bound header = read_bound(c, owner, name, TRAIT_ONLY);
-            c->reading_header = NULL;
+            c->reading_header = false;
             c->generics = (Generics){0};
             if (!header.trait) {
                 continue;

@@ -25,8 +25,10 @@ typedef struct {
     Type boxed_fn;
     Tag exposure;
     bool indirect;
-    const Node *reading_header;
-    Constant *alias;
+    // A header of an `impl` or a bound.
+    bool reading_header;
+    // Of the type being read, where it is one that is kept.
+    KeptNames *kept;
     bool in_unsafe;
     bool deferred;
 } Checker;
@@ -99,7 +101,6 @@ Type declared_type(Checker *c, const Item *item, const Node *at);
 const Parameter *parameter_named(Generics g, const char *name);
 Generics parameters(Checker *c, Generics outer, const Node *owner);
 void check_impl_parameters(Checker *c, Generics used);
-void value_in_header(Checker *c, Span at);
 bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out);
 void wrong_generic_count(Checker *c, const Node *at, const char *name, size_t min, size_t max,
                          size_t written);
@@ -117,6 +118,7 @@ bool accepts_arguments(Checker *c, const Node *at, Type type);
 void check_argument_uses(Checker *c);
 bool read_arguments(Checker *c, const Node *at, const char *name, Generics args, size_t first,
                     size_t count);
+bool taken_in_header(Checker *c, const Node *at, KeptNames names);
 Type default_type(Checker *c, const Item *item, Parameter *p);
 Type infer_instance(Checker *c, const Node *base, Record *master);
 Type read_instance(Checker *c, const Item *item, const Node *site);

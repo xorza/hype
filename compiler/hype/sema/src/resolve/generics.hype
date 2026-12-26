@@ -248,7 +248,10 @@ fn param_markers(resolver: &mut Resolver, attributes: NodeList, of: ParamsOf) ->
         } else if of == ParamsOf.Adt && is_marker(resolver, attribute, "exact") {
             let param = resolver.program.generic_params.len()
             let at = resolver.at(attribute)
-            resolver.exact_params.push(ExactParam(param:, at:))
+            let declarations = resolver.declarations.as_mut() else {
+                panic("a struct's parameters are read with the declarations")
+            }
+            declarations.exact_params.push(ExactParam(param:, at:))
         } else {
             refuse_marker(resolver, attribute)
         }

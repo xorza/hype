@@ -1,11 +1,11 @@
-use collections.bit_set.BitSet
 use collections.id.{Run, items_of}
+use core.alloc.Heap
 use core.cmp.Eq
 use core.convert.From
 use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use hir.Binding
@@ -31,6 +31,7 @@ use program.member_key.{MemberKey, NodeKey, OwnedName}
 use program.module.{Entity, Module, ModuleId}
 use program.ownership.{is_must_close, is_unsized}
 use program.package.Symbol
+use program.progress.Read
 use program.record.{Meaning, TokenKey}
 use program.reported.Reported
 use program.solve.solve
@@ -71,17 +72,23 @@ pub struct Resolver {
     pub reflected_ty_count: usize,
     /// The arguments of the types being read, the innermost last.
     pub args: Vec[Arg],
-    /// The parameters whose default is being read, the innermost last: one that is again is
-    /// in a circle.
-    pub defaults_open: Vec[(def: DefId, nth: usize)],
-    /// The arguments of type parameters written before every struct and enum is known
-    /// must-close or not, which wait for it: none once [`structs`](Self::structs) knows.
-    pub marked_args: Option[Vec[MarkedArg]],
-    /// The structs and enums with parameters whose bounds are still to be read.
-    pub unread_types: BitSet[Def],
-    /// The parameters marked `@exact`, from where they are read to where [`structs`](Self::structs)
-    /// takes them.
+    /// What waits for the fields of every struct and enum, while the declarations are read: `None`
+    /// once [`structs`](adts.structs) has taken it, and where anything else is read.
+    pub declarations: Option[Declarations],
+}
+
+/// What is kept from where a declaration writes it to where every struct and enum is read.
+pub struct Declarations {
+    /// The arguments of type parameters written before what is must-close is known.
+    pub marked_args: Vec[MarkedArg],
+    /// The parameters marked `@exact`.
     pub exact_params: Vec[ExactParam],
+}
+
+impl Declarations {
+    pub fn new(heap: Heap) -> Self {
+        Declarations(marked_args: Vec.new(heap), exact_params: Vec.new(heap))
+    }
 }
 
 /// A type argument, `ty`, of what `of` says, held to `marks`: with no `@must_close` it is no
@@ -177,20 +184,16 @@ impl Resolver {
     pub fn new(program: &mut Program, module: ModuleId) -> Self {
         let heap = program.heap
         let scope = Scope.of_module(program, module)
-        let is_marking = !program.are_structs_read
         Resolver(
             program:,
             scope: scope.move(),
-            unread_types: BitSet.new(heap, 0),
             fields: Vec.new(heap),
             variants: Vec.new(heap),
             tuple_fields: Vec.new(heap),
             has_offered: false,
             reflected_ty_count: 0,
             args: Vec.new(heap),
-            defaults_open: Vec.new(heap),
-            marked_args: is_marking.then(|| Vec.new(heap)),
-            exact_params: Vec.new(heap),
+            declarations: None,
         )
     }
 
@@ -662,9 +665,28 @@ impl Resolver {
         result
     }
 
-    /// Whether the header of an `impl` block is being read, before the bounds of its parameters are.
-    pub fn is_in_header(self: &Self) -> bool {
-        self.scope.gathered is Some(_)
+    /// Reads by `read`, where `scope` stands, a type that is kept wherever it is named: the default of
+    /// a parameter, or what a name for a type stands for. `None` where it names an associated type and
+    /// the bounds that say what it is are still to be read: it is then read again when it is asked for.
+    pub fn kept_ty(self: &mut Self, scope: Scope, read: fn(&mut Self) -> TyId) -> Option[TyId] {
+        mut scope = scope.move()
+        scope.kept_names_assoc = Some(false)
+        let here = replace(&mut self.scope, scope.move())
+        let ty = read(self)
+        let own = replace(&mut self.scope, here.move())
+        (own.kept_names_assoc == Some(false)).then(|| ty)
+    }
+
+    /// The error that `error` says: an associated type is named before the bounds are read, by a header or
+    /// a bound. Inside a type that is kept it is what names that type that is told of.
+    pub fn assoc_too_early(self: &mut Self, error: ResolveError) -> TyId {
+        assert(!self.program.has_read(Read.Bounds))
+        if self.scope.kept_names_assoc is Some(_) {
+            self.scope.kept_names_assoc = Some(true)
+        } else {
+            self.error(SemaError.Resolve(error)).drop()
+        }
+        self.intern(TyKind.Error)
     }
 
     /// Tells that the variant at `variant` of the enum `def`, whose variants are read, is named
@@ -895,7 +917,6 @@ impl Resolver {
                 self.program.constants.insert(OwnedName(owner:, name:), def).drop()
             }
         }
-        self.program.are_members_found = true
     }
 
     /// The effect a block marked `mark` with the parameters `scope` is for, written at `node` in

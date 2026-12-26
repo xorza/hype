@@ -49,6 +49,9 @@ pub struct Scope {
     /// While the header of an `impl` block is read, the condition of each item it names: the block
     /// is there where they are.
     pub gathered: Option[ConditionId],
+    /// Whether the type being read, which is kept wherever it is named, names an associated type before
+    /// the bounds are read: `None` where what is read is no such type.
+    pub kept_names_assoc: Option[bool],
     /// Where a type a `comptime for` gives is written in the member of a derived struct whose
     /// regions are being found: each stands as a parameter past the struct's own.
     pub given: Option[Vec[NodeId]],
@@ -102,6 +105,7 @@ impl Scope {
             instance_args: None,
             known: program.conditions.of_module(module),
             gathered: None,
+            kept_names_assoc: None,
             given: None,
             visible: Map.new(program.heap),
             hidden: Vec.new(program.heap),

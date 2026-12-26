@@ -1,7 +1,6 @@
 //! What the resolver reads of traits: the header of each impl, its associated types, the
 //! bounds of every definition and block, and the rules impls are held to.
 
-use collections.bit_set.BitSet
 use collections.id.Run
 use core.cmp.Ord
 use core.iter.Iterator
@@ -25,6 +24,7 @@ use program.member_key.{ImplItemKey, MemberKey}
 use program.named_values.{UnsureFn, assoc_with_values, is_unsure, location_named, place_named}
 use program.ownership.{find_destroys, has_destructor, is_copy, is_must_close, is_unsized}
 use program.package.PackageId
+use program.progress.{Progress, Read}
 use program.regions.region_count
 use program.reported.Reported
 use program.signature.{FnTypes, Signature}
@@ -68,13 +68,8 @@ pub(parent) fn trait_ref(
 }
 
 /// Holds `arg`, written in `node` of the header of an impl or of a bound, to name no value that is
-/// yet to be computed, and to take no default that is an associated type: what finds the impl of a
-/// type reads it.
+/// yet to be computed: what finds the impl of a type reads it.
 pub(parent) fn header_arg(resolver: &mut Resolver, arg: Arg, node: NodeId) -> Result[(), Reported] {
-    if resolver.program.types.arg_facts(arg).holds_assoc {
-        let at = resolver.at(node)
-        fail resolver.error(SemaError.Resolve(ResolveError.DefaultInHeader(at)))
-    }
     mut named = Vec.new(resolver.program.heap)
     resolver.program.types.values_named(arg, &mut named)
     let value = named.as_slice().first() else { return Ok(()) }
@@ -260,50 +255,16 @@ fn audience_of_impl(program: &Program, block: ImplId, header: TraitRef) -> Audie
     with_args(program, audience, header.args, package)
 }
 
-/// Reads the bounds of every trait and of its associated types, then of every struct and enum:
-/// the header of an `impl` may name a type that takes a default, which may be an associated type
-/// of a parameter before it.
-pub fn type_bounds(resolver: &mut Resolver) {
-    resolver.unread_types = BitSet.new(resolver.program.heap, resolver.program.defs.len())
-    mut types = Vec.new(resolver.program.heap)
-    for def in resolver.program.defs.ids() {
-        if resolver.program.defs[def].kind is .Struct | .Enum {
-            resolver.unread_types.insert(def)
-            types.push(def)
-        }
-    }
-    for of in &[DefKind.Trait, DefKind.AssocType] {
-        for def in resolver.program.defs.ids() {
-            let Def(kind:, parent:, ..) = resolver.program.defs[def]
-            if kind == *of && !(parent is .Impl(..)) {
-                def_bounds(resolver, def)
-            }
-            if kind == *of &&
-                    kind == DefKind.AssocType &&
-                    parent is .Trait(trait_def) &&
-                    !own_assoc_bounds(resolver.program, def).is_empty() {
-                resolver.program.bounded_assocs.push(BoundedAssoc(trait_def:, item: def))
-            }
-        }
-    }
-    for def in types.move() {
-        type_bounds_of(resolver, def)
-    }
-}
-
-/// Reads the bounds of `def`, a struct or an enum, where they are still to be read.
-pub(parent) fn type_bounds_of(resolver: &mut Resolver, def: DefId) {
-    if resolver.unread_types.contains(def) {
-        resolver.unread_types.remove(def)
-        def_bounds(resolver, def)
-    }
-}
-
-/// Reads the bounds of every `impl` block and every definition left, in their order: an item of
-/// a block or a trait has the block's or the trait's first, and a trait's item `Self`'s
-/// bound by the trait before them. Then reports each trait that bounds itself, through
-/// others or not.
+/// Reads the bounds of every definition and every `impl` block, each after those it takes in: a block
+/// that is derived has its type's first, and an item those of the block, the trait or the struct it is
+/// in, a trait's item after `Self`'s bound by the trait. Then reports each trait that bounds itself,
+/// through others or not.
 pub fn bounds(resolver: &mut Resolver) {
+    for def in resolver.program.defs.ids() {
+        if resolver.program.defs[def].parent == Parent.Module {
+            def_bounds(resolver, def)
+        }
+    }
     for block in resolver.program.impls.ids() {
         mut bounds = Vec.new(resolver.program.heap)
         block_bounds(resolver, block, &mut bounds)
@@ -311,17 +272,23 @@ pub fn bounds(resolver: &mut Resolver) {
         resolver.program.impl_bounds[block] = run
     }
     for def in resolver.program.defs.ids() {
-        let Def(kind:, parent:, ..) = resolver.program.defs[def]
-        let is_read = match kind {
-            .Trait | .Struct | .Enum => true,
-            .AssocType => !(parent is .Impl(..)),
-            _ => false,
-        }
-        if !is_read {
+        if resolver.program.defs[def].parent != Parent.Module {
             def_bounds(resolver, def)
         }
     }
     effect_bounds(resolver)
+    resolver.program.progress = Progress.Reading(Read.Bounds)
+    for def in resolver.program.defs.ids() {
+        match resolver.program.defs[def] {
+            Def(kind: .AssocType, parent: .Trait(trait_def), ..) if !own_assoc_bounds(
+                resolver.program,
+                def,
+            ).is_empty() => {
+                resolver.program.bounded_assocs.push(BoundedAssoc(trait_def:, item: def))
+            },
+            _ => { },
+        }
+    }
     trait_cycles(resolver)
     if !resolver.program.unread_bounds.is_empty() {
         for block in resolver.program.impls.ids() {
@@ -1372,10 +1339,9 @@ pub(parent) fn own_assoc_ty(resolver: &mut Resolver, self_ty: TyId, name: TokenI
 /// associated type's, of the trait that one of its bounds leads to.
 pub(parent) fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node: NodeId) -> TyId {
     let bounds = match resolver.program.types[base] {
-        .Param(..) | .Assoc(..) if resolver.is_in_header() => {
+        .Param(..) | .Assoc(..) if !resolver.program.has_read(Read.Bounds) => {
             let at = resolver.at(node)
-            resolver.error(SemaError.Resolve(ResolveError.AssocInHeader(at))).drop()
-            return resolver.intern(TyKind.Error)
+            return resolver.assoc_too_early(ResolveError.AssocInHeader(at))
         },
         .Param(..) | .Assoc(..) => stated_bounds(resolver, base),
         .Error => return base,

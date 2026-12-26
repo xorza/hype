@@ -91,13 +91,13 @@ src/main.hype:126:10: error: two bounds of `B` have an associated type `Item`, `
 src/main.hype:127:10: error: two bounds of `C` have an associated type `Item`, `Same[i32]` and `Same[u8]`, and nothing tells which is meant
     c: C.Item,
          ^^^^
-src/main.hype:137:25: error: the header of an `impl` names no associated type, as the bounds that give one are read after it
+src/main.hype:137:25: error: the header of an `impl` and a bound name no associated type, as they are read before what gives one
 impl[I: Iterator] Holds[I.Item] for Held[I] { }
                         ^^^^^^
-src/main.hype:139:24: error: the header of an `impl` names no associated type, as the bounds that give one are read after it
+src/main.hype:139:24: error: the header of an `impl` and a bound name no associated type, as they are read before what gives one
 impl[I: Iterator] Held[I.Item] { }
                        ^^^^^^
-src/main.hype:140:15: error: the header of an `impl` names no associated type, as the bounds that give one are read after it
+src/main.hype:140:15: error: the header of an `impl` and a bound name no associated type, as they are read before what gives one
 @derive(Holds[I.Item])
               ^^^^^^
 src/main.hype:144:25: error: a value parameter is of an integer type

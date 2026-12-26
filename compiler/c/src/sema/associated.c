@@ -54,6 +54,7 @@ Type project_type(const Bound *goal, const char *name, const Node *node) {
                  .arena = arena,
                  .module = m,
                  .syntax = m->syntax,
+                 .exposure = tag_of(trait->item->node, R_VISIBILITY),
                  .generics = goal->args};
     associated_bounds(&c, &a->value, node);
     return (Type){.name = a->value.name,
@@ -161,10 +162,14 @@ Type associated_type(Checker *c, Type base, const Node *path) {
             return unknown;
         }
     } else if (base.kind == TYPE_PARAM) {
-        if (c->reading_header) {
+        if (c->kept) {
+            c->kept->associated = true;
+        } else if (c->reading_header) {
             check_error(c, path,
-                        "the header of an `impl` names no associated type, as the bounds "
-                        "that give one are read after it");
+                        "the header of an `impl` and a bound name no associated type, as they are "
+                        "read before what gives one");
+        }
+        if (c->reading_header) {
             return unknown;
         }
         if (type_parameter(base)->invalid_bound) {

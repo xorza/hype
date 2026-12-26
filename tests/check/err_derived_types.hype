@@ -16,6 +16,7 @@ struct Net[T] { dirty: bool, comptime for f in T.fields { f.name: f.type } }
 struct Open { fd: i32 }
 
 struct NoParam { comptime if true { a: i32 } }
+struct NoParamToo { a: f32, comptime for f in Vec2.fields { f.name: f.type } comptime if true { b: i32 } }
 struct Names[T] { comptime for f in T.fields { 3: i32, f.type: i32, f.what: i32, Some: i32 } }
 struct Loop[T] { comptime for f in x { a: i32 } comptime for f in T { } }
 struct Bad[T] { comptime if T.is_number { a: Missing } else { b: i32 } }

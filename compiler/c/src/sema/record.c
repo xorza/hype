@@ -366,6 +366,17 @@ static void start_declaration(Declaration *declaration, Declaration *parent, Che
             check_markers(inner->module, n, part);
         }
     }
+    if (n->kind == N_STRUCT && !record->generics.count) {
+        for (const Node *d = child(n, R_MEMBERS); d; d = d->next) {
+            if (d->kind == N_COMPTIME) {
+                check_error(inner, d,
+                            "`comptime` in a struct's body asks something of its generic "
+                            "parameters, and this one has none");
+                record->invalid_fields = true;
+                break;
+            }
+        }
+    }
     if (record->invalid_fields) {
         record->layout = (Layout){.alignment = 1};
         record->state = COMPLETE;
@@ -413,11 +424,6 @@ static void start_declaration(Declaration *declaration, Declaration *parent, Che
         const Node *members = child(n, R_MEMBERS);
         for (const Node *d = members; d; d = d->next) {
             if (d->kind == N_COMPTIME) {
-                if (!record->generics.count) {
-                    check_error(inner, d,
-                                "`comptime` in a struct's body asks something of its generic "
-                                "parameters, and this one has none");
-                }
                 if (!record->derived) {
                     record->derived = NEW(c->arena, DerivedFields, 1);
                     *record->derived = (DerivedFields){0};
