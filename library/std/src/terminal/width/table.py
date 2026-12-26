@@ -1,5 +1,5 @@
 """Writes what is taken from the Unicode Character Database: the widths of characters, `table.hype` for
-this compiler and `compiler/c/src/source/width.inc` for the bootstrap; and upper and lower case for
+`std` and `compiler/c/src/source/width.inc` for the bootstrap; and upper and lower case for
 `core`, `library/core/src/unicode.hype`.
 
     python3 table.py <folder>
@@ -199,7 +199,7 @@ def unicode(version, cases):
         return ", ".join(f"0x{part:X}" for part in (*to, 0, 0)[:3])
 
     return [
-        f"//! Written by the compiler's `table.py` from the Unicode Character Database {version},",
+        f"//! Written by the library's `table.py` from the Unicode Character Database {version},",
         "//! never by hand. The data is Unicode's, under `LICENSE-UNICODE` at the repository's root.",
         "",
         "use letter_case.{CaseRun, Several}",
@@ -243,7 +243,7 @@ def unicode(version, cases):
 
 def c(version, runs):
     return [
-        f"// Written by `compiler/hype/source/src/width/table.py` from the Unicode Character Database {version},",
+        f"// Written by `library/std/src/terminal/width/table.py` from the Unicode Character Database {version},",
         "// never by hand. The data is Unicode's, under `LICENSE-UNICODE` at the repository's root.",
         *(f"{{0x{first:X}, 0x{last:X}, {cells}}}," for first, last, cells in runs),
     ]
@@ -251,10 +251,10 @@ def c(version, runs):
 
 def hype(version, runs):
     return [
-        f"//! Written by the compiler's `table.py` from the Unicode Character Database {version},",
+        f"//! Written by the library's `table.py` from the Unicode Character Database {version},",
         "//! never by hand. The data is Unicode's, under `LICENSE-UNICODE` at the repository's root.",
         "",
-        "use width.Run",
+        "use terminal.width.Run",
         "",
         "/// Each run of characters that are not one cell wide, in order.",
         "pub(parent) comptime RUNS = [",

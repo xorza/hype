@@ -3,7 +3,7 @@
 use core.cmp.{Eq, Ord}
 use core.marker.Copy
 use core.panic.assert
-use width.table.RUNS
+use terminal.width.table.RUNS
 
 /// The characters from `first` to `last`, each of `cells`.
 @derive(Copy)

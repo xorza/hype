@@ -1,7 +1,7 @@
-//! Written by the compiler's `table.py` from the Unicode Character Database 18.0.0,
+//! Written by the library's `table.py` from the Unicode Character Database 18.0.0,
 //! never by hand. The data is Unicode's, under `LICENSE-UNICODE` at the repository's root.
 
-use width.Run
+use terminal.width.Run
 
 /// Each run of characters that are not one cell wide, in order.
 pub(parent) comptime RUNS = [

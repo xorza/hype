@@ -6,7 +6,7 @@ use core.string.String
 use core.vec.Vec
 use layout.{DERIVE, Fit, Group, GroupKind, Layout, Op, spelled}
 use source.span.Span
-use source.width.cells
+use std.terminal.width.cells
 
 /// The columns a line has.
 comptime COLUMNS: usize = 100

@@ -7,7 +7,7 @@ use core.marker.Copy
 use core.panic.assert
 use core.string.String
 use source.hidden_char.{BYTE_ORDER_MARK, put_code}
-use source.width
+use std.terminal.width
 
 /// A character, and where in the text the next one is.
 @derive(Copy)

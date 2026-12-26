@@ -40,7 +40,7 @@ Decisions:
 - **A stage does no I/O**: the driver reads each file and hands over its text, as [sans-I/O](https://sans-io.readthedocs.io/)
   libraries are built, so a stage runs the same in a test, in the compiler and in the server.
 - **Data the compiler needs from a standard is a table in this repository**, written by a script beside it and committed, as the
-  grammars' parsers are: `source`'s `width/table.py` writes the cells of each character, for the bootstrap too, and the upper
+  grammars' parsers are: `std`'s `terminal/width/table.py` writes the cells of each character, for the bootstrap too, and the upper
   and lower case of `core`, from the files of the Unicode Character Database it is handed. It runs by hand, when the table moves
   to a new Unicode version. Refused: the files read as the compiler is built, a download each build would wait on.
 - **`build` over a workspace checks each program apart**, so an executable's bytes do not depend on the packages beside it.

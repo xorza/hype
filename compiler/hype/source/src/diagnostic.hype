@@ -12,7 +12,7 @@ use core.vec.Vec
 use hidden_char.{CODE_DIGITS, Untrusted, put_hidden}
 use source_file.{FileId, SourceFile, file_of}
 use span.{Location, Span}
-use width
+use std.terminal.width
 
 /// What a tab prints as.
 comptime TAB: &Str = "    "

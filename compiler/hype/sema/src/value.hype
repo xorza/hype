@@ -14,7 +14,7 @@ use core.number.{Parse, parse_f16_bits}
 use core.panic.{assert, panic}
 use core.string.String
 use program.package.Symbol
-use source.width
+use std.terminal.width
 use syntax.number_type.{FloatType, IntType}
 use value.{half, int}
 use value.int.{Number, named}

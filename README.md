@@ -66,5 +66,5 @@ Licensed under either of
 at your option. What is translated of other projects has their licenses, beside it: [`library/crypto`](library/crypto) is
 [Go's](library/crypto/LICENSE), and [`library/tls`](library/tls) is [rustls' and webpki's](library/tls/LICENSE).
 
-The widths of characters in `compiler/hype/source/src/width/table.hype` are derived from the Unicode
+The widths of characters in `library/std/src/terminal/width/table.hype` are derived from the Unicode
 Character Database, under the [Unicode License v3](LICENSE-UNICODE).
