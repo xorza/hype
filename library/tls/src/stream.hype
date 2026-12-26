@@ -174,8 +174,7 @@ impl TlsStream {
                 handled
             })
             let handled = handled catch error {
-                // What tells the other end why, if it is still there.
-                self.write(&[]).await().drop()
+                self.send_left()
                 fail TlsError.Tls(error)
             }
             let in_handshake = match handled {
@@ -201,7 +200,7 @@ impl TlsStream {
             uses Net {
         mut queue = self.writing.receive().await()?
         let result = self.write_in_turn(&mut queue, bytes).await()
-        self.writing.try_send(queue.move()).drop()
+        self.give_back(queue.move())
         result
     }
 
@@ -225,7 +224,7 @@ impl TlsStream {
             uses Net {
         mut queue = self.writing.receive().await()?
         let result = self.write_some_in_turn(&mut queue, bytes).await()
-        self.writing.try_send(queue.move()).drop()
+        self.give_back(queue.move())
         result
     }
 
@@ -281,6 +280,51 @@ impl TlsStream {
             *queue = replace(&mut core.common_state.sendable_tls, empty.move())
             count
         })
+    }
+
+    /// Ends the turn to write, and sends what this end had to say meanwhile, which whoever found that left to this one.
+    fn give_back(self: &Self, queue: ByteQueue)
+            uses Net {
+        self.writing.try_send(queue.move()).drop()
+        self.send_left()
+    }
+
+    /// Sends what this end has to say of itself, as why it goes no further, as far as the network takes it now, unless another task has
+    /// the turn to write, by `give_back`.
+    fn send_left(self: &Self)
+            uses Net {
+        while self.core.lock(|core| !core.common_state.sendable_tls.is_empty()) {
+            let queue = self.writing.try_receive() else { return }
+            mut queue = queue.move()
+            let is_sent = self.send_now(&mut queue)
+            self.writing.try_send(queue.move()).drop()
+            if !is_sent {
+                return
+            }
+        }
+    }
+
+    /// Sends what `queue` has, or what else is to be sent where it has nothing, and gives whether that is all gone. It waits for
+    /// nothing.
+    fn send_now(self: &Self, queue: &mut ByteQueue) -> bool
+            uses Net {
+        if queue.is_empty() {
+            self.seal(queue, &[]).drop()
+        }
+        while !queue.is_empty() {
+            let count = self.tcp.try_write(queue.peek()) catch _ { return false }
+            if count == 0 {
+                return false
+            }
+            queue.consume(count)
+        }
+        true
+    }
+
+    /// The connection beneath.
+    @when(test)
+    pub fn beneath(self: &Self) -> &TcpStream {
+        &self.tcp
     }
 
     /// Goes on as by TLS 1.2, with a key that seals `max_messages`.
