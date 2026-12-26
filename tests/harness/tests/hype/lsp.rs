@@ -393,7 +393,7 @@ fn a_declaration_of_core_is_in_a_file_an_editor_opens() {
     let answer = server.next();
     let (_, found) = answer.split_once("\"uri\":\"").unwrap();
     let (found, _) = found.split_once('"').unwrap();
-    let kept = real(&cache.join("packages"));
+    let kept = real(&cache.join("repositories"));
     let inner = found.strip_prefix(&*uri(&kept)).unwrap();
     // `/<hash>/src/cmp.hype`
     assert_eq!(inner.len(), 1 + 64 + "/src/cmp.hype".len(), "{inner}");

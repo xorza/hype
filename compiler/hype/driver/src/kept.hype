@@ -1,11 +1,12 @@
 use core.alloc.Heap
+use core.io_error.IoError
 use core.iter.Iterator
 use core.path.{extension, join, parent, stem}
 use core.string.String
 use core.vec.Vec
 use load_error.LoadError
 use manifest.content_list.ContentList
-use package_files.{FOLDER_DEPTH_MAX, ModuleFile, read_as}
+use package_files.{FOLDER_DEPTH_MAX, ModuleFile, read_bytes, source}
 use reader.Reader
 use sema.program.module.{EXTENSION, FOLDER}
 use source.source_file.SourceFile
@@ -26,17 +27,22 @@ impl Kept {
     ) -> Result[SourceFile, LoadError]
             uses Fs {
         let at = join(heap, self.folder.as_str(), path)
-        let file = match read_as(heap, at.as_str(), shown.move(), reader) {
-            Ok(file) => file.move(),
-            Err(.Io(cause: .NotFound, ..)) => fail self.changed(heap, at.move()),
-            Err(cause) => fail cause.move(),
-        }
         // What an editor has open and not written yet is a person's own text.
-        let is_open = reader.text(heap, at.as_str()) is Some(_)
-        if !is_open && !self.list.holds(heap, path, file.text().as_bytes()) {
+        if reader.text(heap, at.as_str()) is Some(text) {
+            return source(heap, shown.move(), String.from(heap, text))
+        }
+        let bytes = match read_bytes(heap, at.as_str()) {
+            Ok(bytes) => bytes.move(),
+            Err(.NotFound) => fail self.changed(heap, at.move()),
+            Err(cause) => fail LoadError.Io(path: at.move(), cause:),
+        }
+        if !self.list.holds(heap, path, bytes.as_slice()) {
             fail self.changed(heap, at.move())
         }
-        Ok(file.move())
+        let text = String.from_bytes(bytes.move()) else {
+            fail LoadError.Io(path: at.move(), cause: IoError.NotUtf8)
+        }
+        source(heap, shown.move(), text.move())
     }
 
     /// Every source file under the `src` of the package in the folder `package`, both from the repository's

@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 223 batches with 713 items in ten areas. No question for the owner is open.
+There are 220 batches with 709 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -12,7 +12,7 @@ There are 223 batches with 713 items in ten areas. No question for the owner is 
 | `c` | the bootstrap, `compiler/c` | 18 | 66 |
 | `backend` | `ir`, `codegen` and `link` | 33 | 87 |
 | `front` | text, syntax, formatter, errors and the editor | 26 | 88 |
-| `driver` | the driver, manifests, collections and targets | 24 | 48 |
+| `driver` | the driver, manifests, collections and targets | 21 | 44 |
 | `core-std` | `library/core` and `library/std` | 20 | 106 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 22 | 79 |
 | `harness` | tests, CI, editors and documents | 28 | 99 |
@@ -499,9 +499,6 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| driver-3 | The cache holds what it was given | The cache holds what nobody gave it | - |
-| driver-4 | A history is of commits | A moved tag leaves a wrong answer for good | driver-3 |
-| driver-5 | A pin replaces a member too | The build takes another package than the one that is pinned | - |
 | front-4 | Refactorings and renames do what the program did | A refactoring changes what a program does, in silence | - |
 | front-5 | A rename is written over the files as they are | A rename writes over a file as it was | - |
 | sema-bodies-7 | What the refactorings of an editor think of a value | "Put the value where it is read" changes a result | - |
@@ -633,12 +630,12 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | harness-12 | What a manifest and a workspace mean has shared cases | Shared cases for manifests, before `manifest` is rewritten | harness-10 |
 | driver-13 | `Standing` in a file of its own | A type out of its file, no change | - |
 | driver-14 | The manifest's types say what they hold | The manifest's types hold their rules | driver-13 |
-| driver-15 | The choice is settled once | The choice is worked out once and not twice | driver-5, driver-14 |
+| driver-15 | The choice is settled once | The choice is worked out once and not twice | driver-14 |
 | driver-16 | A manifest is read, wrong or not there | A manifest is read in one way | driver-15 |
 | driver-17 | The member that is `core` is found in one pass | One pass in place of one for each member | - |
 | driver-18 | A command has one list of its packages | One list, for the loader | driver-16, driver-17 |
 | driver-25 | Files are read first and declared after | Reads first and declares after; front-23 needs it | driver-18 |
-| driver-21 | A digest is a value | A digest is a value; backend-34 needs it | driver-4 |
+| driver-21 | A digest is a value | A digest is a value; backend-34 needs it | - |
 | driver-19 | The interners' table keeps the hash | The interners' table, before `sema-tables` writes into the file | - |
 | sema-tables-10 | The modules stand in an order | The order of the modules is written and checked | - |
 | sema-tables-11 | Three folders for `program/` | Three folders, moves alone | sema-tables-10 |

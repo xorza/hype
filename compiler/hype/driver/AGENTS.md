@@ -6,7 +6,7 @@ of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it say
 - **The graph is made of manifests alone, before a module is read**: which release of a package is taken is known once
   all are. Where no package is of a repository, a manifest that cannot be read is told in the order the bootstrap tells
   it, when its turn to be loaded comes.
-- **A cache of content, by its hash**: `packages/<hash>/`, with the `.hype` files alone. A package that is there needs no
+- **A cache of content, by its hash**: `repositories/<hash>/`, with the `.hype` files alone. A package that is there needs no
   network, no `git` and no question of where it came from, and nothing of a stranger's but text is written. It lies where
   the system keeps what may be lost, or in `HYPE_CACHE`. Refused: a folder a repository and version, as Go's. Cost: nothing
   is taken away; the folder may be deleted at any time.
@@ -29,8 +29,8 @@ of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it say
   once take away and make the same one: Windows
   [keeps a folder](https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-removedirectoryw) that is taken away until
   every program has closed it.
-- **No repository is kept**, but the answers to which commit has which in its history, by the hashes of what they hold as
-  well as their names, as a tag may be moved. Refused: a bare
+- **No repository is kept**, but the answers to which commit has which in its history, by the ids of both, which are true for ever, and which commit a tag named when
+  what it held was fetched, as a tag may be moved. Refused: a history asked by the name of a tag, which may be another commit than the one whose files are kept; a bare
   repository beside the packages, which two runs would write to at once. Cost: commits of one repository are fetched anew
   for each new question.
 - **Bytes come from `git show` of the objects' ids**, never from a checkout or an archive, whose bytes depend on the

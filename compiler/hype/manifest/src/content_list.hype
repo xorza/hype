@@ -45,11 +45,12 @@ impl ContentList {
         ContentList(text: text.move(), hash:, files: listed.move())
     }
 
-    /// The list whose text is `text`, or `None` where that is not the one whose hash is `stated`.
-    export fn read(heap: Heap, text: String, stated: ContentHash) -> Option[Self] {
-        if ContentHash.of_bytes(heap, text.as_str().as_bytes()) != stated {
+    /// The list whose text is `bytes`, or `None` where that is not the one whose hash is `stated`.
+    export fn read(heap: Heap, bytes: Vec[u8], stated: ContentHash) -> Option[Self] {
+        if ContentHash.of_bytes(heap, bytes.as_slice()) != stated {
             return None
         }
+        let text = String.from_bytes(bytes.move())?
         mut files: Vec[Listed] = Vec.new(heap)
         for line in text.as_str().lines() {
             let (before: digits, after: path) = line.split_once(GAP)?
@@ -112,10 +113,10 @@ test "a list tells what a file is to hold" fn(heap: Heap) {
         heap,
         &[file(heap, "src/b.hype", "B"), file(heap, "a.hype", "A"), file(heap, "src/a b.hype", "")],
     )
-    let text = String.from(heap, made.text.as_str())
+    let bytes = || Vec.from_slice(heap, made.text.as_str().as_bytes())
     let other = ContentList.of(heap, &[]).hash
-    assert(ContentList.read(heap, String.from(heap, text.as_str()), other) is None)
-    let list = ContentList.read(heap, text.move(), made.hash) else { panic("it is the list") }
+    assert(ContentList.read(heap, bytes(), other) is None)
+    let list = ContentList.read(heap, bytes(), made.hash) else { panic("it is the list") }
     assert(list.paths(heap).as_slice() == &["a.hype", "src/a b.hype", "src/b.hype"])
     let asked = [
         (path: "a.hype", text: "A", is_there: true, is_held: true),

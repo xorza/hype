@@ -226,9 +226,9 @@ fn a_release_is_fetched_once_and_is_the_bytes_of_its_commit() {
     ]);
     let fetching = "fetching `https://example.org/a` v1.4.0\n";
     assert_eq!(remotes.hype(&["run", "app"]), gave(7, "", fetching));
-    assert_eq!(remotes.cached("packages"), [&hash[3..]]);
+    assert_eq!(remotes.cached("repositories"), [&hash[3..]]);
     assert_eq!(remotes.cached("scratch"), [""; 0]);
-    let kept = remotes.root.join("cache/packages").join(&hash[3..]);
+    let kept = remotes.root.join("cache/repositories").join(&hash[3..]);
     let text = fs::read_to_string(kept.join("src/number.hype")).unwrap();
     assert_eq!(text, files[1].1);
     assert!(!kept.join("README.md").exists());
@@ -251,6 +251,29 @@ fn a_release_is_fetched_once_and_is_the_bytes_of_its_commit() {
 }
 
 /// A build is of what its manifests state, whatever was done to the cache since.
+/// What is kept beside the files of a repository has a name that none of them has.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_folder_of_a_repository_has_any_name() {
+    let remotes = Remotes::new("folders");
+    let hash = remotes.release(
+        "a",
+        "v1.0.0",
+        &[
+            ("list/package.hype", &manifest("a", "1.0.0", "")),
+            ("list/src/number.hype", &number("7")),
+        ],
+    );
+    let a = entry("a", "v1.0.0", &hash).replace("name:", "path: \"list\", name:");
+    remotes.write(&[
+        ("app/package.hype", &app(&format!("a: {a}"), "")),
+        ("app/src/main.hype", MAIN),
+    ]);
+    let fetching = "fetching `https://example.org/a` v1.0.0\n";
+    assert_eq!(remotes.hype(&["run", "app"]), gave(7, "", fetching));
+    assert_eq!(remotes.hype(&["run", "app"]), gave(7, "", ""));
+}
+
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_kept_file_that_was_changed_is_an_error() {
@@ -272,13 +295,13 @@ fn a_kept_file_that_was_changed_is_an_error() {
     let fetching = "fetching `https://example.org/a` v1.0.0\n";
     assert_eq!(remotes.hype(&["run", "app"]), gave(7, "", fetching));
     let folder = real(&remotes.root.join("cache"));
-    let folder = format!("{}/packages/{}", folder.to_str().unwrap(), &hash[3..]);
+    let folder = format!("{}/repositories/{}", folder.to_str().unwrap(), &hash[3..]);
     let kept = Path::new(&folder);
     let inner = [
         "workspace.hype",
         "in/package.hype",
         "in/src/number.hype",
-        "list",
+        ".list",
     ];
     for path in inner {
         let error = format!(
@@ -287,9 +310,11 @@ fn a_kept_file_that_was_changed_is_an_error() {
         );
         let error = error.replace(MAIN_SEPARATOR_STR, "/");
         let text = fs::read(kept.join(path)).unwrap();
-        // With one byte more, and gone.
-        fs::write(kept.join(path), [&*text, b"\n"].concat()).unwrap();
-        assert_eq!(remotes.hype(&["run", "app"]), gave(1, "", &error));
+        // With one byte more, which may leave no text, and gone.
+        for more in [b"\n", b"\xff"] {
+            fs::write(kept.join(path), [&*text, more].concat()).unwrap();
+            assert_eq!(remotes.hype(&["run", "app"]), gave(1, "", &error));
+        }
         fs::remove_file(kept.join(path)).unwrap();
         assert_eq!(remotes.hype(&["run", "app"]), gave(1, "", &error));
         fs::write(kept.join(path), text).unwrap();
@@ -506,7 +531,7 @@ fn a_release_of_many_files_arrives_whole() {
     let fetching = "fetching `https://example.org/a` v1.0.0\n";
     assert_eq!(remotes.hype(&["check", "app"]), gave(0, "", fetching));
     for (path, text) in files {
-        let kept = format!("cache/packages/{}/{path}", &hash[3..]);
+        let kept = format!("cache/repositories/{}/{path}", &hash[3..]);
         assert_eq!(remotes.read(&kept), text, "{path}");
     }
 }
@@ -616,7 +641,7 @@ fn the_highest_version_that_is_asked_for_is_taken() {
     let run = remotes.hype(&["run", "app"]);
     // 112 - 110.
     assert_eq!((run.status, &*run.stdout), (Some(2), ""), "{}", run.stderr);
-    assert_eq!(remotes.cached("packages").len(), 3);
+    assert_eq!(remotes.cached("repositories").len(), 3);
 }
 
 #[test]
@@ -691,7 +716,7 @@ fn a_release_that_cannot_be_used_says_why() {
     // What was not whole is not kept, nor is what it was made in.
     let mut kept = [&hash[3..], &bare[3..]];
     kept.sort_unstable();
-    assert_eq!(remotes.cached("packages"), kept);
+    assert_eq!(remotes.cached("repositories"), kept);
     assert_eq!(remotes.cached("scratch"), [""; 0]);
 
     // One name, two repositories.
@@ -830,6 +855,29 @@ fn a_folder_or_a_pin_takes_the_place_of_a_release() {
     }
     // A pin takes the place of a folder too.
     assert_eq!(run(&both, &pin), well(10));
+
+    // It takes the place of a member of the workspace, for the members too.
+    let value = |pins: &str| {
+        remotes.write(&[
+            (
+                "both/workspace.hype",
+                &format!("members = [\"a\", \"app\"]\ndependencies = (a: (path: \"a\"))\n{pins}"),
+            ),
+            ("both/a/package.hype", &manifest("a", "1.0.0", "")),
+            ("both/a/src/number.hype", &number("5")),
+            (
+                "both/app/package.hype",
+                "name = \"mona.app\"\ndependencies = (a: workspace)\n",
+            ),
+            ("both/app/src/main.hype", MAIN),
+        ]);
+        let run = remotes.hype_in("both", &["run", "app"]);
+        assert_eq!(run.stderr, "");
+        run.status
+    };
+    assert_eq!(value(""), Some(5));
+    assert_eq!(value(&pin), Some(10));
+    assert_eq!(value("pins = (a: (path: \"../a\"))\n"), Some(20));
 
     // A pin of a package that is itself pinned away, by its repository being gone, is not fetched.
     fs::remove_dir_all(remotes.root.join("cache")).unwrap();
@@ -1119,11 +1167,28 @@ fn a_tag_that_is_moved_has_another_history() {
     };
     let after = tagged("2");
     assert_eq!(run(&after).status, Some(2));
+    // What the tag named is fetched again where it is not known.
+    let cache = remotes.root.join("cache");
+    for kind in ["commits", "histories"] {
+        fs::remove_dir_all(cache.join(kind)).unwrap();
+    }
+    let found = run(&after);
+    let fetching = "fetching `https://example.org/a` v1.0.0\n";
+    assert_eq!((found.status, &*found.stderr), (Some(2), fetching));
+    remotes.git(&folder, &["branch", "old"]);
     remotes.git(
         &folder,
         &["checkout", "--quiet", "--force", "-b", "side", &root.id],
     );
     let beside = tagged("3");
+    // It is moved, and what is stated is what it named before.
+    fs::remove_dir_all(cache.join("histories")).unwrap();
+    assert_eq!(run(&after), gave(2, "", ""));
+    fs::remove_dir_all(&cache).unwrap();
+    let found = run(&after);
+    assert_eq!(found.status, Some(1));
+    let other = "holds something else than is stated";
+    assert!(found.stderr.contains(other), "{}", found.stderr);
     let found = run(&beside);
     assert_eq!(found.status, Some(1));
     assert!(
@@ -1161,7 +1226,7 @@ fn builds_at_once_fetch_a_release_side_by_side() {
     for mut run in runs {
         assert_eq!(run.wait().unwrap().code(), Some(0));
     }
-    assert_eq!(remotes.cached("packages").len(), 1);
+    assert_eq!(remotes.cached("repositories").len(), 1);
     assert_eq!(remotes.cached("scratch"), [""; 0]);
     assert_eq!(remotes.hype(&["check", "app"]), printed(""));
 }
