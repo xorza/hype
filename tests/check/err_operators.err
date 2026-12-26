@@ -100,12 +100,27 @@ src/main.hype:41:5: error: this operator does not take `f32`
 src/main.hype:42:5: error: this operator does not take `f32`
     ratio <<= 1.0
     ^^^^^
-src/main.hype:46:6: error: this operator does not take `f64`
+src/main.hype:51:18: error: this operator does not take `u8`
+    let f = || -(1 + 1) == Counted.count()
+                 ^^^^^
+src/main.hype:52:7: error: this operator does not take `u8`
+    -(1 + 1) == Counted.count() && f() && -(-(1 + 1)) == Counted.count()
+      ^^^^^
+src/main.hype:52:45: error: this operator does not take `u8`
+    -(1 + 1) == Counted.count() && f() && -(-(1 + 1)) == Counted.count()
+                                            ^^^^^^^^
+src/main.hype:52:47: error: this operator does not take `u8`
+    -(1 + 1) == Counted.count() && f() && -(-(1 + 1)) == Counted.count()
+                                              ^^^^^
+src/main.hype:55:33: error: this operator does not take `f32`
+fn not_of_a_float() { let a = !(1.0_f32 + 1.0) }
+                                ^^^^^^^^^^^^^
+src/main.hype:58:6: error: this operator does not take `f64`
     (x % 2.0).drop()
      ^
-src/main.hype:47:5: error: this operator does not take `f32`
+src/main.hype:59:5: error: this operator does not take `f32`
     y %= 2.0
     ^
-src/main.hype:48:6: error: this operator does not take `f32`
+src/main.hype:60:6: error: this operator does not take `f32`
     (1.5_f32 % y).drop()
      ^^^^^^^

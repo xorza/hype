@@ -380,7 +380,7 @@ Expr *keep_result(Checker *c) {
                       .text = combine(c->arena, "computing `", name,
                                       combine(c->arena, "`: ", undefined_message(s->fault), "")),
                       .note = "here",
-                      .note_file = &constant->item->module->syntax.file,
+                      .note_file = &constant->item->module->syntax->file,
                       .note_span = span});
         return NULL;
     }

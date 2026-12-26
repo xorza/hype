@@ -54,7 +54,7 @@ static void put_constant(const Instance *in, Instruction *i, Expr *at) {
                  .checked = f->module->scope->checked,
                  .function = f,
                  .module = f->module,
-                 .syntax = &f->module->syntax};
+                 .syntax = f->module->syntax};
     const Function *from = at->named->function;
     Generics args = substitute_arguments(in->arena, f->generics, from->generics);
     Expr *value = constant_instance(&c, at->node, from->origin, args);
@@ -142,7 +142,7 @@ static Note *call_chain(Arena *arena, const Function *f, size_t first, size_t *c
     *count = first;
     while (depth) {
         const Function *at = path[--depth];
-        const Source *file = &at->caller->module->syntax.file;
+        const Source *file = &at->caller->module->syntax->file;
         const Span span = span_of(at->called_at);
         size_t i = first;
         while (i < *count && (chain[i].file != file || chain[i].span.start != span.start ||
@@ -167,10 +167,10 @@ static void refuse_instance(Arena *arena, const Function *caller, const Function
     Problem problem = {.span = span_of(call->at->node),
                        .text = combine(arena, "this call makes an instance of `", name, reason)};
     problem.more_notes = call_chain(arena, last, 0, &problem.note_count);
-    diagnose(&caller->module->syntax, problem);
+    diagnose(caller->module->syntax, problem);
 }
 void note_instance(const Function *f, size_t first) {
-    Syntax *s = &f->module->syntax;
+    Syntax *s = f->module->syntax;
     if (first == s->problem_count) {
         return;
     }
@@ -178,10 +178,10 @@ void note_instance(const Function *f, size_t first) {
     Note *chain = call_chain(s->arena, f->caller, 1, &count);
     chain[0] = (Note){.text = combine(s->arena, "found in the instance `", f->name, "`")};
     if (f->caller) {
-        chain[0].file = &f->caller->module->syntax.file;
+        chain[0].file = &f->caller->module->syntax->file;
         chain[0].span = span_of(f->called_at);
     } else if (f->called_at && f->default_of) {
-        chain[0].file = &f->default_of->module->syntax.file;
+        chain[0].file = &f->default_of->module->syntax->file;
         chain[0].span = span_of(f->called_at);
     }
     for (size_t i = first; i < s->problem_count; ++i) {
@@ -234,7 +234,7 @@ bool instantiate_body(Checked *checked, Function *f) {
         }
     }
     if (!f->mir && f->origin->reflecting && !f->origin->invalid) {
-        const size_t first = f->module->syntax.problem_count;
+        const size_t first = f->module->syntax->problem_count;
         check_body(checked, f);
         lower_body(checked, f);
         if (!f->caller || !f->caller->constant || !f->caller->origin ||
@@ -316,7 +316,7 @@ static void request(Work *work, Function *caller, Function *callee, const Instru
     if (work->count == INSTANCE_COUNT_MAX) {
         caller->invalid = true;
         work->full = true;
-        diagnose(&caller->module->syntax,
+        diagnose(caller->module->syntax,
                  (Problem){.span = span_of(at->at->node),
                            .text = "this call makes an instance of a generic function past the "
                                    "262144 a program may have"});

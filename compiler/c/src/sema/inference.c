@@ -78,6 +78,8 @@ typedef struct {
 typedef struct {
     enum { COMPATIBLE, ASSIGN_TYPES, MATCH_WRITTEN } action;
     const Headers *headers;
+    // Where the types that were settled are made, or NULL where none is.
+    Arena *arena;
 } Unification;
 
 static const Argument *parameter_slot(const Headers *headers, const Parameter *p) {
@@ -250,14 +252,18 @@ static bool unify(Type a, Type b, size_t depth, Unification mode) {
         if (x->arity != y->arity || x->effects.passed != y->effects.passed) {
             return false;
         }
+        // Which parameters the result comes from is asked last, of what the rest binds.
+        bool same_sources = true;
         for (size_t i = 0; i < x->arity; i++) {
-            if (x->params[i].source != y->params[i].source ||
-                x->params[i].effect != y->params[i].effect ||
+            same_sources = same_sources && x->params[i].source == y->params[i].source;
+            if (x->params[i].effect != y->params[i].effect ||
                 !unify(x->params[i].type, y->params[i].type, depth + 1, mode)) {
                 return false;
             }
         }
-        return unify(x->result, y->result, depth + 1, mode);
+        return unify(x->result, y->result, depth + 1, mode) && same_sources &&
+               (!mode.arena || same_given(signature_of(resolve_type(mode.arena, a)),
+                                          signature_of(resolve_type(mode.arena, b))));
     }
     if (a.kind == TUPLE_TYPE) {
         if (record_of(a)->count != record_of(b)->count) {
@@ -343,8 +349,8 @@ bool written_alike(Type a, Type b) {
 bool could_be(Type expected, Type found) {
     return found.kind == NEVER || unify(expected, found, 0, (Unification){.action = COMPATIBLE});
 }
-bool equate(Type left, Type right) {
-    return unify(left, right, 0, (Unification){.action = ASSIGN_TYPES});
+bool equate(Arena *arena, Type left, Type right) {
+    return unify(left, right, 0, (Unification){.action = ASSIGN_TYPES, .arena = arena});
 }
 
 void type_needed(Checker *c, Type type, const Node *at) {
@@ -464,6 +470,12 @@ static void apply_use(Checker *c, const Obligation *pending, Type want) {
     if (slot->type.variable || slot->type.kind == UNKNOWN) {
         return;
     }
+    if (pending->use == NEGATE_VALUE) {
+        if (slot->type.kind == UNSIGNED) {
+            wrong_operand(c, pending->node, slot->type);
+        }
+        return;
+    }
     if (pending->use == DISCARD_VALUE) {
         check_discard(c, pending->node, slot->type);
         return;
@@ -485,7 +497,8 @@ static void apply_use(Checker *c, const Obligation *pending, Type want) {
     *slot = *result;
 }
 
-static void obligations(Checker *c, Function *f) {
+// The one a body met last is first until its end.
+static void order_obligations(Function *f) {
     Obligation *first = NULL;
     while (f->obligations) {
         Obligation *p = f->obligations;
@@ -493,6 +506,56 @@ static void obligations(Checker *c, Function *f) {
         p->next = first;
         first = p;
     }
+    f->obligations = first;
+}
+static bool open_variable(const Variable *v) {
+    return !v->assigned.name && v->value.type.kind == UNKNOWN;
+}
+static size_t count_open(const Function *root_fn) {
+    size_t count = 0;
+    for (const Variable *v = root_fn->variables; v; v = v->next) {
+        count += open_variable(v);
+    }
+    return count;
+}
+static void settle_equalities(Checker *c, Function *f) {
+    Checker body = *c;
+    body.function = f;
+    for (Obligation **at = &f->obligations; *at;) {
+        const Obligation *p = *at;
+        if (p->kind == TYPE_EQUALITY) {
+            const Type want = resolve_type(c->arena, p->want);
+            const Type actual = resolve_type(c->arena, p->input.found);
+            if (!unresolved_projection(want) && !unresolved_projection(actual)) {
+                require_type(&body, p->node, want, actual);
+                *at = p->next;
+                continue;
+            }
+            (void)equate(c->arena, want, actual);
+        }
+        at = &(*at)->next;
+    }
+}
+// What one equality binds may select the impl that another waits for, so all are asked again
+// until a round binds nothing.
+static void settle_types(Checker *c, Function *root_fn) {
+    order_obligations(root_fn);
+    for (Function *f = root_fn->first_closure; f; f = f->next_closure) {
+        order_obligations(f);
+    }
+    size_t before = 0, open = count_open(root_fn);
+    do {
+        settle_equalities(c, root_fn);
+        for (Function *f = root_fn->first_closure; f; f = f->next_closure) {
+            settle_equalities(c, f);
+        }
+        before = open;
+        open = count_open(root_fn);
+    } while (open < before);
+}
+static void obligations(Checker *c, Function *f) {
+    const Obligation *first = f->obligations;
+    f->obligations = NULL;
     Checker body = *c;
     body.function = f;
     for (const Obligation *p = first; p; p = p->next) {
@@ -522,7 +585,7 @@ static void settle_expr(Checker *c, Expr *expr) {
         finish_number(c, expr);
     }
     if (inferred_fields && record_if_any(type) && named_record(type)->item) {
-        require_bounds(c, expr->node, named_record(type)->generics);
+        (void)accepts_arguments(c, expr->node, type);
     }
     if (expr->kind == CALL && expr->value.callee) {
         Function *callee = expr->value.callee;
@@ -650,23 +713,18 @@ void settle_body(Checker *c) {
         check_coverage(c);
         return;
     }
+    settle_types(c, root_fn);
     settle_numbers(c, NULL);
-    bool solved = true;
-    for (const Variable *v = root_fn->variables; v; v = v->next) {
-        if (!v->assigned.name && v->value.type.kind == UNKNOWN) {
+    for (Variable *v = root_fn->variables; v; v = v->next) {
+        if (open_variable(v)) {
             cannot_infer(c, v->site, v->name);
-            solved = false;
+            v->assigned = (Type){.name = "?"};
         }
     }
-    if (solved) {
-        if (!root_fn->invalid) {
-            settle_expr(c, root_fn->body);
-        }
-        obligations(c, root_fn);
-    }
+    settle_expr(c, root_fn->body);
+    obligations(c, root_fn);
     for (Function *f = root_fn->first_closure; f; f = f->next_closure) {
-        if (!solved || f->invalid) {
-            f->invalid = true;
+        if (f->invalid) {
             continue;
         }
         f->result = resolve_type(c->arena, f->result);

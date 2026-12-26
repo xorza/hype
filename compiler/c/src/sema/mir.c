@@ -598,7 +598,7 @@ void dump_mir(const Checked *checked, Buffer *out) {
 }
 
 void write_location(Buffer *out, const Function *f, const Expr *at) {
-    const Source *file = &f->module->syntax.file;
+    const Source *file = &f->module->syntax->file;
     const size_t offset = at->node->first->span.start;
     size_t line = 0;
     while (line + 1 < file->count && file->lines[line + 1] <= offset) {

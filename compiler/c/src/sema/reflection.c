@@ -287,12 +287,12 @@ Turns turns(Checker *c, const Node *loop) {
         return (Turns){turn, 1};
     }
     const size_t count = list_count(list);
-    if (count > 10000 - c->turn_count) {
-        check_error(c, iterable,
-                    "the `comptime for` loops of this body take more than 10000 turns");
+    Function *body = c->function->enclosing ? c->function->enclosing : c->function;
+    if (count > 10000 - body->turn_count) {
+        check_error(c, iterable, "the `comptime for` loops of one body take more than 10000 turns");
         return (Turns){0};
     }
-    c->turn_count += count;
+    body->turn_count += count;
     Turn *first = NEW(c->arena, Turn, count);
     for (size_t i = 0; i < count; ++i) {
         Turn *turn = &first[i];

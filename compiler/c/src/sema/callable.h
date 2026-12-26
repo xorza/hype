@@ -12,4 +12,5 @@ Type function_type(Checker *c, const Node *n);
 Type signature_type(Arena *arena, Function *f);
 Type substitute_function(Arena *arena, Generics args, Type pattern);
 bool accepts_regions(const Function *given, const Function *target);
+bool same_given(const Function *a, const Function *b);
 bool same_signature(const Function *a, const Function *b);

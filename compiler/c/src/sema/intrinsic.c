@@ -340,7 +340,7 @@ static Intrinsic supplied(Type owner, const char *name) {
     return NO_INTRINSIC;
 }
 void check_intrinsic(Function *f, const Package *core) {
-    Syntax *s = &f->module->syntax;
+    Syntax *s = f->module->syntax;
     const Token *at = token_of(f->node, R_NAME);
     const char *name = copy_text(s->arena, spelling(s, at));
     const Node *body = child(f->node, R_BODY);

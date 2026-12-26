@@ -353,7 +353,7 @@ static void require_layout(Function *f, Type type) {
     if (told_too_large(type)) {
         return;
     }
-    Syntax *s = &f->module->syntax;
+    Syntax *s = f->module->syntax;
     const Span span = name_span(f);
     const char *text = combine(s->arena, "this function uses ", type_phrase(s->arena, type),
                                ", which is too large: a value has less than 2^63 bytes");
@@ -424,11 +424,11 @@ static void check_flow(Function *f, Arena *arena, FlowStage stage) {
     Arena scratch = {.exhausted = arena->exhausted};
     Flow flow = {.arena = arena, .scratch = &scratch, .function = f};
     if (mir->has_moves) {
-        const size_t before = f->module->syntax.error_count;
+        const size_t before = f->module->syntax->error_count;
         collect_paths(&flow);
         const ArenaMark mark = arena_mark(arena);
         const bool *starts = chain_starts(arena, mir);
-        Scan scan = {.flow = &flow, .syntax = &f->module->syntax};
+        Scan scan = {.flow = &flow, .syntax = f->module->syntax};
         for (scan.block = mir->blocks; scan.block; scan.block = scan.block->next) {
             if (starts[scan.block->id]) {
                 scan.first_block = scan.block->id;

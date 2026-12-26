@@ -1,11 +1,35 @@
 #include "arena.h"
 #include <stdint.h>
 #include <stdlib.h>
+#if ARENA_POISONED
+#include <sanitizer/asan_interface.h>
+#endif
 
 typedef union {
     void *pointer;
     uint64_t integer;
 } Unit;
+
+// A value is followed by a unit that is no one's where the sanitizer looks for reads and writes of
+// such: it sees a chunk as one value otherwise.
+enum { GUARD_UNITS = ARENA_POISONED };
+
+static void hide(const Unit *units, size_t count) {
+#if ARENA_POISONED
+    ASAN_POISON_MEMORY_REGION(units, count * sizeof(Unit));
+#else
+    (void)units;
+    (void)count;
+#endif
+}
+static void show(const Unit *units, size_t bytes) {
+#if ARENA_POISONED
+    ASAN_UNPOISON_MEMORY_REGION(units, bytes);
+#else
+    (void)units;
+    (void)bytes;
+#endif
+}
 
 struct Chunk {
     Chunk *previous;
@@ -19,7 +43,7 @@ void *arena_take(Arena *arena, size_t count, size_t size) {
         longjmp(*arena->exhausted, 1);
     }
     const size_t bytes = count * size;
-    const size_t units = bytes / sizeof(Unit) + (bytes % sizeof(Unit) != 0);
+    const size_t units = bytes / sizeof(Unit) + (bytes % sizeof(Unit) != 0) + GUARD_UNITS;
     Chunk *c = arena->head;
     if (!c || c->remaining < units) {
         const size_t minimum = 65536 / sizeof(Unit);
@@ -34,8 +58,10 @@ void *arena_take(Arena *arena, size_t count, size_t size) {
         c->remaining = capacity;
         c->previous = arena->head;
         arena->head = c;
+        hide(c->data, capacity);
     }
     c->remaining -= units;
+    show(&c->data[c->remaining], bytes);
     return &c->data[c->remaining];
 }
 
@@ -61,6 +87,7 @@ void arena_rewind(Arena *arena, ArenaMark mark) {
     }
     free_after(arena, mark.head);
     if (mark.head) {
+        hide(&mark.head->data[mark.head->remaining], mark.remaining - mark.head->remaining);
         mark.head->remaining = mark.remaining;
     }
 }

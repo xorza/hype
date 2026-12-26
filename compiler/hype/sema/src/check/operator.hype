@@ -116,7 +116,7 @@ pub(parent) fn unary(
         _, _ => false,
     }
     if !is_taken {
-        let at = checker.names.at(operand)
+        let at = checker.names.at(checker.node(value))
         checker.names.error(SemaError.Check(CheckError.Operand(ty:, at:))).drop()
         ty = checker.error
     }
@@ -246,7 +246,8 @@ fn assign(
         ty = operand(checker, op, ty, lhs)
     }
     let expect = Expect.Ty(ty)
-    let value = given(checker, value, expect, Borrow.Mutable)
+    // An operator reads its operand where it stands.
+    let value = if op is Some(_) { value } else { given(checker, value, expect, Borrow.Mutable) }
     let value = held_to(checker, value, expect)
     checker.push(Expr.Assign(op:, place:, value:), checker.unit, node)
 }

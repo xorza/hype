@@ -373,10 +373,8 @@ void check_loans(const Flow *paths) {
     if (!f->body || (f->origin && !f->origin->reflecting) || !uses_references(f->mir)) {
         return;
     }
-    Loans loans = {.arena = arena,
-                   .function = f,
-                   .syntax = &f->module->syntax,
-                   .constant = {.slot = SIZE_MAX}};
+    Loans loans = {
+        .arena = arena, .function = f, .syntax = f->module->syntax, .constant = {.slot = SIZE_MAX}};
     loans.tail = &loans.first;
     const size_t before = loans.syntax->error_count;
     const size_t problems = loans.syntax->problem_count;

@@ -56,3 +56,19 @@ fn close_each(source: &mut fn() -> Option[File]) {
         close(file.move())
     }
 }
+
+struct Pair { left: Name, right: i32 }
+
+// The first is lent to nobody, as nothing that runs stands after it.
+fn part_of_a_moved(n: i32, pair: Pair) -> i32 {
+    match n, pair.move().right { 0, b => b, a, _ => a }
+}
+
+struct Holder { name: Name, held: Option[&mut i32] }
+
+// What the second is taken out of ends after it.
+fn taken_out(n: i32, holder: Holder) -> i32 {
+    match n, holder.move().held.move() { 0, Some(b) => *b, a, _ => a }
+}
+
+fn beside_a_negated(n: i32, m: i32) -> i32 { match n, -m { 0, b => b, a, _ => a } }

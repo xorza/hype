@@ -29,27 +29,18 @@ Expr *range_value(Checker *c, const Node *n, Type want) {
         bound = primitive("usize");
     } else if (is_lang(want, lang)) {
         bound = named_record(want)->generics.args[0].type;
-    } else if (end && hint(c, start).kind == UNKNOWN) {
-        bound = hint(c, end);
     }
     if (bound.kind == NEVER) {
         bound = unknown;
     }
-    Expr *last = NULL;
-    if (start && end && end->kind != N_INT && end->kind != N_FLOAT && bound.kind == UNKNOWN &&
-        (start->kind == N_INT || start->kind == N_FLOAT) && hint(c, start).kind == UNKNOWN) {
-        last = check_as(c, end, unknown, GIVEN);
-        bound = last->type.kind == NEVER ? unknown : last->type;
-    }
-    const Expect usage = last && last->type.kind == UNKNOWN ? INVALID_HINT : GIVEN;
-    Expr *first = start ? check_as(c, start, bound, usage) : make_expr(c, n, LITERAL, bound, NULL);
+    Expr *first = start ? check_as(c, start, bound, GIVEN) : make_expr(c, n, LITERAL, bound, NULL);
     if (bound.kind != UNKNOWN && !could_be(bound, first->type)) {
         return make_expr(c, n, STRUCT, unknown, first);
     }
     if (end) {
         const Expect end_usage = first->type.kind == UNKNOWN ? INVALID_HINT : GIVEN;
         const Type beside = first->type.kind == NEVER ? bound : first->type;
-        first->next = last ? last : check_as(c, end, beside, end_usage);
+        first->next = check_as(c, end, beside, end_usage);
     }
     // One of a `Never` fits what is stated, or what the other is.
     Type limit = first->type;

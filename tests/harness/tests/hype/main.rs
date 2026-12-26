@@ -197,6 +197,65 @@ fn a_warning_prints_and_the_command_goes_on() {
             "{args:?}"
         );
     }
+    // It is told before the program says anything of its own.
+    let main = "fn main() { old() }\n@deprecated(\"use `new`\") fn old() { 1_u8 - 2 }\n";
+    let main = main.replace(
+        "1_u8 - 2",
+        "below(1).drop() }\nfn below(n: u8) -> u8 { n - 2",
+    );
+    fs::write(above.join("game/src/main.hype"), main).unwrap();
+    assert_eq!(
+        bootstrap(&above, &["interpret", "game"]),
+        gave(
+            101,
+            "",
+            "game/src/main.hype:1:13: warning: `old` is deprecated: use `new`\n\
+                 fn main() { old() }\n            ^^^\n\
+                 src/main.hype:3:25: panic: integer overflow\n"
+        )
+    );
+}
+
+/// What stands in a file with a `bench` is no part of the program for the bootstrap, which names the file.
+#[test]
+fn a_file_that_is_left_out_is_named() {
+    let gone: &[u8] = b"pub struct Thing { }\nbench \"none\" { }\n";
+    let package = SCRATCH.folder(
+        "left_out",
+        &[
+            ("package.hype", b"name = \"mona.game\""),
+            ("src/gone.hype", gone),
+            (
+                "src/main.hype",
+                b"use gone.Thing\nuse gone\nfn main() { }\n",
+            ),
+        ],
+    );
+    let error = "error: `src/gone.hype` holds what the bootstrap leaves out";
+    assert_eq!(
+        bootstrap(&package, &["check"]),
+        gave(
+            1,
+            "",
+            &format!(
+                "src/main.hype:1:5: {error}\nuse gone.Thing\n    ^^^^^^^^^^\n\
+                 src/main.hype:2:5: {error}\nuse gone\n    ^^^^\n"
+            )
+        )
+    );
+    fs::write(
+        package.join("src/main.hype"),
+        "fn main() { }\nbench \"none\" { }\n",
+    )
+    .unwrap();
+    assert_eq!(
+        bootstrap(&package, &["interpret"]),
+        gave(
+            1,
+            "",
+            "src/main.hype: error: holds what the bootstrap leaves out\n"
+        )
+    );
 }
 
 #[test]
@@ -598,6 +657,9 @@ fn an_executable_is_written_where_it_is_asked_for() {
             "{target}"
         );
 
+        #[cfg(unix)]
+        modes_and_pipes(&above, target);
+
         // A path that is a folder is no place for a file.
         let run = bootstrap(
             &above,
@@ -616,6 +678,31 @@ fn an_executable_is_written_where_it_is_asked_for() {
         "error: no code is generated for `aarch64-windows` yet\n"
     );
     assert_eq!(run.end, End::Status(1));
+}
+
+/// The mask says who may run what is built, and what is no file stays what it is.
+#[cfg(unix)]
+fn modes_and_pipes(above: &Path, target: &str) {
+    use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+    for (mask, expected) in [("077", 0o700), ("022", 0o755)] {
+        let script =
+            format!("umask {mask} && exec \"$0\" build pong --target {target} --output mode");
+        let mut command = Command::new("sh");
+        command.args(["-c", &script]).arg(BOOTSTRAP.as_path());
+        assert_eq!(ended(&mut command, above), printed(""), "{mask}");
+        let mode = fs::metadata(above.join("mode"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, expected, "{mask}");
+    }
+    let pipe = above.join("pipe");
+    let made = Command::new("mkfifo").arg(&pipe).status().unwrap();
+    assert!(made.success());
+    let args = ["build", "pong", "--target", target, "--output", "pipe"];
+    let error = gave(1, "", "pipe: error: is no file\n");
+    assert_eq!(bootstrap(above, &args), error);
+    assert!(fs::symlink_metadata(&pipe).unwrap().file_type().is_fifo());
 }
 
 /// A program that prints each argument after its name, twice, then the variable `HYPE_A`.
@@ -906,6 +993,13 @@ fn main() -> Result[(), IoError] uses Fs, In, Out {
         assert_eq!(ended(&mut command, above), expected, "{closed}");
         assert_eq!(fs::read_to_string(above.join("first")).unwrap(), "1none");
         assert_eq!(fs::read_to_string(above.join("second")).unwrap(), "2");
+        // The interpreter is the process whose streams these are.
+        let mut command = Command::new("sh");
+        command.args(["-c", &format!("exec \"$0\" interpret closed {closed}")]);
+        command.arg(BOOTSTRAP.as_path());
+        fs::remove_file(above.join("first")).unwrap();
+        assert_eq!(ended(&mut command, above), expected, "{closed}");
+        assert_eq!(fs::read_to_string(above.join("first")).unwrap(), "1none");
     }
 }
 
@@ -1258,6 +1352,36 @@ fn workspace(group: &str) -> PathBuf {
             ("alone/src/main.hype", b"fn main() { }\n"),
         ],
     )
+}
+
+/// Writes a workspace at `group` of `std` and one program, `game`.
+fn std_and_a_program(group: &str) -> PathBuf {
+    let root = SCRATCH.folder(
+        group,
+        &[
+            (
+                "workspace.hype",
+                b"members = [\"library/std\", \"game\"]\nallow_unsafe = [\"hype.std\"]\n",
+            ),
+            ("game/package.hype", b"name = \"mona.game\""),
+            ("game/src/main.hype", b"fn main() { }"),
+        ],
+    );
+    library_beside(group);
+    root
+}
+
+/// A member is a program by its `src/main.hype`, and a package of the library has none.
+#[test]
+fn a_library_among_the_members_is_no_program() {
+    let root = std_and_a_program("std_and_a_program");
+    assert_eq!(bootstrap(&root, &["build"]), gave(0, "", ""));
+    let built = root.join("build").join(*HOST);
+    let names: Vec<_> = fs::read_dir(built)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(names, [executable_name("game", *HOST).as_str()]);
 }
 
 #[test]

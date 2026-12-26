@@ -105,7 +105,7 @@ static Selection requirements(Arena *arena, const Implementation *impl, Generics
         }
         if (!p->must_close && must_close(actual)) {
             return explain(arena, (Selection){.reason = CLOSE_ARGUMENT},
-                           (Note){&impl->module->syntax.file, span_of(impl->header.at),
+                           (Note){&impl->module->syntax->file, span_of(impl->header.at),
                                   "required by this impl"});
         }
         for (const Bound *b = p->bounds; b; b = b->next) {
@@ -116,7 +116,7 @@ static Selection requirements(Arena *arena, const Implementation *impl, Generics
             if (selected.kind == MISSING) {
                 if (impl->header.at) {
                     selected = explain(arena, selected,
-                                       (Note){&impl->module->syntax.file, span_of(impl->header.at),
+                                       (Note){&impl->module->syntax->file, span_of(impl->header.at),
                                               "required by this impl"});
                 }
                 return selected;
@@ -209,11 +209,11 @@ static Selection structural(Arena *arena, const Bound *goal, size_t depth) {
                 if (field->capture && r->closure) {
                     failed = explain(
                         arena, failed,
-                        (Note){&r->closure->module->syntax.file, r->closure->node->first->span,
+                        (Note){&r->closure->module->syntax->file, r->closure->node->first->span,
                                combine(arena, "this closure captures `", field->name, "`")});
                 } else if (field->declaration && r->item) {
                     failed = explain(arena, failed,
-                                     (Note){&r->item->module->syntax.file,
+                                     (Note){&r->item->module->syntax->file,
                                             span_of(required(field->declaration, R_NAME)),
                                             "held by this field"});
                 }
@@ -461,7 +461,7 @@ bool record_copy(Type type) {
     Argument arg = {.type = type};
     Bound goal = {.trait = trait,
                   .args = {.params = trait->generics.params, .args = &arg, .count = 1}};
-    return select_impl(module->syntax.arena, &goal).kind != MISSING;
+    return select_impl(module->syntax->arena, &goal).kind != MISSING;
 }
 bool builtin_overlap(const Implementation *impl) {
     const Bound *header = &impl->header;
@@ -530,7 +530,7 @@ bool check_requirement(Checker *c, const Node *n, const Bound *bound) {
     problem.more_notes = result.trace;
     problem.note_count = result.steps;
     if (bound->module && bound->at && bound->at->kind != N_TRAIT) {
-        problem.note_file = &bound->module->syntax.file;
+        problem.note_file = &bound->module->syntax->file;
         if (bound->at->kind == N_EFFECT) {
             problem.note_span = token_of(bound->at, R_NAME)->span;
             problem.note = "threads share what implements this effect";
@@ -571,32 +571,31 @@ static bool satisfies_bounds(Checker *c, const Node *n, Generics args) {
     }
     return valid;
 }
-void require_bounds(Checker *c, const Node *at, Generics args) {
+bool require_bounds(Checker *c, const Node *at, Generics args) {
     if (c->layout && c->layout->derived) {
-        return;
+        return true;
     }
     for (size_t i = 0; i < args.count; ++i) {
         const Parameter *param = args.params[i];
         if (param->node->kind == N_TYPE_PARAM && child(param->node, R_BOUND)) {
             if (c->checked->headers_ready) {
-                (void)satisfies_bounds(c, at, args);
-            } else {
-                // A type can mention a bound before its impl has been read.
-                TypeUse *use = NEW(c->arena, TypeUse, 1);
-                *use = (TypeUse){
-                    .at = at, .module = c->module, .args = args, .next = c->checked->uses};
-                c->checked->uses = use;
+                return satisfies_bounds(c, at, args);
             }
-            return;
+            // A type can mention a bound before its impl has been read.
+            TypeUse *use = NEW(c->arena, TypeUse, 1);
+            *use = (TypeUse){.at = at, .module = c->module, .args = args, .next = c->checked->uses};
+            c->checked->uses = use;
+            return true;
         }
     }
+    return true;
 }
 void check_type_uses(Checker *c) {
     c->checked->headers_ready = true;
     Checker use = {.arena = c->arena, .checked = c->checked};
     for (const TypeUse *p = c->checked->uses; p; p = p->next) {
         use.module = p->module;
-        use.syntax = &p->module->syntax;
+        use.syntax = p->module->syntax;
         (void)satisfies_bounds(&use, p->at, p->args);
     }
     c->checked->uses = NULL;

@@ -29,7 +29,8 @@ const char *join(Arena *arena, const char *base, const char *part) {
 
 static const char *shown(const char *path) {
     while (path[0] == '.' && path[1] == '/') {
-        path += 2;
+        for (path += 2; *path == '/'; ++path) {
+        }
     }
     return strcmp(path, ".") ? path : "";
 }
@@ -281,10 +282,20 @@ bool packages_for(Program *program, const Command *command, Request **out) {
     return true;
 }
 
+bool module_omitted(const Package *package, const char *name) {
+    for (const Omitted *file = package->omitted; file; file = file->next) {
+        if (!strcmp(file->name, name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 Module **module_add(Module **tail, Syntax syntax, const char *name, Text source) {
     Module *module = NEW(syntax.arena, Module, 1);
-    *module = (Module){.syntax = syntax, .name = name, .source = source};
-    module->root = parse(&module->syntax, MODULE);
+    *module = (Module){.syntax = NEW(syntax.arena, Syntax, 1), .name = name, .source = source};
+    *module->syntax = syntax;
+    module->root = parse(module->syntax, MODULE);
     *tail = module;
     return &module->next;
 }
@@ -314,7 +325,8 @@ static bool modules(Program *program, Package *package) {
                 return fail(program, path, NULL);
             }
             const size_t length = strlen(name);
-            if (kind == PATH_FILE && (length <= 5 || strcmp(name + length - 5, ".hype") != 0)) {
+            if (kind != PATH_DIRECTORY &&
+                (length <= 5 || strcmp(name + length - 5, ".hype") != 0)) {
                 continue;
             }
             if (!utf8_valid((Text){name, length})) {
@@ -677,7 +689,7 @@ bool load_packages(Program *program, const Request *requests) {
 
 static void module_name(const Module *m, Buffer *out) {
     if (!strcmp(m->name, "core") || !strncmp(m->name, "core/", 5)) {
-        prefix(out, m->syntax.file.path);
+        prefix(out, m->syntax->file.path);
         write_string(out, "`core` starts a path in the package that every other one sees, so no "
                           "module of a package's own is named so\n");
         return;
@@ -694,7 +706,7 @@ static void module_name(const Module *m, Buffer *out) {
             }
         }
         if (!valid) {
-            prefix(out, m->syntax.file.path);
+            prefix(out, m->syntax->file.path);
             write_string(out, "`");
             append(out, part);
             write_string(out, "` names no module: a file or a folder under `src` is named as a "
@@ -719,8 +731,10 @@ bool report_errors(Program *program) {
         for (Module *m = p->modules; m; m = m->next) {
             before = out->length;
             module_name(m, out);
-            wrong = wrong || out->length != before || m->syntax.error_count != 0;
-            report(&m->syntax, out);
+            wrong = wrong || out->length != before || m->syntax->error_count != 0;
+            if (m->syntax != &p->manifest.syntax) {
+                report(m->syntax, out);
+            }
         }
     }
     return wrong;

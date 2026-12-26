@@ -197,6 +197,20 @@ struct Ends[T] { value: *T }
 struct Keeps { file: File }
 struct Late { inside: Ends[Keeps], right: Ends[Wraps[u8]], wrong: Ends[Wraps[Keeps]] }
 struct Wraps[T] { value: T }
+
+fn is_open(file: &File) -> bool { file.fd > 0 }
+
+// One error for a value, at the condition, the side or the arm it ends with.
+fn conditions(is_first: bool, n: i32) -> bool {
+    if is_open(&File.open(5)) { }
+    while is_open(&File.open(6)) { }
+    if is_first && is_open(&File.open(7)) { }
+    defer is_open(&File.open(8)).drop()
+    match n {
+        0 => is_open(&File.open(9)),
+        _ => is_first && is_open(&File.open(10)),
+    }
+}
 //- fs
 @must_close
 pub struct Handle { fd: i32 }

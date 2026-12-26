@@ -17,7 +17,7 @@ typedef struct {
     Loop *loop;
     Module *module;
     const Turn *turn;
-    size_t type_depth, turn_count, variant_patterns;
+    size_t type_depth, variant_patterns;
     const Node *field, *picking;
     const Record *layout;
     bool invalid_hint;
@@ -73,7 +73,6 @@ bool expand_patterns(Checker *c, Expr *arm, size_t arity);
 void finish_number(Checker *c, Expr *expr);
 void type_mismatch(Checker *c, const Node *n, Type want, Type actual);
 bool require_type(Checker *c, const Node *n, Type want, Type actual);
-Type hint(Checker *c, const Node *n);
 void check_discard(Checker *c, const Node *at, Type type);
 // What a block or an arm gives: a value, also where the whole may be a place.
 Expr *check_tail(Checker *c, const Node *n, Type want, Expect expect);
@@ -112,25 +111,28 @@ void check_body(Checked *checked, Function *f);
 void finish_body(Checked *checked, Function *f);
 void check_bodies(Checked *checked, Function *first);
 bool accepts_argument(Checker *c, const Node *at, const char *name, const Parameter *p, Type type);
+// Whether the arguments of a value of `type` are ones its item takes, each of them asked.
+bool accepts_arguments(Checker *c, const Node *at, Type type);
 void check_argument_uses(Checker *c);
 bool read_arguments(Checker *c, const Node *at, const char *name, Generics args, size_t first,
                     size_t count);
 Type default_type(Checker *c, const Item *item, Parameter *p);
 Type infer_instance(Checker *c, const Node *base, Record *master);
 Type read_instance(Checker *c, const Item *item, const Node *site);
-void infer_from_expr(Checker *c, Generics g, Type pattern, const Node *n);
 bool complete_arguments(Checker *c, const Node *n, Generics args);
 Type read_array(Checker *c, const Node *n);
 Expr *array_literal(Checker *c, const Node *n, Type want, Expect expect);
 Expr *index_expr(Checker *c, const Node *n, Type want);
 bool builtin_operand(Type type);
+void wrong_operand(Checker *c, const Node *n, Type type);
 void text_equality(Checker *c, const Node *n);
 Expr *index_trait(Checker *c, const Node *n, Expr *base, const Node *index);
 Expr *mutable_index(Checker *c, Expr *call);
 Expr *unary_trait(Checker *c, const Node *n, Expr *arg);
 Expr *binary_trait(Checker *c, const Node *n, Expr *left);
+Expr *mixed_call(Checker *c, const Node *n, Expr *left, Expr *right);
 bool mixed_operator(Checker *c, Tag tag, Type left, Type right);
-bool can_unsize(Type want, Type found);
+bool can_unsize(Arena *arena, Type want, Type found);
 bool array_place(const Expr *value);
 Type type_expression(Checker *c, const Node *n);
 Type read_type(Checker *c, const Node *n);

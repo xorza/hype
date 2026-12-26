@@ -117,7 +117,7 @@ bool lower_show(Checked *checked, Mir *mir, Instruction *call) {
                  .function = f,
                  .checked = checked,
                  .module = f->module,
-                 .syntax = &f->module->syntax};
+                 .syntax = f->module->syntax};
     Operand value = pointed_to(arena, call->args[0]);
     const Type target = record_of(part)->members[v->start].type;
     if (!same_type(shown, target)) {

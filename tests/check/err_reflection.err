@@ -319,3 +319,9 @@ pub struct Kept { n: i32 }
 src/shapes.hype:7:6: note: found in the instance `Peek.peek[Nest]`
 impl Peek for Nest { }
      ^^^^
+src/private.hype:47:31: error: the `comptime for` loops of one body take more than 10000 turns
+            comptime for b in T.fields { }
+                              ^^^^^^^^
+src/private.hype:52:26: note: found in the instance `walk[Many]`
+fn walked(many: &Many) { walk(many) }
+                         ^^^^^^^^^^

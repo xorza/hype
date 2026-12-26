@@ -154,13 +154,7 @@ pub(parent) fn deref(checker: &mut Checker, operand: NodeId, node: NodeId) -> Ex
     }
     let ty = known(checker, checker.body.tys[reference], operand)
     match checker.kind(ty) {
-        .Ref(pointee:, ..) => if checker.kind(pointee) == TyKind.StrTy {
-            let at = checker.names.at(node)
-            checker.names.error(SemaError.Place(PlaceError.StrValue(at))).drop()
-            checker.error_expr(node)
-        } else {
-            checker.push(Expr.Deref(reference), pointee, node)
-        },
+        .Ref(pointee:, ..) => checker.push(Expr.Deref(reference), pointee, node),
         .Ptr(pointee:, ..) => {
             if checker.walk.unsafe_depth == 0 {
                 let at = checker.names.at_token(checker.names.first_token(node))

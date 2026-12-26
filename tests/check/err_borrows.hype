@@ -355,3 +355,44 @@ fn long_result() -> &[i64] {
         make().first,
     ]
 }
+
+struct Lent { a: &i32, b: &i32 }
+
+// A write to a part of a local reads nothing of it, and one through an index or a reference does.
+fn part_written() {
+    mut n = 1_i32
+    let m = 2_i32
+    mut lent = Lent(a: &n, b: &m)
+    n = 3
+    lent.b = &m
+}
+fn element_written() {
+    mut n = 1_i32
+    let m = 2_i32
+    mut lent = [&n, &m]
+    n = 3
+    lent[0] = &m
+}
+fn written_through() {
+    mut n = 1_i32
+    let m = 2_i32
+    mut lent = Lent(a: &n, b: &m)
+    let to = &mut lent
+    n = 3
+    to.b = &m
+}
+
+// What a value ends with is the arm, the condition or the side it is in.
+fn in_an_arm(n: i64) -> &i64 {
+    match n {
+        0 => make().first(),
+        _ => &2,
+    }
+}
+fn after_a_match(n: i64) {
+    let first = match n {
+        0 => make().first(),
+        _ => &2,
+    }
+    show(first)
+}

@@ -369,142 +369,7 @@ Batches of other areas that touch the same thing in both compilers:
 
 ### Wrong programs
 
-#### c-6. The arena is seen by the address sanitizer
-Files: `base/arena.c`, `compiler/c/cmake/checks.cmake`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `base/arena.c:14`, `:58`: chunks of 64 KiB are handed out with no gap, so the sanitizer sees neither an overflow
-      into the next value nor a read after `arena_rewind`. Target: a new chunk is poisoned, `arena_take` leaves 8 poisoned
-      bytes after each value and frees the rest, `arena_rewind` poisons what it gives back. One flag, 0 or 1 in every build.
-      The fuzz lanes of `harness` rest on this.
-      Test: `arena_test`, a C program in CTest under the `asan` preset: a write one byte past a value of 8 and a read after a
-      rewind each end the process with the sanitizer's report.
-
 ### Hangs, aborts and other verdicts
-
-#### c-9. No function is invalid in silence, and equalities settle first
-Files: `sema/check.c`, `sema/inference.c`, `sema/closure.c`, `sema/reflection.c`, `sema/hir.h`, `driver/prepare.c`, `tests/check/assoc_types.hype`, `tests/check/err_operators.hype`, `tests/check/err_references.hype`, `tests/check/err_reflection.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `sema/check.c:2357`: `&7_u8` given for a `&T.Out` that is not known yet makes the function invalid with no error.
-      `check` ends with 0, `build` fails. Target: keep only the test of `UNKNOWN`; the equality is put off like the others.
-      Test: `same(&v, &7_u8)` with `v = Vec.new(heap)` and a later `v.push(1_u8)`, in `tests/check/assoc_types.hype`:
-      taken.
-- [ ] `driver/prepare.c:4`: nothing asks whether an invalid function was told. Target: an invalid function where the count of
-      errors is 0 is an internal error that names it, status 1. The flags stay as they are. Before it lands, the shared
-      corpus runs with it once, to show that no function is invalid on purpose.
-      Test: every `.hir` and `.mir` case passes with the guard.
-- [ ] `sema/inference.c:630`: a free variable is reported before the equalities that would bind it are asked. Target:
-      `settle_equalities` in rounds, each keeping the list, until a round binds nothing; then the report.
-      Test: `is_held(conv_of(&v))` with `Out = Option[u8]`: taken.
-- [ ] `sema/inference.c:497`: `-(1 + 1) == S.count()` with a `u8` is taken, as the sign was looked at before the type was
-      known. Target: a case for `UNARY` in `settle_expr`.
-      Test: one error at the `-`, "this operator does not take `u8`", in a function and in a closure.
-- [ ] `compiler/hype/sema/src/check/place.hype`, `docs/DESIGN.md`: a written `*text` of a `&Str` is refused by `hype` and taken here. Target: `hype` takes it wherever it takes `*slice`.
-      Test, shared, in `tests/run/strings.hype`: `*a == *b` of two equal texts in two places is `true`, `(*a).len()` is 2 of `"ab"`, `&*a` prints `ab`. Refused in both: `let s = *a`, in the words for a slice.
-- [ ] `sema/closure.c:589`, `sema/reflection.c:289`: the turns of a `comptime for` in a closure are forgotten with it, so a
-      body can take more than 10,000. Target: `turn_count` on the outermost `Function`.
-      Test: two closures with 6,000 turns each in one body: one error.
-
-#### c-10. An operand is inferred, not guessed
-Files: `sema/check.c`, `sema/overload.c`, `sema/iteration.c`, `sema/generics.c`, `sema/match.c`, `tests/run/operand_forms.hype` (new)
-Needs: c-9      Waits for the owner: nothing
-
-- [ ] `sema/check.c:1890`, `sema/overload.c:273`: the right operand is held to the type of the left when `hint` does not
-      know it, so `s * Vec2.zero()` is refused where `s * v` is taken. Target: infer the right side, ask `mixed_operator`
-      of its real type, then `hold`. `binary_trait` takes the checked operand.
-      Test: with `Mul[Vec2] for f32`: `s * v`, `s * Vec2.zero()`, `s * (s * v)` and `n *= Factor.of(2)` for an `i64` 3, which
-      gives 6.
-- [ ] `sema/check.c:2388`: the same for `-` and `!` with an `Output` of another type. Target: the same. Test: `-Angle.of(1)`
-      and `!Angle.of(1)` with `Output = u8`.
-- [ ] `sema/check.c:1326-1371`: 14 names of number methods (`floor`, `trunc`, `mul_add`, `wrapping_add` and others) are taken
-      for the built-in ones on every receiver, so a trait's `floor` is not found. Target: `number_method(op, type)` asks
-      the receiver's type first, else `receiver_method`.
-      Test: `x.floor()` for a `T: Step`, `x.trunc()` for a `&dyn Step`, `v.floor()` for a struct with an impl of `Step`:
-      3, 4 and 5 as each returns.
-- [ ] `sema/check.c:1326`: the receiver is held to the type the place wants. Target: infer it with nothing wanted, and bind a
-      literal without a type to `want`.
-      Test: an own `floor() -> f32` of `Vec2` in a place of type `f32`. `1.5.trunc()` in `tests/check/numbers.hype:26`
-      stays.
-- [ ] `sema/check.c:1368`: a literal without a type as the receiver is refused, where `hype` lets the argument decide it.
-      Target: `number_method` takes an unbound number and holds the receiver to the argument.
-      Test: `5.wrapping_add(x)` with `x: u8` 251 gives 0, `2.0.mul_add(a, b)` with `f32` 3 and 1 gives 7.
-- [ ] `sema/check.c:2418`: the first branch of an `if` is held to a guess of the second, which looks names up in the scope
-      outside of the block. Target: delete the guess.
-      Test: `if c { Set.empty() } else { let n = Set.empty(); n }` below a `let n = 5_i32`, and
-      `if c { Set.empty() } else { s * v }` with `Mul[Set] for f32`: both taken.
-- [ ] `sema/check.c:1701`: `hint` has 13 callers from outside: 8 in `check.c`, `:2097` among them, 3 in `iteration.c`, one
-      each in `generics.c` and `match.c`. Target: after the items above, move the rest to `infer_expression` and `hold`, and
-      delete it with the dead branch for `fits` at `:1812`.
-      Test: `tests/check` and `tests/run` pass; `grep -rn "hint(" compiler/c/src/sema` finds `hint_type` and the hints of
-      markers alone.
-- [ ] No case has these forms. All tests above stand in `tests/run/operand_forms.hype`, which ends with one line for each
-      value.
-
-#### c-13. The lexer
-Files: `syntax/lexer.c`, `tests/syntax/err_numbers.hype`, `tests/syntax/err_docs.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `syntax/lexer.c:240`: `1_e9` is taken. Target: an underscore before a letter is right only when what follows is a
-      suffix and no exponent.
-      Test: `1_e9` and `1.5_E3` are errors at the underscore; `1_f64` and `1_000_u32` are taken.
-- [ ] `syntax/lexer.c:554`: a `///` after `${` on the same line is not seen as standing after code, as the start of the line
-      is still that of the line before. Target: `line_start(l, at)`, which looks back from the comment.
-      Test: `// b ${ /// q` in a block of text is one error, "documentation stands on a line of its own".
-
-
-#### c-14. The driver
-Files: `driver/main.c`, `driver/unix.c`, `driver/windows.c`, `driver/program.c`, `compiler/hype/driver/src/package_files.hype`, `library/std/src/main.hype`, `compiler/c/tests/driver.cmake`, `tests/harness/tests/hype/main.rs`
-Needs: nothing      Waits for the owner: nothing      Twin: driver-12
-
-- [ ] `driver/unix.c:18`: `bootstrap-c interpret p` started with a closed standard output gives that number to the first file
-      the program opens, and what it prints lands in the file. Target: `host_arguments` opens `/dev/null` for each of 0, 1
-      and 2 that is closed, as the start code of `std` does.
-      Test: a program that writes `first` and prints `out`, by `interpret` with standard output closed: `first` holds what
-      was written to it alone.
-- [ ] `driver/main.c:126`: the warnings are written after the program ran, and lost if the compiler runs out of memory.
-      Target: `static bool flush(Buffer *)` after `prepare`, after `interpret` and after each member of a `build`.
-      Test: `interpret` of a program with one warning that prints to standard error: the warning is the first line.
-- [ ] `driver/program.c:30`, `compiler/hype/driver/src/package_files.hype:32`: `.//pkg` becomes `/pkg`. Target: both take
-      every `/` after the dot.
-      Test: `check .//pkg` and `check .//ws` give 0 and name `pkg/src/main.hype`, in both compilers.
-- [ ] `driver/program.c:239`, `library/std/src/main.hype`: a member is a program where `src/main.hype` exists, and `std` has
-      a module of that name that is none, so `build` of the whole workspace stops at `std`, in both compilers. Target: the
-      module becomes `library/std/src/main_failed.hype`; the attribute `@lang` finds it as before. Where C then meets a
-      program that uses what the bootstrap leaves out, it says so and names the file. The same holds for a `use` of a
-      module left out: `library/crypto/src/hkdf.hype:11` names `sha256`, which has a `bench`, and C says "no module or item
-      is at this path".
-      Test: `build` of a workspace with `std` and one program writes that program, status 0. `use gone.Thing`, where
-      `src/gone.hype` has a `bench`: status 1 and the name of that file. The words are C's alone, as `hype` leaves nothing out.
-- [ ] `driver/unix.c:140`: an executable gets the mode 0755 whatever the mask. Target:
-      `open(temp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0777)` with the names that `windows.c` tries. The answer for an
-      output that is no regular file is the one of `driver`.
-      Test: under `umask 077` the mode is 700; an output that is a pipe is an error, and the pipe is still one.
-
-#### c-15. Places and forms
-Files: `sema/liveness.c`, `sema/lower.c`, `sema/lower.h`, `sema/arms.c`, `sema/options.c`, `tests/check/err_borrows.hype`, `tests/check/err_must_close.hype`, `tests/check/err_options.hype`, `tests/mir/straight.hype`, `tests/mir/matches.hype`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `sema/liveness.c:31`: a write to a field counts as a use of the whole local. Target: only where a step of the field is a
-      `DEREF_PATH`.
-      Test: `mut p = Pair(a: &n, b: &m)`, then `n = 3`, then `p.b = &m`: taken. `mut list = [&n, &m]`, then `n = 3`, then
-      `list[0] = &m`: one error at `n = 3`.
-- [ ] `sema/lower.c:69`: what ends a value is the whole statement, so a condition gives two errors for one value. Target:
-      `unwind(b, mark, end)` with the arm, the condition, the side of `&&` or the deferred call.
-      Test: `if peek(&open(1)) { }`: one error at the call. `b && peek(&open(1))`: one at the call. `0 => id(&make())`: the
-      note stands at the arm's value.
-- [ ] `sema/lower.c:423`: `x = unit()` goes through a local of its own, as an assignment of type `()` is kept out of the
-      short way. `hype` writes `x` by the call. Target: `into(b, rhs, dest)` for a call of type `()` too; the other values of that
-      type stay out of it.
-      Test: `x = unit()` in `tests/mir/straight.hype`: one call that writes `x`, and no `StorageLive` before it.
-- [ ] `sema/arms.c:434`, `:443`: two forms of a `match` over two values, by reading. A value that is given away is put in
-      a temporary though nothing after it runs, and `inert` stops at a `TAKE`. The two programs tried are refused by both
-      compilers, so a right program has to be found first. Target: the question at `:443` looks through a `TAKE`, and no other
-      user of `inert` changes, as an assignment would lose its `recheck`.
-      Test: the dump of that program is equal in both.
-- [ ] `sema/options.c:36`: the options hold a copy of the manifest's `Syntax`, so its errors stand in two lists, each sorted
-      by itself. Target: `Module.syntax` is a pointer to the one owner.
-      Test: an option `300_u8` at line 2 and a bad `executable` at line 3: line 2 first.
 
 #### c-16. One text for one error
 Files: `sema/solve.c`, `sema/dispatch.c`, `sema/condition.c`, `sema/record.c`, `sema/reflection.c`, `codegen/image.c`, `driver/main.c`, `compiler/c/tests/driver.cmake`, `compiler/c/tests/programs.cmake`, `tests/check/err_type_bounds.hype`, `tests/check/err_method_names.hype`, `tests/check/err_when.hype`, `tests/check/err_layout.hype`, `tests/check/err_hints.hype`, `tests/check/err_traits.hype`, `tests/check/err_reflection.hype`
@@ -569,7 +434,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### c-18. Windows, by reading
 Files: `driver/windows.c`, `driver/host.h`, `driver/program.c`, `driver/unix.c`, `driver/system.c`, `compiler/c/tools/embed.c`, `compiler/c/tests/`
-Needs: c-14      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 
 - [ ] `driver/program.c:14`: a dependency at `C:/lib/json` is read from `app/C:/lib/json`. Target: `path_root` in `host.h`,
       0 for a relative path; `join` asks it.
@@ -588,7 +453,7 @@ Needs: c-14      Waits for the owner: nothing
 
 #### c-19. Layers, a move without a change
 Files: `sema/program.h` (new), `sema/hir.h`, `sema/mir.h`, `sema/interpret.h`, `sema/interpret.c`, `driver/system.c`, `sema/type.c`, `sema/callable.c`, `sema/scope.c`, `sema/record.c`, `sema/overload.c`, `sema/lower_operator.c` (new), `base/sha256.h`, `driver/program.h`
-Needs: c-10, c-15      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 
 - [ ] `sema/hir.h:2`, `sema/mir.h:2`, `base/sha256.h:2`: lower layers include higher ones. Target: `sema/program.h` as in
       section 2; `sha256(const unsigned char *, size_t, unsigned char[32])`.
@@ -602,7 +467,7 @@ Needs: c-10, c-15      Waits for the owner: nothing
 
 #### c-20. `check.c` in nine files, a move without a change
 Files: `sema/check.c`, `sema/check.h`, `compiler/c/CMakeLists.txt`
-Needs: c-10, c-19      Waits for the owner: nothing
+Needs: c-19      Waits for the owner: nothing
 
 - [ ] `sema/check.c`: 3,035 lines. Target: the files of *Module layout*. No header for each. The six equal walks over all
       items in `check()` become `each_item(Checked *, void (*)(Checker *, Item *))`.
@@ -612,7 +477,7 @@ Needs: c-10, c-19      Waits for the owner: nothing
 
 #### c-21. Instances are found by hash
 Files: `sema/intern.c` (new), `sema/intern.h` (new), `sema/type.c`, `sema/instance.c`, `sema/dynamic.c`, `sema/hir.h`
-Needs: c-6      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 
 - [ ] `sema/instance.c:485`, `:526`: `intern_record` and `function_instance` walk a list, 51 to 53 % and 4 % of a check of
       the driver, with 13 % in the comparisons. Target: `Checked.records` and `Checked.functions`, reached from
@@ -642,7 +507,7 @@ Needs: c-21      Waits for the owner: nothing
 
 #### c-23. Literals, copies and memory
 Files: `sema/comptime.c`, `sema/storage.c`, `codegen/arm.c`, `driver/main.c`
-Needs: c-14, c-17      Waits for the owner: nothing
+Needs: c-17      Waits for the owner: nothing
 
 - [ ] `sema/storage.c:375`: each constant clears 16,384 buckets and lays every relocation again, 4 % of a check. Of some 914
       named constants in `compiler/hype` 570 are a bare number. Target: `evaluate` takes the value of a body that is one
@@ -684,3 +549,7 @@ Needs: c-20      Waits for the owner: nothing
   effects has read is marked on the trait and the record, by the number of the question. The test of the 262,144 instances is in c-21: until instances are found by hash, so many take minutes. With it came two that the mutants of the new cases found: a `with` whose
   value is no implementation is told of once, and in both compilers a body that reads a value of a struct with an error in it is not run.
 - **c-12**: what a constant says is kept for each depth it is asked at, not once, as the limit of 16 names counts from the condition. `hype` keeps it too: 14 constants that each name the last three times took it 14 seconds.
+
+## Declined
+
+- **c-13, a `///` after `${` on the same line**: the start of the line that is asked is stale there, and it is always that of a line with the opening quote, so what stands before the comment is never blank and the answer is right. Both compilers tell the same of it, in a block of text too.

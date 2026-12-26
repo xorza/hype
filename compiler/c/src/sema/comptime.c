@@ -67,7 +67,7 @@ static void cycle(Syntax *syntax, const Item *item, const Node *at) {
     diagnose(syntax,
              (Problem){.span = span_of(at),
                        .text = combine(syntax->arena, "`", item->name, "` needs its own value"),
-                       .note_file = &item->module->syntax.file,
+                       .note_file = &item->module->syntax->file,
                        .note_span = item->at->span,
                        .note = "declared here"});
 }
@@ -81,7 +81,7 @@ struct FieldValue {
 bool field_cycle(const Checked *checked, const Record *record) {
     for (const FieldValue *v = checked->reading; v; v = v->outer) {
         if (v->layout == record) {
-            cycle(&record->item->module->syntax, v->item, v->at);
+            cycle(record->item->module->syntax, v->item, v->at);
             return true;
         }
     }
@@ -99,7 +99,7 @@ static bool prepare_function(Checker *c, Function *caller, Function *f, const In
     }
     Function *master = f->origin ? f->origin : f;
     if (master->checking || f->checking) {
-        cycle(&caller->module->syntax, c->function->constant->item, call->at->node);
+        cycle(caller->module->syntax, c->function->constant->item, call->at->node);
         return false;
     }
     check_body(c->checked, master);
@@ -233,7 +233,7 @@ static void failed(Checker *c, Execution result) {
                 combine(c->arena, name, "asks the system, which runs only in the program", "");
         } else {
             const Function *function = i->data.call->callee;
-            problem.note_file = &function->module->syntax.file;
+            problem.note_file = &function->module->syntax->file;
             problem.note_span = token_of(function->node, R_NAME)->span;
             problem.note = "declared here";
             problem.text =
@@ -269,7 +269,7 @@ static void failed(Checker *c, Execution result) {
     }
     }
     if (problem.note && !problem.note_file) {
-        problem.note_file = &result.function->module->syntax.file;
+        problem.note_file = &result.function->module->syntax->file;
         problem.note_span = span_of(i && i->at ? i->at->node : result.function->body->node);
     }
     diagnose(c->syntax, problem);
@@ -463,7 +463,7 @@ void compute_item(Checker *c, const Item *item, const Node *at) {
                      .function = constant->function,
                      .generics = constant->function->generics,
                      .module = item->module,
-                     .syntax = &item->module->syntax,
+                     .syntax = item->module->syntax,
                      .bindings = constant->scope};
     inner.turn = constant->turn;
     if (constant->enclosing) {
@@ -624,7 +624,7 @@ static Expr *member_value(Checker *c, const Node *n, Function *f, Type owner) {
         diagnose(c->syntax, (Problem){.span = id->span,
                                       .text = "this is computed for the arguments of its `impl` "
                                               "block, so it is no argument of a type",
-                                      .note_file = &f->module->syntax.file,
+                                      .note_file = &f->module->syntax->file,
                                       .note_span = at->span,
                                       .note = "declared here"});
         return make_expr(c, n, LITERAL, unknown, NULL);

@@ -213,6 +213,15 @@ static bool int_suffix(Text suffix) {
     return bits <= 64;
 }
 
+// Whether an `e` that digits follow is at `at`.
+static bool exponent_at(const Lexer *l, size_t at) {
+    if (byte(l, at) != 'e' && byte(l, at) != 'E') {
+        return false;
+    }
+    const char sign = byte(l, at + 1);
+    return digit(byte(l, at + (sign == '+' || sign == '-' ? 2 : 1)));
+}
+
 static Kind number(Lexer *l) {
     const size_t start = l->pos;
     unsigned base = 10;
@@ -239,7 +248,8 @@ static Kind number(Lexer *l) {
                 any = true;
             } else if (bad == SIZE_MAX &&
                        (l->pos == from || byte(l, l->pos + 1) == '_' ||
-                        (hex(byte(l, l->pos + 1)) >= base && !alpha(byte(l, l->pos + 1))))) {
+                        (hex(byte(l, l->pos + 1)) >= base && !alpha(byte(l, l->pos + 1))) ||
+                        (base == 10 && exponent == SIZE_MAX && exponent_at(l, l->pos + 1)))) {
                 bad = l->pos;
             }
             ++l->pos;
@@ -252,16 +262,9 @@ static Kind number(Lexer *l) {
         }
         if (kind == T_INT && current(l) == '.' && digit(byte(l, l->pos + 1))) {
             ++l->pos;
-        } else if (current(l) == 'e' || current(l) == 'E') {
-            size_t next = l->pos + 1;
-            if (byte(l, next) == '+' || byte(l, next) == '-') {
-                ++next;
-            }
-            if (!digit(byte(l, next))) {
-                break;
-            }
+        } else if (exponent_at(l, l->pos)) {
             exponent = l->pos;
-            l->pos = next;
+            l->pos += digit(byte(l, l->pos + 1)) ? 1 : 2;
         } else {
             break;
         }

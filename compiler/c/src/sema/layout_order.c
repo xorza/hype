@@ -26,7 +26,7 @@ static const Item *field_item(const Item *owner, const Node *base) {
     if (base->kind != N_NAME && (base->kind != N_FIELD || required(base, R_BASE)->kind != N_NAME)) {
         return NULL;
     }
-    Syntax *s = &owner->module->syntax;
+    Syntax *s = owner->module->syntax;
     const ArenaMark mark = arena_mark(s->arena);
     const char *name = copy_text(s->arena, spelling(s, base->first));
     Record *record = owner->node->kind == N_COMPTIME_LET ? NULL : owner->value.record;
@@ -60,7 +60,7 @@ static LayoutNeed **require_layout(const Item *owner, const Node *n, LayoutNeed 
     }
     const Node *base = n->kind == N_BRACKET ? required(n, R_BASE) : n;
     const Node *args = n->kind == N_BRACKET ? child(n, R_ARGS) : NULL;
-    Syntax *s = &owner->module->syntax;
+    Syntax *s = owner->module->syntax;
     if (args && base->kind == N_NAME && equals(spelling(s, base->first), "Array")) {
         return require_layout(owner, args, tail);
     }

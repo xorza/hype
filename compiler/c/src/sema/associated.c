@@ -24,7 +24,7 @@ static const Node *declaration(const Trait *trait, const char *name) {
     const Item *item = trait->item;
     for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
         if (n->kind == N_ASSOC_TYPE &&
-            equals(spelling(&item->module->syntax, token_of(n, R_NAME)), name)) {
+            equals(spelling(item->module->syntax, token_of(n, R_NAME)), name)) {
             return n;
         }
     }
@@ -33,7 +33,7 @@ static const Node *declaration(const Trait *trait, const char *name) {
 Type project_type(const Bound *goal, const char *name, const Node *node) {
     Trait *trait = goal->trait;
     Module *m = trait->item->module;
-    Arena *arena = m->syntax.arena;
+    Arena *arena = m->syntax->arena;
     for (const Associated *a = trait->projections; a; a = a->next) {
         if (a->value.node == node && same_arguments(a->goal.args, goal->args)) {
             return (Type){.name = a->value.name,
@@ -53,7 +53,7 @@ Type project_type(const Bound *goal, const char *name, const Node *node) {
     Checker c = {.checked = trait->checked,
                  .arena = arena,
                  .module = m,
-                 .syntax = &m->syntax,
+                 .syntax = m->syntax,
                  .generics = goal->args};
     associated_bounds(&c, &a->value, node);
     return (Type){.name = a->value.name,
@@ -82,21 +82,21 @@ Type impl_type(const Implementation *impl, Association *assoc) {
     Module *m = impl->module;
     const Node *value = required(assoc->node, R_TY);
     if (assoc->resolving) {
-        diagnose(&m->syntax, (Problem){.span = token_of(assoc->node, R_NAME)->span,
-                                       .text = combine(m->syntax.arena, "the type `", assoc->name,
-                                                       "` names needs itself")});
+        diagnose(m->syntax, (Problem){.span = token_of(assoc->node, R_NAME)->span,
+                                      .text = combine(m->syntax->arena, "the type `", assoc->name,
+                                                      "` names needs itself")});
         return unknown;
     }
-    arena_keep(m->syntax.arena);
+    arena_keep(m->syntax->arena);
     assoc->resolving = true;
     Function owner = {.owner = impl->header.args.args[0].type,
                       .implementation = impl,
                       .module = m,
                       .package = m->scope->package};
     Checker c = {.checked = impl->header.trait->checked,
-                 .arena = m->syntax.arena,
+                 .arena = m->syntax->arena,
                  .module = m,
-                 .syntax = &m->syntax,
+                 .syntax = m->syntax,
                  .generics = impl->generics,
                  .function = &owner,
                  .exposure = exposure_of_args(
@@ -118,7 +118,7 @@ void check_association(Checker *c, const Implementation *impl, Association *asso
         const char *start = combine(c->arena, "`", type.name, "` has no size of its own, and `");
         diagnose(c->syntax,
                  (Problem){.span = at->span,
-                           .note_file = &item->module->syntax.file,
+                           .note_file = &item->module->syntax->file,
                            .note_span = token_of(decl, R_NAME)->span,
                            .note = "declared here",
                            .text = combine(
@@ -231,7 +231,7 @@ Type specialize_assoc(Arena *arena, const Parameter *param, Generics args) {
             Checker c = {.checked = goal.trait->checked,
                          .arena = arena,
                          .module = item->module,
-                         .syntax = &item->module->syntax};
+                         .syntax = item->module->syntax};
             return declared_type(&c, item, item->node);
         }
         return type;

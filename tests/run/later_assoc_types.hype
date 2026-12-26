@@ -1,0 +1,88 @@
+//- package
+name = "corpus.later_assoc_types"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A call that asks for a type of a trait whose implementer is known by a later line alone.
+use core.alloc.Heap
+use core.vec.Vec
+use std.out.Out
+
+trait Holds {
+    type Out
+    fn last(self: &Self) -> Self.Out
+}
+
+impl[T] Holds for Vec[T] {
+    type Out = Option[T]
+    fn last(self: &Self) -> Option[T] {
+        None
+    }
+}
+
+trait Counts {
+    type Item
+}
+
+impl[T] Counts for Vec[T] {
+    type Item = T
+}
+
+fn beside[T: Counts](of: &T, item: &T.Item) -> bool {
+    true
+}
+
+fn last_of[T: Holds](of: &T) -> T.Out {
+    of.last()
+}
+
+fn is_held[T](value: Option[T]) -> bool {
+    value is Some(_)
+}
+
+trait Reads {
+    type Out
+    fn read(self: &Self) -> Self.Out
+}
+
+impl Reads for Vec[u8] {
+    type Out = Option[u16]
+    fn read(self: &Self) -> Option[u16] {
+        Some(256)
+    }
+}
+
+impl Reads for Vec[bool] {
+    type Out = Option[u8]
+    fn read(self: &Self) -> Option[u8] {
+        None
+    }
+}
+
+fn read_of[T: Reads](of: &T) -> T.Out {
+    of.read()
+}
+
+fn is_read[T: Reads](of: &T, value: &T.Out) -> bool {
+    true
+}
+
+fn main(heap: Heap)
+        uses Out {
+    mut lent = Vec.new(heap)
+    let is_beside = beside(&lent, &7_u8)
+    lent.push(1_u8)
+    mut asked = Vec.new(heap)
+    let is_there = is_held(last_of(&asked))
+    asked.push(2_u16)
+    Out.print("${is_beside} ${is_there} ${lent[0]} ${asked[0]}")
+    // Which impl it is waits for the line below, and what the call before it gives for that.
+    mut bytes = Vec.new(heap)
+    let is_byte = is_held(read_of(&bytes))
+    bytes.push(1_u8)
+    mut flags = Vec.new(heap)
+    let is_flag = is_held(read_of(&flags))
+    let is_same = is_read(&flags, &Some(7_u8))
+    flags.push(true)
+    Out.print("${is_byte} ${is_flag} ${is_same} ${bytes[0]} ${flags[0]}")
+}

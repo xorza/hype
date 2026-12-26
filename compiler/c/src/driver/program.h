@@ -5,7 +5,8 @@
 typedef struct Module Module;
 typedef struct Scope Scope;
 struct Module {
-    Syntax syntax;
+    // The one of the file that is read, with the errors in it: `options` has the manifest's.
+    Syntax *syntax;
     Text source;
     const char *name;
     const Node *root;
@@ -61,6 +62,9 @@ struct Request {
 const char *join(Arena *arena, const char *base, const char *part);
 bool packages_for(Program *program, const Command *command, Request **out);
 const char *destination(Program *program, const Package *package);
+// What is said of a file that the bootstrap skips, as `omitted` finds.
+#define LEFT_OUT "holds what the bootstrap leaves out"
+bool module_omitted(const Package *package, const char *name);
 Module **module_add(Module **tail, Syntax syntax, const char *name, Text source);
 void append_package(Program *program, Package *p);
 bool order_packages(Program *program);

@@ -42,6 +42,18 @@ fn main() {
     ratio <<= 1.0
 }
 
+// Whether a number has a sign is known once its type is.
+struct Counted { }
+
+impl Counted { fn count() -> u8 { 1 } }
+
+fn later_sign() -> bool {
+    let f = || -(1 + 1) == Counted.count()
+    -(1 + 1) == Counted.count() && f() && -(-(1 + 1)) == Counted.count()
+}
+
+fn not_of_a_float() { let a = !(1.0_f32 + 1.0) }
+
 fn float_remainder(x: f64, mut y: f32) {
     (x % 2.0).drop()
     y %= 2.0

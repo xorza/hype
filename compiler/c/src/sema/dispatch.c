@@ -5,7 +5,7 @@
 
 Function *named_method(Function *list, const char *name) {
     for (Function *f = list; f; f = f->next_method) {
-        if (equals(spelling(&f->module->syntax, token_of(f->node, R_NAME)), name)) {
+        if (equals(spelling(f->module->syntax, token_of(f->node, R_NAME)), name)) {
             return f;
         }
     }
@@ -72,14 +72,14 @@ static Function *lookup_method(Checker *c, Type owner, const Token *at, const Bo
                 other = swap;
             }
             Note *note = NEW(c->arena, Note, 1);
-            *note = (Note){&other->module->syntax.file, other->at->span, "another"};
+            *note = (Note){&other->module->syntax->file, other->at->span, "another"};
             diagnose(c->syntax,
                      (Problem){.span = at->span,
                                .text = combine(c->arena,
                                                combine(c->arena, "two traits give `", name,
                                                        "`: name the one called, `Trait."),
                                                name, "(value)`"),
-                               .note_file = &one->module->syntax.file,
+                               .note_file = &one->module->syntax->file,
                                .note_span = one->at->span,
                                .note = "one trait that gives it",
                                .more_notes = note,
@@ -167,7 +167,7 @@ Function *trait_method_of_type(Checker *c, Type *owner, const Node *base, const 
         cannot_infer(c, base, named_record(*owner)->generics.params[fits.differing]->name);
         return NULL;
     }
-    if (fits.first.kind == UNKNOWN || !equate(fits.first, *owner)) {
+    if (fits.first.kind == UNKNOWN || !equate(c->arena, fits.first, *owner)) {
         return NULL;
     }
     *owner = resolve_type(c->arena, *owner);
@@ -199,7 +199,7 @@ Function *resolve_method(Arena *arena, Function *instance) {
     if (!chosen.impl) {
         return instance;
     }
-    const char *name = copy_text(arena, spelling(&f->module->syntax, token_of(f->node, R_NAME)));
+    const char *name = copy_text(arena, spelling(f->module->syntax, token_of(f->node, R_NAME)));
     Function *method = named_method(chosen.impl->methods, name);
     if (!method) {
         instance->default_of = chosen.impl;
@@ -262,10 +262,10 @@ Function *receiver_method(Checker *c, Type owner, const Token *at) {
     }
     repeat(&msg, 0, 1);
     Note *other = NEW(c->arena, Note, 1);
-    *other = (Note){&trait->module->syntax.file, trait->at->span, "the trait that gives another"};
+    *other = (Note){&trait->module->syntax->file, trait->at->span, "the trait that gives another"};
     diagnose(c->syntax, (Problem){.span = at->span,
                                   .text = msg.data,
-                                  .note_file = &own->module->syntax.file,
+                                  .note_file = &own->module->syntax->file,
                                   .note_span = token_of(own->node, R_NAME)->span,
                                   .note = "the type's own",
                                   .more_notes = other,

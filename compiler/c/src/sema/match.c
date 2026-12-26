@@ -133,23 +133,6 @@ Expr *match_expr(Checker *c, const Node *n, Type want, Expect expect) {
             }
         }
     }
-    if (want.kind == UNKNOWN) {
-        for (Expansion it = items; it.node; advance(&it)) {
-            const Node *arm = it.node;
-            if (!it.selected) {
-                continue;
-            }
-            const Node *value = required(arm, R_VALUE);
-            if (value->kind != N_INT && value->kind != N_FLOAT) {
-                continue;
-            }
-            Type ty = hint(c, value);
-            if (ty.kind == SIGNED || ty.kind == UNSIGNED || ty.kind == FLOAT) {
-                want = ty;
-                break;
-            }
-        }
-    }
     Expr *e = make_expr(c, n, MATCH, primitive("Never"), NULL);
     e->value.arity = arity;
     tail = &e->first;

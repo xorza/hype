@@ -24,7 +24,7 @@ Function *associated_item(const Checked *checked, Type type, const char *name) {
             continue;
         }
         const Token *at = token_of(f->node, R_NAME);
-        if (equals(spelling(&f->module->syntax, at), name)) {
+        if (equals(spelling(f->module->syntax, at), name)) {
             return f;
         }
     }
@@ -33,7 +33,7 @@ Function *associated_item(const Checked *checked, Type type, const char *name) {
 
 bool accepts_owner(Checker *c, const Token *id, const Function *f, Type owner, Generics g) {
     const Type expected = substitute(c->arena, g, f->owner);
-    if (equate(expected, owner)) {
+    if (equate(c->arena, expected, owner)) {
         return true;
     }
     const char *name = copy_text(c->arena, spelling(c->syntax, id));
@@ -42,7 +42,7 @@ bool accepts_owner(Checker *c, const Token *id, const Function *f, Type owner, G
     diagnose(c->syntax,
              (Problem){.span = id->span,
                        .text = combine(c->arena, middle, resolve_type(c->arena, owner).name, "`"),
-                       .note_file = &f->module->syntax.file,
+                       .note_file = &f->module->syntax->file,
                        .note_span = token_of(f->node, R_NAME)->span,
                        .note = "declared here"});
     return false;
@@ -168,7 +168,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
                                       "the functions of a type or an effect are written in "
                                       "the module that declares it, and `",
                                       effect ? item->name : owner.name, "` is declared in another"),
-                      .note_file = &item->module->syntax.file,
+                      .note_file = &item->module->syntax->file,
                       .note_span = item->at->span,
                       .note = "declared here"});
         return false;
@@ -214,7 +214,7 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
             old = method_of(effect, name);
         }
         if (old) {
-            redeclared_in(c->syntax, at, name, &old->module->syntax, token_of(old->node, R_NAME));
+            redeclared_in(c->syntax, at, name, old->module->syntax, token_of(old->node, R_NAME));
         }
         Function *f = NEW(c->arena, Function, 1);
         *f = (Function){.name = combine(c->arena, owner_name, ".", name),
@@ -309,7 +309,7 @@ void collect_functions(Checker *c) {
     for (Package *p = c->checked->program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             c->module = m;
-            c->syntax = &m->syntax;
+            c->syntax = m->syntax;
             for (const Node *n = child(m->root, R_ITEMS); n; n = n->next) {
                 if (n->kind == N_TRAIT || n->kind == N_EFFECT || n->kind == N_STRUCT ||
                     n->kind == N_ENUM) {

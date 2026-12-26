@@ -75,12 +75,22 @@ static int usage_error(Usage issue) {
     return EXIT_USAGE;
 }
 
+// Writes what is told so far, before what comes next is written.
+static bool flush(Buffer *told) {
+    const size_t length = told->length;
+    told->length = 0;
+    return !length || (fwrite(told->data, 1, length, stderr) == length && !fflush(stderr));
+}
+
 static int compile(Program *program, const Command *command, const Request *requests) {
     if (!load_packages(program, requests)) {
         return EXIT_FAILURE;
     }
     Checked checked = {.program = program};
     if (!prepare(&checked)) {
+        return EXIT_FAILURE;
+    }
+    if (!flush(&program->diagnostics)) {
         return EXIT_FAILURE;
     }
     if (command->kind == COMMAND_CHECK) {
@@ -93,9 +103,12 @@ static int compile(Program *program, const Command *command, const Request *requ
         return EXIT_SUCCESS;
     }
     if (!checked.entry) {
+        const Package *package = program->packages;
+        write_string(&program->diagnostics, join(program->arena, package->folder, "src/main.hype"));
+        write_string(&program->diagnostics, ": error: ");
         write_string(&program->diagnostics,
-                     join(program->arena, program->packages->folder, "src/main.hype"));
-        write_string(&program->diagnostics, ": error: no `fn main`\n");
+                     module_omitted(package, "main") ? LEFT_OUT : "no `fn main`");
+        write_string(&program->diagnostics, "\n");
         return EXIT_FAILURE;
     }
     if (command->kind == COMMAND_INTERPRET) {
@@ -107,6 +120,11 @@ static int compile(Program *program, const Command *command, const Request *requ
         if (!path) {
             return EXIT_FAILURE;
         }
+    }
+    if (path_kind(program->arena, path) == PATH_OTHER) {
+        write_string(&program->diagnostics, path);
+        write_string(&program->diagnostics, ": error: is no file\n");
+        return EXIT_FAILURE;
     }
     Buffer image = {.arena = program->arena};
     if (!executable(&checked, &image)) {
@@ -134,9 +152,8 @@ static int run(Arena *arena, const Command *command) {
                 Program current = {
                     .arena = arena, .target = command->target, .diagnostics = {.arena = arena}};
                 status = compile(&current, command, &one);
-                if (current.diagnostics.length) {
-                    append(&program.diagnostics,
-                           (Text){current.diagnostics.data, current.diagnostics.length});
+                if (!flush(&current.diagnostics)) {
+                    status = EXIT_FAILURE;
                 }
                 if (status != EXIT_SUCCESS) {
                     break;
@@ -146,12 +163,7 @@ static int run(Arena *arena, const Command *command) {
             status = compile(&program, command, requests);
         }
     }
-    const Buffer *out = &program.diagnostics;
-    if (out->length &&
-        (fwrite(out->data, 1, out->length, stderr) != out->length || fflush(stderr))) {
-        return EXIT_FAILURE;
-    }
-    return status;
+    return flush(&program.diagnostics) ? status : EXIT_FAILURE;
 }
 static int dispatch(Arena *arena, int argc, char **argv) {
     Command command = {0};

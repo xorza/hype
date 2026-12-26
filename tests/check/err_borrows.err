@@ -283,3 +283,27 @@ src/main.hype:354:5: error: the result refers to this value, which ends with the
 src/main.hype:354:5: note: a value in no place ends with its statement
     &[
     ^^
+src/main.hype:373:9: error: `n` is lent, and the loan is still used: this assigns to it
+    n = 3
+        ^
+src/main.hype:372:17: note: lent here
+    mut lent = [&n, &m]
+                ^^
+src/main.hype:381:9: error: `n` is lent, and the loan is still used: this assigns to it
+    n = 3
+        ^
+src/main.hype:379:24: note: lent here
+    mut lent = Lent(a: &n, b: &m)
+                       ^^
+src/main.hype:388:14: error: the result refers to `make()`, which ends with the call
+        0 => make().first(),
+             ^^^^^^
+src/main.hype:388:14: note: a value in no place ends with its statement
+        0 => make().first(),
+             ^^^^^^^^^^^^^^
+src/main.hype:394:14: error: `make()` ends while a reference to it is still used
+        0 => make().first(),
+             ^^^^^^
+src/main.hype:394:14: note: a value in no place ends with its statement
+        0 => make().first(),
+             ^^^^^^^^^^^^^^

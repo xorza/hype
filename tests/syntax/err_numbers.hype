@@ -2,3 +2,14 @@ fn f() {
     let a = 5u8 + 0x + 1__0
     let b = 1.5_i32 # 2
 }
+
+// An underscore stands before a suffix, and an exponent is none.
+fn exponents() {
+    let a = 1_e9
+    let b = 1.5_E3
+    let c = 1_e+3
+    let d = 1_e9_f64
+    let e = 1_e
+    let g = 1e5_
+    let h = 0x1_e9 + 1_f64 + 1_000_u32 + 1e5_f32
+}

@@ -864,7 +864,7 @@ fn count_lines(text: &[u8]) -> usize {
 
 ### Strings
 
-`Str` is built into the language: UTF-8 of no size of its own, held behind a reference. A string literal is a `&Str`, which owns nothing. The owning `String` lives in the library and needs an allocator.
+`Str` is built into the language: UTF-8 of no size of its own, held behind a reference. A string literal is a `&Str`, which owns nothing. The owning `String` lives in the library and needs an allocator. What a `&Str` refers to is written `*text`, a place as what a slice refers to is: it is compared, measured and lent, `*a == *b`, `(*a).len()`, `&*a`, and it is no value, so `let t = *a` is an error.
 
 A literal with `${...}` is not a string but a recipe of the built-in type `Fmt`. It allocates nothing: the function it is passed to decides what to do with the text. Refused: `{x}`, by which every brace of a text is doubled.
 

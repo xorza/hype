@@ -115,7 +115,7 @@ static void no_dyn(Checker *c, const Node *at, const Item *owner, const Token *n
                    const char *text) {
     diagnose(c->syntax, (Problem){.span = span_of(at),
                                   .text = text,
-                                  .note_file = &owner->module->syntax.file,
+                                  .note_file = &owner->module->syntax->file,
                                   .note_span = name->span,
                                   .note = "declared here"});
 }
@@ -136,7 +136,7 @@ static void check_declared(Checker *c, const Node *at, Type object) {
                    combine(c->arena, table, id, "` asks a trait that is given its `Self`"));
             return;
         }
-        const Syntax *syntax = &item->module->syntax;
+        const Syntax *syntax = item->module->syntax;
         for (const Node *n = child(item->node, R_ITEMS); n; n = n->next) {
             // Any other item in a trait is an error of its own, and an `impl` has no name.
             if (n->kind != N_FN && n->kind != N_ASSOC_TYPE) {
@@ -350,7 +350,7 @@ VTable *prepare_table(Checked *checked, const Function *caller, Instruction *i) 
                 return NULL;
             }
         }
-        if (caller->module->syntax.error_count) {
+        if (caller->module->syntax->error_count) {
             return NULL;
         }
         abort();
@@ -447,7 +447,8 @@ Expr *fit_dynamic(Checker *c, const Node *n, Type want, Expr *value) {
     if (!box) {
         return value;
     }
-    if (target.kind == SLICE_TYPE && given.kind == ARRAY_TYPE && can_unsize(target, given)) {
+    if (target.kind == SLICE_TYPE && given.kind == ARRAY_TYPE &&
+        can_unsize(c->arena, target, given)) {
         return make_expr(c, n, UNSIZE, want, value);
     }
     if (target.kind == DYN_TYPE && given.kind != DYN_TYPE && !unsized(given)) {

@@ -373,7 +373,7 @@ static bool closure_params(Checker *inner, Function *f, const Function *target, 
         *b = (Binding){
             .function = f,
             .name = simple ? copy_text(inner->arena,
-                                       spelling(named ? &named->module->syntax : inner->syntax, id))
+                                       spelling(named ? named->module->syntax : inner->syntax, id))
                            : "_",
             .at = named ? f->node->first : id,
             .type = type,
@@ -444,11 +444,11 @@ static Expr *named_body(Checker *c, Function *named, const Function *target) {
     Function *call = function_instance(c->arena, named, args);
     bool matches = true;
     for (size_t i = 0; i < named->arity - named->effects.passed; i++) {
-        if (!equate(f->params[i + 1].type, call->params[i].type)) {
+        if (!equate(c->arena, f->params[i + 1].type, call->params[i].type)) {
             matches = false;
         }
     }
-    if (f->result.kind != UNKNOWN && !equate(f->result, call->result)) {
+    if (f->result.kind != UNKNOWN && !equate(c->arena, f->result, call->result)) {
         matches = false;
     }
     if (target && matches && region_count(call->result)) {

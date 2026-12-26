@@ -61,4 +61,12 @@ fn main()
         i += 1
     }
     Out.print(copied.id)
+    // What a `&Str` refers to is asked of and lent as what a slice does is, and is no value.
+    let (a:, b:) = halves("abab")
+    Out.print("${*a == *b} ${*a != *"ba"} ${(*a).len()} ${&*a} ${&(*b)[1..]}")
+}
+
+/// Two equal texts in two places.
+fn halves(text: &Str) -> (a: &Str, b: &Str) {
+    (a: &text[..2], b: &text[2..])
 }

@@ -1,0 +1,112 @@
+//- package
+name = "corpus.err_operand_types"
+//- main
+// What an operand, a branch and a receiver are of is what they give, told of once where it is wrong.
+use core.alloc.Heap
+use core.ops.Mul
+use core.vec.Vec
+
+struct V { x: f32 }
+
+impl Mul[V] for f32 {
+    type Output = V
+    fn mul(self: f32, by: V) -> V { V(x: self * by.x) }
+}
+
+struct Later[T] { f: T }
+struct Two[A, B] { a: A, b: B }
+
+fn away[T](read: fn() -> T) -> T { read() }
+fn id[T](x: T) -> T { x }
+
+fn case_a(n: u8) {
+    let a = away(|| { if n == 0 { Some(1_u8) } else { 2 } })
+    let b = away(|| { if n == 0 { 2 } else { Some(1_u8) } })
+    let c: u8 = 5.count_ones()
+    let d = 5.count_ones()
+    let e = 5.floor()
+    let f = 5.0.wrapping_add(1.0)
+    let g = 5.0.floor()
+}
+
+fn case_b(n: u8, m: i64) {
+    let a = if n == 0 { 1 } else { m }
+    let b = match n { 0 => 1, 1 => m, _ => 2_u8 }
+    let c = 0..m
+    let d = m..0_u8
+    let e = 0..=n
+    let f = 0..m
+    let g = Two(a: 1, b: m)
+    let h: Two[u8, i64] = Two(a: 1, b: 2)
+    let i: Two[u8, i64] = Two(a: m, b: 2)
+}
+
+fn case_b2(n: u8, m: i64) {
+    let b = if n == 0 { 2 } else { Some(1_u8) }
+    let c = if n == 0 { Some(1_u8) } else { 2 }
+    let d = away(|| if n == 0 { 2 } else { m })
+    let e = away(|| if n == 0 { m } else { 2 })
+    let f = away(|| { if n == 0 { return None }
+        Some(2)
+    })
+    let g: u16 = away(|| if n == 0 { 2 } else { 3 })
+    let h = away(|| { 2 })
+    let i = id(id(2) + m)
+    let j = 5.from(3)
+    let k = 5.sqrt()
+    let l = (-2.5).sqrt()
+}
+
+fn case_c(s: f32, v: V, w: V) {
+    let a = s * v
+    let b = 2.0 * w
+    let c = s * 2
+    let d = s * true
+    let e: V = s * V(x: 1.0) * s
+    mut f = s
+    f *= w
+}
+
+fn case_d() -> Option[Option[u8]] { Some(3) }
+fn case_e() -> Option[Option[u8]] { Some(None) }
+fn case_f() -> Option[Option[u8]] { Some(Some(3)) }
+fn case_g() -> Option[Option[u8]] { None }
+fn case_h() -> Result[u8, u8] { Ok(300) }
+fn case_i(x: u8) -> Option[Option[u8]] { Some(x) }
+fn case_j(x: Option[u8]) -> Option[Option[u8]] { Some(x) }
+fn case_k() -> Option[Option[u8]] { Some(true) }
+
+fn case_l(n: i32) -> bool { 1 + n == 2 && 1 < n && !(n == 1) || -n > 3 }
+fn case_m(n: i32) -> u8 { 1 + n }
+fn case_o(n: i32) -> bool { 1 + 1 }
+fn case_p(n: i32) { 1 + 1 }
+fn case_q(n: i32) { n + 1 }
+fn case_r(n: i32) -> i64 { -n }
+fn case_t(n: i32) -> i64 { -(1 + 2) }
+fn case_u(n: i32) -> Option[i64] { -(1 + 2) }
+fn case_v(n: i32) -> Option[i64] { 1 + n }
+fn case_w(n: i32) -> u8 { (loop { }) + n }
+fn case_x(n: i32) -> u8 { (loop { }) + 1 }
+fn case_y(n: i32) -> i32 { n + loop { } }
+fn case_z(heap: Heap) {
+    let a = Vec.new(heap)
+    let b = [1, 2, 3_u8]
+    let c = [Some(1), None]
+    let d = id(1) + 2_u8
+    let e = id(Two(a: 1, b: None))
+    let f = Later(f: || 1)
+}
+
+fn beside(n: u8) {
+    let b = if n == 0 { 2 } else { true }
+    let c = match n { 0 => 2, 1 => true, _ => 3 }
+    let d = [2, true]
+    let e = 2 + true
+    let f = 2 == true
+    let g = if n == 0 { 2 } else if n == 1 { true } else { 3 }
+    let i = if n == 0 { [2] } else { [true] }
+    let j = if n == 0 { true } else { 2 }
+    let k = [true, 2]
+    let l = (a: 1, b: 2) == true
+    let o = 0..true
+}

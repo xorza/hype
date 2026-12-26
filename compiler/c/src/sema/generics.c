@@ -252,12 +252,22 @@ bool accepts_argument(Checker *c, const Node *at, const char *name, const Parame
                             : "` takes no must-close type: a parameter marked `@must_close` does"));
     return false;
 }
+bool accepts_arguments(Checker *c, const Node *at, Type type) {
+    const Generics g = named_record(type)->generics;
+    bool valid = require_bounds(c, at, g);
+    for (size_t i = 0; i < g.count; i++) {
+        valid =
+            accepts_argument(c, at, named_record(type)->item->name, g.params[i], g.args[i].type) &&
+            valid;
+    }
+    return valid;
+}
 void check_argument_uses(Checker *c) {
     c->checked->holdings_ready = true;
     Checker use = {.arena = c->arena, .checked = c->checked};
     for (const ArgumentUse *a = c->checked->arguments; a; a = a->next) {
         use.module = a->module;
-        use.syntax = &a->module->syntax;
+        use.syntax = a->module->syntax;
         (void)accepts_argument(&use, a->at, a->name, a->param, a->type);
     }
     c->checked->arguments = NULL;
@@ -302,7 +312,7 @@ Type default_type(Checker *c, const Item *item, Parameter *p) {
     Checker inner = {.checked = c->checked,
                      .arena = c->arena,
                      .module = item->module,
-                     .syntax = &item->module->syntax,
+                     .syntax = item->module->syntax,
                      .generics = item->value.record->generics,
                      .indirect = p->indirect,
                      .type_depth = c->type_depth + 1};
@@ -390,34 +400,8 @@ Type read_instance(Checker *c, const Item *item, const Node *site) {
         }
         args.args[i].type = substitute(c->arena, args, ty);
     }
-    require_bounds(c, site, args);
+    (void)require_bounds(c, site, args);
     return record_instance(c->arena, master, args);
-}
-void infer_from_expr(Checker *c, Generics g, Type pattern, const Node *n) {
-    if (!g.count || inferred(g)) {
-        return;
-    }
-    if (n->kind == N_PAREN) {
-        infer_from_expr(c, g, pattern, required(n, R_INNER));
-        return;
-    }
-    if (n->kind == N_UNARY && (tag_of(n, R_OP) == V_REF || tag_of(n, R_OP) == V_REF_MUT)) {
-        if (reference(pattern) || pointer(pattern)) {
-            infer_from_expr(c, g, *element_of(pattern), required(n, R_OPERAND));
-        }
-        return;
-    }
-    if (n->kind == N_ARRAY && (pattern.kind == ARRAY_TYPE || pattern.kind == SLICE_TYPE)) {
-        const Node *items = child(n, R_ITEMS);
-        for (const Node *p = items; p; p = p->next) {
-            infer_from_expr(c, g, *element_of(pattern), p);
-        }
-        return;
-    }
-    if (n->kind == N_CALL || n->kind == N_FIELD) {
-        return;
-    }
-    infer(g, pattern, hint(c, n));
 }
 bool complete_arguments(Checker *c, const Node *n, Generics args) {
     bool complete = true;
