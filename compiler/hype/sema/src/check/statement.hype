@@ -75,7 +75,7 @@ pub(parent) fn block(
     node: NodeId,
     expect: Expect,
 ) -> ExprId {
-    let scope = checker.names.locals_mark()
+    let scope = checker.names.scope.locals_mark()
     let mark = checker.walk.stack.len()
     mut value = None
     for nth in 0..statements.len() {
@@ -89,7 +89,7 @@ pub(parent) fn block(
             checker.walk.stack.push(made)
         }
     }
-    checker.names.leave(scope)
+    checker.names.scope.leave(scope)
     let stmts = checker.take_list(mark)
     let ty = match value {
         Some(value) => checker.ty(value),
@@ -349,9 +349,9 @@ fn arm_if(
     node: NodeId,
 ) -> Result[(), Reported] {
     let Picked(taken:, left:) = picked(checker, branches, node)?
-    let around = checker.names.known
+    let around = checker.names.scope.known
     if left is Some((node: arms, known:)) {
-        checker.names.known = known
+        checker.names.scope.known = known
         let mark = checker.walk.stack.len()
         let looped = run.looped
         // One that is not to be told is reported.
@@ -361,12 +361,12 @@ fn arm_if(
     }
     let added = match taken {
         Some((node: arms, known:)) => {
-            checker.names.known = known
+            checker.names.scope.known = known
             arm_node(checker, run, arms)
         },
         None => Ok(()),
     }
-    checker.names.known = around
+    checker.names.scope.known = around
     added
 }
 
@@ -396,7 +396,7 @@ fn arm(
     value: NodeId,
     node: NodeId,
 ) {
-    let scope = checker.names.locals_mark()
+    let scope = checker.names.scope.locals_mark()
     let variants = checker.body.loop_variants
     let bindings = checker.body.bindings.len()
     let pats = arm_patterns(checker, run.scrutinees.as_slice(), patterns, node)
@@ -426,7 +426,7 @@ fn arm(
             constant(checker, Value.Int(ty: IntType.Usize, bits: place), ty, value)
         },
     }
-    checker.names.leave(scope)
+    checker.names.scope.leave(scope)
     let value_ty = checker.ty(value)
     match checker.kind(value_ty) {
         .NeverTy => { },
@@ -487,7 +487,7 @@ pub(parent) fn unsafe_block(
     node: NodeId,
     expect: Expect,
 ) -> ExprId {
-    if checker.names.program.is_unsafe_refused(checker.names.module()) {
+    if checker.names.program.is_unsafe_refused(checker.names.scope.module) {
         let at = checker.names.at_token(checker.names.first_token(node))
         checker.names.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
     }
@@ -505,11 +505,11 @@ pub(parent) fn if_else(
     node: NodeId,
     expect: Expect,
 ) -> ExprId {
-    let scope = checker.names.locals_mark()
+    let scope = checker.names.scope.locals_mark()
     let cond = condition_of(checker, condition, Names.Read)
     // With no `else` there is no value where the condition does not hold.
     let then = checker.expr(then, if last is Some(_) { expect } else { Expect.Discard })
-    checker.names.leave(scope)
+    checker.names.scope.leave(scope)
     let other = last else {
         let expr = Expr.If(cond:, then:, otherwise: None)
         return checker.push(expr, checker.unit, node)
@@ -536,9 +536,9 @@ pub(parent) fn condition_of(checker: &mut Checker, node: NodeId, names: Names) -
 
 /// A condition that guards nothing: a `bool`, as any other value.
 pub(parent) fn condition_alone(checker: &mut Checker, node: NodeId) -> ExprId {
-    let scope = checker.names.locals_mark()
+    let scope = checker.names.scope.locals_mark()
     let alone = condition_of(checker, node, Names.Unread)
-    checker.names.leave(scope)
+    checker.names.scope.leave(scope)
     alone
 }
 

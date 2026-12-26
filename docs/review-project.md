@@ -2,14 +2,14 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 170 batches with 520 items in ten areas. No question for the owner is open.
+There are 166 batches with 498 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `soundness` | rules of the language that are broken, in both compilers | 4 | 15 |
-| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 26 | 72 |
+| `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 23 | 57 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 14 | 32 |
-| `c` | the bootstrap, `compiler/c` | 9 | 30 |
+| `c` | the bootstrap, `compiler/c` | 8 | 23 |
 | `backend` | `ir`, `codegen` and `link` | 29 | 83 |
 | `front` | text, syntax, formatter, errors and the editor | 21 | 72 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
@@ -506,13 +506,9 @@ harness-1 to harness-3 come first, as the other batches are held by those tests.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-tables-2 | The scope of a reader is one value | One value for the scope, under the next three | - |
-| sema-tables-3 | A header is read one way | A header is read in two ways, with two answers | sema-tables-2 |
-| sema-tables-5 | "Not read yet" is not "none" | The errors depend on the order in the file | sema-tables-2 |
-| sema-tables-6 | A depth that is passed is told | A type that has a trait is told to lack it | sema-tables-5 |
+| sema-tables-6 | A depth that is passed is told | A type that has a trait is told to lack it | - |
 | sema-tables-8 | The bootstrap takes a `dyn` with an operation by value | C refuses a right `dyn` | - |
 | sema-bodies-5 | One walk says whether two types could be one | Right programs are refused, as three arms are missing | - |
-| c-16 | One text for one error | One text for one error, after the checks above are right | - |
 | front-7 | What is printed cannot drive a terminal | A name of a file drives the terminal, in both compilers | - |
 | front-9 | An error of a manifest has its place in the editor | An error of a manifest has no place; driver-12 rests on it | front-7 |
 | front-6 | The state of the server after each notice | The editor shows errors of a text that is gone | - |
@@ -593,7 +589,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | sema-tables-13 | The small parts of `Program` | `Program` is parted, the small parts first | sema-tables-12 |
 | sema-tables-14 | Sources, types, and what declarations state | The large parts; the loader gives a tree | sema-tables-13 |
 | sema-tables-15 | The items of a trait and of an impl | Thirteen loops become two lists | sema-tables-14 |
-| sema-tables-16 | A definition has all its rows | A definition is made in one place | sema-tables-5, sema-tables-15 |
+| sema-tables-16 | A definition has all its rows | A definition is made in one place | sema-tables-15 |
 | sema-tables-17 | An instance has one state | Six maps become one state | sema-tables-16, driver-19 |
 | sema-tables-18 | The solver and the traits in files by what they do | Two large files by what they do, moves alone | sema-tables-14 |
 | sema-tables-20 | The state of a type is one row | Five maps become one row | sema-tables-14 |
@@ -679,7 +675,7 @@ Any time, once what they need is there. The last row is the last of the plan.
 |---|---|---|---|
 | driver-23 | Both ends of the protocol of a test meet | Holds the two texts of one protocol together | driver-9 |
 | sema-tables-23 | One key for no bounds | One key for no bounds | sema-tables-16 |
-| sema-tables-26 | Small things in `resolve/` | Small things | sema-tables-2 |
+| sema-tables-26 | Small things in `resolve/` | Small things | - |
 | sema-tables-27 | Small things in `program/` and `check/` | Small things | sema-tables-11 |
 | sema-tables-29 | The slots of a table have a test of their own | A test of a table's slots | sema-tables-11 |
 | sema-bodies-22 | Tests and one loop of the move analysis | Tests of the move analysis, and one loop | - |

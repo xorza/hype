@@ -46,3 +46,9 @@ struct AbsentFieldType { value: Plain, missing: Unknown }
 src/main.hype:45:49: error: `Unknown` is not declared
 struct AbsentFieldType { value: Plain, missing: Unknown }
                                                 ^^^^^^^
+src/main.hype:48:1: error: the compiler has no marker `@layout.c` here, and one of the program's own is a struct, named with a capital
+@layout.c
+^^^^^^^^^
+src/main.hype:50:1: error: the compiler has no marker `@layout[c]` here, and one of the program's own is a struct, named with a capital
+@layout[c]
+^^^^^^^^^^

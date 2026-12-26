@@ -33,8 +33,9 @@ use program.reported.Reported
 use program.shape.{is_derived, is_shape_of, shape}
 use program.subst.is_concrete
 use program.ty.{ArgsId, NO_MARKS, TupleField, TyId, TyKind, VarKind}
-use resolve.{Local, MarkedArg, adts}
+use resolve.{MarkedArg, adts}
 use resolve.derived.written_name
+use resolve.scope.Local
 use source.span.Location
 use syntax.node.{Node, NodeId, NodeList, Visibility}
 use syntax.number_type.IntType
@@ -661,13 +662,13 @@ fn missing_fields(
                 field_visible_ty(checker, of, *field, name) catch _ { return None }
             },
         }
-        let given = match checker.names.local(name) {
+        let given = match checker.names.scope.local(name) {
             Some(.Binding(binding)) => {
                 let Binding(ty: held, ..) = checker.body.bindings[binding]
                 let held = checker.resolved(held)
                 if !could_be(checker, held, ty) {
                     FieldGiven.Nothing
-                } else if is_copy(checker.names.program, held, checker.names.env()) {
+                } else if is_copy(checker.names.program, held, checker.names.scope.env) {
                     FieldGiven.Binding
                 } else {
                     FieldGiven.Moved
@@ -799,9 +800,9 @@ fn init_if(
     node: NodeId,
 ) -> Result[(), Reported] {
     let Picked(taken:, left:) = picked(checker, branches, node)?
-    let around = checker.names.known
+    let around = checker.names.scope.known
     if left is Some((node: fields, known:)) {
-        checker.names.known = known
+        checker.names.scope.known = known
         // What it sets is not set by it, and a field the value has set is set twice there too.
         mut set = Vec.new(checker.heap)
         set.push_all(&checker.walk.set_fields[set_mark..])
@@ -814,11 +815,11 @@ fn init_if(
     }
     let set = match taken {
         Some((node: fields, known:)) => {
-            checker.names.known = known
+            checker.names.scope.known = known
             init_node(checker, of, set_mark, fields)
         },
         None => Ok(()),
     }
-    checker.names.known = around
+    checker.names.scope.known = around
     set
 }

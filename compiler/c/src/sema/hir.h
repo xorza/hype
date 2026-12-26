@@ -224,7 +224,8 @@ struct Constant {
     const Turn *turn;
     enum { UNCLASSIFIED, CLASSIFYING, TYPE_NAME, CONSTANT_VALUE } kind;
     enum { PENDING, EVALUATING, EVALUATED } state;
-    bool names_value, layout_ordered;
+    KeptNames names;
+    bool layout_ordered;
     Type type;
     Expr *value;
     size_t offset;
@@ -272,6 +273,8 @@ typedef struct {
     size_t projection_depth;
     bool endless_projection;
     const struct FieldValue *reading;
+    // What build conditions ask, by the hash of its words.
+    struct Question **questions;
     struct FieldCycle *cycles;
     Machine *machine;
     Buffer constants;

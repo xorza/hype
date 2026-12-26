@@ -36,6 +36,9 @@ struct Scope {
     Item *first;
     Item *slots;
     size_t capacity;
+    // Those that a name stands for here, in the order of the sources.
+    Trait **traits;
+    size_t trait_count;
 };
 
 void declare_options(Program *program);

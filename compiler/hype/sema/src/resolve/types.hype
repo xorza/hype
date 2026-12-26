@@ -23,6 +23,7 @@ use program.lazy.Lazy
 use program.named_type.NamedType
 use program.named_values.{computed_arg, named_value, with_values}
 use program.ownership.is_unsized
+use program.progress.Read
 use program.regions.gives_param
 use program.reported.Reported
 use program.solve.solve
@@ -34,13 +35,14 @@ use program.ty.{
 }
 use program.types.NODES_MAX
 use program.used_effect.{effect_pair, effect_reference, is_effect, is_shared_effect}
-use resolve.{Behind, MarkedArg, Named, Resolver, SelfOf, Wanted, effect_uses, traits, types}
+use resolve.{Behind, MarkedArg, Named, Resolver, Wanted, effect_uses, traits, types}
 use resolve.borrowed_from.{Returned, fn_from, reports_several}
 use resolve.dyn_types.DynWritten
 use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.impl_constant.constant_before_dot
 use resolve.reflection.reflected_ty
-use resolve.traits.{assoc_ty, own_assoc_ty, trait_written, type_bounds_of}
+use resolve.scope.{Scope, SelfOf}
+use resolve.traits.{assoc_ty, own_assoc_ty, trait_written}
 use resolve.type_names.{is_wrong_type_name, named_ty}
 use source.span.Location
 use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList}
@@ -120,8 +122,8 @@ fn ty_of_any_size(
     }
     if reflected_ty(resolver, base) is Some(reflected) {
         resolver.reflected_ty_count += 1
-        if &mut resolver.given is Some(given) {
-            let index = resolver.generic_scope.len() + given.len()
+        if &mut resolver.scope.given is Some(given) {
+            let index = resolver.scope.generic_scope.len() + given.len()
             given.push(base)
             let name = resolver.symbol(resolver.first_token(base))
             let marks = NO_MARKS
@@ -145,7 +147,7 @@ fn ty_of_any_size(
                 let ty = param_ty(resolver, nth, param, written, node)
                 return stands(resolver, ty, behind, node)
             }
-            if resolver.self_of is Some(owner) &&
+            if resolver.scope.self_of is Some(owner) &&
                     Builtin.from_name(resolver.token_text(token)) == Some(Builtin.SelfType) {
                 return match owner, written {
                     Ok(of), None => {
@@ -165,7 +167,8 @@ fn ty_of_any_size(
             }
             let of = ty_behind(resolver, base, audience, Behind.Mark)
             // By the name: the type an impl is for is another's to state, as `I` in `impl[I] X for I`.
-            if resolver.self_of is Some(Ok(.Impl(self_ty))) && is_self_written(resolver, base) {
+            if resolver.scope.self_of is Some(Ok(.Impl(self_ty))) &&
+                    is_self_written(resolver, base) {
                 return own_assoc_ty(resolver, self_ty, name)
             }
             return assoc_ty(resolver, of, name, node)
@@ -191,7 +194,13 @@ fn ty_of_any_size(
                 if written is Some(_) {
                     return not_generic(resolver, node)
                 }
-                let ty = named_ty(resolver, def)
+                let ty = match named_ty(resolver, def) {
+                    Some(ty) => ty,
+                    None => {
+                        let at = resolver.at(node)
+                        return resolver.assoc_too_early(ResolveError.DefaultInHeader(at))
+                    },
+                }
                 return stands(resolver, ty, behind, node)
             }
         },
@@ -431,7 +440,7 @@ fn is_type_name(resolver: &mut Resolver, node: NodeId) -> bool {
     let token = resolver.first_token(node)
     let symbol = resolver.symbol(token)
     resolver.generic_named(symbol) is Some(_) ||
-        resolver.self_of is Some(_) &&
+        resolver.scope.self_of is Some(_) &&
             Builtin.from_name(resolver.token_text(token)) == Some(Builtin.SelfType)
 }
 
@@ -444,7 +453,7 @@ pub fn param_before_dot(resolver: &mut Resolver, node: NodeId) -> Option[TyId] {
     let token = resolver.first_token(node)
     let symbol = resolver.symbol(token)
     // A binding of the body hides it, but one of a type.
-    match resolver.local(symbol) {
+    match resolver.scope.local(symbol) {
         Some(.Reflected(.Ty(ty))) => return Some(ty),
         Some(_) => return None,
         None => { },
@@ -462,7 +471,7 @@ pub fn param_before_dot(resolver: &mut Resolver, node: NodeId) -> Option[TyId] {
         }
     }
     let is_self = Builtin.from_name(resolver.token_text(token)) == Some(Builtin.SelfType)
-    (is_self && resolver.self_of == Some(Ok(SelfOf.Trait))).then(
+    (is_self && resolver.scope.self_of == Some(Ok(SelfOf.Trait))).then(
         || resolver.self_of_ty(SelfOf.Trait),
     )
 }
@@ -516,10 +525,15 @@ fn adt_ty(
         let arg: Result[Arg, Reported] = match given, param.kind {
             Some(given), _ => types.arg(resolver, def, param, given, audience),
             _, .Ty(default: Some(_), marks:) => {
-                let default = default_ty(resolver, def, nth)
+                let default = default_ty(resolver, def, nth) else {
+                    resolver.assoc_too_early(ResolveError.DefaultInHeader(at)).drop()
+                    result = Err(Reported())
+                    break
+                }
                 // Which regions of what a `fn` gives and takes its argument brings is not known while
                 // the fields that hold them are read.
-                if !resolver.program.are_structs_read && gives_param(resolver.program, default) {
+                if !resolver.program.has_read(Read.Structs) &&
+                        gives_param(resolver.program, default) {
                     result = Err(resolver.error(SemaError.Resolve(ResolveError.DefaultHoldsFn(at))))
                     break
                 }
@@ -551,8 +565,8 @@ fn adt_ty(
             // What a loop gives the member of a struct is known in each type of it, where the
             // member is read again.
             let is_reflected = resolver.reflected_ty_count > reflected_ty_count
-            let is_stand_in = is_reflected && !resolver.program.are_structs_read
-            if !is_stand_in && resolver.given is None {
+            let is_stand_in = is_reflected && !resolver.program.has_read(Read.Structs)
+            if !is_stand_in && resolver.scope.given is None {
                 hold_type(resolver, def, args, at)
             }
             TyKind.Adt(def:, args:)
@@ -569,8 +583,8 @@ fn hold_type(resolver: &mut Resolver, def: DefId, args: ArgsId, at: Location) {
     if args == NO_ARGS {
         return
     }
-    let named = NamedType(def:, args:, of: resolver.reading, at:)
-    if resolver.program.are_structs_read {
+    let named = NamedType(def:, args:, of: resolver.scope.reading, at:)
+    if resolver.program.has_read(Read.Structs) {
         hold_args(resolver, named)
     } else {
         resolver.program.named_types.push(named)
@@ -580,18 +594,12 @@ fn hold_type(resolver: &mut Resolver, def: DefId, args: ArgsId, at: Location) {
 /// Holds the arguments of a type named in another item than the one being read, once every
 /// declaration is.
 pub fn hold_elsewhere(resolver: &mut Resolver, named: NamedType) {
-    match named.of {
-        Some(.Def(def)) => {
-            resolver.enter_item(def)
-            resolver.env = resolver.program.bounds[def]
-        },
-        Some(.Impl(block)) => {
-            resolver.enter(resolver.program.impls[block].module)
-            resolver.env = resolver.program.impl_bounds[block]
-        },
-        None => { },
+    if named.of is Some(of) {
+        resolver.scope = match of {
+            .Def(def) => Scope.of_def(resolver.program, def),
+            .Impl(block) => Scope.of_impl(resolver.program, block),
+        }
     }
-    resolver.reading = named.of
     hold_args(resolver, named)
 }
 
@@ -600,19 +608,17 @@ fn hold_args(resolver: &mut Resolver, named: NamedType) {
     for nth in resolver.program.bounds[def] {
         let Bound(trait_ref:, node:) = resolver.program.predicates[nth]
         let args = subst_args(resolver.program, trait_ref.args, args)
-        let env = resolver.env()
-        if solve(resolver.program, TraitRef(def: trait_ref.def, args:), env) is Err(unmet) {
-            let bound_at = resolver.program.node_location(resolver.program.def_file(def), node)
-            traits.unmet(resolver, unmet.move(), at, Some(bound_at)).drop()
-        }
+        let goal = resolver.program.trait_ref(trait_ref.def, args)
+        let bound_at = resolver.program.node_location(resolver.program.def_file(def), node)
+        resolver.hold(goal, at, bound_at)
     }
 }
 
 /// Holds the argument of a type parameter to the parameter's mark, now or once every
 /// struct and enum is known must-close or not.
 pub fn marked_arg(resolver: &mut Resolver, arg: MarkedArg) {
-    match &mut resolver.marked_args {
-        Some(pending) => pending.push(arg),
+    match &mut resolver.declarations {
+        Some(declarations) => declarations.marked_args.push(arg),
         None => {
             if arg.error(resolver.program) is Some(error) {
                 resolver.error(error).drop()
@@ -666,7 +672,7 @@ pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Result[V
         .Name => {
             let token = resolver.first_token(node)
             let symbol = resolver.symbol(token)
-            match resolver.local(symbol) {
+            match resolver.scope.local(symbol) {
                 Some(.Comptime(def)) => {
                     resolver.note_def(token, def)
                     return comptime_arg(resolver, def, node, ty)
@@ -699,7 +705,7 @@ pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Result[V
             }
         },
         .Field(base:, name:) => {
-            if constant_before_dot(resolver, base, name) is Some(named) {
+            if constant_before_dot(resolver, node, base, name) is Some(named) {
                 return comptime_arg(resolver, named?, node, ty)
             }
             let module = resolver.module_at(base)?
@@ -744,7 +750,7 @@ fn comptime_arg(
         fail value_arg_error(resolver, node, ty)
     }
     let at = resolver.at(node)
-    if !resolver.program.are_structs_read {
+    if !resolver.program.has_read(Read.Structs) {
         return Ok(named_value(resolver.program, def, ty, at))
     }
     // One of a body was computed where it is declared, so it sees no name of its own.
@@ -761,8 +767,9 @@ fn value_arg_error(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Report
 }
 
 /// The type the type parameter at the position `nth` of `def` takes where its argument
-/// is not written, read once: one that needs itself is reported, and is the error.
-pub(parent) fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> TyId {
+/// is not written, read once: one that needs itself is reported, and is the error. `None` as of
+/// [`kept_ty`](Resolver.kept_ty).
+pub(parent) fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Option[TyId] {
     let slot = resolver.program.generics[def].start() + nth
     let (node:, ty:) = match resolver.program.generic_params[slot].kind {
         .Ty(default: Some(TyDefault(node:, ty:)), ..) => (node:, ty:),
@@ -772,38 +779,35 @@ pub(parent) fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Ty
         .Done(Ok(ty)) => {
             let within = resolver.program.node_location(resolver.program.def_file(def), node)
             let ty = with_values(resolver.program, ty, within)
-            keep_default(resolver, slot, ty)
-            return ty
+            keep_default(resolver, slot, Lazy.Done(Ok(ty)))
+            return Some(ty)
         },
-        .Done(Err(_)) => return resolver.intern(TyKind.Error),
-        _ => { },
+        .Done(Err(_)) => return Some(resolver.intern(TyKind.Error)),
+        .Running => {
+            let at = resolver.program.node_location(resolver.program.def_file(def), node)
+            resolver.error(SemaError.Resolve(ResolveError.DefaultCycle(at))).drop()
+            return Some(resolver.intern(TyKind.Error))
+        },
+        .Pending => { },
     }
-    if resolver.defaults_open.iter().any(|open| open.def == def && open.nth == nth) {
-        let at = resolver.program.node_location(resolver.program.def_file(def), node)
-        resolver.error(SemaError.Resolve(ResolveError.DefaultCycle(at))).drop()
-        return resolver.intern(TyKind.Error)
-    }
-    // It may name an associated type of a parameter before it.
-    type_bounds_of(resolver, def)
-    resolver.defaults_open.push((def:, nth:))
-    let ty = resolver.away(|resolver| {
-        resolver.enter_adt(def)
-        let start = resolver.program.generics[def].start()
-        resolver.generic_scope = Run.new(start, start + nth)
+    keep_default(resolver, slot, Lazy.Running)
+    mut scope = Scope.of_def(resolver.program, def)
+    let start = scope.generic_scope.start()
+    scope.generic_scope = Run.new(start, start + nth)
+    let ty = resolver.kept_ty(scope.move(), |resolver| {
         let audience = audience_of(resolver.program, def)
         types.ty(resolver, node, audience)
     })
-    resolver.defaults_open.pop().drop()
-    keep_default(resolver, slot, ty)
+    keep_default(resolver, slot, if ty is Some(ty) { Lazy.Done(Ok(ty)) } else { Lazy.Pending })
     ty
 }
 
-fn keep_default(resolver: &mut Resolver, slot: usize, ty: TyId) {
+fn keep_default(resolver: &mut Resolver, slot: usize, ty: Lazy[TyId]) {
     let default = match &mut resolver.program.generic_params[slot].kind {
         .Ty(default: Some(default), ..) => default,
         _ => { panic("a parameter with a default is read") },
     }
-    default.ty = Lazy.Done(Ok(ty))
+    default.ty = ty
 }
 
 /// `fn(A, B) -> R uses dyn E`, of the parameters `params`, the result `returned`,

@@ -155,7 +155,7 @@ pub(parent) fn closure(
         ClosureFrame(first:, asyncness:, env:, env_by:, written:, captures: Vec.new(checker.heap)),
         ret,
     )
-    let scope = checker.names.locals_mark()
+    let scope = checker.names.scope.locals_mark()
     mut taken_apart: Vec[(pattern: NodeId, param: BindingId)] = Vec.new(checker.heap)
     let names = checker.walk.pat_names.len()
     for nth in 0..params.len() {
@@ -202,7 +202,7 @@ pub(parent) fn closure(
         let ty = checker.ty(root)
         root = checker.push(Expr.Block(stmts:, tail: Some(root)), ty, body)
     }
-    checker.names.leave(scope)
+    checker.names.scope.leave(scope)
     checker.walk.in_force.truncate(in_force)
     let frame = leave_closure(checker, outer.move())
     let taken = match stated {

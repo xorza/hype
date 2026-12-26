@@ -16,6 +16,7 @@ use program.lang.{LANG_ITEMS, LangItem}
 use program.package.Symbol
 use resolve.Resolver
 use resolve.imports.imported_module
+use resolve.scope.Scope
 use syntax.node.{BinaryOp, NodeId, NodeList, TestKind}
 use syntax.token.TokenId
 use target.platform.{Arch, Os}
@@ -32,8 +33,8 @@ comptime BINDING_DEPTH_MAX = 16_u32
 /// their scope are known, and no type is read yet.
 pub fn conditions(resolver: &mut Resolver) {
     for module in resolver.program.modules.ids() {
-        resolver.enter(module)
-        let when = match resolver.node(resolver.program.asts[resolver.file].root()) {
+        resolver.scope = Scope.of_module(resolver.program, module)
+        let when = match resolver.node(resolver.program.asts[resolver.scope.file].root()) {
             .File(when:, ..) => when,
             // A package's options are its manifest, and there in every build.
             _ => None,
@@ -45,18 +46,16 @@ pub fn conditions(resolver: &mut Resolver) {
     }
     for block in resolver.program.impls.ids() {
         let ImplBlock(module:, node:, of:) = resolver.program.impls[block]
-        resolver.enter(module)
-        if of is .Trait(derived: Some(def), ..) {
-            resolver.known = condition_of(resolver.program, def)
-            resolver.program.conditions.set_impl(block, resolver.known)
-        } else if resolver.node(node) is .Impl(when: Some(when), ..) {
+        resolver.scope = Scope.of_module(resolver.program, module)
+        // One of a derived impl is found with its header, as that of any impl of a trait.
+        if resolver.node(node) is .Impl(when: Some(when), ..) {
             if of is .Trait(..) {
                 let at = resolver.at(when)
                 resolver.error(SemaError.Resolve(ResolveError.WhenOfPart(at))).drop()
                 continue
             }
             let stated = stated(resolver, when, Under.Block)
-            let condition = resolver.program.conditions.both(resolver.known, stated)
+            let condition = resolver.program.conditions.both(resolver.scope.known, stated)
             resolver.program.conditions.set_impl(block, condition)
         }
     }
@@ -72,7 +71,7 @@ pub fn conditions(resolver: &mut Resolver) {
 
 fn def_condition(resolver: &mut Resolver, def: DefId) {
     let Def(module:, node:, parent:, kind:, ..) = resolver.program.defs[def]
-    resolver.enter(module)
+    resolver.scope = Scope.of_module(resolver.program, module)
     let when = match resolver.node(node) {
         .Fn(when:, ..) |
         .Test(when:, ..) |
@@ -91,9 +90,9 @@ fn def_condition(resolver: &mut Resolver, def: DefId) {
     }
     // What the block's condition brings, the condition of a function in it may name.
     if parent is .Impl(block) {
-        resolver.known = condition_of_impl(resolver.program, block)
+        resolver.scope.known = condition_of_impl(resolver.program, block)
     }
-    mut condition = resolver.known
+    mut condition = resolver.scope.known
     if when is Some(when) {
         if is_part {
             let at = resolver.at(when)
@@ -107,7 +106,7 @@ fn def_condition(resolver: &mut Resolver, def: DefId) {
         let tested = resolver.program.conditions.fact(Fact.Built(kind), true)
         condition = resolver.program.conditions.both(condition, tested)
     }
-    if condition != resolver.known {
+    if condition != resolver.scope.known {
         resolver.program.conditions.set_def(def, condition)
     }
 }
@@ -126,8 +125,8 @@ fn stated(resolver: &mut Resolver, node: NodeId, of: Under) -> ConditionId {
         .When(condition) => condition,
         _ => panic("a condition's node is its marker"),
     }
-    let module = resolver.module
-    let known = resolver.known
+    let module = resolver.scope.module
+    let known = resolver.scope.known
     resolver.program.conditions.stated.push(Stated(module:, node:, known:, of:))
     implied(resolver, condition, true, TestIs.Word, 0)
 }
@@ -172,8 +171,8 @@ fn implied(
                 if resolver.program.conditions.followed.get(&followed) is Some(condition) {
                     return *condition
                 }
-                let condition = resolver.away(|resolver| {
-                    resolver.enter(resolver.program.defs[def].module)
+                let scope = Scope.of_module(resolver.program, resolver.program.defs[def].module)
+                let condition = resolver.away(scope.move(), |resolver| {
                     implied(resolver, value, holds, TestIs.Name, depth + 1)
                 })
                 resolver.program.conditions.followed.insert(followed, condition).drop()
@@ -248,7 +247,7 @@ fn push_key(resolver: &Resolver, node: NodeId, key: &mut String) -> bool {
         key.append("#${def.index()} ")
         return true
     }
-    let ast = &resolver.program.asts[resolver.file]
+    let ast = &resolver.program.asts[resolver.scope.file]
     let first = ast.first_token(node)
     if ast.node(node) is .Name && is_of_body(resolver, first) {
         return false
@@ -277,7 +276,7 @@ fn push_tokens(resolver: &Resolver, start: usize, end: usize, key: &mut String) 
 fn is_of_body(resolver: &Resolver, token: TokenId) -> bool {
     match symbol_at(resolver, token) {
         Some(name) => {
-            resolver.local(name) is Some(_) || resolver.generic_named(name) is Some(_)
+            resolver.scope.local(name) is Some(_) || resolver.generic_named(name) is Some(_)
         },
         None => false,
     }
@@ -290,7 +289,7 @@ fn symbol_at(resolver: &Resolver, token: TokenId) -> Option[Symbol] {
 /// What is known where the condition at `node`, of a `comptime if` here, is `holds`.
 pub fn known_where(resolver: &mut Resolver, node: NodeId, holds: bool) -> ConditionId {
     let implied = implied(resolver, node, holds, TestIs.Word, 0)
-    resolver.program.conditions.both(resolver.known, implied)
+    resolver.program.conditions.both(resolver.scope.known, implied)
 }
 
 /// What is known in each of `arms`, of a `comptime match` of `scrutinees`: that its patterns
@@ -300,7 +299,7 @@ pub fn known_in_arms(
     scrutinees: NodeList,
     arms: NodeList,
 ) -> Vec[ConditionId] {
-    mut before = resolver.known
+    mut before = resolver.scope.known
     mut known = Vec.new(resolver.program.heap)
     for nth in 0..arms.len() {
         let (patterns:, guard:) = match resolver.node(resolver.nth(arms, nth)) {
@@ -404,10 +403,8 @@ fn asked(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option[Asked] {
     if depth == BINDING_DEPTH_MAX {
         return None
     }
-    resolver.away(|resolver| {
-        resolver.enter(resolver.program.defs[def].module)
-        asked(resolver, value, depth + 1)
-    })
+    let scope = Scope.of_module(resolver.program, resolver.program.defs[def].module)
+    resolver.away(scope.move(), |resolver| { asked(resolver, value, depth + 1) })
 }
 
 /// The variant at `node` of what is asked: `Os.Linux`, or `.Linux` in a pattern.
@@ -453,7 +450,7 @@ fn declared_at(resolver: &Resolver, node: NodeId) -> Option[DefId] {
     match resolver.node(node) {
         .Name => {
             let name = symbol_at(resolver, first)?
-            let module = &resolver.program.modules[resolver.module]
+            let module = &resolver.program.modules[resolver.scope.module]
             if module.items.get(&name) is Some(def) {
                 return Some(*def)
             }

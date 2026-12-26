@@ -141,7 +141,7 @@ impl Sought {
 }
 
 pub(parent) fn traits_of(checker: &mut Checker, ty: TyId, sought: Sought) -> Vec[Candidate] {
-    let module_id = checker.names.module()
+    let module_id = checker.names.scope.module
     mut found: Vec[Candidate] = Vec.new(checker.heap)
     let is_bound = match sought {
         .Method(name) => has_bound_method(checker, ty, name),
@@ -280,7 +280,7 @@ fn fitting_impls(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec[TyId] {
     if !checker.names.program.types.facts(ty).holds_infer {
         return fitting.move()
     }
-    let module_id = checker.names.module()
+    let module_id = checker.names.scope.module
     for def in traits_with(checker.names.program, symbol) {
         let program = &*checker.names.program
         if is_effect(program, def) || !is_in_scope(program, module_id, def) {
@@ -346,7 +346,7 @@ pub(parent) fn has_bound_method(checker: &mut Checker, ty: TyId, name: Symbol) -
 /// parameter, and of each associated type of one, that stands for `ty`. An iterator by them is
 /// bounded by `IntoIterator` too.
 fn bounds_on(checker: &mut Checker, ty: TyId) -> Vec[TraitRef] {
-    let env = checker.names.env()
+    let env = checker.names.scope.env
     mut bounds = Vec.new(checker.heap)
     if checker.kind(ty) is .Assoc(assoc) {
         assoc_bounds(checker.names.program, assoc, &mut bounds)
@@ -377,7 +377,7 @@ fn bounds_on(checker: &mut Checker, ty: TyId) -> Vec[TraitRef] {
 /// these associated types are bounded by in turn.
 fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec[TraitRef]) {
     mut stated = Vec.new(checker.heap)
-    for nth in checker.names.env() {
+    for nth in checker.names.scope.env {
         stated.push(checker.names.program.predicates[nth].trait_ref)
     }
     mut held = with_supertraits(checker.names.program, stated.move())
@@ -531,7 +531,7 @@ pub(parent) fn oblige(checker: &mut Checker, def: DefId, args: ArgsId, node: Nod
 /// that are not known yet are.
 fn unmet_by_any(checker: &mut Checker, obligation: Obligation) -> Option[Unmet] {
     let goal = goal_of(checker, obligation)?
-    let env = checker.names.env()
+    let env = checker.names.scope.env
     let program = &mut *checker.names.program
     if is_effect(program, goal.def) || may_hold(program, goal, &env) {
         return None
@@ -577,7 +577,7 @@ fn bound_unmet(checker: &mut Checker, obligation: Obligation, unmet: Unmet) {
 /// Holds each bound noted of a call to the arguments the body gives it, where the bounds
 /// of the function being checked hold.
 pub(parent) fn settle_obligations(checker: &mut Checker) {
-    let env = checker.names.env()
+    let env = checker.names.scope.env
     let obligations = replace(&mut checker.body.obligations, Vec.new(checker.heap))
     for obligation in &obligations {
         let goal = goal_of(checker, *obligation) else { continue }
@@ -592,7 +592,7 @@ pub(parent) fn settle_obligations(checker: &mut Checker) {
 
 /// Holds each value hidden behind a `dyn` to implement its trait.
 pub(parent) fn settle_hidings(checker: &mut Checker) {
-    let env = checker.names.env()
+    let env = checker.names.scope.env
     for nth in 0..checker.body.hidings.len() {
         let Hiding(ty:, dyn_ty:, node:) = checker.body.hidings[nth]
         let ty = checker.resolved(ty)
@@ -624,7 +624,7 @@ pub(parent) fn crosses(checker: &mut Checker, ty: TyId, threads: ThreadMarks, no
 
 /// Holds each value taken as one of a type that says `Send` or `Sync` to be so.
 pub(parent) fn settle_crossings(checker: &mut Checker) {
-    let env = checker.names.env()
+    let env = checker.names.scope.env
     for nth in 0..checker.body.crossings.len() {
         let Crossing(ty:, threads:, node:) = checker.body.crossings[nth]
         let ty = checker.resolved(ty)

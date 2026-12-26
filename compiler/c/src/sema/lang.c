@@ -168,10 +168,13 @@ void check_hints(Syntax *s, const Node *n) {
         }
     }
 }
-bool lang_marker(const Syntax *s, const Node *attr) {
+bool marker_of(const Syntax *s, const Node *attr, const char *name) {
     const Node *v = required(attr, R_VALUE);
     const Node *callee = v->kind == N_CALL ? required(v, R_CALLEE) : v;
-    return callee->kind == N_NAME && equals(spelling(s, callee->first), "lang");
+    return callee->kind == N_NAME && equals(spelling(s, callee->first), name);
+}
+bool lang_marker(const Syntax *s, const Node *attr) {
+    return marker_of(s, attr, "lang");
 }
 static void malformed(Syntax *s, const Node *attr) {
     diagnose(s, (Problem){.span = span_of(attr),

@@ -4,6 +4,7 @@ use check.Checker
 use core.alloc.Heap
 use core.cmp.Eq
 use core.iter.Iterator
+use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
@@ -22,13 +23,46 @@ use source.source_file.FileId
 pub enum Progress {
     /// No declaration is read.
     Unread,
+    /// The declarations are being read, and `last` of them is.
+    Reading(last: Read),
+    /// The declarations are not what a body can be checked against, by a syntax error or a library that
+    /// is not what the compiler asks for: nothing more is checked.
+    Stopped,
     /// The bodies are checked, those before `next` of the first `end` definitions.
     Bodies(next: usize, end: usize),
     /// The defaults that reflect are checked for the impls that take them, those before `next`.
     Defaults(next: usize),
     /// The instances that the program runs are made.
     Instances(reach: Reach),
+    /// Everything is checked.
     Done,
+}
+
+/// What of the declarations is read, each after those before it.
+@derive(Copy)
+pub enum Read {
+    /// Their names.
+    Names,
+    /// The headers of the `impl` blocks, and what the blocks of a type give it.
+    Members,
+    /// The bounds of each parameter, trait and associated type: before them nothing says what an
+    /// associated type is.
+    Bounds,
+    /// The fields of every struct and enum, and what holds them, so a body is checked and a comptime
+    /// value computed.
+    Structs,
+}
+
+impl Read {
+    /// How many are read before it.
+    pub fn rank(self: Self) -> u8 {
+        match self {
+            .Names => 0,
+            .Members => 1,
+            .Bounds => 2,
+            .Structs => 3,
+        }
+    }
 }
 
 /// Checks the bodies in a file of `program` that are not checked yet, once the declarations are read, until `pause`
@@ -80,7 +114,11 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
     loop {
         // It is set again by each stage that is left, so none is worked on twice.
         match replace(&mut program.progress, Progress.Done) {
-            .Unread => { panic("the declarations are read first") },
+            .Unread | .Reading(..) => { panic("the declarations are read first") },
+            .Stopped => {
+                program.progress = Progress.Stopped
+                return true
+            },
             .Bodies(next:, end:) => {
                 let first = program.modules.ids().next() else { unreachable() }
                 let next = Checker.new(program, first).run(next, end, pause)
@@ -146,6 +184,19 @@ fn two_modules(heap: Heap) -> (program: Program, b: FileId) {
     let b = program.add_module(package, &["b"], file(heap, "src/b.hype", b))
     let b = program.module(b).file
     (program: program.move(), b:)
+}
+
+test "a program with a syntax error is checked no further" fn(heap: Heap) {
+    (mut program:, let package:) = empty_program(heap)
+    let main = "fn main() { let a: bool = 1_u8 }\nfn"
+    let main = program.add_module(package, &["main"], file(heap, "src/main.hype", main))
+    program.read_program(RUN)
+    assert(program.progress is .Stopped)
+    let main = program.module(main).file
+    assert(check_file(&mut program, main, || panic("nothing is checked")))
+    assert(check_more(&mut program, || panic("nothing is checked")))
+    assert(program.progress is .Stopped)
+    assert(!program.is_sound())
 }
 
 test "a check in steps finds what one at once does" fn(heap: Heap) {

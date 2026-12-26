@@ -14,7 +14,7 @@ pub(parent) fn note_bindings(checker: &mut Checker) {
     if checker.names.program.record is None {
         return
     }
-    let file = checker.names.file
+    let file = checker.names.scope.file
     for binding in checker.body.bindings.ids() {
         let Binding(name:, ty:, mutability:, role:) = checker.body.bindings[binding]
         let token = checker.body.binding_tokens[binding.index()]

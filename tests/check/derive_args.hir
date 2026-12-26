@@ -1,0 +1,7 @@
+main.need(value: T) -> ()
+  Block: ()
+main.holder() -> ()
+  Block: ()
+    value: Call need[Holder[u32]]: ()
+      Struct: Holder[u32]
+        value: Literal 5: u32

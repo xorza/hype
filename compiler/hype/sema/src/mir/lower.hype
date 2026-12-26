@@ -31,7 +31,6 @@ use program.ownership.{has_destructor, is_copy, is_unsized, needs_drop}
 use program.package.Symbol
 use program.regions.region_count
 use program.solve.{operator_of, solve}
-use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, DynTy, NO_THREADS, TyId, TyKind}
 use source.source_file.FileId
 use source.span.Span
@@ -1715,7 +1714,8 @@ impl Lowerer {
         let show = self.program.lang.get(LangItem.Show) else {
             panic("the library's `assert_failed_at` takes it")
         }
-        let goal = TraitRef(def: show, args: self.program.types.args.intern(&[Arg.Ty(of)]))
+        let args = self.program.types.args.intern(&[Arg.Ty(of)])
+        let goal = self.program.trait_ref(show, args)
         let reference = if solve(self.program, goal, self.env) is Ok(_) {
             reference
         } else {

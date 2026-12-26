@@ -3,6 +3,7 @@ name = "corpus.err_method_names"
 //- main
 // A call that a type's own method and a trait's both fit, which names one of them.
 use shapes.{Area, Square}
+use ways.{Jumps, Steps, Walks}
 
 trait Count {
     fn score(self: &Self) -> i32
@@ -82,6 +83,28 @@ fn infer() {
     let x = Holder[u8](count: 1)
     x.label().drop()
 }
+
+struct Walker { }
+trait Runs { fn go(self: &Self) { } }
+trait Moves { fn go(self: &Self) { } }
+trait Turns { fn go(self: &Self) { } }
+impl Runs for Walker { }
+impl Moves for Walker { }
+impl Turns for Walker { }
+impl Walks for Walker { }
+impl Steps for Walker { }
+impl Jumps for Walker { }
+
+struct Jumper { }
+impl Walks for Jumper { }
+impl Steps for Jumper { }
+impl Jumps for Jumper { }
+
+// The two that are named are the first in the order of the sources.
+fn ways(walker: &Walker, jumper: &Jumper) {
+    walker.go()
+    jumper.go()
+}
 //- kept
 use shapes.Square
 
@@ -138,3 +161,7 @@ fn by_diamond[T: Joined](one: &T, other: &dyn Joined) {
     one.go()
     other.go()
 }
+//- ways
+pub trait Walks { fn go(self: &Self) { } }
+pub trait Steps { fn go(self: &Self) { } }
+pub trait Jumps { fn go(self: &Self) { } }

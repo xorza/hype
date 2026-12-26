@@ -12,7 +12,7 @@ function(expect_result status out err)
 endfunction()
 
 set(usage [=[
-Usage: bootstrap <command> [package] [options] [-- arguments]
+Usage: bootstrap-c <command> [package] [options] [-- arguments]
 
 Commands:
   check        Report every error in a package

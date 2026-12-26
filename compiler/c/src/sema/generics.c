@@ -104,12 +104,36 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
     }
     return g;
 }
-void value_in_header(Checker *c, Span at) {
-    diagnose(c->syntax,
-             (Problem){.span = at,
-                       .text =
-                           "the header of an `impl` and a bound name no comptime value, as they "
-                           "are read before one is computed: write the number"});
+static bool value_taken(Checker *c, const Node *at) {
+    if (c->kept) {
+        c->kept->value = true;
+        return true;
+    }
+    if (c->reading_header) {
+        check_error(c, at,
+                    "the header of an `impl` and a bound name no comptime value, as they are read "
+                    "before one is computed: write the number");
+        return false;
+    }
+    return true;
+}
+// Whether a type that is kept and names `names` is one that may be written at `at`. In another that
+// is kept it is that one that names them, and in a header or a bound it is no such type.
+bool taken_in_header(Checker *c, const Node *at, KeptNames names) {
+    if (names.associated) {
+        if (c->kept) {
+            c->kept->associated = true;
+        } else if (c->reading_header) {
+            check_error(c, at,
+                        "this type leaves out an argument that is an associated type by its "
+                        "default, and the header of an `impl` and a bound name none: write the "
+                        "argument");
+        }
+        if (c->reading_header) {
+            return false;
+        }
+    }
+    return !names.value || value_taken(c, at);
 }
 bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
     Constant *constant = NULL;
@@ -165,12 +189,8 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
         constant = value->value.constant;
     }
     if (constant || n->kind == N_FIELD) {
-        if (c->reading_header) {
-            value_in_header(c, n->last->span);
+        if (!value_taken(c, n)) {
             return false;
-        }
-        if (c->alias) {
-            c->alias->names_value = true;
         }
     }
     Expr *e = constant             ? computed(c, constant, n)
@@ -315,6 +335,8 @@ Type default_type(Checker *c, const Item *item, Parameter *p) {
                      .syntax = item->module->syntax,
                      .generics = item->value.record->generics,
                      .indirect = p->indirect,
+                     .kept = &p->default_names,
+                     .reading_header = c->reading_header,
                      .type_depth = c->type_depth + 1};
     const Node *def = required(p->node, R_DEFAULT);
     if (p->reading_default || c->type_depth >= 256) {
@@ -322,9 +344,13 @@ Type default_type(Checker *c, const Item *item, Parameter *p) {
         return unknown;
     }
     p->reading_default = true;
-    p->fallback = read_type(&inner, def);
+    const Type type = read_type(&inner, def);
     p->reading_default = false;
-    return p->fallback;
+    // With no bound read yet, what an associated type is waits for who asks later.
+    if (!c->reading_header || !p->default_names.associated) {
+        p->fallback = type;
+    }
+    return type;
 }
 static bool gives_parameter(Type type) {
     if (element_if_any(type)) {
@@ -381,13 +407,7 @@ Type read_instance(Checker *c, const Item *item, const Node *site) {
     }
     for (size_t i = written; i < g.count; i++) {
         const Type ty = default_type(c, item, g.params[i]);
-        if (ty.kind == UNKNOWN) {
-            return unknown;
-        }
-        if (c->reading_header && contains_projection(ty)) {
-            check_error(c, c->reading_header,
-                        "an argument left out here is an associated type by its default, and the "
-                        "header of an `impl` and a bound name none: write the argument");
+        if (!taken_in_header(c, n, g.params[i]->default_names) || ty.kind == UNKNOWN) {
             return unknown;
         }
         if (c->field && gives_parameter(ty)) {

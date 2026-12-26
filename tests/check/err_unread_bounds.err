@@ -1,0 +1,45 @@
+src/main.hype:9:9: error: `Missing` is not declared
+impl[T: Missing] Shown for Foo[T] { }
+        ^^^^^^^
+src/main.hype:10:9: error: `Missing` is not declared
+impl[T: Missing] Copy for Foo[T] { }
+        ^^^^^^^
+src/main.hype:15:9: error: `Missing` is not declared
+impl[T: Missing] Copy for Bar[T] { }
+        ^^^^^^^
+src/main.hype:18:21: error: `Missing` is not declared
+fn twice[M: Makes + Missing](maker: M) -> (a: i32, b: i32) { (a: maker.make(), b: maker.make()) }
+                    ^^^^^^^
+src/main.hype:19:12: error: `Missing` is not declared
+fn both[M: Missing](a: M) -> (a: M, b: M) { (a:, b: a) }
+           ^^^^^^^
+src/main.hype:20:12: error: `Missing` is not declared
+fn held[M: Missing](a: M) -> Maybe[M] {
+           ^^^^^^^
+src/main.hype:27:14: error: `Missing` is not declared
+trait Built: Missing { }
+             ^^^^^^^
+src/main.hype:30:16: error: `Missing` is not declared
+    type Item: Missing
+               ^^^^^^^
+src/main.hype:34:65: error: `M.Other` is not copyable: `.move()` gives it away
+fn others[M: Listed](a: M.Other) -> (a: M.Other, b: M.Other) { (a:, b: a) }
+                                                                ^
+src/main.hype:34:72: error: `M.Other` is not copyable: `.move()` gives it away
+fn others[M: Listed](a: M.Other) -> (a: M.Other, b: M.Other) { (a:, b: a) }
+                                                                       ^
+src/main.hype:37:16: error: `Missing` is not declared
+struct Wide[T: Missing] { value: T }
+               ^^^^^^^
+src/main.hype:38:9: error: `Missing` is not declared
+impl[T: Missing] Wide[T] {
+        ^^^^^^^
+src/main.hype:41:16: error: `Missing` is not declared
+trait Holds[T: Missing] {
+               ^^^^^^^
+src/main.hype:46:45: error: `M` is not copyable: `.move()` gives it away
+fn known[M: Equal](a: M) -> (a: M, b: M) { (a:, b: a) }
+                                            ^
+src/main.hype:46:52: error: `M` is not copyable: `.move()` gives it away
+fn known[M: Equal](a: M) -> (a: M, b: M) { (a:, b: a) }
+                                                   ^

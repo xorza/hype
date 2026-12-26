@@ -107,13 +107,13 @@ static bool methods(Checker *c, const Node *block, ImplMark mark) {
     const bool builtin = mark != UNMARKED_IMPL;
     c->generics = parameters(c, (Generics){0}, block);
     read_bounds(c, c->generics, 0);
-    c->reading_header = ty;
+    c->reading_header = true;
     c->indirect = true;
     const Item *target = path_item(c->module, ty->kind == N_BRACKET ? required(ty, R_BASE) : ty);
     Trait *effect = target && target->node->kind == N_EFFECT ? target->value.trait : NULL;
     Type owner = effect ? (Type){0} : type_expression(c, ty);
     c->indirect = false;
-    c->reading_header = NULL;
+    c->reading_header = false;
     if (tag_of(block, R_SAFETY) == V_UNSAFE) {
         check_error(c, block, "an `unsafe impl` is of an `unsafe trait` alone");
     }

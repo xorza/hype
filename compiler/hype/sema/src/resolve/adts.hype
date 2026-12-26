@@ -29,10 +29,11 @@ use program.regions.{find_adt_regions, find_held_params}
 use program.reported.Reported
 use program.ty.{TyId, TyKind}
 use program.variant.Variant
-use resolve.{Resolver, Visit}
+use resolve.{Declarations, Resolver, Visit}
 use resolve.derived.declared_members
 use resolve.lang.is_lang
 use resolve.markers.own_marker
+use resolve.scope.Scope
 use resolve.signatures.is_marker
 use resolve.traits.is_derive
 use resolve.types.{default_ty, marked_arg, ty}
@@ -56,8 +57,8 @@ pub fn structs(resolver: &mut Resolver) -> Vec[DefId] {
             _ => { },
         }
     }
-    find_held_params(resolver.program, resolver.exact_params.as_slice())
-    resolver.exact_params.clear()
+    let declarations = resolver.declarations.as_ref() else { panic("the structs are declarations") }
+    find_held_params(resolver.program, declarations.exact_params.as_slice())
     let nested = nest(resolver)
     find_must_close(resolver.program)
     find_adt_regions(resolver.program)
@@ -72,10 +73,10 @@ pub fn structs(resolver: &mut Resolver) -> Vec[DefId] {
             }
         }
     }
-    let pending = replace(&mut resolver.marked_args, None) else {
+    let Declarations(marked_args:, ..) = replace(&mut resolver.declarations, None) else {
         panic("the arguments wait until here, once")
     }
-    for arg in pending.move() {
+    for arg in marked_args.move() {
         marked_arg(resolver, arg)
     }
     nested
@@ -89,12 +90,16 @@ pub fn struct_fields(resolver: &mut Resolver, def: DefId) -> Result[Run, Reporte
             settle_fields(resolver.program, def)
             return fields
         },
-        _ => { },
+        // The type of a field names a struct and reads nothing of it, and what asks for those of a shape
+        // asks for the shape.
+        .Running => panic(
+            "the fields of `${resolver.program.name(def)}` are asked for as they are read",
+        ),
+        .Pending => { },
     }
-    let fields = resolver.away(|resolver| {
-        resolver.enter_adt(def)
-        read_fields(resolver, def)
-    })
+    resolver.program.struct_fields[def] = Lazy.Running
+    let scope = Scope.of_def(resolver.program, def)
+    let fields = resolver.away(scope.move(), |resolver| { read_fields(resolver, def) })
     resolver.program.struct_fields[def] = Lazy.Done(fields)
     note_value_fields(resolver.program, def)
     fields
@@ -108,12 +113,14 @@ pub fn enum_variants(resolver: &mut Resolver, def: DefId) -> Result[Run, Reporte
             settle_fields(resolver.program, def)
             return variants
         },
-        _ => { },
+        .Running => panic(
+            "the variants of `${resolver.program.name(def)}` are asked for as they are read",
+        ),
+        .Pending => { },
     }
-    let variants = resolver.away(|resolver| {
-        resolver.enter_adt(def)
-        read_variants(resolver, def)
-    })
+    resolver.program.enum_variants[def] = Lazy.Running
+    let scope = Scope.of_def(resolver.program, def)
+    let variants = resolver.away(scope.move(), |resolver| { read_variants(resolver, def) })
     resolver.program.enum_variants[def] = Lazy.Done(variants)
     note_value_fields(resolver.program, def)
     variants
@@ -136,10 +143,10 @@ fn markers(resolver: &mut Resolver, def: DefId, attributes: NodeList) -> Result[
         // Read where items are declared.
         if is_lang(resolver, attribute) ||
                 is_derive(resolver, attribute) ||
-                is_deprecated(resolver.program, resolver.file, attribute) {
+                is_deprecated(resolver.program, resolver.scope.file, attribute) {
             continue
         }
-        let file = resolver.program.modules[resolver.module].file
+        let file = resolver.scope.file
         let ast = &resolver.program.asts[file]
         let text = resolver.program.files[file].text()
         let error = match LayoutMarker.read(ast, text, attribute) {
@@ -474,9 +481,9 @@ pub(parent) fn member_markers(
     member: NodeId,
     attributes: NodeList,
 ) -> Result[(), Reported] {
-    read_deprecated(resolver.program, resolver.file, member, attributes)
+    read_deprecated(resolver.program, resolver.scope.file, member, attributes)
     each_member(resolver, attributes, |resolver, attribute| {
-        if is_deprecated(resolver.program, resolver.file, attribute) {
+        if is_deprecated(resolver.program, resolver.scope.file, attribute) {
             Ok(())
         } else {
             own_marker(resolver, owner, member, attribute)
@@ -566,7 +573,7 @@ fn nest(resolver: &mut Resolver) -> Vec[DefId] {
                 // A field whose type already closed a circle holds nothing more.
                 .Open => if resolver.program.types[resolver.program.fields[field].ty] !=
                         TyKind.Error {
-                    resolver.enter(resolver.program.defs[def].module)
+                    resolver.scope = Scope.of_def(resolver.program, def)
                     let ty = match resolver.node(resolver.program.fields[field].node) {
                         .FieldDecl(ty:, ..) => ty,
                         _ => { panic("a field's node is its declaration") },

@@ -47,17 +47,13 @@ static Function *lookup_method(Checker *c, Type owner, const Token *at, const Bo
     Function *found = NULL;
     const bool bounded = b != NULL;
     const Scope *scope = c->module->scope;
-    for (size_t i = 0; bounded ? b != NULL : i < scope->capacity; ++i) {
+    for (size_t i = 0; bounded ? b != NULL : i < scope->trait_count; ++i) {
         Trait *trait = NULL;
         if (bounded) {
             trait = b->trait;
             b = b->next;
         } else {
-            const Item *item = &scope->slots[i];
-            if (!item->node || item->node->kind != N_TRAIT) {
-                continue;
-            }
-            trait = item->value.trait;
+            trait = scope->traits[i];
         }
         Function *f = method_of(trait, name);
         // Two bounds by one trait differ in their arguments, and which is meant is not known.
@@ -66,11 +62,6 @@ static Function *lookup_method(Checker *c, Type owner, const Token *at, const Bo
         }
         if (found) {
             const Item *one = found->trait->item, *other = trait->item;
-            if (one->module == other->module && one->at->span.start > other->at->span.start) {
-                const Item *swap = one;
-                one = other;
-                other = swap;
-            }
             Note *note = NEW(c->arena, Note, 1);
             *note = (Note){&other->module->syntax->file, other->at->span, "another"};
             diagnose(c->syntax,
@@ -109,12 +100,12 @@ static Fits fitting_impls(Checker *c, Type owner, const Token *at) {
     Fits fits = {.differing = SIZE_MAX};
     const Scope *scope = c->module->scope;
     const char *name = copy_text(c->arena, spelling(c->syntax, at));
-    for (size_t i = 0; i < scope->capacity; ++i) {
-        const Item *item = &scope->slots[i];
-        if (!item->node || item->node->kind != N_TRAIT || !method_of(item->value.trait, name)) {
+    for (size_t i = 0; i < scope->trait_count; ++i) {
+        const Trait *trait = scope->traits[i];
+        if (!method_of(trait, name)) {
             continue;
         }
-        for (const Implementation *impl = item->value.trait->impls; impl; impl = impl->next) {
+        for (const Implementation *impl = trait->impls; impl; impl = impl->next) {
             Type pattern = impl->header.args.args[0].type;
             if (record_if_any(owner) && record_if_any(pattern) &&
                 named_record(pattern)->item != named_record(owner)->item) {

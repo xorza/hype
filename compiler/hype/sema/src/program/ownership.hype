@@ -36,7 +36,8 @@ pub fn is_copy(program: &mut Program, ty: TyId, env: Run) -> bool {
         .Impl => match program.lang.get(LangItem.Copy) {
             Some(copy) => {
                 let args = program.types.args.intern(&[Arg.Ty(ty)])
-                solve(program, TraitRef(def: copy, args:), env) is Ok(_)
+                let goal = program.trait_ref(copy, args)
+                solve(program, goal, env) is Ok(_)
             },
             None => false,
         },

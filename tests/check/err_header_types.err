@@ -1,0 +1,72 @@
+src/main.hype:20:19: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
+trait Before: Put[Keyed[Names]] { }
+                  ^^^^^^^^^^^^
+src/main.hype:24:18: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
+trait After: Put[Keyed[Names]] { }
+                 ^^^^^^^^^^^^
+src/main.hype:27:22: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
+struct Around[I: Put[Around[u8]], T = I.Item] { names: I, item: T }
+                     ^^^^^^^^^^
+src/main.hype:30:33: error: the header of an `impl` and a bound name no associated type, as they are read before what gives one
+trait Written[I: Iterator]: Put[I.Item] {
+                                ^^^^^^
+src/main.hype:31:21: error: the header of an `impl` and a bound name no associated type, as they are read before what gives one
+    type First: Put[Self.Second]
+                    ^^^^^^^^^^^
+src/main.hype:32:22: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
+    type Second: Put[Keyed[Names]]
+                     ^^^^^^^^^^^^
+src/main.hype:35:32: error: the header of an `impl` and a bound name no associated type, as they are read before what gives one
+fn written[I: Iterator, T: Put[I.Item] + Put[Pair[u8, I.Item]]](x: T) { }
+                               ^^^^^^
+src/main.hype:35:55: error: the header of an `impl` and a bound name no associated type, as they are read before what gives one
+fn written[I: Iterator, T: Put[I.Item] + Put[Pair[u8, I.Item]]](x: T) { }
+                                                      ^^^^^^
+src/main.hype:39:26: error: the header of an `impl` and a bound name no associated type, as they are read before what gives one
+impl[I: Iterator, T: Put[I.Item]] Pair[I, T] { }
+                         ^^^^^^
+src/main.hype:41:10: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
+impl Put[Keyed[Names]] for Names { }
+         ^^^^^^^^^^^^
+src/main.hype:50:18: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
+impl Put[u8] for Named { }
+                 ^^^^^
+src/main.hype:52:18: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
+impl Put[u8] for Outer[Names] { }
+                 ^^^^^^^^^^^^
+src/main.hype:54:18: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
+impl Put[u8] for Twice { }
+                 ^^^^^
+src/main.hype:56:6: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
+impl Named { }
+     ^^^^^
+src/main.hype:59:25: error: expected `bool`, found `u8`
+    let of_name: bool = a.item
+                        ^^^^^^
+src/main.hype:60:28: error: expected `bool`, found `u8`
+    let of_default: bool = b.inner.item
+                           ^^^^^^^^^^^^
+src/main.hype:61:25: error: expected `bool`, found `u8`
+    let of_both: bool = c.inner.item
+                        ^^^^^^^^^^^^
+src/main.hype:65:44: error: `Nope` is not declared
+struct Wrong[I: Iterator, T = Pair[I.Item, Nope]] { names: I, item: T }
+                                           ^^^^
+src/main.hype:67:23: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
+trait TakesWrong: Put[Wrong[Names]] { }
+                      ^^^^^^^^^^^^
+src/main.hype:69:26: error: this type leaves out an argument that is an associated type by its default, and the header of an `impl` and a bound name none: write the argument
+trait TakesWrongToo: Put[Wrong[Names]] { }
+                         ^^^^^^^^^^^^
+src/main.hype:76:18: error: the header of an `impl` and a bound name no comptime value, as they are read before one is computed: write the number
+impl Put[u8] for Row { }
+                 ^^^
+src/main.hype:80:19: error: `Nope` is not declared
+    type Unknown: Nope
+                  ^^^^
+src/main.hype:81:19: error: `Hidden` is private to its module, and what is `pub` names it
+    type Private: Hidden
+                  ^^^^^^
+src/main.hype:84:7: note: declared here
+trait Hidden { }
+      ^^^^^^

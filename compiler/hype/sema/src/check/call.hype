@@ -782,7 +782,7 @@ fn has_own_method(checker: &mut Checker, owner: Owner, ty: TyId, symbol: Symbol)
 /// Whether the module being checked may name the function `def`.
 pub(parent) fn may_call(checker: &Checker, def: DefId) -> bool {
     let named = checker.names.program.defs[def]
-    sees(checker.names.program, checker.names.module(), named.module, named.visibility)
+    sees(checker.names.program, checker.names.scope.module, named.module, named.visibility)
 }
 
 /// The function `name` that the blocks of the type `owner` hold, with its generic arguments.

@@ -135,6 +135,12 @@ main.when() -> bool
 main.when() -> bool
   Literal false: bool
 main.when() -> bool
+  Literal false: bool
+main.when() -> bool
+  Literal false: bool
+main.when() -> bool
+  Literal false: bool
+main.when() -> bool
   Call Eq.eq[Os]: bool
     Ref: &Os
       Comptime target.os: Os
@@ -522,6 +528,9 @@ main.Fake.made() -> Fake
   Block: Fake
     value: Struct: Fake
       rows: Struct: Rows
+main.Seen.seen(self: &Self) -> i32
+  Block: i32
+    value: Call of_tests: i32
 main.Map.sample() -> Map
   Block: Map
     value: Struct: Map

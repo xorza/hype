@@ -21,8 +21,9 @@ use program.reported.Reported
 use program.shape.{is_derived, shape}
 use program.subst.fill
 use program.ty.{TyId, TyKind}
-use resolve.{Local, Resolver}
+use resolve.Resolver
 use resolve.adts.{enum_variants, struct_fields}
+use resolve.scope.Local
 use resolve.types.not_a_type
 use syntax.node.{Node, NodeId}
 use syntax.token.TokenId
@@ -45,7 +46,7 @@ pub fn reflected(resolver: &mut Resolver, node: NodeId) -> Option[Result[Reflect
         .Name => {
             let token = resolver.first_token(node)
             let symbol = resolver.symbol(token)
-            match resolver.local(symbol) {
+            match resolver.scope.local(symbol) {
                 Some(.Reflected(reflected)) => return Some(Ok(reflected)),
                 Some(_) => return None,
                 None => { },
@@ -62,7 +63,7 @@ pub fn reflected(resolver: &mut Resolver, node: NodeId) -> Option[Result[Reflect
                 resolver.note_node(token, param.node)
                 ty
             } else {
-                match resolver.self_of {
+                match resolver.scope.self_of {
                     Some(Ok(of)) if Builtin.from_name(resolver.token_text(token)) ==
                             Some(Builtin.SelfType) => { resolver.self_of_ty(of) },
                     _ => { return None },
@@ -90,7 +91,7 @@ fn is_known_self(resolver: &mut Resolver, node: NodeId) -> bool {
                 Some(Builtin.SelfType) {
         return false
     }
-    match resolver.self_of {
+    match resolver.scope.self_of {
         Some(Ok(.Ty(_))) => true,
         Some(Ok(.Impl(ty))) => OwnerRef.of(ty, &mut resolver.program.types) is Some(_),
         Some(Ok(.Trait) | Err(_)) | None => false,
@@ -111,7 +112,7 @@ pub(parent) fn reflected_ty(
         }
     }
     let symbol = resolver.symbol(resolver.first_token(root))
-    if resolver.node(root) != Node.Name || !(resolver.local(symbol) is Some(.Reflected(..))) {
+    if resolver.node(root) != Node.Name || !(resolver.scope.local(symbol) is Some(.Reflected(..))) {
         return None
     }
     Some(match reflected(resolver, node)? {
@@ -145,7 +146,9 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Refl
                     Some(Reflected.Fields(FieldsIn.Ty(ty)))
                 },
                 "variants" => Some(Reflected.Variants(ty)),
-                "is_copy" => Some(Reflected.Bool(is_copy(resolver.program, ty, resolver.env()))),
+                "is_copy" => Some(
+                    Reflected.Bool(is_copy(resolver.program, ty, resolver.scope.env)),
+                ),
                 "is_enum" => Some(Reflected.Bool(is_enum(resolver.program, ty))),
                 "is_number" => Some(Reflected.Bool(kind is .Int(..) | .Float(..))),
                 _ => None,

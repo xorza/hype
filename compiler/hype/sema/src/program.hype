@@ -55,7 +55,7 @@ use program.named_values.{NamedAt, UnsureFn, settle_values}
 use program.names.{PathKind, args_text, args_ty, def_path, instance_path, item_name}
 use program.options.{OPTIONS, Options, Shared, set_options}
 use program.package.{Package, PackageId, PackagePlace, Symbol}
-use program.progress.{Progress, check_more}
+use program.progress.{Progress, Read, check_more}
 use program.record.{Meaning, Record}
 use program.reported.Reported
 use program.result_source.{NO_SOURCES, ResultSource}
@@ -64,7 +64,7 @@ use program.signature.{Arity, Signature}
 use program.solve.{AssocWalk, Goal, Source, Step, Unmet}
 use program.specialize.InstanceErrors
 use program.subst.fill
-use program.trait_ref.{Bound, BoundedAssoc, UnreadBound}
+use program.trait_ref.{Bound, BoundedAssoc, BoundsOf, TraitRef, UnreadBound}
 use program.trees.Trees
 use program.ty.{ArgsId, AssocTy, DynTy, FnTy, PositionsId, TupleField, TyId, TyKind, TysId}
 use program.types.Types
@@ -73,7 +73,7 @@ use program.used_effect.{EffectsId, UsedEffect}
 use program.variant.Variant
 use program.vtable.Tables
 use program.warning.{Warning, warning_diagnostics}
-use resolve.{Local, Resolver}
+use resolve.{Declarations, Resolver}
 use resolve.adts.structs
 use resolve.collect.Collector
 use resolve.conditions.conditions
@@ -81,7 +81,8 @@ use resolve.dyn_types.{DynWritten, refuse_dyns}
 use resolve.generics.generics
 use resolve.imports.imports
 use resolve.lang.{drop_in_place, lang_shapes}
-use resolve.traits.{assoc_values, bounds, coherence, trait_impls, trait_signatures, type_bounds}
+use resolve.scope.Local
+use resolve.traits.{assoc_values, bounds, coherence, trait_impls, trait_signatures}
 use resolve.type_names.{find_type_names, type_names}
 use source.diagnostic.{Diagnostic, Note, Place}
 use source.source_file.{FileId, SourceFile}
@@ -125,8 +126,6 @@ export struct Program {
     pub constants: Map[OwnedName, DefId],
     /// The default of each field that has one, by its struct and its name.
     pub field_defaults: Map[MemberKey, DefId],
-    /// Whether `methods` and `constants` are found.
-    pub are_members_found: bool,
     /// The method or associated type of each name that a trait declares.
     pub trait_items: Map[MemberKey, DefId],
     /// Each function of a trait by its name, with the trait: sorted by the name, then the trait.
@@ -149,6 +148,9 @@ export struct Program {
     pub predicates: Vec[Bound],
     /// The bounds that name no trait, which are reported.
     pub unread_bounds: Vec[UnreadBound],
+    /// The bounds that hold inside an item or a block with an unread one: its own, and that each
+    /// type so bounded is copied, as the one unread may have said.
+    pub assumed_bounds: Map[BoundsOf, Run],
     /// The types named with arguments before every declaration is read, which are still to be held to
     /// the bounds they state.
     pub named_types: Vec[NamedType],
@@ -298,9 +300,6 @@ export struct Program {
     /// Where each value that a type holds the name of is named.
     pub named_at: Map[ValueId, Vec[NamedAt]],
     pub unsure_fns: Vec[UnsureFn],
-    /// Whether every struct's and enum's fields are read, and what holds them is known, so a
-    /// body is checked and a comptime value computed.
-    pub are_structs_read: bool,
     pub limits: Limits,
     /// The text of each body checked, where the check is asked for it, as it is checked.
     pub hir_dump: Option[String],
@@ -409,7 +408,6 @@ impl Program {
             methods: Map.new(heap),
             constants: Map.new(heap),
             field_defaults: Map.new(heap),
-            are_members_found: false,
             trait_items: Map.new(heap),
             trait_functions: Vec.new(heap),
             impl_items: Map.new(heap),
@@ -420,6 +418,7 @@ impl Program {
             trait_impls: Vec.new(heap),
             predicates: Vec.new(heap),
             unread_bounds: Vec.new(heap),
+            assumed_bounds: Map.new(heap),
             named_types: Vec.new(heap),
             bounded_assocs: Vec.new(heap),
             bounds: SideTable.new(heap),
@@ -488,7 +487,6 @@ impl Program {
             value_fields: Set.new(heap),
             named_at: Map.new(heap),
             unsure_fns: Vec.new(heap),
-            are_structs_read: false,
             limits: RUN,
             hir_dump: None,
             errors: Vec.new(heap),
@@ -787,7 +785,6 @@ impl Program {
     /// or in a library that is not what the compiler asks for, nothing is left to check.
     export fn read_program(self: &mut Self, limits: Limits) {
         assert(self.progress is .Unread)
-        self.progress = Progress.Done
         // Those of files that are gone.
         self.trees = Trees.new(self.heap, self.trees.unreadable)
         self.limits = limits
@@ -815,6 +812,7 @@ impl Program {
             let is_whole = self.trees.unreadable == Unreadable.Kept ||
                 self.file_modules[file] is None
             if is_whole && !self.asts[file].errors().is_empty() {
+                self.progress = Progress.Stopped
                 return
             }
         }
@@ -822,9 +820,13 @@ impl Program {
         let first = self.modules.ids().next() else { return }
         Collector(program: self).run()
         set_options(self)
-        let nested = self.read_declarations(first) else { return }
+        self.progress = Progress.Reading(Read.Names)
+        let nested = self.read_declarations(first) else {
+            self.progress = Progress.Stopped
+            return
+        }
         hold_named(self, &[])
-        self.are_structs_read = true
+        self.progress = Progress.Reading(Read.Structs)
         // Each after those it holds, so none waits on the depth they nest to.
         for def in nested.move() {
             let args = NO_ARGS
@@ -842,12 +844,13 @@ impl Program {
     /// holds, or `None` where what the library declares is not what the compiler asks of it.
     fn read_declarations(self: &mut Self, first: ModuleId) -> Option[Vec[DefId]] {
         mut resolver = Resolver.new(self, first)
+        resolver.declarations = Some(Declarations.new(resolver.program.heap))
         generics(&mut resolver)
         imports(&mut resolver)
         conditions(&mut resolver)
         find_type_names(&mut resolver)
-        type_bounds(&mut resolver)
         resolver.impls()
+        resolver.program.progress = Progress.Reading(Read.Members)
         bounds(&mut resolver)
         assoc_values(&mut resolver)
         coherence(&mut resolver)
@@ -861,11 +864,34 @@ impl Program {
         Some(nested.move())
     }
 
+    /// Whether `read` of the declarations is, and what comes before it.
+    pub fn has_read(self: &Self, read: Read) -> bool {
+        match &self.progress {
+            .Unread | .Stopped => false,
+            .Reading(last) => last.rank() >= read.rank(),
+            .Bodies(..) | .Defaults(..) | .Instances(..) | .Done => true,
+        }
+    }
+
+    /// The trait `def` with `args`, one for each of its parameters.
+    pub fn trait_ref(self: &Self, def: DefId, args: ArgsId) -> TraitRef {
+        assert(self.types.args.get(args).len() == self.generics[def].len())
+        TraitRef(def:, args:)
+    }
+
     /// Keeps the bounds that one item or `impl` block states, one run.
     pub fn keep_bounds(self: &mut Self, bounds: &[Bound]) -> Run {
         let start = self.predicates.len()
         self.predicates.push_all(bounds)
         Run.new(start, self.predicates.len())
+    }
+
+    /// The bounds that hold inside what `of` says, where its own are the run `stated`.
+    pub fn env_of(self: &Self, of: BoundsOf, stated: Run) -> Run {
+        match self.assumed_bounds.get(&of) {
+            Some(assumed) => *assumed,
+            None => stated,
+        }
     }
 
     /// The bounds `def` states of its parameters.
@@ -949,7 +975,7 @@ impl Program {
         at: Location,
         scope: &[(name: Symbol, local: Local)],
     ) -> Result[Comptime, Reported] {
-        assert(self.are_structs_read)
+        assert(self.has_read(Read.Structs))
         self.computed(ComptimeOf.Def(def), at, |program| evaluate(program, def, scope))
     }
 

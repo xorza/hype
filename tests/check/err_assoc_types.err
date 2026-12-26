@@ -91,108 +91,111 @@ src/main.hype:126:10: error: two bounds of `B` have an associated type `Item`, `
 src/main.hype:127:10: error: two bounds of `C` have an associated type `Item`, `Same[i32]` and `Same[u8]`, and nothing tells which is meant
     c: C.Item,
          ^^^^
-src/main.hype:137:25: error: the header of an `impl` names no associated type, as the bounds that give one are read after it
+src/main.hype:137:25: error: the header of an `impl` and a bound name no associated type, as they are read before what gives one
 impl[I: Iterator] Holds[I.Item] for Held[I] { }
                         ^^^^^^
-src/main.hype:139:24: error: the header of an `impl` names no associated type, as the bounds that give one are read after it
+src/main.hype:139:24: error: the header of an `impl` and a bound name no associated type, as they are read before what gives one
 impl[I: Iterator] Held[I.Item] { }
                        ^^^^^^
-src/main.hype:142:25: error: a value parameter is of an integer type
+src/main.hype:140:15: error: the header of an `impl` and a bound name no associated type, as they are read before what gives one
+@derive(Holds[I.Item])
+              ^^^^^^
+src/main.hype:144:25: error: a value parameter is of an integer type
 trait Sized[comptime N: Missing] {
                         ^^^^^^^
-src/main.hype:152:44: error: expected `Self.Out`, found an integer
+src/main.hype:154:44: error: expected `Self.Out`, found an integer
     fn standing(self: &Self) -> Self.Out { 1 }
                                            ^
-src/main.hype:167:8: error: `wrong` is not of the shape its trait declares, with the impl's arguments put in
+src/main.hype:169:8: error: `wrong` is not of the shape its trait declares, with the impl's arguments put in
     fn wrong(self: &Self) -> Option[u8] { None }
        ^^^^^
-src/main.hype:162:8: note: declared here
+src/main.hype:164:8: note: declared here
     fn wrong(self: &Self) -> Option[Self.Out]
        ^^^^^
-src/main.hype:174:44: error: expected `i32`, found `P.Out`
+src/main.hype:176:44: error: expected `i32`, found `P.Out`
 fn of_paired[P: Paired](from: &P) -> i32 { from.paired() }
                                            ^^^^^^^^^^^^^
-src/main.hype:178:12: error: `Missing` is not declared
+src/main.hype:180:12: error: `Missing` is not declared
 fn lost[T: Missing](a: T.Item, b: T) {
            ^^^^^^^
-src/main.hype:185:13: error: `Missing` is not declared
+src/main.hype:187:13: error: `Missing` is not declared
 fn found[T: Missing, U: Walk](a: T, b: U.Missing, c: U) { c.go() }
             ^^^^^^^
-src/main.hype:185:42: error: `U` has no associated type `Missing` of its bounds
+src/main.hype:187:42: error: `U` has no associated type `Missing` of its bounds
 fn found[T: Missing, U: Walk](a: T, b: U.Missing, c: U) { c.go() }
                                          ^^^^^^^
-src/main.hype:185:61: error: `U` has no method `go`
+src/main.hype:187:61: error: `U` has no method `go`
 fn found[T: Missing, U: Walk](a: T, b: U.Missing, c: U) { c.go() }
                                                             ^^
-src/main.hype:189:9: error: `Missing` is not declared
+src/main.hype:191:9: error: `Missing` is not declared
 impl[T: Missing] Kept[T] {
         ^^^^^^^
-src/main.hype:193:14: error: `Missing` is not declared
+src/main.hype:195:14: error: `Missing` is not declared
 trait Leads: Missing {
              ^^^^^^^
-src/main.hype:206:18: error: `Row` does not implement `Iterator`
+src/main.hype:208:18: error: `Row` does not implement `Iterator`
     let a: i32 = first_of(row)
                  ^^^^^^^^^^^^^
-src/main.hype:203:16: note: required by this bound
+src/main.hype:205:16: note: required by this bound
 fn first_of[I: Iterator](from: &mut I) -> Option[I.Item] { from.next() }
                ^^^^^^^^
-src/main.hype:207:18: error: `Text` does not implement `Index[{integer}]`
+src/main.hype:209:18: error: `Text` does not implement `Index[{integer}]`
     let b: i32 = text[0]
                  ^^^^^^^
-src/main.hype:208:18: error: `Text` does not implement `Iterator`
+src/main.hype:210:18: error: `Text` does not implement `Iterator`
     let c: i32 = pair_of(&text)
                  ^^^^^^^^^^^^^^
-src/main.hype:170:15: note: required by this bound
+src/main.hype:172:15: note: required by this bound
 fn pair_of[P: Paired](from: &P) -> P.Out { from.paired() }
               ^^^^^^
-src/main.hype:155:19: note: required by this impl
+src/main.hype:157:19: note: required by this impl
 impl[I: Iterator] Paired for I {
                   ^^^^^^
-src/main.hype:242:18: error: finding whether `Kept[u8]` implements `There` follows more than 128 impls
+src/main.hype:244:18: error: finding whether `Kept[u8]` implements `There` follows more than 128 impls
     let a: i32 = here_of(&from)
                  ^^^^^^^^^^^^^^
-src/main.hype:239:15: note: required by this bound
+src/main.hype:241:15: note: required by this bound
 fn here_of[T: Here](from: &T) -> T.Out { from.here() }
               ^^^^
-src/main.hype:229:24: note: required by this impl
+src/main.hype:231:24: note: required by this impl
 impl[T: Plain + There] Here for T {
                        ^^^^
-src/main.hype:234:23: note: required by this impl
+src/main.hype:236:23: note: required by this impl
 impl[T: Plain + Here] There for T {
                       ^^^^^
-src/main.hype:229:24: note: required by this impl
+src/main.hype:231:24: note: required by this impl
 impl[T: Plain + There] Here for T {
                        ^^^^
-src/main.hype:234:23: note: required by this impl
+src/main.hype:236:23: note: required by this impl
 impl[T: Plain + Here] There for T {
                       ^^^^^
-src/main.hype:229:24: note: required by this impl
+src/main.hype:231:24: note: required by this impl
 impl[T: Plain + There] Here for T {
                        ^^^^
-src/main.hype:234:23: note: required by this impl
+src/main.hype:236:23: note: required by this impl
 impl[T: Plain + Here] There for T {
                       ^^^^^
-src/main.hype:229:24: note: required by this impl
+src/main.hype:231:24: note: required by this impl
 impl[T: Plain + There] Here for T {
                        ^^^^
-src/main.hype:234:23: note: required by this impl
+src/main.hype:236:23: note: required by this impl
 impl[T: Plain + Here] There for T {
                       ^^^^^
-src/main.hype:243:39: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:245:39: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let b: i32 = here_of(&Kept(value: 1))
                                       ^
-src/main.hype:254:10: error: the type `First` names needs itself
+src/main.hype:256:10: error: the type `First` names needs itself
     type First = Self.Second
          ^^^^^
-src/main.hype:256:10: error: the type `Third` names needs itself
+src/main.hype:258:10: error: the type `Third` names needs itself
     type Third = Self.Third
          ^^^^^
-src/main.hype:261:6: error: this impl of `IntoIterator` fits an iterator, which is made one by itself: another way through its values is a method with a name
+src/main.hype:263:6: error: this impl of `IntoIterator` fits an iterator, which is made one by itself: another way through its values is a method with a name
 impl IntoIterator for Already {
      ^^^^^^^^^^^^
-src/main.hype:265:6: note: it is an iterator by this
+src/main.hype:267:6: note: it is an iterator by this
 impl Iterator for Already {
      ^^^^^^^^
-src/main.hype:262:18: error: `Missing` is not declared
+src/main.hype:264:18: error: `Missing` is not declared
     type Wrong = Missing
                  ^^^^^^^

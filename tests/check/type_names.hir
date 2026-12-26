@@ -31,6 +31,10 @@ main.Id.next(self: &Id[T]) -> Id[T]
           Deref: Id[T]
             Binding self: &Id[T]
         Literal 1: u32
+main.Ring.CAPACITY() -> usize
+  Literal N: usize
+main.RING_CAPACITY() -> usize
+  Literal 4: usize
 main.<Shape as Size>.size(self: &Shape) -> i32
   Block: i32
     value: Match: i32

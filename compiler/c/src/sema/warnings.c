@@ -46,9 +46,7 @@ static Text message(Syntax *s, const Node *attr) {
 }
 
 bool deprecated_marker(const Syntax *s, const Node *attr) {
-    const Node *v = required(attr, R_VALUE);
-    const Node *name = v->kind == N_CALL ? required(v, R_CALLEE) : v;
-    return name->kind == N_NAME && equals(spelling(s, name->first), "deprecated");
+    return marker_of(s, attr, "deprecated");
 }
 static bool named(const Node *n, const Node *parent) {
     if (parent->kind == N_IMPL && child(parent, R_IMPLEMENTED)) {

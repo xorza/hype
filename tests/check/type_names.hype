@@ -8,6 +8,7 @@ use shapes.{Marks, Shape}
 
 struct Id[T] { index: u32 }
 struct Player { id: PlayerId, next: Option[PlayerRef], shape: Shape }
+struct Ring[T, comptime N: usize] { items: Array[T, N] }
 struct Pair[A, B = A] { a: A, b: B }
 
 // A name of a name, declared before it.
@@ -46,6 +47,12 @@ impl[T] Id[T] {
     fn first() -> Self { Id(index: 0) }
     fn next(self: &Self) -> Id[T] { Id(index: self.index + 1) }
 }
+
+// A parameter of the block is a value, as one of a module is.
+impl[T, comptime N: usize] Ring[T, N] {
+    pub comptime CAPACITY = N
+}
+comptime RING_CAPACITY: usize = Ring[u8, 4].CAPACITY
 
 impl Size for Outer {
     fn size(self: &Self) -> i32 {

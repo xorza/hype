@@ -16,6 +16,7 @@ use program.error.instance_error.InstanceError
 use program.instance.Instance
 use program.lazy.Lazy
 use program.named_values.settle_fields
+use program.progress.Read
 use program.reported.Reported
 use program.specialize.InstanceErrors
 use program.subst.is_concrete
@@ -81,7 +82,7 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result[DefId, Reported] {
     if fields(program, declared).iter().any(|field| program.types[field.ty] == TyKind.Error) {
         fail Reported()
     }
-    assert(program.are_structs_read)
+    assert(program.has_read(Read.Structs))
     let shape = program.push_def(program.defs[def])
     let row = program.generics.push(Run.new(0, 0))
     assert(row == shape)

@@ -119,6 +119,18 @@ trait Clock { fn now(self: &Self) -> i32 }
 impl Clock for Fake { fn now(self: &Self) -> i32 { of_tests() } }
 impl Fake { fn made() -> Fake { Fake(rows: Rows()) } }
 
+// So is a derived one, wherever the condition is written, or where it is the trait's alone.
+@when(test)
+trait Seen { fn seen(self: &Self) -> i32 { of_tests() } }
+@when(test)
+@derive(Seen)
+struct Before { }
+@derive(Seen)
+@when(test)
+struct After { }
+@derive(Seen)
+struct Always { }
+
 struct Map { row_count: i32 }
 @when(test)
 impl Map { fn sample() -> Map { Map(row_count: of_tests()) } }

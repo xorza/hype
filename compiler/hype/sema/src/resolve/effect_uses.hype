@@ -25,7 +25,8 @@ use program.used_effect.{
 }
 use program.vtable.dyn_why
 use resolve.{Resolver, Wanted, effect_uses}
-use resolve.traits.{enter_function_scope, trait_written}
+use resolve.scope.Scope
+use resolve.traits.trait_written
 use resolve.types.reference
 use syntax.node.{EffectForm, Mutability, NodeId, NodeList}
 
@@ -147,7 +148,7 @@ pub(parent) fn read_uses(
 fn effect_bound(resolver: &mut Resolver, effect_def: DefId, nth: usize, node: NodeId) -> Bound {
     let implementation = effect_param(resolver, nth)
     let args = resolver.program.types.args.intern(&[Arg.Ty(implementation)])
-    Bound(trait_ref: TraitRef(def: effect_def, args:), node:)
+    Bound(trait_ref: resolver.program.trait_ref(effect_def, args), node:)
 }
 
 /// The generic parameter `nth` of the scope, one that stands for an implementation.
@@ -165,7 +166,7 @@ pub(parent) fn effect_bounds(resolver: &mut Resolver) {
         if !is_effect(resolver.program, def) {
             continue
         }
-        enter_function_scope(resolver, def)
+        resolver.scope = Scope.of_def(resolver.program, def)
         let bound = effect_bound(resolver, def, 0, resolver.program.defs[def].node)
         let run = resolver.program.keep_bounds(&[bound])
         resolver.program.effect_bounds.insert(def, run.start()).drop()

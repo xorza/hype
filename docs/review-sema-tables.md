@@ -831,49 +831,6 @@ Three things hold for all of them:
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
 
-#### sema-tables-2. The scope of a reader is one value
-Files: `resolve.hype`, new `resolve/scope.hype`, every file of `resolve/` and `check/` that reads a field of the scope
-Needs: nothing      Waits for the owner: nothing
-No change in behaviour.
-- [ ] `resolve.hype:61`: 26 fields, of which 12 are the scope. `away` (`resolve.hype:472`) saves ten by name, and `given` is not among them. Target: `Scope` with `of_module`, `of_def` and `of_impl`; `away` takes the scope to go to and swaps it whole; `enter`, `enter_item`, `enter_function` and `enter_adt` become `enter(Scope.…)`. The methods `module()` and `env()` go.
-      Test: the suites `check/` and `mir/` as they are.
-- [ ] `resolve/imports.hype`: `path` and `path_tokens` are fields for one pass. Target: locals of the pass over imports.
-      Test: the suites as they are.
-
-#### sema-tables-3. A header is read one way
-Files: `resolve/traits.hype`, `resolve/conditions.hype`, `resolve/type_names.hype`, `resolve.hype`, `program/trait_ref.hype`, `tests/check/{err_kinds,when,type_names,err_type_bounds}`, new `tests/check/derive_args.hype`; `compiler/c/src/sema/traits.c`, `when.c`, `conformance.c`
-Needs: sema-tables-2      Waits for the owner: nothing
-- [ ] `resolve/traits.hype:345`: a derive bounds each type parameter by the trait with its own arguments dropped, `T: Has` for `Has[i32]`. No type meets the bound, and with a supertrait the compiler reads past the list and panics (`program/subst.hype:36`). Target: the header's arguments with the first replaced by the parameter, made by `Program.trait_ref`, which asserts the count.
-      Test: `tests/check/derive_args.hype`, two programs' items in one file. `trait Has[T] { }`, `impl Has[i32] for u32 { }`, `@derive(Has[i32]) struct Holder[T] { value: T }`, `fn need[T: Has[i32]](value: T) { }`, `need(Holder(value: 5_u32))`: no error. `trait Other[T] { }`, `trait Sub[T]: Other[T] { }`, `impl[T] Other[i32] for Held[T] { }`, `@derive(Sub[i32]) struct Held[T] { value: T }`: no error. In `tests/check/err_kinds.err` the error at `need(Holder(value: 5_u32))` says `Has[i32]` for `Has`. Shared cases.
-- [ ] `compiler/c/src/sema/traits.c:446`: `bound.args.count = 1` does the same on purpose. Target: the header's arguments, the first replaced by `g.args[i]`.
-      Test: the same cases.
-- [ ] `resolve/traits.hype:176`: the header of a derive is read outside `gathering`, so no bounds are in scope and its trait has to be known under the condition of the module. Target: one call of `gathering(block, seed, …)` for both kinds, with the condition of the type as the seed of a derive.
-      Test: in `derive_args.hype`, `struct Set[T: Ord] { value: T }` and `@derive(Put[Set[T]]) struct S[T: Ord] { value: T }`: no error.
-- [ ] `resolve/conditions.hype:47`: the condition of a derived impl is set from its type before the conditions of types are read, so it is the module's. Target: the branch goes; `gathering` sets it.
-      Test: in `tests/check/when.hype`, `@when(test) trait Seen { fn seen(self: &Self) -> i32 { 1 } }` with `@when(test) @derive(Seen) struct A { }`, with `@derive(Seen) @when(test) struct B { }`, and with `@derive(Seen) struct C { }`: no error for any. Shared case.
-- [ ] `compiler/c/src/sema/when.c:95`: the condition of a struct starts after its `@when`, so a derive before it is refused and one after it passes. Target: the traits of a derive are left out of the region, and the condition of a derived impl comes from `header` as that of a written one.
-      Test: the same three, no error.
-- [ ] `resolve/type_names.hype:75`: the value of a binding in a block is looked at outside the block, so `pub comptime CAPACITY = N` with `N` a value parameter of the block is taken for a type and refused. Target: `binding_head` enters `Scope.of_def(def)`.
-      Test: `struct Ring[T, comptime N: usize] { items: Array[T, N] }` and `impl[T, comptime N: usize] Ring[T, N] { pub comptime CAPACITY = N }` in `tests/check/type_names.hype`, and a use `Ring[u8, 4].CAPACITY`: no error, a `usize` of 4. C is right. Shared case.
-- [ ] `resolve/traits.hype:688` and `resolve/traits.hype:1144`: `trait_impls` and `impl_types` enter the module and not the block, so nobody asks whether a bound that could not be read is the reason. One mistake gives two errors. Target: both enter `Scope.of_impl(block)`, and the three matches on `solve` (lines 698, 1098, 1144) become `Resolver.hold`.
-      Test: `trait Eq2 { }`, `trait Show2: Eq2 { }`, `struct Foo[T] { value: T }`, `impl[T: Eq2] Eq2 for Foo[T] { }`, `impl[T: Missing] Show2 for Foo[T] { }`: the one error "`Missing` is not declared". Shared case, `err_type_bounds`.
-- [ ] `resolve/traits.hype:1214` and `compiler/c/src/sema/conformance.c:51`: an impl of `Copy` never asks it, in either compiler. Target: before `CopyField`, find the part of the field that is not copied, and ask of that part. Asked of the whole field, `Option[T]` would still give the second error.
-      Test: `impl[T: Missing] Copy for Foo[T] { }`, and the same for `struct Bar[T] { value: Option[T] }`: one error each, at `Missing`. Shared case.
-
-#### sema-tables-5. "Not read yet" is not "none"
-Files: `program/progress.hype`, `program.hype`, `resolve/traits.hype`, `resolve/types.hype`, `resolve/signatures.hype`, `resolve/adts.hype`, `resolve/generics.hype`, `program/solve.hype`, `program/named_values.hype`, `program/shape.hype`; `compiler/c/src/sema/check.c`, `traits.c`, `generics.c`
-Needs: sema-tables-2, and c-7 (`settle_supertraits`) for the item of C      Waits for the owner: nothing
-- [ ] `resolve/traits.hype:264`: the bounds of a trait are read in the order of the file, and `own_assoc_bounds` (`program/solve.hype:731`) tells "not read" from "none" by the length of the table. With the trait that is used written first, a false second error is told. Target: `bounds: SideTable[Def, Lazy[Run]]`, read by `Resolver.bounds_of`; `Running` is a circle, which `trait_cycles` reports; `unread_types` goes.
-      Test: `struct Keyed[I: Listed, T = I.Item] { names: I, item: T }`, `trait Listed: Iterator { }`, `trait Wide: Put[Keyed[Names]] { }`, and the same with the last two exchanged. Both give the one error at `Put[Keyed[Names]]`, that an argument left out is an associated type by its default. Shared case, `err_type_bounds`.
-- [ ] `compiler/c/src/sema/check.c:2835`: C reads the bounds of all traits, and so the default of `T`, before those of the structs, so `I` has none yet and the false error is told in both orders, alone. Target: the bounds of a struct and of a trait are read when they are asked for, with a mark while they are.
-      Test: the same case, the same error in both orders.
-- [ ] `program.hype:129`, `program.hype:303`: two `bool`s and `Progress.Unread` say together how far reading is. Target: `Progress.Reading(Read)` and `Program.has_read`; `Progress.Stopped` where `read_program` returns early, so `Done` means that everything was checked.
-      Test: in `progress.hype`, `check_more` of a program with a syntax error returns `true` at once, and its progress is `Stopped`.
-- [ ] `resolve.hype:109`, `resolve.hype:114`: `marked_args` and `exact_params` are lists of one step in every resolver. Target: `Resolver.declarations: Option[Declarations]`, made by `read_program` alone.
-      Test: the suites as they are.
-- [ ] `resolve/types.hype:764`: a default finds its circle in a list of its own, though it is a `Lazy`; `signature`, `struct_fields` and `enum_variants` fall through on `Running`. Target: all four set `Running` before they read. A default reports `DefaultCycle` on it; the others panic with the name of the definition. `struct_fields` of a shape is `Running` on purpose (`program/shape.hype:92`) and is asked through `shape` alone, which reports `ShapeCycle`. `defaults_open` goes.
-      Test: the case of `DefaultCycle` in the suite as it is.
-
 #### sema-tables-6. A depth that is passed is told
 Files: `program/solve.hype`, `resolve/traits.hype`, `check/traits.hype`, `borrowck/same_regions.hype`, `program/error/trait_error.hype`, new `tests/check/err_deep_headers.hype`, new `tests/check/supertraits.hype`, `tests/check/err_traits.hype`; `compiler/c/src/sema/inference.c`, `conformance.c`, `traits.c`
 Needs: sema-tables-5; c-7 for the last item      Waits for the owner: nothing
@@ -964,7 +921,7 @@ Needs: sema-tables-14; soundness-8, which mends two of the loops      Waits for 
 
 #### sema-tables-16. A definition has all its rows
 Files: new `program/defs.hype`, `program.hype`, `program/{specialize,shape,entry,signature}.hype`, `check/closure.hype`, `resolve/{generics,traits,type_names}.hype`
-Needs: sema-tables-5, sema-tables-15      Waits for the owner: nothing
+Needs: sema-tables-15      Waits for the owner: nothing
 - [ ] `program.hype:994`, `program.hype:909`, `program/specialize.hype:231`, `program/shape.hype:85`, `program/entry.hype:569`, `check/closure.hype:776`: `push_def` pushes six rows and its callers two more, with the same four lines, or a later pass does. Target: `Defs.declare` and `Defs.make`; the passes over generics and bounds assign. What a copy takes over (`specialized`, `trait_fns`) is in `make`.
       Test: in `defs.hype`, after one `declare` and one `make` of each `Made`, every column has as many rows as `defs`, and `generics` and `bounds` of the made ones are empty and `Done`. "Who owns what" in `compiler/hype/ARCHITECTURE.md` then names the parts of `Program`.
 - [ ] `program/specialize.hype:209`: `signature_with` spells out `Signature.of_types`. Target: call it.
@@ -1049,7 +1006,7 @@ Needs: sema-tables-24      Waits for the owner: nothing
 
 #### sema-tables-26. Small things in `resolve/`
 Files: `resolve.hype`, `resolve/{types,signatures,imports,type_names,conditions}.hype`
-Needs: sema-tables-2      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `resolve/types.hype:617`: an arm that ends as `ty_behind` does. `resolve/types.hype:815`: `!(… != …)`. `resolve/signatures.hype:194`: a list copied from a scratch list that nobody else uses. `resolve/imports.hype:64`: the parent's path is built and interned to find what `Module.parent` holds. `resolve/type_names.hype:36`: a `SideTable[Def, bool]` for a `BitSet[Def]`. Target: each as it says.
       Test: the suites as they are.
 - [ ] `resolve/conditions.hype:427`: how a name is found in a module, written again. Target: `resolver.item_known(symbol)`.
@@ -1092,3 +1049,7 @@ Needs: sema-tables-11      Waits for the owner: nothing
   at the innermost that is, and "`Grid.N` is asked here of a type written with more than 65536 types". In C the walk without an end was not one loop: an instance found its fields when it was named, also what
   stands behind a pointer, so the right program `struct Tree[T] { value: T, left: Option[&Tree[L[T]]], right: Option[&Tree[R[T]]] }` did not end either. An instance finds its fields when they are first asked for,
   and what a type refers to, destroys and must close is read from its declaration, as `hype` reads it. An instance that holds a type past the limit, which `hype` met with a panic and C gave a size of 0, is an error at the call.
+- **sema-tables-5.** The bounds are read once, in one pass after the headers, and not on demand with a mark for a circle: only a header or a bound asked for one before that pass, by a default or a name for a type that
+  names an associated type, and each of those is refused in both. So what names one is told of where it stands, nothing is kept of what it was read as, and no order and no circle is left. The error stands at the type that
+  leaves the argument out, in place of the whole bound. `signature` keeps no `Running`: a function whose type names a value that calls the function is asked for again as it is read, and the value tells that it needs itself.
+  C did not read the bounds of an associated type that no `impl` states, nor hold them to who sees the trait.

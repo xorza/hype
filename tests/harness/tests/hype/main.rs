@@ -50,7 +50,7 @@ fn packages() -> PathBuf {
 }
 
 const USAGE: &str = "\
-Usage: bootstrap <command> [package] [options] [-- arguments]
+Usage: bootstrap-c <command> [package] [options] [-- arguments]
 
 Commands:
   check        Report every error in a package

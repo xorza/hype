@@ -541,7 +541,7 @@ pub(parent) fn is_read_enum(resolver: &mut Resolver, item: LangItem, ty: TyId) -
 
 /// Whether a marker is `@lang`, which the collector reads where items are declared.
 pub(parent) fn is_lang(resolver: &Resolver, attribute: NodeId) -> bool {
-    let file = resolver.program.modules[resolver.module].file
+    let file = resolver.scope.file
     let ast = &resolver.program.asts[file]
     let text = resolver.program.files[file].text()
     LangMarker.read(ast, text, attribute) != LangMarker.Other

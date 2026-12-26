@@ -164,6 +164,11 @@ typedef struct {
     const Node *loop;
 } ReflectedParameter;
 
+// What a type that is kept wherever it is named, the default of a parameter or what a name for a
+// type stands for, names that no header and no bound does.
+typedef struct {
+    bool value, associated;
+} KeptNames;
 struct Parameter {
     const char *name;
     const Node *node;
@@ -173,6 +178,7 @@ struct Parameter {
     const Associated *projection;
     const ReflectedParameter *reflected;
     Variable *inferred;
+    KeptNames default_names;
     bool reading_default, invalid_bound;
     bool copyable, unsized, must_close, indirect;
     const Node *exact;

@@ -19,8 +19,9 @@ use program.reflected.{FieldsIn, Reflected}
 use program.reported.Reported
 use program.specialize.sees_as_impl
 use program.ty.{TyId, TyKind}
-use resolve.{Local, reflection}
+use resolve.reflection
 use resolve.reflection.{Turns, field_type, reflected, turns}
+use resolve.scope.Local
 use syntax.node.{NodeId, NodeList}
 use syntax.number_type.IntType
 use syntax.token.TokenId
@@ -106,13 +107,13 @@ pub(parent) fn each_turn(
     let turns = turns(&mut checker.names, pattern, iterable, &mut checker.body.turn_count)
     let Turns(name:, first:, count:) = turns?
     for nth in 0..count {
-        let scope = checker.names.locals_mark()
+        let scope = checker.names.scope.locals_mark()
         let field = Local.Reflected(first.at_turn(nth))
-        checker.names.declare_local(name, field)
+        checker.names.scope.declare_local(name, field)
         checker.flow.loops.push(LoopFrame.Unrolled)
         turn(checker)
         checker.flow.loops.pop().drop()
-        checker.names.leave(scope)
+        checker.names.scope.leave(scope)
     }
     Ok(())
 }
@@ -228,7 +229,7 @@ fn local_at(checker: &mut Checker, node: NodeId) -> Option[Local] {
         _ => { return None },
     }
     let name = checker.names.symbol(checker.names.first_token(node))
-    checker.names.local(name)
+    checker.names.scope.local(name)
 }
 
 /// The field at the position `nth` of the variant `of`, whose fields the bindings from
@@ -285,7 +286,7 @@ pub(parent) fn seeing_module(checker: &Checker, is_of: fn(TyId) -> bool) -> Modu
     let body = checker.body.function else { panic("a body is being checked") }
     match sees_as_impl(checker.names.program, body) {
         Some((ty:, module:)) if is_of(ty) => module,
-        _ => checker.names.module(),
+        _ => checker.names.scope.module,
     }
 }
 

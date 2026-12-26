@@ -27,7 +27,7 @@ use program.result_source.{NO_SOURCES, result_of}
 use program.signature.{Arity, Signature}
 use program.ty.{FnHead, FnTy, ParamTy, TyId, TyKind}
 use program.used_effect.{operation_of, passed_effects}
-use resolve.{Resolver, SelfOf}
+use resolve.Resolver
 use resolve.adts.is_c_field
 use resolve.borrowed_from.{
     FromOf, FromParams, Returned, declared_sources, named_sources, reports_several,
@@ -36,6 +36,7 @@ use resolve.effect_uses.{effect_params_of, operation_form}
 use resolve.lang.{bytes_ptr, is_lang, is_read_enum, word_ptr}
 use resolve.markers.{own_marker, refuse_marker}
 use resolve.reflection.holds
+use resolve.scope.{Scope, SelfOf}
 use resolve.types.{reference, ty}
 use syntax.function.Function
 use syntax.node.{Asyncness, Linkage, Mutability, NodeId, Safety}
@@ -51,10 +52,13 @@ pub fn signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repor
             return Ok(settled)
         },
         .Done(Err(reported)) => fail reported,
-        _ => { },
+        .Running => panic("no signature is marked as being read"),
+        // One is asked for again as it is read where it names a value that calls the function: the value
+        // needs itself, which is told of it.
+        .Pending => { },
     }
-    let signature = resolver.away(|resolver| {
-        resolver.enter_function(def)
+    let scope = Scope.of_def(resolver.program, def)
+    let signature = resolver.away(scope.move(), |resolver| {
         if resolver.program.defs[def].kind == DefKind.ExternLet {
             variable_signature(resolver, def)
         } else {
@@ -81,13 +85,13 @@ fn variable_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, 
         let at = resolver.at_token(resolver.token_of(node, TokenKind.KwExtern))
         resolver.error(SemaError.Resolve(ResolveError.SafeExternLet(at))).drop()
     }
-    if resolver.program.is_unsafe_refused(resolver.module) {
+    if resolver.program.is_unsafe_refused(resolver.scope.module) {
         let at = resolver.program.def_location(def)
         resolver.error(SemaError.Resolve(ResolveError.UnsafeRefused(at))).drop()
     }
     for nth in 0..attributes.len() {
         let marker = resolver.nth(attributes, nth)
-        if !is_deprecated(resolver.program, resolver.file, marker) {
+        if !is_deprecated(resolver.program, resolver.scope.file, marker) {
             own_marker(resolver, def, node, marker)?
         }
     }
@@ -114,7 +118,7 @@ fn variable_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, 
 
 fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Reported] {
     let function = resolver.program.defs[def]
-    let self_of = match resolver.self_of {
+    let self_of = match resolver.scope.self_of {
         Some(of) => Some(of?),
         None => None,
     }
@@ -145,10 +149,11 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     // own once.
     mut is_intrinsic = false
     mut hints: Vec[(hint: Hint, node: NodeId)] = Vec.new(resolver.program.heap)
-    let file = resolver.program.modules[resolver.module].file
+    let file = resolver.scope.file
     for nth in 0..attributes.len() {
         let marker = resolver.nth(attributes, nth)
-        if is_lang(resolver, marker) || is_deprecated(resolver.program, resolver.file, marker) {
+        if is_lang(resolver, marker) ||
+                is_deprecated(resolver.program, resolver.scope.file, marker) {
             continue
         }
         // What it states is read where the runs of the tests are.
@@ -191,7 +196,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         resolver.error(SemaError.Effect(EffectError.OperationForm(why:, at:))).drop()
     }
     mut receiver = Ok(false)
-    resolver.tys.clear()
+    mut tys = Vec.new(resolver.program.heap)
     mut names = Vec.new(resolver.program.heap)
     for nth in 0..params.len() {
         let (name:, written:) = match resolver.node(resolver.nth(params, nth)) {
@@ -199,7 +204,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
             _ => { panic("a tree with no error holds whole parameters") },
         }
         let ty = ty(resolver, written, audience)
-        resolver.tys.push(ty)
+        tys.push(ty)
         names.push(Some(name))
         resolver.note_binding(name, name)
         let self_ty = (match self_ty {
@@ -219,7 +224,6 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
             },
         }
     }
-    mut tys = Vec.from_slice(resolver.program.heap, resolver.tys.as_slice())
     let returned = Returned(ret:, from:)
     let ret = match ret {
         Some(ret) => ty(resolver, ret, audience),
@@ -293,7 +297,7 @@ pub(parent) fn intrinsic(
         Some(.Ty(target)) => Intrinsic.find(Some(target.owner), name),
         Some(.Impl(..) | .Trait) => None,
     }
-    let package = resolver.program.modules[resolver.module].package
+    let package = resolver.program.modules[resolver.scope.module].package
     if found is None && has_body && self_of is None && resolver.program.core == Some(package) {
         if BodiedIntrinsic.find(name) is Some(bodied) {
             resolver.program.bodied_intrinsics.insert(def, bodied).drop()
@@ -339,7 +343,7 @@ pub(parent) fn intrinsic(
         }
     }
     let is_copied = match self_ty {
-        Some(ty) => is_copy(resolver.program, ty, resolver.env()),
+        Some(ty) => is_copy(resolver.program, ty, resolver.scope.env),
         None => false,
     }
     let program = &*resolver.program
@@ -684,7 +688,7 @@ pub(parent) fn is_job(program: &Program, ty: TyId) -> bool {
 
 /// Whether a marker is the bare name `name`, as `@must_close`.
 pub(parent) fn is_marker(resolver: &Resolver, attribute: NodeId, name: &Str) -> bool {
-    let file = resolver.program.modules[resolver.module].file
+    let file = resolver.scope.file
     bare_marker(resolver.program, file, attribute) == Some(name)
 }
 

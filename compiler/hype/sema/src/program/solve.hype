@@ -1,11 +1,11 @@
 use collections.all_below.all_below
-use collections.id.{NO_RUN, Run}
+use collections.id.Run
 use core.alloc.Heap
 use core.cmp.{Eq, min}
 use core.hash.Hash
 use core.iter.Iterator
 use core.marker.Copy
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.path.name
 use core.set.Set
 use core.vec.Vec
@@ -21,6 +21,7 @@ use program.named_values.assoc_with_values
 use program.names.owner_ref
 use program.ownership.{copy_rule, is_must_close, is_unsized}
 use program.package.Symbol
+use program.progress.Read
 use program.reported.Reported
 use program.shape.{held_fields, is_derived}
 use program.subst.{is_concrete, subst, subst_args, subst_in}
@@ -712,7 +713,6 @@ pub fn with_supertraits(program: &mut Program, held: Vec[TraitRef]) -> Vec[Trait
 }
 
 /// Pushes to `out` what its trait bounds the associated type `assoc` by, its arguments put in.
-/// Nothing before the trait's bounds are read.
 pub fn assoc_bounds(program: &mut Program, assoc: AssocTy, out: &mut Vec[TraitRef]) {
     for nth in own_assoc_bounds(program, assoc.item) {
         let bound = program.predicates[nth].trait_ref
@@ -728,9 +728,7 @@ pub fn own_assoc_bounds(program: &Program, item: DefId) -> Run {
         .Trait(owner) => owner,
         _ => panic("an associated type is a trait's"),
     }
-    if item.index() >= program.bounds.len() {
-        return NO_RUN
-    }
+    assert(program.has_read(Read.Bounds))
     let run = program.bounds[item]
     // A trait with an error in its parameters is no bound of `Self`.
     Run.new(min(run.start() + program.bounds[owner].len() + 1, run.end()), run.end())
@@ -738,6 +736,7 @@ pub fn own_assoc_bounds(program: &Program, item: DefId) -> Run {
 
 /// Pushes to `out` what the trait of `held` bounds its `Self` by, its arguments put in.
 fn supertraits(program: &mut Program, held: TraitRef, out: &mut Vec[TraitRef]) {
+    assert(program.has_read(Read.Bounds))
     let own = program.bounds[held.def]
     for nth in own {
         let bound = program.predicates[nth].trait_ref

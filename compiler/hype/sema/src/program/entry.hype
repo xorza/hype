@@ -334,7 +334,8 @@ fn default_implementations(
             continue
         }
         if cases is Some(cases) {
-            let goal = TraitRef(def: effect_def, args: program.types.args.intern(&[Arg.Ty(cases)]))
+            let given = program.types.args.intern(&[Arg.Ty(cases)])
+            let goal = program.trait_ref(effect_def, given)
             if solve(program, goal, Run.new(0, 0)) is Ok(_) {
                 is_drawn = true
                 args.push(Arg.Ty(cases))
@@ -387,7 +388,8 @@ fn entry_error(program: &mut Program, entry: Entry, ty: TyId, at: Location) {
     }
     let def = program.lang.get(LangItem.Show) else unreachable()
     let args = program.types.args.intern(&[Arg.Ty(ty)])
-    if solve(program, TraitRef(def:, args:), Run.new(0, 0)) is Err(_) {
+    let goal = program.trait_ref(def, args)
+    if solve(program, goal, Run.new(0, 0)) is Err(_) {
         program.errors.push(SemaError.Instance(InstanceError.EntryErrorHidden(entry:, ty:, at:)))
     }
 }

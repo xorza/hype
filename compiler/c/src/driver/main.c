@@ -11,7 +11,7 @@
 enum { EXIT_USAGE = 2 };
 
 static const char usage[] =
-    "Usage: bootstrap <command> [package] [options] [-- arguments]\n"
+    "Usage: bootstrap-c <command> [package] [options] [-- arguments]\n"
     "\n"
     "Commands:\n"
     "  check        Report every error in a package\n"

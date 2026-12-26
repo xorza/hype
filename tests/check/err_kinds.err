@@ -58,7 +58,7 @@ src/main.hype:30:9: error: expected a trait
 src/main.hype:32:6: error: expected a trait or an effect
 impl Point for Test { }
      ^^^^^
-src/main.hype:38:20: error: `u32` does not implement `Has`
+src/main.hype:38:20: error: `u32` does not implement `Has[i32]`
 fn use_derived() { need(Holder(value: 5_u32)) }
                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:37:12: note: required by this bound

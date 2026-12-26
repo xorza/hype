@@ -1,31 +1,31 @@
-src/main.hype:15:41: error: `Point` has its own `score`, and `Count` gives it one: name the one called, `Point.score(value)` or `Count.score(value)`
+src/main.hype:16:41: error: `Point` has its own `score`, and `Count` gives it one: name the one called, `Point.score(value)` or `Count.score(value)`
     fn score(self: &Self) -> i32 { self.score() }
                                         ^^^^^
-src/main.hype:11:8: note: the type's own
+src/main.hype:12:8: note: the type's own
     fn score(self: &Self) -> i32 { self.n }
        ^^^^^
-src/main.hype:4:7: note: the trait that gives another
+src/main.hype:5:7: note: the trait that gives another
 trait Count {
       ^^^^^
-src/main.hype:18:39: error: `Point` has its own `score`, and `Count` gives it one: name the one called, `Point.score(value)` or `Count.score(value)`
+src/main.hype:19:39: error: `Point` has its own `score`, and `Count` gives it one: name the one called, `Point.score(value)` or `Count.score(value)`
 fn both(point: &Point) -> i32 { point.score() + Point.score(point) + Count.score(point) }
                                       ^^^^^
-src/main.hype:11:8: note: the type's own
+src/main.hype:12:8: note: the type's own
     fn score(self: &Self) -> i32 { self.n }
        ^^^^^
-src/main.hype:4:7: note: the trait that gives another
+src/main.hype:5:7: note: the trait that gives another
 trait Count {
       ^^^^^
-src/main.hype:20:42: error: `Point` has its own `score`, and `Count` gives it one: name the one called, `Point.score(value)` or `Count.score(value)`
+src/main.hype:21:42: error: `Point` has its own `score`, and `Count` gives it one: name the one called, `Point.score(value)` or `Count.score(value)`
 fn by_value(point: Point) -> i32 { point.score() }
                                          ^^^^^
-src/main.hype:11:8: note: the type's own
+src/main.hype:12:8: note: the type's own
     fn score(self: &Self) -> i32 { self.n }
        ^^^^^
-src/main.hype:4:7: note: the trait that gives another
+src/main.hype:5:7: note: the trait that gives another
 trait Count {
       ^^^^^
-src/main.hype:23:46: error: `Square` has its own `area`, and `Area` gives it one: name the one called, `Square.area(value)` or `Area.area(value)`
+src/main.hype:24:46: error: `Square` has its own `area`, and `Area` gives it one: name the one called, `Square.area(value)` or `Area.area(value)`
 fn imported(square: &Square) -> i32 { square.area() + square.side() }
                                              ^^^^
 src/shapes.hype:9:12: note: the type's own
@@ -34,33 +34,51 @@ src/shapes.hype:9:12: note: the type's own
 src/shapes.hype:1:11: note: the trait that gives another
 pub trait Area {
           ^^^^
-src/main.hype:45:26: error: nothing here states the argument of `U`: a call states it in `[]`
+src/main.hype:46:26: error: nothing here states the argument of `U`: a call states it in `[]`
 fn of_several() -> i32 { Pair[i32].code() }
                          ^^^^^^^^^
-src/main.hype:47:24: error: nothing here states the argument of `V`: a call states it in `[]`
+src/main.hype:48:24: error: nothing here states the argument of `V`: a call states it in `[]`
 fn of_alike() -> i32 { Trio[i32].code() }
                        ^^^^^^^^^
-src/main.hype:51:33: error: `Lone` has no method `code`
+src/main.hype:52:33: error: `Lone` has no method `code`
 fn of_none() -> i32 { Lone[i64].code() }
                                 ^^^^
-src/main.hype:59:30: error: nothing here states the argument of `N`: a call states it in `[]`
+src/main.hype:60:30: error: nothing here states the argument of `N`: a call states it in `[]`
 fn missing_length() -> i32 { Row.code() }
                              ^^^
-src/main.hype:61:38: error: `Row` has no method `code`
+src/main.hype:62:38: error: `Row` has no method `code`
 fn wrong_element() -> i32 { Row[u16].code() }
                                      ^^^^
-src/main.hype:63:33: error: `Missing` is not declared
+src/main.hype:64:33: error: `Missing` is not declared
 trait Unread { fn broken(self: &Missing) -> i32 }
                                 ^^^^^^^
-src/main.hype:77:13: error: nothing here states the argument of `T`: a call states it in `[]`
+src/main.hype:78:13: error: nothing here states the argument of `T`: a call states it in `[]`
     let h = Holder(count: 1)
             ^^^^^^^^^^^^^^^^
-src/main.hype:80:5: error: `u8` does not implement `Label`
+src/main.hype:81:5: error: `u8` does not implement `Label`
     x.label().drop()
     ^^^^^^^^^
-src/main.hype:72:16: note: required by this impl
+src/main.hype:73:16: note: required by this impl
 impl[T: Label] Label for Holder[T] {
                ^^^^^
+src/main.hype:102:12: error: two traits give `go`: name the one called, `Trait.go(value)`
+    walker.go()
+           ^^
+src/main.hype:85:7: note: one trait that gives it
+trait Runs { fn go(self: &Self) { } }
+      ^^^^
+src/main.hype:86:7: note: another
+trait Moves { fn go(self: &Self) { } }
+      ^^^^^
+src/main.hype:103:12: error: two traits give `go`: name the one called, `Trait.go(value)`
+    jumper.go()
+           ^^
+src/ways.hype:1:11: note: one trait that gives it
+pub trait Walks { fn go(self: &Self) { } }
+          ^^^^^
+src/ways.hype:2:11: note: another
+pub trait Steps { fn go(self: &Self) { } }
+          ^^^^^
 src/shapes.hype:30:11: error: two traits give `go`: name the one called, `Trait.go(value)`
     moves.go()
           ^^

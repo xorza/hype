@@ -121,7 +121,8 @@ bool copyable(Type type) {
         type = *element_of(type);
     }
     if (type.kind == TYPE_PARAM) {
-        return type_parameter(type)->copyable;
+        // What is wrong with a bound is told, and what it would give is not known.
+        return type_parameter(type)->copyable || type_parameter(type)->invalid_bound;
     }
     if (type.kind == STRUCT_TYPE || type.kind == ENUM_TYPE) {
         return record_copy(type);

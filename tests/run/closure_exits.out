@@ -8,4 +8,8 @@ deferred
 3
 deferred
 0
+-2 -2 false false
+1 2 true true
+5 7 true true
+6 -100 true true
 --- status 0

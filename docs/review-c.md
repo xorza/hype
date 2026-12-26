@@ -371,39 +371,6 @@ Batches of other areas that touch the same thing in both compilers:
 
 ### Hangs, aborts and other verdicts
 
-#### c-16. One text for one error
-Files: `sema/solve.c`, `sema/dispatch.c`, `sema/condition.c`, `sema/record.c`, `sema/reflection.c`, `codegen/image.c`, `driver/main.c`, `compiler/c/tests/driver.cmake`, `compiler/c/tests/programs.cmake`, `tests/check/err_type_bounds.hype`, `tests/check/err_method_names.hype`, `tests/check/err_when.hype`, `tests/check/err_layout.hype`, `tests/check/err_hints.hype`, `tests/check/err_traits.hype`, `tests/check/err_reflection.hype`
-Needs: nothing      Waits for the owner: nothing
-
-Both compilers refuse each program here, and the errors differ. C takes the text of `hype`: it names more of the cause, or keeps
-an order that the source gives.
-
-- [ ] `sema/solve.c:269`: a type that is no `IntoIterator`, as its `Iterator` impl lacks a bound, gives no reason. Target: give
-      back the selection of `Iterator` when a header matched, as `hype` does.
-      Test: `impl[T: Show] Iterator for A[T]` and `fn each[I: IntoIterator](items: I) { }`: `each(A(t: Dull()))` names `Dull` and
-      `Show`. By reading: a `for` over the same value gives one text in both already, so the case has to be a bound.
-- [ ] `sema/dispatch.c:52`: the traits of a module are tried in the order of hash slots, so the notes of an error stand in no
-      order. Target: order by the index of the module, then by place.
-      Test: six traits in two modules that all give `go`: the notes stand in the order of the sources.
-- [ ] `sema/solve.c:96`, `:163`: of two causes of one refusal C names another first, in two ways. Target: must-close before
-      bounds, and the captures of a closure in the order written.
-      Test: the cases `M` with must-close and `Show`, and a closure over a `Clock` and a pointer.
-- [ ] `sema/condition.c:278`: the text of a condition keeps the blanks and line ends of its source, and each use its own
-      spelling, so a condition over two lines breaks the form of an error. Target: the words joined by one space, the first
-      spelling of a key kept.
-      Test: `@when(limits.ROWS_MAX  >  8)` after `@when(ROWS_MAX > 8)`: both errors say `ROWS_MAX > 8`.
-- [ ] `sema/record.c:327`: `@layout.c` is taken for `@layout(c)`. Target: `mark->kind == N_NAME || mark->kind == N_CALL`
-      before the comparison.
-      Test: one error at `@layout.c`, "the compiler has no marker".
-- [ ] `sema/record.c:321`: after a wrong `@inline` or `@cold` on a struct or a field C reads the fields and tells one error more.
-      Target: `start_declaration` and `member_markers` treat a hint as any other wrong marker, and `check_hints` keeps functions.
-      Test: `@inline struct Fast { a: Missing }` and `struct Quick { @cold a: Missing }`: one error each.
-- [ ] `sema/reflection.c:291`, `codegen/image.c:233`, `driver/main.c:14`: C says "of this body", `hype` "of one body"; C says "the
-      executable is too large", `hype` "the program is too large for one executable"; and C names itself `bootstrap` where the
-      program is `bootstrap-c`. Target: the words of `hype`, and `Usage: bootstrap-c <command>`.
-      Test: the first in `tests/check/err_reflection.hype`; the usage in `driver.cmake`, which holds it whole. The one of the
-      executable needs 2 GiB of data, so it is by reading.
-
 ### Tests, platforms and structure
 
 #### c-17. Lanes that compare every byte

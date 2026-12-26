@@ -1,20 +1,19 @@
-use collections.bit_set.BitSet
 use collections.id.{Run, items_of}
+use core.alloc.Heap
 use core.cmp.Eq
 use core.convert.From
 use core.iter.Iterator
-use core.map.Map
 use core.marker.Copy
 use core.mem.replace
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
-use hir.{Binding, BindingId}
+use hir.Binding
 use program.{NO_ARGS, Program}
 use program.adt.variants
 use program.audience.{Audience, audience, audience_of, both, sees}
 use program.builtin.Builtin
-use program.condition.{ALWAYS, ConditionId, condition_of, condition_of_impl}
+use program.condition.{ConditionId, condition_of, condition_of_impl}
 use program.cursor.{OfferedLocal, Sense, Slot}
 use program.def.{Def, DefId, DefKind, Parent}
 use program.deprecated.note_use
@@ -27,28 +26,27 @@ use program.error.trait_error.TraitError
 use program.field.Field
 use program.generic_param.{ExactParam, GenericParam, ParamOrigin}
 use program.impl_block.{ImplBlock, ImplId, ImplMark, ImplOf, Owner, OwnerRef}
-use program.instance.Instance
 use program.lazy.Lazy
 use program.member_key.{MemberKey, NodeKey, OwnedName}
 use program.module.{Entity, Module, ModuleId}
 use program.ownership.{is_must_close, is_unsized}
 use program.package.Symbol
+use program.progress.Read
 use program.record.{Meaning, TokenKey}
-use program.reflected.{FieldsIn, Reflected}
 use program.reported.Reported
-use program.solve.self_arg
-use program.specialize.specialized
+use program.solve.solve
 use program.subst.{subst, subst_args, subst_value}
-use program.trait_ref.BoundsOf
+use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, Closing, Marks, ParamTy, Sizing, TupleField, TyId, TyKind}
 use program.used_effect.is_effect
 use program.variant.Variant
 use resolve.adts.enum_variants
 use resolve.effect_uses.effect_named
 use resolve.lang.lang_def
-use resolve.traits.{header_arg, names_each_param, own_args, trait_header}
+use resolve.scope.{Scope, SelfOf}
+use resolve.traits
+use resolve.traits.{header_arg, names_each_param, trait_header}
 use resolve.types.ty_behind
-use source.source_file.FileId
 use source.span.{Location, Span}
 use syntax.function.{Function, function}
 use syntax.node.{Node, NodeId, NodeList, Visibility}
@@ -60,85 +58,37 @@ use value.{Value, ValueId}
 /// for, and what each declaration it reaches states.
 pub struct Resolver {
     pub program: &mut Program,
-    pub module: ModuleId,
-    /// The module's file.
-    pub file: FileId,
-    /// What `Self` stands for, where an item of an `impl` block or of a trait is being read.
-    pub self_of: Option[Result[SelfOf, Reported]],
-    /// What states the bounds that hold where a type is being read, where anything does: the item,
-    /// or the `impl` block whose header it is.
-    pub reading: Option[BoundsOf],
-    /// The bounds that hold where the item is being read, a run of the program's
-    /// `predicates`.
-    pub env: Run,
-    /// The names of a path being read.
-    pub path: Vec[Symbol],
-    pub path_tokens: Vec[TokenId],
-    /// The types of a list being read.
-    pub tys: Vec[TyId],
+    pub scope: Scope,
     /// The fields of a struct or an enum being read.
     pub fields: Vec[Field],
     /// The variants of an enum being read.
     pub variants: Vec[Variant],
     /// The fields of a tuple type being read.
     pub tuple_fields: Vec[TupleField],
-    /// The generic parameters whose names a type written here may name: a run of the
-    /// program's.
-    pub generic_scope: Run,
-    /// What holds in every build that has what is being read: an item under a condition is named
-    /// where this implies it.
-    pub known: ConditionId,
-    /// While the header of an `impl` block is read, the condition of each item it names: the block
-    /// is there where they are.
-    gathered: Option[ConditionId],
     /// Whether the names of the body being checked are what the cursor is offered, whose types are known
     /// at its end.
     pub has_offered: bool,
-    /// What those parameters stand for in the body of one instance, where one is being read: a
-    /// type written there is read by its parameters, and then has these put in.
-    pub instance_args: Option[ArgsId],
-    /// Where a type a `comptime for` gives is written in the member of a derived struct whose
-    /// regions are being found: each stands as a parameter past the struct's own.
-    pub given: Option[Vec[NodeId]],
     /// How many types read so far what is reflected gave.
     pub reflected_ty_count: usize,
     /// The arguments of the types being read, the innermost last.
     pub args: Vec[Arg],
-    /// The parameters whose default is being read, the innermost last: one that is again is
-    /// in a circle.
-    pub defaults_open: Vec[(def: DefId, nth: usize)],
-    /// The arguments of type parameters written before every struct and enum is known
-    /// must-close or not, which wait for it: none once [`structs`](Self::structs) knows.
-    pub marked_args: Option[Vec[MarkedArg]],
-    /// The structs and enums with parameters whose bounds are still to be read.
-    pub unread_types: BitSet[Def],
-    /// The parameters marked `@exact`, from where they are read to where [`structs`](Self::structs)
-    /// takes them.
-    pub exact_params: Vec[ExactParam],
-    /// What each name a body declares stands for where the body is being read, `None` past the
-    /// block it is declared in: so a type written in a body sees it, as its expressions do.
-    visible: Map[Symbol, Option[Local]],
-    /// What each declaration of an open block hid, to put back at the block's end.
-    hidden: Vec[(name: Symbol, local: Option[Local])],
+    /// What waits for the fields of every struct and enum, while the declarations are read: `None`
+    /// once [`structs`](adts.structs) has taken it, and where anything else is read.
+    pub declarations: Option[Declarations],
 }
 
-/// What a name a body declares stands for.
-@derive(Copy, Eq)
-pub enum Local {
-    /// A `let`, a `mut`, a parameter or a pattern's: a value the program computes as it runs.
-    Binding(binding: BindingId),
-    /// A `comptime` binding: a value known when the program is compiled.
-    Comptime(def: DefId),
-    /// A binding of the body around a comptime value, which the value cannot read: it is
-    /// computed before the body runs.
-    Outer,
-    /// The `a` of the pattern `v(a)`: all that the variant `of` holds, no value of its own.
-    /// `first` and those after it are the bindings of its fields, in their order, all declared at
-    /// `token`.
-    Payload(of: FieldsIn, first: BindingId, token: TokenId),
-    /// The name of a `comptime for`, or a `comptime` binding of a type, a field or another
-    /// thing a type is asked of.
-    Reflected(value: Reflected),
+/// What is kept from where a declaration writes it to where every struct and enum is read.
+pub struct Declarations {
+    /// The arguments of type parameters written before what is must-close is known.
+    pub marked_args: Vec[MarkedArg],
+    /// The parameters marked `@exact`.
+    pub exact_params: Vec[ExactParam],
+}
+
+impl Declarations {
+    pub fn new(heap: Heap) -> Self {
+        Declarations(marked_args: Vec.new(heap), exact_params: Vec.new(heap))
+    }
 }
 
 /// A type argument, `ty`, of what `of` says, held to `marks`: with no `@must_close` it is no
@@ -164,17 +114,6 @@ impl MarkedArg {
             || SemaError.Resolve(ResolveError.MustCloseArg(ty:, of:, at:)),
         )
     }
-}
-
-/// What `Self` stands for in an item of an `impl` block or of a trait.
-@derive(Copy, Eq)
-pub enum SelfOf {
-    /// The type of a block of its functions, or of a field's default.
-    Ty(target: OwnerRef),
-    /// The type of an impl of a trait.
-    Impl(ty: TyId),
-    /// A trait's first parameter: the type that implements it.
-    Trait,
 }
 
 /// What a name stands for where no binding of a body has it.
@@ -241,136 +180,27 @@ pub enum Visit {
 }
 
 impl Resolver {
+    /// Outside every item of a module.
     pub fn new(program: &mut Program, module: ModuleId) -> Self {
-        let file = program.modules[module].file
         let heap = program.heap
-        let is_marking = !program.are_structs_read
+        let scope = Scope.of_module(program, module)
         Resolver(
             program:,
-            module:,
-            file:,
-            self_of: None,
-            reading: None,
-            unread_types: BitSet.new(heap, 0),
-            env: Run.new(0, 0),
-            path: Vec.new(heap),
-            path_tokens: Vec.new(heap),
-            tys: Vec.new(heap),
+            scope: scope.move(),
             fields: Vec.new(heap),
             variants: Vec.new(heap),
             tuple_fields: Vec.new(heap),
-            generic_scope: Run.new(0, 0),
-            known: ALWAYS,
-            gathered: None,
             has_offered: false,
-            instance_args: None,
-            given: None,
             reflected_ty_count: 0,
             args: Vec.new(heap),
-            defaults_open: Vec.new(heap),
-            marked_args: is_marking.then(|| Vec.new(heap)),
-            exact_params: Vec.new(heap),
-            visible: Map.new(heap),
-            hidden: Vec.new(heap),
+            declarations: None,
         )
-    }
-
-    /// What a name a body declares stands for where the body is being read, if one does.
-    pub fn local(self: &Self, name: Symbol) -> Option[Local] {
-        *self.visible.get(&name)?
-    }
-
-    /// Declares `name` for `local`: it hides what has the name until the block it is in
-    /// ends.
-    pub fn declare_local(self: &mut Self, name: Symbol, local: Local) {
-        let before = self.local(name)
-        self.visible.insert(name, Some(local)).drop()
-        self.hidden.push((name:, local: before))
-    }
-
-    /// The names declared where the body being read is, as a comptime value of it sees
-    /// them, written to `out`: its bindings as ones it cannot read.
-    pub fn outer_scope(self: &Self, out: &mut Vec[(name: Symbol, local: Local)]) {
-        out.clear()
-        for (name:, ..) in &self.hidden {
-            let item = {
-                let local = self.local(*name) else { panic("a name declared is visible") }
-                let local = match local {
-                    .Binding(..) | .Payload(..) | .Outer => Local.Outer,
-                    .Comptime(..) | .Reflected(..) => local,
-                }
-                (name: *name, local:)
-            }
-            out.push(item)
-        }
-    }
-
-    /// Where the names declared from here on start: what [`leave`](Self::leave) takes.
-    pub fn locals_mark(self: &Self) -> usize {
-        self.hidden.len()
-    }
-
-    /// Ends the blocks opened since the names declared were `mark` many.
-    pub fn leave(self: &mut Self, mark: usize) {
-        while self.hidden.len() > mark {
-            let (name:, local: before) = self.hidden.pop() else { panic("longer than the mark") }
-            self.visible.insert(name, before).drop()
-        }
-    }
-
-    /// Moves to another module, outside every `impl` block and every generic definition of
-    /// it.
-    pub fn enter(self: &mut Self, module: ModuleId) {
-        self.module = module
-        self.file = self.program.modules[module].file
-        self.self_of = None
-        self.reading = None
-        self.env = Run.new(0, 0)
-        self.generic_scope = Run.new(0, 0)
-        self.instance_args = None
-        self.known = self.program.conditions.of_module(module)
-    }
-
-    /// Moves to the module of `def`, where what holds with `def` is known.
-    pub fn enter_item(self: &mut Self, def: DefId) {
-        self.enter(self.program.defs[def].module)
-        self.known = condition_of(self.program, def)
-    }
-
-    /// Moves to an item: its module, and the `impl` block or the trait it is in.
-    pub fn enter_function(self: &mut Self, def: DefId) {
-        self.enter_item(def)
-        self.self_of = match self.program.defs[def].parent {
-            .Module => None,
-            .Impl(block) => self.block_self(block),
-            .Trait(..) => Some(Ok(SelfOf.Trait)),
-            // Read below, in the scope of the struct's parameters.
-            .Struct(..) => None,
-            .Body(..) => panic("a closure is checked with its body"),
-        }
-        self.reading = Some(BoundsOf.Def(def))
-        // The body of one instance names the parameters of its function.
-        let declared = match specialized(self.program, def) {
-            Some(Instance(def:, args:)) => {
-                self.instance_args = Some(args)
-                def
-            },
-            None => def,
-        }
-        self.env = self.program.bounds[declared]
-        self.generic_scope = self.program.generics[declared]
-        if self.program.defs[def].parent is .Struct(owner) {
-            self.self_of = Some(match own_args(self, owner) {
-                Some(args) => Ok(SelfOf.Ty(OwnerRef(owner: Owner.Adt(owner), args:))),
-                None => Err(Reported()),
-            })
-        }
     }
 
     /// `ty`, written in the parameters of the scope, with what each stands for in the instance
     /// being read put in, where one is.
     pub fn in_instance(self: &mut Self, ty: TyId) -> TyId {
-        match self.instance_args {
+        match self.scope.instance_args {
             Some(args) => subst(self.program, ty, args),
             None => ty,
         }
@@ -378,7 +208,7 @@ impl Resolver {
 
     /// Generic arguments, as [`in_instance`](Self::in_instance) gives a type.
     pub fn args_in_instance(self: &mut Self, inner: ArgsId) -> ArgsId {
-        match self.instance_args {
+        match self.scope.instance_args {
             Some(args) => subst_args(self.program, inner, args),
             None => inner,
         }
@@ -386,7 +216,7 @@ impl Resolver {
 
     /// A value of a type's argument, as [`in_instance`](Self::in_instance) gives a type.
     pub fn value_in_instance(self: &Self, value: ValueId) -> ValueId {
-        match self.instance_args {
+        match self.scope.instance_args {
             Some(args) => subst_value(self.program, value, args),
             None => value,
         }
@@ -394,37 +224,14 @@ impl Resolver {
 
     /// Whether the body of one instance is being read.
     pub fn is_in_instance(self: &Self) -> bool {
-        self.instance_args is Some(_)
-    }
-
-    /// The bounds that hold where the item is being read, a run of the program's
-    /// `predicates`.
-    pub fn env(self: &Self) -> Run {
-        self.env
+        self.scope.instance_args is Some(_)
     }
 
     /// What the item being read is declared in.
     pub fn current_parent(self: &Self) -> Option[Parent] {
-        match self.reading {
+        match self.scope.reading {
             Some(.Def(def)) => Some(self.program.defs[def].parent),
             Some(.Impl(..)) | None => None,
-        }
-    }
-
-    /// What `Self` stands for in the `impl` block `block`, whose type is read: nothing in one of an
-    /// effect.
-    fn block_self(self: &Self, block: ImplId) -> Option[Result[SelfOf, Reported]] {
-        match self.program.impls[block].of {
-            .Ty(target: .Done(target), ..) => match target {
-                Ok(OwnerRef(owner: .Effect(..), ..)) => None,
-                Ok(each) => Some(Ok(SelfOf.Ty(each))),
-                Err(reported) => Some(Err(reported)),
-            },
-            .Trait(header: .Done(header), ..) => Some(match header {
-                Ok(header) => Ok(SelfOf.Impl(self_arg(self.program, header))),
-                Err(reported) => Err(reported),
-            }),
-            .Ty(..) | .Trait(..) => { panic("an item is read after every block's type") },
         }
     }
 
@@ -447,7 +254,7 @@ impl Resolver {
             return None
         }
         let ty = self.self_of_ty(
-            (match self.self_of? {
+            (match self.scope.self_of? {
                 Ok(value) => Some(value),
                 Err(_) => None,
             })?,
@@ -459,62 +266,34 @@ impl Resolver {
         }
     }
 
-    /// Moves into a struct or an enum, to read its fields in the scope of its parameters.
-    pub fn enter_adt(self: &mut Self, def: DefId) {
-        self.enter_item(def)
-        self.reading = Some(BoundsOf.Def(def))
-        self.env = self.program.bounds[def]
-        self.generic_scope = self.program.generics[def]
-    }
-
-    /// Reads something declared elsewhere, by `read`, which moves there, and comes back. It sees no
+    /// Reads something declared elsewhere, by `read`, where `scope` stands, and comes back. It sees no
     /// name that a body being read here declares.
-    pub fn away[T](self: &mut Self, read: fn(&mut Self) -> T) -> T {
-        let known = self.known
-        let gathered = replace(&mut self.gathered, None)
-        let module = self.module
-        let self_of = self.self_of
-        let reading = self.reading
-        let env = self.env
-        let scope = self.generic_scope
-        let instance_args = self.instance_args
-        let visible = replace(&mut self.visible, Map.new(self.program.heap))
-        let hidden = replace(&mut self.hidden, Vec.new(self.program.heap))
+    pub fn away[T](self: &mut Self, scope: Scope, read: fn(&mut Self) -> T) -> T {
+        let here = replace(&mut self.scope, scope.move())
         let result = read(self)
-        self.visible = visible.move()
-        self.hidden = hidden.move()
-        self.enter(module)
-        self.self_of = self_of
-        self.reading = reading
-        self.env = env
-        self.generic_scope = scope
-        self.instance_args = instance_args
-        self.known = known
-        self.gathered = gathered
+        self.scope = here.move()
         result
     }
 
     /// The generic parameter named `name` in the scope here, by its position in the run of
     /// its definition.
     pub fn generic_named(self: &Self, name: Symbol) -> Option[(nth: usize, param: GenericParam)] {
-        let params = items_of(self.program.generic_params.as_slice(), self.generic_scope)
+        let params = items_of(self.program.generic_params.as_slice(), self.scope.generic_scope)
         let nth = params.iter().position(|param| param.name == name)?
         Some((nth:, param: params[nth]))
     }
 
-    /// A generic parameter of the scope here as its definition's argument for itself: a
-    /// type parameter as its type, a value parameter as its value.
+    /// A generic parameter of the scope here as its definition's argument for itself.
     pub fn param_arg(self: &mut Self, nth: usize) -> Result[Arg, Reported] {
-        let param = self.program.generic_params[self.generic_scope.start() + nth]
-        Ok(match param.kind {
-            .Ty(marks:, ..) => Arg.Ty(
-                self.intern(TyKind.Param(ParamTy(index: nth, name: param.name, marks:))),
-            ),
-            .Value(ty) => {
-                let value = Value.Param(index: nth, name: param.name, ty: ty?)
-                Arg.Value(self.program.types.values.intern(value))
-            },
-        })
+        param_arg(self.program, self.scope.generic_scope, nth)
+    }
+
+    /// That `goal`, asked at `at` by the bound at `bound_at`, holds in the scope: what is unmet is
+    /// told, but where a bound that could not be read may be why.
+    pub fn hold(self: &mut Self, goal: TraitRef, at: Location, bound_at: Location) {
+        if solve(self.program, goal, self.scope.env) is Err(unmet) {
+            traits.unmet(self, unmet.move(), at, Some(bound_at)).drop()
+        }
     }
 
     /// The value parameter at the position `nth` of the scope here, as a body names it.
@@ -523,28 +302,24 @@ impl Resolver {
             Ok(.Value(value)) => value,
             _ => { panic("a value parameter of a type is a value") },
         }
-        match self.instance_args {
+        match self.scope.instance_args {
             Some(args) => subst_value(self.program, value, args),
             None => value,
         }
     }
 
-    pub fn module(self: &Self) -> ModuleId {
-        self.module
-    }
-
     pub fn node(self: &Self, node: NodeId) -> Node {
-        self.program.asts[self.file].node(node)
+        self.program.asts[self.scope.file].node(node)
     }
 
     pub fn function(self: &Self, node: NodeId) -> Function {
-        function(&self.program.asts[self.file], node)
+        function(&self.program.asts[self.scope.file], node)
     }
 
     /// Whether what `node` holds before its `body` has a syntax error.
     pub fn is_head_broken(self: &Self, node: NodeId, body: Option[NodeId]) -> bool {
-        self.program.asts[self.file].is_head_broken(
-            self.program.files[self.file].text(),
+        self.program.asts[self.scope.file].is_head_broken(
+            self.program.files[self.scope.file].text(),
             node,
             body,
         )
@@ -552,27 +327,27 @@ impl Resolver {
 
     /// Pushes to `out` the nodes right under `node`.
     pub fn children(self: &Self, node: NodeId, out: &mut Vec[NodeId]) {
-        self.program.asts[self.file].children(node, out)
+        self.program.asts[self.scope.file].children(node, out)
     }
 
     /// The `nth` node of a list, which has one: a list is read by position, as holding it
     /// would hold the program.
     pub fn nth(self: &Self, list: NodeList, nth: usize) -> NodeId {
-        self.program.asts[self.file].list(list)[nth]
+        self.program.asts[self.scope.file].list(list)[nth]
     }
 
     pub fn first_token(self: &Self, node: NodeId) -> TokenId {
-        self.program.asts[self.file].first_token(node)
+        self.program.asts[self.scope.file].first_token(node)
     }
 
     pub fn last_token(self: &Self, node: NodeId) -> TokenId {
-        self.program.asts[self.file].last_token(node)
+        self.program.asts[self.scope.file].last_token(node)
     }
 
     /// The token after the node `node`, which is of `kind`: the word after an expression, as `else`,
     /// which the parser takes on its line alone.
     pub fn token_after(self: &Self, node: NodeId, kind: TokenKind) -> TokenId {
-        let ast = &self.program.asts[self.file]
+        let ast = &self.program.asts[self.scope.file]
         // Where the expression is missing or cut short, the word is its last token or some after it.
         mut token = ast.last_token(node)
         while ast.tokens().get(token).kind != kind {
@@ -583,7 +358,7 @@ impl Resolver {
 
     /// The first token of `kind` in `node`, which holds one: a word before a function's `fn`.
     pub fn token_of(self: &Self, node: NodeId, kind: TokenKind) -> TokenId {
-        let ast = &self.program.asts[self.file]
+        let ast = &self.program.asts[self.scope.file]
         for nth in ast.first_token(node).index()..=ast.last_token(node).index() {
             if ast.tokens().get(TokenId.new(nth)).kind == kind {
                 return TokenId.new(nth)
@@ -593,34 +368,34 @@ impl Resolver {
     }
 
     pub fn token_text(self: &Self, token: TokenId) -> &Str {
-        let text = self.program.files[self.file].text()
-        token_text(self.program.asts[self.file].tokens(), text, token)
+        let text = self.program.files[self.scope.file].text()
+        token_text(self.program.asts[self.scope.file].tokens(), text, token)
     }
 
     /// Appends the text the piece of a string at `token` stands for.
     pub fn push_text(self: &Self, token: TokenId, out: &mut String) {
-        let text = self.program.files[self.file].text()
-        let tokens = self.program.asts[self.file].tokens()
+        let text = self.program.files[self.scope.file].text()
+        let tokens = self.program.asts[self.scope.file].tokens()
         tokens.push_text(text, token, out)
     }
 
     pub fn symbol(self: &mut Self, token: TokenId) -> Symbol {
-        let text = self.program.files[self.file].text()
-        let name = token_text(self.program.asts[self.file].tokens(), text, token)
+        let text = self.program.files[self.scope.file].text()
+        let name = token_text(self.program.asts[self.scope.file].tokens(), text, token)
         self.program.symbols.intern(name)
     }
 
     /// What the source writes at `node`, as the name of what has none of its own.
     pub fn node_symbol(self: &mut Self, node: NodeId) -> Symbol {
         let span = self.at(node).span
-        let text = self.program.files[self.file].text()
+        let text = self.program.files[self.scope.file].text()
         self.program.symbols.intern(&text[span.start()..span.end()])
     }
 
     /// The name of the parameter at a position of the function `def`, as its declaration writes it.
     pub fn param_name(self: &mut Self, def: DefId, nth: usize) -> Symbol {
-        self.away(|resolver| {
-            resolver.enter_item(def)
+        let scope = Scope.of_module(self.program, self.program.defs[def].module)
+        self.away(scope.move(), |resolver| {
             let node = resolver.program.defs[def].node
             let param = resolver.nth(resolver.function(node).params, nth)
             match resolver.node(param) {
@@ -631,7 +406,7 @@ impl Resolver {
     }
 
     pub fn at(self: &Self, node: NodeId) -> Location {
-        self.program.node_location(self.file, node)
+        self.program.node_location(self.scope.file, node)
     }
 
     /// Where a list written with no brackets stands: from its first node to its last.
@@ -642,7 +417,7 @@ impl Resolver {
     }
 
     pub fn at_token(self: &Self, token: TokenId) -> Location {
-        self.program.token_location(self.file, token)
+        self.program.token_location(self.scope.file, token)
     }
 
     pub fn error(self: &mut Self, error: SemaError) -> Reported {
@@ -671,7 +446,7 @@ impl Resolver {
 
     /// Where the module declares `name`, as an item or by a `use`.
     pub fn declared(self: &Self, name: Symbol) -> Option[Location] {
-        let module = &self.program.modules[self.module]
+        let module = &self.program.modules[self.scope.module]
         if module.items.get(&name) is Some(def) {
             return Some(self.program.def_location(*def))
         }
@@ -681,7 +456,7 @@ impl Resolver {
 
     /// The item that `name` stands for in the module, by an item or by a `use`.
     pub fn item_known(self: &Self, name: Symbol) -> Option[DefId] {
-        let module = &self.program.modules[self.module]
+        let module = &self.program.modules[self.scope.module]
         if module.items.get(&name) is Some(def) {
             return Some(*def)
         }
@@ -707,7 +482,7 @@ impl Resolver {
     /// Where the constant that the name `name` stands for here is declared: a `comptime` binding of
     /// a value, of a body or of a module, or a `comptime` parameter.
     fn constant(self: &Self, name: Symbol) -> Option[Location] {
-        if self.local(name) is Some(local) {
+        if self.scope.local(name) is Some(local) {
             return match local {
                 .Comptime(def) => Some(self.program.def_location(def)),
                 _ => None,
@@ -746,18 +521,17 @@ impl Resolver {
     /// Says which names are declared here, by the body and by the item around it.
     fn offer_names(self: &mut Self, sense: Sense) {
         mut locals: Vec[OfferedLocal] = Vec.new(self.program.heap)
-        for back in 1..=self.hidden.len() {
-            let name = self.hidden[self.hidden.len() - back].name
+        for (name:, local:) in self.scope.declared_names(self.program.heap) {
             if locals.iter().any(|one| one.name == name) {
                 continue
             }
-            let binding = match self.local(name) {
-                Some(.Binding(binding)) => Some(binding),
+            let binding = match local {
+                .Binding(binding) => Some(binding),
                 _ => None,
             }
             locals.push(OfferedLocal(name:, binding:, holds: None))
         }
-        for param in items_of(self.program.generic_params.as_slice(), self.generic_scope) {
+        for param in items_of(self.program.generic_params.as_slice(), self.scope.generic_scope) {
             if param.origin == ParamOrigin.Written &&
                     locals.iter().all(|one| one.name != param.name) {
                 locals.push(OfferedLocal(name: param.name, binding: None, holds: None))
@@ -772,8 +546,8 @@ impl Resolver {
     /// Keeps what the name at `token` stands for, where the program is an editor's.
     pub fn note(self: &mut Self, token: TokenId, meaning: Meaning) {
         if self.program.record is Some(_) {
-            let start = self.program.asts[self.file].tokens().get(token).start
-            self.program.note(self.file, start, meaning)
+            let start = self.program.asts[self.scope.file].tokens().get(token).start
+            self.program.note(self.scope.file, start, meaning)
         }
     }
 
@@ -784,27 +558,27 @@ impl Resolver {
 
     /// [`note`](Self::note) of a name for what `node` of this file declares.
     pub fn note_node(self: &mut Self, token: TokenId, node: NodeId) {
-        self.note(token, Meaning.Declared(NodeKey(file: self.file, node:)))
+        self.note(token, Meaning.Declared(NodeKey(file: self.scope.file, node:)))
     }
 
     /// [`note`](Self::note) of the name that the field `node` of the type `ty` is declared by.
     pub fn note_field(self: &mut Self, token: TokenId, node: NodeId, ty: TyId) {
         self.note_node(token, node)
         if &mut self.program.record is Some(record) {
-            record.field(NodeKey(file: self.file, node:), ty)
+            record.field(NodeKey(file: self.scope.file, node:), ty)
         }
     }
 
     /// [`note`](Self::note) of a name for the binding that `declared` is the first name of.
     pub fn note_binding(self: &mut Self, token: TokenId, declared: TokenId) {
-        self.note(token, Meaning.Binding(TokenKey(file: self.file, token: declared)))
+        self.note(token, Meaning.Binding(TokenKey(file: self.scope.file, token: declared)))
     }
 
     /// [`note`](Self::note) of the name, declared at `token`, of all that a variant holds.
     pub fn note_payload(self: &mut Self, token: TokenId) {
         self.note_binding(token, token)
         if &mut self.program.record is Some(record) {
-            record.hold(TokenKey(file: self.file, token:), None)
+            record.hold(TokenKey(file: self.scope.file, token:), None)
         }
     }
 
@@ -820,7 +594,7 @@ impl Resolver {
             .Adt(def:, ..) => self.note_def(token, def),
             // The parameter of `impl[T] Trait for T`, or a trait.
             .Param(param) => {
-                let at = self.generic_scope.start() + param.index
+                let at = self.scope.generic_scope.start() + param.index
                 self.note_node(token, self.program.generic_params[at].node)
             },
             _ => { },
@@ -866,9 +640,9 @@ impl Resolver {
         let Def(node:, name:, ..) = self.program.defs[def]
         note_use(self.program, def, node, name, at)
         let needed = condition_of(self.program, def)
-        if self.gathered is Some(gathered) {
-            self.gathered = Some(self.program.conditions.both(gathered, needed))
-        } else if !self.program.conditions.implies(self.known, needed) {
+        if self.scope.gathered is Some(gathered) {
+            self.scope.gathered = Some(self.program.conditions.both(gathered, needed))
+        } else if !self.program.conditions.implies(self.scope.known, needed) {
             let declared = self.program.def_location(def)
             self
                 .error(SemaError.Resolve(ResolveError.NotKnownThere(at:, declared:, needed:)))
@@ -876,20 +650,43 @@ impl Resolver {
         }
     }
 
-    /// Reads the header of the `impl` block `block` by `read`: the block is there where its own
-    /// condition holds and all its header names is.
-    pub fn gathering[T](self: &mut Self, block: ImplId, read: fn(&mut Self) -> T) -> T {
-        self.reading = Some(BoundsOf.Impl(block))
-        self.gathered = Some(condition_of_impl(self.program, block))
+    /// Reads the header of the `impl` block `block` by `read`: the block is there where `stated`
+    /// holds, its own condition or that of the type it is derived for, and all its header names is.
+    pub fn gathering[T](
+        self: &mut Self,
+        block: ImplId,
+        stated: ConditionId,
+        read: fn(&mut Self) -> T,
+    ) -> T {
+        self.scope.gathered = Some(stated)
         let result = read(self)
-        let gathered = replace(&mut self.gathered, None) else { panic("set above") }
+        let gathered = replace(&mut self.scope.gathered, None) else { panic("set above") }
         self.program.conditions.set_impl(block, gathered)
         result
     }
 
-    /// Whether the header of an `impl` block is being read, before the bounds of its parameters are.
-    pub fn is_in_header(self: &Self) -> bool {
-        self.gathered is Some(_)
+    /// Reads by `read`, where `scope` stands, a type that is kept wherever it is named: the default of
+    /// a parameter, or what a name for a type stands for. `None` where it names an associated type and
+    /// the bounds that say what it is are still to be read: it is then read again when it is asked for.
+    pub fn kept_ty(self: &mut Self, scope: Scope, read: fn(&mut Self) -> TyId) -> Option[TyId] {
+        mut scope = scope.move()
+        scope.kept_names_assoc = Some(false)
+        let here = replace(&mut self.scope, scope.move())
+        let ty = read(self)
+        let own = replace(&mut self.scope, here.move())
+        (own.kept_names_assoc == Some(false)).then(|| ty)
+    }
+
+    /// The error that `error` says: an associated type is named before the bounds are read, by a header or
+    /// a bound. Inside a type that is kept it is what names that type that is told of.
+    pub fn assoc_too_early(self: &mut Self, error: ResolveError) -> TyId {
+        assert(!self.program.has_read(Read.Bounds))
+        if self.scope.kept_names_assoc is Some(_) {
+            self.scope.kept_names_assoc = Some(true)
+        } else {
+            self.error(SemaError.Resolve(error)).drop()
+        }
+        self.intern(TyKind.Error)
     }
 
     /// Tells that the variant at `variant` of the enum `def`, whose variants are read, is named
@@ -902,7 +699,7 @@ impl Resolver {
     /// What the name at `token` stands for in the module.
     fn stands_for(self: &mut Self, token: TokenId) -> Result[Named, Reported] {
         let name = self.symbol(token)
-        let module = &self.program.modules[self.module]
+        let module = &self.program.modules[self.scope.module]
         if module.items.get(&name) is Some(def) {
             return Named.Def(*def)
         }
@@ -914,7 +711,7 @@ impl Resolver {
         }
         let at = self.at_token(token)
         match Builtin.from_name(self.token_text(token)) {
-            Some(.SelfType) => match self.self_of {
+            Some(.SelfType) => match self.scope.self_of {
                 Some(Ok(of)) => {
                     let ty = self.self_of_ty(of)
                     let ty = self.in_instance(ty)
@@ -976,7 +773,7 @@ impl Resolver {
             }
             fail self.error(SemaError.Resolve(ResolveError.Unresolved(at)))
         }
-        if !sees(self.program, self.module, module, self.program.defs[*def].visibility) {
+        if !sees(self.program, self.scope.module, module, self.program.defs[*def].visibility) {
             fail self.unseen(*def, at)
         }
         Ok(*def)
@@ -1028,8 +825,7 @@ impl Resolver {
                 },
             }
             let scope = self.program.impl_generics[block]
-            self.enter(module)
-            self.generic_scope = scope
+            self.scope = Scope.of_impl(self.program, block)
             let written = match self.node(node) {
                 .Impl(ty: written, ..) => written,
                 _ => { panic("a block's node is its `impl`") },
@@ -1037,6 +833,7 @@ impl Resolver {
             if self.is_effect_named(written) {
                 let target = self.gathering(
                     block,
+                    self.scope.known,
                     |resolver| resolver.effect_target(written, mark, &scope, module),
                 )
                 self.program.impls[block].of = ImplOf.Ty(mark:, target: Lazy.Done(target))
@@ -1044,6 +841,7 @@ impl Resolver {
             }
             let ty = self.gathering(
                 block,
+                self.scope.known,
                 |resolver| ty_behind(resolver, written, Audience.Module, Behind.Mark),
             )
             let at = self.at(written)
@@ -1119,7 +917,6 @@ impl Resolver {
                 self.program.constants.insert(OwnedName(owner:, name:), def).drop()
             }
         }
-        self.program.are_members_found = true
     }
 
     /// The effect a block marked `mark` with the parameters `scope` is for, written at `node` in
@@ -1156,7 +953,7 @@ impl Resolver {
         args: &[Arg],
         at: Location,
     ) -> Result[OwnerRef, Reported] {
-        let is_whole = args.len() == self.generic_scope.len()
+        let is_whole = args.len() == self.scope.generic_scope.len()
         let args = self.program.types.args.intern(args)
         if is_whole && self.program.types.are_params(args) {
             return Ok(OwnerRef(owner:, args:))
@@ -1209,4 +1006,30 @@ impl Resolver {
             .Closure(..) => panic("a closure's type is written nowhere"),
         }
     }
+}
+
+/// The parameter at `nth` of the run `generics` as its definition's argument for itself: a type
+/// parameter as its type, a value parameter as its value.
+pub fn param_arg(program: &mut Program, generics: Run, nth: usize) -> Result[Arg, Reported] {
+    let param = program.generic_params[generics.start() + nth]
+    Ok(match param.kind {
+        .Ty(marks:, ..) => Arg.Ty(
+            program.types.intern(TyKind.Param(ParamTy(index: nth, name: param.name, marks:))),
+        ),
+        .Value(ty) => {
+            let value = Value.Param(index: nth, name: param.name, ty: ty?)
+            Arg.Value(program.types.values.intern(value))
+        },
+    })
+}
+
+/// The parameters of `owner`, each as an argument for itself: `None` where one has an error, which
+/// is reported.
+pub fn own_args(program: &mut Program, owner: DefId) -> Option[ArgsId] {
+    let generics = program.generics[owner]
+    mut args = Vec.new(program.heap)
+    for nth in 0..generics.len() {
+        args.push(param_arg(program, generics, nth) catch _ { return None })
+    }
+    Some(program.types.args.intern(args.as_slice()))
 }
