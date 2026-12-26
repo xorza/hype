@@ -33,9 +33,14 @@ export fn render_errors(
 /// The errors by where they start and then where they end, those of one place as they were found.
 export fn in_order(heap: Heap, errors: &[SyntaxError]) -> Vec[SyntaxError] {
     mut sorted = Vec.from_slice(heap, errors)
-    sorted.as_mut_slice().sort_by(|a, b| match a.at.start().cmp(&b.at.start()) {
+    sort(sorted.as_mut_slice())
+    sorted
+}
+
+/// Puts errors in the order that [`in_order`] gives them in.
+pub fn sort(errors: &mut [SyntaxError]) {
+    errors.sort_by(|a, b| match a.at.start().cmp(&b.at.start()) {
         .Equal => a.at.end().cmp(&b.at.end()),
         order => order,
     })
-    sorted
 }

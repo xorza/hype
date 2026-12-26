@@ -189,3 +189,26 @@ File
                 patterns:
                   Wildcard _
                 value: Int 2
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=over_lines
+      body: Block
+        statements:
+          Let
+            pattern: Tuple
+              fields:
+                Name a
+                MutBind name=b
+            value: Call
+              callee: Name pair
+          Let
+            pattern: Call
+              callee: Name Pair
+              args:
+                Labeled name=x
+                  value: Name c
+                Labeled name=y
+                  value: Tuple
+                    fields:
+                      MutBind name=d
+                      Name e
+            value: Call
+              callee: Name other

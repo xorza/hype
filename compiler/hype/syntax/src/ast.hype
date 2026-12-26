@@ -350,6 +350,21 @@ test "an item with an error is told apart from the rest" fn(heap: Heap) {
     }
 }
 
+test "each item with an error is broken in whatever order the errors are found" fn(heap: Heap) {
+    // The hidden character is found first, and what opens the string of `c` after what is wrong in it.
+    let text = "fn a() { \"\\q\" }\nfn b() { \"\u{202e}\" }\nfn c() { \"\\q }\nfn d() { }"
+    let ast = Ast.parse_as(heap, text, Unreadable.LeftOut)
+    for (item:, is_broken:) in &[
+        (item: "fn a", is_broken: true),
+        (item: "fn b", is_broken: true),
+        (item: "fn c", is_broken: true),
+        (item: "fn d", is_broken: false),
+    ] {
+        let at = text.find(*item) else { panic("it is a part of the text") }
+        assert(ast.is_broken(Span.new(at, at + 1)) == *is_broken)
+    }
+}
+
 test "a list leaves out what cannot be read" fn(heap: Heap) {
     let text = "fn a() { }\n1\nfn b(x: u8, 1) { }"
     for (unreadable:, items:, params:) in &[

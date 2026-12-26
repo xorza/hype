@@ -590,6 +590,79 @@ fn a_file_is_parsed_as_the_bootstrap_parses_it() {
     assert!(wrong.is_empty(), "{wrong}");
 }
 
+/// How many of each thing that nests stand in one another at most, in both compilers: one more, and the text is
+/// told to be too deep, with nothing said beside that. What stands around them takes the rest of the 256 levels.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn what_nests_is_as_deep_as_the_bootstrap_has_it() {
+    /// What is before the nest, what opens a level, what is in the innermost, what closes a level, and the
+    /// most levels.
+    type Nest<'text> = (&'text str, &'text str, &'text str, &'text str, usize);
+
+    let nests: [Nest<'_>; 12] = [
+        ("fn f() { ", "[", "1", "]", 253),
+        ("fn f() { ", "g(", "1", ")", 253),
+        ("fn f() { ", "|| ", "1", "", 253),
+        // Three levels each: two operators and the parentheses.
+        ("fn f() { ", "2 * (1 + ", "1", ")", 84),
+        // A text and its substitution.
+        ("fn f() { ", "\"${", "1", "}\"", 126),
+        // A block and the statement it is.
+        ("fn f() {\n", "{\n", "", "}\n", 127),
+        ("fn f() {\n", "comptime if a {\n", "", "}\n", 84),
+        (
+            "fn f() {\n",
+            "comptime match x {\n_ => {\n",
+            "",
+            "}\n}\n",
+            63,
+        ),
+        ("fn f() { let ", "A(", "a", ")", 252),
+        ("struct S { a: ", "*", "u8", "", 253),
+        ("struct S { a: ", "V[", "u8", "]", 253),
+        ("struct S { a: ", "fn(", "", ")", 254),
+    ];
+    let texts: Vec<(String, String)> = nests
+        .iter()
+        .enumerate()
+        .flat_map(|(nth, &(before, open, inner, close, most))| {
+            let end = match before {
+                "fn f() { let " => " = b }\n",
+                before if before.ends_with('\n') => "}\n",
+                _ => " }\n",
+            };
+            [most, most + 1].map(|count| {
+                let (open, close) = (open.repeat(count), close.repeat(count));
+                (
+                    format!("{nth}_{count}.hype"),
+                    format!("{before}{open}{inner}{close}{end}"),
+                )
+            })
+        })
+        .collect();
+    let files: Vec<(&str, &[u8])> = texts
+        .iter()
+        .map(|(path, text)| (path.as_str(), text.as_bytes()))
+        .collect();
+    let folder = SCRATCH.folder("self/nests", &files);
+    let sources: Vec<Text<'_>> = texts
+        .iter()
+        .map(|(path, text)| Text::of_file(path, text))
+        .collect();
+    for (nth, ((path, _), expected)) in texts.iter().zip(trees(&sources)).enumerate() {
+        let errors = expected.matches(": error: ").count();
+        let told = "error: nested deeper than 256 levels, ";
+        let is_past = nth % 2 == 1;
+        assert_eq!(errors, usize::from(is_past), "{path}");
+        assert_eq!(expected.contains(told), is_past, "{path}");
+        assert_eq!(
+            hype(&folder, &["syntax", path]),
+            printed(&expected),
+            "{path}"
+        );
+    }
+}
+
 /// Takes out of the workspace the packages that the bootstrap is not held to, as the compiler does not use them.
 fn leave_out_members(root: &Path) {
     let path = root.join("workspace.hype");

@@ -643,16 +643,6 @@ Needs: nothing      Waits for the owner: nothing
 - [ ] `compiler/hype/syntax/src/parser/expression.hype:373`, `compiler/c/src/syntax/expression.c:178`, `:240`: `xs[a else 1..]` is read as `(a else 1)..` with no word, where `xs[a else 1..4]` is an error; `xs[if c { 1 } else { 2 }..]` passes too. Target: before an open range both report `LongFallback` for an `else` and what follows a block. `ide/src/hover.hype:164` gets parentheses.
       Test: rows for both beside `let k = x else 0..5`.
 
-#### front-12. The order of errors, and the look ahead
-Files: `compiler/hype/syntax/src/lexer.hype`, `parser.hype`, `ast.hype`, `parser/expression.hype`, `compiler/hype/syntax/AGENTS.md`, `compiler/c/src/syntax/expression.c`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/hype/syntax/src/lexer.hype:71`: hidden characters are reported before all other errors, so `claim_lexed` (`parser.hype:598`) stops too soon and no item counts as broken. The editor then tells errors that follow from a syntax error. Target: the errors are sorted by place where a hidden character was found; `claim_lexed` asserts the order.
-      Test: in `ast.hype`, a text with a wrong escape in `a` and U+202E in `b` has two broken items.
-- [ ] `compiler/hype/syntax/src/parser/expression.hype:125`, `compiler/c/src/syntax/expression.c:256`: the look ahead for `let` and `mut` in a pattern goes on over line ends while a bracket is open, so a file of open brackets takes 3.5 times as long for twice the lines. Target: a line end answers "no".
-      Test: a pattern over three lines inside brackets still parses; measured once: 20,000 lines `f(a` take 1.3 s today, and twice the lines may take no more than twice the time.
-- [ ] `compiler/hype/syntax/src/error.hype:18`: the bound of 256 is held by one text of some 600 brackets, so a bound of 128 would pass. Target: a table in `parser.hype` of each kind that nests (brackets, blocks, types, `else if`, `comptime match`) with the count that parses and that count plus one, which is `TooDeep`. The cases of chains are of `harness`. `compiler/hype/syntax/AGENTS.md` says that a sum of 254 terms is too deep: the first is 255.
-      Test: the table; its counts are the same in C, by a row for each in `tests/syntax`.
-
 #### front-13. The formatter's lines and comments
 Files: `compiler/hype/fmt/src/formatter.hype`, `printer.hype`, `formatter/expression.hype`, `formatter/item.hype`, `tests/fmt/`
 Needs: nothing      Waits for the owner: nothing
@@ -824,3 +814,6 @@ Needs: front-10, sema-bodies-15, sema-bodies-17, c-19      Waits for the owner: 
 - **front-6**: a question about a document that another stands for is answered as one of a file in no program, beside
   the target: its places were looked up in the other text.
 - **front-8**: the decoder is `source.readable`, for `sema` too, which had a copy.
+- **front-12**: the errors of the lexer are always put in order, as one of a string that nothing closes came after those
+  in it too. The table of what nests is in the harness, which holds both compilers to the one row, not in `parser.hype`
+  and again in `tests/syntax`; chains, `else if` among them, are left to harness-9.

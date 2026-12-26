@@ -739,7 +739,7 @@ test "a string open at its line end is cut there" fn(heap: Heap) {
         heap,
         "\"a\\\nb",
         &["StrStart \"", "StrText a\\", "Newline \n", "Ident b"],
-        &[error(SyntaxErrorKind.UnknownEscape, 2, 3), error(kind, 0, 3)],
+        &[error(kind, 0, 3), error(SyntaxErrorKind.UnknownEscape, 2, 3)],
     )
 }
 

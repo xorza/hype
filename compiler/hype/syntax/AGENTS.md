@@ -18,7 +18,7 @@ Decisions of the lexer and the parser. What a program may write is `DESIGN.md`'s
 - **A node keeps its first and its last token**, eight bytes for a span in constant time. Refused: a main
   token to walk from, as Zig's, which has no answer for a node recovered with a child missing.
 - **A chain of operators, calls or fields counts as nesting**, though the parser does not recurse for it,
-  so every later stage may recurse over a tree. Cost: a sum of 254 terms is too deep.
+  so every later stage may recurse over a tree. Cost: a sum of 255 terms is too deep.
 - **Recovery ends a list in parentheses or brackets at the line's end**, so a missing bracket does not
   take the lines below.
 - **What is no item but is parsed, as `let` at the top of a file, is the checker's to refuse**, with the
