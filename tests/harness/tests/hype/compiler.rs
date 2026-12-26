@@ -14,11 +14,6 @@ use crate::run::{Run, WELL, ended, transcript};
 /// Where the compiler in Hype lies in the repository, and in a copy of it.
 pub(crate) const PACKAGE: &str = "compiler/hype/driver";
 
-/// The one in C and the one in Hype.
-pub(crate) fn checkers() -> [&'static Path; 2] {
-    [&BOOTSTRAP, &COMPILER]
-}
-
 /// The compiler in Hype, built once a process: by itself, as the one a user runs is, so what these
 /// tests run is optimized. The one the last run kept starts it where it can, as what the bootstrap builds
 /// is not optimized and takes five times as long to build the next.

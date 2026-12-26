@@ -2,25 +2,51 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::Path;
 
-use harness::{Executable, sha256};
+use harness::{Executable, Stated, sha256};
 
+use crate::asked::{Compiler, of_both};
 use crate::beside::library_beside;
-use crate::bootstrap::bootstrap;
 use crate::compiler::hype;
-use crate::host::{HOST, LINUX_HOSTS, TARGETS, WINDOWS, executable, mark, mark_of_hype};
+use crate::host::{HOST, LINUX_HOSTS, TARGETS, WINDOWS, executable};
 use crate::program::Program;
 use crate::run::{End, Run, ended, gave, printed, transcript};
 
-/// Each address the data of an executable holds is listed for the loader, and is of what the
-/// program refers to: for every target, as the machine that runs this is one alone.
-#[test]
-fn an_executable_lists_each_address_its_data_holds() {
-    lists_addresses("tables", bootstrap, |target| Vec::from(mark(target)));
+of_both! {
+    an_executable_lists_each_address_its_data_holds,
+    an_executable_states_what_it_needs,
 }
 
-fn lists_addresses(group: &str, compiler: fn(&Path, &[&str]) -> Run, mark: fn(&str) -> Vec<u8>) {
+/// The three of these a machine of the newest system does not show: that an older macOS runs it, how deep the stack of a
+/// program for Windows is, and that nobody runs what is on the stack of one for Linux.
+fn an_executable_states_what_it_needs(asked: Compiler) {
+    let program = Program::of_case(
+        &asked.place("stated"),
+        "stated",
+        "//- main\nfn main() { }\n",
+    );
+    for (target, _) in TARGETS {
+        let args = ["build", "--target", target, &program.name];
+        assert_eq!(asked.run(&program.above, &args), printed(""), "{target}");
+        let file = executable(&program.executable(target), &asked.mark(target));
+        let expected = match target.split_once('-').unwrap().1 {
+            "linux" => Stated::Elf {
+                is_stack_executable: false,
+            },
+            "macos" => Stated::MachO {
+                system_min: 12 << 16,
+            },
+            _ => Stated::Pe {
+                stack_reserve_bytes: 8 << 20,
+            },
+        };
+        assert_eq!(Executable::stated(&file), expected, "{target}");
+    }
+}
+
+/// Each address the data of an executable holds is listed for the loader, and is of what the
+/// program refers to: for every target, as the machine that runs this is one alone.
+fn an_executable_lists_each_address_its_data_holds(asked: Compiler) {
     const PROGRAM: &str = "\
 comptime LINE = [\"many\", \"last\", \"many\", \"many\"]
 comptime LINES = [LINE, LINE, LINE, LINE, LINE, LINE, LINE, LINE]
@@ -34,12 +60,13 @@ fn text(table: &Table, nth: usize) -> &Str { table.copies[nth][0][0][0] }
 
 fn main() -> u8 { u8.wrapping_from(text(&TABLE, 1).len()) }
 ";
+    let group = &asked.place("tables");
     library_beside(group);
     let program = Program::new(group, "tables", PROGRAM);
     for (target, _) in TARGETS {
         let args = ["build", "--target", target, &program.name];
-        assert_eq!(compiler(&program.above, &args), printed(""), "{target}");
-        let file = executable(&program.executable(target), &mark(target));
+        assert_eq!(asked.run(&program.above, &args), printed(""), "{target}");
+        let file = executable(&program.executable(target), &asked.mark(target));
         if target.ends_with("macos") {
             let signature = Executable::macho_signature(&file);
             assert_eq!(signature.page_len, 4096);
@@ -85,12 +112,6 @@ fn main() -> u8 { u8.wrapping_from(text(&TABLE, 1).len()) }
         };
         assert_eq!(others.iter().filter(is_first).count(), 1, "{target}");
     }
-}
-
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn an_executable_of_the_one_in_hype_lists_each_address_its_data_holds() {
-    lists_addresses("self/tables", hype, mark_of_hype);
 }
 
 /// The system puts a program at another address each time, whether or not it loads a library, and what it says of

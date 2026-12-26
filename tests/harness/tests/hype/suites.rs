@@ -14,6 +14,7 @@ use harness::{
 };
 
 use crate::SCRATCH;
+use crate::asked::Compiler;
 use crate::beside::{
     self, copy_tree, leave_out, leave_out_members, library_beside, repository_beside,
 };
@@ -114,7 +115,7 @@ fn target() {
             if !is_built {
                 continue;
             }
-            let interpreted = transcript(ended(&mut program.interpreted(target), above));
+            let interpreted = transcript(ended(&mut program.run_by(Compiler::InC, target), above));
             let is_refused = interpreted.contains("error: the interpreter ");
             if target == *HOST && !is_refused {
                 let native = transcript(ended(&mut program.native(), above));
@@ -156,7 +157,7 @@ fn run_native() {
         let expected = fs::read_to_string(case.with_extension("out")).unwrap();
         let file_name = case.file_name().unwrap().to_str().unwrap();
         let program = Program::of_case("run_native", file_name, &text);
-        program.build();
+        program.build(Compiler::InC);
         executable(&program.executable(*HOST), mark(*HOST));
         let given = transcript(ended(&mut program.native(), &program.above));
         if given == expected {

@@ -84,7 +84,7 @@ static bool read_file(Program *program, const char *path, Syntax *s) {
     case INPUT_IO:
         return fail(program, path, NULL);
     case INPUT_UTF8:
-        return fail(program, path, "the text is not UTF-8");
+        return fail(program, path, "not UTF-8");
     case INPUT_SIZE:
         return fail(program, path, "the file is 4 GiB or larger");
     case INPUT_OK:

@@ -6,7 +6,7 @@ use std::process::Command;
 use harness::{Fixture, Outcome};
 
 use crate::SCRATCH;
-use crate::bootstrap::{BOOTSTRAP, bootstrap};
+use crate::asked::Compiler;
 use crate::host::{HOST, TARGETS, executable_name};
 use crate::run::{End, ended, printed, without_library_lines};
 
@@ -102,23 +102,32 @@ impl Program {
     }
 
     /// Builds it for this machine, with nothing said.
-    pub(crate) fn build(&self) {
-        assert_eq!(bootstrap(&self.above, &["build", &self.name]), printed(""));
+    pub(crate) fn build(&self, asked: Compiler) {
+        assert_eq!(asked.run(&self.above, &["build", &self.name]), printed(""));
     }
 
-    /// Runs it in the interpreter for `target`.
-    pub(crate) fn interpreted(&self, target: &str) -> Command {
-        let mut command = Command::new(&*BOOTSTRAP);
-        command.args(["interpret", "--target", target, &self.name]);
+    /// Has the compiler run it for `target`, which for `hype` is this machine.
+    pub(crate) fn run_by(&self, asked: Compiler, target: &str) -> Command {
+        let mut command = asked.command();
+        command.arg(asked.runs());
+        match asked {
+            Compiler::InC => _ = command.args(["--target", target]),
+            Compiler::InHype => assert_eq!(target, *HOST),
+        }
+        command.arg(&self.name);
         command
     }
 
-    /// Runs it in the interpreter for each target, and builds it and runs it for this machine.
-    pub(crate) fn everywhere(&self) -> Vec<(&'static str, Command)> {
-        self.build();
-        let interpreted = TARGETS
+    /// Has the compiler run it for each target it runs, and builds it and runs it for this machine.
+    pub(crate) fn everywhere(&self, asked: Compiler) -> Vec<(&'static str, Command)> {
+        self.build(asked);
+        let targets = match asked {
+            Compiler::InC => &TARGETS.map(|(target, _)| target)[..],
+            Compiler::InHype => &[*HOST],
+        };
+        let run = targets
             .iter()
-            .map(|&(target, _)| (target, self.interpreted(target)));
-        interpreted.chain([(*HOST, self.native())]).collect()
+            .map(|&target| (target, self.run_by(asked, target)));
+        run.chain([(*HOST, self.native())]).collect()
     }
 }

@@ -33,6 +33,22 @@ pub struct Segment {
     pub memory_size: u64,
 }
 
+/// What an executable asks of the system that starts it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stated {
+    Elf {
+        is_stack_executable: bool,
+    },
+    MachO {
+        /// The oldest macOS that runs it, a byte each for the last two of its numbers.
+        system_min: u32,
+    },
+    Pe {
+        /// How large the stack of its first thread may grow.
+        stack_reserve_bytes: u64,
+    },
+}
+
 /// What a Mach-O file says of its own bytes, by which a Mac refuses one that is changed.
 #[derive(Debug)]
 pub struct Signature {
@@ -77,6 +93,51 @@ impl Executable {
         Self { sections }
     }
 
+    pub fn stated(file: &[u8]) -> Stated {
+        const PT_GNU_STACK: u32 = 0x6474_e551;
+        const PF_X: u32 = 1;
+        const LC_BUILD_VERSION: u32 = 0x32;
+        const PLATFORM_MACOS: u32 = 1;
+        match file {
+            [0x7f, b'E', b'L', b'F', ..] => {
+                let segments = Self::segments(file);
+                let stack = segments.iter().find(|segment| segment.kind == PT_GNU_STACK);
+                // Linux has a stack executable where the file says nothing of it.
+                Stated::Elf {
+                    is_stack_executable: stack.is_none_or(|stack| stack.flags & PF_X != 0),
+                }
+            }
+            [b'M', b'Z', ..] => {
+                let optional = u64::from(ByteReader::at(file, 60).u32()) + 24;
+                let stack_reserve_bytes = ByteReader::at(file, optional + 72).u64();
+                Stated::Pe {
+                    stack_reserve_bytes,
+                }
+            }
+            _ => {
+                let mut command = Self::load_command(file, LC_BUILD_VERSION);
+                assert_eq!(command.u32(), PLATFORM_MACOS);
+                let system_min = command.u32();
+                Stated::MachO { system_min }
+            }
+        }
+    }
+
+    /// The one load command of its kind of a Mach-O file, from behind its kind and its length.
+    fn load_command(file: &[u8], kind: u32) -> ByteReader<'_> {
+        let mut at = 32;
+        for _ in 0..ByteReader::at(file, 16).u32() {
+            let mut command = ByteReader::at(file, at);
+            let found = command.u32();
+            let len = u64::from(command.u32());
+            if found == kind {
+                return command;
+            }
+            at += len;
+        }
+        panic!("the file has no load command {kind:#x}");
+    }
+
     /// The id an ELF or a Mach-O file shares with its debug file.
     pub fn id(file: &[u8]) -> [u8; 16] {
         const LC_UUID: u32 = 0x1b;
@@ -87,17 +148,10 @@ impl Executable {
             let head = b"\x04\0\0\0\x10\0\0\0\x03\0\0\0GNU\0";
             return note.bytes.strip_prefix(head).unwrap().try_into().unwrap();
         }
-        let mut at = 32;
-        for _ in 0..ByteReader::at(file, 16).u32() {
-            let mut command = ByteReader::at(file, at);
-            let kind = command.u32();
-            let len = u64::from(command.u32());
-            if kind == LC_UUID {
-                return command.bytes(16).try_into().unwrap();
-            }
-            at += len;
-        }
-        panic!("the file has no UUID");
+        Self::load_command(file, LC_UUID)
+            .bytes(16)
+            .try_into()
+            .unwrap()
     }
 
     /// The id a PE file shares with its PDB, how often that was written, and the PDB's name.

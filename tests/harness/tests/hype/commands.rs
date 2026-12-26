@@ -2,7 +2,7 @@
 //! loaded, and what is told of one that is wrong.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 #[cfg(unix)]
 use std::thread;
@@ -10,15 +10,14 @@ use std::thread;
 use harness::repository;
 
 use crate::SCRATCH;
-use crate::beside::{leave_out, library_beside, packages, std_and_a_program, workspace};
-#[cfg(unix)]
-use crate::bootstrap::BOOTSTRAP;
+use crate::asked::{Compiler, of_both};
+use crate::beside::{copy_tree, leave_out, library_beside, packages, std_and_a_program, workspace};
 use crate::bootstrap::bootstrap;
 use crate::compared::{Check, Expects, hold};
 #[cfg(unix)]
 use crate::compiler::scratch_left_in;
-use crate::compiler::{COMPILER, checkers, hype};
-use crate::host::{HOST, TARGETS, executable, executable_name};
+use crate::compiler::{COMPILER, hype};
+use crate::host::{HOST, TARGETS, debug_file, executable, executable_name};
 use crate::program::Program;
 use crate::run::{End, Run, ended, gave, printed};
 
@@ -46,25 +45,23 @@ In the folder of a `workspace.hype`, a command takes each package it lists; inte
 that has a program.
 ";
 
-#[test]
-fn a_package_with_nothing_wrong_prints_nothing() {
+fn a_package_with_nothing_wrong_prints_nothing(asked: Compiler) {
     let silent = printed("");
     // It holds `src/notes.txt`, which is no source file and is not read.
-    assert_eq!(bootstrap(&packages(), &["check", "clean"]), silent);
-    assert_eq!(bootstrap(&packages().join("clean"), &["check"]), silent);
+    assert_eq!(asked.run(&packages(), &["check", "clean"]), silent);
+    assert_eq!(asked.run(&packages().join("clean"), &["check"]), silent);
     assert_eq!(
-        bootstrap(&packages().join("clean"), &["check", "."]),
+        asked.run(&packages().join("clean"), &["check", "."]),
         silent
     );
     // The standard library too, which a case of `tests/run` names.
     let library = repository().join("library");
-    assert_eq!(bootstrap(&library, &["check", "std"]), silent);
+    assert_eq!(asked.run(&library, &["check", "std"]), silent);
     // Nothing runs the tests of `core` alone, and that is no error of its own.
-    assert_eq!(bootstrap(&library, &["check", "core"]), silent);
+    assert_eq!(asked.run(&library, &["check", "core"]), silent);
 }
 
-#[test]
-fn every_error_of_a_package_prints_in_one_order() {
+fn every_error_of_a_package_prints_in_one_order(asked: Compiler) {
     // The manifest, then each folder's files by name, then its folders: `src/b.hype` is
     // read, has no error, and stands before `src/a/deep.hype`.
     let expected = "\
@@ -85,20 +82,19 @@ fn f() { a b }
            ^
 ";
     assert_eq!(
-        bootstrap(&packages(), &["check", "errors"]),
+        asked.run(&packages(), &["check", "errors"]),
         gave(1, "", expected)
     );
     // From inside the package a file is named from there, by `.` or by nothing.
     let inside = expected.replace("errors/", "");
     for args in [&["check"][..], &["check", "."]] {
-        let run = bootstrap(&packages().join("errors"), args);
+        let run = asked.run(&packages().join("errors"), args);
         assert_eq!(run.stderr, inside);
         assert_eq!(run.end, End::Status(1));
     }
 }
 
-#[test]
-fn a_package_that_parses_is_checked() {
+fn a_package_that_parses_is_checked(asked: Compiler) {
     // By file in the order read, in a file by place, a note after its error.
     let expected = "\
 mistyped/src/main.hype:4:23: error: expected `bool`, found `u8`
@@ -121,12 +117,12 @@ mistyped/src/world/my-file.hype: error: `my-file` names no module: a file or a f
     // What is wrong with a package is the same whatever is asked for.
     let commands = [
         &["check", "mistyped"][..],
-        &["interpret", "mistyped"],
+        &[asked.runs(), "mistyped"],
         &["build", "mistyped", "--target", TARGETS[0].0],
     ];
     for args in commands {
         assert_eq!(
-            bootstrap(&packages(), args),
+            asked.run(&packages(), args),
             gave(1, "", expected),
             "{args:?}"
         );
@@ -135,19 +131,20 @@ mistyped/src/world/my-file.hype: error: `my-file` names no module: a file or a f
 
 /// A package named `hype.core` in the workspace of what is built is the one each of them sees, where
 /// the compiler's own has no module `answer`.
-#[test]
-fn a_member_takes_the_place_of_the_core_the_compiler_holds() {
-    let run = bootstrap(&packages(), &["interpret", "own_core/app"]);
+fn a_member_takes_the_place_of_the_core_the_compiler_holds(asked: Compiler) {
+    // `hype` builds what it runs, in the folder of the workspace.
+    let workspace = SCRATCH.folder(&asked.place("own_core"), &[]);
+    copy_tree(&packages().join("own_core"), &workspace, 0);
+    let run = asked.run(&workspace, &[asked.runs(), "app"]);
     // 42 less its half.
     assert_eq!(run, gave(21, "", ""));
 }
 
-#[test]
-fn a_warning_prints_and_the_command_goes_on() {
+fn a_warning_prints_and_the_command_goes_on(asked: Compiler) {
     let main = "fn main() { old() }\n@deprecated(\"use `new`\") fn old() { }\n";
-    let above = SCRATCH.folder("warned", &[]);
+    let above = SCRATCH.folder(&asked.place("warned"), &[]);
     SCRATCH.folder(
-        "warned/game",
+        &asked.place("warned/game"),
         &[
             ("package.hype", b"name = \"mona.game\""),
             ("src/main.hype", main.as_bytes()),
@@ -155,12 +152,12 @@ fn a_warning_prints_and_the_command_goes_on() {
     );
     let commands = [
         &["check", "game"][..],
-        &["interpret", "game"],
+        &[asked.runs(), "game"],
         &["build", "game", "--target", TARGETS[0].0],
     ];
     for args in commands {
         assert_eq!(
-            bootstrap(&above, args),
+            asked.run(&above, args),
             gave(
                 0,
                 "",
@@ -178,7 +175,7 @@ fn a_warning_prints_and_the_command_goes_on() {
     );
     fs::write(above.join("game/src/main.hype"), main).unwrap();
     assert_eq!(
-        bootstrap(&above, &["interpret", "game"]),
+        asked.run(&above, &[asked.runs(), "game"]),
         gave(
             101,
             "",
@@ -231,6 +228,32 @@ fn a_file_that_is_left_out_is_named() {
     );
 }
 
+of_both! {
+    a_package_with_nothing_wrong_prints_nothing,
+    every_error_of_a_package_prints_in_one_order,
+    a_package_that_parses_is_checked,
+    a_member_takes_the_place_of_the_core_the_compiler_holds,
+    a_warning_prints_and_the_command_goes_on,
+    an_executable_is_written_where_it_is_asked_for,
+    a_program_runs_from_inside_its_package,
+        a_package_that_cannot_be_read_says_which_file,
+    a_name_that_starts_with_a_dot_is_no_module,
+    #[cfg(unix)]
+    a_link_is_no_module,
+    folders_nest_to_a_bound,
+    a_package_reached_by_two_paths_is_loaded_once,
+    #[cfg(unix)]
+    a_path_through_a_link_is_shown_as_it_is_written,
+    packages_that_depend_on_each_other_are_not_loaded,
+    a_library_among_the_members_is_no_program,
+    a_command_in_a_workspace_takes_its_members,
+    a_workspace_lists_what_may_have_unsafe_code_for_its_members,
+    a_program_is_found_among_the_members,
+    what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path,
+    a_member_lies_in_its_workspace,
+    a_program_is_the_same_with_a_test_and_without,
+}
+
 #[test]
 fn a_command_line_that_is_no_command_prints_the_usage() {
     let cases = [
@@ -271,16 +294,16 @@ fn a_command_line_that_is_no_command_prints_the_usage() {
     }
 }
 
-#[test]
-fn an_executable_is_written_where_it_is_asked_for() {
+fn an_executable_is_written_where_it_is_asked_for(asked: Compiler) {
     let files: [(&str, &[u8]); 2] = [
         ("package.hype", b"name = \"mona.game\"\nunsafe = true"),
         ("src/main.hype", b"fn main() { }"),
     ];
     let silent = printed("");
-    for (target, mark) in TARGETS {
-        let above = SCRATCH.folder("build_outputs", &[]);
-        let package = SCRATCH.folder("build_outputs/pong", &files);
+    for (target, _) in TARGETS {
+        let mark = &asked.mark(target);
+        let above = SCRATCH.folder(&asked.place("build_outputs"), &[]);
+        let package = SCRATCH.folder(&asked.place("build_outputs/pong"), &files);
 
         // In the package's `build`, under the target and the package's part of the name its
         // manifest declares, which its folder's is not, whether the package is named from
@@ -288,19 +311,29 @@ fn an_executable_is_written_where_it_is_asked_for() {
         let built = package.join("build").join(target);
         let built = built.join(executable_name("game", target));
         assert_eq!(
-            bootstrap(&above, &["build", "pong", "--target", target]),
+            asked.run(&above, &["build", "pong", "--target", target]),
             silent
         );
         let first = executable(&built, mark);
         fs::remove_dir_all(package.join("build")).unwrap();
-        assert_eq!(bootstrap(&package, &["build", "--target", target]), silent);
+        assert_eq!(asked.run(&package, &["build", "--target", target]), silent);
         // Two builds of one program are the same bytes, and the second replaces the first.
         assert_eq!(executable(&built, mark), first);
         assert_eq!(
-            bootstrap(&package, &["build", ".", "--target", target]),
+            asked.run(&package, &["build", ".", "--target", target]),
             silent
         );
         assert_eq!(executable(&built, mark), first);
+
+        // It names its functions, which a debugger shows the stack by. `hype` has the names in the file beside it.
+        let named = match asked {
+            Compiler::InC => first.clone(),
+            Compiler::InHype => debug_file(&built, target),
+        };
+        assert!(
+            named.windows(9).any(|bytes| bytes == b"main.main"),
+            "{target}"
+        );
 
         // Or at the path named, in folders made for it.
         let args = [
@@ -311,21 +344,15 @@ fn an_executable_is_written_where_it_is_asked_for() {
             "--target",
             target,
         ];
-        assert_eq!(bootstrap(&above, &args), silent);
+        assert_eq!(asked.run(&above, &args), silent);
         assert_eq!(executable(&above.join("out/bin/game"), mark), first);
         fs::remove_dir_all(package.join("build")).unwrap();
 
-        // It names its functions, which a debugger shows the stack by.
-        assert!(
-            first.windows(9).any(|bytes| bytes == b"main.main"),
-            "{target}"
-        );
-
         #[cfg(unix)]
-        modes_and_pipes(&above, target);
+        modes_and_pipes(asked, &above, target);
 
         // A path that is a folder is no place for a file.
-        let run = bootstrap(
+        let run = asked.run(
             &above,
             &["build", "pong", "--target", target, "--output", "pong"],
         );
@@ -334,9 +361,9 @@ fn an_executable_is_written_where_it_is_asked_for() {
     }
 
     // A target with no backend yet is one, and says so.
-    let above = SCRATCH.folder("build_outputs", &[]);
-    SCRATCH.folder("build_outputs/pong", &files);
-    let run = bootstrap(&above, &["build", "pong", "--target", "aarch64-windows"]);
+    let above = SCRATCH.folder(&asked.place("build_outputs"), &[]);
+    SCRATCH.folder(&asked.place("build_outputs/pong"), &files);
+    let run = asked.run(&above, &["build", "pong", "--target", "aarch64-windows"]);
     assert_eq!(
         run.stderr,
         "error: no code is generated for `aarch64-windows` yet\n"
@@ -346,13 +373,13 @@ fn an_executable_is_written_where_it_is_asked_for() {
 
 /// The mask says who may run what is built, and what is no file stays what it is.
 #[cfg(unix)]
-fn modes_and_pipes(above: &Path, target: &str) {
+fn modes_and_pipes(asked: Compiler, above: &Path, target: &str) {
     use std::os::unix::fs::{FileTypeExt, PermissionsExt};
     for (mask, expected) in [("077", 0o700), ("022", 0o755)] {
         let script =
             format!("umask {mask} && exec \"$0\" build pong --target {target} --output mode");
         let mut command = Command::new("sh");
-        command.args(["-c", &script]).arg(BOOTSTRAP.as_path());
+        command.args(["-c", &script]).arg(asked.path());
         assert_eq!(ended(&mut command, above), printed(""), "{mask}");
         let mode = fs::metadata(above.join("mode"))
             .unwrap()
@@ -365,14 +392,13 @@ fn modes_and_pipes(above: &Path, target: &str) {
     assert!(made.success());
     let args = ["build", "pong", "--target", target, "--output", "pipe"];
     let error = gave(1, "", "pipe: error: is no file\n");
-    assert_eq!(bootstrap(above, &args), error);
+    assert_eq!(asked.run(above, &args), error);
     assert!(fs::symlink_metadata(&pipe).unwrap().file_type().is_fifo());
 }
 
-#[test]
-fn a_program_runs_from_inside_its_package() {
+fn a_program_runs_from_inside_its_package(asked: Compiler) {
     let package = SCRATCH.folder(
-        "interpret_inside",
+        &asked.place("interpret_inside"),
         &[
             ("package.hype", b"name = \"mona.game\"\nunsafe = true"),
             (
@@ -382,30 +408,30 @@ fn a_program_runs_from_inside_its_package() {
         ],
     );
     // From inside the package a file is named from there, by `.` or by nothing.
-    for args in [&["interpret"][..], &["interpret", "."]] {
+    for args in [&[asked.runs()][..], &[asked.runs(), "."]] {
         assert_eq!(
-            bootstrap(&package, args),
+            asked.run(&package, args),
             gave(101, "", "src/main.hype:3:10: panic: division by zero\n")
         );
     }
     // A `main` that is no function is none.
     for main in ["", "struct main { }"] {
         let package = SCRATCH.folder(
-            "interpret_no_main",
+            &asked.place("interpret_no_main"),
             &[
                 ("package.hype", b"name = \"mona.game\""),
                 ("src/main.hype", main.as_bytes()),
             ],
         );
         assert_eq!(
-            bootstrap(&package, &["interpret"]),
+            asked.run(&package, &[asked.runs()]),
             gave(1, "", "src/main.hype: error: no `fn main`\n"),
             "{main:?}"
         );
     }
 }
 
-/// A system may give a name that is no UTF-8: each byte that is none is told as U+FFFD, also one that says
+/// A system may give a name that is no UTF-8, which `hype` takes in no argument: each byte that is none is told as U+FFFD, also one that says
 /// that more follow it than there are.
 #[cfg(unix)]
 #[test]
@@ -421,7 +447,7 @@ fn a_name_that_is_no_text_is_told() {
         ("é\u{10ffff}".as_bytes(), "é\u{10ffff}"),
     ];
     for (name, told) in names {
-        let mut command = Command::new(&*BOOTSTRAP);
+        let mut command = Compiler::InC.command();
         let run = ended(command.arg("check").arg(OsStr::from_bytes(name)), &folder);
         let missing = format!("{told}: error: no such file or folder\n");
         assert_eq!(run, gave(1, "", &missing));
@@ -430,8 +456,8 @@ fn a_name_that_is_no_text_is_told() {
 
 /// The run of `check` on a folder that cannot be loaded: its status is 1, it prints one
 /// line, and the line starts with this.
-fn assert_not_loaded(folder: &Path, line_start: &str) {
-    let run = bootstrap(folder, &["check"]);
+fn assert_not_loaded(asked: Compiler, folder: &Path, line_start: &str) {
+    let run = asked.run(folder, &["check"]);
     assert_eq!(run.end, End::Status(1), "{run:?}");
     assert_eq!(run.stdout, "");
     assert!(run.stderr.starts_with(line_start), "{run:?}");
@@ -439,14 +465,13 @@ fn assert_not_loaded(folder: &Path, line_start: &str) {
     assert!(run.stderr.ends_with('\n'), "{run:?}");
 }
 
-#[test]
-fn a_package_that_cannot_be_read_says_which_file() {
+fn a_package_that_cannot_be_read_says_which_file(asked: Compiler) {
     // The rest of each line is the system's own words.
-    let no_manifest = SCRATCH.folder("no_manifest", &[("src/main.hype", b"")]);
-    assert_not_loaded(&no_manifest, "package.hype: error: ");
+    let no_manifest = SCRATCH.folder(&asked.place("no_manifest"), &[("src/main.hype", b"")]);
+    assert_not_loaded(asked, &no_manifest, "package.hype: error: ");
 
-    assert_not_loaded(&no_manifest.join("src"), "package.hype: error: ");
-    let no_folder = bootstrap(&no_manifest, &["check", "src/main.hype"]);
+    assert_not_loaded(asked, &no_manifest.join("src"), "package.hype: error: ");
+    let no_folder = asked.run(&no_manifest, &["check", "src/main.hype"]);
     assert_eq!(no_folder.end, End::Status(1));
     assert!(
         no_folder
@@ -455,26 +480,32 @@ fn a_package_that_cannot_be_read_says_which_file() {
         "{no_folder:?}"
     );
 
-    let no_src = SCRATCH.folder("no_src", &[("package.hype", b"name = \"mona.game\"")]);
-    assert_not_loaded(&no_src, "src: error: ");
+    let no_src = SCRATCH.folder(
+        &asked.place("no_src"),
+        &[("package.hype", b"name = \"mona.game\"")],
+    );
+    assert_not_loaded(asked, &no_src, "src: error: ");
 
     // 0xff is in no UTF-8 text.
     let not_text = SCRATCH.folder(
-        "not_text",
+        &asked.place("not_text"),
         &[
             ("package.hype", b"name = \"mona.game\""),
             ("src/a/main.hype", b"fn main() { }\xff"),
         ],
     );
-    assert_not_loaded(&not_text, "src/a/main.hype: error: the text is not UTF-8\n");
-    let not_text = SCRATCH.folder("not_text_manifest", &[("package.hype", b"\xff")]);
-    assert_not_loaded(&not_text, "package.hype: error: the text is not UTF-8\n");
+    assert_not_loaded(asked, &not_text, "src/a/main.hype: error: not UTF-8\n");
+    let not_text = SCRATCH.folder(
+        &asked.place("not_text_manifest"),
+        &[("package.hype", b"\xff")],
+    );
+    assert_not_loaded(asked, &not_text, "package.hype: error: not UTF-8\n");
 }
 
-/// A package with what programs leave beside a file under names that start with a `.`: no module of it.
-fn with_dot_names(group: &str) -> PathBuf {
+/// What programs leave beside a file under names that start with a `.` is no module.
+fn a_name_that_starts_with_a_dot_is_no_module(asked: Compiler) {
     let folder = SCRATCH.folder(
-        group,
+        &asked.place("dot_names"),
         &[
             ("package.hype", b"name = \"mona.game\"\n"),
             ("src/main.hype", b"fn main() { }\n"),
@@ -486,22 +517,22 @@ fn with_dot_names(group: &str) -> PathBuf {
     // As Emacs keeps beside a file that is being changed: it leads to nothing.
     #[cfg(unix)]
     std::os::unix::fs::symlink("somebody@a.1:2", folder.join("src/.#main.hype")).unwrap();
-    folder
+    let commands = match asked {
+        Compiler::InC => &["check"][..],
+        Compiler::InHype => &["check", "fmt"],
+    };
+    for command in commands {
+        assert_eq!(asked.run(&folder, &[command]), printed(""), "{command}");
+    }
 }
 
-#[test]
-fn a_name_that_starts_with_a_dot_is_no_module() {
-    let folder = with_dot_names("dot_names");
-    assert_eq!(bootstrap(&folder, &["check"]), printed(""));
-}
-
-/// What each compiler tells of a link among the modules of a package: `check` is one of them, in a folder.
 #[cfg(unix)]
-fn links_among_modules_are_told(group: &str, check: fn(&Path) -> Run) {
+fn a_link_is_no_module(asked: Compiler) {
     use std::os::unix::fs::symlink;
+    let check = |folder: &Path| asked.run(folder, &["check"]);
     let file = |name: &'static str| (name, &b"fn f() { }\n"[..]);
     let root = SCRATCH.folder(
-        group,
+        &asked.place("module_links"),
         &[
             ("app/package.hype", b"name = \"mona.app\"\n"),
             file("app/src/a.hype"),
@@ -537,25 +568,18 @@ fn links_among_modules_are_told(group: &str, check: fn(&Path) -> Run) {
     assert_eq!(check(&root.join("way")), printed(""));
 }
 
-#[cfg(unix)]
-#[test]
-fn a_link_is_no_module() {
-    links_among_modules_are_told("module_links", |folder| bootstrap(folder, &["check"]));
-}
-
-#[test]
-fn folders_nest_to_a_bound() {
+fn folders_nest_to_a_bound(asked: Compiler) {
     // 32 folders under `src` are read, the file in the last one too.
     let nested = |depth: usize| format!("src/{}", vec!["d"; depth].join("/"));
     let wrong = b"fn f( { }";
     let at_bound = SCRATCH.folder(
-        "depth_32",
+        &asked.place("depth_32"),
         &[
             ("package.hype", b"name = \"mona.game\""),
             (&format!("{}/deep.hype", nested(32)), wrong),
         ],
     );
-    let run = bootstrap(&at_bound, &["check"]);
+    let run = asked.run(&at_bound, &["check"]);
     assert_eq!(run.end, End::Status(1));
     assert!(
         run.stderr.starts_with(&format!(
@@ -567,24 +591,23 @@ fn folders_nest_to_a_bound() {
 
     // The 33rd is not, with a file in it or without.
     let past_bound = SCRATCH.folder(
-        "depth_33",
+        &asked.place("depth_33"),
         &[
             ("package.hype", b"name = \"mona.game\""),
             (&format!("{}/deep.hype", nested(33)), wrong),
         ],
     );
     assert_not_loaded(
+        asked,
         &past_bound,
         &format!("{}: error: folders are nested too deep\n", nested(33)),
     );
 }
 
-#[test]
-fn a_package_reached_by_two_paths_is_loaded_once() {
+fn a_package_reached_by_two_paths_is_loaded_once(asked: Compiler) {
     // `app` reaches `text` itself and through `json`, by two paths to one folder: loaded
     // twice, its module would be two, and the error in it printed twice.
-    let packages = SCRATCH.folder(
-        "two_paths",
+    let packages = SCRATCH.folder(&asked.place("two_paths"),
         &[
             (
                 "app/package.hype",
@@ -600,7 +623,7 @@ fn a_package_reached_by_two_paths_is_loaded_once() {
             ("text/src/words.hype", b"export fn f() { 1_i32 }"),
         ],
     );
-    let run = bootstrap(&packages.join("app"), &["check"]);
+    let run = asked.run(&packages.join("app"), &["check"]);
     assert_eq!(
         run,
         gave(
@@ -617,11 +640,10 @@ export fn f() { 1_i32 }
 
 /// `a/..` is not left out where `a` is a link, as what is above it lies elsewhere.
 #[cfg(unix)]
-#[test]
-fn a_path_through_a_link_is_shown_as_it_is_written() {
+fn a_path_through_a_link_is_shown_as_it_is_written(asked: Compiler) {
     let wrong: &[u8] = b"fn f() { a b }";
     let root = SCRATCH.folder(
-        "links",
+        &asked.place("links"),
         &[
             ("workspace.hype", b"members = [\"app\", \"link\"]"),
             (
@@ -638,8 +660,8 @@ fn a_path_through_a_link_is_shown_as_it_is_written() {
     );
     let link = root.join("link");
     std::os::unix::fs::symlink("far/lib", &link).unwrap();
-    let run = bootstrap(&root, &["check", "app"]);
-    let stray = bootstrap(&root, &["check"]);
+    let run = asked.run(&root, &["check", "app"]);
+    let stray = asked.run(&root, &["check"]);
     fs::remove_file(link).unwrap();
     assert!(
         run.stderr
@@ -651,14 +673,13 @@ fn a_path_through_a_link_is_shown_as_it_is_written() {
     assert_eq!(stray, gave(1, "", error));
 }
 
-#[test]
-fn packages_that_depend_on_each_other_are_not_loaded() {
+fn packages_that_depend_on_each_other_are_not_loaded(asked: Compiler) {
     let manifest = |name: &str, other: &str| {
         format!("name = \"mona.{name}\"\ndependencies = ({other}: (path: \"../{other}\"))")
     };
     let (a, b) = (manifest("a", "b"), manifest("b", "a"));
     let packages = SCRATCH.folder(
-        "cycle",
+        &asked.place("cycle"),
         &[
             ("a/package.hype", a.as_bytes()),
             ("a/src/main.hype", b"fn main() { }"),
@@ -667,7 +688,7 @@ fn packages_that_depend_on_each_other_are_not_loaded() {
         ],
     );
     assert_eq!(
-        bootstrap(&packages.join("a"), &["check"]),
+        asked.run(&packages.join("a"), &["check"]),
         gave(
             1,
             "",
@@ -677,21 +698,20 @@ fn packages_that_depend_on_each_other_are_not_loaded() {
 }
 
 /// A member is a program by its `src/main.hype`, and a package of the library has none.
-#[test]
-fn a_library_among_the_members_is_no_program() {
-    let root = std_and_a_program("std_and_a_program");
-    assert_eq!(bootstrap(&root, &["build"]), gave(0, "", ""));
+fn a_library_among_the_members_is_no_program(asked: Compiler) {
+    let root = std_and_a_program(&asked.place("std_and_a_program"));
+    assert_eq!(asked.run(&root, &["build"]), gave(0, "", ""));
     let built = root.join("build").join(*HOST);
-    let names: Vec<_> = fs::read_dir(built)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name())
-        .collect();
-    assert_eq!(names, [executable_name("game", *HOST).as_str()]);
+    fs::metadata(built.join(executable_name("game", *HOST))).unwrap();
+    for entry in fs::read_dir(built).unwrap() {
+        // The debug file that `hype` writes beside it has its name too.
+        let name = entry.unwrap().file_name();
+        assert!(name.to_str().unwrap().starts_with("game"), "{name:?}");
+    }
 }
 
-#[test]
-fn a_command_in_a_workspace_takes_its_members() {
-    let root = workspace("members");
+fn a_command_in_a_workspace_takes_its_members(asked: Compiler) {
+    let root = workspace(&asked.place("members"));
     let above = root.parent().unwrap();
     for (folder, args) in [
         (&*root, &["check"][..]),
@@ -702,7 +722,7 @@ fn a_command_in_a_workspace_takes_its_members() {
         (&root.join("libs/lib/src"), &["check", "../../../app"]),
         (&root, &["check", "alone"]),
     ] {
-        assert_eq!(bootstrap(folder, args), gave(0, "", ""), "{args:?}");
+        assert_eq!(asked.run(folder, args), gave(0, "", ""), "{args:?}");
     }
 
     // Each program is what it is where its package is built alone.
@@ -713,15 +733,15 @@ fn a_command_in_a_workspace_takes_its_members() {
         fs::remove_file(program).unwrap();
         bytes
     };
-    assert_eq!(bootstrap(&root, &["build"]), gave(0, "", ""));
+    assert_eq!(asked.run(&root, &["build"]), gave(0, "", ""));
     let together = ["app", "tool"].map(program);
     // They go to one folder, from wherever one is built.
-    assert_eq!(bootstrap(&root, &["build", "app"]), gave(0, "", ""));
-    assert_eq!(bootstrap(&root.join("tool"), &["build"]), gave(0, "", ""));
+    assert_eq!(asked.run(&root, &["build", "app"]), gave(0, "", ""));
+    assert_eq!(asked.run(&root.join("tool"), &["build"]), gave(0, "", ""));
     assert_eq!(together, ["app", "tool"].map(program));
     assert!(!root.join("app/build").exists());
     // A package that is not listed keeps its own.
-    assert_eq!(bootstrap(&root, &["build", "alone"]), gave(0, "", ""));
+    assert_eq!(asked.run(&root, &["build", "alone"]), gave(0, "", ""));
     fs::metadata(root.join("alone/build").join(*HOST)).unwrap();
 
     // No two members write one file, whether one is built or all, unless a path is named.
@@ -739,19 +759,19 @@ fn a_command_in_a_workspace_takes_its_members() {
         gave(1, "", &text)
     };
     let file = "workspace.hype";
-    assert_eq!(bootstrap(&root, &["build"]), shared("app", "tool", file));
+    assert_eq!(asked.run(&root, &["build"]), shared("app", "tool", file));
     assert_eq!(
-        bootstrap(&root, &["build", "tool"]),
+        asked.run(&root, &["build", "tool"]),
         shared("tool", "app", file)
     );
     let above_file = "../workspace.hype";
-    let from_tool = bootstrap(&root.join("tool"), &["build"]);
+    let from_tool = asked.run(&root.join("tool"), &["build"]);
     assert_eq!(from_tool, shared("tool", "app", above_file));
     let named = ["build", "tool", "--output", "tool.exe"];
-    assert_eq!(bootstrap(&root, &named), gave(0, "", ""));
+    assert_eq!(asked.run(&root, &named), gave(0, "", ""));
     executable("lib");
     // `lib` has no program, so its name is free.
-    assert_eq!(bootstrap(&root, &["build"]), gave(0, "", ""));
+    assert_eq!(asked.run(&root, &["build"]), gave(0, "", ""));
     program("lib");
     program("app");
     fs::write(root.join("tool/package.hype"), manifest).unwrap();
@@ -759,15 +779,14 @@ fn a_command_in_a_workspace_takes_its_members() {
     // Two programs: a command that takes one is told which.
     let several = "workspace.hype: error: several members have a program: `app`, `tool`: the \
                    command takes the folder of one\n";
-    for args in [&["interpret"][..], &["build", "--output", "program"]] {
-        assert_eq!(bootstrap(&root, args), gave(1, "", several), "{args:?}");
+    for args in [&[asked.runs()][..], &["build", "--output", "program"]] {
+        assert_eq!(asked.run(&root, args), gave(1, "", several), "{args:?}");
     }
-    assert_eq!(bootstrap(&root, &["interpret", "tool"]), gave(2, "", ""));
+    assert_eq!(asked.run(&root, &[asked.runs(), "tool"]), gave(2, "", ""));
 }
 
-#[test]
-fn a_workspace_lists_what_may_have_unsafe_code_for_its_members() {
-    let root = workspace("unsafe_packages");
+fn a_workspace_lists_what_may_have_unsafe_code_for_its_members(asked: Compiler) {
+    let root = workspace(&asked.place("unsafe_packages"));
     let shared = "dependencies = (std: (path: \"../library/std\"), lib: (path: \"libs/lib\"))\n";
     let members = "members = [\"app\", \"libs/lib\", \"tool\"]\n";
     fs::write(root.join("workspace.hype"), format!("{members}{shared}")).unwrap();
@@ -783,16 +802,15 @@ fn a_workspace_lists_what_may_have_unsafe_code_for_its_members() {
                    dependencies = (std: workspace, lib: workspace)\n                ^^^\n";
     for package in [".", "app"] {
         assert_eq!(
-            bootstrap(&root, &["check", package]),
+            asked.run(&root, &["check", package]),
             gave(1, "", refused),
             "{package}"
         );
     }
 }
 
-#[test]
-fn a_program_is_found_among_the_members() {
-    let root = workspace("one_program");
+fn a_program_is_found_among_the_members(asked: Compiler) {
+    let root = workspace(&asked.place("one_program"));
     let list = |members: &str| {
         let shared = "(std: (path: \"../library/std\"), lib: (path: \"libs/lib\"))";
         let text = format!(
@@ -801,11 +819,11 @@ fn a_program_is_found_among_the_members() {
         fs::write(root.join("workspace.hype"), text).unwrap();
     };
     list("\"libs/lib\", \"tool\"");
-    assert_eq!(bootstrap(&root, &["interpret"]), gave(2, "", ""));
+    assert_eq!(asked.run(&root, &[asked.runs()]), gave(2, "", ""));
     list("\"libs/lib\"");
-    for command in ["interpret", "build"] {
+    for command in [asked.runs(), "build"] {
         assert_eq!(
-            bootstrap(&root, &[command]),
+            asked.run(&root, &[command]),
             gave(
                 1,
                 "",
@@ -819,14 +837,13 @@ fn a_program_is_found_among_the_members() {
     fs::write(root.join("package.hype"), "name = \"mona.root\"\n").unwrap();
     fs::write(root.join("src/main.hype"), "fn main() -> u8 { 7 }\n").unwrap();
     list("\"tool\", \".\", \"libs/lib\"");
-    assert_eq!(bootstrap(&root, &["interpret"]), gave(7, "", ""));
-    assert_eq!(bootstrap(&root, &["interpret", "tool"]), gave(2, "", ""));
-    assert_eq!(bootstrap(&root, &["check"]), gave(0, "", ""));
+    assert_eq!(asked.run(&root, &[asked.runs()]), gave(7, "", ""));
+    assert_eq!(asked.run(&root, &[asked.runs(), "tool"]), gave(2, "", ""));
+    assert_eq!(asked.run(&root, &["check"]), gave(0, "", ""));
 }
 
-#[test]
-fn what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path() {
-    let root = workspace("wrong_workspace");
+fn what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path(asked: Compiler) {
+    let root = workspace(&asked.place("wrong_workspace"));
     let write = |file: &str, text: &str| fs::write(root.join(file), text).unwrap();
     write(
         "libs/lib/src/number.hype",
@@ -843,15 +860,15 @@ fn what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path() {
         )
     };
     assert_eq!(
-        bootstrap(&root, &["check"]),
+        asked.run(&root, &["check"]),
         wrong("libs/lib/src/number.hype")
     );
     assert_eq!(
-        bootstrap(&root, &["check", "app"]),
+        asked.run(&root, &["check", "app"]),
         wrong("libs/lib/src/number.hype")
     );
     assert_eq!(
-        bootstrap(&root.join("app"), &["check"]),
+        asked.run(&root.join("app"), &["check"]),
         wrong("../libs/lib/src/number.hype")
     );
 
@@ -861,7 +878,7 @@ fn what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path() {
         "name = \"mona.alone\"\ndependencies = (lib: workspace)\n",
     );
     assert_eq!(
-        bootstrap(&root, &["check", "alone"]),
+        asked.run(&root, &["check", "alone"]),
         gave(
             1,
             "",
@@ -888,20 +905,19 @@ fn what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path() {
     for args in [
         &["check"][..],
         &["build"],
-        &["interpret"],
+        &[asked.runs()],
         &["check", "tool"],
     ] {
-        let run = bootstrap(&root, args);
+        let run = asked.run(&root, args);
         let Run { stderr, .. } = of_the_workspace("workspace.hype");
         assert!(run.stderr.starts_with(&stderr), "{args:?}: {}", run.stderr);
         assert_eq!(run.end, End::Status(1), "{args:?}");
     }
 }
 
-#[test]
-fn a_member_lies_in_its_workspace() {
+fn a_member_lies_in_its_workspace(asked: Compiler) {
     let root = SCRATCH.folder(
-        "stray",
+        &asked.place("stray"),
         &[
             ("workspace.hype", b"members = [\"inner/lib\"]"),
             ("inner/workspace.hype", b"members = [\"lib\"]"),
@@ -911,23 +927,26 @@ fn a_member_lies_in_its_workspace() {
     );
     let stray = "workspace.hype: error: the member `inner/lib` is behind a link, or in a \
                  workspace of its own\n";
-    assert_eq!(bootstrap(&root, &["check"]), gave(1, "", stray));
+    assert_eq!(asked.run(&root, &["check"]), gave(1, "", stray));
     // The nearest workspace is the one that counts.
-    assert_eq!(bootstrap(&root, &["check", "inner"]), gave(0, "", ""));
-    assert_eq!(bootstrap(&root, &["check", "inner/lib"]), gave(0, "", ""));
+    assert_eq!(asked.run(&root, &["check", "inner"]), gave(0, "", ""));
+    assert_eq!(asked.run(&root, &["check", "inner/lib"]), gave(0, "", ""));
 
     fs::write(root.join("workspace.hype"), "members = [\"gone\"]").unwrap();
-    assert_not_loaded(&root, "gone: error: ");
+    assert_not_loaded(asked, &root, "gone: error: ");
 }
 
 /// A program holds none of its package's tests.
-#[test]
-fn a_program_is_the_same_with_a_test_and_without() {
-    library_beside("tests-left-out");
+fn a_program_is_the_same_with_a_test_and_without(asked: Compiler) {
+    library_beside(&asked.place("tests-left-out"));
     let len = |name: &str, tests: &str| {
         let main = "use core.panic.assert\nfn main() { assert(1_i32 == 1) }\n";
-        let program = Program::new("tests-left-out", name, &format!("{main}{tests}"));
-        program.build();
+        let program = Program::new(
+            &asked.place("tests-left-out"),
+            name,
+            &format!("{main}{tests}"),
+        );
+        program.build(asked);
         fs::metadata(program.executable(*HOST)).unwrap().len()
     };
     let test = "test \"a test\" { assert(\"one\" == \"two\") }\n";
@@ -959,18 +978,15 @@ fn a_bootstrap_reads_the_rest_of_a_file_with_an_impl_for_f16() {
             ("src/other/child.hype", b"fn local() -> u8 { 5 }\n"),
         ],
     );
-    for compiler in checkers() {
-        let run = ended(
-            Command::new(compiler).args(["check", "--dump", "mir"]),
-            &root,
-        );
+    for compiler in Compiler::BOTH {
+        let run = ended(compiler.command().args(["check", "--dump", "mir"]), &root);
         assert_eq!(run.end, End::Status(0), "{}", run.stderr);
         let names: Vec<_> = run
             .stdout
             .lines()
             .filter(|line| !line.starts_with(' ') && !line.ends_with(':'))
             .collect();
-        if compiler == COMPILER.as_path() {
+        if compiler == Compiler::InHype {
             assert_eq!(
                 names,
                 [
@@ -986,22 +1002,6 @@ fn a_bootstrap_reads_the_rest_of_a_file_with_an_impl_for_f16() {
             assert_eq!(names, ["main.main", "mixed.value"]);
         }
     }
-}
-
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_name_that_starts_with_a_dot_is_no_module_of_hype() {
-    let folder = with_dot_names("self/dot_names");
-    for command in ["check", "fmt"] {
-        assert_eq!(hype(&folder, &[command]), printed(""), "{command}");
-    }
-}
-
-#[cfg(unix)]
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_link_is_no_module_of_hype() {
-    links_among_modules_are_told("self/module_links", |folder| hype(folder, &["check"]));
 }
 
 /// Whoever starts a program finds a whole one, also while it is built again.
@@ -1200,13 +1200,13 @@ fn only_the_compiler_that_checks_the_effect_lists_accepts_them() {
         let refused = format!(
             "{file}.hype:2:1: error: a {kind} has no key of this name\n{entry}\n^^^^^^^^^^^^^\n"
         );
-        for compiler in checkers() {
-            let expected = if compiler == COMPILER.as_path() {
+        for compiler in Compiler::BOTH {
+            let expected = if compiler == Compiler::InHype {
                 printed("")
             } else {
                 gave(1, "", &refused)
             };
-            let run = ended(Command::new(compiler).arg("check"), &root.join(folder));
+            let run = ended(compiler.command().arg("check"), &root.join(folder));
             assert_eq!(run, expected, "{compiler:?}, {folder}");
         }
     }
@@ -1306,8 +1306,8 @@ fn a_workspace_is_read_as_the_bootstrap_reads_it() {
         ],
     );
     for package in [".", "b"] {
-        for compiler in checkers() {
-            let mut check = Command::new(compiler);
+        for compiler in Compiler::BOTH {
+            let mut check = compiler.command();
             let dump = ended(check.args(["check", "--dump", "hir", package]), &root).stdout;
             assert!(
                 dump.contains("options.size() -> u8\n  Literal 9: u8\n"),
@@ -1340,26 +1340,17 @@ fn a_command_in_a_workspace_does_what_the_bootstrap_does() {
             .count()
     };
     let above = root.parent().unwrap();
-    assert_eq!(same(&root, &["build"]), 2);
     assert_eq!(same(above, &["build", "./workspace"]), 2);
     // Every `/` after the dot is one with it: none leads to the root.
     assert_eq!(same(above, &["build", ".//workspace"]), 2);
     assert_eq!(same(&root, &["build", ".///.//app"]), 1);
-    assert_eq!(same(&root, &["build", "app"]), 1);
-    assert_eq!(same(&root.join("app"), &["build"]), 1);
     for args in [
-        &["build", "--output", "program"][..],
-        &["build", "libs/lib"],
+        &["build", "libs/lib"][..],
         &["build", "workspace.hype"],
-        &["check"],
-        &["check", "alone"],
         &["check", "--dump", "mir", "app"],
     ] {
         assert_eq!(same(&root, args), 0, "{args:?}");
     }
-
-    let with_std = std_and_a_program("self/std_and_a_program");
-    assert_eq!(hype(&with_std, &["build"]), gave(0, "", ""));
 
     let write = |file: &str, text: &str| fs::write(root.join(file), text).unwrap();
     // Two packages of one name are no program, in which each function has a name of its own.
@@ -1373,15 +1364,6 @@ fn a_command_in_a_workspace_does_what_the_bootstrap_does() {
     }
     assert_eq!(hype(&root, &["build", "app"]).end, End::Status(1));
     write("libs/lib/package.hype", &manifest);
-    // Two members of one executable's name.
-    let manifest = fs::read_to_string(root.join("tool/package.hype")).unwrap();
-    write(
-        "tool/package.hype",
-        &format!("{manifest}executable = \"app\"\n"),
-    );
-    assert_eq!(same(&root, &["build"]), 0);
-    assert_eq!(same(&root.join("tool"), &["build"]), 0);
-    write("tool/package.hype", &manifest);
     write("app/src/main.hype", "fn main() { 1 }\n");
     write(
         "libs/lib/src/number.hype",
@@ -1430,12 +1412,15 @@ fn the_name_of_a_file_is_told_by_what_it_holds() {
     let undeclared = "a\\u{202E}b/src/main.hype:1:13: error: `x` is not declared\n\
                       fn main() { x }\n            ^\n";
     let missing = "a\\u{202E}c: error: no such file or folder\n";
-    for run in [hype, bootstrap] {
+    for asked in Compiler::BOTH {
         assert_eq!(
-            run(&folder, &["check", "a\u{202e}b"]),
+            asked.run(&folder, &["check", "a\u{202e}b"]),
             gave(1, "", undeclared)
         );
-        assert_eq!(run(&folder, &["check", "a\u{202e}c"]), gave(1, "", missing));
+        assert_eq!(
+            asked.run(&folder, &["check", "a\u{202e}c"]),
+            gave(1, "", missing)
+        );
     }
     fs::write(folder.join("a\u{202e}b/src/main.hype"), "fn  mai() { }\n").unwrap();
     let name = "a\\u{202E}b/src/main.hype";
@@ -1443,9 +1428,9 @@ fn the_name_of_a_file_is_told_by_what_it_holds() {
         hype(&folder, &["fmt", "a\u{202e}b"]),
         gave(0, &format!("{name}\n"), "")
     );
-    for run in [hype, bootstrap] {
+    for asked in Compiler::BOTH {
         assert_eq!(
-            run(&folder, &["build", "a\u{202e}b"]),
+            asked.run(&folder, &["build", "a\u{202e}b"]),
             gave(1, "", &format!("{name}: error: no `fn main`\n"))
         );
     }

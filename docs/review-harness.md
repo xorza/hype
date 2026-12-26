@@ -156,7 +156,7 @@ Every test, check, script and decision of the tree before `9705fe97` was looked 
 | the exact bounds of nesting | harness-9 for chains, front-12 for brackets, blocks and types |
 | manifests with changes give the same tree in both compilers | harness-2 |
 | the texts of the errors of a manifest | - |
-| what a header of an ELF, a Mach-O or a PE file states | backend-21 for the bounds, harness-18 for the values |
+| what a header of an ELF, a Mach-O or a PE file states | backend-21 for the bounds, `Executable::stated` for the values |
 | the encoders of the bootstrap, instruction by instruction | - |
 | `Cargo.lock` holds this one package, which `tests/harness/AGENTS.md:21` still says | harness-2 |
 | two bootstraps give the same bytes of `hype` | harness-19, by two more routes |
@@ -216,21 +216,6 @@ Needs: nothing      Waits for the owner: nothing
       Test: with the entries of `public.supp` taken away by hand, each name is in the output. Needs Valgrind.
 - [ ] `tests/tls/timing/main.hype`: `base64.decode_secret` never runs with one either. Target: `by_pem`, a key read from marked PEM. Test: as above.
 - [ ] `tests/crypto/timing.sh`: nothing shows that a mark arrives. Target: `timing leaks` branches on one marked byte; it runs first and must end with 1. Test: that run.
-
-#### harness-17. `hype` is asked what the bootstrap is
-Files: `commands.rs`, `processes.rs`, `compiler/c/tests/driver.cmake`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `main.rs:615-990`: arguments, the environment, the input, a stream that is closed, a print that fails and a word that is no UTF-8 are tried in a program of the bootstrap alone, and `hype` has its own code for the start of a program. Target: each test takes the compiler, with a `#[test]` for each, as `lists_addresses`.
-      Test: the seven, for both: `a_program_reads_its_arguments_and_its_environment`, `a_variable_is_found_by_its_name`, `a_program_reads_its_input`, `a_stream_that_is_closed_is_no_other_file`, `a_print_that_cannot_be_written_panics`, `an_argument_or_a_variable_that_is_not_utf_8_is_an_error`, `a_child_is_waited_for`.
-- [ ] `main.rs:77-235`, `:545-610`, `:1015-1480`: the same for destinations, loading, links, rings, nesting of folders and workspaces, where the comparisons of `gate-self` hold that the two agree on some and not what is right. Target: as above, for all whose text both print. The usage text stays apart, as the commands differ. What `a_command_in_a_workspace_does_what_the_bootstrap_does` asks twice goes.
-      Test: those tests, for both.
-- [ ] A command line that c-14, driver-12 or driver-22 adds is a test here where both compilers have the command, and in `driver.cmake` where it is C's alone.
-
-#### harness-18. What an executable states of itself
-Files: `images.rs`, `tests/harness/src/executable.rs`
-Needs: nothing      Waits for the owner: nothing
-- [ ] No test reads which macOS a file asks for, how much stack a Windows program gets, or that the stack of a Linux program is not executable. A wrong value runs on the machine of CI. The bytes are written by `compiler/hype/link/src/{macho.hype:101, pe.hype:82, elf.hype:460}` and `compiler/c/src/codegen/{macho.c:140, pe.c:58, elf.c:63}`. Target: `Executable::stated`.
-      Test: `examples/tour` built by both compilers for the four targets: `LC_BUILD_VERSION` has `minos` 12.0, 0x000c0000; the stack reserve is 8 MiB, 0x800000; `PT_GNU_STACK` is there with the flags 6. The bounds of the three writers are of backend-21.
 
 #### harness-19. One `hype` by more than one way
 Files: `.github/workflows/ci.yml`, `suites.rs`, `docs/release-roadmap.md`
@@ -310,7 +295,7 @@ Needs: nothing      Waits for the owner: nothing
   its end. The case `field_order` is out of the test of the refactorings, as it prints the size of a closure, which is of how it is written.
 - **harness-4.** The runner of BoringSSL is fetched by `peers.fetch_commit`, and built outside what is kept: the job of each processor has one cache with the other, and a program is of one.
 - **harness-5.** That nginx is started again was held by a program in its place that finds the port taken twice, as nginx is not on every machine. The line by which a server says its port is no part of its output.
-- **harness-16.** `examples.rs` was there already. The two tests that both files had by one name are `a_link_is_no_module` and `a_name_that_starts_with_a_dot_is_no_module`, and those of `hype` end with `_of_hype` until harness-17 has one ask both.
+- **harness-16.** `examples.rs` was there already. Two tests stood in both files: `a_link_is_no_module` and `a_name_that_starts_with_a_dot_is_no_module`.
   Whether a path is a manifest is said by `is_manifest_path` of `src/repository.rs`, as `suites.rs` asks it of a path with no text yet.
 - **harness-12.** That two executables have one name has no shared case: the suite builds each case with `--output`, which takes one program. driver-18 holds it by a test of its own.
 - **harness-15.** Changes at random end no value that is still referred to: with every check of a loan taken out by hand, 11,025 such programs did nothing undefined. So each case also has a copy for each name that is lent, with a line
@@ -321,3 +306,4 @@ Needs: nothing      Waits for the owner: nothing
 - **harness-10.** `0x5_f16` is no error: `f`, `1` and `6` are digits of base 16, so it is the number 0x5f16, and stands in `tests/syntax/literals.hype` as such. The error is held by `0b1_f16`. The error of a substitution without `@lang(fmt)` was shown by the line of `err_text_patterns` alone, and is a line of `err_missing_lang` now.
 - **harness-3.** The other end is to have an error wherever `hype.tls` has one, but for one that made it itself by a cut, and OpenSSL's server, which goes on to the next client.
 - **harness-14**: the packages of `graphics` stay a step of their own, as that job has no `setup` and one such step. clang-format and clang-tidy are of LLVM's own packages, held to the fingerprint of their key, as Ubuntu 26.04 has 22 at most.
+- **harness-17**: a test of both is one fn that takes a `Compiler`, and the macro `of_both!` of `asked.rs` has it be two tests, as a `#[test]` written by hand for each is what is forgotten.

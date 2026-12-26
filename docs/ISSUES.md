@@ -9,6 +9,8 @@
   picture was there 36 ms after the size, the median of 32, where one that Windows itself paints was there after 65. A screen of the machine's own was not looked at.
 - **A program with a window ended with signal 11 in CI on a Mac, after its pace was measured**, in `mac_desktop.py` ([run](https://github.com/xorza/hype/actions/runs/51990816007)). A `BrokenPipeError` of an earlier run of the same job may be the same. 32 rounds on a Mac did not show it again. The hand
   of the test now prints the signal, the address and the stack.
+- **A file whose name is not UTF-8 is told of at its folder, in the words for a text**: `src: error: not UTF-8` of `hype check`, where the bootstrap says `src/a\u{FFFD}.hype: error: the name is not UTF-8`.
+  The bootstrap passes over one that is no `.hype`, and `hype` does not.
 
 ## Decide
 

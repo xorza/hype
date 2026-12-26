@@ -5,8 +5,9 @@ use std::fs;
 use std::process::Command;
 
 use crate::SCRATCH;
+use crate::asked::Compiler;
 use crate::beside::library_beside;
-use crate::compiler::{COMPILER, checkers, hype};
+use crate::compiler::{COMPILER, hype};
 use crate::host::{HOST, TARGETS};
 use crate::program::Program;
 use crate::run::{End, Run, ended, printed, transcript};
@@ -123,11 +124,8 @@ fn the_deepest_tree_is_checked() {
         let count = deepest(nested);
         assert!(count >= 64, "{open}{inner}{close}: {count}");
         let program = Program::of_case("self/deepest", &format!("nest_{nth}"), &nested(count));
-        for compiler in checkers() {
-            let run = ended(
-                Command::new(compiler).args(["check", "."]),
-                &program.folder(),
-            );
+        for compiler in Compiler::BOTH {
+            let run = ended(compiler.command().args(["check", "."]), &program.folder());
             assert_eq!(run, printed(""), "{open}{inner}{close}: {count}");
         }
     }
@@ -153,7 +151,7 @@ fn the_check_of_a_long_function_takes_memory_by_its_length() {
         }
         text.push_str("}\n\nfn main() { }\n");
         let program = Program::new("self/long", &format!("writes_{write_count}"), &text);
-        for compiler in checkers() {
+        for compiler in Compiler::BOTH {
             let limited = format!(
                 "ulimit -c 0 && ulimit -d {} && exec \"$@\"",
                 limit_mb * 1024
@@ -161,7 +159,7 @@ fn the_check_of_a_long_function_takes_memory_by_its_length() {
             let mut command = Command::new("sh");
             command
                 .args(["-c", &limited, "sh"])
-                .arg(compiler)
+                .arg(compiler.path())
                 .args(["check", "."]);
             assert_eq!(ended(&mut command, &program.folder()), printed(""));
         }
@@ -300,8 +298,8 @@ fn a_chain_of_named_types_may_be_longer_than_the_syntax_nests() {
     writeln!(text, "comptime Outer = {}", boxes(111, "Middle")).unwrap();
     text.push_str("fn of_boxes(at: &Outer) -> i32 { at.x + at.y() }\n");
     let program = Program::of_case("self/records", "chain", &text);
-    for compiler in checkers() {
-        let mut check = Command::new(compiler);
+    for compiler in Compiler::BOTH {
+        let mut check = compiler.command();
         assert_eq!(
             ended(check.args(["check", "."]), &program.folder()),
             printed("")
@@ -342,13 +340,13 @@ fn a_match_of_any_length_is_checked_whole() {
     text.push_str("        _ => 0,\n    }\n}\n\nfn main() { }\n");
     let unreached = Program::new("self/match", "unreached", &text);
 
-    for compiler in checkers() {
-        let mut check = Command::new(compiler);
+    for compiler in Compiler::BOTH {
+        let mut check = compiler.command();
         assert_eq!(
             ended(check.args(["check", "."]), &taken.folder()),
             printed("")
         );
-        let mut check = Command::new(compiler);
+        let mut check = compiler.command();
         assert_eq!(
             ended(check.args(["check", "."]), &unreached.folder()),
             Run {

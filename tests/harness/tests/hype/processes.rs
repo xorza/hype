@@ -9,14 +9,25 @@ use std::process::Command;
 
 use harness::side_by_side;
 
+use crate::asked::{Compiler, of_both};
 use crate::beside::{children_beside, library_beside};
-#[cfg(unix)]
-use crate::bootstrap::BOOTSTRAP;
 use crate::bootstrap::bootstrap;
 use crate::compiler::hype;
 use crate::host::{HOST, LINUX_HOSTS, TARGETS, executable_name};
 use crate::program::Program;
 use crate::run::{End, Run, ended, ended_into, fed, gave, printed, transcript};
+
+of_both! {
+    a_program_reads_its_arguments_and_its_environment,
+    a_variable_is_found_by_its_name,
+    a_child_is_waited_for,
+    a_program_reads_its_input,
+    #[cfg(unix)]
+    a_stream_that_is_closed_is_no_other_file,
+    a_print_that_cannot_be_written_panics,
+    #[cfg(unix)]
+    an_argument_or_a_variable_that_is_not_utf_8_is_an_error,
+}
 
 /// A program that prints each argument after its name, twice, then the variable `HYPE_A`.
 const ENV_PROGRAM: &str = r#"
@@ -61,14 +72,24 @@ fn main() -> Result[u8, ArgsError] uses Env {
 }
 ";
 
-/// Runs `program` with `args` and `HYPE_A` as given, in the interpreter for each target and
-/// as an executable where this machine is one, each to end as `expected`.
-fn check_env(group: &str, program: &str, args: &[&OsStr], var: Option<&OsStr>, expected: &Run) {
+/// Runs `program` with `args` and `HYPE_A` as given, by the compiler and as an executable, each to end as `expected`.
+fn check_env(
+    asked: Compiler,
+    group: &str,
+    program: &str,
+    args: &[&OsStr],
+    var: Option<&OsStr>,
+    expected: &Run,
+) {
+    let group = &asked.place(group);
     library_beside(group);
     let program = Program::new(group, "env", program);
-    for (target, mut run) in program.everywhere() {
-        // The interpreter alone has arguments of its own before the program's.
+    for (target, mut run) in program.everywhere(asked) {
+        // The compiler alone has arguments of its own before the program's, and `hype` takes text alone.
         if run.get_program() != program.native().get_program() && !args.is_empty() {
+            if asked == Compiler::InHype && args.iter().any(|arg| arg.to_str().is_none()) {
+                continue;
+            }
             run.arg("--");
         }
         run.args(args);
@@ -84,31 +105,29 @@ fn check_env(group: &str, program: &str, args: &[&OsStr], var: Option<&OsStr>, e
     }
 }
 
-#[test]
-fn a_program_reads_its_arguments_and_its_environment() {
-    check_env("env", ENV_PROGRAM, &[], None, &printed("not set\n"));
+fn a_program_reads_its_arguments_and_its_environment(asked: Compiler) {
+    check_env(asked, "env", ENV_PROGRAM, &[], None, &printed("not set\n"));
     let args = ["a", "", "é --target"].map(OsStr::new);
     let lines = "a\n\né --target\n";
     let given = printed(&format!("{lines}{lines}b=c\n"));
     let var = Some(OsStr::new("b=c"));
-    check_env("env", ENV_PROGRAM, &args, var, &given);
+    check_env(asked, "env", ENV_PROGRAM, &args, var, &given);
     let (args, var) = ([OsStr::new("--")], Some(OsStr::new("")));
     let given = printed("--\n--\n\n");
-    check_env("env", ENV_PROGRAM, &args, var, &given);
+    check_env(asked, "env", ENV_PROGRAM, &args, var, &given);
 
     // What `main` returns is the status.
-    check_env("env", ARGS_PROGRAM, &[], None, &printed(""));
+    check_env(asked, "env", ARGS_PROGRAM, &[], None, &printed(""));
     let given = Run {
         end: End::Status(3),
         ..printed("")
     };
-    check_env("env", ARGS_PROGRAM, &args, None, &given);
+    check_env(asked, "env", ARGS_PROGRAM, &args, None, &given);
 }
 
 /// The case of a variable's name counts where the system says so: not on Windows, for letters
 /// outside ASCII either. A name is the whole of it, and none holds an `=`.
-#[test]
-fn a_variable_is_found_by_its_name() {
+fn a_variable_is_found_by_its_name(asked: Compiler) {
     const PROGRAM: &str = r#"
 use std.env.Env
 use std.out.Out
@@ -130,9 +149,9 @@ fn main() uses Env, Out {
     show("")
 }
 "#;
-    library_beside("var");
-    let program = Program::new("var", "var", PROGRAM);
-    for (target, mut command) in program.everywhere() {
+    library_beside(&asked.place("var"));
+    let program = Program::new(&asked.place("var"), "var", PROGRAM);
+    for (target, mut command) in program.everywhere(asked) {
         let other_case = if target.ends_with("-windows") {
             "a=b"
         } else {
@@ -209,8 +228,7 @@ fn a_program_starts_others() {
     assert_eq!(run.end, End::Status(1));
 }
 
-#[test]
-fn a_child_is_waited_for() {
+fn a_child_is_waited_for(asked: Compiler) {
     const PROGRAM: &str = r#"use core.io_error.IoError
 use std.process.{Child, Command, Processes, Streams}
 
@@ -223,14 +241,12 @@ forgotten/src/main.hype:6:1: error: `child` is must-close, and is neither closed
 }
 ^
 ";
-    library_beside("forgotten");
-    let Program { above, name } = Program::new("forgotten", "forgotten", PROGRAM);
-    assert_eq!(bootstrap(&above, &["check", &name]), gave(1, "", ERROR));
+    library_beside(&asked.place("forgotten"));
+    let Program { above, name } = Program::new(&asked.place("forgotten"), "forgotten", PROGRAM);
+    assert_eq!(asked.run(&above, &["check", &name]), gave(1, "", ERROR));
 }
 
-/// In the interpreter for each target and as an executable where this machine is one.
-#[test]
-fn a_program_reads_its_input() {
+fn a_program_reads_its_input(asked: Compiler) {
     const PROGRAM: &str = r#"use core.alloc.Heap
 use std.input.In
 use core.io_error.IoError
@@ -244,8 +260,8 @@ fn main(heap: Heap) -> Result[(), IoError] uses In, Out {
     Out.print("${rest.len()}: ${rest}")
 }
 "#;
-    library_beside("input");
-    let program = Program::new("input", "input", PROGRAM);
+    library_beside(&asked.place("input"));
+    let program = Program::new(&asked.place("input"), "input", PROGRAM);
     let long = "é".repeat(5000);
     let text = format!("abcd{long}");
     let bad = Run {
@@ -258,7 +274,7 @@ fn main(heap: Heap) -> Result[(), IoError] uses In, Out {
         (text.as_bytes(), printed(&format!("4: 97\n10000: {long}\n"))),
         (b"abcd\xff", bad),
     ];
-    for (_, mut command) in program.everywhere() {
+    for (_, mut command) in program.everywhere(asked) {
         for (input, expected) in &cases {
             let given = fed(&mut command, &program.above, input);
             assert_eq!(given, *expected, "{command:?}, {} bytes", input.len());
@@ -268,11 +284,10 @@ fn main(heap: Heap) -> Result[(), IoError] uses In, Out {
 
 /// The next file opened would have the number of the stream.
 #[cfg(unix)]
-#[test]
-fn a_stream_that_is_closed_is_no_other_file() {
-    library_beside("closed");
+fn a_stream_that_is_closed_is_no_other_file(asked: Compiler) {
+    library_beside(&asked.place("closed"));
     let program = Program::new(
-        "closed",
+        &asked.place("closed"),
         "closed",
         "use core.io_error.IoError
 use std.fs.{File, Fs, OpenMode}
@@ -294,7 +309,7 @@ fn main() -> Result[(), IoError] uses Fs, In, Out {
 }
 ",
     );
-    program.build();
+    program.build(asked);
     let above = &program.above;
     for (closed, expected) in [
         ("", gave(0, "out\n", "error\n")),
@@ -309,9 +324,12 @@ fn main() -> Result[(), IoError] uses Fs, In, Out {
         assert_eq!(fs::read_to_string(above.join("first")).unwrap(), "1none");
         assert_eq!(fs::read_to_string(above.join("second")).unwrap(), "2");
         // The interpreter is the process whose streams these are.
+        if asked == Compiler::InHype {
+            continue;
+        }
         let mut command = Command::new("sh");
         command.args(["-c", &format!("exec \"$0\" interpret closed {closed}")]);
-        command.arg(BOOTSTRAP.as_path());
+        command.arg(asked.path());
         fs::remove_file(above.join("first")).unwrap();
         assert_eq!(ended(&mut command, above), expected, "{closed}");
         assert_eq!(fs::read_to_string(above.join("first")).unwrap(), "1none");
@@ -319,11 +337,10 @@ fn main() -> Result[(), IoError] uses Fs, In, Out {
 }
 
 /// The system's own way, on Linux and macOS, is to end the program by a signal.
-#[test]
-fn a_print_that_cannot_be_written_panics() {
-    library_beside("unwritten");
+fn a_print_that_cannot_be_written_panics(asked: Compiler) {
+    library_beside(&asked.place("unwritten"));
     let program = Program::new(
-        "unwritten",
+        &asked.place("unwritten"),
         "unwritten",
         "use core.io_error.IoError
 use std.out.Out
@@ -336,8 +353,8 @@ fn main() uses Out {
 }
 ",
     );
-    program.build();
-    for mut command in [program.interpreted(*HOST), program.native()] {
+    program.build(asked);
+    for mut command in [program.run_by(asked, *HOST), program.native()] {
         let (reader, writer) = std::io::pipe().unwrap();
         drop(reader);
         let error = "\
@@ -355,17 +372,16 @@ hype.std/src/out.hype:LL:COL: panic: nothing more is printed: the pipe is closed
 
 /// A system whose arguments are bytes alone gives one that is not UTF-8.
 #[cfg(unix)]
-#[test]
-fn an_argument_or_a_variable_that_is_not_utf_8_is_an_error() {
+fn an_argument_or_a_variable_that_is_not_utf_8_is_an_error(asked: Compiler) {
     use std::os::unix::ffi::OsStrExt as _;
 
     let bytes = OsStr::from_bytes(b"a\xff");
     let told = "the second is not UTF-8\n";
     let args = [OsStr::new("a"), bytes, bytes];
     let given = printed(&format!("{told}{told}not UTF-8\n"));
-    check_env("env_bytes", ENV_PROGRAM, &args, Some(bytes), &given);
+    check_env(asked, "env_bytes", ENV_PROGRAM, &args, Some(bytes), &given);
     let given = gave(1, "", "error: argument 2 is not UTF-8\n");
-    check_env("env_bytes", ARGS_PROGRAM, &args, None, &given);
+    check_env(asked, "env_bytes", ARGS_PROGRAM, &args, None, &given);
 }
 
 #[test]

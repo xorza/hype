@@ -515,8 +515,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| harness-17 | `hype` is asked what the bootstrap is | `hype` is asked what the bootstrap is | - |
-| harness-18 | What an executable states of itself | What an executable says of itself | - |
 | harness-20 | One package for what the test programs share | The helpers of the test programs once | - |
 | front-26 | A chain is as long as it likes | A sum of 255 numbers is refused, against the document | - |
 
