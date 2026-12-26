@@ -1,0 +1,1852 @@
+//! What is used of Vulkan 1.4.370, by the names its specification has. A field that C may leave zero
+//! has that as its default, and one that has none has to be given.
+//!
+//! Written by `vulkan.py`, which says what is taken: not to be changed by hand.
+
+use core.marker.Copy
+use vulkan_loader.CommandTable
+
+export comptime VK_ACCESS_2_MEMORY_READ_BIT: u64 = 32768
+export comptime VK_ACCESS_2_MEMORY_WRITE_BIT: u64 = 65536
+export comptime VK_ATTACHMENT_LOAD_OP_CLEAR: i32 = 1
+export comptime VK_ATTACHMENT_LOAD_OP_DONT_CARE: i32 = 2
+export comptime VK_ATTACHMENT_LOAD_OP_LOAD: i32 = 0
+export comptime VK_ATTACHMENT_STORE_OP_DONT_CARE: i32 = 1
+export comptime VK_ATTACHMENT_STORE_OP_STORE: i32 = 0
+export comptime VK_BLEND_FACTOR_ONE: i32 = 1
+export comptime VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA: i32 = 7
+export comptime VK_BLEND_FACTOR_SRC_ALPHA: i32 = 6
+export comptime VK_BLEND_FACTOR_ZERO: i32 = 0
+export comptime VK_BLEND_OP_ADD: i32 = 0
+export comptime VK_BUFFER_USAGE_INDEX_BUFFER_BIT: u32 = 64
+export comptime VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT: u32 = 256
+export comptime VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT: u32 = 131072
+export comptime VK_BUFFER_USAGE_STORAGE_BUFFER_BIT: u32 = 32
+export comptime VK_BUFFER_USAGE_TRANSFER_DST_BIT: u32 = 2
+export comptime VK_BUFFER_USAGE_TRANSFER_SRC_BIT: u32 = 1
+export comptime VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT: i32 = 1000104002
+export comptime VK_COLOR_SPACE_HDR10_ST2084_EXT: i32 = 1000104008
+export comptime VK_COLOR_SPACE_SRGB_NONLINEAR_KHR: i32 = 0
+export comptime VK_COMMAND_BUFFER_LEVEL_PRIMARY: i32 = 0
+export comptime VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT: u32 = 1
+export comptime VK_COMPARE_OP_ALWAYS: i32 = 7
+export comptime VK_COMPARE_OP_EQUAL: i32 = 2
+export comptime VK_COMPARE_OP_GREATER: i32 = 4
+export comptime VK_COMPARE_OP_GREATER_OR_EQUAL: i32 = 6
+export comptime VK_COMPARE_OP_LESS: i32 = 1
+export comptime VK_COMPARE_OP_LESS_OR_EQUAL: i32 = 3
+export comptime VK_COMPARE_OP_NEVER: i32 = 0
+export comptime VK_COMPARE_OP_NOT_EQUAL: i32 = 5
+export comptime VK_COMPONENT_SWIZZLE_IDENTITY: i32 = 0
+export comptime VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR: u32 = 1
+export comptime VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR: u32 = 2
+export comptime VK_CULL_MODE_BACK_BIT: u32 = 2
+export comptime VK_CULL_MODE_FRONT_BIT: u32 = 1
+export comptime VK_CULL_MODE_NONE: u32 = 0
+export comptime VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT: u32 = 4
+export comptime VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT: u32 = 1
+export comptime VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT: u32 = 2
+export comptime VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT: u32 = 2
+export comptime VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT: u32 = 2
+export comptime VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE: i32 = 2
+export comptime VK_DESCRIPTOR_TYPE_SAMPLER: i32 = 0
+export comptime VK_DESCRIPTOR_TYPE_STORAGE_IMAGE: i32 = 3
+export comptime VK_DYNAMIC_STATE_SCISSOR: i32 = 1
+export comptime VK_DYNAMIC_STATE_VIEWPORT: i32 = 0
+export comptime VK_ERROR_DEVICE_LOST: i32 = -4
+export comptime VK_ERROR_OUT_OF_DATE_KHR: i32 = -1000001004
+export comptime VK_ERROR_OUT_OF_DEVICE_MEMORY: i32 = -2
+export comptime VK_ERROR_OUT_OF_HOST_MEMORY: i32 = -1
+export comptime VK_ERROR_SURFACE_LOST_KHR: i32 = -1000000000
+export comptime VK_FILTER_LINEAR: i32 = 1
+export comptime VK_FILTER_NEAREST: i32 = 0
+export comptime VK_FORMAT_A2B10G10R10_UNORM_PACK32: i32 = 64
+export comptime VK_FORMAT_B10G11R11_UFLOAT_PACK32: i32 = 122
+export comptime VK_FORMAT_B8G8R8A8_SRGB: i32 = 50
+export comptime VK_FORMAT_B8G8R8A8_UNORM: i32 = 44
+export comptime VK_FORMAT_BC1_RGBA_SRGB_BLOCK: i32 = 134
+export comptime VK_FORMAT_BC1_RGBA_UNORM_BLOCK: i32 = 133
+export comptime VK_FORMAT_BC3_SRGB_BLOCK: i32 = 138
+export comptime VK_FORMAT_BC3_UNORM_BLOCK: i32 = 137
+export comptime VK_FORMAT_BC4_UNORM_BLOCK: i32 = 139
+export comptime VK_FORMAT_BC5_UNORM_BLOCK: i32 = 141
+export comptime VK_FORMAT_BC6H_UFLOAT_BLOCK: i32 = 143
+export comptime VK_FORMAT_BC7_SRGB_BLOCK: i32 = 146
+export comptime VK_FORMAT_BC7_UNORM_BLOCK: i32 = 145
+export comptime VK_FORMAT_D32_SFLOAT: i32 = 126
+export comptime VK_FORMAT_FEATURE_2_BLIT_DST_BIT: u64 = 2048
+export comptime VK_FORMAT_FEATURE_2_BLIT_SRC_BIT: u64 = 1024
+export comptime VK_FORMAT_FEATURE_2_COLOR_ATTACHMENT_BIT: u64 = 128
+export comptime VK_FORMAT_FEATURE_2_COLOR_ATTACHMENT_BLEND_BIT: u64 = 256
+export comptime VK_FORMAT_FEATURE_2_DEPTH_STENCIL_ATTACHMENT_BIT: u64 = 512
+export comptime VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_BIT: u64 = 1
+export comptime VK_FORMAT_FEATURE_2_SAMPLED_IMAGE_FILTER_LINEAR_BIT: u64 = 4096
+export comptime VK_FORMAT_FEATURE_2_STORAGE_IMAGE_BIT: u64 = 2
+export comptime VK_FORMAT_R16G16B16A16_SFLOAT: i32 = 97
+export comptime VK_FORMAT_R16G16_SFLOAT: i32 = 83
+export comptime VK_FORMAT_R16_SFLOAT: i32 = 76
+export comptime VK_FORMAT_R16_UINT: i32 = 74
+export comptime VK_FORMAT_R32G32B32A32_SFLOAT: i32 = 109
+export comptime VK_FORMAT_R32G32_SFLOAT: i32 = 103
+export comptime VK_FORMAT_R32_SFLOAT: i32 = 100
+export comptime VK_FORMAT_R32_UINT: i32 = 98
+export comptime VK_FORMAT_R8G8B8A8_SRGB: i32 = 43
+export comptime VK_FORMAT_R8G8B8A8_UNORM: i32 = 37
+export comptime VK_FORMAT_R8G8_UNORM: i32 = 16
+export comptime VK_FORMAT_R8_UNORM: i32 = 9
+export comptime VK_FORMAT_UNDEFINED: i32 = 0
+export comptime VK_FRONT_FACE_CLOCKWISE: i32 = 1
+export comptime VK_FRONT_FACE_COUNTER_CLOCKWISE: i32 = 0
+export comptime VK_IMAGE_ASPECT_COLOR_BIT: u32 = 1
+export comptime VK_IMAGE_ASPECT_DEPTH_BIT: u32 = 2
+export comptime VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT: u32 = 16
+export comptime VK_IMAGE_LAYOUT_GENERAL: i32 = 1
+export comptime VK_IMAGE_LAYOUT_PRESENT_SRC_KHR: i32 = 1000001002
+export comptime VK_IMAGE_LAYOUT_UNDEFINED: i32 = 0
+export comptime VK_IMAGE_TILING_OPTIMAL: i32 = 0
+export comptime VK_IMAGE_TYPE_2D: i32 = 1
+export comptime VK_IMAGE_TYPE_3D: i32 = 2
+export comptime VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT: u32 = 16
+export comptime VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT: u32 = 32
+export comptime VK_IMAGE_USAGE_SAMPLED_BIT: u32 = 4
+export comptime VK_IMAGE_USAGE_STORAGE_BIT: u32 = 8
+export comptime VK_IMAGE_USAGE_TRANSFER_DST_BIT: u32 = 2
+export comptime VK_IMAGE_USAGE_TRANSFER_SRC_BIT: u32 = 1
+export comptime VK_IMAGE_VIEW_TYPE_2D: i32 = 1
+export comptime VK_IMAGE_VIEW_TYPE_2D_ARRAY: i32 = 5
+export comptime VK_IMAGE_VIEW_TYPE_3D: i32 = 2
+export comptime VK_IMAGE_VIEW_TYPE_CUBE: i32 = 3
+export comptime VK_INCOMPLETE: i32 = 5
+export comptime VK_INDEX_TYPE_UINT16: i32 = 0
+export comptime VK_INDEX_TYPE_UINT32: i32 = 1
+export comptime VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT: u32 = 2
+export comptime VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT: u32 = 1
+export comptime VK_MEMORY_PROPERTY_HOST_CACHED_BIT: u32 = 8
+export comptime VK_MEMORY_PROPERTY_HOST_COHERENT_BIT: u32 = 4
+export comptime VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT: u32 = 2
+export comptime VK_PHYSICAL_DEVICE_TYPE_CPU: i32 = 4
+export comptime VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU: i32 = 2
+export comptime VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU: i32 = 1
+export comptime VK_PIPELINE_BIND_POINT_COMPUTE: i32 = 1
+export comptime VK_PIPELINE_BIND_POINT_GRAPHICS: i32 = 0
+export comptime VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT: u64 = 65536
+export comptime VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT: u64 = 1024
+export comptime VK_PIPELINE_STAGE_2_NONE: u64 = 0
+export comptime VK_POLYGON_MODE_FILL: i32 = 0
+export comptime VK_PRESENT_MODE_FIFO_KHR: i32 = 2
+export comptime VK_PRESENT_MODE_IMMEDIATE_KHR: i32 = 0
+export comptime VK_PRESENT_MODE_MAILBOX_KHR: i32 = 1
+export comptime VK_PRIMITIVE_TOPOLOGY_LINE_LIST: i32 = 1
+export comptime VK_PRIMITIVE_TOPOLOGY_POINT_LIST: i32 = 0
+export comptime VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST: i32 = 3
+export comptime VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP: i32 = 4
+export comptime VK_QUEUE_COMPUTE_BIT: u32 = 2
+export comptime VK_QUEUE_GRAPHICS_BIT: u32 = 1
+export comptime VK_RENDERING_RESUMING_BIT: u32 = 4
+export comptime VK_RENDERING_SUSPENDING_BIT: u32 = 2
+export comptime VK_RESOLVE_MODE_AVERAGE_BIT: u32 = 2
+export comptime VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE: i32 = 2
+export comptime VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT: i32 = 1
+export comptime VK_SAMPLER_ADDRESS_MODE_REPEAT: i32 = 0
+export comptime VK_SAMPLER_MIPMAP_MODE_LINEAR: i32 = 1
+export comptime VK_SAMPLER_MIPMAP_MODE_NEAREST: i32 = 0
+export comptime VK_SAMPLE_COUNT_1_BIT: u32 = 1
+export comptime VK_SAMPLE_COUNT_2_BIT: u32 = 2
+export comptime VK_SAMPLE_COUNT_4_BIT: u32 = 4
+export comptime VK_SAMPLE_COUNT_8_BIT: u32 = 8
+export comptime VK_SEMAPHORE_TYPE_TIMELINE: i32 = 1
+export comptime VK_SHADER_STAGE_ALL: u32 = 2147483647
+export comptime VK_SHADER_STAGE_COMPUTE_BIT: u32 = 32
+export comptime VK_SHADER_STAGE_FRAGMENT_BIT: u32 = 16
+export comptime VK_SHADER_STAGE_VERTEX_BIT: u32 = 1
+export comptime VK_SHARING_MODE_EXCLUSIVE: i32 = 0
+export comptime VK_SUBOPTIMAL_KHR: i32 = 1000001003
+export comptime VK_SUCCESS: i32 = 0
+export comptime VK_TIMEOUT: i32 = 2
+export comptime VK_WHOLE_SIZE: u64 = 18446744073709551615
+
+@layout(c)
+@derive(Copy)
+export struct VkBuffer { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkBufferView { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkCommandBuffer { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkCommandPool { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkDescriptorPool { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkDescriptorSet { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkDescriptorSetLayout { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkDevice { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkDeviceMemory { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkFence { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkFramebuffer { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkImage { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkImageView { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkInstance { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkPhysicalDevice { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkPipeline { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkPipelineCache { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkPipelineLayout { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkQueue { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkRenderPass { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkSampler { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkSemaphore { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkShaderModule { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkSurfaceKHR { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkSwapchainKHR { export handle: u64 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkApplicationInfo {
+    export sType: i32 = 0,
+    export pNext: Option[*u8] = None,
+    export pApplicationName: Option[*u8] = None,
+    export applicationVersion: u32,
+    export pEngineName: Option[*u8] = None,
+    export engineVersion: u32,
+    export apiVersion: u32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkBufferCopy { export srcOffset: u64, export dstOffset: u64, export size: u64 }
+
+@layout(c)
+@derive(Copy)
+export struct VkBufferCreateInfo {
+    export sType: i32 = 12,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export size: u64,
+    export usage: u32,
+    export sharingMode: i32,
+    export queueFamilyIndexCount: u32 = 0,
+    export pQueueFamilyIndices: Option[*u32] = None,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkBufferDeviceAddressInfo {
+    export sType: i32 = 1000244001,
+    export pNext: Option[*u8] = None,
+    export buffer: VkBuffer,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkBufferImageCopy {
+    export bufferOffset: u64,
+    export bufferRowLength: u32,
+    export bufferImageHeight: u32,
+    export imageSubresource: VkImageSubresourceLayers,
+    export imageOffset: VkOffset3D,
+    export imageExtent: VkExtent3D,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkBufferMemoryBarrier2 {
+    export sType: i32 = 1000314001,
+    export pNext: Option[*u8] = None,
+    export srcStageMask: u64 = 0,
+    export srcAccessMask: u64 = 0,
+    export dstStageMask: u64 = 0,
+    export dstAccessMask: u64 = 0,
+    export srcQueueFamilyIndex: u32,
+    export dstQueueFamilyIndex: u32,
+    export buffer: VkBuffer,
+    export offset: u64,
+    export size: u64,
+}
+
+/// A union, by its words.
+@layout(c)
+@derive(Copy)
+export struct VkClearColorValue { export words: Array[u32, 4] }
+
+@layout(c)
+@derive(Copy)
+export struct VkClearDepthStencilValue { export depth: f32, export stencil: u32 }
+
+/// A union, by its words.
+@layout(c)
+@derive(Copy)
+export struct VkClearValue { export words: Array[u32, 4] }
+
+@layout(c)
+@derive(Copy)
+export struct VkCommandBufferAllocateInfo {
+    export sType: i32 = 40,
+    export pNext: Option[*u8] = None,
+    export commandPool: VkCommandPool,
+    export level: i32,
+    export commandBufferCount: u32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkCommandBufferBeginInfo {
+    export sType: i32 = 42,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export pInheritanceInfo: Option[*VkCommandBufferInheritanceInfo] = None,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkCommandBufferInheritanceInfo {
+    export sType: i32 = 41,
+    export pNext: Option[*u8] = None,
+    export renderPass: VkRenderPass = VkRenderPass(),
+    export subpass: u32,
+    export framebuffer: VkFramebuffer = VkFramebuffer(),
+    export occlusionQueryEnable: u32,
+    export queryFlags: u32 = 0,
+    export pipelineStatistics: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkCommandBufferSubmitInfo {
+    export sType: i32 = 1000314006,
+    export pNext: Option[*u8] = None,
+    export commandBuffer: VkCommandBuffer,
+    export deviceMask: u32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkCommandPoolCreateInfo {
+    export sType: i32 = 39,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export queueFamilyIndex: u32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkComponentMapping { export r: i32, export g: i32, export b: i32, export a: i32 }
+
+@layout(c)
+@derive(Copy)
+export struct VkComputePipelineCreateInfo {
+    export sType: i32 = 29,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export stage: VkPipelineShaderStageCreateInfo,
+    export layout: VkPipelineLayout = VkPipelineLayout(),
+    export basePipelineHandle: VkPipeline = VkPipeline(),
+    export basePipelineIndex: i32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkCopyDescriptorSet {
+    export sType: i32 = 36,
+    export pNext: Option[*u8] = None,
+    export srcSet: VkDescriptorSet,
+    export srcBinding: u32,
+    export srcArrayElement: u32,
+    export dstSet: VkDescriptorSet,
+    export dstBinding: u32,
+    export dstArrayElement: u32,
+    export descriptorCount: u32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkDependencyInfo {
+    export sType: i32 = 1000314003,
+    export pNext: Option[*u8] = None,
+    export dependencyFlags: u32 = 0,
+    export memoryBarrierCount: u32 = 0,
+    export pMemoryBarriers: Option[*VkMemoryBarrier2] = None,
+    export bufferMemoryBarrierCount: u32 = 0,
+    export pBufferMemoryBarriers: Option[*VkBufferMemoryBarrier2] = None,
+    export imageMemoryBarrierCount: u32 = 0,
+    export pImageMemoryBarriers: Option[*VkImageMemoryBarrier2] = None,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkDescriptorBufferInfo {
+    export buffer: VkBuffer = VkBuffer(),
+    export offset: u64,
+    export range: u64,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkDescriptorImageInfo {
+    export sampler: VkSampler,
+    export imageView: VkImageView,
+    export imageLayout: i32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkDescriptorPoolCreateInfo {
+    export sType: i32 = 33,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export maxSets: u32,
+    export poolSizeCount: u32 = 0,
+    export pPoolSizes: Option[*VkDescriptorPoolSize] = None,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkDescriptorPoolSize { export type: i32, export descriptorCount: u32 }
+
+@layout(c)
+@derive(Copy)
+export struct VkDescriptorSetAllocateInfo {
+    export sType: i32 = 34,
+    export pNext: Option[*u8] = None,
+    export descriptorPool: VkDescriptorPool,
+    export descriptorSetCount: u32,
+    export pSetLayouts: *VkDescriptorSetLayout,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkDescriptorSetLayoutBinding {
+    export binding: u32,
+    export descriptorType: i32,
+    export descriptorCount: u32 = 0,
+    export stageFlags: u32,
+    export pImmutableSamplers: Option[*VkSampler] = None,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkDescriptorSetLayoutBindingFlagsCreateInfo {
+    export sType: i32 = 1000161000,
+    export pNext: Option[*u8] = None,
+    export bindingCount: u32 = 0,
+    export pBindingFlags: Option[*u32] = None,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkDescriptorSetLayoutCreateInfo {
+    export sType: i32 = 32,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export bindingCount: u32 = 0,
+    export pBindings: Option[*VkDescriptorSetLayoutBinding] = None,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkDeviceCreateInfo {
+    export sType: i32 = 3,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export queueCreateInfoCount: u32 = 0,
+    export pQueueCreateInfos: Option[*VkDeviceQueueCreateInfo] = None,
+    export enabledLayerCount: u32 = 0,
+    export ppEnabledLayerNames: Option[**u8] = None,
+    export enabledExtensionCount: u32 = 0,
+    export ppEnabledExtensionNames: Option[**u8] = None,
+    export pEnabledFeatures: Option[*VkPhysicalDeviceFeatures] = None,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkDeviceQueueCreateInfo {
+    export sType: i32 = 2,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export queueFamilyIndex: u32,
+    export queueCount: u32,
+    export pQueuePriorities: Option[*f32] = None,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkExtensionProperties {
+    export extensionName: Array[u8, 256] = Array.filled(0),
+    export specVersion: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkExtent2D { export width: u32, export height: u32 }
+
+@layout(c)
+@derive(Copy)
+export struct VkExtent3D { export width: u32, export height: u32, export depth: u32 }
+
+@layout(c)
+@derive(Copy)
+export struct VkFormatProperties {
+    export linearTilingFeatures: u32 = 0,
+    export optimalTilingFeatures: u32 = 0,
+    export bufferFeatures: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkFormatProperties2 {
+    export sType: i32 = 1000059002,
+    export pNext: Option[*mut u8] = None,
+    export formatProperties: VkFormatProperties = VkFormatProperties(),
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkGraphicsPipelineCreateInfo {
+    export sType: i32 = 28,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export stageCount: u32 = 0,
+    export pStages: Option[*VkPipelineShaderStageCreateInfo] = None,
+    export pVertexInputState: Option[*VkPipelineVertexInputStateCreateInfo] = None,
+    export pInputAssemblyState: Option[*VkPipelineInputAssemblyStateCreateInfo] = None,
+    export pTessellationState: Option[*VkPipelineTessellationStateCreateInfo] = None,
+    export pViewportState: Option[*VkPipelineViewportStateCreateInfo] = None,
+    export pRasterizationState: Option[*VkPipelineRasterizationStateCreateInfo] = None,
+    export pMultisampleState: Option[*VkPipelineMultisampleStateCreateInfo] = None,
+    export pDepthStencilState: Option[*VkPipelineDepthStencilStateCreateInfo] = None,
+    export pColorBlendState: Option[*VkPipelineColorBlendStateCreateInfo] = None,
+    export pDynamicState: Option[*VkPipelineDynamicStateCreateInfo] = None,
+    export layout: VkPipelineLayout = VkPipelineLayout(),
+    export renderPass: VkRenderPass = VkRenderPass(),
+    export subpass: u32,
+    export basePipelineHandle: VkPipeline = VkPipeline(),
+    export basePipelineIndex: i32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkImageBlit {
+    export srcSubresource: VkImageSubresourceLayers,
+    export srcOffsets: Array[VkOffset3D, 2],
+    export dstSubresource: VkImageSubresourceLayers,
+    export dstOffsets: Array[VkOffset3D, 2],
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkImageCreateInfo {
+    export sType: i32 = 14,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export imageType: i32,
+    export format: i32,
+    export extent: VkExtent3D,
+    export mipLevels: u32,
+    export arrayLayers: u32,
+    export samples: u32,
+    export tiling: i32,
+    export usage: u32,
+    export sharingMode: i32,
+    export queueFamilyIndexCount: u32 = 0,
+    export pQueueFamilyIndices: Option[*u32] = None,
+    export initialLayout: i32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkImageMemoryBarrier2 {
+    export sType: i32 = 1000314002,
+    export pNext: Option[*u8] = None,
+    export srcStageMask: u64 = 0,
+    export srcAccessMask: u64 = 0,
+    export dstStageMask: u64 = 0,
+    export dstAccessMask: u64 = 0,
+    export oldLayout: i32,
+    export newLayout: i32,
+    export srcQueueFamilyIndex: u32,
+    export dstQueueFamilyIndex: u32,
+    export image: VkImage,
+    export subresourceRange: VkImageSubresourceRange,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkImageSubresourceLayers {
+    export aspectMask: u32,
+    export mipLevel: u32,
+    export baseArrayLayer: u32,
+    export layerCount: u32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkImageSubresourceRange {
+    export aspectMask: u32,
+    export baseMipLevel: u32,
+    export levelCount: u32,
+    export baseArrayLayer: u32,
+    export layerCount: u32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkImageViewCreateInfo {
+    export sType: i32 = 15,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export image: VkImage,
+    export viewType: i32,
+    export format: i32,
+    export components: VkComponentMapping,
+    export subresourceRange: VkImageSubresourceRange,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkInstanceCreateInfo {
+    export sType: i32 = 1,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export pApplicationInfo: Option[*VkApplicationInfo] = None,
+    export enabledLayerCount: u32 = 0,
+    export ppEnabledLayerNames: Option[**u8] = None,
+    export enabledExtensionCount: u32 = 0,
+    export ppEnabledExtensionNames: Option[**u8] = None,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkMemoryAllocateFlagsInfo {
+    export sType: i32 = 1000060000,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export deviceMask: u32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkMemoryAllocateInfo {
+    export sType: i32 = 5,
+    export pNext: Option[*u8] = None,
+    export allocationSize: u64,
+    export memoryTypeIndex: u32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkMemoryBarrier2 {
+    export sType: i32 = 1000314000,
+    export pNext: Option[*u8] = None,
+    export srcStageMask: u64 = 0,
+    export srcAccessMask: u64 = 0,
+    export dstStageMask: u64 = 0,
+    export dstAccessMask: u64 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkMemoryHeap { export size: u64 = 0, export flags: u32 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkMemoryRequirements {
+    export size: u64 = 0,
+    export alignment: u64 = 0,
+    export memoryTypeBits: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkMemoryType { export propertyFlags: u32 = 0, export heapIndex: u32 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkOffset2D { export x: i32, export y: i32 }
+
+@layout(c)
+@derive(Copy)
+export struct VkOffset3D { export x: i32, export y: i32, export z: i32 }
+
+@layout(c)
+@derive(Copy)
+export struct VkPhysicalDeviceDescriptorIndexingProperties {
+    export sType: i32 = 1000161002,
+    export pNext: Option[*mut u8] = None,
+    export maxUpdateAfterBindDescriptorsInAllPools: u32 = 0,
+    export shaderUniformBufferArrayNonUniformIndexingNative: u32 = 0,
+    export shaderSampledImageArrayNonUniformIndexingNative: u32 = 0,
+    export shaderStorageBufferArrayNonUniformIndexingNative: u32 = 0,
+    export shaderStorageImageArrayNonUniformIndexingNative: u32 = 0,
+    export shaderInputAttachmentArrayNonUniformIndexingNative: u32 = 0,
+    export robustBufferAccessUpdateAfterBind: u32 = 0,
+    export quadDivergentImplicitLod: u32 = 0,
+    export maxPerStageDescriptorUpdateAfterBindSamplers: u32 = 0,
+    export maxPerStageDescriptorUpdateAfterBindUniformBuffers: u32 = 0,
+    export maxPerStageDescriptorUpdateAfterBindStorageBuffers: u32 = 0,
+    export maxPerStageDescriptorUpdateAfterBindSampledImages: u32 = 0,
+    export maxPerStageDescriptorUpdateAfterBindStorageImages: u32 = 0,
+    export maxPerStageDescriptorUpdateAfterBindInputAttachments: u32 = 0,
+    export maxPerStageUpdateAfterBindResources: u32 = 0,
+    export maxDescriptorSetUpdateAfterBindSamplers: u32 = 0,
+    export maxDescriptorSetUpdateAfterBindUniformBuffers: u32 = 0,
+    export maxDescriptorSetUpdateAfterBindUniformBuffersDynamic: u32 = 0,
+    export maxDescriptorSetUpdateAfterBindStorageBuffers: u32 = 0,
+    export maxDescriptorSetUpdateAfterBindStorageBuffersDynamic: u32 = 0,
+    export maxDescriptorSetUpdateAfterBindSampledImages: u32 = 0,
+    export maxDescriptorSetUpdateAfterBindStorageImages: u32 = 0,
+    export maxDescriptorSetUpdateAfterBindInputAttachments: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPhysicalDeviceFeatures {
+    export robustBufferAccess: u32 = 0,
+    export fullDrawIndexUint32: u32 = 0,
+    export imageCubeArray: u32 = 0,
+    export independentBlend: u32 = 0,
+    export geometryShader: u32 = 0,
+    export tessellationShader: u32 = 0,
+    export sampleRateShading: u32 = 0,
+    export dualSrcBlend: u32 = 0,
+    export logicOp: u32 = 0,
+    export multiDrawIndirect: u32 = 0,
+    export drawIndirectFirstInstance: u32 = 0,
+    export depthClamp: u32 = 0,
+    export depthBiasClamp: u32 = 0,
+    export fillModeNonSolid: u32 = 0,
+    export depthBounds: u32 = 0,
+    export wideLines: u32 = 0,
+    export largePoints: u32 = 0,
+    export alphaToOne: u32 = 0,
+    export multiViewport: u32 = 0,
+    export samplerAnisotropy: u32 = 0,
+    export textureCompressionETC2: u32 = 0,
+    export textureCompressionASTC_LDR: u32 = 0,
+    export textureCompressionBC: u32 = 0,
+    export occlusionQueryPrecise: u32 = 0,
+    export pipelineStatisticsQuery: u32 = 0,
+    export vertexPipelineStoresAndAtomics: u32 = 0,
+    export fragmentStoresAndAtomics: u32 = 0,
+    export shaderTessellationAndGeometryPointSize: u32 = 0,
+    export shaderImageGatherExtended: u32 = 0,
+    export shaderStorageImageExtendedFormats: u32 = 0,
+    export shaderStorageImageMultisample: u32 = 0,
+    export shaderStorageImageReadWithoutFormat: u32 = 0,
+    export shaderStorageImageWriteWithoutFormat: u32 = 0,
+    export shaderUniformBufferArrayDynamicIndexing: u32 = 0,
+    export shaderSampledImageArrayDynamicIndexing: u32 = 0,
+    export shaderStorageBufferArrayDynamicIndexing: u32 = 0,
+    export shaderStorageImageArrayDynamicIndexing: u32 = 0,
+    export shaderClipDistance: u32 = 0,
+    export shaderCullDistance: u32 = 0,
+    export shaderFloat64: u32 = 0,
+    export shaderInt64: u32 = 0,
+    export shaderInt16: u32 = 0,
+    export shaderResourceResidency: u32 = 0,
+    export shaderResourceMinLod: u32 = 0,
+    export sparseBinding: u32 = 0,
+    export sparseResidencyBuffer: u32 = 0,
+    export sparseResidencyImage2D: u32 = 0,
+    export sparseResidencyImage3D: u32 = 0,
+    export sparseResidency2Samples: u32 = 0,
+    export sparseResidency4Samples: u32 = 0,
+    export sparseResidency8Samples: u32 = 0,
+    export sparseResidency16Samples: u32 = 0,
+    export sparseResidencyAliased: u32 = 0,
+    export variableMultisampleRate: u32 = 0,
+    export inheritedQueries: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPhysicalDeviceFeatures2 {
+    export sType: i32 = 1000059000,
+    export pNext: Option[*mut u8] = None,
+    export features: VkPhysicalDeviceFeatures = VkPhysicalDeviceFeatures(),
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPhysicalDeviceLimits {
+    export maxImageDimension1D: u32 = 0,
+    export maxImageDimension2D: u32 = 0,
+    export maxImageDimension3D: u32 = 0,
+    export maxImageDimensionCube: u32 = 0,
+    export maxImageArrayLayers: u32 = 0,
+    export maxTexelBufferElements: u32 = 0,
+    export maxUniformBufferRange: u32 = 0,
+    export maxStorageBufferRange: u32 = 0,
+    export maxPushConstantsSize: u32 = 0,
+    export maxMemoryAllocationCount: u32 = 0,
+    export maxSamplerAllocationCount: u32 = 0,
+    export bufferImageGranularity: u64 = 0,
+    export sparseAddressSpaceSize: u64 = 0,
+    export maxBoundDescriptorSets: u32 = 0,
+    export maxPerStageDescriptorSamplers: u32 = 0,
+    export maxPerStageDescriptorUniformBuffers: u32 = 0,
+    export maxPerStageDescriptorStorageBuffers: u32 = 0,
+    export maxPerStageDescriptorSampledImages: u32 = 0,
+    export maxPerStageDescriptorStorageImages: u32 = 0,
+    export maxPerStageDescriptorInputAttachments: u32 = 0,
+    export maxPerStageResources: u32 = 0,
+    export maxDescriptorSetSamplers: u32 = 0,
+    export maxDescriptorSetUniformBuffers: u32 = 0,
+    export maxDescriptorSetUniformBuffersDynamic: u32 = 0,
+    export maxDescriptorSetStorageBuffers: u32 = 0,
+    export maxDescriptorSetStorageBuffersDynamic: u32 = 0,
+    export maxDescriptorSetSampledImages: u32 = 0,
+    export maxDescriptorSetStorageImages: u32 = 0,
+    export maxDescriptorSetInputAttachments: u32 = 0,
+    export maxVertexInputAttributes: u32 = 0,
+    export maxVertexInputBindings: u32 = 0,
+    export maxVertexInputAttributeOffset: u32 = 0,
+    export maxVertexInputBindingStride: u32 = 0,
+    export maxVertexOutputComponents: u32 = 0,
+    export maxTessellationGenerationLevel: u32 = 0,
+    export maxTessellationPatchSize: u32 = 0,
+    export maxTessellationControlPerVertexInputComponents: u32 = 0,
+    export maxTessellationControlPerVertexOutputComponents: u32 = 0,
+    export maxTessellationControlPerPatchOutputComponents: u32 = 0,
+    export maxTessellationControlTotalOutputComponents: u32 = 0,
+    export maxTessellationEvaluationInputComponents: u32 = 0,
+    export maxTessellationEvaluationOutputComponents: u32 = 0,
+    export maxGeometryShaderInvocations: u32 = 0,
+    export maxGeometryInputComponents: u32 = 0,
+    export maxGeometryOutputComponents: u32 = 0,
+    export maxGeometryOutputVertices: u32 = 0,
+    export maxGeometryTotalOutputComponents: u32 = 0,
+    export maxFragmentInputComponents: u32 = 0,
+    export maxFragmentOutputAttachments: u32 = 0,
+    export maxFragmentDualSrcAttachments: u32 = 0,
+    export maxFragmentCombinedOutputResources: u32 = 0,
+    export maxComputeSharedMemorySize: u32 = 0,
+    export maxComputeWorkGroupCount: Array[u32, 3] = Array.filled(0),
+    export maxComputeWorkGroupInvocations: u32 = 0,
+    export maxComputeWorkGroupSize: Array[u32, 3] = Array.filled(0),
+    export subPixelPrecisionBits: u32 = 0,
+    export subTexelPrecisionBits: u32 = 0,
+    export mipmapPrecisionBits: u32 = 0,
+    export maxDrawIndexedIndexValue: u32 = 0,
+    export maxDrawIndirectCount: u32 = 0,
+    export maxSamplerLodBias: f32 = 0.0,
+    export maxSamplerAnisotropy: f32 = 0.0,
+    export maxViewports: u32 = 0,
+    export maxViewportDimensions: Array[u32, 2] = Array.filled(0),
+    export viewportBoundsRange: Array[f32, 2] = Array.filled(0.0),
+    export viewportSubPixelBits: u32 = 0,
+    export minMemoryMapAlignment: usize = 0,
+    export minTexelBufferOffsetAlignment: u64 = 0,
+    export minUniformBufferOffsetAlignment: u64 = 0,
+    export minStorageBufferOffsetAlignment: u64 = 0,
+    export minTexelOffset: i32 = 0,
+    export maxTexelOffset: u32 = 0,
+    export minTexelGatherOffset: i32 = 0,
+    export maxTexelGatherOffset: u32 = 0,
+    export minInterpolationOffset: f32 = 0.0,
+    export maxInterpolationOffset: f32 = 0.0,
+    export subPixelInterpolationOffsetBits: u32 = 0,
+    export maxFramebufferWidth: u32 = 0,
+    export maxFramebufferHeight: u32 = 0,
+    export maxFramebufferLayers: u32 = 0,
+    export framebufferColorSampleCounts: u32 = 0,
+    export framebufferDepthSampleCounts: u32 = 0,
+    export framebufferStencilSampleCounts: u32 = 0,
+    export framebufferNoAttachmentsSampleCounts: u32 = 0,
+    export maxColorAttachments: u32 = 0,
+    export sampledImageColorSampleCounts: u32 = 0,
+    export sampledImageIntegerSampleCounts: u32 = 0,
+    export sampledImageDepthSampleCounts: u32 = 0,
+    export sampledImageStencilSampleCounts: u32 = 0,
+    export storageImageSampleCounts: u32 = 0,
+    export maxSampleMaskWords: u32 = 0,
+    export timestampComputeAndGraphics: u32 = 0,
+    export timestampPeriod: f32 = 0.0,
+    export maxClipDistances: u32 = 0,
+    export maxCullDistances: u32 = 0,
+    export maxCombinedClipAndCullDistances: u32 = 0,
+    export discreteQueuePriorities: u32 = 0,
+    export pointSizeRange: Array[f32, 2] = Array.filled(0.0),
+    export lineWidthRange: Array[f32, 2] = Array.filled(0.0),
+    export pointSizeGranularity: f32 = 0.0,
+    export lineWidthGranularity: f32 = 0.0,
+    export strictLines: u32 = 0,
+    export standardSampleLocations: u32 = 0,
+    export optimalBufferCopyOffsetAlignment: u64 = 0,
+    export optimalBufferCopyRowPitchAlignment: u64 = 0,
+    export nonCoherentAtomSize: u64 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPhysicalDeviceMemoryProperties {
+    export memoryTypeCount: u32 = 0,
+    export memoryTypes: Array[VkMemoryType, 32] = Array.filled(VkMemoryType()),
+    export memoryHeapCount: u32 = 0,
+    export memoryHeaps: Array[VkMemoryHeap, 16] = Array.filled(VkMemoryHeap()),
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPhysicalDeviceProperties {
+    export apiVersion: u32 = 0,
+    export driverVersion: u32 = 0,
+    export vendorID: u32 = 0,
+    export deviceID: u32 = 0,
+    export deviceType: i32 = 0,
+    export deviceName: Array[u8, 256] = Array.filled(0),
+    export pipelineCacheUUID: Array[u8, 16] = Array.filled(0),
+    export limits: VkPhysicalDeviceLimits = VkPhysicalDeviceLimits(),
+    export sparseProperties: VkPhysicalDeviceSparseProperties = VkPhysicalDeviceSparseProperties(),
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPhysicalDeviceProperties2 {
+    export sType: i32 = 1000059001,
+    export pNext: Option[*mut u8] = None,
+    export properties: VkPhysicalDeviceProperties = VkPhysicalDeviceProperties(),
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPhysicalDeviceSparseProperties {
+    export residencyStandard2DBlockShape: u32 = 0,
+    export residencyStandard2DMultisampleBlockShape: u32 = 0,
+    export residencyStandard3DBlockShape: u32 = 0,
+    export residencyAlignedMipSize: u32 = 0,
+    export residencyNonResidentStrict: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPhysicalDeviceVulkan11Features {
+    export sType: i32 = 49,
+    export pNext: Option[*mut u8] = None,
+    export storageBuffer16BitAccess: u32 = 0,
+    export uniformAndStorageBuffer16BitAccess: u32 = 0,
+    export storagePushConstant16: u32 = 0,
+    export storageInputOutput16: u32 = 0,
+    export multiview: u32 = 0,
+    export multiviewGeometryShader: u32 = 0,
+    export multiviewTessellationShader: u32 = 0,
+    export variablePointersStorageBuffer: u32 = 0,
+    export variablePointers: u32 = 0,
+    export protectedMemory: u32 = 0,
+    export samplerYcbcrConversion: u32 = 0,
+    export shaderDrawParameters: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPhysicalDeviceVulkan12Features {
+    export sType: i32 = 51,
+    export pNext: Option[*mut u8] = None,
+    export samplerMirrorClampToEdge: u32 = 0,
+    export drawIndirectCount: u32 = 0,
+    export storageBuffer8BitAccess: u32 = 0,
+    export uniformAndStorageBuffer8BitAccess: u32 = 0,
+    export storagePushConstant8: u32 = 0,
+    export shaderBufferInt64Atomics: u32 = 0,
+    export shaderSharedInt64Atomics: u32 = 0,
+    export shaderFloat16: u32 = 0,
+    export shaderInt8: u32 = 0,
+    export descriptorIndexing: u32 = 0,
+    export shaderInputAttachmentArrayDynamicIndexing: u32 = 0,
+    export shaderUniformTexelBufferArrayDynamicIndexing: u32 = 0,
+    export shaderStorageTexelBufferArrayDynamicIndexing: u32 = 0,
+    export shaderUniformBufferArrayNonUniformIndexing: u32 = 0,
+    export shaderSampledImageArrayNonUniformIndexing: u32 = 0,
+    export shaderStorageBufferArrayNonUniformIndexing: u32 = 0,
+    export shaderStorageImageArrayNonUniformIndexing: u32 = 0,
+    export shaderInputAttachmentArrayNonUniformIndexing: u32 = 0,
+    export shaderUniformTexelBufferArrayNonUniformIndexing: u32 = 0,
+    export shaderStorageTexelBufferArrayNonUniformIndexing: u32 = 0,
+    export descriptorBindingUniformBufferUpdateAfterBind: u32 = 0,
+    export descriptorBindingSampledImageUpdateAfterBind: u32 = 0,
+    export descriptorBindingStorageImageUpdateAfterBind: u32 = 0,
+    export descriptorBindingStorageBufferUpdateAfterBind: u32 = 0,
+    export descriptorBindingUniformTexelBufferUpdateAfterBind: u32 = 0,
+    export descriptorBindingStorageTexelBufferUpdateAfterBind: u32 = 0,
+    export descriptorBindingUpdateUnusedWhilePending: u32 = 0,
+    export descriptorBindingPartiallyBound: u32 = 0,
+    export descriptorBindingVariableDescriptorCount: u32 = 0,
+    export runtimeDescriptorArray: u32 = 0,
+    export samplerFilterMinmax: u32 = 0,
+    export scalarBlockLayout: u32 = 0,
+    export imagelessFramebuffer: u32 = 0,
+    export uniformBufferStandardLayout: u32 = 0,
+    export shaderSubgroupExtendedTypes: u32 = 0,
+    export separateDepthStencilLayouts: u32 = 0,
+    export hostQueryReset: u32 = 0,
+    export timelineSemaphore: u32 = 0,
+    export bufferDeviceAddress: u32 = 0,
+    export bufferDeviceAddressCaptureReplay: u32 = 0,
+    export bufferDeviceAddressMultiDevice: u32 = 0,
+    export vulkanMemoryModel: u32 = 0,
+    export vulkanMemoryModelDeviceScope: u32 = 0,
+    export vulkanMemoryModelAvailabilityVisibilityChains: u32 = 0,
+    export shaderOutputViewportIndex: u32 = 0,
+    export shaderOutputLayer: u32 = 0,
+    export subgroupBroadcastDynamicId: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPhysicalDeviceVulkan13Features {
+    export sType: i32 = 53,
+    export pNext: Option[*mut u8] = None,
+    export robustImageAccess: u32 = 0,
+    export inlineUniformBlock: u32 = 0,
+    export descriptorBindingInlineUniformBlockUpdateAfterBind: u32 = 0,
+    export pipelineCreationCacheControl: u32 = 0,
+    export privateData: u32 = 0,
+    export shaderDemoteToHelperInvocation: u32 = 0,
+    export shaderTerminateInvocation: u32 = 0,
+    export subgroupSizeControl: u32 = 0,
+    export computeFullSubgroups: u32 = 0,
+    export synchronization2: u32 = 0,
+    export textureCompressionASTC_HDR: u32 = 0,
+    export shaderZeroInitializeWorkgroupMemory: u32 = 0,
+    export dynamicRendering: u32 = 0,
+    export shaderIntegerDotProduct: u32 = 0,
+    export maintenance4: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPhysicalDeviceVulkan14Features {
+    export sType: i32 = 55,
+    export pNext: Option[*mut u8] = None,
+    export globalPriorityQuery: u32 = 0,
+    export shaderSubgroupRotate: u32 = 0,
+    export shaderSubgroupRotateClustered: u32 = 0,
+    export shaderFloatControls2: u32 = 0,
+    export shaderExpectAssume: u32 = 0,
+    export rectangularLines: u32 = 0,
+    export bresenhamLines: u32 = 0,
+    export smoothLines: u32 = 0,
+    export stippledRectangularLines: u32 = 0,
+    export stippledBresenhamLines: u32 = 0,
+    export stippledSmoothLines: u32 = 0,
+    export vertexAttributeInstanceRateDivisor: u32 = 0,
+    export vertexAttributeInstanceRateZeroDivisor: u32 = 0,
+    export indexTypeUint8: u32 = 0,
+    export dynamicRenderingLocalRead: u32 = 0,
+    export maintenance5: u32 = 0,
+    export maintenance6: u32 = 0,
+    export pipelineProtectedAccess: u32 = 0,
+    export pipelineRobustness: u32 = 0,
+    export hostImageCopy: u32 = 0,
+    export pushDescriptor: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPipelineColorBlendAttachmentState {
+    export blendEnable: u32,
+    export srcColorBlendFactor: i32,
+    export dstColorBlendFactor: i32,
+    export colorBlendOp: i32,
+    export srcAlphaBlendFactor: i32,
+    export dstAlphaBlendFactor: i32,
+    export alphaBlendOp: i32,
+    export colorWriteMask: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPipelineColorBlendStateCreateInfo {
+    export sType: i32 = 26,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export logicOpEnable: u32,
+    export logicOp: i32,
+    export attachmentCount: u32 = 0,
+    export pAttachments: Option[*VkPipelineColorBlendAttachmentState] = None,
+    export blendConstants: Array[f32, 4],
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPipelineDepthStencilStateCreateInfo {
+    export sType: i32 = 25,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export depthTestEnable: u32,
+    export depthWriteEnable: u32,
+    export depthCompareOp: i32,
+    export depthBoundsTestEnable: u32,
+    export stencilTestEnable: u32,
+    export front: VkStencilOpState,
+    export back: VkStencilOpState,
+    export minDepthBounds: f32,
+    export maxDepthBounds: f32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPipelineDynamicStateCreateInfo {
+    export sType: i32 = 27,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export dynamicStateCount: u32 = 0,
+    export pDynamicStates: Option[*i32] = None,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPipelineInputAssemblyStateCreateInfo {
+    export sType: i32 = 20,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export topology: i32,
+    export primitiveRestartEnable: u32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPipelineLayoutCreateInfo {
+    export sType: i32 = 30,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export setLayoutCount: u32 = 0,
+    export pSetLayouts: Option[*VkDescriptorSetLayout] = None,
+    export pushConstantRangeCount: u32 = 0,
+    export pPushConstantRanges: Option[*VkPushConstantRange] = None,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPipelineMultisampleStateCreateInfo {
+    export sType: i32 = 24,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export rasterizationSamples: u32,
+    export sampleShadingEnable: u32,
+    export minSampleShading: f32,
+    export pSampleMask: Option[*u32] = None,
+    export alphaToCoverageEnable: u32,
+    export alphaToOneEnable: u32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPipelineRasterizationStateCreateInfo {
+    export sType: i32 = 23,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export depthClampEnable: u32,
+    export rasterizerDiscardEnable: u32,
+    export polygonMode: i32,
+    export cullMode: u32 = 0,
+    export frontFace: i32,
+    export depthBiasEnable: u32,
+    export depthBiasConstantFactor: f32,
+    export depthBiasClamp: f32,
+    export depthBiasSlopeFactor: f32,
+    export lineWidth: f32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPipelineRenderingCreateInfo {
+    export sType: i32 = 1000044002,
+    export pNext: Option[*u8] = None,
+    export viewMask: u32,
+    export colorAttachmentCount: u32 = 0,
+    export pColorAttachmentFormats: Option[*i32] = None,
+    export depthAttachmentFormat: i32,
+    export stencilAttachmentFormat: i32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPipelineShaderStageCreateInfo {
+    export sType: i32 = 18,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export stage: u32,
+    export module: VkShaderModule = VkShaderModule(),
+    export pName: *u8,
+    export pSpecializationInfo: Option[*VkSpecializationInfo] = None,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPipelineTessellationStateCreateInfo {
+    export sType: i32 = 21,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export patchControlPoints: u32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPipelineVertexInputStateCreateInfo {
+    export sType: i32 = 19,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export vertexBindingDescriptionCount: u32 = 0,
+    export pVertexBindingDescriptions: Option[*VkVertexInputBindingDescription] = None,
+    export vertexAttributeDescriptionCount: u32 = 0,
+    export pVertexAttributeDescriptions: Option[*VkVertexInputAttributeDescription] = None,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPipelineViewportStateCreateInfo {
+    export sType: i32 = 22,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export viewportCount: u32 = 0,
+    export pViewports: Option[*VkViewport] = None,
+    export scissorCount: u32 = 0,
+    export pScissors: Option[*VkRect2D] = None,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPresentInfoKHR {
+    export sType: i32 = 1000001001,
+    export pNext: Option[*u8] = None,
+    export waitSemaphoreCount: u32 = 0,
+    export pWaitSemaphores: Option[*VkSemaphore] = None,
+    export swapchainCount: u32,
+    export pSwapchains: *VkSwapchainKHR,
+    export pImageIndices: *u32,
+    export pResults: Option[*mut i32] = None,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkPushConstantRange { export stageFlags: u32, export offset: u32, export size: u32 }
+
+@layout(c)
+@derive(Copy)
+export struct VkQueueFamilyProperties {
+    export queueFlags: u32 = 0,
+    export queueCount: u32 = 0,
+    export timestampValidBits: u32 = 0,
+    export minImageTransferGranularity: VkExtent3D = VkExtent3D(width: 0, height: 0, depth: 0),
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkRect2D { export offset: VkOffset2D, export extent: VkExtent2D }
+
+@layout(c)
+@derive(Copy)
+export struct VkRenderingAttachmentInfo {
+    export sType: i32 = 1000044001,
+    export pNext: Option[*u8] = None,
+    export imageView: VkImageView = VkImageView(),
+    export imageLayout: i32,
+    export resolveMode: u32 = 0,
+    export resolveImageView: VkImageView = VkImageView(),
+    export resolveImageLayout: i32,
+    export loadOp: i32,
+    export storeOp: i32,
+    export clearValue: VkClearValue,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkRenderingInfo {
+    export sType: i32 = 1000044000,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export renderArea: VkRect2D,
+    export layerCount: u32,
+    export viewMask: u32,
+    export colorAttachmentCount: u32 = 0,
+    export pColorAttachments: Option[*VkRenderingAttachmentInfo] = None,
+    export pDepthAttachment: Option[*VkRenderingAttachmentInfo] = None,
+    export pStencilAttachment: Option[*VkRenderingAttachmentInfo] = None,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkSamplerCreateInfo {
+    export sType: i32 = 31,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export magFilter: i32,
+    export minFilter: i32,
+    export mipmapMode: i32,
+    export addressModeU: i32,
+    export addressModeV: i32,
+    export addressModeW: i32,
+    export mipLodBias: f32,
+    export anisotropyEnable: u32,
+    export maxAnisotropy: f32,
+    export compareEnable: u32,
+    export compareOp: i32,
+    export minLod: f32,
+    export maxLod: f32,
+    export borderColor: i32,
+    export unnormalizedCoordinates: u32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkSemaphoreCreateInfo {
+    export sType: i32 = 9,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkSemaphoreSubmitInfo {
+    export sType: i32 = 1000314005,
+    export pNext: Option[*u8] = None,
+    export semaphore: VkSemaphore,
+    export value: u64,
+    export stageMask: u64 = 0,
+    export deviceIndex: u32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkSemaphoreTypeCreateInfo {
+    export sType: i32 = 1000207002,
+    export pNext: Option[*u8] = None,
+    export semaphoreType: i32,
+    export initialValue: u64,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkSemaphoreWaitInfo {
+    export sType: i32 = 1000207004,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export semaphoreCount: u32,
+    export pSemaphores: *VkSemaphore,
+    export pValues: *u64,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkShaderModuleCreateInfo {
+    export sType: i32 = 16,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export codeSize: usize,
+    export pCode: *u32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkSpecializationInfo {
+    export mapEntryCount: u32 = 0,
+    export pMapEntries: Option[*VkSpecializationMapEntry] = None,
+    export dataSize: usize = 0,
+    export pData: Option[*u8] = None,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkSpecializationMapEntry {
+    export constantID: u32,
+    export offset: u32,
+    export size: usize,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkStencilOpState {
+    export failOp: i32,
+    export passOp: i32,
+    export depthFailOp: i32,
+    export compareOp: i32,
+    export compareMask: u32,
+    export writeMask: u32,
+    export reference: u32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkSubmitInfo2 {
+    export sType: i32 = 1000314004,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export waitSemaphoreInfoCount: u32 = 0,
+    export pWaitSemaphoreInfos: Option[*VkSemaphoreSubmitInfo] = None,
+    export commandBufferInfoCount: u32 = 0,
+    export pCommandBufferInfos: Option[*VkCommandBufferSubmitInfo] = None,
+    export signalSemaphoreInfoCount: u32 = 0,
+    export pSignalSemaphoreInfos: Option[*VkSemaphoreSubmitInfo] = None,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkSurfaceCapabilitiesKHR {
+    export minImageCount: u32 = 0,
+    export maxImageCount: u32 = 0,
+    export currentExtent: VkExtent2D = VkExtent2D(width: 0, height: 0),
+    export minImageExtent: VkExtent2D = VkExtent2D(width: 0, height: 0),
+    export maxImageExtent: VkExtent2D = VkExtent2D(width: 0, height: 0),
+    export maxImageArrayLayers: u32 = 0,
+    export supportedTransforms: u32 = 0,
+    export currentTransform: u32 = 0,
+    export supportedCompositeAlpha: u32 = 0,
+    export supportedUsageFlags: u32 = 0,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkSurfaceFormatKHR { export format: i32 = 0, export colorSpace: i32 = 0 }
+
+@layout(c)
+@derive(Copy)
+export struct VkSwapchainCreateInfoKHR {
+    export sType: i32 = 1000001000,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export surface: VkSurfaceKHR,
+    export minImageCount: u32,
+    export imageFormat: i32,
+    export imageColorSpace: i32,
+    export imageExtent: VkExtent2D,
+    export imageArrayLayers: u32,
+    export imageUsage: u32,
+    export imageSharingMode: i32,
+    export queueFamilyIndexCount: u32 = 0,
+    export pQueueFamilyIndices: Option[*u32] = None,
+    export preTransform: u32,
+    export compositeAlpha: u32,
+    export presentMode: i32,
+    export clipped: u32,
+    export oldSwapchain: VkSwapchainKHR = VkSwapchainKHR(),
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkVertexInputAttributeDescription {
+    export location: u32,
+    export binding: u32,
+    export format: i32,
+    export offset: u32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkVertexInputBindingDescription {
+    export binding: u32,
+    export stride: u32,
+    export inputRate: i32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkViewport {
+    export x: f32,
+    export y: f32,
+    export width: f32,
+    export height: f32,
+    export minDepth: f32,
+    export maxDepth: f32,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkWaylandSurfaceCreateInfoKHR {
+    export sType: i32 = 1000006000,
+    export pNext: Option[*u8] = None,
+    export flags: u32 = 0,
+    export display: *mut u8,
+    export surface: *mut u8,
+}
+
+@layout(c)
+@derive(Copy)
+export struct VkWriteDescriptorSet {
+    export sType: i32 = 35,
+    export pNext: Option[*u8] = None,
+    export dstSet: VkDescriptorSet,
+    export dstBinding: u32,
+    export dstArrayElement: u32,
+    export descriptorCount: u32,
+    export descriptorType: i32,
+    export pImageInfo: *VkDescriptorImageInfo,
+    export pBufferInfo: *VkDescriptorBufferInfo,
+    export pTexelBufferView: *VkBufferView,
+}
+
+/// What is asked before there is an instance.
+@derive(CommandTable, Copy)
+export struct GlobalCommands {
+    export vkCreateInstance: extern fn(*VkInstanceCreateInfo, Option[*u8], *mut VkInstance) -> i32,
+    export vkEnumerateInstanceExtensionProperties: extern fn(
+        Option[*u8],
+        *mut u32,
+        Option[*mut VkExtensionProperties],
+    ) -> i32,
+    export vkEnumerateInstanceVersion: extern fn(*mut u32) -> i32,
+}
+
+/// What an instance of 1.4 is asked.
+@derive(CommandTable, Copy)
+export struct InstanceCommands {
+    export vkCreateDevice: extern fn(
+        VkPhysicalDevice,
+        *VkDeviceCreateInfo,
+        Option[*u8],
+        *mut VkDevice,
+    ) -> i32,
+    export vkDestroyInstance: extern fn(VkInstance, Option[*u8]),
+    export vkEnumerateDeviceExtensionProperties: extern fn(
+        VkPhysicalDevice,
+        Option[*u8],
+        *mut u32,
+        Option[*mut VkExtensionProperties],
+    ) -> i32,
+    export vkEnumeratePhysicalDevices: extern fn(
+        VkInstance,
+        *mut u32,
+        Option[*mut VkPhysicalDevice],
+    ) -> i32,
+    export vkGetDeviceProcAddr: extern fn(VkDevice, *u8) -> Option[*u8],
+    export vkGetPhysicalDeviceFeatures2: extern fn(
+        VkPhysicalDevice,
+        *mut VkPhysicalDeviceFeatures2,
+    ),
+    export vkGetPhysicalDeviceFormatProperties2: extern fn(
+        VkPhysicalDevice,
+        i32,
+        *mut VkFormatProperties2,
+    ),
+    export vkGetPhysicalDeviceMemoryProperties: extern fn(
+        VkPhysicalDevice,
+        *mut VkPhysicalDeviceMemoryProperties,
+    ),
+    export vkGetPhysicalDeviceProperties2: extern fn(
+        VkPhysicalDevice,
+        *mut VkPhysicalDeviceProperties2,
+    ),
+    export vkGetPhysicalDeviceQueueFamilyProperties: extern fn(
+        VkPhysicalDevice,
+        *mut u32,
+        Option[*mut VkQueueFamilyProperties],
+    ),
+}
+
+/// What an instance with `VK_KHR_surface` is asked.
+@derive(CommandTable, Copy)
+export struct SurfaceCommands {
+    export vkDestroySurfaceKHR: extern fn(VkInstance, VkSurfaceKHR, Option[*u8]),
+    export vkGetPhysicalDeviceSurfaceCapabilitiesKHR: extern fn(
+        VkPhysicalDevice,
+        VkSurfaceKHR,
+        *mut VkSurfaceCapabilitiesKHR,
+    ) -> i32,
+    export vkGetPhysicalDeviceSurfaceFormatsKHR: extern fn(
+        VkPhysicalDevice,
+        VkSurfaceKHR,
+        *mut u32,
+        Option[*mut VkSurfaceFormatKHR],
+    ) -> i32,
+    export vkGetPhysicalDeviceSurfacePresentModesKHR: extern fn(
+        VkPhysicalDevice,
+        VkSurfaceKHR,
+        *mut u32,
+        Option[*mut i32],
+    ) -> i32,
+    export vkGetPhysicalDeviceSurfaceSupportKHR: extern fn(
+        VkPhysicalDevice,
+        u32,
+        VkSurfaceKHR,
+        *mut u32,
+    ) -> i32,
+}
+
+/// What an instance with `VK_KHR_wayland_surface` is asked.
+@derive(CommandTable, Copy)
+export struct WaylandCommands {
+    export vkCreateWaylandSurfaceKHR: extern fn(
+        VkInstance,
+        *VkWaylandSurfaceCreateInfoKHR,
+        Option[*u8],
+        *mut VkSurfaceKHR,
+    ) -> i32,
+}
+
+/// What a device of 1.4 is asked.
+@derive(CommandTable, Copy)
+export struct DeviceCommands {
+    export vkAllocateCommandBuffers: extern fn(
+        VkDevice,
+        *VkCommandBufferAllocateInfo,
+        *mut VkCommandBuffer,
+    ) -> i32,
+    export vkAllocateDescriptorSets: extern fn(
+        VkDevice,
+        *VkDescriptorSetAllocateInfo,
+        *mut VkDescriptorSet,
+    ) -> i32,
+    export vkAllocateMemory: extern fn(
+        VkDevice,
+        *VkMemoryAllocateInfo,
+        Option[*u8],
+        *mut VkDeviceMemory,
+    ) -> i32,
+    export vkBeginCommandBuffer: extern fn(VkCommandBuffer, *VkCommandBufferBeginInfo) -> i32,
+    export vkBindBufferMemory: extern fn(VkDevice, VkBuffer, VkDeviceMemory, u64) -> i32,
+    export vkBindImageMemory: extern fn(VkDevice, VkImage, VkDeviceMemory, u64) -> i32,
+    export vkCmdBeginRendering: extern fn(VkCommandBuffer, *VkRenderingInfo),
+    export vkCmdBindDescriptorSets: extern fn(
+        VkCommandBuffer,
+        i32,
+        VkPipelineLayout,
+        u32,
+        u32,
+        *VkDescriptorSet,
+        u32,
+        Option[*u32],
+    ),
+    export vkCmdBindIndexBuffer: extern fn(VkCommandBuffer, VkBuffer, u64, i32),
+    export vkCmdBindPipeline: extern fn(VkCommandBuffer, i32, VkPipeline),
+    export vkCmdBlitImage: extern fn(
+        VkCommandBuffer,
+        VkImage,
+        i32,
+        VkImage,
+        i32,
+        u32,
+        *VkImageBlit,
+        i32,
+    ),
+    export vkCmdCopyBuffer: extern fn(VkCommandBuffer, VkBuffer, VkBuffer, u32, *VkBufferCopy),
+    export vkCmdCopyBufferToImage: extern fn(
+        VkCommandBuffer,
+        VkBuffer,
+        VkImage,
+        i32,
+        u32,
+        *VkBufferImageCopy,
+    ),
+    export vkCmdCopyImageToBuffer: extern fn(
+        VkCommandBuffer,
+        VkImage,
+        i32,
+        VkBuffer,
+        u32,
+        *VkBufferImageCopy,
+    ),
+    export vkCmdDispatch: extern fn(VkCommandBuffer, u32, u32, u32),
+    export vkCmdDispatchIndirect: extern fn(VkCommandBuffer, VkBuffer, u64),
+    export vkCmdDraw: extern fn(VkCommandBuffer, u32, u32, u32, u32),
+    export vkCmdDrawIndexed: extern fn(VkCommandBuffer, u32, u32, u32, i32, u32),
+    export vkCmdDrawIndexedIndirectCount: extern fn(
+        VkCommandBuffer,
+        VkBuffer,
+        u64,
+        VkBuffer,
+        u64,
+        u32,
+        u32,
+    ),
+    export vkCmdDrawIndirectCount: extern fn(
+        VkCommandBuffer,
+        VkBuffer,
+        u64,
+        VkBuffer,
+        u64,
+        u32,
+        u32,
+    ),
+    export vkCmdEndRendering: extern fn(VkCommandBuffer),
+    export vkCmdFillBuffer: extern fn(VkCommandBuffer, VkBuffer, u64, u64, u32),
+    export vkCmdPipelineBarrier2: extern fn(VkCommandBuffer, *VkDependencyInfo),
+    export vkCmdPushConstants: extern fn(VkCommandBuffer, VkPipelineLayout, u32, u32, u32, *u8),
+    export vkCmdSetScissor: extern fn(VkCommandBuffer, u32, u32, *VkRect2D),
+    export vkCmdSetViewport: extern fn(VkCommandBuffer, u32, u32, *VkViewport),
+    export vkCreateBuffer: extern fn(
+        VkDevice,
+        *VkBufferCreateInfo,
+        Option[*u8],
+        *mut VkBuffer,
+    ) -> i32,
+    export vkCreateCommandPool: extern fn(
+        VkDevice,
+        *VkCommandPoolCreateInfo,
+        Option[*u8],
+        *mut VkCommandPool,
+    ) -> i32,
+    export vkCreateComputePipelines: extern fn(
+        VkDevice,
+        VkPipelineCache,
+        u32,
+        *VkComputePipelineCreateInfo,
+        Option[*u8],
+        *mut VkPipeline,
+    ) -> i32,
+    export vkCreateDescriptorPool: extern fn(
+        VkDevice,
+        *VkDescriptorPoolCreateInfo,
+        Option[*u8],
+        *mut VkDescriptorPool,
+    ) -> i32,
+    export vkCreateDescriptorSetLayout: extern fn(
+        VkDevice,
+        *VkDescriptorSetLayoutCreateInfo,
+        Option[*u8],
+        *mut VkDescriptorSetLayout,
+    ) -> i32,
+    export vkCreateGraphicsPipelines: extern fn(
+        VkDevice,
+        VkPipelineCache,
+        u32,
+        *VkGraphicsPipelineCreateInfo,
+        Option[*u8],
+        *mut VkPipeline,
+    ) -> i32,
+    export vkCreateImage: extern fn(VkDevice, *VkImageCreateInfo, Option[*u8], *mut VkImage) -> i32,
+    export vkCreateImageView: extern fn(
+        VkDevice,
+        *VkImageViewCreateInfo,
+        Option[*u8],
+        *mut VkImageView,
+    ) -> i32,
+    export vkCreatePipelineLayout: extern fn(
+        VkDevice,
+        *VkPipelineLayoutCreateInfo,
+        Option[*u8],
+        *mut VkPipelineLayout,
+    ) -> i32,
+    export vkCreateSampler: extern fn(
+        VkDevice,
+        *VkSamplerCreateInfo,
+        Option[*u8],
+        *mut VkSampler,
+    ) -> i32,
+    export vkCreateSemaphore: extern fn(
+        VkDevice,
+        *VkSemaphoreCreateInfo,
+        Option[*u8],
+        *mut VkSemaphore,
+    ) -> i32,
+    export vkDestroyBuffer: extern fn(VkDevice, VkBuffer, Option[*u8]),
+    export vkDestroyCommandPool: extern fn(VkDevice, VkCommandPool, Option[*u8]),
+    export vkDestroyDescriptorPool: extern fn(VkDevice, VkDescriptorPool, Option[*u8]),
+    export vkDestroyDescriptorSetLayout: extern fn(VkDevice, VkDescriptorSetLayout, Option[*u8]),
+    export vkDestroyDevice: extern fn(VkDevice, Option[*u8]),
+    export vkDestroyImage: extern fn(VkDevice, VkImage, Option[*u8]),
+    export vkDestroyImageView: extern fn(VkDevice, VkImageView, Option[*u8]),
+    export vkDestroyPipeline: extern fn(VkDevice, VkPipeline, Option[*u8]),
+    export vkDestroyPipelineLayout: extern fn(VkDevice, VkPipelineLayout, Option[*u8]),
+    export vkDestroySampler: extern fn(VkDevice, VkSampler, Option[*u8]),
+    export vkDestroySemaphore: extern fn(VkDevice, VkSemaphore, Option[*u8]),
+    export vkDeviceWaitIdle: extern fn(VkDevice) -> i32,
+    export vkEndCommandBuffer: extern fn(VkCommandBuffer) -> i32,
+    export vkFreeMemory: extern fn(VkDevice, VkDeviceMemory, Option[*u8]),
+    export vkGetBufferDeviceAddress: extern fn(VkDevice, *VkBufferDeviceAddressInfo) -> u64,
+    export vkGetBufferMemoryRequirements: extern fn(VkDevice, VkBuffer, *mut VkMemoryRequirements),
+    export vkGetDeviceQueue: extern fn(VkDevice, u32, u32, *mut VkQueue),
+    export vkGetImageMemoryRequirements: extern fn(VkDevice, VkImage, *mut VkMemoryRequirements),
+    export vkGetSemaphoreCounterValue: extern fn(VkDevice, VkSemaphore, *mut u64) -> i32,
+    export vkMapMemory: extern fn(VkDevice, VkDeviceMemory, u64, u64, u32, *mut *mut u8) -> i32,
+    export vkQueueSubmit2: extern fn(VkQueue, u32, Option[*VkSubmitInfo2], VkFence) -> i32,
+    export vkResetCommandPool: extern fn(VkDevice, VkCommandPool, u32) -> i32,
+    export vkUpdateDescriptorSets: extern fn(
+        VkDevice,
+        u32,
+        Option[*VkWriteDescriptorSet],
+        u32,
+        Option[*VkCopyDescriptorSet],
+    ),
+    export vkWaitSemaphores: extern fn(VkDevice, *VkSemaphoreWaitInfo, u64) -> i32,
+}
+
+/// What a device with `VK_KHR_swapchain` is asked.
+@derive(CommandTable, Copy)
+export struct SwapchainCommands {
+    export vkAcquireNextImageKHR: extern fn(
+        VkDevice,
+        VkSwapchainKHR,
+        u64,
+        VkSemaphore,
+        VkFence,
+        *mut u32,
+    ) -> i32,
+    export vkCreateSwapchainKHR: extern fn(
+        VkDevice,
+        *VkSwapchainCreateInfoKHR,
+        Option[*u8],
+        *mut VkSwapchainKHR,
+    ) -> i32,
+    export vkDestroySwapchainKHR: extern fn(VkDevice, VkSwapchainKHR, Option[*u8]),
+    export vkGetSwapchainImagesKHR: extern fn(
+        VkDevice,
+        VkSwapchainKHR,
+        *mut u32,
+        Option[*mut VkImage],
+    ) -> i32,
+    export vkQueuePresentKHR: extern fn(VkQueue, *VkPresentInfoKHR) -> i32,
+}

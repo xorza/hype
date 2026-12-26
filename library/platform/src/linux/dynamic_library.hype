@@ -1,0 +1,17 @@
+//! A library that is opened as the program runs.
+
+@when(target.os == Os.Linux) module
+
+use core.target
+use core.target.Os
+
+// `libc.so.6` has them since glibc 2.34 and leads to it from this name, which musl answers to too.
+unsafe extern "libdl.so.2" fn dlopen(name: *u8, flags: i32) -> Option[*mut u8]
+unsafe extern "libdl.so.2" fn dlsym(library: *mut u8, name: *u8) -> Option[*u8]
+
+comptime RTLD_NOW = 2_i32
+
+/// The address of `name` in the library `file`, each of which ends with a zero. The library stays open.
+pub unsafe fn find(file: &Str, name: &Str) -> Option[*u8] {
+    unsafe { dlsym(dlopen(file.as_bytes().as_ptr(), RTLD_NOW)?, name.as_bytes().as_ptr()) }
+}

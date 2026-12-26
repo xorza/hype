@@ -1,0 +1,155 @@
+//! The system's Vulkan, opened as the program runs, so a machine without it gives an error where a program
+//! that names the library by `extern` would not start.
+
+use core.alloc.Heap
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use core.mem.size_of
+use core.panic.{assert, panic}
+use core.{slice, target}
+use core.string.String
+use linux.dynamic_library
+use vulkan.{InstanceCommands, VkDevice, VkInstance}
+
+/// Why there is no table of Vulkan's commands.
+@derive(Copy)
+export enum LoadError {
+    /// The machine has no Vulkan.
+    NoVulkan,
+    /// It lacks a command that its version, or an extension it was asked for, has.
+    NoCommand(name: &Str),
+    /// This library calls no Vulkan on this system yet.
+    NotSupported,
+}
+
+impl Show for LoadError {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .NoVulkan => out.write("the system has no Vulkan"),
+            .NoCommand(name) => out.write("the system's Vulkan has no `${name}`"),
+            .NotSupported => out.write("Vulkan is not called on this system yet"),
+        }
+    }
+}
+
+/// The library, which stays open until the program ends, as a driver may keep threads of its own.
+@derive(Copy)
+export struct Loader { instance_command: extern fn(VkInstance, *u8) -> Option[*u8] }
+
+impl Loader {
+    /// Runs what the drivers of the machine do as they are loaded.
+    export unsafe fn open() -> Result[Loader, LoadError] {
+        let found = comptime match target.os {
+            .Linux => unsafe {
+                dynamic_library.find("libvulkan.so.1\0", "vkGetInstanceProcAddr\0")
+            },
+            .Macos => fail LoadError.NotSupported,
+            .Windows => fail LoadError.NotSupported,
+        }
+        let address = found else { fail LoadError.NoVulkan }
+        Loader(instance_command: unsafe { as_function(address) })
+    }
+
+    /// A table of what `instance` is asked, which was made with the extension of the table, or the
+    /// `GlobalCommands`, of no instance.
+    export unsafe fn commands[T: CommandTable](
+        self: &Self,
+        heap: Heap,
+        instance: VkInstance,
+    ) -> Result[T, LoadError] from static {
+        let command = |name: *u8| unsafe { (self.instance_command)(instance, name) }
+        T.load(heap, &command)
+    }
+}
+
+/// A table of what `device` is asked, one of `instance`, which was made with the extension of the table.
+export unsafe fn device_commands[T: CommandTable](
+    heap: Heap,
+    instance: &InstanceCommands,
+    device: VkDevice,
+) -> Result[T, LoadError] from static {
+    let command = |name: *u8| unsafe { (instance.vkGetDeviceProcAddr)(device, name) }
+    T.load(heap, &command)
+}
+
+/// A struct whose fields are functions, each of the type that the function of its name has.
+export trait CommandTable {
+    fn load(heap: Heap, command: &fn(*u8) -> Option[*u8]) -> Result[Self, LoadError] from static {
+        Self(comptime for f in Self.fields { f.name: function(heap, f.name, command)? })
+    }
+}
+
+fn function[F](
+    heap: Heap,
+    name: &Str,
+    command: &fn(*u8) -> Option[*u8],
+) -> Result[F, LoadError] from name {
+    let ended = String.from(heap, "${name}\0")
+    let address = command(ended.as_str().as_bytes().as_ptr()) else {
+        fail LoadError.NoCommand(name)
+    }
+    // With no `Ok`, the type asked for would be the `Result`.
+    Ok(unsafe { as_function(address) })
+}
+
+/// The function at `address`, whose type the caller answers for.
+unsafe fn as_function[F](address: *u8) -> F {
+    assert(size_of[F]() == size_of[*u8]())
+    let at: **u8 = &address
+    unsafe { at.cast().read() }
+}
+
+@when(test)
+extern fn doubled(x: i32) -> i32 {
+    x * 2
+}
+
+@when(test)
+extern fn halved(x: i32) -> i32 {
+    x / 2
+}
+
+@when(test)
+fn address_of(function: extern fn(i32) -> i32) -> Option[*u8] {
+    let at: *extern fn(i32) -> i32 = &function
+    unsafe { at.cast().read() }
+}
+
+@when(test)
+@derive(CommandTable)
+struct TwoCommands { double: extern fn(i32) -> i32, halve: extern fn(i32) -> i32 }
+
+/// The text that a zero ends.
+@when(test)
+unsafe fn text(name: *u8) -> &Str {
+    mut len = 0_usize
+    unsafe {
+        while name.add(len).read() != 0 {
+            len += 1
+        }
+        Str.from_bytes_unchecked(slice.from_parts(name, len))
+    }
+}
+
+test "each command of a table is the one of its name" fn(heap: Heap) {
+    let command = |name: *u8| match unsafe { text(name) } {
+        "double" => address_of(doubled),
+        "halve" => address_of(halved),
+        _ => None,
+    }
+    let table = TwoCommands.load(heap, &command) catch error { panic("${error}") }
+    assert(unsafe { (table.double)(20) } == 40)
+    assert(unsafe { (table.halve)(20) } == 10)
+}
+
+test "a command that is not there is named" fn(heap: Heap) {
+    let command = |name: *u8| match unsafe { text(name) } {
+        "double" => address_of(doubled),
+        _ => None,
+    }
+    let error = match TwoCommands.load(heap, &command) {
+        Ok(_) => panic("half of the table is missing"),
+        Err(error) => String.from(heap, error),
+    }
+    assert(error.as_str() == "the system's Vulkan has no `halve`")
+}

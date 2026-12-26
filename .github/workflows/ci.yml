@@ -166,6 +166,32 @@ jobs:
       - if: ${{ !cancelled() }}
         run: tests/tls/timing.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/tls"
 
+  graphics:
+    name: graphics (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, ubuntu-26.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          repository: KhronosGroup/Vulkan-Headers
+          ref: v1.4.370
+          path: build/vulkan-headers
+      - run: sudo apt-get update && sudo apt-get install --yes libwayland-dev
+      - name: the compiler
+        run: |
+          (cd compiler/c && cmake --preset native && cmake --build --preset native --target bootstrap-c)
+          compiler/c/build/native/bootstrap-c build compiler/hype/driver --output "$RUNNER_TEMP/first"
+          "$RUNNER_TEMP/first" build compiler/hype/driver --output "$RUNNER_TEMP/hype"
+      - run: tests/platform/layouts.py "$RUNNER_TEMP/hype" "$RUNNER_TEMP/platform" --include build/vulkan-headers/include
+
   workflows:
     name: workflow checks
     runs-on: ubuntu-26.04

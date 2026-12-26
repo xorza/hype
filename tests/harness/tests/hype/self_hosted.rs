@@ -485,6 +485,7 @@ fn the_packages_of_the_repository_pass_their_tests() {
         "hype.std/",
         "hype.crypto/",
         "hype.tls/",
+        "hype.platform/",
         "hype.compiler/",
         "hype.sema/",
         "hype.ir/",
@@ -602,11 +603,14 @@ fn leave_out_members(root: &Path) {
         "tests/tls",
         "library/http",
         "tests/http",
+        "library/platform",
+        "tests/platform",
     ];
     let of_both = |line: &&str| !apart.iter().any(|folder| line.contains(folder));
     let kept: Vec<&str> = text.lines().filter(of_both).collect();
-    // Each package and its entry among the dependencies, two members of `tests/crypto`, three of `tests/tls` and two of `tests/http`.
-    assert_eq!(text.lines().count() - kept.len(), 13);
+    // Each package and its entry among the dependencies, two members of `tests/crypto`, three of `tests/tls`, two of `tests/http` and one
+    // of `tests/platform`.
+    assert_eq!(text.lines().count() - kept.len(), 16);
     fs::write(path, kept.join("\n")).unwrap();
 }
 

@@ -1,0 +1,252 @@
+//! libwayland's own functions: the connection, and what sends a request and takes an event of an object.
+//!
+//! They are called and the protocol is not spoken anew, as Vulkan takes this library's pointers.
+
+@when(target.os == Os.Linux) module
+
+use core.cmp.min
+use core.marker.Copy
+use core.panic.{assert, panic}
+use core.{ptr, slice, target}
+use core.target.Os
+use linux.wayland_protocol.{Object, WlRegistry}
+
+/// The connection to the compositor that `name` says, or the one of the environment. Of `None`, `errno` says why.
+export unsafe extern "libwayland-client.so.0" fn wl_display_connect(
+    name: Option[*u8],
+) -> Option[*mut u8]
+export unsafe extern "libwayland-client.so.0" fn wl_display_disconnect(display: *mut u8)
+export unsafe extern "libwayland-client.so.0" fn wl_display_get_fd(display: *mut u8) -> i32
+/// The code of the error that ended the connection, or 0.
+export unsafe extern "libwayland-client.so.0" fn wl_display_get_error(display: *mut u8) -> i32
+/// Calls the dispatchers of what was read, and gives how many events that were, or -1.
+export unsafe extern "libwayland-client.so.0" fn wl_display_dispatch_pending(
+    display: *mut u8,
+) -> i32
+/// Has this thread read next, or gives -1 where events are still to be dispatched.
+export unsafe extern "libwayland-client.so.0" fn wl_display_prepare_read(display: *mut u8) -> i32
+export unsafe extern "libwayland-client.so.0" fn wl_display_cancel_read(display: *mut u8)
+export unsafe extern "libwayland-client.so.0" fn wl_display_read_events(display: *mut u8) -> i32
+/// Sends what is written, and gives -1 where the system takes no more for now.
+export unsafe extern "libwayland-client.so.0" fn wl_display_flush(display: *mut u8) -> i32
+/// Waits until the compositor has done all it was asked, and dispatches what it said.
+export unsafe extern "libwayland-client.so.0" fn wl_display_roundtrip(display: *mut u8) -> i32
+
+pub unsafe extern "libwayland-client.so.0" fn wl_proxy_marshal_flags(
+    proxy: *mut u8,
+    opcode: u32,
+    interface: Option[*wl_interface],
+    version: u32,
+    flags: u32,
+    ...
+) -> Option[*mut u8]
+unsafe extern "libwayland-client.so.0" fn wl_proxy_add_dispatcher(
+    proxy: *mut u8,
+    dispatcher: Dispatcher,
+    implementation: Option[*mut u8],
+    data: *mut u8,
+) -> i32
+pub unsafe extern "libwayland-client.so.0" fn wl_proxy_destroy(proxy: *mut u8)
+pub unsafe extern "libwayland-client.so.0" fn wl_proxy_get_version(proxy: *mut u8) -> u32
+unsafe extern "libwayland-client.so.0" fn wl_proxy_get_user_data(proxy: *mut u8) -> Option[*mut u8]
+
+pub comptime WL_MARSHAL_FLAG_DESTROY = 1_u32
+
+/// What is called with each event of an object: the number that `listen` gave it, the object, which of its
+/// events it is, and what the event holds. It gives 0.
+export comptime Dispatcher = extern fn(
+    Option[*mut u8],
+    *mut u8,
+    u32,
+    *wl_message,
+    *wl_argument,
+) -> i32
+
+@layout(c)
+@derive(Copy)
+export struct wl_interface {
+    export name: *u8,
+    export version: i32,
+    export method_count: i32,
+    export methods: *wl_message,
+    export event_count: i32,
+    export events: *wl_message,
+}
+
+@layout(c)
+@derive(Copy)
+export struct wl_message {
+    export name: *u8,
+    export signature: *u8,
+    export types: *Option[*wl_interface],
+}
+
+@layout(c)
+@derive(Copy)
+export struct wl_array { export size: usize, export alloc: usize, export data: Option[*mut u8] }
+
+/// A union, by its word.
+@layout(c)
+@derive(Copy)
+export struct wl_argument { export word: u64 }
+
+impl wl_array {
+    /// The numbers it holds, which last as long as its event.
+    export unsafe fn numbers(self: &Self) -> &[u32] {
+        match self.data {
+            Some(data) => unsafe { slice.from_parts(data.cast(), self.size / 4) },
+            None => &[],
+        }
+    }
+}
+
+impl wl_argument {
+    pub fn as_i32(self: Self) -> i32 {
+        i32.wrapping_from(self.word)
+    }
+
+    pub fn as_u32(self: Self) -> u32 {
+        u32.wrapping_from(self.word)
+    }
+
+    /// A number of 24 bits before the point and 8 after it.
+    pub fn as_fixed(self: Self) -> f64 {
+        f64.from(self.as_i32()) / 256.0
+    }
+
+    pub fn as_optional_mut(self: Self) -> Option[*mut u8] {
+        ptr.from_address(usize.from(self.word))
+    }
+
+    pub fn as_optional(self: Self) -> Option[*u8] {
+        match self.as_optional_mut() {
+            Some(pointer) => {
+                let pointer: *u8 = pointer
+                Some(pointer)
+            },
+            None => None,
+        }
+    }
+
+    pub fn as_pointer(self: Self) -> *u8 {
+        self.as_optional() else { panic("the compositor sent no text where there is always one") }
+    }
+
+    pub fn as_array(self: Self) -> *wl_array {
+        self.as_pointer().cast()
+    }
+}
+
+/// A number as `wl_argument.as_fixed` reads it, the nearest there is.
+pub fn to_fixed(number: f64) -> i32 {
+    i32.from((number * 256.0).round())
+}
+
+/// A message of an interface, whose texts end with a zero.
+pub fn message(name: &Str, signature: &Str, types: &[Option[*wl_interface]]) -> wl_message {
+    wl_message(
+        name: name.as_bytes().as_ptr(),
+        signature: signature.as_bytes().as_ptr(),
+        types: types.as_ptr(),
+    )
+}
+
+pub fn interface(
+    name: &Str,
+    version: i32,
+    methods: &[wl_message],
+    events: &[wl_message],
+) -> wl_interface {
+    wl_interface(
+        name: name.as_bytes().as_ptr(),
+        version:,
+        method_count: i32.from(methods.len()),
+        methods: methods.as_ptr(),
+        event_count: i32.from(events.len()),
+        events: events.as_ptr(),
+    )
+}
+
+pub fn some(interface: &wl_interface) -> Option[*wl_interface] {
+    let interface: *wl_interface = interface
+    Some(interface)
+}
+
+/// The object a request made: there is none only where the machine has no memory left.
+pub fn made(proxy: Option[*mut u8]) -> *mut u8 {
+    proxy else { panic("libwayland has no memory for an object") }
+}
+
+/// The kind that `listen` gave the object of an event to its dispatcher.
+export fn kind_of(implementation: Option[*mut u8]) -> usize {
+    match implementation {
+        Some(kind) => kind.address(),
+        None => 0,
+    }
+}
+
+/// Has `dispatcher` called with each event of `object`, given its `kind`, and keeps `data` with it. Once for each.
+export unsafe fn listen[T: Object](object: T, dispatcher: Dispatcher, data: *mut u8) {
+    let is_first = unsafe {
+        wl_proxy_add_dispatcher(object.proxy(), dispatcher, ptr.from_address(T.kind()), data) == 0
+    }
+    assert(is_first)
+}
+
+/// What `listen` keeps with `object`.
+export unsafe fn data_of[T: Object](object: T) -> Option[*mut u8] {
+    unsafe { wl_proxy_get_user_data(object.proxy()) }
+}
+
+/// An object for the global `name` of the registry, of the newest version that both ends know, where it has `version`.
+export unsafe fn bind[T: Object](registry: WlRegistry, name: u32, version: u32) -> T {
+    let interface = T.interface()
+    let version = min(version, T.version_max())
+    unsafe {
+        T.from_proxy(
+            made(
+                wl_proxy_marshal_flags(
+                    registry.proxy,
+                    0,
+                    some(interface),
+                    version,
+                    0,
+                    name,
+                    interface.name,
+                    version,
+                    0_u32,
+                ),
+            ),
+        )
+    }
+}
+
+test "the word of an argument is read as each type" {
+    let word = |word: u64| wl_argument(word:)
+    assert(word(0xffff_ffff).as_i32() == -1)
+    assert(word(0xffff_ffff).as_u32() == 0xffff_ffff)
+    // What C leaves in the other half of the word is nothing.
+    assert(word(0x1234_5678_0000_0007).as_i32() == 7)
+    assert(word(0x1234_5678_0000_0007).as_u32() == 7)
+    assert(word(256).as_fixed() == 1.0)
+    // -384 is -1.5 * 256.
+    assert(word(0xffff_fe80).as_fixed() == -1.5)
+    assert(word(0).as_optional() is None)
+    assert(word(16).as_pointer().address() == 16)
+}
+
+test "a number goes over the wire as the nearest that it has" {
+    assert(to_fixed(1.0) == 256)
+    assert(to_fixed(-1.5) == -384)
+    assert(to_fixed(0.0) == 0)
+    // 0.1 * 256 is 25.6.
+    assert(to_fixed(0.1) == 26)
+}
+
+test "an array holds as many numbers as its bytes make" {
+    mut held = [5_u32, 6, 7]
+    let data: *mut Array[u32, 3] = &mut held
+    let array = wl_array(size: 8, alloc: 12, data: Some(data.cast()))
+    assert(unsafe { array.numbers() } == &[5, 6])
+    assert(unsafe { wl_array(size: 0, alloc: 0, data: None).numbers() }.is_empty())
+}

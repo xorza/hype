@@ -4,6 +4,7 @@ members = [
     "library/crypto",
     "library/tls",
     "library/http",
+    "library/platform",
     "compiler/hype/collections",
     "compiler/hype/source",
     "compiler/hype/target",
@@ -27,12 +28,14 @@ members = [
     "tests/tls/harness",
     "tests/http/client",
     "tests/http/server",
+    "tests/platform/layouts",
 ]
 dependencies = (
     std: (path: "library/std"),
     crypto: (path: "library/crypto"),
     tls: (path: "library/tls"),
     http: (path: "library/http"),
+    platform: (path: "library/platform"),
     collections: (path: "compiler/hype/collections"),
     source: (path: "compiler/hype/source"),
     target: (path: "compiler/hype/target"),

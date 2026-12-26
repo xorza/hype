@@ -1,0 +1,3109 @@
+//! The protocols of Wayland, as `wayland` 1.26.0 and `wayland-protocols` 1.50 have them: an object as a struct of its own,
+//! whose methods are its requests, and its events as an enum.
+//!
+//! A method is given an object that is there, of a version that has the request, and an object ends with its `destroy` or
+//! `release`. An argument that is a text ends with a zero.
+//!
+//! Written by `wayland.py`, which says what is taken: not to be changed by hand.
+
+@when(target.os == Os.Linux) module
+
+use core.marker.Copy
+use core.panic.unreachable
+use core.target
+use core.target.Os
+use linux.wayland.{
+    WL_MARSHAL_FLAG_DESTROY, interface, made, message, some, to_fixed, wl_argument, wl_array,
+    wl_interface, wl_message, wl_proxy_destroy, wl_proxy_get_version, wl_proxy_marshal_flags,
+}
+
+/// The interfaces of the arguments of a message, where C looks none up.
+comptime NO_TYPES: Array[Option[*wl_interface], 8] = Array.filled(None)
+
+export comptime WL_DATA_DEVICE_MANAGER_DND_ACTION_NONE: u32 = 0
+export comptime WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY: u32 = 1
+export comptime WL_DATA_DEVICE_MANAGER_DND_ACTION_MOVE: u32 = 2
+export comptime WL_DATA_DEVICE_MANAGER_DND_ACTION_ASK: u32 = 4
+
+export comptime WL_KEYBOARD_KEY_STATE_RELEASED: u32 = 0
+export comptime WL_KEYBOARD_KEY_STATE_PRESSED: u32 = 1
+export comptime WL_KEYBOARD_KEY_STATE_REPEATED: u32 = 2
+
+export comptime WL_KEYBOARD_KEYMAP_FORMAT_NO_KEYMAP: u32 = 0
+export comptime WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1: u32 = 1
+
+export comptime WL_OUTPUT_MODE_CURRENT: u32 = 1
+export comptime WL_OUTPUT_MODE_PREFERRED: u32 = 2
+
+export comptime WL_OUTPUT_TRANSFORM_NORMAL: u32 = 0
+export comptime WL_OUTPUT_TRANSFORM_90: u32 = 1
+export comptime WL_OUTPUT_TRANSFORM_180: u32 = 2
+export comptime WL_OUTPUT_TRANSFORM_270: u32 = 3
+export comptime WL_OUTPUT_TRANSFORM_FLIPPED: u32 = 4
+export comptime WL_OUTPUT_TRANSFORM_FLIPPED_90: u32 = 5
+export comptime WL_OUTPUT_TRANSFORM_FLIPPED_180: u32 = 6
+export comptime WL_OUTPUT_TRANSFORM_FLIPPED_270: u32 = 7
+
+export comptime WL_POINTER_AXIS_VERTICAL_SCROLL: u32 = 0
+export comptime WL_POINTER_AXIS_HORIZONTAL_SCROLL: u32 = 1
+
+export comptime WL_POINTER_AXIS_SOURCE_WHEEL: u32 = 0
+export comptime WL_POINTER_AXIS_SOURCE_FINGER: u32 = 1
+export comptime WL_POINTER_AXIS_SOURCE_CONTINUOUS: u32 = 2
+export comptime WL_POINTER_AXIS_SOURCE_WHEEL_TILT: u32 = 3
+
+export comptime WL_POINTER_BUTTON_STATE_RELEASED: u32 = 0
+export comptime WL_POINTER_BUTTON_STATE_PRESSED: u32 = 1
+
+export comptime WL_SEAT_CAPABILITY_POINTER: u32 = 1
+export comptime WL_SEAT_CAPABILITY_KEYBOARD: u32 = 2
+export comptime WL_SEAT_CAPABILITY_TOUCH: u32 = 4
+
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT: u32 = 1
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CONTEXT_MENU: u32 = 2
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_HELP: u32 = 3
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER: u32 = 4
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_PROGRESS: u32 = 5
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_WAIT: u32 = 6
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CELL: u32 = 7
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_CROSSHAIR: u32 = 8
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_TEXT: u32 = 9
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_VERTICAL_TEXT: u32 = 10
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_ALIAS: u32 = 11
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_COPY: u32 = 12
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_MOVE: u32 = 13
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NO_DROP: u32 = 14
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NOT_ALLOWED: u32 = 15
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRAB: u32 = 16
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_GRABBING: u32 = 17
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_E_RESIZE: u32 = 18
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_N_RESIZE: u32 = 19
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NE_RESIZE: u32 = 20
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NW_RESIZE: u32 = 21
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_S_RESIZE: u32 = 22
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_SE_RESIZE: u32 = 23
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_SW_RESIZE: u32 = 24
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_W_RESIZE: u32 = 25
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_EW_RESIZE: u32 = 26
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NS_RESIZE: u32 = 27
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NESW_RESIZE: u32 = 28
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_NWSE_RESIZE: u32 = 29
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_COL_RESIZE: u32 = 30
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_ROW_RESIZE: u32 = 31
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_ALL_SCROLL: u32 = 32
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_ZOOM_IN: u32 = 33
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_ZOOM_OUT: u32 = 34
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DND_ASK: u32 = 35
+export comptime WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_ALL_RESIZE: u32 = 36
+
+export comptime XDG_TOPLEVEL_RESIZE_EDGE_NONE: u32 = 0
+export comptime XDG_TOPLEVEL_RESIZE_EDGE_TOP: u32 = 1
+export comptime XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM: u32 = 2
+export comptime XDG_TOPLEVEL_RESIZE_EDGE_LEFT: u32 = 4
+export comptime XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT: u32 = 5
+export comptime XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT: u32 = 6
+export comptime XDG_TOPLEVEL_RESIZE_EDGE_RIGHT: u32 = 8
+export comptime XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT: u32 = 9
+export comptime XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT: u32 = 10
+
+export comptime XDG_TOPLEVEL_STATE_MAXIMIZED: u32 = 1
+export comptime XDG_TOPLEVEL_STATE_FULLSCREEN: u32 = 2
+export comptime XDG_TOPLEVEL_STATE_RESIZING: u32 = 3
+export comptime XDG_TOPLEVEL_STATE_ACTIVATED: u32 = 4
+export comptime XDG_TOPLEVEL_STATE_TILED_LEFT: u32 = 5
+export comptime XDG_TOPLEVEL_STATE_TILED_RIGHT: u32 = 6
+export comptime XDG_TOPLEVEL_STATE_TILED_TOP: u32 = 7
+export comptime XDG_TOPLEVEL_STATE_TILED_BOTTOM: u32 = 8
+export comptime XDG_TOPLEVEL_STATE_SUSPENDED: u32 = 9
+export comptime XDG_TOPLEVEL_STATE_CONSTRAINED_LEFT: u32 = 10
+export comptime XDG_TOPLEVEL_STATE_CONSTRAINED_RIGHT: u32 = 11
+export comptime XDG_TOPLEVEL_STATE_CONSTRAINED_TOP: u32 = 12
+export comptime XDG_TOPLEVEL_STATE_CONSTRAINED_BOTTOM: u32 = 13
+
+export comptime XDG_TOPLEVEL_WM_CAPABILITIES_WINDOW_MENU: u32 = 1
+export comptime XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE: u32 = 2
+export comptime XDG_TOPLEVEL_WM_CAPABILITIES_FULLSCREEN: u32 = 3
+export comptime XDG_TOPLEVEL_WM_CAPABILITIES_MINIMIZE: u32 = 4
+
+export comptime ZWP_TEXT_INPUT_V3_CHANGE_CAUSE_INPUT_METHOD: u32 = 0
+export comptime ZWP_TEXT_INPUT_V3_CHANGE_CAUSE_OTHER: u32 = 1
+
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_HINT_NONE: u32 = 0
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_HINT_COMPLETION: u32 = 1
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_HINT_SPELLCHECK: u32 = 2
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_HINT_AUTO_CAPITALIZATION: u32 = 4
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_HINT_LOWERCASE: u32 = 8
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_HINT_UPPERCASE: u32 = 16
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_HINT_TITLECASE: u32 = 32
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_HINT_HIDDEN_TEXT: u32 = 64
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_HINT_SENSITIVE_DATA: u32 = 128
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_HINT_LATIN: u32 = 256
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_HINT_MULTILINE: u32 = 512
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_HINT_ON_SCREEN_INPUT_PROVIDED: u32 = 1024
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_HINT_NO_EMOJI: u32 = 2048
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_HINT_PREEDIT_SHOWN: u32 = 4096
+
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_NORMAL: u32 = 0
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_ALPHA: u32 = 1
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_DIGITS: u32 = 2
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_NUMBER: u32 = 3
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_PHONE: u32 = 4
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_URL: u32 = 5
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_EMAIL: u32 = 6
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_NAME: u32 = 7
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_PASSWORD: u32 = 8
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_PIN: u32 = 9
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_DATE: u32 = 10
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_TIME: u32 = 11
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_DATETIME: u32 = 12
+export comptime ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_TERMINAL: u32 = 13
+
+export comptime ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE: u32 = 1
+export comptime ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE: u32 = 2
+
+comptime WL_CALLBACK_EVENTS: Array[wl_message, 1] = [message("done\0", "u\0", &NO_TYPES)]
+comptime WL_CALLBACK: wl_interface = interface("wl_callback\0", 1, &[], &WL_CALLBACK_EVENTS)
+
+@derive(Copy)
+export struct WlCallback { export proxy: *mut u8 }
+
+impl Object for WlCallback {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WlCallback {
+        WlCallback(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WL_CALLBACK
+    }
+
+    fn kind() -> usize {
+        1
+    }
+
+    fn version_max() -> u32 {
+        1
+    }
+}
+
+impl WlCallback {
+    /// Ends it here alone, as the protocol has no word for it.
+    export unsafe fn destroy(self: Self) {
+        unsafe { wl_proxy_destroy(self.proxy) }
+    }
+}
+
+@derive(Copy)
+export enum WlCallbackEvent { Done(callback_data: u32) }
+
+impl WlCallbackEvent {
+    unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlCallbackEvent {
+        unsafe {
+            match opcode {
+                0 => WlCallbackEvent.Done(arguments.add(0).read().as_u32()),
+                _ => unreachable(),
+            }
+        }
+    }
+}
+
+comptime WL_COMPOSITOR_REQUESTS: Array[wl_message, 3] = [
+    message("create_surface\0", "n\0", &NO_TYPES),
+    message("create_region\0", "n\0", &NO_TYPES),
+    message("release\0", "7\0", &NO_TYPES),
+]
+comptime WL_COMPOSITOR: wl_interface = interface("wl_compositor\0", 7, &WL_COMPOSITOR_REQUESTS, &[])
+
+@derive(Copy)
+export struct WlCompositor { export proxy: *mut u8 }
+
+impl Object for WlCompositor {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WlCompositor {
+        WlCompositor(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WL_COMPOSITOR
+    }
+
+    fn kind() -> usize {
+        2
+    }
+
+    fn version_max() -> u32 {
+        6
+    }
+}
+
+impl WlCompositor {
+    export unsafe fn create_surface(self: Self) -> WlSurface {
+        unsafe {
+            WlSurface(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        0,
+                        some(&WL_SURFACE),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                    ),
+                ),
+            )
+        }
+    }
+}
+
+comptime NEW_WL_DATA_OFFER: Array[Option[*wl_interface], 1] = [some(&WL_DATA_OFFER)]
+comptime WL_DATA_DEVICE_REQUESTS: Array[wl_message, 3] = [
+    message("start_drag\0", "?oo?ou\0", &NO_TYPES),
+    message("set_selection\0", "?ou\0", &NO_TYPES),
+    message("release\0", "2\0", &NO_TYPES),
+]
+comptime WL_DATA_DEVICE_EVENTS: Array[wl_message, 6] = [
+    message("data_offer\0", "n\0", &NEW_WL_DATA_OFFER),
+    message("enter\0", "uoff?o\0", &NO_TYPES),
+    message("leave\0", "\0", &NO_TYPES),
+    message("motion\0", "uff\0", &NO_TYPES),
+    message("drop\0", "\0", &NO_TYPES),
+    message("selection\0", "?o\0", &NO_TYPES),
+]
+comptime WL_DATA_DEVICE: wl_interface = interface(
+    "wl_data_device\0",
+    4,
+    &WL_DATA_DEVICE_REQUESTS,
+    &WL_DATA_DEVICE_EVENTS,
+)
+
+@derive(Copy)
+export struct WlDataDevice { export proxy: *mut u8 }
+
+impl Object for WlDataDevice {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WlDataDevice {
+        WlDataDevice(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WL_DATA_DEVICE
+    }
+
+    fn kind() -> usize {
+        3
+    }
+
+    fn version_max() -> u32 {
+        3
+    }
+}
+
+impl WlDataDevice {
+    export unsafe fn start_drag(
+        self: Self,
+        source: Option[WlDataSource],
+        origin: WlSurface,
+        icon: Option[WlSurface],
+        serial: u32,
+    ) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                proxy_of(source),
+                origin.proxy,
+                proxy_of(icon),
+                serial,
+            )
+        }.drop()
+    }
+
+    export unsafe fn set_selection(self: Self, source: Option[WlDataSource], serial: u32) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                1,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                proxy_of(source),
+                serial,
+            )
+        }.drop()
+    }
+
+    export unsafe fn release(self: Self) {
+        unsafe {
+            if wl_proxy_get_version(self.proxy) >= 2 {
+                wl_proxy_marshal_flags(
+                    self.proxy,
+                    2,
+                    None,
+                    wl_proxy_get_version(self.proxy),
+                    WL_MARSHAL_FLAG_DESTROY,
+                ).drop()
+            } else {
+                wl_proxy_destroy(self.proxy)
+            }
+        }
+    }
+}
+
+@derive(Copy)
+export enum WlDataDeviceEvent {
+    DataOffer(id: Option[WlDataOffer]),
+    Enter(serial: u32, surface: Option[WlSurface], x: f64, y: f64, id: Option[WlDataOffer]),
+    Leave,
+    Motion(time: u32, x: f64, y: f64),
+    Drop,
+    Selection(id: Option[WlDataOffer]),
+}
+
+impl WlDataDeviceEvent {
+    unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlDataDeviceEvent {
+        unsafe {
+            match opcode {
+                0 => WlDataDeviceEvent.DataOffer(match arguments.add(0).read().as_optional_mut() {
+                    Some(proxy) => Some(WlDataOffer(proxy:)),
+                    None => None,
+                }),
+                1 => WlDataDeviceEvent.Enter(
+                    serial: arguments.add(0).read().as_u32(),
+                    surface: match arguments.add(1).read().as_optional_mut() {
+                        Some(proxy) => Some(WlSurface(proxy:)),
+                        None => None,
+                    },
+                    x: arguments.add(2).read().as_fixed(),
+                    y: arguments.add(3).read().as_fixed(),
+                    id: match arguments.add(4).read().as_optional_mut() {
+                        Some(proxy) => Some(WlDataOffer(proxy:)),
+                        None => None,
+                    },
+                ),
+                2 => WlDataDeviceEvent.Leave,
+                3 => WlDataDeviceEvent.Motion(
+                    time: arguments.add(0).read().as_u32(),
+                    x: arguments.add(1).read().as_fixed(),
+                    y: arguments.add(2).read().as_fixed(),
+                ),
+                4 => WlDataDeviceEvent.Drop,
+                5 => WlDataDeviceEvent.Selection(match arguments.add(0).read().as_optional_mut() {
+                    Some(proxy) => Some(WlDataOffer(proxy:)),
+                    None => None,
+                }),
+                _ => unreachable(),
+            }
+        }
+    }
+}
+
+comptime WL_DATA_DEVICE_MANAGER_REQUESTS: Array[wl_message, 3] = [
+    message("create_data_source\0", "n\0", &NO_TYPES),
+    message("get_data_device\0", "no\0", &NO_TYPES),
+    message("release\0", "4\0", &NO_TYPES),
+]
+comptime WL_DATA_DEVICE_MANAGER: wl_interface = interface(
+    "wl_data_device_manager\0",
+    4,
+    &WL_DATA_DEVICE_MANAGER_REQUESTS,
+    &[],
+)
+
+@derive(Copy)
+export struct WlDataDeviceManager { export proxy: *mut u8 }
+
+impl Object for WlDataDeviceManager {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WlDataDeviceManager {
+        WlDataDeviceManager(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WL_DATA_DEVICE_MANAGER
+    }
+
+    fn kind() -> usize {
+        4
+    }
+
+    fn version_max() -> u32 {
+        3
+    }
+}
+
+impl WlDataDeviceManager {
+    export unsafe fn create_data_source(self: Self) -> WlDataSource {
+        unsafe {
+            WlDataSource(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        0,
+                        some(&WL_DATA_SOURCE),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                    ),
+                ),
+            )
+        }
+    }
+
+    export unsafe fn get_data_device(self: Self, seat: WlSeat) -> WlDataDevice {
+        unsafe {
+            WlDataDevice(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&WL_DATA_DEVICE),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                        seat.proxy,
+                    ),
+                ),
+            )
+        }
+    }
+}
+
+comptime WL_DATA_OFFER_REQUESTS: Array[wl_message, 5] = [
+    message("accept\0", "u?s\0", &NO_TYPES),
+    message("receive\0", "sh\0", &NO_TYPES),
+    message("destroy\0", "\0", &NO_TYPES),
+    message("finish\0", "3\0", &NO_TYPES),
+    message("set_actions\0", "3uu\0", &NO_TYPES),
+]
+comptime WL_DATA_OFFER_EVENTS: Array[wl_message, 3] = [
+    message("offer\0", "s\0", &NO_TYPES),
+    message("source_actions\0", "3u\0", &NO_TYPES),
+    message("action\0", "3u\0", &NO_TYPES),
+]
+comptime WL_DATA_OFFER: wl_interface = interface(
+    "wl_data_offer\0",
+    4,
+    &WL_DATA_OFFER_REQUESTS,
+    &WL_DATA_OFFER_EVENTS,
+)
+
+@derive(Copy)
+export struct WlDataOffer { export proxy: *mut u8 }
+
+impl Object for WlDataOffer {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WlDataOffer {
+        WlDataOffer(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WL_DATA_OFFER
+    }
+
+    fn kind() -> usize {
+        5
+    }
+
+    fn version_max() -> u32 {
+        3
+    }
+}
+
+impl WlDataOffer {
+    export unsafe fn accept(self: Self, serial: u32, mime_type: Option[*u8]) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                serial,
+                mime_type,
+            )
+        }.drop()
+    }
+
+    export unsafe fn receive(self: Self, mime_type: *u8, fd: i32) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                1,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                mime_type,
+                fd,
+            )
+        }.drop()
+    }
+
+    export unsafe fn destroy(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                2,
+                None,
+                wl_proxy_get_version(self.proxy),
+                WL_MARSHAL_FLAG_DESTROY,
+            )
+        }.drop()
+    }
+
+    /// Since version 3.
+    export unsafe fn finish(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(self.proxy, 3, None, wl_proxy_get_version(self.proxy), 0)
+        }.drop()
+    }
+
+    /// Since version 3.
+    export unsafe fn set_actions(self: Self, dnd_actions: u32, preferred_action: u32) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                4,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                dnd_actions,
+                preferred_action,
+            )
+        }.drop()
+    }
+}
+
+@derive(Copy)
+export enum WlDataOfferEvent {
+    Offer(mime_type: *u8),
+    SourceActions(source_actions: u32),
+    Action(dnd_action: u32),
+}
+
+impl WlDataOfferEvent {
+    unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlDataOfferEvent {
+        unsafe {
+            match opcode {
+                0 => WlDataOfferEvent.Offer(arguments.add(0).read().as_pointer()),
+                1 => WlDataOfferEvent.SourceActions(arguments.add(0).read().as_u32()),
+                2 => WlDataOfferEvent.Action(arguments.add(0).read().as_u32()),
+                _ => unreachable(),
+            }
+        }
+    }
+}
+
+comptime WL_DATA_SOURCE_REQUESTS: Array[wl_message, 3] = [
+    message("offer\0", "s\0", &NO_TYPES),
+    message("destroy\0", "\0", &NO_TYPES),
+    message("set_actions\0", "3u\0", &NO_TYPES),
+]
+comptime WL_DATA_SOURCE_EVENTS: Array[wl_message, 6] = [
+    message("target\0", "?s\0", &NO_TYPES),
+    message("send\0", "sh\0", &NO_TYPES),
+    message("cancelled\0", "\0", &NO_TYPES),
+    message("dnd_drop_performed\0", "3\0", &NO_TYPES),
+    message("dnd_finished\0", "3\0", &NO_TYPES),
+    message("action\0", "3u\0", &NO_TYPES),
+]
+comptime WL_DATA_SOURCE: wl_interface = interface(
+    "wl_data_source\0",
+    4,
+    &WL_DATA_SOURCE_REQUESTS,
+    &WL_DATA_SOURCE_EVENTS,
+)
+
+@derive(Copy)
+export struct WlDataSource { export proxy: *mut u8 }
+
+impl Object for WlDataSource {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WlDataSource {
+        WlDataSource(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WL_DATA_SOURCE
+    }
+
+    fn kind() -> usize {
+        6
+    }
+
+    fn version_max() -> u32 {
+        3
+    }
+}
+
+impl WlDataSource {
+    export unsafe fn offer(self: Self, mime_type: *u8) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                mime_type,
+            )
+        }.drop()
+    }
+
+    export unsafe fn destroy(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                1,
+                None,
+                wl_proxy_get_version(self.proxy),
+                WL_MARSHAL_FLAG_DESTROY,
+            )
+        }.drop()
+    }
+
+    /// Since version 3.
+    export unsafe fn set_actions(self: Self, dnd_actions: u32) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                2,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                dnd_actions,
+            )
+        }.drop()
+    }
+}
+
+@derive(Copy)
+export enum WlDataSourceEvent {
+    Target(mime_type: Option[*u8]),
+    Send(mime_type: *u8, fd: i32),
+    Cancelled,
+    DndDropPerformed,
+    DndFinished,
+    Action(dnd_action: u32),
+}
+
+impl WlDataSourceEvent {
+    unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlDataSourceEvent {
+        unsafe {
+            match opcode {
+                0 => WlDataSourceEvent.Target(arguments.add(0).read().as_optional()),
+                1 => WlDataSourceEvent.Send(
+                    mime_type: arguments.add(0).read().as_pointer(),
+                    fd: arguments.add(1).read().as_i32(),
+                ),
+                2 => WlDataSourceEvent.Cancelled,
+                3 => WlDataSourceEvent.DndDropPerformed,
+                4 => WlDataSourceEvent.DndFinished,
+                5 => WlDataSourceEvent.Action(arguments.add(0).read().as_u32()),
+                _ => unreachable(),
+            }
+        }
+    }
+}
+
+comptime WL_DISPLAY_REQUESTS: Array[wl_message, 2] = [
+    message("sync\0", "n\0", &NO_TYPES),
+    message("get_registry\0", "n\0", &NO_TYPES),
+]
+comptime WL_DISPLAY_EVENTS: Array[wl_message, 2] = [
+    message("error\0", "ous\0", &NO_TYPES),
+    message("delete_id\0", "u\0", &NO_TYPES),
+]
+comptime WL_DISPLAY: wl_interface = interface(
+    "wl_display\0",
+    1,
+    &WL_DISPLAY_REQUESTS,
+    &WL_DISPLAY_EVENTS,
+)
+
+@derive(Copy)
+export struct WlDisplay { export proxy: *mut u8 }
+
+impl Object for WlDisplay {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WlDisplay {
+        WlDisplay(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WL_DISPLAY
+    }
+
+    fn kind() -> usize {
+        7
+    }
+
+    fn version_max() -> u32 {
+        1
+    }
+}
+
+impl WlDisplay {
+    export unsafe fn sync(self: Self) -> WlCallback {
+        unsafe {
+            WlCallback(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        0,
+                        some(&WL_CALLBACK),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                    ),
+                ),
+            )
+        }
+    }
+
+    export unsafe fn get_registry(self: Self) -> WlRegistry {
+        unsafe {
+            WlRegistry(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&WL_REGISTRY),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                    ),
+                ),
+            )
+        }
+    }
+}
+
+comptime WL_KEYBOARD_REQUESTS: Array[wl_message, 1] = [message("release\0", "3\0", &NO_TYPES)]
+comptime WL_KEYBOARD_EVENTS: Array[wl_message, 6] = [
+    message("keymap\0", "uhu\0", &NO_TYPES),
+    message("enter\0", "uoa\0", &NO_TYPES),
+    message("leave\0", "uo\0", &NO_TYPES),
+    message("key\0", "uuuu\0", &NO_TYPES),
+    message("modifiers\0", "uuuuu\0", &NO_TYPES),
+    message("repeat_info\0", "4ii\0", &NO_TYPES),
+]
+comptime WL_KEYBOARD: wl_interface = interface(
+    "wl_keyboard\0",
+    11,
+    &WL_KEYBOARD_REQUESTS,
+    &WL_KEYBOARD_EVENTS,
+)
+
+@derive(Copy)
+export struct WlKeyboard { export proxy: *mut u8 }
+
+impl Object for WlKeyboard {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WlKeyboard {
+        WlKeyboard(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WL_KEYBOARD
+    }
+
+    fn kind() -> usize {
+        8
+    }
+
+    fn version_max() -> u32 {
+        9
+    }
+}
+
+impl WlKeyboard {
+    export unsafe fn release(self: Self) {
+        unsafe {
+            if wl_proxy_get_version(self.proxy) >= 3 {
+                wl_proxy_marshal_flags(
+                    self.proxy,
+                    0,
+                    None,
+                    wl_proxy_get_version(self.proxy),
+                    WL_MARSHAL_FLAG_DESTROY,
+                ).drop()
+            } else {
+                wl_proxy_destroy(self.proxy)
+            }
+        }
+    }
+}
+
+@derive(Copy)
+export enum WlKeyboardEvent {
+    Keymap(format: u32, fd: i32, size: u32),
+    Enter(serial: u32, surface: Option[WlSurface], keys: *wl_array),
+    Leave(serial: u32, surface: Option[WlSurface]),
+    Key(serial: u32, time: u32, key: u32, state: u32),
+    Modifiers(serial: u32, mods_depressed: u32, mods_latched: u32, mods_locked: u32, group: u32),
+    RepeatInfo(rate: i32, delay: i32),
+}
+
+impl WlKeyboardEvent {
+    unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlKeyboardEvent {
+        unsafe {
+            match opcode {
+                0 => WlKeyboardEvent.Keymap(
+                    format: arguments.add(0).read().as_u32(),
+                    fd: arguments.add(1).read().as_i32(),
+                    size: arguments.add(2).read().as_u32(),
+                ),
+                1 => WlKeyboardEvent.Enter(
+                    serial: arguments.add(0).read().as_u32(),
+                    surface: match arguments.add(1).read().as_optional_mut() {
+                        Some(proxy) => Some(WlSurface(proxy:)),
+                        None => None,
+                    },
+                    keys: arguments.add(2).read().as_array(),
+                ),
+                2 => WlKeyboardEvent.Leave(
+                    serial: arguments.add(0).read().as_u32(),
+                    surface: match arguments.add(1).read().as_optional_mut() {
+                        Some(proxy) => Some(WlSurface(proxy:)),
+                        None => None,
+                    },
+                ),
+                3 => WlKeyboardEvent.Key(
+                    serial: arguments.add(0).read().as_u32(),
+                    time: arguments.add(1).read().as_u32(),
+                    key: arguments.add(2).read().as_u32(),
+                    state: arguments.add(3).read().as_u32(),
+                ),
+                4 => WlKeyboardEvent.Modifiers(
+                    serial: arguments.add(0).read().as_u32(),
+                    mods_depressed: arguments.add(1).read().as_u32(),
+                    mods_latched: arguments.add(2).read().as_u32(),
+                    mods_locked: arguments.add(3).read().as_u32(),
+                    group: arguments.add(4).read().as_u32(),
+                ),
+                5 => WlKeyboardEvent.RepeatInfo(
+                    rate: arguments.add(0).read().as_i32(),
+                    delay: arguments.add(1).read().as_i32(),
+                ),
+                _ => unreachable(),
+            }
+        }
+    }
+}
+
+comptime WL_OUTPUT_REQUESTS: Array[wl_message, 1] = [message("release\0", "3\0", &NO_TYPES)]
+comptime WL_OUTPUT_EVENTS: Array[wl_message, 6] = [
+    message("geometry\0", "iiiiissi\0", &NO_TYPES),
+    message("mode\0", "uiii\0", &NO_TYPES),
+    message("done\0", "2\0", &NO_TYPES),
+    message("scale\0", "2i\0", &NO_TYPES),
+    message("name\0", "4s\0", &NO_TYPES),
+    message("description\0", "4s\0", &NO_TYPES),
+]
+comptime WL_OUTPUT: wl_interface = interface(
+    "wl_output\0",
+    4,
+    &WL_OUTPUT_REQUESTS,
+    &WL_OUTPUT_EVENTS,
+)
+
+@derive(Copy)
+export struct WlOutput { export proxy: *mut u8 }
+
+impl Object for WlOutput {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WlOutput {
+        WlOutput(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WL_OUTPUT
+    }
+
+    fn kind() -> usize {
+        9
+    }
+
+    fn version_max() -> u32 {
+        4
+    }
+}
+
+impl WlOutput {
+    export unsafe fn release(self: Self) {
+        unsafe {
+            if wl_proxy_get_version(self.proxy) >= 3 {
+                wl_proxy_marshal_flags(
+                    self.proxy,
+                    0,
+                    None,
+                    wl_proxy_get_version(self.proxy),
+                    WL_MARSHAL_FLAG_DESTROY,
+                ).drop()
+            } else {
+                wl_proxy_destroy(self.proxy)
+            }
+        }
+    }
+}
+
+@derive(Copy)
+export enum WlOutputEvent {
+    Geometry(
+        x: i32,
+        y: i32,
+        physical_width: i32,
+        physical_height: i32,
+        subpixel: i32,
+        make: *u8,
+        model: *u8,
+        transform: i32,
+    ),
+    Mode(flags: u32, width: i32, height: i32, refresh: i32),
+    Done,
+    Scale(factor: i32),
+    Name(name: *u8),
+    Description(description: *u8),
+}
+
+impl WlOutputEvent {
+    unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlOutputEvent {
+        unsafe {
+            match opcode {
+                0 => WlOutputEvent.Geometry(
+                    x: arguments.add(0).read().as_i32(),
+                    y: arguments.add(1).read().as_i32(),
+                    physical_width: arguments.add(2).read().as_i32(),
+                    physical_height: arguments.add(3).read().as_i32(),
+                    subpixel: arguments.add(4).read().as_i32(),
+                    make: arguments.add(5).read().as_pointer(),
+                    model: arguments.add(6).read().as_pointer(),
+                    transform: arguments.add(7).read().as_i32(),
+                ),
+                1 => WlOutputEvent.Mode(
+                    flags: arguments.add(0).read().as_u32(),
+                    width: arguments.add(1).read().as_i32(),
+                    height: arguments.add(2).read().as_i32(),
+                    refresh: arguments.add(3).read().as_i32(),
+                ),
+                2 => WlOutputEvent.Done,
+                3 => WlOutputEvent.Scale(arguments.add(0).read().as_i32()),
+                4 => WlOutputEvent.Name(arguments.add(0).read().as_pointer()),
+                5 => WlOutputEvent.Description(arguments.add(0).read().as_pointer()),
+                _ => unreachable(),
+            }
+        }
+    }
+}
+
+comptime WL_POINTER_REQUESTS: Array[wl_message, 2] = [
+    message("set_cursor\0", "u?oii\0", &NO_TYPES),
+    message("release\0", "3\0", &NO_TYPES),
+]
+comptime WL_POINTER_EVENTS: Array[wl_message, 12] = [
+    message("enter\0", "uoff\0", &NO_TYPES),
+    message("leave\0", "uo\0", &NO_TYPES),
+    message("motion\0", "uff\0", &NO_TYPES),
+    message("button\0", "uuuu\0", &NO_TYPES),
+    message("axis\0", "uuf\0", &NO_TYPES),
+    message("frame\0", "5\0", &NO_TYPES),
+    message("axis_source\0", "5u\0", &NO_TYPES),
+    message("axis_stop\0", "5uu\0", &NO_TYPES),
+    message("axis_discrete\0", "5ui\0", &NO_TYPES),
+    message("axis_value120\0", "8ui\0", &NO_TYPES),
+    message("axis_relative_direction\0", "9uu\0", &NO_TYPES),
+    message("warp\0", "11ff\0", &NO_TYPES),
+]
+comptime WL_POINTER: wl_interface = interface(
+    "wl_pointer\0",
+    11,
+    &WL_POINTER_REQUESTS,
+    &WL_POINTER_EVENTS,
+)
+
+@derive(Copy)
+export struct WlPointer { export proxy: *mut u8 }
+
+impl Object for WlPointer {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WlPointer {
+        WlPointer(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WL_POINTER
+    }
+
+    fn kind() -> usize {
+        10
+    }
+
+    fn version_max() -> u32 {
+        9
+    }
+}
+
+impl WlPointer {
+    export unsafe fn set_cursor(
+        self: Self,
+        serial: u32,
+        surface: Option[WlSurface],
+        hotspot_x: i32,
+        hotspot_y: i32,
+    ) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                serial,
+                proxy_of(surface),
+                hotspot_x,
+                hotspot_y,
+            )
+        }.drop()
+    }
+
+    export unsafe fn release(self: Self) {
+        unsafe {
+            if wl_proxy_get_version(self.proxy) >= 3 {
+                wl_proxy_marshal_flags(
+                    self.proxy,
+                    1,
+                    None,
+                    wl_proxy_get_version(self.proxy),
+                    WL_MARSHAL_FLAG_DESTROY,
+                ).drop()
+            } else {
+                wl_proxy_destroy(self.proxy)
+            }
+        }
+    }
+}
+
+@derive(Copy)
+export enum WlPointerEvent {
+    Enter(serial: u32, surface: Option[WlSurface], surface_x: f64, surface_y: f64),
+    Leave(serial: u32, surface: Option[WlSurface]),
+    Motion(time: u32, surface_x: f64, surface_y: f64),
+    Button(serial: u32, time: u32, button: u32, state: u32),
+    Axis(time: u32, axis: u32, value: f64),
+    Frame,
+    AxisSource(axis_source: u32),
+    AxisStop(time: u32, axis: u32),
+    AxisDiscrete(axis: u32, discrete: i32),
+    AxisValue120(axis: u32, value120: i32),
+    AxisRelativeDirection(axis: u32, direction: u32),
+}
+
+impl WlPointerEvent {
+    unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlPointerEvent {
+        unsafe {
+            match opcode {
+                0 => WlPointerEvent.Enter(
+                    serial: arguments.add(0).read().as_u32(),
+                    surface: match arguments.add(1).read().as_optional_mut() {
+                        Some(proxy) => Some(WlSurface(proxy:)),
+                        None => None,
+                    },
+                    surface_x: arguments.add(2).read().as_fixed(),
+                    surface_y: arguments.add(3).read().as_fixed(),
+                ),
+                1 => WlPointerEvent.Leave(
+                    serial: arguments.add(0).read().as_u32(),
+                    surface: match arguments.add(1).read().as_optional_mut() {
+                        Some(proxy) => Some(WlSurface(proxy:)),
+                        None => None,
+                    },
+                ),
+                2 => WlPointerEvent.Motion(
+                    time: arguments.add(0).read().as_u32(),
+                    surface_x: arguments.add(1).read().as_fixed(),
+                    surface_y: arguments.add(2).read().as_fixed(),
+                ),
+                3 => WlPointerEvent.Button(
+                    serial: arguments.add(0).read().as_u32(),
+                    time: arguments.add(1).read().as_u32(),
+                    button: arguments.add(2).read().as_u32(),
+                    state: arguments.add(3).read().as_u32(),
+                ),
+                4 => WlPointerEvent.Axis(
+                    time: arguments.add(0).read().as_u32(),
+                    axis: arguments.add(1).read().as_u32(),
+                    value: arguments.add(2).read().as_fixed(),
+                ),
+                5 => WlPointerEvent.Frame,
+                6 => WlPointerEvent.AxisSource(arguments.add(0).read().as_u32()),
+                7 => WlPointerEvent.AxisStop(
+                    time: arguments.add(0).read().as_u32(),
+                    axis: arguments.add(1).read().as_u32(),
+                ),
+                8 => WlPointerEvent.AxisDiscrete(
+                    axis: arguments.add(0).read().as_u32(),
+                    discrete: arguments.add(1).read().as_i32(),
+                ),
+                9 => WlPointerEvent.AxisValue120(
+                    axis: arguments.add(0).read().as_u32(),
+                    value120: arguments.add(1).read().as_i32(),
+                ),
+                10 => WlPointerEvent.AxisRelativeDirection(
+                    axis: arguments.add(0).read().as_u32(),
+                    direction: arguments.add(1).read().as_u32(),
+                ),
+                _ => unreachable(),
+            }
+        }
+    }
+}
+
+comptime WL_REGISTRY_REQUESTS: Array[wl_message, 1] = [message("bind\0", "usun\0", &NO_TYPES)]
+comptime WL_REGISTRY_EVENTS: Array[wl_message, 2] = [
+    message("global\0", "usu\0", &NO_TYPES),
+    message("global_remove\0", "u\0", &NO_TYPES),
+]
+comptime WL_REGISTRY: wl_interface = interface(
+    "wl_registry\0",
+    1,
+    &WL_REGISTRY_REQUESTS,
+    &WL_REGISTRY_EVENTS,
+)
+
+@derive(Copy)
+export struct WlRegistry { export proxy: *mut u8 }
+
+impl Object for WlRegistry {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WlRegistry {
+        WlRegistry(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WL_REGISTRY
+    }
+
+    fn kind() -> usize {
+        11
+    }
+
+    fn version_max() -> u32 {
+        1
+    }
+}
+
+impl WlRegistry {
+    /// Ends it here alone, as the protocol has no word for it.
+    export unsafe fn destroy(self: Self) {
+        unsafe { wl_proxy_destroy(self.proxy) }
+    }
+}
+
+@derive(Copy)
+export enum WlRegistryEvent {
+    Global(name: u32, interface: *u8, version: u32),
+    GlobalRemove(name: u32),
+}
+
+impl WlRegistryEvent {
+    unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlRegistryEvent {
+        unsafe {
+            match opcode {
+                0 => WlRegistryEvent.Global(
+                    name: arguments.add(0).read().as_u32(),
+                    interface: arguments.add(1).read().as_pointer(),
+                    version: arguments.add(2).read().as_u32(),
+                ),
+                1 => WlRegistryEvent.GlobalRemove(arguments.add(0).read().as_u32()),
+                _ => unreachable(),
+            }
+        }
+    }
+}
+
+comptime WL_SEAT_REQUESTS: Array[wl_message, 4] = [
+    message("get_pointer\0", "n\0", &NO_TYPES),
+    message("get_keyboard\0", "n\0", &NO_TYPES),
+    message("get_touch\0", "n\0", &NO_TYPES),
+    message("release\0", "5\0", &NO_TYPES),
+]
+comptime WL_SEAT_EVENTS: Array[wl_message, 2] = [
+    message("capabilities\0", "u\0", &NO_TYPES),
+    message("name\0", "2s\0", &NO_TYPES),
+]
+comptime WL_SEAT: wl_interface = interface("wl_seat\0", 11, &WL_SEAT_REQUESTS, &WL_SEAT_EVENTS)
+
+@derive(Copy)
+export struct WlSeat { export proxy: *mut u8 }
+
+impl Object for WlSeat {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WlSeat {
+        WlSeat(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WL_SEAT
+    }
+
+    fn kind() -> usize {
+        12
+    }
+
+    fn version_max() -> u32 {
+        9
+    }
+}
+
+impl WlSeat {
+    export unsafe fn get_pointer(self: Self) -> WlPointer {
+        unsafe {
+            WlPointer(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        0,
+                        some(&WL_POINTER),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                    ),
+                ),
+            )
+        }
+    }
+
+    export unsafe fn get_keyboard(self: Self) -> WlKeyboard {
+        unsafe {
+            WlKeyboard(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&WL_KEYBOARD),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                    ),
+                ),
+            )
+        }
+    }
+
+    export unsafe fn get_touch(self: Self) -> WlTouch {
+        unsafe {
+            WlTouch(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        2,
+                        some(&WL_TOUCH),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                    ),
+                ),
+            )
+        }
+    }
+
+    export unsafe fn release(self: Self) {
+        unsafe {
+            if wl_proxy_get_version(self.proxy) >= 5 {
+                wl_proxy_marshal_flags(
+                    self.proxy,
+                    3,
+                    None,
+                    wl_proxy_get_version(self.proxy),
+                    WL_MARSHAL_FLAG_DESTROY,
+                ).drop()
+            } else {
+                wl_proxy_destroy(self.proxy)
+            }
+        }
+    }
+}
+
+@derive(Copy)
+export enum WlSeatEvent { Capabilities(capabilities: u32), Name(name: *u8) }
+
+impl WlSeatEvent {
+    unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlSeatEvent {
+        unsafe {
+            match opcode {
+                0 => WlSeatEvent.Capabilities(arguments.add(0).read().as_u32()),
+                1 => WlSeatEvent.Name(arguments.add(0).read().as_pointer()),
+                _ => unreachable(),
+            }
+        }
+    }
+}
+
+comptime WL_SURFACE_REQUESTS: Array[wl_message, 12] = [
+    message("destroy\0", "\0", &NO_TYPES),
+    message("attach\0", "?oii\0", &NO_TYPES),
+    message("damage\0", "iiii\0", &NO_TYPES),
+    message("frame\0", "n\0", &NO_TYPES),
+    message("set_opaque_region\0", "?o\0", &NO_TYPES),
+    message("set_input_region\0", "?o\0", &NO_TYPES),
+    message("commit\0", "\0", &NO_TYPES),
+    message("set_buffer_transform\0", "2i\0", &NO_TYPES),
+    message("set_buffer_scale\0", "3i\0", &NO_TYPES),
+    message("damage_buffer\0", "4iiii\0", &NO_TYPES),
+    message("offset\0", "5ii\0", &NO_TYPES),
+    message("get_release\0", "7n\0", &NO_TYPES),
+]
+comptime WL_SURFACE_EVENTS: Array[wl_message, 4] = [
+    message("enter\0", "o\0", &NO_TYPES),
+    message("leave\0", "o\0", &NO_TYPES),
+    message("preferred_buffer_scale\0", "6i\0", &NO_TYPES),
+    message("preferred_buffer_transform\0", "6u\0", &NO_TYPES),
+]
+comptime WL_SURFACE: wl_interface = interface(
+    "wl_surface\0",
+    7,
+    &WL_SURFACE_REQUESTS,
+    &WL_SURFACE_EVENTS,
+)
+
+@derive(Copy)
+export struct WlSurface { export proxy: *mut u8 }
+
+impl Object for WlSurface {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WlSurface {
+        WlSurface(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WL_SURFACE
+    }
+
+    fn kind() -> usize {
+        13
+    }
+
+    fn version_max() -> u32 {
+        6
+    }
+}
+
+impl WlSurface {
+    export unsafe fn destroy(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                WL_MARSHAL_FLAG_DESTROY,
+            )
+        }.drop()
+    }
+
+    export unsafe fn damage(self: Self, x: i32, y: i32, width: i32, height: i32) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                2,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                x,
+                y,
+                width,
+                height,
+            )
+        }.drop()
+    }
+
+    export unsafe fn frame(self: Self) -> WlCallback {
+        unsafe {
+            WlCallback(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        3,
+                        some(&WL_CALLBACK),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                    ),
+                ),
+            )
+        }
+    }
+
+    export unsafe fn commit(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(self.proxy, 6, None, wl_proxy_get_version(self.proxy), 0)
+        }.drop()
+    }
+
+    /// Since version 2.
+    export unsafe fn set_buffer_transform(self: Self, transform: i32) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                7,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                transform,
+            )
+        }.drop()
+    }
+
+    /// Since version 3.
+    export unsafe fn set_buffer_scale(self: Self, scale: i32) {
+        unsafe {
+            wl_proxy_marshal_flags(self.proxy, 8, None, wl_proxy_get_version(self.proxy), 0, scale)
+        }.drop()
+    }
+
+    /// Since version 4.
+    export unsafe fn damage_buffer(self: Self, x: i32, y: i32, width: i32, height: i32) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                9,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                x,
+                y,
+                width,
+                height,
+            )
+        }.drop()
+    }
+
+    /// Since version 5.
+    export unsafe fn offset(self: Self, x: i32, y: i32) {
+        unsafe {
+            wl_proxy_marshal_flags(self.proxy, 10, None, wl_proxy_get_version(self.proxy), 0, x, y)
+        }.drop()
+    }
+}
+
+@derive(Copy)
+export enum WlSurfaceEvent {
+    Enter(output: Option[WlOutput]),
+    Leave(output: Option[WlOutput]),
+    PreferredBufferScale(factor: i32),
+    PreferredBufferTransform(transform: u32),
+}
+
+impl WlSurfaceEvent {
+    unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlSurfaceEvent {
+        unsafe {
+            match opcode {
+                0 => WlSurfaceEvent.Enter(match arguments.add(0).read().as_optional_mut() {
+                    Some(proxy) => Some(WlOutput(proxy:)),
+                    None => None,
+                }),
+                1 => WlSurfaceEvent.Leave(match arguments.add(0).read().as_optional_mut() {
+                    Some(proxy) => Some(WlOutput(proxy:)),
+                    None => None,
+                }),
+                2 => WlSurfaceEvent.PreferredBufferScale(arguments.add(0).read().as_i32()),
+                3 => WlSurfaceEvent.PreferredBufferTransform(arguments.add(0).read().as_u32()),
+                _ => unreachable(),
+            }
+        }
+    }
+}
+
+comptime WL_TOUCH_REQUESTS: Array[wl_message, 1] = [message("release\0", "3\0", &NO_TYPES)]
+comptime WL_TOUCH_EVENTS: Array[wl_message, 7] = [
+    message("down\0", "uuoiff\0", &NO_TYPES),
+    message("up\0", "uui\0", &NO_TYPES),
+    message("motion\0", "uiff\0", &NO_TYPES),
+    message("frame\0", "\0", &NO_TYPES),
+    message("cancel\0", "\0", &NO_TYPES),
+    message("shape\0", "6iff\0", &NO_TYPES),
+    message("orientation\0", "6if\0", &NO_TYPES),
+]
+comptime WL_TOUCH: wl_interface = interface("wl_touch\0", 11, &WL_TOUCH_REQUESTS, &WL_TOUCH_EVENTS)
+
+@derive(Copy)
+export struct WlTouch { export proxy: *mut u8 }
+
+impl Object for WlTouch {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WlTouch {
+        WlTouch(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WL_TOUCH
+    }
+
+    fn kind() -> usize {
+        14
+    }
+
+    fn version_max() -> u32 {
+        9
+    }
+}
+
+impl WlTouch {
+    export unsafe fn release(self: Self) {
+        unsafe {
+            if wl_proxy_get_version(self.proxy) >= 3 {
+                wl_proxy_marshal_flags(
+                    self.proxy,
+                    0,
+                    None,
+                    wl_proxy_get_version(self.proxy),
+                    WL_MARSHAL_FLAG_DESTROY,
+                ).drop()
+            } else {
+                wl_proxy_destroy(self.proxy)
+            }
+        }
+    }
+}
+
+@derive(Copy)
+export enum WlTouchEvent {
+    Down(serial: u32, time: u32, surface: Option[WlSurface], id: i32, x: f64, y: f64),
+    Up(serial: u32, time: u32, id: i32),
+    Motion(time: u32, id: i32, x: f64, y: f64),
+    Frame,
+    Cancel,
+    Shape(id: i32, major: f64, minor: f64),
+    Orientation(id: i32, orientation: f64),
+}
+
+impl WlTouchEvent {
+    unsafe fn read(opcode: u32, arguments: *wl_argument) -> WlTouchEvent {
+        unsafe {
+            match opcode {
+                0 => WlTouchEvent.Down(
+                    serial: arguments.add(0).read().as_u32(),
+                    time: arguments.add(1).read().as_u32(),
+                    surface: match arguments.add(2).read().as_optional_mut() {
+                        Some(proxy) => Some(WlSurface(proxy:)),
+                        None => None,
+                    },
+                    id: arguments.add(3).read().as_i32(),
+                    x: arguments.add(4).read().as_fixed(),
+                    y: arguments.add(5).read().as_fixed(),
+                ),
+                1 => WlTouchEvent.Up(
+                    serial: arguments.add(0).read().as_u32(),
+                    time: arguments.add(1).read().as_u32(),
+                    id: arguments.add(2).read().as_i32(),
+                ),
+                2 => WlTouchEvent.Motion(
+                    time: arguments.add(0).read().as_u32(),
+                    id: arguments.add(1).read().as_i32(),
+                    x: arguments.add(2).read().as_fixed(),
+                    y: arguments.add(3).read().as_fixed(),
+                ),
+                3 => WlTouchEvent.Frame,
+                4 => WlTouchEvent.Cancel,
+                5 => WlTouchEvent.Shape(
+                    id: arguments.add(0).read().as_i32(),
+                    major: arguments.add(1).read().as_fixed(),
+                    minor: arguments.add(2).read().as_fixed(),
+                ),
+                6 => WlTouchEvent.Orientation(
+                    id: arguments.add(0).read().as_i32(),
+                    orientation: arguments.add(1).read().as_fixed(),
+                ),
+                _ => unreachable(),
+            }
+        }
+    }
+}
+
+comptime WP_CURSOR_SHAPE_DEVICE_V1_REQUESTS: Array[wl_message, 2] = [
+    message("destroy\0", "\0", &NO_TYPES),
+    message("set_shape\0", "uu\0", &NO_TYPES),
+]
+comptime WP_CURSOR_SHAPE_DEVICE_V1: wl_interface = interface(
+    "wp_cursor_shape_device_v1\0",
+    2,
+    &WP_CURSOR_SHAPE_DEVICE_V1_REQUESTS,
+    &[],
+)
+
+@derive(Copy)
+export struct WpCursorShapeDeviceV1 { export proxy: *mut u8 }
+
+impl Object for WpCursorShapeDeviceV1 {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WpCursorShapeDeviceV1 {
+        WpCursorShapeDeviceV1(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WP_CURSOR_SHAPE_DEVICE_V1
+    }
+
+    fn kind() -> usize {
+        15
+    }
+
+    fn version_max() -> u32 {
+        1
+    }
+}
+
+impl WpCursorShapeDeviceV1 {
+    export unsafe fn destroy(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                WL_MARSHAL_FLAG_DESTROY,
+            )
+        }.drop()
+    }
+
+    export unsafe fn set_shape(self: Self, serial: u32, shape: u32) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                1,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                serial,
+                shape,
+            )
+        }.drop()
+    }
+}
+
+comptime WP_CURSOR_SHAPE_MANAGER_V1_REQUESTS: Array[wl_message, 3] = [
+    message("destroy\0", "\0", &NO_TYPES),
+    message("get_pointer\0", "no\0", &NO_TYPES),
+    message("get_tablet_tool_v2\0", "no\0", &NO_TYPES),
+]
+comptime WP_CURSOR_SHAPE_MANAGER_V1: wl_interface = interface(
+    "wp_cursor_shape_manager_v1\0",
+    2,
+    &WP_CURSOR_SHAPE_MANAGER_V1_REQUESTS,
+    &[],
+)
+
+@derive(Copy)
+export struct WpCursorShapeManagerV1 { export proxy: *mut u8 }
+
+impl Object for WpCursorShapeManagerV1 {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WpCursorShapeManagerV1 {
+        WpCursorShapeManagerV1(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WP_CURSOR_SHAPE_MANAGER_V1
+    }
+
+    fn kind() -> usize {
+        16
+    }
+
+    fn version_max() -> u32 {
+        1
+    }
+}
+
+impl WpCursorShapeManagerV1 {
+    export unsafe fn destroy(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                WL_MARSHAL_FLAG_DESTROY,
+            )
+        }.drop()
+    }
+
+    export unsafe fn get_pointer(self: Self, pointer: WlPointer) -> WpCursorShapeDeviceV1 {
+        unsafe {
+            WpCursorShapeDeviceV1(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&WP_CURSOR_SHAPE_DEVICE_V1),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                        pointer.proxy,
+                    ),
+                ),
+            )
+        }
+    }
+}
+
+comptime WP_FRACTIONAL_SCALE_MANAGER_V1_REQUESTS: Array[wl_message, 2] = [
+    message("destroy\0", "\0", &NO_TYPES),
+    message("get_fractional_scale\0", "no\0", &NO_TYPES),
+]
+comptime WP_FRACTIONAL_SCALE_MANAGER_V1: wl_interface = interface(
+    "wp_fractional_scale_manager_v1\0",
+    1,
+    &WP_FRACTIONAL_SCALE_MANAGER_V1_REQUESTS,
+    &[],
+)
+
+@derive(Copy)
+export struct WpFractionalScaleManagerV1 { export proxy: *mut u8 }
+
+impl Object for WpFractionalScaleManagerV1 {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WpFractionalScaleManagerV1 {
+        WpFractionalScaleManagerV1(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WP_FRACTIONAL_SCALE_MANAGER_V1
+    }
+
+    fn kind() -> usize {
+        17
+    }
+
+    fn version_max() -> u32 {
+        1
+    }
+}
+
+impl WpFractionalScaleManagerV1 {
+    export unsafe fn destroy(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                WL_MARSHAL_FLAG_DESTROY,
+            )
+        }.drop()
+    }
+
+    export unsafe fn get_fractional_scale(self: Self, surface: WlSurface) -> WpFractionalScaleV1 {
+        unsafe {
+            WpFractionalScaleV1(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&WP_FRACTIONAL_SCALE_V1),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                        surface.proxy,
+                    ),
+                ),
+            )
+        }
+    }
+}
+
+comptime WP_FRACTIONAL_SCALE_V1_REQUESTS: Array[wl_message, 1] = [
+    message("destroy\0", "\0", &NO_TYPES),
+]
+comptime WP_FRACTIONAL_SCALE_V1_EVENTS: Array[wl_message, 1] = [
+    message("preferred_scale\0", "u\0", &NO_TYPES),
+]
+comptime WP_FRACTIONAL_SCALE_V1: wl_interface = interface(
+    "wp_fractional_scale_v1\0",
+    1,
+    &WP_FRACTIONAL_SCALE_V1_REQUESTS,
+    &WP_FRACTIONAL_SCALE_V1_EVENTS,
+)
+
+@derive(Copy)
+export struct WpFractionalScaleV1 { export proxy: *mut u8 }
+
+impl Object for WpFractionalScaleV1 {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WpFractionalScaleV1 {
+        WpFractionalScaleV1(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WP_FRACTIONAL_SCALE_V1
+    }
+
+    fn kind() -> usize {
+        18
+    }
+
+    fn version_max() -> u32 {
+        1
+    }
+}
+
+impl WpFractionalScaleV1 {
+    export unsafe fn destroy(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                WL_MARSHAL_FLAG_DESTROY,
+            )
+        }.drop()
+    }
+}
+
+@derive(Copy)
+export enum WpFractionalScaleV1Event { PreferredScale(scale: u32) }
+
+impl WpFractionalScaleV1Event {
+    unsafe fn read(opcode: u32, arguments: *wl_argument) -> WpFractionalScaleV1Event {
+        unsafe {
+            match opcode {
+                0 => WpFractionalScaleV1Event.PreferredScale(arguments.add(0).read().as_u32()),
+                _ => unreachable(),
+            }
+        }
+    }
+}
+
+comptime WP_POINTER_WARP_V1_REQUESTS: Array[wl_message, 2] = [
+    message("destroy\0", "\0", &NO_TYPES),
+    message("warp_pointer\0", "ooffu\0", &NO_TYPES),
+]
+comptime WP_POINTER_WARP_V1: wl_interface = interface(
+    "wp_pointer_warp_v1\0",
+    1,
+    &WP_POINTER_WARP_V1_REQUESTS,
+    &[],
+)
+
+@derive(Copy)
+export struct WpPointerWarpV1 { export proxy: *mut u8 }
+
+impl Object for WpPointerWarpV1 {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WpPointerWarpV1 {
+        WpPointerWarpV1(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WP_POINTER_WARP_V1
+    }
+
+    fn kind() -> usize {
+        19
+    }
+
+    fn version_max() -> u32 {
+        1
+    }
+}
+
+impl WpPointerWarpV1 {
+    export unsafe fn destroy(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                WL_MARSHAL_FLAG_DESTROY,
+            )
+        }.drop()
+    }
+
+    export unsafe fn warp_pointer(
+        self: Self,
+        surface: WlSurface,
+        pointer: WlPointer,
+        x: f64,
+        y: f64,
+        serial: u32,
+    ) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                1,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                surface.proxy,
+                pointer.proxy,
+                to_fixed(x),
+                to_fixed(y),
+                serial,
+            )
+        }.drop()
+    }
+}
+
+comptime WP_VIEWPORT_REQUESTS: Array[wl_message, 3] = [
+    message("destroy\0", "\0", &NO_TYPES),
+    message("set_source\0", "ffff\0", &NO_TYPES),
+    message("set_destination\0", "ii\0", &NO_TYPES),
+]
+comptime WP_VIEWPORT: wl_interface = interface("wp_viewport\0", 1, &WP_VIEWPORT_REQUESTS, &[])
+
+@derive(Copy)
+export struct WpViewport { export proxy: *mut u8 }
+
+impl Object for WpViewport {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WpViewport {
+        WpViewport(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WP_VIEWPORT
+    }
+
+    fn kind() -> usize {
+        20
+    }
+
+    fn version_max() -> u32 {
+        1
+    }
+}
+
+impl WpViewport {
+    export unsafe fn destroy(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                WL_MARSHAL_FLAG_DESTROY,
+            )
+        }.drop()
+    }
+
+    export unsafe fn set_source(self: Self, x: f64, y: f64, width: f64, height: f64) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                1,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                to_fixed(x),
+                to_fixed(y),
+                to_fixed(width),
+                to_fixed(height),
+            )
+        }.drop()
+    }
+
+    export unsafe fn set_destination(self: Self, width: i32, height: i32) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                2,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                width,
+                height,
+            )
+        }.drop()
+    }
+}
+
+comptime WP_VIEWPORTER_REQUESTS: Array[wl_message, 2] = [
+    message("destroy\0", "\0", &NO_TYPES),
+    message("get_viewport\0", "no\0", &NO_TYPES),
+]
+comptime WP_VIEWPORTER: wl_interface = interface("wp_viewporter\0", 1, &WP_VIEWPORTER_REQUESTS, &[])
+
+@derive(Copy)
+export struct WpViewporter { export proxy: *mut u8 }
+
+impl Object for WpViewporter {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> WpViewporter {
+        WpViewporter(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &WP_VIEWPORTER
+    }
+
+    fn kind() -> usize {
+        21
+    }
+
+    fn version_max() -> u32 {
+        1
+    }
+}
+
+impl WpViewporter {
+    export unsafe fn destroy(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                WL_MARSHAL_FLAG_DESTROY,
+            )
+        }.drop()
+    }
+
+    export unsafe fn get_viewport(self: Self, surface: WlSurface) -> WpViewport {
+        unsafe {
+            WpViewport(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&WP_VIEWPORT),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                        surface.proxy,
+                    ),
+                ),
+            )
+        }
+    }
+}
+
+comptime XDG_SURFACE_REQUESTS: Array[wl_message, 5] = [
+    message("destroy\0", "\0", &NO_TYPES),
+    message("get_toplevel\0", "n\0", &NO_TYPES),
+    message("get_popup\0", "n?oo\0", &NO_TYPES),
+    message("set_window_geometry\0", "iiii\0", &NO_TYPES),
+    message("ack_configure\0", "u\0", &NO_TYPES),
+]
+comptime XDG_SURFACE_EVENTS: Array[wl_message, 1] = [message("configure\0", "u\0", &NO_TYPES)]
+comptime XDG_SURFACE: wl_interface = interface(
+    "xdg_surface\0",
+    7,
+    &XDG_SURFACE_REQUESTS,
+    &XDG_SURFACE_EVENTS,
+)
+
+@derive(Copy)
+export struct XdgSurface { export proxy: *mut u8 }
+
+impl Object for XdgSurface {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> XdgSurface {
+        XdgSurface(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &XDG_SURFACE
+    }
+
+    fn kind() -> usize {
+        22
+    }
+
+    fn version_max() -> u32 {
+        6
+    }
+}
+
+impl XdgSurface {
+    export unsafe fn destroy(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                WL_MARSHAL_FLAG_DESTROY,
+            )
+        }.drop()
+    }
+
+    export unsafe fn get_toplevel(self: Self) -> XdgToplevel {
+        unsafe {
+            XdgToplevel(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&XDG_TOPLEVEL),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                    ),
+                ),
+            )
+        }
+    }
+
+    export unsafe fn set_window_geometry(self: Self, x: i32, y: i32, width: i32, height: i32) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                3,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                x,
+                y,
+                width,
+                height,
+            )
+        }.drop()
+    }
+
+    export unsafe fn ack_configure(self: Self, serial: u32) {
+        unsafe {
+            wl_proxy_marshal_flags(self.proxy, 4, None, wl_proxy_get_version(self.proxy), 0, serial)
+        }.drop()
+    }
+}
+
+@derive(Copy)
+export enum XdgSurfaceEvent { Configure(serial: u32) }
+
+impl XdgSurfaceEvent {
+    unsafe fn read(opcode: u32, arguments: *wl_argument) -> XdgSurfaceEvent {
+        unsafe {
+            match opcode {
+                0 => XdgSurfaceEvent.Configure(arguments.add(0).read().as_u32()),
+                _ => unreachable(),
+            }
+        }
+    }
+}
+
+comptime XDG_TOPLEVEL_REQUESTS: Array[wl_message, 14] = [
+    message("destroy\0", "\0", &NO_TYPES),
+    message("set_parent\0", "?o\0", &NO_TYPES),
+    message("set_title\0", "s\0", &NO_TYPES),
+    message("set_app_id\0", "s\0", &NO_TYPES),
+    message("show_window_menu\0", "ouii\0", &NO_TYPES),
+    message("move\0", "ou\0", &NO_TYPES),
+    message("resize\0", "ouu\0", &NO_TYPES),
+    message("set_max_size\0", "ii\0", &NO_TYPES),
+    message("set_min_size\0", "ii\0", &NO_TYPES),
+    message("set_maximized\0", "\0", &NO_TYPES),
+    message("unset_maximized\0", "\0", &NO_TYPES),
+    message("set_fullscreen\0", "?o\0", &NO_TYPES),
+    message("unset_fullscreen\0", "\0", &NO_TYPES),
+    message("set_minimized\0", "\0", &NO_TYPES),
+]
+comptime XDG_TOPLEVEL_EVENTS: Array[wl_message, 4] = [
+    message("configure\0", "iia\0", &NO_TYPES),
+    message("close\0", "\0", &NO_TYPES),
+    message("configure_bounds\0", "4ii\0", &NO_TYPES),
+    message("wm_capabilities\0", "5a\0", &NO_TYPES),
+]
+comptime XDG_TOPLEVEL: wl_interface = interface(
+    "xdg_toplevel\0",
+    7,
+    &XDG_TOPLEVEL_REQUESTS,
+    &XDG_TOPLEVEL_EVENTS,
+)
+
+@derive(Copy)
+export struct XdgToplevel { export proxy: *mut u8 }
+
+impl Object for XdgToplevel {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> XdgToplevel {
+        XdgToplevel(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &XDG_TOPLEVEL
+    }
+
+    fn kind() -> usize {
+        23
+    }
+
+    fn version_max() -> u32 {
+        6
+    }
+}
+
+impl XdgToplevel {
+    export unsafe fn destroy(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                WL_MARSHAL_FLAG_DESTROY,
+            )
+        }.drop()
+    }
+
+    export unsafe fn set_parent(self: Self, parent: Option[XdgToplevel]) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                1,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                proxy_of(parent),
+            )
+        }.drop()
+    }
+
+    export unsafe fn set_title(self: Self, title: *u8) {
+        unsafe {
+            wl_proxy_marshal_flags(self.proxy, 2, None, wl_proxy_get_version(self.proxy), 0, title)
+        }.drop()
+    }
+
+    export unsafe fn set_app_id(self: Self, app_id: *u8) {
+        unsafe {
+            wl_proxy_marshal_flags(self.proxy, 3, None, wl_proxy_get_version(self.proxy), 0, app_id)
+        }.drop()
+    }
+
+    export unsafe fn show_window_menu(self: Self, seat: WlSeat, serial: u32, x: i32, y: i32) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                4,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                seat.proxy,
+                serial,
+                x,
+                y,
+            )
+        }.drop()
+    }
+
+    export unsafe fn move_(self: Self, seat: WlSeat, serial: u32) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                5,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                seat.proxy,
+                serial,
+            )
+        }.drop()
+    }
+
+    export unsafe fn resize(self: Self, seat: WlSeat, serial: u32, edges: u32) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                6,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                seat.proxy,
+                serial,
+                edges,
+            )
+        }.drop()
+    }
+
+    export unsafe fn set_max_size(self: Self, width: i32, height: i32) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                7,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                width,
+                height,
+            )
+        }.drop()
+    }
+
+    export unsafe fn set_min_size(self: Self, width: i32, height: i32) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                8,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                width,
+                height,
+            )
+        }.drop()
+    }
+
+    export unsafe fn set_maximized(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(self.proxy, 9, None, wl_proxy_get_version(self.proxy), 0)
+        }.drop()
+    }
+
+    export unsafe fn unset_maximized(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(self.proxy, 10, None, wl_proxy_get_version(self.proxy), 0)
+        }.drop()
+    }
+
+    export unsafe fn set_fullscreen(self: Self, output: Option[WlOutput]) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                11,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                proxy_of(output),
+            )
+        }.drop()
+    }
+
+    export unsafe fn unset_fullscreen(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(self.proxy, 12, None, wl_proxy_get_version(self.proxy), 0)
+        }.drop()
+    }
+
+    export unsafe fn set_minimized(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(self.proxy, 13, None, wl_proxy_get_version(self.proxy), 0)
+        }.drop()
+    }
+}
+
+@derive(Copy)
+export enum XdgToplevelEvent {
+    Configure(width: i32, height: i32, states: *wl_array),
+    Close,
+    ConfigureBounds(width: i32, height: i32),
+    WmCapabilities(capabilities: *wl_array),
+}
+
+impl XdgToplevelEvent {
+    unsafe fn read(opcode: u32, arguments: *wl_argument) -> XdgToplevelEvent {
+        unsafe {
+            match opcode {
+                0 => XdgToplevelEvent.Configure(
+                    width: arguments.add(0).read().as_i32(),
+                    height: arguments.add(1).read().as_i32(),
+                    states: arguments.add(2).read().as_array(),
+                ),
+                1 => XdgToplevelEvent.Close,
+                2 => XdgToplevelEvent.ConfigureBounds(
+                    width: arguments.add(0).read().as_i32(),
+                    height: arguments.add(1).read().as_i32(),
+                ),
+                3 => XdgToplevelEvent.WmCapabilities(arguments.add(0).read().as_array()),
+                _ => unreachable(),
+            }
+        }
+    }
+}
+
+comptime XDG_WM_BASE_REQUESTS: Array[wl_message, 4] = [
+    message("destroy\0", "\0", &NO_TYPES),
+    message("create_positioner\0", "n\0", &NO_TYPES),
+    message("get_xdg_surface\0", "no\0", &NO_TYPES),
+    message("pong\0", "u\0", &NO_TYPES),
+]
+comptime XDG_WM_BASE_EVENTS: Array[wl_message, 1] = [message("ping\0", "u\0", &NO_TYPES)]
+comptime XDG_WM_BASE: wl_interface = interface(
+    "xdg_wm_base\0",
+    7,
+    &XDG_WM_BASE_REQUESTS,
+    &XDG_WM_BASE_EVENTS,
+)
+
+@derive(Copy)
+export struct XdgWmBase { export proxy: *mut u8 }
+
+impl Object for XdgWmBase {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> XdgWmBase {
+        XdgWmBase(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &XDG_WM_BASE
+    }
+
+    fn kind() -> usize {
+        24
+    }
+
+    fn version_max() -> u32 {
+        6
+    }
+}
+
+impl XdgWmBase {
+    export unsafe fn destroy(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                WL_MARSHAL_FLAG_DESTROY,
+            )
+        }.drop()
+    }
+
+    export unsafe fn get_xdg_surface(self: Self, surface: WlSurface) -> XdgSurface {
+        unsafe {
+            XdgSurface(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        2,
+                        some(&XDG_SURFACE),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                        surface.proxy,
+                    ),
+                ),
+            )
+        }
+    }
+
+    export unsafe fn pong(self: Self, serial: u32) {
+        unsafe {
+            wl_proxy_marshal_flags(self.proxy, 3, None, wl_proxy_get_version(self.proxy), 0, serial)
+        }.drop()
+    }
+}
+
+@derive(Copy)
+export enum XdgWmBaseEvent { Ping(serial: u32) }
+
+impl XdgWmBaseEvent {
+    unsafe fn read(opcode: u32, arguments: *wl_argument) -> XdgWmBaseEvent {
+        unsafe {
+            match opcode {
+                0 => XdgWmBaseEvent.Ping(arguments.add(0).read().as_u32()),
+                _ => unreachable(),
+            }
+        }
+    }
+}
+
+comptime ZWP_TEXT_INPUT_MANAGER_V3_REQUESTS: Array[wl_message, 2] = [
+    message("destroy\0", "\0", &NO_TYPES),
+    message("get_text_input\0", "no\0", &NO_TYPES),
+]
+comptime ZWP_TEXT_INPUT_MANAGER_V3: wl_interface = interface(
+    "zwp_text_input_manager_v3\0",
+    2,
+    &ZWP_TEXT_INPUT_MANAGER_V3_REQUESTS,
+    &[],
+)
+
+@derive(Copy)
+export struct ZwpTextInputManagerV3 { export proxy: *mut u8 }
+
+impl Object for ZwpTextInputManagerV3 {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> ZwpTextInputManagerV3 {
+        ZwpTextInputManagerV3(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &ZWP_TEXT_INPUT_MANAGER_V3
+    }
+
+    fn kind() -> usize {
+        25
+    }
+
+    fn version_max() -> u32 {
+        1
+    }
+}
+
+impl ZwpTextInputManagerV3 {
+    export unsafe fn destroy(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                WL_MARSHAL_FLAG_DESTROY,
+            )
+        }.drop()
+    }
+
+    export unsafe fn get_text_input(self: Self, seat: WlSeat) -> ZwpTextInputV3 {
+        unsafe {
+            ZwpTextInputV3(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&ZWP_TEXT_INPUT_V3),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                        seat.proxy,
+                    ),
+                ),
+            )
+        }
+    }
+}
+
+comptime ZWP_TEXT_INPUT_V3_REQUESTS: Array[wl_message, 11] = [
+    message("destroy\0", "\0", &NO_TYPES),
+    message("enable\0", "\0", &NO_TYPES),
+    message("disable\0", "\0", &NO_TYPES),
+    message("set_surrounding_text\0", "sii\0", &NO_TYPES),
+    message("set_text_change_cause\0", "u\0", &NO_TYPES),
+    message("set_content_type\0", "uu\0", &NO_TYPES),
+    message("set_cursor_rectangle\0", "iiii\0", &NO_TYPES),
+    message("commit\0", "\0", &NO_TYPES),
+    message("set_available_actions\0", "2a\0", &NO_TYPES),
+    message("show_input_panel\0", "2\0", &NO_TYPES),
+    message("hide_input_panel\0", "2\0", &NO_TYPES),
+]
+comptime ZWP_TEXT_INPUT_V3_EVENTS: Array[wl_message, 9] = [
+    message("enter\0", "o\0", &NO_TYPES),
+    message("leave\0", "o\0", &NO_TYPES),
+    message("preedit_string\0", "?sii\0", &NO_TYPES),
+    message("commit_string\0", "?s\0", &NO_TYPES),
+    message("delete_surrounding_text\0", "uu\0", &NO_TYPES),
+    message("done\0", "u\0", &NO_TYPES),
+    message("action\0", "2uu\0", &NO_TYPES),
+    message("language\0", "2s\0", &NO_TYPES),
+    message("preedit_hint\0", "2uuu\0", &NO_TYPES),
+]
+comptime ZWP_TEXT_INPUT_V3: wl_interface = interface(
+    "zwp_text_input_v3\0",
+    2,
+    &ZWP_TEXT_INPUT_V3_REQUESTS,
+    &ZWP_TEXT_INPUT_V3_EVENTS,
+)
+
+@derive(Copy)
+export struct ZwpTextInputV3 { export proxy: *mut u8 }
+
+impl Object for ZwpTextInputV3 {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> ZwpTextInputV3 {
+        ZwpTextInputV3(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &ZWP_TEXT_INPUT_V3
+    }
+
+    fn kind() -> usize {
+        26
+    }
+
+    fn version_max() -> u32 {
+        1
+    }
+}
+
+impl ZwpTextInputV3 {
+    export unsafe fn destroy(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                WL_MARSHAL_FLAG_DESTROY,
+            )
+        }.drop()
+    }
+
+    export unsafe fn enable(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(self.proxy, 1, None, wl_proxy_get_version(self.proxy), 0)
+        }.drop()
+    }
+
+    export unsafe fn disable(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(self.proxy, 2, None, wl_proxy_get_version(self.proxy), 0)
+        }.drop()
+    }
+
+    export unsafe fn set_surrounding_text(self: Self, text: *u8, cursor: i32, anchor: i32) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                3,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                text,
+                cursor,
+                anchor,
+            )
+        }.drop()
+    }
+
+    export unsafe fn set_text_change_cause(self: Self, cause: u32) {
+        unsafe {
+            wl_proxy_marshal_flags(self.proxy, 4, None, wl_proxy_get_version(self.proxy), 0, cause)
+        }.drop()
+    }
+
+    export unsafe fn set_content_type(self: Self, hint: u32, purpose: u32) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                5,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                hint,
+                purpose,
+            )
+        }.drop()
+    }
+
+    export unsafe fn set_cursor_rectangle(self: Self, x: i32, y: i32, width: i32, height: i32) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                6,
+                None,
+                wl_proxy_get_version(self.proxy),
+                0,
+                x,
+                y,
+                width,
+                height,
+            )
+        }.drop()
+    }
+
+    export unsafe fn commit(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(self.proxy, 7, None, wl_proxy_get_version(self.proxy), 0)
+        }.drop()
+    }
+}
+
+@derive(Copy)
+export enum ZwpTextInputV3Event {
+    Enter(surface: Option[WlSurface]),
+    Leave(surface: Option[WlSurface]),
+    PreeditString(text: Option[*u8], cursor_begin: i32, cursor_end: i32),
+    CommitString(text: Option[*u8]),
+    DeleteSurroundingText(before_length: u32, after_length: u32),
+    Done(serial: u32),
+}
+
+impl ZwpTextInputV3Event {
+    unsafe fn read(opcode: u32, arguments: *wl_argument) -> ZwpTextInputV3Event {
+        unsafe {
+            match opcode {
+                0 => ZwpTextInputV3Event.Enter(match arguments.add(0).read().as_optional_mut() {
+                    Some(proxy) => Some(WlSurface(proxy:)),
+                    None => None,
+                }),
+                1 => ZwpTextInputV3Event.Leave(match arguments.add(0).read().as_optional_mut() {
+                    Some(proxy) => Some(WlSurface(proxy:)),
+                    None => None,
+                }),
+                2 => ZwpTextInputV3Event.PreeditString(
+                    text: arguments.add(0).read().as_optional(),
+                    cursor_begin: arguments.add(1).read().as_i32(),
+                    cursor_end: arguments.add(2).read().as_i32(),
+                ),
+                3 => ZwpTextInputV3Event.CommitString(arguments.add(0).read().as_optional()),
+                4 => ZwpTextInputV3Event.DeleteSurroundingText(
+                    before_length: arguments.add(0).read().as_u32(),
+                    after_length: arguments.add(1).read().as_u32(),
+                ),
+                5 => ZwpTextInputV3Event.Done(arguments.add(0).read().as_u32()),
+                _ => unreachable(),
+            }
+        }
+    }
+}
+
+comptime ZXDG_DECORATION_MANAGER_V1_REQUESTS: Array[wl_message, 2] = [
+    message("destroy\0", "\0", &NO_TYPES),
+    message("get_toplevel_decoration\0", "no\0", &NO_TYPES),
+]
+comptime ZXDG_DECORATION_MANAGER_V1: wl_interface = interface(
+    "zxdg_decoration_manager_v1\0",
+    2,
+    &ZXDG_DECORATION_MANAGER_V1_REQUESTS,
+    &[],
+)
+
+@derive(Copy)
+export struct ZxdgDecorationManagerV1 { export proxy: *mut u8 }
+
+impl Object for ZxdgDecorationManagerV1 {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> ZxdgDecorationManagerV1 {
+        ZxdgDecorationManagerV1(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &ZXDG_DECORATION_MANAGER_V1
+    }
+
+    fn kind() -> usize {
+        27
+    }
+
+    fn version_max() -> u32 {
+        1
+    }
+}
+
+impl ZxdgDecorationManagerV1 {
+    export unsafe fn destroy(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                WL_MARSHAL_FLAG_DESTROY,
+            )
+        }.drop()
+    }
+
+    export unsafe fn get_toplevel_decoration(
+        self: Self,
+        toplevel: XdgToplevel,
+    ) -> ZxdgToplevelDecorationV1 {
+        unsafe {
+            ZxdgToplevelDecorationV1(
+                proxy: made(
+                    wl_proxy_marshal_flags(
+                        self.proxy,
+                        1,
+                        some(&ZXDG_TOPLEVEL_DECORATION_V1),
+                        wl_proxy_get_version(self.proxy),
+                        0,
+                        0_u32,
+                        toplevel.proxy,
+                    ),
+                ),
+            )
+        }
+    }
+}
+
+comptime ZXDG_TOPLEVEL_DECORATION_V1_REQUESTS: Array[wl_message, 3] = [
+    message("destroy\0", "\0", &NO_TYPES),
+    message("set_mode\0", "u\0", &NO_TYPES),
+    message("unset_mode\0", "\0", &NO_TYPES),
+]
+comptime ZXDG_TOPLEVEL_DECORATION_V1_EVENTS: Array[wl_message, 1] = [
+    message("configure\0", "u\0", &NO_TYPES),
+]
+comptime ZXDG_TOPLEVEL_DECORATION_V1: wl_interface = interface(
+    "zxdg_toplevel_decoration_v1\0",
+    2,
+    &ZXDG_TOPLEVEL_DECORATION_V1_REQUESTS,
+    &ZXDG_TOPLEVEL_DECORATION_V1_EVENTS,
+)
+
+@derive(Copy)
+export struct ZxdgToplevelDecorationV1 { export proxy: *mut u8 }
+
+impl Object for ZxdgToplevelDecorationV1 {
+    fn proxy(self: Self) -> *mut u8 {
+        self.proxy
+    }
+
+    unsafe fn from_proxy(proxy: *mut u8) -> ZxdgToplevelDecorationV1 {
+        ZxdgToplevelDecorationV1(proxy:)
+    }
+
+    fn interface() -> &wl_interface {
+        &ZXDG_TOPLEVEL_DECORATION_V1
+    }
+
+    fn kind() -> usize {
+        28
+    }
+
+    fn version_max() -> u32 {
+        1
+    }
+}
+
+impl ZxdgToplevelDecorationV1 {
+    export unsafe fn destroy(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(
+                self.proxy,
+                0,
+                None,
+                wl_proxy_get_version(self.proxy),
+                WL_MARSHAL_FLAG_DESTROY,
+            )
+        }.drop()
+    }
+
+    export unsafe fn set_mode(self: Self, mode: u32) {
+        unsafe {
+            wl_proxy_marshal_flags(self.proxy, 1, None, wl_proxy_get_version(self.proxy), 0, mode)
+        }.drop()
+    }
+
+    export unsafe fn unset_mode(self: Self) {
+        unsafe {
+            wl_proxy_marshal_flags(self.proxy, 2, None, wl_proxy_get_version(self.proxy), 0)
+        }.drop()
+    }
+}
+
+@derive(Copy)
+export enum ZxdgToplevelDecorationV1Event { Configure(mode: u32) }
+
+impl ZxdgToplevelDecorationV1Event {
+    unsafe fn read(opcode: u32, arguments: *wl_argument) -> ZxdgToplevelDecorationV1Event {
+        unsafe {
+            match opcode {
+                0 => ZxdgToplevelDecorationV1Event.Configure(arguments.add(0).read().as_u32()),
+                _ => unreachable(),
+            }
+        }
+    }
+}
+
+/// An object of the protocols.
+export trait Object: Copy {
+    fn proxy(self: Self) -> *mut u8
+
+    fn is_same(self: Self, other: Self) -> bool {
+        self.proxy().address() == other.proxy().address()
+    }
+
+    /// The object behind `proxy`, which is one of this interface.
+    unsafe fn from_proxy(proxy: *mut u8) -> Self
+
+    fn interface() -> &wl_interface
+
+    /// A number of the interface's own, from 1 on.
+    fn kind() -> usize
+
+    /// The newest version whose events are known here.
+    fn version_max() -> u32
+}
+
+fn proxy_of[T: Object](object: Option[T]) -> Option[*mut u8] {
+    match object {
+        Some(object) => Some(object.proxy()),
+        None => None,
+    }
+}
+
+/// An event of any object, and whose it is.
+@derive(Copy)
+export enum Event {
+    WlCallback(object: WlCallback, event: WlCallbackEvent),
+    WlDataDevice(object: WlDataDevice, event: WlDataDeviceEvent),
+    WlDataOffer(object: WlDataOffer, event: WlDataOfferEvent),
+    WlDataSource(object: WlDataSource, event: WlDataSourceEvent),
+    WlKeyboard(object: WlKeyboard, event: WlKeyboardEvent),
+    WlOutput(object: WlOutput, event: WlOutputEvent),
+    WlPointer(object: WlPointer, event: WlPointerEvent),
+    WlRegistry(object: WlRegistry, event: WlRegistryEvent),
+    WlSeat(object: WlSeat, event: WlSeatEvent),
+    WlSurface(object: WlSurface, event: WlSurfaceEvent),
+    WlTouch(object: WlTouch, event: WlTouchEvent),
+    WpFractionalScaleV1(object: WpFractionalScaleV1, event: WpFractionalScaleV1Event),
+    XdgSurface(object: XdgSurface, event: XdgSurfaceEvent),
+    XdgToplevel(object: XdgToplevel, event: XdgToplevelEvent),
+    XdgWmBase(object: XdgWmBase, event: XdgWmBaseEvent),
+    ZwpTextInputV3(object: ZwpTextInputV3, event: ZwpTextInputV3Event),
+    ZxdgToplevelDecorationV1(
+        object: ZxdgToplevelDecorationV1,
+        event: ZxdgToplevelDecorationV1Event,
+    ),
+}
+
+impl Event {
+    /// What a dispatcher is given, of an object of the interface whose `kind` it is.
+    export unsafe fn read(
+        kind: usize,
+        proxy: *mut u8,
+        opcode: u32,
+        arguments: *wl_argument,
+    ) -> Event {
+        unsafe {
+            match kind {
+                1 => Event.WlCallback(
+                    object: WlCallback(proxy:),
+                    event: WlCallbackEvent.read(opcode, arguments),
+                ),
+                3 => Event.WlDataDevice(
+                    object: WlDataDevice(proxy:),
+                    event: WlDataDeviceEvent.read(opcode, arguments),
+                ),
+                5 => Event.WlDataOffer(
+                    object: WlDataOffer(proxy:),
+                    event: WlDataOfferEvent.read(opcode, arguments),
+                ),
+                6 => Event.WlDataSource(
+                    object: WlDataSource(proxy:),
+                    event: WlDataSourceEvent.read(opcode, arguments),
+                ),
+                8 => Event.WlKeyboard(
+                    object: WlKeyboard(proxy:),
+                    event: WlKeyboardEvent.read(opcode, arguments),
+                ),
+                9 => Event.WlOutput(
+                    object: WlOutput(proxy:),
+                    event: WlOutputEvent.read(opcode, arguments),
+                ),
+                10 => Event.WlPointer(
+                    object: WlPointer(proxy:),
+                    event: WlPointerEvent.read(opcode, arguments),
+                ),
+                11 => Event.WlRegistry(
+                    object: WlRegistry(proxy:),
+                    event: WlRegistryEvent.read(opcode, arguments),
+                ),
+                12 => Event.WlSeat(
+                    object: WlSeat(proxy:),
+                    event: WlSeatEvent.read(opcode, arguments),
+                ),
+                13 => Event.WlSurface(
+                    object: WlSurface(proxy:),
+                    event: WlSurfaceEvent.read(opcode, arguments),
+                ),
+                14 => Event.WlTouch(
+                    object: WlTouch(proxy:),
+                    event: WlTouchEvent.read(opcode, arguments),
+                ),
+                18 => Event.WpFractionalScaleV1(
+                    object: WpFractionalScaleV1(proxy:),
+                    event: WpFractionalScaleV1Event.read(opcode, arguments),
+                ),
+                22 => Event.XdgSurface(
+                    object: XdgSurface(proxy:),
+                    event: XdgSurfaceEvent.read(opcode, arguments),
+                ),
+                23 => Event.XdgToplevel(
+                    object: XdgToplevel(proxy:),
+                    event: XdgToplevelEvent.read(opcode, arguments),
+                ),
+                24 => Event.XdgWmBase(
+                    object: XdgWmBase(proxy:),
+                    event: XdgWmBaseEvent.read(opcode, arguments),
+                ),
+                26 => Event.ZwpTextInputV3(
+                    object: ZwpTextInputV3(proxy:),
+                    event: ZwpTextInputV3Event.read(opcode, arguments),
+                ),
+                28 => Event.ZxdgToplevelDecorationV1(
+                    object: ZxdgToplevelDecorationV1(proxy:),
+                    event: ZxdgToplevelDecorationV1Event.read(opcode, arguments),
+                ),
+                _ => unreachable(),
+            }
+        }
+    }
+}

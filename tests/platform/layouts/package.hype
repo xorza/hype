@@ -1,0 +1,4 @@
+name = "tests.platform_layouts"
+// Asks a place in a struct for its address.
+unsafe = true
+dependencies = (std: workspace, platform: workspace)

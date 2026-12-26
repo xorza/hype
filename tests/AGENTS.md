@@ -42,6 +42,9 @@ Valgrind runs, with each secret marked as undefined.
 - **`h2spec.py`** has `server` answer [h2spec](https://github.com/summerwind/h2spec), which asks what RFC 9113 and RFC 7541 forbid. `h2spec/go.mod` pins a commit behind
   its last release, whose tests take a closed connection for the refusal it is.
 
+`platform/` holds [`hype.platform`](../library/platform/AGENTS.md) to the systems' own headers, in the job `graphics`: **`layouts.py`** has a C program say how large
+each struct is and where its fields are, and `layouts` print what is declared.
+
 `bogo/` and `timing/` are no packages: `inside.py` builds each with a copy of the package's source, as they use what no program sees.
 
 A case of the suites from `check/` on is a package, and one of `fmt/` is split as one. A line `//- world.map` starts the module of that
