@@ -84,6 +84,27 @@ fn sum(xs: &[i32]) -> i32 {
     sum
 }
 
+trait Shape {
+    fn sides(self: &Self) -> i32
+}
+
+impl Shape for Array[i32, 3] {
+    fn sides(self: &Self) -> i32 {
+        self[0]
+    }
+}
+
+comptime ROW = [7_i32, 8, 9]
+comptime LENT: &Array[i32, 3] = &[10, 11, 12]
+
+// An array taken as a `dyn` has a table of its own type, and one taken as a slice is data.
+fn sides(shapes: &[&dyn Shape]) -> i32 {
+    shapes[0].sides()
+}
+fn rows() -> &[&[i32]] {
+    &[&[1_i32, 2], &[3]]
+}
+
 fn show(token: &Token)
         uses Out {
     match token {
@@ -133,4 +154,6 @@ fn main()
     Out.print("${hooks.call is None} ${hooks.shown is None} ${hooks.all.len()}")
     show(&PAIR)
     show(&Token.Pair(first: &PAIR, second: &Token.End))
+    Out.print("${sides(&[&[4_i32, 5, 6]])} ${sides(&[&ROW])} ${sides(&[LENT])}")
+    Out.print("${rows()[1].len()}")
 }

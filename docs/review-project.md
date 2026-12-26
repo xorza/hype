@@ -2,11 +2,11 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 257 batches with 815 items in ten areas. No question for the owner is open.
+There are 256 batches with 812 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
-| `soundness` | rules of the language that are broken, in both compilers | 18 | 57 |
+| `soundness` | rules of the language that are broken, in both compilers | 17 | 55 |
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 29 | 82 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 22 | 53 |
 | `c` | the bootstrap, `compiler/c` | 24 | 80 |
@@ -15,7 +15,7 @@ There are 257 batches with 815 items in ten areas. No question for the owner is 
 | `driver` | the driver, manifests, collections and targets | 26 | 55 |
 | `core-std` | `library/core` and `library/std` | 25 | 130 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 22 | 79 |
-| `harness` | tests, CI, editors and documents | 28 | 100 |
+| `harness` | tests, CI, editors and documents | 28 | 99 |
 
 "Hype" is `compiler/hype`, "C" is `compiler/c`. A place is `path:line` in the tree at commit `b7d0f43e`. "By reading" marks what no run has shown.
 
@@ -499,7 +499,6 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| soundness-1 | An array given as a `dyn` is no data | A program jumps to a wrong address; every text of one constant array does it | - |
 | soundness-3 | An index is checked against what stands there | Reads and writes past the end of a slice, in both compilers | - |
 | soundness-8 | A table is made with every signature read | A call through a `dyn` runs another function | - |
 | sema-bodies-2 | The lowering panics on right programs | Right programs end the compiler; soundness-4 rests on it | - |
@@ -557,7 +556,7 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 | core-std-10 | The network's other bugs, and a world with silence | A name of an address reaches another place, or a processor spins | - |
 | core-std-9 | The resolver of Linux by its rules | An answer of a server is misread, or its silence waited for again and again | - |
 | core-std-7 | Times, dates and random numbers | A date and a time are wrong at their ends, and `below` may never end | - |
-| core-std-8 | Numbers, texts and the arena | A result of `atan2` is wrong, and a text shows as another | soundness-1 |
+| core-std-8 | Numbers, texts and the arena | A result of `atan2` is wrong, and a text shows as another | - |
 
 ### Wave 2. Where the compilers and tools hang, end, or refuse what is right
 

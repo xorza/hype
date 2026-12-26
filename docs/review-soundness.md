@@ -360,17 +360,6 @@ by the bootstrap after each batch: a count over the repository found nothing tha
 
 Each case below is one package. "Refused" cases end in `tests/check/*.err`, with the place given; "accepted" ones in `tests/run/*.out`, with the status.
 
-#### soundness-1. An array given as a `dyn` is no data
-Files: `mir/constant_writer.hype`, `check/traits.hype`, `tests/run/show.hype`, `tests/run/constant_tables.hype`, `tests/check/err_dyn.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `mir/constant_writer.hype:99`: a `&[…]` of constants that becomes a `&dyn Trait` inside a larger constant that is itself lent by `&` is written as data with the array's length where the table of the `dyn` belongs, so a call through it jumps to a wrong address and the program ends by signal 11. `hype` alone; C is right (`promotable`, `constants.c:45`). The arm `.Unsize(array)` of
-      `ConstantWriter.write` asks whether the type it comes from is an array, and never what it goes to. Target: it goes on only where the pointee of `ty`, the type of `expr`, is `.Slice(..)`, and else fails with `NotConstant`. This closes it for a named constant too: `&[&ROW]` and `&[LENT]`, where `LENT` is itself a `&Array[i32, 3]`, come through the same arm and end by signal 11 today.
-      A `fn` cannot come through it: its source is a closure, which the arm refuses already.
-      Test: in `show.hype`, a text whose only piece is an array of constants, `"${["abc"]}"`, gives `["abc"]`. In `constant_tables.hype`, with `trait Shape { fn sides(self: &Self) -> i32 }` implemented for `Array[i32, 3]` as `self[0]` and `fn sides(shapes: &[&dyn Shape]) -> i32 { shapes[0].sides() }`: `sides(&[&[4_i32, 5, 6]])` gives 4; `sides(&[&ROW])` of
-      `comptime ROW = [7_i32, 8, 9]` gives 7; `sides(&[LENT])` of `comptime LENT: &Array[i32, 3] = &[10, 11, 12]` gives 10. Controls beside them: `&[&[1_i32, 2], &[3]]` for a `&[&[i32]]` is still data, which a function gives back, and its second row's length is 1; `"${1_i32} ${["abc"]}"` gives `1 ["abc"]`.
-- [ ] `check/traits.hype:594`: with `fn side(shape: &dyn Shape)`, `side(&[4, 5, 6])` gives a second error, "`{error}` does not implement `Shape`", after the one that a number needs a type. The type hidden is noted while the numbers have none; it is the error by the time `settle_hidings` asks for its trait, which passes over an error in the arguments of the `dyn` and not over one in the hidden type.
-      C tells the first alone. Target: `settle_hidings` goes on to the next where the resolved type `holds_error`, as `goal_of` does for a bound; `settle_crossings` (`check/traits.hype:623`) has the same gap by reading and gets the same line. Test: in `err_dyn.hype`, `side(&[4, 5, 6])` gives one error, the one of the number, at `4`; the same for a `&(dyn Shape + Send)`. `side(&[4_u8, 5])`, whose type has no impl, is still refused.
-
 #### soundness-2. A result gives no way to store in what a parameter holds
 Files: `borrowck.hype`, `borrowck/contract.hype`, `program/error/borrow_error.hype`, `loan_signature.c`, `loan_call.c`, `loans.c`, `loans.h`, `docs/DESIGN.md`, `tests/check/err_from.hype`, `tests/run/borrowed_fields.hype`
 Needs: nothing      Waits for the owner: nothing

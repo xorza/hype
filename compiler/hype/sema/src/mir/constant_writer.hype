@@ -97,13 +97,14 @@ impl ConstantWriter {
             },
             // An array as a slice of it: a `dyn` and a `fn` have a table, which is no data.
             .Unsize(array) => {
-                let pointee = match self.program.types[hir.tys[array]] {
-                    .Ref(pointee:, ..) => pointee,
-                    _ => { fail NotConstant() },
+                let is_slice = match self.program.types[ty] {
+                    .Ref(pointee:, ..) => self.program.types[pointee] is .Slice(..),
+                    _ => false,
                 }
-                if !(self.program.types[pointee] is .ArrayTy(..)) {
+                if !is_slice {
                     fail NotConstant()
                 }
+                let pointee = self.program.pointee(hir.tys[array])
                 let len = array_len(self.program, pointee) else {
                     panic("an array states its number of values")
                 }

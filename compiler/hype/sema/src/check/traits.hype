@@ -592,7 +592,10 @@ pub(parent) fn settle_hidings(checker: &mut Checker) {
     for nth in 0..checker.body.hidings.len() {
         let Hiding(ty:, dyn_ty:, node:) = checker.body.hidings[nth]
         let ty = checker.resolved(ty)
-        // One with an argument that is an error is reported.
+        // What is an error, or holds one, is reported.
+        if checker.names.program.types.facts(ty).holds_error {
+            continue
+        }
         let args = checker.resolved_args(dyn_ty.args) catch _ { continue }
         let program = &mut *checker.names.program
         let dyn_ty = DynTy(def: dyn_ty.def, args:, threads: dyn_ty.threads)
@@ -621,6 +624,9 @@ pub(parent) fn settle_crossings(checker: &mut Checker) {
     for nth in 0..checker.body.crossings.len() {
         let Crossing(ty:, threads:, node:) = checker.body.crossings[nth]
         let ty = checker.resolved(ty)
+        if checker.names.program.types.facts(ty).holds_error {
+            continue
+        }
         let listed = [ThreadTrait.Send, ThreadTrait.Sync]
         for which in &listed {
             let program = &mut *checker.names.program

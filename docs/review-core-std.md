@@ -584,7 +584,7 @@ Needs: nothing      Waits for the owner: nothing
 
 #### core-std-8. Numbers, texts and the arena
 Files: `core/{arena,simd,fmt,character,str}.hype`, `core/elementary/inverse64.hype`, `compiler/hype/source/src/hidden_char.hype`, `tests/run/{containers,float_functions,show}.hype`, `tests/check/err_simd.hype`
-Needs: soundness-1, for the case of the third item      Waits for the owner: nothing
+Needs: for the case of the third item      Waits for the owner: nothing
 - [ ] `core/elementary/inverse64.hype:112`: `atan2` returns the quotient that was rounded up to the smallest normal number, one place too high: 1,023 pairs. Target: `>` in the place of `>=`.
       Test: `f64_bits(f64_of(0x001f_ffff_ffff_ffff).atan2(2.0)) == 0x000f_ffff_ffff_ffff`.
 - [ ] `core/simd.hype:170`: `from_bits` makes a value of 1, 128, 256 or 512 parts, and a later count ends in the panic of an overflow. Target: `comptime COUNT: () = held_count(N)` beside `HELD`.
