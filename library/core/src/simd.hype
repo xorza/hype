@@ -168,6 +168,7 @@ impl[T: Part, comptime N: usize] Simd[T, N] {
     /// The bytes of `a` as parts of the type `T`, the lowest byte of a part first. One of another size
     /// is an error.
     export fn from_bits[U: Part, comptime M: usize](a: Simd[U, M]) -> Self {
+        comptime COUNT: () = held_count(N)
         comptime HELD: () = held_size(size_of[Simd[U, M]](), size_of[Self]())
         simd_from_bits(a)
     }

@@ -2,7 +2,7 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 197 batches with 613 items in ten areas. No question for the owner is open.
+There are 196 batches with 606 items in ten areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
@@ -13,7 +13,7 @@ There are 197 batches with 613 items in ten areas. No question for the owner is 
 | `backend` | `ir`, `codegen` and `link` | 33 | 87 |
 | `front` | text, syntax, formatter, errors and the editor | 24 | 79 |
 | `driver` | the driver, manifests, collections and targets | 21 | 44 |
-| `core-std` | `library/core` and `library/std` | 15 | 68 |
+| `core-std` | `library/core` and `library/std` | 14 | 61 |
 | `net-libs` | `library/crypto`, `library/tls` and `library/http` | 8 | 33 |
 | `harness` | tests, CI, editors and documents | 28 | 99 |
 
@@ -499,7 +499,6 @@ The batches of `soundness` and those of `c` that touch `sema/` go one after anot
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| core-std-8 | Numbers, texts and the arena | A result of `atan2` is wrong, and a text shows as another | - |
 
 ### Wave 2. Where the compilers and tools hang, end, or refuse what is right
 
@@ -651,7 +650,7 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | backend-28 | Write the common part of the runtime once | The runtime's common half once | backend-8 |
 | core-std-18 | `fs`, `process` and `env` stand apart from `platform` | The system apart from the effects; cuts a ring of 16 files | core-std-2 to core-std-5, core-std-12, core-std-13 |
 | core-std-20 | The idle workers as a type that is tested | Who waits is one state, which a test can drive | core-std-11 |
-| core-std-21 | `float.hype` is three modules | Floats in three modules | core-std-8 |
+| core-std-21 | `float.hype` is three modules | Floats in three modules | - |
 | net-libs-16 | The state of a connection is one value | Five atomics become one value | - |
 | net-libs-17 | Tests of HTTP and of TLS 1.2 on what is there | The helpers of the tests, on the final names | - |
 | front-14 | The formatter's check of itself | The formatter's check compares trees | front-13 |
@@ -693,7 +692,7 @@ Each has its number before and after, measured on the final shape.
 | front-23 | Files are parsed on several threads | Files are parsed on threads, 130 ms of 2.1 s | sema-tables-14, driver-25 |
 | front-22 | Less waiting in the editor | The editor waits for one file and not for all | sema-tables-17, front-19 |
 | core-std-22 | The scheduler with less in common | A wake without a second thread | core-std-20 |
-| core-std-23 | Texts, maps and integers | Texts are compared by words, three times faster | core-std-8 |
+| core-std-23 | Texts, maps and integers | Texts are compared by words, three times faster | - |
 | core-std-24 | Files and streams are read into their list | A file is read into its list, not copied twice | core-std-18 |
 | net-libs-20 | Speed | Ciphers, headers and buffers | net-libs-16 |
 | driver-22 | The search runs nothing twice | A tenth to a third of the tries are repeated | driver-9 |

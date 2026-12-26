@@ -5,11 +5,12 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // Each function of a float gives the exact result rounded once, so one number on every system,
 // in the interpreter and at compile time. What stands here, the sums too, is computed by MPFR.
-use core.float.{f32_bits, f32_of, f64_bits}
+use core.float.{f32_bits, f32_of, f64_bits, f64_of}
 use core.panic.assert
 use std.out.Out
 
 comptime AT_COMPILE_TIME: f32 = (0.5_f32).sin()
+comptime LEFT_AT_COMPILE_TIME: f64 = (1e300_f64).remainder(7.0)
 comptime AT_COMPILE_TIME64: f64 = (0.9248985165209419_f64).sin()
 
 /// The next of a row of numbers that look random.
@@ -129,6 +130,41 @@ fn show64()
     )
 }
 
+/// What is left of a division, exact. The large ones are computed by whole numbers.
+fn remainders() {
+    comptime INFINITE = 1.0_f64 / 0.0
+    comptime SMALLEST = 5e-324_f64
+    comptime LARGEST = 1.7976931348623157e308_f64
+    for (x:, by:, left:) in &[
+        (x: 7.5_f64, by: 2.0_f64, left: 1.5_f64),
+        (x: -7.5, by: 2.0, left: -1.5),
+        (x: 7.5, by: -2.0, left: 1.5),
+        (x: 6.0, by: 2.0, left: 0.0),
+        (x: -6.0, by: 2.0, left: -0.0),
+        (x: -0.0, by: 2.0, left: -0.0),
+        (x: 1.0, by: 2.0, left: 1.0),
+        (x: 1.0, by: INFINITE, left: 1.0),
+        (x: LARGEST, by: SMALLEST, left: 0.0),
+        (x: LARGEST, by: 3.0, left: 2.0),
+        (x: 1e300, by: 7.0, left: 1.0),
+        (x: 1.0, by: 0.1, left: 0.09999999999999995),
+        (x: SMALLEST * 7.0, by: SMALLEST * 4.0, left: SMALLEST * 3.0),
+        // The smallest that is no subnormal, by one just below it.
+        (x: 2.2250738585072014e-308, by: 2.225073858507201e-308, left: SMALLEST),
+        (x: 1.0, by: 2.2250738585072009e-308, left: SMALLEST * 17179869184.0),
+    ] {
+        let given = x.remainder(*by)
+        assert(f64_bits(given) == f64_bits(*left))
+    }
+    for (x:, by:) in &[(x: INFINITE, by: 1.0), (x: 1.0, by: 0.0), (x: 0.0, by: -0.0)] {
+        let given = x.remainder(*by)
+        assert(given != given)
+    }
+    assert((1e300_f64).remainder(7.0) == LEFT_AT_COMPILE_TIME)
+    assert((-7.5_f32).remainder(2.0) == -1.5)
+    assert((3.4028235e38_f32).remainder(3.0) == 0.0)
+}
+
 fn main()
         uses Out {
     let infinite = 1.0_f32 / 0.0
@@ -178,6 +214,11 @@ fn main()
     assert(f32_of(0x3f083a1a).asin() == f32_of(0x3f0fa5b2))
     assert(f32_of(0x328885a3).acos() == f32_of(0x3fc90fdb))
     assert(f32_of(0x7bd63180).pow(f32_of(0x3f800cf1)) == 2.29906104e36)
+
+    // One nearest to the smallest that is no subnormal, from below.
+    assert(f64_bits(f64_of(0x001f_ffff_ffff_ffff).atan2(2.0)) == 0x000f_ffff_ffff_ffff)
+    assert(f64_bits(f64_of(0x0020_0000_0000_0000).atan2(2.0)) == 0x0010_0000_0000_0000)
+    remainders()
 
     let angle = 0.5_f32
     assert(angle.sin() == AT_COMPILE_TIME)

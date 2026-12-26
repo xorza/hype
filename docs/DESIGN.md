@@ -814,7 +814,7 @@ let c = i64.from(n)             // conversion only explicitly
 - `/` rounds toward zero, and `%` has the sign of its left side. Dividing an integer by zero is a panic, with either. The smallest number of a signed type divided by `-1` does not fit and is a panic; its remainder is `0`. Refused: Rust's panic on that remainder, an overflow of a division nobody wrote.
 - A shift by a count below zero, or not below the width of its type, is a panic. `<<` drops the bits it moves out, and `>>` keeps the sign.
 - A float follows IEEE 754: no operator on one panics, `1.0 / 0.0` is `inf`, and a comparison with a NaN is false, `!=` aside. A conversion of one is checked, as any is.
-- `+ - * /` and `< <= > >=` take numbers. `%` and `& | ^ << >>` take integers: a float's remainder is a function of the library. A shift takes integers, a shift's two operands of one type like any other's. `==` and `!=` take numbers, `bool` and `char`, and `< <= > >=` take `char` too. `&&` and `||` take `bool`, and `!` a `bool` or an integer, whose bits it flips. `-x` takes a float or an integer with a sign.
+- `+ - * /` and `< <= > >=` take numbers. `%` and `& | ^ << >>` take integers: a float's remainder is a function of the library, `x.remainder(y)`, exact and with the sign of `x`, as C's [`fmod`](https://en.cppreference.com/w/c/numeric/math/fmod). Refused: `%` for it, which looks like the one of an integer and takes the longer the further apart the two are. A shift takes integers, a shift's two operands of one type like any other's. `==` and `!=` take numbers, `bool` and `char`, and `< <= > >=` take `char` too. `&&` and `||` take `bool`, and `!` a `bool` or an integer, whose bits it flips. `-x` takes a float or an integer with a sign.
 
 ```
 let n = 5_i32

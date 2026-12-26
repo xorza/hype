@@ -1,0 +1,59 @@
+//! What is left of a float divided by another, by whole numbers, so no digit of it is lost.
+
+use elementary.{NAN, with_sign64}
+use float.{f64_bits, f64_of}
+
+comptime UNIT = 0x10_0000_0000_0000_u64
+
+/// By how many bits a mantissa, of 53 at the most, is moved at once.
+comptime STEP = 11_u64
+
+/// `x - y * n`, where `n` is `x / y` without its fraction.
+pub fn remainder(x: f64, y: f64) -> f64 {
+    let size = x.abs()
+    let by = y.abs()
+    // A NaN is not below either.
+    if !(size < 1.0 / 0.0) || !(by > 0.0) {
+        return NAN
+    }
+    if size < by {
+        return x
+    }
+    let of = Taken.of(size)
+    let by = Taken.of(by)
+    mut rest = of.mantissa % by.mantissa
+    mut places = of.exponent - by.exponent
+    while places > 0 {
+        let step = if places < STEP { places } else { STEP }
+        rest = (rest << step) % by.mantissa
+        places -= step
+    }
+    with_sign64(Taken(mantissa: rest, exponent: by.exponent).value(), x)
+}
+
+/// `mantissa * 2^(exponent - 1074)`.
+struct Taken { mantissa: u64, exponent: u64 }
+
+impl Taken {
+    /// Of one that is above zero and finite. What is not below it has no smaller exponent.
+    fn of(value: f64) -> Taken {
+        let bits = f64_bits(value)
+        let biased = bits >> 52
+        if biased == 0 {
+            Taken(mantissa: bits, exponent: 0)
+        } else {
+            Taken(mantissa: UNIT | bits & UNIT - 1, exponent: biased - 1)
+        }
+    }
+
+    /// The float that it is: it has 53 bits at the most.
+    fn value(self: Self) -> f64 {
+        if self.mantissa == 0 {
+            return 0.0
+        }
+        let room = u64.from(self.mantissa.leading_zeros()) - STEP
+        let up = if room < self.exponent { room } else { self.exponent }
+        // The bit before the fraction, where there is one, is one more in the exponent.
+        f64_of((self.exponent - up << 52) + (self.mantissa << up))
+    }
+}

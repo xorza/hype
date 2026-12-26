@@ -32,6 +32,12 @@ impl f16 {
         f16.from(f32.from(self).round())
     }
 
+    /// What is left of it divided by `by`, exact, with its own sign, as `%` of an integer has: `-7.5` by `2.0` is `-1.5`. No number
+    /// of an infinity or by zero.
+    export fn remainder(self: Self, by: f16) -> f16 {
+        f16.from(f64.from(self).remainder(f64.from(by)))
+    }
+
     /// `e` to the power of it.
     export fn exp(self: Self) -> f16 {
         rounded(f64.from(self).exp())

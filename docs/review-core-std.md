@@ -463,25 +463,6 @@ What other parts of the plan take from here:
 | `Variable.value` | `Option[&Str]` | driver-2 | `driver` |
 | `Child.write`, exports for the test runner, `read_file` in `std.fs` | not given | | |
 
-#### core-std-8. Numbers, texts and the arena
-Files: `core/{arena,simd,fmt,character,str}.hype`, `core/elementary/inverse64.hype`, `compiler/hype/source/src/hidden_char.hype`, `tests/run/{containers,float_functions,show}.hype`, `tests/check/err_simd.hype`
-Needs: for the case of the third item      Waits for the owner: nothing
-- [ ] `core/elementary/inverse64.hype:112`: `atan2` returns the quotient that was rounded up to the smallest normal number, one place too high: 1,023 pairs. Target: `>` in the place of `>=`.
-      Test: `f64_bits(f64_of(0x001f_ffff_ffff_ffff).atan2(2.0)) == 0x000f_ffff_ffff_ffff`.
-- [ ] `core/simd.hype:170`: `from_bits` makes a value of 1, 128, 256 or 512 parts, and a later count ends in the panic of an overflow. Target: `comptime COUNT: () = held_count(N)` beside `HELD`.
-      Test: `tests/check/err_simd.hype`: `Simd[u8, 128].from_bits(…)` and `Simd[u64, 1].from_bits(…)` are errors where they stand. The check is `core`'s, so both compilers follow.
-- [ ] `core/fmt.hype:148`: a text inside another value is written with raw characters that turn the direction of what follows, and with the byte order mark. What is printed is no literal and may read as another text. Target: `char.is_hidden` in `character.hype`, asked by `put_escaped` and the arm of
-      `.Char`; `hidden_char.hype` calls it and drops its copy.
-      Before it: the prepared case, `assert(!shown.as_str().contains('\u{202e}'))` over the text of `["\u{202e}cba"]`, ended by signal 11 and not by its panic. The cause is in the compiler: an array of constants inside a constant is written as data where a table belongs, which soundness-1 mends.
-      Test: `inside()` of `tests/run/show.hype`: `["\u{202e}cba", "\u{feff}"]` is written as `["\u{202e}cba", "\u{feff}"]` with the escapes, and the case above passes.
-- [ ] `core/fmt.hype:125`: a `$` that ends one piece and a `{` that starts the next are not escaped together. Target: `Escaper` of 2.1 for `Fmt` and for `Str`.
-      Test: `inside()`: a `Fmt` of `$` and `{x}` inside `Some` is `Some("\${x}")`, and one that ends in `$` is `Some("a$")`.
-- [ ] `core/arena.hype:58`: one large block makes every later run as large, and the rest of the run before is lost: one byte then asks for 6,291,480. Target: `size_next` of 2.1.
-      Test: `tests/run/containers.hype`: 4 MiB, then 1 byte: the byte asks for nothing where the run had room. After 64 MiB of small blocks a run is 2 MiB. The two lines of the case that hold the old numbers change.
-- [ ] Test: a table in `core/str.hype`, `(bytes, is_text)`: `7f`, `c2 80`, `df bf`, `e0 a0 80`, `ed 9f bf`, `ee 80 80`, `ef bf bf`, `f0 90 80 80`, `f4 8f bf bf`, the one before and after each, each one byte short, and all again behind 7, 8 and 9 letters.
-- [ ] `docs/DESIGN.md:813`: "a float's remainder is a function of the library", and there is none. With a no the sentence goes and a line in `docs/roadmap.md` holds the wish. Target, with a yes: the sentence links it, and `export fn remainder(self: Self, by: Self) -> Self` beside `round` in `core/float.hype`, exact, with the sign of `self` as `%` of an integer has; by `0.0`, or of an infinity, it is no number.
-      Test: `7.5` by `2.0` is `1.5`, `-7.5` by `2.0` is `-1.5`, `1.0` by an infinity is `1.0`, the largest `f64` by the smallest is `0.0`.
-
 #### core-std-11. Conditions on a caller are said by the types
 Files: `std/{tasks,threads,env}.hype`, `std/tasks/{pool,task,scheduler}.hype`, `std/platform/{system,linux,macos,windows,windows_child,windows_start,text_list}.hype`, `core/deque.hype`
 Needs: nothing      Waits for the owner: nothing
@@ -589,7 +570,7 @@ Needs: core-std-11      Waits for the owner: nothing
 
 #### core-std-21. `float.hype` is three modules
 Files: `core/{float,float_functions,float_text,big,number}.hype`, `core/elementary/*`
-Needs: core-std-8      Waits for the owner: nothing
+Needs: nothing      Waits for the owner: nothing
 - [ ] `core/float.hype:1`: twelve files need four functions of bits and get printing with them, in a ring. Target: the split of 2.4. `ParseError` stays in `core.number`. Moves alone.
       Test: `hype` built before and after is the same but for places.
 - [ ] `core/float.hype:12`: `Parts` holds a mantissa where a float is no number. Target: `Parts` and `Binary` of 2.1; `is_number` goes, `show_sign` takes a `bool`.
@@ -668,3 +649,5 @@ Needs: core-std-23      Waits for the owner: nothing
   `EINVAL` of an option is that on macOS.
 - **core-std-9.** A server that does not understand a question may answer with none in it, which is read as that too. A refused server counts as a silent one, as nobody said anything. The text after the `%`
   is read by a closure that is handed in, so the file of servers is tested with no link.
+- **core-std-8.** A block that has a run of its own doubles the size of the next run too, so blocks that are each a little larger than a run come to share one: else each asked the allocator. `Escaper` holds
+  the function a `Writer` writes to, as no value may hold a `&mut Writer`, and `remainder` is a module of `elementary`.

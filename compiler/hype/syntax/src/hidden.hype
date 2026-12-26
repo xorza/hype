@@ -3,7 +3,7 @@
 use core.fmt.Writer
 use core.iter.Iterator
 use core.marker.Copy
-use source.hidden_char.{BYTE_ORDER_MARK, is_hidden, put_code, turns_direction}
+use source.hidden_char.{BYTE_ORDER_MARK, put_code}
 
 /// A character, and where in the text the next one is.
 @derive(Copy)
@@ -18,7 +18,7 @@ pub fn hidden_at(text: &Str, at: usize) -> Option[Hidden] {
     let is_wrong = match c {
         '\t' | '\n' => false,
         '\r' => chars.next() != Some('\n'),
-        _ => is_hidden(c),
+        _ => c.is_hidden(),
     }
     is_wrong.then(|| Hidden(c:, end:))
 }
@@ -32,10 +32,10 @@ pub fn describe(c: char, out: &mut Writer) {
             " is a carriage return with no line end after it"
         } else if c == BYTE_ORDER_MARK {
             " is invisible"
-        } else if turns_direction(c) {
-            " is invisible and turns the text after it around"
-        } else {
+        } else if c.is_control() {
             " is a control character"
+        } else {
+            " is invisible and turns the text after it around"
         },
     )
 }

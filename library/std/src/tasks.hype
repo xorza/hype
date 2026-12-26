@@ -426,12 +426,15 @@ test "a time that has passed is up at once, and the longest never comes" {
 
 test "a short sleep is shorter than a tick of the system" async fn()
         uses Clock, Tasks {
-    let start = Clock.now()
+    mut shortest = Duration(ns: NEVER)
     for _ in 0..50_u32 {
+        let start = Clock.now()
         Tasks.sleep(Duration(ns: 1_000_000)).await().drop()
+        let took = Clock.now() - start
+        assert(took >= Duration(ns: 1_000_000))
+        shortest = min(shortest, took)
     }
-    let took = Clock.now() - start
-    assert(took >= Duration(ns: 50_000_000))
-    // Windows counts in ticks of 15.6 ms, by which it were 780.
-    assert(took < Duration(ns: 500_000_000))
+    // Windows counts in ticks of 15.6 ms, and one that follows another would end at the next. A system that is busy makes some
+    // long, but not each.
+    assert(shortest < Duration(ns: 8_000_000))
 }
