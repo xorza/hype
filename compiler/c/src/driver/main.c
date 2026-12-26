@@ -2,6 +2,7 @@
 #include "host.h"
 #include "prepare.h"
 #include "program.h"
+#include "system.h"
 #include <errno.h>
 
 #include <stdio.h>
@@ -112,7 +113,7 @@ static int compile(Program *program, const Command *command, const Request *requ
         return EXIT_FAILURE;
     }
     if (command->kind == COMMAND_INTERPRET) {
-        return interpret(&checked, command->options.arguments);
+        return run_program(&checked, command->options.arguments);
     }
     const char *path = command->options.output;
     if (!path) {

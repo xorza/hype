@@ -11,22 +11,6 @@ typedef struct {
 } CoreFile;
 #include "core.inc"
 
-const char *join(Arena *arena, const char *base, const char *part) {
-    if (*part == '/' || !*base || !strcmp(base, ".")) {
-        return part;
-    }
-    if (!*part || !strcmp(part, ".")) {
-        return base;
-    }
-    const size_t n = strlen(base), m = strlen(part);
-    const size_t split = n + (base[n - 1] != '/' ? 1U : 0U);
-    char *path = NEW(arena, char, split + m + 1);
-    memcpy(path, base, n + 1);
-    path[n] = '/';
-    memcpy(path + split, part, m + 1);
-    return path;
-}
-
 static const char *shown(const char *path) {
     while (path[0] == '.' && path[1] == '/') {
         for (path += 2; *path == '/'; ++path) {
@@ -280,15 +264,6 @@ bool packages_for(Program *program, const Command *command, Request **out) {
         return false;
     }
     return true;
-}
-
-bool module_omitted(const Package *package, const char *name) {
-    for (const Omitted *file = package->omitted; file; file = file->next) {
-        if (!strcmp(file->name, name)) {
-            return true;
-        }
-    }
-    return false;
 }
 
 Module **module_add(Module **tail, Syntax syntax, const char *name, Text source) {

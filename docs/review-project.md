@@ -515,13 +515,12 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| c-19 | Layers, a move without a change | The layers of C, a move | - |
-| c-20 | `check.c` in nine files, a move without a change | `check.c` in nine files, a move | c-19 |
+| c-20 | `check.c` in nine files, a move without a change | `check.c` in nine files, a move | - |
 | harness-14 | CI runs every check, and each once | Each check of CI once, and what fails is kept | - |
 | harness-17 | `hype` is asked what the bootstrap is | `hype` is asked what the bootstrap is | - |
 | harness-18 | What an executable states of itself | What an executable says of itself | - |
 | harness-20 | One package for what the test programs share | The helpers of the test programs once | - |
-| front-26 | A chain is as long as it likes | A sum of 255 numbers is refused, against the document | c-19 |
+| front-26 | A chain is as long as it likes | A sum of 255 numbers is refused, against the document | - |
 
 ### Wave 5. Speed and memory
 

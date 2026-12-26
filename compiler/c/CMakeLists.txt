@@ -105,6 +105,7 @@ add_library(compiler OBJECT
     src/sema/fallible.c
     src/sema/iteration.c
     src/sema/overload.c
+    src/sema/lower_operator.c
     src/sema/intrinsic.c
     src/sema/primitives.c
     src/sema/layout_order.c
@@ -189,6 +190,8 @@ if(BUILD_TESTING)
     target_link_libraries(texts PRIVATE compiler encoders host_io frontend checks)
     add_executable(encoding_test tests/encoding_test.c tests/encoding_arm.c tests/encoding_x86.c)
     target_link_libraries(encoding_test PRIVATE compiler host_io frontend checks)
+    add_test(NAME layers COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/layers.cmake")
+    set_tests_properties(layers PROPERTIES TIMEOUT 5)
     add_test(NAME encoding COMMAND encoding_test BUILD_DEPENDS encoding_test)
     set_tests_properties(encoding PROPERTIES TIMEOUT 5)
     if(HYPE_SANITIZER STREQUAL "address")

@@ -1,6 +1,5 @@
 #include "interpret.h"
 #include "base/bytes.h"
-#include "driver/system.h"
 #include "float.h"
 #include "inference.h"
 #include "operands.h"
@@ -190,7 +189,8 @@ struct Machine {
     Frame *frames[FRAME_COUNT / FRAMES_PER_PAGE];
     Cells segments[SEGMENTS];
     Storage storage;
-    System io;
+    // NULL: a constant is evaluated, which has none.
+    const Externals *externals;
 };
 Storage *constant_storage(Machine *machine) {
     return &machine->storage;
@@ -247,14 +247,14 @@ static Word argument_word(const Mir *mir, const Stack *stack, const Operand *arg
     }
     return (Word){.bits = read_value(mir, stack, arg)};
 }
-static bool external_call(System *io, const Stack *stack, const Instruction *call, Cells dest,
-                          Execution *result) {
+static bool external_call(const Externals *externals, const Stack *stack, const Instruction *call,
+                          Cells dest, Execution *result) {
     const Function *f = call->data.call->callee;
     const Mir *mir = stack->frame->function->mir;
     Word args[16] = {0};
     Word returned = {0};
     result->status = NO_EXTERNAL;
-    if (!io->storage || call->data.call->arity > sizeof(args) / sizeof(*args)) {
+    if (!externals || call->data.call->arity > sizeof(args) / sizeof(*args)) {
         return false;
     }
     for (size_t j = 0; j < call->data.call->arity; j++) {
@@ -266,7 +266,8 @@ static bool external_call(System *io, const Stack *stack, const Instruction *cal
     if (f->intrinsic == SYSCALL) {
         result->syscall = args[0].bits;
     }
-    if (!answer_call(io, f, args, call->data.call->arity, &returned)) {
+    const External external = {f, args, call->data.call->arity};
+    if (!externals->answer(externals->context, external, &returned)) {
         return false;
     }
     const size_t width = layout_of(f->result).size;
@@ -314,8 +315,8 @@ static void synchronization(const Stack *stack, const Instruction *call, Cells d
         put_number(dest, 8, current);
     }
 }
-static bool primitive_call(System *io, const Stack *stack, const Instruction *call, Cells dest,
-                           Execution *out) {
+static bool primitive_call(const Externals *externals, const Stack *stack, const Instruction *call,
+                           Cells dest, Execution *out) {
     Storage *s = stack->storage;
     const Mir *mir = stack->frame->function->mir;
     const Operand *args = call->args;
@@ -345,7 +346,7 @@ static bool primitive_call(System *io, const Stack *stack, const Instruction *ca
         break;
     }
     case START_DATA:
-        if (!io->storage) {
+        if (!externals) {
             storage_error(s, NO_POINTER);
         }
         if (dest.bytes) {
@@ -385,7 +386,7 @@ static bool primitive_call(System *io, const Stack *stack, const Instruction *ca
         synchronization(stack, call, dest);
         break;
     default:
-        return external_call(io, stack, call, dest, out);
+        return external_call(externals, stack, call, dest, out);
     }
     return true;
 }
@@ -511,7 +512,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
         for (size_t j = 0; j < START_WORDS; j++) {
             put_number(cells_at(state, j * 8), 8, 0);
         }
-        start_system(&machine->io, state);
+        machine->externals->start(machine->externals->context, s, state);
         if (s->fault) {
             return;
         }
@@ -750,7 +751,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                 return;
             }
             if (!callee->mir) {
-                if (!primitive_call(&machine->io, stack, i, dest, out)) {
+                if (!primitive_call(machine->externals, stack, i, dest, out)) {
                     return;
                 }
                 i = i->target->first;
@@ -841,18 +842,11 @@ Execution evaluate_constant(Checked *checked, const Function *entry) {
     run(checked, entry, checked->machine, &out);
     return out;
 }
-int interpret(const Checked *checked, ProgramArguments arguments) {
+int interpret(const Checked *checked, const Externals *externals) {
     Execution out = {0};
-    Machine machine = {0};
-    machine.io =
-        (System){.storage = &machine.storage, .program = checked->program, .arguments = arguments};
+    Machine machine = {.externals = externals};
     Buffer *diagnostics = &checked->program->diagnostics;
-    if (!start_runtime(&machine.io.host, checked->program->arena)) {
-        write_string(diagnostics, "error: the program's environment cannot be read\n");
-        return EXIT_FAILURE;
-    }
     run(checked, checked->entry, &machine, &out);
-    end_system(&machine.io);
     switch (out.status) {
     case FINISHED:
         return layout_of(checked->entry->result).size ? (int)*out.bytes : 0;

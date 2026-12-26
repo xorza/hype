@@ -152,7 +152,7 @@ static void write_header(Buffer *out, Mach m) {
     assert(h->length <= HEADER_SPACE);
     memcpy(out->data, h->data, h->length);
     unsigned char digest[HASH_SIZE];
-    sha256((Text){out->data, out->length}, digest);
+    sha256((const unsigned char *)out->data, out->length, digest);
     digest[6] = (unsigned char)((digest[6] & 15U) | 0x40U);
     digest[8] = (unsigned char)((digest[8] & 63U) | 0x80U);
     memcpy(out->data + uuid, digest, 16);
@@ -271,7 +271,8 @@ static void sign_image(Buffer *out, Mach m, size_t count) {
     for (size_t offset = 0; offset < m.signature.start; offset += HASH_PAGE) {
         const size_t left = m.signature.start - offset;
         unsigned char hash[HASH_SIZE];
-        sha256((Text){out->data + offset, left > HASH_PAGE ? HASH_PAGE : left}, hash);
+        sha256((const unsigned char *)out->data + offset, left > HASH_PAGE ? HASH_PAGE : left,
+               hash);
         append(out, (Text){(const char *)hash, sizeof hash});
     }
     assert(out->length == m.signature.end);

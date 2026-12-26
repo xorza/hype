@@ -1,5 +1,4 @@
-#include "type.h"
-#include "callable.h"
+#include "scope.h"
 #include <assert.h>
 #include <stdlib.h>
 #include <string.h>
@@ -177,6 +176,26 @@ void write_type_part(Buffer *out, Type type, TypePosition position) {
 }
 bool unbound_number(Type type) {
     return type.kind == UNBOUND_INT || type.kind == UNBOUND_FLOAT;
+}
+bool same_given(const Function *a, const Function *b) {
+    return a->given_count == b->given_count &&
+           (!a->given_count || !memcmp(a->given, b->given, a->given_count * sizeof(*a->given)));
+}
+bool same_signature(const Function *a, const Function *b) {
+    if (a == b) {
+        return true;
+    }
+    if (a->arity != b->arity || a->effects.passed != b->effects.passed || !same_given(a, b) ||
+        !same_type(a->result, b->result)) {
+        return false;
+    }
+    for (size_t i = 0; i < a->arity; i++) {
+        const Binding *x = &a->params[i], *y = &b->params[i];
+        if (x->source != y->source || x->effect != y->effect || !same_type(x->type, y->type)) {
+            return false;
+        }
+    }
+    return true;
 }
 bool same_type(Type a, Type b) {
     while (a.kind == b.kind && element_if_any(a) && element_if_any(b)) {

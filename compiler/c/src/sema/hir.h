@@ -1,7 +1,7 @@
 #pragma once
-#include "driver/program.h"
 #include "intrinsic.h"
 #include "lang.h"
+#include "program.h"
 
 typedef enum {
     EXACT,

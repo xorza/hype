@@ -1,5 +1,4 @@
 #pragma once
-#include "driver/command.h"
 #include "hir.h"
 
 typedef struct Projection Projection;
@@ -172,4 +171,3 @@ void specialize(Checked *checked);
 void dump_mir(const Checked *checked, Buffer *out);
 void write_location(Buffer *out, const Function *f, const Expr *at);
 void trap_text(Buffer *out, const Function *f, const Expr *at, Trap trap);
-int interpret(const Checked *checked, ProgramArguments arguments);

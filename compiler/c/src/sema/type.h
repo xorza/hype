@@ -339,6 +339,10 @@ const char *nested_type_name(Type type);
 typedef enum { TYPE_ARGUMENT, FUNCTION_RESULT } TypePosition;
 void write_type_part(Buffer *out, Type type, TypePosition position);
 bool same_type(Type a, Type b);
+// Whether the same references of two signatures of one shape are given, and the same are of each
+// call alone.
+bool same_given(const Function *a, const Function *b);
+bool same_signature(const Function *a, const Function *b);
 Layout layout_of(Type type);
 bool unsized(Type type);
 size_t align_up(size_t size, size_t alignment);

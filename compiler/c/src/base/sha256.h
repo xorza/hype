@@ -1,4 +1,4 @@
 #pragma once
-#include "source/text.h"
+#include <stddef.h>
 
-void sha256(Text input, unsigned char digest[32]);
+void sha256(const unsigned char *input, size_t length, unsigned char digest[32]);

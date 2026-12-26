@@ -1,4 +1,5 @@
 #pragma once
+#include "command.h"
 #include "sema/hir.h"
 
 bool prepare(Checked *checked);

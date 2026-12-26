@@ -57,6 +57,8 @@ Tag exposure_of_args(Generics args, Tag outer);
 Tag exposure_of_member(const Function *function);
 Tag exposed_by(Module *module, const Node *item, Tag outer);
 void check_exposure(Module *from, const Token *at, Tag exposed, const Item *item);
+// What is said of what is `visible` that far, after its name: "` is private to its package".
+const char *privacy(Arena *arena, const Module *owner, Tag visible);
 bool visible_from(const Module *from, const Module *owner, const Node *item);
 bool check_visibility(Module *from, const Token *at, const Module *owner, const Node *item,
                       const Token *declared);

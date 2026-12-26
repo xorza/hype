@@ -397,20 +397,6 @@ Needs: nothing      Waits for the owner: nothing
       where `GetConsoleMode` takes the handle.
       Test: `interpret` of `Out.print("é")` in a console of code page 437. By reading, needs Windows.
 
-#### c-19. Layers, a move without a change
-Files: `sema/program.h` (new), `sema/hir.h`, `sema/mir.h`, `sema/interpret.h`, `sema/interpret.c`, `driver/system.c`, `sema/type.c`, `sema/callable.c`, `sema/scope.c`, `sema/record.c`, `sema/overload.c`, `sema/lower_operator.c` (new), `base/sha256.h`, `driver/program.h`
-Needs: nothing      Waits for the owner: nothing
-
-- [ ] `sema/hir.h:2`, `sema/mir.h:2`, `base/sha256.h:2`: lower layers include higher ones. Target: `sema/program.h` as in
-      section 2; `sha256(const unsigned char *, size_t, unsigned char[32])`.
-      Test: `misc-header-include-cycle` passes, and `grep -rn '"driver/' compiler/c/src/sema` finds nothing.
-
-- [ ] `sema/interpret.c:3`: the interpreter reaches into the driver for system calls. Target: `Externals`, which `driver/system.c`
-      fills. Constants are evaluated with `NULL`, and a call of the system in one stays the error it is.
-      Test: `tests/interpret` and `tests/run` pass; `grep` as above.
-- [ ] `sema/type.c:2`, `sema/scope.c:222`, `sema/overload.c`: `type.c` includes `callable.h`, `scope.c` asks a `Checker`,
-      `overload.c` checks and lowers. Target: as in *Module layout*.
-
 #### c-20. `check.c` in nine files, a move without a change
 Files: `sema/check.c`, `sema/check.h`, `compiler/c/CMakeLists.txt`
 Needs: c-19      Waits for the owner: nothing
@@ -498,6 +484,7 @@ Needs: c-20      Waits for the owner: nothing
 
 - **c-17**: CI states no number of tests at once: `cmake --workflow` hands none on, and the preset's hides `CTEST_PARALLEL_LEVEL`, so it is the processors' count there too.
   Outputs are compared as the hexadecimal of their files by CMake itself, and not by `fixture`.
+- **c-19**: `Externals.start` cannot fail and `interpret` gives the status, as the driver starts the runtime before it and ends it after. `check_field_visibility` is beside `find_member`, where the traits are known. `tests/layers.cmake` holds the order of the folders.
 
 ## Declined
 

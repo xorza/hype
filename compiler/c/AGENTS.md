@@ -50,6 +50,9 @@ shared language, its diagnostics, dumps or program behavior. The forms a program
   Fetch nothing, generate no required source at configure time and use CTest for the driver.
 - **The driver owns I/O.** As in the [compiler in Hype](../hype/AGENTS.md#packages), each stage operates
   on data in memory.
+- **Name of another folder of `src` only what stands before one's own**, which `tests/layers.cmake` holds: `base`,
+  `source`, `target`, `syntax`, `manifest`, `sema`, `codegen`, `driver`. What a lower one needs of a higher one is
+  handed to it, as the answers to system calls are to `interpret`.
 - **Keep diagnostics on the `checks` target and promote warnings in the presets.**
   [CMake 4.5](https://cmake.org/cmake/help/v4.5/release/4.5.html) also diagnoses directory-wide
   directives. A plain build can use another compiler version without a new warning breaking it,

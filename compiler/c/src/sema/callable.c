@@ -135,28 +135,6 @@ Type function_type(Checker *c, const Node *n) {
     }
     return thread_type(c->arena, signature_type(c->arena, f), marks);
 }
-// Whether the same references of two signatures of one shape are given, and the same are of each
-// call alone.
-bool same_given(const Function *a, const Function *b) {
-    return a->given_count == b->given_count &&
-           (!a->given_count || !memcmp(a->given, b->given, a->given_count * sizeof(*a->given)));
-}
-bool same_signature(const Function *a, const Function *b) {
-    if (a == b) {
-        return true;
-    }
-    if (a->arity != b->arity || a->effects.passed != b->effects.passed || !same_given(a, b) ||
-        !same_type(a->result, b->result)) {
-        return false;
-    }
-    for (size_t i = 0; i < a->arity; i++) {
-        const Binding *x = &a->params[i], *y = &b->params[i];
-        if (x->source != y->source || x->effect != y->effect || !same_type(x->type, y->type)) {
-            return false;
-        }
-    }
-    return true;
-}
 // A function taking a fresh reference on every call can also accept a fixed one.
 // Every reference it gives, and every one it may keep, must still be permitted.
 bool accepts_regions(const Function *given, const Function *target) {

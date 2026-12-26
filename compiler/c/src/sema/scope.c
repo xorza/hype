@@ -113,7 +113,7 @@ static bool within(Text root, const char *name) {
     return !root.length || (!strncmp(root.data, name, root.length) &&
                             (!name[root.length] || name[root.length] == '/'));
 }
-static const char *privacy(Arena *arena, const Module *owner, Tag visible) {
+const char *privacy(Arena *arena, const Module *owner, Tag visible) {
     if (visible == V_PACKAGE) {
         return "` is private to its package";
     }
@@ -220,28 +220,6 @@ bool visible_from(const Module *from, const Module *owner, const Node *item) {
     }
     return false;
 }
-bool check_field_visibility(Checker *c, Type type, const Member *field, Span at,
-                            FieldAccess access) {
-    const Module *owner = named_record(type)->item->module;
-    const Module *from = c->module;
-    const Function *body = c->function;
-    if (body && body->default_of && same_type(type, body->owner)) {
-        from = body->default_of->module;
-    }
-    if (!visible_from(from, owner, field->declaration)) {
-        Syntax *s = c->syntax;
-        const Tag visible = tag_of(field->declaration, R_VISIBILITY);
-        const char *prefix = access == WRITTEN_FIELD ? "`" : "the field `";
-        diagnose(s, (Problem){.span = at,
-                              .text = combine(s->arena, prefix, field->name,
-                                              privacy(s->arena, owner, visible)),
-                              .note_file = &owner->syntax->file,
-                              .note_span = field->at->span,
-                              .note = "declared here"});
-        return false;
-    }
-    return true;
-}
 bool check_visibility(Module *from, const Token *at, const Module *owner, const Node *item,
                       const Token *declared) {
     if (visible_from(from, owner, item)) {
@@ -303,6 +281,15 @@ const Item *lookup_item(Module *here, const Node *path) {
                                        "one here, and an associated type after a type parameter")});
     return NULL;
 }
+bool module_omitted(const Package *package, const char *name) {
+    for (const Omitted *file = package->omitted; file; file = file->next) {
+        if (!strcmp(file->name, name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void use_path(Program *program, Module *m, const char *full, const Token *at, Span span) {
     Syntax *s = m->syntax;
     Package *p = m->scope->package;

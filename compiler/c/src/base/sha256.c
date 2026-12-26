@@ -1,4 +1,5 @@
 #include "sha256.h"
+#include <stdint.h>
 #include <string.h>
 
 // FIPS 180-4, sections 4.2.2 and 6.2. A Mach-O CodeDirectory holds a digest per page.
@@ -53,12 +54,12 @@ static void process(uint32_t state[8], const unsigned char block[64]) {
     state[6] += g;
     state[7] += h;
 }
-void sha256(Text input, unsigned char digest[32]) {
+void sha256(const unsigned char *input, size_t length, unsigned char digest[32]) {
     uint32_t state[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
                          0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
-    const unsigned char *p = (const unsigned char *)input.data;
-    const uint64_t bits = (uint64_t)input.length * 8;
-    size_t left = input.length;
+    const unsigned char *p = input;
+    const uint64_t bits = (uint64_t)length * 8;
+    size_t left = length;
     while (left >= 64) {
         process(state, p);
         p += 64;

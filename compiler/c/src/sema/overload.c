@@ -1,46 +1,10 @@
 #include "inference.h"
 #include "instance.h"
-#include "lower.h"
 #include "traits.h"
 #include <assert.h>
 #include <string.h>
 
 static const Type unknown = {.name = "?"};
-
-typedef struct {
-    Lang lang;
-    const char *name;
-} Operator;
-
-static const Operator operators[V_SHR_ASSIGN + 1] = {
-    [V_ADD] = {LI_ADD, "add"},
-    [V_SUB] = {LI_SUB, "sub"},
-    [V_MUL] = {LI_MUL, "mul"},
-    [V_DIV] = {LI_DIV, "div"},
-    [V_REM] = {LI_REM, "rem"},
-    [V_NEG] = {LI_NEG, "neg"},
-    [V_BIT_AND] = {LI_BIT_AND, "bit_and"},
-    [V_BIT_OR] = {LI_BIT_OR, "bit_or"},
-    [V_BIT_XOR] = {LI_BIT_XOR, "bit_xor"},
-    [V_SHL] = {LI_SHL, "shl"},
-    [V_SHR] = {LI_SHR, "shr"},
-    [V_NOT] = {LI_NOT, "not"},
-    [V_BIT_AND_ASSIGN] = {LI_BIT_AND_ASSIGN, "bit_and_assign"},
-    [V_BIT_OR_ASSIGN] = {LI_BIT_OR_ASSIGN, "bit_or_assign"},
-    [V_BIT_XOR_ASSIGN] = {LI_BIT_XOR_ASSIGN, "bit_xor_assign"},
-    [V_SHL_ASSIGN] = {LI_SHL_ASSIGN, "shl_assign"},
-    [V_SHR_ASSIGN] = {LI_SHR_ASSIGN, "shr_assign"},
-    [V_ADD_ASSIGN] = {LI_ADD_ASSIGN, "add_assign"},
-    [V_SUB_ASSIGN] = {LI_SUB_ASSIGN, "sub_assign"},
-    [V_MUL_ASSIGN] = {LI_MUL_ASSIGN, "mul_assign"},
-    [V_DIV_ASSIGN] = {LI_DIV_ASSIGN, "div_assign"},
-    [V_REM_ASSIGN] = {LI_REM_ASSIGN, "rem_assign"},
-    [V_EQ] = {LI_EQ, "eq"},
-    [V_NE] = {LI_EQ, "ne"},
-    [V_LT] = {LI_ORD, "lt"},
-    [V_GT] = {LI_ORD, "gt"},
-    [V_LE] = {LI_ORD, "le"},
-    [V_GE] = {LI_ORD, "ge"}};
 
 bool builtin_operand(Type type) {
     switch (type.kind) {
@@ -99,7 +63,7 @@ void text_equality(Checker *c, const Node *n) {
         const Item *item =
             require_lang(c->syntax, &c->checked->lang, LI_EQ, span_of(n), "a text is matched by");
         if (item) {
-            Function *eq = method_of(item->value.trait, operators[V_EQ].name);
+            Function *eq = method_of(item->value.trait, operator_of(V_EQ).name);
             c->checked->text_eq = operator_method(c, n, eq, primitive("Str"), unknown);
         }
     }
@@ -261,7 +225,7 @@ Expr *mutable_index(Checker *c, Expr *call) {
 
 Expr *unary_trait(Checker *c, const Node *n, Expr *arg) {
     const Type type = arg->type;
-    const Operator op = operators[tag_of(n, R_OP)];
+    const Operator op = operator_of(tag_of(n, R_OP));
     if (!known_for(c, type, op.lang, arg->node)) {
         return make_expr(c, n, CALL, unknown, arg);
     }
@@ -273,7 +237,7 @@ Expr *unary_trait(Checker *c, const Node *n, Expr *arg) {
 // `right` is an operand of the type `other`, or one of `left`'s type where it is compared.
 static Expr *operator_call(Checker *c, const Node *n, Expr *left, Expr *right, Type other) {
     const Tag tag = tag_of(n, R_OP);
-    const Operator op = operators[tag];
+    const Operator op = operator_of(tag);
     const Type type = left->type;
     const Node *rhs = required(n, R_RHS);
     Function *decl = operator_decl(c, n, op);
@@ -303,7 +267,7 @@ static Expr *operator_call(Checker *c, const Node *n, Expr *left, Expr *right, T
     return call_expr(c, n, method, left);
 }
 Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
-    const Operator op = operators[tag_of(n, R_OP)];
+    const Operator op = operator_of(tag_of(n, R_OP));
     const Type type = left->type;
     const Node *rhs = required(n, R_RHS);
     if (!known_for(c, type, op.lang, left->node)) {
@@ -333,7 +297,7 @@ bool mixed_operator(Checker *c, Tag tag, Type left, Type right) {
         builtin_operand(right)) {
         return false;
     }
-    const Operator op = operators[tag];
+    const Operator op = operator_of(tag);
     const Item *item = c->checked->lang.items[op.lang];
     if (!item || item->value.trait->generics.count != 2) {
         return false;
@@ -343,147 +307,4 @@ bool mixed_operator(Checker *c, Tag tag, Type left, Type right) {
     goal.args.args[0].type = left;
     goal.args.args[1].type = right;
     return select_impl(c->arena, &goal).kind == IMPLEMENTED;
-}
-static BasicBlock *assign_operator(Builder *b, Instruction value, BasicBlock *next) {
-    BasicBlock *start = fresh(b);
-    place(b, start);
-    emit(b, value);
-    jump(b, next);
-    return start;
-}
-
-static BasicBlock *ordering(Builder *b, const Instruction *call, Operand left, Operand right) {
-    const Type result = call->data.call->callee->result;
-    assert(result.kind == ENUM_TYPE);
-    assert(record_of(result)->variant_count == 3);
-    BasicBlock *outcomes[3];
-    for (size_t i = 0; i < 3; ++i) {
-        Expr *variant = NEW(b->arena, Expr, 1);
-        *variant = (Expr){.kind = VARIANT,
-                          .type = result,
-                          .node = call->at->node,
-                          .value.variant = &record_of(result)->variants[i]};
-        outcomes[i] = assign_operator(
-            b, (Instruction){.kind = ASSEMBLE, .at = variant, .dest = call->dest}, call->target);
-    }
-    const Type boolean = primitive("bool");
-    BasicBlock *otherwise = outcomes[2];
-    for (size_t i = 2; i > 0; --i) {
-        const size_t slot = add_local(b->arena, b->mir, boolean, NULL);
-        BasicBlock *test = fresh(b);
-        place(b, test);
-        emit(b, (Instruction){.kind = CALCULATE,
-                              .op = i == 1 ? V_LT : V_EQ,
-                              .at = call->at,
-                              .args = (Operand[2]){left, right},
-                              .dest = slot});
-        emit(b, (Instruction){.kind = SWITCH,
-                              .args = (Operand[1]){{.slot = slot, .type = boolean}},
-                              .target = outcomes[i - 1],
-                              .data.branch = &(Branch){.value = 1, .other = otherwise}});
-        otherwise = test;
-    }
-    return otherwise;
-}
-
-bool lower_operator(Checked *checked, Mir *mir, Instruction *call) {
-    const Function *f = call->data.call->callee;
-    if (!f->origin || !f->impl_count) {
-        return false;
-    }
-    const Lang lang = f->trait->lang;
-    if (lang != LI_INTO_ITERATOR && lang != LI_SHOW && (lang < LI_ADD || lang > LI_ORD)) {
-        return false;
-    }
-    Bound goal = {.trait = f->trait, .args = f->generics};
-    goal.args.count = f->impl_count;
-    Arena *arena = checked->program->arena;
-    if (select_impl(arena, &goal).kind != BUILT_IN) {
-        return false;
-    }
-    if (lang == LI_SHOW) {
-        return lower_show(checked, mir, call);
-    }
-    const Text name = spelling(f->module->syntax, token_of(f->node, R_NAME));
-    Builder builder = {.arena = arena, .mir = mir, .checked = checked};
-    if (lang == LI_INTO_ITERATOR) {
-        if (call->data.call->arity != 1 || !equals(name, "into_iter")) {
-            return false;
-        }
-        const Instruction value = {
-            .kind = COPY, .at = call->at, .dest = call->dest, .args = (Operand[1]){call->args[0]}};
-        BasicBlock *first = assign_operator(&builder, value, call->target);
-        *call = (Instruction){.kind = GOTO, .target = first};
-        return true;
-    }
-    const bool cmp = lang == LI_ORD && equals(name, "cmp");
-    Tag tag = V_PRIVATE;
-    for (Tag op = V_NEG; op <= V_SHR_ASSIGN; op++) {
-        if (operators[op].lang == lang && equals(name, operators[op].name)) {
-            tag = op;
-            break;
-        }
-    }
-    const bool unary = tag == V_NEG || tag == V_NOT;
-    if ((!cmp && tag == V_PRIVATE) || call->data.call->arity != (unary ? 1U : 2U)) {
-        return false;
-    }
-    Operand operands[2] = {call->args[0]};
-    Instruction value = {
-        .kind = CALCULATE, .at = call->at, .op = tag, .dest = call->dest, .args = operands};
-    if (!unary) {
-        operands[1] = call->args[1];
-    }
-    if (lang == LI_EQ || lang == LI_ORD) {
-        operands[0] = pointed_to(arena, operands[0]);
-        operands[1] = pointed_to(arena, operands[1]);
-    } else if (tag > V_ASSIGN) {
-        operands[0] = pointed_to(arena, operands[0]);
-        value.dest = operands[0].slot;
-        value.field = operands[0].field;
-        value.op = assignment_op(tag);
-    }
-    BasicBlock *first = cmp ? ordering(&builder, call, operands[0], operands[1])
-                            : assign_operator(&builder, value, call->target);
-    *call = (Instruction){.kind = GOTO, .target = first};
-    return true;
-}
-// A built-in reached through a trait object needs an entry in its table.
-void operator_method_body(Checked *checked, Function *f) {
-    Bound goal = {.trait = f->trait, .args = f->generics};
-    goal.args.count = f->impl_count;
-    Arena *arena = checked->program->arena;
-    if (!f->impl_count || select_impl(arena, &goal).kind != BUILT_IN) {
-        return;
-    }
-    Mir *mir = NEW(arena, Mir, 1);
-    *mir = (Mir){0};
-    Builder b = {.arena = arena, .mir = mir, .checked = checked, .function = f};
-    add_local(arena, mir, f->result, NULL);
-    Operand *args = NEW(arena, Operand, f->arity);
-    for (size_t j = 0; j < f->arity; j++) {
-        Type type = f->params[j].type;
-        args[j] = (Operand){
-            .type = type, .slot = add_local(arena, mir, type, NULL), .moving = !copyable(type)};
-    }
-    Expr *op = NEW(arena, Expr, 1);
-    *op = (Expr){.kind = CALL, .node = f->node, .type = f->result, .value.callee = f};
-    BasicBlock *start = fresh(&b), *done = fresh(&b);
-    place(&b, start);
-    Instruction *call =
-        emit(&b, (Instruction){.kind = INVOKE,
-                               .at = op,
-                               .dest = 0,
-                               .args = args,
-                               .target = done,
-                               .data.call = &(Invocation){.callee = f, .arity = f->arity}});
-    place(&b, done);
-    emit(&b, (Instruction){.kind = RET});
-    if (lower_operator(checked, mir, call)) {
-        // A built-in has MIR in place of the trait's default body, even when that body reflects.
-        f->reflecting = false;
-        f->body = op;
-        f->mir = mir;
-        finish_body(checked, f);
-    }
 }

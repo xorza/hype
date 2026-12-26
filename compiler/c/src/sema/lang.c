@@ -212,3 +212,36 @@ const Item *require_lang(Syntax *s, const LangItems *items, Lang kind, Span span
     }
     return item;
 }
+
+static const Operator operators[V_SHR_ASSIGN + 1] = {
+    [V_ADD] = {LI_ADD, "add"},
+    [V_SUB] = {LI_SUB, "sub"},
+    [V_MUL] = {LI_MUL, "mul"},
+    [V_DIV] = {LI_DIV, "div"},
+    [V_REM] = {LI_REM, "rem"},
+    [V_NEG] = {LI_NEG, "neg"},
+    [V_BIT_AND] = {LI_BIT_AND, "bit_and"},
+    [V_BIT_OR] = {LI_BIT_OR, "bit_or"},
+    [V_BIT_XOR] = {LI_BIT_XOR, "bit_xor"},
+    [V_SHL] = {LI_SHL, "shl"},
+    [V_SHR] = {LI_SHR, "shr"},
+    [V_NOT] = {LI_NOT, "not"},
+    [V_BIT_AND_ASSIGN] = {LI_BIT_AND_ASSIGN, "bit_and_assign"},
+    [V_BIT_OR_ASSIGN] = {LI_BIT_OR_ASSIGN, "bit_or_assign"},
+    [V_BIT_XOR_ASSIGN] = {LI_BIT_XOR_ASSIGN, "bit_xor_assign"},
+    [V_SHL_ASSIGN] = {LI_SHL_ASSIGN, "shl_assign"},
+    [V_SHR_ASSIGN] = {LI_SHR_ASSIGN, "shr_assign"},
+    [V_ADD_ASSIGN] = {LI_ADD_ASSIGN, "add_assign"},
+    [V_SUB_ASSIGN] = {LI_SUB_ASSIGN, "sub_assign"},
+    [V_MUL_ASSIGN] = {LI_MUL_ASSIGN, "mul_assign"},
+    [V_DIV_ASSIGN] = {LI_DIV_ASSIGN, "div_assign"},
+    [V_REM_ASSIGN] = {LI_REM_ASSIGN, "rem_assign"},
+    [V_EQ] = {LI_EQ, "eq"},
+    [V_NE] = {LI_EQ, "ne"},
+    [V_LT] = {LI_ORD, "lt"},
+    [V_GT] = {LI_ORD, "gt"},
+    [V_LE] = {LI_ORD, "le"},
+    [V_GE] = {LI_ORD, "ge"}};
+Operator operator_of(Tag op) {
+    return operators[op];
+}

@@ -1,4 +1,5 @@
 #include "prepare.h"
+#include "program.h"
 #include "sema/mir.h"
 
 // A function that no code is made of has an error that was told, or the compiler has one.

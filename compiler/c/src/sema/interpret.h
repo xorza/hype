@@ -23,5 +23,20 @@ typedef struct {
     Buffer message;
     const unsigned char *bytes;
 } Execution;
+typedef struct {
+    const Function *function;
+    const Word *args;
+    size_t arity;
+} External;
+// What the program that is interpreted has of the system it runs on.
+typedef struct {
+    void *context;
+    // Writes how the program was started into `state`, the words that `core` starts from.
+    void (*start)(void *context, Storage *storage, Cells state);
+    // Whether there is an answer to such a call.
+    bool (*answer)(void *context, External call, Word *result);
+} Externals;
 Storage *constant_storage(Machine *machine);
 Execution evaluate_constant(Checked *checked, const Function *entry);
+// Runs the program and gives its status, with what is wrong with it among the diagnostics.
+int interpret(const Checked *checked, const Externals *externals);

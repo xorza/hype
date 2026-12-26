@@ -296,7 +296,7 @@ bool close_file(System *io, uint64_t file) {
     discard(slot);
     return true;
 }
-void end_system(System *io) {
+static void end_system(System *io) {
     if (io->files) {
         for (size_t i = 0; i < FILES_MAX; i++) {
             discard(&io->files[i]);
@@ -356,16 +356,16 @@ uint64_t write_bytes(System *io, const Word *args) {
     }
     return length;
 }
-bool answer_call(System *io, const Function *f, const Word *args, size_t arity, Word *result) {
+static bool answer(void *context, External call, Word *result) {
+    System *io = context;
     io->error = IO_OK;
     if (!io->scratch.head) {
         (void)NEW(&io->scratch, char, 1);
     }
     const ArenaMark mark = arena_mark(&io->scratch);
-    const External call = {f, args, arity};
     bool answered = false;
-    if (f->intrinsic == SYSCALL) {
-        answered = io->program->target.os == OS_LINUX && linux_call(io, args, result);
+    if (call.function->intrinsic == SYSCALL) {
+        answered = io->program->target.os == OS_LINUX && linux_call(io, call.args, result);
     } else if (io->program->target.os == OS_MACOS) {
         answered = mac_call(io, call, result);
     } else if (io->program->target.os == OS_WINDOWS) {
@@ -373,4 +373,21 @@ bool answer_call(System *io, const Function *f, const Word *args, size_t arity, 
     }
     arena_rewind(&io->scratch, mark);
     return answered && io->error != IO_UNKNOWN;
+}
+static void start(void *context, Storage *storage, Cells state) {
+    System *io = context;
+    io->storage = storage;
+    start_system(io, state);
+}
+int run_program(const Checked *checked, ProgramArguments arguments) {
+    System io = {.program = checked->program, .arguments = arguments};
+    if (!start_runtime(&io.host, checked->program->arena)) {
+        write_string(&checked->program->diagnostics,
+                     "error: the program's environment cannot be read\n");
+        return EXIT_FAILURE;
+    }
+    const Externals externals = {.context = &io, .start = start, .answer = answer};
+    const int status = interpret(checked, &externals);
+    end_system(&io);
+    return status;
 }

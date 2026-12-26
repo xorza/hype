@@ -98,3 +98,10 @@ Lang implicit_type(const char *name);
 Lang implicit_variant(Text name);
 const Item *require_lang(Syntax *s, const LangItems *items, Lang kind, Span span, const char *use);
 bool is_lang(Type type, Lang kind);
+
+// The method that an operator calls, and the trait it is of.
+typedef struct {
+    Lang lang;
+    const char *name;
+} Operator;
+Operator operator_of(Tag op);

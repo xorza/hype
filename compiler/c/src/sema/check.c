@@ -45,6 +45,28 @@ const char *declared_name(Type type) {
                ? named_record(type)->item->name
                : type.name;
 }
+bool check_field_visibility(Checker *c, Type type, const Member *field, Span at,
+                            FieldAccess access) {
+    const Module *owner = named_record(type)->item->module;
+    const Module *from = c->module;
+    const Function *body = c->function;
+    if (body && body->default_of && same_type(type, body->owner)) {
+        from = body->default_of->module;
+    }
+    if (!visible_from(from, owner, field->declaration)) {
+        Syntax *s = c->syntax;
+        const Tag visible = tag_of(field->declaration, R_VISIBILITY);
+        const char *prefix = access == WRITTEN_FIELD ? "`" : "the field `";
+        diagnose(s, (Problem){.span = at,
+                              .text = combine(s->arena, prefix, field->name,
+                                              privacy(s->arena, owner, visible)),
+                              .note_file = &owner->syntax->file,
+                              .note_span = field->at->span,
+                              .note = "declared here"});
+        return false;
+    }
+    return true;
+}
 const Member *find_member(Checker *c, Type type, const Token *at) {
     const char *name = text(c, at);
     if (is_closure(type)) {
