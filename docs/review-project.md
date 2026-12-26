@@ -2,14 +2,14 @@
 
 This is the plan for the whole project. This file holds what no single area shows: the root causes, who owns what, how the packages depend on one another, the order of all batches, and the decisions of the whole.
 Each area has a file `review-<area>.md` beside it, with its proposal (types, ownership, calls, files, decisions, questions) and its batches. Whoever addresses an item deletes it, and whoever empties a batch deletes its row in section 4. The files go with their last item.
-There are 120 batches with 348 items in nine areas. No question for the owner is open.
+There are 118 batches with 344 items in nine areas. No question for the owner is open.
 
 | Area | What it is about | Batches | Items |
 |---|---|---|---|
 | `sema-tables` | `Program`, declarations, the solver, layouts and instances of `hype` | 20 | 48 |
 | `sema-bodies` | the check of a body, its lowering, the borrow check and the comptime machine | 11 | 29 |
 | `c` | the bootstrap, `compiler/c` | 8 | 23 |
-| `backend` | `ir`, `codegen` and `link` | 27 | 79 |
+| `backend` | `ir`, `codegen` and `link` | 25 | 75 |
 | `front` | text, syntax, formatter, errors and the editor | 10 | 29 |
 | `driver` | the driver, manifests, collections and targets | 14 | 28 |
 | `core-std` | `library/core` and `library/std` | 7 | 36 |
@@ -516,8 +516,6 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| backend-9 | Hold each step of `ir` to what a function does | A net under the moves of `ir` | - |
-| backend-10 | Compare each operation at compile time with a run | The same, for values at compile time | - |
 | c-17 | Lanes that compare every byte | A lane that skips a case is seen, before the moves of C | - |
 | harness-4 | What CI fetches is fetched once | Fetched once, before the scripts change | - |
 | harness-5 | The scripts start and end a program in one way | The scripts report alike; needed by two batches | harness-4 |
@@ -560,12 +558,12 @@ First what holds behaviour still, then moves, then new shapes. Until sema-tables
 | backend-8 | Part the names of registers from what is made of them | The names of registers in a leaf | - |
 | backend-11 | Let the checker of a plan hold all that `Needs` says | The checker of a plan holds what it says, before allocation changes | backend-8 |
 | backend-12 | Hold the other targets to their own code | The other targets are held too | backend-11 |
-| backend-13 | Hold a function of the form to its signature | A function is held to its signature | backend-9, backend-12 |
+| backend-13 | Hold a function of the form to its signature | A function is held to its signature | backend-12 |
 | backend-21 | Hold the bytes that the three writers make | The bytes of the writers are held, before their layout changes | backend-7 |
 | backend-22 | Say where each part of a file is before it is written | A file is laid out before it is written | backend-21 |
 | backend-23 | Name each library once | A library has one name | backend-22 |
 | backend-25 | Move conversions and calls out of `build.hype` | The conversions out of the largest file of `ir` | - |
-| backend-26 | Say each thing about the form once | Each rule of the form once | backend-9, backend-25 |
+| backend-26 | Say each thing about the form once | Each rule of the form once | backend-25 |
 | backend-27 | Give a call its convention, and a register its kind | A call has its convention by its type | backend-11 |
 | backend-28 | Write the common part of the runtime once | The runtime's common half once | backend-8 |
 | core-std-18 | `fs`, `process` and `env` stand apart from `platform` | The system apart from the effects; cuts a ring of 16 files | core-std-2 to core-std-5 |
@@ -606,7 +604,7 @@ Each has its number before and after, measured on the final shape.
 | backend-32 | Write each file once, at its size | A file is written once | backend-18, backend-22 |
 | backend-34 | Sign the pages of a Mach-O file on all threads | The signature on all threads | backend-7, driver-21 |
 | backend-33 | Build what the tests of all packages share once | A fifth of that build is work done again for each package | backend-14 |
-| backend-29 | Take the checks off a difference that a test before allows | A check that a test before it makes needless | backend-9 |
+| backend-29 | Take the checks off a difference that a test before allows | A check that a test before it makes needless | - |
 | backend-30 | Shorter code for numbers on x86-64 | Shorter code on x86-64 | - |
 | backend-31 | Hold the sequences of the aarch64 assembler, and end a copy in one chunk | Shorter copies on aarch64 | - |
 | front-23 | Files are parsed on several threads | Files are parsed on threads, 130 ms of 2.1 s | sema-tables-14, driver-25 |

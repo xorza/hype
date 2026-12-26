@@ -12,6 +12,7 @@ use function.{Block, BlockId, End, Function, Origin}
 use inst.{Class, Cond, Inst, Op, Test, ValueId}
 use order.Order
 use preds.Preds
+use run.{Ended, trace}
 use simplify.constant
 use syntax.node.NodeId
 
@@ -404,16 +405,34 @@ test "a chain is searched once" fn(heap: Heap) {
         let test = Test(cond: Cond.Eq, lhs: value, rhs:)
         function.end_block(End.Branch(test:, yes: BlockId.new(8 + nth), no:), origin)
     }
-    for _ in 0..9_usize {
+    // Each gives its own number, that of no case 8.
+    for nth in 0..9_u64 {
         function.start_block(&[], origin).drop()
-        let values = function.push_list(&[value])
+        let nth = function.insts.push(Inst(op: Op.Const(nth), class: Class.Word, origin:))
+        let values = function.push_list(&[nth])
         function.end_block(End.Return(values), origin)
     }
+    let hold = |function: &Function| {
+        for (word:, nth:) in &[
+            (word: 9_u64, nth: 8_u64),
+            (word: 10, nth: 0),
+            (word: 11, nth: 8),
+            (word: 45, nth: 8),
+            (word: 79, nth: 8),
+            (word: 80, nth: 7),
+            (word: 81, nth: 8),
+        ] {
+            let run = trace(heap, function, &[*word])
+            assert(run.ended == Ended.Returned(Vec.from(heap, [*nth])))
+        }
+    }
+    hold(&function)
     assert(Searcher.new(heap).search(&mut function))
-    // The parameter and the 8 words there were, and one for each test. Of the 17 parts, a case's and
+    hold(&function)
+    // The parameter, the 8 words and the 9 numbers there were, and one for each test. Of the 17 parts, a case's and
     // the one between it and the next in turn, 8 are left of the first test and 9 right of it, and
     // each half takes 7: 4 parts take 3, 5 take 3, as the last 3 are told by one.
-    assert(function.insts.len() == 1 + 8 + 15)
+    assert(function.insts.len() == 1 + 8 + 9 + 15)
     // One for each test, and the 9 they lead to.
     assert(function.blocks.len() == 15 + 9)
 }

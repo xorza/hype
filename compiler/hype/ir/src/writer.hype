@@ -11,6 +11,7 @@ use function.{Block, BlockId, ENTRY, End, Function, Origin}
 use inst.{Address, Class, Cond, Inst, Op, Test, ValueId}
 use known.KnownValues
 use memory.{Memory, Written}
+use run.{Ended, trace}
 use sema.value.bin_op.{BinOp, bit}
 use sema.value.int
 use sema.value.panic_kind.PanicKind
@@ -471,34 +472,6 @@ impl Writer {
     }
 }
 
-/// What an instruction gives where the function is given `word`.
-@when(test)
-fn eval(function: &Function, value: ValueId, word: u64) -> Result[u64, PanicKind] {
-    let inst = function.insts[value]
-    Ok(match inst.op {
-        .Param => word,
-        .Const(bits) => bits,
-        .Extend(ty:, value:) => int.extend(ty, eval(function, value, word)?),
-        .Int(op:, ty:, lhs:, rhs:) => {
-            op.eval_int(ty, eval(function, lhs, word)?, eval(function, rhs, word)?)?
-        },
-        .Compare(test) => {
-            let lhs = eval(function, test.lhs, word)?
-            let rhs = eval(function, test.rhs, word)?
-            if function.insts[test.lhs].class == Class.F64 {
-                let op = test.cond.op() else { panic("a float is compared by its sign") }
-                op.eval_float(FloatType.F64, lhs, rhs)
-            } else if test.cond.holds(lhs, rhs) {
-                1
-            } else {
-                0
-            }
-        },
-        .Bits(value) => eval(function, value, word)?,
-        _ => panic("the tests write no other"),
-    })
-}
-
 /// Starts a function that takes a word, and gives that.
 @when(test)
 fn started(writer: &mut Writer) -> ValueId {
@@ -507,6 +480,14 @@ fn started(writer: &mut Writer) -> ValueId {
         .push(Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None))
         .drop()
     ValueId.new(writer.start(&[Class.Word]))
+}
+
+/// Ends the function that was started: it gives the values.
+@when(test)
+fn give(writer: &mut Writer, values: &[ValueId]) {
+    let values = writer.out.push_list(values)
+    writer.end(End.Return(values))
+    writer.finish(|end| end)
 }
 
 @when(test)
@@ -538,6 +519,18 @@ fn edges(ty: IntType) -> Array[u64, 10] {
         *edge = int.extend(ty, *edge)
     }
     edges
+}
+
+/// What the interpreter says of an operator of a number and a word, in the order the test below writes
+/// them, or of the first that panics.
+@when(test)
+fn each_way(op: BinOp, ty: IntType, number: u64, given: u64) -> Result[Array[u64, 6], PanicKind] {
+    let left = op.eval_int(ty, number, given)?
+    let right = op.eval_int(ty, given, number)?
+    let twice = op.eval_int(ty, right, number)?
+    let itself = op.eval_int(ty, given, given)?
+    let back = BinOp.SubWrapping.eval_int(ty, right, given)?
+    [left, right, twice, itself, back, op.eval_int(ty, number, number)?]
 }
 
 test "an operator gives what the interpreter says" fn(heap: Heap) {
@@ -578,29 +571,14 @@ test "an operator gives what the interpreter says" fn(heap: Heap) {
                 let known = writer.push(known, Class.Word)
                 let is_known = writer.out.insts[known].op is .Const(_)
                 assert(is_known == (op.eval_int(ty, *number, *number) is Ok(_)))
+                give(&mut writer, &[left, right, twice, itself, back, known])
                 for given in &edges(ty) {
-                    let once = op.eval_int(ty, *given, *number)
-                    let expected = [
-                        (value: left, bits: op.eval_int(ty, *number, *given)),
-                        (value: right, bits: once),
-                        (value: twice, bits: match once {
-                            Ok(once) => op.eval_int(ty, once, *number),
-                            Err(kind) => Err(kind),
-                        }),
-                        (value: itself, bits: op.eval_int(ty, *given, *given)),
-                        (value: back, bits: match once {
-                            Ok(once) => BinOp.SubWrapping.eval_int(ty, once, *given),
-                            Err(kind) => Err(kind),
-                        }),
-                        (value: known, bits: op.eval_int(ty, *number, *number)),
-                    ]
-                    for (value:, bits:) in &expected {
-                        assert(eval(&writer.out, *value, *given) == *bits)
-                        // Nothing runs after a panic, and what stands there takes that for true.
-                        if *bits is Err(_) {
-                            break
-                        }
+                    // Nothing runs after a panic, and what stands there takes that for true.
+                    let expected = match each_way(*op, ty, *number, *given) {
+                        Ok(bits) => Ended.Returned(Vec.from(heap, bits)),
+                        Err(kind) => Ended.Panicked(kind),
                     }
+                    assert(trace(heap, &writer.out, &[*given]).ended == expected)
                 }
             }
         }
@@ -627,13 +605,13 @@ test "a test holds where it did" fn(heap: Heap) {
                 let is_not = writer.push(is_not, Class.Word)
                 let is_so = Op.Compare(Test(cond: Cond.Eq, lhs: one, rhs: right))
                 let is_so = writer.push(is_so, Class.Word)
+                give(&mut writer, &[right, is_so, is_not, left])
                 for given in &edges(ty) {
                     let holds = cond.holds(*given, *number)
-                    assert(eval(&writer.out, right, *given) == Ok(bit(holds)))
-                    assert(eval(&writer.out, is_so, *given) == Ok(bit(holds)))
-                    assert(eval(&writer.out, is_not, *given) == Ok(bit(!holds)))
-                    let holds = cond.holds(*number, *given)
-                    assert(eval(&writer.out, left, *given) == Ok(bit(holds)))
+                    let is_left = cond.holds(*number, *given)
+                    let bits = [bit(holds), bit(holds), bit(!holds), bit(is_left)]
+                    let run = trace(heap, &writer.out, &[*given])
+                    assert(run.ended == Ended.Returned(Vec.from(heap, bits)))
                 }
             }
         }
