@@ -17,7 +17,7 @@ use check.literal.{character, constant, literal, settle, settle_inferred, string
 use check.marker.markers
 use check.operator.{binary, unary}
 use check.place.{field, index, library_variable}
-use check.reflection.{comptime_for, holds_fields, reflected_value}
+use check.reflection.{comptime_for, holds_items, reflected_value}
 use check.statement.{
     ArmValues, block, condition_alone, condition_of, if_else, jump, loop_body, match_, return_,
     unsafe_block,
@@ -1280,7 +1280,7 @@ impl Checker {
                 node,
                 expect,
             ),
-            .Comptime(inner) => if holds_fields(self, inner) {
+            .Comptime(inner) => if holds_items(self, inner) {
                 let at = self.names.at(node)
                 self.names.error(SemaError.Comptime(ComptimeError.ComptimeFields(at))).drop()
                 self.error_expr(node)

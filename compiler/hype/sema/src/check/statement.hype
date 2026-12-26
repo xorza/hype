@@ -2,7 +2,7 @@
 
 use check.{Checker, Expect, Names, pattern}
 use check.body_tables.Matched
-use check.comptime_value.{Picked, comptime_let, picked}
+use check.comptime_value.comptime_let
 use check.fallible.fallible
 use check.fit.fits
 use check.flow.LoopFrame
@@ -11,7 +11,7 @@ use check.pattern.{
     Bound, Part, bound_by, names_variant, pattern_beside, pattern_top, push_pat, rest_of, scrutinee,
 }
 use check.place.place
-use check.reflection.each_turn
+use check.unrolled_list.{ListWork, UnrolledList}
 use collections.id.Run
 use collections.list_pool.IdList
 use core.cmp.max
@@ -58,14 +58,42 @@ struct Arms {
     /// Where, on the stack, those start that the type may leave no value: after the first arm of
     /// a loop's variant, `v(a)`, or the first loop.
     looped: Option[usize],
+    /// Whether each is known.
+    is_known: bool,
+    /// What there was where the branches began that are not taken, each within the one before.
+    left: Vec[(arms: usize, looped: Option[usize])],
 }
 
 impl Arms {
     /// Those from `at` on the stack on may leave the type no value, where none before do.
-    fn loop_ends(self: &mut Self, at: usize) {
+    fn starts_looped(self: &mut Self, at: usize) {
         if self.looped is None {
             self.looped = Some(at)
         }
+    }
+}
+
+impl ListWork for Arms {
+    fn item(self: &mut Self, checker: &mut Checker, node: NodeId) {
+        match checker.names.node(node) {
+            .Arm(patterns:, guard:, value:) => arm(checker, self, patterns, guard, value, node),
+            // What is wrong in a branch that is not taken is told, and is no part of the `match`.
+            _ => if self.left.is_empty() { self.is_known = false },
+        }
+    }
+
+    fn loop_ends(self: &mut Self, checker: &mut Checker) {
+        self.starts_looped(checker.walk.stack.len())
+    }
+
+    fn left_starts(self: &mut Self, checker: &mut Checker) {
+        self.left.push((arms: checker.walk.stack.len(), looped: self.looped))
+    }
+
+    fn left_ends(self: &mut Self, checker: &mut Checker) {
+        let (arms:, looped:) = self.left.pop() else { panic("it began") }
+        checker.walk.stack.truncate(arms)
+        self.looped = looped
     }
 }
 
@@ -244,9 +272,13 @@ pub(parent) fn match_(
         expect:,
         ty: None,
         looped: None,
+        is_known: true,
+        left: Vec.new(checker.heap),
     )
-    let is_known = arm_list(checker, &mut run, arms) is Ok(_)
-    let Arms(ty:, looped:, ..) = run.move()
+    let list = UnrolledList.of(checker, arms)
+    run.is_known = list.is_whole
+    list.check(checker, &mut run)
+    let Arms(ty:, looped:, is_known:, ..) = run.move()
     mut pats: Vec[PatId] = Vec.new(checker.heap)
     for nth in 0..values.len() {
         pats.clear()
@@ -296,78 +328,6 @@ pub(parent) fn match_of(
     let scrutinees = checker.body.lists.push(&[scrutinee])
     let arms = checker.body.lists.push(arms)
     checker.push(Expr.Match(scrutinees:, arms:), ty, node)
-}
-
-/// Pushes each arm written in `list`, a `comptime` block's as it is unrolled: an error where
-/// one is not to be told.
-fn arm_list(checker: &mut Checker, run: &mut Arms, list: NodeList) -> Result[(), Reported] {
-    mut result = Ok(())
-    for nth in 0..list.len() {
-        let node = checker.names.nth(list, nth)
-        result = match arm_node(checker, run, node) {
-            Ok(_) => result,
-            Err(reported) => Err(reported),
-        }
-    }
-    result
-}
-
-fn arm_node(checker: &mut Checker, run: &mut Arms, node: NodeId) -> Result[(), Reported] {
-    match checker.names.node(node) {
-        .Arm(patterns:, guard:, value:) => {
-            arm(checker, run, patterns, guard, value, node)
-            Ok(())
-        },
-        .Arms(arms) => arm_list(checker, run, arms),
-        .Comptime(inner) => match checker.names.node(inner) {
-            .If(..) => arm_if(checker, run, inner, node),
-            _ => arm_node(checker, run, inner),
-        },
-        // After an `else`.
-        .If(..) => arm_if(checker, run, node, node),
-        .For(pattern:, iterable:, body:) => {
-            mut result = Ok(())
-            each_turn(checker, pattern, iterable, |checker| {
-                result = match arm_node(checker, run, body) {
-                    Ok(_) => result,
-                    Err(reported) => Err(reported),
-                }
-            })?
-            run.loop_ends(checker.walk.stack.len())
-            result
-        },
-        _ => fail Reported(),
-    }
-}
-
-/// The arms of the branch that `branches`, an `if`, picks. `node` is what its condition is
-/// declared as: the `comptime` before it, where there is one.
-fn arm_if(
-    checker: &mut Checker,
-    run: &mut Arms,
-    branches: NodeId,
-    node: NodeId,
-) -> Result[(), Reported] {
-    let Picked(taken:, left:) = picked(checker, branches, node)?
-    let around = checker.names.scope.known
-    if left is Some((node: arms, known:)) {
-        checker.names.scope.known = known
-        let mark = checker.walk.stack.len()
-        let looped = run.looped
-        // One that is not to be told is reported.
-        let _ = arm_node(checker, run, arms)
-        checker.walk.stack.truncate(mark)
-        run.looped = looped
-    }
-    let added = match taken {
-        Some((node: arms, known:)) => {
-            checker.names.scope.known = known
-            arm_node(checker, run, arms)
-        },
-        None => Ok(()),
-    }
-    checker.names.scope.known = around
-    added
 }
 
 /// `body` with `binding`, which no name reaches, holding `value`: `match value { binding
@@ -443,7 +403,7 @@ fn arm(
     let arm = checker.push(Expr.Arm(pats:, guard:, value:), value_ty, node)
     checker.walk.stack.push(arm)
     if is_of_loop {
-        run.loop_ends(checker.walk.stack.len())
+        run.starts_looped(checker.walk.stack.len())
     }
 }
 

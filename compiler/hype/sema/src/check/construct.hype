@@ -2,12 +2,13 @@
 
 use check.{Checker, Expect, FieldName, FieldsOf, StatedArgs, call}
 use check.call.{arguments_alone, declared, forget_args, item_args}
-use check.comptime_value.{Picked, named_constant, picked}
+use check.comptime_value.named_constant
 use check.fit.{could_be, is_same, never_where_unstated}
 use check.offered.among_fields
 use check.pattern.variant_named
-use check.reflection.{each_turn, holds_fields, seeing_module}
+use check.reflection.{holds_items, seeing_module}
 use check.traits.oblige
+use check.unrolled_list.{ListWork, UnrolledList}
 use collections.list_pool.{IdList, no_ids}
 use core.iter.Iterator
 use core.mem.replace
@@ -580,7 +581,7 @@ fn inits(
     mut is_unrolled = false
     for nth in 0..args.len() {
         match checker.names.node(checker.names.nth(args, nth)) {
-            .Comptime(inner) => if holds_fields(checker, inner) { is_unrolled = true },
+            .Comptime(inner) => if holds_items(checker, inner) { is_unrolled = true },
             _ => { },
         }
     }
@@ -612,7 +613,15 @@ fn named_inits(
     let set_mark = checker.walk.set_fields.len()
     checker.walk.set_fields.resize(set_mark + (field_count else 0), false)
     let mark = checker.walk.stack.len()
-    let is_named = init_list(checker, of, set_mark, args) is Ok(_)
+    among_items(checker, of, args)
+    let list = UnrolledList.of(checker, args)
+    mut given = FieldInits(of:, set_mark:, is_named: list.is_whole, left: Vec.new(checker.heap))
+    list.check(checker, &mut given)
+    let is_named = given.is_named
+    if !is_named {
+        // It may have been told of before, and no code is made of a value with fields left out.
+        checker.error_expr(node).drop()
+    }
     // A value that does not say which field it is leaves those left out unknown.
     if field_count is Some(field_count) && is_named {
         mut missing: Vec[usize] = Vec.new(checker.heap)
@@ -706,28 +715,65 @@ fn takes_default(checker: &mut Checker, of: FieldsOf, field: usize, node: NodeId
     true
 }
 
-/// Pushes the `Init` of each field written in `list`, fields of `of` whose flags start at
-/// `set_mark`, a `comptime` block's as it is unrolled: an error where one does not say which
-/// field it is.
-fn init_list(
-    checker: &mut Checker,
+/// The fields written for a value of `of`, as they are checked one after another.
+struct FieldInits {
     of: FieldsOf,
+    /// Where the flags of its fields start among those of every value.
     set_mark: usize,
-    list: NodeList,
-) -> Result[(), Reported] {
-    among_fields(checker, of, list)
-    mut result = Ok(())
-    for nth in 0..list.len() {
-        let node = checker.names.nth(list, nth)
-        result = match init_node(checker, of, set_mark, node) {
-            Ok(_) => result,
-            Err(reported) => Err(reported),
-        }
-    }
-    result
+    /// Whether each says which field it is.
+    is_named: bool,
+    /// What was set where the branches began that are not taken, each within the one before.
+    left: Vec[(inits: usize, set: Vec[bool])],
 }
 
-fn init_node(
+impl ListWork for FieldInits {
+    fn item(self: &mut Self, checker: &mut Checker, node: NodeId) {
+        let is_named = init(checker, self.of, self.set_mark, node) is Ok(_)
+        // What is wrong in a branch that is not taken is told, and is no part of the value.
+        if !is_named && self.left.is_empty() {
+            self.is_named = false
+        }
+    }
+
+    fn left_starts(self: &mut Self, checker: &mut Checker) {
+        let set = Vec.from_slice(checker.heap, &checker.walk.set_fields[self.set_mark..])
+        self.left.push((inits: checker.walk.stack.len(), set: set.move()))
+    }
+
+    fn left_ends(self: &mut Self, checker: &mut Checker) {
+        let (inits:, set:) = self.left.pop() else { panic("it began") }
+        checker.walk.stack.truncate(inits)
+        checker.walk.set_fields.truncate(self.set_mark)
+        checker.walk.set_fields.push_all(set.as_slice())
+    }
+}
+
+/// Says which fields may be named in `list` and in each `comptime` block of it.
+fn among_items(checker: &mut Checker, of: FieldsOf, list: NodeList) {
+    among_fields(checker, of, list)
+    for nth in 0..list.len() {
+        among_block(checker, of, checker.names.nth(list, nth))
+    }
+}
+
+fn among_block(checker: &mut Checker, of: FieldsOf, node: NodeId) {
+    match checker.names.node(node) {
+        .Fields(list) => among_items(checker, of, list),
+        .Comptime(inner) => among_block(checker, of, inner),
+        .For(body:, ..) => among_block(checker, of, body),
+        .If(then:, otherwise:, ..) => {
+            among_block(checker, of, then)
+            if otherwise is Some(otherwise) {
+                among_block(checker, of, otherwise)
+            }
+        },
+        _ => { },
+    }
+}
+
+/// Pushes the `Init` written at `node` of a field of `of`, whose flags start at `set_mark`: an error where it does not say which
+/// field it is.
+fn init(
     checker: &mut Checker,
     of: FieldsOf,
     set_mark: usize,
@@ -749,27 +795,6 @@ fn init_node(
                 },
             }
         },
-        .Fields(fields) => return init_list(checker, of, set_mark, fields),
-        .Comptime(inner) if holds_fields(checker, inner) => {
-            return match checker.names.node(inner) {
-                .If(..) => init_if(checker, of, set_mark, inner, node),
-                _ => init_node(checker, of, set_mark, inner),
-            }
-        },
-        // After an `else`.
-        .If(..) if holds_fields(checker, node) => {
-            return init_if(checker, of, set_mark, node, node)
-        },
-        .For(pattern:, iterable:, body:) if holds_fields(checker, node) => {
-            mut result = Ok(())
-            each_turn(checker, pattern, iterable, |checker| {
-                result = match init_node(checker, of, set_mark, body) {
-                    Ok(_) => result,
-                    Err(reported) => Err(reported),
-                }
-            })?
-            return result
-        },
         _ => { fail unlabeled(checker, node) },
     }
     let field = field_position(checker, of, name) catch _ {
@@ -787,38 +812,4 @@ fn init_node(
     let init = checker.push(Expr.Init(field:, value:), ty, node)
     checker.walk.stack.push(init)
     Ok(())
-}
-
-/// The fields of the branch that `branches`, an `if`, picks. `node` is what its condition is
-/// declared as: the `comptime` before it, where there is one.
-fn init_if(
-    checker: &mut Checker,
-    of: FieldsOf,
-    set_mark: usize,
-    branches: NodeId,
-    node: NodeId,
-) -> Result[(), Reported] {
-    let Picked(taken:, left:) = picked(checker, branches, node)?
-    let around = checker.names.scope.known
-    if left is Some((node: fields, known:)) {
-        checker.names.scope.known = known
-        // What it sets is not set by it, and a field the value has set is set twice there too.
-        mut set = Vec.new(checker.heap)
-        set.push_all(&checker.walk.set_fields[set_mark..])
-        let inits = checker.walk.stack.len()
-        // One that does not say which field it is is reported.
-        let _ = init_node(checker, of, set_mark, fields)
-        checker.walk.stack.truncate(inits)
-        checker.walk.set_fields.truncate(set_mark)
-        checker.walk.set_fields.push_all(set.as_slice())
-    }
-    let set = match taken {
-        Some((node: fields, known:)) => {
-            checker.names.scope.known = known
-            init_node(checker, of, set_mark, fields)
-        },
-        None => Ok(()),
-    }
-    checker.names.scope.known = around
-    set
 }

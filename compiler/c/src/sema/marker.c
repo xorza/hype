@@ -5,6 +5,7 @@
 typedef struct Marker Marker;
 struct Marker {
     const Token *owner;
+    bool of_function;
     Constant *value;
     Marker *next;
 };
@@ -32,20 +33,34 @@ void attach_marker(Module *m, const Node *declaration, const Node *attribute) {
     Checker c = {.module = m, .syntax = m->syntax, .arena = m->syntax->arena};
     Marker *entry = NEW(c.arena, Marker, 1);
     *entry = (Marker){.owner = owner,
+                      .of_function = declaration->kind == N_FN,
                       .value = constant_definition(&c, attribute, id,
                                                    copy_text(c.arena, spelling(c.syntax, id)))};
-    *m->scope->marker_tail = entry;
-    m->scope->marker_tail = &entry->next;
+    // A type is laid out before one that holds it, and its markers are attached then.
+    Marker **place = &m->scope->markers;
+    while (*place && (*place)->value->item->at->span.start < id->span.start) {
+        place = &(*place)->next;
+    }
+    entry->next = *place;
+    *place = entry;
 }
 
-void collect_markers(Checked *checked) {
+static void collect_markers_of(Checked *checked, bool functions) {
     for (const Package *p = checked->program->first; p; p = p->following) {
         for (Module *m = p->modules; m; m = m->next) {
             for (const Marker *a = m->scope->markers; a; a = a->next) {
-                collect_constant(checked, a->value->item);
+                if (a->of_function == functions) {
+                    collect_constant(checked, a->value->item);
+                }
             }
         }
     }
+}
+
+// In the order the compiler in Hype declares them: with the types, and then with the signatures.
+void collect_markers(Checked *checked) {
+    collect_markers_of(checked, false);
+    collect_markers_of(checked, true);
 }
 
 void validate_markers(Checker *c) {

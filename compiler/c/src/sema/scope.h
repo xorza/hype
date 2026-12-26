@@ -30,7 +30,7 @@ struct Scope {
     Guard *guards;
     struct Absent *absent;
     Deprecation *deprecated;
-    struct Marker *markers, **marker_tail;
+    struct Marker *markers;
     Package *package;
     const LangItems *lang;
     Item *first;

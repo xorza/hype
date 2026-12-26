@@ -17,6 +17,8 @@
   takes it. `DESIGN.md` says of the type of the first exit that it is refused.
 - **The bootstrap lays out a tuple too small that holds the struct it stands in**: with `struct Shape { n: i32, all: Vec[(name: &Str, shape: Shape)] }` the interpreter stops at
   `shapes.all[0].shape.n` with "a byte that was never written is read". With a named struct in the tuple's place it does not.
+- **The dumps of the two compilers name the marker of a method differently**: that of `impl Own { @Arg(help: 1) fn of() { } }` is `main.Own.Arg` in the compiler's
+  `--dump mir` and `main.Arg` in the bootstrap's.
 
 ## Decide
 

@@ -1,0 +1,146 @@
+//! The items of a list with its `comptime` blocks unrolled, as each is before any is checked.
+
+use check.Checker
+use check.comptime_value.{Picked, picked}
+use check.flow.LoopFrame
+use check.reflection.{each_turn, holds_items}
+use core.iter.Iterator
+use core.marker.Copy
+use core.mem.replace
+use core.vec.Vec
+use program.condition.ConditionId
+use program.package.Symbol
+use program.reported.Reported
+use resolve.scope.Local
+use syntax.node.{NodeId, NodeList}
+
+pub(parent) struct UnrolledList {
+    steps: Vec[Step],
+    /// What the names of the loops around each item stand for there.
+    names: Vec[(name: Symbol, local: Local)],
+    /// Whether what picks each branch and what each loop goes over is known.
+    pub is_whole: bool,
+}
+
+@derive(Copy)
+enum Step {
+    /// The item at `node`, `name_count` names from `names` on around it, where `known` holds.
+    Item(node: NodeId, names: usize, name_count: usize, known: ConditionId),
+    /// A loop ends.
+    LoopEnd,
+    /// What stands from here on is of a branch that is not taken, and is none of the list.
+    LeftStart,
+    LeftEnd,
+}
+
+/// What is done with a list, one step after another.
+pub(parent) trait ListWork {
+    /// Checks an item, where its names are declared.
+    fn item(self: &mut Self, checker: &mut Checker, node: NodeId)
+
+    fn loop_ends(self: &mut Self, _checker: &mut Checker) { }
+
+    /// What follows is none of the list, until `left_ends`. One such may hold another.
+    fn left_starts(self: &mut Self, checker: &mut Checker)
+
+    fn left_ends(self: &mut Self, checker: &mut Checker)
+}
+
+impl UnrolledList {
+    pub(parent) fn of(checker: &mut Checker, list: NodeList) -> UnrolledList {
+        let heap = checker.heap
+        mut unrolled = UnrolledList(steps: Vec.new(heap), names: Vec.new(heap), is_whole: true)
+        let mark = checker.names.scope.locals_mark()
+        unrolled.add_all(checker, mark, list)
+        unrolled
+    }
+
+    pub(parent) fn check[W: ListWork](self: &Self, checker: &mut Checker, work: &mut W) {
+        for step in &self.steps {
+            match *step {
+                .Item(node:, names:, name_count:, known:) => {
+                    let scope = checker.names.scope.locals_mark()
+                    let around = replace(&mut checker.names.scope.known, known)
+                    for (name:, local:) in &self.names.as_slice()[names..names + name_count] {
+                        checker.names.scope.declare_local(*name, *local)
+                        checker.flow.loops.push(LoopFrame.Unrolled)
+                    }
+                    work.item(checker, node)
+                    for _ in 0..name_count {
+                        checker.flow.loops.pop().drop()
+                    }
+                    checker.names.scope.known = around
+                    checker.names.scope.leave(scope)
+                },
+                .LoopEnd => work.loop_ends(checker),
+                .LeftStart => work.left_starts(checker),
+                .LeftEnd => work.left_ends(checker),
+            }
+        }
+    }
+
+    fn add_all(self: &mut Self, checker: &mut Checker, mark: usize, list: NodeList) {
+        for nth in 0..list.len() {
+            self.add(checker, mark, checker.names.nth(list, nth))
+        }
+    }
+
+    /// Adds what is written at `node`, in loops whose names are declared from `mark` on.
+    fn add(self: &mut Self, checker: &mut Checker, mark: usize, node: NodeId) {
+        match checker.names.node(node) {
+            .Fields(list) | .Arms(list) => self.add_all(checker, mark, list),
+            .Comptime(inner) if holds_items(checker, inner) => match checker.names.node(inner) {
+                .If(..) => self.add_branch(checker, mark, inner, node),
+                _ => self.add(checker, mark, inner),
+            },
+            // After an `else`.
+            .If(..) if holds_items(checker, node) => self.add_branch(checker, mark, node, node),
+            .For(pattern:, iterable:, body:) if holds_items(checker, node) => {
+                let turns = each_turn(checker, pattern, iterable, |checker| {
+                    self.add(checker, mark, body)
+                })
+                match turns {
+                    Ok(_) => self.steps.push(Step.LoopEnd),
+                    Err(_) => { self.is_whole = false },
+                }
+            },
+            _ => {
+                let names = self.names.len()
+                checker.names.scope.names_from(mark, &mut self.names)
+                let name_count = self.names.len() - names
+                let known = checker.names.scope.known
+                self.steps.push(Step.Item(node:, names:, name_count:, known:))
+            },
+        }
+    }
+
+    /// Adds the branch that `branches`, an `if`, picks, after the one it does not. `node` is what its condition is declared
+    /// as: the `comptime` before it, where there is one.
+    fn add_branch(
+        self: &mut Self,
+        checker: &mut Checker,
+        mark: usize,
+        branches: NodeId,
+        node: NodeId,
+    ) {
+        let Picked(taken:, left:) = picked(checker, branches, node) catch _ {
+            self.is_whole = false
+            return
+        }
+        let around = checker.names.scope.known
+        if left is Some((node: items, known:)) {
+            checker.names.scope.known = known
+            // What is wrong there is told, and the list is whole without it.
+            let is_whole = self.is_whole
+            self.steps.push(Step.LeftStart)
+            self.add(checker, mark, items)
+            self.steps.push(Step.LeftEnd)
+            self.is_whole = is_whole
+        }
+        if taken is Some((node: items, known:)) {
+            checker.names.scope.known = known
+            self.add(checker, mark, items)
+        }
+        checker.names.scope.known = around
+    }
+}

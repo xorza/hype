@@ -192,6 +192,14 @@ impl Scope {
         }
     }
 
+    /// Appends the names declared since they were `mark` many, in their order, with what each stands for.
+    pub fn names_from(self: &Self, mark: usize, out: &mut Vec[(name: Symbol, local: Local)]) {
+        for (name:, ..) in &self.hidden.as_slice()[mark..] {
+            let local = self.local(*name) else { panic("a name declared is visible") }
+            out.push((name: *name, local:))
+        }
+    }
+
     /// Where the names declared from here on start: what [`leave`](Self::leave) takes.
     pub fn locals_mark(self: &Self) -> usize {
         self.hidden.len()

@@ -137,10 +137,12 @@ pub(parent) fn each_turn(
     Ok(())
 }
 
-/// Whether `inner`, after a `comptime`, holds the fields of a value: no expression.
-pub(parent) fn holds_fields(checker: &Checker, inner: NodeId) -> bool {
+/// Whether `inner`, after a `comptime`, holds the fields of a value or the arms of a `match`: no expression.
+pub(parent) fn holds_items(checker: &Checker, inner: NodeId) -> bool {
     match checker.names.node(inner) {
-        .If(then: body, ..) | .For(body:, ..) => { checker.names.node(body) is .Fields(..) },
+        .If(then: body, ..) | .For(body:, ..) => {
+            checker.names.node(body) is .Fields(..) | .Arms(..)
+        },
         _ => false,
     }
 }
