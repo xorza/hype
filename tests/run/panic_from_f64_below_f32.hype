@@ -1,0 +1,18 @@
+//- package
+name = "corpus.panic_from_f64_below_f32"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use std.out.Out
+
+fn converted(n: f64) -> f32 {
+    f32.from(n)
+}
+
+// The least that rounds to an `f32` with an end, and the first below that does not.
+fn main()
+        uses Out {
+    Out.print(converted(-340282356779733623858607532500980858880.0) == -340282346638528859811704183484516925440.0)
+    converted(-340282356779733661637539395458142568448.0).drop()
+    Out.print("after")
+}

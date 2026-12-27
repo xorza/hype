@@ -1,0 +1,4 @@
+18446744073709549568
+--- stderr
+src/main.hype:4:5: panic: integer overflow
+--- status 101

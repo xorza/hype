@@ -1,0 +1,17 @@
+//- package
+name = "corpus.panic_from_largest_u64"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use std.out.Out
+
+fn converted(n: u64) -> i64 {
+    i64.from(n)
+}
+
+fn main()
+        uses Out {
+    Out.print(converted(9223372036854775807))
+    converted(18446744073709551615).drop()
+    Out.print("after")
+}

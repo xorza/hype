@@ -1,0 +1,22 @@
+// A pair of two copies and the pair itself: 2^(n+1) - 1 types at step n, so the sixteenth passes the most there may be, and
+// the seventeenth, which is made of it, is not told of.
+fn grown() {
+    let t = 0_u8
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+    let t = (a: t, b: t)
+}

@@ -1,0 +1,17 @@
+//- package
+name = "corpus.panic_from_last_surrogate"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use std.out.Out
+
+fn converted(n: u32) -> char {
+    char.from(n)
+}
+
+fn main()
+        uses Out {
+    Out.print(converted(0xe000) == '\u{e000}')
+    converted(0xdfff).drop()
+    Out.print("after")
+}

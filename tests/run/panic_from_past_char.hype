@@ -1,0 +1,17 @@
+//- package
+name = "corpus.panic_from_past_char"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use std.out.Out
+
+fn converted(n: u64) -> char {
+    char.from(n)
+}
+
+fn main()
+        uses Out {
+    Out.print(converted(0x10ffff) == '\u{10ffff}')
+    converted(0x110000).drop()
+    Out.print("after")
+}

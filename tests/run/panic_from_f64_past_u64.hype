@@ -1,0 +1,18 @@
+//- package
+name = "corpus.panic_from_f64_past_u64"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use std.out.Out
+
+fn converted(n: f64) -> u64 {
+    u64.from(n)
+}
+
+// The largest `f64` below 2^64, and 2^64.
+fn main()
+        uses Out {
+    Out.print(converted(18446744073709549568.0))
+    converted(18446744073709551616.0).drop()
+    Out.print("after")
+}

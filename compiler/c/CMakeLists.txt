@@ -281,29 +281,9 @@ if(BUILD_TESTING)
             program_test("${suite}" "${name}" shared)
         endforeach()
     endforeach()
-    foreach(name IN ITEMS packages images arrays tuples structs references moves lowering paths stack_guard)
+    foreach(name IN ITEMS packages images lowering paths stack_guard)
         program_test(programs "${name}" programs)
     endforeach()
-
-    function(panic_tests group reason)
-        set(index 0)
-        foreach(expression IN LISTS ARGN)
-            math(EXPR index "${index} + 1")
-            program_test(programs "${group}.${index}" programs "-Dexpression=${expression}" "-Dreason=${reason}")
-        endforeach()
-    endfunction()
-    panic_tests(character_errors "number is not a character"
-        "char.from(-1_i8)" "char.from(55296_u32)" "char.from(57343_u32)" "char.from(1114112_u64)")
-    panic_tests(conversion_errors "integer overflow"
-        "f32.from(340282356779733661637539395458142568448.0_f64)"
-        "f32.from(-340282356779733661637539395458142568448.0_f64)"
-        "u8.from(-1_i32)" "i64.from(18446744073709551615_u64)" "u7.from(128_u8)"
-        "u64.from(18446744073709551616_f64)" "i32.from(0.0_f32 / 0.0)" "i8.from(-129.0_f32)")
-    panic_tests(integer_errors "integer overflow"
-        "127_u7 + 1" "0_u64 - 1" "9223372036854775807_i64 + 1"
-        "-9223372036854775808_i64 / -1" "18446744073709551615_u64 * 2"
-        "2147483648_i33 * 2" "1_u8 << 8" "1_i64 >> -1")
-    panic_tests(division_errors "division by zero" "1_i8 / 0" "1_u64 % 0")
 
     if(CMAKE_GENERATOR MATCHES "^Ninja")
         add_test(NAME headers COMMAND "${CMAKE_MAKE_PROGRAM}" -t deps

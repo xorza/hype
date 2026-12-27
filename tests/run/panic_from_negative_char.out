@@ -1,0 +1,4 @@
+A
+--- stderr
+src/main.hype:4:5: panic: number is not a character
+--- status 101

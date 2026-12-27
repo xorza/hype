@@ -1,0 +1,18 @@
+//- package
+name = "corpus.panic_from_f32_below_i8"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use std.out.Out
+
+fn converted(n: f32) -> i8 {
+    i8.from(n)
+}
+
+// A fraction is dropped before it is asked whether the number fits.
+fn main()
+        uses Out {
+    Out.print(converted(-128.9))
+    converted(-129.0).drop()
+    Out.print("after")
+}

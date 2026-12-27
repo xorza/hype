@@ -199,13 +199,6 @@ Needs: and what changes a verdict or a text in both compilers: c-7 to c-16, sema
 - [ ] `self_hosted.rs:103-106`: a changed copy that parses and is wrong need only be refused by both, as "the bootstrap tells some errors in other words, and goes on from an error to others". The two are to agree. Target: in two steps, each green. First the first error is compared, its place and its text. Then all that is told, and `Expects::Verdict` goes.
       Test: the lane itself. What it finds is mended in the compiler that `docs/DESIGN.md` says is wrong, with a case in `tests/check/`; a difference that is not mended at once is in `docs/ISSUES.md`, and never a filter.
 
-#### harness-28. Programs in strings of CMake become cases
-Files: `compiler/c/CMakeLists.txt`, `compiler/c/tests/programs.cmake`, `tests/{check,run}/`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `compiler/c/tests/programs.cmake:113-262`: programs of arrays, tuples, structs, references and moves, with what the bootstrap says of them, are asked of the bootstrap alone. Target: cases of `tests/check/` and `tests/run/`. What is of C's own output, as `images`, stays.
-      Test: the cases, among them `err_many_types`, a tuple that doubles 17 times: one error, "written with more than 65536 types", at the sixteenth and none at the seventeenth.
-- [ ] `compiler/c/CMakeLists.txt:234-256`: 22 panics of the language that only the bootstrap is asked. Target: those that no `tests/run/panic_*` has become cases, the others go. Test: "number is not a character", "integer overflow" and "division by zero" are each still in a `.out`, and so is each kind of conversion in the list.
-
 ## Changed
 
 - **harness-1.** The limit is ten minutes, not five: the tests of the repository's packages run for the longest, and a slow machine of CI is given room. A stream that a program left open to another is waited for 5 s after

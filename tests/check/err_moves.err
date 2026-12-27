@@ -298,3 +298,9 @@ fn as_bytes(text: &Str) -> usize { text.move().as_bytes().len() + text.len() }
 src/main.hype:218:36: note: moved here
 fn as_bytes(text: &Str) -> usize { text.move().as_bytes().len() + text.len() }
                                    ^^^^
+src/main.hype:223:5: error: `player` was moved, and holds no value here
+    player.hp = 4
+    ^^^^^^^^^^^^^
+src/main.hype:222:5: note: moved here
+    player.drop()
+    ^^^^^^

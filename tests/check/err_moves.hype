@@ -217,3 +217,8 @@ fn pointed(items: &[i32]) -> usize {
 }
 fn as_bytes(text: &Str) -> usize { text.move().as_bytes().len() + text.len() }
 fn kept(text: &Str) -> usize { text.len() + text.len() }
+
+fn part_of_what_is_gone(mut player: Player) {
+    player.drop()
+    player.hp = 4
+}
