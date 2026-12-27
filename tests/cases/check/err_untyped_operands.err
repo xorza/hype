@@ -1,0 +1,150 @@
+src/main.hype:2:10: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn a() { 2 + (|x| x) }
+         ^
+src/main.hype:2:15: error: expected an integer, found a closure
+fn a() { 2 + (|x| x) }
+              ^^^^^
+src/main.hype:3:10: error: this value is not used: `.drop()` discards it
+fn b() { 2_i32 + (|x| x) }
+         ^^^^^^^^^^^^^^^
+src/main.hype:3:19: error: expected `i32`, found a closure
+fn b() { 2_i32 + (|x| x) }
+                  ^^^^^
+src/main.hype:4:10: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn c() { 2 + (|| 1_i32) }
+         ^
+src/main.hype:4:15: error: expected an integer, found a closure
+fn c() { 2 + (|| 1_i32) }
+              ^^^^^^^^
+src/main.hype:5:10: error: this value is not used: `.drop()` discards it
+fn d() { 2_i32 + (|| 1_i32) }
+         ^^^^^^^^^^^^^^^^^^
+src/main.hype:5:19: error: expected `i32`, found a closure
+fn d() { 2_i32 + (|| 1_i32) }
+                  ^^^^^^^^
+src/main.hype:6:10: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn e() { 2 + (|x: i32| x) }
+         ^
+src/main.hype:6:15: error: expected an integer, found a closure
+fn e() { 2 + (|x: i32| x) }
+              ^^^^^^^^^^
+src/main.hype:7:10: error: this operator does not take `bool`
+fn f() { true + (|x| x) }
+         ^^^^
+src/main.hype:7:18: error: expected `bool`, found a closure
+fn f() { true + (|x| x) }
+                 ^^^^^
+src/main.hype:8:10: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn g() { 2 == (|x| x) }
+         ^
+src/main.hype:8:10: error: this value is not used: `.drop()` discards it
+fn g() { 2 == (|x| x) }
+         ^^^^^^^^^^^^
+src/main.hype:8:16: error: expected an integer, found a closure
+fn g() { 2 == (|x| x) }
+               ^^^^^
+src/main.hype:9:10: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn h() { 2 + true }
+         ^
+src/main.hype:9:14: error: expected an integer, found `bool`
+fn h() { 2 + true }
+             ^^^^
+src/main.hype:10:10: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn i() { 2 + "a" }
+         ^
+src/main.hype:10:14: error: expected an integer, found `&Str`
+fn i() { 2 + "a" }
+             ^^^
+src/main.hype:11:28: error: expected `i32`, found a closure
+fn j() { let x: i32 = 2 + (|x| x) }
+                           ^^^^^
+src/main.hype:12:10: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn k() { 2.5 + (|x| x) }
+         ^^^
+src/main.hype:12:17: error: expected a float, found a closure
+fn k() { 2.5 + (|x| x) }
+                ^^^^^
+src/main.hype:13:18: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn l() { mut n = 2
+                 ^
+src/main.hype:15:10: error: this value is not used: `.drop()` discards it
+fn m() { [1, |x| x] }
+         ^^^^^^^^^^
+src/main.hype:15:11: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn m() { [1, |x| x] }
+          ^
+src/main.hype:15:14: error: expected an integer, found a closure
+fn m() { [1, |x| x] }
+             ^^^^^
+src/main.hype:16:14: error: `missing` is not declared
+fn n() { 2 + missing }
+             ^^^^^^^
+src/main.hype:17:10: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn o() { 2 + [1] }
+         ^
+src/main.hype:17:14: error: expected an integer, found `Array[{integer}, 1]`
+fn o() { 2 + [1] }
+             ^^^
+src/main.hype:18:18: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn p() { let x = 2
+                 ^
+src/main.hype:20:12: error: nothing here states what the closure takes, so its parameter does, as `|x: i32|`
+fn q() { (|x| x) + 2 }
+           ^
+src/main.hype:21:13: error: this cannot be assigned to
+fn of_a() { ![1] = 1 }
+            ^^^^
+src/main.hype:21:15: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_a() { ![1] = 1 }
+              ^
+src/main.hype:21:20: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_a() { ![1] = 1 }
+                   ^
+src/main.hype:22:13: error: nothing before this states its type: write it where the value is made
+fn of_b() { ![1] + 1 }
+            ^^^^
+src/main.hype:23:28: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_c() { let x: i32 = ![1] }
+                           ^
+src/main.hype:24:13: error: this cannot be assigned to
+fn of_d() { ![1] = true }
+            ^^^^
+src/main.hype:24:15: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_d() { ![1] = true }
+              ^
+src/main.hype:25:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_e() { [1] + [2] }
+             ^
+src/main.hype:25:20: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_e() { [1] + [2] }
+                   ^
+src/main.hype:26:27: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_f() { let x: i32 = [1] + [2] }
+                          ^
+src/main.hype:26:33: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_f() { let x: i32 = [1] + [2] }
+                                ^
+src/main.hype:27:13: error: nothing before this states its type: write it where the value is made
+fn of_g() { ([1] + [2]) + 3 }
+            ^^^^^^^^^^^
+src/main.hype:28:18: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_h() { if ![1] { } }
+                 ^
+src/main.hype:29:13: error: nothing before this states its type: write it where the value is made
+fn of_i() { (![1]).x() }
+            ^^^^^^
+src/main.hype:30:13: error: `Array[u8, 1]` does not implement `Not`
+fn of_j() { ![1_u8] = 1 }
+            ^^^^^^^
+src/main.hype:30:13: error: this cannot be assigned to
+fn of_j() { ![1_u8] = 1 }
+            ^^^^^^^
+src/main.hype:31:13: error: this cannot be assigned to
+fn of_k() { -[1.5] = 1 }
+            ^^^^^^
+src/main.hype:31:15: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_k() { -[1.5] = 1 }
+              ^^^
+src/main.hype:31:22: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+fn of_k() { -[1.5] = 1 }
+                     ^

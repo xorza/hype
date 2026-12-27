@@ -1,0 +1,78 @@
+//- package
+name = "corpus.err_values_need_fields"
+//- main
+// A body that holds a value of a struct, or reads a field of one, needs its fields, whatever else is
+// wrong. One that names it alone needs them as it is computed.
+struct LeftA { cells: Array[u8, OF_RIGHT_A] }
+struct RightA { cells: Array[u8, OF_LEFT_A] }
+comptime OF_RIGHT_A = size_of_a[RightA]()
+comptime OF_LEFT_A = size_of_a[LeftA](1)
+fn size_of_a[T]() -> LeftA { 1 }
+struct LeftB { cells: Array[u8, OF_LEFT_B] }
+comptime OF_LEFT_B = size_of_b[LeftB]()
+fn size_of_b[T]() -> LeftB { 1 }
+struct LeftC { cells: Array[u8, OF_LEFT_C] }
+comptime OF_LEFT_C = size_of_c[LeftC](1)
+fn size_of_c[T]() -> LeftC { 1 }
+struct LeftD { cells: Array[u8, OF_RIGHT_D] }
+struct RightD { cells: Array[u8, OF_LEFT_D] }
+comptime OF_RIGHT_D = size_of_d[RightD]()
+comptime OF_LEFT_D = missing
+fn size_of_d[T]() -> LeftD { loop { } }
+struct LeftE { cells: Array[u8, OF_LEFT_E] }
+comptime OF_LEFT_E = made_e()
+fn made_e() -> &LeftE { 1 }
+struct LeftF { cells: Array[u8, OF_LEFT_F] }
+comptime OF_LEFT_F = { let x: LeftF = made_f()
+ 1 }
+fn made_f() -> LeftF { 1 }
+struct LeftG { cells: Array[u8, OF_LEFT_G] }
+comptime OF_LEFT_G = made_g()
+fn made_g() -> Option[LeftG] { 1 }
+struct LeftH { cells: Array[u8, OF_LEFT_H] }
+comptime OF_LEFT_H = made_h()
+fn made_h() -> usize { let x: LeftH = 1
+ 2 }
+struct LeftI { cells: Array[u8, OF_LEFT_I] }
+comptime OF_LEFT_I = made_i(1)
+fn made_i(x: LeftI) -> usize { 2 }
+struct LeftJ { cells: Array[u8, OF_LEFT_J] }
+comptime OF_LEFT_J = made_j(|x: LeftJ| 1)
+fn made_j(x: &fn(LeftJ) -> i32) -> usize { true }
+struct LeftK { cells: Array[u8, OF_LEFT_K] }
+comptime OF_LEFT_K = made_k().cells
+fn made_k() -> &LeftK { 1 }
+struct LeftL { cells: Array[u8, OF_LEFT_L] }
+comptime OF_LEFT_L = made_l().cells
+fn made_l() -> &LeftL { loop { } }
+struct LeftM { cells: Array[u8, OF_LEFT_M] }
+comptime OF_LEFT_M = made_m().missing
+fn made_m() -> &LeftM { loop { } }
+struct LeftN { cells: Array[u8, OF_LEFT_N] }
+comptime OF_LEFT_N = made_n().x()
+fn made_n() -> &LeftN { 1 }
+struct LeftO { cells: Array[u8, OF_LEFT_O] }
+comptime OF_LEFT_O: LeftO = made_o()
+fn made_o() -> LeftO { 1 }
+struct LeftP { cells: Array[u8, OF_LEFT_P] }
+comptime OF_LEFT_P = made_p()
+fn made_p() -> Array[LeftP, 2] { 1 }
+struct LeftQ { cells: Array[u8, OF_LEFT_Q] }
+comptime OF_LEFT_Q = { made_q().drop()
+ missing }
+fn made_q() -> LeftQ { loop { } }
+struct LeftR { cells: Array[u8, OF_LEFT_R] }
+comptime OF_LEFT_R = made_r[LeftR]() + missing
+fn made_r[T]() -> usize { loop { } }
+struct WrongS { cells: Array[u8, WRONG_S] }
+comptime WRONG_S = wrong_s[WrongS](UNTYPED_S)
+struct UntypedS { cells: Array[u8, UNTYPED_S] }
+comptime UNTYPED_S = untyped_s[UntypedS]()
+fn wrong_s[T](n: usize) -> usize { n }
+fn untyped_s[T]() -> Missing { 1 }
+// Through a name for a type.
+struct Through { cells: Array[OfNamed, 2] }
+comptime OfNamed = Array[u8, OF_THROUGH]
+comptime OF_THROUGH = length[Through]()
+fn length[T]() -> usize { 1 }
+fn main() { }

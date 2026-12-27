@@ -723,7 +723,12 @@ fn is_other_taken(checker: &mut Checker, expect: Expect) -> bool {
         .Ref(pointee:, ..) => pointee,
         _ => ty,
     }
-    !(checker.kind(of) is .Infer(..) | .Closure(..))
+    match checker.kind(of) {
+        // A number of no type yet is none.
+        .Infer(var) => var.kind != VarKind.Any,
+        .Closure(..) => false,
+        _ => true,
+    }
 }
 
 /// A binding that no name of the program reaches, of what is written at `node`.

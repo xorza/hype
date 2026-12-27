@@ -742,6 +742,11 @@ static Expr *method_call(Checker *c, const Node *n, const Node *callee, Type wan
             !local_binding(c, id)) {
             return record_method(c, n, base, item, at, want);
         }
+        if (type_name(item) && !local_binding(c, id)) {
+            // It takes no arguments, which is told.
+            (void)named_type(c, item, base);
+            return failed_call(c, n);
+        }
     }
     if (base->kind == N_NAME) {
         const char *id = token_text(c->syntax, base->first);

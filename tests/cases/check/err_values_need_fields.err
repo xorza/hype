@@ -1,0 +1,156 @@
+src/main.hype:3:33: error: `OF_RIGHT_A` needs its own value
+struct LeftA { cells: Array[u8, OF_RIGHT_A] }
+                                ^^^^^^^^^^
+src/main.hype:5:10: note: declared here
+comptime OF_RIGHT_A = size_of_a[RightA]()
+         ^^^^^^^^^^
+src/main.hype:6:22: error: expected 0 arguments, found 1
+comptime OF_LEFT_A = size_of_a[LeftA](1)
+                     ^^^^^^^^^^^^^^^^^^^
+src/main.hype:7:30: error: expected `LeftA`, found an integer
+fn size_of_a[T]() -> LeftA { 1 }
+                             ^
+src/main.hype:8:33: error: `OF_LEFT_B` needs its own value
+struct LeftB { cells: Array[u8, OF_LEFT_B] }
+                                ^^^^^^^^^
+src/main.hype:9:10: note: declared here
+comptime OF_LEFT_B = size_of_b[LeftB]()
+         ^^^^^^^^^
+src/main.hype:10:30: error: expected `LeftB`, found an integer
+fn size_of_b[T]() -> LeftB { 1 }
+                             ^
+src/main.hype:11:33: error: `OF_LEFT_C` needs its own value
+struct LeftC { cells: Array[u8, OF_LEFT_C] }
+                                ^^^^^^^^^
+src/main.hype:12:10: note: declared here
+comptime OF_LEFT_C = size_of_c[LeftC](1)
+         ^^^^^^^^^
+src/main.hype:12:22: error: expected 0 arguments, found 1
+comptime OF_LEFT_C = size_of_c[LeftC](1)
+                     ^^^^^^^^^^^^^^^^^^^
+src/main.hype:13:30: error: expected `LeftC`, found an integer
+fn size_of_c[T]() -> LeftC { 1 }
+                             ^
+src/main.hype:14:33: error: `OF_RIGHT_D` needs its own value
+struct LeftD { cells: Array[u8, OF_RIGHT_D] }
+                                ^^^^^^^^^^
+src/main.hype:16:10: note: declared here
+comptime OF_RIGHT_D = size_of_d[RightD]()
+         ^^^^^^^^^^
+src/main.hype:17:22: error: `missing` is not declared
+comptime OF_LEFT_D = missing
+                     ^^^^^^^
+src/main.hype:21:25: error: expected `&LeftE`, found an integer
+fn made_e() -> &LeftE { 1 }
+                        ^
+src/main.hype:22:33: error: `OF_LEFT_F` needs its own value
+struct LeftF { cells: Array[u8, OF_LEFT_F] }
+                                ^^^^^^^^^
+src/main.hype:23:10: note: declared here
+comptime OF_LEFT_F = { let x: LeftF = made_f()
+         ^^^^^^^^^
+src/main.hype:24:2: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+ 1 }
+ ^
+src/main.hype:25:24: error: expected `LeftF`, found an integer
+fn made_f() -> LeftF { 1 }
+                       ^
+src/main.hype:26:33: error: `OF_LEFT_G` needs its own value
+struct LeftG { cells: Array[u8, OF_LEFT_G] }
+                                ^^^^^^^^^
+src/main.hype:27:10: note: declared here
+comptime OF_LEFT_G = made_g()
+         ^^^^^^^^^
+src/main.hype:28:32: error: expected `Option[LeftG]`, found an integer
+fn made_g() -> Option[LeftG] { 1 }
+                               ^
+src/main.hype:29:33: error: `OF_LEFT_H` needs its own value
+struct LeftH { cells: Array[u8, OF_LEFT_H] }
+                                ^^^^^^^^^
+src/main.hype:30:10: note: declared here
+comptime OF_LEFT_H = made_h()
+         ^^^^^^^^^
+src/main.hype:31:39: error: expected `LeftH`, found an integer
+fn made_h() -> usize { let x: LeftH = 1
+                                      ^
+src/main.hype:34:29: error: expected `LeftI`, found an integer
+comptime OF_LEFT_I = made_i(1)
+                            ^
+src/main.hype:36:33: error: `OF_LEFT_J` needs its own value
+struct LeftJ { cells: Array[u8, OF_LEFT_J] }
+                                ^^^^^^^^^
+src/main.hype:37:10: note: declared here
+comptime OF_LEFT_J = made_j(|x: LeftJ| 1)
+         ^^^^^^^^^
+src/main.hype:38:44: error: expected `usize`, found `bool`
+fn made_j(x: &fn(LeftJ) -> i32) -> usize { true }
+                                           ^^^^
+src/main.hype:39:33: error: `OF_LEFT_K` needs its own value
+struct LeftK { cells: Array[u8, OF_LEFT_K] }
+                                ^^^^^^^^^
+src/main.hype:40:10: note: declared here
+comptime OF_LEFT_K = made_k().cells
+         ^^^^^^^^^
+src/main.hype:41:25: error: expected `&LeftK`, found an integer
+fn made_k() -> &LeftK { 1 }
+                        ^
+src/main.hype:42:33: error: `OF_LEFT_L` needs its own value
+struct LeftL { cells: Array[u8, OF_LEFT_L] }
+                                ^^^^^^^^^
+src/main.hype:43:10: note: declared here
+comptime OF_LEFT_L = made_l().cells
+         ^^^^^^^^^
+src/main.hype:45:33: error: `OF_LEFT_M` needs its own value
+struct LeftM { cells: Array[u8, OF_LEFT_M] }
+                                ^^^^^^^^^
+src/main.hype:46:10: note: declared here
+comptime OF_LEFT_M = made_m().missing
+         ^^^^^^^^^
+src/main.hype:46:31: error: `LeftM` has no field `missing`
+comptime OF_LEFT_M = made_m().missing
+                              ^^^^^^^
+src/main.hype:49:31: error: `LeftN` has no method `x`
+comptime OF_LEFT_N = made_n().x()
+                              ^
+src/main.hype:50:25: error: expected `&LeftN`, found an integer
+fn made_n() -> &LeftN { 1 }
+                        ^
+src/main.hype:51:33: error: `OF_LEFT_O` needs its own value
+struct LeftO { cells: Array[u8, OF_LEFT_O] }
+                                ^^^^^^^^^
+src/main.hype:52:10: note: declared here
+comptime OF_LEFT_O: LeftO = made_o()
+         ^^^^^^^^^
+src/main.hype:53:24: error: expected `LeftO`, found an integer
+fn made_o() -> LeftO { 1 }
+                       ^
+src/main.hype:54:33: error: `OF_LEFT_P` needs its own value
+struct LeftP { cells: Array[u8, OF_LEFT_P] }
+                                ^^^^^^^^^
+src/main.hype:55:10: note: declared here
+comptime OF_LEFT_P = made_p()
+         ^^^^^^^^^
+src/main.hype:56:34: error: expected `Array[LeftP, 2]`, found an integer
+fn made_p() -> Array[LeftP, 2] { 1 }
+                                 ^
+src/main.hype:57:33: error: `OF_LEFT_Q` needs its own value
+struct LeftQ { cells: Array[u8, OF_LEFT_Q] }
+                                ^^^^^^^^^
+src/main.hype:58:10: note: declared here
+comptime OF_LEFT_Q = { made_q().drop()
+         ^^^^^^^^^
+src/main.hype:59:2: error: `missing` is not declared
+ missing }
+ ^^^^^^^
+src/main.hype:62:40: error: `missing` is not declared
+comptime OF_LEFT_R = made_r[LeftR]() + missing
+                                       ^^^^^^^
+src/main.hype:69:22: error: `Missing` is not declared
+fn untyped_s[T]() -> Missing { 1 }
+                     ^^^^^^^
+src/main.hype:72:30: error: `OF_THROUGH` needs its own value
+comptime OfNamed = Array[u8, OF_THROUGH]
+                             ^^^^^^^^^^
+src/main.hype:73:10: note: declared here
+comptime OF_THROUGH = length[Through]()
+         ^^^^^^^^^^

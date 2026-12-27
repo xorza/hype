@@ -5,7 +5,7 @@
 
 use check.comptime_value.value_of
 use core.iter.Iterator
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.vec.Vec
 use program.Program
 use program.adt.adt_fields
@@ -13,6 +13,7 @@ use program.def.{DefId, DefKind}
 use program.error.SemaError
 use program.error.resolve_error.ResolveError
 use program.lazy.Lazy
+use program.named_values.Misplaced
 use program.progress.Read
 use program.reported.Reported
 use program.signature.{FnTypes, Signature}
@@ -112,6 +113,28 @@ pub fn with_values(program: &mut Program, ty: TyId, within: Location) -> TyId {
     }
     hold_named(program, named.as_slice())
     subst(program, ty, NO_ARGS)
+}
+
+/// Tells of a type that does not stand where it is written: once the values it names are known, where
+/// they are not yet.
+pub fn refuse_misplaced(program: &mut Program, misplaced: Misplaced) {
+    let Misplaced(ty:, fault:, at:) = misplaced
+    if program.types.facts(ty).names_value {
+        assert(program.progress is .Reading(_))
+        program.named_values.misplaced.push(misplaced)
+        return
+    }
+    program.report(SemaError.Resolve(ResolveError.Misplaced(ty:, fault:, at:))).drop()
+}
+
+/// Tells of the types that waited for the values they name.
+pub fn settle_misplaced(program: &mut Program) {
+    while program.named_values.misplaced.pop() is Some(misplaced) {
+        let ty = with_values(program, misplaced.ty, misplaced.at)
+        if !program.types.facts(ty).holds_error {
+            refuse_misplaced(program, Misplaced(ty:, fault: misplaced.fault, at: misplaced.at))
+        }
+    }
 }
 
 /// Computes each value named in `within`, where a wrong type is written that holds none of them, for

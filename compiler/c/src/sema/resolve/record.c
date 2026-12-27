@@ -345,6 +345,33 @@ static Held **held_by_value(Arena *arena, Member *field, Type type, Held **tail)
     }
     return tail;
 }
+bool holds_by_value(Arena *arena, Type type, const Record *held) {
+    Held *all = NULL;
+    Held **tail = held_by_value(arena, NULL, type, &all);
+    for (const Held *one = all; one; one = one->next) {
+        if (one->record == held) {
+            return true;
+        }
+        for (size_t i = 0; i < one->record->count; ++i) {
+            // Each once, as those that hold themselves are told of later.
+            Held *more = NULL;
+            held_by_value(arena, NULL, one->record->members[i].type, &more);
+            for (Held *next = NULL; more; more = next) {
+                next = more->next;
+                more->next = NULL;
+                const Held *seen = all;
+                while (seen && seen->record != more->record) {
+                    seen = seen->next;
+                }
+                if (!seen) {
+                    *tail = more;
+                    tail = &more->next;
+                }
+            }
+        }
+    }
+    return false;
+}
 static Nesting *nest(Arena *arena, Record *record, Nesting *outer) {
     // Of one whose fields are not all read no circle is known.
     if (record->invalid_fields) {
@@ -560,7 +587,14 @@ Type declared_type(Checker *c, const Item *item) {
         return type;
     }
     if (record->state == READING) {
-        return field_cycle(c->checked, record) == CYCLE_TOLD ? unknown_type() : type;
+        if (field_cycle(c->checked, record) == CYCLE_TOLD) {
+            // What it is stays known, and nothing is said of its fields.
+            record->invalid_fields = true;
+            if (c->function) {
+                c->function->invalid = true;
+            }
+        }
+        return type;
     }
     // A chain of declarations is as long as the list of types in the program. A record
     // already on the stack is READING, so no declaration can be pushed twice.

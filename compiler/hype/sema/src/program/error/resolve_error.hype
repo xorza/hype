@@ -94,14 +94,8 @@ pub enum ResolveError {
     /// The argument of a value parameter of the type `ty` written as something else than
     /// an integer literal of the type, a value parameter of it, or a comptime value of it.
     ValueArg(ty: TyId, at: Location),
-    /// A must-close type, `ty`, as the argument of a type parameter, `param` of `def`, with
-    /// no `@must_close`, which may drop it.
-    MustCloseArg(ty: TyId, of: ArgOf, at: Location),
-    /// An argument, `ty`, of a type parameter with no `@unsized` or of an array's values,
-    /// whose values have no size the type states.
-    UnsizedArg(ty: TyId, of: ArgOf, at: Location),
-    /// A value of no size its type, `ty`, states, held where the type is written at `at`.
-    UnsizedValue(ty: TyId, at: Location),
+    /// The type `ty`, written at `at` where one that is as `fault` says does not stand.
+    Misplaced(ty: TyId, fault: TyFault, at: Location),
     /// `Array` with other than a type and a length, at `at`: `found` arguments.
     ArrayArgs(found: usize, at: Location),
     /// A type parameter's default that needs itself to be read.
@@ -435,35 +429,35 @@ impl ResolveError {
                 ),
                 location: at,
             ),
-            .MustCloseArg(ty:, of: .Param(def:, name:), at:) => (
+            .Misplaced(ty:, fault: .MustCloseArg(.Param(def:, name:)), at:) => (
                 message: String.from(
                     program.heap,
                     "${ty_phrase(program, ty)} is must-close, and `${program.symbols[name]}` of `${item_name(program, def)}` takes no must-close type: a parameter marked `@must_close` does",
                 ),
                 location: at,
             ),
-            .MustCloseArg(ty:, of: .Element, at:) => (
+            .Misplaced(ty:, fault: .MustCloseArg(.Element), at:) => (
                 message: String.from(
                     program.heap,
                     "${ty_phrase(program, ty)} is must-close, and an array holds no must-close values: no pattern takes one apart",
                 ),
                 location: at,
             ),
-            .UnsizedArg(ty:, of: .Param(def:, name:), at:) => (
+            .Misplaced(ty:, fault: .UnsizedArg(.Param(def:, name:)), at:) => (
                 message: String.from(
                     program.heap,
                     "${ty_phrase(program, ty)} has no size of its own, and `${program.symbols[name]}` of `${item_name(program, def)}` takes no such type: a parameter marked `@unsized` does",
                 ),
                 location: at,
             ),
-            .UnsizedArg(ty:, of: .Element, at:) => (
+            .Misplaced(ty:, fault: .UnsizedArg(.Element), at:) => (
                 message: String.from(
                     program.heap,
                     "${ty_phrase(program, ty)} has no size of its own, and an array's values each have one: it holds references to such values",
                 ),
                 location: at,
             ),
-            .UnsizedValue(ty:, at:) => (
+            .Misplaced(ty:, fault: .UnsizedValue, at:) => (
                 message: String.from(
                     program.heap,
                     "${ty_phrase(program, ty)} has no size of its own, so it is held behind a reference or a pointer",
@@ -666,6 +660,17 @@ impl ResolveError {
         }
         told(message.move(), location, notes.move())
     }
+}
+
+/// Why a type does not stand where it is written.
+@derive(Copy, Eq)
+pub enum TyFault {
+    /// It is must-close, and an argument of what has no `@must_close`, which may drop it.
+    MustCloseArg(of: ArgOf),
+    /// Its values have no size it states, and it is an argument of what has no `@unsized`.
+    UnsizedArg(of: ArgOf),
+    /// Its values have no size it states, and one is held there.
+    UnsizedValue,
 }
 
 /// What takes a type argument held to whether it may be must-close.

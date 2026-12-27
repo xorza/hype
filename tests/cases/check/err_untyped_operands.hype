@@ -1,0 +1,35 @@
+//- package
+name = "corpus.err_untyped_operands"
+//- main
+// A number whose type nothing states takes no closure, and what an operator gives of one states none.
+fn a() { 2 + (|x| x) }
+fn b() { 2_i32 + (|x| x) }
+fn c() { 2 + (|| 1_i32) }
+fn d() { 2_i32 + (|| 1_i32) }
+fn e() { 2 + (|x: i32| x) }
+fn f() { true + (|x| x) }
+fn g() { 2 == (|x| x) }
+fn h() { 2 + true }
+fn i() { 2 + "a" }
+fn j() { let x: i32 = 2 + (|x| x) }
+fn k() { 2.5 + (|x| x) }
+fn l() { mut n = 2
+ n = |x| x }
+fn m() { [1, |x| x] }
+fn n() { 2 + missing }
+fn o() { 2 + [1] }
+fn p() { let x = 2
+ x + (|x| x) }
+fn q() { (|x| x) + 2 }
+fn of_a() { ![1] = 1 }
+fn of_b() { ![1] + 1 }
+fn of_c() { let x: i32 = ![1] }
+fn of_d() { ![1] = true }
+fn of_e() { [1] + [2] }
+fn of_f() { let x: i32 = [1] + [2] }
+fn of_g() { ([1] + [2]) + 3 }
+fn of_h() { if ![1] { } }
+fn of_i() { (![1]).x() }
+fn of_j() { ![1_u8] = 1 }
+fn of_k() { -[1.5] = 1 }
+fn main() { }

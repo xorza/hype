@@ -98,7 +98,7 @@ Expr *number_literal(Checker *c, const Node *n, Type want, Expect expect, Sign s
     if (type.kind == UNKNOWN && c->invalid_hint) {
         return make_expr(c, n, LITERAL, unknown_type(), NULL);
     }
-    if (type.kind == UNKNOWN || unbound_number(type)) {
+    if (type.kind == UNKNOWN || unbound_number(type) || unresolved_projection(type)) {
         const Type pending = type.kind == inferred.kind ? type : number_variable(c, n, inferred);
         Expr *e = make_expr(c, n, LITERAL, pending, NULL);
         Number *saved = NEW(c->arena, Number, 1);

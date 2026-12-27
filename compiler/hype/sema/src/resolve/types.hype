@@ -11,13 +11,13 @@ use program.error.SemaError
 use program.error.check_error.CheckError
 use program.error.comptime_error.ComptimeError
 use program.error.effect_error.{EffectDynWhy, EffectError}
-use program.error.resolve_error.{ArgOf, Expected, ResolveError}
+use program.error.resolve_error.{ArgOf, Expected, ResolveError, TyFault}
 use program.error.trait_error.TraitError
 use program.generic_param.{GenericKind, GenericParam, TyDefault}
 use program.held_later.DynWritten
 use program.lang.LangItem
 use program.lazy.Lazy
-use program.named_values.NamedType
+use program.named_values.{Misplaced, NamedType}
 use program.progress.Read
 use program.reported.Reported
 use program.ty.{
@@ -41,7 +41,7 @@ use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList}
 use syntax.number_literal.NumberLiteral
 use syntax.number_type.{IntType, NumberType}
 use types.layouts.{is_passed_to_c, is_returned_by_c}
-use types.named_values.{computed_arg, named_value, with_values}
+use types.named_values.{computed_arg, named_value, refuse_misplaced, with_values}
 use types.ownership.is_unsized
 use types.regions.gives_param
 use types.stated.asked_by
@@ -259,7 +259,7 @@ fn ty_of_any_size(
 fn stands(resolver: &mut Resolver, ty: TyId, behind: Behind, node: NodeId) -> TyId {
     if behind == Behind.Nothing && is_unsized(resolver.program, ty) {
         let at = resolver.at(node)
-        resolver.error(SemaError.Resolve(ResolveError.UnsizedValue(ty:, at:))).drop()
+        refuse_misplaced(resolver.program, Misplaced(ty:, fault: TyFault.UnsizedValue, at:))
         return resolver.intern(TyKind.Error)
     }
     ty
@@ -650,8 +650,8 @@ pub fn marked_arg(resolver: &mut Resolver, arg: MarkedArg) {
     match &mut resolver.declarations {
         Some(declarations) => declarations.marked_args.push(arg),
         None => {
-            if arg.error(resolver.program) is Some(error) {
-                resolver.error(error).drop()
+            if arg.fault(resolver.program) is Some(fault) {
+                refuse_misplaced(resolver.program, Misplaced(ty: arg.ty, fault:, at: arg.at))
             }
         },
     }

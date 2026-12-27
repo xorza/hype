@@ -42,6 +42,8 @@ export struct Defs {
     pub bodies: SideTable[Def, Lazy[BodyState]],
     /// The type each name for one stands for.
     pub type_names: SideTable[Def, Lazy[TyId]],
+    /// Those of them being read, each asked for by the one before.
+    pub type_names_running: Vec[DefId],
     /// The generic parameters of every definition and `impl` block, each one's a run.
     pub generic_params: Vec[GenericParam],
     /// The bounds of every definition and `impl` block, each one's a run: a definition's
@@ -88,6 +90,7 @@ impl Defs {
             enum_variants: SideTable.new(heap),
             bodies: SideTable.new(heap),
             type_names: SideTable.new(heap),
+            type_names_running: Vec.new(heap),
             generic_params: Vec.new(heap),
             predicates: Vec.new(heap),
             impls: Table.new(heap),

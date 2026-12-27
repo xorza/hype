@@ -9,9 +9,10 @@ use core.panic.panic
 use core.set.Set
 use core.vec.Vec
 use program.def.DefId
+use program.error.resolve_error.TyFault
 use program.signature.FnTypes
 use program.trait_ref.BoundsOf
-use program.ty.ArgsId
+use program.ty.{ArgsId, TyId}
 use source.location.Location
 use value.ValueId
 
@@ -24,7 +25,14 @@ pub struct NamedValues {
     /// The structs and enums whose fields' types name a value: it is computed after they are read.
     pub of_fields: Set[DefId],
     pub unsure_fns: Vec[UnsureFn],
+    /// The types that do not stand where they are written, whatever the values they name are, told of
+    /// once those are known. Beside a value that is wrong, that alone is told.
+    pub misplaced: Vec[Misplaced],
 }
+
+/// A type written at `at`, where one that is as `fault` says does not stand.
+@derive(Copy)
+pub struct Misplaced { pub ty: TyId, pub fault: TyFault, pub at: Location }
 
 /// A struct or an enum named with its arguments, which are to meet the bounds it states.
 @derive(Copy, Eq)
@@ -63,6 +71,7 @@ impl NamedValues {
             types: Vec.new(heap),
             of_fields: Set.new(heap),
             unsure_fns: Vec.new(heap),
+            misplaced: Vec.new(heap),
         )
     }
 

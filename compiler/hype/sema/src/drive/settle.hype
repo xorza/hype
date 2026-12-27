@@ -15,7 +15,9 @@ use resolve.Resolver
 use resolve.signatures.signature
 use resolve.traits.conformance.impl_types
 use types.named_type.hold_named
-use types.named_values.{compute_named, def_text, fn_with_values, holds_error, settle_fields}
+use types.named_values.{
+    compute_named, def_text, fn_with_values, holds_error, settle_fields, settle_misplaced,
+}
 use types.unify.is_written_alike
 use value.Value
 
@@ -81,6 +83,7 @@ pub fn settle_values(resolver: &mut Resolver) {
         }
     }
     hold_named(program, named.as_slice())
+    settle_misplaced(program)
     impl_types(resolver)
 }
 

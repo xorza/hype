@@ -1,0 +1,60 @@
+src/main.hype:4:10: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
+fn a() { n[0][1]() }
+         ^^^^
+src/main.hype:5:10: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
+fn b() { n[0][1] }
+         ^^^^
+src/main.hype:6:10: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
+fn c() { g[u8][1]() }
+         ^^^^^
+src/main.hype:7:10: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
+fn d() { g[u8][u8]() }
+         ^^^^^
+src/main.hype:8:10: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
+fn e() { n[missing][1]() }
+         ^^^^^^^^^^
+src/main.hype:9:10: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
+fn f() { n[0][1][2]() }
+         ^^^^
+src/main.hype:10:11: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
+fn h() { (n[0])[1]() }
+          ^^^^
+src/main.hype:11:10: error: `n[0]` has nothing that is named after it, as a module, a struct, an enum, a trait or an effect has
+fn i() { n[0].x() }
+         ^^^^
+src/main.hype:12:10: error: expected a value
+fn j() { i32[0][1]() }
+         ^^^^^^
+src/main.hype:13:10: error: expected a value
+fn k() { Pair[0][1]() }
+         ^^^^^^^
+src/main.hype:14:10: error: `nope` is not declared
+fn l() { nope[0][1]() }
+         ^^^^
+src/main.hype:15:10: error: expected a value
+fn m() { Pair[u8][1](a: 1) }
+         ^^^^^^^^
+src/main.hype:18:13: error: expected a value
+fn of_a() { Pair[u8][1].new() }
+            ^^^^^^^^
+src/main.hype:19:13: error: this takes no generic arguments
+fn of_b() { Alias[u8].new() }
+            ^^^^^^^^^
+src/main.hype:20:13: error: `nope` is not declared
+fn of_c() { nope[u8][1].new() }
+            ^^^^
+src/main.hype:21:13: error: a function is given as a `fn` by its name alone, which says its arguments, or by a closure that calls it
+fn of_d() { n[u8][1].new() }
+            ^^^^^
+src/main.hype:22:13: error: this takes no generic arguments
+fn of_e() { Alias[u8]() }
+            ^^^^^^^^^
+src/main.hype:23:13: error: expected a value
+fn of_f() { Alias[u8][1]() }
+            ^^^^^^^^^
+src/main.hype:24:13: error: expected a value
+fn of_g() { Pair[u8][1](a: 1) }
+            ^^^^^^^^
+src/main.hype:25:13: error: `nope` is not declared
+fn of_h() { nope[u8][1](a: 1) }
+            ^^^^

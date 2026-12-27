@@ -1,0 +1,29 @@
+//- package
+name = "corpus.err_indexed_items"
+//- main
+// What stands after the arguments of an item is an index, of what is then no value.
+fn n() { }
+fn g[T]() { }
+fn a() { n[0][1]() }
+fn b() { n[0][1] }
+fn c() { g[u8][1]() }
+fn d() { g[u8][u8]() }
+fn e() { n[missing][1]() }
+fn f() { n[0][1][2]() }
+fn h() { (n[0])[1]() }
+fn i() { n[0].x() }
+fn j() { i32[0][1]() }
+fn k() { Pair[0][1]() }
+fn l() { nope[0][1]() }
+fn m() { Pair[u8][1](a: 1) }
+struct Pair[T] { a: T }
+comptime Alias = Pair[u8]
+fn of_a() { Pair[u8][1].new() }
+fn of_b() { Alias[u8].new() }
+fn of_c() { nope[u8][1].new() }
+fn of_d() { n[u8][1].new() }
+fn of_e() { Alias[u8]() }
+fn of_f() { Alias[u8][1]() }
+fn of_g() { Pair[u8][1](a: 1) }
+fn of_h() { nope[u8][1](a: 1) }
+fn main() { }

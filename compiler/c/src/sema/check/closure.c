@@ -436,7 +436,8 @@ static bool closure_params(Checker *inner, Function *f, Type want, const Functio
         Type type = target ? target->params[i].type : unknown_type();
         if (annotation) {
             Type stated = read_type(inner, annotation);
-            if (require_type(inner, annotation, type, stated) && !unresolved_projection(type)) {
+            if (require_type(inner, annotation, type, stated) && !unresolved_projection(type) &&
+                stated.kind != UNKNOWN) {
                 type = stated;
             }
         } else if (named && (type.kind == UNKNOWN ||

@@ -268,6 +268,8 @@ struct Constant {
     enum { PENDING, EVALUATING, EVALUATED } state;
     KeptNames names;
     bool layout_ordered;
+    // Whether it has no value for needing one that was being computed.
+    bool circular;
     Type type;
     Expr *value;
     size_t offset;
@@ -323,7 +325,9 @@ typedef struct {
     Proofs proofs;
     size_t projection_depth;
     bool endless_projection;
-    struct FieldValue *reading;
+    struct Computing *computing;
+    // The names for types being read, the last first, each with the one before in `previous`.
+    Constant *naming;
     // What build conditions ask, by the hash of its words.
     struct Question **questions;
     Machine *machine;

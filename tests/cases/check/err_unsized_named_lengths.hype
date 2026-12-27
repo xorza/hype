@@ -1,0 +1,23 @@
+//- package
+name = "corpus.err_unsized_named_lengths"
+//- main
+// A type with no size is told of with the value it names, and not beside one that is wrong.
+comptime THREE = 3_usize
+struct AA { a: [Array[u8, THREE]] }
+struct EE { a: Array[[Array[u8, THREE]], 2] }
+struct FF { a: Hold[[Array[u8, THREE]]] }
+struct GG { a: [Hold[Array[u8, THREE]]] }
+comptime WIDE = 300_u16
+struct A { a: [Array[u8, WIDE]] }
+struct B { a: [Array[u8, missing]] }
+struct C { a: [Array[u8, true]] }
+struct D { a: Array[[u8], WIDE] }
+struct E { a: Array[[Array[u8, WIDE]], 2] }
+struct F { a: Hold[[Array[u8, WIDE]]] }
+struct G { a: [Hold[Array[u8, WIDE]]] }
+struct I { a: Array[Array[[u8], WIDE], 2] }
+struct Hold[T] { a: T }
+fn f(x: [Array[u8, WIDE]]) { }
+fn g() { let a: [Array[u8, WIDE]] = 1 }
+fn h() -> [Array[u8, missing]] { }
+fn main() { }

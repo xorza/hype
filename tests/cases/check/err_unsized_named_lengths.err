@@ -1,0 +1,51 @@
+src/main.hype:3:16: error: `[Array[u8, 3]]` has no size of its own, so it is held behind a reference or a pointer
+struct AA { a: [Array[u8, THREE]] }
+               ^^^^^^^^^^^^^^^^^^
+src/main.hype:4:22: error: `[Array[u8, 3]]` has no size of its own, so it is held behind a reference or a pointer
+struct EE { a: Array[[Array[u8, THREE]], 2] }
+                     ^^^^^^^^^^^^^^^^^^
+src/main.hype:5:21: error: `[Array[u8, 3]]` has no size of its own, and `T` of `Hold` takes no such type: a parameter marked `@unsized` does
+struct FF { a: Hold[[Array[u8, THREE]]] }
+                    ^^^^^^^^^^^^^^^^^^
+src/main.hype:6:16: error: `[Hold[Array[u8, 3]]]` has no size of its own, so it is held behind a reference or a pointer
+struct GG { a: [Hold[Array[u8, THREE]]] }
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:8:26: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+struct A { a: [Array[u8, WIDE]] }
+                         ^^^^
+src/main.hype:9:26: error: `missing` is not declared
+struct B { a: [Array[u8, missing]] }
+                         ^^^^^^^
+src/main.hype:10:26: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+struct C { a: [Array[u8, true]] }
+                         ^^^^
+src/main.hype:11:21: error: `[u8]` has no size of its own, so it is held behind a reference or a pointer
+struct D { a: Array[[u8], WIDE] }
+                    ^^^^
+src/main.hype:11:27: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+struct D { a: Array[[u8], WIDE] }
+                          ^^^^
+src/main.hype:12:32: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+struct E { a: Array[[Array[u8, WIDE]], 2] }
+                               ^^^^
+src/main.hype:13:31: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+struct F { a: Hold[[Array[u8, WIDE]]] }
+                              ^^^^
+src/main.hype:14:31: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+struct G { a: [Hold[Array[u8, WIDE]]] }
+                              ^^^^
+src/main.hype:15:27: error: `[u8]` has no size of its own, so it is held behind a reference or a pointer
+struct I { a: Array[Array[[u8], WIDE], 2] }
+                          ^^^^
+src/main.hype:15:33: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+struct I { a: Array[Array[[u8], WIDE], 2] }
+                                ^^^^
+src/main.hype:17:20: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+fn f(x: [Array[u8, WIDE]]) { }
+                   ^^^^
+src/main.hype:18:28: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+fn g() { let a: [Array[u8, WIDE]] = 1 }
+                           ^^^^
+src/main.hype:19:22: error: `missing` is not declared
+fn h() -> [Array[u8, missing]] { }
+                     ^^^^^^^

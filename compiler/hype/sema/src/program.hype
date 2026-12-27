@@ -472,7 +472,10 @@ impl Program {
 
     /// Whether something is wrong with the program, as far as it is checked.
     pub fn has_error(self: &Self) -> bool {
-        self.sources.has_syntax_error() || !self.told.errors().is_empty()
+        // Of a type that is misplaced that is told, or what is wrong with a value it names.
+        self.sources.has_syntax_error() ||
+            !self.told.errors().is_empty() ||
+            !self.named_values.misplaced.is_empty()
     }
 
     /// What `of` computes, as far as it is known.

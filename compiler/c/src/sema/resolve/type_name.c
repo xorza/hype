@@ -122,6 +122,9 @@ bool starts_type(Checker *c, const Node *n) {
     return classify(head(c->module, n, c));
 }
 
+static bool declared_before(const Item *a, const Item *b) {
+    return a->module == b->module ? a->at < b->at : a->module->index < b->module->index;
+}
 Type named_type(Checker *c, const Item *item, const Node *at) {
     Constant *name = item->value.constant;
     item = name->item;
@@ -138,6 +141,12 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
         return unknown_type();
     }
     if (name->state == EVALUATING) {
+        // Of those that need each other the first is told of, wherever one is entered.
+        for (const Constant *other = c->checked->naming; other != name; other = other->previous) {
+            if (declared_before(other->item, item)) {
+                item = other->item;
+            }
+        }
         diagnose(item->module->syntax, (Problem){.span = item->at->span,
                                                  .text = combine(c->arena, "the type `", item->name,
                                                                  "` names needs itself")});
@@ -145,21 +154,27 @@ Type named_type(Checker *c, const Item *item, const Node *at) {
     }
     if (name->state == PENDING) {
         name->state = EVALUATING;
+        name->previous = c->checked->naming;
+        c->checked->naming = name;
         Checker inner = {.checked = c->checked,
                          .arena = c->arena,
                          .module = item->module,
                          .syntax = item->module->syntax,
                          .type_depth = c->type_depth,
+                         .layout = c->layout,
                          .exposure = tag_of(item->node, R_VISIBILITY),
                          .kept = &name->names,
                          .reading_header = c->reading_header,
                          .indirect = true};
         name->type = type_expression(&inner, required(item->node, R_VALUE));
+        c->checked->naming = name->previous;
+        name->previous = NULL;
         // With no bound read yet, what an associated type is waits for who asks later.
         name->state = c->reading_header && name->names.associated ? PENDING : EVALUATED;
     }
     if (!taken_in_header(c, at, name->type, name->names)) {
-        return unknown_type();
+        // An array of a wrong length holds its values all the same.
+        return name->type.kind == UNKNOWN ? name->type : unknown_type();
     }
     if (!c->indirect) {
         read_held(c, name->type);

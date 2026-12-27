@@ -1,9 +1,11 @@
 //! The names for types a module declares: `comptime TyId = TyId`.
 
 use collections.bit_set.BitSet
+use core.iter.Iterator
 use core.marker.Copy
-use core.panic.panic
+use core.panic.{assert, panic}
 use core.vec.Vec
+use program.Program
 use program.audience.audience_of
 use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind, Parent}
@@ -178,7 +180,7 @@ pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> Result[TyId, Too
                 return Ok(ty)
             }
             // One of the values may be written with the name itself.
-            resolver.program.defs.type_names[def] = Lazy.Running
+            start_reading(resolver.program, def)
             let within = def_text(resolver.program, def)
             let ty = if is_wrong {
                 compute_within(resolver.program, within)
@@ -192,18 +194,29 @@ pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> Result[TyId, Too
             } else {
                 Ok(ty)
             }
-            resolver.program.defs.type_names[def] = Lazy.Done(done)
+            end_reading(resolver.program, def, Lazy.Done(done))
             return Ok(ty)
         },
         .Done(Err(_)) => return Ok(resolver.intern(TyKind.Error)),
         .Running => {
-            let at = resolver.program.def_location(def)
-            resolver.error(SemaError.Resolve(ResolveError.TypeNameCycle(def:, at:))).drop()
+            // Of those that need each other the first is told of, wherever one is entered.
+            let running = resolver.program.defs.type_names_running.as_slice()
+            let entered = running.iter().position(|it| *it == def) else {
+                panic("a name that is read is among those that are")
+            }
+            mut first = def
+            for other in &running[entered..] {
+                if other.index() < first.index() {
+                    first = *other
+                }
+            }
+            let at = resolver.program.def_location(first)
+            resolver.error(SemaError.Resolve(ResolveError.TypeNameCycle(def: first, at:))).drop()
             return Ok(resolver.intern(TyKind.Error))
         },
         .Pending => { },
     }
-    resolver.program.defs.type_names[def] = Lazy.Running
+    start_reading(resolver.program, def)
     let node = resolver.program.defs[def].node
     let audience = audience_of(resolver.program, def)
     let scope = Scope.of_def(resolver.program, def)
@@ -215,12 +228,20 @@ pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> Result[TyId, Too
         // One of no size its type states is held to where the name is written.
         ty_behind(resolver, value, audience, Behind.Mark)
     })
-    resolver.program.defs.type_names[def] = if ty is Ok(ty) {
-        Lazy.Done(Ok(ty))
-    } else {
-        Lazy.Pending
-    }
+    let done = if ty is Ok(ty) { Lazy.Done(Ok(ty)) } else { Lazy.Pending }
+    end_reading(resolver.program, def, done)
     ty
+}
+
+fn start_reading(program: &mut Program, def: DefId) {
+    program.defs.type_names[def] = Lazy.Running
+    program.defs.type_names_running.push(def)
+}
+
+fn end_reading(program: &mut Program, def: DefId, ty: Lazy[TyId]) {
+    let last = program.defs.type_names_running.pop()
+    assert(last == Some(def))
+    program.defs.type_names[def] = ty
 }
 
 /// Whether `def` is a name for a type that something is wrong with, which is reported.

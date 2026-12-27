@@ -1,0 +1,30 @@
+src/main.hype:3:10: error: the type `First` names needs itself
+comptime First = Array[u8, Second]
+         ^^^^^
+src/main.hype:5:18: error: this field makes `Loop` hold itself
+struct Loop { a: Other }
+                 ^^^^^
+src/main.hype:7:10: error: the type `Third` names needs itself
+comptime Third = Array[Loop2, Fourth]
+         ^^^^^
+src/main.hype:12:10: error: the type `Early` names needs itself
+comptime Early = Array[u8, Later]
+         ^^^^^
+src/main.hype:15:18: error: this field makes `Held` hold itself
+struct Held { a: Several }
+                 ^^^^^^^
+src/main.hype:17:10: error: the type `Itself` names needs itself
+comptime Itself = Array[u8, Itself]
+         ^^^^^^
+src/main.hype:18:19: error: this field makes `Held2` hold itself
+struct Held2 { a: Array[Held2, Itself] }
+                  ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:19:19: error: this field makes `Held3` hold itself
+struct Held3 { a: Several3 }
+                  ^^^^^^^^
+src/main.hype:20:34: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+comptime Several3 = Array[Held3, WIDE]
+                                 ^^^^
+src/main.hype:23:34: error: `missing` is not declared
+comptime Several4 = Array[Held4, missing]
+                                 ^^^^^^^

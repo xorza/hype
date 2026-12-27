@@ -242,7 +242,7 @@ Expr *mutable_index(Checker *c, Expr *call) {
 Expr *unary_trait(Checker *c, const Node *n, Expr *arg) {
     const Type type = arg->type;
     const Operator op = operator_of(tag_of(n, R_OP));
-    if (!known_for(c, type, op.lang, arg->node)) {
+    if (!known_for(c, type, op.lang, required(n, R_OPERAND))) {
         return make_expr(c, n, CALL, unknown_type(), arg);
     }
     Expr *value = given(c, arg, type, GIVEN);
@@ -296,7 +296,7 @@ Expr *binary_trait(Checker *c, const Node *n, Expr *left) {
     const Operator op = operator_of(tag_of(n, R_OP));
     const Type type = left->type;
     const Node *rhs = required(n, R_RHS);
-    if (!known_for(c, type, op.lang, left->node)) {
+    if (!known_for(c, type, op.lang, required(n, R_LHS))) {
         return make_expr(c, n, CALL, unknown_type(), left);
     }
     if (!op.name) {

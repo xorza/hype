@@ -42,7 +42,9 @@ const Member *find_member(Checker *c, Type type, const Token *at) {
                            .text = combine(c->arena, "a closure has no field `", name, "`")});
         return NULL;
     }
-    if (record_if_any(type) && record_of(type)->invalid_fields) {
+    // Which it has is known before each is read.
+    if (record_if_any(type) && record_of(type)->invalid_fields &&
+        record_of(type)->state != READING) {
         return NULL;
     }
     const Member *field = member_of(type, name);

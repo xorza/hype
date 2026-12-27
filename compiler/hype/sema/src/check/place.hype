@@ -541,7 +541,13 @@ pub(parent) fn field_of(
 /// its `Index` gives. Where `base` names an item, the brackets are its generic
 /// arguments, which only a call or a dot takes.
 pub(parent) fn index(checker: &mut Checker, base: NodeId, args: NodeList, node: NodeId) -> ExprId {
-    if checker.named_before_dot(base) is Some((named:, ..)) {
+    // One indexed already is a value, whose own check tells where it is none.
+    let named = if checker.names.node(base) is .Bracket(..) {
+        None
+    } else {
+        checker.named_before_dot(base)
+    }
+    if named is Some((named:, ..)) {
         match named {
             Ok(.Def(def)) if checker.names.program.defs[def].kind == DefKind.Fn => {
                 let at = checker.names.at(node)

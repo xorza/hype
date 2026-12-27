@@ -77,71 +77,86 @@ struct Callee {
     Function *function;
     Callee *next;
 };
-typedef struct FieldValue FieldValue;
-struct FieldValue {
-    FieldValue *outer;
-    const Record *layout;
+typedef struct Computing Computing;
+struct Computing {
+    Computing *outer;
+    // The struct whose field needs the value, where one does, and where it is named.
+    Record *layout;
     const Item *item;
     const Node *at;
     // The struct that the value's own body names, or that of a value it needs, where it is one
-    // whose field needs the value: told of once nothing else is wrong with either.
+    // whose field, at `needed_at`, needs the value: told of where the body holds a value of it, and
+    // else once nothing else is wrong with either.
     Record *needed;
+    const Node *needed_at;
     // How many errors are of the declarations that its own body names.
     size_t errors_elsewhere;
     // The functions that its own body calls: with one that is wrong, nothing is computed.
     Callee *callees;
     // Whether its own body is being checked, whether that names `needed`, whether it needs a value
-    // around it, which is computed already, and whether one through which it needs itself is wrong.
-    bool own_body, named_here, needs_outer, in_doubt;
+    // around it, which is computed already, whether one through which it needs itself is wrong, and
+    // whether its own body names one that is wrong, which is told of there.
+    bool own_body, named_here, needs_outer, in_doubt, names_wrong;
 };
-FieldCycle field_cycle(const Checked *checked, Record *record) {
-    bool own_bodies = true;
-    for (FieldValue *v = checked->reading; v; v = v->outer) {
-        own_bodies = own_bodies && v->own_body;
-        if (v->layout != record) {
-            continue;
+// Whether the field of `record` at `at`, which needs the value `v`, is reached by nothing but own
+// bodies from that of `v`. What is wrong with those may be all there is to tell, so it is held.
+static bool hold_cycle(const Checked *checked, Computing *v, Record *record, const Node *at) {
+    for (const Computing *inner = checked->computing;; inner = inner->outer) {
+        if (!inner->own_body) {
+            return false;
         }
-        if (!own_bodies) {
+        if (inner == v) {
+            break;
+        }
+    }
+    for (Computing *inner = checked->computing; inner != v; inner = inner->outer) {
+        inner->needs_outer = true;
+    }
+    if (!v->needed) {
+        v->needed = record;
+        v->needed_at = at;
+    }
+    v->named_here = v->named_here || v == checked->computing;
+    // Its fields are not read yet, so nothing is said of them.
+    record->invalid_fields = true;
+    return true;
+}
+FieldCycle field_cycle(const Checked *checked, Record *record) {
+    for (Computing *v = checked->computing; v; v = v->outer) {
+        if (v->layout == record) {
+            // It is of no wrong field so far, or it would not be read on.
+            assert(v->needed || !record->invalid_fields);
+            if (hold_cycle(checked, v, record, v->at)) {
+                return CYCLE_HELD;
+            }
             cycle(record->item->module->syntax, v->item, v->at);
             return CYCLE_TOLD;
         }
-        for (FieldValue *inner = checked->reading; inner != v; inner = inner->outer) {
-            inner->needs_outer = true;
-        }
-        if (!v->needed) {
-            // It is of no wrong field so far, or it would not be read on.
-            assert(!record->invalid_fields);
-            v->needed = record;
-        }
-        v->named_here = v->named_here || v == checked->reading;
-        // Its fields are not read yet, so nothing is said of them.
-        record->invalid_fields = true;
-        return CYCLE_HELD;
     }
     return NO_CYCLE;
 }
 ErrorsElsewhere errors_elsewhere(const Checked *checked) {
-    const FieldValue *reading = checked->reading;
-    if (!reading || !reading->own_body) {
+    const Computing *computing = checked->computing;
+    if (!computing || !computing->own_body) {
         return (ErrorsElsewhere){0};
     }
-    return (ErrorsElsewhere){.told = reading->item->module->syntax->error_count,
-                             .elsewhere = reading->errors_elsewhere};
+    return (ErrorsElsewhere){.told = computing->item->module->syntax->error_count,
+                             .elsewhere = computing->errors_elsewhere};
 }
 void add_errors_elsewhere(const Checked *checked, ErrorsElsewhere before) {
-    FieldValue *reading = checked->reading;
-    if (reading && reading->own_body) {
+    Computing *computing = checked->computing;
+    if (computing && computing->own_body) {
         // Those of one that is read within are among them.
-        reading->errors_elsewhere =
-            before.elsewhere + (reading->item->module->syntax->error_count - before.told);
+        computing->errors_elsewhere =
+            before.elsewhere + (computing->item->module->syntax->error_count - before.told);
     }
 }
 void note_callee(const Checked *checked, Arena *arena, Function *f) {
-    FieldValue *reading = checked->reading;
-    if (reading && reading->own_body) {
+    Computing *computing = checked->computing;
+    if (computing && computing->own_body) {
         Callee *callee = NEW(arena, Callee, 1);
-        *callee = (Callee){.function = f, .next = reading->callees};
-        reading->callees = callee;
+        *callee = (Callee){.function = f, .next = computing->callees};
+        computing->callees = callee;
     }
 }
 // Checks the body of `master`, which the value being computed calls: whether nothing is wrong with
@@ -475,34 +490,77 @@ static void check_value(Checker *c) {
     constant->type = f->result;
 }
 
+static bool gives_one(Checker *c, const Expr *e, const Record *record) {
+    // A field is read of what a reference lends too, whose value stands elsewhere.
+    const Type type = e->kind == PROJECT ? without_reference(e->first->type) : e->type;
+    if ((e->kind != DEREF && holds_by_value(c->arena, type, record)) ||
+        ((e->kind == LET || e->kind == BOUND) && e->value.binding &&
+         holds_by_value(c->arena, e->value.binding->type, record))) {
+        return true;
+    }
+    for (const Expr *item = e->first; item; item = item->next) {
+        if (gives_one(c, item, record)) {
+            return true;
+        }
+    }
+    return false;
+}
+// Whether the body holds a value of `record`, or of what holds one: its fields say how it ends.
+static bool body_holds(Checker *c, const Record *record) {
+    if (holds_by_value(c->arena, c->function->result, record) ||
+        (c->function->body && gives_one(c, c->function->body, record))) {
+        return true;
+    }
+    for (const Function *f = c->function->first_closure; f; f = f->next_closure) {
+        for (size_t i = 0; i < f->arity; ++i) {
+            if (holds_by_value(c->arena, f->params[i].type, record)) {
+                return true;
+            }
+        }
+        if (f->body && gives_one(c, f->body, record)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // Checks the body of the value being computed, and tells that it needs itself where that alone is
 // wrong.
 static void check_own_value(Checker *c) {
-    FieldValue *reading = c->checked->reading;
-    if (!reading || reading->item != c->function->constant->item) {
+    Computing *computing = c->checked->computing;
+    if (!computing || computing->item != c->function->constant->item) {
         check_value(c);
         return;
     }
-    const Syntax *syntax = reading->item->module->syntax;
+    const Syntax *syntax = computing->item->module->syntax;
     const size_t before = syntax->error_count;
-    reading->own_body = true;
+    computing->own_body = true;
     check_value(c);
-    reading->own_body = false;
-    bool wrong = syntax->error_count - before > reading->errors_elsewhere;
-    if (reading->needed || reading->needs_outer) {
-        for (const Callee *callee = reading->callees; callee; callee = callee->next) {
+    computing->own_body = false;
+    bool wrong =
+        computing->names_wrong || syntax->error_count - before > computing->errors_elsewhere;
+    if (!computing->needed && computing->layout && body_holds(c, computing->layout)) {
+        // The body does not name the struct: what it calls gives it one.
+        computing->needed = computing->layout;
+        computing->needed_at = computing->at;
+    }
+    if (computing->needed || computing->needs_outer) {
+        for (const Callee *callee = computing->callees; callee; callee = callee->next) {
             wrong = !check_callee(c, callee->function) || wrong;
         }
     }
-    if (reading->needed) {
-        reading->needed->invalid_fields = false;
-        if (!wrong && (reading->named_here || !reading->in_doubt)) {
-            cycle(reading->needed->item->module->syntax, reading->item, reading->at);
+    if (computing->needed) {
+        if (computing->needed == computing->layout) {
+            computing->needed->invalid_fields = false;
+        }
+        if (body_holds(c, computing->needed) ||
+            (!wrong && (computing->named_here || !computing->in_doubt))) {
+            cycle(computing->needed->item->module->syntax, computing->item, computing->needed_at);
         }
         c->function->invalid = true;
     }
-    if (reading->needs_outer) {
-        reading->outer->in_doubt = reading->outer->in_doubt || wrong || reading->in_doubt;
+    if (computing->needs_outer) {
+        computing->outer->in_doubt = computing->outer->in_doubt || wrong || computing->in_doubt;
         c->function->invalid = true;
     }
 }
@@ -549,12 +607,25 @@ static void evaluate(Checker *c) {
     constant->type = constant->value->type;
 }
 
+// Notes in the value being computed that its own body names `constant`, which has none.
+static void note_wrong(const Checker *c, const Constant *constant) {
+    Computing *computing = c->checked->computing;
+    if (!constant->value && !constant->circular && !c->layout && computing && computing->own_body) {
+        computing->names_wrong = true;
+    }
+}
 void compute_item(Checker *c, const Item *item, const Node *at) {
     Constant *constant = item->value.constant;
     if (constant->state == EVALUATED) {
+        note_wrong(c, constant);
         return;
     }
     if (constant->state == EVALUATING) {
+        for (Computing *v = c->layout ? c->checked->computing : NULL; v; v = v->outer) {
+            if (v->item == item && hold_cycle(c->checked, v, c->layout, at)) {
+                return;
+            }
+        }
         cycle(c->syntax, item, at);
         return;
     }
@@ -588,16 +659,16 @@ void compute_item(Checker *c, const Item *item, const Node *at) {
     constant->state = EVALUATING;
     c->checked->constant_depth++;
     c->checked->constant_levels += height;
-    FieldValue reading = {
-        .outer = c->checked->reading, .layout = c->layout, .item = item, .at = at};
-    if (c->layout) {
-        c->checked->reading = &reading;
-    }
+    Computing computing = {
+        .outer = c->checked->computing, .layout = c->layout, .item = item, .at = at};
+    c->checked->computing = &computing;
     evaluate(&inner);
-    c->checked->reading = reading.outer;
+    c->checked->computing = computing.outer;
     c->checked->constant_levels -= height;
     c->checked->constant_depth--;
     constant->state = EVALUATED;
+    constant->circular = computing.needs_outer;
+    note_wrong(c, constant);
 }
 
 Expr *computed(Checker *c, Constant *constant, const Node *at) {

@@ -20,7 +20,7 @@ use program.error.SemaError
 use program.error.effect_error.{EffectBlockWhy, EffectError}
 use program.error.lang_error.{LangError, LangUse}
 use program.error.pattern_error.PatternError
-use program.error.resolve_error.{ArgOf, Expected, ResolveError}
+use program.error.resolve_error.{ArgOf, Expected, ResolveError, TyFault}
 use program.error.trait_error.TraitError
 use program.field.Field
 use program.generic_param.{ExactParam, GenericParam, ParamOrigin, param_arg}
@@ -107,14 +107,14 @@ pub struct MarkedArg {
 }
 
 impl MarkedArg {
-    /// What is wrong with the argument, where anything is.
-    pub fn error(self: Self, program: &Program) -> Option[SemaError] {
-        let MarkedArg(ty:, of:, marks:, at:) = self
+    /// Why the argument does not stand there, where it does not.
+    pub fn fault(self: Self, program: &Program) -> Option[TyFault] {
+        let MarkedArg(ty:, of:, marks:, ..) = self
         if marks.sizing == Sizing.Sized && is_unsized(program, ty) {
-            return Some(SemaError.Resolve(ResolveError.UnsizedArg(ty:, of:, at:)))
+            return Some(TyFault.UnsizedArg(of))
         }
         (marks.closing == Closing.Dropped && is_must_close(program, ty)).then(
-            || SemaError.Resolve(ResolveError.MustCloseArg(ty:, of:, at:)),
+            || TyFault.MustCloseArg(of),
         )
     }
 }
