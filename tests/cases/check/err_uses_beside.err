@@ -1,0 +1,54 @@
+src/main.hype:7:18: error: `uncounted` does not declare `Log`, which `logs` uses
+fn uncounted() { logs(1, 2) }
+                 ^^^^^^^^^^
+src/main.hype:7:18: error: expected 1 argument, found 2
+fn uncounted() { logs(1, 2) }
+                 ^^^^^^^^^^
+src/main.hype:11:18: error: expected `i32`, found `bool`
+    let b: i32 = None == missing
+                 ^^^^^^^^^^^^^^^
+src/main.hype:11:26: error: `missing` is not declared
+    let b: i32 = None == missing
+                         ^^^^^^^
+src/main.hype:12:18: error: `Plain` does not implement `Eq`
+    let c: i32 = None < Some(Plain(n: 1))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^
+hype.core/src/cmp.hype:LL:COL: note: required by this bound
+export trait Ord: Eq {
+                  ^^
+hype.core/src/option.hype:LL:COL: note: required by this impl
+impl[T: Eq] Eq for Option[T] { }
+            ^^
+src/main.hype:12:18: error: `Plain` does not implement `Ord`
+    let c: i32 = None < Some(Plain(n: 1))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^
+hype.core/src/option.hype:LL:COL: note: required by this impl
+impl[T: Ord] Ord for Option[T] {
+             ^^^
+src/main.hype:12:18: error: expected `i32`, found `bool`
+    let c: i32 = None < Some(Plain(n: 1))
+                 ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:18:10: error: `Countdown` does not implement `Iterator`
+    type IntoIter = Countdown
+         ^^^^^^^^
+hype.core/src/iter.hype:LL:COL: note: required by this bound
+    type IntoIter: Iterator
+                   ^^^^^^^^
+src/main.hype:21:30: error: `Countdown` does not implement `Iterator`
+fn through(rocket: Rocket) { for n in rocket.move() { } }
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:24:25: error: `Missing` is not declared
+fn branches(b: bool) -> Missing { if b { 1_u8 } else { 2_u16 } }
+                        ^^^^^^^
+src/main.hype:25:23: error: `Missing` is not declared
+fn lent(b: bool) -> &[Missing] from static { if b { &[1_u8, 2] } else { &[1_u8] } }
+                      ^^^^^^^
+src/main.hype:26:28: error: `Missing` is not declared
+fn held(b: bool) -> Option[Missing] { if b { Some(1_u8) } else { Some(1_u16) } }
+                           ^^^^^^^
+src/main.hype:27:28: error: `Missing` is not declared
+fn bound(b: bool) { let k: Missing = match b { true => 1_u8, false => 2_u16 } }
+                           ^^^^^^^
+src/main.hype:28:50: error: expected `u8`, found `u16`
+fn sound(b: bool) { let k = if b { 1_u8 } else { 2_u16 } }
+                                                 ^^^^^

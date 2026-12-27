@@ -21,7 +21,7 @@ use program.member_key.ImplItemKey
 use program.named_values.UnsureFn
 use program.reported.Reported
 use program.signature.FnTypes
-use program.trait_ref.{Asked, Bound, TraitRef}
+use program.trait_ref.{Asked, Bound, BoundsOf, TraitRef}
 use program.ty.{Arg, ArgsId, Closing, Marks, Sizing, ThreadTrait}
 use program.types.NO_EFFECTS
 use program.used_effect.{is_effect, is_shared_effect}
@@ -194,7 +194,12 @@ fn destroys_every(resolver: &mut Resolver, block: ImplId, def: DefId, args: Args
         let bound = resolver.program.defs.predicates[nth]
         let Bound(trait_ref:, node:, ..) = bound
         let asked = asked_by(resolver.program, bound, to, None)
-        if solve_asked(resolver.program, asked, env) is Err(_) {
+        // What the type states may be what is wrong with a bound of its own.
+        let ty = self_arg(resolver.program, asked.trait_ref)
+        let is_unread = resolver.program.traits.unread_bounds
+            .iter()
+            .any(|unread| unread.of == BoundsOf.Def(def) && unread.ty == ty)
+        if !is_unread && solve_asked(resolver.program, asked, env) is Err(_) {
             let at = resolver.at(node)
             resolver
                 .error(SemaError.Trait(TraitError.DestroyAsksMore(def:, trait_ref:, at:)))
@@ -446,7 +451,7 @@ fn is_fn_of_trait(
     let is_from_alike = if region_count(resolver.program, expected.ret) == 0 {
         returned.from.is_empty()
     } else {
-        reports_several(resolver, written, returned, signature.result_from) ||
+        reports_several(resolver, written, signature.params, returned, signature.result_from) ||
             signature.result_from == expected.result_from
     }
     if !is_from_alike {

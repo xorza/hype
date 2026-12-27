@@ -256,6 +256,7 @@ Expr *construct(Checker *c, const Node *n, Constructor ctor, Type want) {
     }
     if (!inferred(g) && c->function) {
         (void)infer_missing(c, n, g);
+        infer_stated(c, n, g, false);
     }
     size_t *seen = NEW(c->arena, size_t, length);
     if (length) {

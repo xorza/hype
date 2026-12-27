@@ -8,7 +8,8 @@ bool several_sources(Checker *c, const Function *f) {
     }
     size_t candidates = 0;
     for (size_t i = 0; i < f->arity; ++i) {
-        candidates += f->params[i].source != NO_BORROW;
+        const Binding *b = &f->params[i];
+        candidates += b->source != NO_BORROW && surely_refers(b->type);
     }
     if (candidates <= 1) {
         return false;
@@ -20,7 +21,7 @@ bool several_sources(Checker *c, const Function *f) {
     const Node *param = child(f->node, R_PARAMS);
     for (size_t i = 0; param; ++i, param = param->next) {
         const Binding *b = &f->params[i];
-        if (b->source == NO_BORROW) {
+        if (b->source == NO_BORROW || !surely_refers(b->type)) {
             continue;
         }
         if (count) {
@@ -105,7 +106,7 @@ static bool set_source(Checker *c, const Function *f, const Node *source) {
             return false;
         }
         const Type ty = inner ? without_reference(b->type) : b->type;
-        if (ty.kind != UNKNOWN && !region_count(ty) && !depends_on_arguments(ty) &&
+        if (!in_doubt(ty) && !region_count(ty) && !depends_on_arguments(ty) &&
             !((f->trait || f->implementation) && self)) {
             check_error(c, source,
                         combine(c->arena, "`", ty.name,
@@ -138,7 +139,7 @@ static void from_error(Checker *c, const Node *from, const char *text) {
 bool result_sources(Checker *c, Function *f) {
     const Node *from = child(f->node, R_FROM);
     const bool result = region_count(f->result) != 0;
-    if (from && !result && f->result.kind != UNKNOWN) {
+    if (from && !result && !in_doubt(f->result)) {
         from_error(c, from,
                    "the type of the result writes no reference, so it borrows from nothing");
         return false;
@@ -175,12 +176,13 @@ bool result_sources(Checker *c, Function *f) {
     size_t candidates = 0;
     const bool receiver = has_receiver(f);
     const bool method = receiver && !operation(f);
-    bool known = true;
+    bool known = !in_doubt(f->result);
     for (size_t i = 0; i < f->arity; ++i) {
         Binding *b = &f->params[i];
         const bool meant =
             result && (method ? i == 0 : !b->effect && (i || !receiver) && region_count(b->type));
         candidates += meant;
+        known = known && !in_doubt(b->type);
         if (!from) {
             b->source = meant ? BORROW_PARAM : NO_BORROW;
         } else if (b->source != (meant ? BORROW_PARAM : NO_BORROW)) {

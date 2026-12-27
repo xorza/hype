@@ -1,0 +1,15 @@
+src/main.hype:9:46: error: `Str` does not implement `Eq`
+fn missing(text: &Str) -> i32 { match text { "a" => 1, "b" => 2 } }
+                                             ^^^
+src/main.hype:9:56: error: `Str` does not implement `Eq`
+fn missing(text: &Str) -> i32 { match text { "a" => 1, "b" => 2 } }
+                                                       ^^^
+src/main.hype:13:9: error: `Str` does not implement `Eq`
+        "a" => 1,
+        ^^^
+src/main.hype:14:9: error: `Str` does not implement `Eq`
+        "a" => 2,
+        ^^^
+src/main.hype:19:38: error: this `match` does not cover `false`
+fn elsewhere(n: bool) -> i32 { match n { true => 1 } }
+                                     ^

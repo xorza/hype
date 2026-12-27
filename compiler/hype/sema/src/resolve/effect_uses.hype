@@ -7,7 +7,6 @@ use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
-use program.adt.adt_fields
 use program.audience.Audience
 use program.condition.{condition_of, condition_of_impl}
 use program.def.{DefId, DefKind}
@@ -296,13 +295,14 @@ pub(parent) fn effect_default(resolver: &mut Resolver, block: ImplId, header: Tr
     let marker = marker else { return }
     let at = resolver.at(*marker)
     let self_ty = self_arg(resolver.program, header)
-    let has_no_field = match resolver.program.types[self_ty] {
+    let program = &*resolver.program
+    let has_no_field = match program.types[self_ty] {
         .Adt(def:, ..) => {
-            resolver.program.defs[def].kind == DefKind.Struct &&
-                resolver.program.defs.generics[def].is_empty() &&
-                (match adt_fields(resolver.program, def) {
-                    Some(run) => run.is_empty(),
-                    None => false,
+            program.defs[def].kind == DefKind.Struct &&
+                program.defs.generics[def].is_empty() &&
+                (match program.sources.ast(program.def_file(def)).node(program.defs[def].node) {
+                    .Struct(members:, ..) => members.is_empty(),
+                    _ => false,
                 })
         },
         _ => false,

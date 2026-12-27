@@ -105,6 +105,15 @@ Generics parameters(Checker *c, Generics outer, const Node *owner) {
     }
     return g;
 }
+bool wrong_value_type(Generics g) {
+    for (size_t i = 0; i < g.count; ++i) {
+        const Parameter *p = g.params[i];
+        if (p->node && p->node->kind == N_VALUE_PARAM && p->invalid_bound) {
+            return true;
+        }
+    }
+    return false;
+}
 static bool is_declared(const Checker *c, const char *name) {
     return local_binding(c, name) || parameter_named(c->generics, name) || reserved_name(name) ||
            item_named(c->module, name);
@@ -122,9 +131,14 @@ static bool value_taken(Checker *c, const Node *at) {
     }
     return true;
 }
-// Whether a type that is kept and names `names` is one that may be written at `at`. In another that
-// is kept it is that one that names them, and in a header or a bound it is no such type.
-bool taken_in_header(Checker *c, const Node *at, KeptNames names) {
+// Whether `type`, which is kept and names `names`, is one that may be written at `at`. In another
+// that is kept it is that one that names them, and in a header or a bound it is no such type. What
+// is wrong with it is told of where it is declared, and what an associated type leaves unknown is
+// not wrong.
+bool taken_in_header(Checker *c, const Node *at, Type type, KeptNames names) {
+    if (type.kind == UNKNOWN && !names.associated) {
+        return false;
+    }
     if (names.associated) {
         if (c->kept) {
             c->kept->associated = true;
@@ -206,7 +220,12 @@ bool read_generic_value(Checker *c, const Node *n, Type type, Argument *out) {
         }
     }
     if (type_name(value)) {
-        if (named_type(c, value, n).kind == UNKNOWN) {
+        // What it names is nothing to where it stands, which takes no type.
+        KeptNames names = {0}, *outer = c->kept;
+        c->kept = &names;
+        const bool wrong = named_type(c, value, n).kind == UNKNOWN;
+        c->kept = outer;
+        if (wrong) {
             return false;
         }
     } else if (value && value->node->kind == N_COMPTIME_LET) {
@@ -469,7 +488,7 @@ Type read_instance(Checker *c, const Item *item, const Node *site) {
     }
     for (size_t i = written; i < g.count; i++) {
         const Type ty = default_type(c, item, g.params[i]);
-        if (!taken_in_header(c, n, g.params[i]->default_names) || ty.kind == UNKNOWN) {
+        if (!taken_in_header(c, n, ty, g.params[i]->default_names) || ty.kind == UNKNOWN) {
             return unknown_type();
         }
         if (c->field && gives_parameter(ty)) {

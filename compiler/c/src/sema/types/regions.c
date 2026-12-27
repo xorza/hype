@@ -43,6 +43,55 @@ size_t region_count(Type type) {
     return count;
 }
 
+bool in_doubt(Type type) {
+    while (element_if_any(type)) {
+        type = *element_of(type);
+    }
+    if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < record_of(type)->count; ++i) {
+            if (in_doubt(record_of(type)->members[i].type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    const Record *r = record_if_any(type);
+    if (!r || !r->item) {
+        return type.kind == UNKNOWN;
+    }
+    bool found = r->item->value.record->in_doubt;
+    for (size_t i = 0; i < r->generics.count; ++i) {
+        found = found || (r->generics.params[i]->node->kind == N_TYPE_PARAM &&
+                          in_doubt(r->generics.args[i].type));
+    }
+    return found;
+}
+bool surely_refers(Type type) {
+    while (element_if_any(type)) {
+        if (reference(type)) {
+            return true;
+        }
+        type = *element_of(type);
+    }
+    if (type.kind == TUPLE_TYPE) {
+        for (size_t i = 0; i < record_of(type)->count; ++i) {
+            if (surely_refers(record_of(type)->members[i].type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    const Record *r = record_if_any(type);
+    if (!r || !r->item) {
+        return type.kind == FUNCTION_TYPE || type.kind == DYN_TYPE;
+    }
+    bool found = own_region(type) && !r->item->value.record->in_doubt;
+    for (size_t i = 0; i < r->generics.count; ++i) {
+        found = found || surely_refers(r->generics.args[i].type);
+    }
+    return found;
+}
+
 bool holds_reference(Type type) {
     return region_count(type) != 0;
 }

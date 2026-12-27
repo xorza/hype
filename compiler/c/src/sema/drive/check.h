@@ -155,7 +155,9 @@ bool accepts_arguments(Checker *c, const Node *at, Type type);
 void check_argument_uses(Checker *c);
 bool read_arguments(Checker *c, const Node *at, const char *name, Generics args, size_t first,
                     size_t count);
-bool taken_in_header(Checker *c, const Node *at, KeptNames names);
+// Whether a value parameter of `g` is of no type that one has, which is told of.
+bool wrong_value_type(Generics g);
+bool taken_in_header(Checker *c, const Node *at, Type type, KeptNames names);
 Type default_type(Checker *c, const Item *item, Parameter *p);
 Type infer_instance(Checker *c, const Node *base, Record *master);
 Type read_instance(Checker *c, const Item *item, const Node *site);

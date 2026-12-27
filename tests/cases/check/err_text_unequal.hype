@@ -1,0 +1,22 @@
+//- package
+name = "hype.core"
+//- main
+@lang(eq)
+@unsized
+trait Eq {
+    fn eq(self: &Self, other: &Self) -> bool
+    fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
+}
+
+// Where a text is not `Eq`, that alone is told of a pattern, and not what the arms cover.
+fn missing(text: &Str) -> i32 { match text { "a" => 1, "b" => 2 } }
+
+fn twice(text: &Str) -> i32 {
+    match text {
+        "a" => 1,
+        "a" => 2,
+        _ => 0,
+    }
+}
+
+fn elsewhere(n: bool) -> i32 { match n { true => 1 } }

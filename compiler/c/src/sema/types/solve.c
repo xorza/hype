@@ -625,13 +625,44 @@ static bool satisfies_bounds(Checker *c, const Node *n, Generics args) {
     }
     return valid;
 }
-// Whether something may meet `bound`, whose arguments are known: an impl is for its type, whatever
-// that impl asks in turn, or the language gives the trait itself.
+// Whether something gives the trait of `bound` to its type, by whatever arguments beside it.
+static bool given_to_type(Arena *arena, const Bound *bound) {
+    Generics self = bound->args;
+    self.count = 1;
+    const Type type = self.args[0].type;
+    if (type.kind == TYPE_PARAM) {
+        for (const Bound *b = type_parameter(type)->bounds; b; b = b->next) {
+            if (b->trait == bound->trait) {
+                return true;
+            }
+        }
+    }
+    if (provided(bound->trait->lang, type)) {
+        return true;
+    }
+    for (const Implementation *impl = bound->trait->impls; impl; impl = impl->next) {
+        Generics header = impl->header.args;
+        header.count = 1;
+        const Generics args = fresh_arguments(arena, impl->generics);
+        infer_arguments(args, header, self);
+        if (same_type(substitute(arena, args, header.args[0].type), type)) {
+            return true;
+        }
+    }
+    return false;
+}
+// Whether something may meet `bound`: an impl is for its type, whatever that impl asks in turn and
+// the arguments that are not known yet turn out to be, or the language gives the trait itself.
 static bool may_hold(Arena *arena, const Bound *bound) {
     const Lang lang = bound->trait->lang;
-    if (bound->args.args[0].type.kind == DYN_TYPE || lang == LI_COPY || lang == LI_INTO_ITERATOR ||
-        thread_trait(lang)) {
+    Generics self = bound->args;
+    self.count = 1;
+    if (open_argument(self) || self.args[0].type.kind == DYN_TYPE || lang == LI_COPY ||
+        lang == LI_INTO_ITERATOR || thread_trait(lang)) {
         return true;
+    }
+    if (open_argument(bound->args)) {
+        return given_to_type(arena, bound);
     }
     const Selection found = select_impl(arena, bound);
     return found.kind == MISSING ? found.cause != NULL
@@ -659,8 +690,8 @@ bool known_bounds_hold(Checker *c, const Node *n, Generics args, AskedBounds ask
                 continue;
             }
             const Bound needed = asked_by(c->arena, b, args);
-            if (!open_argument(needed.args) && !error_among(needed.args, 0) &&
-                !may_hold(c->arena, &needed) && !check_requirement(c, n, &needed)) {
+            if (!error_among(needed.args, 0) && !may_hold(c->arena, &needed) &&
+                !check_requirement(c, n, &needed)) {
                 return false;
             }
         }

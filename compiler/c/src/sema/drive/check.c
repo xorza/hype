@@ -259,6 +259,10 @@ void check_body(Checked *checked, Function *f) {
     } else if (!f->reflecting && !f->invalid && f->package->built) {
         warn_unread_results(c);
     }
+    // Of what a parameter with a refused name refers to nothing is told.
+    for (size_t i = 0; i < f->arity; ++i) {
+        f->invalid = f->invalid || f->params[i].invalid_name;
+    }
     f->checking = false;
     finish_body(checked, f);
 }

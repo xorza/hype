@@ -226,6 +226,12 @@ static bool fits_owner(Checker *c, const Node *id, const Function *f, CallSite s
             !equals(spelling(c->syntax, id->first), "Self")) ||
            accepts_owner(c, token_of(id, R_NAME), f, owner, g);
 }
+// Reads the arguments that `callee` writes for the parameters of `f` into `g`. Gives false where
+// one is wrong.
+static bool read_written(Checker *c, const Node *callee, const Function *f, Generics g) {
+    return callee->kind != N_BRACKET || read_arguments(c, callee, f->name, g, f->impl_count,
+                                                       g.count - f->impl_count - f->effects.direct);
+}
 static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     signature(c->checked, f);
     if (f->trait && f->trait->lang == LI_DESTROY) {
@@ -252,6 +258,7 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
         return failed_call(c, n);
     }
     if (!f->result.name || f->unread_signature) {
+        read_written(c, callee, f, g);
         return failed_call(c, n);
     }
     const bool unknown = holds_unknown(f);
@@ -272,11 +279,8 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
             return failed_call(c, n);
         }
     }
-    if (callee->kind == N_BRACKET) {
-        if (!read_arguments(c, callee, f->name, g, f->impl_count,
-                            g.count - f->impl_count - f->effects.direct)) {
-            return failed_call(c, n);
-        }
+    if (!read_written(c, callee, f, g)) {
+        return failed_call(c, n);
     }
     const bool arity_matches = argument_count(c, n, written - start, mode);
     if (receiver) {
@@ -364,9 +368,11 @@ static Expr *invoke(Checker *c, const Node *n, Function *f, CallSite site) {
     c->called = around;
     if (f->invalid_signature) {
         // What is wrong with it may be why nothing states one.
+        (void)infer_missing(c, inference_site, g);
         abandon_arguments(g);
     }
     if (!arity_matches) {
+        (void)pass_effects(c, n, f, stated, tail);
         hold_known(c, n, f, stated);
         // How many it takes may be why nothing states what they leave open.
         for (const Expr *arg = e->first; arg; arg = arg->next) {
@@ -423,6 +429,15 @@ static bool inferred_receiver(const Function *f) {
     }
     return false;
 }
+// As `fits_owner`, of the call at `n` on the value `base`.
+static bool called_on_owner(Checker *c, const Node *n, const Function *f, const Expr *base,
+                            CallSite site) {
+    site.owner = without_reference(base->type);
+    const Node *callee = required(n, R_CALLEE);
+    const Generics g = fresh_arguments(c->arena, f->generics);
+    infer(g, f->owner, site.owner);
+    return fits_owner(c, callee->kind == N_BRACKET ? required(callee, R_BASE) : callee, f, site, g);
+}
 static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at, CallSite site) {
     Expr *base = site.receiver;
     signature(c->checked, f);
@@ -437,12 +452,8 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
     }
     if (!f->result.name || f->unread_signature) {
         if (base) {
-            site.owner = without_reference(base->type);
-            const Node *callee = required(n, R_CALLEE);
-            const Generics g = fresh_arguments(c->arena, f->generics);
-            infer(g, f->owner, site.owner);
-            (void)fits_owner(c, callee->kind == N_BRACKET ? required(callee, R_BASE) : callee, f,
-                             site, g);
+            (void)called_on_owner(c, n, f, base, site);
+            read_written(c, required(n, R_CALLEE), f, fresh_arguments(c->arena, f->generics));
         }
         return failed_call(c, n);
     }
@@ -451,6 +462,9 @@ static Expr *call_method(Checker *c, const Node *n, Function *f, const Token *at
             return failed_call(c, n);
         }
         if (!has_receiver(f)) {
+            if (!called_on_owner(c, n, f, base, site)) {
+                return failed_call(c, n);
+            }
             diagnose(c->syntax,
                      (Problem){.span = at->span,
                                .text = combine(

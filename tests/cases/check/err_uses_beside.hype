@@ -1,0 +1,33 @@
+//- package
+name = "corpus.err_uses_beside"
+//- main
+// What a call uses is told beside how many arguments it takes, a comparison gives a `bool` whatever is wrong
+// with what it compares, and what `into_iter` gives is held to be an iterator.
+use core.iter.IntoIterator
+
+effect Log { fn note(self: &Self) }
+fn logs(n: i32) uses Log { }
+fn uncounted() { logs(1, 2) }
+
+struct Plain { n: i32 }
+fn compared(a: Plain) {
+    let b: i32 = None == missing
+    let c: i32 = None < Some(Plain(n: 1))
+}
+
+struct Countdown { from: u32 }
+struct Rocket { from: u32 }
+impl IntoIterator for Rocket {
+    type IntoIter = Countdown
+    fn into_iter(self: Self) -> Countdown { Countdown(from: self.from) }
+}
+fn through(rocket: Rocket) { for n in rocket.move() { } }
+
+// The branches of what has a wrong type stated for it are not held to each other, and else they are.
+fn branches(b: bool) -> Missing { if b { 1_u8 } else { 2_u16 } }
+fn lent(b: bool) -> &[Missing] from static { if b { &[1_u8, 2] } else { &[1_u8] } }
+fn held(b: bool) -> Option[Missing] { if b { Some(1_u8) } else { Some(1_u16) } }
+fn bound(b: bool) { let k: Missing = match b { true => 1_u8, false => 2_u16 } }
+fn sound(b: bool) { let k = if b { 1_u8 } else { 2_u16 } }
+
+fn main() { }

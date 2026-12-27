@@ -4,7 +4,7 @@ use core.marker.Copy
 use core.vec.Vec
 use program.Program
 use program.adt.captures
-use program.ty.{AssocTy, DynTy, FnTy, TyId}
+use program.ty.{Arg, AssocTy, DynTy, FnTy, TyId}
 use syntax.node.Mutability
 
 /// The region of a struct whose declaration writes a reference, in a field or in a struct it
@@ -168,4 +168,50 @@ export fn region_count(program: &Program, ty: TyId) -> usize {
     mut count = 0_usize
     regions_of_type(program, ty, Variance.Covariant, |_| count += 1)
     count
+}
+
+/// Whether what is wrong with a type, which is reported, leaves unknown what a value of it refers to.
+pub fn is_in_doubt(program: &Program, ty: TyId) -> bool {
+    match program.types[ty] {
+        .Error => true,
+        .Ref(pointee: inner, ..) |
+        .Ptr(pointee: inner, ..) |
+        .ArrayTy(elem: inner, ..) |
+        .Slice(inner) => is_in_doubt(program, inner),
+        .Tuple(..) => program.types.any_part(ty, |part| is_part_in_doubt(program, part)),
+        .Adt(def:, ..) => {
+            program.adts.in_doubt.contains(def) ||
+                program.types.any_part(ty, |part| is_part_in_doubt(program, part))
+        },
+        _ => false,
+    }
+}
+
+fn is_part_in_doubt(program: &Program, part: Arg) -> bool {
+    match part {
+        .Ty(ty) => is_in_doubt(program, ty),
+        .Value(..) => false,
+    }
+}
+
+/// Whether a value of the type refers to something, whatever [is in doubt](is_in_doubt) of it.
+pub fn surely_refers(program: &Program, ty: TyId) -> bool {
+    match program.types[ty] {
+        .Ref(..) | .Fn(..) | .Dyn(..) => true,
+        .Adt(def:, ..) => {
+            program.adts.regions.contains(&def) && !program.adts.in_doubt.contains(def) ||
+                program.types.any_part(ty, |part| part_surely_refers(program, part))
+        },
+        .Ptr(..) | .ArrayTy(..) | .Slice(_) | .Tuple(..) => {
+            program.types.any_part(ty, |part| part_surely_refers(program, part))
+        },
+        _ => false,
+    }
+}
+
+fn part_surely_refers(program: &Program, part: Arg) -> bool {
+    match part {
+        .Ty(ty) => surely_refers(program, ty),
+        .Value(..) => false,
+    }
 }
