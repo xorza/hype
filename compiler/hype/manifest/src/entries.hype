@@ -4,6 +4,7 @@ use core.cmp.Eq
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.panic
+use core.string.String
 use core.vec.Vec
 use error.{Form, ManifestError, ManifestFile}
 use source.span.Span
@@ -122,17 +123,26 @@ impl Reader {
         }
     }
 
-    /// The text of a string that is text alone, between its quotes as it is written. A value of another
-    /// form is reported.
-    pub fn string(self: &mut Self, value: NodeId) -> Option[&Str] from inner(self) {
+    /// The text of a string that is text alone. A value of another form is reported, and one with an escape that is
+    /// none was.
+    pub fn string(self: &mut Self, value: NodeId) -> Option[String] {
         if self.ast.node(value) is .StrLiteral(pieces) {
             let pieces = self.ast.list(pieces)
+            mut read = String.new(self.heap)
             if pieces.is_empty() {
-                return Some("")
+                return Some(read.move())
             }
             if pieces.len() == 1 && self.ast.node(pieces[0]) == Node.StrText {
-                let span = self.ast.span(self.text, pieces[0])
-                return Some(&self.text[span.start()..span.end()])
+                let at = self.ast.span(self.text, pieces[0])
+                let is_wrong = self.ast.errors().iter().any(|error| {
+                    at.start() <= error.at.start() && error.at.start() < at.end()
+                })
+                if is_wrong {
+                    return None
+                }
+                let tokens = self.ast.tokens()
+                tokens.push_text(self.text, self.ast.first_token(pieces[0]), &mut read)
+                return Some(read.move())
             }
         }
         self.expected(Form.Text, value)

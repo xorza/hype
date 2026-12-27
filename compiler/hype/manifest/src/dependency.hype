@@ -201,7 +201,7 @@ impl Source {
                 ast.node(fields[0]) is .Labeled(name:, value: path) &&
                 token_text(ast.tokens(), text, name) == "path" {
             if reader.string(path) is Some(written) {
-                return Some(Source.Folder(String.from(reader.heap, written)))
+                return Some(Source.Folder(written.move()))
             }
         } else {
             reader.expected(Form.Source, value)

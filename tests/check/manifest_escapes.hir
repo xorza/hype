@@ -1,0 +1,12 @@
+corpus.audio/level.volume() -> i32
+  Block: i32
+    value: Literal 1: i32
+corpus.json/parse.depth() -> i32
+  Block: i32
+    value: Literal 1: i32
+corpus.manifest_escapes/main.main() -> ()
+  Block: ()
+    Let sum: i32
+      Add: i32
+        Call volume: i32
+        Call depth: i32

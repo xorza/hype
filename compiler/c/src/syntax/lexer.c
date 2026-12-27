@@ -35,7 +35,10 @@ static bool pair(const Lexer *l, char a, char b) {
     return current(l) == a && byte(l, l->pos + 1) == b;
 }
 static void error(const Lexer *l, SyntaxError kind, size_t start, size_t end) {
-    diagnose(l->syntax, (Problem){.span = {(uint32_t)start, (uint32_t)end}, .error = kind});
+    // What is read again was told of the first time.
+    if (l->syntax) {
+        diagnose(l->syntax, (Problem){.span = {(uint32_t)start, (uint32_t)end}, .error = kind});
+    }
 }
 static void emit(Lexer *l, Kind kind, size_t start, size_t end) {
     const size_t at = l->count++ % PAGE_TOKENS;
@@ -160,7 +163,7 @@ static uint32_t escape(Lexer *l) {
 }
 
 void decode_piece(Syntax *s, const Token *token, Buffer *out) {
-    Lexer l = {.text = spelling(s, token), .syntax = s};
+    Lexer l = {.text = spelling(s, token)};
     while (l.pos < l.text.length) {
         const size_t start = l.pos;
         while (l.pos < l.text.length && current(&l) != '\\') {

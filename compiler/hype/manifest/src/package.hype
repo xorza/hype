@@ -117,7 +117,7 @@ impl Manifest {
         match find(entries, Key.Name) {
             Some(entry) => if reader.string(entry.value) is Some(written) {
                 let at = ast.span(text, entry.value)
-                match PackageName.new(heap, written) {
+                match PackageName.new(heap, written.as_str()) {
                     Some(read) => { name = Some((name: read.move(), at:)) },
                     None => reader.error(ManifestError.NameForm(at)),
                 }
@@ -128,7 +128,7 @@ impl Manifest {
         mut version = None
         if find(entries, Key.Version) is Some(entry) {
             if reader.string(entry.value) is Some(written) {
-                version = Version.new(written)
+                version = Version.new(written.as_str())
                 if version is None {
                     reader.expected(Form.Version, entry.value)
                 }
@@ -138,8 +138,8 @@ impl Manifest {
         if find(entries, Key.Executable) is Some(entry) {
             if reader.string(entry.value) is Some(written) {
                 let at = ast.span(text, entry.value)
-                if PackageName.is_part(written) {
-                    executable = Some(Executable(name: String.from(heap, written), at:))
+                if PackageName.is_part(written.as_str()) {
+                    executable = Some(Executable(name: written.move(), at:))
                 } else {
                     reader.error(ManifestError.ExecutableForm(at))
                 }

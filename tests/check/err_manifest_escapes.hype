@@ -1,0 +1,7 @@
+//- package
+name = "corpus.\u{4d}"
+version = "1.\q"
+executable = "a\0b"
+dependencies = (std: (path: "..\u{2f}none"))
+//- main
+fn main() { }

@@ -3,7 +3,6 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
 use core.hash.Hash
-use core.iter.Iterator
 use core.marker.Copy
 use core.string.String
 use entries.Reader
@@ -230,7 +229,7 @@ fn read_field[T](
     read: &fn(&Str) -> Option[T],
 ) -> Option[T] {
     let value = field?
-    let given = read(reader.string(value)?)
+    let given = read(reader.string(value)?.as_str())
     if given is None {
         reader.expected(form, value)
     }

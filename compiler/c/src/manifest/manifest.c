@@ -44,7 +44,23 @@ static const char *string_value(Syntax *s, const Node *value) {
             return "";
         }
         if (piece->kind == N_STR_TEXT && !piece->next) {
-            return copy_text(s->arena, spelling(s, piece->first));
+            const Span at = span_of(piece);
+            for (size_t i = 0; i < s->problem_count; i++) {
+                const uint32_t start = s->problems[i].span.start;
+                // Of an escape that is none the lexer told.
+                if (start >= at.start && start < at.end) {
+                    return NULL;
+                }
+            }
+            Buffer read = {.arena = s->arena};
+            decode_piece(s, piece->first, &read);
+            // No name and no path has a zero, which would end the text here.
+            for (size_t i = 0; i < read.length; i++) {
+                if (!read.data[i]) {
+                    read.data[i] = '?';
+                }
+            }
+            return copy_text(s->arena, (Text){read.data, read.length});
         }
     }
     wrong(s, value, "expected a string with no substitution");

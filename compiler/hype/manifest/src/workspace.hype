@@ -123,14 +123,15 @@ impl Member {
         }
         for item in items {
             let path = reader.string(*item) else { continue }
+            let is_root = path.as_str() == ROOT
             let at = ast.span(text, *item)
-            if path != ROOT && !is_inward(path) {
+            if !is_root && !is_inward(path.as_str()) {
                 reader.error(ManifestError.MemberForm(at))
-            } else if members.iter().any(|member| member.path.as_str() == path) ||
-                    path != ROOT && !names.add(path) {
+            } else if members.iter().any(|member| member.path == path) ||
+                    !is_root && !names.add(path.as_str()) {
                 reader.error(ManifestError.DuplicateMember(at))
             } else {
-                members.push(Member(path: String.from(reader.heap, path)))
+                members.push(Member(path: path.move()))
             }
         }
         members
