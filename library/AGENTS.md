@@ -13,11 +13,10 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
   and `intrinsics.hype` of each package has the others it needs, `pub`, so what both ask the compiler for is declared in
   both. Refused: all of them in the one file, by which a program writes `core.intrinsics.size_of` or a name has two homes;
   those of `core` exported for `std`, and so for every program.
-- **A release is a tag `v<version>` of this repository**, on a commit where the manifest of each package but `core` states that version, which
-  a test of the gate adds to a program in a folder of its own. Refused: a repository of the library alone, where a change to
+- **A program elsewhere names the library by a commit of this repository**, as the [README](../README.md#use) shows. Refused: a repository of the library alone, where a change to
   an item the compiler finds is two commits that have to meet.
 - **A file that is translated names its sources and their commit**, `//! Go <commit>: <path>`, a line for each. `scripts/upstream.py` lists those that the
-  newest release upstream has changed, once a day in CI, and no version is released while it lists one: the change is carried over, or read and found
+  newest release upstream has changed, once a day in CI: the change is carried over, or read and found
   not to matter, and the line has the newer commit then. Refused: the main branch upstream, where most changes are no release yet.
 - **`export` is what a program names, and `pub` what a package's own files share**: `platform`, the pools, `big` and
   `decimal` export nothing, so no program depends on them.
@@ -60,8 +59,8 @@ has vectors and matrices, [`args`](args/AGENTS.md) reads a command line, [`seria
 - **`crypto` and `tls` are packages in this folder**, so what they need of `std`, of `core`, of the compiler or of each other is one commit with them, and a change
   of the compiler by which a secret decides a branch fails the CI of that change. Go has [`crypto/tls`](https://pkg.go.dev/crypto/tls) beside its compiler, and Zig
   its [`std.crypto.tls`](https://ziglang.org/documentation/master/std/). Refused: a repository of their own, by which a change of `std` that they need is two
-  commits, and what the compiler makes of them is seen after its release. Cost: [one tag is the version of all](../docs/DESIGN.md#packages), so a mended hole is a
-  release of `std` and of the compiler, as Go's [minor ones](https://go.dev/doc/devel/release) are.
+  commits, and what the compiler makes of them is seen only later. Cost: one commit is of all of it, so whoever takes a mended hole takes what else is new in
+  `std` and in the compiler.
 - **Neither is a part of `std`**, so a program that names neither checks none of their lines.
 - **A translation has no audit, and says so.** The README in its folder names the source, its commit and its audits, and that nobody has audited the
   translation.

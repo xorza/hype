@@ -17,8 +17,8 @@ touches no network, and the `Mux` reads and writes for it.
 - **The version is no part of the API**: TLS settles it with the other end, and a program sends a request and reads an answer.
 - **It is a package in `library/`, beside `std` and `hype.tls`**, for the [reasons that `hype.tls` is](../AGENTS.md#what-is-translated), and no part of
   either, so a program that does not name it checks none of its lines. Refused: a repository of its own, by which a feature here waits for no fix of TLS and
-  none waits for it, but a change of `std` or of `hype.tls` that it needs is two commits. Cost: it has their version, so what is new in it comes with a
-  release of the compiler.
+  none waits for it, but a change of `std` or of `hype.tls` that it needs is two commits. Cost: whoever takes what is new in it takes
+  what is new in them.
 - **It has no effect of its own: what it asks is `Net`, `Tasks`, `Clock` and `Random`**, and a client is lent the [settings of TLS](../tls/AGENTS.md) its
   program made. A test starts a server on this machine, or gives another `Net`. Refused: an effect `Http`, a second way to put something in the place of the
   same call.

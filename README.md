@@ -42,7 +42,7 @@ them on, with a comment for each thing it shows.
 any of them.
 
 The compiler holds `core`, with `Option`, `Vec` and what else needs no system. What asks the system, as printing does, is in
-`std`, which has no release yet, so it is named by the commit the compiler was built from, as `git rev-parse HEAD` tells it
+`std`, which is named by the commit the compiler was built from, as `git rev-parse HEAD` tells it
 in this repository:
 
 ```

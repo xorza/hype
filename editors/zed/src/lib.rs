@@ -10,7 +10,7 @@ impl zed::Extension for Hype {
     }
 
     /// The `hype` on the project's path. One that the settings name is started by Zed, which asks nothing
-    /// here then. It is not fetched, as no release holds one.
+    /// here then. It is not fetched, as none is there to download.
     fn language_server_command(
         &mut self,
         _: &LanguageServerId,

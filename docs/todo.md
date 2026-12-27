@@ -5,6 +5,14 @@
 - destructor actions
 - `#[track_caller]`
 
+## Around the compiler
+
+- executables of `hype` to download, which CI builds on each system
+- documentation made from a package, in Markdown, of what it exports
+- a guide for who starts: how to install it, a first program, and what is unlike other languages, as effects, a `defer` and a value that must be closed
+- VS Code starts `hype lsp`, as Zed does
+- LLDB shows an enum right, with no script: by its source it may take the wrong tag where that is not the first field, not tried. By a form that gdb reads too, one of its own for a `dSYM`, a script that comes with `hype`, or a change of LLDB
+
 ## Tests
 
 - as many runners as threads
@@ -15,8 +23,6 @@
 
 For desktop apps and games first, in this order:
 
-- time zones
-- Unicode's rules for text: boundaries of graphemes, words and lines, normal forms, right to left
 - fonts and text layout
 - drawing in 2D on the GPU, SVG icons too
 - KTX2, for the `Bc` textures that `gpu` takes

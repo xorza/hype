@@ -73,4 +73,4 @@ follow each change. Items 6, 10 and 11 to 13 are decided; each other names a pic
 
 ## Order
 
-By the [roadmap](../roadmap.md): items 8 and 10, then 6 and 7 with the brackets, as 7 breaks a program that calls a field `drop`. The rest is after the release and breaks nothing: items 1, 9 and 12 are small, 4 and 5 are markers, and 2 and 3 each take a proposal.
+By the [roadmap](../roadmap.md): items 8 and 10, then 6 and 7 with the brackets, as 7 breaks a program that calls a field `drop`. The rest comes later and breaks nothing: items 1, 9 and 12 are small, 4 and 5 are markers, and 2 and 3 each take a proposal.

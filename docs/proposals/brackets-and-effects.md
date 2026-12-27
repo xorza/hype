@@ -96,7 +96,7 @@ let first = items[0]
 ## Plan
 
 Both compilers change together, and the bootstrap builds `hype` from its source, so each parser takes both forms while the code is rewritten and the old one goes right after. It comes after
-[checked packages](checked-packages.md), whose code is rewritten with the rest, and before the first release and all else that is proposed. The examples of every proposal are in the new form already.
+[checked packages](checked-packages.md), whose code is rewritten with the rest, and before all else that is proposed. The examples of every proposal are in the new form already.
 
 1. **Types in `< >`, taken beside `[ ]`.** Both parsers, the grammar of `editors/` and the TextMate one. `Bracket` becomes two nodes, a place and a generic. Until batch 3 an old `f[T]` still gives the first, and the checker sorts it out as now. Tests: each token after a
    `>`, `Vec<Vec<u8>>` before `=`, `apply(same<i32>)` and `let f = same<i32>` with nothing after it, comparisons beside commas, `i<n`, and a file of nested `<` that is parsed in linear time.

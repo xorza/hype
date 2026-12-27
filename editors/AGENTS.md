@@ -47,7 +47,7 @@ Decisions:
   from the package of the tests, which has none. It takes the `hype` of the project's path. One that the
   settings name is started by Zed itself, with the words that stand there and no other:
   `"lsp": {"hype": {"binary": {"path": "…", "arguments": ["lsp"]}}}`.
-  Refused: a `hype` that the extension fetches, until a release has one.
+  Refused: a `hype` that the extension fetches, as none is there to download.
 - **`semantic_token_rules.json` says what Zed's own rules leave out**: a constant is a `variable` that is
   `readonly`, the protocol's word, where Zed's rule looks for `constant`, and a variant has the color the
   grammar gives it. Where a rule of a person's settings speaks of the same, it wins.
