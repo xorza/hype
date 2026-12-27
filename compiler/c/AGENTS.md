@@ -1,19 +1,20 @@
 # The compiler in C
 
-`bootstrap-c` is held to the same [language and tools](../../docs/DESIGN.md#implementation) as
-[the compiler in Hype](../hype/AGENTS.md). Building the first `hype` from source is one of its jobs.
-Keep them in agreement on every branch, from the command line and the files a package includes through
-diagnostics, shared dumps, program behavior and debug information. The [roadmap](../../docs/roadmap.md)
-tracks what remains to bring up to that standard.
+**The C compiler serves only `build` and `check`.** `bootstrap-c` builds the first `hype` from source and
+independently compiles the full [language](../../docs/DESIGN.md#implementation) for every target.
+Keep the two compilers in agreement on source files, diagnostics and program behavior.
+The shared suites compare `check --dump hir` and `check --dump mir` on both compilers, including test and benchmark bodies.
 
-- **Compile from source on every invocation.** Keep fetched dependency sources, as the [package rules](../../docs/DESIGN.md#packages)
-  require. Recheck packages, rebuild programs and rerun selected tests without consulting or writing compiler caches.
+- **Compile from local source on every invocation.** The compiler in Hype owns package fetching and editing,
+  running programs, tests and benchmarks, formatting, the language server, debug information and compiler caches.
+  Keeping these tools in one implementation limits the cost of maintaining the independent compiler.
 - **Emit machine code directly from MIR.** The optimizer, its IR dump and its verification belong to the compiler in Hype.
   Comparing results with simple code gives an independent check on optimization. Both decisions follow [Implementation](../../docs/DESIGN.md#implementation).
 - **Take every source file whole.** Removing a file or part of one by the tokens in it hides syntax errors, changes name
   resolution and prevents an independent check of the library. The [shared cases](../../tests/AGENTS.md) apply to both compilers.
-- **Keep `interpret` as an internal check.** It exercises the same `Mir` as code generation and can detect undefined operations
-  that a successful run of the executable would miss.
+- **Build `interpret` and `texts` only for tests.** The harness checks program behavior against the MIR interpreter
+  and syntax against the parser. A build with `BUILD_TESTING=OFF` omits both tools. The compiler keeps
+  the MIR evaluator for `comptime`.
 - **Touch each page of the stack that a function takes, and the last word, on every system**, so that no step is
   over the page that guards the stack's end. GCC does so under
   [`-fstack-clash-protection`](https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html). Refused: only
@@ -30,7 +31,7 @@ tracks what remains to bring up to that standard.
 - **The driver owns I/O.** As in the [compiler in Hype](../hype/AGENTS.md#packages), each stage operates
   on data in memory.
 - **Name of another folder of `src` only what stands before one's own**, which `tests/layers.cmake` holds: `base`,
-  `source`, `target`, `syntax`, `fmt`, `manifest`, `sema`, `codegen`, `driver`. What a lower one needs of a higher one is
+  `source`, `target`, `syntax`, `manifest`, `sema`, `codegen`, `driver`. What a lower one needs of a higher one is
   handed to it, as the answers to system calls are to `interpret`.
 - **The folders of `src/sema` have the names of the modules of `sema` in Hype**, so a change made in both is found in both by one name. Refused: an order held between them, or a project for each, as nearly all
   of `sema` is one cycle: to check a type may run a function, which is checked first.

@@ -39,7 +39,7 @@ A program that depends on it says nothing. `hype build --target x86_64-windows` 
 - **A target without an entry is no error**, as a library may be needed on one system alone. The program finds it missing as it loads it.
 - **A file that is there already with the same bytes is left alone**, as Windows writes over none that a program has open.
 - **An address that is gone breaks a build where no cache has the file**, as a repository's does, and a pin of the package names another. Refused: several addresses for one file, and a mirror.
-- **Both compilers fetch the same files** under the [compiler parity rule](../DESIGN.md#implementation).
+- **Both compilers check the manifest.** Only `hype` [fetches files](../DESIGN.md#implementation).
 
 ## The plan
 

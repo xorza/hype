@@ -6,8 +6,7 @@ use std::process::Command;
 
 use harness::{Fixture, is_manifest_path, side_by_side};
 
-use crate::bootstrap::BOOTSTRAP;
-use crate::host::{HOST, executable_name};
+use crate::bootstrap::test_tool;
 use crate::run::{End, output_of};
 
 /// A text, and the path that its errors name.
@@ -79,7 +78,7 @@ impl<'t> Answer<'t> {
 fn asked<T: Send>(question: &str, texts: &[Text<'_>], read: fn(&mut Answer<'_>) -> T) -> Vec<T> {
     const TEXTS_PER_RUN: usize = 512;
     let runs: Vec<&[Text<'_>]> = texts.chunks(TEXTS_PER_RUN).collect();
-    let program = BOOTSTRAP.with_file_name(executable_name("texts", *HOST));
+    let program = test_tool("texts");
     let answers = side_by_side(&runs, |_, texts| {
         let mut input = String::new();
         for text in *texts {

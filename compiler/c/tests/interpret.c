@@ -1,0 +1,41 @@
+#include "calls/system.h"
+#include "driver/prepare.h"
+#include <stdlib.h>
+#include <string.h>
+
+static int run(Arena *arena, HostArguments args) {
+    Program program = {.arena = arena, .diagnostics = {.arena = arena}};
+    int first = 1;
+    if (first < args.count && !strcmp(args.values[first], "--target")) {
+        ++first;
+        if (first == args.count || !target_parse(args.values[first], &program.target)) {
+            return EXIT_USAGE;
+        }
+        ++first;
+    } else if (!host_target(&program.target)) {
+        return EXIT_USAGE;
+    }
+    const char *folder = ".";
+    if (first < args.count && strcmp(args.values[first], "--") != 0) {
+        folder = host_path(arena, args.values[first++]);
+    }
+    if (first < args.count) {
+        if (strcmp(args.values[first], "--") != 0) {
+            return EXIT_USAGE;
+        }
+        ++first;
+    }
+    Request *requests = NULL;
+    Checked checked = {.program = &program};
+    int status = EXIT_FAILURE;
+    if (packages_for(&program, folder, ONE_PROGRAM, &requests) &&
+        prepare_entry(&checked, requests)) {
+        // The program under test must see even arguments that are not UTF-8.
+        const HostArguments rest = {args.count - first, args.values + first};
+        status = run_program(&checked, rest);
+    }
+    return flush(&program.diagnostics) ? status : EXIT_FAILURE;
+}
+int main(int argc, char **argv) {
+    return drive(argc, argv, run);
+}

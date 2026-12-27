@@ -17,7 +17,8 @@ Decisions:
   that looks for it, and what reads an ELF, a Mach-O, a PE, a DWARF or a PDB file shares no code with what wrote it.
   Refused, for now: the harness in Hype, whose first test would be that it compiles.
 - **It starts from the bootstrap in C**, the one `HYPE_BOOTSTRAP` names or one it has CMake build, by the `native` preset.
-  Refused: a compiler kept in the repository, whose bytes no diff shows.
+  The harness needs the `interpret` and `texts` test executables beside it. Keeping them separate leaves the
+  compiler with just `build` and `check`. Refused: a compiler kept in the repository, whose bytes no diff shows.
 - **Thousands of texts are asked of one run of `texts`**, a program the bootstrap's build has beside it. Refused: a run for each,
   most of whose time is the start of a process on Windows; a second parser here.
 - **No dependency**, which `the_harness_has_no_dependency` holds. Refused: criterion, and snapshot crates such as insta.
@@ -45,13 +46,13 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
 - **A corpus test compares each case of a folder with the file beside it** and lists every one that differs.
   `HYPE_BLESS=1 cargo gate-test <name>` writes those files anew, to be read in the diff, as rustc's UI tests are blessed.
   The bootstrap writes what both compilers are held to.
-- **Both compilers build and run each `run/` case**, and the C interpreter answers it too. Where a library call needs
+- **The harness runs both compilers' builds of each `run/` case** and checks them against the C test interpreter. Where a library call needs
   a real machine, `.interpret` holds the expected refusal on x86-64 Linux so the system call number is fixed. Every executable runs on its own target in CI. Refused:
   every case for every target on every machine, five times as long, as the library is checked again in every run. Cost: a
   mistake in the code for another target is green here, even one that fails the build: CI's answer is the one that counts.
 - **`run` may take longer than the second a test has**, as each case checks the whole library again. Refused: a check of the
   functions that a program reaches alone, by which an error in the rest of a package is not told, in both compilers.
-- **`gate-changed` asks both compilers of changed copies of the cases**: that they are parsed, checked and formatted alike, that `hype lsp` lives through them, and that what is accepted does nothing undefined. It is a lane apart, as it is
+- **`gate-changed` asks both compilers of changed copies of the cases**: that they are parsed and checked alike, that `hype fmt` and `hype lsp` handle them, and that what is accepted does nothing undefined. It is a lane apart, as it is
   most of the work of these tests, and a job of CI apart on each system but macOS, which has [one for all](../../AGENTS.md#verification). A filter after its name adds tests and takes none away, so one alone is `cargo test --test hype -- --ignored <name>`.
 - **`soundness.rs` runs what the bootstrap accepts of changed cases**, by `interpret`, which ends with 102 where a program does what no rule gives a meaning. That `hype` accepts the same is what the changed copies of
   `mutants.rs` hold. A case with `unsafe`, or that reaches the system by more than `Out`, is left out: a change could make it do anything to this machine.
@@ -75,7 +76,7 @@ A filtered `cargo gate-test <name>` sees one edit work and builds the gate's own
   compilers differ on is checked again a member at a time, so what is told is of one. A case whose manifest says more than its
   name and `unsafe`, or that has several packages, stays alone. So does one past a limit of a whole program, which the members share: which of them is
   past it hangs on all the others.
-- **Both compilers run the tests of the repository's packages as one workspace.** Refused: a member at a time, side
+- **Both compilers check the workspace. Only `hype` runs its package tests.** Refused: a member at a time, side
   by side, which takes as long, as three of the members each check most of the compiler
   ([measured](../../docs/research/2026-12-22-child-processes.md#the-repositorys-tests-by-the-compiler-in-hype)).
 - **`cargo gate-debug` runs the system's own debuggers**, gdb and LLDB on Linux and, on Windows, `dbghelp.dll` and

@@ -218,7 +218,7 @@ fn a_program_starts_others() {
     assert_eq!(bootstrap(&package, &["build"]), printed(""));
     starts_others(&package);
 
-    let run = bootstrap(&package, &["interpret"]);
+    let run = Compiler::InC.run_program(&package, &[]);
     // What it has none of is a system call on Linux, and a function elsewhere.
     let starts = [
         "error: the interpreter answers no system call",
@@ -286,6 +286,8 @@ fn main(heap: Heap) -> Result[(), IoError] uses In, Out {
 /// The next file opened would have the number of the stream.
 #[cfg(unix)]
 fn a_stream_that_is_closed_is_no_other_file(asked: Compiler) {
+    use crate::bootstrap::test_tool;
+
     library_beside(&asked.place("closed"));
     let program = Program::new(
         &asked.place("closed"),
@@ -329,8 +331,8 @@ fn main() -> Result[(), IoError] uses Fs, In, Out {
             continue;
         }
         let mut command = Command::new("sh");
-        command.args(["-c", &format!("exec \"$0\" interpret closed {closed}")]);
-        command.arg(asked.path());
+        command.args(["-c", &format!("exec \"$0\" closed {closed}")]);
+        command.arg(test_tool("interpret"));
         fs::remove_file(above.join("first")).unwrap();
         assert_eq!(ended(&mut command, above), expected, "{closed}");
         assert_eq!(fs::read_to_string(above.join("first")).unwrap(), "1none");

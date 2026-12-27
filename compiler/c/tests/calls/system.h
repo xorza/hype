@@ -1,6 +1,6 @@
 #pragma once
-#include "driver/command.h"
+#include "driver/host.h"
 #include "sema/hir/hir.h"
 
 // Interprets the program with `arguments` on this system, and gives its status.
-int run_program(const Checked *checked, ProgramArguments arguments);
+int run_program(Checked *checked, HostArguments arguments);

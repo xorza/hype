@@ -34,20 +34,16 @@ struct Package {
     Manifest manifest;
     Workspace *workspace;
     Module *modules;
-    struct Function *entry, *test_entry;
-    struct Test *tests;
-    size_t test_count;
+    struct Function *entry;
     struct EffectUse *effect_uses;
     Import *imports;
     bool built, embedded;
     size_t index;
     Package *next, *following;
 };
-typedef enum { SHIPPED, TESTED, BENCHED, MODE_COUNT } BuildMode;
 typedef struct {
     Arena *arena;
     Target target;
-    BuildMode mode;
     Workspace *workspaces;
     Package *packages, *core, *first, *last;
     struct Taken *taken;

@@ -12,16 +12,13 @@ enum {
     PT_LOAD = 1,
     PT_DYNAMIC = 2,
     PT_INTERP = 3,
-    PT_NOTE = 4,
-    NOTE_SIZE = 16 + BUILD_ID_SIZE,
     PT_PHDR = 6,
     PT_GNU_STACK = 0x6474e551,
     PT_GNU_RELRO = 0x6474e552
 };
 typedef struct {
     size_t data_base, code_base;
-    size_t note, headers, data, text, end, state, text_section;
-    const size_t *entries;
+    size_t headers, data, text, end, state;
     ElfSections sections;
     Dynamic dynamic;
 } Elf;
@@ -56,7 +53,7 @@ static void segment(Buffer *image, size_t index, Segment s) {
 }
 
 static size_t segment_count(bool dynamic) {
-    return dynamic ? 11U : 6U;
+    return dynamic ? 10U : 5U;
 }
 static void header(Buffer *image, const Elf *elf, Arch arch) {
     const size_t count = segment_count(elf->dynamic.loader != 0);
@@ -102,7 +99,6 @@ static void header(Buffer *image, const Elf *elf, Arch arch) {
         (Segment){PT_LOAD, 5, elf->text, elf->code_base + elf->text, code, code, SEGMENT_ALIGN});
     segment(image, i++,
             (Segment){PT_LOAD, 6, 0, elf->code_base + elf->state, 0, STATE_SIZE, SEGMENT_ALIGN});
-    segment(image, i++, (Segment){PT_NOTE, 4, elf->note, elf->note, NOTE_SIZE, NOTE_SIZE, 4});
     segment(image, i++, (Segment){.type = PT_GNU_STACK, .flags = 6, .alignment = 16});
     assert(i == count);
 }
@@ -163,47 +159,6 @@ static void relocate_table(Buffer *image, const Elf *elf, size_t table) {
     }
 }
 
-static void symbol(Buffer *image, Buffer *strings, const Elf *elf, const char *name, size_t entry) {
-    little(image, elf_name(strings, name), 4);
-    little(image, 0x12, 1);
-    little(image, 0, 1);
-    little(image, elf->text_section, 2);
-    little(image, elf->code_base + entry, 8);
-    little(image, 0, 8);
-}
-static void symbols(Buffer *image, Elf *elf, const Link *link) {
-    elf_align(image, 8);
-    const size_t start = image->length;
-    Buffer strings = {.arena = image->arena};
-    repeat(&strings, 0, 1);
-    repeat(image, 0, ELF_SYMBOL_SIZE);
-    symbol(image, &strings, elf, "_start", elf->text);
-    size_t previous = elf->text;
-    for (const Function *f = link->checked->functions; f; f = f->next) {
-        if (link->reachable[f->index]) {
-            const size_t entry = elf->entries[f->index];
-            assert(entry >= previous);
-            patch(image, image->length - 8, entry - previous, 8);
-            symbol(image, &strings, elf, f->qualified, entry);
-            previous = entry;
-        }
-    }
-    patch(image, image->length - 8, elf->end - previous, 8);
-    const size_t names = image->length;
-    append(image, (Text){strings.data, strings.length});
-    const size_t table = elf_section(
-        &elf->sections,
-        (ElfSection){
-            .name = ".strtab", .type = 3, .start = names, .size = strings.length, .alignment = 1});
-    elf_section(&elf->sections, (ElfSection){.name = ".symtab",
-                                             .type = 2,
-                                             .start = start,
-                                             .size = names - start,
-                                             .alignment = 8,
-                                             .link = table,
-                                             .info = 1,
-                                             .entry_size = ELF_SYMBOL_SIZE});
-}
 static void write_sections(Buffer *image, ElfSections *sections) {
     const size_t start = image->length;
     const size_t names = elf_section(
@@ -255,7 +210,6 @@ static bool write_code(Buffer *image, Elf *elf, const Link *link, LinuxStart sta
         if (!x86_code(&e, checked, reachable)) {
             return false;
         }
-        elf->entries = e.entries;
         elf->state = e.state;
     } else {
         Arm a = {.code = image,
@@ -268,7 +222,6 @@ static bool write_code(Buffer *image, Elf *elf, const Link *link, LinuxStart sta
         if (!arm_code(&a, checked, reachable) || !arm_finish(&a)) {
             return false;
         }
-        elf->entries = a.entries;
         elf->state = a.state;
     }
     return true;
@@ -281,20 +234,6 @@ bool elf_executable(const Link *link, Buffer *image) {
     Elf elf = {.sections = {.count = 1}, .data_base = dynamic ? 2 * SEGMENT_ALIGN : SEGMENT_ALIGN};
     elf.code_base = elf.data_base + code_delta(values);
     repeat(image, 0, HEADER + PROGRAM * segment_count(dynamic));
-    elf.note = image->length;
-    elf_section(&elf.sections, (ElfSection){.name = ".note.gnu.build-id",
-                                            .type = 7,
-                                            .flags = 2,
-                                            .address = elf.note,
-                                            .start = elf.note,
-                                            .size = NOTE_SIZE,
-                                            .alignment = 4});
-    little(image, 4, 4);
-    little(image, BUILD_ID_SIZE, 4);
-    little(image, 3, 4);
-    elf_name(image, "GNU");
-    const size_t id = image->length;
-    repeat(image, 0, BUILD_ID_SIZE);
     if (dynamic) {
         elf.dynamic = elf_tables(image, target, &link->imports, &elf.sections);
     }
@@ -336,13 +275,13 @@ bool elf_executable(const Link *link, Buffer *image) {
         return false;
     }
     elf.end = image->length;
-    elf.text_section = elf_section(&elf.sections, (ElfSection){.name = ".text",
-                                                               .type = 1,
-                                                               .flags = 6,
-                                                               .address = elf.code_base + elf.text,
-                                                               .start = elf.text,
-                                                               .size = elf.end - elf.text,
-                                                               .alignment = 4});
+    elf_section(&elf.sections, (ElfSection){.name = ".text",
+                                            .type = 1,
+                                            .flags = 6,
+                                            .address = elf.code_base + elf.text,
+                                            .start = elf.text,
+                                            .size = elf.end - elf.text,
+                                            .alignment = 4});
     elf_section(&elf.sections, (ElfSection){.name = ".bss",
                                             .type = 8,
                                             .flags = 3,
@@ -351,8 +290,6 @@ bool elf_executable(const Link *link, Buffer *image) {
                                             .size = STATE_SIZE,
                                             .alignment = 8});
     header(image, &elf, target.arch);
-    symbols(image, &elf, link);
     write_sections(image, &elf.sections);
-    identify(image, id);
     return image->length <= INT32_MAX;
 }

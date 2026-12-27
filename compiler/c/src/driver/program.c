@@ -21,7 +21,7 @@ Text core_version(void) {
     return (Text){start, (size_t)(end - start)};
 }
 
-const char *shown_folder(const char *path) {
+static const char *shown(const char *path) {
     while (path[0] == '.' && path[1] == '/') {
         for (path += 2; *path == '/'; ++path) {
         }
@@ -71,7 +71,7 @@ static void prefix(Buffer *out, const char *path) {
     write_path(out, path);
     write_string(out, ": error: ");
 }
-bool file_problem(Program *program, const char *path, const char *reason) {
+static bool fail(Program *program, const char *path, const char *reason) {
     Buffer *out = &program->diagnostics;
     const int saved = errno;
     prefix(out, path);
@@ -84,14 +84,14 @@ bool file_problem(Program *program, const char *path, const char *reason) {
     return false;
 }
 
-bool read_source(Program *program, const char *path, Syntax *s) {
+static bool read_file(Program *program, const char *path, Syntax *s) {
     Buffer input = {.arena = program->arena};
     const InputError error = read_text(path, &input);
     if (error != INPUT_OK) {
-        return file_problem(program, path, input_reason(error));
+        return fail(program, path, input_reason(error));
     }
     if (!utf8_valid((Text){path, strlen(path)})) {
-        return file_problem(program, path, "the name is not UTF-8");
+        return fail(program, path, "the name is not UTF-8");
     }
     *s = (Syntax){.arena = program->arena,
                   .file = source_make(program->arena, path,
@@ -107,14 +107,7 @@ static void manifest_errors(Manifest *m, Buffer *out) {
     report(&m->syntax, out);
 }
 
-Source unmarked(Arena *arena, Source file) {
-    const Text text = file.text;
-    if (text.length >= 3 && !memcmp(text.data, "\xef\xbb\xbf", 3)) {
-        return source_make(arena, file.path, (Text){text.data + 3, text.length - 3});
-    }
-    return file;
-}
-static bool workspace_at(Program *program, const char *folder, const char *real, Source *formatted,
+static bool workspace_at(Program *program, const char *folder, const char *real,
                          Workspace **workspace) {
     for (Workspace *w = program->workspaces; w; w = w->next) {
         if (!strcmp(w->real, real)) {
@@ -125,12 +118,8 @@ static bool workspace_at(Program *program, const char *folder, const char *real,
     Workspace *w = NEW(program->arena, Workspace, 1);
     *w = (Workspace){.folder = folder, .real = real, .next = program->workspaces};
     const char *path = join(program->arena, folder, "workspace.hype");
-    if (!read_source(program, path, &w->manifest.syntax)) {
+    if (!read_file(program, path, &w->manifest.syntax)) {
         return false;
-    }
-    if (formatted) {
-        *formatted = w->manifest.syntax.file;
-        w->manifest.syntax.file = unmarked(program->arena, *formatted);
     }
     read_manifest(&w->manifest, WORKSPACE, NULL);
     program->workspaces = w;
@@ -148,11 +137,11 @@ static bool workspace_of(Program *program, const char *folder, const char *real,
         const char *path = join(arena, above, "workspace.hype");
         const PathKind kind = path_kind(program->arena, path);
         if (kind == PATH_ERROR) {
-            return file_problem(program, path, NULL);
+            return fail(program, path, NULL);
         }
         if (kind != PATH_MISSING) {
             Workspace *found = NULL;
-            if (!workspace_at(program, shorten(arena, base, above), above, NULL, &found)) {
+            if (!workspace_at(program, shorten(arena, base, above), above, &found)) {
                 return false;
             }
             const char *inner = real + strlen(above);
@@ -182,7 +171,7 @@ static bool member_at(Program *program, const Workspace *ws, const char *member,
     const char *path = join(program->arena, ws->folder, member);
     const char *real = canonical(program->arena, path);
     if (!real) {
-        return file_problem(program, path, NULL);
+        return fail(program, path, NULL);
     }
     const char *want = join(program->arena, ws->real, member);
     Workspace *owner = NULL;
@@ -201,39 +190,34 @@ static bool member_at(Program *program, const Workspace *ws, const char *member,
     return true;
 }
 
-bool packages_for(Program *program, const Command *command, Selection *selection) {
-    Request **out = &selection->requests;
+bool packages_for(Program *program, const char *path_arg, Selection selection, Request **out) {
     Arena *arena = program->arena;
-    if (!*command->package) {
-        return file_problem(program, command->package, "no such file or folder");
+    if (!*path_arg) {
+        return fail(program, path_arg, "no such file or folder");
     }
-    const char *folder = shown_folder(command->package);
+    const char *folder = shown(path_arg);
     const char *path = join(arena, folder, "workspace.hype");
     const PathKind kind = path_kind(program->arena, path);
     if (kind == PATH_ERROR) {
-        return file_problem(program, path, NULL);
+        return fail(program, path, NULL);
     }
     if (kind == PATH_MISSING) {
         *out = NEW(arena, Request, 1);
-        **out = (Request){.folder = command->package};
+        **out = (Request){.folder = path_arg};
         return true;
     }
     const char *real = canonical(arena, folder);
     if (!real) {
-        return file_problem(program, folder, NULL);
+        return fail(program, folder, NULL);
     }
     Workspace *ws = NULL;
-    Source *formatted = command->kind == COMMAND_FMT ? &selection->workspace : NULL;
-    if (!workspace_at(program, folder, real, formatted, &ws)) {
+    if (!workspace_at(program, folder, real, &ws)) {
         return false;
     }
     if (!manifest_valid(&ws->manifest)) {
         manifest_errors(&ws->manifest, &program->diagnostics);
         return false;
     }
-    const bool single = command->kind == COMMAND_INTERPRET || command->kind == COMMAND_RUN ||
-                        (command->kind == COMMAND_BUILD && command->options.output);
-    const bool programs = single || command->kind == COMMAND_BUILD;
     Request **tail = out;
     Request *root = NULL;
     for (const Entry *e = ws->manifest.members; e; e = e->next) {
@@ -241,11 +225,12 @@ bool packages_for(Program *program, const Command *command, Selection *selection
         if (!member_at(program, ws, e->name, &member)) {
             return false;
         }
-        if (programs && (e->next || e != ws->manifest.members || strcmp(member, folder) != 0)) {
+        if (selection != ALL_PACKAGES &&
+            (e->next || e != ws->manifest.members || strcmp(member, folder) != 0)) {
             const char *main_path = join(arena, member, "src/main.hype");
             const PathKind main_kind = path_kind(arena, main_path);
             if (main_kind == PATH_ERROR) {
-                return file_problem(program, main_path, NULL);
+                return fail(program, main_path, NULL);
             }
             if (main_kind == PATH_MISSING) {
                 continue;
@@ -259,14 +244,14 @@ bool packages_for(Program *program, const Command *command, Selection *selection
         *tail = req;
         tail = &req->next;
     }
-    if (programs && !*out) {
-        return file_problem(program, path, "no member has a `src/main.hype`");
+    if (selection != ALL_PACKAGES && !*out) {
+        return fail(program, path, "no member has a `src/main.hype`");
     }
-    if (single && root) {
+    if (selection == ONE_PROGRAM && root) {
         *out = root;
         root->next = NULL;
     }
-    if (single && *out && (*out)->next) {
+    if (selection == ONE_PROGRAM && *out && (*out)->next) {
         Buffer *msg = &program->diagnostics;
         prefix(msg, path);
         write_string(msg, "several members have a program:");
@@ -285,6 +270,8 @@ static Module **module_add(Module **tail, Syntax syntax, const char *name) {
     Module *module = NEW(syntax.arena, Module, 1);
     *module = (Module){.syntax = NEW(syntax.arena, Syntax, 1), .name = name};
     *module->syntax = syntax;
+    lex(module->syntax);
+    module->root = parse(module->syntax, MODULE);
     *tail = module;
     return &module->next;
 }
@@ -301,7 +288,7 @@ static const char *real_path_in(Program *program, const Folder *folder, const ch
                                 const char *path) {
     const char *real = canonical(program->arena, path);
     if (!real) {
-        (void)file_problem(program, path, NULL);
+        (void)fail(program, path, NULL);
         return NULL;
     }
     // Some systems find `src` by a name in letters of another size.
@@ -313,7 +300,7 @@ static const char *real_path_in(Program *program, const Folder *folder, const ch
         i++;
     }
     if (want[i] || real[i]) {
-        (void)file_problem(
+        (void)fail(
             program, path,
             "this is a link, and a module has one path: what two packages share is a package of "
             "its own");
@@ -321,12 +308,7 @@ static const char *real_path_in(Program *program, const Folder *folder, const ch
     }
     return real;
 }
-static void parse_modules(const Package *package) {
-    for (Module *m = package->modules; m; m = m->next) {
-        m->root = parse(m->syntax, MODULE);
-    }
-}
-bool read_modules(Program *program, Package *package) {
+static bool modules(Program *program, Package *package) {
     Arena *arena = program->arena;
     const Folder above = {.real = package->real};
     Folder root = {.path = join(arena, package->folder, "src"), .name = ""};
@@ -338,7 +320,7 @@ bool read_modules(Program *program, Package *package) {
     for (const Folder *folder = &root; folder;) {
         Directory dir = {0};
         if (!directory_read(arena, folder->path, &dir)) {
-            return file_problem(program, folder->path, NULL);
+            return fail(program, folder->path, NULL);
         }
         Folder *children = NULL;
         Folder **end = &children;
@@ -347,11 +329,11 @@ bool read_modules(Program *program, Package *package) {
             const char *path = join(arena, folder->path, name);
             const size_t length = strlen(name);
             if (!utf8_valid((Text){name, length})) {
-                return file_problem(program, path, "the name is not UTF-8");
+                return fail(program, path, "the name is not UTF-8");
             }
             const PathKind kind = path_kind(program->arena, path);
             if (kind == PATH_ERROR || kind == PATH_MISSING) {
-                return file_problem(program, path, NULL);
+                return fail(program, path, NULL);
             }
             if (kind != PATH_DIRECTORY &&
                 (length <= 5 || strcmp(name + length - 5, ".hype") != 0)) {
@@ -359,7 +341,7 @@ bool read_modules(Program *program, Package *package) {
             }
             if (kind == PATH_DIRECTORY) {
                 if (folder->depth == 32) {
-                    return file_problem(program, path, "folders are nested too deep");
+                    return fail(program, path, "folders are nested too deep");
                 }
                 const char *real = real_path_in(program, folder, name, path);
                 if (!real) {
@@ -378,7 +360,7 @@ bool read_modules(Program *program, Package *package) {
             }
             const char *stem = copy_text(arena, (Text){name, length - 5});
             Syntax syntax = {0};
-            if (!read_source(program, path, &syntax)) {
+            if (!read_file(program, path, &syntax)) {
                 return false;
             }
             tail = module_add(tail, syntax, join(arena, folder->name, stem));
@@ -441,7 +423,7 @@ static bool unique_executable(Program *program, const Package *package, const ch
         const char *main_path = join(arena, folder, "src/main.hype");
         const PathKind kind = path_kind(arena, main_path);
         if (kind == PATH_ERROR) {
-            return file_problem(program, main_path, NULL);
+            return fail(program, main_path, NULL);
         }
         if (kind == PATH_MISSING) {
             continue;
@@ -453,7 +435,7 @@ static bool unique_executable(Program *program, const Package *package, const ch
             if (path_kind(arena, path) == PATH_MISSING) {
                 continue;
             }
-            if (!read_source(program, path, &other.syntax)) {
+            if (!read_file(program, path, &other.syntax)) {
                 return false;
             }
             if (!read_manifest(&other, MEMBER, &ws->manifest)) {
@@ -480,15 +462,9 @@ static bool unique_executable(Program *program, const Package *package, const ch
 const char *destination(Program *program, const Package *package) {
     Arena *arena = program->arena;
     const char *folder = package->workspace ? package->workspace->folder : package->folder;
-    const char *name = NULL;
-    if (program->mode == SHIPPED) {
-        name = executable_name(&package->manifest);
-        if (package->workspace && !unique_executable(program, package, name)) {
-            return NULL;
-        }
-    } else {
-        name = combine(arena, package->manifest.name, ".",
-                       program->mode == BENCHED ? "bench" : "test");
+    const char *name = executable_name(&package->manifest);
+    if (package->workspace && !unique_executable(program, package, name)) {
+        return NULL;
     }
     if (program->target.os == OS_WINDOWS) {
         name = combine(arena, name, ".exe", "");
@@ -498,7 +474,7 @@ const char *destination(Program *program, const Package *package) {
                 program->target.libc == MUSL ? "linux-musl" : target_os_name(program->target.os));
     return join(arena, join(arena, join(arena, folder, "build"), target), name);
 }
-void append_package(Program *program, Package *p) {
+static void append_package(Program *program, Package *p) {
     p->index = program->package_count++;
     if (program->last) {
         program->last->next = p;
@@ -517,16 +493,15 @@ static OpenPackage *open_package(Program *program, const char *folder, const cha
     Package *p = NEW(arena, Package, 1);
     *p = (Package){.folder = folder, .real = real, .built = parent == NULL};
     const char *path = join(arena, folder, "package.hype");
-    if (!read_source(program, path, &p->manifest.syntax) ||
+    if (!read_file(program, path, &p->manifest.syntax) ||
         !workspace_of(program, folder, real, &p->workspace)) {
         return NULL;
     }
     const Manifest *ws = p->workspace ? &p->workspace->manifest : NULL;
     read_manifest(&p->manifest, ws ? MEMBER : PACKAGE, ws && manifest_valid(ws) ? ws : NULL);
-    if (!read_modules(program, p)) {
+    if (!modules(program, p)) {
         return NULL;
     }
-    parse_modules(p);
     append_package(program, p);
     OpenPackage *open = NEW(arena, OpenPackage, 1);
     *open = (OpenPackage){p, p->manifest.dependencies, &p->imports, parent};
@@ -535,7 +510,7 @@ static OpenPackage *open_package(Program *program, const char *folder, const cha
 
 // The checker visits dependencies in stack order. Reading their manifests still
 // follows declaration order, including which path reports a failure first.
-bool order_packages(Program *program) {
+static bool order_packages(Program *program) {
     typedef struct {
         Package *package;
         bool ready;
@@ -583,24 +558,21 @@ bool order_packages(Program *program) {
     return true;
 }
 
-static bool load(Program *program, Request *request) {
+static bool load(Program *program, const char *folder) {
     Arena *arena = program->arena;
-    const char *folder = request->folder;
     const char *real = canonical(arena, folder);
     if (!real) {
-        return file_problem(program, folder, NULL);
+        return fail(program, folder, NULL);
     }
     Package *known = loaded(program, real);
     if (known) {
-        request->package = known;
         known->built = true;
         return true;
     }
-    OpenPackage *open = open_package(program, shown_folder(folder), real, NULL);
+    OpenPackage *open = open_package(program, shown(folder), real, NULL);
     if (!open) {
         return false;
     }
-    request->package = open->package;
     while (open) {
         const Dependency *d = open->dependency;
         if (!d) {
@@ -612,7 +584,7 @@ static bool load(Program *program, Request *request) {
         const char *path = join(arena, base, d->path);
         const char *resolved = canonical(arena, path);
         if (!resolved) {
-            return file_problem(program, path, NULL);
+            return fail(program, path, NULL);
         }
         Package *to = loaded(program, resolved);
         OpenPackage *next = open;
@@ -638,7 +610,7 @@ static bool load(Program *program, Request *request) {
     return true;
 }
 
-void embed_core(Program *program) {
+static void embed_core(Program *program) {
     Arena *arena = program->arena;
     Package *p = NEW(arena, Package, 1);
     *p = (Package){.folder = "hype.core", .real = "hype.core", .embedded = true};
@@ -655,13 +627,12 @@ void embed_core(Program *program) {
             tail = module_add(tail, syntax, name);
         }
     }
-    parse_modules(p);
     append_package(program, p);
 }
 
-static bool load_workspace(Program *program, Request *requests) {
-    for (Request *r = requests; r; r = r->next) {
-        if (!load(program, r)) {
+static bool load_workspace(Program *program, const Request *requests) {
+    for (const Request *r = requests; r; r = r->next) {
+        if (!load(program, r->folder)) {
             return false;
         }
     }
@@ -688,12 +659,12 @@ static bool load_workspace(Program *program, Request *requests) {
                 continue;
             }
             Manifest candidate = {0};
-            if (!read_source(program, path, &candidate.syntax)) {
+            if (!read_file(program, path, &candidate.syntax)) {
                 return false;
             }
             if (read_manifest(&candidate, MEMBER, NULL) && candidate.name &&
                 !strcmp(candidate.name, "hype.core")) {
-                if (!load(program, &(Request){.folder = folder})) {
+                if (!load(program, folder)) {
                     return false;
                 }
                 if (program->core) {
@@ -707,7 +678,7 @@ static bool load_workspace(Program *program, Request *requests) {
     return true;
 }
 
-bool load_packages(Program *program, Request *requests) {
+bool load_packages(Program *program, const Request *requests) {
     if (!load_workspace(program, requests)) {
         return false;
     }

@@ -62,7 +62,7 @@ Decisions:
   `Self.variants` and `v.fields` to store a node, read it back and print it. Refused: a generated file, a
   second source of the node list.
 - **It is held to the [bootstrap](../c/AGENTS.md) by what each prints**, in `cargo gate-self` and `cargo gate-changed`: the tree of a file, by
-  `hype syntax`, and a package's errors with its `Hir` or its `Mir`, by `check --dump hir` and
+  `hype syntax` and the C test tool `texts`, and a package's errors with its `Hir` or its `Mir`, by `check --dump hir` and
   `check --dump mir` of both, which no help names. On every case of the suites, the packages of the
   repository, this one among them, and changed copies of the cases. Refused: the expected files alone, which say
   nothing of a program with no case. Change both implementations and their shared cases together, as [`DESIGN.md`](../../docs/DESIGN.md#implementation) requires.
@@ -77,11 +77,11 @@ Decisions:
   change did not do.
 - **Passing structs by value is held to a C compiler**, by calls made at random both ways, each side reading every field. On Windows, whose machine has
   no `cc`, it is `rustc`, which passes a `#[repr(C)]` struct by the same rules.
-- **The interpreter is comptime's alone here.** A call of an external function ends the run. The bootstrap
-  answers those calls in `interpret` to test its backend.
-- **The tools share the same contract as the compiler in C except for compiler caching and backend optimization.** This includes [fetching](packages/AGENTS.md),
-  [formatting](fmt/AGENTS.md), [debug information](link/AGENTS.md), [testing and benchmarking](testing/AGENTS.md)
-  and the [language server](lsp/AGENTS.md).
+- **The interpreter is comptime's alone here.** A call of an external function ends the run. The C test tool `interpret`
+  answers those calls to test the backend.
+- **Only `build` and `check` are shared with the C compiler.** `hype` owns [fetching](packages/AGENTS.md),
+  [formatting](fmt/AGENTS.md), [debug information](link/AGENTS.md), [testing and benchmarking](testing/AGENTS.md),
+  the [language server](lsp/AGENTS.md), compiler caches and backend optimization. See [Implementation](../../docs/DESIGN.md#implementation).
 - **`fmt --stdin` tells a manifest from a module by what parses.** A text of comments alone is both, and is written
   alike. Where neither parses, the errors are of the one that got further, a module's where they are even, and name
   `<stdin>`. Refused: an option for it, or a file's name, which an editor would have to pass.

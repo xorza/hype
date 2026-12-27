@@ -116,16 +116,9 @@ impl Program {
         ended(command.args(["--target", target, &self.name]), &self.above)
     }
 
-    /// Has the compiler run it for `target`, which for `hype` is this machine.
+    /// Runs in the C test interpreter or through `hype run` on the host.
     pub(crate) fn run_by(&self, asked: Compiler, target: &str) -> Command {
-        let mut command = asked.command();
-        match asked {
-            Compiler::InC => _ = command.args(["interpret", "--target", target]),
-            Compiler::InHype => {
-                assert_eq!(target, *HOST);
-                command.arg("run");
-            }
-        }
+        let mut command = asked.runner(target);
         command.arg(&self.name);
         command
     }

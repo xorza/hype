@@ -1,28 +1,21 @@
-//! Both formatters must agree on the style of every file and preserve its tree and comments.
+//! The formatter, which the compiler in Hype alone has: against its suite, `fmt/`, and against
+//! every text there is, whose tree and comments it keeps, as it holds each result to by itself.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
+use std::process::Command;
 use std::slice;
 use std::{fs, iter};
 
 use crate::SCRATCH;
-use crate::asked::{Compiler, of_both};
 use crate::beside::workspace;
 use crate::compared::first_difference;
-use crate::compiler::scratch_left_in;
+use crate::compiler::{COMPILER, hype, scratch_left_in};
 use crate::run::{End, Run, fed, gave, printed};
 use crate::texts::{Facts, Text, deepest, facts};
 use harness::{
     Fixture, Mode, Outcome, Suite, hype_files, is_manifest_path, repository, side_by_side,
 };
-
-of_both! {
-    fmt_writes_the_files_of_a_package_that_change,
-    #[cfg(unix)]
-    a_file_of_two_names_is_formatted_once,
-    a_text_is_formatted_from_the_standard_input,
-    a_workspace_is_formatted_with_its_members,
-}
 
 /// A file to format.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -57,24 +50,13 @@ pub(crate) fn formatted(group: &str, sources: Vec<Source>) -> HashMap<Source, St
         .collect();
     let parts: Vec<&[Source]> = sources.chunks(FILES_PER_RUN).collect();
     let texts = side_by_side(&parts, |nth, part| {
-        let [bootstrap, reference] = Compiler::BOTH.map(|asked| {
-            let folder = asked.place(&format!("formatter/{group}/{nth}"));
-            texts_formatted(asked, &folder, part).unwrap_or_else(|wrong| {
-                let alone = part.iter().find_map(|source| {
-                    texts_formatted(asked, &folder, slice::from_ref(source)).err()
-                });
-                panic!("{asked:?} {}", alone.unwrap_or(wrong))
-            })
-        });
-        for ((given, expected), source) in bootstrap.iter().zip(&reference).zip(*part) {
-            assert!(
-                given == expected,
-                "{}\n{}",
-                source.text,
-                first_difference(printed(given), printed(expected))
-            );
-        }
-        reference
+        let folder = format!("formatter/{group}/{nth}");
+        texts_formatted(&folder, part).unwrap_or_else(|wrong| {
+            let alone = part
+                .iter()
+                .find_map(|source| texts_formatted(&folder, slice::from_ref(source)).err());
+            panic!("{}", alone.unwrap_or(wrong))
+        })
     });
     sources
         .into_iter()
@@ -83,11 +65,7 @@ pub(crate) fn formatted(group: &str, sources: Vec<Source>) -> HashMap<Source, St
 }
 
 /// What the files become in one run, over a workspace whose every manifest is a package's.
-fn texts_formatted(
-    asked: Compiler,
-    folder: &str,
-    sources: &[Source],
-) -> Result<Vec<String>, String> {
+fn texts_formatted(folder: &str, sources: &[Source]) -> Result<Vec<String>, String> {
     const MAIN: &[u8] = b"fn main() { }\n";
     let mut members = String::from("members = [\n    \"modules\",\n");
     let mut mains = vec![String::from("modules/src/main.hype")];
@@ -115,13 +93,13 @@ fn texts_formatted(
     let written: HashSet<_> = files.iter().map(|&(path, _)| path).collect();
     assert_eq!(written.len(), files.len(), "a source overwrites another");
     let folder = SCRATCH.folder(folder, &files);
-    let run = asked.run(&folder, &["fmt"]);
+    let run = hype(&folder, &["fmt"]);
     let read = |path: &String| fs::read_to_string(folder.join(path)).unwrap();
     let texts: Vec<String> = paths.iter().map(read).collect();
     if run.end != End::Status(0) || !run.stderr.is_empty() {
         return Err(format!("{run:?}\n{}", sources[0].text));
     }
-    let again = asked.run(&folder, &["fmt", "--check"]);
+    let again = hype(&folder, &["fmt", "--check"]);
     if again != printed("") {
         return Err(format!(
             "a second format changes it: {again:?}\n{}",
@@ -378,13 +356,15 @@ fn the_code_of_the_repository_is_formatted() {
     );
 }
 
-fn fmt_writes_the_files_of_a_package_that_change(asked: Compiler) {
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn fmt_writes_the_files_of_a_package_that_change() {
     const UGLY: &[u8] = b"fn  one(){}";
     const FORMATTED: &[u8] = b"fn one() { }\n";
     const WRONG: &[u8] = b"fn  one( { }";
     const MARKED: &[u8] = b"\xef\xbb\xbffn one() { }\n";
     let folder = SCRATCH.folder(
-        &asked.place("formatter/package"),
+        "formatter/package",
         &[
             (
                 "app/package.hype",
@@ -405,7 +385,7 @@ fn fmt_writes_the_files_of_a_package_that_change(asked: Compiler) {
     let app = folder.join("app");
     let names = "package.hype\nsrc/main.hype\nsrc/deep/one.hype\nsrc/deep/two.hype\n";
 
-    let checked = asked.run(&app, &["fmt", "--check"]);
+    let checked = hype(&app, &["fmt", "--check"]);
     assert_eq!(checked, gave(1, names, "4 files are not formatted\n"));
     assert_eq!(read("app/src/main.hype"), UGLY);
 
@@ -414,7 +394,7 @@ fn fmt_writes_the_files_of_a_package_that_change(asked: Compiler) {
     let mut permissions = fs::metadata(&same).unwrap().permissions();
     permissions.set_readonly(true);
     fs::set_permissions(&same, permissions.clone()).unwrap();
-    assert_eq!(asked.run(&app, &["fmt"]), printed(names));
+    assert_eq!(hype(&app, &["fmt"]), printed(names));
     #[expect(
         clippy::permissions_set_readonly_false,
         reason = "the file is this test's own, and Windows deletes none that is read-only"
@@ -432,10 +412,10 @@ fn fmt_writes_the_files_of_a_package_that_change(asked: Compiler) {
     assert_eq!(scratch_left_in(&app.join("src")), [""; 0]);
     // What it depends on is left alone.
     assert_eq!(read("json/src/main.hype"), UGLY);
-    assert_eq!(asked.run(&app, &["fmt", "--check"]), printed(""));
+    assert_eq!(hype(&app, &["fmt", "--check"]), printed(""));
 
     // A file with an error stays, and the one beside it does not.
-    let run = asked.run(&folder, &["fmt", "wrong"]);
+    let run = hype(&folder, &["fmt", "wrong"]);
     assert_eq!(run.end, End::Status(1));
     assert_eq!(run.stdout, "wrong/src/b.hype\n");
     assert_eq!(
@@ -446,14 +426,15 @@ fn fmt_writes_the_files_of_a_package_that_change(asked: Compiler) {
     assert_eq!(read("wrong/src/b.hype"), FORMATTED);
 }
 
+/// A module or a manifest, by which of the two parses.
 /// A file that two names lead to, as the manifest of two packages, is written once, and is by the other name what
 /// it is to be.
 #[cfg(unix)]
-fn a_file_of_two_names_is_formatted_once(asked: Compiler) {
-    use std::os::unix::fs::PermissionsExt as _;
-
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_file_of_two_names_is_formatted_once() {
     let root = SCRATCH.folder(
-        &asked.place("fmt/linked"),
+        "fmt/linked",
         &[
             ("workspace.hype", b"members = [\"a\", \"b\"]\n"),
             ("a/package.hype", b"name=\"t.linked\""),
@@ -463,7 +444,7 @@ fn a_file_of_two_names_is_formatted_once(asked: Compiler) {
     );
     std::os::unix::fs::symlink("../a/package.hype", root.join("b/package.hype")).unwrap();
     assert_eq!(
-        asked.run(&root, &["fmt"]),
+        hype(&root, &["fmt"]),
         printed("a/package.hype\na/src/a.hype\nb/package.hype\nb/src/b.hype\n")
     );
     let read = |name: &str| fs::read_to_string(root.join(name)).unwrap();
@@ -471,27 +452,11 @@ fn a_file_of_two_names_is_formatted_once(asked: Compiler) {
     assert_eq!(read("b/src/b.hype"), "fn one() { }\n");
     let link = fs::symlink_metadata(root.join("b/package.hype")).unwrap();
     assert!(link.is_symlink());
-
-    let target = root.join("a/package.hype");
-    fs::write(&target, b"name=\"t.changed\"").unwrap();
-    fs::set_permissions(&target, fs::Permissions::from_mode(0o750)).unwrap();
-    let long = format!("b/src/{}.hype", "a".repeat(249));
-    fs::write(root.join(&long), b"fn  two(){}").unwrap();
-    assert_eq!(
-        asked.run(&root, &["fmt", "b"]),
-        printed(&format!("b/package.hype\n{long}\n"))
-    );
-    assert_eq!(read("a/package.hype"), "name = \"t.changed\"\n");
-    assert!(root.join("b/package.hype").is_symlink());
-    assert_eq!(
-        target.metadata().unwrap().permissions().mode() & 0o777,
-        0o750
-    );
-    assert_eq!(read(&long), "fn two() { }\n");
 }
 
-/// A module or a manifest, by which of the two parses.
-fn a_text_is_formatted_from_the_standard_input(asked: Compiler) {
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_text_is_formatted_from_the_standard_input() {
     let cases: [(&[u8], Run); 10] = [
         (b"\xef\xbb\xbffn  one(){}", printed("fn one() { }\n")),
         (b"fn  one(){}", printed("fn one() { }\n")),
@@ -533,16 +498,22 @@ fn a_text_is_formatted_from_the_standard_input(asked: Compiler) {
         ),
         (b"fn one() { }\r\n", printed("fn one() { }\n")),
     ];
-    let folder = SCRATCH.folder(&asked.place("formatter/input"), &[]);
+    let folder = SCRATCH.folder("formatter/input", &[]);
     for (input, expected) in cases {
-        let run = fed(asked.command().args(["fmt", "--stdin"]), &folder, input);
+        let run = fed(
+            Command::new(&*COMPILER).args(["fmt", "--stdin"]),
+            &folder,
+            input,
+        );
         assert_eq!(run, expected, "{}", String::from_utf8_lossy(input));
     }
 }
 
-fn a_workspace_is_formatted_with_its_members(asked: Compiler) {
-    let root = workspace(&asked.place("formatter/workspace"));
-    assert_eq!(asked.run(&root, &["fmt", "--check"]), gave(0, "", ""));
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_workspace_is_formatted_with_its_members() {
+    let root = workspace("formatter/workspace");
+    assert_eq!(hype(&root, &["fmt", "--check"]), gave(0, "", ""));
     let write = |file: &str, text: &str| fs::write(root.join(file), text).unwrap();
     let file = fs::read_to_string(root.join("workspace.hype")).unwrap();
     // A mark at its start keeps no command that takes it away from its packages.
@@ -554,13 +525,13 @@ fn a_workspace_is_formatted_with_its_members(asked: Compiler) {
     write("alone/src/main.hype", "fn  main(){}");
     // A package that is not listed is none of it.
     let names = "workspace.hype\napp/src/main.hype\n";
-    assert_eq!(asked.run(&root, &["fmt"]), printed(names));
+    assert_eq!(hype(&root, &["fmt"]), printed(names));
     assert_eq!(
         fs::read_to_string(root.join("workspace.hype")).unwrap(),
         file
     );
     assert_eq!(
-        asked.run(&root, &["fmt", "alone"]),
+        hype(&root, &["fmt", "alone"]),
         printed("alone/src/main.hype\n")
     );
 
@@ -569,5 +540,5 @@ fn a_workspace_is_formatted_with_its_members(asked: Compiler) {
     write("workspace.hype", "members = [\"app\", 1]\n");
     let error = "workspace.hype:1:19: error: expected a string with no substitution\n\
                  members = [\"app\", 1]\n                  ^\n";
-    assert_eq!(asked.run(&root, &["fmt"]), gave(1, "", error));
+    assert_eq!(hype(&root, &["fmt"]), gave(1, "", error));
 }

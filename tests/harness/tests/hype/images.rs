@@ -45,8 +45,18 @@ fn an_executable_states_what_it_needs(asked: Compiler) {
             },
         };
         assert_eq!(Executable::stated(&file), expected, "{target}");
-        let id = if target == WINDOWS {
+        if target == WINDOWS {
             assert!(Executable::read(&file).section("rsrc").is_none());
+        }
+        if asked == Compiler::InC {
+            assert!(
+                Executable::read(&file).section("symtab").is_none(),
+                "{target}"
+            );
+            assert!(!file.windows(4).any(|s| s == b"RSDS"), "{target}");
+            continue;
+        }
+        let id = if target == WINDOWS {
             let (id, age, pdb) = Executable::pdb_record(&file);
             assert_eq!(age, 1);
             assert_eq!(pdb, "stated.pdb");

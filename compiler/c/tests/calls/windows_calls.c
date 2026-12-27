@@ -4,10 +4,11 @@
 
 static uint32_t windows_error(CallError error) {
     static const uint32_t codes[] = {
-        [IO_NOT_FOUND] = 2,     [IO_NOT_FOLDER] = 3, [IO_TOO_MANY] = 4,  [IO_NOT_PERMITTED] = 5,
-        [IO_IS_FOLDER] = 5,     [IO_NO_ACCESS] = 5,  [IO_BAD_FILE] = 6,  [IO_NO_MORE] = 18,
-        [IO_EXISTS] = 80,       [IO_NO_SPACE] = 112, [IO_INVALID] = 123, [IO_PIPE] = 232,
-        [IO_BAD_ADDRESS] = 998, [IO_FAILED] = 1117,
+        [IO_NOT_FOUND] = 2,       [IO_NOT_FOLDER] = 3,    [IO_TOO_MANY] = 4,
+        [IO_NOT_PERMITTED] = 5,   [IO_IS_FOLDER] = 5,     [IO_NO_ACCESS] = 5,
+        [IO_BAD_FILE] = 6,        [IO_NO_MORE] = 18,      [IO_EXISTS] = 80,
+        [IO_NO_SPACE] = 112,      [IO_INVALID] = 123,     [IO_PIPE] = 232,
+        [IO_NAME_TOO_LONG] = 206, [IO_BAD_ADDRESS] = 998, [IO_FAILED] = 1117,
     };
     assert((size_t)error < sizeof(codes) / sizeof(*codes));
     assert(codes[error]);

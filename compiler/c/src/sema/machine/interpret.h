@@ -11,10 +11,6 @@ enum {
     STEP_BYTES = 64
 };
 
-// What `interpret` ends with where the program panics, as an executable does, and where it does
-// what no rule of the language gives a meaning.
-enum { PANICKED_STATUS = 101, UNDEFINED_STATUS = 102 };
-
 typedef struct {
     enum { FINISHED, PANICKED, NO_EXTERNAL, INVALID_REFERENCE, OUT_OF_STEPS, CALL_LIMIT } status;
     const Function *function;
@@ -39,6 +35,4 @@ typedef struct {
     bool (*answer)(void *context, External call, Word *result);
 } Externals;
 Storage *constant_storage(Machine *machine);
-Execution evaluate_constant(Checked *checked, const Function *entry);
-// Runs the program and gives its status, with what is wrong with it among the diagnostics.
-int interpret(const Checked *checked, const Externals *externals);
+Execution evaluate_mir(Checked *checked, const Function *entry, const Externals *externals);

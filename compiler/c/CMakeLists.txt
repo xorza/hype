@@ -18,7 +18,6 @@ add_library(frontend OBJECT
     src/source/text.c
     src/source/source.c
     src/syntax/token.c
-    src/syntax/dump.c
     src/syntax/lexer.c
     src/syntax/parser.c
     src/syntax/expression.c
@@ -47,7 +46,7 @@ add_custom_command(OUTPUT core.inc
     DEPENDS embed "${core}/package.hype" ${sources}
     VERBATIM)
 
-add_library(host_io OBJECT src/driver/input.c src/driver/directory.c src/driver/process.c)
+add_library(host_io OBJECT src/driver/input.c src/driver/directory.c)
 target_link_libraries(host_io PRIVATE frontend checks)
 if(WIN32)
     target_sources(host_io PRIVATE src/driver/windows.c)
@@ -67,16 +66,10 @@ if(WIN32)
 else()
     find_package(Threads REQUIRED)
     target_link_libraries(host_io PUBLIC Threads::Threads)
-    target_sources(host_io PRIVATE src/driver/unix.c src/driver/unix_process.c)
-    # posix_spawn_file_actions_addchdir_np changes the child's folder without changing ours.
-    set_source_files_properties(src/driver/unix_process.c PROPERTIES COMPILE_DEFINITIONS _GNU_SOURCE)
+    target_sources(host_io PRIVATE src/driver/unix.c)
     target_compile_definitions(host_io PRIVATE _XOPEN_SOURCE=700)
     if(APPLE)
-        target_sources(host_io PRIVATE src/driver/macos_processors.c)
         target_compile_definitions(host_io PRIVATE _DARWIN_C_SOURCE)
-    else()
-        target_sources(host_io PRIVATE src/driver/linux_processors.c)
-        set_source_files_properties(src/driver/linux_processors.c PROPERTIES COMPILE_DEFINITIONS _GNU_SOURCE)
     endif()
 endif()
 
@@ -184,27 +177,6 @@ add_library(compiler OBJECT
     src/sema/machine/storage.c
     src/sema/machine/operands.c
     src/sema/machine/interpret.c
-    src/driver/calls/system.c
-    src/driver/calls/start.c
-    src/driver/calls/linux_calls.c
-    src/driver/calls/mac_calls.c
-    src/driver/calls/windows_calls.c
-    src/fmt/chain.c
-    src/fmt/expression.c
-    src/fmt/formatter.c
-    src/fmt/item.c
-    src/fmt/layout.c
-    src/fmt/list.c
-    src/fmt/names.c
-    src/fmt/printer.c
-    src/fmt/runs.c
-    src/fmt/verify.c
-    src/driver/command.c
-    src/driver/format_run.c
-    src/driver/testing.c
-    src/driver/cases.c
-    src/driver/benches.c
-    src/driver/bench_report.c
     src/driver/prepare.c
     src/driver/program.c
     src/target/host.c
@@ -214,7 +186,7 @@ target_link_libraries(compiler PRIVATE frontend checks)
 # Apart from the rest, as the test of what they encode is built with their files.
 add_library(encoders OBJECT src/codegen/arm.c src/codegen/arm_ops.c src/codegen/x86.c)
 target_link_libraries(encoders PRIVATE frontend checks)
-add_executable(bootstrap-c src/driver/main.c)
+add_executable(bootstrap-c src/driver/main.c src/driver/command.c)
 target_link_libraries(bootstrap-c PRIVATE compiler encoders host_io frontend checks)
 if(UNIX)
     # The host C library provides the C99 math functions in libm.
@@ -223,18 +195,30 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(interpret tests/interpret.c
+        tests/calls/system.c
+        tests/calls/start.c
+        tests/calls/linux_calls.c
+        tests/calls/mac_calls.c
+        tests/calls/windows_calls.c)
+    if(WIN32)
+        target_sources(interpret PRIVATE tests/calls/windows.c)
+    else()
+        target_sources(interpret PRIVATE tests/calls/unix.c)
+        target_compile_definitions(interpret PRIVATE _XOPEN_SOURCE=700)
+        if(APPLE)
+            target_compile_definitions(interpret PRIVATE _DARWIN_C_SOURCE)
+        endif()
+    endif()
+    target_link_libraries(interpret PRIVATE compiler encoders host_io frontend checks)
     add_executable(fixture tests/fixture.c tests/told.c)
     target_link_libraries(fixture PRIVATE host_io frontend checks)
-    add_executable(corpus tests/corpus.c tests/told.c)
+    add_executable(corpus tests/corpus.c tests/dump.c tests/told.c)
     target_link_libraries(corpus PRIVATE host_io frontend checks)
-    add_executable(texts tests/texts.c)
+    add_executable(texts tests/texts.c tests/dump.c)
     target_link_libraries(texts PRIVATE host_io frontend checks)
     add_executable(encoding_test tests/encoding_test.c tests/encoding_arm.c tests/encoding_x86.c)
     target_link_libraries(encoding_test PRIVATE compiler host_io frontend checks)
-    add_executable(report_test tests/report_test.c)
-    target_link_libraries(report_test PRIVATE compiler encoders host_io frontend checks)
-    add_test(NAME report COMMAND report_test BUILD_DEPENDS report_test)
-    set_tests_properties(report PROPERTIES TIMEOUT 5)
     add_executable(float_test tests/float_test.c)
     target_link_libraries(float_test PRIVATE compiler encoders host_io frontend checks)
     add_test(NAME float COMMAND float_test BUILD_DEPENDS float_test)
@@ -243,13 +227,6 @@ if(BUILD_TESTING)
     target_link_libraries(intern_test PRIVATE compiler encoders host_io frontend checks)
     add_executable(path_test tests/path_test.c)
     target_link_libraries(path_test PRIVATE host_io frontend checks)
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        add_executable(processors_test tests/linux_processors.c)
-        target_compile_definitions(processors_test PRIVATE _GNU_SOURCE)
-        target_link_libraries(processors_test PRIVATE host_io frontend checks)
-        add_test(NAME processors COMMAND processors_test BUILD_DEPENDS processors_test)
-        set_tests_properties(processors PROPERTIES TIMEOUT 5)
-    endif()
     add_test(NAME path COMMAND path_test BUILD_DEPENDS path_test)
     set_tests_properties(path PROPERTIES TIMEOUT 5)
     # A file of `core` whose name the tool does not take.
@@ -303,9 +280,10 @@ if(BUILD_TESTING)
     function(program_test suite name script)
         add_test(NAME "${suite}.${name}"
             COMMAND "${CMAKE_COMMAND}" "-Dcompiler=$<TARGET_FILE:bootstrap-c>" "-Dnative=${native}"
+                    "-Dinterpreter=$<TARGET_FILE:interpret>"
                     "-Dfixture=$<TARGET_FILE:fixture>" "-Dhost=${host}" "-Dsuite=${suite}" "-Dname=${name}"
                     ${ARGN} -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/${script}.cmake"
-            BUILD_DEPENDS bootstrap-c fixture "tests/${script}.cmake")
+            BUILD_DEPENDS bootstrap-c interpret fixture "tests/${script}.cmake")
         set_tests_properties("${suite}.${name}" PROPERTIES TIMEOUT 60)
     endfunction()
     foreach(suite IN ITEMS check mir run build interpret target)

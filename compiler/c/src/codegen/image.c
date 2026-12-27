@@ -1,6 +1,5 @@
 #include "image.h"
 #include "base/bytes.h"
-#include "base/sha256.h"
 #include "sema/resolve/scope.h"
 #include <assert.h>
 #include <stdlib.h>
@@ -338,25 +337,7 @@ static bool reachable_functions(const Checked *checked, Reached *reached, Runtim
     return true;
 }
 
-void identify(Buffer *image, size_t at) {
-    enum { PIECE_SIZE = 1024 * 1024, DIGEST_SIZE = 32 };
-    const size_t pieces = (image->length + PIECE_SIZE - 1) / PIECE_SIZE;
-    unsigned char *hashes = NEW(image->arena, unsigned char, pieces *DIGEST_SIZE);
-    const unsigned char *bytes = (const unsigned char *)image->data;
-    for (size_t i = 0; i < pieces; ++i) {
-        const size_t offset = i * PIECE_SIZE;
-        const size_t left = image->length - offset;
-        sha256(bytes + offset, left < PIECE_SIZE ? left : PIECE_SIZE, hashes + i * DIGEST_SIZE);
-    }
-    unsigned char id[DIGEST_SIZE];
-    sha256(hashes, pieces * DIGEST_SIZE, id);
-    id[6] = (unsigned char)((id[6] & 15U) | 0x30U);
-    id[8] = (unsigned char)((id[8] & 63U) | 0x80U);
-    assert(at + BUILD_ID_SIZE <= image->length);
-    memcpy(image->data + at, id, BUILD_ID_SIZE);
-}
-
-bool executable(const Checked *checked, Text name, Buffer *image) {
+bool executable(const Checked *checked, Buffer *image) {
     Program *p = checked->program;
     const Target t = p->target;
     Buffer *error = &p->diagnostics;
@@ -384,7 +365,7 @@ bool executable(const Checked *checked, Text name, Buffer *image) {
             }
         }
     }
-    Link link = {.checked = checked, .reachable = reached.seen, .name = name};
+    Link link = {.checked = checked, .reachable = reached.seen};
     if (!system_imports(checked, &reached, &link.imports)) {
         return false;
     }

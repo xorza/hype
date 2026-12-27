@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 4.5)
 # A folder includes nothing of one that stands after it here, so no two of them need each other.
-set(layers base source target syntax fmt manifest sema codegen driver)
+set(layers base source target syntax manifest sema codegen driver)
 set(above "")
 set(seen 0)
 set(wrong "")

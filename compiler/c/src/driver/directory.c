@@ -80,6 +80,9 @@ void io_reason(Buffer *out, int error) {
     case EPIPE:
         write_string(out, "the pipe is closed");
         break;
+    case ENAMETOOLONG:
+        write_string(out, "not a valid path");
+        break;
     case EINVAL:
         write_string(out, "not a valid argument");
         break;
@@ -120,7 +123,7 @@ static bool make_folder(Arena *arena, const char *path) {
     return false;
 }
 
-bool make_folders(Arena *arena, const char *folder) {
+static bool make_folders(Arena *arena, const char *folder) {
     if (!*folder || make_folder(arena, folder)) {
         return true;
     }

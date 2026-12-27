@@ -12,10 +12,10 @@ is a case. The file beside it holds the expected result, with its extension nami
 - **`ir/`** — a program and its functions in the optimizing backend's intermediate form, `.ir`, for `hype` alone. It is for `aarch64-linux`, and a case that the builder makes otherwise for another target
   has that in a file besides, as `.x86_64-linux.ir`.
 - **`run/`** — a program that compiles, and what it gives however it runs, `.out`: what it prints,
-  what is said of how it ended, and the status. Where a library or system call is unavailable to the interpreter on x86-64 Linux, `.interpret` holds its exact diagnostic. Both compilers still run the executable against `.out`.
+  what is said of how it ended, and the status. Where a library or system call is unavailable to the interpreter on x86-64 Linux, `.interpret` holds its exact diagnostic. The harness runs both compilers' executables against `.out`.
 - **`target/`** — a program whose result is its target's, a part of the `.out` for each.
 - **`build/`** — a program that is no executable, and what `build` says of it, `.out`.
-- **`interpret/`** — what the bootstrap meets in `interpret`, such as the stack limit, `.out`,
+- **`interpret/`** — what the C test interpreter reports, such as the stack limit, `.out`,
   for `aarch64-linux`, whose system call numbers a case holds. Its status is 102 where the program does what has no meaning.
 - **`packages/`** — whole packages as they lie on a disk, which a test names one by one.
 
@@ -49,11 +49,11 @@ Decisions:
 
 - **The extension says who must match a file.** `.out` is the language's: each compiler that builds
   the program gives it. `.err` is the same diagnostic from each compiler that reads the case.
-  Both compilers print the same `.ast`, `.hir` and `.mir` dumps, which the bootstrap writes when they are blessed.
+  The C test tool `texts` supplies `.ast`, and `bootstrap-c check` supplies `.hir` and `.mir`. The compiler in Hype must agree.
 - **A place in the library is `LL:COL` in an expectation**, as [rustc's tests](https://rustc-dev-guide.rust-lang.org/tests/ui.html#normalization)
   have those in its own. Refused: the numbers, by which a line added to the library changes the file beside each case that names a later one.
   Cost: a wrong line in the library is found only where a run of one compiler is held to that of the other.
-- **One corpus for both compilers.** Shared commands, manifests and language features take the same expectations. Only `hype` has compiler cache and optimizer tests.
+- **One corpus for both compilers.** Both compilers share expectations for `build`, `check`, manifests and the language. The other commands belong to `hype` alone.
   Both compilers take every file of each package, including the complete workspace and the library.
 - **One folder at the root, a suite a stage**, as rustc keeps
   [its suites](https://rustc-dev-guide.rust-lang.org/tests/compiletest) in `tests/`. `cases/` holds them alone, so what else

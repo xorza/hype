@@ -1,6 +1,6 @@
 # fmt
 
-Decisions of the one style and of the formatters that write it.
+Decisions of the one style and of the formatter in Hype that writes it.
 
 ## The style
 

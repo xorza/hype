@@ -54,18 +54,14 @@ fn check() {
     }
 }
 
-/// Holds each case of a suite to what `bootstrap` gives for it, run with `args` before the
-/// package's name.
-fn check_programs(suite: Suite, args: &[&str]) {
-    // A folder a command, as two tests may run a case at one time.
-    let folder = format!("{}_{}", suite.name(), args[0]);
-    library_beside(&folder);
+fn check_programs(suite: Suite, run: impl Fn(&Program) -> Run + Sync) {
+    let folder = suite.name();
+    library_beside(folder);
     suite.corpus().check(Mode::from_env(), |case, text| {
-        let Program { above, name } = Program::of_case(&folder, case, text);
-        let args: Vec<&str> = args.iter().copied().chain([name.as_str()]).collect();
+        let program = Program::of_case(folder, case, text);
         vec![Outcome {
             extension: "out",
-            text: transcript(bootstrap(&above, &args)),
+            text: transcript(run(&program)),
         }]
     });
 }
@@ -89,10 +85,12 @@ fn run() {
 /// target: the number of a system call in one is aarch64's.
 #[test]
 fn interpret() {
-    check_programs(
-        Suite::Interpret,
-        &["interpret", "--target", "aarch64-linux"],
-    );
+    check_programs(Suite::Interpret, |program| {
+        ended(
+            &mut program.run_by(Compiler::InC, "aarch64-linux"),
+            &program.above,
+        )
+    });
 }
 
 /// The programs whose result is their target's: each is built for every target and, where
@@ -144,7 +142,9 @@ fn target() {
 #[test]
 fn build() {
     for (target, _) in TARGETS {
-        check_programs(Suite::Build, &["build", "--target", target]);
+        check_programs(Suite::Build, |program| {
+            program.build_for(Compiler::InC, target)
+        });
     }
 }
 
@@ -183,7 +183,7 @@ fn run_interpreted() {
 fn the_examples_run() {
     let examples = repository().join("examples");
     assert_eq!(
-        bootstrap(&examples, &["interpret", "tour"]),
+        Compiler::InC.run_program(&examples, &["tour"]),
         Run {
             end: End::Status(0),
             // 6, 3, 10, 5, 16, 8, 4, 2, 1. The room is 4 + 2 by 3 + 2, and 5 * 5 <= 30 < 6 * 6. The shapes
@@ -198,7 +198,7 @@ fn the_examples_run() {
         }
     );
     assert_eq!(
-        bootstrap(&examples, &["interpret", "overflow"]),
+        Compiler::InC.run_program(&examples, &["overflow"]),
         Run {
             end: End::Status(101),
             // 27 * 3 + 1 is 82, its half 41, 41 * 3 + 1 is 124, and 47 * 3 is 141.
@@ -292,16 +292,12 @@ fn ir() {
     });
 }
 
+/// Those of the library, of the compiler in Hype and of the examples.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn the_packages_of_the_repository_pass_their_tests() {
-    packages_pass_their_tests(Compiler::InHype);
-}
-
-/// Those of the library, of the compiler in Hype and of the examples.
-pub(crate) fn packages_pass_their_tests(asked: Compiler) {
-    let above = repository_beside(&asked.place("self-tests"));
-    let run = asked.run(&above, &["test"]);
+    let above = repository_beside("self-tests");
+    let run = hype(&above, &["test"]);
     assert_eq!(run.end, End::Status(0), "{}{}", run.stdout, run.stderr);
     assert!(!run.stderr.contains(": warning: "), "{}", run.stderr);
     // A test that no longer runs is no failure of its own.

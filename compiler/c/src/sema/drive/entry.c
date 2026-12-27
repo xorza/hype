@@ -6,6 +6,12 @@
 #include "sema/types/instance.h"
 #include <string.h>
 
+typedef struct {
+    const char *name;
+    Function *start;
+    uint32_t count;
+    bool draws;
+} Test;
 typedef struct Start Start;
 struct Start {
     Type *implementations;
@@ -100,7 +106,6 @@ static bool defaults(Checker *c, const Function *f, const char *entry, Span at, 
                 continue;
             }
         }
-        start->test.has_effects = true;
         if (use->trait->initial) {
             start->implementations[i] = use->trait->initial->header.args.args[0].type;
         } else {
@@ -524,9 +529,8 @@ static Function *start_entry(Checked *checked, Function *entry) {
         g.args[j].type = entry->start->implementations[j];
     }
     Function *called = instance(checked, entry, g);
-    const Tag kind = checked->program->mode == BENCHED ? V_BENCH : V_TEST;
     if (test &&
-        (!entry->package->built || !test_present(entry) || tag_of(entry->node, R_KIND) != kind)) {
+        (!entry->package->built || !test_present(entry) || tag_of(entry->node, R_KIND) != V_TEST)) {
         return NULL;
     }
     const char *name = test ? combine(arena, entry->name, ".start", "") : "start";
@@ -586,7 +590,6 @@ static void start_tests(Checked *checked, const Test *runs, size_t count) {
     }
     Builder b;
     Function *start = begin(&b, checked, first, "tests.start", primitive("u8"));
-    first->package->test_entry = start;
     Operand yes = storage(&b, select->result);
     BasicBlock *done = fresh(&b);
     for (size_t i = 0; i < count; ++i) {
@@ -667,11 +670,7 @@ void start_entries(Checked *checked) {
     for (size_t i = 0; i < count; ++i) {
         const TestRuns part = packages[i];
         if (part.count) {
-            Test *run = &runs[part.first];
-            Package *p = run->start->package;
-            p->tests = run;
-            p->test_count = part.count;
-            start_tests(checked, run, part.count);
+            start_tests(checked, &runs[part.first], part.count);
         }
     }
 }

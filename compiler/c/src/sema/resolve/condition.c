@@ -23,6 +23,7 @@ struct FollowedFacts {
     BuildFacts facts;
     bool known, too_long;
 };
+enum { SHIPPED, TESTED, BENCHED, MODE_COUNT };
 enum { BUILD_COUNT = (OS_WINDOWS + 1) * (ARCH_X86_64 + 1) * MODE_COUNT, ASKED_MAX = 16 };
 static const unsigned all_builds = (1U << (unsigned)BUILD_COUNT) - 1U;
 typedef enum { BUILT_FOR, ON_OS, ON_ARCH } Selection;

@@ -15,7 +15,7 @@ change whenever a better way is found, with no notice and no way to keep the old
 
 ## Build
 
-The compilers in C and Hype share [one specification](docs/DESIGN.md#implementation). Only `hype` caches compiler results and optimizes generated code. [Work on parity](docs/roadmap.md#compiler-parity) is in progress.
+Both compilers implement [one language](docs/DESIGN.md#implementation). The C compiler supports only `build` and `check` on local sources. Use `hype` for the rest of the toolchain.
 The C compiler builds the first `hype`, which then builds itself into
 `build/<arch>-<os>/`. The [bootstrap](compiler/c/AGENTS.md) uses only the host C library and system APIs. With
 CMake 4.5 or newer, TinyCC and Make, run from the repository root

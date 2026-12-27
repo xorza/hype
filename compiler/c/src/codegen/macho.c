@@ -27,7 +27,7 @@ typedef struct {
 } Header;
 typedef struct {
     size_t text_start, text_end, slots, data_end, linkedit, symbols, indirect;
-    size_t local_count, state;
+    size_t state;
     uint16_t macos;
     Imports api;
     Range names, signature;
@@ -116,15 +116,11 @@ static Header header_of(Arena *arena, Mach m) {
     linkedit(&header, 0x80000034, (Range){m.linkedit, m.symbols});
     command(&header, 2, 24);
     little(h, m.symbols, 4);
-    little(h, m.local_count + m.api.count, 4);
+    little(h, m.api.count, 4);
     little(h, m.names.start, 4);
     little(h, m.names.end - m.names.start, 4);
     command(&header, 0xb, 80);
-    little(h, 0, 4);
-    little(h, m.local_count, 4);
-    little(h, m.local_count, 4);
-    little(h, 0, 4);
-    little(h, m.local_count, 4);
+    repeat(h, 0, 20);
     little(h, m.api.count, 4);
     repeat(h, 0, 24);
     little(h, m.indirect, 4);
@@ -136,7 +132,7 @@ static Header header_of(Arena *arena, Mach m) {
     pad(h, 8);
     command(&header, 0x1b, 24);
     header.uuid = h->length;
-    repeat(h, 0, BUILD_ID_SIZE);
+    repeat(h, 0, 16);
     command(&header, 0x32, 24);
     little(h, 1, 4);
     little(h, (uint32_t)m.macos << 16U, 4);
@@ -157,7 +153,11 @@ static void write_header(Buffer *out, Mach m) {
     const Header header = header_of(out->arena, m);
     assert(header.bytes.length <= m.text_start);
     memcpy(out->data, header.bytes.data, header.bytes.length);
-    identify(out, header.uuid);
+    unsigned char digest[HASH_SIZE];
+    sha256((const unsigned char *)out->data, out->length, digest);
+    digest[6] = (unsigned char)((digest[6] & 15U) | 0x40U);
+    digest[8] = (unsigned char)((digest[8] & 63U) | 0x80U);
+    memcpy(out->data + header.uuid, digest, 16);
 }
 
 static void chained_fixups(Buffer *out, Mach m, const ImageData *values) {
@@ -212,20 +212,10 @@ static void chained_fixups(Buffer *out, Mach m, const ImageData *values) {
     pad(out, 8);
 }
 
-static void symbols(Arm *a, Mach *m, const Checked *checked, const bool *reachable) {
-    Buffer *out = a->code;
+static void symbols(Buffer *out, Mach *m) {
     Buffer names = {.arena = out->arena};
     named(&names, " ");
     m->symbols = out->length;
-    for (const Function *f = checked->functions; f; f = f->next) {
-        if (reachable[f->index]) {
-            little(out, names.length, 4);
-            little(out, 0x10e, 4);
-            little(out, base + a->entries[f->index], 8);
-            named(&names, f->qualified);
-            ++m->local_count;
-        }
-    }
     for (size_t i = 0; i < m->api.count; ++i) {
         little(out, names.length, 4);
         little(out, ((m->api.library[i] + 1) << 24U) | 1U, 4);
@@ -234,7 +224,7 @@ static void symbols(Arm *a, Mach *m, const Checked *checked, const bool *reachab
     }
     m->indirect = out->length;
     for (size_t i = 0; i < m->api.count; ++i) {
-        little(out, m->local_count + i, 4);
+        little(out, i, 4);
     }
     m->names.start = out->length;
     append(out, (Text){names.data, names.length});
@@ -327,7 +317,7 @@ bool macho_executable(const Link *link, Buffer *image) {
         return false;
     }
     chained_fixups(image, m, values);
-    symbols(&arm, &m, checked, reachable);
+    symbols(image, &m);
     if (image->length > INT32_MAX) {
         return false;
     }

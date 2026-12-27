@@ -28,6 +28,8 @@ static CallError failure(int code) {
         return IO_NOT_FOLDER;
     case EISDIR:
         return IO_IS_FOLDER;
+    case ENAMETOOLONG:
+        return IO_NAME_TOO_LONG;
     case EINVAL:
         return IO_INVALID;
     case ENOSPC:
@@ -382,7 +384,54 @@ static void start(void *context, Storage *storage, Cells state) {
     io->storage = storage;
     start_system(io, state);
 }
-int run_program(const Checked *checked, ProgramArguments arguments) {
+enum { PANICKED_STATUS = 101, UNDEFINED_STATUS = 102 };
+
+static int status_of(const Checked *checked, Execution out) {
+    Buffer *diagnostics = &checked->program->diagnostics;
+    switch (out.status) {
+    case FINISHED:
+        return layout_of(checked->entry->result).size ? (int)*out.bytes : 0;
+    case PANICKED:
+        if (out.message.length) {
+            append(diagnostics, (Text){out.message.data, out.message.length});
+            write_string(diagnostics, "\n");
+        } else {
+            trap_text(diagnostics, out.function, out.at->at, out.trap);
+        }
+        return PANICKED_STATUS;
+    case CALL_LIMIT:
+        trap_text(diagnostics, out.function, out.at ? out.at->at : out.function->body, STACK_FULL);
+        break;
+    case INVALID_REFERENCE:
+        if (out.at && out.at->at) {
+            write_location(diagnostics, out.function, out.at->at);
+            write_string(diagnostics, ": ");
+        }
+        write_string(diagnostics, "error: ");
+        write_string(diagnostics, undefined_message(out.why));
+        write_string(diagnostics, "\n");
+        // These two are defined: the one waits for ever, and the other is a limit of the
+        // interpreter.
+        return out.why == RELOCKED || out.why == ADDRESS_LIMIT ? EXIT_FAILURE : UNDEFINED_STATUS;
+    case NO_EXTERNAL:
+        if (out.at->data.call->callee->intrinsic == SYSCALL) {
+            write_string(diagnostics, "error: the interpreter answers no system call ");
+            decimal(diagnostics, (size_t)out.syscall);
+            write_string(diagnostics, "\n");
+        } else {
+            write_string(diagnostics, "error: the interpreter has no external function `");
+            write_string(diagnostics, out.at->data.call->callee->name);
+            write_string(diagnostics, "` of these types\n");
+        }
+        break;
+    case OUT_OF_STEPS:
+        write_string(diagnostics, "error: the interpreter ran out of steps\n");
+        break;
+    }
+    return EXIT_FAILURE;
+}
+
+int run_program(Checked *checked, HostArguments arguments) {
     System io = {.program = checked->program, .arguments = arguments};
     if (!start_runtime(&io.host, checked->program->arena)) {
         write_string(&checked->program->diagnostics,
@@ -390,7 +439,7 @@ int run_program(const Checked *checked, ProgramArguments arguments) {
         return EXIT_FAILURE;
     }
     const Externals externals = {.context = &io, .start = start, .answer = answer};
-    const int status = interpret(checked, &externals);
+    const int status = status_of(checked, evaluate_mir(checked, checked->entry, &externals));
     end_system(&io);
     return status;
 }

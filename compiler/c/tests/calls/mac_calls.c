@@ -91,7 +91,7 @@ bool mac_call(System *io, External call, Word *result) {
     if (io->error) {
         const Cells address = access_memory(io->storage, io->mac_error, laid_out(4, 4), MODIFY);
         if (!io->storage->fault) {
-            put_number(address, 4, io->error);
+            put_number(address, 4, io->error == IO_NAME_TOO_LONG ? 63U : (unsigned)io->error);
         }
         result->bits = returns_integer(call, "usize") ? 0 : UINT64_MAX;
     }

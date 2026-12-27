@@ -226,8 +226,7 @@ static Expr *name_value(Checker *c, const Node *n, Type want) {
     if ((!strcmp(name, "test") || !strcmp(name, "bench")) && c->function->constant &&
         condition_operand(c->function->node, n)) {
         Expr *value = make_expr(c, n, LITERAL, primitive("bool"), NULL);
-        const BuildMode mode = !strcmp(name, "test") ? TESTED : BENCHED;
-        value->value.bits = c->checked->program->mode == mode;
+        value->value.bits = 0;
         return value;
     }
     Binding *b = local_binding(c, name);

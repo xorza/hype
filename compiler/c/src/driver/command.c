@@ -3,25 +3,7 @@
 
 #include <string.h>
 
-typedef enum {
-    NO_OPTION,
-    TARGET,
-    DUMP,
-    OUTPUT,
-    ONLY_TEST,
-    JOBS,
-    SEED,
-    TIMES,
-    RERUN,
-    ONLY_BENCH,
-    AGAINST,
-    AS_MANIFEST,
-    CHECK_FORMAT,
-    FROM_STDIN,
-    HELP,
-    VERSION,
-    OPTION_COUNT
-} Option;
+typedef enum { NO_OPTION, TARGET, DUMP, OUTPUT, HELP, VERSION, OPTION_COUNT } Option;
 
 typedef struct {
     const char *name, *value, *help;
@@ -34,84 +16,26 @@ static const Named options[] = {
     [OUTPUT] = {"output", "path",
                 "Where the executable is written: build/<target>/<name> in the package's folder, "
                 "or its workspace's, where none is named"},
-    [ONLY_TEST] =
-        {"only", "text",
-         "The tests to run: those whose name, as \"world.map: a row is read\", holds the text"},
-    [JOBS] = {"jobs", "count",
-              "How many run at once at most: no more run than this machine has processors"},
-    [SEED] = {"seed", "number",
-              "Where the numbers begin that a test's values and its random numbers are made of: at "
-              "one of its own where none is given"},
-    [TIMES] = {"times", "count",
-               "How many times as many cases a test runs as its `@cases` states [default: 1]"},
-    [RERUN] = {"rerun", NULL,
-               "Run the tests too that passed before and that nothing has changed since"},
-    [ONLY_BENCH] = {"only", "text", "The benches to run: those whose name holds the text"},
-    [AGAINST] = {"against", "path",
-                 "An executable of an older build, a copy of build/<target>/<name>.bench: its "
-                 "benches run in turns with these, and what changed is told"},
-    [CHECK_FORMAT] = {"check", NULL, "Write nothing, and fail where a file would change"},
-    [FROM_STDIN] =
-        {"stdin", NULL,
-         "Format the text of the standard input to the standard output, with no package"},
-    [AS_MANIFEST] = {"manifest", NULL, "Each is a manifest and no module"},
     [HELP] = {"help", NULL, "Print this text"},
     [VERSION] = {"version", NULL, "Print the version"},
 };
 
-typedef enum { SUBCOMMAND, PACKAGE_PATH, WITH_ARGUMENTS, FILES } Places;
 typedef struct {
     const char *name, *says;
-    Places places;
     Option named[OPTION_COUNT];
-    bool hidden;
 } CommandShape;
 
 static const CommandShape commands[] = {
-    [COMMAND_NONE] =
-        {"", "The compiler of Hype, and its tools", SUBCOMMAND, {HELP, VERSION}, false},
-    [COMMAND_CHECK] =
-        {"check", "Report every error in a package", PACKAGE_PATH, {TARGET, DUMP, HELP}, false},
+    [COMMAND_NONE] = {"", "The C compiler for Hype", {HELP, VERSION}},
+    [COMMAND_CHECK] = {"check", "Report every error in a package", {TARGET, DUMP, HELP}},
     [COMMAND_BUILD] = {"build",
                        "Compile a package's program to an executable",
-                       PACKAGE_PATH,
-                       {TARGET, OUTPUT, HELP},
-                       false},
-    [COMMAND_RUN] = {"run",
-                     "Build a package's program for this machine and run it",
-                     WITH_ARGUMENTS,
-                     {HELP},
-                     false},
-    [COMMAND_TEST] = {"test",
-                      "Run a package's tests on this machine",
-                      PACKAGE_PATH,
-                      {ONLY_TEST, JOBS, SEED, TIMES, RERUN, HELP},
-                      false},
-    [COMMAND_BENCH] = {"bench",
-                       "Time a package's benches on this machine",
-                       PACKAGE_PATH,
-                       {ONLY_BENCH, AGAINST, HELP},
-                       false},
-    [COMMAND_FMT] = {"fmt",
-                     "Write a package's files in the one style, and name those that change",
-                     PACKAGE_PATH,
-                     {CHECK_FORMAT, FROM_STDIN, HELP},
-                     false},
-    [COMMAND_INTERPRET] = {"interpret",
-                           "Run a package's program in the compiler",
-                           WITH_ARGUMENTS,
-                           {TARGET, HELP},
-                           true},
-    [COMMAND_SYNTAX] = {"syntax",
-                        "Print the tree of each file, after what is wrong with it",
-                        FILES,
-                        {AS_MANIFEST, HELP},
-                        true},
+                       {TARGET, OUTPUT, HELP}},
 };
 enum { COMMAND_COUNT = sizeof(commands) / sizeof(commands[0]) };
 
 static void version(Buffer *out) {
-    write_string(out, "hype ");
+    write_string(out, "bootstrap-c ");
     append(out, core_version());
     write_string(out, "\n");
 }
@@ -163,36 +87,27 @@ static void help(Buffer *out, CommandKind kind) {
         version(out);
     }
     write_string(out, shape->says);
-    write_string(out, "\n\nUsage: hype");
+    write_string(out, "\n\nUsage: bootstrap-c");
     if (kind != COMMAND_NONE) {
         write_string(out, " ");
         write_string(out, shape->name);
     }
     write_string(out, " [options]");
-    if (shape->places == SUBCOMMAND) {
+    if (kind == COMMAND_NONE) {
         write_string(out, " <command>\n\nCommands:\n");
         size_t longest = 0;
         for (size_t i = 1; i < COMMAND_COUNT; ++i) {
-            if (!commands[i].hidden && strlen(commands[i].name) > longest) {
+            if (strlen(commands[i].name) > longest) {
                 longest = strlen(commands[i].name);
             }
         }
         for (size_t i = 1; i < COMMAND_COUNT; ++i) {
-            if (!commands[i].hidden) {
-                row(out, commands[i].name, longest, commands[i].says);
-            }
+            row(out, commands[i].name, longest, commands[i].says);
         }
-    } else if (shape->places == FILES) {
-        write_string(out, " [files]...\n\nArguments:\n  [files]...  The files\n");
     } else {
-        const bool rest = shape->places == WITH_ARGUMENTS;
-        write_string(out, rest ? " [package] [-- args...]" : " [package]");
-        write_string(out, "\n\nArguments:\n");
-        const size_t longest = strlen(rest ? "[-- args...]" : "[package]");
-        row(out, "[package]", longest, "The package's folder: the current one where none is named");
-        if (rest) {
-            row(out, "[-- args...]", longest, "What the program is given");
-        }
+        write_string(out, " [package]\n\nArguments:\n");
+        row(out, "[package]", strlen("[package]"),
+            "The package's folder: the current one where none is named");
     }
     write_string(out, "\nOptions:\n");
     size_t longest = 0;
@@ -217,19 +132,15 @@ static void help(Buffer *out, CommandKind kind) {
     }
     if (kind == COMMAND_NONE) {
         write_string(
-            out,
-            "\nA package is a folder with a `package.hype` and a `src`. In the folder of a\n"
-            "`workspace.hype` a command takes each package that it lists, and run the one that\n"
-            "has a program.\n");
+            out, "\nA package is a folder with a `package.hype` and a `src`. In the folder of a\n"
+                 "`workspace.hype`, check takes every member and build takes every program.\n");
     }
 }
 
 typedef struct {
     CommandKind kind, error_in;
     const char *values[OPTION_COUNT];
-    char **places;
-    int count;
-    ProgramArguments rest;
+    const char *package;
     Buffer *out;
 } Line;
 
@@ -313,10 +224,6 @@ static void unknown(Line *line, const char *name, const char *prefix, const char
 }
 
 static bool choose(Line *line, const char *word) {
-    if (line->kind != COMMAND_NONE) {
-        extra(line, word);
-        return false;
-    }
     for (size_t i = 1; i < COMMAND_COUNT; ++i) {
         if (!strcmp(word, commands[i].name)) {
             line->kind = (CommandKind)i;
@@ -327,11 +234,8 @@ static bool choose(Line *line, const char *word) {
         const char *known[COMMAND_COUNT];
         size_t count = 0;
         for (size_t i = 1; i < COMMAND_COUNT; ++i) {
-            if (!commands[i].hidden) {
-                known[count++] = commands[i].name;
-            }
+            known[count++] = commands[i].name;
         }
-        known[count++] = "help";
         unknown(line, word, "", known, count);
     }
     return false;
@@ -385,28 +289,22 @@ static void missing(Line *line, Option option, const char *next) {
 }
 
 static void give(Line *line, Option option, const char *value) {
-    if (!options[option].value && value) {
-        if (first_error(line)) {
-            tell_option(line->out, option);
-            write_string(line->out, " takes no value");
-        }
-    } else if (line->values[option]) {
+    if (line->values[option]) {
         if (first_error(line)) {
             tell_option(line->out, option);
             write_string(line->out, " is given twice");
         }
     } else {
-        line->values[option] = value ? value : "";
+        line->values[option] = value;
     }
 }
 
 static bool place(Line *line, char *word) {
-    const Places places = commands[line->kind].places;
-    if (places == SUBCOMMAND || (line->count && places != FILES)) {
+    if (line->kind == COMMAND_NONE || line->package) {
         extra(line, word);
         return false;
     }
-    line->places[line->count++] = word;
+    line->package = word;
     return true;
 }
 
@@ -416,10 +314,6 @@ static Option read_line(Line *line, int argc, char **argv) {
         char *arg = argv[i];
         if (!strcmp(arg, "--")) {
             ++i;
-            if (commands[line->kind].places == WITH_ARGUMENTS) {
-                line->rest = (ProgramArguments){argc - i, argv + i};
-                break;
-            }
             for (; i < argc; ++i) {
                 if (!place(line, argv[i])) {
                     break;
@@ -433,15 +327,8 @@ static Option read_line(Line *line, int argc, char **argv) {
         if (!is_option(arg)) {
             if (line->kind != COMMAND_NONE) {
                 (void)place(line, arg);
-            } else if (!strcmp(arg, "help")) {
-                for (++i; i < argc; ++i) {
-                    if (!is_option(argv[i]) && !choose(line, argv[i])) {
-                        return NO_OPTION;
-                    }
-                }
-                return HELP;
-            } else {
-                (void)choose(line, arg);
+            } else if (!choose(line, arg)) {
+                return NO_OPTION;
             }
             continue;
         }
@@ -469,7 +356,7 @@ static Option read_line(Line *line, int argc, char **argv) {
             return option;
         }
         const char *value = equals_at ? equals_at + 1 : NULL;
-        if (options[option].value && !value) {
+        if (!value) {
             if (i + 1 == argc) {
                 missing(line, option, NULL);
                 break;
@@ -497,22 +384,10 @@ static void invalid(Line *line, Option key, const char *takes) {
     }
 }
 
-static uint32_t count_of(Line *line, Option key, uint32_t fallback) {
-    if (!line->values[key]) {
-        return fallback;
-    }
-    uint64_t value = 0;
-    if (!decimal_value(line->values[key], &value) || !value || value > UINT32_MAX) {
-        invalid(line, key, "a number from 1 on");
-        return fallback;
-    }
-    return (uint32_t)value;
-}
-
 static void read_command(Command *command, Line *line) {
     const char *const *values = line->values;
     command->kind = line->kind;
-    command->package = line->count ? line->places[0] : ".";
+    command->package = line->package ? line->package : ".";
     if (values[TARGET] && !target_parse(values[TARGET], &command->target)) {
         invalid(line, TARGET, "a target, as `aarch64-linux`");
     }
@@ -535,58 +410,16 @@ static void read_command(Command *command, Line *line) {
     case COMMAND_BUILD:
         command->options.output = values[OUTPUT];
         break;
-    case COMMAND_INTERPRET:
-    case COMMAND_RUN:
-        command->options.arguments = line->rest;
-        break;
-    case COMMAND_FMT:
-        if (values[FROM_STDIN] && (values[CHECK_FORMAT] || line->count)) {
-            if (first_error(line)) {
-                write_string(line->out, "`--stdin` goes without ");
-                quoted(line->out, values[CHECK_FORMAT] ? "--check" : command->package);
-            }
-        } else {
-            command->options.format = values[FROM_STDIN]     ? FORMAT_STDIN
-                                      : values[CHECK_FORMAT] ? FORMAT_CHECK
-                                                             : FORMAT_WRITE;
-        }
-        break;
-    case COMMAND_SYNTAX:
-        command->options.syntax.files = (ProgramArguments){line->count, line->places};
-        command->options.syntax.manifest = values[AS_MANIFEST] != NULL;
-        break;
-    case COMMAND_TEST: {
-        TestOptions *tests = &command->options.tests;
-        tests->only = values[ONLY_TEST];
-        tests->jobs = count_of(line, JOBS, 0);
-        if (values[SEED]) {
-            uint64_t *seed = NEW(line->out->arena, uint64_t, 1);
-            if (!decimal_value(values[SEED], seed)) {
-                invalid(line, SEED, "a whole number from 0 to 18446744073709551615");
-            }
-            tests->seed = seed;
-        }
-        tests->times = count_of(line, TIMES, 1);
-        break;
-    }
-    case COMMAND_BENCH:
-        command->options.benches = (BenchOptions){values[ONLY_BENCH], values[AGAINST]};
-        break;
     }
 }
 
 CommandRead command_parse(int argc, char **argv, Command *command, Buffer *out) {
-    Line line = {.places = (char **)NEW(out->arena, char *, (size_t)argc), .out = out};
-    // The interpreter exposes the host's raw arguments to the program under test.
-    const bool interpreting = argc > 1 && !strcmp(argv[1], commands[COMMAND_INTERPRET].name);
+    Line line = {.out = out};
     for (int i = 1; i < argc; ++i) {
-        if (interpreting && !strcmp(argv[i], "--")) {
-            break;
-        }
         if (!utf8_valid((Text){argv[i], strlen(argv[i])})) {
             write_string(out, "error: argument ");
             decimal(out, (size_t)i);
-            write_string(out, " is not UTF-8\nfor more: hype --help\n");
+            write_string(out, " is not UTF-8\nfor more: bootstrap-c --help\n");
             return BAD_USAGE;
         }
     }
@@ -605,7 +438,7 @@ CommandRead command_parse(int argc, char **argv, Command *command, Buffer *out) 
         read_command(command, &line);
     }
     if (out->length) {
-        write_string(out, "\nfor more: hype");
+        write_string(out, "\nfor more: bootstrap-c");
         if (line.error_in != COMMAND_NONE) {
             write_string(out, " ");
             write_string(out, commands[line.error_in].name);
@@ -613,8 +446,7 @@ CommandRead command_parse(int argc, char **argv, Command *command, Buffer *out) 
         write_string(out, " --help\n");
         return BAD_USAGE;
     }
-    if (command->kind != COMMAND_SYNTAX && command->kind != COMMAND_FMT && !line.values[TARGET] &&
-        !host_target(&command->target)) {
+    if (!line.values[TARGET] && !host_target(&command->target)) {
         write_string(out, "error: this machine is no target: `--target` names one\n");
         return NO_HOST;
     }

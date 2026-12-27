@@ -3,8 +3,9 @@
 use std::path::Path;
 use std::process::Command;
 
-use crate::bootstrap::BOOTSTRAP;
+use crate::bootstrap::{BOOTSTRAP, test_tool};
 use crate::compiler::COMPILER;
+use crate::host::HOST;
 use crate::run::{Run, ended};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,6 +16,13 @@ pub(crate) enum Compiler {
 
 impl Compiler {
     pub(crate) const BOTH: [Self; 2] = [Self::InC, Self::InHype];
+
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::InC => "bootstrap-c",
+            Self::InHype => "hype",
+        }
+    }
 
     pub(crate) fn path(self) -> &'static Path {
         match self {
@@ -30,6 +38,26 @@ impl Compiler {
     /// What it gives for `args`, run from `folder`.
     pub(crate) fn run(self, folder: &Path, args: &[&str]) -> Run {
         ended(self.command().args(args), folder)
+    }
+
+    pub(crate) fn runner(self, target: &str) -> Command {
+        match self {
+            Self::InC => {
+                let mut command = Command::new(test_tool("interpret"));
+                command.args(["--target", target]);
+                command
+            }
+            Self::InHype => {
+                assert_eq!(target, *HOST);
+                let mut command = self.command();
+                command.arg("run");
+                command
+            }
+        }
+    }
+
+    pub(crate) fn run_program(self, folder: &Path, args: &[&str]) -> Run {
+        ended(self.runner(*HOST).args(args), folder)
     }
 
     /// The folder `name` of a test that asks this one, as another may ask the other at once.

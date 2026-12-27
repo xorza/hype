@@ -12,7 +12,6 @@ typedef struct {
     const bool *reachable;
     const ImageData *values;
     Imports imports;
-    Text name;
 } Link;
 typedef struct {
     size_t moved, libc_start, code_base;
@@ -67,6 +66,4 @@ Offsets relocation_offsets(Buffer *image, const Relocation *first, size_t data);
 bool elf_executable(const Link *link, Buffer *image);
 bool macho_executable(const Link *link, Buffer *image);
 bool pe_executable(const Link *link, Buffer *image);
-enum { BUILD_ID_SIZE = 16 };
-void identify(Buffer *image, size_t at);
-bool executable(const Checked *checked, Text name, Buffer *image);
+bool executable(const Checked *checked, Buffer *image);

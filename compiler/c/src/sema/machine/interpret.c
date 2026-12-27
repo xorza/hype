@@ -190,8 +190,6 @@ struct Machine {
     Frame *frames[FRAME_COUNT / FRAMES_PER_PAGE];
     Cells segments[SEGMENTS];
     Storage storage;
-    // NULL: a constant is evaluated, which has none.
-    const Externals *externals;
 };
 Storage *constant_storage(Machine *machine) {
     return &machine->storage;
@@ -495,7 +493,7 @@ static void panic_source(const Checked *checked, const Machine *machine, size_t 
     }
 }
 static void execute(const Checked *checked, const Function *entry, Machine *machine,
-                    Execution *out) {
+                    const Externals *externals, Execution *out) {
     Storage *s = &machine->storage;
     reset_storage(s, checked);
     if (s->fault) {
@@ -511,7 +509,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
         for (size_t j = 0; j < START_WORDS; j++) {
             put_number(cells_at(state, j * 8), 8, 0);
         }
-        machine->externals->start(machine->externals->context, s, state);
+        externals->start(externals->context, s, state);
         if (s->fault) {
             return;
         }
@@ -631,7 +629,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             }
             break;
         case FUNCTION_REF:
-            if (!machine->externals) {
+            if (!externals) {
                 out->status = NO_EXTERNAL;
                 return;
             }
@@ -724,7 +722,7 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
                 }
                 break;
             }
-            if (machine->externals && address_sized(i->args[0].type) &&
+            if (externals && address_sized(i->args[0].type) &&
                 (i->data.op == V_EQ || i->data.op == V_NE)) {
                 const Word left = operand_word(mir, stack, &i->args[0]);
                 const Word right = operand_word(mir, stack, &i->args[1]);
@@ -787,10 +785,10 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
             }
             if (!callee->mir) {
                 if (calls_address(i)) {
-                    if (!external_call(machine->externals, stack, i, callee, dest, out)) {
+                    if (!external_call(externals, stack, i, callee, dest, out)) {
                         return;
                     }
-                } else if (!primitive_call(machine->externals, stack, i, dest, out)) {
+                } else if (!primitive_call(externals, stack, i, dest, out)) {
                     return;
                 }
                 i = i->target->first;
@@ -861,70 +859,18 @@ static void execute(const Checked *checked, const Function *entry, Machine *mach
         i = i->next;
     }
 }
-static void run(const Checked *checked, const Function *entry, Machine *machine, Execution *out) {
-    Storage *s = &machine->storage;
-    out->function = entry;
-    out->message.arena = checked->program->arena;
-    execute(checked, entry, machine, out);
-    if (s->fault) {
-        out->status = INVALID_REFERENCE;
-        out->why = s->fault;
-    }
-}
-Execution evaluate_constant(Checked *checked, const Function *entry) {
-    assert(entry->constant);
+Execution evaluate_mir(Checked *checked, const Function *entry, const Externals *externals) {
+    assert((entry->constant != NULL) == (externals == NULL));
     if (!checked->machine) {
         checked->machine = NEW(checked->program->arena, Machine, 1);
         *checked->machine = (Machine){0};
     }
-    Execution out = {0};
-    run(checked, entry, checked->machine, &out);
-    return out;
-}
-int interpret(const Checked *checked, const Externals *externals) {
-    Execution out = {0};
-    Machine machine = {.externals = externals};
-    Buffer *diagnostics = &checked->program->diagnostics;
-    run(checked, checked->entry, &machine, &out);
-    switch (out.status) {
-    case FINISHED:
-        return layout_of(checked->entry->result).size ? (int)*out.bytes : 0;
-    case PANICKED:
-        if (out.message.length) {
-            append(diagnostics, (Text){out.message.data, out.message.length});
-            write_string(diagnostics, "\n");
-        } else {
-            trap_text(diagnostics, out.function, out.at->at, out.trap);
-        }
-        return PANICKED_STATUS;
-    case CALL_LIMIT:
-        trap_text(diagnostics, out.function, out.at ? out.at->at : out.function->body, STACK_FULL);
-        break;
-    case INVALID_REFERENCE:
-        if (out.at && out.at->at) {
-            write_location(diagnostics, out.function, out.at->at);
-            write_string(diagnostics, ": ");
-        }
-        write_string(diagnostics, "error: ");
-        write_string(diagnostics, undefined_message(out.why));
-        write_string(diagnostics, "\n");
-        // These two are defined: the one waits for ever, and the other is a limit of the
-        // interpreter.
-        return out.why == RELOCKED || out.why == ADDRESS_LIMIT ? EXIT_FAILURE : UNDEFINED_STATUS;
-    case NO_EXTERNAL:
-        if (out.at->data.call->callee->intrinsic == SYSCALL) {
-            write_string(diagnostics, "error: the interpreter answers no system call ");
-            decimal(diagnostics, (size_t)out.syscall);
-            write_string(diagnostics, "\n");
-        } else {
-            write_string(diagnostics, "error: the interpreter has no external function `");
-            write_string(diagnostics, out.at->data.call->callee->name);
-            write_string(diagnostics, "` of these types\n");
-        }
-        break;
-    case OUT_OF_STEPS:
-        write_string(diagnostics, "error: the interpreter ran out of steps\n");
-        break;
+    Execution out = {.function = entry, .message = {.arena = checked->program->arena}};
+    execute(checked, entry, checked->machine, externals, &out);
+    const Storage *s = &checked->machine->storage;
+    if (s->fault) {
+        out.status = INVALID_REFERENCE;
+        out.why = s->fault;
     }
-    return EXIT_FAILURE;
+    return out;
 }

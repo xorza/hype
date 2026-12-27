@@ -20,13 +20,14 @@ typedef enum {
     IO_NO_SPACE = 28,
     IO_PIPE = 32,
     IO_NO_MORE,
+    IO_NAME_TOO_LONG = 36,
     IO_UNKNOWN
 } CallError;
 typedef struct FileSlot FileSlot;
 typedef struct {
     Storage *storage;
     Program *program;
-    ProgramArguments arguments;
+    HostArguments arguments;
     HostRuntime host;
     FileSlot *files;
     Arena scratch;

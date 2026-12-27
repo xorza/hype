@@ -238,7 +238,5 @@ Node *parse(Syntax *s, Grammar grammar);
 const Token *token_of(const Node *node, Role role);
 Tag tag_of(const Node *node, Role role);
 Span span_of(const Node *node);
-bool same_power(Tag a, Tag b);
-bool list_expansion(const Node *node);
 const Node *child(const Node *node, Role role);
 const Node *required(const Node *node, Role role);

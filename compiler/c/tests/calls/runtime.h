@@ -2,10 +2,6 @@
 #include "driver/host.h"
 
 typedef struct {
-    intptr_t value;
-} HostFile;
-
-typedef struct {
     bool write, create, truncate, append, executable;
 } OpenMode;
 
@@ -32,11 +28,10 @@ uint16_t uppercase_unit(const HostRuntime *runtime, uint16_t unit);
 const char *from_posix(const char *path);
 const char *to_posix(Arena *arena, const char *path);
 const char *host_null_device(void);
-HostFile host_stream(unsigned file);
+const char *absolute_path(Arena *arena, const char *path);
 bool host_open(Arena *arena, const char *path, OpenMode mode, HostFile *out);
 void host_close(HostFile file);
 bool host_read(HostFile file, char *room, size_t capacity, size_t *read_count);
-bool host_write(HostFile file, Text bytes);
 /* Leaves nothing of a file that is open. */
 bool host_empty(HostFile file);
 bool host_remove(Arena *arena, const char *path);

@@ -1,7 +1,7 @@
 //! The targets a program is built for, and the one of them this machine is.
 
 use std::env::consts::{ARCH, OS};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::{env, fs};
 
@@ -61,15 +61,19 @@ pub(crate) fn executable_name(name: &str, target: &str) -> String {
     }
 }
 
-/// The bytes of the debug file of the executable at a path, which the compiler in Hype writes beside it.
-pub(crate) fn debug_file(path: &Path, target: &str) -> Vec<u8> {
+pub(crate) fn debug_path(path: &Path, target: &str) -> PathBuf {
     let name = path.file_name().unwrap().to_str().unwrap();
     let beside = match target.split_once('-').unwrap().1 {
         "macos" => format!("{name}.dSYM/Contents/Resources/DWARF/{name}"),
         "windows" => format!("{}.pdb", name.strip_suffix(".exe").unwrap()),
         _ => format!("{name}.debug"),
     };
-    let path = path.with_file_name(beside);
+    path.with_file_name(beside)
+}
+
+/// The bytes of the debug file which the compiler in Hype writes beside an executable.
+pub(crate) fn debug_file(path: &Path, target: &str) -> Vec<u8> {
+    let path = debug_path(path, target);
     fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 

@@ -548,7 +548,7 @@ static void evaluate(Checker *c) {
         }
         return;
     }
-    const Execution result = evaluate_constant(c->checked, f);
+    const Execution result = evaluate_mir(c->checked, f, NULL);
     if (result.status != FINISHED) {
         failed(c, result);
         if (f->origin) {
