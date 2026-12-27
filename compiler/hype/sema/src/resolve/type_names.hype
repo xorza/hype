@@ -1,6 +1,6 @@
 //! The names for types a module declares: `comptime TyId = TyId`.
 
-use collections.table.SideTable
+use collections.bit_set.BitSet
 use core.marker.Copy
 use core.panic.panic
 use core.vec.Vec
@@ -34,17 +34,14 @@ pub enum Head {
 /// Tells which `comptime` bindings of the modules name a type, by names alone, so before
 /// anything is computed: one that states no type and starts with a type's name.
 pub fn find_type_names(resolver: &mut Resolver) {
-    mut is_seen: SideTable[Def, bool] = SideTable.new(resolver.program.heap)
-    for _ in 0..resolver.program.defs.len() {
-        is_seen.push(false).drop()
-    }
+    mut seen: BitSet[Def] = BitSet.new(resolver.program.heap, resolver.program.defs.len())
     for def in resolver.program.defs.ids() {
         mut on_path = Vec.new(resolver.program.heap)
         mut at = def
         mut is_type = false
         // One seen is a value, or on the path: names in a circle name no type.
-        while resolver.program.defs[at].kind == DefKind.Comptime && !is_seen[at] {
-            is_seen[at] = true
+        while resolver.program.defs[at].kind == DefKind.Comptime && !seen.contains(at) {
+            seen.insert(at)
             on_path.push(at)
             match binding_head(resolver, at) {
                 .Ty => {

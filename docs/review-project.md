@@ -491,7 +491,6 @@ Any time, once what they need is there. The last row is the last of the plan.
 
 | Batch | Title | Why here | Waits for |
 |---|---|---|---|
-| sema-tables-26 | Small things in `resolve/` | Small things | - |
 | sema-tables-27 | Small things in `program/` and `check/` | Small things | - |
 | sema-tables-29 | The slots of a table have a test of their own | A test of a table's slots | - |
 | sema-bodies-22 | Tests and one loop of the move analysis | Tests of the move analysis, and one loop | - |

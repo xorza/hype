@@ -2,7 +2,7 @@
 
 use collections.id.Run
 use core.iter.Iterator
-use core.panic.{assert, panic, unreachable}
+use core.panic.{panic, unreachable}
 use core.vec.Vec
 use program.audience.{Audience, audience_of, is_seen_by}
 use program.builtin.Builtin
@@ -658,11 +658,6 @@ pub fn arg(
 ) -> Result[Arg, Reported] {
     match param.kind {
         .Ty(marks:, ..) => {
-            if resolver.node(node) is .Int | .Float | .Unary(op: .Neg | .Not, ..) {
-                let kind = not_a_type(resolver, node)
-                assert(kind == TyKind.Error)
-                fail resolver.assert_reported()
-            }
             let ty = ty_behind(resolver, node, audience, Behind.Mark)
             let ty = resolver.in_instance(ty)
             if resolver.program.types[ty] == TyKind.Error {
@@ -855,7 +850,7 @@ fn fn_ty(
         }
         names.push(name)
         let ty = ty(resolver, written, audience)
-        if !(resolver.program.types[ty] != TyKind.Error) {
+        if resolver.program.types[ty] == TyKind.Error {
             is_known = false
         }
         tys.push(ty)

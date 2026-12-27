@@ -466,17 +466,7 @@ fn declared_at(resolver: &Resolver, node: NodeId) -> Option[DefId] {
         return None
     }
     match resolver.node(node) {
-        .Name => {
-            let name = symbol_at(resolver, first)?
-            let module = &resolver.program.sources.modules[resolver.scope.module]
-            if module.items.get(&name) is Some(def) {
-                return Some(*def)
-            }
-            match module.imports.get(&name)?.target {
-                Ok(.Def(def)) => Some(def),
-                Ok(.Module(..)) | Err(_) => None,
-            }
-        },
+        .Name => resolver.item_known(symbol_at(resolver, first)?),
         .Field(base:, name:) => {
             if !(resolver.node(base) is .Name) {
                 return None

@@ -812,14 +812,6 @@ Three things hold for all of them:
 - **`bootstrap-c` builds `compiler/hype` after each batch.** Nothing below needs a rule that C does not have.
 - **Paths are those of today.** After batch 11 a file of `types/` or `drive/` is there under its name. "The suites as they are" are `cargo gate-test` and `cargo gate-self` with no expected file changed.
 
-#### sema-tables-26. Small things in `resolve/`
-Files: `resolve.hype`, `resolve/{types,signatures,imports,type_names,conditions}.hype`
-Needs: nothing      Waits for the owner: nothing
-- [ ] `resolve/types.hype:617`: an arm that ends as `ty_behind` does. `resolve/types.hype:815`: `!(… != …)`. `resolve/signatures.hype:194`: a list copied from a scratch list that nobody else uses. `resolve/imports.hype:64`: the parent's path is built and interned to find what `Module.parent` holds. `resolve/type_names.hype:36`: a `SideTable[Def, bool]` for a `BitSet[Def]`. Target: each as it says.
-      Test: the suites as they are.
-- [ ] `resolve/conditions.hype:427`: how a name is found in a module, written again. Target: `resolver.item_known(symbol)`.
-      Test: the suites as they are.
-
 #### sema-tables-27. Small things in `program/` and `check/`
 Files: `program/{regions,closure,ownership}.hype`, `check/{fit,number,call,closure,effects,traits,overload,usefulness}.hype`, `value/int.hype`, the 31 files with `Self::`
 Needs: nothing      Waits for the owner: nothing
