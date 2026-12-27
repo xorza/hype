@@ -3,37 +3,37 @@ use core.cmp.{Eq, max}
 use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
-use ir.dominators.graph
-use ir.function.{BlockId, Function}
-use ir.preds.Preds
+use dominators.graph
+use function.{BlockId, Function}
+use preds.Preds
 
 /// The loops of a function: the blocks from which a block before leads back to one, with nothing else
 /// that leads into their midst.
-pub struct Loops {
+export struct Loops {
     /// Which loop each block is in, by its index: the innermost one's place in the list.
     of: Vec[Option[usize]],
     /// Each after those it holds.
-    pub list: Vec[Loop],
+    export list: Vec[Loop],
     /// The blocks still to visit of the loop being found.
     waiting: Vec[BlockId],
 }
 
 @derive(Copy)
-pub struct Loop {
+export struct Loop {
     /// The block it begins with, which leads into it.
-    pub header: BlockId,
+    export header: BlockId,
     /// The last of its blocks in the function's order.
-    pub last: BlockId,
+    export last: BlockId,
     /// The place in the list of the loop around it.
     above: Option[usize],
 }
 
 impl Loops {
-    pub fn new(heap: Heap) -> Self {
+    export fn new(heap: Heap) -> Self {
         Loops(of: Vec.new(heap), list: Vec.new(heap), waiting: Vec.new(heap))
     }
 
-    pub fn find(self: &mut Self, function: &Function, preds: &Preds) {
+    export fn find(self: &mut Self, function: &Function, preds: &Preds) {
         let count = function.blocks.len()
         self.of.refill(count, None)
         self.list.clear()
@@ -79,7 +79,7 @@ impl Loops {
     }
 
     /// The innermost loop a block is in.
-    pub fn of(self: &Self, block: BlockId) -> Option[Loop] {
+    export fn of(self: &Self, block: BlockId) -> Option[Loop] {
         self.of[block.index()].map(|nth| self.list[nth])
     }
 

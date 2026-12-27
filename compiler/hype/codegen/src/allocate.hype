@@ -19,10 +19,10 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use ir.function.{BlockId, ENTRY, Function}
 use ir.inst.{Class, Op, ValueId}
+use ir.loops.{Loop, Loops}
 use ir.preds.Preds
 use link.frame.RegKind
 use lives.{Lives, end_place, place}
-use loops.{Loop, Loops}
 use moves.{From, Moves, Scratch, To}
 use needs.{Need, Needs}
 use plan.{Action, Held, NO_READS, Plan, Reads}
