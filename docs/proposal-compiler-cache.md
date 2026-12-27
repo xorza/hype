@@ -195,7 +195,6 @@ Taken as the steps were built:
 Each step leaves the gate green. Those marked *shape* change nothing that a person sees. The numbers of the table above are measured again after 4, 6, 7 and 8, and a step that does not pay is not taken further. Steps 6 and 7 come after steps 3 and 4 of the
 [optimizer](proposal-optimizer.md), as both change the same files.
 
-2. ***Shape*: files are read before they are parsed**, `package_texts.hype` from `package_loader.hype`, and the place of an executable is told from the graph's manifests, not from a checked `Program`.
 3. **The store, its limit and `hype cache`.** `Fs.set_modified` and `Env.executable` in `std` for the three systems. Entries written, read, damaged, cut short, of another key. Which entries leave, by exact lists; the total after two commands at once; a limit of 0; a folder that cannot be written; a time of use set after an hour and not before.
 4. **A package found right, and a program already built.** The keys, the proofs and their effects, the record of an executable. An unchanged `check` or `build` reads and hashes the files and is done. The harness's tests of the section above.
 5. **Tests that passed, by their package's key**, and `--rerun`.

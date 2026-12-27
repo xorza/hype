@@ -104,7 +104,7 @@ pub fn program(
         uses Clock, Env, Fs, Out, Processes, Threads {
     mut session = Session.for_editor(heap, host(), before.move())
     let read = match PackageGraph.asked(heap, folder, reader) {
-        Ok(graph) => session.load(graph.move()),
+        Ok(mut graph) => session.load(&mut graph),
         Err(error) => Err(error.move()),
     }
     match read.move() {

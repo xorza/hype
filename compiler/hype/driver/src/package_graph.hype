@@ -225,6 +225,16 @@ impl PackageGraph {
         Ok(String.from(heap, name))
     }
 
+    /// The folder whose `build` has what is made of a package: that of the workspace that lists it, or its own.
+    pub fn output_folder(self: &Self, node: usize) -> &Str {
+        let node = &self.nodes[node]
+        let folder = match node.workspace {
+            Some(place) => &self.workspaces[place].folder,
+            None => &node.folder,
+        }
+        folder.shown.as_str()
+    }
+
     /// The path of a workspace's file, for a reader.
     fn workspace_file(self: &Self, place: usize) -> String {
         self.workspaces[place].folder.file(self.heap, WORKSPACE_FILE).shown.move()

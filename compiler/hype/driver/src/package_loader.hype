@@ -1,11 +1,8 @@
-//! Packages read into a program: each folder once, however many paths lead to it, so a build holds
-//! one copy of each.
+//! The packages of a build given to a program, the modules parsed.
 
-use cache.Cache
 use core.alloc.Heap
 use core.cmp.min
 use core.iter.{IntoIterator, Iterator}
-use core.marker.Copy
 use core.panic.{assert, panic}
 use core.path.join
 use core.string.String
@@ -15,18 +12,14 @@ use host.host
 use intrinsics.core_files
 use listed_fs.ListedFs
 use load_error.LoadError
-use loaded_file.LoadedFile
-use manifest.package.{CORE_PACKAGE, MANIFEST_FILE}
 use one_thread.OneThread
-use package_files
-use package_files.ModuleFile
 use package_graph.PackageGraph
+use package_texts.{ModuleText, PackageText, PackageTexts}
 use reader.Reader
 use sema.program.Program
-use sema.program.module.{EXTENSION, FOLDER}
 use sema.program.package.{Chooser, PackageId, PackagePlace, Role}
 use source.page.Page
-use source.source_file.{FileId, SourceFile}
+use source.source_file.FileId
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
@@ -42,76 +35,38 @@ comptime BYTES_PER_PARSER: usize = 512 << 10
 /// The most threads that parse.
 comptime PARSERS_MAX: usize = 64
 
-/// Reads the packages of a graph, and then gives them to a program.
-struct PackageLoader {
-    heap: Heap,
-    graph: PackageGraph,
-    /// Depth first, in the order the manifests name them, which is the order the program gets them in.
-    packages: Vec[LoadedPackage],
-    /// The modules of the packages, in the order of those.
-    files: Vec[LoadedFile],
-    /// Of each node, whether it is in `packages`.
-    is_read: Vec[bool],
-}
-
-/// A package that is read.
-struct LoadedPackage {
-    /// `None` of the `core` that this compiler holds, which no graph has.
-    node: Option[usize],
-    manifest: SourceFile,
-    /// How many of the files are its modules, which follow those of the packages before it.
-    module_count: usize,
-}
-
-/// A package whose dependencies are being read, and the one to read next.
-@derive(Copy)
-struct Open { node: usize, next: usize }
-
-/// Reads the packages of `graph` that are asked for, and every package they depend on, depth first in the
-/// order a manifest names them.
+/// Reads the packages of `graph` that are asked for, and every package they depend on, and gives them to a program.
+/// Gives those that are asked for.
 pub fn load(
     heap: Heap,
     program: &mut Program,
-    graph: PackageGraph,
+    graph: &mut PackageGraph,
 ) -> Result[Vec[PackageId], LoadError]
         uses Clock, Env, Fs, Out, Processes, Threads {
-    mut graph = graph.move()
-    graph.resolve()?
-    let is_read = Vec.filled(heap, graph.nodes.len(), false)
-    mut loader = PackageLoader(
-        heap:,
-        graph: graph.move(),
-        packages: Vec.new(heap),
-        files: Vec.new(heap),
-        is_read: is_read.move(),
-    )
-    for nth in 0..loader.graph.roots.len() {
-        loader.read_with_dependencies(loader.graph.roots[nth])?
-    }
-    loader.read_core()?
-    parse(heap, program, loader.files.as_mut_slice())
-    Ok(declare(loader.move(), program))
+    let texts = PackageTexts.read(heap, graph)?
+    let trees = parse(heap, program, texts.modules.as_slice())
+    Ok(declare(heap, program, graph, texts.move(), trees.move()))
 }
 
-/// Gives each file its tree: the one the program knows, or one that is made here, by several threads where
+/// The tree of each module: the one the program knows, or one that is made here, by several threads where
 /// that is much.
-fn parse(heap: Heap, program: &mut Program, files: &mut [LoadedFile])
+fn parse(heap: Heap, program: &mut Program, modules: &[ModuleText]) -> Vec[Ast]
         uses Threads {
+    mut trees: Vec[Option[Ast]] = Vec.new(heap)
     mut waiting: Vec[usize] = Vec.new(heap)
     mut bytes = 0_usize
-    for nth in 0..files.len() {
-        let file = &mut files[nth]
-        file.ast = program.known_tree(&file.file)
-        if file.ast is None {
+    for (at: nth, item: module) in modules.iter().enumerate() {
+        let known = program.known_tree(&module.file)
+        if known is None {
             waiting.push(nth)
-            bytes += file.file.text().len()
+            bytes += module.file.text().len()
         }
+        trees.push(known.move())
     }
     let unreadable = program.unreadable()
     let count = min(1 + bytes / BYTES_PER_PARSER, PARSERS_MAX)
     mut parsers: Vec[Vec[(nth: usize, ast: Ast)]] = (0..count).map(|_| Vec.new(heap)).collect(heap)
     let next = Atomic.new(0_usize)
-    let texts = &files[0..files.len()]
     let waiting = waiting.as_slice()
     Threads.each(parsers.as_mut_slice(), |parsed| {
         Threads.with_stack(TREE_STACK, || {
@@ -121,30 +76,38 @@ fn parse(heap: Heap, program: &mut Program, files: &mut [LoadedFile])
                     break
                 }
                 let nth = waiting[place]
-                let ast = Ast.parse_as(heap, texts[nth].file.text(), unreadable)
+                let ast = Ast.parse_as(heap, modules[nth].file.text(), unreadable)
                 parsed.push((nth:, ast: ast.move()))
             }
         })
     })
     for parsed in parsers.move() {
         for (nth:, ast:) in parsed.move() {
-            files[nth].ast = Some(ast.move())
+            trees[nth] = Some(ast.move())
         }
     }
+    trees.move().into_iter().map(|tree| tree.move() else { panic("each is parsed") }).collect(heap)
 }
 
 /// Gives a program all that is read, and what each package depends on, and gives the packages that are asked for.
-fn declare(loader: PackageLoader, program: &mut Program) -> Vec[PackageId]
+fn declare(
+    heap: Heap,
+    program: &mut Program,
+    graph: &PackageGraph,
+    texts: PackageTexts,
+    trees: Vec[Ast],
+) -> Vec[PackageId]
         uses Fs {
-    let PackageLoader(heap:, graph:, packages:, files:, ..) = loader.move()
+    let PackageTexts(packages:, modules:) = texts.move()
     // Of each node of the graph, once the program has it.
     mut ids: Vec[Option[PackageId]] = Vec.filled(heap, graph.nodes.len(), None)
     // Of each workspace, whose file the program gets with the first package it lists.
     mut workspaces: Vec[Option[FileId]] = Vec.filled(heap, graph.workspaces.len(), None)
-    mut files = files.move().into_iter()
-    for LoadedPackage(node:, manifest:, module_count:) in packages.move() {
+    mut modules = modules.move().into_iter()
+    mut trees = trees.move().into_iter()
+    for PackageText(node:, manifest:, module_count:) in packages.move() {
         let place = match node {
-            Some(node) => package_place(heap, program, &graph, node, &mut workspaces),
+            Some(node) => package_place(heap, program, graph, node, &mut workspaces),
             None => PackagePlace(
                 workspace: None,
                 role: Role.Dependency,
@@ -157,9 +120,9 @@ fn declare(loader: PackageLoader, program: &mut Program) -> Vec[PackageId]
             ids[node] = Some(id)
         }
         for _ in 0..module_count {
-            let module = files.next() else { panic("it is counted") }
-            let LoadedFile(path:, file:, ast:) = module.move()
-            let ast = ast.move() else { panic("each is parsed") }
+            let module = modules.next() else { panic("it is counted") }
+            let ModuleText(path:, file:) = module.move()
+            let ast = trees.next() else { panic("each is parsed") }
             mut names: Vec[&Str] = Vec.new(heap)
             for name in &path {
                 names.push(name.as_str())
@@ -179,7 +142,7 @@ fn declare(loader: PackageLoader, program: &mut Program) -> Vec[PackageId]
             program.add_dependency(from, name, id_of(*need))
         }
     }
-    share(heap, program, &graph, ids.as_slice(), workspaces.as_slice())
+    share(heap, program, graph, ids.as_slice(), workspaces.as_slice())
     graph.roots.iter().map(|root| id_of(*root)).collect(heap)
 }
 
@@ -246,155 +209,6 @@ fn share(
     }
 }
 
-impl PackageLoader {
-    /// Reads the package every other one sees: the member that is it of the workspace of what is
-    /// built, or the one this compiler holds. What is read may be it already.
-    fn read_core(self: &mut Self) -> Result[(), LoadError]
-            uses Clock, Env, Fs {
-        let is_read = self.packages.iter().any(|package| {
-            package.node is Some(node) && self.graph.nodes[node].name() == Some(CORE_PACKAGE)
-        })
-        if is_read {
-            return Ok(())
-        }
-        if self.graph.core is Some(node) {
-            return self.read_with_dependencies(node)
-        }
-        let heap = self.heap
-        let files = core_files()
-        let folder = core_folder(heap, self.graph.reader)
-        let manifest = self.held_file(folder.as_str(), files[0], files[1])?
-        self.packages.push(
-            LoadedPackage(node: None, manifest: manifest.move(), module_count: files.len() / 2 - 1),
-        )
-        mut at = 2_usize
-        while at < files.len() {
-            let path = files[at]
-            let module = &path[FOLDER.len() + 1..path.len() - EXTENSION.len() - 1]
-            let path = module.split('/').map(|name| String.from(heap, name)).collect(heap)
-            let file = self.held_file(folder.as_str(), files[at], files[at + 1])?
-            self.files.push(LoadedFile(path: path.move(), file: file.move(), ast: None))
-            at += 2
-        }
-        Ok(())
-    }
-
-    /// The file at `path` of the `core` this compiler holds, `text`, whose files are named in `folder`.
-    fn held_file(
-        self: &Self,
-        folder: &Str,
-        path: &Str,
-        text: &Str,
-    ) -> Result[SourceFile, LoadError] {
-        let name = String.from(self.heap, "${folder}/${path}")
-        let text = self.graph.reader.text(self.heap, name.as_str()) else text
-        package_files.source(self.heap, name.move(), String.from(self.heap, text))
-    }
-
-    /// Reads a package that is not read, and what it depends on. A package that depends on
-    /// itself, through others or not, is an error.
-    fn read_with_dependencies(self: &mut Self, node: usize) -> Result[(), LoadError]
-            uses Fs {
-        // One before it may depend on it.
-        if self.is_read[node] {
-            return Ok(())
-        }
-        self.read_package(node)?
-        // The one asked for first: at most one a package, each read once.
-        mut open: Vec[Open] = Vec.new(self.heap)
-        open.push(Open(node:, next: 0))
-        while !open.is_empty() {
-            let innermost = open.len() - 1
-            let Open(node:, next:) = open[innermost]
-            let wanted = self.graph.nodes[node].needs.as_slice().get(next) else {
-                open.pop().drop()
-                continue
-            }
-            let wanted = *wanted
-            open[innermost].next += 1
-            if !self.is_read[wanted] {
-                self.read_package(wanted)?
-                open.push(Open(node: wanted, next: 0))
-            } else if open.iter().position(|one| one.node == wanted) is Some(first) {
-                fail self.cycle(&open[first..])
-            }
-        }
-        Ok(())
-    }
-
-    /// Reads one package.
-    fn read_package(self: &mut Self, node: usize) -> Result[(), LoadError]
-            uses Fs {
-        let heap = self.heap
-        let manifest = self.graph.nodes[node].take_source(heap)?
-        self.is_read[node] = true
-        let place = node
-        let node = &self.graph.nodes[node]
-        let fetched = match &node.origin {
-            Some(origin) => Some(
-                (
-                    kept: self.graph.kept.get(&origin.hash) else { panic("each release is kept") },
-                    folder: origin.folder.as_str(),
-                ),
-            ),
-            None => None,
-        }
-        let (modules:, above:) = match fetched {
-            Some((kept:, folder:)) => (modules: kept.modules(heap, folder)?, above: folder),
-            None => {
-                let folder = node.folder.at.as_str()
-                (modules: package_files.modules(heap, folder)?, above: folder)
-            },
-        }
-        self.packages.push(
-            LoadedPackage(
-                node: Some(place),
-                manifest: manifest.move(),
-                module_count: modules.len(),
-            ),
-        )
-        for module in modules.move() {
-            let ModuleFile(path:, names:) = module.move()
-            let path = path.as_str()
-            let inner = (&path[above.len()..]).strip_prefix('/') else &path[above.len()..]
-            let shown = join(heap, node.folder.shown.as_str(), inner)
-            let reader = self.graph.reader
-            let file = match fetched {
-                Some((kept:, ..)) => kept.read(heap, path, shown.move(), reader)?,
-                None => package_files.read_as(heap, path, shown.move(), reader)?,
-            }
-            self.files.push(LoadedFile(path: names.move(), file: file.move(), ast: None))
-        }
-        Ok(())
-    }
-
-    /// The error of packages that depend on each other, `open`, the last of which on the first.
-    fn cycle(self: &Self, open: &[Open]) -> LoadError {
-        let heap = self.heap
-        mut folders = open
-            .iter()
-            .map(|one| String.from(heap, self.graph.nodes[one.node].folder.shown.as_str()))
-            .collect(heap)
-        let first = &self.graph.nodes[open[0].node].folder
-        folders.push(String.from(heap, first.shown.as_str()))
-        let (shown:, ..) = first.file(heap, MANIFEST_FILE)
-        LoadError.Cycle(manifest: shown.move(), folders: folders.move())
-    }
-}
-
-/// The folder that the files of the `core` this compiler holds are named in. An editor opens one by its path, and has
-/// the text of one that it holds open. Where the cache is not to be had it opens none, and is told of the rest of the
-/// program all the same.
-fn core_folder(heap: Heap, reader: Reader) -> String
-        uses Clock, Env, Fs {
-    if reader is .Editor(core:, ..) &&
-            Cache.open(heap) is Ok(cache) &&
-            cache.core(core) is Ok(folder) {
-        return folder.move()
-    }
-    String.from(heap, CORE_PACKAGE)
-}
-
 test "the files of a program are in the order its packages need each other" fn(heap: Heap)
         uses Clock, Env, Fs, Out, Processes, Threads {
     let app = "name = \"mona.app\"\ndependencies = (b: (path: \"../b\"), a: (path: \"../a\"))"
@@ -429,7 +243,7 @@ test "the files of a program are in the order its packages need each other" fn(h
         mut program = Program.new(heap, host())
         let loaded = with Fs = &listed {
             match PackageGraph.asked(heap, "w/app", Reader.Command) {
-                Ok(graph) => load(heap, &mut program, graph.move()),
+                Ok(mut graph) => load(heap, &mut program, &mut graph),
                 Err(error) => Err(error.move()),
             }
         }
@@ -493,10 +307,10 @@ test "a program is the same whichever thread parses each file" fn(heap: Heap)
     let told = || {
         mut program = Program.new(heap, host())
         with Fs = &listed {
-            let graph = PackageGraph.asked(heap, "app", Reader.Command) catch _ {
+            mut graph = PackageGraph.asked(heap, "app", Reader.Command) catch _ {
                 panic("it is one")
             }
-            let roots = load(heap, &mut program, graph.move()) catch _ { panic("it is one") }
+            let roots = load(heap, &mut program, &mut graph) catch _ { panic("it is one") }
             assert(roots.len() == 1)
         }
         mut told = String.new(heap)

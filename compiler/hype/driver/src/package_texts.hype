@@ -1,0 +1,229 @@
+//! The files of the packages of a build, each folder read once, however many paths lead to it, so a build holds one copy
+//! of each.
+
+use cache.Cache
+use core.alloc.Heap
+use core.iter.Iterator
+use core.marker.Copy
+use core.panic.panic
+use core.path.join
+use core.string.String
+use core.vec.Vec
+use intrinsics.core_files
+use load_error.LoadError
+use manifest.package.{CORE_PACKAGE, MANIFEST_FILE}
+use package_files
+use package_files.ModuleFile
+use package_graph.PackageGraph
+use reader.Reader
+use sema.program.module.{EXTENSION, FOLDER}
+use source.source_file.SourceFile
+use std.clock.Clock
+use std.env.Env
+use std.fs.Fs
+use std.out.Out
+use std.process.Processes
+
+pub struct PackageTexts {
+    /// Depth first, in the order the manifests name them, which is the order the program gets them in.
+    pub packages: Vec[PackageText],
+    /// The modules of the packages, in the order of those.
+    pub modules: Vec[ModuleText],
+}
+
+pub struct PackageText {
+    /// `None` of the `core` that this compiler holds, which no graph has.
+    pub node: Option[usize],
+    pub manifest: SourceFile,
+    /// How many of the modules are its own, which follow those of the packages before it.
+    pub module_count: usize,
+}
+
+pub struct ModuleText {
+    /// Its path in the package: `["world", "map"]`.
+    pub path: Vec[String],
+    pub file: SourceFile,
+}
+
+impl PackageTexts {
+    /// Reads the packages of `graph` that are asked for, and every package they depend on, depth first in the
+    /// order a manifest names them.
+    pub fn read(heap: Heap, graph: &mut PackageGraph) -> Result[PackageTexts, LoadError]
+            uses Clock, Env, Fs, Out, Processes {
+        graph.resolve()?
+        let is_read = Vec.filled(heap, graph.nodes.len(), false)
+        mut reading = Reading(
+            heap:,
+            texts: PackageTexts(packages: Vec.new(heap), modules: Vec.new(heap)),
+            is_read: is_read.move(),
+        )
+        for nth in 0..graph.roots.len() {
+            reading.read_with_dependencies(graph, graph.roots[nth])?
+        }
+        reading.read_core(graph)?
+        let Reading(texts:, ..) = reading.move()
+        Ok(texts.move())
+    }
+}
+
+/// The packages as they are read.
+struct Reading {
+    heap: Heap,
+    texts: PackageTexts,
+    /// Of each node, whether it is in `texts`.
+    is_read: Vec[bool],
+}
+
+/// A package whose dependencies are being read, and the one to read next.
+@derive(Copy)
+struct Open { node: usize, next: usize }
+
+impl Reading {
+    /// Reads the package every other one sees: the member that is it of the workspace of what is
+    /// built, or the one this compiler holds. What is read may be it already.
+    fn read_core(self: &mut Self, graph: &mut PackageGraph) -> Result[(), LoadError]
+            uses Clock, Env, Fs {
+        let is_read = self.texts.packages.iter().any(|package| {
+            package.node is Some(node) && graph.nodes[node].name() == Some(CORE_PACKAGE)
+        })
+        if is_read {
+            return Ok(())
+        }
+        if graph.core is Some(node) {
+            return self.read_with_dependencies(graph, node)
+        }
+        let heap = self.heap
+        let files = core_files()
+        let folder = core_folder(heap, graph.reader)
+        let manifest = self.held_file(graph.reader, folder.as_str(), files[0], files[1])?
+        self.texts.packages.push(
+            PackageText(node: None, manifest: manifest.move(), module_count: files.len() / 2 - 1),
+        )
+        mut at = 2_usize
+        while at < files.len() {
+            let path = files[at]
+            let module = &path[FOLDER.len() + 1..path.len() - EXTENSION.len() - 1]
+            let path = module.split('/').map(|name| String.from(heap, name)).collect(heap)
+            let file = self.held_file(graph.reader, folder.as_str(), files[at], files[at + 1])?
+            self.texts.modules.push(ModuleText(path: path.move(), file: file.move()))
+            at += 2
+        }
+        Ok(())
+    }
+
+    /// The file at `path` of the `core` this compiler holds, `text`, whose files are named in `folder`.
+    fn held_file(
+        self: &Self,
+        reader: Reader,
+        folder: &Str,
+        path: &Str,
+        text: &Str,
+    ) -> Result[SourceFile, LoadError] {
+        let name = String.from(self.heap, "${folder}/${path}")
+        let text = reader.text(self.heap, name.as_str()) else text
+        package_files.source(self.heap, name.move(), String.from(self.heap, text))
+    }
+
+    /// Reads a package that is not read, and what it depends on. A package that depends on
+    /// itself, through others or not, is an error.
+    fn read_with_dependencies(
+        self: &mut Self,
+        graph: &mut PackageGraph,
+        node: usize,
+    ) -> Result[(), LoadError]
+            uses Fs {
+        // One before it may depend on it.
+        if self.is_read[node] {
+            return Ok(())
+        }
+        self.read_package(graph, node)?
+        // The one asked for first: at most one a package, each read once.
+        mut open: Vec[Open] = Vec.new(self.heap)
+        open.push(Open(node:, next: 0))
+        while !open.is_empty() {
+            let innermost = open.len() - 1
+            let Open(node:, next:) = open[innermost]
+            let wanted = graph.nodes[node].needs.as_slice().get(next) else {
+                open.pop().drop()
+                continue
+            }
+            let wanted = *wanted
+            open[innermost].next += 1
+            if !self.is_read[wanted] {
+                self.read_package(graph, wanted)?
+                open.push(Open(node: wanted, next: 0))
+            } else if open.iter().position(|one| one.node == wanted) is Some(first) {
+                fail self.cycle(graph, &open[first..])
+            }
+        }
+        Ok(())
+    }
+
+    /// Reads one package.
+    fn read_package(self: &mut Self, graph: &mut PackageGraph, node: usize) -> Result[(), LoadError]
+            uses Fs {
+        let heap = self.heap
+        let manifest = graph.nodes[node].take_source(heap)?
+        self.is_read[node] = true
+        let place = node
+        let node = &graph.nodes[node]
+        let fetched = match &node.origin {
+            Some(origin) => Some(
+                (
+                    kept: graph.kept.get(&origin.hash) else { panic("each release is kept") },
+                    folder: origin.folder.as_str(),
+                ),
+            ),
+            None => None,
+        }
+        let (modules:, above:) = match fetched {
+            Some((kept:, folder:)) => (modules: kept.modules(heap, folder)?, above: folder),
+            None => {
+                let folder = node.folder.at.as_str()
+                (modules: package_files.modules(heap, folder)?, above: folder)
+            },
+        }
+        self.texts.packages.push(
+            PackageText(node: Some(place), manifest: manifest.move(), module_count: modules.len()),
+        )
+        for module in modules.move() {
+            let ModuleFile(path:, names:) = module.move()
+            let path = path.as_str()
+            let inner = (&path[above.len()..]).strip_prefix('/') else &path[above.len()..]
+            let shown = join(heap, node.folder.shown.as_str(), inner)
+            let reader = graph.reader
+            let file = match fetched {
+                Some((kept:, ..)) => kept.read(heap, path, shown.move(), reader)?,
+                None => package_files.read_as(heap, path, shown.move(), reader)?,
+            }
+            self.texts.modules.push(ModuleText(path: names.move(), file: file.move()))
+        }
+        Ok(())
+    }
+
+    /// The error of packages that depend on each other, `open`, the last of which on the first.
+    fn cycle(self: &Self, graph: &PackageGraph, open: &[Open]) -> LoadError {
+        let heap = self.heap
+        mut folders = open
+            .iter()
+            .map(|one| String.from(heap, graph.nodes[one.node].folder.shown.as_str()))
+            .collect(heap)
+        let first = &graph.nodes[open[0].node].folder
+        folders.push(String.from(heap, first.shown.as_str()))
+        let (shown:, ..) = first.file(heap, MANIFEST_FILE)
+        LoadError.Cycle(manifest: shown.move(), folders: folders.move())
+    }
+}
+
+/// The folder that the files of the `core` this compiler holds are named in. An editor opens one by its path, and has
+/// the text of one that it holds open. Where the cache is not to be had it opens none, and is told of the rest of the
+/// program all the same.
+fn core_folder(heap: Heap, reader: Reader) -> String
+        uses Clock, Env, Fs {
+    if reader is .Editor(core:, ..) &&
+            Cache.open(heap) is Ok(cache) &&
+            cache.core(core) is Ok(folder) {
+        return folder.move()
+    }
+    String.from(heap, CORE_PACKAGE)
+}

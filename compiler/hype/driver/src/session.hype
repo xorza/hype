@@ -35,9 +35,9 @@ impl Session {
     }
 
     /// Reads the packages of `graph` that are asked for, and every package they depend on.
-    pub fn load(self: &mut Self, graph: PackageGraph) -> Result[Vec[PackageId], LoadError]
+    pub fn load(self: &mut Self, graph: &mut PackageGraph) -> Result[Vec[PackageId], LoadError]
             uses Clock, Env, Fs, Out, Processes, Threads {
-        package_loader.load(self.heap, &mut self.program, graph.move())
+        package_loader.load(self.heap, &mut self.program, graph)
     }
 
     pub fn into_program(self: Self) -> Program {

@@ -116,11 +116,11 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     mut form = String.new(heap)
     let hir = (dump == Some(Dump.Hir)).then(|| &mut form)
-    let graph = match PackageGraph.asked(heap, package, Reader.Command) {
+    mut graph = match PackageGraph.asked(heap, package, Reader.Command) {
         Ok(graph) => graph.move(),
         Err(error) => return not_read(heap, error.move()),
     }
-    let (session:, roots:) = checked(heap, graph.move(), target, None, hir.move()) else {
+    let (session:, roots:) = checked(heap, &mut graph, target, None, hir.move()) else {
         return FAILURE
     }
     if dump == Some(Dump.Mir) {
@@ -173,14 +173,14 @@ fn not_read(heap: Heap, error: LoadError) -> u8
 /// anything wrong.
 fn checked(
     heap: Heap,
-    graph: PackageGraph,
+    graph: &mut PackageGraph,
     target: Target,
     tests: Option[TestKind],
     hir: Option[&mut String],
 ) -> Option[(session: Session, roots: Vec[PackageId])]
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     mut session = Session.new(heap, target, tests)
-    let roots = match session.load(graph.move()) {
+    let roots = match session.load(graph) {
         Ok(roots) => roots.move(),
         Err(error) => {
             not_read(heap, error.move()).drop()
@@ -249,8 +249,8 @@ fn build_package(
 ) -> Option[String]
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
     let folder = &graph.nodes[node].folder
-    let alone = PackageGraph.of_package(heap, folder.copy(heap), Reader.Command)
-    let (session:, roots:) = checked(heap, alone.move(), target, None, None)?
+    mut alone = PackageGraph.of_package(heap, folder.copy(heap), Reader.Command)
+    let (session:, roots:) = checked(heap, &mut alone, target, None, None)?
     let entry = session.program.entry(roots[0]) else {
         let main = path.join(heap, folder.shown.as_str(), "src/main.hype")
         tell_report(heap, &Report.of_path(heap, main.move(), String.from(heap, "no `fn main`")))
@@ -258,8 +258,8 @@ fn build_package(
     }
     let output = match output {
         Some(output) => String.from(heap, output),
-        None => match graph.executable_name(node) {
-            Ok(name) => { destination.of_program(heap, &session.program, roots[0], name.as_str()) },
+        None => match destination.of_program(heap, graph, node, target) {
+            Ok(output) => output.move(),
             Err(error) => {
                 not_read(heap, error.move()).drop()
                 return None
@@ -396,22 +396,14 @@ struct FoundPackage { package: PackageId, of: PackageTests, entry: InstanceId }
 /// anything wrong, or where none has such a name, which is printed.
 fn found_tests(heap: Heap, folder: &Str, only: Option[&Str], kind: TestKind) -> Option[FoundTests]
         uses Clock, Env, Fs, Out, Processes, Terminal, Threads {
-    let graph = match PackageGraph.asked(heap, folder, Reader.Command) {
+    mut graph = match PackageGraph.asked(heap, folder, Reader.Command) {
         Ok(graph) => graph.move(),
         Err(error) => {
             not_read(heap, error.move()).drop()
             return None
         },
     }
-    let folders = graph.roots
-        .iter()
-        .map(|root| {
-            let folder = graph.nodes[*root].folder.at.as_str()
-            // A program is started in no folder of an empty path.
-            String.from(heap, if folder.is_empty() { "." } else { folder })
-        })
-        .collect(heap)
-    let (session:, roots:) = checked(heap, graph.move(), host(), Some(kind), None)?
+    let (session:, roots:) = checked(heap, &mut graph, host(), Some(kind), None)?
     mut packages: Vec[FoundPackage] = Vec.new(heap)
     mut left_out = 0_usize
     for nth in 0..roots.len() {
@@ -442,10 +434,12 @@ fn found_tests(heap: Heap, folder: &Str, only: Option[&Str], kind: TestKind) -> 
         if listed.is_empty() {
             continue
         }
+        let folder = graph.nodes[graph.roots[nth]].folder.at.as_str()
         let of = PackageTests(
             tests: listed.move(),
-            executable: destination.of_tests(heap, &session.program, root, kind),
-            folder: String.from(heap, folders[nth].as_str()),
+            executable: destination.of_tests(heap, &graph, graph.roots[nth], kind, host()),
+            // A program is started in no folder of an empty path.
+            folder: String.from(heap, if folder.is_empty() { "." } else { folder }),
         )
         packages.push(FoundPackage(package: root, of: of.move(), entry: tests.entry))
     }

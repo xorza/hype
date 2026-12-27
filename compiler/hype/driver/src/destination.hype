@@ -2,35 +2,40 @@
 
 use core.alloc.Heap
 use core.panic.{assert, panic}
-use core.path.{join, parent}
+use core.path.join
 use core.string.String
-use manifest.package.Manifest
-use sema.program.Program
-use sema.program.package.PackageId
+use load_error.LoadError
+use package_graph.PackageGraph
+use std.fs.Fs
 use syntax.node.TestKind
 use target.platform.{Os, Target}
 
 /// `build/<target>/<name>` in the folder of the workspace that lists the package, or in the package's
-/// own where none does. For a program with no error, as the next.
-pub fn of_program(heap: Heap, program: &Program, package: PackageId, name: &Str) -> String {
-    place(heap, folder_of(program, package), name, program.target)
+/// own where none does.
+pub fn of_program(
+    heap: Heap,
+    graph: &mut PackageGraph,
+    node: usize,
+    target: Target,
+) -> Result[String, LoadError]
+        uses Fs {
+    let name = graph.executable_name(node)?
+    Ok(place(heap, graph.output_folder(node), name.as_str(), target))
 }
 
-/// Where the executable of a package's tests or benches goes, beside that of its program. It has the whole
-/// name of the package, which no other member has, and a `.`, which no program's has.
-pub fn of_tests(heap: Heap, program: &Program, package: PackageId, kind: TestKind) -> String {
-    let name = String.from(heap, "${manifest_of(program, package).name().text}.${kind.word()}")
-    place(heap, folder_of(program, package), name.as_str(), program.target)
-}
-
-fn manifest_of(program: &Program, package: PackageId) -> &Manifest {
-    program.sources.packages[package].manifest() catch _ { panic("a program with no error") }
-}
-
-fn folder_of(program: &Program, package: PackageId) -> &Str {
-    let package = &program.sources.packages[package]
-    let stated = package.workspace() else package.manifest_file
-    parent(program.sources.files()[stated].name()) else ""
+/// Where the executable of a package's tests or benches goes, beside that of its program. It has the
+/// whole name of the package, which no other member has, and a `.`, which no program's has. For a package whose
+/// manifest has no error.
+pub fn of_tests(
+    heap: Heap,
+    graph: &PackageGraph,
+    node: usize,
+    kind: TestKind,
+    target: Target,
+) -> String {
+    let package = graph.nodes[node].name() else { panic("its manifest has no error") }
+    let name = String.from(heap, "${package}.${kind.word()}")
+    place(heap, graph.output_folder(node), name.as_str(), target)
 }
 
 /// Windows runs no file whose name does not end in `.exe`.

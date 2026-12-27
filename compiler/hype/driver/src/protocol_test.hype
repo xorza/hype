@@ -66,14 +66,13 @@ fn built(heap: Heap, folder: &Str, kind: TestKind) -> String
         let written = whole_file.write(heap, path.as_str(), text.as_bytes(), OpenMode.Write)
         written catch cause { panic("${path}: ${cause}") }
     }
-    let graph = PackageGraph.asked(heap, folder, Reader.Command)
-    mut session = Session.new(heap, host(), Some(kind))
-    let loaded = match graph.move() {
-        Ok(graph) => session.load(graph.move()),
-        Err(error) => Err(error.move()),
+    mut graph = match PackageGraph.asked(heap, folder, Reader.Command) {
+        Ok(graph) => graph.move(),
+        Err(_) => { panic("it is one") },
     }
+    mut session = Session.new(heap, host(), Some(kind))
     mut told = String.new(heap)
-    let roots = loaded.move() catch error {
+    let roots = session.load(&mut graph) catch error {
         error.report(heap).render(Page(), &mut told)
         panic("${told}")
     }
@@ -82,7 +81,7 @@ fn built(heap: Heap, folder: &Str, kind: TestKind) -> String
         panic("${told}")
     }
     let tests = session.program.tests(roots[0]) else { panic("it has some") }
-    let output = destination.of_tests(heap, &session.program, roots[0], kind)
+    let output = destination.of_tests(heap, &graph, graph.roots[0], kind, host())
     mut forms = Forms.unshared(heap)
     executable.write(
         heap,
